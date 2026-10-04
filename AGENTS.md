@@ -35,7 +35,7 @@ frontend (Vue3 :8008) ──/api──► backend (FastAPI :8006) ──X-Servic
 | `智教慧学-学生端/docs/测试文档.md` | 声称"完成"之前，照它验证 |
 | `智教慧学-学生端/CHANGELOG.md` | 了解功能演进历史 |
 | `智教慧学-学生端/README.md` | 面向人的项目入口（接口总表在这里） |
-| `智教慧学-学生端/部署指南.md` / `离线包说明.md` | 环境搭建 / 离线分发问题 |
+| `智教慧学-学生端/部署指南.md` | 环境搭建问题 |
 | `智教慧学-学生端/docs/plans/*.md` | 需要设计背景或历史决策时（**决策记录，只读不改写**） |
 | `智教慧学-学生端/docs/history/` | 参赛版历史文档，仅考古用 |
 
@@ -68,7 +68,7 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -c "import app.mai
 cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade head
 ```
 
-环境说明：仓库不含 node_modules / .venv / .env / Docker 镜像；新机器拉取后的重建步骤见 `docs/测试文档.md` 的"环境重建清单"。换目录后的离线包需先跑根目录 `fix-runtime.bat`。
+环境说明：仓库不含 node_modules / .venv / .env / Docker 镜像；新机器拉取后的重建步骤见 `docs/测试文档.md` 的"环境重建清单"。
 
 ## 红线（违反即事故）
 
@@ -96,7 +96,7 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade
    | API 接口增删改 | `README.md` 接口表 + `frontend/src/api/planned.ts` 状态标记 |
    | 数据模型 / 迁移 | `docs/技术文档.md` 数据模型节 + alembic 迁移文件 |
    | 前端页面 / 路由 | `frontend/src/router/index.ts` + `api/planned.ts` |
-   | 构建流程 / 部署 / 依赖 | `部署指南.md` / `离线包说明.md` / `docs/测试文档.md` |
+   | 构建流程 / 部署 / 依赖 | `部署指南.md` / `docs/测试文档.md` |
    | 功能完成或放弃 | `docs/STATUS.md` + `CHANGELOG.md` |
 
 4. **验证后再 commit**：按 `docs/测试文档.md` 的验证清单执行对应检查；
