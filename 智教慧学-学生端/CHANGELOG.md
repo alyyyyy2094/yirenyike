@@ -12,6 +12,7 @@
 
 ### Changed
 - 开发状态转多人协作（协作者已加入 GitHub 仓库；产品定位不变）：AGENTS.md Git 规范强化为「main 只进 PR」并补 alembic/planned.ts/db_dump 高冲突文件协作约定；STATUS.md 记录决定、勾掉「邀请协作者」待办并修正版本行
+- 新增 docs/协作流程图.md：日常开发拉取/推送/PR 合并全流程图（Mermaid）+ 命令速查；AGENTS.md 文档索引同步
 - 产品内容范围由"408 考研 + 数据库原理"收窄为**只做数据结构**（代码中提示词/数据清理为待办，见 docs/STATUS.md）
 - docs/plans/ 设计文档清除参赛相关叙述（答辩/评委字样），技术内容不变
 
