@@ -8,6 +8,7 @@
 ### Added
 - 文档体系：AGENTS.md（AI 会话入口）、docs/STATUS.md（活状态）、需求文档、技术文档、测试文档
 - git 仓库初始化（main，首次提交含全部源码与离线包说明）
+- GitHub 远程仓库落地：alyyyyy2094/zhihuijiaoxue（私有），main 全部历史已推送
 
 ### Changed
 - 产品内容范围由"408 考研 + 数据库原理"收窄为**只做数据结构**（代码中提示词/数据清理为待办，见 docs/STATUS.md）

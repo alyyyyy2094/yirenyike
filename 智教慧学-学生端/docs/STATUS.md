@@ -35,7 +35,8 @@
 - [ ] 前置：改善项 1（图谱追加合并，借鉴 LightRAG）——一切个性化记账的地基
 
 ### 基础设施
-- [ ] 建 GitHub 远程仓库并推送；邀请协作者
+- [x] 建 GitHub 远程仓库并推送 main：**alyyyyy2094/zhihuijiaoxue**（私有；本机 git 已配置 github.com 专用代理 `http.https://github.com/.proxy=127.0.0.1:7892`，代理换端口需同步更新；gh CLI 已登录）
+- [ ] 邀请协作者（GitHub 仓库页 Settings → Collaborators）
 - [ ] BGE-M3 / BGE-Reranker / OCR(MinerU) 服务部署（未部署时对应功能降级，Preferences 页可见状态）
 
 ## 界面先行、后端待接入（前端已铺 UI，用 demo 数据 + "待接入"徽标）
