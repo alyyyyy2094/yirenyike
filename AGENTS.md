@@ -37,7 +37,6 @@ frontend (Vue3 :8008) ──/api──► backend (FastAPI :8006) ──X-Servic
 | `智教慧学-学生端/README.md` | 面向人的项目入口（接口总表在这里） |
 | `智教慧学-学生端/部署指南.md` | 环境搭建问题 |
 | `智教慧学-学生端/docs/plans/*.md` | 需要设计背景或历史决策时（**决策记录，只读不改写**） |
-| `智教慧学-学生端/docs/history/` | 参赛版历史文档，仅考古用 |
 
 ## 常用命令（Windows，Git Bash）
 

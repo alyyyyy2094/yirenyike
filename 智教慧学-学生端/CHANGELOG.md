@@ -17,3 +17,4 @@
 - 参赛版文档归档至 docs/history/：PRD.md、主要思路.docx、赛事通知、architecture-diagram.html
 - 删除过时的 docs/sql/001_create_tables.sql（含已废弃教师表，建表以 alembic 迁移为准）
 - 删除 离线包说明.md：分发统一走 git + 部署指南，离线包路线废止
+- 删除 docs/history/ 归档目录（PRD、主要思路等）及各文档中的参赛作品相关叙述
