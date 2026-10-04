@@ -351,7 +351,7 @@ function createEdgeOverlayGroup(edge: { source: string; target: string; relation
 
 function getNodeRadius(node: GraphNode): number {
   const symbolSize = Math.max(30, Math.min(70, 20 + (node.degree || 0) * 3))
-  // 水波纹的外圈比主体圆略小；教师端使用 ECharts 圆形节点的完整半径。
+  // 水波纹的外圈比主体圆略小。
   return symbolSize * (props.showMasteryWave ? 0.48 : 0.5)
 }
 

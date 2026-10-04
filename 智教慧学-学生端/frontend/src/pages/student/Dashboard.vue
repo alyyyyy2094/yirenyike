@@ -22,7 +22,6 @@ const userName = ref('加载中...')
 const userEmail = ref('')
 const userGender = ref<string | null>(null)
 const stuLevel = ref<string | null>(null)
-const userClass = ref<string | null>(null)
 
 // 座右铭仅存前端 localStorage，不从数据库获取
 const MOTTO_KEY = 'chuma_user_motto'
@@ -113,7 +112,6 @@ const loadUserInfo = async () => {
     userEmail.value = me.email || ''
     userGender.value = me.gender || null
     stuLevel.value = me.stu_level || null
-    userClass.value = me.class_name || null
     // 同步到 Store
     authStore.setUser({
       id: me.id,
@@ -121,8 +119,6 @@ const loadUserInfo = async () => {
       email: me.email,
       gender: me.gender,
       stu_level: me.stu_level,
-      class_id: me.class_id,
-      class_name: me.class_name,
       role: 'student',
     })
   } catch {
@@ -132,7 +128,6 @@ const loadUserInfo = async () => {
       userEmail.value = authStore.user.email || ''
       userGender.value = authStore.user.gender
       stuLevel.value = authStore.user.stu_level || null
-      userClass.value = authStore.user.class_name || null
     }
   }
 }
@@ -385,7 +380,6 @@ const navigateToPractice = (subject: any, mode: 'new' | 'record') => {
                 <div class="info-name">{{ userName }} <span v-if="stuLevel" class="aly-badge" :style="{ color: ratingColor, borderColor: ratingColor }">{{ stuLevel }}</span></div>
                 <div class="info-line">{{ userEmail || '—' }}</div>
                 <div class="info-line muted">{{ motto || '还没有设置座右铭' }}</div>
-                <div v-if="userClass" class="info-line muted">班级：{{ userClass }}</div>
               </div>
             </div>
           </section>

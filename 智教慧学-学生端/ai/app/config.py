@@ -36,10 +36,6 @@ class Settings(BaseSettings):
     DEEPSEEK_BASE_URL: str = ""
     DEEPSEEK_MODEL_NAME: str = ""
 
-    # ChromaDB
-    CHROMADB_HOST: str = ""
-    CHROMADB_PORT: int = 8000
-
     # 服务间认证（backend → ai）
     SERVICE_TOKEN: str = ""
 

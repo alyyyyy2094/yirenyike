@@ -36,6 +36,8 @@
 
 ### 基础设施
 - [x] 建 GitHub 远程仓库并推送 main：**alyyyyy2094/zhihuijiaoxue**（私有；本机 git 已配置 github.com 专用代理 `http.https://github.com/.proxy=127.0.0.1:7892`，代理换端口需同步更新；gh CLI 已登录）
+- [ ] learning_plan 死维度剥离：teacher_opinion（ai 两文件 + 前端两文件，权重 4→3）
+- [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump
 - [ ] 邀请协作者（GitHub 仓库页 Settings → Collaborators）
 - [ ] BGE-M3 / BGE-Reranker / OCR(MinerU) 服务部署（未部署时对应功能降级，Preferences 页可见状态）
 
@@ -45,7 +47,7 @@
 
 ## 已知问题 / 技术债
 
-1. GNN 三件套与 GraphRAG retriever 是 `pass` 占位；每日画像/每日一题定时任务未实现
+1. 每日画像/每日一题定时任务未实现
 2. quick 对话定义了 `quick_profile()` 但实际用 `deepseek_profile()`（`ai/app/api/chat.py`）
 3. 部分学生接口可选认证且回退用户 ID 1（`backend/app/core/deps.py`）
 4. RAG 图信号融合只查默认第一张图（`ai/app/engines/rag/pipeline.py` `resolve_default_graph`），多图语义不一致

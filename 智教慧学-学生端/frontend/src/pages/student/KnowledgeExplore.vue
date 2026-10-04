@@ -360,7 +360,7 @@ const isKnowledgePointLevel = computed(() => {
 })
 
 function handleNodeClick(node: GraphNode) {
-  // 与教师端一致：单击只负责选中并查看详情。
+  // 单击只负责选中并查看详情。
   store.selectNode(node)
 }
 

@@ -115,7 +115,7 @@ class MasteryService:
     async def sync_course_mastery(
         self, stu_id: int, course_id: int, db: AsyncSession
     ) -> dict[str, Any]:
-        """Recompute and upsert student_course_mastery for teacher dashboards."""
+        """Recompute and upsert student_course_mastery for dashboards."""
         hierarchy = await self.get_mastery_hierarchy(stu_id, course_id, db)
         result = await db.execute(
             select(StudentCourseMastery).where(

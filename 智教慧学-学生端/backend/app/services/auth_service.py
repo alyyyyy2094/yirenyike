@@ -41,8 +41,6 @@ class AuthService:
                 user_name=user.stu_name,
                 user_email=user.stu_email,
             )
-        elif user_type == "teacher":
-            return None  # 教师端已随单人化裁剪移除
         else:
             return None
 

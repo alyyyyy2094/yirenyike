@@ -39,10 +39,6 @@ class Settings(BaseSettings):
     REMOTE_MODEL_BASE_URL: str
     REMOTE_MODEL_NAME: str
 
-    # ChromaDB
-    CHROMADB_HOST: str
-    CHROMADB_PORT: int
-
     # Apache AGE（知识图谱图数据库）
     AGE_HOST: str
     AGE_PORT: int

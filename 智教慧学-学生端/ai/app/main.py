@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI
 
-from app.api import analysis, chat, gnn, kg, learning_plan, question_analysis, qa_score
+from app.api import analysis, chat, kg, learning_plan, question_analysis, qa_score
 from app.agent.router import router as agent_router
 from app.config import settings
 from app.dependencies import verify_service_token
@@ -62,7 +62,6 @@ app = FastAPI(title="ChuMa AI Engine", version="0.1.0", lifespan=lifespan)
 auth_dep = [Depends(verify_service_token)]
 
 app.include_router(chat.router, prefix="/rag", tags=["AI Chat"], dependencies=auth_dep)
-app.include_router(gnn.router, prefix="/gnn", tags=["GNN"], dependencies=auth_dep)
 app.include_router(kg.router, prefix="/kg", tags=["Knowledge Graph"], dependencies=auth_dep)
 
 # 学生 AI 学习分析路由

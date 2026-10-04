@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 class ModelProfile:
     """一个 LLM 端点的完整配置
 
-    无论是本地部署（vLLM/Ollama）还是远程 API（讯飞星火等），
+    无论是本地部署（vLLM/Ollama）还是远程 API，
     对调用方来说 interface 完全相同：base_url + model + auth。
     """
     base_url: str
