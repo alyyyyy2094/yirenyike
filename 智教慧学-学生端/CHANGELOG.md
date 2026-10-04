@@ -6,6 +6,7 @@
 ## [0.1.0] - 2026-10-04
 
 ### Added
+- 数据结构基准图谱建成（2026-10-05）：新增原创 8 章教材讲义 `corpus/数据结构教材.md`（按严蔚敏版章节体系，47 节），经 KG 流水线建图 260 知识点节点 / 770 边 / 57 章节，质量抽检通过
 - 文档体系：AGENTS.md（AI 会话入口）、docs/STATUS.md（活状态）、需求文档、技术文档、测试文档
 - git 仓库初始化（main，首次提交含全部源码与离线包说明）
 - GitHub 远程仓库落地：alyyyyy2094/zhihuijiaoxue（私有），main 全部历史已推送
@@ -16,6 +17,9 @@
 - 新增 docs/协作流程图.md：日常开发拉取/推送/PR 合并全流程图（Mermaid）+ 命令速查；AGENTS.md 文档索引同步
 - 产品内容范围由"408 考研 + 数据库原理"收窄为**只做数据结构**（代码中提示词/数据清理为待办，见 docs/STATUS.md）
 - docs/plans/ 设计文档清除参赛相关叙述（答辩/评委字样），技术内容不变
+
+### Fixed
+- 建图链路三处修复（2026-10-05）：上传临时目录被系统清理时自动创建；backend→ai 本机转发全部绕过系统代理（trust_env=False，修复 Windows 系统代理劫持导致的 502）；KG 写库对 LLM 抽取的 None 描述字段兜底为空串
 
 ### Removed
 - 参赛版文档归档至 docs/history/：PRD.md、主要思路.docx、赛事通知、architecture-diagram.html
