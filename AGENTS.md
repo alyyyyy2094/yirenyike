@@ -1,0 +1,103 @@
+# AGENTS.md — AI 会话须知
+
+> 本文件是每个 AI 会话的入口，**每次会话开始必读**；其余文档按"文档索引"按需读取，勿全量读取。
+> 最后更新：2026-10-04
+
+## 项目一句话
+
+**智教慧学 · 学生端**：面向**数据结构**单科的单人自用学习平台。内容范围已从"408 考研 + 数据库原理"收窄为**只做数据结构**（2026-10-04 决定，代码中残留的 408/数据库表述见 `docs/STATUS.md` 待办）。
+
+## 架构速览
+
+```
+frontend (Vue3 :8008) ──/api──► backend (FastAPI :8006) ──X-Service-Token──► ai (FastAPI :8001)
+                                     │                                          │
+                                     ▼                                          ▼
+                          PostgreSQL :5432 (业务表 + AGE 图 + pgvector) ←── Redis :6379 (KG 构建队列)
+```
+
+| 目录 | 职责 |
+| --- | --- |
+| `智教慧学-学生端/frontend/` | Vue3 + TS + Vite，aly 深色工作台；接口契约注册表在 `src/api/planned.ts` |
+| `智教慧学-学生端/backend/` | 业务后端：认证、练习、掌握度聚合、AI/OCR/KG 网关（纯转发） |
+| `智教慧学-学生端/ai/` | AI 引擎：Agent 编排、KG 七步构建流水线、三阶段 RAG、OCR、Redis worker |
+| `智教慧学-学生端/local-run/` | docker-compose（chuma-db / chuma-redis）+ 数据导出 db_dump.sql |
+| `智教慧学-学生端/docs/` | 本项目全部文档（索引见下） |
+| `docker-images/` | 离线数据库镜像 tar 包（不入库） |
+
+## 文档索引（按需读取）
+
+| 文档 | 何时读 |
+| --- | --- |
+| `智教慧学-学生端/docs/STATUS.md` | **每次会话开始**——当前进展、进行中任务、已知问题、下一步 |
+| `智教慧学-学生端/docs/技术文档.md` | 改 backend / ai 代码前，读对应模块章节 |
+| `智教慧学-学生端/docs/需求文档.md` | 决定"做什么/不做什么"之前 |
+| `智教慧学-学生端/docs/测试文档.md` | 声称"完成"之前，照它验证 |
+| `智教慧学-学生端/CHANGELOG.md` | 了解功能演进历史 |
+| `智教慧学-学生端/README.md` | 面向人的项目入口（接口总表在这里） |
+| `智教慧学-学生端/部署指南.md` / `离线包说明.md` | 环境搭建 / 离线分发问题 |
+| `智教慧学-学生端/docs/plans/*.md` | 需要设计背景或历史决策时（**决策记录，只读不改写**） |
+| `智教慧学-学生端/docs/history/` | 参赛版历史文档，仅考古用 |
+
+## 常用命令（Windows，Git Bash）
+
+```bash
+# 中间件（首次或重启用）
+cd 智教慧学-学生端/local-run && docker compose up -d
+# 还原数据库数据（测试账号/图谱/题目）
+docker exec -i chuma-db psql -U chuma -d chuma < 智教慧学-学生端/local-run/db_dump.sql
+
+# ① 后端 :8006
+cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m uvicorn app.main:app --port 8006
+# ② AI 服务 :8001
+cd 智教慧学-学生端/ai && .venv/Scripts/python.exe -m uvicorn app.main:app --port 8001
+# ③ 前端 :8008（strictPort，被占用会直接报错）
+cd 智教慧学-学生端/frontend && npm run dev
+```
+
+验证类：
+
+```bash
+# ai 单元测试（目前仅覆盖 kg_pipeline 剪枝/分层/prompt/跨章节）
+cd 智教慧学-学生端/ai && .venv/Scripts/python.exe -m pytest tests/ -q
+# 前端类型检查
+cd 智教慧学-学生端/frontend && npx vue-tsc --noEmit
+# backend 导入冒烟
+cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -c "import app.main"
+# 数据库迁移（空库时）
+cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade head
+```
+
+环境说明：仓库不含 node_modules / .venv / .env / Docker 镜像；新机器拉取后的重建步骤见 `docs/测试文档.md` 的"环境重建清单"。换目录后的离线包需先跑根目录 `fix-runtime.bat`。
+
+## 红线（违反即事故）
+
+1. **永不提交**：`.env`（含 API Key）、`node_modules/`、`.venv/`、`.python-runtime/`、`*.tar.gz`、`.mimosa/`；
+2. **只 commit 不 push**：push 远端、合并入 main 必须用户明确确认后执行；
+3. `docs/plans/` 是决策记录：**只新增，不改写不删除**；
+4. 注释、文档、commit message 一律中文；代码遵循各服务现有风格（backend 的 service 层模式、ai 的 dataclass + 降级路径模式）；
+5. 改 `.env.example` 新增配置时，必须同步 `backend/app/core/config.py` 或 `ai/app/config.py`，反之亦然。
+
+## Git 规范
+
+- 分支命名：`feature/<主题>`、`fix/<主题>`、`docs/<主题>`；
+- commit message：`<type>: <中文一句话>`，type ∈ feat / fix / docs / refactor / test / chore；
+- **一个 commit 只做一件事**；代码改动与其配套的文档更新放同一个 commit；
+- 永不直接 push 到 main（协作期），一律走分支 + Pull Request。
+
+## 任务收尾清单（每次写完代码必须逐条执行）
+
+1. **更新 `docs/STATUS.md`**：勾掉完成的、补上发现的、刷新"更新日期"；
+2. **`CHANGELOG.md` 追加一条**：日期 + type + 一句话（同一版本内追加即可）；
+3. **更新其他受影响的文档**（对照下表，没涉及的跳过）：
+
+   | 本次改动 | 需同步 |
+   | --- | --- |
+   | API 接口增删改 | `README.md` 接口表 + `frontend/src/api/planned.ts` 状态标记 |
+   | 数据模型 / 迁移 | `docs/技术文档.md` 数据模型节 + alembic 迁移文件 |
+   | 前端页面 / 路由 | `frontend/src/router/index.ts` + `api/planned.ts` |
+   | 构建流程 / 部署 / 依赖 | `部署指南.md` / `离线包说明.md` / `docs/测试文档.md` |
+   | 功能完成或放弃 | `docs/STATUS.md` + `CHANGELOG.md` |
+
+4. **验证后再 commit**：按 `docs/测试文档.md` 的验证清单执行对应检查；
+5. **commit**：格式见上方 Git 规范。

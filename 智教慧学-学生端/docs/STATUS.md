@@ -1,0 +1,58 @@
+# STATUS — 项目当前状态
+
+> 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
+> 更新日期：2026-10-04
+
+## 当前版本
+
+0.1.0（main 分支，已接 git，远程仓库待建）
+
+## 重大决定
+
+| 日期 | 决定 |
+| --- | --- |
+| 2026-10-04 | **内容范围收窄为只做数据结构**（原 408 考研 + 数据库原理）。平台架构不变，收窄的是提示词口径与灌入的图谱/题库内容 |
+| 2026-09-29 | 去教师端，转型单人自用（见 docs/plans/改善项-知识导入.md 的定位变更节） |
+
+## 已完成（可运行主链路）
+
+- 注册/登录/JWT、资料编辑；做题闭环五种题型（含简答题 LLM 评分）；掌握度自动聚合（知识点→小节→章节→学科）
+- KG 七步构建流水线（MD/TXT 直读；PDF/图片依赖 MinerU，当前未部署）
+- Agent 三模式对话（quick/deep/agent，SSE 流式 + v2 事件协议 + 工具过程面板 + kg_hit 子图）
+- 学习分析 / 学习规划 / 题目分析三个 ReAct Agent；图谱浏览与节点/边 CRUD
+- 文档体系建立（AGENTS.md + STATUS/需求/技术/测试/CHANGELOG），git 仓库已初始化
+
+## 进行中 / 待办
+
+### 数据结构范围落地（优先）
+- [ ] 清理代码中写死的 408/数据库表述：`ai/app/agent/orchestrator.py:133`、`ai/app/api/chat.py`（quick/deep 系统提示词）、`ai/app/agent/qa_score_agent.py`、`ai/app/agent/stu_analysis_agent.py`
+- [ ] 题库/课程数据收敛为数据结构单科（courses 表、questions 按 kg_node_name 挂接）
+- [ ] 用 test-docs/（二叉树、哈希表）等数据结构语料重建基准图谱
+
+### 个性化落地（按 docs/plans/智教慧学-个性化落地方案.md 的 P0→P1→P2 推进）
+- [ ] P0：图谱按掌握度染色、回答深度自适应（读者画像注入 + search_kg 输出掌握度标注）、掌握度批量接口
+- [ ] P1：卡点本 / SM-2 复习队列 / 错题共性 / 加权抽题（**前端页面已铺好**，见下）
+- [ ] 前置：改善项 1（图谱追加合并，借鉴 LightRAG）——一切个性化记账的地基
+
+### 基础设施
+- [ ] 建 GitHub 远程仓库并推送；邀请协作者
+- [ ] BGE-M3 / BGE-Reranker / OCR(MinerU) 服务部署（未部署时对应功能降级，Preferences 页可见状态）
+
+## 界面先行、后端待接入（前端已铺 UI，用 demo 数据 + "待接入"徽标）
+
+卡点本（StuckBook）、今日复习 SM-2（ReviewQueue）、错题共性（MistakePatterns）、偏好设置（Preferences）。接口契约已在 `frontend/src/api/planned.ts` 登记（status: planned）。
+
+## 已知问题 / 技术债
+
+1. GNN 三件套与 GraphRAG retriever 是 `pass` 占位；每日画像/每日一题定时任务未实现
+2. quick 对话定义了 `quick_profile()` 但实际用 `deepseek_profile()`（`ai/app/api/chat.py`）
+3. 部分学生接口可选认证且回退用户 ID 1（`backend/app/core/deps.py`）
+4. RAG 图信号融合只查默认第一张图（`ai/app/engines/rag/pipeline.py` `resolve_default_graph`），多图语义不一致
+5. 删图谱时 AGE 清图是尽力而为，失败仅告警，可能留孤儿图（`backend/app/api/knowledge.py`）
+6. AGE Cypher 用 f-string 拼接（有转义非参数化）；`mastery_service.py:27` 存在 GBK 乱码补丁 `"鍖呭惈"`
+7. `.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效；模型 Key 当前为空（AI 功能不可用，其余正常）
+8. backend / frontend 无自动化测试；alembic 迁移会建 teachers 等遗留表（历史不追溯）
+
+## 下一步建议顺序
+
+数据结构语料建基准图 → 提示词范围清理 → P0 个性化三项 → 改善项 1 追加合并

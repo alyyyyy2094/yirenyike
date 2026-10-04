@@ -1,0 +1,17 @@
+# 更新日志
+
+格式参照 Keep a Changelog；每条对应一次功能/修复合并，同一版本内追加。
+类型：Added（新增）/ Changed（变更）/ Fixed（修复）/ Removed（移除）。
+
+## [0.1.0] - 2026-10-04
+
+### Added
+- 文档体系：AGENTS.md（AI 会话入口）、docs/STATUS.md（活状态）、需求文档、技术文档、测试文档
+- git 仓库初始化（main，首次提交含全部源码与离线包说明）
+
+### Changed
+- 产品内容范围由"408 考研 + 数据库原理"收窄为**只做数据结构**（代码中提示词/数据清理为待办，见 docs/STATUS.md）
+
+### Removed
+- 参赛版文档归档至 docs/history/：PRD.md、主要思路.docx、赛事通知、architecture-diagram.html
+- 删除过时的 docs/sql/001_create_tables.sql（含已废弃教师表，建表以 alembic 迁移为准）

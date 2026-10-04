@@ -1,8 +1,8 @@
 # 智教慧学 · 学生端（单人自用学习平台）
 
-面向计算机科学学习场景（408 考研 + 数据库原理）的**单人自用**学习平台，由参赛作品《智教慧学》裁剪学生端而来。当前保留知识图谱、题目练习、学习分析、AI 对话（Agent/GraphRAG）等核心能力；教师端、互动专区已随定位变更移除。
+面向**数据结构**单科（内容范围已由 408 考研 + 数据库原理收窄，见 [docs/需求文档.md](docs/需求文档.md)）的**单人自用**学习平台，由参赛作品《智教慧学》裁剪学生端而来。当前保留知识图谱、题目练习、学习分析、AI 对话（Agent/GraphRAG）等核心能力；教师端、互动专区已随定位变更移除。
 
-> 本 README 以仓库中的实际代码为准。新方向的规划见 [docs/plans/](docs/plans/)。
+> 本 README 以仓库中的实际代码为准。AI 编码会话请先读仓库根 [AGENTS.md](../AGENTS.md)——那里有全部文档的索引。新方向的规划见 [docs/plans/](docs/plans/)。
 
 ## 与参赛作品的关系
 
@@ -93,7 +93,7 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 │   ├── app/kg_pipeline/      # OCR → 切片 → 抽取 → AGE/pgvector
 │   ├── app/engines/          # LLM、RAG、GNN 接口和客户端
 │   └── app/tasks/            # Redis worker 和 APScheduler
-├── docs/                     # PRD、架构图、SQL 参考、新方向方案（docs/plans/）
+├── docs/                     # 需求/技术/测试/状态文档，规划方案（docs/plans/），历史归档（docs/history/）
 ├── eval/                     # 效果评测脚本与结果
 ├── local-run/                # 本地中间件编排（AGE + pgvector 的 PostgreSQL、Redis）
 ├── test-docs/                # 知识图谱构建测试语料
@@ -189,9 +189,10 @@ npm run dev
 
 ## 相关文档
 
-- [产品需求与设计说明](docs/PRD.md)（参赛版，含教师侧叙述，仅作历史参考）
+- [需求文档](docs/需求文档.md)（当前定位的唯一事实来源）
+- [技术文档](docs/技术文档.md)、[测试文档](docs/测试文档.md)、[项目状态](docs/STATUS.md)、[更新日志](CHANGELOG.md)
 - [个性化落地方案](docs/plans/智教慧学-个性化落地方案.md)
 - [个性化输入与消费思路](docs/plans/智教慧学-个性化输入与消费思路.md)
 - [改善项清单（知识导入方向）](docs/plans/智教慧学-改善项-知识导入.md)
 - [知识导入缺陷分析](docs/plans/智教慧学-知识导入-缺陷分析.md)
-- [SQL 参考脚本](docs/sql/001_create_tables.sql)
+- [参赛版 PRD（历史归档）](docs/history/PRD.md)
