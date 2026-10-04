@@ -12,9 +12,11 @@
 
 ### Changed
 - 产品内容范围由"408 考研 + 数据库原理"收窄为**只做数据结构**（代码中提示词/数据清理为待办，见 docs/STATUS.md）
+- docs/plans/ 设计文档清除参赛相关叙述（答辩/评委字样），技术内容不变
 
 ### Removed
 - 参赛版文档归档至 docs/history/：PRD.md、主要思路.docx、赛事通知、architecture-diagram.html
 - 删除过时的 docs/sql/001_create_tables.sql（含已废弃教师表，建表以 alembic 迁移为准）
 - 删除 离线包说明.md：分发统一走 git + 部署指南，离线包路线废止
 - 删除 docs/history/ 归档目录（PRD、主要思路等）及各文档中的参赛作品相关叙述
+- 删除 eval/ 参赛时期评测脚本、数据与报告

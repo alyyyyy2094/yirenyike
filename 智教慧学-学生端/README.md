@@ -86,8 +86,7 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 │   ├── app/kg_pipeline/      # OCR → 切片 → 抽取 → AGE/pgvector
 │   ├── app/engines/          # LLM、RAG、GNN 接口和客户端
 │   └── app/tasks/            # Redis worker 和 APScheduler
-├── docs/                     # 需求/技术/测试/状态文档，规划方案（docs/plans/），历史归档（docs/history/）
-├── eval/                     # 效果评测脚本与结果
+├── docs/                     # 需求/技术/测试/状态文档，规划方案（docs/plans/）
 ├── local-run/                # 本地中间件编排（AGE + pgvector 的 PostgreSQL、Redis）
 ├── test-docs/                # 知识图谱构建测试语料
 └── .env.example              # 环境变量模板
