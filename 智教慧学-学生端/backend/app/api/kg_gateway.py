@@ -29,6 +29,8 @@ from app.services.kg_graph_service import KgGraphService
 router = APIRouter()
 
 KG_UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "kg_uploads")
+# 临时目录可能被系统清理，使用前确保存在（缺失时 mkstemp 直接抛 FileNotFoundError）
+os.makedirs(KG_UPLOAD_DIR, exist_ok=True)
 
 # KG 构建支持的输入类型（与 AI 引擎 kg_pipeline 的格式白名单保持一致）
 KG_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt", ".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".tif", ".webp"}
@@ -47,7 +49,7 @@ async def _proxy(request: Request, method: str, path: str, extra_params: dict | 
     if method in ("POST", "PUT"):
         kwargs["json"] = await request.json()
 
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(trust_env=False, ) as client:
         response = await client.request(method, f"{settings.AI_SERVICE_URL}{path}", **kwargs)
         if response.status_code >= 400:
             detail = response.text
@@ -108,7 +110,7 @@ async def start_kg_build(
         )
 
     # 转发到 AI 引擎，携带 graph_name
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
         response = await client.post(
             f"{settings.AI_SERVICE_URL}/kg/build",
             headers=_ai_headers(),
