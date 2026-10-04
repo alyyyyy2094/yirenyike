@@ -27,8 +27,8 @@
 
 ### 数据结构范围落地（优先）
 - [ ] 清理代码中写死的 408/数据库表述：`ai/app/agent/orchestrator.py:133`、`ai/app/api/chat.py`（quick/deep 系统提示词）、`ai/app/agent/qa_score_agent.py`、`ai/app/agent/stu_analysis_agent.py`
-- [ ] 题库/课程数据收敛为数据结构单科（courses 表、questions 按 kg_node_name 挂接）
-- [ ] 用 test-docs/（二叉树、哈希表）等数据结构语料重建基准图谱
+- [ ] 题库/课程数据收敛为数据结构单科——courses/questions 已确认为空（2026-10-04），待灌入数据结构题目
+- [ ] 用 test-docs/（二叉树、哈希表）等数据结构语料重建基准图谱——**旧图谱数据已全部清空（2026-10-04：删 binary_tree 测试图 24 节点/67 边 + kg_graphs 元数据；chunks/Redis/临时文件均为空），可随时重建**
 
 ### 个性化落地（按 docs/plans/智教慧学-个性化落地方案.md 的 P0→P1→P2 推进）
 - [ ] P0：图谱按掌握度染色、回答深度自适应（读者画像注入 + search_kg 输出掌握度标注）、掌握度批量接口
@@ -38,7 +38,7 @@
 ### 基础设施
 - [x] 建 GitHub 远程仓库并推送 main：**alyyyyy2094/zhihuijiaoxue**（私有；本机 git 已配置 github.com 专用代理 `http.https://github.com/.proxy=127.0.0.1:7892`，代理换端口需同步更新；gh CLI 已登录）
 - [ ] learning_plan 死维度剥离：teacher_opinion（ai 两文件 + 前端两文件，权重 4→3）
-- [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump
+- [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump（**注意：2026-10-04 图谱数据已清空，db_dump.sql 里的旧图谱视为废弃；重导出前不要还原 dump，否则旧图会回来**）
 - [x] 邀请协作者（GitHub 仓库页 Settings → Collaborators）——已加入，开发按多人协作纪律执行
 - [ ] BGE-M3 / BGE-Reranker / OCR(MinerU) 服务部署（未部署时对应功能降级，Preferences 页可见状态）
 
