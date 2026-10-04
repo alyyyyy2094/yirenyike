@@ -26,7 +26,7 @@
 ## 进行中 / 待办
 
 ### 数据结构范围落地（优先）
-- [ ] 清理代码中写死的 408/数据库表述：`ai/app/agent/orchestrator.py:133`、`ai/app/api/chat.py`（quick/deep 系统提示词）、`ai/app/agent/qa_score_agent.py`、`ai/app/agent/stu_analysis_agent.py`
+- [x] 清理代码中写死的 408/数据库表述（2026-10-04 完成：7 文件 9 处——chat.py quick+deep、orchestrator、stu_analysis、qa_score、question_analysis、learning_plan、read_document 示例词；实际范围比原记录多 3 处）
 - [ ] 题库/课程数据收敛为数据结构单科——courses/questions 已确认为空（2026-10-04），待灌入数据结构题目
 - [ ] 用 test-docs/（二叉树、哈希表）等数据结构语料重建基准图谱——**旧图谱数据已全部清空（2026-10-04：删 binary_tree 测试图 24 节点/67 边 + kg_graphs 元数据；chunks/Redis/临时文件均为空），可随时重建**
 
@@ -56,6 +56,7 @@
 6. AGE Cypher 用 f-string 拼接（有转义非参数化）；`mastery_service.py:27` 存在 GBK 乱码补丁 `"鍖呭惈"`
 7. `.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效；模型 Key 当前为空（AI 功能不可用，其余正常）
 8. backend / frontend 无自动化测试；alembic 迁移会建 teachers 等遗留表（历史不追溯）
+9. ai 存量 6 个单元测试失败（test_pruning / test_kg_hierarchical / test_cross_chapter_cap，stash 对照确认与 2026-10-04 提示词清理无关），待排查；本地 ai venv 缺 pytest，已在 requirements.txt 显式补声明
 
 ## 下一步建议顺序
 

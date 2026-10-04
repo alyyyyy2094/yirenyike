@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 MAX_TURNS = 8  # 最大推理轮次（4 个工具 + 缓冲）
 
 # ── Agent 系统提示词 ───────────────────────────────────────────
-STU_ANALYSIS_SYSTEM_PROMPT = """你是一位专业的 408 学习分析师。你的任务是对学生现阶段学习情况进行全面的学习分析。
+STU_ANALYSIS_SYSTEM_PROMPT = """你是一位专业的数据结构学习分析师。你的任务是对学生现阶段学习情况进行全面的学习分析。
 
 ## 你的能力
 
