@@ -5,12 +5,13 @@
 
 ## 当前版本
 
-0.1.0（main 分支，已接 git，远程仓库待建）
+0.1.0（GitHub 私有仓库 alyyyyy2094/zhihuijiaoxue，多人协作开发，main 只进 PR）
 
 ## 重大决定
 
 | 日期 | 决定 |
 | --- | --- |
+| 2026-10-04 | **开发状态转多人协作**（协作者已加入 GitHub 仓库）。产品定位不变，仍为单人自用平台；main 只进 PR，协作约定见 AGENTS.md「Git 规范（多人协作）」 |
 | 2026-10-04 | **内容范围收窄为只做数据结构**（原 408 考研 + 数据库原理）。平台架构不变，收窄的是提示词口径与灌入的图谱/题库内容 |
 | 2026-09-29 | 去教师端，转型单人自用（见 docs/plans/改善项-知识导入.md 的定位变更节） |
 
@@ -38,7 +39,7 @@
 - [x] 建 GitHub 远程仓库并推送 main：**alyyyyy2094/zhihuijiaoxue**（私有；本机 git 已配置 github.com 专用代理 `http.https://github.com/.proxy=127.0.0.1:7892`，代理换端口需同步更新；gh CLI 已登录）
 - [ ] learning_plan 死维度剥离：teacher_opinion（ai 两文件 + 前端两文件，权重 4→3）
 - [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump
-- [ ] 邀请协作者（GitHub 仓库页 Settings → Collaborators）
+- [x] 邀请协作者（GitHub 仓库页 Settings → Collaborators）——已加入，开发按多人协作纪律执行
 - [ ] BGE-M3 / BGE-Reranker / OCR(MinerU) 服务部署（未部署时对应功能降级，Preferences 页可见状态）
 
 ## 界面先行、后端待接入（前端已铺 UI，用 demo 数据 + "待接入"徽标）

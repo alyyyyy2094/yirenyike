@@ -77,12 +77,19 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade
 4. 注释、文档、commit message 一律中文；代码遵循各服务现有风格（backend 的 service 层模式、ai 的 dataclass + 降级路径模式）；
 5. 改 `.env.example` 新增配置时，必须同步 `backend/app/core/config.py` 或 `ai/app/config.py`，反之亦然。
 
-## Git 规范
+## Git 规范（多人协作）
 
-- 分支命名：`feature/<主题>`、`fix/<主题>`、`docs/<主题>`；
+> 2026-10-04 起仓库进入**多人协作开发**（产品定位不变，仍是单人自用平台）；协作者已通过 GitHub 邀请加入。
+
+- **main 只进 PR**：任何改动（含文档）一律从最新 main 切分支，完成后发 Pull Request；禁止直接 commit 到 main、禁止直接 push main；
+- 分支命名：`feature/<主题>`、`fix/<主题>`、`docs/<主题>`；从最新 main 切出，发 PR 前 `git pull --rebase origin main`；
 - commit message：`<type>: <中文一句话>`，type ∈ feat / fix / docs / refactor / test / chore；
 - **一个 commit 只做一件事**；代码改动与其配套的文档更新放同一个 commit；
-- 永不直接 push 到 main（协作期），一律走分支 + Pull Request。
+- **高冲突文件约定**：
+  - alembic 迁移：动数据库前先 `alembic heads` 确认单 head，迁移文件随分支及时合入，避免多 head 分叉；
+  - `frontend/src/api/planned.ts`：接口契约注册表，前后端改动都可能碰它，PR 前必须 rebase；
+  - `local-run/db_dump.sql`：重新导出前先在 PR/群里说明，避免覆盖他人测试数据变更；
+- `docs/STATUS.md` 是共享任务板：开工前读"进行中/待办"防撞车，认领任务时标注负责人，收尾立即更新并提交。
 
 ## 任务收尾清单（每次写完代码必须逐条执行）
 
