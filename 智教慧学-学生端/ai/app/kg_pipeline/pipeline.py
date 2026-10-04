@@ -179,6 +179,12 @@ class KGPipeline:
             logger.info("[KG] Phase 5: Cross-chapter extraction disabled, skipping")
         # Step 6: AGE Storage
         logger.info("[KG] Phase 6: AGE Storage")
+        # 自环边（LLM 抽取或跨章节同名依赖在同名合并后的副产物）对图谱无意义，
+        # 且会破坏前端章节层级解析（顶层章判定），写入前统一剔除
+        self_loops = [(u, v) for u, v in graph.edges() if u == v]
+        if self_loops:
+            graph.remove_edges_from(self_loops)
+            logger.info(f"[KG] Removed {len(self_loops)} self-loop edges before storage")
         self.storage.initialize_graph()
         edge_count = self.storage.write_graph(graph)
         logger.info(f"[KG] Written {edge_count} edges to AGE")
