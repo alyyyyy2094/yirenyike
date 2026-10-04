@@ -12,12 +12,6 @@ from app.schemas.chat import DeepChatRequest, QuickChatRequest
 router = APIRouter()
 
 
-@router.post("/query")
-async def rag_query():
-    """GraphRAG 增强问答 — 检索知识图谱 + 远程大模型生成"""
-    pass
-
-
 @router.post("/query/stream")
 async def quick_chat_stream(req: QuickChatRequest):
     """快速回答 — 流式输出（纯 LLM，不走 RAG）"""

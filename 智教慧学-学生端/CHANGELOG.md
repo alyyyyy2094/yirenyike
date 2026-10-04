@@ -22,3 +22,4 @@
 - 删除 eval/ 参赛时期评测脚本、数据与报告
 - 删除历史占位与死代码：GNN 模块（api/gnn、engines/gnn、scripts/train_gnn）、graphrag 占位引擎、kg_extract/build_kg 占位任务、frontend/tree.json（第三方组件库缓存）
 - 清理教师端遗留：teacher 登录分支、班级字段与展示（Dashboard/auth store/API 类型）、ChromaDB 配置、相关注释
+- 删除全部占位路由（learning 4 个、practice 2 个、knowledge 3 个、ai_gateway /recommend、ai /rag/query）与空壳文件（models/schemas/services 的 knowledge、schemas/gnn）

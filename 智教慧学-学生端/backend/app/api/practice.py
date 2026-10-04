@@ -150,13 +150,3 @@ async def get_dashboard_record_question(
     except ValueError:
         random_index = 0
     return {"question": question.model_dump(), "random_index": random_index, "id_list": id_list}
-
-
-@router.get("/exercise-records/analytics")
-async def get_exercise_records_analytics():
-    return {"message": "analytics endpoint - not in scope"}
-
-
-@router.post("/hint")
-async def get_hint():
-    return {"message": "hint endpoint - not in scope"}

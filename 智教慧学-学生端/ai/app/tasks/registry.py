@@ -6,7 +6,7 @@
 Usage:
     from app.tasks.registry import task_handler, scheduled_task
 
-    @task_handler("kg_extract")
+    @task_handler("kg_build")
     async def run_extraction(task_data: dict):
         ...
 

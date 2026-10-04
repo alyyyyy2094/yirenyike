@@ -13,21 +13,6 @@ from app.services.mastery_service import MasteryService
 router = APIRouter()
 
 
-@router.get("/dashboard")
-async def get_learning_dashboard():
-    return {"message": "dashboard endpoint - not in scope"}
-
-
-@router.get("/plan")
-async def get_learning_plan():
-    return {"message": "plan endpoint - not in scope"}
-
-
-@router.post("/plan/generate")
-async def generate_learning_plan():
-    return {"message": "plan generate endpoint - not in scope"}
-
-
 @router.get("/progress")
 async def get_learning_progress(
     current_user: dict = Depends(get_current_user_optional),
@@ -39,10 +24,6 @@ async def get_learning_progress(
     knowledge_mastery = await service.get_student_knowledge_mastery(stu_id, db)
     return {"course_mastery": course_mastery, "knowledge_mastery": knowledge_mastery}
 
-
-@router.get("/history")
-async def get_learning_history():
-    return {"message": "history endpoint - not in scope"}
 
 @router.get("/dashboard-progress")
 async def get_dashboard_progress(

@@ -168,9 +168,8 @@ npm run dev
 
 1. `frontend/Dockerfile` 不存在；中间件请用 `local-run/` 编排。
 2. Alembic 迁移仍会创建历史遗留的 teachers/classes 等表（迁移文件是历史，不追溯修改）；ORM 已不再映射它们。
-3. 部分旧接口仍返回 `not in scope` 或 `pass`（练习提示等）；前端保留少量占位页面。
-4. 部分学生接口使用可选认证并在无凭据时回退到用户 ID 1；正式部署前应补齐服务端鉴权。
-5. quick 对话的 profile 定义与实际路由实现不一致：定义了 `quick_profile()`，但 `/rag/query/stream` 使用 `deepseek_profile()`。
+3. 部分学生接口使用可选认证并在无凭据时回退到用户 ID 1；正式部署前应补齐服务端鉴权。
+4. quick 对话的 profile 定义与实际路由实现不一致：定义了 `quick_profile()`，但 `/rag/query/stream` 使用 `deepseek_profile()`。
 
 ## 路线图（docs/plans/）
 

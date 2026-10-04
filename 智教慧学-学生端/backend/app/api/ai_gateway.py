@@ -238,9 +238,3 @@ async def question_analysis(request: Request):
             params=params,
         )
         return resp.json()
-
-
-@router.post("/recommend")
-async def recommend_questions():
-    """GNN 题目推荐 — 转发到 ai/ 服务"""
-    pass
