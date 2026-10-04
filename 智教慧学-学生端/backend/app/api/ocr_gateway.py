@@ -24,7 +24,7 @@ async def create_ocr_task(
     end_page_id: int = Form(default=-1, description="结束页 (-1 表示全部)"),
 ):
     """提交 OCR 解析任务 — 转发到 AI 引擎"""
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
         # 构造 multipart/form-data
         form_data = {
             "lang": (None, lang),
@@ -51,7 +51,7 @@ async def create_ocr_task(
 @router.get("/tasks/{task_id}")
 async def get_ocr_task_status(task_id: str):
     """查询 OCR 任务状态 — 转发到 AI 引擎"""
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
         response = await client.get(
             f"{settings.AI_SERVICE_URL}/ocr/tasks/{task_id}",
             headers=_ai_headers(),
@@ -63,7 +63,7 @@ async def get_ocr_task_status(task_id: str):
 @router.get("/tasks/{task_id}/result")
 async def get_ocr_task_result(task_id: str):
     """获取 OCR 解析结果 ZIP — 转发到 AI 引擎"""
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
         response = await client.get(
             f"{settings.AI_SERVICE_URL}/ocr/tasks/{task_id}/result",
             headers=_ai_headers(),

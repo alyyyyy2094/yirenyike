@@ -84,7 +84,7 @@ async def delete_graph(
         import httpx
         from app.core.config import settings
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
             await client.post(
                 f"{settings.AI_SERVICE_URL}/kg/graph/delete",
                 headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
