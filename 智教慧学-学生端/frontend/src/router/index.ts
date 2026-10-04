@@ -1,0 +1,64 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { setupGuards } from './guards'
+
+/**
+ * 路由表 —— 工作台外壳（WorkbenchLayout），全部页面为 aly 深色风格。
+ * EP 组件经 Element Plus 暗色变量（html.dark + aly.scss 令牌映射）融入主题。
+ */
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    // ==================== Auth ====================
+    {
+      path: '/login',
+      component: () => import('@/pages/auth/Login.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/register',
+      component: () => import('@/pages/auth/Register.vue'),
+      meta: { public: true },
+    },
+
+    // ==================== 学习端（单人自用） ====================
+    {
+      path: '/student',
+      component: () => import('@/layouts/WorkbenchLayout.vue'),
+      redirect: '/student/home',
+      children: [
+        // 概览
+        { path: 'home', component: () => import('@/pages/student/HomeHub.vue') },
+        { path: 'dashboard', component: () => import('@/pages/student/Dashboard.vue') },
+        { path: 'plan', component: () => import('@/pages/student/LearningPlan.vue') },
+        // 知识：知识库负责导入（图谱随导入形成），知识图谱负责查看
+        { path: 'library', component: () => import('@/pages/student/KnowledgeLibrary.vue') },
+        { path: 'knowledge', component: () => import('@/pages/student/KnowledgeExplore.vue') },
+        // 练习：题目练习（含做题记录标签）
+        { path: 'practice', component: () => import('@/pages/student/PracticeHome.vue') },
+        { path: 'practice/panel', component: () => import('@/pages/student/Practice.vue') },
+        { path: 'mistakes', component: () => import('@/pages/student/MistakePatterns.vue') },
+        // AI 助学
+        { path: 'chat', component: () => import('@/pages/student/Chat.vue') },
+        // 巩固
+        { path: 'review', component: () => import('@/pages/student/ReviewQueue.vue') },
+        { path: 'stuck', component: () => import('@/pages/student/StuckBook.vue') },
+        // 设置
+        { path: 'preferences', component: () => import('@/pages/student/Preferences.vue') },
+      ],
+    },
+
+    {
+      path: '/',
+      redirect: '/login',
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      component: () => import('@/pages/misc/404.vue'),
+      meta: { public: true },
+    },
+  ],
+})
+
+setupGuards(router)
+
+export default router

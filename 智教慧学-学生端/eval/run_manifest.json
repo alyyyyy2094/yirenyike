@@ -1,0 +1,60 @@
+{
+  "generated_at": "2026-09-03T08:46:40.446388+00:00",
+  "database_reference_counts": {
+    "document_chunks_loaded": 1189,
+    "questions_loaded": 800,
+    "user_record_tables_read": false
+  },
+  "evaluators": {
+    "graphrag": {
+      "path": "E:\\PythonProjects\\chuma\\eval\\graphrag_evidence_eval.py",
+      "sha256": "f52f6d71ac8b2cc4c4daaaa009eb2837aa48a547171a551b26e220eb9013cdf0"
+    },
+    "recommendation": {
+      "path": "E:\\PythonProjects\\chuma\\eval\\recommendation_rule_consistency.py",
+      "sha256": "c4dd099e885dad57d87cd115a32e01c7c28ade21ce996baa49ac94621b865f51"
+    },
+    "teacher": {
+      "path": "E:\\PythonProjects\\chuma\\eval\\src\\eval_teacher_lesson_plan\\eval.py",
+      "sha256": "52cc91c2ade25d348fbe248c6d7e00d46e41e1d230316539d9ed94989e2b3ac9"
+    }
+  },
+  "files": [
+    {
+      "path": "E:\\PythonProjects\\chuma\\eval\\data\\graphrag_gold.json",
+      "sha256": "255eb84807bba2f8b25057511a5ff8df8142241ce87d6828cfdb7ad572b9060a"
+    },
+    {
+      "path": "E:\\PythonProjects\\chuma\\eval\\data\\graphrag_predictions.json",
+      "sha256": "cfb9211d81b0809e13b8a9670e422c869d95cae7874a3adf651d7408f5b70e2a"
+    },
+    {
+      "path": "E:\\PythonProjects\\chuma\\eval\\data\\recommendation_gold.json",
+      "sha256": "ce983cd02e7293250452d0e1221cf1d82e42d3b5cfcb03d5ee6aacc4186a14e9"
+    },
+    {
+      "path": "E:\\PythonProjects\\chuma\\eval\\data\\recommendation_predictions.json",
+      "sha256": "daf90706d8ae5a9016fd36258ec314919dc8a19c069aef6f8964f60b334a162a"
+    },
+    {
+      "path": "E:\\PythonProjects\\chuma\\eval\\data\\teacher_content_contract.json",
+      "sha256": "4e7fff12cbe3b57510950d464e11e936a1268b8a9e815ccd392b817406d8e4ce"
+    },
+    {
+      "path": "E:\\PythonProjects\\chuma\\eval\\results\\graphrag_evidence.json",
+      "sha256": "2fc4beb5a175b4ee98134706c1b343742a53a579b04989331defd63d6e8a6deb"
+    },
+    {
+      "path": "E:\\PythonProjects\\chuma\\eval\\results\\recommendation_rule_consistency.json",
+      "sha256": "802f5095519cd37d00cfa6352d0377f00d09815a83f760877bc58ad4311b5f0f"
+    },
+    {
+      "path": "E:\\PythonProjects\\chuma\\eval\\results\\teacher_content_contract.json",
+      "sha256": "d4a8f09a70e14af1e73c140eb129cfb540af6a0136073e3ed9f55b613769d149"
+    },
+    {
+      "path": "E:\\PythonProjects\\chuma\\eval\\evaluation_report.md",
+      "sha256": "b0e5be29e079ee3d9f36e1a76dcc4ba73e9258f372e71f6af8b582cf94099573"
+    }
+  ]
+}

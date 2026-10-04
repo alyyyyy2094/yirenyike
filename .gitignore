@@ -1,0 +1,12 @@
+# 离线包大文件（可再获取或另行分发，不入库）
+docker-images/
+
+# 内置 Python 解释器（70MB，fix-runtime.bat 会重建指向，不入库）
+.python-runtime/
+
+# 工具运行状态
+.mimosa/
+
+# 系统文件
+.DS_Store
+Thumbs.db

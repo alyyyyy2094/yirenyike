@@ -1,0 +1,197 @@
+# 智教慧学 · 学生端（单人自用学习平台）
+
+面向计算机科学学习场景（408 考研 + 数据库原理）的**单人自用**学习平台，由参赛作品《智教慧学》裁剪学生端而来。当前保留知识图谱、题目练习、学习分析、AI 对话（Agent/GraphRAG）等核心能力；教师端、互动专区已随定位变更移除。
+
+> 本 README 以仓库中的实际代码为准。新方向的规划见 [docs/plans/](docs/plans/)。
+
+## 与参赛作品的关系
+
+- **来源**：`05—作品代码` 全量学生端代码（frontend / backend / ai / docs / eval）；
+- **已移除**：教师端全部页面与接口（`/api/teacher`、班级教学建议 Agent）、互动专区、消息提醒、教师/管理员角色与注册登录分支、教师/班级数据模型；
+- **继承的修复**：上传落盘路径穿越与同名竞态（mkstemp 服务端命名）、pptx XML 实体扩展（defusedxml）；
+- **既定方向**（见 docs/plans/）：转型"普遍性基准库 + 个性化叠加"的单人学习平台，改善项 1（图谱追加合并）是一切后续能力的前置。
+
+## 当前已接通功能
+
+- 注册、登录、个人资料编辑和 JWT 会话（单用户角色）。
+- 学习仪表盘：个人信息、学科进度、AI 学习分析、随机新题和历史题目入口。
+- 知识图谱探索：选择图谱、查看节点与边、搜索知识点、查看节点详情和关联题目。
+- 题目练习：单选、多选、判断、填空和简答题；提交后保存做题记录。
+- 做题闭环：客观题自动判定，填空题按空计分，简答题调用 AI 按 10 分制评分，并据此更新知识点/学科掌握度。
+- 做题记录和按学科筛选的错题记录。
+- AI 助学：快速回答、深度回答、Agent 智能体三种模式，支持流式输出、工具调用过程和知识图谱命中结果展示。
+- 学习规划：按学科综合 AI 分析、知识掌握、做题情况生成规划，对数据不足提供兜底状态。
+- OCR 文档解析：上传 PDF 或图片，异步查询任务并下载 ZIP 结果。
+- 知识图谱自动构建：上传 PDF/Markdown/TXT，异步查看节点、边和文档切片统计。
+
+## 系统架构
+
+```text
+浏览器
+   │  /api/*
+   ▼
+backend（FastAPI：认证、业务数据、网关）
+   ├── HTTP + X-Service-Token ──► ai（FastAPI：LLM、Agent、OCR、KG Pipeline）
+   ├── PostgreSQL（业务表、AGE 图、pgvector 文档切片）
+   └── Redis（KG 异步队列、任务结果缓存）
+                                      │
+                                      ├── 远程/本地 OpenAI 兼容模型
+                                      ├── OCR VLM 服务（MinerU HTTP client）
+                                      ├── BGE-M3 embedding 服务
+                                      ├── BGE-Reranker-v2-M3 服务
+                                      └── 可选 MCP Server
+```
+
+### 知识图谱构建流程
+
+`POST /api/kg/build` 上传文件后，后端保存临时文件（mkstemp 服务端命名 + 扩展名白名单）、写入 `kg_graphs` 元数据并把任务发送到 Redis。AI worker 随后执行：
+
+1. PDF/图片通过 OCR 转成 Markdown；Markdown/TXT 可直接读取。
+2. 按 Markdown 标题层级和段落切分文档。
+3. 根据章节路径生成 `Chapter` 节点。
+4. 调用知识图谱模型抽取知识点和关系。
+5. 合并、去重、挂载章节节点，并可抽取跨章节依赖。
+6. 将图写入 Apache AGE。
+7. 使用 BGE-M3 生成文档切片向量，写入 PostgreSQL 的 `document_chunks` 表。
+
+### Agent 与 RAG
+
+Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内置的主要工具包括：
+
+- `search_kg`：查询 AGE 中的知识节点，未精确命中时可用节点向量进行语义降级搜索。
+- `read_document`：执行"向量粗排 → AGE 图信号融合 → BGE-Reranker 精排"的文档检索。
+- MCP 工具：AI 服务启动时读取 `MCP_SERVER_URLS`，动态注册可用的 Streamable HTTP MCP Server 工具。
+
+## 技术栈
+
+| 层次 | 当前实现 |
+| --- | --- |
+| 前端 | Vue 3、TypeScript、Vite、Vue Router、Pinia、Element Plus、Tailwind CSS |
+| 可视化 | ECharts、Three.js、3d-force-graph、AntV G6、Monaco Editor、Marked、KaTeX |
+| 业务后端 | FastAPI、SQLAlchemy asyncio、asyncpg、Pydantic Settings、Alembic |
+| 认证 | JWT（`python-jose`）和密码哈希（`passlib/bcrypt`） |
+| AI 服务 | FastAPI、OpenAI 兼容 HTTP 客户端、Agent/ReAct 流程、MinerU、NetworkX、PyTorch/PyG |
+| 数据库 | PostgreSQL、Apache AGE、pgvector、pg_trgm |
+| 队列与缓存 | Redis、APScheduler |
+| 外部能力 | 远程/本地 LLM、OCR VLM、BGE-M3、BGE-Reranker、可选 MCP |
+
+## 项目结构
+
+```text
+.
+├── frontend/                 # Vue 3 前端（仅学习端页面）
+│   ├── src/pages/student/    # 仪表盘、图谱、练习、AI 助学、OCR、建库等页面
+│   ├── src/components/       # 聊天、图谱可视化等组件
+│   └── src/router/           # 路由与登录态守卫（无角色区分）
+├── backend/                  # 业务后端
+│   ├── app/api/              # 认证、学习、练习、AI/OCR/KG 网关
+│   ├── app/services/         # 业务服务和掌握度聚合
+│   ├── app/models/           # SQLAlchemy 模型
+│   └── alembic/versions/     # 数据库迁移（含历史遗留的教师端表）
+├── ai/                       # AI 引擎
+│   ├── app/agent/            # Agent 编排、工具注册和数据查询工具
+│   ├── app/kg_pipeline/      # OCR → 切片 → 抽取 → AGE/pgvector
+│   ├── app/engines/          # LLM、RAG、GNN 接口和客户端
+│   └── app/tasks/            # Redis worker 和 APScheduler
+├── docs/                     # PRD、架构图、SQL 参考、新方向方案（docs/plans/）
+├── eval/                     # 效果评测脚本与结果
+├── local-run/                # 本地中间件编排（AGE + pgvector 的 PostgreSQL、Redis）
+├── test-docs/                # 知识图谱构建测试语料
+└── .env.example              # 环境变量模板
+```
+
+## 环境要求
+
+- Node.js 18+（前端 Vite；建议 `npm ci`）。
+- Python 3.11+。
+- PostgreSQL：必须提供 Apache AGE、pgvector 和 pg_trgm 扩展——直接用 `local-run/docker-compose.yml`。
+- Redis 7+。
+- OpenAI 兼容 LLM、OCR VLM、embedding 和 reranker 服务。
+
+## 配置环境变量
+
+```powershell
+Copy-Item .env.example .env
+```
+
+至少检查：`DATABASE_URL`、`AGE_*`（与 PostgreSQL 同实例）、`AI_SERVICE_URL`、`AI_SERVICE_TOKEN`/`SERVICE_TOKEN`（两者相同值）、`REMOTE_MODEL_*`（实际使用的模型）、`OCR_VLM_URL`、`BGE_M3_URL`、`BGE_RERANKER_URL`、可选 `MCP_SERVER_URLS`。
+
+## 本地开发启动
+
+### 1. 启动 PostgreSQL 和 Redis
+
+```powershell
+Set-Location local-run
+docker compose up -d
+```
+
+`Dockerfile.db` 基于 `apache/age:release_PG16_1.5.0` 镜像加装 pgvector，已满足知识图谱和 RAG 的扩展要求。
+
+### 2. 安装并迁移 backend
+
+```powershell
+Set-Location backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+alembic upgrade head
+uvicorn app.main:app --reload --port 8006
+```
+
+### 3. 启动 ai
+
+```powershell
+Set-Location ai
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8001
+```
+
+### 4. 启动 frontend
+
+```powershell
+Set-Location frontend
+npm ci
+npm run dev
+```
+
+`vite.config.ts`：前端 `http://localhost:8008`（strictPort），`/api` 代理到 `http://localhost:8006`。
+
+从零重建整套环境的完整步骤（含数据库数据还原）见 [部署指南.md](部署指南.md)。
+
+## 常用接口
+
+| 模块 | 典型接口 |
+| --- | --- |
+| 认证 | `POST /api/auth/register/student`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/profile` |
+| 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy` |
+| 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`GET /api/practice/exercise-records` |
+| 图谱 | `GET /api/knowledge/graphs`、`POST /api/kg/build`、`GET /api/kg/build/status/{task_id}`、`GET /api/kg/graph/data` |
+| AI 对话 | `POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`、`POST /api/ai/agent/chat`（SSE） |
+| AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question` |
+| OCR | `POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |
+
+## 当前限制与未完成项
+
+1. `frontend/Dockerfile` 不存在；中间件请用 `local-run/` 编排。
+2. Alembic 迁移仍会创建历史遗留的 teachers/classes 等表（迁移文件是历史，不追溯修改）；ORM 已不再映射它们。
+3. GNN 推荐接口（`ai/app/api/gnn.py`）和离线训练脚本仍是 `pass/TODO`。
+4. 部分旧接口仍返回 `not in scope` 或 `pass`（旧版 GraphRAG 查询、练习提示等）；前端保留少量占位页面。
+5. 部分学生接口使用可选认证并在无凭据时回退到用户 ID 1；正式部署前应补齐服务端鉴权。
+6. quick 对话的 profile 定义与实际路由实现不一致：定义了 `quick_profile()`，但 `/rag/query/stream` 使用 `deepseek_profile()`。
+
+## 路线图（docs/plans/）
+
+1. **改善项 1**：知识图谱"追加合并"写入模式（借鉴 LightRAG）——解锁后续一切能力的前置；
+2. **改善项 3 + 2**：图谱分级标记（基准图/资料图）+ 自建个人基准库；
+3. **个性化落地**：图谱按掌握度染色、回答深度自适应、薄弱加权检索、SM-2 复习队列（见《个性化落地方案》P0/P1/P2）。
+
+## 相关文档
+
+- [产品需求与设计说明](docs/PRD.md)（参赛版，含教师侧叙述，仅作历史参考）
+- [个性化落地方案](docs/plans/智教慧学-个性化落地方案.md)
+- [个性化输入与消费思路](docs/plans/智教慧学-个性化输入与消费思路.md)
+- [改善项清单（知识导入方向）](docs/plans/智教慧学-改善项-知识导入.md)
+- [知识导入缺陷分析](docs/plans/智教慧学-知识导入-缺陷分析.md)
+- [SQL 参考脚本](docs/sql/001_create_tables.sql)

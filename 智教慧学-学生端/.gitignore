@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node
+node_modules/
+frontend/dist/
+
+# 环境与密钥（.env 含 API Key，绝不入库）
+.env
+!.env.example
+
+# IDE / 编辑器
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# 模型产物（体积大，不入库）
+ai/data/models/*.pt
+ai/data/models/*.pth
+ai/data/models/*.bin
+
+# 工具运行状态
+.mimosa/
+.claude/
+.agents/
+.worktrees/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 本地运行日志
+.run-*.log

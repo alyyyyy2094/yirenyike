@@ -1,0 +1,3416 @@
+{
+  "evaluator": "teacher-lesson-plan-contract-v1",
+  "metric": "教师教案内容契约",
+  "metric_key": "teacher_lesson_plan_content_contract_pass_rate",
+  "summary": {
+    "sample_count": 50,
+    "passed_count": 48,
+    "failed_count": 2,
+    "pass_rate": 0.96,
+    "mean_content_score": 0.998888,
+    "mean_core_knowledge_coverage": 1.0,
+    "mean_textbook_evidence_validity": 0.995556
+  },
+  "results": [
+    {
+      "sample_id": "lesson-plan-case-001",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "进程基本状态",
+          "进程唤醒",
+          "进程状态变迁图"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-002",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "进程基本状态",
+          "进程创建",
+          "进程控制块"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-003",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "信箱通信",
+          "进程通信",
+          "信号量"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-004",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "多线程",
+          "进程基本状态",
+          "就绪状态"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-005",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "进程通信",
+          "内核线程",
+          "Windows系统的线程调度"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-006",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "多线程",
+          "进程创建",
+          "线程"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-007",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "进程唤醒",
+          "线程",
+          "进程创建"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-008",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "进程调度",
+          "进程优先数调度算法",
+          "优先级调度与时间片调度相结合的调度算法"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-009",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "优先级调度与时间片调度相结合的调度算法",
+          "进程优先数调度算法",
+          "优先调度算法"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-010",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "作业调度",
+          "优先级调度与时间片调度相结合的调度算法",
+          "进程优先数调度算法"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-011",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "优先调度算法",
+          "优先级调度与时间片调度相结合的调度算法",
+          "进程优先数调度算法"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-012",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "优先级调度与时间片调度相结合的调度算法",
+          "进程优先数调度算法",
+          "优先调度算法"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-013",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "时间片调度程序",
+          "进程优先数调度算法",
+          "优先级调度与时间片调度相结合的调度算法"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-014",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "进程切换",
+          "进程互斥",
+          "信号量"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-015",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "临界资源",
+          "进程同步",
+          "进程互斥"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-016",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "进程互斥",
+          "程序的并发执行",
+          "产生死锁的4个必要条件"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-017",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "进程互斥",
+          "P操作",
+          "进程"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-018",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "程序的并发执行",
+          "信号量",
+          "进程互斥"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-019",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "进程互斥",
+          "程序的并发执行",
+          "死锁避免"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-020",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "进程互斥",
+          "程序的并发执行",
+          "进程等待"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-021",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "死锁避免",
+          "产生死锁的4个必要条件",
+          "课程知识点3"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-022",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "死锁避免",
+          "资源分配程序",
+          "资源分配图"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-023",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "死锁避免",
+          "产生死锁的4个必要条件",
+          "资源的申请与释放"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-024",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "死锁避免",
+          "资源的申请与释放",
+          "产生死锁的4个必要条件"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-025",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "资源分配程序",
+          "死锁避免",
+          "银行家算法"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-026",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "动态地址变换",
+          "分区分配",
+          "回收分区"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-027",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "静态重定位",
+          "动态重定位",
+          "拼接技术"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-028",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "首次适应算法",
+          "分区分配",
+          "分页存储管理"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-029",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "段页式地址变换",
+          "段式存储管理",
+          "分页存储管理"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-030",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "段式存储管理",
+          "主存管理",
+          "分页存储管理"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-031",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "段页式存储管理",
+          "段式存储管理",
+          "分页存储管理"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-032",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "页表",
+          "分区存储管理",
+          "段式地址结构"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-033",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "段式存储管理",
+          "分页存储管理",
+          "首次适应算法"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-034",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "虚拟存储器",
+          "物理主存",
+          "主存管理"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-035",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "段页式存储管理",
+          "页面置换算法",
+          "缺页中断率"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-036",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "LRU算法",
+          "缺页中断",
+          "页面置换算法"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-037",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "页面置换算法",
+          "分页存储管理",
+          "虚拟存储技术"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-038",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "分页存储管理",
+          "缺页中断",
+          "主存管理"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-039",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "页面置换算法",
+          "分页存储管理",
+          "请求分页系统"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-040",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "设备文件",
+          "文件系统",
+          "系统打开文件表"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-041",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "目录文件",
+          "文件保护",
+          "文件系统"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-042",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "索引文件结构",
+          "文件共享",
+          "文件的逻辑结构"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-043",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "文件的逻辑结构",
+          "多级文件目录",
+          "记录式文件"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-044",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "索引文件结构",
+          "索引文件",
+          "目录文件"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-045",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "索引文件结构",
+          "文件系统调用",
+          "存取权限"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-046",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "文件系统调用",
+          "目录文件",
+          "文件的逻辑结构"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-047",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "文件描述符",
+          "目录文件",
+          "文件系统"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-048",
+      "content_contract_passed": true,
+      "content_score": 1.0,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "目录文件",
+          "文件系统",
+          "文件的逻辑结构"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 1.0,
+        "valid": 9,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-049",
+      "content_contract_passed": false,
+      "content_score": 0.9722,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "文件系统",
+          "位示图",
+          "文件存储空间管理"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 0.8889,
+        "valid": 8,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    },
+    {
+      "sample_id": "lesson-plan-case-050",
+      "content_contract_passed": false,
+      "content_score": 0.9722,
+      "content_checks": {
+        "slide_count": {
+          "actual": 9,
+          "expected": 9,
+          "passed": true
+        },
+        "duration_45_minutes": {
+          "actual": 45,
+          "expected": 45,
+          "passed": true
+        },
+        "classroom_qa": {
+          "paired_slides": 9,
+          "minimum": 1,
+          "passed": true
+        },
+        "placeholder_free": {
+          "hits": [],
+          "passed": true
+        },
+        "required_structure": {
+          "checks": {
+            "cover": true,
+            "knowledge_context": true,
+            "example_or_process": true,
+            "student_activity": true,
+            "closing": true
+          },
+          "passed": true
+        }
+      },
+      "core_knowledge_coverage": {
+        "value": 1.0,
+        "matched": 3,
+        "required": 3,
+        "available": true,
+        "threshold": 0.8,
+        "matched_points": [
+          "设备分配",
+          "设备独立性",
+          "I/O控制方式"
+        ]
+      },
+      "textbook_evidence_validity": {
+        "value": 0.8889,
+        "valid": 8,
+        "total": 9,
+        "available": true,
+        "threshold": 0.9
+      },
+      "base_validator_pptx_check": {
+        "provided": false,
+        "path": "",
+        "exists": false,
+        "slide_count": 0,
+        "expected_slide_count": 9,
+        "all_slides_have_text": false,
+        "passed": false,
+        "errors": [
+          "pptx path was not provided"
+        ]
+      },
+      "base_full_contract_passed": false
+    }
+  ]
+}

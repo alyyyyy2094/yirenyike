@@ -1,0 +1,93 @@
+/**
+ * 接口注册表 —— 全部功能模块的 API 契约清单（单一事实来源）。
+ *
+ * status 含义：
+ *   live    已接通：前端已实现调用，后端接口存在
+ *   planned 待接入：按 docs/plans/ 设计预留，后端接口待实现；
+ *           实现时在对应 api/*.ts 补充请求函数，并把此处的 status 改为 live
+ *
+ * 每个功能页面通过 <ApiPanel :endpoints="..."> 把清单展示在界面上，
+ * 便于后续添加与维护；新增接口时先在这里登记，再写调用。
+ */
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+export interface EndpointSpec {
+  method: HttpMethod
+  /** 后端路径（不含 /api 前缀，与 frontend/src/api/request 的 baseURL 一致） */
+  path: string
+  desc: string
+  status: 'live' | 'planned'
+}
+
+/* ---------------- 概览 / 主页 ---------------- */
+
+export const HOME_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/knowledge/graphs', desc: '知识图谱列表（统计卡：图谱数）', status: 'live' },
+  { method: 'GET', path: '/learning/dashboard-progress', desc: '学科学习进度（统计卡：平均进度）', status: 'live' },
+  { method: 'GET', path: '/practice/exercise-records', desc: '做题记录（统计卡：累计做题）', status: 'live' },
+  { method: 'GET', path: '/review/due', desc: '今日到期复习项数（统计卡：待复习）', status: 'planned' },
+  { method: 'GET', path: '/stuck-points?status=open', desc: '未解决卡点数（统计卡：卡点）', status: 'planned' },
+]
+
+/* ---------------- 今日复习（SM-2 间隔重复队列，落地方案·方向四） ---------------- */
+
+export const REVIEW_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/review/due', desc: '到期复习项清单（题 + 知识点两类）', status: 'planned' },
+  { method: 'POST', path: '/review/{item_id}/grade', desc: '三档回忆自评：忘了(重置明天) / 费劲(间隔微增) / 顺利(1→6→×EF)', status: 'planned' },
+  { method: 'GET', path: '/review/forecast?days=7', desc: '未来 7 天到期量前瞻', status: 'planned' },
+  { method: 'DELETE', path: '/review/{item_id}', desc: '移出复习队列', status: 'planned' },
+]
+
+/* ---------------- 卡点本（对话困惑的结构化沉淀，落地方案·方向三） ---------------- */
+
+export const STUCK_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '卡点清单（按知识点分组、时间倒序；只看未解决=重做清单）', status: 'planned' },
+  { method: 'PATCH', path: '/stuck-points/{id}', desc: '标记已解决 / 编辑条目（条目可增删是噪声唯一闸门）', status: 'planned' },
+  { method: 'DELETE', path: '/stuck-points/{id}', desc: '删除卡点', status: 'planned' },
+  { method: 'POST', path: '/stuck-points/{id}/redo', desc: '生成卡点重做练习（关联题目）', status: 'planned' },
+  { method: 'POST', path: '/stuck-points/distill', desc: 'LLM 提炼合并同点反复卡（可选增强）', status: 'planned' },
+]
+
+/* ---------------- 基准库管理（普遍性地基，改善项 2/3/5） ---------------- */
+
+export const BASELIB_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/knowledge/graphs?scope=base', desc: '基准图列表（scope 标记：base / material）', status: 'planned' },
+  { method: 'POST', path: '/kg/build', desc: '建库入口——上传规范教材构建基准图（已接通，见"图谱构建"页）', status: 'live' },
+  { method: 'GET', path: '/kg/build/status/{task_id}', desc: '构建进度与统计', status: 'live' },
+  { method: 'GET', path: '/kg/build/quality/{kg_graph_id}', desc: '构建质量报告：失败 chunk 数 / 剪枝数 / 章节覆盖率', status: 'planned' },
+  { method: 'PUT', path: '/knowledge/graphs/{id}/scope', desc: '设置图谱 scope（基准图误删保护挂在此）', status: 'planned' },
+]
+
+/* ---------------- 个人资料（个人层内容增益，改善项 1/4） ---------------- */
+
+export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
+  { method: 'POST', path: '/kg/merge/upload', desc: '上传笔记/讲义 → 追加合并进基准图（MERGE upsert，非新建孤图）', status: 'planned' },
+  { method: 'GET', path: '/kg/merge/preview/{task_id}', desc: '合并预览：将合并 / 将新建节点清单（合并前确认制）', status: 'planned' },
+  { method: 'POST', path: '/kg/merge/confirm/{task_id}', desc: '确认落库；裁决结果回写别名表', status: 'planned' },
+  { method: 'GET', path: '/knowledge/annotations', desc: '节点级个人标注（笔记/理解/复盘）清单', status: 'planned' },
+]
+
+/* ---------------- 错题共性（文本型状态输入，输入与消费思路·输入 4） ---------------- */
+
+export const MISTAKE_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/mistakes/patterns', desc: '薄弱模式条目（知识点 × 题型分布，可增删）', status: 'planned' },
+  { method: 'GET', path: '/practice/exercise-records?wrong=true', desc: '原始错题记录（已接通，共性的数据源）', status: 'live' },
+  { method: 'POST', path: '/mistakes/patterns/{id}/practice', desc: '按模式"再练一组"', status: 'planned' },
+]
+
+/* ---------------- 偏好设置（状态类输入的档位，落地方案·user_preferences） ---------------- */
+
+export const PREFERENCE_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/preferences', desc: '读取偏好：备考日期 / 目标 / 解释风格 / 严格度档位', status: 'planned' },
+  { method: 'PUT', path: '/preferences', desc: '保存偏好（缺失时全部走默认档：直答优先、风格中性）', status: 'planned' },
+]
+
+/* ---------------- 既有核心功能（已接通，入口见导航） ---------------- */
+
+export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/kg/graph/data', desc: '图数据（方向一将增加 with_mastery=true 节点染色）', status: 'live' },
+  { method: 'POST', path: '/ai/agent/chat', desc: 'Agent 对话（SSE；方向二将注入读者画像 + 工具结果掌握度标注）', status: 'live' },
+  { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
+  { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五将结构化落图、自动核销）', status: 'live' },
+]
