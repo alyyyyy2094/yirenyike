@@ -319,7 +319,8 @@ function updateWaveOverlayPositions(positions: Map<string, [number, number]>) {
   const activeIds = new Set<string>()
   for (const [nodeId, point] of positions) {
     const node = nodeMap.get(nodeId)
-    if (!node || node.type === 'Chapter') continue
+    // 章/知识点统一水球化（buildChartNode 已将节点设为透明），漏画任何一类都会隐身
+    if (!node) continue
     activeIds.add(nodeId)
 
     const signature = `${node.mastery ?? 0}:${node.degree ?? 0}`
