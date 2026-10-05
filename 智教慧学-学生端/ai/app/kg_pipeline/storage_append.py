@@ -18,8 +18,9 @@ from app.kg_pipeline.storage import AgeStorage, _escape
 
 logger = logging.getLogger(__name__)
 
-# 向量挂载相似度阈值：bge-m3 归一化余弦，相关章节通常 >0.5，无关内容约 0.3~0.4
-MOUNT_SIMILARITY_THRESHOLD = 0.5
+# 向量挂载相似度阈值：实测校准（bge-small-zh-v1.5 归一化余弦）
+# 相关章节 0.53~0.73，无关内容 0.38~0.41，取中间偏下 0.45（宁可挂对方向）
+MOUNT_SIMILARITY_THRESHOLD = 0.45
 
 
 def _chapter_text(node_id: str, node_info: dict) -> str:
