@@ -40,6 +40,7 @@
 - [ ] learning_plan 死维度剥离：teacher_opinion（ai 两文件 + 前端两文件，权重 4→3）
 - [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump（**注意：2026-10-04 图谱数据已清空，db_dump.sql 里的旧图谱视为废弃；重导出前不要还原 dump，否则旧图会回来**）
 - [x] 邀请协作者（GitHub 仓库页 Settings → Collaborators）——已加入，开发按多人协作纪律执行
+- [ ] **部署 BGE-M3 + BGE-Reranker（向量挂载兜底的前置，2026-10-05 已定方向）**：本地 Docker 跑 TEI 容器（CPU 版即可，模型 568M/2.2GB，平台用量小不需 GPU；4GB 显存有则更快），加进 local-run/docker-compose.yml；客户端走 OpenAI 兼容 /v1/embeddings，协议已匹配，落地时需把 ai 端硬编码的 EMBEDDING_MODEL 模型名改为配置化；云端 API（硅基流动等）可作过渡，但笔记属私人数据不宜长期外发。部署完成后再实现向量挂载兜底（笔记章节按语义相似度挂进基准章节树）。Reranker 与 BGE-M3 同批部署（RAG 精排依赖）
 - [ ] BGE-M3 / BGE-Reranker / OCR(MinerU) 服务部署（未部署时对应功能降级，Preferences 页可见状态）
 
 ## 界面先行、后端待接入（前端已铺 UI，用 demo 数据 + "待接入"徽标）
