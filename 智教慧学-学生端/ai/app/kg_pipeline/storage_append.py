@@ -218,6 +218,12 @@ def write_append(storage: AgeStorage, graph: nx.DiGraph, snapshot: dict) -> dict
             for src, dst, attrs in graph.edges(data=True):
                 rel_name = attrs.get("relationship_name", "related_to")
                 desc = attrs.get("description", "")
+                if src == dst:
+                    # 自环边会破坏前端章节层级与掌握度层级建树（递归爆栈），
+                    # 主建图路径在 pipeline 写库前剔除，追加合并路径在此处同规格兜底
+                    logger.warning(f"[KG] Append write: skipped self-loop edge {src} -[{rel_name}]-> {dst}")
+                    edges_skipped += 1
+                    continue
                 key = (src, dst, rel_name)
                 if key in edge_keys:
                     edges_skipped += 1

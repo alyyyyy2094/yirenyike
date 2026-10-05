@@ -19,12 +19,13 @@ import tempfile
 
 import httpx
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 
 from app.core.config import settings
-from app.core.database import async_session
+from app.core.database import async_session, get_db
 from app.core.deps import get_current_user_optional
 from app.services.kg_graph_service import KgGraphService
+from app.services.mastery_service import MasteryService
 
 router = APIRouter()
 
@@ -40,9 +41,18 @@ def _ai_headers() -> dict[str, str]:
     return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
 
 
-async def _proxy(request: Request, method: str, path: str, extra_params: dict | None = None):
-    """通用代理转发"""
+async def _proxy(
+    request: Request,
+    method: str,
+    path: str,
+    extra_params: dict | None = None,
+    exclude_params: set | None = None,
+):
+    """通用代理转发（exclude_params：仅 backend 本地消费、不透传给 ai 的参数）"""
     params = dict(request.query_params)
+    if exclude_params:
+        for key in exclude_params:
+            params.pop(key, None)
     if extra_params:
         params.update(extra_params)
     kwargs: dict = {"headers": _ai_headers(), "params": params, "timeout": 60.0}
@@ -213,13 +223,82 @@ async def get_build_result(task_id: str, request: Request):
 
 
 # ---------------------------------------------------------------------------
-# GET /graph/data — 代理查询图数据（透传 graph_name）
+# GET /graph/data — 代理查询图数据（透传 graph_name；with_mastery=true 时合入掌握度）
 # ---------------------------------------------------------------------------
 
+async def _get_course_id_by_graph_name(graph_name: str, db) -> int | None:
+    """图名 → 绑定该图的课程 ID（courses.kg_id 反向定位），无绑定返回 None"""
+    from sqlalchemy import select
+    from app.models.course import Course
+    from app.models.kg_graph import KgGraph
+
+    result = await db.execute(
+        select(Course.course_id).where(
+            Course.kg_id == select(KgGraph.id).where(KgGraph.graph_name == graph_name).scalar_subquery()
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+def _flatten_hierarchy_mastery(hierarchy: dict) -> dict[str, float | None]:
+    """把 MasteryService 层级树摊平为 节点名 → 掌握度(0~1 | None=未学)
+
+    - 知识点：answered_count > 0 才有值（区分"未学"与"学过得 0 分"）；
+    - 章节/小节：process（子级已做比例）> 0 视为已接触，值为子级平均度。
+    """
+    flat: dict[str, float | None] = {}
+
+    def _walk(node: dict) -> None:
+        name = node.get("name", "")
+        learned = float(node.get("process") or 0.0) > 0
+        ratio = round(float(node.get("degree") or 0.0) / 5, 2)
+        flat[name] = ratio if learned else None
+        for section in node.get("sections", []):
+            _walk(section)
+        for kp in node.get("knowledge_points", []):
+            answered = int(kp.get("answered_count") or 0)
+            kp_ratio = round(float(kp.get("degree") or 0.0) / 5, 2)
+            flat[kp.get("name", "")] = kp_ratio if answered > 0 else None
+
+    for chapter in hierarchy.get("chapters", []):
+        _walk(chapter)
+    return flat
+
+
 @router.get("/graph/data")
-async def get_graph_data(request: Request):
-    """获取知识图谱全量数据"""
-    return await _proxy(request, "GET", "/kg/graph/data")
+async def get_graph_data(
+    request: Request,
+    with_mastery: bool = Query(False, description="按当前学生合入节点掌握度（0~1；null=未学过）"),
+    current_user: dict = Depends(get_current_user_optional),
+    db=Depends(get_db),
+):
+    """获取知识图谱全量数据。
+
+    with_mastery=true（方向一：图谱按掌握度染色）时，在代理返回的基础上按节点名
+    合入当前学生的掌握度：复用 MasteryService 层级聚合（知识点=直查值，
+    章/节=子级平均），图未绑定课程或层级构建失败时安静降级为原样返回（冷启动纪律）。
+    """
+    data = await _proxy(request, "GET", "/kg/graph/data", exclude_params={"with_mastery"})
+    if not with_mastery:
+        return data
+
+    graph_name = request.query_params.get("graph_name")
+    if not graph_name:
+        return data
+    course_id = await _get_course_id_by_graph_name(graph_name, db)
+    if course_id is None:
+        return data
+    try:
+        hierarchy = await MasteryService().get_mastery_hierarchy(
+            current_user.get("id"), course_id, db
+        )
+    except Exception:
+        return data
+
+    mastery_map = _flatten_hierarchy_mastery(hierarchy)
+    for node in data.get("nodes", []):
+        node["mastery"] = mastery_map.get(node.get("name", ""))
+    return data
 
 
 # ---------------------------------------------------------------------------
