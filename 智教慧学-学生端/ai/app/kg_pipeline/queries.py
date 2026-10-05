@@ -28,8 +28,8 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
             cur.execute("SET search_path TO ag_catalog, public;")
             cur.execute(
                 f"SELECT * FROM cypher('{storage._graph_name}', $$ "
-                f"MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype)"
+                f"MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid "
+                f"$$) AS (id agtype, name agtype, type agtype, description agtype, uid agtype)"
             )
             rows = cur.fetchall()
 
@@ -38,7 +38,7 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
             nodes = []
             type_counter: dict[str, int] = {}
             for row in rows:
-                nid, name, ntype, desc = row
+                nid, name, ntype, desc, uid = row
                 nid = _strip_agtype(nid)
                 if nid in seen_ids:
                     continue
@@ -49,6 +49,8 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
                 nodes.append({
                     "id": nid, "name": name or nid, "type": ntype or "Concept",
                     "description": desc or "", "degree": 0,
+                    # 稳定节点 UID（存量图可能尚未回填，为 None）
+                    "uid": _strip_agtype(uid) or None,
                 })
                 t = ntype or "Concept"
                 type_counter[t] = type_counter.get(t, 0) + 1
@@ -110,8 +112,8 @@ def search_nodes(query: str, graph_name: Optional[str] = None) -> list[dict]:
                 f"SELECT * FROM cypher('{storage._graph_name}', $$ "
                 f"MATCH (n:Entity) "
                 f"WHERE toLower(n.name) CONTAINS toLower('{_escape(query)}') "
-                f"RETURN n.id, n.name, n.type, n.description LIMIT 20 "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype)"
+                f"RETURN n.id, n.name, n.type, n.description, n.uid LIMIT 20 "
+                f"$$) AS (id agtype, name agtype, type agtype, description agtype, uid agtype)"
             )
             rows = cur.fetchall()
     except Exception as e:
@@ -129,6 +131,7 @@ def search_nodes(query: str, graph_name: Optional[str] = None) -> list[dict]:
         seen.add(nid)
         results.append({"id": nid, "name": _strip_agtype(r[1]),
                         "type": _strip_agtype(r[2]), "description": _strip_agtype(r[3]),
+                        "uid": _strip_agtype(r[4]) or None,
                         "graph_name": effective_graph_name})
     return results
 
@@ -152,8 +155,8 @@ def list_nodes(graph_name: Optional[str] = None) -> list[dict]:
             cur.execute(
                 f"SELECT * FROM cypher('{storage._graph_name}', $$ "
                 f"MATCH (n:Entity) "
-                f"RETURN n.id, n.name, n.type, n.description "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype)"
+                f"RETURN n.id, n.name, n.type, n.description, n.uid "
+                f"$$) AS (id agtype, name agtype, type agtype, description agtype, uid agtype)"
             )
             rows = cur.fetchall()
     except Exception as e:
@@ -174,6 +177,7 @@ def list_nodes(graph_name: Optional[str] = None) -> list[dict]:
             "name": _strip_agtype(row[1]) or node_id,
             "type": _strip_agtype(row[2]),
             "description": _strip_agtype(row[3]),
+            "uid": _strip_agtype(row[4]) or None,
             "graph_name": effective_graph_name,
         })
     results.sort(key=lambda node: (node["id"], node["name"]))

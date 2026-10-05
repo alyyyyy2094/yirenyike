@@ -6,7 +6,8 @@ export interface GraphNode {
   type: string
   description: string
   degree: number
-  mastery?: number
+  /** 当前学生掌握度 0~1；null/undefined = 未学过（无做题记录），与 0 分（学过全错）区分 */
+  mastery?: number | null
 }
 
 export interface GraphEdge {
@@ -70,7 +71,25 @@ export async function fetchGraphList(): Promise<KgGraphInfo[]> {
 export async function fetchGraphData(graphName?: string): Promise<GraphData> {
   const params: Record<string, string> = {}
   if (graphName) params.graph_name = graphName
+  // with_mastery：后端按当前学生合入节点掌握度（0~1；null=未学过），图未绑课程时安静降级
+  params.with_mastery = 'true'
   return request.get('/kg/graph/data', { params })
+}
+
+/** 以指定节点为中心的 1-hop 关联子图（GraphData 同构，额外带中心与邻居总数） */
+export interface NeighborsGraph extends GraphData {
+  center_id: string
+  total_neighbors: number
+}
+
+export async function fetchNodeNeighbors(
+  graphName: string | undefined,
+  nodeId: string,
+  maxNeighbors = 40,
+): Promise<NeighborsGraph> {
+  const params: Record<string, string | number> = { node_id: nodeId, max_neighbors: maxNeighbors }
+  if (graphName) params.graph_name = graphName
+  return request.get('/kg/graph/neighbors', { params })
 }
 
 export async function searchNodes(query: string, graphName?: string): Promise<SearchResult> {

@@ -76,9 +76,16 @@
           </div>
           <div class="kg-controls">
             <span v-if="drillPath.length" class="current-scope-summary">{{ currentScopeSummary }}</span>
-            <el-tooltip content="单击查看详情；双击章/节进入下一级；知识点不再展开局部图">
+            <el-tooltip content="单击查看详情；双击章/节进入下一级；双击知识点查看关联子图">
               <el-tag type="info" plain size="small">双击钻取</el-tag>
             </el-tooltip>
+            <el-button
+              v-if="isKnowledgePointLevel"
+              size="small"
+              :type="weakOnly ? 'warning' : 'default'"
+              :plain="!weakOnly"
+              @click="weakOnly = !weakOnly"
+            >只看薄弱</el-button>
             <el-switch v-model="showLabels" active-text="标签" size="small" />
             <el-button-group size="small">
               <el-button :icon="ZoomIn" @click="zoomIn" />
@@ -105,14 +112,34 @@
 
         <!-- 图例 -->
         <div class="kg-legend">
+          <div class="legend-item" style="cursor: default">
+            <span class="legend-label mastery-legend-title">节点按我的掌握度装水染色：</span>
+          </div>
+          <div class="legend-item" style="cursor: default">
+            <span class="legend-dot" :style="{ background: '#10B981' }" />
+            <span class="legend-label">已掌握 ≥70%</span>
+          </div>
+          <div class="legend-item" style="cursor: default">
+            <span class="legend-dot" :style="{ background: '#F59E0B' }" />
+            <span class="legend-label">进行中 30%~70%</span>
+          </div>
+          <div class="legend-item" style="cursor: default">
+            <span class="legend-dot" :style="{ background: '#EF4444' }" />
+            <span class="legend-label">薄弱 &lt;30%</span>
+          </div>
+          <div class="legend-item" style="cursor: default">
+            <span class="legend-dot" :style="{ background: '#94A3B8' }" />
+            <span class="legend-label">未学过</span>
+          </div>
           <template v-if="isKnowledgePointLevel">
+            <div class="legend-item legend-divider" style="cursor: default" />
             <div
               v-for="(color, type) in TYPE_COLORS"
               :key="type"
               class="legend-item"
               style="cursor: default"
             >
-              <span class="legend-dot" :style="{ background: color }" />
+              <span class="legend-dot legend-dot-hollow" :style="{ borderColor: color }" />
               <span class="legend-label">{{ type }}</span>
             </div>
             <div class="legend-item relation-legend-item">
@@ -124,12 +151,6 @@
               <span class="legend-label">其他关系（按类型着色）</span>
             </div>
           </template>
-          <template v-else>
-            <div class="legend-item" style="cursor: default">
-              <span class="legend-dot" :style="{ background: '#6366F1' }" />
-              <span class="legend-label">Chapter</span>
-            </div>
-          </template>
         </div>
 
         <!-- 图容器 + 详情面板 -->
@@ -138,7 +159,7 @@
             ref="graphRef2D"
             :data="currentGraphData!"
             :show-labels="showLabels"
-            :show-mastery-wave="isKnowledgePointLevel"
+            :show-mastery-wave="true"
             @node-click="handleNodeClick"
             @node-dbl-click="handleNodeDoubleClick"
           />
@@ -149,6 +170,16 @@
             :course-id="currentCourseId"
             @close="store.selectNode(null)"
             @practice="goToNodePractice"
+          />
+          <!-- 知识点关联子图（双击知识点弹出，1-hop 邻域） -->
+          <KnowledgeSubgraphOverlay
+            v-if="subgraphCenter"
+            :center="subgraphCenter"
+            :data="subgraphData"
+            :loading="subgraphLoading"
+            :max-neighbors="SUBGRAPH_MAX_NEIGHBORS"
+            :truncated="subgraphTruncated"
+            @close="closeSubgraph"
           />
           <!-- 知识点层空状态 -->
           <div
@@ -173,13 +204,14 @@ import { Search, ZoomIn, ZoomOut, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useKnowledgeStore } from '@/stores/knowledge'
 import KnowledgeGraph2D from '@/components/KnowledgeGraph2D.vue'
+import KnowledgeSubgraphOverlay from '@/components/KnowledgeSubgraphOverlay.vue'
 import GraphDetailPanel from '@/components/GraphDetailPanel.vue'
 import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 import { useGraph } from '@/composables/useGraph'
 
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
-import type { GraphNode, GraphData } from '@/api/knowledge'
-import { fetchMasteryHierarchy } from '@/api/learning'
+import { fetchNodeNeighbors } from '@/api/knowledge'
+import type { GraphNode, GraphData, NeighborsGraph } from '@/api/knowledge'
 
 const route = useRoute()
 const $router = useRouter()
@@ -187,42 +219,22 @@ const store = useKnowledgeStore()
 const graphRef2D = ref<InstanceType<typeof KnowledgeGraph2D>>()
 const { showLabels, handleSearch } = useGraph()
 const selectedGraphId = ref<number | null>(null)
+// "只看薄弱"过滤器（知识点层视图生效）：仅显示有记录且掌握度 <0.3 的知识点
+const weakOnly = ref(false)
 const currentCourseId = computed(() => (
   store.graphList.find(graph => graph.id === selectedGraphId.value)?.course_id ?? null
 ))
 
-// 掌握度映射：节点名 → 掌握度(0~1)，用于节点球"装水"可视化
-const masteryMap = ref<Record<string, number>>({})
-
-// 根据当前图谱的 course_id 加载掌握度层级树，并构建 节点名→掌握度 映射
-async function loadMastery() {
-  masteryMap.value = {}
-  const graph = store.graphList.find(g => g.id === selectedGraphId.value)
-  if (!graph || graph.course_id == null) return
-  try {
-    const hierarchy = await fetchMasteryHierarchy(graph.course_id)
-    const map: Record<string, number> = {}
-    const walk = (degree: number, name: string) => {
-      map[name] = Math.max(0, Math.min(1, degree / 5))
-    }
-    for (const chapter of hierarchy.chapters) {
-      walk(chapter.degree, chapter.name)
-      for (const section of chapter.sections) {
-        walk(section.degree, section.name)
-        for (const kp of section.knowledge_points) {
-          walk(kp.degree, kp.name)
-        }
-      }
-      for (const kp of chapter.knowledge_points) {
-        walk(kp.degree, kp.name)
-      }
-    }
-    masteryMap.value = map
-  } catch (e) {
-    console.error('加载掌握度失败:', e)
-    masteryMap.value = {}
+// 掌握度映射：节点名 → 掌握度(0~1 | null=未学过)，用于节点球"装水"染色。
+// 数据来自图数据接口的 with_mastery 合入（后端按图绑定课程拉取当前学生掌握度，
+// 知识点=直查值、章/节=子级平均），无需再单独拉层级树。
+const masteryMap = computed<Record<string, number | null>>(() => {
+  const map: Record<string, number | null> = {}
+  for (const node of store.graphData?.nodes ?? []) {
+    map[node.name] = node.mastery ?? null
   }
-}
+  return map
+})
 
 // 钻取状态
 const drillPath = ref<GraphNode[]>([])
@@ -291,9 +303,9 @@ const currentGraphData = computed<GraphData | null>(() => {
   const base = getVisibleData(store.graphData, drillPath.value, hierarchy.value)
   const projectedBase = base
 
-  // 注入掌握度（节点名 → 掌握度 0~1），用于节点球"装水"可视化
+  // 注入掌握度（节点名 → 掌握度 0~1 | null=未学过），用于节点球"装水"染色
   const injectMastery = (nodes: GraphNode[]) =>
-    nodes.map(n => ({ ...n, mastery: masteryMap.value[n.name] ?? 0 }))
+    nodes.map(n => ({ ...n, mastery: masteryMap.value[n.name] ?? null }))
 
   const currentChapter = drillPath.value[drillPath.value.length - 1]
   const isSectionView = drillPath.value.length >= 2
@@ -301,7 +313,11 @@ const currentGraphData = computed<GraphData | null>(() => {
       && (hierarchy.value.chapterChildren.get(currentChapter?.id || '')?.length || 0) === 0)
 
   if (isSectionView) {
-    const nodes = injectMastery(projectedBase.nodes).filter(node => node.type !== 'Chapter')
+    const knowledgeNodes = injectMastery(projectedBase.nodes).filter(node => node.type !== 'Chapter')
+    // "只看薄弱"过滤器：仅保留有记录且掌握度 <0.3 的知识点（无记录不算薄弱）
+    const nodes = weakOnly.value
+      ? knowledgeNodes.filter(node => node.mastery != null && node.mastery < 0.3)
+      : knowledgeNodes
     const nodeIds = new Set(nodes.map(node => node.id))
     const edges = projectedBase.edges.filter(edge => (
       nodeIds.has(edge.source)
@@ -372,7 +388,43 @@ function handleNodeDoubleClick(node: GraphNode) {
     store.selectNode(null)
     return
   }
-  store.selectNode(node)
+  // 知识点：双击打开以它为中心的关联子图（1-hop 邻域），层级钻取到此为止
+  openSubgraph(node)
+}
+
+// ---------- 知识点关联子图（1-hop 邻域） ----------
+
+const subgraphCenter = ref<GraphNode | null>(null)
+const subgraphData = ref<NeighborsGraph | null>(null)
+const subgraphLoading = ref(false)
+const SUBGRAPH_MAX_NEIGHBORS = 40
+// 邻居超过上限被截断时提示（total_neighbors 是后端统计的完整邻居数）
+const subgraphTruncated = computed(() => (
+  subgraphData.value != null
+  && subgraphData.value.nodes.length - 1 < (subgraphCenter.value ? subgraphData.value.total_neighbors : 0)
+))
+
+async function openSubgraph(node: GraphNode) {
+  subgraphCenter.value = node
+  subgraphLoading.value = true
+  subgraphData.value = null
+  try {
+    const graph = await fetchNodeNeighbors(store.currentGraphName || undefined, node.id, SUBGRAPH_MAX_NEIGHBORS)
+    // 注入掌握度（masteryMap 覆盖全图节点名，邻居必在其中），档位染色与主视图一致
+    graph.nodes = graph.nodes.map(n => ({ ...n, mastery: masteryMap.value[n.name] ?? null }))
+    subgraphData.value = graph
+  } catch (e) {
+    console.error('加载关联子图失败:', e)
+    ElMessage.error('关联子图加载失败，请重试')
+    subgraphCenter.value = null
+  } finally {
+    subgraphLoading.value = false
+  }
+}
+
+function closeSubgraph() {
+  subgraphCenter.value = null
+  subgraphData.value = null
 }
 
 function goToNodePractice() {
@@ -430,7 +482,6 @@ function onGraphSelect(graphId: number) {
   if (graph && graph.status === 'completed') {
     $router.push({ query: { graphId } })
   }
-  loadMastery()
 }
 
 async function handleDelete() {
@@ -517,14 +568,12 @@ async function selectGraphByCourse(courseId: number) {
 watch(() => [route.query.graphId, route.query.module], () => {
   drillPath.value = []
   loadGraphByRoute()
-  loadMastery()
 })
 
 onMounted(async () => {
   await store.loadGraphList()
   drillPath.value = []
   await loadGraphByRoute()
-  await loadMastery()
 })
 </script>
 
@@ -677,6 +726,25 @@ onMounted(async () => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+}
+
+/* 掌握度档位图例：标题 + 类型色空心点 + 分隔线 */
+.mastery-legend-title {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.legend-dot-hollow {
+  background: transparent !important;
+  border: 2px solid currentColor;
+}
+
+.legend-divider {
+  width: 1px;
+  height: 14px;
+  padding: 0;
+  background: var(--bg-divider);
+  margin: 0 4px;
 }
 
 .relation-line {

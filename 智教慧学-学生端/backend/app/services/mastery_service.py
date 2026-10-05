@@ -41,12 +41,16 @@ class MasteryService:
         do_isTrue: Optional[bool],
         db: AsyncSession,
         kg_id: int | None = None,
+        kg_node_uid: str | None = None,
     ) -> None:
         """Update one knowledge unit after an exercise submission.
 
         Knowledge unit names come from questions.kg_node_name. For ordinary
         sections this is a real knowledge point; for sections without children
         it can be the section name itself.
+
+        kg_node_uid（AGE n.uid）随题库双写：有值即落库/补齐，缺值保留旧值——
+        名字仍是现行挂接主键，uid 供将来基准图重建/别名迁移时锚定身份。
         """
         if not kg_node_name:
             return
@@ -67,6 +71,7 @@ class MasteryService:
                 course_id=course_id,
                 kg_id=kg_id,
                 kg_node_name=kg_node_name,
+                kg_node_uid=kg_node_uid or None,
                 kg_degree=this_degree,
                 answered_count=1,
                 correct_count=1 if this_degree >= PASS_DEGREE else 0,
@@ -81,6 +86,7 @@ class MasteryService:
             )
             mastery.answered_count = new_count
             mastery.kg_id = kg_id or mastery.kg_id
+            mastery.kg_node_uid = kg_node_uid or mastery.kg_node_uid
             if this_degree >= PASS_DEGREE:
                 mastery.correct_count = (mastery.correct_count or 0) + 1
 
@@ -111,6 +117,41 @@ class MasteryService:
         if do_score is None:
             return 0.0
         return round(max(0.0, min(5.0, do_score / 10 * 5)), 2)
+
+    async def get_mastery_batch(
+        self,
+        stu_id: int,
+        course_id: int,
+        node_names: Optional[list[str]],
+        db: AsyncSession,
+    ) -> dict[str, Any]:
+        """批量查询节点掌握度（P0：图谱染色 / AI 读者画像的轻量数据通道）。
+
+        只查 student_knowledge_mastery 表，不做层级聚合；掌握度归一化为 0~1。
+        仅返回有做题记录的节点，"未学过"（无记录）与"学过得 0 分"由
+        是否出现在 masteries 中区分。node_names 传入时按其过滤，
+        不传则返回该课程全部有记录节点（单人场景节点量 ≤500，内存过滤足够）。
+        """
+        result = await db.execute(
+            select(StudentKnowledgeMastery).where(
+                StudentKnowledgeMastery.stu_id == stu_id,
+                StudentKnowledgeMastery.course_id == course_id,
+            )
+        )
+        rows = result.scalars().all()
+        if node_names:
+            wanted = set(node_names)
+            rows = [row for row in rows if row.kg_node_name in wanted]
+        masteries = {
+            row.kg_node_name: round(float(row.kg_degree or 0.0) / 5, 2)
+            for row in rows
+        }
+        answered_counts = {row.kg_node_name: int(row.answered_count or 0) for row in rows}
+        return {
+            "course_id": course_id,
+            "masteries": masteries,
+            "answered_counts": answered_counts,
+        }
 
     async def sync_course_mastery(
         self, stu_id: int, course_id: int, db: AsyncSession
@@ -270,11 +311,15 @@ class MasteryService:
         degree_map: dict[str, float],
         answered_map: dict[str, int],
         correct_map: dict[str, int],
+        on_path: frozenset = frozenset(),
     ) -> dict[str, Any]:
         chapter_id = chapter["id"]
         section_nodes = chapter_children.get(chapter_id, [])
         direct_kps = chapter_knowledge_points.get(chapter_id, [])
 
+        # 防环兜底：跳过已在当前递归路径上的章节（数据层自环/循环包含边兜底，
+        # 避免建树无限递归爆栈）
+        section_nodes = [s for s in section_nodes if s.get("id") not in on_path]
         sections = [
             self._build_chapter_node(
                 section,
@@ -283,6 +328,7 @@ class MasteryService:
                 degree_map,
                 answered_map,
                 correct_map,
+                on_path=on_path | {chapter_id},
             )
             for section in section_nodes
         ]

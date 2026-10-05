@@ -76,14 +76,16 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade
 2. **只 commit 不 push**：push 远端、合并入 main 必须用户明确确认后执行；
 3. `docs/plans/` 是决策记录：**只新增，不改写不删除**；
 4. 注释、文档、commit message 一律中文；代码遵循各服务现有风格（backend 的 service 层模式、ai 的 dataclass + 降级路径模式）；
-5. 改 `.env.example` 新增配置时，必须同步 `backend/app/core/config.py` 或 `ai/app/config.py`，反之亦然。
+5. 改 `.env.example` 新增配置时，必须同步 `backend/app/core/config.py` 或 `ai/app/config.py`，反之亦然；
+6. **图谱名字挂接纪律**：任何新的图谱节点名字挂接代码，归一化必须走 `normalize_name`、关系词必须走既有词表常量，禁止出现第二套归一化逻辑（详见 docs/plans/智教慧学-图谱决策-节点稳定UID与名字挂接纪律.md）。
 
 ## Git 规范（多人协作）
 
 > 2026-10-04 起仓库进入**多人协作开发**（产品定位不变，仍是单人自用平台）；协作者已通过 GitHub 邀请加入。
 
 - **main 只进 PR**：任何改动（含文档）一律从最新 main 切分支，完成后发 Pull Request；禁止直接 commit 到 main、禁止直接 push main；
-- 分支命名：`feature/<主题>`、`fix/<主题>`、`docs/<主题>`；从最新 main 切出，发 PR 前 `git pull --rebase origin main`；
+- **开工前先同步主线**（2026-10-05 约定）：每次开工先查看 GitHub 上 main 是否有更新（`git fetch origin` 后对比本地 main），有更新则 `git pull` 拉取最新仓库，再开始本次对话的工作；
+- **分支按对话粒度**（2026-10-05 约定）：每个 AI 对话开工时从最新 main 切**一个**分支（`feature/<日期或主题>`、`fix/<…>`、`docs/<…>`），对话内所有功能/修复/文档改动都提交到这一个分支——不要每做一个小功能就另切分支；发 PR 前 `git pull --rebase origin main`；
 - commit message：`<type>: <中文一句话>`，type ∈ feat / fix / docs / refactor / test / chore；
 - **一个 commit 只做一件事**；代码改动与其配套的文档更新放同一个 commit；
 - **高冲突文件约定**：

@@ -17,6 +17,8 @@ class Question(Base):
     course_id = Column(BigInteger, ForeignKey("courses.course_id"), nullable=False, index=True)
     kg_id = Column(BigInteger, ForeignKey("kg_graphs.id"), nullable=True, index=True)
     kg_node_name = Column(String(128), nullable=True, index=True)
+    # 稳定节点 UID（AGE n.uid），题库绑定锚点；与 kg_node_name 双写过渡
+    kg_node_uid = Column(String(36), nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 

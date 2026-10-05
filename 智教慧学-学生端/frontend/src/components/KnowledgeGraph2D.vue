@@ -61,6 +61,21 @@ function getRelationColor(edge: { relationship_name: string }): string {
   return RELATION_COLORS[relationName] || '#94A3B8'
 }
 
+// 掌握度档位色（方向一"图谱按我染色"）：灰=未学 / 红=薄弱 / 黄=进行中 / 绿=已掌握
+const MASTERY_BAND = {
+  none: '#94A3B8',
+  weak: '#EF4444',
+  mid: '#F59E0B',
+  good: '#10B981',
+} as const
+
+function masteryBandColor(mastery: number | null | undefined): string {
+  if (mastery == null) return MASTERY_BAND.none
+  if (mastery < 0.3) return MASTERY_BAND.weak
+  if (mastery < 0.7) return MASTERY_BAND.mid
+  return MASTERY_BAND.good
+}
+
 function buildChartNode(node: GraphNode): ChartNodePayload {
   const mastery = Math.max(0, Math.min(1, node.mastery || 0))
   const symbolSize = Math.max(30, Math.min(70, 20 + (node.degree || 0) * 3))
@@ -69,7 +84,9 @@ function buildChartNode(node: GraphNode): ChartNodePayload {
   const nameLineHeight = 15
   const percentLineHeight = Math.round(symbolSize)
 
-  const waveMode = props.showMasteryWave && node.type !== 'Chapter'
+  // 水球模式对章/知识点统一生效，水色按掌握档位（区别于节点类型色）；
+  // 未学过（mastery=null）呈灰色空球——档位说明见 KnowledgeExplore 图例
+  const waveMode = props.showMasteryWave
   const nodeColor = node.type === 'Chapter' ? '#6366F1' : (TYPE_COLORS[node.type] || '#94A3B8')
   return {
     id: node.id,
@@ -216,14 +233,17 @@ function updateChart() {
 }
 
 function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement {
-  const mastery = Math.max(0, Math.min(1, node.mastery || 0))
+  const hasMastery = typeof node.mastery === 'number'
+  const mastery = hasMastery ? Math.max(0, Math.min(1, node.mastery as number)) : 0
   const waveTop = Math.round((1 - mastery) * 100)
-  const color = TYPE_COLORS[node.type] || '#94A3B8'
+  const bandColor = masteryBandColor(node.mastery)
+  const ringColor = hasMastery ? '#ffffff' : MASTERY_BAND.none
+  const percentText = hasMastery ? `${Math.round(mastery * 100)}%` : '未学'
   const clipId = `wave-${encodeURIComponent(node.id).replace(/%/g, '')}`
   const wrapper = document.createElement('div')
   wrapper.className = 'kg-wave-node'
   wrapper.dataset.nodeId = node.id
-  wrapper.dataset.signature = `${node.mastery ?? 0}:${node.degree ?? 0}`
+  wrapper.dataset.signature = `${node.mastery ?? 'na'}:${node.degree ?? 0}`
   wrapper.style.width = `${symbolSize}px`
   wrapper.style.height = `${symbolSize + 36}px`
 
@@ -234,16 +254,16 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
   svg.classList.add('kg-wave-svg')
   svg.innerHTML = `
     <defs><clipPath id="${clipId}"><circle cx="50" cy="50" r="44" /></clipPath></defs>
-    <circle cx="50" cy="50" r="46" fill="${color}" opacity="0.22" />
+    <circle cx="50" cy="50" r="46" fill="${bandColor}" opacity="0.22" />
     <circle cx="50" cy="50" r="44" fill="#0f172a" opacity="0.72" />
     <g clip-path="url(#${clipId})">
-      <rect x="0" y="${waveTop}" width="100" height="${100 - waveTop}" fill="${color}" opacity="0.9" />
-      <path class="kg-wave-motion" d="M0 ${waveTop + 2} Q25 ${waveTop - 6} 50 ${waveTop + 2} T100 ${waveTop + 2} V100 H0 Z" fill="${color}" opacity="0.82" />
+      <rect x="0" y="${waveTop}" width="100" height="${100 - waveTop}" fill="${bandColor}" opacity="0.9" />
+      <path class="kg-wave-motion" d="M0 ${waveTop + 2} Q25 ${waveTop - 6} 50 ${waveTop + 2} T100 ${waveTop + 2} V100 H0 Z" fill="${bandColor}" opacity="0.82" />
       <path d="M0 ${waveTop + 8} Q25 ${waveTop} 50 ${waveTop + 8} T100 ${waveTop + 8}" fill="none" stroke="#fff" stroke-opacity="0.42" stroke-width="2" />
     </g>
-    <circle cx="50" cy="50" r="44" fill="none" stroke="#fff" stroke-opacity="0.8" stroke-width="2" />
-    <circle class="kg-wave-pulse" cx="50" cy="50" r="48" fill="none" stroke="${color}" stroke-opacity="0.32" stroke-width="2" />
-    <text x="50" y="57" text-anchor="middle" class="kg-wave-percent">${Math.round(mastery * 100)}%</text>
+    <circle cx="50" cy="50" r="44" fill="none" stroke="${ringColor}" stroke-opacity="0.8" stroke-width="2" />
+    <circle class="kg-wave-pulse" cx="50" cy="50" r="48" fill="none" stroke="${bandColor}" stroke-opacity="0.32" stroke-width="2" />
+    <text x="50" y="57" text-anchor="middle" class="kg-wave-percent">${percentText}</text>
   `
   wrapper.appendChild(svg)
 
@@ -299,7 +319,8 @@ function updateWaveOverlayPositions(positions: Map<string, [number, number]>) {
   const activeIds = new Set<string>()
   for (const [nodeId, point] of positions) {
     const node = nodeMap.get(nodeId)
-    if (!node || node.type === 'Chapter') continue
+    // 章/知识点统一水球化（buildChartNode 已将节点设为透明），漏画任何一类都会隐身
+    if (!node) continue
     activeIds.add(nodeId)
 
     const signature = `${node.mastery ?? 0}:${node.degree ?? 0}`
