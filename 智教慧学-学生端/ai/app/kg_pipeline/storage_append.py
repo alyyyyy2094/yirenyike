@@ -128,8 +128,21 @@ def write_append(storage: AgeStorage, graph: nx.DiGraph, snapshot: dict) -> dict
     node_info: dict = snapshot.get("node_info", {})
     edge_keys: set = set(snapshot.get("edge_keys", set()))
 
+    # 合并前的基准顶层章（Chapter 且无 Chapter 来源的入向包含边）——浮动章节根的归位锚点
+    pre_chapter_parents = {
+        dst for (src, dst, rel) in edge_keys
+        if rel == "包含"
+        and node_info.get(src, {}).get("type") == "Chapter"
+        and node_info.get(dst, {}).get("type") == "Chapter"
+    }
+    baseline_roots = [
+        nid for nid, info in node_info.items()
+        if info.get("type") == "Chapter" and nid not in pre_chapter_parents
+    ]
+
     conn = storage._get_conn()
     created = merged = edges_created = edges_skipped = 0
+    created_chapter_ids: list = []
     try:
         with conn.cursor() as cur:
             cur.execute("LOAD 'age';")
@@ -154,6 +167,8 @@ def write_append(storage: AgeStorage, graph: nx.DiGraph, snapshot: dict) -> dict
                     node_info[node_id] = {
                         "name": final_name, "type": final_type, "description": final_desc,
                     }
+                    if final_type == "Chapter":
+                        created_chapter_ids.append(node_id)
 
                 cur.execute(
                     f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
@@ -183,6 +198,37 @@ def write_append(storage: AgeStorage, graph: nx.DiGraph, snapshot: dict) -> dict
                     f"$$) AS (r agtype);"
                 )
                 edges_created += 1
+
+            # 层级兜底（BGE 向量挂载到位前的降级规则）：笔记自带章节树与基准章节
+            # 不同名时，其根因同名合并丢失 Chapter 身份或本就无父，会浮为顶层章、
+            # 与基准结构脱节——把它们挂到基准根章节下，保证层级连通可钻取。
+            chapters_attached = 0
+            if created_chapter_ids and baseline_roots:
+                anchor = baseline_roots[0]
+                chapter_typed = {
+                    nid for nid, info in node_info.items() if info.get("type") == "Chapter"
+                }
+                for nid in created_chapter_ids:
+                    has_chapter_parent = any(
+                        rel == "包含" and dst == nid and src in chapter_typed
+                        for (src, dst, rel) in edge_keys
+                    )
+                    if has_chapter_parent:
+                        continue
+                    cur.execute(
+                        f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
+                        f"MATCH (a:Entity {{id: '{_escape(anchor)}'}}) "
+                        f"MATCH (b:Entity {{id: '{_escape(nid)}'}}) "
+                        f"CREATE (a)-[r:RELATION {{"
+                        f"relationship_name: '包含', "
+                        f"description: '笔记章节自动归位（向量挂载兜底部署前的降级规则）'"
+                        f"}}]->(b) "
+                        f"$$) AS (r agtype);"
+                    )
+                    edges_created += 1
+                    chapters_attached += 1
+                if chapters_attached:
+                    logger.info(f"[KG] Append write: attached {chapters_attached} floating chapter root(s) under '{anchor}'")
     finally:
         conn.close()
 
