@@ -246,3 +246,105 @@ async def delete_edge(graph_name: str, source_node_id: str, target_node_id: str)
         return EdgeDeleteResponse(source_node_id=src, target_node_id=tgt)
     except AgeConnectionError as e:
         raise _age_error_to_http(e)
+
+
+# ---------------------------------------------------------------------------
+# 追加合并（改善项 1）——笔记/讲义并入基准图，合并预览确认制
+# ---------------------------------------------------------------------------
+
+
+@router.post("/merge/upload", response_model=TaskSubmitResponse)
+async def start_kg_merge(
+    file_path: str = Body(..., embed=True),
+    graph_name: str | None = Body(default=None, embed=True),
+    kg_graph_id: int | None = Body(default=None, embed=True),
+):
+    """提交追加合并任务（异步）：抽取 → 与目标基准图做差集 → 挂起等确认
+
+    graph_name 为目标基准图；缺省时解析第一张 completed 图。
+    """
+    target = graph_name
+    if not target:
+        from app.kg_pipeline.graph_registry import resolve_default_graph
+        target = resolve_default_graph()
+    if not target:
+        raise HTTPException(status_code=404, detail="没有可用的基准图，请先构建基准图谱")
+
+    task_id = str(uuid.uuid4())
+    r = aioredis.from_url(settings.REDIS_URL)
+    await r.lpush("chuma:tasks", json.dumps({
+        "type": "kg_build",
+        "task_id": task_id,
+        "file_path": file_path,
+        "output_key": f"kg:result:{task_id}",
+        "graph_name": target,
+        "kg_graph_id": kg_graph_id,
+        "append": True,
+    }))
+    return TaskSubmitResponse(
+        task_id=task_id,
+        status="pending",
+        status_url=f"/kg/merge/preview/{task_id}",
+        result_url=f"/kg/merge/preview/{task_id}",
+    )
+
+
+@router.get("/merge/preview/{task_id}")
+async def get_merge_preview(task_id: str):
+    """查询追加合并进度；抽取完成后返回合并预览（status=pending_confirm + plan）"""
+    r = aioredis.from_url(settings.REDIS_URL)
+    result = await r.get(f"kg:result:{task_id}")
+    if result is None:
+        return {"task_id": task_id, "status": "processing"}
+    return json.loads(result)
+
+
+@router.post("/merge/confirm/{task_id}")
+async def confirm_kg_merge(task_id: str):
+    """确认合并：把预览阶段缓存的内存图追加落库（MERGE upsert + 描述融合）"""
+    import networkx as nx
+
+    from app.kg_pipeline.pipeline import KGPipeline
+
+    r = aioredis.from_url(settings.REDIS_URL)
+    raw = await r.get(f"kg:pending:{task_id}")
+    if raw is None:
+        raise HTTPException(status_code=404, detail="合并预览不存在或已过期（有效期 1 小时）")
+    pending = json.loads(raw)
+
+    graph = nx.node_link_graph(pending["graph"])
+    pipeline = KGPipeline(graph_name=pending["graph_name"])
+    try:
+        stats = await asyncio.get_event_loop().run_in_executor(
+            None, lambda: pipeline.apply_append(graph)
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"合并落库失败: {e}")
+
+    # 更新任务结果为 completed（带全图总数），清理待确认缓存
+    result_raw = await r.get(f"kg:result:{task_id}")
+    if result_raw:
+        result = json.loads(result_raw)
+        result["status"] = "completed"
+        result["nodes"] = stats["total_nodes"]
+        result["edges"] = stats["total_edges"]
+        await r.set(f"kg:result:{task_id}", json.dumps(result), ex=86400)
+    await r.delete(f"kg:pending:{task_id}")
+
+    return {"task_id": task_id, "status": "completed", **stats}
+
+
+@router.post("/merge/discard/{task_id}")
+async def discard_kg_merge(task_id: str):
+    """放弃合并：清理待确认缓存，不落库任何内容"""
+    r = aioredis.from_url(settings.REDIS_URL)
+    deleted = await r.delete(f"kg:pending:{task_id}")
+    result_raw = await r.get(f"kg:result:{task_id}")
+    if result_raw:
+        result = json.loads(result_raw)
+        if result.get("status") == "pending_confirm":
+            result["status"] = "discarded"
+            await r.set(f"kg:result:{task_id}", json.dumps(result), ex=86400)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="合并预览不存在或已过期")
+    return {"task_id": task_id, "status": "discarded"}

@@ -15,8 +15,11 @@ import os
 import tempfile
 import datetime
 from typing import Optional
+
+import networkx as nx
+
 from app.config import settings
-from app.kg_pipeline.models import DocumentChunk, KnowledgeGraph3D, PipelineResult
+from app.kg_pipeline.models import DocumentChunk, KnowledgeGraph3D, MergePlan, PipelineResult
 from app.kg_pipeline.chunking import MarkdownChunker
 from app.kg_pipeline.chapter_builder import ChapterBuilder
 from app.kg_pipeline.extraction import KGExtractor, LlmExtractionError
@@ -56,6 +59,7 @@ class KGPipeline:
         self.cross_chapter_extractor = cross_chapter_extractor or CrossChapterExtractor(enable=enable_cross_chapter)
         self.storage = storage or AgeStorage(graph_name=graph_name)
         self.ingestor = ingestor or DocIngestion()
+        self._pending_graph: Optional[nx.DiGraph] = None  # 追加模式：待确认的内存图
     async def _parse_document(self, file_path: str, output_dir: str) -> str:
         """调用 OCR 服务解析文档为 Markdown"""
         filename = os.path.basename(file_path)
@@ -107,7 +111,7 @@ class KGPipeline:
                 continue
             chunk_graphs.append(kg)
         return chunk_graphs, failed_chunks
-    async def run_from_markdown(self, markdown_text: str, kg_graph_id: int | None = None) -> PipelineResult:
+    async def run_from_markdown(self, markdown_text: str, kg_graph_id: int | None = None, append_target: bool = False) -> PipelineResult:
         """从 Markdown 文本直接构建知识图谱（跳过 OCR）
 
         7 步流程：
@@ -178,6 +182,8 @@ class KGPipeline:
         else:
             logger.info("[KG] Phase 5: Cross-chapter extraction disabled, skipping")
         # Step 6: AGE Storage
+        if append_target:
+            return self._plan_append(graph, chunks, failed_chunks)
         logger.info("[KG] Phase 6: AGE Storage")
         # 自环边（LLM 抽取或跨章节同名依赖在同名合并后的副产物）对图谱无意义，
         # 且会破坏前端章节层级解析（顶层章判定），写入前统一剔除
@@ -221,12 +227,55 @@ class KGPipeline:
             ),
             failed_chunks=failed_chunks,
         )
-    async def run_from_file(self, file_path: str, kg_graph_id: int | None = None) -> PipelineResult:
+
+    def _plan_append(self, graph: nx.DiGraph, chunks: list[DocumentChunk], failed_chunks: int) -> PipelineResult:
+        """追加模式 Step 6：与目标基准图做差集，产出合并预览（不落库）
+
+        内存图缓存在 self._pending_graph 上，由任务层序列化进 Redis，
+        用户确认后经 apply_append 落库（合并预览确认制，改善项 1）。
+        """
+        from app.kg_pipeline import storage_append
+
+        logger.info("[KG] Phase 6 (append): computing merge plan against target graph")
+        self._pending_graph = graph
+        snapshot = storage_append.snapshot_existing(self.storage)
+        plan = storage_append.compute_append_plan(graph, snapshot)
+
+        all_failed = failed_chunks > 0 and failed_chunks == len(chunks)
+        if all_failed:
+            return PipelineResult(
+                chunks=len(chunks),
+                status="failed",
+                error=f"All {len(chunks)} chunks failed extraction",
+                failed_chunks=failed_chunks,
+            )
+        return PipelineResult(
+            chunks=len(chunks),
+            nodes=graph.number_of_nodes(),
+            edges=graph.number_of_edges(),
+            status="pending_confirm",
+            failed_chunks=failed_chunks,
+            plan=MergePlan(target_graph=self.storage._graph_name, **plan),
+        )
+
+    def apply_append(self, graph: nx.DiGraph) -> dict:
+        """落库追加合并（用户确认预览后调用），返回写入统计与全图总数"""
+        from app.kg_pipeline import storage_append
+
+        logger.info("[KG] Phase 6 (append): applying confirmed merge")
+        snapshot = storage_append.snapshot_existing(self.storage)
+        stats = storage_append.write_append(self.storage, graph, snapshot)
+        total_nodes, total_edges = storage_append.count_graph(self.storage)
+        return {**stats, "total_nodes": total_nodes, "total_edges": total_edges}
+
+    async def run_from_file(self, file_path: str, kg_graph_id: int | None = None, append_target: bool = False) -> PipelineResult:
         """从原始文档文件构建知识图谱（PDF → OCR → KG，或 Markdown → 直接处理）
 
         Args:
             file_path: 原始文档路径
             kg_graph_id: 关联的知识图谱 ID（用于向量切片入库）
+            append_target: 追加合并模式——不直接落库，产出与目标图的差集合并预览
+                （status=pending_confirm），等待用户确认后由 apply_append 落库
 
         Returns:
             PipelineResult 执行统计
@@ -242,7 +291,7 @@ class KGPipeline:
                 with open(file_path, "r", encoding="utf-8") as f:
                     md_content = f.read()
                 logger.info(f"[KG] Loaded Markdown, length: {len(md_content)} chars")
-                return await self.run_from_markdown(md_content, kg_graph_id=kg_graph_id)
+                return await self.run_from_markdown(md_content, kg_graph_id=kg_graph_id, append_target=append_target)
             except Exception as e:
                 logger.error(f"[KG] Failed to read Markdown file: {e}", exc_info=True)
                 return PipelineResult(status="failed", error=str(e))
@@ -255,7 +304,7 @@ class KGPipeline:
                 logger.error(f"[KG] OCR failed: {e}")
                 return PipelineResult(status="failed", error=str(e))
             try:
-                return await self.run_from_markdown(md_content, kg_graph_id=kg_graph_id)
+                return await self.run_from_markdown(md_content, kg_graph_id=kg_graph_id, append_target=append_target)
             except Exception as e:
                 logger.error(f"[KG] Pipeline failed after OCR: {e}", exc_info=True)
                 return PipelineResult(status="failed", error=str(e))

@@ -3,6 +3,7 @@
 import json
 import logging
 
+import networkx as nx
 import redis.asyncio as aioredis
 
 from app.config import settings
@@ -23,7 +24,9 @@ async def run_kg_build(task_data: dict):
         "task_id": "uuid",
         "file_path": "/path/to/document.pdf",
         "output_key": "kg:result:{task_id}",
-        "graph_name": "kg_xxx"  # 可选
+        "graph_name": "kg_xxx",   # 可选；追加模式为必填（目标基准图）
+        "kg_graph_id": 123,       # 可选，入库时关联 graph 记录
+        "append": true            # 可选，追加合并模式：产出合并预览后挂起等确认
     }
     """
     task_id = task_data.get("task_id", "unknown")
@@ -31,17 +34,36 @@ async def run_kg_build(task_data: dict):
     output_key = task_data.get("output_key", f"kg:result:{task_id}")
     graph_name = task_data.get("graph_name")  # 可选，为空则从数据库 kg_graphs 解析默认图谱
     kg_graph_id = task_data.get("kg_graph_id")  # 可选，入库时关联 graph 记录
+    append = bool(task_data.get("append"))
 
-    logger.info(f"[KGBuild] Task {task_id}: building KG from {file_path} (kg_graph_id={kg_graph_id})")
+    logger.info(
+        f"[KGBuild] Task {task_id}: building KG from {file_path} "
+        f"(kg_graph_id={kg_graph_id}, append={append})"
+    )
 
+    pipeline = KGPipeline(graph_name=graph_name)
     try:
-        pipeline = KGPipeline(graph_name=graph_name)
-        result = await pipeline.run_from_file(file_path, kg_graph_id=kg_graph_id)
+        result = await pipeline.run_from_file(file_path, kg_graph_id=kg_graph_id, append_target=append)
     except Exception as e:
         logger.error(f"[KGBuild] Task {task_id} crashed: {e}", exc_info=True)
         result = PipelineResult(status="failed", error=str(e))
 
     r = aioredis.from_url(settings.REDIS_URL)
+
+    # 追加合并：把待确认的内存图缓存进 Redis（TTL 1 小时），确认后由 confirm 接口落库
+    if result.status == "pending_confirm":
+        try:
+            pending = {
+                "graph": nx.node_link_data(pipeline._pending_graph),
+                "graph_name": graph_name,
+                "kg_graph_id": kg_graph_id,
+            }
+            await r.set(f"kg:pending:{task_id}", json.dumps(pending), ex=3600)
+            logger.info(f"[KGBuild] Task {task_id}: pending merge graph cached (TTL 1h)")
+        except Exception as e:
+            logger.error(f"[KGBuild] Task {task_id}: failed to cache pending graph: {e}", exc_info=True)
+            result = PipelineResult(status="failed", error=f"合并预览缓存失败: {e}")
+
     await r.set(output_key, result.model_dump_json(), ex=86400)
 
     logger.info(f"[KGBuild] Task {task_id}: {result.status}")

@@ -270,3 +270,118 @@ async def update_edge(request: Request, current_user: dict = Depends(get_current
 async def delete_edge(request: Request, current_user: dict = Depends(get_current_user_optional)):
     """删除边 — 代理到 AI 引擎"""
     return await _proxy(request, "DELETE", "/kg/graph/edge")
+
+
+# ---------------------------------------------------------------------------
+# 追加合并（改善项 1）——笔记/讲义并入基准图，合并预览确认制
+# ---------------------------------------------------------------------------
+
+
+@router.post("/merge/upload")
+async def start_kg_merge(
+    file: UploadFile = File(...),
+    target_graph_id: int | None = Form(None),
+    current_user: dict = Depends(get_current_user_optional),
+):
+    """上传笔记/讲义 → 追加合并进基准图（抽取后出预览，用户确认才落库）"""
+    original_name = file.filename or "upload"
+    safe_suffix = os.path.splitext(original_name)[1].lower()
+    if safe_suffix not in KG_UPLOAD_ALLOWED_SUFFIXES:
+        raise HTTPException(status_code=400, detail=f"不支持的文件类型: {safe_suffix or '(无扩展名)'}")
+
+    content = await file.read()
+    fd, file_path = tempfile.mkstemp(dir=KG_UPLOAD_DIR, prefix="kg_", suffix=safe_suffix)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(content)
+    except Exception:
+        try:
+            os.unlink(file_path)
+        except OSError:
+            pass
+        raise
+
+    # 解析目标基准图：显式指定，否则取最近一张完成的图
+    async with async_session() as db:
+        kg_service = KgGraphService()
+        target = None
+        if target_graph_id is not None:
+            target = await kg_service.get_graph_by_id(target_graph_id, db)
+            if target is None:
+                raise HTTPException(status_code=404, detail=f"目标图谱 {target_graph_id} 不存在")
+        else:
+            graphs = await kg_service.list_graphs(db)
+            completed = [g for g in graphs if g.status == "completed"]
+            target = completed[0] if completed else None
+        target_id = target.id
+        target_name = target.graph_name
+        target_chunks = target.chunk_count
+    if target_id is None:
+        raise HTTPException(status_code=404, detail="没有可用的基准图，请先构建基准图谱")
+
+    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+        response = await client.post(
+            f"{settings.AI_SERVICE_URL}/kg/merge/upload",
+            headers=_ai_headers(),
+            json={"file_path": file_path, "graph_name": target_name, "kg_graph_id": target_id},
+        )
+        if response.status_code >= 400:
+            detail = response.text
+            try:
+                detail = response.json().get("detail", detail)
+            except Exception:
+                pass
+            raise HTTPException(status_code=response.status_code, detail=detail)
+        result = response.json()
+
+    task_id = result.get("task_id", "")
+    if task_id:
+        r = aioredis.from_url(settings.REDIS_URL)
+        try:
+            await r.set(f"kg:task_map:{task_id}", str(target_id), ex=86400)
+            await r.set(f"kg:graph_task:{target_id}", task_id, ex=86400)
+        finally:
+            await r.aclose()
+
+    result["kg_graph_id"] = target_id
+    result["target_graph_name"] = target_name
+    return result
+
+
+@router.get("/merge/preview/{task_id}")
+async def get_merge_preview(task_id: str, request: Request):
+    """合并预览/进度查询 — 代理到 AI 引擎"""
+    return await _proxy(request, "GET", f"/kg/merge/preview/{task_id}")
+
+
+@router.post("/merge/confirm/{task_id}")
+async def confirm_kg_merge(task_id: str, request: Request):
+    """确认合并落库，并把合并后的全图总数回写 kg_graphs 行"""
+    result = await _proxy(request, "POST", f"/kg/merge/confirm/{task_id}")
+
+    r = aioredis.from_url(settings.REDIS_URL)
+    try:
+        kg_graph_id_raw = await r.get(f"kg:task_map:{task_id}")
+    finally:
+        await r.aclose()
+
+    if result.get("status") == "completed" and kg_graph_id_raw:
+        kg_graph_id = int(kg_graph_id_raw)
+        async with async_session() as db:
+            kg_service = KgGraphService()
+            existing = await kg_service.get_graph_by_id(kg_graph_id, db)
+            await kg_service.update_graph_stats(
+                graph_id=kg_graph_id,
+                node_count=result.get("total_nodes", 0),
+                edge_count=result.get("total_edges", 0),
+                chunk_count=existing.chunk_count if existing else 0,
+                status="completed",
+                db=db,
+            )
+    return result
+
+
+@router.post("/merge/discard/{task_id}")
+async def discard_kg_merge(task_id: str, request: Request):
+    """放弃合并（不落库任何内容）"""
+    return await _proxy(request, "POST", f"/kg/merge/discard/{task_id}")
