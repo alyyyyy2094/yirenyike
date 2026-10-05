@@ -76,6 +76,22 @@ export async function fetchGraphData(graphName?: string): Promise<GraphData> {
   return request.get('/kg/graph/data', { params })
 }
 
+/** 以指定节点为中心的 1-hop 关联子图（GraphData 同构，额外带中心与邻居总数） */
+export interface NeighborsGraph extends GraphData {
+  center_id: string
+  total_neighbors: number
+}
+
+export async function fetchNodeNeighbors(
+  graphName: string | undefined,
+  nodeId: string,
+  maxNeighbors = 40,
+): Promise<NeighborsGraph> {
+  const params: Record<string, string | number> = { node_id: nodeId, max_neighbors: maxNeighbors }
+  if (graphName) params.graph_name = graphName
+  return request.get('/kg/graph/neighbors', { params })
+}
+
 export async function searchNodes(query: string, graphName?: string): Promise<SearchResult> {
   const params: Record<string, string> = { q: query }
   if (graphName) params.graph_name = graphName

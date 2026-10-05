@@ -76,7 +76,7 @@
           </div>
           <div class="kg-controls">
             <span v-if="drillPath.length" class="current-scope-summary">{{ currentScopeSummary }}</span>
-            <el-tooltip content="单击查看详情；双击章/节进入下一级；知识点不再展开局部图">
+            <el-tooltip content="单击查看详情；双击章/节进入下一级；双击知识点查看关联子图">
               <el-tag type="info" plain size="small">双击钻取</el-tag>
             </el-tooltip>
             <el-button
@@ -171,6 +171,16 @@
             @close="store.selectNode(null)"
             @practice="goToNodePractice"
           />
+          <!-- 知识点关联子图（双击知识点弹出，1-hop 邻域） -->
+          <KnowledgeSubgraphOverlay
+            v-if="subgraphCenter"
+            :center="subgraphCenter"
+            :data="subgraphData"
+            :loading="subgraphLoading"
+            :max-neighbors="SUBGRAPH_MAX_NEIGHBORS"
+            :truncated="subgraphTruncated"
+            @close="closeSubgraph"
+          />
           <!-- 知识点层空状态 -->
           <div
             v-if="isKnowledgePointLevel && currentGraphData && currentGraphData.nodes.length === 0"
@@ -194,12 +204,14 @@ import { Search, ZoomIn, ZoomOut, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useKnowledgeStore } from '@/stores/knowledge'
 import KnowledgeGraph2D from '@/components/KnowledgeGraph2D.vue'
+import KnowledgeSubgraphOverlay from '@/components/KnowledgeSubgraphOverlay.vue'
 import GraphDetailPanel from '@/components/GraphDetailPanel.vue'
 import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 import { useGraph } from '@/composables/useGraph'
 
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
-import type { GraphNode, GraphData } from '@/api/knowledge'
+import { fetchNodeNeighbors } from '@/api/knowledge'
+import type { GraphNode, GraphData, NeighborsGraph } from '@/api/knowledge'
 
 const route = useRoute()
 const $router = useRouter()
@@ -376,7 +388,43 @@ function handleNodeDoubleClick(node: GraphNode) {
     store.selectNode(null)
     return
   }
-  store.selectNode(node)
+  // 知识点：双击打开以它为中心的关联子图（1-hop 邻域），层级钻取到此为止
+  openSubgraph(node)
+}
+
+// ---------- 知识点关联子图（1-hop 邻域） ----------
+
+const subgraphCenter = ref<GraphNode | null>(null)
+const subgraphData = ref<NeighborsGraph | null>(null)
+const subgraphLoading = ref(false)
+const SUBGRAPH_MAX_NEIGHBORS = 40
+// 邻居超过上限被截断时提示（total_neighbors 是后端统计的完整邻居数）
+const subgraphTruncated = computed(() => (
+  subgraphData.value != null
+  && subgraphData.value.nodes.length - 1 < (subgraphCenter.value ? subgraphData.value.total_neighbors : 0)
+))
+
+async function openSubgraph(node: GraphNode) {
+  subgraphCenter.value = node
+  subgraphLoading.value = true
+  subgraphData.value = null
+  try {
+    const graph = await fetchNodeNeighbors(store.currentGraphName || undefined, node.id, SUBGRAPH_MAX_NEIGHBORS)
+    // 注入掌握度（masteryMap 覆盖全图节点名，邻居必在其中），档位染色与主视图一致
+    graph.nodes = graph.nodes.map(n => ({ ...n, mastery: masteryMap.value[n.name] ?? null }))
+    subgraphData.value = graph
+  } catch (e) {
+    console.error('加载关联子图失败:', e)
+    ElMessage.error('关联子图加载失败，请重试')
+    subgraphCenter.value = null
+  } finally {
+    subgraphLoading.value = false
+  }
+}
+
+function closeSubgraph() {
+  subgraphCenter.value = null
+  subgraphData.value = null
 }
 
 function goToNodePractice() {

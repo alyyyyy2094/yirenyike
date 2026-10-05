@@ -9,6 +9,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 
 from app.config import settings
 from app.kg_pipeline.models import PipelineResult
+from app.kg_pipeline.neighbors import extract_neighborhood
 from app.kg_pipeline.queries import GraphQueryError, get_full_graph, search_nodes
 from app.ocr.schemas import TaskSubmitResponse
 
@@ -85,6 +86,33 @@ async def search_graph_nodes(q: str, graph_name: str | None = None):
         return {"results": results}
     except GraphQueryError as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.get("/graph/neighbors")
+async def get_graph_neighbors(
+    graph_name: str | None = None,
+    node_id: str = "",
+    max_neighbors: int = 40,
+):
+    """以指定节点为中心的 1-hop 关联子图（含邻居间内部边）。
+
+    图谱页双击知识点时的"关联子图"视图数据源；与 /graph/data 同构的
+    nodes/edges 结构，前端可直接复用图渲染组件与掌握度染色。
+    """
+    if not node_id:
+        raise HTTPException(status_code=422, detail="node_id is required")
+    try:
+        data = await asyncio.get_event_loop().run_in_executor(
+            None,
+            lambda: extract_neighborhood(
+                get_full_graph(graph_name), node_id, max_neighbors
+            ),
+        )
+    except GraphQueryError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    if data is None:
+        raise HTTPException(status_code=404, detail=f"Node not found: {node_id}")
+    return data
 
 
 @router.post("/graph/delete")

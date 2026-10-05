@@ -312,6 +312,16 @@ async def search_graph_nodes(request: Request):
 
 
 # ---------------------------------------------------------------------------
+# GET /graph/neighbors — 代理查询节点 1-hop 关联子图（知识点双击视图用）
+# ---------------------------------------------------------------------------
+
+@router.get("/graph/neighbors")
+async def get_graph_neighbors(request: Request):
+    """查询以指定节点为中心的关联子图（透传 graph_name / node_id / max_neighbors）"""
+    return await _proxy(request, "GET", "/kg/graph/neighbors")
+
+
+# ---------------------------------------------------------------------------
 # 节点/边 CRUD — 代理转发到 AI 引擎
 # ---------------------------------------------------------------------------
 
