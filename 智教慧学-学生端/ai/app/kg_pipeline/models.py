@@ -119,6 +119,23 @@ class DocumentChunk(BaseModel):
     heading_levels: list[int] = []    # 如 [2, 3]
 
 
+class MergeNodePlan(BaseModel):
+    """追加合并预览中的单个节点条目"""
+    name: str
+    type: str = "Concept"
+    existing_type: Optional[str] = None   # 合并增强时：基准图中已有类型
+    description: str = ""
+
+
+class MergePlan(BaseModel):
+    """追加合并预览 —— 抽取结果与目标基准图的差集（合并前确认制）"""
+    target_graph: str
+    new_nodes: list[MergeNodePlan] = []       # 将新建
+    merge_nodes: list[MergeNodePlan] = []     # 将合并增强（基准图已有同名节点）
+    new_edges: int = 0                        # 将新建的边数
+    merge_edges: int = 0                      # 目标中已存在、将被跳过的边数
+
+
 class PipelineResult(BaseModel):
     """Pipeline 执行结果统计"""
     chunks: int = 0
@@ -127,3 +144,4 @@ class PipelineResult(BaseModel):
     status: str = "pending"
     error: Optional[str] = None
     failed_chunks: int = 0
+    plan: Optional[MergePlan] = None   # 追加合并模式：pending_confirm 时携带合并预览

@@ -130,7 +130,7 @@ class AgentOrchestrator:
             else:
                 local_tools.append((name, desc))
 
-        lines = ["你是智教慧学，一个计算机科学学习智能助教，擅长408考研和数据库原理相关知识。"]
+        lines = ["你是智教慧学，一个数据结构学习智能助教，擅长线性表、栈与队列、树、图、查找、排序等数据结构知识。"]
         lines.append("")
 
         # 注入教材上下文

@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
         "properties": {
             "query": {
                 "type": "string",
-                "description": "检索关键词，如'虚存管理'、'数据库范式'等",
+                "description": "检索关键词，如'二叉树'、'哈希表'、'红黑树'等",
             },
             "top_k": {
                 "type": "integer",

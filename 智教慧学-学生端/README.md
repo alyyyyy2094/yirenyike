@@ -106,7 +106,7 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 Copy-Item .env.example .env
 ```
 
-至少检查：`DATABASE_URL`、`AGE_*`（与 PostgreSQL 同实例）、`AI_SERVICE_URL`、`AI_SERVICE_TOKEN`/`SERVICE_TOKEN`（两者相同值）、`REMOTE_MODEL_*`（实际使用的模型）、`OCR_VLM_URL`、`BGE_M3_URL`、`BGE_RERANKER_URL`、可选 `MCP_SERVER_URLS`。
+至少检查：`DATABASE_URL`、`AGE_*`（与 PostgreSQL 同实例）、`AI_SERVICE_URL`、`AI_SERVICE_TOKEN`/`SERVICE_TOKEN`（两者相同值）、`REMOTE_MODEL_*`（实际使用的模型）、`OCR_VLM_URL`、`BGE_M3_URL`（配套 `BGE_M3_DIM=512`、`BGE_M3_MODEL_NAME=bge-small-zh-v1.5`，按部署指南 2.1 节启动）、可选 `MCP_SERVER_URLS`。
 
 ## 本地开发启动
 
@@ -160,6 +160,7 @@ npm run dev
 | 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy` |
 | 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`GET /api/practice/exercise-records` |
 | 图谱 | `GET /api/knowledge/graphs`、`POST /api/kg/build`、`GET /api/kg/build/status/{task_id}`、`GET /api/kg/graph/data` |
+| 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |
 | AI 对话 | `POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`、`POST /api/ai/agent/chat`（SSE） |
 | AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question` |
 | OCR | `POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |

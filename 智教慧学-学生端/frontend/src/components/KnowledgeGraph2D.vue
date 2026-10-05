@@ -128,7 +128,14 @@ function buildChartNode(node: GraphNode): ChartNodePayload {
 function initChart() {
   if (!chartRef.value) return
 
-  chartInstance.value = echarts.init(chartRef.value)
+  // 显式 2x 渲染：Windows 125%/150% 显示缩放下 1:1 画布会被拉伸发糊
+  const dpr = Math.max(window.devicePixelRatio || 1, 2)
+  chartInstance.value = echarts.init(chartRef.value, undefined, { devicePixelRatio: dpr })
+  // 拖拽/滚轮缩放会改变节点像素坐标——停帧状态下据此唤醒叠加层同步
+  chartInstance.value.on('graphRoam', () => {
+    overlayLastSignature = ''
+    scheduleOverlayUpdate()
+  })
   chartInstance.value.on('click', (params: any) => {
     if (params.dataType === 'node' && params.data.rawNode) {
       if (clickTimer) clearTimeout(clickTimer)
@@ -428,18 +435,39 @@ function updateEdgeOverlayPositions(positions: Map<string, [number, number]>) {
 function scheduleOverlayUpdate() {
   if (!chartInstance.value) return
   if (waveOverlayFrame !== null) return
-  waveOverlayFrame = requestAnimationFrame(() => {
-    waveOverlayFrame = null
-    const positions = collectGraphPositions()
-    if (props.showMasteryWave) updateWaveOverlayPositions(positions)
-    else clearWaveOverlayNodes()
-    updateEdgeOverlayPositions(positions)
-    scheduleOverlayUpdate()
-  })
+  waveOverlayFrame = requestAnimationFrame(updateOverlayFrame)
+}
+
+// 坐标指纹（0.5px 精度）：布局静止或亚像素抖动时跳过 DOM 重写，
+// 连续空闲约 0.75s 后彻底停帧（原来是无休止的 60fps 循环，页面常驻卡顿的主因）
+let overlayLastSignature = ''
+let overlayIdleFrames = 0
+
+function updateOverlayFrame() {
+  waveOverlayFrame = null
+  const positions = collectGraphPositions()
+
+  let signature = ''
+  for (const [nodeId, point] of positions) {
+    signature += `${nodeId}:${Math.round(point[0] * 2)},${Math.round(point[1] * 2)};`
+  }
+  if (signature === overlayLastSignature) {
+    overlayIdleFrames += 1
+    if (overlayIdleFrames < 45) scheduleOverlayUpdate()
+    return
+  }
+  overlayLastSignature = signature
+  overlayIdleFrames = 0
+
+  if (props.showMasteryWave) updateWaveOverlayPositions(positions)
+  else clearWaveOverlayNodes()
+  updateEdgeOverlayPositions(positions)
+  scheduleOverlayUpdate()
 }
 
 function handleResize() {
   chartInstance.value?.resize()
+  overlayLastSignature = ''  // 尺寸变化后坐标全部失效，强制重写叠加层
   scheduleOverlayUpdate()
 }
 
@@ -447,6 +475,7 @@ watch(
   () => [props.data, props.showLabels, props.activeTypes, props.showMasteryWave],
   () => {
     updateChart()
+    overlayLastSignature = ''  // 数据/标签开关变化后强制重写一次叠加层
     scheduleOverlayUpdate()
   },
   { deep: true },

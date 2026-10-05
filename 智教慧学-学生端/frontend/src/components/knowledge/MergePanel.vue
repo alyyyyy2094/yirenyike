@@ -1,62 +1,255 @@
 <script setup lang="ts">
 /**
- * 笔记合并面板 —— 个人笔记/讲义并入基准图（改善项 1/4，待接入）。
- * 界面先行：上传区 + 合并预览确认制的交互形态。
- * 核心语义：个人资料并入基准图的个人层，引用而不覆盖权威描述。
- * 原「个人资料」页的主体。
+ * 笔记合并面板 —— 个人笔记/讲义并入基准图（改善项 1，已接通）。
+ * 流程：选择目标基准图 → 上传 → 后台抽取 → 合并预览（将合并/将新建清单）
+ * → 用户确认才落库（MERGE upsert + 描述融合）；放弃则不写任何内容。
  */
-import { ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import ApiPanel from '@/components/aly/ApiPanel.vue'
 import { MATERIALS_ENDPOINTS } from '@/api/planned'
+import {
+  confirmMerge,
+  discardMerge,
+  getMergePreview,
+  submitMergeUpload,
+  type MergePlan,
+} from '@/api/kgPipeline'
+import { fetchGraphList, type KgGraphInfo } from '@/api/knowledge'
 
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
+const pickedFile = ref<File | null>(null)
+
+// 目标基准图
+const graphs = ref<KgGraphInfo[]>([])
+const targetGraphId = ref<number | null>(null)
+const targetLoading = ref(false)
+
+async function loadGraphs() {
+  targetLoading.value = true
+  try {
+    graphs.value = await fetchGraphList()
+    const completed = graphs.value.filter(g => g.status === 'completed')
+    if (completed.length && targetGraphId.value == null) {
+      targetGraphId.value = completed[0].id
+    }
+  } catch {
+    graphs.value = []
+  } finally {
+    targetLoading.value = false
+  }
+}
+loadGraphs()
+
+const completedGraphs = computed(() => graphs.value.filter(g => g.status === 'completed'))
+
+// 合并流程状态机：idle → processing → preview → confirming → done
+type Phase = 'idle' | 'processing' | 'preview' | 'confirming' | 'done'
+const phase = ref<Phase>('idle')
+const taskId = ref('')
+const plan = ref<MergePlan | null>(null)
+const processingSeconds = ref(0)
+const resultSummary = ref<{ created: number; merged: number; total_nodes: number; total_edges: number } | null>(null)
+const errorMsg = ref('')
+let pollTimer: number | null = null
+
+const canSubmit = computed(() => !!pickedFile.value && !!targetGraphId.value && phase.value === 'idle')
 
 function pick() {
-  fileInput.value?.click()
+  if (phase.value === 'idle') fileInput.value?.click()
+}
+
+function onPick(e: Event) {
+  const input = e.target as HTMLInputElement
+  pickedFile.value = input.files?.[0] ?? null
+  input.value = ''
 }
 
 function onDrop() {
   dragging.value = false
-  ElMessage.info('上传通道 POST /kg/merge/upload 待接入——接入后进入合并预览确认流程')
 }
 
-function onPick() {
-  ElMessage.info('上传通道 POST /kg/merge/upload 待接入——接入后进入合并预览确认流程')
+async function onDropFile(e: DragEvent) {
+  dragging.value = false
+  if (phase.value !== 'idle') return
+  const file = e.dataTransfer?.files?.[0]
+  if (file) pickedFile.value = file
 }
 
-const previewRows = [
-  { name: '红黑树', action: '合并增强', detail: '新增描述 2 条 · 与基准节点类型一致' },
-  { name: '跳表', action: '新建节点', detail: '基准图中不存在 · 挂载到「数据结构-查找」章节' },
-  { name: 'B 树 / B-树', action: '别名归并', detail: '候选别名 · 需确认（裁决回写别名表）' },
-]
+async function startMerge() {
+  if (!canSubmit.value || !pickedFile.value) return
+  errorMsg.value = ''
+  resultSummary.value = null
+  phase.value = 'processing'
+  processingSeconds.value = 0
+  try {
+    const resp = await submitMergeUpload(pickedFile.value, targetGraphId.value ?? undefined)
+    taskId.value = resp.task_id
+    pollTimer = window.setInterval(pollPreview, 3000)
+    pollPreview()
+  } catch (e: any) {
+    phase.value = 'idle'
+    errorMsg.value = e?.response?.data?.detail || e?.message || '提交失败'
+    ElMessage.error(errorMsg.value)
+  }
+}
+
+async function pollPreview() {
+  if (!taskId.value) return
+  try {
+    const resp = await getMergePreview(taskId.value)
+    if (resp.status === 'processing' || resp.status === 'pending') {
+      processingSeconds.value += 3
+      return
+    }
+    stopPoll()
+    if (resp.status === 'pending_confirm' && resp.plan) {
+      plan.value = resp.plan
+      phase.value = 'preview'
+    } else if (resp.status === 'failed') {
+      phase.value = 'idle'
+      errorMsg.value = resp.error || '抽取失败'
+      ElMessage.error(errorMsg.value)
+    } else if (resp.status === 'discarded') {
+      phase.value = 'idle'
+    }
+  } catch {
+    // 网络抖动：保留轮询，下个周期重试
+  }
+}
+
+function stopPoll() {
+  if (pollTimer !== null) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+async function onConfirm() {
+  if (!taskId.value) return
+  phase.value = 'confirming'
+  try {
+    const resp = await confirmMerge(taskId.value)
+    resultSummary.value = {
+      created: resp.created,
+      merged: resp.merged,
+      total_nodes: resp.total_nodes,
+      total_edges: resp.total_edges,
+    }
+    phase.value = 'done'
+    ElMessage.success('合并已落库')
+    loadGraphs()
+  } catch (e: any) {
+    phase.value = 'preview'
+    errorMsg.value = e?.response?.data?.detail || e?.message || '落库失败'
+    ElMessage.error(errorMsg.value)
+  }
+}
+
+async function onDiscard() {
+  if (!taskId.value) return
+  try {
+    await discardMerge(taskId.value)
+    ElMessage.info('已放弃合并，未落库任何内容')
+  } catch {
+    ElMessage.warning('放弃请求失败，缓存将在 1 小时后自动过期')
+  }
+  resetFlow()
+}
+
+function resetFlow() {
+  stopPoll()
+  taskId.value = ''
+  plan.value = null
+  pickedFile.value = null
+  errorMsg.value = ''
+  phase.value = 'idle'
+}
+
+onUnmounted(stopPoll)
 </script>
 
 <template>
   <div class="panel-body">
     <section class="section">
-      <div class="upload-box" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="onDrop" @click="pick">
-        <input ref="fileInput" type="file" multiple hidden accept=".md,.txt,.pdf" @change="onPick" />
+      <div class="target-row">
+        <span class="target-label">目标基准图</span>
+        <select v-model.number="targetGraphId" class="target-select" :disabled="phase !== 'idle'">
+          <option v-for="g in completedGraphs" :key="g.id" :value="g.id">
+            {{ g.original_filename }}（{{ g.node_count }} 节点 / {{ g.edge_count }} 边）
+          </option>
+        </select>
+        <span v-if="!completedGraphs.length && !targetLoading" class="target-empty">还没有已完成的基准图</span>
+      </div>
+
+      <div
+        class="upload-box"
+        :class="{ dragging, disabled: phase !== 'idle' }"
+        @dragover.prevent="dragging = true"
+        @dragleave.prevent="onDrop"
+        @drop.prevent="onDropFile"
+        @click="pick"
+      >
+        <input ref="fileInput" type="file" hidden accept=".md,.txt,.pdf" @change="onPick" />
         <svg viewBox="0 0 24 24" class="up-icon"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-        <span class="up-title">拖入或点击选择笔记 / 讲义（MD / TXT / PDF）<span class="aly-badge aly-badge-orange">待接入</span></span>
-        <span class="up-sub">上传后先出合并预览——将合并 / 将新建的节点清单，你确认后才落库</span>
+        <span class="up-title">
+          {{ pickedFile ? pickedFile.name : '拖入或点击选择笔记 / 讲义（MD / TXT / PDF）' }}
+        </span>
+        <span class="up-sub">先出合并预览——将合并 / 将新建的节点清单，你确认后才落库</span>
+      </div>
+
+      <div class="action-row">
+        <button class="aly-btn" :disabled="!canSubmit" @click="startMerge">
+          {{ phase === 'processing' ? `抽取中…（${processingSeconds}s）` : '开始合并预览' }}
+        </button>
+        <button v-if="phase === 'processing'" class="aly-btn-ghost" @click="resetFlow">取消等待</button>
+      </div>
+      <p v-if="errorMsg" class="err-text">{{ errorMsg }}</p>
+    </section>
+
+    <section v-if="(phase === 'preview' || phase === 'confirming') && plan" class="section">
+      <div class="aly-section-title">
+        合并预览 —— 将新建 {{ plan.new_nodes.length }} 个节点 · 将合并增强 {{ plan.merge_nodes.length }} 个节点 · 新增关系 {{ plan.new_edges }} 条
+      </div>
+      <div class="preview-card">
+        <div v-for="node in plan.merge_nodes" :key="'m-' + node.name" class="preview-row">
+          <span class="p-name mono">{{ node.name }}</span>
+          <span class="aly-badge aly-badge-green">合并增强</span>
+          <span class="p-detail">基准图已有（{{ node.existing_type }}）· 新描述将融合追加</span>
+        </div>
+        <div v-for="node in plan.new_nodes" :key="'n-' + node.name" class="preview-row">
+          <span class="p-name mono">{{ node.name }}</span>
+          <span class="aly-badge aly-badge-accent">新建节点</span>
+          <span class="p-detail">{{ node.type }} · {{ node.description || '基准图中不存在' }}</span>
+        </div>
+        <div v-if="!plan.merge_nodes.length && !plan.new_nodes.length" class="preview-row">
+          <span class="p-detail">没有可合并的内容</span>
+        </div>
+        <div class="preview-actions">
+          <button class="aly-btn" :disabled="phase === 'confirming'" @click="onConfirm">
+            {{ phase === 'confirming' ? '落库中…' : `确认合并（新建 ${plan.new_nodes.length} · 合并 ${plan.merge_nodes.length} · 新边 ${plan.new_edges}）` }}
+          </button>
+          <button class="aly-btn-ghost" :disabled="phase === 'confirming'" @click="onDiscard">放弃——不做任何落库</button>
+        </div>
       </div>
     </section>
 
-    <section class="section">
-      <div class="aly-section-title">合并预览形态</div>
+    <section v-if="phase === 'done' && resultSummary" class="section">
+      <div class="aly-section-title">合并完成</div>
       <div class="preview-card">
-        <div v-for="row in previewRows" :key="row.name" class="preview-row">
-          <span class="p-name mono">{{ row.name }}</span>
-          <span class="aly-badge" :class="row.action === '合并增强' ? 'aly-badge-green' : row.action === '新建节点' ? 'aly-badge-accent' : 'aly-badge-orange'">
-            {{ row.action }}
-          </span>
-          <span class="p-detail">{{ row.detail }}</span>
+        <div class="preview-row">
+          <span class="p-name">新建节点</span>
+          <span class="aly-badge aly-badge-accent">{{ resultSummary.created }}</span>
+          <span class="p-detail">合并增强 {{ resultSummary.merged }} 个节点</span>
+        </div>
+        <div class="preview-row">
+          <span class="p-name">合并后全图</span>
+          <span class="aly-badge aly-badge-green">{{ resultSummary.total_nodes }} 节点 / {{ resultSummary.total_edges }} 边</span>
+          <span class="p-detail">可在「知识图谱」页查看合并效果</span>
         </div>
         <div class="preview-actions">
-          <button class="aly-btn" @click="ElMessage.info('POST /kg/merge/confirm/{task_id} 待接入')">确认合并</button>
-          <button class="aly-btn-ghost" @click="ElMessage.info('取消——不做任何落库')">取消</button>
+          <button class="aly-btn-ghost" @click="resetFlow">再合并一份</button>
         </div>
       </div>
     </section>
@@ -72,6 +265,33 @@ const previewRows = [
   gap: 12px;
 }
 
+.target-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+
+  .target-label {
+    color: var(--text-tertiary);
+    flex-shrink: 0;
+  }
+
+  .target-select {
+    flex: 1;
+    max-width: 420px;
+    padding: 6px 10px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--bg-divider);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 12px;
+  }
+
+  .target-empty {
+    color: var(--text-tertiary);
+  }
+}
+
 .upload-box {
   border: 1px dashed var(--bg-divider);
   border-radius: var(--radius-lg);
@@ -83,7 +303,7 @@ const previewRows = [
   cursor: pointer;
   transition: all 0.2s ease;
 
-  &:hover,
+  &:hover:not(.disabled),
   &.dragging {
     border-color: var(--accent-border);
     background: var(--accent-soft);
@@ -91,6 +311,11 @@ const previewRows = [
     .up-icon {
       color: var(--color-primary);
     }
+  }
+
+  &.disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   .up-icon {
@@ -106,6 +331,7 @@ const previewRows = [
     display: flex;
     align-items: center;
     gap: 8px;
+    word-break: break-all;
   }
 
   .up-sub {
@@ -114,31 +340,50 @@ const previewRows = [
   }
 }
 
+.action-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.err-text {
+  font-size: 12px;
+  color: #f87171;
+}
+
 .preview-card {
   background: var(--bg-secondary);
   border: 1px solid var(--bg-divider);
   border-radius: var(--radius-md);
   overflow: hidden;
+  max-height: 420px;
+  overflow-y: auto;
 }
 
 .preview-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 18px;
+  padding: 10px 18px;
   border-bottom: 1px solid var(--bg-divider);
   font-size: 12px;
 
   .p-name {
-    width: 140px;
+    width: 170px;
     color: var(--text-primary);
     font-weight: 700;
     flex-shrink: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .p-detail {
     flex: 1;
     color: var(--text-tertiary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
@@ -146,5 +391,8 @@ const previewRows = [
   display: flex;
   gap: 10px;
   padding: 12px 18px;
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-secondary);
 }
 </style>

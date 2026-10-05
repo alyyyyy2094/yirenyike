@@ -40,3 +40,71 @@ export async function getKgBuildStatus(taskId: string): Promise<KgBuildStatusRes
 export async function getKgBuildResult(taskId: string): Promise<KgBuildResult> {
   return request.get(`/kg/build/result/${taskId}`) as unknown as KgBuildResult
 }
+
+// ---- 追加合并（改善项 1）：笔记/讲义并入基准图，合并预览确认制 ----
+
+export interface MergeNodePlanItem {
+  name: string
+  type: string
+  existing_type?: string | null
+  description?: string
+}
+
+export interface MergePlan {
+  target_graph: string
+  new_nodes: MergeNodePlanItem[]
+  merge_nodes: MergeNodePlanItem[]
+  new_edges: number
+  merge_edges: number
+}
+
+export type MergePhase =
+  | 'pending' | 'processing' | 'pending_confirm'
+  | 'completed' | 'failed' | 'discarded'
+
+export interface MergePreviewResponse {
+  task_id: string
+  status: MergePhase
+  chunks?: number
+  nodes?: number
+  edges?: number
+  error?: string
+  plan?: MergePlan
+}
+
+export interface MergeConfirmResponse {
+  task_id: string
+  status: 'completed'
+  created: number
+  merged: number
+  edges_created: number
+  edges_skipped: number
+  total_nodes: number
+  total_edges: number
+}
+
+export interface MergeSubmitResponse extends TaskSubmitResponse {
+  kg_graph_id?: number
+  target_graph_name?: string
+}
+
+export async function submitMergeUpload(file: File, targetGraphId?: number): Promise<MergeSubmitResponse> {
+  const formData = new FormData()
+  formData.append('file', file)
+  if (targetGraphId != null) {
+    formData.append('target_graph_id', String(targetGraphId))
+  }
+  return request.post('/kg/merge/upload', formData) as unknown as MergeSubmitResponse
+}
+
+export async function getMergePreview(taskId: string): Promise<MergePreviewResponse> {
+  return request.get(`/kg/merge/preview/${taskId}`) as unknown as MergePreviewResponse
+}
+
+export async function confirmMerge(taskId: string): Promise<MergeConfirmResponse> {
+  return request.post(`/kg/merge/confirm/${taskId}`) as unknown as MergeConfirmResponse
+}
+
+export async function discardMerge(taskId: string): Promise<{ task_id: string; status: string }> {
+  return request.post(`/kg/merge/discard/${taskId}`) as unknown as { task_id: string; status: string }
+}

@@ -154,7 +154,7 @@ class MasteryService:
 
     async def _fetch_graph_data(self, graph_name: str) -> Optional[dict[str, Any]]:
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
                 resp = await client.get(
                     f"{settings.AI_SERVICE_URL}/kg/graph/data",
                     params={"graph_name": graph_name},

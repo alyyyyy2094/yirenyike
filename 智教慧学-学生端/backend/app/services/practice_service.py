@@ -284,7 +284,7 @@ class PracticeService:
             import httpx
             from app.core.config import settings
 
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
                 resp = await client.post(
                     f"{settings.AI_SERVICE_URL}/analysis/qa_score",
                     headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},

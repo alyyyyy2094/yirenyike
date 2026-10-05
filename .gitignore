@@ -10,3 +10,4 @@ docker-images/
 # 系统文件
 .DS_Store
 Thumbs.db
+**/bge_service/models/

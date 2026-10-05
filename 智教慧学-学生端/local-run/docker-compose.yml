@@ -29,5 +29,20 @@ services:
       timeout: 3s
       retries: 20
 
+  # BGE 嵌入服务（OpenAI 兼容 /v1/embeddings，供 RAG 检索、建图切片入库、向量挂载兜底）
+  # 轻量模型 bge-small-zh-v1.5（512 维，95MB，本地文件挂载，离线可用）
+  bge-embed:
+    build:
+      context: ./bge_service
+    container_name: chuma-bge-embed
+    environment:
+      BGE_MODE: embed
+      BGE_MODEL_NAME: /models/bge-small-zh-v1.5
+    command: uvicorn app:app --host 0.0.0.0 --port 8010
+    ports:
+      - "8010:8010"
+    volumes:
+      - ./bge_service/models:/models:ro
+
 volumes:
   chuma_pgdata:

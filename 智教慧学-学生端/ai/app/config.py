@@ -69,12 +69,14 @@ class Settings(BaseSettings):
     # MCP 数据库服务 (FastMCP SSE)
     MCP_DB_URL: str = ""
 
-    # BGE-M3 嵌入模型
+    # BGE 嵌入模型（2026-10-05 起用轻量版 bge-small-zh-v1.5，512 维；换模型需同步 BGE_M3_DIM）
     BGE_M3_URL: str = ""
-    BGE_M3_DIM: int = 1024
+    BGE_M3_DIM: int = 512
+    BGE_M3_MODEL_NAME: str = "bge-small-zh-v1.5"  # 服务端模型标识（OpenAI 兼容请求体用）
 
-    # BGE-Reranker-v2-M3 重排序模型
+    # BGE-Reranker 重排序模型（本地未部署，RAG 第三阶段自动降级）
     BGE_RERANKER_URL: str = ""
+    BGE_RERANKER_MODEL_NAME: str = "bge-reranker-v2-m3"
 
     # pgvector DSN（留空则从 AGE 配置自动构建）
     PGVECTOR_DSN: str = ""

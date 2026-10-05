@@ -36,8 +36,13 @@ def _build_dsn() -> str:
     )
 
 
-def _escape(value: str) -> str:
-    """转义 Cypher 字符串中的单引号和反斜杠"""
+def _escape(value: Optional[str]) -> str:
+    """转义 Cypher 字符串中的单引号和反斜杠
+
+    LLM 抽取结果中的 description 等字段可能为 None，统一兜底为空串。
+    """
+    if value is None:
+        return ""
     return value.replace("\\", "\\\\").replace("'", "\\'")
 
 

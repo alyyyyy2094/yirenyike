@@ -1,16 +1,17 @@
 # STATUS — 项目当前状态
 
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
-> 更新日期：2026-10-04
+> 更新日期：2026-10-05
 
 ## 当前版本
 
-0.1.0（main 分支，已接 git，远程仓库待建）
+0.1.0（GitHub 私有仓库 alyyyyy2094/zhihuijiaoxue，多人协作开发，main 只进 PR）
 
 ## 重大决定
 
 | 日期 | 决定 |
 | --- | --- |
+| 2026-10-04 | **开发状态转多人协作**（协作者已加入 GitHub 仓库）。产品定位不变，仍为单人自用平台；main 只进 PR，协作约定见 AGENTS.md「Git 规范（多人协作）」 |
 | 2026-10-04 | **内容范围收窄为只做数据结构**（原 408 考研 + 数据库原理）。平台架构不变，收窄的是提示词口径与灌入的图谱/题库内容 |
 | 2026-09-29 | 去教师端，转型单人自用（见 docs/plans/改善项-知识导入.md 的定位变更节） |
 
@@ -25,21 +26,22 @@
 ## 进行中 / 待办
 
 ### 数据结构范围落地（优先）
-- [ ] 清理代码中写死的 408/数据库表述：`ai/app/agent/orchestrator.py:133`、`ai/app/api/chat.py`（quick/deep 系统提示词）、`ai/app/agent/qa_score_agent.py`、`ai/app/agent/stu_analysis_agent.py`
-- [ ] 题库/课程数据收敛为数据结构单科（courses 表、questions 按 kg_node_name 挂接）
-- [ ] 用 test-docs/（二叉树、哈希表）等数据结构语料重建基准图谱
+- [x] 清理代码中写死的 408/数据库表述（2026-10-04 完成：7 文件 9 处——chat.py quick+deep、orchestrator、stu_analysis、qa_score、question_analysis、learning_plan、read_document 示例词；实际范围比原记录多 3 处）
+- [ ] 题库/课程数据收敛为数据结构单科——courses/questions 已确认为空（2026-10-04），待灌入数据结构题目
+- [x] 数据结构基准图谱已建成（2026-10-05）：语料为原创 8 章教材讲义 `corpus/数据结构教材.md`（按严版章节体系），经 KG 流水线产出 **260 知识点节点 / 763 边 / 57 章节节点**，质量抽检通过（类型全在 6 类白名单、关系全落在词表、无垃圾节点）；LLM 抽取与跨章节同名合并会产生自环边破坏前端章节层级，已在 pipeline 写库前统一剔除（存量自环已清）；document_chunks=0 属预期——BGE-M3 未部署，向量切片待部署后补
 
 ### 个性化落地（按 docs/plans/智教慧学-个性化落地方案.md 的 P0→P1→P2 推进）
 - [ ] P0：图谱按掌握度染色、回答深度自适应（读者画像注入 + search_kg 输出掌握度标注）、掌握度批量接口
 - [ ] P1：卡点本 / SM-2 复习队列 / 错题共性 / 加权抽题（**前端页面已铺好**，见下）
-- [ ] 前置：改善项 1（图谱追加合并，借鉴 LightRAG）——一切个性化记账的地基
+- [x] 前置：改善项 1（图谱追加合并）**已落地（2026-10-05）**——`POST /kg/merge/upload` → 抽取 → 差集预览（pending_confirm）→ 确认后 MERGE upsert 落库（同名节点描述融合追加、同名同关系边跳过），前端"知识库→笔记合并"页接通。**向量挂载兜底已实装**（bge-small-zh）：笔记自带章节树与基准章节不同名时，浮动章节根按语义相似度挂到最相似基准章节（阈值 0.45，实测 0.65/0.73/0.81 级别命中正确章节），服务不可用或低于阈值回退基准根章节。未做：LLM 描述融合摘要、别名归并
 
 ### 基础设施
 - [x] 建 GitHub 远程仓库并推送 main：**alyyyyy2094/zhihuijiaoxue**（私有；本机 git 已配置 github.com 专用代理 `http.https://github.com/.proxy=127.0.0.1:7892`，代理换端口需同步更新；gh CLI 已登录）
 - [ ] learning_plan 死维度剥离：teacher_opinion（ai 两文件 + 前端两文件，权重 4→3）
-- [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump
-- [ ] 邀请协作者（GitHub 仓库页 Settings → Collaborators）
-- [ ] BGE-M3 / BGE-Reranker / OCR(MinerU) 服务部署（未部署时对应功能降级，Preferences 页可见状态）
+- [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump（**注意：2026-10-04 图谱数据已清空，db_dump.sql 里的旧图谱视为废弃；重导出前不要还原 dump，否则旧图会回来**）
+- [x] 邀请协作者（GitHub 仓库页 Settings → Collaborators）——已加入，开发按多人协作纪律执行
+- [x] **部署 BGE 嵌入服务（2026-10-05 完成，轻量方案）**：自建轻量容器（`local-run/bge_service/`，CPU 推理），compose 服务 `bge-embed`(:8010, OpenAI 兼容 /v1/embeddings)，模型 **bge-small-zh-v1.5**（512 维，仅 95MB，本地文件挂载离线可用）；客户端模型名/维度已配置化（BGE_M3_MODEL_NAME / BGE_M3_DIM）。Reranker 已砍（RAG 第三阶段自动降级，客户端保留待未来重启）；模型主文件下载易断，推荐 `curl -C -` 断点续传（见部署指南 2.1 节）。向量挂载阈值按新模型实测校准为 0.45（相关 0.53~0.73 / 无关 0.38~0.41）
+- [ ] OCR(MinerU) 服务部署（未部署时 PDF/图片建图降级，Preferences 页可见状态）
 
 ## 界面先行、后端待接入（前端已铺 UI，用 demo 数据 + "待接入"徽标）
 
@@ -55,7 +57,8 @@
 6. AGE Cypher 用 f-string 拼接（有转义非参数化）；`mastery_service.py:27` 存在 GBK 乱码补丁 `"鍖呭惈"`
 7. `.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效；模型 Key 当前为空（AI 功能不可用，其余正常）
 8. backend / frontend 无自动化测试；alembic 迁移会建 teachers 等遗留表（历史不追溯）
+9. ai 存量 6 个单元测试失败（test_pruning / test_kg_hierarchical / test_cross_chapter_cap，stash 对照确认与 2026-10-04 提示词清理无关），待排查；本地 ai venv 缺 pytest，已在 requirements.txt 显式补声明
 
 ## 下一步建议顺序
 
-数据结构语料建基准图 → 提示词范围清理 → P0 个性化三项 → 改善项 1 追加合并
+题库灌入数据结构题目 → P0 个性化三项（染色/深度自适应/批量接口）→ 改善项 1 追加合并（基准图与提示词口径均已就绪）

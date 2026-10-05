@@ -21,7 +21,7 @@ async def chat_quick(request: Request):
 
     async def proxy_stream():
         try:
-            async with httpx.AsyncClient(timeout=120.0) as client:
+            async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
                 async with client.stream(
                     "POST",
                     f"{settings.AI_SERVICE_URL}/rag/query/stream",
@@ -47,7 +47,7 @@ async def deep_chat(request: Request):
 
     async def proxy_stream():
         try:
-            async with httpx.AsyncClient(timeout=120.0) as client:
+            async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
                 async with client.stream(
                     "POST",
                     f"{settings.AI_SERVICE_URL}/rag/chat/deep/stream",
@@ -102,7 +102,7 @@ async def agent_chat(request: Request):
 
     async def proxy_stream():
         try:
-            async with httpx.AsyncClient(timeout=180.0) as client:
+            async with httpx.AsyncClient(trust_env=False, timeout=180.0) as client:
                 async with client.stream(
                     "POST",
                     f"{settings.AI_SERVICE_URL}/agent/chat/stream",
@@ -131,7 +131,7 @@ async def stu_analysis(request: Request):
         from fastapi.responses import JSONResponse
         return JSONResponse({"error": "缺少 stu_id 参数"}, status_code=400)
 
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
         resp = await client.post(
             f"{settings.AI_SERVICE_URL}/analysis/stu_analysis",
             headers=_ai_headers(),
@@ -202,7 +202,7 @@ async def learning_plan(request: Request):
         from fastapi.responses import JSONResponse
         return JSONResponse({"error": "缺少 stu_id 参数"}, status_code=400)
 
-    async with httpx.AsyncClient(timeout=300.0) as client:
+    async with httpx.AsyncClient(trust_env=False, timeout=300.0) as client:
         resp = await client.post(
             f"{settings.AI_SERVICE_URL}/analysis/learning_plan",
             headers=_ai_headers(),
@@ -231,7 +231,7 @@ async def question_analysis(request: Request):
     if stu_id:
         params["stu_id"] = stu_id
 
-    async with httpx.AsyncClient(timeout=120.0) as client:
+    async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
         resp = await client.post(
             f"{settings.AI_SERVICE_URL}/analysis/question",
             headers=_ai_headers(),

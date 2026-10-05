@@ -8,8 +8,8 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-EMBEDDING_MODEL = "/home/ll_yqs2/models/bge-m3"
-EMBEDDING_DIM = 1024
+EMBEDDING_MODEL = settings.BGE_M3_MODEL_NAME or "bge-small-zh-v1.5"
+EMBEDDING_DIM = settings.BGE_M3_DIM
 
 
 class EmbeddingClient:

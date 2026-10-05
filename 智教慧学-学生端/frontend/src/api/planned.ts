@@ -62,9 +62,10 @@ export const BASELIB_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 个人资料（个人层内容增益，改善项 1/4） ---------------- */
 
 export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
-  { method: 'POST', path: '/kg/merge/upload', desc: '上传笔记/讲义 → 追加合并进基准图（MERGE upsert，非新建孤图）', status: 'planned' },
-  { method: 'GET', path: '/kg/merge/preview/{task_id}', desc: '合并预览：将合并 / 将新建节点清单（合并前确认制）', status: 'planned' },
-  { method: 'POST', path: '/kg/merge/confirm/{task_id}', desc: '确认落库；裁决结果回写别名表', status: 'planned' },
+  { method: 'POST', path: '/kg/merge/upload', desc: '上传笔记/讲义 → 追加合并进基准图（MERGE upsert，非新建孤图；已接通，见"笔记合并"页）', status: 'live' },
+  { method: 'GET', path: '/kg/merge/preview/{task_id}', desc: '合并预览：将合并 / 将新建节点清单（合并前确认制）', status: 'live' },
+  { method: 'POST', path: '/kg/merge/confirm/{task_id}', desc: '确认落库（描述融合追加，同名同关系边跳过）', status: 'live' },
+  { method: 'POST', path: '/kg/merge/discard/{task_id}', desc: '放弃合并——清理预览缓存，不落库任何内容', status: 'live' },
   { method: 'GET', path: '/knowledge/annotations', desc: '节点级个人标注（笔记/理解/复盘）清单', status: 'planned' },
 ]
 
