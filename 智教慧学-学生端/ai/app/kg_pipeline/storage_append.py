@@ -10,6 +10,7 @@
 """
 
 import logging
+import uuid
 from typing import Dict, Set, Tuple
 
 import networkx as nx
@@ -80,7 +81,7 @@ def snapshot_existing(storage: AgeStorage) -> dict:
 
     Returns:
         {
-            "node_info": {id: {"name", "type", "description"}},
+            "node_info": {id: {"name", "type", "description", "uid"}},
             "edge_keys": {(src, dst, relationship_name), ...},
         }
     """
@@ -93,8 +94,8 @@ def snapshot_existing(storage: AgeStorage) -> dict:
             cur.execute("SET search_path TO ag_catalog, public;")
             cur.execute(
                 f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
-                f"MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description "
-                f"$$) AS (id agtype, name agtype, type agtype, dsc agtype)"
+                f"MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid "
+                f"$$) AS (id agtype, name agtype, type agtype, dsc agtype, uid agtype)"
             )
             node_info: Dict[str, dict] = {}
             for row in cur.fetchall():
@@ -103,6 +104,7 @@ def snapshot_existing(storage: AgeStorage) -> dict:
                     "name": _strip_agtype(row[1]) or nid,
                     "type": _strip_agtype(row[2]) or "Concept",
                     "description": _strip_agtype(row[3]) or "",
+                    "uid": _strip_agtype(row[4]) or None,
                 }
             cur.execute(
                 f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
@@ -188,20 +190,26 @@ def write_append(storage: AgeStorage, graph: nx.DiGraph, snapshot: dict) -> dict
                 name = attrs.get("name", node_id)
                 ntype = attrs.get("type", "Concept")
                 desc = attrs.get("description", "")
+                # 稳定 UID：已有节点以基准图 uid 为准（身份延续），新节点取内存图 uid 或就地生成
+                node_uid = str(uuid.uuid4())
 
                 if node_id in node_info:
-                    # 已有节点：类型以基准图为准，描述去重追加（引用而不覆盖）
+                    # 已有节点：类型与 uid 以基准图为准，描述去重追加（引用而不覆盖）
                     merged += 1
                     old = node_info[node_id]
                     final_desc = _merge_descriptions(old.get("description", ""), desc)
                     final_name = old.get("name") or name
                     final_type = old.get("type") or ntype
+                    final_uid = old.get("uid") or node_uid
                     node_info[node_id]["description"] = final_desc
+                    node_info[node_id]["uid"] = final_uid
                 else:
                     created += 1
                     final_name, final_type, final_desc = name, ntype, desc
+                    final_uid = attrs.get("uid") or node_uid
                     node_info[node_id] = {
-                        "name": final_name, "type": final_type, "description": final_desc,
+                        "name": final_name, "type": final_type,
+                        "description": final_desc, "uid": final_uid,
                     }
                     if final_type == "Chapter":
                         created_chapter_ids.append(node_id)
@@ -211,7 +219,8 @@ def write_append(storage: AgeStorage, graph: nx.DiGraph, snapshot: dict) -> dict
                     f"MERGE (n:Entity {{id: '{_escape(node_id)}'}}) "
                     f"SET n.name = '{_escape(final_name)}', "
                     f"n.type = '{_escape(final_type)}', "
-                    f"n.description = '{_escape(final_desc)}' "
+                    f"n.description = '{_escape(final_desc)}', "
+                    f"n.uid = '{_escape(final_uid)}' "
                     f"$$) AS (n agtype);"
                 )
 

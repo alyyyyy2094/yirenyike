@@ -41,12 +41,16 @@ class MasteryService:
         do_isTrue: Optional[bool],
         db: AsyncSession,
         kg_id: int | None = None,
+        kg_node_uid: str | None = None,
     ) -> None:
         """Update one knowledge unit after an exercise submission.
 
         Knowledge unit names come from questions.kg_node_name. For ordinary
         sections this is a real knowledge point; for sections without children
         it can be the section name itself.
+
+        kg_node_uid（AGE n.uid）随题库双写：有值即落库/补齐，缺值保留旧值——
+        名字仍是现行挂接主键，uid 供将来基准图重建/别名迁移时锚定身份。
         """
         if not kg_node_name:
             return
@@ -67,6 +71,7 @@ class MasteryService:
                 course_id=course_id,
                 kg_id=kg_id,
                 kg_node_name=kg_node_name,
+                kg_node_uid=kg_node_uid or None,
                 kg_degree=this_degree,
                 answered_count=1,
                 correct_count=1 if this_degree >= PASS_DEGREE else 0,
@@ -81,6 +86,7 @@ class MasteryService:
             )
             mastery.answered_count = new_count
             mastery.kg_id = kg_id or mastery.kg_id
+            mastery.kg_node_uid = kg_node_uid or mastery.kg_node_uid
             if this_degree >= PASS_DEGREE:
                 mastery.correct_count = (mastery.correct_count or 0) + 1
 

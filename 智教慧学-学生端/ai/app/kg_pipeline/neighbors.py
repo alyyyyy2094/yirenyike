@@ -17,6 +17,7 @@ class NeighborInfo:
     node_type: str
     relation: str  # "upstream" | "downstream" | "both"
     description: str
+    uid: str | None = None  # 稳定节点 UID（存量图可能尚未回填）
 
 
 def get_node_neighbors(
@@ -52,8 +53,8 @@ def get_node_neighbors(
                 f"SELECT * FROM cypher('{storage._graph_name}', $$ "
                 f"MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
                 f"WHERE a.id = '{_escape(node_id)}' "
-                f"RETURN b.id, b.name, b.type, b.description "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype)"
+                f"RETURN b.id, b.name, b.type, b.description, b.uid "
+                f"$$) AS (id agtype, name agtype, type agtype, description agtype, uid agtype)"
             )
             downstream_rows = cur.fetchall()
 
@@ -62,8 +63,8 @@ def get_node_neighbors(
                 f"SELECT * FROM cypher('{storage._graph_name}', $$ "
                 f"MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
                 f"WHERE b.id = '{_escape(node_id)}' "
-                f"RETURN a.id, a.name, a.type, a.description "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype)"
+                f"RETURN a.id, a.name, a.type, a.description, a.uid "
+                f"$$) AS (id agtype, name agtype, type agtype, description agtype, uid agtype)"
             )
             upstream_rows = cur.fetchall()
 
@@ -73,7 +74,7 @@ def get_node_neighbors(
     finally:
         conn.close()
 
-    # Build neighbor map: node_id -> {name, type, description, relations: set}
+    # Build neighbor map: node_id -> {name, type, description, uid, relations: set}
     neighbor_map: dict[str, dict] = {}
 
     for row in downstream_rows:
@@ -85,6 +86,7 @@ def get_node_neighbors(
                 "name": _strip_agtype(row[1]),
                 "type": _strip_agtype(row[2]),
                 "description": _strip_agtype(row[3]),
+                "uid": _strip_agtype(row[4]) or None,
                 "relations": set(),
             }
         neighbor_map[nid]["relations"].add("downstream")
@@ -98,6 +100,7 @@ def get_node_neighbors(
                 "name": _strip_agtype(row[1]),
                 "type": _strip_agtype(row[2]),
                 "description": _strip_agtype(row[3]),
+                "uid": _strip_agtype(row[4]) or None,
                 "relations": set(),
             }
         neighbor_map[nid]["relations"].add("upstream")
@@ -119,6 +122,7 @@ def get_node_neighbors(
             node_type=info["type"] or "Concept",
             relation=relation,
             description=info["description"] or "",
+            uid=info.get("uid"),
         ))
 
     # Sort by description length as a proxy for information richness

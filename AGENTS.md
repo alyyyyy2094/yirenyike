@@ -76,7 +76,8 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade
 2. **只 commit 不 push**：push 远端、合并入 main 必须用户明确确认后执行；
 3. `docs/plans/` 是决策记录：**只新增，不改写不删除**；
 4. 注释、文档、commit message 一律中文；代码遵循各服务现有风格（backend 的 service 层模式、ai 的 dataclass + 降级路径模式）；
-5. 改 `.env.example` 新增配置时，必须同步 `backend/app/core/config.py` 或 `ai/app/config.py`，反之亦然。
+5. 改 `.env.example` 新增配置时，必须同步 `backend/app/core/config.py` 或 `ai/app/config.py`，反之亦然；
+6. **图谱名字挂接纪律**：任何新的图谱节点名字挂接代码，归一化必须走 `normalize_name`、关系词必须走既有词表常量，禁止出现第二套归一化逻辑（详见 docs/plans/智教慧学-图谱决策-节点稳定UID与名字挂接纪律.md）。
 
 ## Git 规范（多人协作）
 

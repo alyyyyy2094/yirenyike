@@ -4,6 +4,7 @@
 """
 
 import logging
+import uuid
 from typing import Optional
 
 import networkx as nx
@@ -75,6 +76,7 @@ class GraphBuilder:
                     G.nodes[node.id]["name"] = node.name
                 if len(node.description) > len(existing.get("description", "")):
                     G.nodes[node.id]["description"] = node.description
+                # uid 与先到者保持一致（跨 chunk 同名节点同身份）
             else:
                 G.add_node(
                     node.id,
@@ -82,6 +84,8 @@ class GraphBuilder:
                     type=node.type.value if hasattr(node.type, 'value') else node.type,
                     description=node.description,
                     source_chunk_index=node.source_chunk_index,
+                    # 稳定节点 UID（改善项 6/7 的地基）：节点首次入图时生成，合并/重建保持身份
+                    uid=str(uuid.uuid4()),
                 )
 
         for edge in kg.edges:

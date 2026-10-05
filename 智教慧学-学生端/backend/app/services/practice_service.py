@@ -35,6 +35,7 @@ class PracticeService:
             course_id=data.course_id,
             kg_id=kg_id,
             kg_node_name=data.kg_node_name,
+            kg_node_uid=data.kg_node_uid,
         )
         db.add(question)
         await db.commit()
@@ -95,6 +96,7 @@ class PracticeService:
         course_id = question.course_id
         kg_id = question.kg_id or await self._get_course_kg_id(course_id, db)
         kg_node_name = question.kg_node_name
+        kg_node_uid = question.kg_node_uid
         question_type = question.question_type
         question_difficulty = question.question_difficulty
 
@@ -153,6 +155,7 @@ class PracticeService:
                 do_score=do_score,
                 do_isTrue=do_isTrue,
                 db=db,
+                kg_node_uid=kg_node_uid,
             )
             return ExerciseRecordResponse.model_validate(existing_record)
         else:
@@ -186,6 +189,7 @@ class PracticeService:
                 do_score=do_score,
                 do_isTrue=do_isTrue,
                 db=db,
+                kg_node_uid=kg_node_uid,
             )
             return ExerciseRecordResponse.model_validate(record)
 
@@ -199,6 +203,7 @@ class PracticeService:
         do_score: float | None,
         do_isTrue: bool | None,
         db: AsyncSession,
+        kg_node_uid: str | None = None,
     ) -> None:
         """做题提交后更新学生知识点掌握度（闭环：做题→知识点→小节→章节→学科）。
 
@@ -215,6 +220,7 @@ class PracticeService:
                 do_score=do_score,
                 do_isTrue=do_isTrue,
                 db=db,
+                kg_node_uid=kg_node_uid,
             )
         except Exception as e:
             logger.error(

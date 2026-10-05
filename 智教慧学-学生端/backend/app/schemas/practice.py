@@ -13,6 +13,8 @@ class QuestionCreate(BaseModel):
     question_explanation: Optional[str] = None
     course_id: int
     kg_node_name: Optional[str] = None
+    # 稳定节点 UID（来自图谱节点查询接口的 n.uid），与 kg_node_name 双写
+    kg_node_uid: Optional[str] = None
 
 
 class QuestionResponse(BaseModel):

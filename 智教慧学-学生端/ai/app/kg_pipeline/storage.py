@@ -9,6 +9,7 @@ AGE 图数据模型：
 """
 
 import logging
+import uuid
 from typing import Optional
 
 import networkx as nx
@@ -106,16 +107,18 @@ class AgeStorage:
                     name = attrs.get("name", node_id)
                     ntype = attrs.get("type", "Concept")
                     desc = attrs.get("description", "")
-
-                    cypher = (
+                    # 稳定 UID（服务端 uuid4 生成，非外部输入）；内存图未携带时就地生成兜底。
+                    # AGE 1.5.0 的 cypher() 参数绑定不可用，沿用 _escape 内联模式（同 storage_append.py）
+                    node_uid = attrs.get("uid") or str(uuid.uuid4())
+                    cur.execute(
                         f"SELECT * FROM cypher('{self._graph_name}', $$ "
                         f"MERGE (n:Entity {{id: '{_escape(node_id)}'}}) "
                         f"SET n.name = '{_escape(name)}', "
                         f"n.type = '{_escape(ntype)}', "
-                        f"n.description = '{_escape(desc)}' "
+                        f"n.description = '{_escape(desc)}', "
+                        f"n.uid = '{_escape(node_uid)}' "
                         f"$$) AS (n agtype);"
                     )
-                    cur.execute(cypher)
 
                 for src, dst, attrs in graph.edges(data=True):
                     rel_name = attrs.get("relationship_name", "related_to")
