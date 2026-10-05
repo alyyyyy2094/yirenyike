@@ -15,6 +15,7 @@
 - GitHub 远程仓库落地：alyyyyy2094/zhihuijiaoxue（私有），main 全部历史已推送
 
 ### Changed
+- 文档全面同步 BGE 轻量化部署（2026-10-05）：部署指南补 BGE 环境变量清单与绿点预期、测试文档修正配置状态预期并新增笔记合并验证步骤、技术文档配置表与 RAG 阶段描述更新（512 维/Stage3 降级）、README 环境变量清单同步
 - 提示词学科口径收窄为数据结构：清理 7 个文件共 9 处写死的 408/数据库原理表述（对话 quick/deep/Agent 三模式、学习分析、简答题评分、题目分析、学习规划、read_document 检索示例词），实际范围比 STATUS 原记录多 3 处
 - 开发状态转多人协作（协作者已加入 GitHub 仓库；产品定位不变）：AGENTS.md Git 规范强化为「main 只进 PR」并补 alembic/planned.ts/db_dump 高冲突文件协作约定；STATUS.md 记录决定、勾掉「邀请协作者」待办并修正版本行
 - 新增 docs/协作流程图.md：日常开发拉取/推送/PR 合并全流程图（Mermaid）+ 命令速查；AGENTS.md 文档索引同步
