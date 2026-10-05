@@ -14,6 +14,7 @@ class AgentChatRequest(BaseModel):
     history: list[dict] = Field(default_factory=list)
     kg_graph_ids: list[int] = Field(default_factory=list)
     graph_names: list[str] = Field(default_factory=list)
+    reader_profile: dict[str, dict[str, dict]] = Field(default_factory=dict)
     message_id: str = Field(default_factory=lambda: f"msg_{uuid4().hex}")
 
 

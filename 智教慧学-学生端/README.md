@@ -157,6 +157,7 @@ npm run dev
 | 模块 | 典型接口 |
 | --- | --- |
 | 认证 | `POST /api/auth/register/student`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/profile` |
+| Agent 个性化 | `POST /api/ai/agent/chat`（需学生登录；服务端注入所选教材学习画像，客户端不得指定他人身份或自填画像；真实模型对比待验收） |
 | 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md） |
 | 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`GET /api/practice/exercise-records` |
 | 图谱 | `GET /api/knowledge/graphs`、`POST /api/kg/build`、`GET /api/kg/build/status/{task_id}`、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |

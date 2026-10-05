@@ -1,10 +1,13 @@
 """AI 网关 — 代理转发到 ai/ 服务"""
 
+import asyncio
+import logging
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Depends
 from fastapi.responses import StreamingResponse
 
 from app.core.config import settings
+from app.core.deps import get_current_user
 
 router = APIRouter()
 
@@ -67,13 +70,12 @@ async def deep_chat(request: Request):
 
 
 @router.post("/agent/chat")
-async def agent_chat(request: Request):
+async def agent_chat(request: Request, current_user: dict = Depends(get_current_user)):
     """智能体模式对话 — SSE 透传到 AI 引擎 Agent 路由"""
     body = await request.json()
-    # Inject current user ID from auth context
-    user = getattr(request.state, "user", None)
-    if user and "user_id" not in body:
-        body["user_id"] = user.get("id", 1)
+    # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
+    body["user_id"] = current_user["id"]
+    body["reader_profile"] = {}
 
     # Resolve kg_graph_ids → graph_names
     kg_graph_ids: list[int] = body.get("kg_graph_ids", [])
@@ -99,6 +101,15 @@ async def agent_chat(request: Request):
 
     body["kg_graph_ids"] = kg_graph_ids
     body["graph_names"] = graph_names
+    from app.services.reader_profile_service import ReaderProfileService
+    try:
+        async with async_session() as db:
+            body["reader_profile"] = await asyncio.wait_for(
+                ReaderProfileService().build(current_user["id"], kg_graph_ids, db), timeout=2.0
+            )
+    except Exception:
+        # 画像是只读增强项；失败不阻断对话，也不把异常/密钥转发给模型。
+        logging.getLogger(__name__).warning("学习画像查询失败，本次采用普通回答")
 
     async def proxy_stream():
         try:

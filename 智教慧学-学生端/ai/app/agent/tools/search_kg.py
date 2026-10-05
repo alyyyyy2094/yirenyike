@@ -2,6 +2,8 @@
 import logging
 
 from app.agent.context import current_graph_names
+from app.agent.context import current_reader_profile
+from app.agent.reader_profile import mastery_note
 from app.agent.node_semantic_search import semantic_search_nodes
 from app.agent.tool_registry import ToolRegistry
 from app.kg_pipeline.queries import search_nodes, GraphQueryError
@@ -39,12 +41,12 @@ async def search_kg(user_id: int, query: str, top_k: int = 10) -> str:
             nodes = []
         else:
             all_nodes: list[dict] = []
-            seen: set[str] = set()
+            seen: set[tuple[str, str]] = set()
             for gname in graph_names:
                 try:
                     batch = search_nodes(query, graph_name=gname)
                     for node in batch:
-                        nid = node.get("id", "")
+                        nid = (node.get("graph_name", gname), node.get("id", ""))
                         if nid not in seen:
                             seen.add(nid)
                             all_nodes.append(node)
@@ -86,6 +88,7 @@ async def search_kg(user_id: int, query: str, top_k: int = 10) -> str:
                 f"- {node['name']} [{node.get('type', 'Concept')}] "
                 f"(id:{node['id']}, graph:{node.get('graph_name', '')}): "
                 f"{node.get('description', '无描述')}"
+                f"{mastery_note(node, current_reader_profile.get())}"
             )
 
         return "\n".join(output_lines)
