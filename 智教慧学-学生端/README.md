@@ -157,7 +157,7 @@ npm run dev
 | 模块 | 典型接口 |
 | --- | --- |
 | 认证 | `POST /api/auth/register/student`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/profile` |
-| 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（批量：节点名 → 掌握度 0~1） |
+| 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md） |
 | 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`GET /api/practice/exercise-records` |
 | 图谱 | `GET /api/knowledge/graphs`、`POST /api/kg/build`、`GET /api/kg/build/status/{task_id}`、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |

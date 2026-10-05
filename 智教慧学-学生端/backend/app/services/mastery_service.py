@@ -130,28 +130,51 @@ class MasteryService:
         只查 student_knowledge_mastery 表，不做层级聚合；掌握度归一化为 0~1。
         仅返回有做题记录的节点，"未学过"（无记录）与"学过得 0 分"由
         是否出现在 masteries 中区分。node_names 传入时按其过滤，
-        不传则返回该课程全部有记录节点（单人场景节点量 ≤500，内存过滤足够）。
+        不传则返回该课程全部已作答节点，过滤在 SQL 层完成。
         """
-        result = await db.execute(
-            select(StudentKnowledgeMastery).where(
-                StudentKnowledgeMastery.stu_id == stu_id,
-                StudentKnowledgeMastery.course_id == course_id,
-            )
+        query = select(StudentKnowledgeMastery).where(
+            StudentKnowledgeMastery.stu_id == stu_id,
+            StudentKnowledgeMastery.course_id == course_id,
+            StudentKnowledgeMastery.answered_count > 0,
         )
+        # None 表示全部；显式空列表表示不查询任何节点，不扩大为全课程。
+        # 名字直接使用题库/图谱既有出口，不引入第二套归一化逻辑。
+        if node_names is not None:
+            query = query.where(StudentKnowledgeMastery.kg_node_name.in_(node_names))
+        result = await db.execute(query)
         rows = result.scalars().all()
-        if node_names:
-            wanted = set(node_names)
-            rows = [row for row in rows if row.kg_node_name in wanted]
         masteries = {
             row.kg_node_name: round(float(row.kg_degree or 0.0) / 5, 2)
             for row in rows
         }
         answered_counts = {row.kg_node_name: int(row.answered_count or 0) for row in rows}
+        node_states = {
+            row.kg_node_name: {
+                "kg_id": row.kg_id,
+                "kg_node_uid": row.kg_node_uid,
+                "mastery": masteries[row.kg_node_name],
+                "mastery_status": self._mastery_status(masteries[row.kg_node_name]),
+                "answered_count": answered_counts[row.kg_node_name],
+                "correct_count": int(row.correct_count or 0),
+                "updated_at": row.updated_at,
+            }
+            for row in rows
+        }
         return {
             "course_id": course_id,
             "masteries": masteries,
             "answered_counts": answered_counts,
+            "node_states": node_states,
         }
+
+    @staticmethod
+    def _mastery_status(mastery: float) -> str:
+        """与现有图谱判色档位一致，不另设掌握度算法；缺记录由消费方标未评估。"""
+        if mastery >= 0.7:
+            return "mastered"
+        if mastery >= 0.3:
+            return "learning"
+        return "weak"
 
     async def sync_course_mastery(
         self, stu_id: int, course_id: int, db: AsyncSession
