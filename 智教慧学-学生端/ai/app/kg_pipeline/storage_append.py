@@ -18,6 +18,41 @@ from app.kg_pipeline.storage import AgeStorage, _escape
 
 logger = logging.getLogger(__name__)
 
+# 向量挂载相似度阈值：bge-m3 归一化余弦，相关章节通常 >0.5，无关内容约 0.3~0.4
+MOUNT_SIMILARITY_THRESHOLD = 0.5
+
+
+def _chapter_text(node_id: str, node_info: dict) -> str:
+    """章节节点 → 用于向量化的文本（标题 + 描述首行）"""
+    info = node_info.get(node_id, {})
+    desc = (info.get("description") or "").splitlines()[0] if info.get("description") else ""
+    return f"{info.get('name', node_id)} {desc}".strip()
+
+
+def _embed_texts(texts: list[str]) -> list[list[float]] | None:
+    """调用 BGE-M3 服务批量向量化（归一化向量，点积即余弦）；服务不可用返回 None"""
+    from app.config import settings
+
+    base = (settings.BGE_M3_URL or "").rstrip("/")
+    if not base:
+        return None
+    try:
+        import httpx
+
+        # trust_env=False：本机服务调用不得走系统代理（Windows 系统代理会劫持 localhost）
+        resp = httpx.post(
+            f"{base}/v1/embeddings",
+            json={"model": settings.BGE_M3_MODEL_NAME, "input": texts},
+            timeout=30.0,
+            trust_env=False,
+        )
+        resp.raise_for_status()
+        data = sorted(resp.json()["data"], key=lambda item: item["index"])
+        return [item["embedding"] for item in data]
+    except Exception as e:
+        logger.warning(f"[KG] BGE 服务不可用，语义挂载跳过（将回退基准根章节）: {e}")
+        return None
+
 
 def _merge_descriptions(old: str, new: str, max_parts: int = 6, max_chars: int = 1500) -> str:
     """描述融合：新旧按行拆分、精确去重后拼接（旧行在前）
@@ -199,36 +234,67 @@ def write_append(storage: AgeStorage, graph: nx.DiGraph, snapshot: dict) -> dict
                 )
                 edges_created += 1
 
-            # 层级兜底（BGE 向量挂载到位前的降级规则）：笔记自带章节树与基准章节
-            # 不同名时，其根因同名合并丢失 Chapter 身份或本就无父，会浮为顶层章、
-            # 与基准结构脱节——把它们挂到基准根章节下，保证层级连通可钻取。
+            # 层级兜底：笔记自带章节树与基准章节不同名时，其根因同名合并丢失
+            # Chapter 身份或本就无父，会浮为顶层章、与基准结构脱节。
+            # 挂载顺序：BGE 语义相似度择优（向量挂载兜底）→ 服务不可用/低于阈值时
+            # 退回基准根章节（保证层级连通可钻取）。
             chapters_attached = 0
-            if created_chapter_ids and baseline_roots:
-                anchor = baseline_roots[0]
+            semantic_mounted = 0
+            if created_chapter_ids:
+                anchor = baseline_roots[0] if baseline_roots else None
                 chapter_typed = {
                     nid for nid, info in node_info.items() if info.get("type") == "Chapter"
                 }
-                for nid in created_chapter_ids:
-                    has_chapter_parent = any(
+                floating = [
+                    nid for nid in created_chapter_ids
+                    if not any(
                         rel == "包含" and dst == nid and src in chapter_typed
                         for (src, dst, rel) in edge_keys
                     )
-                    if has_chapter_parent:
-                        continue
-                    cur.execute(
-                        f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
-                        f"MATCH (a:Entity {{id: '{_escape(anchor)}'}}) "
-                        f"MATCH (b:Entity {{id: '{_escape(nid)}'}}) "
-                        f"CREATE (a)-[r:RELATION {{"
-                        f"relationship_name: '包含', "
-                        f"description: '笔记章节自动归位（向量挂载兜底部署前的降级规则）'"
-                        f"}}]->(b) "
-                        f"$$) AS (r agtype);"
-                    )
-                    edges_created += 1
-                    chapters_attached += 1
+                ]
+                if floating and anchor:
+                    # 候选父章节 = 全部 Chapter 节点，排除浮动章节自身（不自挂/不互挂）
+                    candidate_ids = sorted(chapter_typed - set(floating))
+                    mount_map = {nid: anchor for nid in floating}
+                    mount_sims: dict = {}
+                    embeddings = _embed_texts([
+                        _chapter_text(nid, node_info) for nid in candidate_ids + floating
+                    ])
+                    if embeddings and candidate_ids:
+                        cand_vecs = embeddings[: len(candidate_ids)]
+                        float_vecs = embeddings[len(candidate_ids):]
+                        for fid, fvec in zip(floating, float_vecs):
+                            best_id, best_sim = None, -1.0
+                            for cid, cvec in zip(candidate_ids, cand_vecs):
+                                sim = sum(a * b for a, b in zip(fvec, cvec))
+                                if sim > best_sim:
+                                    best_id, best_sim = cid, sim
+                            if best_id and best_sim >= MOUNT_SIMILARITY_THRESHOLD:
+                                mount_map[fid] = best_id
+                                mount_sims[fid] = best_sim
+                    for fid, target in mount_map.items():
+                        if target == anchor:
+                            edge_desc = "笔记章节自动归位（语义相似度不足或服务不可用，回退基准根）"
+                        else:
+                            semantic_mounted += 1
+                            edge_desc = f"语义挂载（相似度 {mount_sims.get(fid, 0):.2f}）"
+                        cur.execute(
+                            f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
+                            f"MATCH (a:Entity {{id: '{_escape(target)}'}}) "
+                            f"MATCH (b:Entity {{id: '{_escape(fid)}'}}) "
+                            f"CREATE (a)-[r:RELATION {{"
+                            f"relationship_name: '包含', "
+                            f"description: '{_escape(edge_desc)}'"
+                            f"}}]->(b) "
+                            f"$$) AS (r agtype);"
+                        )
+                        edges_created += 1
+                        chapters_attached += 1
                 if chapters_attached:
-                    logger.info(f"[KG] Append write: attached {chapters_attached} floating chapter root(s) under '{anchor}'")
+                    logger.info(
+                        f"[KG] Append write: attached {chapters_attached} floating chapter root(s) "
+                        f"(semantic={semantic_mounted}, fallback={chapters_attached - semantic_mounted})"
+                    )
     finally:
         conn.close()
 

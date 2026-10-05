@@ -29,5 +29,35 @@ services:
       timeout: 3s
       retries: 20
 
+  # BGE-M3 嵌入服务（OpenAI 兼容 /v1/embeddings，供 RAG 检索、建图切片入库、向量挂载兜底）
+  bge-embed:
+    build:
+      context: ./bge_service
+    container_name: chuma-bge-embed
+    environment:
+      BGE_MODE: embed
+      BGE_MODEL_NAME: /models/bge-m3
+    command: uvicorn app:app --host 0.0.0.0 --port 8010
+    ports:
+      - "8010:8010"
+    volumes:
+      - bge_models:/root/.cache/huggingface
+      - ./bge_service/models:/models/bge-m3:ro
+
+  # BGE-Reranker-v2-M3 重排服务（vLLM 风格 /v1/score，供 RAG 第三阶段精排）
+  bge-rerank:
+    build:
+      context: ./bge_service
+    container_name: chuma-bge-rerank
+    environment:
+      BGE_MODE: rerank
+      BGE_MODEL_NAME: BAAI/bge-reranker-v2-m3
+    command: uvicorn app:app --host 0.0.0.0 --port 8011
+    ports:
+      - "8011:8011"
+    volumes:
+      - bge_models:/root/.cache/huggingface
+
 volumes:
   chuma_pgdata:
+  bge_models:

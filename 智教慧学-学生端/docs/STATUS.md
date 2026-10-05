@@ -33,15 +33,15 @@
 ### 个性化落地（按 docs/plans/智教慧学-个性化落地方案.md 的 P0→P1→P2 推进）
 - [ ] P0：图谱按掌握度染色、回答深度自适应（读者画像注入 + search_kg 输出掌握度标注）、掌握度批量接口
 - [ ] P1：卡点本 / SM-2 复习队列 / 错题共性 / 加权抽题（**前端页面已铺好**，见下）
-- [x] 前置：改善项 1（图谱追加合并）**已落地（2026-10-05，降级版）**——`POST /kg/merge/upload` → 抽取 → 差集预览（pending_confirm）→ 确认后 MERGE upsert 落库（同名节点描述融合追加、同名同关系边跳过），前端"知识库→笔记合并"页接通；E2E 已验证（binary_tree.md 并入基准图 260→284 节点）。已知边界与缓解：笔记自带章节树与基准章节**不同名**时无法语义归位（正解=部署 BGE 后做向量挂载）；其树根与基准知识点同名合并会丢失 Chapter 身份、使子章节浮为顶层——已加写入层兜底（浮动章节根自动挂到基准根章节下，标记"自动归位"）。未做：BGE 向量挂载兜底、LLM 描述融合摘要、别名归并
+- [x] 前置：改善项 1（图谱追加合并）**已落地（2026-10-05）**——`POST /kg/merge/upload` → 抽取 → 差集预览（pending_confirm）→ 确认后 MERGE upsert 落库（同名节点描述融合追加、同名同关系边跳过），前端"知识库→笔记合并"页接通。**向量挂载兜底已实装**（BGE 部署后）：笔记自带章节树与基准章节不同名时，浮动章节根按语义相似度挂到最相似基准章节（阈值 0.5，实测 0.63/0.81 命中正确章节），服务不可用或低于阈值回退基准根章节。未做：LLM 描述融合摘要、别名归并
 
 ### 基础设施
 - [x] 建 GitHub 远程仓库并推送 main：**alyyyyy2094/zhihuijiaoxue**（私有；本机 git 已配置 github.com 专用代理 `http.https://github.com/.proxy=127.0.0.1:7892`，代理换端口需同步更新；gh CLI 已登录）
 - [ ] learning_plan 死维度剥离：teacher_opinion（ai 两文件 + 前端两文件，权重 4→3）
 - [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump（**注意：2026-10-04 图谱数据已清空，db_dump.sql 里的旧图谱视为废弃；重导出前不要还原 dump，否则旧图会回来**）
 - [x] 邀请协作者（GitHub 仓库页 Settings → Collaborators）——已加入，开发按多人协作纪律执行
-- [ ] **部署 BGE-M3 + BGE-Reranker（向量挂载兜底的前置，2026-10-05 已定方向）**：本地 Docker 跑 TEI 容器（CPU 版即可，模型 568M/2.2GB，平台用量小不需 GPU；4GB 显存有则更快），加进 local-run/docker-compose.yml；客户端走 OpenAI 兼容 /v1/embeddings，协议已匹配，落地时需把 ai 端硬编码的 EMBEDDING_MODEL 模型名改为配置化；云端 API（硅基流动等）可作过渡，但笔记属私人数据不宜长期外发。部署完成后再实现向量挂载兜底（笔记章节按语义相似度挂进基准章节树）。Reranker 与 BGE-M3 同批部署（RAG 精排依赖）
-- [ ] BGE-M3 / BGE-Reranker / OCR(MinerU) 服务部署（未部署时对应功能降级，Preferences 页可见状态）
+- [x] **部署 BGE-M3 + BGE-Reranker（2026-10-05 完成）**：自建轻量容器（`local-run/bge_service/`，CPU 推理，镜像 2GB），compose 服务 `bge-embed`(:8010, OpenAI 兼容 /v1/embeddings) + `bge-rerank`(:8011, vLLM 风格 /v1/score)，模型存 `bge_models` 卷；客户端模型名已配置化（BGE_M3_MODEL_NAME / BGE_RERANKER_MODEL_NAME）。Reranker 相关性排序已验证；注意模型主文件是 pytorch_model.bin（仓库无 safetensors），大文件下载易断推荐 `curl -C -` 断点续传（见部署指南 2.1 节）
+- [ ] OCR(MinerU) 服务部署（未部署时 PDF/图片建图降级，Preferences 页可见状态）
 
 ## 界面先行、后端待接入（前端已铺 UI，用 demo 数据 + "待接入"徽标）
 

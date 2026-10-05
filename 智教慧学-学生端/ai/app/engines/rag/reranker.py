@@ -16,7 +16,7 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-RERANKER_MODEL = "/home/ll_yqs2/models/bge-reranker-v2-m3"
+RERANKER_MODEL = settings.BGE_RERANKER_MODEL_NAME or "bge-reranker-v2-m3"
 
 
 class RerankerClient:

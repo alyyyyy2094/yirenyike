@@ -8,7 +8,7 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-EMBEDDING_MODEL = "/home/ll_yqs2/models/bge-m3"
+EMBEDDING_MODEL = settings.BGE_M3_MODEL_NAME or "bge-m3"
 EMBEDDING_DIM = 1024
 
 

@@ -72,9 +72,11 @@ class Settings(BaseSettings):
     # BGE-M3 嵌入模型
     BGE_M3_URL: str = ""
     BGE_M3_DIM: int = 1024
+    BGE_M3_MODEL_NAME: str = "bge-m3"  # 服务端模型标识（OpenAI 兼容请求体用）
 
     # BGE-Reranker-v2-M3 重排序模型
     BGE_RERANKER_URL: str = ""
+    BGE_RERANKER_MODEL_NAME: str = "bge-reranker-v2-m3"
 
     # pgvector DSN（留空则从 AGE 配置自动构建）
     PGVECTOR_DSN: str = ""
