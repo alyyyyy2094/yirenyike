@@ -170,12 +170,14 @@ class LLMClient:
         profile: ModelProfile | None = None,
         tools: list[dict] | None = None,
         tool_choice: str | None = None,
+        max_tokens: int | None = None,
     ) -> AsyncIterator[dict]:
         """流式输出 — 逐 chunk 返回 text/reasoning，或累积 tool_calls
 
         Args:
             tool_choice: 传递给 API 的 tool_choice 值（如 "none"）。仅在 tools
                 非空时生效；为 None 时默认 "auto"（允许模型自行决定是否调用工具）。
+            max_tokens: 输出长度硬上限；None 表示不限制（不在请求中携带该字段）。
 
         Yields dict with keys:
             - content: str       — 正式回答内容
@@ -190,6 +192,8 @@ class LLMClient:
                 "temperature": temperature,
                 "stream": True,
             }
+            if max_tokens is not None:
+                payload["max_tokens"] = max_tokens
             if tools:
                 payload["tools"] = tools
                 payload["tool_choice"] = tool_choice if tool_choice is not None else "auto"
