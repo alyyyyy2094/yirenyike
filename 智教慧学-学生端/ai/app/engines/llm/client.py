@@ -8,9 +8,11 @@ Caller 只需要知道：传入消息，选择 profile（默认 remote）。
 内部实现隐藏了：HTTP 客户端管理、auth header 注入、重试、超时、错误处理。
 """
 
+import asyncio
 import json
 import logging
 import re
+import ssl
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
@@ -185,89 +187,105 @@ class LLMClient:
             - tool_calls: list   — 完整的 tool_calls 列表（流结束时，如有）
         """
         p = self._get_profile(profile)
-        async with httpx.AsyncClient() as client:
-            payload: dict = {
-                "model": p.model_name,
-                "messages": messages,
-                "temperature": temperature,
-                "stream": True,
-            }
-            if max_tokens is not None:
-                payload["max_tokens"] = max_tokens
-            if tools:
-                payload["tools"] = tools
-                payload["tool_choice"] = tool_choice if tool_choice is not None else "auto"
-
-            print(f"--- Sending LLM request to: {p.base_url}/chat/completions ---")
-
+        # 连接期瞬时错误（本机代理切换/TLS 劫持/超时）在尚未输出任何内容前
+        # 静默重试（与 chat() 同规格）；已开始输出后无法安全重试，走兜底提示
+        for attempt in range(p.max_retries + 1):
+            yielded = False
             try:
-                async with client.stream(
-                    "POST",
-                    f"{p.base_url}/chat/completions",
-                    headers=p.auth_headers,
-                    json=payload,
-                    timeout=p.timeout,
-                ) as response:
-                    response.raise_for_status()
+                async with httpx.AsyncClient() as client:
+                    payload: dict = {
+                        "model": p.model_name,
+                        "messages": messages,
+                        "temperature": temperature,
+                        "stream": True,
+                    }
+                    if max_tokens is not None:
+                        payload["max_tokens"] = max_tokens
+                    if tools:
+                        payload["tools"] = tools
+                        payload["tool_choice"] = tool_choice if tool_choice is not None else "auto"
 
-                    # Accumulate tool_calls across chunks
-                    tool_call_accum: dict[int, dict] = {}
-                    has_any_tool_calls = False
+                    print(f"--- Sending LLM request to: {p.base_url}/chat/completions ---")
 
-                    async for line in response.aiter_lines():
-                        if not line.startswith("data: "):
-                            continue
-                        data = line[6:]
-                        if data.strip() == "[DONE]":
-                            break
-                        try:
-                            chunk = json.loads(data)
-                            delta = chunk["choices"][0].get("delta", {})
+                    async with client.stream(
+                        "POST",
+                        f"{p.base_url}/chat/completions",
+                        headers=p.auth_headers,
+                        json=payload,
+                        timeout=p.timeout,
+                    ) as response:
+                        response.raise_for_status()
 
-                            # Handle tool_calls streaming
-                            if delta.get("tool_calls"):
-                                has_any_tool_calls = True
-                                for tc in delta["tool_calls"]:
-                                    idx = tc.get("index", 0)
-                                    if idx not in tool_call_accum:
-                                        tool_call_accum[idx] = {
-                                            "id": "", "name": "", "arguments": ""
-                                        }
-                                    if "id" in tc and tc["id"]:
-                                        tool_call_accum[idx]["id"] = tc["id"]
-                                    if tc.get("function", {}).get("name"):
-                                        tool_call_accum[idx]["name"] = tc["function"]["name"]
-                                    if tc.get("function", {}).get("arguments"):
-                                        tool_call_accum[idx]["arguments"] += tc["function"]["arguments"]
+                        # Accumulate tool_calls across chunks
+                        tool_call_accum: dict[int, dict] = {}
+                        has_any_tool_calls = False
 
-                            content = delta.get("content", "")
-                            reasoning = delta.get("reasoning_content", "")
-                            # Filter out DeepSeek internal DSML markers
-                            if content:
-                                content = _strip_dsml(content)
-                            if content or reasoning:
-                                yield {"content": content, "reasoning": reasoning}
-                        except (json.JSONDecodeError, KeyError, IndexError):
-                            continue
-
-                    # Yield accumulated tool_calls at end of stream
-                    if has_any_tool_calls and tool_call_accum:
-                        parsed = []
-                        for idx in sorted(tool_call_accum.keys()):
-                            tc = tool_call_accum[idx]
+                        async for line in response.aiter_lines():
+                            if not line.startswith("data: "):
+                                continue
+                            data = line[6:]
+                            if data.strip() == "[DONE]":
+                                break
                             try:
-                                parsed.append({
-                                    "id": tc["id"],
-                                    "name": tc["name"],
-                                    "arguments": json.loads(tc["arguments"]) if tc["arguments"] else {},
-                                })
-                            except json.JSONDecodeError:
-                                parsed.append({
-                                    "id": tc["id"],
-                                    "name": tc["name"],
-                                    "arguments": {},
-                                })
-                        yield {"tool_calls": parsed}
+                                chunk = json.loads(data)
+                                delta = chunk["choices"][0].get("delta", {})
+
+                                # Handle tool_calls streaming
+                                if delta.get("tool_calls"):
+                                    has_any_tool_calls = True
+                                    for tc in delta["tool_calls"]:
+                                        idx = tc.get("index", 0)
+                                        if idx not in tool_call_accum:
+                                            tool_call_accum[idx] = {
+                                                "id": "", "name": "", "arguments": ""
+                                            }
+                                        if "id" in tc and tc["id"]:
+                                            tool_call_accum[idx]["id"] = tc["id"]
+                                        if tc.get("function", {}).get("name"):
+                                            tool_call_accum[idx]["name"] = tc["function"]["name"]
+                                        if tc.get("function", {}).get("arguments"):
+                                            tool_call_accum[idx]["arguments"] += tc["function"]["arguments"]
+
+                                content = delta.get("content", "")
+                                reasoning = delta.get("reasoning_content", "")
+                                # Filter out DeepSeek internal DSML markers
+                                if content:
+                                    content = _strip_dsml(content)
+                                if content or reasoning:
+                                    yielded = True
+                                    yield {"content": content, "reasoning": reasoning}
+                            except (json.JSONDecodeError, KeyError, IndexError):
+                                continue
+
+                        # Yield accumulated tool_calls at end of stream
+                        if has_any_tool_calls and tool_call_accum:
+                            parsed = []
+                            for idx in sorted(tool_call_accum.keys()):
+                                tc = tool_call_accum[idx]
+                                try:
+                                    parsed.append({
+                                        "id": tc["id"],
+                                        "name": tc["name"],
+                                        "arguments": json.loads(tc["arguments"]) if tc["arguments"] else {},
+                                    })
+                                except json.JSONDecodeError:
+                                    parsed.append({
+                                        "id": tc["id"],
+                                        "name": tc["name"],
+                                        "arguments": {},
+                                    })
+                            yield {"tool_calls": parsed}
+                return
+            except (httpx.ConnectError, httpx.TimeoutException, ssl.SSLError) as e:
+                if not yielded and attempt < p.max_retries:
+                    logger.warning(
+                        "LLM stream connection error (attempt %d/%d): %s",
+                        attempt + 1, p.max_retries + 1, str(e)[:200],
+                    )
+                    # 小退避穿过本机代理的短时劫持窗口，而非无间隔连发
+                    await asyncio.sleep(0.5 * (attempt + 1))
+                    continue
+                yield {"content": f"⚠️ 内部发生未知网络错误: {str(e)}", "reasoning": ""}
             except httpx.HTTPStatusError as e:
                 # 友好的流式错误提示，不让服务直接崩掉
                 err_msg = f"大模型接口调用失败 (HTTP {e.response.status_code})。请检查您的 API Key 是否正确加载！"
