@@ -27,7 +27,7 @@ export const HOME_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/dashboard-progress', desc: '学科学习进度（统计卡：平均进度）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records', desc: '做题记录（统计卡：累计做题）', status: 'live' },
   { method: 'GET', path: '/review/due', desc: '今日到期复习项数（统计卡：待复习）', status: 'planned' },
-  { method: 'GET', path: '/stuck-points?status=open', desc: '未解决卡点数（统计卡：卡点）', status: 'planned' },
+  { method: 'GET', path: '/stuck-points?status=open', desc: '未解决卡点（后端已实现，total为数量；统计卡待接）', status: 'live' },
 ]
 
 /* ---------------- 今日复习（SM-2 间隔重复队列，落地方案·方向四） ---------------- */
@@ -42,9 +42,10 @@ export const REVIEW_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 卡点本（对话困惑的结构化沉淀，落地方案·方向三） ---------------- */
 
 export const STUCK_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '卡点清单（按知识点分组、时间倒序；只看未解决=重做清单）', status: 'planned' },
-  { method: 'PATCH', path: '/stuck-points/{id}', desc: '标记已解决 / 编辑条目（条目可增删是噪声唯一闸门）', status: 'planned' },
-  { method: 'DELETE', path: '/stuck-points/{id}', desc: '删除卡点', status: 'planned' },
+  { method: 'POST', path: '/stuck-points', desc: '学生确认后保存卡点（confirmed=true；后端已实现，页面待接）', status: 'live' },
+  { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '自己的卡点列表（total/items；limit/offset；创建时间倒序，后端已实现，页面待接）', status: 'live' },
+  { method: 'PATCH', path: '/stuck-points/{id}', desc: '编辑描述/证据、标记解决或重新打开（后端已实现，页面待接）', status: 'live' },
+  { method: 'DELETE', path: '/stuck-points/{id}', desc: '删除自己的卡点（204；后端已实现，页面待接）', status: 'live' },
   { method: 'POST', path: '/stuck-points/{id}/redo', desc: '生成卡点重做练习（关联题目）', status: 'planned' },
   { method: 'POST', path: '/stuck-points/distill', desc: 'LLM 提炼合并同点反复卡（可选增强）', status: 'planned' },
 ]

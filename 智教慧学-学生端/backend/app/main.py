@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 from app.api import mistakes
+from app.api import stuck_points
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway, kg_gateway
@@ -9,6 +10,7 @@ from app.core.config import settings
 
 app = FastAPI(title="ChuMa Backend", version="0.1.0")
 app.include_router(mistakes.router, prefix="/api/mistakes", tags=["错题统计"])
+app.include_router(stuck_points.router, prefix="/api/stuck-points", tags=["卡点记录"])
 
 app.add_middleware(
     CORSMiddleware,
