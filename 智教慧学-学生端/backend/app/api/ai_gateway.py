@@ -17,10 +17,33 @@ def _ai_headers() -> dict[str, str]:
     return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
 
 
+async def _build_reader_profile(student_id: int) -> dict:
+    """快速/深度对话的只读画像：无图谱范围转发，超时或失败安静降级为普通回答"""
+    from app.core.database import async_session
+    from app.services.kg_graph_service import KgGraphService
+    from app.services.reader_profile_service import ReaderProfileService
+
+    async def _query():
+        async with async_session() as db:
+            graphs = await KgGraphService().list_graphs(db)
+            return await ReaderProfileService().build(
+                student_id, [g.id for g in graphs], db
+            )
+
+    try:
+        return await asyncio.wait_for(_query(), timeout=2.0)
+    except Exception:
+        # 画像是只读增强项；失败不阻断对话，也不把异常/密钥转发给模型。
+        logging.getLogger(__name__).warning("学习画像查询失败，本次采用普通回答")
+        return {}
+
+
 @router.post("/chat/quick")
-async def chat_quick(request: Request):
-    """快速回答 — SSE 透传到 AI 引擎"""
+async def chat_quick(request: Request, current_user: dict = Depends(get_current_user)):
+    """快速回答 — SSE 透传到 AI 引擎（注入服务端读者画像）"""
     body = await request.json()
+    # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
+    body["reader_profile"] = await _build_reader_profile(current_user["id"])
 
     async def proxy_stream():
         try:
@@ -44,9 +67,11 @@ async def chat_quick(request: Request):
 
 
 @router.post("/chat/deep")
-async def deep_chat(request: Request):
-    """深度解答 — SSE 透传到 AI 引擎（调用 DeepSeek）"""
+async def deep_chat(request: Request, current_user: dict = Depends(get_current_user)):
+    """深度解答 — SSE 透传到 AI 引擎（调用 DeepSeek，注入服务端读者画像）"""
     body = await request.json()
+    # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
+    body["reader_profile"] = await _build_reader_profile(current_user["id"])
 
     async def proxy_stream():
         try:
