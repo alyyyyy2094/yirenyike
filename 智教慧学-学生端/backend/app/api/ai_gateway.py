@@ -1,10 +1,13 @@
 """AI 网关 — 代理转发到 ai/ 服务"""
 
+import asyncio
+import logging
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from app.core.config import settings
+from app.core.deps import get_current_user
 
 router = APIRouter()
 
@@ -67,38 +70,57 @@ async def deep_chat(request: Request):
 
 
 @router.post("/agent/chat")
-async def agent_chat(request: Request):
+async def agent_chat(request: Request, current_user: dict = Depends(get_current_user)):
     """智能体模式对话 — SSE 透传到 AI 引擎 Agent 路由"""
     body = await request.json()
-    # Inject current user ID from auth context
-    user = getattr(request.state, "user", None)
-    if user and "user_id" not in body:
-        body["user_id"] = user.get("id", 1)
+    # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
+    body["user_id"] = current_user["id"]
+    body["reader_profile"] = {}
 
-    # Resolve kg_graph_ids → graph_names
-    kg_graph_ids: list[int] = body.get("kg_graph_ids", [])
-    graph_names: list[str] = []
-    if kg_graph_ids:
-        from app.core.database import async_session
-        from app.services.kg_graph_service import KgGraphService
+    from app.core.database import async_session
+    from app.services.kg_graph_service import KgGraphService
+    from app.services.reader_profile_service import ReaderProfileService
+    requested_ids = body.get("kg_graph_ids") or []
+    # 客户端图名不可信；仅在完整解析成功后发布图谱范围。
+    body["graph_names"] = []
+    graph_resolved = False
+
+    async def prepare_context():
+        nonlocal graph_resolved
         kg_service = KgGraphService()
         async with async_session() as db:
-            for gid in kg_graph_ids:
-                graph = await kg_service.get_graph_by_id(gid, db)
-                if graph and graph.graph_name:
+            graph_ids, graph_names = [], []
+            if requested_ids:
+                for gid in dict.fromkeys(requested_ids):
+                    graph = await kg_service.get_graph_by_id(gid, db)
+                    if graph is None or not graph.graph_name:
+                        raise HTTPException(status_code=404, detail="所选图谱不存在，请重新选择教材")
+                    graph_ids.append(gid)
                     graph_names.append(graph.graph_name)
-    else:
-        # 未选教材 → 查询全部图谱
-        from app.core.database import async_session
-        from app.services.kg_graph_service import KgGraphService
-        kg_service = KgGraphService()
-        async with async_session() as db:
-            all_graphs = await kg_service.list_graphs(db)
-            graph_names = [g.graph_name for g in all_graphs]
-            kg_graph_ids = [g.id for g in all_graphs]
+            else:
+                # 未选教材仍沿用查询全部图谱的现行约定。
+                all_graphs = await kg_service.list_graphs(db)
+                graph_ids = [g.id for g in all_graphs]
+                graph_names = [g.graph_name for g in all_graphs]
+            body["kg_graph_ids"] = graph_ids
+            body["graph_names"] = graph_names
+            graph_resolved = True
+            body["reader_profile"] = await ReaderProfileService().build(
+                current_user["id"], graph_ids, db
+            )
 
-    body["kg_graph_ids"] = kg_graph_ids
-    body["graph_names"] = graph_names
+    try:
+        # 总预算覆盖会话获取、图谱解析、画像查询和会话退出。
+        await asyncio.wait_for(prepare_context(), timeout=2.0)
+    except HTTPException:
+        raise
+    except Exception:
+        body["reader_profile"] = {}
+        if not graph_resolved:
+            # 空图名会使上游回退全库搜索，不能冒充已解析的所选教材。
+            logging.getLogger(__name__).warning("图谱范围解析失败，本次未发起智能体对话")
+            raise HTTPException(status_code=503, detail="教材范围查询暂时不可用，请稍后重试") from None
+        logging.getLogger(__name__).warning("学习画像查询失败，本次采用普通回答")
 
     async def proxy_stream():
         try:

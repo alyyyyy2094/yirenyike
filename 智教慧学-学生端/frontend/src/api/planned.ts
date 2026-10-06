@@ -72,7 +72,7 @@ export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 错题共性（文本型状态输入，输入与消费思路·输入 4） ---------------- */
 
 export const MISTAKE_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/mistakes/patterns', desc: '薄弱模式条目（知识点 × 题型分布，可增删）', status: 'planned' },
+  { method: 'GET', path: '/mistakes/patterns', desc: '当前错题按知识点/题型只读汇总（后端已实现，页面待接；不诊断具体误区）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records?wrong=true', desc: '原始错题记录（已接通，共性的数据源）', status: 'live' },
   { method: 'POST', path: '/mistakes/patterns/{id}/practice', desc: '按模式"再练一组"', status: 'planned' },
 ]
@@ -89,8 +89,8 @@ export const PREFERENCE_ENDPOINTS: EndpointSpec[] = [
 export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/kg/graph/data', desc: '图数据（with_mastery=true 已落地：节点合入 mastery 0~1，null=未学过）', status: 'live' },
   { method: 'GET', path: '/kg/graph/neighbors', desc: '节点 1-hop 关联子图（双击知识点弹出，含邻居间内部边）', status: 'live' },
-  { method: 'POST', path: '/learning/mastery/batch', desc: '批量查询节点掌握度（染色 / 读者画像数据通道；仅含有记录节点）', status: 'live' },
-  { method: 'POST', path: '/ai/agent/chat', desc: 'Agent 对话（SSE；方向二将注入读者画像 + 工具结果掌握度标注）', status: 'live' },
+  { method: 'POST', path: '/learning/mastery/batch', desc: '批量掌握度（需登录；仅已作答节点；附 UID/统计/档位，空名单返回空）', status: 'live' },
+  { method: 'POST', path: '/ai/agent/chat', desc: 'Agent 对话（需登录；服务端画像 + 检索掌握度标注，真实模型对比待验收）', status: 'live' },
   { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
   { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五将结构化落图、自动核销）', status: 'live' },
 ]

@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 
 from app.agent.orchestrator import AgentOrchestrator
 from app.agent.schemas import AgentChatRequest
+from app.agent.context import current_reader_profile
 from app.dependencies import verify_service_token
 from app.engines.llm.client import LLMClient
 from app.engines.llm.profiles import deepseek_profile
@@ -28,6 +29,7 @@ async def agent_chat_stream(req: AgentChatRequest):
     agent = AgentOrchestrator(user_id=req.user_id, llm_client=llm)
 
     async def event_stream():
+        profile_token = current_reader_profile.set(req.reader_profile)
         try:
             async for event in agent.run(
                 req.message,
@@ -47,6 +49,7 @@ async def agent_chat_stream(req: AgentChatRequest):
             logger.error(f"Agent stream error: {e}")
             yield f"data: {json.dumps({'type': 'error', 'content': '智能体服务暂时不可用'}, ensure_ascii=False)}\n\n"
         finally:
+            current_reader_profile.reset(profile_token)
             yield "data: [DONE]\n\n"
 
     return StreamingResponse(

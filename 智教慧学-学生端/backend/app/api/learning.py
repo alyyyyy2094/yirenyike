@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
-from app.core.deps import get_current_user_optional
+from app.core.deps import get_current_user_optional, get_current_user
 from app.schemas.learning import (
     MasteryBatchRequest, MasteryBatchResponse,
     StudentCourseMasteryCreate, StudentCourseMasteryResponse,
@@ -86,16 +86,17 @@ async def get_mastery_hierarchy(
 @router.post("/mastery/batch", response_model=MasteryBatchResponse)
 async def get_mastery_batch(
     data: MasteryBatchRequest,
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """批量查询节点掌握度：{节点名: 掌握度 0~1} + 做题次数（P0 轻量通道）。
 
     - 仅返回**有做题记录**的节点：未传 node_names 时返回该课程全部有记录节点，
-      传入时按名单过滤；
+      传入时按名单过滤，空列表返回空结果；零作答的手工设置行不算已评估；
     - "未学过"（无记录）与"学过得 0 分"靠是否出现在 masteries 中区分——
       图谱染色的灰档、AI 读者画像的"未接触"标注都依赖这一区分；
     - 只查表不做层级聚合，章节/小节聚合值走 /mastery/hierarchy。
+    - 必须登录，只读取登录学生；node_states 额外透出 UID、答对次数及档位。
     """
     stu_id = current_user.get("id")
     service = MasteryService()

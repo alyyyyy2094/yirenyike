@@ -1,0 +1,111 @@
+"""显式运行的独立库 HTTP 回归；不由 unittest discovery 自动执行。"""
+import argparse
+import asyncio
+from uuid import uuid4
+
+import httpx
+
+
+def require(condition, message):
+    # 不用 assert，避免 Python -O 跳过验收。
+    if not condition:
+        raise RuntimeError(message)
+
+
+async def check(base_url):
+    async with httpx.AsyncClient(base_url=base_url, timeout=15, trust_env=False) as client:
+        async def request(method, path, token=None, **kwargs):
+            headers = {"Authorization": "Bearer " + token} if token else {}
+            response = await client.request(method, path, headers=headers, **kwargs)
+            response.raise_for_status()
+            return response.json()
+
+        for path, method, payload in [
+            ("/api/mistakes/patterns", "GET", None),
+            ("/api/learning/mastery/batch", "POST", {"course_id": 1}),
+            ("/api/ai/agent/chat", "POST", {"message": "栈是什么"}),
+        ]:
+            response = await client.request(method, path, json=payload)
+            require(response.status_code in (401, 403), f"未登录访问未被拒绝：{path}")
+
+        courses = await request("GET", "/api/practice/courses")
+        course = next(c for c in courses if c["course_name"] == "数据结构")
+        cid = course["course_id"]
+        questions = await request("GET", f"/api/practice/questions?course_id={cid}")
+        # 只提交隔离库的指定原创题，避免猜测生产题答案。
+        question = next(q for q in questions if q["question_description"] ==
+                        "【原创联调题】栈遵循哪种访问顺序？" and q["question_type"] == "single_choice")
+        tokens = []
+        emails = []
+        for _ in range(2):
+            email = f"verify-{uuid4().hex[:10]}@chuma.local"
+            password = "Demo2026!"
+            await request("POST", "/api/auth/register/student", json={
+                "stu_name": "独立库HTTP回归", "stu_email": email, "stu_pwd": password})
+            login = await request("POST", "/api/auth/login", json={
+                "email": email, "password": password, "user_type": "student"})
+            tokens.append(login["access_token"])
+            emails.append(email)
+        token, cold_token = tokens
+        # 失效所选图必须在网关结束，不请求已禁用的模型上游。
+        missing_graph = await client.post("/api/ai/agent/chat", headers={"Authorization": "Bearer " + token},
+                                          json={"message": "栈是什么", "kg_graph_ids": [2147483647]})
+        require(missing_graph.status_code == 404, "失效所选图不应回退全库检索或请求模型")
+
+        async def batch(auth, **filters):
+            return await request("POST", "/api/learning/mastery/batch", auth,
+                                 json={"course_id": cid, **filters})
+
+        require((await batch(token))["node_states"] == {}, "新账号掌握度应为空")
+        payload = {"question_id": question["question_id"], "course_id": cid,
+                   "question_type": "single_choice", "question_difficulty": 1, "do_stu_answer": "B"}
+        wrong = await request("POST", "/api/practice/submit", token, json=payload)
+        require(wrong["do_isTrue"] is False, "原创栈题错答判分错误")
+        mistakes = await request("GET", "/api/mistakes/patterns", token)
+        require(mistakes["total_wrong_questions"] == 1 and mistakes["total_patterns"] == 1,
+                "错答后应为一题一个知识点")
+        item = mistakes["items"][0]
+        require(item["node_name"] == "栈" and item["wrong_question_count"] == 1 and
+                item["question_type_counts"] == {"single_choice": 1}, "错题分组契约错误")
+        first = await batch(token)
+        require(first == await batch(token, node_names=None), "省略名单与 null 应等价")
+        require((await batch(token, node_names=[]))["node_states"] == {}, "空名单不应查询全部")
+        require((await batch(token, node_names=["不存在的知识点"]))["masteries"] == {},
+                "未知节点不应返回其他掌握度")
+        require((await batch(token, node_names=["栈"])) == first, "指定节点过滤不一致")
+        state = first["node_states"]["栈"]
+        require(first["masteries"] == {"栈": 0} and state["answered_count"] == 1 and
+                state["correct_count"] == 0 and state["mastery_status"] == "weak", "首次错答记账错误")
+        require(state["kg_node_uid"] is None, "独立库不应伪造图谱 UID")
+        require((await batch(cold_token))["masteries"] == {}, "掌握度串到第二账号")
+        require((await request("GET", "/api/mistakes/patterns", cold_token))["total_wrong_questions"] == 0,
+                "错题串到第二账号")
+        invalid = await client.get("/api/mistakes/patterns?limit=0",
+                                   headers={"Authorization": "Bearer " + token})
+        require(invalid.status_code == 422, "错题 limit=0 应拒绝")
+        payload["do_stu_answer"] = "A"
+        correct = await request("POST", "/api/practice/submit", token, json=payload)
+        require(correct["do_isTrue"] is True, "重做答对判分错误")
+        require((await request("GET", "/api/mistakes/patterns", token))["total_wrong_questions"] == 0,
+                "改对后仍计为当前错题")
+        final = await batch(token)
+        state = final["node_states"]["栈"]
+        require(final["masteries"] == {"栈": .5} and state["answered_count"] == 2 and
+                state["correct_count"] == 1 and state["mastery_status"] == "learning", "重做累计记账错误")
+        require(len((await request("GET", "/api/learning/progress", token))["knowledge_mastery"]) == 1,
+                "进度接口未返回该账号掌握度")
+        require(await request("GET", "/api/knowledge/graphs", token) == [], "本脚本只适用于无 AGE 图的独立库")
+        print(f"通过：{base_url} 登录限制、双账号隔离、名单语义、错答→改对、掌握度0→0.5、计数1→2、错题1→0。")
+        print("验收账号（记录保留在独立库）：" + ", ".join(emails))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="有写入：仅用于 chuma_b_integration 后端或其前端代理")
+    parser.add_argument("--base-url", choices=["http://127.0.0.1:8006", "http://127.0.0.1:8008"],
+                        default="http://127.0.0.1:8006")
+    parser.add_argument("--confirm-isolated-database", action="store_true",
+                        help="确认服务连接独立 chuma_b_integration；脚本无法从 HTTP 判断数据库名")
+    args = parser.parse_args()
+    if not args.confirm_isolated_database:
+        parser.error("必须先核对后端数据库配置，再提供 --confirm-isolated-database；禁止用于原库")
+    asyncio.run(check(args.base_url))
