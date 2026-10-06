@@ -40,6 +40,8 @@ HTTP脚本显式运行，不由 unittest discovery 自动执行；失败抛异�
 
 ## 验收边界
 
+同日画像修复后已重启独立库后端并重跑8006/8008回归，新增登录后失效图谱ID返回404检查，两个地址均通过且未请求模型。此次后端账号verify-2409522b4c@chuma.local / verify-1948c8a6a2@chuma.local，代理账号verify-b5f7aeb8d4@chuma.local / verify-cae94e0e8d@chuma.local。图范围解析超时503及画像降级由ASGI替身验证，真实图谱换绑隔离由内存SQL验证，未在真实AGE图上验收。
+
 8008代理通过证明请求可转发到真实后端，不代表页面组件已消费接口。MistakePatterns仍为demo，未修改C前端职责；偏好页状态灯不能作为服务检测证据。浏览器视觉/按钮交互未实测。
 
 未部署AGE/Redis、未创建真实图谱，不伪造UID；真实图谱显示与掌握度上色未验收。独立库此前按ORM create_all建表，此次没有执行Alembic，不宣称迁移通过。未调用模型，Agent真实回答/错题误区分析、quick/deep画像均未验收。卡点与复习队列仍待开发；暂缓的期末急救未开发。

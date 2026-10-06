@@ -1,5 +1,6 @@
 """Agent 画像回归：真实内存 SQL、双画像、冷启动与网关身份覆盖。"""
 import importlib.util
+import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -59,9 +60,16 @@ class ProfileSqlTests(unittest.IsolatedAsyncioTestCase):
                     Course(course_id=10, course_name="另一教材", kg_id=13)])
                 for student, course, degree, count in [(7, 9, 0, 1), (8, 9, 5, 4), (7, 10, 5, 3)]:
                     session.add(StudentKnowledgeMastery(stu_id=student, course_id=course, kg_node_name="栈",
+                        kg_id=12 if course == 9 else 13,
                         kg_degree=degree, answered_count=count, correct_count=0))
                 session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="队列",
                     kg_degree=5, answered_count=0, correct_count=0))
+                session.add_all([
+                    StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="旧图记录",
+                        kg_id=13, kg_degree=5, answered_count=4, correct_count=4),
+                    StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="来源不明",
+                        kg_degree=5, answered_count=4, correct_count=4),
+                ])
                 session.commit()
                 db = SimpleNamespace(execute=AsyncMock(side_effect=session.execute))
                 service = ReaderProfileService()
@@ -126,3 +134,54 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
             response = await self.client.post("/api/ai/agent/chat", json=payload)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(captured[-1]["reader_profile"], {})
+            self.assertEqual(captured[-1]["graph_names"], ["g"])
+            self.assertEqual(captured[-1]["kg_graph_ids"], [12])
+
+            # 画像实际超时：保留已核实的教材范围，不信客户端画像。
+            async def delayed_profile(*args):
+                await asyncio.sleep(10)
+            build.side_effect = delayed_profile
+            response = await self.client.post("/api/ai/agent/chat", json=payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(captured[-1]["reader_profile"], {})
+            self.assertEqual(captured[-1]["graph_names"], ["g"])
+
+            # 两段查询各自不到2秒，但合计超过预算，仍应降级。
+            async def slow_graph(*args):
+                await asyncio.sleep(1.2)
+                return SimpleNamespace(graph_name="g")
+            async def slow_profile(*args):
+                await asyncio.sleep(1.2)
+                return actual
+            build.side_effect = slow_profile
+            with patch("app.services.kg_graph_service.KgGraphService.get_graph_by_id",
+                       new=AsyncMock(side_effect=slow_graph)):
+                response = await self.client.post("/api/ai/agent/chat", json=payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(captured[-1]["reader_profile"], {})
+            self.assertEqual(captured[-1]["graph_names"], ["g"])
+
+    async def test_graph_resolution_failure_does_not_forward(self):
+        async def user_override():
+            return {"id": 7, "user_type": "student"}
+        app.dependency_overrides[get_current_user] = user_override
+        db_context = MagicMock()
+        db_context.__aenter__ = AsyncMock(return_value=MagicMock())
+        db_context.__aexit__ = AsyncMock(return_value=False)
+        async def delayed_graph(*args):
+            await asyncio.sleep(10)
+        with patch("app.core.database.async_session", return_value=db_context), \
+             patch("app.services.kg_graph_service.KgGraphService.get_graph_by_id", new=AsyncMock()) as lookup, \
+             patch("app.services.kg_graph_service.KgGraphService.list_graphs", new=AsyncMock(
+                 side_effect=RuntimeError("内部连接细节"))), \
+             patch("app.api.ai_gateway.httpx.AsyncClient") as upstream:
+            lookup.return_value = None
+            response = await self.client.post("/api/ai/agent/chat", json={"kg_graph_ids": [999]})
+            self.assertEqual(response.status_code, 404)
+            lookup.side_effect = delayed_graph
+            response = await self.client.post("/api/ai/agent/chat", json={"kg_graph_ids": [12]})
+            self.assertEqual(response.status_code, 503)
+            response = await self.client.post("/api/ai/agent/chat", json={"kg_graph_ids": []})
+            self.assertEqual(response.status_code, 503)
+            self.assertNotIn("内部连接细节", response.text)
+            upstream.assert_not_called()

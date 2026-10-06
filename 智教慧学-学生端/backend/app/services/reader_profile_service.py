@@ -13,6 +13,8 @@ class ReaderProfileService:
             Course, Course.kg_id == KgGraph.id
         ).join(StudentKnowledgeMastery, StudentKnowledgeMastery.course_id == Course.course_id).where(
             KgGraph.id.in_(graph_ids), StudentKnowledgeMastery.stu_id == student_id,
+            # 课程换绑不能把旧图记录搬到新图；缺少图身份时也不猜测。
+            StudentKnowledgeMastery.kg_id == KgGraph.id,
             StudentKnowledgeMastery.answered_count > 0,
         )
         rows = (await db.execute(query)).all()

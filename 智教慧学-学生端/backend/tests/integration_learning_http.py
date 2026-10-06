@@ -47,6 +47,10 @@ async def check(base_url):
             tokens.append(login["access_token"])
             emails.append(email)
         token, cold_token = tokens
+        # 失效所选图必须在网关结束，不请求已禁用的模型上游。
+        missing_graph = await client.post("/api/ai/agent/chat", headers={"Authorization": "Bearer " + token},
+                                          json={"message": "栈是什么", "kg_graph_ids": [2147483647]})
+        require(missing_graph.status_code == 404, "失效所选图不应回退全库检索或请求模型")
 
         async def batch(auth, **filters):
             return await request("POST", "/api/learning/mastery/batch", auth,
