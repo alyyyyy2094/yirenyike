@@ -88,6 +88,7 @@ export const PREFERENCE_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 既有核心功能（已接通，入口见导航） ---------------- */
 
 export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
+  // 旧 /learning/mastery/course 与 /knowledge 手工覆盖接口已移除；掌握度由做题记账。
   { method: 'GET', path: '/kg/graph/data', desc: '图数据（with_mastery=true 已落地：节点合入 mastery 0~1，null=未学过）', status: 'live' },
   { method: 'GET', path: '/kg/graph/neighbors', desc: '节点 1-hop 关联子图（双击知识点弹出，含邻居间内部边）', status: 'live' },
   { method: 'POST', path: '/learning/mastery/batch', desc: '批量掌握度（需登录；仅已作答节点；附 UID/统计/档位，空名单返回空）', status: 'live' },

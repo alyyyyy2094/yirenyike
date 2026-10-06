@@ -95,14 +95,61 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
     async def test_explicit_empty_filter_is_not_all(self):
         db = database([])
         data = await MasteryService().get_mastery_batch(7, 9, [], db)
-        statement = db.execute.call_args.args[0].compile(dialect=postgresql.dialect())
-        self.assertIn([], statement.params.values())
+        db.execute.assert_not_awaited()
         self.assertEqual(data["node_states"], {})
         self.assertEqual(data["masteries"], {})
 
     async def test_cold_start(self):
         data = await MasteryService().get_mastery_batch(7, 9, None, database([]))
         self.assertEqual(data, {"course_id": 9, "masteries": {}, "answered_counts": {}, "node_states": {}})
+
+    async def test_hierarchy_reads_course_once(self):
+        # 课程与掌握度各查一次；已有课程对象传给图谱解析，不重复读课程。
+        course = SimpleNamespace(course_name="数据结构", kg_id=12)
+        graph = SimpleNamespace(graph_name="kg_data_structure")
+        course_result, graph_result = MagicMock(), MagicMock()
+        course_result.scalar_one_or_none.return_value = course
+        graph_result.scalar_one_or_none.return_value = graph
+        mastery_result = MagicMock()
+        mastery_result.scalars.return_value.all.return_value = []
+        db = database([])
+        db.execute.side_effect = [course_result, mastery_result, graph_result]
+        service = MasteryService()
+        service._fetch_graph_data = AsyncMock(return_value={"nodes": [], "edges": []})
+        result = await service.get_mastery_hierarchy(7, 9, db)
+        self.assertEqual(result["course_name"], "数据结构")
+        self.assertEqual(db.execute.await_count, 3)
+        service._fetch_graph_data.assert_awaited_once_with("kg_data_structure")
+
+    async def test_hierarchy_without_graph_skips_graph_query(self):
+        course_result = MagicMock()
+        course_result.scalar_one_or_none.return_value = SimpleNamespace(course_name="数据结构", kg_id=None)
+        mastery_result = MagicMock()
+        mastery_result.scalars.return_value.all.return_value = []
+        db = database([])
+        db.execute.side_effect = [course_result, mastery_result]
+        service = MasteryService()
+        service._fetch_graph_data = AsyncMock()
+        self.assertEqual((await service.get_mastery_hierarchy(7, 9, db))["chapters"], [])
+        self.assertEqual(db.execute.await_count, 2)
+        service._fetch_graph_data.assert_not_awaited()
+
+    async def test_hierarchy_reuses_gateway_graph(self):
+        course_result, graph_result, mastery_result = MagicMock(), MagicMock(), MagicMock()
+        course_result.scalar_one_or_none.return_value = SimpleNamespace(course_name="数据结构", kg_id=12)
+        graph_result.scalar_one_or_none.return_value = SimpleNamespace(graph_name="kg_data_structure")
+        mastery_result.scalars.return_value.all.return_value = [row(degree=5, count=1)]
+        db = database([])
+        db.execute.side_effect = [course_result, mastery_result, graph_result]
+        service = MasteryService()
+        service._fetch_graph_data = AsyncMock()
+        data = {"nodes": [{"id": "chapter", "type": "Chapter", "name": "栈与队列"},
+                          {"id": "stack", "type": "DataStructure", "name": "栈"}],
+                "edges": [{"source": "chapter", "target": "stack", "relationship_name": "包含"}]}
+        result = await service.get_mastery_hierarchy(7, 9, db, graph_data=data)
+        self.assertEqual(result["course_degree"], 5)
+        self.assertEqual(result["course_process"], 1)
+        service._fetch_graph_data.assert_not_awaited()
 
     async def test_existing_answer_update_preserves_uid(self):
         existing = row(degree=5, count=1, correct=1, uid="stable-uid")
@@ -132,6 +179,14 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PolicyTests(unittest.TestCase):
+    def test_manual_mastery_overwrite_routes_removed(self):
+        paths = app.openapi()["paths"]
+        self.assertNotIn("/api/learning/mastery/course", paths)
+        self.assertNotIn("/api/learning/mastery/knowledge", paths)
+        for path in ("/api/learning/progress", "/api/learning/dashboard-progress",
+                     "/api/learning/mastery/hierarchy", "/api/learning/mastery/batch"):
+            self.assertIn(path, paths)
+
     def test_thresholds_match_graph(self):
         for value, expected in [(0, "weak"), (.29, "weak"), (.3, "learning"),
                                 (.69, "learning"), (.7, "mastered"), (1, "mastered")]:

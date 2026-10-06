@@ -158,7 +158,7 @@ npm run dev
 | --- | --- |
 | 认证 | `POST /api/auth/register/student`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/profile` |
 | Agent 个性化 | `POST /api/ai/agent/chat`（需学生登录；服务端注入所选教材学习画像，客户端不得指定他人身份或自填画像；真实模型对比待验收） |
-| 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md） |
+| 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/dashboard-progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md）；旧手工覆盖 course/knowledge POST 接口已移除，掌握度由做题记账 |
 | 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`GET /api/practice/exercise-records` |
 | 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，页面待接入，见 docs/B错题统计接口.md） |
 | 卡点记录 | `POST/GET /api/stuck-points`、`PATCH/DELETE /api/stuck-points/{id}`（需登录；学生确认后保存、编辑/解决/重开/删除；页面待接，见 docs/B卡点记录接口.md） |
