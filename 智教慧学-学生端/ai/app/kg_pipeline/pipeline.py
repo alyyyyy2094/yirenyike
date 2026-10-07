@@ -275,11 +275,13 @@ class KGPipeline:
         total_nodes, total_edges = storage_append.count_graph(self.storage)
         return {**stats, "total_nodes": total_nodes, "total_edges": total_edges}
 
-    async def apply_merge_confirmed(self, graph: nx.DiGraph) -> dict:
-        """确认合并的异步编排：快照 → 描述 LLM 融合（可降级）→ 落库 → 计数
+    async def apply_merge_confirmed(self, graph: nx.DiGraph, user_alias_pairs: list | None = None) -> dict:
+        """确认合并的异步编排：快照 → 别名解析 → 描述 LLM 融合（可降级）→ 落库 → 计数
 
         AGE 读写是同步阻塞操作，放线程池执行；LLM 融合对会触发截断的合并候选
         先行摘要（description_fusion），失败/未命中安静回退纯追加，不阻断合并。
+        user_alias_pairs 为预览页勾选的"疑似同义并入已有"裁决对（alias/target 名字对），
+        非法对被忽略并计入 alias_ignored。
         """
         import asyncio
 
@@ -289,6 +291,11 @@ class KGPipeline:
         logger.info("[KG] Phase 6 (append): applying confirmed merge (with desc fusion)")
         loop = asyncio.get_running_loop()
         snapshot = await loop.run_in_executor(None, storage_append.snapshot_existing, self.storage)
+        user_alias_map, alias_ignored = storage_append.resolve_user_alias_merges(
+            graph, snapshot, user_alias_pairs or []
+        )
+        if alias_ignored:
+            logger.warning(f"[KG] user alias pairs ignored (invalid): {alias_ignored}")
         try:
             fused = await fuse_merged_descriptions(graph, snapshot)
         except Exception as e:
@@ -296,12 +303,17 @@ class KGPipeline:
             fused = {}
         stats = await loop.run_in_executor(
             None,
-            lambda: storage_append.write_append(self.storage, graph, snapshot, fused_descriptions=fused),
+            lambda: storage_append.write_append(
+                self.storage, graph, snapshot,
+                fused_descriptions=fused, alias_map=user_alias_map,
+            ),
         )
         total_nodes, total_edges = await loop.run_in_executor(None, storage_append.count_graph, self.storage)
         result = {**stats, "total_nodes": total_nodes, "total_edges": total_edges}
         if fused:
             result["description_fused"] = len(fused)
+        if alias_ignored:
+            result["alias_ignored"] = alias_ignored
         return result
 
     async def ingest_note_chunks(

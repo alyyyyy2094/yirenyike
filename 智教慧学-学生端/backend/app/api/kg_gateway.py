@@ -57,11 +57,16 @@ async def _proxy(
         params.update(extra_params)
     kwargs: dict = {"headers": _ai_headers(), "params": params, "timeout": 60.0}
     if method in ("POST", "PUT"):
-        try:
-            kwargs["json"] = await request.json()
-        except Exception:
-            # 无请求体/非 JSON 体（如裸 POST 确认）：透传为无 body 请求
-            pass
+        # 请求体原样透传（字节 + 原 Content-Type）：非法 JSON 交给上游报错，不静默丢内容；
+        # 空请求体（如裸 POST 确认）则不带 body
+        raw_body = await request.body()
+        if raw_body:
+            headers = dict(_ai_headers())
+            content_type = request.headers.get("content-type")
+            if content_type:
+                headers["Content-Type"] = content_type
+            kwargs["headers"] = headers
+            kwargs["content"] = raw_body
 
     async with httpx.AsyncClient(trust_env=False, ) as client:
         response = await client.request(method, f"{settings.AI_SERVICE_URL}{path}", **kwargs)

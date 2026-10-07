@@ -201,9 +201,13 @@ class RagPipeline:
         self,
         candidates: list[ChunkResult],
     ) -> list[ChunkResult]:
-        """乘法融合评分: score = cosine × dist_weight × degree_weight
+        """乘法融合评分: score = cosine × (1 + α × degree_factor)
 
         图信号从 AGE 获取（通过 psycopg2 + cypher 查询）。
+        2026-10-07 由乘性惩罚（cosine × degree_factor）改为乘性增益——原式会把
+        "新并入笔记/低度实体"的切片系统性压出结果集（实测余弦第一名沉底），
+        违背"合并内容进检索域"的承诺；增益式保持"越核心越靠前"为加分项，
+        无实体/零度（冷启动）退化为纯余弦排序，行为不降级。
         """
         if not candidates:
             return []
@@ -229,8 +233,8 @@ class RagPipeline:
 
         # 为每个候选计算融合分
         for c in candidates:
-            degree_weight = self._graph_degree_factor(c.entities, graph_info)
-            c.fused_score = c.cosine_score * degree_weight
+            degree_factor = self._graph_degree_factor(c.entities, graph_info)
+            c.fused_score = c.cosine_score * (1 + settings.RAG_FUSION_ALPHA * degree_factor)
 
         candidates.sort(key=lambda c: c.fused_score, reverse=True)
         return candidates[:settings.RAG_FUSION_TOP_K]
@@ -238,16 +242,16 @@ class RagPipeline:
     def _graph_degree_factor(
         self, entities: list[str], graph_info: dict,
     ) -> float:
-        """实体度权重 — 反映实体在网络中的重要性"""
+        """实体度因子 ∈ [0, 1] — 反映实体在网络中的核心度（作融合增益项）"""
         if not entities or not graph_info.get("max_degree", 0):
-            return 1.0
+            return 0.0
         degrees = graph_info.get("entity_degrees", {})
         if not degrees:
-            return 1.0
+            return 0.0
         avg_degree = sum(degrees.get(e, 0) for e in entities) / len(entities)
         max_deg = graph_info["max_degree"]
         from math import log
-        return (log(avg_degree + 1) / log(max_deg + 1)) if max_deg > 0 else 1.0
+        return (log(avg_degree + 1) / log(max_deg + 1)) if max_deg > 0 else 0.0
 
     async def _query_age_graph(self, entities: list[str]) -> dict:
         """查 AGE 获取实体出度（通过 asyncio.to_thread 避免阻塞事件循环）"""

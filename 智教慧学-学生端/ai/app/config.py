@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     RAG_VECTOR_TOP_K: int = 30
     RAG_FUSION_TOP_K: int = 15
     RAG_RERANKER_TOP_K: int = 5
+    # 图信号融合增益系数：score = cosine × (1 + α × degree_factor)
+    # α=0 时退化为纯余弦排序；增益式避免新并入笔记（低度实体）被系统性沉底
+    RAG_FUSION_ALPHA: float = 0.3
 
     def get_mcp_server_urls(self) -> list[str]:
         """返回所有待连接的 MCP Server URL 列表

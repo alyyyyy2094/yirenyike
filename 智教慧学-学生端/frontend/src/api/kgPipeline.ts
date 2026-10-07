@@ -48,6 +48,10 @@ export interface MergeNodePlanItem {
   type: string
   existing_type?: string | null
   description?: string
+  match_type?: 'exact' | 'alias' | null
+  canonical_name?: string | null
+  suggest_name?: string | null
+  suggest_similarity?: number | null
 }
 
 export interface MergePlan {
@@ -83,6 +87,8 @@ export interface MergeConfirmResponse {
   total_edges: number
   chunks_ingested?: number
   description_fused?: number
+  aliases_written?: number
+  alias_ignored?: string[]
 }
 
 export interface MergeSubmitResponse extends TaskSubmitResponse {
