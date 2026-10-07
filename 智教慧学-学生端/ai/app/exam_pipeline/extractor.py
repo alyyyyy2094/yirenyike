@@ -26,7 +26,7 @@ PROMPT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prompts")
 
 # 整卷单次调用的文本上限：超出说明不是单人试卷量级（正常 2~5k 字），
 # 截断会静默丢题，宁可诚实失败让用户拆分上传
-MAX_PAPER_TEXT_LENGTH = 12000
+MAX_PAPER_TEXT_LENGTH = 15000
 
 # LLM 输出的中文题型 → 题库五题型码（对齐 questions 表；解答类归 Q_A）
 _QUESTION_TYPE_MAP = {
