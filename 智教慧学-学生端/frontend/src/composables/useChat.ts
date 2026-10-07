@@ -97,6 +97,8 @@ export function useChat() {
   const streamingReasoning = ref('')
   const chatMode = ref<ChatMode>('agent')
   const kgGraphIds = ref<number[]>([])
+  // deep 指定资料问答：选中的资料 id（空 = 默认全量教材检索）
+  const deepSourceIds = ref<number[]>([])
   const kgHitNodes = ref<KgHitNode[]>([])
   const activeKgHitIndex = ref(0)
   const subgraphPanelVisible = ref(false)
@@ -362,35 +364,36 @@ export function useChat() {
       return
     }
 
-    const sendFn = mode === 'deep' ? sendDeepMessage : sendQuickMessage
-    await sendFn(
-      content,
-      history,
-      (chunk: ChatChunk) => {
-        const message = findMessage(assistantMessage.id)
-        if (!message) return
-        if (chunk.reasoning) {
-          streamingReasoning.value += chunk.reasoning
-          message.reasoning = streamingReasoning.value
-        }
-        if (chunk.content) {
-          streamingContent.value += chunk.content
-          message.content = streamingContent.value
-        }
-      },
-      () => {
-        loading.value = false
-        streamingContent.value = ''
-        streamingReasoning.value = ''
-        currentController.value = null
-      },
-      (err) => {
-        const message = findMessage(assistantMessage.id)
-        if (message) message.content = `⚠️ 出错了：${err.message}`
-        loading.value = false
-        currentController.value = null
-      },
-    )
+    const onChunk = (chunk: ChatChunk) => {
+      const message = findMessage(assistantMessage.id)
+      if (!message) return
+      if (chunk.reasoning) {
+        streamingReasoning.value += chunk.reasoning
+        message.reasoning = streamingReasoning.value
+      }
+      if (chunk.content) {
+        streamingContent.value += chunk.content
+        message.content = streamingContent.value
+      }
+    }
+    const onDone = () => {
+      loading.value = false
+      streamingContent.value = ''
+      streamingReasoning.value = ''
+      currentController.value = null
+    }
+    const onError = (err: Error) => {
+      const message = findMessage(assistantMessage.id)
+      if (message) message.content = `⚠️ 出错了：${err.message}`
+      loading.value = false
+      currentController.value = null
+    }
+    if (mode === 'deep') {
+      // 指定资料问答：选中资料范围时随请求携带，backend 解析文件名后收敛检索域
+      await sendDeepMessage(content, history, onChunk, onDone, onError, deepSourceIds.value)
+    } else {
+      await sendQuickMessage(content, history, onChunk, onDone, onError)
+    }
   }
 
   function cancelCurrentRun() {
@@ -435,6 +438,7 @@ export function useChat() {
     clearMessages,
     chatMode,
     kgGraphIds,
+    deepSourceIds,
     kgHitNodes,
     activeKgHitIndex,
     subgraphPanelVisible,

@@ -20,12 +20,18 @@ import tempfile
 import httpx
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.database import async_session, get_db
 from app.core.deps import get_current_user_optional
+from app.models.source_document import SourceDocument
 from app.services.kg_graph_service import KgGraphService
 from app.services.mastery_service import MasteryService
+
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -57,7 +63,16 @@ async def _proxy(
         params.update(extra_params)
     kwargs: dict = {"headers": _ai_headers(), "params": params, "timeout": 60.0}
     if method in ("POST", "PUT"):
-        kwargs["json"] = await request.json()
+        # 请求体原样透传（字节 + 原 Content-Type）：非法 JSON 交给上游报错，不静默丢内容；
+        # 空请求体（如裸 POST 确认）则不带 body
+        raw_body = await request.body()
+        if raw_body:
+            headers = dict(_ai_headers())
+            content_type = request.headers.get("content-type")
+            if content_type:
+                headers["Content-Type"] = content_type
+            kwargs["headers"] = headers
+            kwargs["content"] = raw_body
 
     async with httpx.AsyncClient(trust_env=False, ) as client:
         response = await client.request(method, f"{settings.AI_SERVICE_URL}{path}", **kwargs)
@@ -408,11 +423,40 @@ async def start_kg_merge(
     if target_id is None:
         raise HTTPException(status_code=404, detail="没有可用的基准图，请先构建基准图谱")
 
+    # 资料原文存档（查看原版 / deep 指定问答的数据地基）：文本类资料存全文，
+    # 同图同文件名视为同一份资料（重传刷新存档，与切片同源幂等对齐）；
+    # PDF/图片为二进制不存 content。存档失败安静降级——不阻断合并主流程。
+    text_content: str | None = None
+    if safe_suffix in (".md", ".txt"):
+        text_content = content.decode("utf-8", errors="replace")
+    try:
+        async with async_session() as db:
+            existing = (await db.execute(
+                select(SourceDocument).where(
+                    SourceDocument.kg_graph_id == target_id,
+                    SourceDocument.filename == original_name,
+                )
+            )).scalar_one_or_none()
+            if existing is not None:
+                existing.content = text_content
+            else:
+                db.add(SourceDocument(
+                    kg_graph_id=target_id, filename=original_name, content=text_content,
+                ))
+            await db.commit()
+    except Exception as exc:
+        logger.warning(f"资料原文存档失败（合并不受影响）: {exc}")
+
     async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
         response = await client.post(
             f"{settings.AI_SERVICE_URL}/kg/merge/upload",
             headers=_ai_headers(),
-            json={"file_path": file_path, "graph_name": target_name, "kg_graph_id": target_id},
+            json={
+                "file_path": file_path,
+                "graph_name": target_name,
+                "kg_graph_id": target_id,
+                "source_name": original_name,
+            },
         )
         if response.status_code >= 400:
             detail = response.text

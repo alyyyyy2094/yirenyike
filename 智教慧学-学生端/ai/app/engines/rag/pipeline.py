@@ -32,6 +32,7 @@ class ChunkResult:
     metadata: dict
     entities: list[str] = field(default_factory=list)
     chapter_path: str = ""
+    source: str = ""  # 资料来源（原始文件名，对齐 metadata.source）
 
     # Stage 1 - 向量检索
     cosine_score: float = 0.0
@@ -104,14 +105,18 @@ class RagPipeline:
         top_k: int = 5,
         course_id: int | None = None,
         kg_graph_ids: list[int] | None = None,
+        source_names: list[str] | None = None,
     ) -> list[ChunkResult]:
         """检索并返回结构化切片（与 run() 同一三阶段管道，不做展示格式化）
 
         供 prompt 注入等程序化消费：调用方拿到 ChunkResult（text/chapter_path/
-        entities/各阶段评分）自行组织上下文。
+        source/entities/各阶段评分）自行组织上下文。source_names 指定后检索域
+        收敛到该资料（deep "指定笔记问答"）。
         """
         query_vec = await self.embedder.encode(query)
-        candidates = await self._vector_search(query_vec, course_id=course_id, kg_graph_ids=kg_graph_ids)
+        candidates = await self._vector_search(
+            query_vec, course_id=course_id, kg_graph_ids=kg_graph_ids, source_names=source_names,
+        )
         if not candidates:
             return []
         fused = await self._graph_fusion(candidates)
@@ -125,11 +130,14 @@ class RagPipeline:
         course_id: int | None = None,
         kg_graph_ids: list[int] | None = None,
         limit: int | None = None,
+        source_names: list[str] | None = None,
     ) -> list[ChunkResult]:
         """pgvector ANN 搜索 — 余弦距离
 
         Args:
             kg_graph_ids: 按知识图谱 ID 过滤（可选，None 或空列表不过滤）
+            source_names: 按资料来源过滤（原始文件名，对齐 metadata->>'source'；
+                指定后检索域收敛到该资料——deep "指定笔记问答" 的过滤通道）
         """
         if limit is None:
             limit = settings.RAG_VECTOR_TOP_K
@@ -145,6 +153,7 @@ class RagPipeline:
                     WHERE embedding IS NOT NULL
                       AND ($2::bigint IS NULL OR course_id = $2)
                       AND ($4::bigint[] IS NULL OR kg_graph_id = ANY($4))
+                      AND ($5::text[] IS NULL OR metadata->>'source' = ANY($5))
                     ORDER BY distance ASC
                     LIMIT $3
                     """,
@@ -152,6 +161,7 @@ class RagPipeline:
                     course_id,
                     limit,
                     kg_graph_ids if kg_graph_ids else None,
+                    source_names if source_names else None,
                 )
                 # Fallback: if course_id filter yields nothing but kg_graph_ids
                 # has data, retry without course_id (course_id may be NULL in DB)
@@ -163,12 +173,14 @@ class RagPipeline:
                         FROM document_chunks
                         WHERE embedding IS NOT NULL
                           AND kg_graph_id = ANY($3)
+                          AND ($4::text[] IS NULL OR metadata->>'source' = ANY($4))
                         ORDER BY distance ASC
                         LIMIT $2
                         """,
                         query_vec_str,
                         limit,
                         kg_graph_ids,
+                        source_names if source_names else None,
                     )
                 results = []
                 for row in rows:
@@ -186,6 +198,7 @@ class RagPipeline:
                         metadata=meta,
                         entities=entities,
                         chapter_path=chapter_path,
+                        source=meta.get("source", ""),
                         cosine_score=1.0 - float(row["distance"]),
                     ))
                 return results
@@ -201,9 +214,13 @@ class RagPipeline:
         self,
         candidates: list[ChunkResult],
     ) -> list[ChunkResult]:
-        """乘法融合评分: score = cosine × dist_weight × degree_weight
+        """乘法融合评分: score = cosine × (1 + α × degree_factor)
 
         图信号从 AGE 获取（通过 psycopg2 + cypher 查询）。
+        2026-10-07 由乘性惩罚（cosine × degree_factor）改为乘性增益——原式会把
+        "新并入笔记/低度实体"的切片系统性压出结果集（实测余弦第一名沉底），
+        违背"合并内容进检索域"的承诺；增益式保持"越核心越靠前"为加分项，
+        无实体/零度（冷启动）退化为纯余弦排序，行为不降级。
         """
         if not candidates:
             return []
@@ -229,8 +246,8 @@ class RagPipeline:
 
         # 为每个候选计算融合分
         for c in candidates:
-            degree_weight = self._graph_degree_factor(c.entities, graph_info)
-            c.fused_score = c.cosine_score * degree_weight
+            degree_factor = self._graph_degree_factor(c.entities, graph_info)
+            c.fused_score = c.cosine_score * (1 + settings.RAG_FUSION_ALPHA * degree_factor)
 
         candidates.sort(key=lambda c: c.fused_score, reverse=True)
         return candidates[:settings.RAG_FUSION_TOP_K]
@@ -238,16 +255,16 @@ class RagPipeline:
     def _graph_degree_factor(
         self, entities: list[str], graph_info: dict,
     ) -> float:
-        """实体度权重 — 反映实体在网络中的重要性"""
+        """实体度因子 ∈ [0, 1] — 反映实体在网络中的核心度（作融合增益项）"""
         if not entities or not graph_info.get("max_degree", 0):
-            return 1.0
+            return 0.0
         degrees = graph_info.get("entity_degrees", {})
         if not degrees:
-            return 1.0
+            return 0.0
         avg_degree = sum(degrees.get(e, 0) for e in entities) / len(entities)
         max_deg = graph_info["max_degree"]
         from math import log
-        return (log(avg_degree + 1) / log(max_deg + 1)) if max_deg > 0 else 1.0
+        return (log(avg_degree + 1) / log(max_deg + 1)) if max_deg > 0 else 0.0
 
     async def _query_age_graph(self, entities: list[str]) -> dict:
         """查 AGE 获取实体出度（通过 asyncio.to_thread 避免阻塞事件循环）"""

@@ -8,7 +8,9 @@
 
 - 注册、登录、个人资料编辑和 JWT 会话（单用户角色）。
 - 学习仪表盘：个人信息、学科进度、AI 学习分析、随机新题和历史题目入口。
-- 知识图谱探索：选择图谱、查看节点与边、搜索知识点、查看节点详情和关联题目。
+- 知识图谱探索：选择图谱、查看节点与边、搜索知识点、查看节点详情和关联题目、按掌握度档位染色、双击知识点查看 1-hop 关联子图。
+- 笔记追加合并：上传笔记与基准图做差集预览，确认后合并落库，浮动章节按 BGE 语义相似度挂载进基准章节树；合并内容切片进入 RAG 检索域（deep 问答可引用笔记出处）。
+- 错题共性：按知识点/题型汇总当前错题（已接真实接口，不诊断具体误区）。
 - 题目练习：单选、多选、判断、填空和简答题；提交后保存做题记录。
 - 做题闭环：客观题自动判定，填空题按空计分，简答题调用 AI 按 10 分制评分，并据此更新知识点/学科掌握度。
 - 做题记录和按学科筛选的错题记录。
@@ -29,9 +31,8 @@ backend（FastAPI：认证、业务数据、网关）
    └── Redis（KG 异步队列、任务结果缓存）
                                       │
                                       ├── 远程/本地 OpenAI 兼容模型
-                                      ├── OCR VLM 服务（MinerU HTTP client）
-                                      ├── BGE-M3 embedding 服务
-                                      ├── BGE-Reranker-v2-M3 服务
+                                      ├── OCR VLM 服务（MinerU HTTP client，未部署时降级）
+                                      ├── BGE embedding 服务（bge-small-zh-v1.5，:8010 自建容器）
                                       └── 可选 MCP Server
 ```
 
@@ -45,14 +46,14 @@ backend（FastAPI：认证、业务数据、网关）
 4. 调用知识图谱模型抽取知识点和关系。
 5. 合并、去重、挂载章节节点，并可抽取跨章节依赖。
 6. 将图写入 Apache AGE。
-7. 使用 BGE-M3 生成文档切片向量，写入 PostgreSQL 的 `document_chunks` 表。
+7. 使用 BGE embedding（bge-small-zh-v1.5，512 维，经 `BGE_M3_*` 配置项接入）生成文档切片向量，写入 PostgreSQL 的 `document_chunks` 表。
 
 ### Agent 与 RAG
 
 Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内置的主要工具包括：
 
 - `search_kg`：查询 AGE 中的知识节点，未精确命中时可用节点向量进行语义降级搜索。
-- `read_document`：执行"向量粗排 → AGE 图信号融合 → BGE-Reranker 精排"的文档检索。
+- `read_document`：执行"向量粗排 → AGE 图信号融合 → Reranker 精排"的文档检索（Reranker 已从部署移除，第三阶段自动降级为两阶段）。
 - MCP 工具：AI 服务启动时读取 `MCP_SERVER_URLS`，动态注册可用的 Streamable HTTP MCP Server 工具。
 
 ## 技术栈
@@ -98,7 +99,7 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 - Python 3.11+。
 - PostgreSQL：必须提供 Apache AGE、pgvector 和 pg_trgm 扩展——直接用 `local-run/docker-compose.yml`。
 - Redis 7+。
-- OpenAI 兼容 LLM、OCR VLM、embedding 和 reranker 服务。
+- OpenAI 兼容 LLM、OCR VLM（可不部署，对应功能降级）、embedding 服务（包内自带轻量容器；Reranker 已移除）。
 
 ## 配置环境变量
 
@@ -157,13 +158,14 @@ npm run dev
 | 模块 | 典型接口 |
 | --- | --- |
 | 认证 | `POST /api/auth/register/student`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/profile` |
-| AI 个性化 | `POST /api/ai/agent/chat`、`POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（需学生登录；服务端注入学习画像，客户端不得指定他人身份或自填画像；真实模型对比待验收） |
+| AI 个性化 | `POST /api/ai/agent/chat`、`POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（需学生登录；服务端注入学习画像，客户端不得指定他人身份或自填画像；真实模型双账号验收已通过 2026-10-07） |
 | 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md） |
 | 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`GET /api/practice/exercise-records` |
-| 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，页面待接入，见 docs/B错题统计接口.md） |
+| 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，前端错题共性页已接入，见 docs/B错题统计接口.md） |
 | 图谱 | `GET /api/knowledge/graphs`、`POST /api/kg/build`、`GET /api/kg/build/status/{task_id}`、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |
-| AI 对话 | `POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`、`POST /api/ai/agent/chat`（SSE） |
+| 我的资料 | `GET /api/materials`、`GET /api/materials/{id}`（原版全文）、`DELETE /api/materials/{id}`（删存档+检索切片，图谱知识保留） |
+| AI 对话 | `POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（可选 `source_document_ids` 指定资料问答）、`POST /api/ai/agent/chat`（SSE） |
 | AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question` |
 | OCR | `POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |
 
@@ -176,9 +178,9 @@ npm run dev
 
 ## 路线图（docs/plans/）
 
-1. **改善项 1**：知识图谱"追加合并"写入模式（借鉴 LightRAG）——解锁后续一切能力的前置；
+1. **改善项 1 追加合并**：已落地（2026-10-05 起，含 BGE 向量挂载兜底、合并描述 LLM 融合摘要、切片进检索域、别名归并前半）——后续迭代为构建期自动实体对齐与基于别名的存量掌握度迁移（改善项 7）；
 2. **改善项 3 + 2**：图谱分级标记（基准图/资料图）+ 自建个人基准库；
-3. **个性化落地**：图谱按掌握度染色、回答深度自适应、薄弱加权检索、SM-2 复习队列（见《个性化落地方案》P0/P1/P2）。
+3. **个性化落地**（见《个性化落地方案》P0/P1/P2）：P0（图谱掌握度染色、回答深度自适应、掌握度批量接口）已落地并通过真实模型双账号验收（2026-10-07）；P1 待做：卡点本、SM-2 复习队列、加权抽题、薄弱加权检索。
 
 ## 相关文档
 

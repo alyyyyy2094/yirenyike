@@ -59,7 +59,36 @@ class DeepTextbookContextTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(HASH_CHUNK.text, system)
         self.assertIn("标注出处", system)
         self.assertNotIn("薄弱知识点", system)
-        pipeline.retrieve.assert_awaited_once_with("哈希冲突怎么解决", top_k=3)
+        pipeline.retrieve.assert_awaited_once_with(
+            "哈希冲突怎么解决", top_k=3, source_names=None)
+
+    async def test_pinned_source_switches_to_material_scope(self):
+        """指定资料问答：检索按资料名过滤，注入段与引用规则切换为「资料」口径"""
+        captured = []
+        pipeline = MagicMock()
+        pinned_chunk = ChunkResult(
+            chunk_id=2,
+            text="装填因子 α = 元素数 / 表长，越大冲突越频繁。",
+            metadata={"source": "我的笔记.md"},
+            chapter_path="我的笔记.md > 散列表",
+            source="我的笔记.md",
+        )
+        pipeline.retrieve = AsyncMock(return_value=[pinned_chunk])
+        with patch("app.api.chat.RagPipeline", return_value=pipeline), \
+             patch("app.api.chat.LLMClient", return_value=_fake_llm(captured)):
+            response = await deep_chat_stream(DeepChatRequest(
+                question="什么是装填因子", source_names=["我的笔记.md"]))
+        await _drain(response)
+        (messages, _), = captured
+        system = messages[0]["content"]
+        pipeline.retrieve.assert_awaited_once_with(
+            "什么是装填因子", top_k=3, source_names=["我的笔记.md"])
+        self.assertIn("指定资料参考", system)
+        self.assertIn("仅基于以下资料回答：我的笔记.md", system)
+        self.assertIn(pinned_chunk.text, system)
+        self.assertIn("以（资料 章节路径）标注出处", system)
+        self.assertIn("该资料未涉及", system)
+        self.assertNotIn("## 教材参考", system)
 
     async def test_empty_retrieval_keeps_plain_lecture_prompt(self):
         captured = []
