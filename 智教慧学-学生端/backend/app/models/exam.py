@@ -8,13 +8,16 @@ from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, Integer, St
 
 from app.core.database import Base
 
+# SQLite（测试内存库）不支持 BIGINT 主键自增，方言级回退 INTEGER；PostgreSQL 生产不受影响
+_PK_BIGINT = BigInteger().with_variant(Integer(), "sqlite")
+
 
 class ExamPaper(Base):
     """上传的试卷（一次解析任务一张卷）"""
 
     __tablename__ = "exam_papers"
 
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)
     original_filename = Column(String(256), nullable=False)
     # 服务端临时文件路径（ai 侧流水线读取；解析完成后文件保留供重试排查）
     file_path = Column(String(512), nullable=False)
@@ -35,7 +38,7 @@ class ExamQuestion(Base):
 
     __tablename__ = "exam_questions"
 
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)
     paper_id = Column(BigInteger, nullable=False, index=True)
     # 题号保留试卷原貌，支持小问拆行（如 "5(1)"）
     question_no = Column(String(32), nullable=False)
