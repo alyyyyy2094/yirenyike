@@ -11,3 +11,6 @@ docker-images/
 .DS_Store
 Thumbs.db
 **/bge_service/models/
+
+# ZCode 会话计划文件（本地工具产物）
+.zcode/
