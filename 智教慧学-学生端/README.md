@@ -164,6 +164,7 @@ npm run dev
 | 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，前端错题共性页已接入，见 docs/B错题统计接口.md） |
 | 图谱 | `GET /api/knowledge/graphs`、`POST /api/kg/build`、`GET /api/kg/build/status/{task_id}`、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |
+| 我的资料 | `GET /api/materials`、`GET /api/materials/{id}`（原版全文）、`DELETE /api/materials/{id}`（删存档+检索切片，图谱知识保留） |
 | AI 对话 | `POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`、`POST /api/ai/agent/chat`（SSE） |
 | AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question` |
 | OCR | `POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |

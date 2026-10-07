@@ -62,10 +62,13 @@ export const BASELIB_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 个人资料（个人层内容增益，改善项 1/4） ---------------- */
 
 export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
-  { method: 'POST', path: '/kg/merge/upload', desc: '上传笔记/讲义 → 追加合并进基准图（MERGE upsert，非新建孤图；已接通，见"笔记合并"页）', status: 'live' },
+  { method: 'POST', path: '/kg/merge/upload', desc: '上传笔记/讲义 → 追加合并进基准图（MERGE upsert，非新建孤图；已接通，见"笔记合并"页）；上传同时自动存档原文到"我的资料"', status: 'live' },
   { method: 'GET', path: '/kg/merge/preview/{task_id}', desc: '合并预览：将合并 / 将新建节点清单（合并前确认制）', status: 'live' },
   { method: 'POST', path: '/kg/merge/confirm/{task_id}', desc: '确认落库（描述融合追加，超长候选 LLM 摘要；别名裁决回写；同名同关系边跳过；确认后笔记切片补灌 pgvector 进入 RAG 检索域，失败安静降级）', status: 'live' },
   { method: 'POST', path: '/kg/merge/discard/{task_id}', desc: '放弃合并——清理预览缓存，不落库任何内容', status: 'live' },
+  { method: 'GET', path: '/materials', desc: '我的资料清单（合并笔记原文存档；可按 kg_graph_id 过滤）', status: 'live' },
+  { method: 'GET', path: '/materials/{id}', desc: '查看资料原版全文（content 为 null 表示二进制资料不可预览）', status: 'live' },
+  { method: 'DELETE', path: '/materials/{id}', desc: '删除资料：删原文存档 + 删该资料的检索切片；已并入图谱的知识保留', status: 'live' },
   { method: 'GET', path: '/knowledge/annotations', desc: '节点级个人标注（笔记/理解/复盘）清单', status: 'planned' },
 ]
 

@@ -11,6 +11,7 @@ import ImportPanel from '@/components/knowledge/ImportPanel.vue'
 import GraphListPanel from '@/components/knowledge/GraphListPanel.vue'
 import MergePanel from '@/components/knowledge/MergePanel.vue'
 import OcrPanel from '@/components/knowledge/OcrPanel.vue'
+import MaterialsPanel from '@/components/knowledge/MaterialsPanel.vue'
 
 interface LibTab {
   key: string
@@ -22,6 +23,7 @@ const tabs: LibTab[] = [
   { key: 'import', label: '导入建图', comp: ImportPanel },
   { key: 'graphs', label: '图谱清单', comp: GraphListPanel },
   { key: 'merge', label: '笔记合并', comp: MergePanel },
+  { key: 'materials', label: '我的资料', comp: MaterialsPanel },
   { key: 'ocr', label: 'OCR 解析', comp: OcrPanel },
 ]
 
