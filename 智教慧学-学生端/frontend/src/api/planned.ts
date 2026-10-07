@@ -94,6 +94,7 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/kg/graph/neighbors', desc: '节点 1-hop 关联子图（双击知识点弹出，含邻居间内部边）', status: 'live' },
   { method: 'POST', path: '/learning/mastery/batch', desc: '批量掌握度（需登录；仅已作答节点；附 UID/统计/档位，空名单返回空）', status: 'live' },
   { method: 'POST', path: '/ai/agent/chat', desc: 'Agent 对话（需登录；服务端画像 + 检索掌握度标注，真实模型对比待验收）', status: 'live' },
+  { method: 'POST', path: '/ai/chat/deep', desc: '深度解答（需登录；默认按教材检索注入出处；可选 source_document_ids 指定资料——仅基于该资料回答并标注（资料 章节路径））', status: 'live' },
   { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
   { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五将结构化落图、自动核销）', status: 'live' },
 ]

@@ -21,6 +21,15 @@
             {{ m.label }}
           </button>
         </div>
+        <select
+          v-if="chatMode === 'deep' && materials.length"
+          v-model.number="selectedSourceId"
+          class="source-select"
+          title="深度解答的资料范围：指定后仅基于该资料回答并标注出处"
+        >
+          <option :value="0">全部资料（默认）</option>
+          <option v-for="mt in materials" :key="mt.id" :value="mt.id">仅看：{{ mt.filename }}</option>
+        </select>
         <button class="aly-btn-ghost" :disabled="messages.length === 0" @click="clearMessages">清空对话</button>
       </div>
     </div>
@@ -72,12 +81,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useChat, type ChatMode } from '@/composables/useChat'
 import ChatMessage from '@/components/ChatMessage.vue'
 import ChatInput from '@/components/ChatInput.vue'
 import ChatSubgraphPanel from '@/components/ChatSubgraphPanel.vue'
 import type { SuggestedQuestion } from '@/api/ai'
+import { fetchMaterials, type MaterialItem } from '@/api/materials'
 
 /** 三种对话模式：quick=直答契约（简短），deep=讲义契约（结构化），agent=工具循环（过程面板） */
 const MODES: { value: ChatMode; label: string; desc: string }[] = [
@@ -106,6 +116,7 @@ const {
   cancelCurrentRun,
   clearMessages,
   chatMode,
+  deepSourceIds,
   kgHitNodes,
   activeKgHitIndex,
   subgraphPanelVisible,
@@ -119,6 +130,21 @@ const {
   suggesting,
   selectSuggestedQuestion,
 } = useChat()
+
+// deep 指定资料问答：资料清单 + 选中范围（0 = 全部，默认）
+const materials = ref<MaterialItem[]>([])
+const selectedSourceId = ref(0)
+onMounted(async () => {
+  try {
+    const resp = await fetchMaterials()
+    materials.value = resp.items
+  } catch {
+    materials.value = []
+  }
+})
+watch(selectedSourceId, id => {
+  deepSourceIds.value = id ? [id] : []
+})
 
 const currentModeDesc = computed(
   () => MODES.find(m => m.value === chatMode.value)?.desc ?? '',
@@ -220,6 +246,16 @@ watch(
   margin-top: 2px;
   color: var(--text-tertiary);
   font-size: 11px;
+}
+
+.source-select {
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--bg-divider);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 12px;
 }
 
 .mode-switch {

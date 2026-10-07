@@ -68,10 +68,29 @@ async def chat_quick(request: Request, current_user: dict = Depends(get_current_
 
 @router.post("/chat/deep")
 async def deep_chat(request: Request, current_user: dict = Depends(get_current_user)):
-    """深度解答 — SSE 透传到 AI 引擎（调用 DeepSeek，注入服务端读者画像）"""
+    """深度解答 — SSE 透传到 AI 引擎（调用 DeepSeek，注入服务端读者画像）
+
+    body.source_document_ids（可选）：指定资料问答的资料 id 列表——服务端解析为
+    原始文件名后以 source_names 转发（ai 按该名过滤检索切片）；非法 id 安静忽略，
+    回退默认全量教材检索。
+    """
     body = await request.json()
     # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
     body["reader_profile"] = await _build_reader_profile(current_user["id"])
+
+    source_ids = body.pop("source_document_ids", None) or []
+    if source_ids:
+        from sqlalchemy import select
+
+        from app.core.database import async_session
+        from app.models.source_document import SourceDocument
+
+        async with async_session() as db:
+            names = (await db.execute(
+                select(SourceDocument.filename).where(SourceDocument.id.in_(source_ids))
+            )).scalars().all()
+        if names:
+            body["source_names"] = list(names)
 
     async def proxy_stream():
         try:
