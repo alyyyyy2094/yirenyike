@@ -60,6 +60,8 @@ class KGPipeline:
         self.storage = storage or AgeStorage(graph_name=graph_name)
         self.ingestor = ingestor or DocIngestion()
         self._pending_graph: Optional[nx.DiGraph] = None  # 追加模式：待确认的内存图
+        self._pending_chunks: list[DocumentChunk] = []  # 追加模式：待确认切片（确认后补灌 pgvector）
+        self._pending_kg_graph_id: int | None = None  # 追加模式：目标基准图的 kg_graphs.id
     async def _parse_document(self, file_path: str, output_dir: str) -> str:
         """调用 OCR 服务解析文档为 Markdown"""
         filename = os.path.basename(file_path)
@@ -183,7 +185,7 @@ class KGPipeline:
             logger.info("[KG] Phase 5: Cross-chapter extraction disabled, skipping")
         # Step 6: AGE Storage
         if append_target:
-            return self._plan_append(graph, chunks, failed_chunks)
+            return self._plan_append(graph, chunks, failed_chunks, kg_graph_id=kg_graph_id)
         logger.info("[KG] Phase 6: AGE Storage")
         # 自环边（LLM 抽取或跨章节同名依赖在同名合并后的副产物）对图谱无意义，
         # 且会破坏前端章节层级解析（顶层章判定），写入前统一剔除
@@ -228,16 +230,21 @@ class KGPipeline:
             failed_chunks=failed_chunks,
         )
 
-    def _plan_append(self, graph: nx.DiGraph, chunks: list[DocumentChunk], failed_chunks: int) -> PipelineResult:
+    def _plan_append(self, graph: nx.DiGraph, chunks: list[DocumentChunk], failed_chunks: int,
+                     kg_graph_id: int | None = None) -> PipelineResult:
         """追加模式 Step 6：与目标基准图做差集，产出合并预览（不落库）
 
         内存图缓存在 self._pending_graph 上，由任务层序列化进 Redis，
         用户确认后经 apply_append 落库（合并预览确认制，改善项 1）。
+        切片同步挂在 self._pending_chunks 上，确认落库后补灌 pgvector，
+        让合并内容进入 RAG 检索域（deep 问答可引用笔记出处）。
         """
         from app.kg_pipeline import storage_append
 
         logger.info("[KG] Phase 6 (append): computing merge plan against target graph")
         self._pending_graph = graph
+        self._pending_chunks = chunks
+        self._pending_kg_graph_id = kg_graph_id
         snapshot = storage_append.snapshot_existing(self.storage)
         plan = storage_append.compute_append_plan(graph, snapshot)
 
@@ -267,6 +274,50 @@ class KGPipeline:
         stats = storage_append.write_append(self.storage, graph, snapshot)
         total_nodes, total_edges = storage_append.count_graph(self.storage)
         return {**stats, "total_nodes": total_nodes, "total_edges": total_edges}
+
+    async def ingest_note_chunks(
+        self,
+        chunks_payload: list[dict],
+        node_names: list[str],
+        kg_graph_id: int,
+        source: str = "",
+    ) -> int:
+        """把待合并笔记的切片补灌进 pgvector（确认合并后调用，失败由调用方安静降级）
+
+        chunks_payload 为任务层缓存的切片序列化（text/chunk_index/heading_path）。
+        实体标注不重跑 LLM：按"图节点名出现在切片文本"恢复（与 backfill
+        脚本同口径，符合名字挂接纪律——节点名直接取自图数据出口）。
+        同图同来源已有切片时跳过（幂等：同一份笔记重复合并不重复入检索域）。
+        """
+        if source and await self.ingestor.has_source(kg_graph_id, source):
+            logger.info(
+                "[KG] Append ingestion: source=%s already in document_chunks, skip (idempotent)",
+                source,
+            )
+            return 0
+        chunks = [
+            DocumentChunk(
+                text=item.get("text", ""),
+                chunk_index=int(item.get("chunk_index", 0)),
+                heading_path=list(item.get("heading_path") or []),
+            )
+            for item in chunks_payload
+            if item.get("text")
+        ]
+        if not chunks:
+            return 0
+        entities_per_chunk: dict[int, list[str]] = {}
+        for chunk in chunks:
+            hits = [name for name in node_names if name and name in chunk.text]
+            if hits:
+                entities_per_chunk[chunk.chunk_index] = hits
+        return await self.ingestor.ingest(
+            chunks=chunks,
+            entities_per_chunk=entities_per_chunk,
+            kg_graph_id=kg_graph_id,
+            course_id=None,
+            source=source or "note_merge",
+        )
 
     async def run_from_file(self, file_path: str, kg_graph_id: int | None = None, append_target: bool = False) -> PipelineResult:
         """从原始文档文件构建知识图谱（PDF → OCR → KG，或 Markdown → 直接处理）

@@ -50,7 +50,7 @@ const phase = ref<Phase>('idle')
 const taskId = ref('')
 const plan = ref<MergePlan | null>(null)
 const processingSeconds = ref(0)
-const resultSummary = ref<{ created: number; merged: number; total_nodes: number; total_edges: number } | null>(null)
+const resultSummary = ref<{ created: number; merged: number; total_nodes: number; total_edges: number; chunks_ingested: number } | null>(null)
 const errorMsg = ref('')
 let pollTimer: number | null = null
 
@@ -136,6 +136,7 @@ async function onConfirm() {
       merged: resp.merged,
       total_nodes: resp.total_nodes,
       total_edges: resp.total_edges,
+      chunks_ingested: resp.chunks_ingested ?? 0,
     }
     phase.value = 'done'
     ElMessage.success('合并已落库')
@@ -247,6 +248,14 @@ onUnmounted(stopPoll)
           <span class="p-name">合并后全图</span>
           <span class="aly-badge aly-badge-green">{{ resultSummary.total_nodes }} 节点 / {{ resultSummary.total_edges }} 边</span>
           <span class="p-detail">可在「知识图谱」页查看合并效果</span>
+        </div>
+        <div class="preview-row">
+          <span class="p-name">检索切片</span>
+          <span v-if="resultSummary.chunks_ingested > 0" class="aly-badge aly-badge-green">+{{ resultSummary.chunks_ingested }} 条</span>
+          <span v-else class="aly-badge aly-badge-accent">未入库</span>
+          <span class="p-detail">
+            {{ resultSummary.chunks_ingested > 0 ? '笔记内容已进入 RAG 检索域，AI 深度解答可引用本笔记出处' : '向量服务不可用或切片已存在，deep 问答暂无法引用本笔记（可重传触发）' }}
+          </span>
         </div>
         <div class="preview-actions">
           <button class="aly-btn-ghost" @click="resetFlow">再合并一份</button>

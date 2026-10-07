@@ -57,7 +57,11 @@ async def _proxy(
         params.update(extra_params)
     kwargs: dict = {"headers": _ai_headers(), "params": params, "timeout": 60.0}
     if method in ("POST", "PUT"):
-        kwargs["json"] = await request.json()
+        try:
+            kwargs["json"] = await request.json()
+        except Exception:
+            # 无请求体/非 JSON 体（如裸 POST 确认）：透传为无 body 请求
+            pass
 
     async with httpx.AsyncClient(trust_env=False, ) as client:
         response = await client.request(method, f"{settings.AI_SERVICE_URL}{path}", **kwargs)
@@ -412,7 +416,12 @@ async def start_kg_merge(
         response = await client.post(
             f"{settings.AI_SERVICE_URL}/kg/merge/upload",
             headers=_ai_headers(),
-            json={"file_path": file_path, "graph_name": target_name, "kg_graph_id": target_id},
+            json={
+                "file_path": file_path,
+                "graph_name": target_name,
+                "kg_graph_id": target_id,
+                "source_name": original_name,
+            },
         )
         if response.status_code >= 400:
             detail = response.text

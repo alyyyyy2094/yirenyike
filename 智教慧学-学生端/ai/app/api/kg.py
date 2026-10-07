@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import uuid
 
 import redis.asyncio as aioredis
@@ -13,6 +14,7 @@ from app.kg_pipeline.neighbors import extract_neighborhood
 from app.kg_pipeline.queries import GraphQueryError, get_full_graph, search_nodes
 from app.ocr.schemas import TaskSubmitResponse
 
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -286,10 +288,12 @@ async def start_kg_merge(
     file_path: str = Body(..., embed=True),
     graph_name: str | None = Body(default=None, embed=True),
     kg_graph_id: int | None = Body(default=None, embed=True),
+    source_name: str | None = Body(default=None, embed=True),
 ):
     """提交追加合并任务（异步）：抽取 → 与目标基准图做差集 → 挂起等确认
 
     graph_name 为目标基准图；缺省时解析第一张 completed 图。
+    source_name 为笔记原始文件名，用作检索切片的来源标识与重复合并幂等键。
     """
     target = graph_name
     if not target:
@@ -307,6 +311,7 @@ async def start_kg_merge(
         "output_key": f"kg:result:{task_id}",
         "graph_name": target,
         "kg_graph_id": kg_graph_id,
+        "source_name": source_name or "",
         "append": True,
     }))
     return TaskSubmitResponse(
@@ -349,6 +354,25 @@ async def confirm_kg_merge(task_id: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"合并落库失败: {e}")
 
+    # 切片补灌 pgvector：让合并内容进入 RAG 检索域（deep 问答可引用笔记出处）。
+    # 失败安静降级——合并落库已成功，缺切片只影响检索召回，不回滚主流程。
+    chunks_ingested = 0
+    chunks_payload = pending.get("chunks") or []
+    kg_graph_id = pending.get("kg_graph_id")
+    if chunks_payload and kg_graph_id:
+        try:
+            node_names = [
+                attrs.get("name", nid) for nid, attrs in graph.nodes(data=True)
+            ]
+            chunks_ingested = await pipeline.ingest_note_chunks(
+                chunks_payload,
+                node_names=node_names,
+                kg_graph_id=int(kg_graph_id),
+                source=pending.get("source_name") or "",
+            )
+        except Exception as e:
+            logger.warning(f"[KG] Merge confirm: chunk ingestion degraded (merge kept): {e}")
+
     # 更新任务结果为 completed（带全图总数），清理待确认缓存
     result_raw = await r.get(f"kg:result:{task_id}")
     if result_raw:
@@ -359,7 +383,7 @@ async def confirm_kg_merge(task_id: str):
         await r.set(f"kg:result:{task_id}", json.dumps(result), ex=86400)
     await r.delete(f"kg:pending:{task_id}")
 
-    return {"task_id": task_id, "status": "completed", **stats}
+    return {"task_id": task_id, "status": "completed", "chunks_ingested": chunks_ingested, **stats}
 
 
 @router.post("/merge/discard/{task_id}")

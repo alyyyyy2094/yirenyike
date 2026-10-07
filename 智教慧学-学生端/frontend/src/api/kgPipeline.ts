@@ -81,6 +81,7 @@ export interface MergeConfirmResponse {
   edges_skipped: number
   total_nodes: number
   total_edges: number
+  chunks_ingested?: number
 }
 
 export interface MergeSubmitResponse extends TaskSubmitResponse {
@@ -101,8 +102,13 @@ export async function getMergePreview(taskId: string): Promise<MergePreviewRespo
   return request.get(`/kg/merge/preview/${taskId}`) as unknown as MergePreviewResponse
 }
 
-export async function confirmMerge(taskId: string): Promise<MergeConfirmResponse> {
-  return request.post(`/kg/merge/confirm/${taskId}`) as unknown as MergeConfirmResponse
+export async function confirmMerge(
+  taskId: string,
+  aliasMerges?: { alias: string; target: string }[],
+): Promise<MergeConfirmResponse> {
+  return request.post(`/kg/merge/confirm/${taskId}`, {
+    alias_merges: aliasMerges ?? [],
+  }) as unknown as MergeConfirmResponse
 }
 
 export async function discardMerge(taskId: string): Promise<{ task_id: string; status: string }> {
