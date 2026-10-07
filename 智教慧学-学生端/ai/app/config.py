@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     KG_MERGE_SUMMARY_ENABLED: bool = True  # 追加合并描述 LLM 融合摘要总开关（失败自动回退纯追加）
     KG_MERGE_SUMMARY_MAX_NODES: int = 8  # 单次合并确认最多做 LLM 融合的节点数，其余回退纯追加
 
+    # 期末急救 · 试卷挂接：语义降级命中的最低置信度，低于此值挂接置空进人工确认
+    RESCUE_LINK_MIN_CONFIDENCE: float = 0.5
+
     # OCR 文档解析
     # 解析后端：pipeline = 本地 CPU 模型（无需独立服务，慢但零显存要求）；
     # vlm-http-client = 外部 VLM 服务（OCR_VLM_URL，需 6GB+ 显存的 vllm）

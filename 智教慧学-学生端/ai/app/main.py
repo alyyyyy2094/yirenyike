@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI
 
-from app.api import analysis, chat, kg, learning_plan, question_analysis, qa_score
+from app.api import analysis, chat, exam, kg, learning_plan, question_analysis, qa_score
 from app.agent.router import router as agent_router
 from app.config import settings
 from app.dependencies import verify_service_token
@@ -81,6 +81,9 @@ app.include_router(ocr_router, prefix="/ocr", tags=["OCR 文档解析"])
 
 # Agent 智能体模式路由
 app.include_router(agent_router, prefix="/agent", tags=["Agent"], dependencies=auth_dep)
+
+# 期末急救 — 试卷解析任务提交/状态 + 复习建议
+app.include_router(exam.router, prefix="/exam", tags=["期末急救"], dependencies=auth_dep)
 
 
 @app.get("/health")
