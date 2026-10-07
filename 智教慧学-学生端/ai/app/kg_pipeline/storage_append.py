@@ -56,11 +56,10 @@ def _embed_texts(texts: list[str]) -> list[list[float]] | None:
         return None
 
 
-def _merge_descriptions(old: str, new: str, max_parts: int = 6, max_chars: int = 1500) -> str:
-    """描述融合：新旧按行拆分、精确去重后拼接（旧行在前）
+def _dedup_description_parts(old: str, new: str) -> list[str]:
+    """新旧描述按行拆分、精确去重（旧行在前）
 
-    防止重复导入同一资料时描述无限膨胀（LightRAG combine-descriptions-dedup 同思路）。
-    超过条数/长度上限时截断；LLM 融合摘要留待后续改善项。
+    追加拼接与 LLM 融合摘要共用同一份去重口径（description_fusion 亦引用此函数）。
     """
     parts: list = []
     for text in (old, new):
@@ -68,6 +67,17 @@ def _merge_descriptions(old: str, new: str, max_parts: int = 6, max_chars: int =
             line = line.strip()
             if line and line not in parts:
                 parts.append(line)
+    return parts
+
+
+def _merge_descriptions(old: str, new: str, max_parts: int = 6, max_chars: int = 1500) -> str:
+    """描述融合：新旧按行拆分、精确去重后拼接（旧行在前）
+
+    防止重复导入同一资料时描述无限膨胀（LightRAG combine-descriptions-dedup 同思路）。
+    超过条数/长度上限时截断；会触发截断的候选由 description_fusion 先行 LLM 融合，
+    融合失败/未命中时仍回退到本函数的纯追加行为。
+    """
+    parts = _dedup_description_parts(old, new)
     if len(parts) > max_parts:
         parts = parts[: max_parts - 1] + ["……"]
     result = "\n".join(parts)
@@ -157,14 +167,24 @@ def compute_append_plan(graph: nx.DiGraph, snapshot: dict) -> dict:
     }
 
 
-def write_append(storage: AgeStorage, graph: nx.DiGraph, snapshot: dict) -> dict:
+def write_append(
+    storage: AgeStorage,
+    graph: nx.DiGraph,
+    snapshot: dict,
+    fused_descriptions: dict | None = None,
+) -> dict:
     """追加式写入：节点 MERGE 且描述去重追加，边按 (src, dst, 关系名) 去重
+
+    Args:
+        fused_descriptions: {节点id: LLM 融合描述}——命中节点用融合结果替代
+            纯追加拼接（description_fusion 产出），未命中节点行为不变。
 
     Returns:
         {"created", "merged", "edges_created", "edges_skipped"}
     """
     node_info: dict = snapshot.get("node_info", {})
     edge_keys: set = set(snapshot.get("edge_keys", set()))
+    fused_map = fused_descriptions or {}
 
     # 合并前的基准顶层章（Chapter 且无 Chapter 来源的入向包含边）——浮动章节根的归位锚点
     pre_chapter_parents = {
@@ -194,10 +214,14 @@ def write_append(storage: AgeStorage, graph: nx.DiGraph, snapshot: dict) -> dict
                 node_uid = str(uuid.uuid4())
 
                 if node_id in node_info:
-                    # 已有节点：类型与 uid 以基准图为准，描述去重追加（引用而不覆盖）
+                    # 已有节点：类型与 uid 以基准图为准，描述优先用 LLM 融合摘要，否则去重追加
                     merged += 1
                     old = node_info[node_id]
-                    final_desc = _merge_descriptions(old.get("description", ""), desc)
+                    fused = fused_map.get(node_id)
+                    final_desc = (
+                        fused if fused
+                        else _merge_descriptions(old.get("description", ""), desc)
+                    )
                     final_name = old.get("name") or name
                     final_type = old.get("type") or ntype
                     final_uid = old.get("uid") or node_uid

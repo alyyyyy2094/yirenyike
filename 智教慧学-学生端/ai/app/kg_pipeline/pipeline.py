@@ -266,7 +266,7 @@ class KGPipeline:
         )
 
     def apply_append(self, graph: nx.DiGraph) -> dict:
-        """落库追加合并（用户确认预览后调用），返回写入统计与全图总数"""
+        """落库追加合并（同步版：纯追加描述，无 LLM 融合），返回写入统计与全图总数"""
         from app.kg_pipeline import storage_append
 
         logger.info("[KG] Phase 6 (append): applying confirmed merge")
@@ -274,6 +274,35 @@ class KGPipeline:
         stats = storage_append.write_append(self.storage, graph, snapshot)
         total_nodes, total_edges = storage_append.count_graph(self.storage)
         return {**stats, "total_nodes": total_nodes, "total_edges": total_edges}
+
+    async def apply_merge_confirmed(self, graph: nx.DiGraph) -> dict:
+        """确认合并的异步编排：快照 → 描述 LLM 融合（可降级）→ 落库 → 计数
+
+        AGE 读写是同步阻塞操作，放线程池执行；LLM 融合对会触发截断的合并候选
+        先行摘要（description_fusion），失败/未命中安静回退纯追加，不阻断合并。
+        """
+        import asyncio
+
+        from app.kg_pipeline import storage_append
+        from app.kg_pipeline.description_fusion import fuse_merged_descriptions
+
+        logger.info("[KG] Phase 6 (append): applying confirmed merge (with desc fusion)")
+        loop = asyncio.get_running_loop()
+        snapshot = await loop.run_in_executor(None, storage_append.snapshot_existing, self.storage)
+        try:
+            fused = await fuse_merged_descriptions(graph, snapshot)
+        except Exception as e:
+            logger.warning(f"[KG] desc fusion crashed, fallback to plain append: {e}")
+            fused = {}
+        stats = await loop.run_in_executor(
+            None,
+            lambda: storage_append.write_append(self.storage, graph, snapshot, fused_descriptions=fused),
+        )
+        total_nodes, total_edges = await loop.run_in_executor(None, storage_append.count_graph, self.storage)
+        result = {**stats, "total_nodes": total_nodes, "total_edges": total_edges}
+        if fused:
+            result["description_fused"] = len(fused)
+        return result
 
     async def ingest_note_chunks(
         self,

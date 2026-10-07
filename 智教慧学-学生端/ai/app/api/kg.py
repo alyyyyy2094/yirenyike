@@ -348,9 +348,7 @@ async def confirm_kg_merge(task_id: str):
     graph = nx.node_link_graph(pending["graph"])
     pipeline = KGPipeline(graph_name=pending["graph_name"])
     try:
-        stats = await asyncio.get_event_loop().run_in_executor(
-            None, lambda: pipeline.apply_append(graph)
-        )
+        stats = await pipeline.apply_merge_confirmed(graph)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"合并落库失败: {e}")
 

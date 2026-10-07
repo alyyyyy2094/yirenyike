@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     KG_MODEL_BASE_URL: str = ""
     KG_MODEL_NAME: str = ""
     KG_PRUNING_ENABLED: bool = True  # 知识图谱后处理剪枝总开关
+    KG_MERGE_SUMMARY_ENABLED: bool = True  # 追加合并描述 LLM 融合摘要总开关（失败自动回退纯追加）
+    KG_MERGE_SUMMARY_MAX_NODES: int = 8  # 单次合并确认最多做 LLM 融合的节点数，其余回退纯追加
 
     # OCR 文档解析
     OCR_VLM_URL: str = ""

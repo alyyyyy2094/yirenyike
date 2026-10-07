@@ -82,6 +82,7 @@ export interface MergeConfirmResponse {
   total_nodes: number
   total_edges: number
   chunks_ingested?: number
+  description_fused?: number
 }
 
 export interface MergeSubmitResponse extends TaskSubmitResponse {

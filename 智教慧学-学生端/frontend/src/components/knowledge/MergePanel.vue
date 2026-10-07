@@ -50,7 +50,14 @@ const phase = ref<Phase>('idle')
 const taskId = ref('')
 const plan = ref<MergePlan | null>(null)
 const processingSeconds = ref(0)
-const resultSummary = ref<{ created: number; merged: number; total_nodes: number; total_edges: number; chunks_ingested: number } | null>(null)
+const resultSummary = ref<{
+  created: number
+  merged: number
+  total_nodes: number
+  total_edges: number
+  chunks_ingested: number
+  description_fused: number
+} | null>(null)
 const errorMsg = ref('')
 let pollTimer: number | null = null
 
@@ -137,6 +144,7 @@ async function onConfirm() {
       total_nodes: resp.total_nodes,
       total_edges: resp.total_edges,
       chunks_ingested: resp.chunks_ingested ?? 0,
+      description_fused: resp.description_fused ?? 0,
     }
     phase.value = 'done'
     ElMessage.success('合并已落库')
@@ -255,6 +263,13 @@ onUnmounted(stopPoll)
           <span v-else class="aly-badge aly-badge-accent">未入库</span>
           <span class="p-detail">
             {{ resultSummary.chunks_ingested > 0 ? '笔记内容已进入 RAG 检索域，AI 深度解答可引用本笔记出处' : '向量服务不可用或切片已存在，deep 问答暂无法引用本笔记（可重传触发）' }}
+          </span>
+        </div>
+        <div class="preview-row">
+          <span class="p-name">描述融合</span>
+          <span class="aly-badge aly-badge-green">{{ resultSummary.description_fused }} 个节点</span>
+          <span class="p-detail">
+            {{ resultSummary.description_fused > 0 ? '长描述由 LLM 融合为摘要，其余节点按纯追加去重' : '描述按纯追加去重融合（无超长候选或 LLM 不可用）' }}
           </span>
         </div>
         <div class="preview-actions">
