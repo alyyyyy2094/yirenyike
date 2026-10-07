@@ -5,7 +5,7 @@
  * LLM 只补"怎么补"的建议文案（手动生成，失败回退规则摘要，不阻断排序）。
  * 明牌：卷数 <3 时样本不足提示；无作答记录的掌握度按 0 计并单独标注。
  */
-import { onMounted, ref } from 'vue'
+import { onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ApiPanel from '@/components/aly/ApiPanel.vue'
@@ -36,6 +36,8 @@ async function load() {
   }
 }
 onMounted(load)
+// KeepAlive 缓存下面板切换不重挂载：新卷确认落定后切过来需重新聚合
+onActivated(load)
 
 function extractError(e: any, fallback: string): string {
   const detail = e?.response?.data?.detail

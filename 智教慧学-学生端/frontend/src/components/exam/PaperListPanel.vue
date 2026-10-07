@@ -5,7 +5,7 @@
  *   pending_confirm：逐题核对挂接（低置信度橙色标，可节点搜索改挂）→ 确认落定；
  *   completed：只读题目表 + 知识点×分值×题数单卷统计（CSS 条形）。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -51,6 +51,9 @@ async function load() {
   }
 }
 onMounted(load)
+// KeepAlive 缓存下面板切换不重挂载：每次切到本 tab 强制刷新清单，
+// 否则上传完成切过来看到的是上传前的旧列表（新卷"消失"）
+onActivated(load)
 
 function extractError(e: any, fallback: string): string {
   const detail = e?.response?.data?.detail
