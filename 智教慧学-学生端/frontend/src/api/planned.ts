@@ -72,7 +72,7 @@ export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 错题共性（文本型状态输入，输入与消费思路·输入 4） ---------------- */
 
 export const MISTAKE_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/mistakes/patterns', desc: '当前错题按知识点/题型只读汇总（后端已实现，页面待接；不诊断具体误区）', status: 'live' },
+  { method: 'GET', path: '/mistakes/patterns', desc: '当前错题按知识点/题型只读汇总（已接通，错题共性页；不诊断具体误区）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records?wrong=true', desc: '原始错题记录（已接通，共性的数据源）', status: 'live' },
   { method: 'POST', path: '/mistakes/patterns/{id}/practice', desc: '按模式"再练一组"', status: 'planned' },
 ]

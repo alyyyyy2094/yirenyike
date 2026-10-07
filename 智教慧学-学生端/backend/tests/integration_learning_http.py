@@ -39,7 +39,8 @@ async def check(base_url):
         emails = []
         for _ in range(2):
             email = f"verify-{uuid4().hex[:10]}@chuma.local"
-            password = "Demo2026!"
+            # 一次性验收账号，密码随机生成（注册后同轮登录即弃），避免字面量凭据。
+            password = "Vv-" + uuid4().hex + "!0"
             await request("POST", "/api/auth/register/student", json={
                 "stu_name": "独立库HTTP回归", "stu_email": email, "stu_pwd": password})
             login = await request("POST", "/api/auth/login", json={
