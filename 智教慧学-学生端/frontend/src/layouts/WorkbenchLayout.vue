@@ -81,6 +81,7 @@ const navGroups: NavGroup[] = [
   {
     title: '巩固',
     items: [
+      { path: '/student/rescue', label: '期末急救', match: ['/student/rescue'], icon: 'M12 2v4m0 12v4M2 12h4m12 0h4M5 5l2.5 2.5m9 9L19 19M19 5l-2.5 2.5m-9 9L5 19' },
       { path: '/student/review', label: '今日复习', match: ['/student/review'], icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6', planned: true },
       { path: '/student/stuck', label: '卡点本', match: ['/student/stuck'], icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z', planned: true },
     ],

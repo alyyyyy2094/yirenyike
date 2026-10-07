@@ -1,0 +1,631 @@
+<script setup lang="ts">
+/**
+ * 试卷与统计面板 —— M1 的确认流 + 单卷统计。
+ * 清单（状态徽标）→ 点开单卷：
+ *   pending_confirm：逐题核对挂接（低置信度橙色标，可节点搜索改挂）→ 确认落定；
+ *   completed：只读题目表 + 知识点×分值×题数单卷统计（CSS 条形）。
+ */
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import {
+  confirmPaper,
+  deleteExamPaper,
+  fetchPaperDetail,
+  fetchPaperList,
+  relinkQuestion,
+  type ExamQuestionItem,
+  type PaperDetail,
+  type PaperListItem,
+} from '@/api/exam'
+import { fetchGraphList, searchNodes, type KgGraphInfo } from '@/api/knowledge'
+
+const loading = ref(true)
+const errorText = ref('')
+const papers = ref<PaperListItem[]>([])
+const graphs = ref<KgGraphInfo[]>([])
+
+const STATUS_LABEL: Record<string, string> = {
+  pending: '排队中',
+  processing: '解析中',
+  pending_confirm: '待确认',
+  completed: '已落定',
+  failed: '失败',
+}
+
+async function load() {
+  loading.value = true
+  errorText.value = ''
+  try {
+    papers.value = await fetchPaperList()
+    try {
+      graphs.value = await fetchGraphList()
+    } catch {
+      graphs.value = []
+    }
+  } catch (e: any) {
+    errorText.value = extractError(e, '试卷清单获取失败')
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+
+function extractError(e: any, fallback: string): string {
+  const detail = e?.response?.data?.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) return detail.map((d: any) => d.msg).join('；')
+  return e?.message || fallback
+}
+
+// ---- 单卷详情 ----
+const detail = ref<PaperDetail | null>(null)
+const detailLoading = ref(false)
+
+async function openPaper(p: PaperListItem) {
+  detailLoading.value = true
+  detail.value = null
+  try {
+    detail.value = await fetchPaperDetail(p.id)
+  } catch (e: any) {
+    ElMessage.error(extractError(e, '试卷详情获取失败'))
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+function closeDetail() {
+  detail.value = null
+}
+
+function graphNameOf(kgGraphId: number): string | undefined {
+  return graphs.value.find(g => g.id === kgGraphId)?.graph_name
+}
+
+// ---- 单卷统计（确认前后都可看）----
+const paperStats = computed(() => {
+  if (!detail.value) return []
+  const byNode = new Map<string, { name: string; questions: number; score: number; hasScore: boolean }>()
+  for (const q of detail.value.questions) {
+    if (!q.kg_node_name) continue
+    let row = byNode.get(q.kg_node_name)
+    if (!row) {
+      row = { name: q.kg_node_name, questions: 0, score: 0, hasScore: false }
+      byNode.set(q.kg_node_name, row)
+    }
+    row.questions += 1
+    if (q.score != null) {
+      row.score += q.score
+      row.hasScore = true
+    }
+  }
+  const rows = [...byNode.values()].sort((a, b) => b.score - a.score)
+  const max = Math.max(...rows.map(r => r.score), 1)
+  return rows.map(r => ({ ...r, pct: Math.round((r.score / max) * 100) }))
+})
+
+// ---- 确认落定 ----
+const confirming = ref(false)
+const unlinkedCount = computed(() => detail.value?.questions.filter(q => !q.kg_node_name).length ?? 0)
+
+async function onConfirm() {
+  if (!detail.value || confirming.value) return
+  confirming.value = true
+  try {
+    await confirmPaper(detail.value.id)
+    ElMessage.success('试卷已确认落定，进入复习路径聚合')
+    const paperId = detail.value.id
+    await load()
+    detail.value = await fetchPaperDetail(paperId)
+  } catch (e: any) {
+    ElMessage.error(extractError(e, '确认失败'))
+  } finally {
+    confirming.value = false
+  }
+}
+
+async function onDelete(p: PaperListItem) {
+  try {
+    await deleteExamPaper(p.id)
+    ElMessage.success('试卷已删除')
+    if (detail.value?.id === p.id) closeDetail()
+    await load()
+  } catch (e: any) {
+    ElMessage.error(extractError(e, '删除失败'))
+  }
+}
+
+// ---- 低置信度改挂（节点搜索）----
+const searchTarget = ref<ExamQuestionItem | null>(null)
+const searchKeyword = ref('')
+const searchResults = ref<Array<{ id: string; name: string; type: string }>>([])
+const searching = ref(false)
+const relinking = ref(false)
+
+function startRelink(q: ExamQuestionItem) {
+  searchTarget.value = q
+  // 预填搜索词：题干剥掉题号前缀后截前 12 字
+  searchKeyword.value = q.content.replace(/^[\d（）()、.\s]+/, '').slice(0, 12)
+  searchResults.value = []
+}
+
+async function doSearch() {
+  if (!searchKeyword.value.trim() || !detail.value) return
+  searching.value = true
+  try {
+    const resp = await searchNodes(searchKeyword.value.trim(), graphNameOf(detail.value.kg_graph_id))
+    searchResults.value = resp.results ?? []
+  } catch {
+    searchResults.value = []
+  } finally {
+    searching.value = false
+  }
+}
+
+async function pickNode(name: string) {
+  if (!searchTarget.value || relinking.value) return
+  relinking.value = true
+  try {
+    const updated = await relinkQuestion(searchTarget.value.id, name)
+    ElMessage.success(`已改挂到「${name}」`)
+    // 原地更新详情里的题目
+    if (detail.value) {
+      const idx = detail.value.questions.findIndex(q => q.id === updated.id)
+      if (idx >= 0) detail.value.questions[idx] = { ...detail.value.questions[idx], ...updated }
+    }
+    searchTarget.value = null
+    searchResults.value = []
+  } catch (e: any) {
+    ElMessage.error(extractError(e, '改挂失败'))
+  } finally {
+    relinking.value = false
+  }
+}
+
+function confidenceLabel(q: ExamQuestionItem): string {
+  if (!q.kg_node_name) return '未挂接'
+  const kind: Record<string, string> = { exact: '精确', substring: '子串', semantic: '语义', manual: '人工' }
+  const pct = q.confidence != null ? ` ${(q.confidence * 100).toFixed(0)}%` : ''
+  return `${kind[q.match_type ?? ''] ?? '挂接'}${pct}`
+}
+
+function isLowConfidence(q: ExamQuestionItem): boolean {
+  return !q.kg_node_name || (q.confidence != null && q.confidence < 0.7)
+}
+
+const TYPE_LABEL: Record<string, string> = {
+  single_choice: '单选',
+  multiple_choice: '多选',
+  true_false: '判断',
+  fill_blank: '填空',
+  Q_A: '简答',
+  unknown: '未知',
+}
+</script>
+
+<template>
+  <div class="panel-body">
+    <!-- 三态：加载 / 错误 / 清单 -->
+    <div v-if="loading" class="aly-empty"><span>正在获取试卷清单…</span></div>
+    <div v-else-if="errorText" class="error-box">
+      <span>{{ errorText }}</span>
+      <button class="aly-btn-ghost" @click="load">重试</button>
+    </div>
+    <div v-else-if="!papers.length" class="aly-empty"><span>还没有试卷——去「试卷上传」传一份往年卷开始急救</span></div>
+
+    <div v-else class="paper-list">
+      <div
+        v-for="p in papers"
+        :key="p.id"
+        class="paper-row"
+        :class="{ active: detail?.id === p.id }"
+        @click="openPaper(p)"
+      >
+        <span class="p-file mono">{{ p.original_filename }}</span>
+        <span
+          class="aly-badge"
+          :class="{
+            'aly-badge-green': p.status === 'completed',
+            'aly-badge-orange': p.status === 'pending_confirm' || p.status === 'processing' || p.status === 'pending',
+            'aly-badge-red': p.status === 'failed',
+          }"
+        >
+          {{ STATUS_LABEL[p.status] ?? p.status }}
+        </span>
+        <span class="p-meta">
+          <template v-if="p.status === 'completed'">{{ p.question_count }} 题 · 共 {{ p.total_score ?? '?' }} 分</template>
+          <template v-else-if="p.error">{{ p.error }}</template>
+          <template v-else>{{ p.created_at?.slice(0, 10) }}</template>
+        </span>
+        <button class="p-del" title="删除试卷" @click.stop="onDelete(p)">✕</button>
+      </div>
+    </div>
+
+    <!-- 单卷详情：确认流 / 统计 -->
+    <section v-if="detailLoading" class="aly-empty"><span>正在打开试卷…</span></section>
+    <section v-else-if="detail" class="detail">
+      <header class="detail-head">
+        <h3 class="d-title mono">{{ detail.original_filename }}</h3>
+        <span
+          class="aly-badge"
+          :class="{ 'aly-badge-orange': detail.status === 'pending_confirm', 'aly-badge-green': detail.status === 'completed' }"
+        >
+          {{ STATUS_LABEL[detail.status] ?? detail.status }}
+        </span>
+        <button class="aly-btn-ghost d-close" @click="closeDetail">收起</button>
+      </header>
+
+      <p v-if="detail.status === 'pending_confirm'" class="confirm-hint">
+        {{ unlinkedCount > 0
+          ? `${unlinkedCount} 道题未挂接知识点——低置信度挂接不进复习路径，请逐题搜索改挂或留空（不计入统计）`
+          : '全部题目已挂接，核对无误后确认落定' }}
+      </p>
+
+      <!-- 单卷统计（有挂接才展示） -->
+      <div v-if="paperStats.length" class="stats-block">
+        <div class="aly-section-title">单卷考点分布（知识点 × 分值 × 题数）</div>
+        <div v-for="row in paperStats" :key="row.name" class="stat-row">
+          <span class="s-name mono">{{ row.name }}</span>
+          <div class="s-track"><div class="s-fill" :style="{ width: row.pct + '%' }" /></div>
+          <span class="s-num">{{ row.score }} 分 / {{ row.questions }} 题</span>
+        </div>
+      </div>
+
+      <!-- 题目表 -->
+      <div class="q-table">
+        <div v-for="q in detail.questions" :key="q.id" class="q-row" :class="{ low: isLowConfidence(q) }">
+          <div class="q-main">
+            <span class="q-no mono">{{ q.question_no }}</span>
+            <span class="q-type">{{ TYPE_LABEL[q.question_type] ?? q.question_type }}</span>
+            <span v-if="q.score != null" class="q-score">{{ q.score }} 分</span>
+            <span class="q-content" :title="q.content">{{ q.content }}</span>
+          </div>
+          <div class="q-link">
+            <template v-if="q.kg_node_name">
+              <span class="aly-badge" :class="isLowConfidence(q) ? 'aly-badge-orange' : 'aly-badge-green'">
+                {{ q.kg_node_name }} · {{ confidenceLabel(q) }}
+              </span>
+            </template>
+            <template v-else>
+              <span class="aly-badge aly-badge-red">未挂接</span>
+            </template>
+            <button v-if="detail.status === 'pending_confirm'" class="aly-btn-ghost q-relink" @click="startRelink(q)">改挂</button>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="detail.status === 'pending_confirm'" class="confirm-row">
+        <button class="aly-btn" :disabled="confirming" @click="onConfirm">
+          {{ confirming ? '落定中…' : `确认落定（${detail.questions.length} 题 · 共 ${detail.questions.reduce((s, q) => s + (q.score ?? 0), 0)} 分）` }}
+        </button>
+        <span class="confirm-note">确认后进入多卷聚合；未挂接题不计入复习路径</span>
+      </div>
+    </section>
+
+    <!-- 改挂弹层 -->
+    <div v-if="searchTarget" class="relink-mask" @click.self="searchTarget = null">
+      <div class="relink-card">
+        <div class="aly-section-title">改挂知识点 —— {{ searchTarget.question_no }}</div>
+        <p class="relink-q">{{ searchTarget.content }}</p>
+        <div class="search-row">
+          <input
+            v-model="searchKeyword"
+            class="search-input"
+            placeholder="输入知识点关键词，从基准图搜索"
+            @keyup.enter="doSearch"
+          />
+          <button class="aly-btn" :disabled="searching || !searchKeyword.trim()" @click="doSearch">
+            {{ searching ? '搜索中…' : '搜索' }}
+          </button>
+        </div>
+        <div class="search-results">
+          <div v-for="r in searchResults" :key="r.id" class="sr-row" @click="pickNode(r.name)">
+            <span class="mono">{{ r.name }}</span>
+            <span class="sr-type">{{ r.type }}</span>
+          </div>
+          <div v-if="!searchResults.length && !searching" class="aly-empty"><span>输入关键词搜索基准图节点</span></div>
+        </div>
+        <div class="relink-actions">
+          <button class="aly-btn-ghost" @click="searchTarget = null">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.error-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--orange);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.paper-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.paper-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--bg-divider);
+  cursor: pointer;
+  font-size: 13px;
+  transition: background 0.15s ease;
+
+  &:hover,
+  &.active {
+    background: var(--accent-soft);
+  }
+
+  .p-file {
+    flex: 1;
+    color: var(--text-primary);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .p-meta {
+    color: var(--text-tertiary);
+    font-size: 12px;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .p-del {
+    border: none;
+    background: transparent;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 2px 6px;
+
+    &:hover {
+      color: var(--red);
+    }
+  }
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  .d-title {
+    font-size: 14px;
+    color: var(--text-primary);
+  }
+
+  .d-close {
+    margin-left: auto;
+  }
+}
+
+.confirm-hint {
+  font-size: 12px;
+  color: var(--orange);
+}
+
+.stats-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stat-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+
+  .s-name {
+    width: 140px;
+    color: var(--text-secondary);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .s-track {
+    flex: 1;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--bg-secondary);
+    overflow: hidden;
+  }
+
+  .s-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--color-primary);
+    transition: width 0.3s ease;
+  }
+
+  .s-num {
+    width: 110px;
+    color: var(--text-tertiary);
+    flex-shrink: 0;
+  }
+}
+
+.q-table {
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.q-row {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--bg-divider);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &.low {
+    background: color-mix(in srgb, var(--orange) 6%, transparent);
+  }
+
+  .q-main {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 12px;
+  }
+
+  .q-no {
+    color: var(--color-primary);
+    font-weight: 700;
+    flex-shrink: 0;
+    min-width: 32px;
+  }
+
+  .q-type {
+    color: var(--text-tertiary);
+    flex-shrink: 0;
+  }
+
+  .q-score {
+    color: var(--text-secondary);
+    flex-shrink: 0;
+  }
+
+  .q-content {
+    flex: 1;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .q-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-left: 42px;
+
+    .q-relink {
+      font-size: 11px;
+      padding: 2px 10px;
+    }
+  }
+}
+
+.confirm-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  .confirm-note {
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+}
+
+.relink-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+}
+
+.relink-card {
+  width: min(560px, 92vw);
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--bg-primary);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.relink-q {
+  font-size: 12px;
+  color: var(--text-secondary);
+  max-height: 72px;
+  overflow-y: auto;
+}
+
+.search-row {
+  display: flex;
+  gap: 8px;
+
+  .search-input {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--bg-divider);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 12px;
+  }
+}
+
+.search-results {
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  min-height: 120px;
+}
+
+.sr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--bg-divider);
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--accent-soft);
+    color: var(--color-primary);
+  }
+
+  .sr-type {
+    color: var(--text-tertiary);
+    font-size: 11px;
+  }
+}
+
+.relink-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+</style>
