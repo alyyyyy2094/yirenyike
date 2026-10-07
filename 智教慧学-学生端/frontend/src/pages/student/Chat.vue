@@ -3,8 +3,24 @@
     <div class="chat-header">
       <div>
         <h3>AI 助学</h3>
+        <span class="mode-description">{{ currentModeDesc }}</span>
       </div>
       <div class="header-actions">
+        <div class="mode-switch" role="tablist" aria-label="对话模式">
+          <button
+            v-for="m in MODES"
+            :key="m.value"
+            type="button"
+            role="tab"
+            class="mode-btn"
+            :class="{ active: chatMode === m.value }"
+            :aria-selected="chatMode === m.value"
+            :title="m.desc"
+            @click="chatMode = m.value"
+          >
+            {{ m.label }}
+          </button>
+        </div>
         <button class="aly-btn-ghost" :disabled="messages.length === 0" @click="clearMessages">清空对话</button>
       </div>
     </div>
@@ -57,11 +73,18 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { useChat } from '@/composables/useChat'
+import { useChat, type ChatMode } from '@/composables/useChat'
 import ChatMessage from '@/components/ChatMessage.vue'
 import ChatInput from '@/components/ChatInput.vue'
 import ChatSubgraphPanel from '@/components/ChatSubgraphPanel.vue'
 import type { SuggestedQuestion } from '@/api/ai'
+
+/** 三种对话模式：quick=直答契约（简短），deep=讲义契约（结构化），agent=工具循环（过程面板） */
+const MODES: { value: ChatMode; label: string; desc: string }[] = [
+  { value: 'quick', label: '快速回答', desc: '直答契约：先给结论，简短不铺垫' },
+  { value: 'deep', label: '深度解答', desc: '讲义契约：定义→原理→例子→易混点→小结' },
+  { value: 'agent', label: 'Agent 智能体', desc: '多步工具检索：查图谱/教材后作答，展示任务过程' },
+]
 
 /** 空态快捷提问（点击填入输入框） */
 const suggestions = [
@@ -82,6 +105,7 @@ const {
   sendMessage,
   cancelCurrentRun,
   clearMessages,
+  chatMode,
   kgHitNodes,
   activeKgHitIndex,
   subgraphPanelVisible,
@@ -95,6 +119,10 @@ const {
   suggesting,
   selectSuggestedQuestion,
 } = useChat()
+
+const currentModeDesc = computed(
+  () => MODES.find(m => m.value === chatMode.value)?.desc ?? '',
+)
 
 const messagesRef = ref<HTMLElement>()
 const nearBottom = ref(true)
@@ -192,6 +220,37 @@ watch(
   margin-top: 2px;
   color: var(--text-tertiary);
   font-size: 11px;
+}
+
+.mode-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  background: var(--bg-primary);
+
+  .mode-btn {
+    padding: 5px 14px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: var(--font-sans);
+    color: var(--text-tertiary);
+    cursor: pointer;
+    transition: all 0.18s ease;
+
+    &:hover {
+      color: var(--text-primary);
+    }
+
+    &.active {
+      background: var(--accent-soft);
+      color: var(--color-primary);
+    }
+  }
 }
 
 .header-actions {
@@ -317,6 +376,17 @@ watch(
 
   .header-actions {
     gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .mode-switch {
+    width: 100%;
+    justify-content: center;
+
+    .mode-btn {
+      flex: 1;
+      padding: 5px 8px;
+    }
   }
 
   .mode-description {
