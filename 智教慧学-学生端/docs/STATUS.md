@@ -1,7 +1,7 @@
 # STATUS — 项目当前状态
 
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
-> 更新日期：2026-10-06
+> 更新日期：2026-10-07
 
 ## 当前版本
 
@@ -65,7 +65,7 @@
 4. RAG 图信号融合只查默认第一张图（`ai/app/engines/rag/pipeline.py` `resolve_default_graph`），多图语义不一致
 5. 删图谱时 AGE 清图是尽力而为，失败仅告警，可能留孤儿图（`backend/app/api/knowledge.py`）
 6. AGE Cypher 用 f-string 拼接（有转义非参数化）；`mastery_service.py:27` 存在 GBK 乱码补丁 `"鍖呭惈"`
-7. `.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效；模型 Key 当前为空（AI 功能不可用，其余正常）
+7. `.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效；模型 Key 已配置（2026-10-07 真实模型双账号验收通过，原"Key 为空"状态解除）
 8. backend 已新增 B 掌握度契约/记账测试，其他业务与 frontend 自动化覆盖仍待补；alembic 迁移会建 teachers 等遗留表（历史不追溯）
 9. ai 存量 6 个单元测试失败（test_pruning / test_kg_hierarchical / test_cross_chapter_cap，stash 对照确认与 2026-10-04 提示词清理无关），待排查；本地 ai venv 缺 pytest，已在 requirements.txt 显式补声明
 10. ~~掌握度层级树遇自环"包含"边递归爆栈~~（2026-10-05 已修）：笔记合并写入层漏剔除自环（主建图路径有剔除、追加合并路径没有），致 mastery/hierarchy 无限递归爆栈且被 try/except 静默吞掉——已清存量 9 条自环、storage_append 写入跳过自环、mastery 建树加 on_path 防环兜底
@@ -73,4 +73,4 @@
 
 ## 下一步建议顺序
 
-题库其余章节补题 → P1 巩固闭环后端（错题共性的接口已就绪，前端接入待做）→ deep 对话检索增强（P1 立项，切片已补灌）→ 改善项 1 后续（别名归并、LLM 描述融合摘要）
+题库其余章节补题 → P1 巩固闭环后端（卡点本 / SM-2 复习队列 / 加权抽题；错题共性页已接入真实接口，剩 LLM 误区归纳与"再练一组"）→ 改善项 1 后续（别名归并、LLM 描述融合摘要）
