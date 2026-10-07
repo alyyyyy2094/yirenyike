@@ -98,6 +98,25 @@ class RagPipeline:
         # 格式化输出
         return self._format_output(query, ranked, detail_level)
 
+    async def retrieve(
+        self,
+        query: str,
+        top_k: int = 5,
+        course_id: int | None = None,
+        kg_graph_ids: list[int] | None = None,
+    ) -> list[ChunkResult]:
+        """检索并返回结构化切片（与 run() 同一三阶段管道，不做展示格式化）
+
+        供 prompt 注入等程序化消费：调用方拿到 ChunkResult（text/chapter_path/
+        entities/各阶段评分）自行组织上下文。
+        """
+        query_vec = await self.embedder.encode(query)
+        candidates = await self._vector_search(query_vec, course_id=course_id, kg_graph_ids=kg_graph_ids)
+        if not candidates:
+            return []
+        fused = await self._graph_fusion(candidates)
+        return await self._rerank_final(query, fused, top_k)
+
     # ── 向量检索 ──────────────────────────────────────────────
 
     async def _vector_search(

@@ -1,5 +1,5 @@
-"""快速/深度对话画像注入与契约差异化回归：mock LLM 客户端，不发起真实调用。"""
-from unittest.mock import MagicMock, patch
+"""快速/深度对话画像注入与契约差异化回归：mock LLM 客户端与 RAG 检索，不发起真实调用。"""
+from unittest.mock import AsyncMock, MagicMock, patch
 import unittest
 
 from app.api.chat import (
@@ -9,9 +9,17 @@ from app.api.chat import (
     deep_chat_stream,
     quick_chat_stream,
 )
+from app.engines.rag.pipeline import ChunkResult
 from app.schemas.chat import DeepChatRequest, QuickChatRequest
 
 WEAK_PROFILE = {"g": {"栈": {"mastery": 0, "answered_count": 2}}}
+
+HASH_CHUNK = ChunkResult(
+    chunk_id=1,
+    text="冲突处理方法：开放定址法、链地址法、再哈希法与公共溢出区。",
+    metadata={},
+    chapter_path="第7章 查找 > 7.4 哈希表",
+)
 
 
 def _fake_llm(captured):
@@ -30,6 +38,51 @@ async def _drain(response) -> str:
     async for chunk in response.body_iterator:
         chunks.append(chunk if isinstance(chunk, str) else chunk.decode("utf-8"))
     return "".join(chunks)
+
+
+class DeepTextbookContextTests(unittest.IsolatedAsyncioTestCase):
+    """deep 检索增强：注入出处、无结果与检索失败均安静降级"""
+
+    async def test_retrieved_chunks_injected_with_chapter_citation_rule(self):
+        captured = []
+        pipeline = MagicMock()
+        pipeline.retrieve = AsyncMock(return_value=[HASH_CHUNK])
+        with patch("app.api.chat.RagPipeline", return_value=pipeline), \
+             patch("app.api.chat.LLMClient", return_value=_fake_llm(captured)):
+            response = await deep_chat_stream(DeepChatRequest(question="哈希冲突怎么解决"))
+        await _drain(response)
+        (messages, _), = captured
+        system = messages[0]["content"]
+        self.assertTrue(system.startswith(DEEP_SYSTEM_PROMPT))
+        self.assertIn("教材参考", system)
+        self.assertIn("7.4 哈希表", system)
+        self.assertIn(HASH_CHUNK.text, system)
+        self.assertIn("标注出处", system)
+        self.assertNotIn("薄弱知识点", system)
+        pipeline.retrieve.assert_awaited_once_with("哈希冲突怎么解决", top_k=3)
+
+    async def test_empty_retrieval_keeps_plain_lecture_prompt(self):
+        captured = []
+        pipeline = MagicMock()
+        pipeline.retrieve = AsyncMock(return_value=[])
+        with patch("app.api.chat.RagPipeline", return_value=pipeline), \
+             patch("app.api.chat.LLMClient", return_value=_fake_llm(captured)):
+            response = await deep_chat_stream(DeepChatRequest(question="什么是栈"))
+        await _drain(response)
+        (messages, _), = captured
+        self.assertEqual(messages[0]["content"], DEEP_SYSTEM_PROMPT)
+
+    async def test_retrieval_failure_degrades_quietly(self):
+        captured = []
+        pipeline = MagicMock()
+        pipeline.retrieve = AsyncMock(side_effect=RuntimeError("检索组件不可用"))
+        with patch("app.api.chat.RagPipeline", return_value=pipeline), \
+             patch("app.api.chat.LLMClient", return_value=_fake_llm(captured)):
+            response = await deep_chat_stream(DeepChatRequest(question="什么是栈"))
+        body = await _drain(response)
+        (messages, _), = captured
+        self.assertEqual(messages[0]["content"], DEEP_SYSTEM_PROMPT)
+        self.assertTrue(body.endswith("data: [DONE]\n\n"))
 
 
 class ChatProfileTests(unittest.IsolatedAsyncioTestCase):
@@ -61,7 +114,11 @@ class ChatProfileTests(unittest.IsolatedAsyncioTestCase):
         captured = []
         req = DeepChatRequest(question="红黑树性质证明")
         self.assertEqual(req.reader_profile, {})
-        with patch("app.api.chat.LLMClient", return_value=_fake_llm(captured)):
+        # 本测试只验证画像与讲义契约；教材检索 mock 为空，隔离真实 DB/BGE 依赖
+        pipeline = MagicMock()
+        pipeline.retrieve = AsyncMock(return_value=[])
+        with patch("app.api.chat.LLMClient", return_value=_fake_llm(captured)), \
+             patch("app.api.chat.RagPipeline", return_value=pipeline):
             response = await deep_chat_stream(req)
         await _drain(response)
         messages, kwargs = captured[0]
@@ -72,7 +129,8 @@ class ChatProfileTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("直答契约", DEEP_SYSTEM_PROMPT)
         self.assertIsNone(kwargs.get("max_tokens"))
 
-        with patch("app.api.chat.LLMClient", return_value=_fake_llm(captured)):
+        with patch("app.api.chat.LLMClient", return_value=_fake_llm(captured)), \
+             patch("app.api.chat.RagPipeline", return_value=pipeline):
             response = await deep_chat_stream(
                 DeepChatRequest(question="红黑树性质证明", reader_profile=WEAK_PROFILE))
         await _drain(response)
