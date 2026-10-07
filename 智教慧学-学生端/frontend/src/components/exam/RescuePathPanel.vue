@@ -117,7 +117,6 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
 
       <!-- 复习路径 -->
       <div class="path-head">
-        <div class="aly-section-title">复习路径 Top{{ overview.items.length }}（ROI = 考频 × 分值 × (1−掌握度)）</div>
         <button class="aly-btn-ghost" :disabled="advising" @click="genAdvice">
           {{ advising ? '生成中…' : '生成复习建议' }}
         </button>
@@ -212,7 +211,7 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
 .path-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
 }
 
 .path-list {

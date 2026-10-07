@@ -243,6 +243,7 @@ async def get_paper_detail(
         question_count=paper.question_count or 0,
         total_score=paper.total_score,
         created_at=paper.created_at.isoformat() if paper.created_at else None,
+        ingested_count=await service.count_ingested(paper_id, db),
         questions=[
             {
                 "id": q.id,
@@ -337,6 +338,57 @@ async def confirm_paper(
         "question_count": paper.question_count,
         "total_score": paper.total_score,
     }
+
+
+@router.post("/papers/{paper_id}/ingest")
+async def ingest_paper(
+    paper_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """卷题入库可练（M3）：已挂接题目写入题库 questions（来源标记 source_paper_id）
+
+    卷面无答案的题先经 ai /exam/answers 批量生成参考答案（格式对齐判分口径：
+    判断题 true/false、填空英文逗号分空、简答要点式）。入库后客观题自动判分、
+    填空按空给分、简答复用 qa_score——完全复用现有做题闭环。
+    """
+    service = ExamService()
+    paper = await service.get_paper(paper_id, db)
+    if paper is None:
+        raise HTTPException(status_code=404, detail="试卷不存在")
+    if paper.status != "completed":
+        raise HTTPException(status_code=409, detail=f"试卷状态为 {paper.status}，请先确认落定")
+
+    course = await service.get_course_by_graph(paper.kg_graph_id, db)
+    if course is None:
+        raise HTTPException(status_code=400, detail="该试卷挂接的图谱未绑定课程，无法入库练习")
+
+    # 卷面无答案的题：批量生成参考答案（失败降级只入库卷面有答案的题）
+    answers: dict[str, str] = {}
+    questions = await service.list_questions(paper_id, db)
+    need_answer = [
+        {"no": q.question_no, "type": q.question_type if q.question_type != "unknown" else "Q_A",
+         "content": q.content, "options": _question_options(q.options)}
+        for q in questions if q.kg_node_name and not q.answer
+    ]
+    if need_answer:
+        try:
+            async with httpx.AsyncClient(trust_env=False, timeout=180.0) as client:
+                response = await client.post(
+                    f"{settings.AI_SERVICE_URL}/exam/answers",
+                    headers=_ai_headers(), json={"items": need_answer},
+                )
+                if response.status_code < 400:
+                    answers = response.json().get("answers", {})
+                else:
+                    logger.warning(f"参考答案生成失败（{response.status_code}），仅入库卷面有答案的题")
+        except Exception as exc:
+            logger.warning(f"参考答案生成异常（仅入库卷面有答案的题）: {exc}")
+
+    result = await service.ingest_paper_questions(paper, course, answers, db)
+    result["paper_id"] = paper.id
+    result["ingested_total"] = await service.count_ingested(paper_id, db)
+    return result
 
 
 @router.get("/overview", response_model=RescueOverviewResponse)

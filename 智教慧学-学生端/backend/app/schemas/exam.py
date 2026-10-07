@@ -42,6 +42,7 @@ class PaperListItem(BaseModel):
 
 class PaperDetail(PaperListItem):
     questions: list[ExamQuestionItem] = []
+    ingested_count: int = 0  # 已入库题库可练的题数（M3，0=尚未入库）
 
 
 class QuestionRelinkRequest(BaseModel):

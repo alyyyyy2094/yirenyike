@@ -14,6 +14,7 @@ from app.main import app
 from app.models.course import Course
 from app.models.exam import ExamPaper, ExamQuestion
 from app.models.learning import StudentKnowledgeMastery
+from app.models.question import Question
 from app.services.exam_service import ExamService
 
 
@@ -102,6 +103,106 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await service.get_paper(paper.id, self.db))
         self.assertEqual(await service.list_questions(paper.id, self.db), [])
         self.assertFalse(await service.delete_paper(paper.id, self.db))
+
+
+class IngestTests(unittest.IsolatedAsyncioTestCase):
+    """M3 卷题入库可练：幂等 / 未挂接跳过 / 无答案跳过 / 课程未绑定报错"""
+
+    async def asyncSetUp(self):
+        self.engine = make_engine()
+        Question.__table__.create(self.engine)
+        self.session = Session(self.engine)
+        self.db = SimpleNamespace(
+            execute=AsyncMock(side_effect=self.session.execute),
+            add=self.session.add,
+            delete=AsyncMock(side_effect=self.session.delete),
+            commit=AsyncMock(side_effect=self.session.commit),
+            refresh=AsyncMock(side_effect=self.session.refresh),
+        )
+        self.service = ExamService()
+        self.session.add(Course(course_id=9, course_name="数据结构", kg_id=12))
+        self.session.commit()
+
+    async def asyncTearDown(self):
+        self.session.close()
+        self.engine.dispose()
+
+    def seed_paper(self, status="completed", with_answers=True):
+        paper = ExamPaper(id=1, original_filename="卷A.md", file_path="/tmp/a", kg_graph_id=12, status=status)
+        self.session.add(paper)
+        answer = "true" if with_answers else None
+        self.session.add_all([
+            ExamQuestion(id=11, paper_id=1, question_no="1", question_type="true_false",
+                         content="栈是先进后出的线性表", answer=answer,
+                         kg_node_name="栈", kg_node_uid="u1", match_type="exact", confidence=0.98, score=2),
+            ExamQuestion(id=12, paper_id=1, question_no="2", question_type="Q_A",
+                         content="简述哈夫曼树构造过程", answer=answer,
+                         kg_node_name="哈夫曼树", kg_node_uid="u2", match_type="exact", confidence=0.98, score=5),
+            ExamQuestion(id=13, paper_id=1, question_no="3", question_type="single_choice",
+                         content="未挂接的题", answer=answer, score=2),
+        ])
+        self.session.commit()
+        return paper
+
+    async def test_ingest_writes_questions_with_source_and_skips(self):
+        paper = self.seed_paper()
+        result = await self.service.ingest_paper_questions(paper, self.session.get(Course, 9), {}, self.db)
+        # 2 题挂接且有答案入库；1 题未挂接跳过
+        self.assertEqual(result["ingested"], 2)
+        self.assertEqual(result["skipped_unlinked"], 1)
+        self.assertEqual(await self.service.count_ingested(1, self.db), 2)
+        rows = self.session.query(Question).all()
+        by_content = {r.question_description: r for r in rows}
+        # 来源标记与挂接字段双写
+        self.assertEqual(by_content["栈是先进后出的线性表"].source_paper_id, 1)
+        self.assertEqual(by_content["栈是先进后出的线性表"].course_id, 9)
+        self.assertEqual(by_content["栈是先进后出的线性表"].kg_id, 12)
+        self.assertEqual(by_content["栈是先进后出的线性表"].question_difficulty, 1)  # 判断题难度 1
+        self.assertEqual(by_content["简述哈夫曼树构造过程"].question_difficulty, 3)  # 简答难度 3
+
+    async def test_ingest_uses_llm_answer_and_marks_no_answer(self):
+        paper = self.seed_paper(with_answers=False)
+        # LLM 只补出了第 1 题答案
+        result = await self.service.ingest_paper_questions(
+            paper, self.session.get(Course, 9), {"1": "true"}, self.db)
+        self.assertEqual(result["ingested"], 1)
+        self.assertEqual(result["skipped_no_answer"], 1)
+        row = self.session.query(Question).filter_by(question_description="栈是先进后出的线性表").one()
+        self.assertEqual(row.question_answer, "true")
+
+    async def test_ingest_idempotent_on_second_call(self):
+        paper = self.seed_paper()
+        course = self.session.get(Course, 9)
+        await self.service.ingest_paper_questions(paper, course, {}, self.db)
+        again = await self.service.ingest_paper_questions(paper, course, {}, self.db)
+        self.assertEqual(again["ingested"], 0)
+        self.assertEqual(again["skipped_duplicated"], 2)
+        self.assertEqual(await self.service.count_ingested(1, self.db), 2)
+
+    async def test_unknown_type_falls_back_to_qa(self):
+        paper = ExamPaper(id=2, original_filename="卷B.md", file_path="/tmp/b", kg_graph_id=12, status="completed")
+        self.session.add(paper)
+        self.session.add(ExamQuestion(id=21, paper_id=2, question_no="1", question_type="unknown",
+                                      content="未知题型题", answer="参考答案",
+                                      kg_node_name="栈", kg_node_uid="u1", match_type="manual",
+                                      confidence=1.0, score=2))
+        self.session.commit()
+        await self.service.ingest_paper_questions(paper, self.session.get(Course, 9), {}, self.db)
+        row = self.session.query(Question).filter_by(question_description="未知题型题").one()
+        self.assertEqual(row.question_type, "Q_A")
+
+    async def test_fill_blank_typecode_matches_grading_whitelist(self):
+        # 拆题映射的 fill_blank 入库须转为 Fill_blanks（判分服务白名单），否则提交直接 ValueError
+        paper = ExamPaper(id=3, original_filename="卷C.md", file_path="/tmp/c", kg_graph_id=12, status="completed")
+        self.session.add(paper)
+        self.session.add(ExamQuestion(id=31, paper_id=3, question_no="1", question_type="fill_blank",
+                                      content="链表删除结点的语句是____", answer="p->next",
+                                      kg_node_name="单链表", kg_node_uid="u1", match_type="exact",
+                                      confidence=0.98, score=2))
+        self.session.commit()
+        await self.service.ingest_paper_questions(paper, self.session.get(Course, 9), {}, self.db)
+        row = self.session.query(Question).filter_by(question_description="链表删除结点的语句是____").one()
+        self.assertEqual(row.question_type, "Fill_blanks")
 
 
 class OverviewTests(unittest.IsolatedAsyncioTestCase):

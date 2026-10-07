@@ -38,6 +38,8 @@ export interface PaperListItem {
 
 export interface PaperDetail extends PaperListItem {
   questions: ExamQuestionItem[]
+  /** 已入库题库可练的题数（M3，0=尚未入库） */
+  ingested_count: number
 }
 
 /** 解析状态轮询响应 —— pending_confirm 时携带题目与挂接结果 */
@@ -110,6 +112,20 @@ export const confirmPaper = (
   paperId: number
 ): Promise<{ paper_id: number; status: string; question_count: number; total_score: number | null }> => {
   return request.post(`/exam/papers/${paperId}/confirm`)
+}
+
+/** 卷题入库可练（M3）：卷面无答案的题由 LLM 生成参考答案（约 1 分钟），入库后走现有练习判分闭环 */
+export const ingestPaper = (
+  paperId: number
+): Promise<{
+  paper_id: number
+  ingested: number
+  skipped_unlinked: number
+  skipped_no_answer: number
+  skipped_duplicated: number
+  ingested_total: number
+}> => {
+  return request.post(`/exam/papers/${paperId}/ingest`)
 }
 
 export const deleteExamPaper = (paperId: number): Promise<{ status: string }> => {

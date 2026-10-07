@@ -6,12 +6,14 @@
  *   completed：只读题目表 + 知识点×分值×题数单卷统计（CSS 条形）。
  */
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   confirmPaper,
   deleteExamPaper,
   fetchPaperDetail,
   fetchPaperList,
+  ingestPaper,
   relinkQuestion,
   type ExamQuestionItem,
   type PaperDetail,
@@ -181,6 +183,32 @@ async function pickNode(name: string) {
   }
 }
 
+// ---- M3 卷题入库可练 ----
+const ingesting = ref(false)
+
+async function onIngest() {
+  if (!detail.value || ingesting.value) return
+  ingesting.value = true
+  try {
+    const resp = await ingestPaper(detail.value.id)
+    const parts = [`入库 ${resp.ingested} 题可练`]
+    if (resp.skipped_unlinked) parts.push(`${resp.skipped_unlinked} 题未挂接跳过`)
+    if (resp.skipped_no_answer) parts.push(`${resp.skipped_no_answer} 题无答案跳过`)
+    if (resp.skipped_duplicated) parts.push(`${resp.skipped_duplicated} 题重复跳过`)
+    if (resp.ingested > 0) {
+      ElMessage.success(`已入库：${parts.join('，')}`)
+    } else {
+      ElMessage.info(`没有新入库题：${parts.join('，')}`)
+    }
+    const paperId = detail.value.id
+    detail.value = await fetchPaperDetail(paperId)
+  } catch (e: any) {
+    ElMessage.error(extractError(e, '入库失败'))
+  } finally {
+    ingesting.value = false
+  }
+}
+
 function confidenceLabel(q: ExamQuestionItem): string {
   if (!q.kg_node_name) return '未挂接'
   const kind: Record<string, string> = { exact: '精确', substring: '子串', semantic: '语义', manual: '人工' }
@@ -200,6 +228,8 @@ const TYPE_LABEL: Record<string, string> = {
   Q_A: '简答',
   unknown: '未知',
 }
+
+const router = useRouter()
 </script>
 
 <template>
@@ -298,6 +328,21 @@ const TYPE_LABEL: Record<string, string> = {
           {{ confirming ? '落定中…' : `确认落定（${detail.questions.length} 题 · 共 ${detail.questions.reduce((s, q) => s + (q.score ?? 0), 0)} 分）` }}
         </button>
         <span class="confirm-note">确认后进入多卷聚合；未挂接题不计入复习路径</span>
+      </div>
+
+      <!-- M3：卷题入库可练 -->
+      <div v-if="detail.status === 'completed'" class="ingest-row">
+        <template v-if="detail.ingested_count > 0">
+          <span class="aly-badge aly-badge-green">已入库 {{ detail.ingested_count }} 题</span>
+          <span class="ingest-note">卷题已在题库可练，判分计入掌握度；删除试卷不影响已入库题目</span>
+          <button class="aly-btn-ghost" @click="router.push('/student/practice')">去练习 →</button>
+        </template>
+        <template v-else>
+          <button class="aly-btn" :disabled="ingesting" @click="onIngest">
+            {{ ingesting ? '生成参考答案并入库中…（约 1 分钟）' : '入库可练（生成答案 → 进题库）' }}
+          </button>
+          <span class="ingest-note">已挂接题目写入题库，无答案的题由 LLM 生成参考答案——客观题自动判分、简答 AI 评分、做题计入掌握度</span>
+        </template>
       </div>
     </section>
 
@@ -546,6 +591,20 @@ const TYPE_LABEL: Record<string, string> = {
   gap: 14px;
 
   .confirm-note {
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+}
+
+.ingest-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px dashed var(--bg-divider);
+  padding-top: 12px;
+
+  .ingest-note {
+    flex: 1;
     font-size: 12px;
     color: var(--text-tertiary);
   }

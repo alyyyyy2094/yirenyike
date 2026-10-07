@@ -5,6 +5,7 @@ worker 执行 paper_parse，结果写 exam:result:{task_id}（TTL 24h），
 backend 轮询状态并回写 exam_questions。
 """
 
+import asyncio
 import json
 import logging
 import uuid
@@ -16,6 +17,7 @@ from pydantic import BaseModel
 from app.config import settings
 from app.engines.llm.client import LLMClient
 from app.engines.llm.profiles import remote_profile
+from app.kg_pipeline.extraction import _kg_extraction_profile as _kg_profile
 from app.ocr.schemas import TaskSubmitResponse
 
 logger = logging.getLogger(__name__)
@@ -117,3 +119,70 @@ async def generate_advice(req: AdviceRequest):
     valid_names = {it.node_name for it in req.items}
     advices = {k: v for k, v in advices.items() if k in valid_names}
     return {"advices": advices}
+
+
+# ---------------------------------------------------------------------------
+# M3：卷题参考答案生成（入库可练的判分地基）
+# ---------------------------------------------------------------------------
+
+class AnswerRequestItem(BaseModel):
+    """需要生成参考答案的卷题"""
+    no: str  # 卷内题号（响应按键对齐）
+    type: str  # 题库题型码：single_choice/multiple_choice/true_false/fill_blank/Q_A
+    content: str
+    options: list[str] = []
+
+
+class AnswerRequest(BaseModel):
+    items: list[AnswerRequestItem]
+
+
+_ANSWER_TYPE_HINT = {
+    "single_choice": "单项选择题：只输出正确选项的字母（如 B），不要输出选项内容。",
+    "multiple_choice": "多项选择题：只输出所有正确选项的字母，用单个空格分隔（如 A C），不要输出选项内容。",
+    "true_false": "判断题：只输出小写 true 或 false（正确为 true，错误为 false）。",
+    "fill_blank": "填空题：按空给答案，多个空之间用英文逗号分隔（如 \"栈顶,先进后出\"），不要输出题干。",
+    "Q_A": "简答/综合题：给出要点式参考答案（150 字以内），供评分对照使用——覆盖题目要求的全部要点，条理清晰。",
+}
+
+
+@router.post("/answers")
+async def generate_answers(req: AnswerRequest):
+    """批量生成卷题参考答案（每题一次 LLM 调用，并发受限；单题失败该题为 null）
+
+    答案格式对齐题库判分口径：判断题英文 true/false、填空英文逗号分空、
+    选择题带选项字母。M3 入库后客观题自动判分、简答复用 qa_score 对照评分。
+    """
+    if not req.items:
+        return {"answers": {}}
+    if not settings.KG_MODEL_BASE_URL or not settings.KG_MODEL_API_KEY:
+        raise HTTPException(status_code=503, detail="模型未配置，无法生成参考答案")
+
+    profile = _kg_profile()
+    client = LLMClient()
+    semaphore = asyncio.Semaphore(4)
+
+    async def _one(item: AnswerRequestItem) -> tuple[str, str | None]:
+        options_text = "\n".join(item.options) if item.options else "（无选项）"
+        messages = [
+            {"role": "system", "content": (
+                "你是数据结构课程的资深阅卷老师，为试卷题目给出标准答案。"
+                "严格按题目要求的输出格式作答，不要解释，不要输出任何多余文字。"
+            )},
+            {"role": "user", "content": (
+                f"题型与格式要求：{_ANSWER_TYPE_HINT.get(item.type, '给出简明参考答案。')}\n\n"
+                f"题目（{item.no}）：\n{item.content}\n\n选项：\n{options_text}"
+            )},
+        ]
+        try:
+            async with semaphore:
+                resp = await client.chat(messages, temperature=0.1, profile=profile)
+            text = (resp.content or "").strip()
+            return (item.no, text[:500] or None)
+        except Exception as e:
+            logger.warning(f"[Exam] Answer generation failed for Q{item.no}: {e}")
+            return (item.no, None)
+
+    results = await asyncio.gather(*[_one(i) for i in req.items])
+    answers = {no: ans for no, ans in results if ans}
+    return {"answers": answers}

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.course import Course
 from app.models.exam import ExamPaper, ExamQuestion
 from app.models.learning import StudentKnowledgeMastery
+from app.models.question import Question
 
 logger = logging.getLogger(__name__)
 
@@ -152,12 +153,90 @@ class ExamService:
             await db.delete(q)
         await db.delete(paper)
         await db.commit()
-        await db.commit()
         try:
             os.unlink(paper.file_path)
         except OSError:
             pass
         return True
+
+    # ------------------------------------------------------------------
+    # M3：卷题入库可练
+    # ------------------------------------------------------------------
+
+    async def count_ingested(self, paper_id: int, db: AsyncSession) -> int:
+        """该卷已入库题库的题目数（详情页展示与幂等判断）"""
+        rows = (await db.execute(
+            select(Question.question_id).filter_by(source_paper_id=paper_id)
+        )).scalars()
+        return len(list(rows))
+
+    async def get_course_by_graph(self, kg_graph_id: int, db: AsyncSession) -> Course | None:
+        return (await db.execute(
+            select(Course).filter_by(kg_id=kg_graph_id)
+        )).scalars().first()
+
+    async def ingest_paper_questions(
+        self,
+        paper: ExamPaper,
+        course: Course,
+        answers: dict[str, str],
+        db: AsyncSession,
+    ) -> dict:
+        """把已挂接且有可用答案的卷题写入 questions（幂等：同卷同题干已存在则跳过）。
+
+        answers 为 ai 生成的 {卷内题号: 参考答案}，仅补卷面无答案的题。
+        删试卷不级联删已入库题——入库即成题库资产，做题记录不受试卷生命周期影响。
+        """
+        questions = await self.list_questions(paper.id, db)
+        existing = (await db.execute(
+            select(Question.question_description).filter_by(source_paper_id=paper.id)
+        )).scalars()
+        existing_contents = set(existing)
+
+        # 难度按题型给默认档：判断轻、客观/填空居中、简答/综合重（1~5）
+        DIFFICULTY = {"true_false": 1, "single_choice": 2, "multiple_choice": 2,
+                      "fill_blank": 2, "Q_A": 3}
+        # 题型码对齐判分服务的白名单（practice_service.OBJECTIVE/FILL/QA_TYPES）：
+        # 拆题映射的 fill_blank 入库为 Fill_blanks（seed 题库同款），否则提交判分直接 ValueError
+        TYPECODE = {"fill_blank": "Fill_blanks"}
+
+        ingested = 0
+        skipped_duplicated = 0
+        skipped_unlinked = 0
+        skipped_no_answer = 0
+        for q in questions:
+            if not q.kg_node_name:
+                skipped_unlinked += 1
+                continue
+            if q.content in existing_contents:
+                skipped_duplicated += 1
+                continue
+            answer = q.answer or answers.get(q.question_no)
+            if not answer:
+                skipped_no_answer += 1
+                continue
+            db.add(Question(
+                question_description=q.content,
+                question_answer=answer,
+                question_options=json.loads(q.options) if q.options else None,
+                question_type=TYPECODE.get(q.question_type, q.question_type if q.question_type != "unknown" else "Q_A"),
+                question_difficulty=DIFFICULTY.get(q.question_type, 3),
+                course_id=course.course_id,
+                kg_id=paper.kg_graph_id,
+                kg_node_name=q.kg_node_name,
+                kg_node_uid=q.kg_node_uid,
+                source_paper_id=paper.id,
+            ))
+            existing_contents.add(q.content)
+            ingested += 1
+        if ingested:
+            await db.commit()
+        return {
+            "ingested": ingested,
+            "skipped_unlinked": skipped_unlinked,
+            "skipped_no_answer": skipped_no_answer,
+            "skipped_duplicated": skipped_duplicated,
+        }
 
     # ------------------------------------------------------------------
     # M2：多卷聚合 + 复习路径（纯规则引擎）
