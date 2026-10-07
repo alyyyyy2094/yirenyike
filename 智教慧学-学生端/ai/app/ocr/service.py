@@ -19,6 +19,7 @@ from mineru.cli.common import (
     uniquify_task_stems,
 )
 
+from app.config import settings
 from app.ocr.schemas import StoredUpload, OcrParseParams
 
 
@@ -26,6 +27,31 @@ from app.ocr.schemas import StoredUpload, OcrParseParams
 PDF_SUFFIXES = {"pdf"}
 IMAGE_SUFFIXES = {"jpg", "jpeg", "png", "bmp", "tiff", "tif", "webp"}
 SUPPORTED_SUFFIXES = PDF_SUFFIXES | IMAGE_SUFFIXES
+
+
+def _patch_fasttext_ascii_path() -> None:
+    """fasttext 的 C++ 层在 Windows 上打不开非 ASCII 路径——仓库路径含中文
+    （如 G:\\数媒\\...）时 fast_langdetect 自带语言模型加载直接失败。
+    把资源复制到 %TEMP%（ASCII 路径）并重定向其模块级模型路径常量，幂等。"""
+    try:
+        from pathlib import Path as _Path
+
+        from fast_langdetect.ft_detect import infer as _fld
+
+        src = _Path(_fld.LOCAL_SMALL_MODEL_PATH)
+        if not src.exists() or str(src.resolve()).isascii():
+            return
+        dst_dir = _Path(tempfile.gettempdir()) / "fast_langdetect_res"
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        dst = dst_dir / src.name
+        if not dst.exists():
+            shutil.copy2(src, dst)
+        _fld.LOCAL_SMALL_MODEL_PATH = dst
+    except Exception as e:
+        logger.warning(f"fast_langdetect 路径补丁未生效（中文路径下如遇模型加载错误请关注）: {e}")
+
+
+_patch_fasttext_ascii_path()
 
 
 async def save_upload_files(
@@ -106,23 +132,25 @@ async def run_ocr_parse(
     server_url: str,
 ) -> list[str]:
     """
-    调用 mineru aio_do_parse 完成文档解析。
-    固定使用 vlm-http-client 模式。
-    返回解析成功的文件名列表。
+    调用 mineru aio_do_parse 完成文档解析，返回解析成功的文件名列表。
+
+    后端由 OCR_BACKEND 配置：
+    - pipeline：本地 CPU 模型（无需独立服务；首次运行自动下载模型）；
+    - vlm-http-client：外部 VLM 服务（server_url 指向 vllm，需大显存）。
     """
+    backend = settings.OCR_BACKEND
     file_names, bytes_list = await asyncio.to_thread(load_file_bytes, uploads)
     lang_list = [params.lang] * len(file_names)
 
-    await aio_do_parse(
+    parse_kwargs: dict = dict(
         output_dir=output_dir,
         pdf_file_names=file_names,
         pdf_bytes_list=bytes_list,
         p_lang_list=lang_list,
-        backend="vlm-http-client",
+        backend=backend,
         parse_method="auto",
         formula_enable=params.formula_enable,
         table_enable=params.table_enable,
-        server_url=server_url,
         f_draw_layout_bbox=False,
         f_draw_span_bbox=False,
         f_dump_md=True,
@@ -134,6 +162,9 @@ async def run_ocr_parse(
         end_page_id=params.end_page_id,
         image_analysis=True,
     )
+    if backend == "vlm-http-client":
+        parse_kwargs["server_url"] = server_url
+    await aio_do_parse(**parse_kwargs)
     return file_names
 
 
@@ -153,7 +184,9 @@ def get_infer_result(
 def get_output_parse_dir(output_dir: str, pdf_name: str) -> str:
     """获取解析结果目录路径，自动探测 mineru 实际输出目录"""
     # mineru 不同 backend 的输出目录结构可能不同，自动探测
+    # （pipeline 3.x：{stem}/auto；vlm-http-client：{stem}/vlm-http-client/auto）
     candidates = [
+        os.path.join(output_dir, pdf_name, "auto"),
         os.path.join(output_dir, pdf_name, "vlm-http-client", "auto"),
         os.path.join(output_dir, pdf_name, "vlm-http-client"),
         os.path.join(output_dir, pdf_name, "vlm"),

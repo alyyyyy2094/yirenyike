@@ -52,7 +52,7 @@
 - [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump（**注意：2026-10-04 图谱数据已清空，db_dump.sql 里的旧图谱视为废弃；重导出前不要还原 dump，否则旧图会回来**）
 - [x] 邀请协作者（GitHub 仓库页 Settings → Collaborators）——已加入，开发按多人协作纪律执行
 - [x] **部署 BGE 嵌入服务（2026-10-05 完成，轻量方案）**：自建轻量容器（`local-run/bge_service/`，CPU 推理），compose 服务 `bge-embed`(:8010, OpenAI 兼容 /v1/embeddings)，模型 **bge-small-zh-v1.5**（512 维，仅 95MB，本地文件挂载离线可用）；客户端模型名/维度已配置化（BGE_M3_MODEL_NAME / BGE_M3_DIM）。Reranker 已砍（RAG 第三阶段自动降级，客户端保留待未来重启）；模型主文件下载易断，推荐 `curl -C -` 断点续传（见部署指南 2.1 节）。向量挂载阈值按新模型实测校准为 0.45（相关 0.53~0.73 / 无关 0.38~0.41）
-- [ ] OCR(MinerU) 服务部署（未部署时 PDF/图片建图降级，Preferences 页可见状态）
+- [x] **OCR(MinerU) 本地 pipeline 解析落地（2026-10-07）**：`OCR_BACKEND` 配置化（pipeline=本地 CPU，默认；vlm-http-client=外部 VLM）。补装 `mineru[core]~=3.4.0`（venv 原为残缺空壳；**4.x 删除 mineru.cli.common，requirements 已钉 3.x**，fastapi 被 gradio 拖高已钉回 0.115）；两个 Windows 坑已修：中文仓库路径下 fasttext 模型打不开（资源复制到 %TEMP% 并重定向）、pipeline 输出目录探测补 `auto` 层。E2E：测试 PDF → markdown 逐字正确。**已知隐患**：试卷含图片时裁剪图写入中文路径可能失败（cv2.imwrite 限制），文本提取不受影响，待真实试卷验证；数据结构试卷的图形题本身仍会丢图
 
 ## 界面先行、后端待接入（前端已铺 UI，用 demo 数据 + "待接入"徽标）
 

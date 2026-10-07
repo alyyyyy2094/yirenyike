@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     KG_MERGE_SUMMARY_MAX_NODES: int = 8  # 单次合并确认最多做 LLM 融合的节点数，其余回退纯追加
 
     # OCR 文档解析
+    # 解析后端：pipeline = 本地 CPU 模型（无需独立服务，慢但零显存要求）；
+    # vlm-http-client = 外部 VLM 服务（OCR_VLM_URL，需 6GB+ 显存的 vllm）
+    OCR_BACKEND: str = "vlm-http-client"
     OCR_VLM_URL: str = ""
     OCR_OUTPUT_DIR: str = "data/ocr_output"
     OCR_TASK_RETENTION_SECONDS: int = 86400
