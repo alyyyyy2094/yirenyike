@@ -69,7 +69,7 @@ const navGroups: NavGroup[] = [
     title: '练习',
     items: [
       { path: '/student/practice', label: '题目练习', match: ['/student/practice'], icon: 'M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' },
-      { path: '/student/mistakes', label: '错题共性', match: ['/student/mistakes'], icon: 'M3 3v18h18M8 17v-5m4 5V8m4 9v-3', planned: true },
+      { path: '/student/mistakes', label: '错题共性', match: ['/student/mistakes'], icon: 'M3 3v18h18M8 17v-5m4 5V8m4 9v-3' },
     ],
   },
   {
