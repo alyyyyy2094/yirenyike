@@ -112,11 +112,11 @@ async def get_wrong_records_grouped(
 
 @router.get("/next-question")
 async def get_next_question(
-    course_id: int = Query(...),
+    course_id: int = Query(..., gt=0),
     kg_node_names: Optional[str] = Query(None, description="章节下知识点集合，逗号分隔；空=不限知识点"),
-    exclude_question_id: Optional[int] = Query(None, description="排除刚做过的题"),
-    source_paper_id: Optional[int] = Query(None, description="来源试卷过滤（试卷模块随机刷）"),
-    current_user: dict = Depends(get_current_user_optional),
+    exclude_question_id: Optional[int] = Query(None, gt=0, description="排除刚做过的题"),
+    source_paper_id: Optional[int] = Query(None, gt=0, description="来源试卷过滤（试卷模块随机刷）"),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """刷题流抽题：未做过优先 + 做错可重现，排除已做对（2026-10-08 练习交互升级）
@@ -135,8 +135,8 @@ async def get_next_question(
 
 @router.get("/question-status")
 async def get_question_status(
-    course_id: int = Query(...),
-    current_user: dict = Depends(get_current_user_optional),
+    course_id: int = Query(..., gt=0),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """该课程全部题目的做题三态（分类题库对错徽标数据源）：right/wrong；无键=未做"""

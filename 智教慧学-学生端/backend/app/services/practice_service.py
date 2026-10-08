@@ -2,6 +2,7 @@
 import logging
 import random
 from typing import Optional
+from fastapi import HTTPException
 from sqlalchemy import select, and_, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.question import Question
@@ -503,36 +504,22 @@ class PracticeService:
 
         Returns:
             {"question": QuestionResponse|None, "stats": {total/untouched/wrong/done_right}}
-            question 为 None = 范围内题已刷完（未做与错题均空，扣除排除项）
+            question为None表示没有本轮可抽题；仅剩被排除题时不能宣称全部做对。
         """
-        questions = list((await db.execute(
-            select(Question).filter_by(course_id=course_id)
-        )).scalars())
+        questions, status = await self._practice_scope_and_status(stu_id, course_id, db)
         if source_paper_id is not None:
             questions = [q for q in questions if q.source_paper_id == source_paper_id]
         if kg_node_names:
             names = set(kg_node_names)
             questions = [q for q in questions if q.kg_node_name in names]
 
-        # 做题记录 → 每题最新判分（do_id 最大者为准，与错题统计同口径）
-        records = (await db.execute(
-            select(ExerciseRecord).filter_by(stu_id=stu_id, course_id=course_id)
-        )).scalars()
-        latest: dict[int, tuple[int, Optional[bool]]] = {}
-        for r in records:
-            prev = latest.get(r.question_id)
-            if prev is None or (r.do_id or 0) > prev[0]:
-                latest[r.question_id] = ((r.do_id or 0), r.do_isTrue)
-
         in_scope_ids = {q.question_id for q in questions}
-        done_right = sum(
-            1 for qid, (_, t) in latest.items() if qid in in_scope_ids and t is True
-        )
+        done_right = sum(1 for qid in in_scope_ids if status.get(qid) == "right")
         wrong_questions = [
             q for q in questions
-            if q.question_id in latest and latest[q.question_id][1] is False
+            if status.get(q.question_id) == "wrong"
         ]
-        untouched_questions = [q for q in questions if q.question_id not in latest]
+        untouched_questions = [q for q in questions if q.question_id not in status]
 
         # 候选池：未做优先，其次做错；两档各自排除当前题后仍空才落到下一档
         def _pick(pool: list) -> Optional:
@@ -553,28 +540,45 @@ class PracticeService:
     async def get_question_status(
         self, stu_id: int, course_id: int, db: AsyncSession
     ) -> dict[int, str]:
-        """该课程全部题目的做题三态：'right' / 'wrong'（做过才有键；无键=未做）
+        """当前课程图的有效判分：right/wrong；无有效判分不返回键。
 
         分类题库列表的对错徽标数据源；口径与 get_next_question 一致（最新判分）。
         """
-        questions = (await db.execute(
-            select(Question.question_id).filter_by(course_id=course_id)
-        )).scalars()
-        in_scope = set(questions)
-        records = (await db.execute(
-            select(ExerciseRecord).filter_by(stu_id=stu_id, course_id=course_id)
-        )).scalars()
-        latest: dict[int, tuple[int, Optional[bool]]] = {}
-        for r in records:
-            if r.question_id not in in_scope:
-                continue
-            prev = latest.get(r.question_id)
-            if prev is None or (r.do_id or 0) > prev[0]:
-                latest[r.question_id] = ((r.do_id or 0), r.do_isTrue)
-        status: dict[int, str] = {}
-        for qid, (_, t) in latest.items():
-            status[qid] = "right" if t is True else ("wrong" if t is False else "untouched")
+        _, status = await self._practice_scope_and_status(stu_id, course_id, db)
         return status
+
+    async def _practice_scope_and_status(self, stu_id, course_id, db):
+        """抽题与徽标复用当前图范围和最新有效判分，不写学习账本。"""
+        course = (await db.execute(select(Course).where(Course.course_id == course_id))).scalar_one_or_none()
+        if course is None:
+            raise HTTPException(404, "课程不存在")
+        questions = list((await db.execute(select(Question).where(
+            Question.course_id == course_id, Question.kg_id == course.kg_id,
+        ))).scalars())
+        by_id = {q.question_id: q for q in questions}
+        if not by_id:
+            return questions, {}
+        # 先取登录学生每题最新行，再核对归属；不能回退较旧的匹配记录。
+        records = (await db.execute(
+            select(ExerciseRecord).where(ExerciseRecord.stu_id == stu_id,
+                                         ExerciseRecord.question_id.in_(by_id))
+        )).scalars()
+        latest = {}
+        for r in records:
+            prev = latest.get(r.question_id)
+            if prev is None or r.do_id > prev.do_id:
+                latest[r.question_id] = r
+        status = {}
+        for qid, r in latest.items():
+            q = by_id[qid]
+            if (r.course_id, r.kg_id, r.kg_node_name) != (q.course_id, q.kg_id, q.kg_node_name):
+                continue
+            # 客观判分优先；填空/简答按既有六分线，未判分不伪装成错题。
+            if r.do_isTrue is not None:
+                status[qid] = "right" if r.do_isTrue else "wrong"
+            elif r.do_score is not None:
+                status[qid] = "right" if r.do_score >= PASS_SCORE else "wrong"
+        return questions, status
 
     async def get_random_new_question(
         self, stu_id: int, course_id: int, db: AsyncSession
