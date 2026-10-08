@@ -3,8 +3,12 @@
  * 分类题库面板 —— 模块入口式（2026-10-08 交互重构）：
  * 第一层：章节一张模块卡、每张已入库试卷一张模块卡（三态计数概览，点卡片进入模块）；
  * 第二层：模块题目列表（点任意一题进入练习，复用 idList 通道在模块内顺序切换）。
+ * 章节粒度：基准图顶层是"数据结构"根章，章级（第1章…第8章/笔记章）挂在其下一层——
+ * 顶层章若有子章节则展开为子章模块（题目按子章整棵知识点子树递归归属），
+ * 无子章节的顶层章自身成卡；根章直挂知识点与未挂接题统一落"未挂接知识点"兜底卡。
+ * 归属为并集语义：共享知识点（多章"包含"同一知识点）的题会在多个章节模块出现——
+ * 图谱本就是多引用结构，并集保证任何章模块都不藏题。
  * 数据流：课程 → 绑定基准图 → parseHierarchy 解析章节；题目全量拉取后本地归组（单人题库量级）。
- * 未挂接到任何章节知识点的题归入"未挂接知识点"兜底模块（无随机刷——抽题范围无法用知识点表达）。
  */
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -147,23 +151,36 @@ function collectChapterKpNames(chapterId: string, into: Set<string>) {
 const chapterCards = computed<ModuleCard[]>(() => {
   const h = hierarchy.value
   if (!h) return []
-  return h.topLevelChapters.map(ch => {
+  const cards: ModuleCard[] = []
+
+  const buildCard = (node: { id: string; name: string }) => {
     const names = new Set<string>()
-    collectChapterKpNames(ch.id, names)
+    collectChapterKpNames(node.id, names)
     const nameSet = names
     const ids = questions.value
       .filter(q => q.kg_node_name && nameSet.has(q.kg_node_name))
       .map(q => q.question_id)
-    return {
-      key: `chapter:${ch.id}`,
-      type: 'chapter' as const,
-      name: ch.name,
+    cards.push({
+      key: `chapter:${node.id}`,
+      type: 'chapter',
+      name: node.name,
       questionIds: ids,
       tri: triOf(ids),
       linkable: ids.length > 0,
       names: [...names],
-    }
-  })
+    })
+  }
+
+  // 顶层章（如"数据结构"根章）有子章节 → 展开为章级模块；无子章节 → 自身成卡。
+  // 归属为并集语义：共享知识点（如"广度优先搜索"同挂第3章综合应用与第6章图遍历）的题
+  // 会在多个章节模块出现——图里本就是多引用，单归属必然把题藏错地方；
+  // 根章直挂/孤儿知识点不在任何卡内，由"未挂接知识点"兜底卡收口。
+  for (const top of h.topLevelChapters) {
+    const children = h.chapterChildren.get(top.id) || []
+    if (children.length) children.forEach(buildCard)
+    else buildCard(top)
+  }
+  return cards
 })
 
 // 未挂接到任何章节知识点的题（含无挂接题）兜底归组
