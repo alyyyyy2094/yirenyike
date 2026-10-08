@@ -52,6 +52,8 @@ class GuidedService:
             "hint_level": req.hint_level + (1 if req.action == "hint" else 0),
             "attempt": req.attempt,
             "history": [item.model_dump() for item in req.history],
+            # 空图列表在其它入口可能表示全库；专用端必须显式区分禁止检索。
+            "retrieval_scope": "graph" if q.kg_id is not None else "none",
             "kg_graph_ids": [q.kg_id] if q.kg_id is not None else [],
             "source_names": names,
         }}

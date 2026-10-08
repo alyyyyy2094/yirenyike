@@ -35,8 +35,22 @@ class GuidedTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("question_explanation", payload["question"])
         self.assertNotIn("user_id", payload)
         self.assertEqual(payload["kg_graph_ids"], [12])
+        self.assertEqual(payload["retrieval_scope"], "graph")
         self.assertEqual((await self.prepare("hint", hint_level=2))["payload"]["hint_level"], 3)
         self.assertNotIn("payload", await self.prepare("hint", hint_level=3))
+
+    async def test_unbound_question_explicitly_disables_retrieval(self):
+        from app.models.course import Course
+        self.session.get(Course, 9).kg_id = None
+        self.session.get(Question, 101).kg_id = None
+        self.session.commit()
+        result = await self.prepare()
+        self.assertEqual(result["payload"]["retrieval_scope"], "none")
+        self.assertEqual(result["payload"]["kg_graph_ids"], [])
+        self.assertEqual(result["payload"]["source_names"], [])
+        self.record(1, 101, False, graph=None)
+        self.assertIn("标准答案：A", (await self.prepare("reveal"))["text"])
+        self.assertEqual((await self.prepare("confirm", stage="explained"))["stage"], "finished")
 
     async def test_reveal_and_confirm_require_own_latest_submission(self):
         with self.assertRaises(HTTPException) as error:
