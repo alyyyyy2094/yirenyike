@@ -16,7 +16,14 @@ import BrowsePanel from '@/components/practice/BrowsePanel.vue'
 const route = useRoute()
 const router = useRouter()
 
-const activeKey = ref<'practice' | 'browse' | 'records'>('practice')
+type TabKey = 'practice' | 'browse' | 'records'
+const VALID_TABS: TabKey[] = ['practice', 'browse', 'records']
+
+// 支持 ?tab= 深链直达（如从其他页面跳"做题记录"）
+const tabFromQuery = route.query.tab as string
+const activeKey = ref<TabKey>(
+  VALID_TABS.includes(tabFromQuery as TabKey) ? (tabFromQuery as TabKey) : 'practice'
+)
 
 // ---------- 练习标签：学科模块网格 ----------
 const courses = ref<Course[]>([])
