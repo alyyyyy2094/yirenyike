@@ -72,6 +72,9 @@
 
 ~~卡点本（StuckBook）、今日复习 SM-2（ReviewQueue）、偏好设置（Preferences）~~（2026-10-08 全部接真实接口，见上节）。当前无待接入页面；接口契约见 `frontend/src/api/planned.ts`（仅剩 stuck distill 为 planned）。
 
+### 简答题拍照作答——OCR 转文字（2026-10-08）
+- [x] 练习页简答题答题区新增「📷 拍照上传答案 / 从相册选图」：图片走既有 `/api/ocr/tasks`（MinerU 本地 pipeline，公式/表格关提速）→ 轮询终态（2s 间隔 120s 超时）→ jszip 解压结果 ZIP 取首个 .md → 识别文字自动填入答题区（可手动修改后提交，判分/掌握度/复习入队走既有闭环）。`ocr.ts` 新增 `waitOcrTaskDone / fetchOcrResultText / ocrImageToText` 组合封装 + jszip 依赖，零后端改动。E2E：合成手写答案图 API 级 OCR 识别逐字正确（低分辨率合成图会漏检，真实拍照无碍）、简答题页按钮/提示渲染与手动输入提交正常；backend 回归 40 项、vue-tsc 0 错误。边界：IAB 自动化无法注入文件选择（真实浏览器人工点验）；公式/图形手写效果取决于 MinerU。**附带修复 P1 引入的重复错答 400**：SM-2 入队钩子唯一约束冲突回滚使 ExerciseRecord 过期致响应序列化 MissingGreenlet——两处调用点后移到响应序列化之后（Q30 复现→修复→复验通过）
+
 ### P1 巩固闭环后端（2026-10-08 已落地：卡点本 / SM-2 复习队列 / 偏好设置）
 alembic 010 三表（stuck_points / review_items / user_preferences，均行级隔离）+ `app/api/consolidation.py` 新路由组（全部严格学生认证）+ `consolidation_service.py`（三服务合一）。前端三页接真实接口，侧边栏"今日复习/卡点本/偏好设置"摘掉待接入橙点，planned.ts 状态翻 live（仅剩 stuck distill 为 planned）。**卡点本**：GET/POST/PUT/DELETE /api/stuck-points + `/{id}/redo`（返回该知识点题目 idList，前端带进练习面板顺序切换）；未挂接知识点归"未挂接"兜底组。**SM-2**：`/review/due`（到期清单附题干）+ `/forecast`（7 天前瞻）+ `/{id}/grade`（忘了=重置明天 EF−0.20 / 费劲=微增 EF−0.15 / 顺利=进阶 1→6→×EF，EF∈[1.3,2.8]）+ DELETE；**入队钩子**接在 practice_service 判分后（错题/主观题 <6 分立即到期，做对不提前调度；唯一约束 upsert，失败安静降级不阻断做题）。**偏好**：GET/PUT /api/preferences（GET 未设置不落库返回默认档；风格 neutral/example/exam、严格度 direct/socratic、个性化总开关）。E2E：后端 API 冒烟全流程（偏好 GET/PUT、错题→自动入队→due 可见→good 评分 reps=1 间隔 1 天 EF 2.52→forecast 明日+1、卡点建/查/redo/解决/删除）+ 浏览器三页渲染与"顺利"评分按钮实时联动（到期 2→1、前瞻当日减明日增）全通；backend 回归 40 项、vue-tsc 0 错误。已知边界：入队 upsert 依赖唯一约束冲突回退（并发窗口内可能双插失败重试）；对话尾块自动提炼卡点未做（先手工 API/后续接 chat）；「错题共性再练一组」仍标待接入（等 LLM 误区归纳一起接）。
 

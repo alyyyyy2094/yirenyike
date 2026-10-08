@@ -106,13 +106,37 @@
                 <p class="fill-blank-tip">共 {{ fillBlankCount }} 空 · 按空判分（每空 {{ (10 / fillBlankCount).toFixed(fillBlankCount > 2 ? 1 : 0) }} 分）</p>
               </div>
 
-              <!-- 解答题 -->
+              <!-- 简答题：手写作答拍照 OCR 转文字 + 手动输入 -->
+              <div v-else-if="isQa">
+                <div class="ocr-row">
+                  <input ref="ocrFileInput" type="file" accept="image/*" capture="environment" hidden @change="onOcrPick" />
+                  <button class="ocr-btn" :disabled="ocrRunning || isAnswerSubmitted" @click="ocrFileInput?.click()">
+                    📷 拍照上传答案
+                  </button>
+                  <button class="ocr-btn ocr-btn-ghost" :disabled="ocrRunning || isAnswerSubmitted" @click="triggerOcrPick">
+                    从相册选图
+                  </button>
+                  <span v-if="ocrRunning" class="ocr-status">OCR 识别中…（首次约 10~40 秒）</span>
+                  <span v-else-if="ocrError" class="ocr-status ocr-error">{{ ocrError }}</span>
+                  <span v-else class="ocr-hint">手写答案拍照后自动转文字填入下方（可再手动修改）</span>
+                </div>
+                <el-input
+                  v-model="userAnswer"
+                  type="textarea"
+                  :rows="4"
+                  placeholder="在此输入你的答案，或拍照上传手写作答…"
+                  resize="none"
+                  :disabled="isAnswerSubmitted"
+                />
+              </div>
+
+              <!-- 兜底：其他题型 -->
               <div v-else>
                 <el-input
                   v-model="userAnswer"
                   type="textarea"
                   :rows="4"
-                  placeholder="请在此输入你的答案（解答题留白区）..."
+                  placeholder="请在此输入你的答案..."
                   resize="none"
                   :disabled="isAnswerSubmitted"
                 />
@@ -344,6 +368,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, type Question } from '@/api/practice'
 import { fetchQuestionAnalysis, type QuestionAnalysisResult } from '@/api/questionAnalysis'
+import { ocrImageToText } from '@/api/ocr'
 import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
@@ -434,6 +459,39 @@ const verdictSub = computed(() => {
 const isFillBlank = computed(() =>
   currentQuestion.value?.question_type === 'fill_blank' || currentQuestion.value?.question_type === 'Fill_blanks'
 )
+
+// ---- 简答题拍照 OCR ----
+const isQa = computed(() => currentQuestion.value?.question_type === 'Q_A')
+const ocrFileInput = ref<HTMLInputElement | null>(null)
+const ocrRunning = ref(false)
+const ocrError = ref('')
+
+function triggerOcrPick() {
+  // 相册选图：同 input 重用（capture 只影响移动端默认行为，桌面均为文件选择）
+  ocrFileInput.value?.click()
+}
+
+async function onOcrPick(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || ocrRunning.value) return
+  ocrRunning.value = true
+  ocrError.value = ''
+  try {
+    const text = await ocrImageToText(file)
+    if (!text) {
+      ocrError.value = '没有识别出文字，试试光线充足的照片'
+      return
+    }
+    userAnswer.value = userAnswer.value ? `${userAnswer.value}\n${text}` : text
+    ElMessage.success('识别完成，已填入答题区（可手动修改）')
+  } catch (err: any) {
+    ocrError.value = err?.message || 'OCR 识别失败'
+  } finally {
+    ocrRunning.value = false
+  }
+}
 const fillBlankCount = computed(() => {
   const ans = currentQuestion.value?.question_answer ?? ''
   return Math.max(ans.split(',').length, 1)
@@ -870,6 +928,56 @@ const parsedOptions = computed(() => {
     .verdict-icon {
       background: color-mix(in srgb, var(--orange) 18%, transparent);
     }
+  }
+}
+
+/* --- 简答题拍照 OCR --- */
+.ocr-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+
+  .ocr-btn {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--color-primary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+
+    &:hover:not(:disabled) {
+      filter: brightness(1.1);
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+  }
+
+  .ocr-btn-ghost {
+    background: transparent;
+    border-color: var(--bg-divider);
+    color: var(--text-secondary);
+  }
+
+  .ocr-status {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+
+  .ocr-error {
+    color: var(--red);
+  }
+
+  .ocr-hint {
+    font-size: 11px;
+    color: var(--text-tertiary);
   }
 }
 

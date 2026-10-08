@@ -158,7 +158,10 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
             )
-            # 入 SM-2 复习队列（P1 巩固闭环）
+            # 入 SM-2 复习队列（P1 巩固闭环）——放在响应序列化之后：
+            # enqueue 的唯一约束冲突回滚会使 session 内实例过期，若先入队再序列化
+            # 会令 ExerciseRecordResponse 取属性时抛 MissingGreenlet（实测 Q30 重复错答 400）
+            response = ExerciseRecordResponse.model_validate(existing_record)
             await self._enqueue_review(
                 stu_id=stu_id,
                 question_id=data.question_id,
@@ -167,7 +170,7 @@ class PracticeService:
                 do_score=do_score,
                 db=db,
             )
-            return ExerciseRecordResponse.model_validate(existing_record)
+            return response
         else:
             # 不存在则创建新记录，本次即首次作答，判定 iserror_firstly
             iserror_firstly = self._judge_first_error(
@@ -201,7 +204,8 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
             )
-            # 入 SM-2 复习队列（P1 巩固闭环）
+            # 入 SM-2 复习队列（P1 巩固闭环）——同上，先序列化响应再入队
+            response = ExerciseRecordResponse.model_validate(record)
             await self._enqueue_review(
                 stu_id=stu_id,
                 question_id=data.question_id,
@@ -210,7 +214,7 @@ class PracticeService:
                 do_score=do_score,
                 db=db,
             )
-            return ExerciseRecordResponse.model_validate(record)
+            return response
 
     async def _update_mastery(
         self,
