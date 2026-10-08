@@ -18,11 +18,13 @@ from urllib.parse import quote
 import httpx
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import async_session, get_db
 from app.core.deps import get_current_user
+from app.models.source_document import SourceDocument
 from app.schemas.exam import (
     PaperDetail,
     PaperListItem,
@@ -67,6 +69,21 @@ async def _ai_post(path: str, payload: dict) -> dict:
 async def _ai_get(path: str) -> dict:
     async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
         response = await client.get(f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers())
+        if response.status_code >= 400:
+            detail = response.text
+            try:
+                detail = response.json().get("detail", detail)
+            except Exception:
+                pass
+            raise HTTPException(status_code=response.status_code, detail=detail)
+        return response.json()
+
+
+async def _ai_delete(path: str, payload: dict) -> dict:
+    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+        response = await client.request(
+            "DELETE", f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers(), json=payload
+        )
         if response.status_code >= 400:
             detail = response.text
             try:
@@ -137,6 +154,29 @@ async def upload_paper(
             db=db,
         )
 
+        # 资料原文存档（试卷纳入资料域）：试卷成为 deep"资料范围"可选资料。
+        # 文本类存全文，PDF 存档行但不可预览；同图同文件名刷新（重传幂等对齐）。
+        # 存档失败安静降级——不阻断解析主流程。
+        text_content: str | None = None
+        if safe_suffix in (".md", ".txt"):
+            text_content = content.decode("utf-8", errors="replace")
+        try:
+            existing = (await db.execute(
+                select(SourceDocument).where(
+                    SourceDocument.kg_graph_id == kg_graph_id,
+                    SourceDocument.filename == original_name,
+                )
+            )).scalar_one_or_none()
+            if existing is not None:
+                existing.content = text_content
+            else:
+                db.add(SourceDocument(
+                    kg_graph_id=kg_graph_id, filename=original_name, content=text_content,
+                ))
+            await db.commit()
+        except Exception as exc:
+            logger.warning(f"试卷原文存档失败（解析不受影响）: {exc}")
+
     # 转发 ai 入队（ai 侧 worker 消费 paper_parse）
     result = await _ai_post("/exam/parse", {
         "file_path": file_path,
@@ -174,8 +214,10 @@ async def get_paper_status(
         return {"task_id": task_id, "status": "processing"}
 
     r = aioredis.from_url(settings.REDIS_URL)
+    paper_text_raw = None
     try:
         paper_id_raw = await r.get(f"exam:task_map:{task_id}")
+        paper_text_raw = await r.get(f"exam:text:{task_id}")
     finally:
         await r.aclose()
     if not paper_id_raw:
@@ -193,10 +235,19 @@ async def get_paper_status(
         if status == "failed":
             await service.update_paper_status(paper_id, "failed", db, error=result.get("error"))
             return result
-        # pending_confirm：题目落表 + 更新卷状态
+        # pending_confirm：题目落表 + 全文落列 + 更新卷状态
         questions = result.get("questions") or []
         await service.replace_paper_questions(paper_id, questions, db)
+        if paper_text_raw:
+            await service.save_paper_text(paper_id, str(paper_text_raw), db)
         await service.update_paper_status(paper_id, "pending_confirm", db)
+    # 全文已落列，清理中转键
+    if paper_text_raw:
+        r = aioredis.from_url(settings.REDIS_URL)
+        try:
+            await r.delete(f"exam:text:{task_id}")
+        finally:
+            await r.aclose()
     return result
 
 
@@ -270,11 +321,38 @@ async def delete_paper(
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """删除试卷及其题目（已解析的题目统计随之消失，图谱与题库不受影响）"""
-    deleted = await ExamService().delete_paper(paper_id, db)
-    if not deleted:
+    """删除试卷及其题目（已入库题库的卷题保留；资料存档与检索切片联动清理）"""
+    service = ExamService()
+    paper = await service.get_paper(paper_id, db)
+    if paper is None:
         raise HTTPException(status_code=404, detail="试卷不存在")
-    return {"status": "deleted", "paper_id": paper_id}
+    deleted = await service.delete_paper(paper_id, db)
+
+    # 联动清理：资料原文存档 + 试卷检索切片（尽力而为，不阻断删除）
+    cleaned_chunks = 0
+    try:
+        async with async_session() as sdb:
+            existing = (await sdb.execute(
+                select(SourceDocument).where(
+                    SourceDocument.kg_graph_id == paper.kg_graph_id,
+                    SourceDocument.filename == paper.original_filename,
+                )
+            )).scalar_one_or_none()
+            if existing is not None:
+                await sdb.delete(existing)
+                await sdb.commit()
+    except Exception as exc:
+        logger.warning(f"删除试卷资料存档失败（尽力而为）: {exc}")
+    try:
+        resp = await _ai_delete("/exam/chunks", {
+            "kg_graph_id": paper.kg_graph_id,
+            "source": paper.original_filename,
+        })
+        cleaned_chunks = int(resp.get("chunks_deleted") or 0)
+    except Exception as exc:
+        logger.warning(f"删除试卷检索切片失败（尽力而为）: {exc}")
+
+    return {"status": "deleted", "paper_id": paper_id, "chunks_deleted": cleaned_chunks}
 
 
 @router.put("/questions/{question_id}")
@@ -326,17 +404,56 @@ async def confirm_paper(
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """确认落定：挂接裁决生效，回写题数与总分（completed 后进入聚合）"""
-    paper = await ExamService().confirm_paper(paper_id, db)
+    """确认落定：挂接裁决生效，回写题数与总分（completed 后进入聚合）
+
+    落定后试卷全文切片进检索域（source_type='exam'）——试卷成为 deep
+    "资料范围"可选资料；默认教材检索不引用，仅指定该卷时检索。
+    """
+    service = ExamService()
+    paper = await service.confirm_paper(paper_id, db)
     if paper is None:
         raise HTTPException(status_code=404, detail="试卷不存在")
     if paper.status != "completed":
         raise HTTPException(status_code=409, detail=f"试卷状态为 {paper.status}，不能确认")
+
+    # 全文就绪时切片进检索域（失败安静降级：不影响确认主流程）
+    chunks_ingested = 0
+    chunk_note = ""
+    if paper.paper_text:
+        try:
+            resp = await _ai_post("/exam/ingest-chunks", {
+                "kg_graph_id": paper.kg_graph_id,
+                "source": paper.original_filename,
+                "text": paper.paper_text,
+            })
+            chunks_ingested = int(resp.get("chunks_ingested") or 0)
+            if resp.get("reason") == "already_ingested":
+                chunk_note = "切片已存在（重复合并幂等跳过）"
+        except Exception as exc:
+            logger.warning(f"试卷切片入库失败（确认不受影响，可重传触发）: {exc}")
+            chunk_note = "切片暂未入库，可稍后重传触发"
+    elif (paper.file_path or "").lower().endswith((".md", ".txt")) and os.path.exists(paper.file_path):
+        # 全文中转缺失（旧卷/Redis 过期）的文本类补救：直接读上传文件
+        try:
+            with open(paper.file_path, "r", encoding="utf-8") as f:
+                text = f.read()
+            resp = await _ai_post("/exam/ingest-chunks", {
+                "kg_graph_id": paper.kg_graph_id,
+                "source": paper.original_filename,
+                "text": text,
+            })
+            chunks_ingested = int(resp.get("chunks_ingested") or 0)
+        except Exception as exc:
+            logger.warning(f"试卷切片入库失败（文本类文件补救路径）: {exc}")
+            chunk_note = "切片暂未入库，可稍后重传触发"
+
     return {
         "paper_id": paper.id,
         "status": paper.status,
         "question_count": paper.question_count,
         "total_score": paper.total_score,
+        "chunks_ingested": chunks_ingested,
+        **({"chunk_note": chunk_note} if chunk_note else {}),
     }
 
 

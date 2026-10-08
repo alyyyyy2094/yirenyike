@@ -107,10 +107,17 @@ export const relinkQuestion = (
   return request.put(`/exam/questions/${questionId}`, { kg_node_name: kgNodeName })
 }
 
-/** 确认落定：挂接裁决生效，回写题数与总分 */
+/** 确认落定：挂接裁决生效，回写题数与总分；全文切片进检索域（deep 可指定该卷） */
 export const confirmPaper = (
   paperId: number
-): Promise<{ paper_id: number; status: string; question_count: number; total_score: number | null }> => {
+): Promise<{
+  paper_id: number
+  status: string
+  question_count: number
+  total_score: number | null
+  chunks_ingested?: number
+  chunk_note?: string
+}> => {
   return request.post(`/exam/papers/${paperId}/confirm`)
 }
 

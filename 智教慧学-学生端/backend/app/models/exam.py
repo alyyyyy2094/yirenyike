@@ -29,6 +29,9 @@ class ExamPaper(Base):
     # 确认落定时回写的统计（供清单页直读，免联表）
     question_count = Column(Integer, default=0)
     total_score = Column(Float, nullable=True)
+    # 试卷 markdown 全文（解析成功时经 Redis 中转落列）——确认后切片进检索域，
+    # 试卷由此成为 deep"资料范围"可选资料（source_documents 同步存档）
+    paper_text = Column(Text, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 

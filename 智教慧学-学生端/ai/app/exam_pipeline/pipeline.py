@@ -31,6 +31,8 @@ class ExamPipeline:
         self.linker = linker or NodeLinker(graph_name=graph_name)
         # 借用 KG 流水线的文档解析路径（含 OCR Windows 中文路径补丁）
         self._doc_parser = None
+        # 最近一次解析的试卷 markdown 全文（任务层取走存 Redis，供确认后切片进检索域）
+        self.last_markdown = ""
 
     async def run_from_file(self, file_path: str) -> PaperParseResult:
         suffix = os.path.splitext(file_path)[1].lstrip(".").lower()
@@ -52,6 +54,7 @@ class ExamPipeline:
             logger.error(f"[Exam] Document parsing failed: {e}", exc_info=True)
             return PaperParseResult(status="failed", error=f"文档解析失败: {e}")
 
+        self.last_markdown = md_text
         return await self.run_from_markdown(md_text)
 
     async def run_from_markdown(self, markdown_text: str) -> PaperParseResult:

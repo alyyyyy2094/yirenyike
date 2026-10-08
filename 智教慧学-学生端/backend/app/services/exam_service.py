@@ -163,6 +163,14 @@ class ExamService:
     # M3：卷题入库可练
     # ------------------------------------------------------------------
 
+    async def save_paper_text(self, paper_id: int, text: str, db: AsyncSession) -> None:
+        """试卷 markdown 全文落列（解析回写时；confirm 后切片进检索域的原料）"""
+        paper = await self.get_paper(paper_id, db)
+        if paper is None:
+            return
+        paper.paper_text = text
+        await db.commit()
+
     async def count_ingested(self, paper_id: int, db: AsyncSession) -> int:
         """该卷已入库题库的题目数（详情页展示与幂等判断）"""
         rows = (await db.execute(

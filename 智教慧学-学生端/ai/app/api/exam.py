@@ -137,6 +137,83 @@ class AnswerRequest(BaseModel):
     items: list[AnswerRequestItem]
 
 
+class ChunkIngestRequest(BaseModel):
+    """试卷切片进检索域（backend confirm 落定后调用，服务间）"""
+    kg_graph_id: int
+    source: str  # 试卷原始文件名（资料下拉/指定问答的过滤键）
+    text: str  # 试卷 markdown 全文
+
+
+@router.post("/ingest-chunks")
+async def ingest_paper_chunks(req: ChunkIngestRequest):
+    """把试卷全文切片写入 pgvector（source_type='exam'）
+
+    与教材/笔记切片同表但带来源类型标记：默认"教材参考"检索排除该类切片，
+    仅 deep 指定该卷时检索（_vector_search 的 exclude_exam 通道）。
+    幂等：has_source 同图同来源已有切片时跳过。
+    """
+    import logging
+
+    from app.kg_pipeline.chunking import MarkdownChunker
+    from app.engines.rag.ingestion import DocIngestion
+
+    logger = logging.getLogger(__name__)
+    text = (req.text or "").strip()
+    if not text:
+        return {"chunks_ingested": 0, "reason": "试卷全文为空"}
+    if len(text) > 60000:
+        text = text[:60000]  # 切片入库的防御性截断（拆题上限 15000 的超集）
+
+    try:
+        chunker = MarkdownChunker()
+        chunks = chunker.chunk(text)
+        if not chunks:
+            return {"chunks_ingested": 0, "reason": "切片结果为空"}
+        ingestor = DocIngestion()
+        # 幂等闸门：同图同来源已有切片直接跳过
+        if await ingestor.has_source(req.kg_graph_id, req.source):
+            return {"chunks_ingested": 0, "reason": "already_ingested"}
+        inserted = await ingestor.ingest(
+            chunks=chunks,
+            entities_per_chunk={},  # 试卷不进图，不做实体标注
+            kg_graph_id=req.kg_graph_id,
+            course_id=None,
+            source=req.source,
+            source_type="exam",
+        )
+        logger.info(f"[Exam] Paper chunks ingested: {inserted} sub-chunks (source={req.source})")
+        return {"chunks_ingested": inserted}
+    except Exception as e:
+        logger.error(f"[Exam] Chunk ingestion failed: {e}", exc_info=True)
+        raise HTTPException(status_code=502, detail=f"试卷切片入库失败: {e}")
+
+
+@router.delete("/chunks")
+async def delete_paper_chunks(
+    kg_graph_id: int = Body(..., embed=True),
+    source: str = Body(..., embed=True),
+):
+    """删除指定来源（试卷）的检索切片——删试卷时的存档/切片清理配套"""
+    import asyncpg
+
+    from app.config import settings as _settings
+
+    dsn = _settings.get_pgvector_dsn()
+    conn = await asyncpg.connect(dsn)
+    try:
+        deleted = await conn.fetchval(
+            "WITH del AS ("
+            "  DELETE FROM document_chunks "
+            "  WHERE kg_graph_id = $1 AND metadata->>'source' = $2 "
+            "  RETURNING 1"
+            ") SELECT count(*) FROM del",
+            kg_graph_id, source,
+        )
+        return {"chunks_deleted": int(deleted or 0)}
+    finally:
+        await conn.close()
+
+
 _ANSWER_TYPE_HINT = {
     "single_choice": "单项选择题：只输出正确选项的字母（如 B），不要输出选项内容。",
     "multiple_choice": "多项选择题：只输出所有正确选项的字母，用单个空格分隔（如 A C），不要输出选项内容。",

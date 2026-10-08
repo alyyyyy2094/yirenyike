@@ -116,8 +116,11 @@ async function onConfirm() {
   if (!detail.value || confirming.value) return
   confirming.value = true
   try {
-    await confirmPaper(detail.value.id)
-    ElMessage.success('试卷已确认落定，进入复习路径聚合')
+    const resp = await confirmPaper(detail.value.id)
+    const chunkNote = (resp.chunks_ingested ?? 0) > 0
+      ? `，${resp.chunks_ingested} 条切片进检索域（deep 可指定该卷作答）`
+      : ''
+    ElMessage.success(`试卷已确认落定${chunkNote}`)
     const paperId = detail.value.id
     await load()
     detail.value = await fetchPaperDetail(paperId)
