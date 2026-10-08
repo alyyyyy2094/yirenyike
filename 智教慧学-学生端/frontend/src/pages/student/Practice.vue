@@ -1,10 +1,10 @@
 <template>
   <div class="aly-page dotgrid practice-page">
     <div class="practice-layout">
-      <!-- 左侧面板：题目与答案 (同一个大框，内部独立滚动) -->
+      <!-- 左侧面板：题目与答案 (同一个大框，内部独立滚动；未提交答题区为主，提交后答案区为主) -->
       <div class="left-panel glass-card">
         <!-- 上半部分：题目与答题区 -->
-        <div class="section-container" v-if="currentQuestion">
+        <div class="section-container" :class="isAnswerSubmitted ? 'answer-focus' : 'question-focus'" v-if="currentQuestion">
           <div class="question-header">
             <h3 class="title-red">题目 ({{ cachedIdList.length > 0 ? cachedIndex + 1 : currentIndex + 1 }} / {{ cachedIdList.length > 0 ? cachedIdList.length : questions.length }})：</h3>
             <!-- 题型与难度徽标（作答前即可见，不影响防剧透——考点才剧透） -->
@@ -179,7 +179,7 @@
         <div class="divider" v-if="currentQuestion"></div>
 
         <!-- 下半部分：答案与解释 -->
-        <div class="section-container" v-if="currentQuestion">
+        <div class="section-container" :class="isAnswerSubmitted ? 'question-focus' : 'answer-focus'" v-if="currentQuestion">
           <h3 class="title-red">答案与解释</h3>
           <div class="scroll-area">
             <div class="explanation-content" v-if="isAnswerSubmitted">
@@ -200,6 +200,31 @@
         <!-- 上半部分：AI 分析与解惑 -->
         <div class="glass-card flex-card">
           <h3 class="title-blue">ai分析与解惑</h3>
+          <!-- 题目问答：提交前后都可用（不懂就问，不必先硬答） -->
+          <div class="ask-box">
+            <div class="ask-log" ref="askLogEl" v-if="askMessages.length">
+              <div
+                v-for="(m, i) in askMessages"
+                :key="i"
+                class="ask-msg"
+                :class="m.role"
+              >
+                <span class="ask-role">{{ m.role === 'user' ? '我' : 'AI' }}</span>
+                <span class="ask-text">{{ m.content }}<span v-if="m.streaming" class="ask-cursor">▌</span></span>
+              </div>
+            </div>
+            <div class="ask-input-row">
+              <input
+                v-model="askInput"
+                class="ask-input"
+                :placeholder="isAnswerSubmitted ? '针对这道题继续追问…' : '哪里没看懂？直接问（不必先作答）'"
+                @keyup.enter="sendAsk"
+              />
+              <button class="ask-send" :disabled="askRunning || !askInput.trim()" @click="sendAsk">
+                {{ askRunning ? '…' : '发送' }}
+              </button>
+            </div>
+          </div>
           <div class="scroll-area">
             <!-- 加载中 -->
             <div v-if="aiLoading" class="ai-loading">
@@ -328,46 +353,18 @@
             <div class="spacer"></div>
           </div>
         </div>
-
-        <!-- 下半部分：同类型题型列举 -->
-        <div class="glass-card flex-card">
-          <h3 class="title-green">同类型题型列举</h3>
-          <div class="scroll-area">
-            <div v-if="showSimilarQuestions">
-              <div v-if="similarLoading" class="ai-loading">
-                <div class="spinner-ring"></div>
-                <span>正在找同知识点的题目…</span>
-              </div>
-              <ul class="similar-list" v-else-if="similarQuestions.length > 0">
-                <li v-for="sim in similarQuestions" :key="sim.id" class="similar-item">
-                  <span class="dot"></span>
-                  <span class="text" :title="sim.title">{{ sim.title }}</span>
-                  <el-button size="small" type="success" plain class="go-btn" @click="goSimilar(sim.question_id)">去练习</el-button>
-                </li>
-              </ul>
-              <div v-else style="font-size: 0.9rem; color: #7f8c8d; margin-top: 8px;">
-                该知识点下暂时没有其他题目了
-              </div>
-            </div>
-            <div class="flex items-center justify-center h-full" v-else>
-              <el-button type="success" plain @click="triggerSimilarQuestions" :disabled="!isAnswerSubmitted" :loading="similarLoading">
-                {{ isAnswerSubmitted ? '举一反三' : '请先提交答案' }}
-              </el-button>
-            </div>
-            <div class="spacer"></div>
-          </div>
-        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, type Question } from '@/api/practice'
 import { fetchQuestionAnalysis, type QuestionAnalysisResult } from '@/api/questionAnalysis'
+import { sendQuickMessage, type ChatHistoryItem } from '@/api/ai'
 import { ocrImageToText } from '@/api/ocr'
 import { useAuthStore } from '@/stores/auth'
 
@@ -380,7 +377,6 @@ const currentIndex = ref(0)
 const loading = ref(true)
 const isAnswerSubmitted = ref(false)
 const showAiAnalysis = ref(false)
-const showSimilarQuestions = ref(false)
 
 // 学生已提交的答案字符串（用于 AI 个性化作答剖析）
 const submittedAnswer = ref('')
@@ -417,7 +413,6 @@ const emptyQuestionMessage = computed(() => (
 // AI 分析与解惑（双维度：题目答案深度剖析 + 知识图谱局部网络视角）
 const aiAnalysis = ref<QuestionAnalysisResult | null>(null)
 const aiLoading = ref(false)
-const similarQuestions = ref<any[]>([])
 
 const userAnswer = ref('')
 const userAnswerArray = ref([])
@@ -462,6 +457,73 @@ const isFillBlank = computed(() =>
 
 // ---- 简答题拍照 OCR ----
 const isQa = computed(() => currentQuestion.value?.question_type === 'Q_A')
+
+// ---- 题目问答（提交前后均可用；quick 模式流式，上下文自动带题干） ----
+interface AskMsg extends ChatHistoryItem {
+  streaming?: boolean
+}
+const askMessages = ref<AskMsg[]>([])
+const askInput = ref('')
+const askRunning = ref(false)
+const askLogEl = ref<HTMLElement | null>(null)
+
+function askContextPrefix(): string {
+  const q = currentQuestion.value
+  if (!q) return ''
+  const opts = typeof q.question_options === 'object' && q.question_options
+    ? Object.entries(q.question_options as Record<string, string>).map(([k, v]) => `${k}. ${v}`).join(' ')
+    : ''
+  const parts = [`【题目】${q.question_description}`]
+  if (opts) parts.push(`【选项】${opts}`)
+  if (isAnswerSubmitted.value && lastRecord.value) {
+    parts.push(`【我的作答】${submittedAnswer.value || '（空）'}（已提交判分）`)
+  }
+  return parts.join('\n')
+}
+
+async function sendAsk() {
+  const text = askInput.value.trim()
+  if (!text || askRunning.value || !currentQuestion.value) return
+  askInput.value = ''
+  askRunning.value = true
+  askMessages.value.push({ role: 'user', content: text })
+  const reply: AskMsg = { role: 'assistant', content: '', streaming: true }
+  askMessages.value.push(reply)
+  await nextTick()
+  scrollAskLog()
+  const message = `${askContextPrefix()}\n【我的问题】${text}`
+  const history: ChatHistoryItem[] = askMessages.value
+    .filter(m => !m.streaming)
+    .slice(-8)
+    .map(m => ({ role: m.role, content: m.content }))
+  try {
+    await sendQuickMessage(
+      message,
+      history.slice(0, -1),
+      (chunk) => {
+        reply.content += chunk.content || ''
+        scrollAskLog()
+      },
+      () => {
+        reply.streaming = false
+        askRunning.value = false
+      },
+      (err) => {
+        reply.streaming = false
+        if (!reply.content) reply.content = `（AI 暂时不可用：${err.message}）`
+        askRunning.value = false
+      },
+    )
+  } catch {
+    reply.streaming = false
+    askRunning.value = false
+  }
+}
+
+function scrollAskLog() {
+  if (askLogEl.value) askLogEl.value.scrollTop = askLogEl.value.scrollHeight
+}
+
 const ocrFileInput = ref<HTMLInputElement | null>(null)
 const ocrRunning = ref(false)
 const ocrError = ref('')
@@ -778,50 +840,6 @@ const triggerAiAnalysis = async () => {
   }
 }
 
-/** 举一反三：拉同知识点的其他题（纯前端组装，后端已有按知识点取题接口） */
-const similarLoading = ref(false)
-const triggerSimilarQuestions = async () => {
-  const node = currentQuestion.value?.kg_node_name
-  if (!node) {
-    ElMessage.warning('该题未挂接知识点，暂无同类题')
-    return
-  }
-  similarLoading.value = true
-  showSimilarQuestions.value = true
-  try {
-    const all = await fetchQuestions(currentQuestion.value?.course_id, node)
-    similarQuestions.value = all
-      .filter(q => q.question_id !== currentQuestion.value?.question_id)
-      .map(q => ({
-        id: q.question_id,
-        title: q.question_description.replace(/\s+/g, ' ').slice(0, 40),
-        question_id: q.question_id,
-      }))
-  } catch (error) {
-    console.error('获取同类题失败:', error)
-    similarQuestions.value = []
-    ElMessage.error('获取同类题失败')
-  } finally {
-    similarLoading.value = false
-  }
-}
-
-/** 从同类题列表直接切换到该题 */
-const goSimilar = async (questionId: number) => {
-  try {
-    const question = await fetchQuestionById(questionId)
-    if (question) {
-      questions.value = [question]
-      currentIndex.value = 0
-      resetAnswer()
-      ElMessage.success('已切换题目')
-    }
-  } catch (error) {
-    console.error('切换题目失败:', error)
-    ElMessage.error('切换题目失败')
-  }
-}
-
 const resetAnswer = () => {
   userAnswer.value = ''
   userAnswerArray.value = []
@@ -829,10 +847,13 @@ const resetAnswer = () => {
   lastRecord.value = null
   isAnswerSubmitted.value = false
   showAiAnalysis.value = false
-  showSimilarQuestions.value = false
   aiAnalysis.value = null
   aiLoading.value = false
   submittedAnswer.value = ''
+  // 换题清空题目问答（每个题一段独立会话）
+  askMessages.value = []
+  askInput.value = ''
+  askRunning.value = false
 }
 
 const goBack = () => {
@@ -929,6 +950,121 @@ const parsedOptions = computed(() => {
       background: color-mix(in srgb, var(--orange) 18%, transparent);
     }
   }
+}
+
+/* --- 题目问答（提交前后均可用） --- */
+.ask-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+
+  .ask-log {
+    max-height: 220px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--bg-primary);
+    border: 1px solid var(--bg-divider);
+    border-radius: var(--radius-sm);
+  }
+
+  .ask-msg {
+    display: flex;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.6;
+
+    .ask-role {
+      flex-shrink: 0;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 999px;
+      height: fit-content;
+      margin-top: 2px;
+    }
+
+    .ask-text {
+      flex: 1;
+      min-width: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .ask-cursor {
+      color: var(--color-primary);
+      animation: blink 1s step-start infinite;
+    }
+
+    &.user .ask-role {
+      background: var(--accent-soft);
+      color: var(--color-primary);
+    }
+
+    &.user .ask-text {
+      color: var(--text-secondary);
+    }
+
+    &.assistant .ask-role {
+      background: color-mix(in srgb, var(--green) 15%, transparent);
+      color: var(--green);
+    }
+
+    &.assistant .ask-text {
+      color: var(--text-primary);
+    }
+  }
+
+  .ask-input-row {
+    display: flex;
+    gap: 8px;
+
+    .ask-input {
+      flex: 1;
+      min-width: 0;
+      background: var(--bg-primary);
+      border: 1px solid var(--bg-divider);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12px;
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color 0.2s ease;
+
+      &:focus {
+        border-color: var(--accent-border);
+      }
+
+      &::placeholder {
+        color: var(--text-tertiary);
+      }
+    }
+
+    .ask-send {
+      flex-shrink: 0;
+      padding: 7px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--color-primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    }
+  }
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
 }
 
 /* --- 简答题拍照 OCR --- */
@@ -1069,6 +1205,14 @@ const parsedOptions = computed(() => {
 
 .section-container {
   flex: 1;
+  /* 动态占比：question-focus=答题为主（7:3），answer-focus=答案为主（35:65） */
+  &.question-focus {
+    flex: 7;
+  }
+
+  &.answer-focus {
+    flex: 3;
+  }
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1374,47 +1518,5 @@ h3 {
   gap: 8px;
   color: var(--orange);
   font-size: 12px;
-}
-
-/* --- 同类题 --- */
-.similar-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.similar-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  background: var(--bg-primary);
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-sm);
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--green);
-    flex-shrink: 0;
-  }
-
-  .text {
-    flex: 1;
-    min-width: 0;
-    font-size: 12px;
-    color: var(--text-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .go-btn {
-    flex-shrink: 0;
-  }
 }
 </style>

@@ -72,6 +72,13 @@
 
 ~~卡点本（StuckBook）、今日复习 SM-2（ReviewQueue）、偏好设置（Preferences）~~（2026-10-08 全部接真实接口，见上节）。当前无待接入页面；接口契约见 `frontend/src/api/planned.ts`（仅剩 stuck distill 为 planned）。
 
+### 做题页三项体验改进（2026-10-08，用户反馈三点）
+- [x] **① 左栏动态占比**：答题区/答案区从固定 1:1 改为动态——未提交 7:3（答题为主），提交后 3:6.5（答案解释为主），section-container 绑定 question-focus/answer-focus class
+- [x] **② 砍「同类型题型列举」面板**：与刷题流"相似题"功能完全重复（同知识点其他题，入口三连击路径冗长）——移除右下角面板及 state/函数/样式，AI 分析独占右栏（内容长不再被压缩）；相似题入口保留刷题流动作条
+- [x] **③ 题目问答**：AI 面板顶部新增"问这道题"输入框——**提交前后都可用**（不懂就问，不必先硬答），走 quick SSE 流式（复用现有三模式基建），上下文自动带题干/选项/已提交作答，每题独立会话（换题清空），流式光标渲染。placeholder 随提交状态切换
+- **附带修复：ai 服务 LLM 客户端被系统代理 TLS 劫持**（STATUS 已知问题 11 的治本）——`ai/app/engines/llm/client.py` 两处 httpx.AsyncClient 加 `trust_env=False`（与 backend 2026-10-05 绕代理同款），quick/deep/agent/qa_score 全部 LLM 出站请求不再走系统代理，实测 deepseek 恢复正常返回；原"退避重试"仍保留兜底
+- E2E：动态占比 class 切换 ✓、同类面板消失 ✓、问答框渲染与 placeholder 切换 ✓、quick SSE API 级真实 LLM 返回 ✓（修复后）；backend 回归 40 项、ai 导入冒烟、vue-tsc 0 错误。已知边界：IAB 自动化对页面输入派发持续失灵（问答端到端人工点验），后端链路已 API 级验证
+
 ### 简答题拍照作答——OCR 转文字（2026-10-08）
 - [x] 练习页简答题答题区新增「📷 拍照上传答案 / 从相册选图」：图片走既有 `/api/ocr/tasks`（MinerU 本地 pipeline，公式/表格关提速）→ 轮询终态（2s 间隔 120s 超时）→ jszip 解压结果 ZIP 取首个 .md → 识别文字自动填入答题区（可手动修改后提交，判分/掌握度/复习入队走既有闭环）。`ocr.ts` 新增 `waitOcrTaskDone / fetchOcrResultText / ocrImageToText` 组合封装 + jszip 依赖，零后端改动。E2E：合成手写答案图 API 级 OCR 识别逐字正确（低分辨率合成图会漏检，真实拍照无碍）、简答题页按钮/提示渲染与手动输入提交正常；backend 回归 40 项、vue-tsc 0 错误。边界：IAB 自动化无法注入文件选择（真实浏览器人工点验）；公式/图形手写效果取决于 MinerU。**附带修复 P1 引入的重复错答 400**：SM-2 入队钩子唯一约束冲突回滚使 ExerciseRecord 过期致响应序列化 MissingGreenlet——两处调用点后移到响应序列化之后（Q30 复现→修复→复验通过）
 
@@ -116,7 +123,7 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 8. backend 已新增 B 掌握度契约/记账测试，其他业务与 frontend 自动化覆盖仍待补；alembic 迁移会建 teachers 等遗留表（历史不追溯）
 9. ai 存量 6 个单元测试失败（test_pruning / test_kg_hierarchical / test_cross_chapter_cap，stash 对照确认与 2026-10-04 提示词清理无关），待排查；本地 ai venv 缺 pytest，已在 requirements.txt 显式补声明
 10. ~~掌握度层级树遇自环"包含"边递归爆栈~~（2026-10-05 已修）：笔记合并写入层漏剔除自环（主建图路径有剔除、追加合并路径没有），致 mastery/hierarchy 无限递归爆栈且被 try/except 静默吞掉——已清存量 9 条自环、storage_append 写入跳过自环、mastery 建树加 on_path 防环兜底
-11. 本机代理软件间歇性 TLS 劫持 api.deepseek.com（自签名证书报错，非代码缺陷）；LLM stream 已加退避重试缓解，**答辩/演示前建议在代理客户端为 deepseek.com 配置直连规则**
+11. ~~本机代理软件间歇性 TLS 劫持 api.deepseek.com~~（2026-10-08 治本：ai LLMClient 两处 httpx 加 trust_env=False 绕过系统代理，实测不再复现；退避重试保留兜底）
 
 ## 下一步建议顺序
 
