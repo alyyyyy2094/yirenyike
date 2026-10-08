@@ -14,6 +14,8 @@ import {
   type RescueOverview,
 } from '@/api/exam'
 
+const emit = defineEmits<{ (e: 'goUpload'): void }>()
+
 const router = useRouter()
 
 const loading = ref(true)
@@ -85,8 +87,9 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
       <span>{{ errorText }}</span>
       <button class="aly-btn-ghost" @click="load">重试</button>
     </div>
-    <div v-else-if="!overview || overview.paper_count === 0" class="aly-empty">
-      <span>还没有已确认的试卷——先到「试卷上传」解析并确认一份往年卷</span>
+    <div v-else-if="!overview || overview.paper_count === 0" class="aly-empty path-empty">
+      <span>还没有已确认的试卷——复习路径由多张卷子的考点聚合而来</span>
+      <button class="aly-btn" @click="emit('goUpload')">去上传往年卷 →</button>
     </div>
 
     <template v-else>
@@ -309,5 +312,12 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
 .honest-note {
   font-size: 11px;
   color: var(--text-tertiary);
+}
+
+.path-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
 }
 </style>

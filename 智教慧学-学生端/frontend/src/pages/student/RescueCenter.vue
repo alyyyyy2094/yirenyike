@@ -16,9 +16,9 @@ interface RescueTab {
 }
 
 const tabs: RescueTab[] = [
-  { key: 'upload', label: '试卷上传', comp: UploadPanel },
-  { key: 'papers', label: '试卷与统计', comp: PaperListPanel },
-  { key: 'path', label: '复习路径', comp: RescuePathPanel },
+  { key: 'upload', label: '① 上传试卷', comp: UploadPanel },
+  { key: 'papers', label: '② 确认挂接', comp: PaperListPanel },
+  { key: 'path', label: '③ 复习路径', comp: RescuePathPanel },
 ]
 
 const activeKey = ref('upload')
@@ -31,6 +31,14 @@ function switchTab(t: RescueTab) {
 
 function goPapers() {
   switchTab(tabs[1])
+}
+
+function goUpload() {
+  switchTab(tabs[0])
+}
+
+function goPath() {
+  switchTab(tabs[2])
 }
 </script>
 
@@ -52,10 +60,11 @@ function goPapers() {
         >
           {{ t.label }}
         </button>
+        <span class="tab-flow-hint">上传解析 → 逐题确认挂接 → 按考频×分值×薄弱刷题</span>
       </div>
 
       <KeepAlive>
-        <component :is="activeComp" @go-papers="goPapers" />
+        <component :is="activeComp" @go-papers="goPapers" @go-upload="goUpload" @go-path="goPath" />
       </KeepAlive>
     </div>
   </div>
@@ -84,6 +93,13 @@ function goPapers() {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  align-items: center;
+}
+
+.tab-flow-hint {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin-left: 4px;
 }
 
 .tab-pill {

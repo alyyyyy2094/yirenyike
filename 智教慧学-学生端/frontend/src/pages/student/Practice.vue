@@ -7,6 +7,9 @@
         <div class="section-container" v-if="currentQuestion">
           <div class="question-header">
             <h3 class="title-red">题目 ({{ cachedIdList.length > 0 ? cachedIndex + 1 : currentIndex + 1 }} / {{ cachedIdList.length > 0 ? cachedIdList.length : questions.length }})：</h3>
+            <!-- 题型与难度徽标（作答前即可见，不影响防剧透——考点才剧透） -->
+            <el-tag size="small" effect="plain" class="q-meta-tag">{{ typeLabel(currentQuestion.question_type) }}</el-tag>
+            <el-tag size="small" type="warning" effect="plain" class="q-meta-tag">难度 {{ currentQuestion.question_difficulty }}/5</el-tag>
             <!-- 刷题流：考点默认折叠（防剧透），提交判分后自动展开 -->
             <template v-if="isFlowMode">
               <el-tag
@@ -24,7 +27,6 @@
                 〔{{ flowScopeLabel }}〕未做 {{ flowStats.untouched }} · 错题 {{ flowStats.wrong }} · 已掌握 {{ flowStats.done_right }} / 共 {{ flowStats.total }}
               </span>
               <div class="question-actions">
-                <el-button size="small" type="primary" plain :loading="flowLoading" @click="loadFlowQuestion(currentQuestion.question_id)">下一题</el-button>
                 <el-button size="small" type="info" plain @click="goBack">退出刷题</el-button>
               </div>
             </template>
@@ -45,14 +47,24 @@
             <div class="answer-area">
               <div class="flex justify-between items-center mb-3">
                 <h4 class="title-red answer-title mb-0">答题区：</h4>
-                <el-button
-                  type="primary"
-                  size="small"
-                  @click="submitAnswer" 
-                  :disabled="isAnswerSubmitted || (!userAnswer && userAnswerArray.length === 0)"
-                >
-                  {{ isAnswerSubmitted ? '已提交' : '提交答案' }}
-                </el-button>
+                <div class="answer-head-actions">
+                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text type="info" @click="skipFlowQuestion">跳过此题</el-button>
+                  <el-button
+                    type="primary"
+                    size="small"
+                    @click="submitAnswer"
+                    :disabled="isAnswerSubmitted || (!userAnswer && userAnswerArray.length === 0 && !isFillAnswerReady)"
+                  >
+                    {{ isAnswerSubmitted ? '已提交' : '提交答案' }}
+                  </el-button>
+                </div>
+              </div>
+
+              <!-- 提交后即时判定横幅：客观题对/错，主观题得分 -->
+              <div v-if="isAnswerSubmitted && lastRecord" class="verdict-banner" :class="verdictClass">
+                <span class="verdict-icon">{{ verdictClass === 'correct' ? '✓' : verdictClass === 'wrong' ? '✗' : '≈' }}</span>
+                <span class="verdict-text">{{ verdictText }}</span>
+                <span class="verdict-sub">{{ verdictSub }}</span>
               </div>
               
               <!-- 单选题 -->
@@ -81,7 +93,20 @@
                 </el-radio-group>
               </div>
               
-              <!-- 填空/解答题 -->
+              <!-- 填空题：按空作答（判分口径 = 英文逗号分空，空数以标准答案为准） -->
+              <div v-else-if="isFillBlank" class="fill-blank-group">
+                <div v-for="i in fillBlankCount" :key="i" class="fill-blank-row">
+                  <span class="fill-blank-label mono">第 {{ i }} 空</span>
+                  <el-input
+                    v-model="fillAnswers[i - 1]"
+                    :disabled="isAnswerSubmitted"
+                    placeholder="填入答案"
+                  />
+                </div>
+                <p class="fill-blank-tip">共 {{ fillBlankCount }} 空 · 按空判分（每空 {{ (10 / fillBlankCount).toFixed(fillBlankCount > 2 ? 1 : 0) }} 分）</p>
+              </div>
+
+              <!-- 解答题 -->
               <div v-else>
                 <el-input
                   v-model="userAnswer"
@@ -285,19 +310,23 @@
           <h3 class="title-green">同类型题型列举</h3>
           <div class="scroll-area">
             <div v-if="showSimilarQuestions">
-              <ul class="similar-list" v-if="similarQuestions.length > 0">
+              <div v-if="similarLoading" class="ai-loading">
+                <div class="spinner-ring"></div>
+                <span>正在找同知识点的题目…</span>
+              </div>
+              <ul class="similar-list" v-else-if="similarQuestions.length > 0">
                 <li v-for="sim in similarQuestions" :key="sim.id" class="similar-item">
                   <span class="dot"></span>
-                  <span class="text">{{ sim.title }}</span>
-                  <el-button size="small" type="success" plain class="go-btn">去练习</el-button>
+                  <span class="text" :title="sim.title">{{ sim.title }}</span>
+                  <el-button size="small" type="success" plain class="go-btn" @click="goSimilar(sim.question_id)">去练习</el-button>
                 </li>
               </ul>
               <div v-else style="font-size: 0.9rem; color: #7f8c8d; margin-top: 8px;">
-                （同类题型推荐功能尚未实现，暂时留白）
+                该知识点下暂时没有其他题目了
               </div>
             </div>
             <div class="flex items-center justify-center h-full" v-else>
-              <el-button type="success" plain @click="triggerSimilarQuestions" :disabled="!isAnswerSubmitted">
+              <el-button type="success" plain @click="triggerSimilarQuestions" :disabled="!isAnswerSubmitted" :loading="similarLoading">
                 {{ isAnswerSubmitted ? '举一反三' : '请先提交答案' }}
               </el-button>
             </div>
@@ -310,7 +339,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, type Question } from '@/api/practice'
@@ -353,7 +382,7 @@ const currentQuestion = computed(() => {
   return questions.value[currentIndex.value] || null
 })
 const practiceNodeName = computed(() => {
-  const value = route.query.kgNodeName
+  const value = route.query.kg_node_name ?? route.query.kgNodeName
   return typeof value === 'string' ? value.trim() : ''
 })
 const emptyQuestionMessage = computed(() => (
@@ -367,6 +396,56 @@ const similarQuestions = ref<any[]>([])
 
 const userAnswer = ref('')
 const userAnswerArray = ref([])
+
+// ---- 题型 / 难度 / 判定展示 ----
+const TYPE_LABEL: Record<string, string> = {
+  single_choice: '单选',
+  choice: '单选',
+  multiple_choice: '多选',
+  true_false: '判断',
+  fill_blank: '填空',
+  Fill_blanks: '填空',
+  Q_A: '简答',
+}
+const typeLabel = (t: string) => TYPE_LABEL[t] ?? t
+
+// 提交返回的判分记录（do_isTrue 客观题对错；do_score 主观题得分）
+const lastRecord = ref<{ do_isTrue?: boolean | null; do_score?: number | null } | null>(null)
+const verdictClass = computed(() => {
+  if (!lastRecord.value) return ''
+  if (lastRecord.value.do_isTrue === true) return 'correct'
+  if (lastRecord.value.do_isTrue === false) return 'wrong'
+  const score = lastRecord.value.do_score ?? 0
+  return score >= 6 ? 'correct' : score > 0 ? 'partial' : 'wrong'
+})
+const verdictText = computed(() => {
+  if (!lastRecord.value) return ''
+  if (lastRecord.value.do_isTrue === true) return '回答正确'
+  if (lastRecord.value.do_isTrue === false) return '回答错误'
+  return 'AI 评分完成'
+})
+const verdictSub = computed(() => {
+  if (!lastRecord.value) return ''
+  if (lastRecord.value.do_isTrue != null) return '详情见下方答案与解释'
+  return `得分 ${lastRecord.value.do_score ?? 0} / 10 · 6 分及格`
+})
+
+// ---- 填空题按空作答 ----
+const isFillBlank = computed(() =>
+  currentQuestion.value?.question_type === 'fill_blank' || currentQuestion.value?.question_type === 'Fill_blanks'
+)
+const fillBlankCount = computed(() => {
+  const ans = currentQuestion.value?.question_answer ?? ''
+  return Math.max(ans.split(',').length, 1)
+})
+const fillAnswers = ref<string[]>([])
+const isFillAnswerReady = computed(() =>
+  isFillBlank.value && fillAnswers.value.some(a => (a ?? '').trim() !== '')
+)
+watch(() => currentQuestion.value?.question_id, () => {
+  fillAnswers.value = []
+  lastRecord.value = null
+})
 
 onMounted(async () => {
   const courseIdStr = route.query.module as string
@@ -502,16 +581,18 @@ const loadQuestionByCachedIndex = async () => {
 const submitAnswer = async () => {
   if (!currentQuestion.value) return
 
-  // 构造学生答案字符串
-  const answerStr = userAnswerArray.value.length > 0
-    ? userAnswerArray.value.sort().join(',')
-    : userAnswer.value
+  // 构造学生答案字符串（填空 = 按空逗号拼接，与判分口径一致）
+  const answerStr = isFillBlank.value
+    ? Array.from({ length: fillBlankCount.value }, (_, i) => (fillAnswers.value[i] ?? '').trim()).join(',')
+    : userAnswerArray.value.length > 0
+      ? userAnswerArray.value.sort().join(',')
+      : userAnswer.value
 
   // 保存学生答案，供 AI 个性化作答剖析使用
   submittedAnswer.value = answerStr
 
   try {
-    await submitExerciseRecord({
+    const record = await submitExerciseRecord({
       question_id: currentQuestion.value.question_id,
       course_id: currentQuestion.value.course_id,
       kg_node_name: currentQuestion.value.kg_node_name || undefined,
@@ -520,7 +601,15 @@ const submitAnswer = async () => {
       do_stu_answer: answerStr,
     })
     isAnswerSubmitted.value = true
-    ElMessage.success('答案已提交')
+    lastRecord.value = record ?? null
+    // 即时对错反馈：客观题对错明示，主观题提示已评分
+    if (record?.do_isTrue === true) {
+      ElMessage.success('回答正确！')
+    } else if (record?.do_isTrue === false) {
+      ElMessage.error('回答错误，看看下方解析')
+    } else {
+      ElMessage.success(`已提交，AI 评分 ${record?.do_score ?? 0} / 10`)
+    }
     // 刷题流：判分后自动展开考点（不再有剧透问题），并刷新三态统计
     if (isFlowMode.value) {
       showKnowledge.value = true
@@ -530,6 +619,12 @@ const submitAnswer = async () => {
     console.error('提交答案失败:', error)
     ElMessage.error('提交答案失败，请重试')
   }
+}
+
+/** 刷题流：跳过当前题（不算作答，直接抽下一题） */
+const skipFlowQuestion = async () => {
+  if (!currentQuestion.value || flowLoading.value) return
+  await loadFlowQuestion(currentQuestion.value.question_id)
 }
 
 /** 刷题流：抽下一题（未做优先/错题重现，排除当前题）；范围抽完显示汇总 */
@@ -625,13 +720,55 @@ const triggerAiAnalysis = async () => {
   }
 }
 
-const triggerSimilarQuestions = () => {
+/** 举一反三：拉同知识点的其他题（纯前端组装，后端已有按知识点取题接口） */
+const similarLoading = ref(false)
+const triggerSimilarQuestions = async () => {
+  const node = currentQuestion.value?.kg_node_name
+  if (!node) {
+    ElMessage.warning('该题未挂接知识点，暂无同类题')
+    return
+  }
+  similarLoading.value = true
   showSimilarQuestions.value = true
+  try {
+    const all = await fetchQuestions(currentQuestion.value?.course_id, node)
+    similarQuestions.value = all
+      .filter(q => q.question_id !== currentQuestion.value?.question_id)
+      .map(q => ({
+        id: q.question_id,
+        title: q.question_description.replace(/\s+/g, ' ').slice(0, 40),
+        question_id: q.question_id,
+      }))
+  } catch (error) {
+    console.error('获取同类题失败:', error)
+    similarQuestions.value = []
+    ElMessage.error('获取同类题失败')
+  } finally {
+    similarLoading.value = false
+  }
+}
+
+/** 从同类题列表直接切换到该题 */
+const goSimilar = async (questionId: number) => {
+  try {
+    const question = await fetchQuestionById(questionId)
+    if (question) {
+      questions.value = [question]
+      currentIndex.value = 0
+      resetAnswer()
+      ElMessage.success('已切换题目')
+    }
+  } catch (error) {
+    console.error('切换题目失败:', error)
+    ElMessage.error('切换题目失败')
+  }
 }
 
 const resetAnswer = () => {
   userAnswer.value = ''
   userAnswerArray.value = []
+  fillAnswers.value = []
+  lastRecord.value = null
   isAnswerSubmitted.value = false
   showAiAnalysis.value = false
   showSimilarQuestions.value = false
@@ -669,6 +806,97 @@ const parsedOptions = computed(() => {
 .practice-page {
   display: flex;
   flex-direction: column;
+}
+
+/* --- 题头题型/难度徽标 --- */
+.q-meta-tag {
+  flex-shrink: 0;
+}
+
+/* --- 提交后即时判定横幅 --- */
+.verdict-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 700;
+
+  .verdict-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+
+  .verdict-sub {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 400;
+    opacity: 0.85;
+  }
+
+  &.correct {
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--green) 40%, transparent);
+
+    .verdict-icon {
+      background: color-mix(in srgb, var(--green) 18%, transparent);
+    }
+  }
+
+  &.wrong {
+    color: var(--red);
+    background: color-mix(in srgb, var(--red) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--red) 40%, transparent);
+
+    .verdict-icon {
+      background: color-mix(in srgb, var(--red) 18%, transparent);
+    }
+  }
+
+  &.partial {
+    color: var(--orange);
+    background: color-mix(in srgb, var(--orange) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent);
+
+    .verdict-icon {
+      background: color-mix(in srgb, var(--orange) 18%, transparent);
+    }
+  }
+}
+
+/* --- 填空题按空作答 --- */
+.fill-blank-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  .fill-blank-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    .fill-blank-label {
+      width: 52px;
+      font-size: 12px;
+      color: var(--text-tertiary);
+      flex-shrink: 0;
+    }
+  }
+
+  .fill-blank-tip {
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
 }
 
 /* --- 刷题流 --- */

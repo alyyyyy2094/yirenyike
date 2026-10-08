@@ -182,7 +182,9 @@ function handleLogout() {
 
     <main class="main" :class="route.meta.legacy ? 'main-legacy' : 'main-aly dotgrid'">
       <RouterView v-slot="{ Component }">
-        <Transition name="page" mode="out-in">
+        <!-- duration 显式给定：prefers-reduced-motion 下 transition:none 不触发 transitionend，
+             mode="out-in" 的离开回调会永久挂起，导致"URL 已变、页面不切换" -->
+        <Transition name="page" mode="out-in" :duration="{ enter: 260, leave: 140 }">
           <component :is="Component" />
         </Transition>
       </RouterView>

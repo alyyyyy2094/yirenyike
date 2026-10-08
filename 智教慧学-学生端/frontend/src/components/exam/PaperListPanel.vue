@@ -21,6 +21,8 @@ import {
 } from '@/api/exam'
 import { fetchGraphList, searchNodes, type KgGraphInfo } from '@/api/knowledge'
 
+const emit = defineEmits<{ (e: 'goUpload'): void; (e: 'goPath'): void }>()
+
 const loading = ref(true)
 const errorText = ref('')
 const papers = ref<PaperListItem[]>([])
@@ -124,12 +126,16 @@ async function onConfirm() {
     const paperId = detail.value.id
     await load()
     detail.value = await fetchPaperDetail(paperId)
+    justConfirmed.value = true
   } catch (e: any) {
     ElMessage.error(extractError(e, '确认失败'))
   } finally {
     confirming.value = false
   }
 }
+
+// 确认落定后的下一步引导（看完统计手动跳转复习路径）
+const justConfirmed = ref(false)
 
 async function onDelete(p: PaperListItem) {
   try {
@@ -246,7 +252,10 @@ const router = useRouter()
       <span>{{ errorText }}</span>
       <button class="aly-btn-ghost" @click="load">重试</button>
     </div>
-    <div v-else-if="!papers.length" class="aly-empty"><span>还没有试卷——去「试卷上传」传一份往年卷开始急救</span></div>
+    <div v-else-if="!papers.length" class="aly-empty empty-with-action">
+      <span>还没有试卷——先传一份往年卷开始急救</span>
+      <button class="aly-btn" @click="emit('goUpload')">去上传试卷 →</button>
+    </div>
 
     <div v-else class="paper-list">
       <div
@@ -334,6 +343,13 @@ const router = useRouter()
           {{ confirming ? '落定中…' : `确认落定（${detail.questions.length} 题 · 共 ${detail.questions.reduce((s, q) => s + (q.score ?? 0), 0)} 分）` }}
         </button>
         <span class="confirm-note">确认后进入多卷聚合；未挂接题不计入复习路径</span>
+      </div>
+
+      <!-- 确认落定后的下一步引导 -->
+      <div v-if="detail.status === 'completed' && justConfirmed" class="next-step-row">
+        <span class="next-step-text">✓ 已落定进入多卷聚合——去「复习路径」看它排出的优先级</span>
+        <button class="aly-btn" @click="emit('goPath')">去复习路径 →</button>
+        <button class="aly-btn-ghost" @click="justConfirmed = false">稍后</button>
       </div>
 
       <!-- M3：卷题入库可练 -->
@@ -613,6 +629,29 @@ const router = useRouter()
     flex: 1;
     font-size: 12px;
     color: var(--text-tertiary);
+  }
+}
+
+.empty-with-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.next-step-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--green) 40%, transparent);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
+  border-radius: var(--radius-md);
+  padding: 10px 16px;
+
+  .next-step-text {
+    flex: 1;
+    font-size: 12px;
+    color: var(--green);
   }
 }
 
