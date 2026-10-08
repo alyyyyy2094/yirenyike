@@ -410,6 +410,15 @@ function statusLabel(q: Question): { text: string; cls: string } {
 <style scoped lang="scss">
 .panel-body {
   min-height: 420px;
+
+  /* 对错柔和色：饱和绿红在粉调卡面上太突兀，改薄荷绿/豆沙粉（浅色主题加深保证对比） */
+  --soft-right: #8fcbaa;
+  --soft-wrong: #dd97a3;
+
+  html[data-theme='light'] & {
+    --soft-right: #3e8f68;
+    --soft-wrong: #bb5f6f;
+  }
 }
 
 .error-box {
@@ -443,8 +452,13 @@ function statusLabel(q: Question): { text: string; cls: string } {
 }
 
 .bank-card {
-  background: var(--bg-secondary);
-  border: 1px solid var(--bg-divider);
+  /* 模块卡 = 分类题库标签胶囊同款粉调：半透明粉底 + 粉边（主题令牌，浅色自适应），卷卡同款 */
+  --card-bg: var(--accent-soft);
+  --card-bg-hover: var(--accent-glow);
+  --card-border: var(--accent-border);
+
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-md);
   padding: 14px 16px;
   display: flex;
@@ -454,8 +468,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
   transition: all 0.2s ease;
 
   &:hover {
-    background: var(--bg-content);
-    border-color: var(--accent-border);
+    background: var(--card-bg-hover);
     transform: translateY(-2px);
 
     .enter-hint {
@@ -468,8 +481,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
     opacity: 0.65;
 
     &:hover {
-      background: var(--bg-secondary);
-      border-color: var(--bg-divider);
+      background: var(--card-bg);
       transform: none;
     }
   }
@@ -497,8 +509,8 @@ function statusLabel(q: Question): { text: string; cls: string } {
       font-style: normal;
     }
 
-    .c-right { color: var(--green); }
-    .c-wrong { color: var(--red); }
+    .c-right { color: var(--soft-right); }
+    .c-wrong { color: var(--soft-wrong); }
     .c-none { color: var(--orange); }
   }
 
@@ -552,8 +564,8 @@ function statusLabel(q: Question): { text: string; cls: string } {
 
     i {
       font-style: normal;
-      &.c-right { color: var(--green); }
-      &.c-wrong { color: var(--red); }
+      &.c-right { color: var(--soft-right); }
+      &.c-wrong { color: var(--soft-wrong); }
     }
   }
 
@@ -634,6 +646,24 @@ function statusLabel(q: Question): { text: string; cls: string } {
     color: var(--text-tertiary);
     flex-shrink: 0;
     transition: color 0.15s ease;
+  }
+
+  /* 对错徽标柔和化（仅本题库列表，不动全局 aly-badge）；"未做"转中性灰，焦点留给错题/已做对 */
+  .aly-badge-green {
+    color: var(--soft-right);
+    border-color: var(--soft-right);
+    background: rgba(143, 203, 170, 0.08);
+  }
+
+  .aly-badge-red {
+    color: var(--soft-wrong);
+    border-color: var(--soft-wrong);
+    background: rgba(221, 151, 163, 0.08);
+  }
+
+  .aly-badge-orange {
+    color: var(--text-tertiary);
+    border-color: var(--bg-divider);
   }
 }
 
