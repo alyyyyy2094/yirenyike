@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * 分类题库面板 —— 按章节树 + 来源（卷子）+ 题型/难度浏览选题（aly 风格）。
- * 数据流：课程 → 绑定基准图 → 图数据 parseHierarchy 解析章节树（含"未分类"兜底组）；
- * 题目全量拉取后本地过滤（单人题库量级，无需后端分页）。
- * 勾选题目 → 复用练习面板的 idList 通道开始练习，判分/掌握度走现有闭环。
+ * 分类题库面板 —— 模块入口式（2026-10-08 交互重构）：
+ * 第一层：章节一张模块卡、每张已入库试卷一张模块卡（三态计数概览，点卡片进入模块）；
+ * 第二层：模块题目列表（点任意一题进入练习，复用 idList 通道在模块内顺序切换）。
+ * 数据流：课程 → 绑定基准图 → parseHierarchy 解析章节；题目全量拉取后本地归组（单人题库量级）。
+ * 未挂接到任何章节知识点的题归入"未挂接知识点"兜底模块（无随机刷——抽题范围无法用知识点表达）。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
@@ -22,6 +23,7 @@ import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
 const router = useRouter()
 
 const loading = ref(true)
+const loaded = ref(false)
 const errorText = ref('')
 
 const course = ref<Course | null>(null)
@@ -29,25 +31,6 @@ const graph = ref<KgGraphInfo | null>(null)
 const questions = ref<Question[]>([])
 const papers = ref<PaperListItem[]>([])
 const hierarchy = ref<HierarchyResult | null>(null)
-
-// ---- 筛选状态 ----
-interface BrowseNode {
-  id: string
-  name: string
-  isChapter: boolean
-  children: BrowseNode[]
-}
-const tree = ref<BrowseNode[]>([])
-const checkedNodeIds = ref<Set<string>>(new Set()) // 章节树勾选 = 过滤条件
-const expanded = ref<Set<string>>(new Set()) // 树展开状态
-const origin = ref<'all' | 'bank' | 'paper'>('all')
-const paperId = ref<number | null>(null)
-const typeFilter = ref<string>('')
-const difficultyFilter = ref<number | null>(null)
-const keyword = ref('')
-
-// ---- 选中要练的题 ----
-const picked = ref<Set<number>>(new Set())
 
 // 做题三态徽标：right/wrong；无键=未做
 const questionStatus = ref<Record<string, 'right' | 'wrong'>>({})
@@ -76,18 +59,29 @@ async function load() {
       throw new Error('没有可用课程')
     }
 
-    // 基准图 → 章节树
+    // 基准图 → 章节层级
     if (course.value.kg_id) {
       const graphs = await fetchGraphList().catch(() => [] as KgGraphInfo[])
       graph.value = graphs.find(g => g.id === course.value!.kg_id) || null
       if (graph.value) {
         const data = await fetchGraphData(graph.value.graph_name)
         hierarchy.value = parseHierarchy(data)
-        tree.value = buildTree(hierarchy.value)
       }
     }
 
-    // 题目全量 + 已入库卷子（来源下拉）+ 做题三态
+    await refreshData()
+    loaded.value = true
+  } catch (e: any) {
+    errorText.value = extractError(e, '题库加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 静默刷新题目/卷子/三态（KeepAlive 回到标签页时不重置视图状态） */
+async function refreshData() {
+  if (!course.value) return
+  try {
     const [qs, ps, st] = await Promise.all([
       fetchQuestions(course.value.course_id),
       fetchPaperList().catch(() => [] as PaperListItem[]),
@@ -96,12 +90,15 @@ async function load() {
     questions.value = qs || []
     papers.value = ps.filter(p => p.status === 'completed')
     questionStatus.value = st
-  } catch (e: any) {
-    errorText.value = extractError(e, '题库加载失败')
-  } finally {
-    loading.value = false
+  } catch {
+    // 静默失败，保留旧数据
   }
 }
+
+// KeepAlive：切走再切回（做完题回来）时计数与徽标要跟手
+onActivated(() => {
+  if (loaded.value) refreshData()
+})
 
 function extractError(e: any, fallback: string): string {
   const detail = e?.response?.data?.detail
@@ -110,160 +107,157 @@ function extractError(e: any, fallback: string): string {
   return e?.message || fallback
 }
 
-// ---- 章节树构建（含"未分类"兜底组）----
-function buildTree(h: HierarchyResult): BrowseNode[] {
-  const build = (node: { id: string; name: string; type?: string }, depth: number): BrowseNode => {
-    const isChapter = node.type === 'Chapter' && depth < 3
-    const children = isChapter
-      ? (h.chapterChildren.get(node.id) || []).map(c => build(c, depth + 1))
-      : []
-    return { id: node.id, name: node.name, isChapter, children }
-  }
-  const top = (h.topLevelChapters || []).map(n => build(n, 0))
-  // 已入树的知识点之外（无挂接章节的节点/题）归入"未分类"组
-  const inTree = new Set<string>()
-  const walkNames = (nodes: BrowseNode[]) => {
-    for (const n of nodes) {
-      if (!n.isChapter) inTree.add(n.id)
-      walkNames(n.children)
-    }
-  }
-  walkNames(top)
-  const orphans = [...h.nodeMap.values()]
-    .filter(n => n.type !== 'Chapter' && !inTree.has(n.id))
-    .map(n => ({ id: n.id, name: n.name, isChapter: false, children: [] as BrowseNode[] }))
-  if (orphans.length) {
-    top.push({ id: '__uncategorized__', name: '未挂接章节', isChapter: true, children: orphans })
-  }
-  // 树节点索引（含兜底组节点，nodeMap 查不到的用这里兜底）
-  idToNode.value = new Map()
-  const index = (nodes: BrowseNode[]) => nodes.forEach(n => { idToNode.value.set(n.id, n); index(n.children) })
-  index(top)
-  return top
+// ---- 模块归组 ----
+interface TriState { untouched: number; right: number; wrong: number }
+
+function triOf(ids: number[]): TriState {
+  let right = 0
+  let wrong = 0
+  ids.forEach(id => {
+    const s = questionStatus.value[String(id)]
+    if (s === 'right') right++
+    else if (s === 'wrong') wrong++
+  })
+  return { right, wrong, untouched: ids.length - right - wrong }
 }
 
-function toggleExpand(node: BrowseNode) {
-  const next = new Set(expanded.value)
-  if (next.has(node.id)) next.delete(node.id)
-  else next.add(node.id)
-  expanded.value = next
+interface ModuleCard {
+  key: string
+  type: 'chapter' | 'paper'
+  name: string
+  questionIds: number[]
+  tri: TriState
+  linkable: boolean
+  /** chapter：模块覆盖的知识点名集合（随机刷抽题范围） */
+  names: string[]
+  /** paper：随机刷抽题范围 */
+  paperId?: number
+  /** 不可进入时的提示（如试卷未入库） */
+  hint?: string
 }
 
-function toggleCheck(node: BrowseNode) {
-  const next = new Set(checkedNodeIds.value)
-  if (next.has(node.id)) {
-    next.delete(node.id)
-    // 取消父节点 = 取消其全部后代
-    const drop = (n: BrowseNode) => {
-      next.delete(n.id)
-      n.children.forEach(drop)
-    }
-    node.children.forEach(drop)
-  } else {
-    next.add(node.id)
-    const add = (n: BrowseNode) => {
-      next.add(n.id)
-      n.children.forEach(add)
-    }
-    node.children.forEach(add)
-  }
-  checkedNodeIds.value = next
-}
-
-// 勾选的章节/知识点 → 知识点名字集合（题目按 kg_node_name 精确比对；不过滤章节时为 null = 全部）
-const idToNode = ref<Map<string, BrowseNode>>(new Map())
-const selectedKnowledgeNames = computed<Set<string> | null>(() => {
-  if (!hierarchy.value || !checkedNodeIds.value.size) return null
+/** 章节归属的全部知识点名（含子章节递归） */
+function collectChapterKpNames(chapterId: string, into: Set<string>) {
   const h = hierarchy.value
-  const names = new Set<string>()
-  const collectChapter = (chapterId: string) => {
-    ;(h.chapterKnowledgePoints.get(chapterId) || []).forEach(kp => names.add(kp.name))
-    ;(h.chapterChildren.get(chapterId) || []).forEach(child => collectChapter(child.id))
-  }
-  for (const id of checkedNodeIds.value) {
-    const graphNode = h.nodeMap.get(id)
-    if (graphNode) {
-      if (graphNode.type === 'Chapter') {
-        collectChapter(id)
-      } else {
-        names.add(graphNode.name)
-      }
-    } else {
-      // 兜底组（如"未挂接章节"）：收集其子树的知识点名
-      const treeNode = idToNode.value.get(id)
-      if (treeNode) {
-        const walk = (n: BrowseNode) => {
-          if (!n.isChapter) names.add(n.name)
-          n.children.forEach(walk)
-        }
-        walk(treeNode)
-      }
-    }
-  }
-  return names.size ? names : null
-})
-
-const paperNameOf = computed(() => {
-  const m = new Map<number, string>()
-  papers.value.forEach(p => m.set(p.id, p.original_filename))
-  return m
-})
-
-// ---- 本地过滤 pipeline ----
-const filteredQuestions = computed(() => {
-  let list = questions.value
-  const names = selectedKnowledgeNames.value
-  if (names) {
-    list = list.filter(q => q.kg_node_name && names.has(q.kg_node_name))
-  }
-  if (origin.value === 'bank') {
-    list = list.filter(q => !q.source_paper_id)
-  } else if (origin.value === 'paper' && paperId.value != null) {
-    list = list.filter(q => q.source_paper_id === paperId.value)
-  }
-  if (typeFilter.value) {
-    list = list.filter(q => q.question_type === typeFilter.value)
-  }
-  if (difficultyFilter.value != null) {
-    list = list.filter(q => q.question_difficulty === difficultyFilter.value)
-  }
-  const kw = keyword.value.trim()
-  if (kw) {
-    list = list.filter(q => q.question_description.includes(kw))
-  }
-  return list
-})
-
-// ---- 选题与开练 ----
-const pickedList = computed(() => questions.value.filter(q => picked.value.has(q.question_id)))
-
-function togglePick(id: number) {
-  const next = new Set(picked.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  picked.value = next
+  if (!h) return
+  ;(h.chapterKnowledgePoints.get(chapterId) || []).forEach(kp => into.add(kp.name))
+  ;(h.chapterChildren.get(chapterId) || []).forEach(c => collectChapterKpNames(c.id, into))
 }
 
-const allPicked = computed(
-  () => filteredQuestions.value.length > 0 && filteredQuestions.value.every(q => picked.value.has(q.question_id))
+const chapterCards = computed<ModuleCard[]>(() => {
+  const h = hierarchy.value
+  if (!h) return []
+  return h.topLevelChapters.map(ch => {
+    const names = new Set<string>()
+    collectChapterKpNames(ch.id, names)
+    const nameSet = names
+    const ids = questions.value
+      .filter(q => q.kg_node_name && nameSet.has(q.kg_node_name))
+      .map(q => q.question_id)
+    return {
+      key: `chapter:${ch.id}`,
+      type: 'chapter' as const,
+      name: ch.name,
+      questionIds: ids,
+      tri: triOf(ids),
+      linkable: ids.length > 0,
+      names: [...names],
+    }
+  })
+})
+
+// 未挂接到任何章节知识点的题（含无挂接题）兜底归组
+const uncategorizedCard = computed<ModuleCard | null>(() => {
+  const assigned = new Set<string>()
+  chapterCards.value.forEach(c => c.names.forEach(n => assigned.add(n)))
+  const ids = questions.value
+    .filter(q => !q.kg_node_name || !assigned.has(q.kg_node_name))
+    .map(q => q.question_id)
+  if (!ids.length) return null
+  return {
+    key: 'uncategorized',
+    type: 'chapter',
+    name: '未挂接知识点',
+    questionIds: ids,
+    tri: triOf(ids),
+    linkable: true,
+    names: [],
+  }
+})
+
+const paperCards = computed<ModuleCard[]>(() =>
+  papers.value.map(p => {
+    const ids = questions.value
+      .filter(q => q.source_paper_id === p.id)
+      .map(q => q.question_id)
+    const ingested = (p.ingested_count ?? 0) > 0
+    return {
+      key: `paper:${p.id}`,
+      type: 'paper' as const,
+      name: p.original_filename,
+      questionIds: ids,
+      tri: triOf(ids),
+      linkable: ingested && ids.length > 0,
+      names: [],
+      paperId: p.id,
+      hint: !ingested ? '未入库——先到急救页入库可练' : '题库中暂无该卷题目',
+    }
+  })
 )
 
-function togglePickAll() {
-  if (allPicked.value) {
-    picked.value = new Set()
-  } else {
-    picked.value = new Set(filteredQuestions.value.map(q => q.question_id))
+// ---- 第二层：模块题目列表 ----
+const activeKey = ref<string | null>(null)
+
+const activeCard = computed<ModuleCard | null>(() => {
+  if (!activeKey.value) return null
+  if (activeKey.value === 'uncategorized') return uncategorizedCard.value
+  return chapterCards.value.find(c => c.key === activeKey.value)
+    || paperCards.value.find(c => c.key === activeKey.value)
+    || null
+})
+
+const activeQuestions = computed<Question[]>(() => {
+  const card = activeCard.value
+  if (!card) return []
+  const byId = new Map(questions.value.map(q => [q.question_id, q]))
+  return card.questionIds.map(id => byId.get(id)).filter((q): q is Question => !!q)
+})
+
+function openModule(card: ModuleCard) {
+  if (!card.linkable) {
+    ElMessage.info(card.hint || '该模块暂无题目')
+    return
   }
+  activeKey.value = card.key
 }
 
-function startPractice() {
-  if (!picked.value.size) return
+function backToModules() {
+  activeKey.value = null
+}
+
+/** 模块是否支持随机刷（章节需有知识点范围；试卷按来源过滤；兜底组不提供） */
+function flowable(card: ModuleCard): boolean {
+  if (!card.linkable) return false
+  return card.type === 'paper' || card.names.length > 0
+}
+
+function startFlow(card: ModuleCard) {
   if (!course.value) return
+  const query: Record<string, string> = { mode: 'flow', module: String(course.value.course_id) }
+  if (card.type === 'paper' && card.paperId != null) query.paper = String(card.paperId)
+  else if (card.names.length) query.names = card.names.join(',')
+  router.push({ path: '/student/practice/panel', query })
+}
+
+/** 点题进入练习：带整个模块的 idList，练习面板内可顺序前后切换 */
+function practiceAt(index: number) {
+  if (!course.value || !activeCard.value) return
   router.push({
     path: '/student/practice/panel',
     query: {
-      idList: pickedList.value.map(q => q.question_id).join(','),
       module: String(course.value.course_id),
+      idList: activeCard.value.questionIds.join(','),
+      randomIndex: String(index),
     },
   })
 }
@@ -274,150 +268,124 @@ function statusLabel(q: Question): { text: string; cls: string } {
   if (s === 'wrong') return { text: '✗ 做错过', cls: 'aly-badge-red' }
   return { text: '未做', cls: 'aly-badge-orange' }
 }
-
-function sourceLabel(q: Question): string {
-  if (!q.source_paper_id) return '题库'
-  return paperNameOf.value.get(q.source_paper_id) || `卷#${q.source_paper_id}`
-}
 </script>
 
 <template>
   <div class="panel-body">
-    <div v-if="loading" class="aly-empty"><span>正在加载题库…</span></div>
+    <div v-if="loading" class="aly-empty"><span>正在加载题库模块…</span></div>
     <div v-else-if="errorText" class="error-box">
       <span>{{ errorText }}</span>
       <button class="aly-btn-ghost" @click="load">重试</button>
     </div>
 
-    <div v-else class="browse-layout">
-      <!-- 左列：章节树 + 筛选器 -->
-      <aside class="side">
-        <div class="aly-section-title">章节浏览（{{ graph?.original_filename || '未绑定基准图' }}）</div>
-        <div v-if="!tree.length" class="side-empty">课程未绑定图谱，无法按章节浏览</div>
-        <div v-else class="tree">
-          <template v-for="root in tree" :key="root.id">
-            <div class="tree-row" :class="{ chapter: root.isChapter }">
-              <span
-                v-if="root.isChapter && root.children.length"
-                class="arrow" :class="{ open: expanded.has(root.id) }"
-                @click="toggleExpand(root)"
-              >▸</span>
-              <label class="tree-label" @click.stop>
-                <input
-                  type="checkbox"
-                  :checked="checkedNodeIds.has(root.id)"
-                  @change="toggleCheck(root)"
-                />
-                <span class="tree-name mono" :title="root.name">{{ root.name }}</span>
-              </label>
-            </div>
-            <template v-if="root.isChapter && expanded.has(root.id)">
-              <template v-for="child in root.children" :key="child.id">
-                <div class="tree-row depth-1">
-                  <span
-                    v-if="child.isChapter && child.children.length"
-                    class="arrow" :class="{ open: expanded.has(child.id) }"
-                    @click="toggleExpand(child)"
-                  >▸</span>
-                  <label class="tree-label" @click.stop>
-                    <input
-                      type="checkbox"
-                      :checked="checkedNodeIds.has(child.id)"
-                      @change="toggleCheck(child)"
-                    />
-                    <span class="tree-name mono" :title="child.name">{{ child.name }}</span>
-                  </label>
-                </div>
-                <div v-if="child.isChapter && expanded.has(child.id)">
-                  <div v-for="leaf in child.children" :key="leaf.id" class="tree-row depth-2">
-                    <label class="tree-label" @click.stop>
-                      <input
-                        type="checkbox"
-                        :checked="checkedNodeIds.has(leaf.id)"
-                        @change="toggleCheck(leaf)"
-                      />
-                      <span class="tree-name mono" :title="leaf.name">{{ leaf.name }}</span>
-                    </label>
-                  </div>
-                </div>
-              </template>
-            </template>
-          </template>
-        </div>
+    <!-- 第二层：模块题目列表 -->
+    <div v-else-if="activeCard" class="module-list">
+      <div class="list-head">
+        <button class="aly-btn-ghost" @click="backToModules">← 返回模块</button>
+        <span class="list-title mono" :title="activeCard.name">{{ activeCard.name }}</span>
+        <span class="list-stats mono">
+          共 <b>{{ activeCard.questionIds.length }}</b>
+          · 未做 <b>{{ activeCard.tri.untouched }}</b>
+          · <i class="c-right">对 {{ activeCard.tri.right }}</i>
+          · <i class="c-wrong">错 {{ activeCard.tri.wrong }}</i>
+        </span>
+        <button v-if="flowable(activeCard)" class="aly-btn" @click="startFlow(activeCard)">
+          随机刷题 →
+        </button>
+      </div>
 
-        <div class="aly-section-title">筛选</div>
-        <div class="filters">
-          <select v-model="origin" class="f-select">
-            <option value="all">全部来源</option>
-            <option value="bank">仅题库种子</option>
-            <option value="paper" :disabled="!papers.length">按卷子</option>
-          </select>
-          <select v-if="origin === 'paper'" v-model.number="paperId" class="f-select">
-            <option :value="null" disabled>选择卷子</option>
-            <option
-              v-for="p in papers"
-              :key="p.id"
-              :value="p.id"
-              :disabled="!p.ingested_count"
-            >
-              {{ p.original_filename.slice(0, 24) }}
-              {{ p.ingested_count ? `（已入库 ${p.ingested_count} 题）` : '（未入库——先到急救页入库可练）' }}
-            </option>
-          </select>
-          <select v-model="typeFilter" class="f-select">
-            <option value="">全部题型</option>
-            <option v-for="(label, code) in TYPE_LABEL" :key="code" :value="code">{{ label }}</option>
-          </select>
-          <select v-model.number="difficultyFilter" class="f-select">
-            <option :value="null">全部难度</option>
-            <option v-for="(label, d) in DIFFICULTY_LABEL" :key="d" :value="Number(d)">{{ label }}</option>
-          </select>
-          <input v-model="keyword" class="f-input" placeholder="搜索题干关键字…" />
+      <div v-if="!activeQuestions.length" class="aly-empty"><span>该模块暂无题目</span></div>
+      <div v-else class="q-list">
+        <div
+          v-for="(q, i) in activeQuestions"
+          :key="q.question_id"
+          class="q-row"
+          @click="practiceAt(i)"
+        >
+          <span class="q-index mono">{{ i + 1 }}</span>
+          <span class="q-type">{{ TYPE_LABEL[q.question_type] ?? q.question_type }}</span>
+          <span class="q-diff" :title="`难度 ${q.question_difficulty}`">{{ DIFFICULTY_LABEL[q.question_difficulty] ?? q.question_difficulty }}</span>
+          <span class="q-content" :title="q.question_description">{{ q.question_description }}</span>
+          <span v-if="q.kg_node_name" class="q-node mono">{{ q.kg_node_name }}</span>
+          <span class="aly-badge" :class="statusLabel(q).cls">{{ statusLabel(q).text }}</span>
+          <span class="q-go">去做题 →</span>
         </div>
-      </aside>
+      </div>
+      <div class="action-note">点击任意一题进入练习——面板内"上一题 / 下一题"在本模块内顺序切换</div>
+    </div>
 
-      <!-- 右列：题目列表 -->
-      <section class="main">
-        <div class="list-head">
-          <span class="count">筛选出 <b>{{ filteredQuestions.length }}</b> 题 · 已选 <b>{{ picked.size }}</b> 题</span>
-          <button class="aly-btn-ghost" :disabled="!filteredQuestions.length" @click="togglePickAll">
-            {{ allPicked ? '取消全选' : '全选筛选结果' }}
-          </button>
-        </div>
-
-        <div v-if="!filteredQuestions.length" class="aly-empty">
-          <span>没有符合筛选条件的题目——换个章节/来源/题型试试</span>
-        </div>
-        <div v-else class="q-list">
-          <label
-            v-for="q in filteredQuestions"
-            :key="q.question_id"
-            class="q-row"
-            :class="{ picked: picked.has(q.question_id) }"
+    <!-- 第一层：模块入口 -->
+    <div v-else class="modules-view">
+      <div class="module-section">
+        <div class="aly-section-title">章节模块（{{ chapterCards.length }}）</div>
+        <div class="card-grid">
+          <div
+            v-for="card in chapterCards"
+            :key="card.key"
+            class="bank-card"
+            :class="{ disabled: !card.linkable }"
+            @click="openModule(card)"
           >
-            <input
-              type="checkbox"
-              :checked="picked.has(q.question_id)"
-              @change="togglePick(q.question_id)"
-            />
-            <span class="q-type">{{ TYPE_LABEL[q.question_type] ?? q.question_type }}</span>
-            <span class="q-diff" :title="`难度 ${q.question_difficulty}`">{{ DIFFICULTY_LABEL[q.question_difficulty] ?? q.question_difficulty }}</span>
-            <span class="q-content" :title="q.question_description">{{ q.question_description }}</span>
-            <span v-if="q.kg_node_name" class="q-node mono">{{ q.kg_node_name }}</span>
-            <span class="aly-badge" :class="statusLabel(q).cls">{{ statusLabel(q).text }}</span>
-            <span class="aly-badge" :class="q.source_paper_id ? 'aly-badge-accent' : 'aly-badge-green'">
-              {{ sourceLabel(q) }}
-            </span>
-          </label>
-        </div>
+            <div class="card-name mono" :title="card.name">{{ card.name }}</div>
+            <div class="card-stats mono">
+              <template v-if="card.questionIds.length">
+                共 {{ card.questionIds.length }} · 未做 {{ card.tri.untouched }}
+                · <i class="c-right">对 {{ card.tri.right }}</i>
+                · <i class="c-wrong">错 {{ card.tri.wrong }}</i>
+              </template>
+              <i v-else class="c-none">暂无题目</i>
+            </div>
+            <div class="card-foot">
+              <span class="enter-hint">{{ card.linkable ? '进入模块 →' : '' }}</span>
+              <button v-if="flowable(card)" class="aly-btn-ghost" @click.stop="startFlow(card)">随机刷</button>
+            </div>
+          </div>
 
-        <div class="action-bar">
-          <button class="aly-btn" :disabled="!picked.size" @click="startPractice">
-            开始练习（{{ picked.size }} 题）→
-          </button>
-          <span class="action-note">判分与掌握度计入做题闭环；选择题可只挑不会的</span>
+          <!-- 未挂接知识点的题兜底组 -->
+          <div
+            v-if="uncategorizedCard"
+            class="bank-card"
+            @click="openModule(uncategorizedCard)"
+          >
+            <div class="card-name mono">{{ uncategorizedCard.name }}</div>
+            <div class="card-stats mono">
+              共 {{ uncategorizedCard.questionIds.length }} · 未做 {{ uncategorizedCard.tri.untouched }}
+              · <i class="c-right">对 {{ uncategorizedCard.tri.right }}</i>
+              · <i class="c-wrong">错 {{ uncategorizedCard.tri.wrong }}</i>
+            </div>
+            <div class="card-foot">
+              <span class="enter-hint">进入模块 →</span>
+            </div>
+          </div>
         </div>
-      </section>
+      </div>
+
+      <div v-if="paperCards.length" class="module-section">
+        <div class="aly-section-title">试卷模块（{{ paperCards.length }}）</div>
+        <div class="card-grid">
+          <div
+            v-for="card in paperCards"
+            :key="card.key"
+            class="bank-card paper"
+            :class="{ disabled: !card.linkable }"
+            @click="openModule(card)"
+          >
+            <div class="card-name mono" :title="card.name">{{ card.name }}</div>
+            <div class="card-stats mono">
+              <template v-if="card.linkable">
+                共 {{ card.questionIds.length }} · 未做 {{ card.tri.untouched }}
+                · <i class="c-right">对 {{ card.tri.right }}</i>
+                · <i class="c-wrong">错 {{ card.tri.wrong }}</i>
+              </template>
+              <i v-else class="c-none">{{ card.hint }}</i>
+            </div>
+            <div class="card-foot">
+              <span class="enter-hint">{{ card.linkable ? '进入模块 →' : '' }}</span>
+              <button v-if="flowable(card)" class="aly-btn-ghost" @click.stop="startFlow(card)">随机刷</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -439,127 +407,142 @@ function sourceLabel(q: Question): string {
   font-size: 13px;
 }
 
-.browse-layout {
-  display: grid;
-  grid-template-columns: 280px 1fr;
-  gap: 16px;
-  align-items: start;
+.modules-view {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
-.side {
+.module-section {
+  .aly-section-title {
+    margin-bottom: 10px;
+  }
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.bank-card {
   background: var(--bg-secondary);
   border: 1px solid var(--bg-divider);
   border-radius: var(--radius-md);
-  padding: 14px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 640px;
-  overflow-y: auto;
-
-  .side-empty {
-    font-size: 12px;
-    color: var(--text-tertiary);
-    padding: 8px 0;
-  }
-}
-
-.tree {
-  display: flex;
-  flex-direction: column;
-}
-
-.tree-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 4px;
-  border-radius: var(--radius-sm);
-  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
 
   &:hover {
-    background: var(--accent-soft);
+    background: var(--bg-content);
+    border-color: var(--accent-border);
+    transform: translateY(-2px);
+
+    .enter-hint {
+      color: var(--color-primary);
+    }
   }
 
-  &.chapter > .tree-label .tree-name {
+  &.disabled {
+    cursor: default;
+    opacity: 0.65;
+
+    &:hover {
+      background: var(--bg-secondary);
+      border-color: var(--bg-divider);
+      transform: none;
+    }
+  }
+
+  &.paper .card-name::before {
+    content: '卷 ';
+    color: var(--color-primary);
+    font-weight: 700;
+  }
+
+  .card-name {
+    font-size: 13px;
     font-weight: 700;
     color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  &.depth-1 {
-    margin-left: 18px;
-  }
-
-  &.depth-2 {
-    margin-left: 36px;
-  }
-
-  .arrow {
-    width: 14px;
+  .card-stats {
+    font-size: 11px;
     color: var(--text-tertiary);
-    cursor: pointer;
-    transition: transform 0.15s ease;
-    flex-shrink: 0;
 
-    &.open {
-      transform: rotate(90deg);
+    i {
+      font-style: normal;
     }
+
+    .c-right { color: var(--green); }
+    .c-wrong { color: var(--red); }
+    .c-none { color: var(--orange); }
   }
 
-  .tree-label {
+  .card-foot {
     display: flex;
     align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    min-width: 0;
+    justify-content: space-between;
+    min-height: 26px;
 
-    input[type='checkbox'] {
-      accent-color: var(--color-primary);
-      flex-shrink: 0;
+    .enter-hint {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      transition: color 0.2s ease;
     }
 
-    .tree-name {
-      color: var(--text-secondary);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    .aly-btn-ghost {
+      font-size: 11px;
+      padding: 3px 10px;
     }
   }
 }
 
-.filters {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.f-select,
-.f-input {
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--bg-divider);
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
-.main {
+.module-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-width: 0;
 }
 
 .list-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--text-tertiary);
+  gap: 12px;
+  flex-wrap: wrap;
 
-  b {
-    color: var(--color-primary);
+  .list-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-primary);
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .list-stats {
+    font-size: 12px;
+    color: var(--text-tertiary);
+    flex: 1;
+
+    b { color: var(--text-primary); }
+
+    i {
+      font-style: normal;
+      &.c-right { color: var(--green); }
+      &.c-wrong { color: var(--red); }
+    }
+  }
+
+  .aly-btn {
+    font-size: 12px;
+    padding: 5px 14px;
   }
 }
 
@@ -584,15 +567,17 @@ function sourceLabel(q: Question): string {
 
   &:hover {
     background: var(--accent-soft);
+
+    .q-go {
+      color: var(--color-primary);
+    }
   }
 
-  &.picked {
-    background: var(--accent-soft);
-  }
-
-  input[type='checkbox'] {
-    accent-color: var(--color-primary);
+  .q-index {
+    color: var(--text-tertiary);
+    width: 26px;
     flex-shrink: 0;
+    text-align: right;
   }
 
   .q-type {
@@ -626,16 +611,17 @@ function sourceLabel(q: Question): string {
     white-space: nowrap;
     flex-shrink: 0;
   }
-}
 
-.action-bar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-
-  .action-note {
+  .q-go {
     font-size: 11px;
     color: var(--text-tertiary);
+    flex-shrink: 0;
+    transition: color 0.15s ease;
   }
+}
+
+.action-note {
+  font-size: 11px;
+  color: var(--text-tertiary);
 }
 </style>

@@ -79,14 +79,16 @@ export const fetchQuestionById = (questionId: number): Promise<Question> => {
 }
 
 /** 刷题流抽题：未做过优先 + 做错可重现，排除已做对
- *  @param kgNodeNames 章节下知识点集合（逗号分隔）；空=全课程
+ *  @param kgNodeNames 章节下知识点集合；空=不限知识点
  *  @param excludeQuestionId 排除刚做过的题
+ *  @param sourcePaperId 来源试卷过滤（试卷模块随机刷）
  *  question 为 null = 范围内已刷完
  */
 export const fetchNextQuestion = (
   courseId: number,
   kgNodeNames: string[] = [],
-  excludeQuestionId?: number
+  excludeQuestionId?: number,
+  sourcePaperId?: number
 ): Promise<{
   question: Question | null
   stats: { total: number; untouched: number; wrong: number; done_right: number }
@@ -96,6 +98,7 @@ export const fetchNextQuestion = (
       course_id: courseId,
       kg_node_names: kgNodeNames.join(','),
       exclude_question_id: excludeQuestionId,
+      source_paper_id: sourcePaperId,
     }
   })
 }

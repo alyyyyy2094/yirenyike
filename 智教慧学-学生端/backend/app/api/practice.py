@@ -99,8 +99,9 @@ async def get_wrong_records_grouped(
 @router.get("/next-question")
 async def get_next_question(
     course_id: int = Query(...),
-    kg_node_names: Optional[str] = Query(None, description="章节下知识点集合，逗号分隔；空=全课程"),
+    kg_node_names: Optional[str] = Query(None, description="章节下知识点集合，逗号分隔；空=不限知识点"),
     exclude_question_id: Optional[int] = Query(None, description="排除刚做过的题"),
+    source_paper_id: Optional[int] = Query(None, description="来源试卷过滤（试卷模块随机刷）"),
     current_user: dict = Depends(get_current_user_optional),
     db: AsyncSession = Depends(get_db),
 ):
@@ -113,6 +114,7 @@ async def get_next_question(
         current_user.get("id"), course_id, db,
         kg_node_names=names or None,
         exclude_question_id=exclude_question_id,
+        source_paper_id=source_paper_id,
     )
     return result
 

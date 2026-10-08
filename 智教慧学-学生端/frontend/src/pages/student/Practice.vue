@@ -21,7 +21,7 @@
                   : '考点：点击展开' }}
               </el-tag>
               <span v-if="flowStats" class="flow-stats mono">
-                未做 {{ flowStats.untouched }} · 错题 {{ flowStats.wrong }} · 已掌握 {{ flowStats.done_right }} / 共 {{ flowStats.total }}
+                〔{{ flowScopeLabel }}〕未做 {{ flowStats.untouched }} · 错题 {{ flowStats.wrong }} · 已掌握 {{ flowStats.done_right }} / 共 {{ flowStats.total }}
               </span>
               <div class="question-actions">
                 <el-button size="small" type="primary" plain :loading="flowLoading" @click="loadFlowQuestion(currentQuestion.question_id)">下一题</el-button>
@@ -108,7 +108,7 @@
         <!-- 暂无题目 -->
         <div class="section-container" v-else-if="!loading">
            <div class="question-header">
-            <h3 class="title-red">{{ flowExhausted ? '本章已刷完' : emptyQuestionMessage }}</h3>
+            <h3 class="title-red">{{ flowExhausted ? '本模块已刷完' : emptyQuestionMessage }}</h3>
             <div class="question-actions">
               <el-button size="small" type="info" plain @click="goBack">返回上一级</el-button>
             </div>
@@ -120,8 +120,8 @@
             </p>
             <p class="flow-done-tip">
               {{ flowStats.wrong > 0
-                ? '还有错题未攻克——回分类题库勾选对应章节定向重练，或切换其他章节继续。'
-                : '未做/错题都已清空——去分类题库找新卷子的题，或切换其他章节。' }}
+                ? '还有错题未攻克——回分类题库进入对应模块定向重练，或换其他模块继续。'
+                : '未做/错题都已清空——回分类题库换其他模块，或等新卷子入库。' }}
             </p>
           </div>
         </div>
@@ -335,13 +335,19 @@ const submittedAnswer = ref('')
 const cachedIdList = ref<number[]>([])
 const cachedIndex = ref(0)
 
-// ---- 刷题流（2026-10-08 交互升级）：章节随机未做/错题 + 考点折叠 + 相似题 ----
+// ---- 刷题流（2026-10-08 交互升级）：章节/试卷模块随机未做/错题 + 考点折叠 + 相似题 ----
 const isFlowMode = computed(() => route.query.mode === 'flow')
 const flowNames = ref<string[]>([])
+const flowPaperId = ref<number | undefined>(undefined) // 试卷模块刷题：按来源卷过滤
 const flowStats = ref<{ total: number; untouched: number; wrong: number; done_right: number } | null>(null)
 const flowLoading = ref(false)
 const flowExhausted = ref(false)
 const showKnowledge = ref(false) // 考点折叠：默认收起，提交判分后自动展开
+
+/** 刷题范围标签（题头统计前展示，防止不知道自己在刷哪个范围） */
+const flowScopeLabel = computed(() =>
+  flowPaperId.value != null ? '试卷模块' : (flowNames.value.length ? '章节模块' : '全课程')
+)
 
 const currentQuestion = computed(() => {
   return questions.value[currentIndex.value] || null
@@ -371,9 +377,11 @@ onMounted(async () => {
   const kgNodeName = practiceNodeName.value || undefined
   const questionId = questionIdStr ? parseInt(questionIdStr, 10) : undefined
 
-  // 刷题流：章节随机未做/错题，逐题抽放（2026-10-08 交互升级）
+  // 刷题流：章节/试卷模块随机未做/错题，逐题抽放（2026-10-08 交互升级）
   if (isFlowMode.value) {
     flowNames.value = (route.query.names as string || '').split(',').map(s => s.trim()).filter(Boolean)
+    const paperStr = route.query.paper as string | undefined
+    flowPaperId.value = paperStr ? parseInt(paperStr, 10) : undefined
     await loadFlowQuestion()
     return
   }
@@ -530,12 +538,12 @@ const loadFlowQuestion = async (excludeId?: number) => {
   if (!courseId) return
   flowLoading.value = true
   try {
-    const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId)
+    const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId, flowPaperId.value)
     flowStats.value = resp.stats
     if (!resp.question) {
       flowExhausted.value = true
       questions.value = []
-      ElMessage.success('本章未做/错题已刷完，可切换章节或去分类题库定向找题')
+      ElMessage.success('本范围未做/错题已刷完，可回分类题库换模块继续')
       return
     }
     flowExhausted.value = false
@@ -581,7 +589,7 @@ const refreshFlowStats = async () => {
   const courseId = Number(route.query.module)
   if (!courseId) return
   try {
-    const resp = await fetchNextQuestion(courseId, flowNames.value, currentQuestion.value?.question_id)
+    const resp = await fetchNextQuestion(courseId, flowNames.value, currentQuestion.value?.question_id, flowPaperId.value)
     flowStats.value = resp.stats
   } catch {
     // 统计刷新失败不影响做题

@@ -492,12 +492,14 @@ class PracticeService:
         db: AsyncSession,
         kg_node_names: Optional[list[str]] = None,
         exclude_question_id: Optional[int] = None,
+        source_paper_id: Optional[int] = None,
     ) -> Optional[dict]:
         """刷题流抽题：未做过优先 + 做错可重现，排除已做对（2026-10-08 交互升级）
 
         Args:
-            kg_node_names: 章节下知识点集合（勾选章节后传入）；空 = 全课程
+            kg_node_names: 章节下知识点集合（章节模块刷题传入）；空 = 不限知识点
             exclude_question_id: "下一题"时排除刚做过的题
+            source_paper_id: 来源试卷过滤（试卷模块刷题传入）；与 kg_node_names 同时给出时取交集
 
         Returns:
             {"question": QuestionResponse|None, "stats": {total/untouched/wrong/done_right}}
@@ -506,6 +508,8 @@ class PracticeService:
         questions = list((await db.execute(
             select(Question).filter_by(course_id=course_id)
         )).scalars())
+        if source_paper_id is not None:
+            questions = [q for q in questions if q.source_paper_id == source_paper_id]
         if kg_node_names:
             names = set(kg_node_names)
             questions = [q for q in questions if q.kg_node_name in names]
