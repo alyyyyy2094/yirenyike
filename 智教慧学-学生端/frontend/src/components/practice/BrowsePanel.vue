@@ -452,17 +452,17 @@ function statusLabel(q: Question): { text: string; cls: string } {
 }
 
 .bank-card {
-  /* 模块卡粉调加强（用户反馈"粉色不够、字体发黑"）：更实的粉底 + 粉色标题 + 粉调正文，
-     与"分类题库"标签胶囊同款观感；浅色主题同步适配 */
-  --card-bg: rgba(244, 114, 182, 0.2);
-  --card-bg-hover: rgba(244, 114, 182, 0.3);
-  --card-border: var(--accent-border);
+  /* 模块卡走"粉描边"方案（用户反馈）：卡底保持常规面板色，粉色集中在描边与标题，
+     悬停铺极淡粉晕；浅色主题同步适配 */
+  --card-bg: var(--bg-secondary);
+  --card-bg-hover: rgba(244, 114, 182, 0.1);
+  --card-border: rgba(244, 114, 182, 0.45);
   --card-title: var(--color-primary);
   --card-text: #d8c3d2;
 
   html[data-theme='light'] & {
-    --card-bg: rgba(219, 39, 119, 0.12);
-    --card-bg-hover: rgba(219, 39, 119, 0.2);
+    --card-bg-hover: rgba(219, 39, 119, 0.08);
+    --card-border: rgba(219, 39, 119, 0.35);
     --card-text: #6d5560;
   }
 
