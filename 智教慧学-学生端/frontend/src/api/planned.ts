@@ -91,6 +91,7 @@ export const PREFERENCE_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 既有核心功能（已接通，入口见导航） ---------------- */
 
 export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
+  { method: 'POST', path: '/ai/chat/guided', desc: '引导练习B网关：严格登录，显式解析/确认只读；AI提示生成和页面尚未接入', status: 'live' },
   { method: 'POST', path: '/practice/recommendation/next', desc: '下一题推荐（后端已实现，页面待接；需登录，按薄弱/当前错题优先新题，附理由、支持本轮排除，无模型调用）', status: 'live' },
   // 旧 /learning/mastery/course 与 /knowledge 手工覆盖接口已移除；掌握度由做题记账。
   { method: 'GET', path: '/kg/graph/data', desc: '图数据（with_mastery=true 已落地：节点合入 mastery 0~1，null=未学过）', status: 'live' },
