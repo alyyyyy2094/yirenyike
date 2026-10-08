@@ -27,6 +27,8 @@ class QuestionResponse(BaseModel):
     question_explanation: Optional[str] = None
     course_id: int
     kg_node_name: Optional[str] = None
+    # 期末急救 M3：来源试卷（exam_papers.id）；NULL=常规题库题（分类题库的来源筛选用）
+    source_paper_id: Optional[int] = None
     created_at: datetime
     updated_at: datetime
     class Config:

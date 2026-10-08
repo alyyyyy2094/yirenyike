@@ -88,6 +88,20 @@ export const PREFERENCE_ENDPOINTS: EndpointSpec[] = [
   { method: 'PUT', path: '/preferences', desc: '保存偏好（缺失时全部走默认档：直答优先、风格中性）', status: 'planned' },
 ]
 
+/* ---------------- 期末急救（试卷解析与复习路径，docs/plans/智教慧学-期末急救） ---------------- */
+
+export const EXAM_ENDPOINTS: EndpointSpec[] = [
+  { method: 'POST', path: '/exam/papers', desc: '上传试卷（PDF/MD/TXT）→ LLM 结构化拆题 → 按 kg_node_name 挂接基准图知识点（置信度分级）', status: 'live' },
+  { method: 'GET', path: '/exam/papers/status/{task_id}', desc: '解析进度轮询；pending_confirm 时题目落库，低置信度挂接待人工确认', status: 'live' },
+  { method: 'GET', path: '/exam/papers', desc: '试卷清单（状态：pending/processing/pending_confirm/completed/failed）', status: 'live' },
+  { method: 'GET', path: '/exam/papers/{id}', desc: '试卷详情：题目清单 + 挂接结果（确认页数据源）', status: 'live' },
+  { method: 'PUT', path: '/exam/questions/{id}', desc: '人工改挂知识点（manual 满置信；名字必须来自图谱节点搜索出口）', status: 'live' },
+  { method: 'POST', path: '/exam/papers/{id}/confirm', desc: '确认落定：挂接裁决生效，回写题数与总分（completed 后进入聚合）', status: 'live' },
+  { method: 'DELETE', path: '/exam/papers/{id}', desc: '删除试卷及题目（图谱与题库不受影响；试卷不建图）', status: 'live' },
+  { method: 'GET', path: '/exam/overview', desc: '多卷聚合 + 复习路径 TopN（ROI=考频×分值×(1−掌握度)，纯规则可复算；卷数<3 明牌样本不足）', status: 'live' },
+  { method: 'POST', path: '/exam/advice', desc: 'LLM 复习建议文案（规则算优先级、LLM 只管说法；失败回退规则文案）', status: 'live' },
+]
+
 /* ---------------- 既有核心功能（已接通，入口见导航） ---------------- */
 
 export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
@@ -100,5 +114,7 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/ai/agent/chat', desc: 'Agent 对话（需登录；服务端画像 + 检索掌握度标注，真实模型对比待验收）', status: 'live' },
   { method: 'POST', path: '/ai/chat/deep', desc: '深度解答（需登录；默认按教材检索注入出处；可选 source_document_ids 指定资料——仅基于该资料回答并标注（资料 章节路径））', status: 'live' },
   { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
+  { method: 'GET', path: '/practice/next-question', desc: '刷题流抽题：未做优先+错题重现，支持章节知识点/来源试卷（source_paper_id）范围过滤', status: 'live' },
+  { method: 'GET', path: '/practice/question-status', desc: '课程全部题目做题三态（分类题库模块对错徽标数据源）', status: 'live' },
   { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五将结构化落图、自动核销）', status: 'live' },
 ]

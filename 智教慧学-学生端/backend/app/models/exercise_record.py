@@ -1,11 +1,14 @@
 """ExerciseRecord SQLAlchemy ORM 模型"""
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, SmallInteger, String, Text, func, Index, CheckConstraint
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, SmallInteger, String, Text, func, Index, CheckConstraint
 from app.core.database import Base
+
+# SQLite（测试内存库）不支持 BIGINT 主键自增，方言级回退 INTEGER；PostgreSQL 生产不受影响
+_PK_BIGINT = BigInteger().with_variant(Integer(), "sqlite")
 
 
 class ExerciseRecord(Base):
     __tablename__ = "exercise_records"
-    do_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    do_id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)
     question_id = Column(BigInteger, ForeignKey("questions.question_id"), nullable=False, index=True)
     stu_id = Column(BigInteger, ForeignKey("students.stu_id"), nullable=False, index=True)
     kg_id = Column(BigInteger, ForeignKey("kg_graphs.id"), nullable=True)

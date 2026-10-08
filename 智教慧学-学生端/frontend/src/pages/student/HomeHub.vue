@@ -9,8 +9,6 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { fetchDashboardProgress } from '@/api/learning'
 import request from '@/utils/request'
-import ApiPanel from '@/components/aly/ApiPanel.vue'
-import { HOME_ENDPOINTS } from '@/api/planned'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -159,7 +157,6 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 
       <!-- 接口清单 -->
       <section class="section">
-        <ApiPanel :endpoints="HOME_ENDPOINTS" title="主页数据接口" />
       </section>
     </div>
   </div>

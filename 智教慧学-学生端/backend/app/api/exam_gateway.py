@@ -1,0 +1,530 @@
+"""期末急救网关 — 试卷上传/状态回写/确认流 + 复习路径
+
+照 kg_gateway 的上传-轮询-回写骨架，全部接口严格学生认证（get_current_user，
+不重蹈"可选认证回退 uid=1"技术债）。流程：
+  1. POST /papers            — mkstemp 存文件 → 建 exam_papers(pending) → 转发 ai 入队
+  2. GET  /papers/status     — 代理轮询；terminal 时把拆题+挂接结果幂等回写 exam_questions
+  3. PUT  /questions/{id}    — 低置信度题目人工改挂（manual 满置信）
+  4. POST /papers/{id}/confirm — 确认落定（completed + 统计回写）
+  5. GET  /overview          — 多卷聚合 + ROI 复习路径（纯规则，见 exam_service）
+  6. POST /advice            — 转发 ai 复习建议（LLM 文案，调用方可降级）
+"""
+
+import logging
+import os
+import tempfile
+from urllib.parse import quote
+
+import httpx
+import redis.asyncio as aioredis
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.database import async_session, get_db
+from app.core.deps import get_current_user
+from app.models.source_document import SourceDocument
+from app.schemas.exam import (
+    PaperDetail,
+    PaperListItem,
+    PaperSubmitResponse,
+    QuestionRelinkRequest,
+    RescueOverviewResponse,
+)
+from app.services.exam_service import ExamService
+from app.services.kg_graph_service import KgGraphService
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+EXAM_UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "exam_uploads")
+# 临时目录可能被系统清理，使用前确保存在
+os.makedirs(EXAM_UPLOAD_DIR, exist_ok=True)
+
+# 试卷输入类型：PDF（走 OCR）与文字卷直读（与 ai exam_pipeline 白名单一致）
+EXAM_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt"}
+
+
+def _ai_headers() -> dict[str, str]:
+    return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
+
+
+async def _ai_post(path: str, payload: dict) -> dict:
+    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+        response = await client.post(
+            f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers(), json=payload
+        )
+        if response.status_code >= 400:
+            detail = response.text
+            try:
+                detail = response.json().get("detail", detail)
+            except Exception:
+                pass
+            raise HTTPException(status_code=response.status_code, detail=detail)
+        return response.json()
+
+
+async def _ai_get(path: str) -> dict:
+    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+        response = await client.get(f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers())
+        if response.status_code >= 400:
+            detail = response.text
+            try:
+                detail = response.json().get("detail", detail)
+            except Exception:
+                pass
+            raise HTTPException(status_code=response.status_code, detail=detail)
+        return response.json()
+
+
+async def _ai_delete(path: str, payload: dict) -> dict:
+    async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+        response = await client.request(
+            "DELETE", f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers(), json=payload
+        )
+        if response.status_code >= 400:
+            detail = response.text
+            try:
+                detail = response.json().get("detail", detail)
+            except Exception:
+                pass
+            raise HTTPException(status_code=response.status_code, detail=detail)
+        return response.json()
+
+
+def _question_options(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        import json
+
+        data = json.loads(raw)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+@router.post("/papers", response_model=PaperSubmitResponse)
+async def upload_paper(
+    file: UploadFile = File(...),
+    kg_graph_id: int | None = Form(None, description="挂接目标基准图；缺省取最近一张 completed 图"),
+    current_user: dict = Depends(get_current_user),
+):
+    """上传试卷并提交解析任务（拆题 → 挂接 → 待人工确认）"""
+    original_name = file.filename or "upload"
+    safe_suffix = os.path.splitext(original_name)[1].lower()
+    if safe_suffix not in EXAM_UPLOAD_ALLOWED_SUFFIXES:
+        raise HTTPException(status_code=400, detail=f"不支持的文件类型: {safe_suffix or '(无扩展名)'}，仅支持 PDF/MD/TXT")
+
+    content = await file.read()
+    fd, file_path = tempfile.mkstemp(dir=EXAM_UPLOAD_DIR, prefix="exam_", suffix=safe_suffix)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(content)
+    except Exception:
+        try:
+            os.unlink(file_path)
+        except OSError:
+            pass
+        raise
+
+    # 解析目标基准图：显式指定优先，否则取最近完成的图（仿笔记合并入口）
+    async with async_session() as db:
+        kg_service = KgGraphService()
+        target_name = None
+        if kg_graph_id is not None:
+            target = await kg_service.get_graph_by_id(kg_graph_id, db)
+            if target is None:
+                raise HTTPException(status_code=404, detail=f"目标图谱 {kg_graph_id} 不存在")
+            target_name = target.graph_name
+        else:
+            graphs = await kg_service.list_graphs(db)
+            completed = [g for g in graphs if g.status == "completed"]
+            if not completed:
+                raise HTTPException(status_code=404, detail="没有可用的基准图，请先构建基准图谱")
+            kg_graph_id = completed[0].id
+            target_name = completed[0].graph_name
+
+        paper = await ExamService().create_paper(
+            original_filename=original_name,
+            file_path=file_path,
+            kg_graph_id=kg_graph_id,
+            db=db,
+        )
+
+        # 资料原文存档（试卷纳入资料域）：试卷成为 deep"资料范围"可选资料。
+        # 文本类存全文，PDF 存档行但不可预览；同图同文件名刷新（重传幂等对齐）。
+        # 存档失败安静降级——不阻断解析主流程。
+        text_content: str | None = None
+        if safe_suffix in (".md", ".txt"):
+            text_content = content.decode("utf-8", errors="replace")
+        try:
+            existing = (await db.execute(
+                select(SourceDocument).where(
+                    SourceDocument.kg_graph_id == kg_graph_id,
+                    SourceDocument.filename == original_name,
+                )
+            )).scalar_one_or_none()
+            if existing is not None:
+                existing.content = text_content
+            else:
+                db.add(SourceDocument(
+                    kg_graph_id=kg_graph_id, filename=original_name, content=text_content,
+                ))
+            await db.commit()
+        except Exception as exc:
+            logger.warning(f"试卷原文存档失败（解析不受影响）: {exc}")
+
+    # 转发 ai 入队（ai 侧 worker 消费 paper_parse）
+    result = await _ai_post("/exam/parse", {
+        "file_path": file_path,
+        "graph_name": target_name,
+        "kg_graph_id": kg_graph_id,
+    })
+    task_id = result.get("task_id", "")
+
+    # task_id → paper_id 映射（状态轮询时回写用，24h 过期对齐结果 TTL）
+    if task_id:
+        r = aioredis.from_url(settings.REDIS_URL)
+        try:
+            await r.set(f"exam:task_map:{task_id}", str(paper.id), ex=86400)
+        finally:
+            await r.aclose()
+
+    return PaperSubmitResponse(
+        paper_id=paper.id,
+        task_id=task_id,
+        status="pending",
+        status_url=f"/api/exam/papers/status/{task_id}",
+    )
+
+
+@router.get("/papers/status/{task_id}")
+async def get_paper_status(
+    task_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    """轮询解析状态；terminal（pending_confirm/failed）时幂等回写 PostgreSQL"""
+    result = await _ai_get(f"/exam/parse/status/{task_id}")
+    status = result.get("status")
+
+    if status not in ("pending_confirm", "failed", "completed"):
+        return {"task_id": task_id, "status": "processing"}
+
+    r = aioredis.from_url(settings.REDIS_URL)
+    paper_text_raw = None
+    try:
+        paper_id_raw = await r.get(f"exam:task_map:{task_id}")
+        paper_text_raw = await r.get(f"exam:text:{task_id}")
+    finally:
+        await r.aclose()
+    if not paper_id_raw:
+        return result
+    paper_id = int(paper_id_raw)
+
+    service = ExamService()
+    async with async_session() as db:
+        paper = await service.get_paper(paper_id, db)
+        if paper is None:
+            return result
+        # 幂等：状态已是终态（题目已落表）则不重复回写
+        if paper.status in ("pending_confirm", "completed"):
+            return result
+        if status == "failed":
+            await service.update_paper_status(paper_id, "failed", db, error=result.get("error"))
+            return result
+        # pending_confirm：题目落表 + 全文落列 + 更新卷状态
+        questions = result.get("questions") or []
+        await service.replace_paper_questions(paper_id, questions, db)
+        if paper_text_raw:
+            await service.save_paper_text(paper_id, str(paper_text_raw), db)
+        await service.update_paper_status(paper_id, "pending_confirm", db)
+    # 全文已落列，清理中转键
+    if paper_text_raw:
+        r = aioredis.from_url(settings.REDIS_URL)
+        try:
+            await r.delete(f"exam:text:{task_id}")
+        finally:
+            await r.aclose()
+    return result
+
+
+@router.get("/papers", response_model=list[PaperListItem])
+async def list_papers(
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """试卷清单（新卷在前；含各卷已入库题数）"""
+    service = ExamService()
+    papers = await service.list_papers(db)
+    ingested_map = await service.count_ingested_batch(db)
+    return [
+        PaperListItem(
+            id=p.id,
+            original_filename=p.original_filename,
+            kg_graph_id=p.kg_graph_id,
+            status=p.status,
+            error=p.error,
+            question_count=p.question_count or 0,
+            total_score=p.total_score,
+            ingested_count=ingested_map.get(p.id, 0),
+            created_at=p.created_at.isoformat() if p.created_at else None,
+        )
+        for p in papers
+    ]
+
+
+@router.get("/papers/{paper_id}", response_model=PaperDetail)
+async def get_paper_detail(
+    paper_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """试卷详情：题目清单 + 挂接结果（确认页数据源）"""
+    service = ExamService()
+    paper = await service.get_paper(paper_id, db)
+    if paper is None:
+        raise HTTPException(status_code=404, detail="试卷不存在")
+    questions = await service.list_questions(paper_id, db)
+    return PaperDetail(
+        id=paper.id,
+        original_filename=paper.original_filename,
+        kg_graph_id=paper.kg_graph_id,
+        status=paper.status,
+        error=paper.error,
+        question_count=paper.question_count or 0,
+        total_score=paper.total_score,
+        created_at=paper.created_at.isoformat() if paper.created_at else None,
+        ingested_count=await service.count_ingested(paper_id, db),
+        questions=[
+            {
+                "id": q.id,
+                "question_no": q.question_no,
+                "question_type": q.question_type,
+                "content": q.content,
+                "options": _question_options(q.options),
+                "score": q.score,
+                "answer": q.answer,
+                "kg_node_name": q.kg_node_name,
+                "kg_node_uid": q.kg_node_uid,
+                "match_type": q.match_type,
+                "confidence": q.confidence,
+                "confirmed": bool(q.confirmed),
+            }
+            for q in questions
+        ],
+    )
+
+
+@router.delete("/papers/{paper_id}")
+async def delete_paper(
+    paper_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """删除试卷及其题目（已入库题库的卷题保留；资料存档与检索切片联动清理）"""
+    service = ExamService()
+    paper = await service.get_paper(paper_id, db)
+    if paper is None:
+        raise HTTPException(status_code=404, detail="试卷不存在")
+    deleted = await service.delete_paper(paper_id, db)
+
+    # 联动清理：资料原文存档 + 试卷检索切片（尽力而为，不阻断删除）
+    cleaned_chunks = 0
+    try:
+        async with async_session() as sdb:
+            existing = (await sdb.execute(
+                select(SourceDocument).where(
+                    SourceDocument.kg_graph_id == paper.kg_graph_id,
+                    SourceDocument.filename == paper.original_filename,
+                )
+            )).scalar_one_or_none()
+            if existing is not None:
+                await sdb.delete(existing)
+                await sdb.commit()
+    except Exception as exc:
+        logger.warning(f"删除试卷资料存档失败（尽力而为）: {exc}")
+    try:
+        resp = await _ai_delete("/exam/chunks", {
+            "kg_graph_id": paper.kg_graph_id,
+            "source": paper.original_filename,
+        })
+        cleaned_chunks = int(resp.get("chunks_deleted") or 0)
+    except Exception as exc:
+        logger.warning(f"删除试卷检索切片失败（尽力而为）: {exc}")
+
+    return {"status": "deleted", "paper_id": paper_id, "chunks_deleted": cleaned_chunks}
+
+
+@router.put("/questions/{question_id}")
+async def relink_question(
+    question_id: int,
+    data: QuestionRelinkRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """人工改挂：知识点名必须来自图谱接口出口（前端节点搜索），不做第二套归一化"""
+    service = ExamService()
+    question = await service.get_question(question_id, db)
+    if question is None:
+        raise HTTPException(status_code=404, detail="题目不存在")
+    paper = await service.get_paper(question.paper_id, db)
+    if paper is None:
+        raise HTTPException(status_code=404, detail="试卷不存在")
+    if paper.status not in ("pending_confirm", "completed"):
+        raise HTTPException(status_code=409, detail="试卷尚未解析完成，无法改挂")
+
+    # 从 ai 图搜索精确匹配拿 uid（拿不到留空：uid 是影子列，渐进补齐）
+    kg_node_uid = None
+    try:
+        graph_name = (await KgGraphService().get_graph_by_id(paper.kg_graph_id, db)).graph_name
+        search = await _ai_get(
+            f"/kg/graph/search?q={quote(data.kg_node_name)}&graph_name={quote(graph_name)}"
+        )
+        for node in search.get("results", []):
+            if str(node.get("name", "")).casefold() == data.kg_node_name.casefold():
+                kg_node_uid = node.get("uid")
+                break
+    except Exception as exc:
+        logger.warning(f"改挂时补 uid 失败（不影响挂接落库）: {exc}")
+
+    updated = await service.relink_question(question_id, data.kg_node_name, kg_node_uid, db)
+    return {
+        "id": updated.id,
+        "kg_node_name": updated.kg_node_name,
+        "kg_node_uid": updated.kg_node_uid,
+        "match_type": updated.match_type,
+        "confidence": updated.confidence,
+        "confirmed": bool(updated.confirmed),
+    }
+
+
+@router.post("/papers/{paper_id}/confirm")
+async def confirm_paper(
+    paper_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """确认落定：挂接裁决生效，回写题数与总分（completed 后进入聚合）
+
+    落定后试卷全文切片进检索域（source_type='exam'）——试卷成为 deep
+    "资料范围"可选资料；默认教材检索不引用，仅指定该卷时检索。
+    """
+    service = ExamService()
+    paper = await service.confirm_paper(paper_id, db)
+    if paper is None:
+        raise HTTPException(status_code=404, detail="试卷不存在")
+    if paper.status != "completed":
+        raise HTTPException(status_code=409, detail=f"试卷状态为 {paper.status}，不能确认")
+
+    # 全文就绪时切片进检索域（失败安静降级：不影响确认主流程）
+    chunks_ingested = 0
+    chunk_note = ""
+    if paper.paper_text:
+        try:
+            resp = await _ai_post("/exam/ingest-chunks", {
+                "kg_graph_id": paper.kg_graph_id,
+                "source": paper.original_filename,
+                "text": paper.paper_text,
+            })
+            chunks_ingested = int(resp.get("chunks_ingested") or 0)
+            if resp.get("reason") == "already_ingested":
+                chunk_note = "切片已存在（重复合并幂等跳过）"
+        except Exception as exc:
+            logger.warning(f"试卷切片入库失败（确认不受影响，可重传触发）: {exc}")
+            chunk_note = "切片暂未入库，可稍后重传触发"
+    elif (paper.file_path or "").lower().endswith((".md", ".txt")) and os.path.exists(paper.file_path):
+        # 全文中转缺失（旧卷/Redis 过期）的文本类补救：直接读上传文件
+        try:
+            with open(paper.file_path, "r", encoding="utf-8") as f:
+                text = f.read()
+            resp = await _ai_post("/exam/ingest-chunks", {
+                "kg_graph_id": paper.kg_graph_id,
+                "source": paper.original_filename,
+                "text": text,
+            })
+            chunks_ingested = int(resp.get("chunks_ingested") or 0)
+        except Exception as exc:
+            logger.warning(f"试卷切片入库失败（文本类文件补救路径）: {exc}")
+            chunk_note = "切片暂未入库，可稍后重传触发"
+
+    return {
+        "paper_id": paper.id,
+        "status": paper.status,
+        "question_count": paper.question_count,
+        "total_score": paper.total_score,
+        "chunks_ingested": chunks_ingested,
+        **({"chunk_note": chunk_note} if chunk_note else {}),
+    }
+
+
+@router.post("/papers/{paper_id}/ingest")
+async def ingest_paper(
+    paper_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """卷题入库可练（M3）：已挂接题目写入题库 questions（来源标记 source_paper_id）
+
+    卷面无答案的题先经 ai /exam/answers 批量生成参考答案（格式对齐判分口径：
+    判断题 true/false、填空英文逗号分空、简答要点式）。入库后客观题自动判分、
+    填空按空给分、简答复用 qa_score——完全复用现有做题闭环。
+    """
+    service = ExamService()
+    paper = await service.get_paper(paper_id, db)
+    if paper is None:
+        raise HTTPException(status_code=404, detail="试卷不存在")
+    if paper.status != "completed":
+        raise HTTPException(status_code=409, detail=f"试卷状态为 {paper.status}，请先确认落定")
+
+    course = await service.get_course_by_graph(paper.kg_graph_id, db)
+    if course is None:
+        raise HTTPException(status_code=400, detail="该试卷挂接的图谱未绑定课程，无法入库练习")
+
+    # 卷面无答案的题：批量生成参考答案（失败降级只入库卷面有答案的题）
+    answers: dict[str, str] = {}
+    questions = await service.list_questions(paper_id, db)
+    need_answer = [
+        {"no": q.question_no, "type": q.question_type if q.question_type != "unknown" else "Q_A",
+         "content": q.content, "options": _question_options(q.options)}
+        for q in questions if q.kg_node_name and not q.answer
+    ]
+    if need_answer:
+        try:
+            async with httpx.AsyncClient(trust_env=False, timeout=180.0) as client:
+                response = await client.post(
+                    f"{settings.AI_SERVICE_URL}/exam/answers",
+                    headers=_ai_headers(), json={"items": need_answer},
+                )
+                if response.status_code < 400:
+                    answers = response.json().get("answers", {})
+                else:
+                    logger.warning(f"参考答案生成失败（{response.status_code}），仅入库卷面有答案的题")
+        except Exception as exc:
+            logger.warning(f"参考答案生成异常（仅入库卷面有答案的题）: {exc}")
+
+    result = await service.ingest_paper_questions(paper, course, answers, db)
+    result["paper_id"] = paper.id
+    result["ingested_total"] = await service.count_ingested(paper_id, db)
+    return result
+
+
+@router.get("/overview", response_model=RescueOverviewResponse)
+async def get_rescue_overview(
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """多卷聚合 + 复习路径 TopN（ROI=考频×分值×(1−掌握度)，纯规则可复算）"""
+    overview = await ExamService().get_rescue_overview(current_user.get("id"), db)
+    return overview
+
+
+@router.post("/advice")
+async def generate_advice(
+    payload: dict,
+    current_user: dict = Depends(get_current_user),
+):
+    """转发 ai 复习建议（LLM 文案增强；失败时前端回退规则文案，不阻断路径展示）"""
+    return await _ai_post("/exam/advice", payload)

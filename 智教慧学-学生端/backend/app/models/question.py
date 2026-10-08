@@ -1,13 +1,16 @@
 """Question SQLAlchemy ORM 模型"""
-from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, SmallInteger, String, Text, func, Index, CheckConstraint
+from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, Integer, SmallInteger, String, Text, func, Index, CheckConstraint
 from sqlalchemy.dialects.postgresql import JSON
 from app.core.database import Base
+
+# SQLite（测试内存库）不支持 BIGINT 主键自增，方言级回退 INTEGER；PostgreSQL 生产不受影响
+_PK_BIGINT = BigInteger().with_variant(Integer(), "sqlite")
 
 
 class Question(Base):
     __tablename__ = "questions"
 
-    question_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    question_id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)
     question_description = Column(Text, nullable=False)
     question_answer = Column(Text, nullable=False)
     question_options = Column(JSON, nullable=True)
@@ -19,6 +22,8 @@ class Question(Base):
     kg_node_name = Column(String(128), nullable=True, index=True)
     # 稳定节点 UID（AGE n.uid），题库绑定锚点；与 kg_node_name 双写过渡
     kg_node_uid = Column(String(36), nullable=True, index=True)
+    # 期末急救：来源试卷（exam_papers.id）；NULL=常规题库题。同卷入库幂等键
+    source_paper_id = Column(BigInteger, nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 

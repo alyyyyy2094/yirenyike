@@ -149,14 +149,17 @@ class MigrationTests(unittest.TestCase):
         config = Config()
         config.set_main_option("script_location", str(migrations))
         scripts = ScriptDirectory.from_config(config)
-        self.assertEqual(scripts.get_heads(), ["007"])
+        self.assertEqual(scripts.get_heads(), ["010"])
+        self.assertEqual(scripts.get_revision("010").down_revision, "009")
+        self.assertEqual(scripts.get_revision("009").down_revision, "008")
+        self.assertEqual(scripts.get_revision("008").down_revision, "007")
         self.assertEqual(scripts.get_revision("007").down_revision, "006")
         self.assertEqual(scripts.get_revision("006").down_revision, "005")
         self.assertEqual(scripts.get_revision("005").down_revision, "004")
         self.assertEqual(len(list(scripts.walk_revisions())), len(revisions))
 
     def test_upgrade_downgrade_schema(self):
-        path = Path(__file__).resolve().parents[1] / "alembic/versions/007_add_stuck_points.py"
+        path = Path(__file__).resolve().parents[1] / "alembic/versions/010_add_stuck_points.py"
         spec = importlib.util.spec_from_file_location("stuck_migration", path)
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)

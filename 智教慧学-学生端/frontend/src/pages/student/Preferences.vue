@@ -5,8 +5,6 @@
  */
 import { reactive } from 'vue'
 import { ElMessage } from 'element-plus'
-import ApiPanel from '@/components/aly/ApiPanel.vue'
-import { PREFERENCE_ENDPOINTS } from '@/api/planned'
 
 const form = reactive({
   examDate: '',
@@ -112,7 +110,6 @@ const configItems: { name: string; ok: boolean; note: string }[] = [
         </div>
       </section>
 
-      <ApiPanel :endpoints="PREFERENCE_ENDPOINTS" title="偏好设置接口" />
     </div>
   </div>
 </template>

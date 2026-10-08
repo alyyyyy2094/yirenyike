@@ -6,8 +6,6 @@
  */
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import ApiPanel from '@/components/aly/ApiPanel.vue'
-import { REVIEW_ENDPOINTS } from '@/api/planned'
 
 const demoItems = ref([
   { id: 'q-201', kind: '题', title: 'AVL 树的四种旋转（左旋示例）', meta: '隔 6 天 · 第 3 轮', tag: '数据结构' },
@@ -54,7 +52,6 @@ function grade(item: { title: string }, rating: string) {
         </div>
       </section>
 
-      <ApiPanel :endpoints="REVIEW_ENDPOINTS" title="复习模块接口" />
     </div>
   </div>
 </template>

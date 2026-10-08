@@ -9,15 +9,47 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { fetchCourses, type Course } from '@/api/practice'
+import { fetchCourses, fetchQuestions, fetchQuestionStatus, type Course } from '@/api/practice'
 import RecordsPanel from '@/components/practice/RecordsPanel.vue'
+import BrowsePanel from '@/components/practice/BrowsePanel.vue'
 
 const router = useRouter()
 
-const activeKey = ref<'practice' | 'records'>('practice')
+const activeKey = ref<'practice' | 'browse' | 'records'>('practice')
 
 // ---------- 练习标签：学科模块网格 ----------
 const courses = ref<Course[]>([])
+// 课程 → 做题三态计数（未做/做对/做错），总览统计卡数据源
+const statusMap = ref<Record<number, { untouched: number; right: number; wrong: number }>>({})
+
+async function loadStatus(course: Course) {
+  try {
+    const status = await fetchQuestionStatus(course.course_id)
+    let right = 0
+    let wrong = 0
+    Object.values(status).forEach(s => (s === 'right' ? right++ : wrong++))
+    const total = await fetchCourseQuestionTotal(course.course_id)
+    statusMap.value[course.course_id] = {
+      untouched: Math.max(total - right - wrong, 0),
+      right,
+      wrong,
+    }
+  } catch {
+    // 统计失败不阻断模块卡
+  }
+}
+
+async function fetchCourseQuestionTotal(courseId: number): Promise<number> {
+  const qs = await fetchQuestions(courseId)
+  return qs.length
+}
+
+function startFlow(course: Course) {
+  router.push({
+    path: '/student/practice/panel',
+    query: { mode: 'flow', module: String(course.course_id) },
+  })
+}
 
 // 固定显示的 6 个模块（包含占位）
 const practiceModules = ref([
@@ -53,6 +85,9 @@ onMounted(async () => {
         courseIndex++;
       }
     }
+
+    // 做题三态统计（未做/做对/做错）
+    courses.value.forEach(c => loadStatus(c))
   } catch (error) {
     console.error('Failed to fetch courses:', error)
     ElMessage.error('获取学科列表失败')
@@ -84,10 +119,11 @@ const navigateToPanel = (module: any) => {
       <!-- 标签行 -->
       <div class="tab-row">
         <button class="tab-pill" :class="{ active: activeKey === 'practice' }" @click="activeKey = 'practice'">练习</button>
+        <button class="tab-pill" :class="{ active: activeKey === 'browse' }" @click="activeKey = 'browse'">分类题库</button>
         <button class="tab-pill" :class="{ active: activeKey === 'records' }" @click="activeKey = 'records'">做题记录</button>
       </div>
 
-      <!-- 练习：模块网格 -->
+      <!-- 练习：模块网格（含三态统计与刷题入口） -->
       <section v-if="activeKey === 'practice'" class="module-grid">
         <button
           v-for="module in practiceModules"
@@ -101,9 +137,24 @@ const navigateToPanel = (module: any) => {
           </span>
           <span class="module-name">{{ module.name }}</span>
           <span v-if="module.isPlaceholder" class="aly-badge aly-badge-orange">待接入</span>
-          <span v-else class="module-hint">进入练习 →</span>
+          <template v-else>
+            <span class="module-stats mono">
+              <i>未做 {{ statusMap[Number(module.id)]?.untouched ?? '–' }}</i>
+              <i class="s-right">做对 {{ statusMap[Number(module.id)]?.right ?? '–' }}</i>
+              <i class="s-wrong">错题 {{ statusMap[Number(module.id)]?.wrong ?? '–' }}</i>
+            </span>
+            <span class="module-actions" @click.stop>
+              <button class="aly-btn" @click="startFlow({ course_id: Number(module.id), course_name: module.name } as Course)">开始刷题 →</button>
+              <button class="aly-btn-ghost" @click="activeKey = 'browse'">分类题库</button>
+            </span>
+          </template>
         </button>
       </section>
+
+      <!-- 分类题库：章节树 + 来源（卷子）+ 题型/难度浏览选题 -->
+      <KeepAlive>
+        <BrowsePanel v-if="activeKey === 'browse'" />
+      </KeepAlive>
 
       <!-- 做题记录 -->
       <KeepAlive>
@@ -223,6 +274,36 @@ const navigateToPanel = (module: any) => {
     font-size: 11px;
     color: var(--text-tertiary);
     transition: color 0.2s ease;
+  }
+
+  .module-stats {
+    display: flex;
+    gap: 10px;
+    font-size: 11px;
+
+    i {
+      font-style: normal;
+      color: var(--text-tertiary);
+    }
+
+    .s-right {
+      color: var(--green);
+    }
+
+    .s-wrong {
+      color: var(--red);
+    }
+  }
+
+  .module-actions {
+    display: flex;
+    gap: 8px;
+
+    .aly-btn,
+    .aly-btn-ghost {
+      font-size: 12px;
+      padding: 5px 12px;
+    }
   }
 }
 </style>

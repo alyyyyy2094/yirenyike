@@ -11,3 +11,9 @@ docker-images/
 .DS_Store
 Thumbs.db
 **/bge_service/models/
+
+# ZCode 会话计划文件（本地工具产物）
+.zcode/
+
+# 真题试卷（第三方版权资料，仅本地使用不入库）
+智教慧学-学生端/test-docs/exam_papers/

@@ -19,6 +19,8 @@ export interface Question {
   question_explanation?: string;
   course_id: number;
   kg_node_name?: string;
+  /** 来源试卷（M3 卷题入库）；null=常规题库题 */
+  source_paper_id?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -74,6 +76,38 @@ export const fetchQuestions = (courseId?: number, kgNodeName?: string, difficult
 
 export const fetchQuestionById = (questionId: number): Promise<Question> => {
   return request.get<Question>(`/practice/questions/${questionId}`)
+}
+
+/** 刷题流抽题：未做过优先 + 做错可重现，排除已做对
+ *  @param kgNodeNames 章节下知识点集合；空=不限知识点
+ *  @param excludeQuestionId 排除刚做过的题
+ *  @param sourcePaperId 来源试卷过滤（试卷模块随机刷）
+ *  question 为 null = 范围内已刷完
+ */
+export const fetchNextQuestion = (
+  courseId: number,
+  kgNodeNames: string[] = [],
+  excludeQuestionId?: number,
+  sourcePaperId?: number
+): Promise<{
+  question: Question | null
+  stats: { total: number; untouched: number; wrong: number; done_right: number }
+}> => {
+  return request.get('/practice/next-question', {
+    params: {
+      course_id: courseId,
+      kg_node_names: kgNodeNames.join(','),
+      exclude_question_id: excludeQuestionId,
+      source_paper_id: sourcePaperId,
+    }
+  })
+}
+
+/** 课程全部题目的做题三态：'right' | 'wrong'；无键 = 未做 */
+export const fetchQuestionStatus = (courseId: number): Promise<Record<string, 'right' | 'wrong'>> => {
+  return request.get<{ status: Record<string, 'right' | 'wrong'> }>('/practice/question-status', {
+    params: { course_id: courseId }
+  }).then(resp => resp.status)
 }
 
 /** 提交答案并存储做题记录 */
