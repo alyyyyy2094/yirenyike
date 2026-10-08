@@ -68,6 +68,9 @@
 
 卡点本（StuckBook）、今日复习 SM-2（ReviewQueue）、偏好设置（Preferences）。接口契约已在 `frontend/src/api/planned.ts` 登记（status: planned）。错题共性（MistakePatterns）已于 2026-10-07 接入真实接口（见下）。
 
+### 分类题库（2026-10-08 已落地）
+练习页新增"分类题库" tab（BrowsePanel）：**章节树下钻**（复用基准图 parseHierarchy 的章→节→知识点包含结构，勾选章/节/知识点过滤，含"未挂接章节"兜底组）+ **来源筛选**（全部/仅题库种子/按卷子——卷题带 source_paper_id 来源徽标）+ 题型/难度/题干关键字筛选；题目全量拉取本地过滤（单人题库量级，后端仅 QuestionResponse 透出 source_paper_id，零新查询）；勾选题 → 复用练习面板 idList 通道开始练习，判分/掌握度走现有闭环。E2E：68 题全量 → 勾第 2 章滤出 23 题 → 按 2016 期末卷滤出 30 题（挂接点徽标正确）→ 选题跳转练习面板全通。
+
 ## 已知问题 / 技术债
 
 1. 每日画像/每日一题定时任务未实现
