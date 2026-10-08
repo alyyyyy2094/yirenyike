@@ -7,14 +7,37 @@
         <div class="section-container" v-if="currentQuestion">
           <div class="question-header">
             <h3 class="title-red">题目 ({{ cachedIdList.length > 0 ? cachedIndex + 1 : currentIndex + 1 }} / {{ cachedIdList.length > 0 ? cachedIdList.length : questions.length }})：</h3>
-            <el-tag v-if="practiceNodeName" size="small" type="info" effect="plain">
-              知识点：{{ practiceNodeName }}
-            </el-tag>
-            <div class="question-actions">
-              <el-button size="small" type="danger" plain @click="prevQuestion" :disabled="cachedIdList.length > 0 ? cachedIndex === 0 : currentIndex === 0">上一题</el-button>
-              <el-button size="small" type="danger" plain @click="nextQuestion" :disabled="cachedIdList.length > 0 ? cachedIndex === cachedIdList.length - 1 : currentIndex === questions.length - 1">下一题</el-button>
-              <el-button size="small" type="info" plain @click="goBack">返回上一级</el-button>
-            </div>
+            <!-- 刷题流：考点默认折叠（防剧透），提交判分后自动展开 -->
+            <template v-if="isFlowMode">
+              <el-tag
+                size="small"
+                :type="showKnowledge ? 'warning' : 'info'"
+                effect="plain"
+                class="flow-knowledge-tag"
+                @click="showKnowledge = !showKnowledge"
+              >
+                {{ showKnowledge
+                  ? `考点：${currentQuestion.kg_node_name || '未挂接知识点'}`
+                  : '考点：点击展开' }}
+              </el-tag>
+              <span v-if="flowStats" class="flow-stats mono">
+                未做 {{ flowStats.untouched }} · 错题 {{ flowStats.wrong }} · 已掌握 {{ flowStats.done_right }} / 共 {{ flowStats.total }}
+              </span>
+              <div class="question-actions">
+                <el-button size="small" type="primary" plain :loading="flowLoading" @click="loadFlowQuestion(currentQuestion.question_id)">下一题</el-button>
+                <el-button size="small" type="info" plain @click="goBack">退出刷题</el-button>
+              </div>
+            </template>
+            <template v-else>
+              <el-tag v-if="practiceNodeName" size="small" type="info" effect="plain">
+                知识点：{{ practiceNodeName }}
+              </el-tag>
+              <div class="question-actions">
+                <el-button size="small" type="danger" plain @click="prevQuestion" :disabled="cachedIdList.length > 0 ? cachedIndex === 0 : currentIndex === 0">上一题</el-button>
+                <el-button size="small" type="danger" plain @click="nextQuestion" :disabled="cachedIdList.length > 0 ? cachedIndex === cachedIdList.length - 1 : currentIndex === questions.length - 1">下一题</el-button>
+                <el-button size="small" type="info" plain @click="goBack">返回上一级</el-button>
+              </div>
+            </template>
           </div>
           <div class="scroll-area relative-area">
             <div class="stem-content">{{ currentQuestion.question_description }}</div>
@@ -70,6 +93,13 @@
                 />
               </div>
             </div>
+            <!-- 刷题流：提交后出现"下一题 / 相似题"动作条 -->
+            <div v-if="isFlowMode && isAnswerSubmitted" class="flow-actions">
+              <el-button type="primary" :loading="flowLoading" @click="loadFlowQuestion(currentQuestion.question_id)">
+                下一题（随机未做/错题）
+              </el-button>
+              <el-button type="success" plain @click="flowSimilar">相似题（同知识点）</el-button>
+            </div>
             <!-- 占位，确保底部不被遮挡 -->
             <div class="spacer"></div>
           </div>
@@ -78,10 +108,21 @@
         <!-- 暂无题目 -->
         <div class="section-container" v-else-if="!loading">
            <div class="question-header">
-            <h3 class="title-red">{{ emptyQuestionMessage }}</h3>
+            <h3 class="title-red">{{ flowExhausted ? '本章已刷完' : emptyQuestionMessage }}</h3>
             <div class="question-actions">
               <el-button size="small" type="info" plain @click="goBack">返回上一级</el-button>
             </div>
+          </div>
+          <div v-if="isFlowMode && flowStats" class="flow-exhausted">
+            <p class="flow-done-line">
+              本范围共 <b>{{ flowStats.total }}</b> 题：已掌握 <b>{{ flowStats.done_right }}</b> ·
+              错题 <b>{{ flowStats.wrong }}</b> · 未做 <b>{{ flowStats.untouched }}</b>
+            </p>
+            <p class="flow-done-tip">
+              {{ flowStats.wrong > 0
+                ? '还有错题未攻克——回分类题库勾选对应章节定向重练，或切换其他章节继续。'
+                : '未做/错题都已清空——去分类题库找新卷子的题，或切换其他章节。' }}
+            </p>
           </div>
         </div>
 
@@ -272,7 +313,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { fetchQuestions, fetchQuestionById, submitExerciseRecord, type Question } from '@/api/practice'
+import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, type Question } from '@/api/practice'
 import { fetchQuestionAnalysis, type QuestionAnalysisResult } from '@/api/questionAnalysis'
 import { useAuthStore } from '@/stores/auth'
 
@@ -293,6 +334,14 @@ const submittedAnswer = ref('')
 // 全量 ID 数组缓存（用于仪表盘跳转后的前后切换）
 const cachedIdList = ref<number[]>([])
 const cachedIndex = ref(0)
+
+// ---- 刷题流（2026-10-08 交互升级）：章节随机未做/错题 + 考点折叠 + 相似题 ----
+const isFlowMode = computed(() => route.query.mode === 'flow')
+const flowNames = ref<string[]>([])
+const flowStats = ref<{ total: number; untouched: number; wrong: number; done_right: number } | null>(null)
+const flowLoading = ref(false)
+const flowExhausted = ref(false)
+const showKnowledge = ref(false) // 考点折叠：默认收起，提交判分后自动展开
 
 const currentQuestion = computed(() => {
   return questions.value[currentIndex.value] || null
@@ -321,6 +370,13 @@ onMounted(async () => {
   const courseId = courseIdStr ? parseInt(courseIdStr, 10) : undefined
   const kgNodeName = practiceNodeName.value || undefined
   const questionId = questionIdStr ? parseInt(questionIdStr, 10) : undefined
+
+  // 刷题流：章节随机未做/错题，逐题抽放（2026-10-08 交互升级）
+  if (isFlowMode.value) {
+    flowNames.value = (route.query.names as string || '').split(',').map(s => s.trim()).filter(Boolean)
+    await loadFlowQuestion()
+    return
+  }
 
   if (!courseId && !questionId) {
     ElMessage.warning('未选择学科或题目')
@@ -457,9 +513,78 @@ const submitAnswer = async () => {
     })
     isAnswerSubmitted.value = true
     ElMessage.success('答案已提交')
+    // 刷题流：判分后自动展开考点（不再有剧透问题），并刷新三态统计
+    if (isFlowMode.value) {
+      showKnowledge.value = true
+      await refreshFlowStats()
+    }
   } catch (error) {
     console.error('提交答案失败:', error)
     ElMessage.error('提交答案失败，请重试')
+  }
+}
+
+/** 刷题流：抽下一题（未做优先/错题重现，排除当前题）；范围抽完显示汇总 */
+const loadFlowQuestion = async (excludeId?: number) => {
+  const courseId = Number(route.query.module)
+  if (!courseId) return
+  flowLoading.value = true
+  try {
+    const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId)
+    flowStats.value = resp.stats
+    if (!resp.question) {
+      flowExhausted.value = true
+      questions.value = []
+      ElMessage.success('本章未做/错题已刷完，可切换章节或去分类题库定向找题')
+      return
+    }
+    flowExhausted.value = false
+    questions.value = [resp.question]
+    currentIndex.value = 0
+    resetAnswer()
+    showKnowledge.value = false
+  } catch (e) {
+    console.error('抽题失败:', e)
+    ElMessage.error('抽题失败，请重试')
+  } finally {
+    flowLoading.value = false
+  }
+}
+
+/** 刷题流：找同知识点的相似题（排除当前题；没有则提示） */
+const flowSimilar = async () => {
+  const node = currentQuestion.value?.kg_node_name
+  if (!node) {
+    ElMessage.warning('该题未挂接知识点，无法找相似题')
+    return
+  }
+  try {
+    const all = await fetchQuestions(Number(route.query.module), node)
+    const candidates = all.filter(q => q.question_id !== currentQuestion.value?.question_id)
+    if (!candidates.length) {
+      ElMessage.info(`「${node}」暂无其他题目`)
+      return
+    }
+    questions.value = [candidates[Math.floor(Math.random() * candidates.length)]]
+    currentIndex.value = 0
+    resetAnswer()
+    showKnowledge.value = true // 相似题场景用户已在看考点，直接展开
+    ElMessage.success(`已切换至「${node}」的另一道题`)
+  } catch (e) {
+    console.error('找相似题失败:', e)
+    ElMessage.error('找相似题失败')
+  }
+}
+
+/** 刷题流：只刷新三态统计（不换题） */
+const refreshFlowStats = async () => {
+  const courseId = Number(route.query.module)
+  if (!courseId) return
+  try {
+    const resp = await fetchNextQuestion(courseId, flowNames.value, currentQuestion.value?.question_id)
+    flowStats.value = resp.stats
+  } catch {
+    // 统计刷新失败不影响做题
   }
 }
 
@@ -536,6 +661,43 @@ const parsedOptions = computed(() => {
 .practice-page {
   display: flex;
   flex-direction: column;
+}
+
+/* --- 刷题流 --- */
+.flow-knowledge-tag {
+  cursor: pointer;
+}
+
+.flow-stats {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.flow-actions {
+  display: flex;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--bg-divider);
+}
+
+.flow-exhausted {
+  padding: 8px 2px 16px;
+
+  .flow-done-line {
+    font-size: 13px;
+    color: var(--text-secondary);
+
+    b {
+      color: var(--color-primary);
+    }
+  }
+
+  .flow-done-tip {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
 }
 
 .practice-layout {

@@ -96,6 +96,38 @@ async def get_wrong_records_grouped(
     return await service.get_student_wrong_records_grouped(stu_id, db)
 
 
+@router.get("/next-question")
+async def get_next_question(
+    course_id: int = Query(...),
+    kg_node_names: Optional[str] = Query(None, description="章节下知识点集合，逗号分隔；空=全课程"),
+    exclude_question_id: Optional[int] = Query(None, description="排除刚做过的题"),
+    current_user: dict = Depends(get_current_user_optional),
+    db: AsyncSession = Depends(get_db),
+):
+    """刷题流抽题：未做过优先 + 做错可重现，排除已做对（2026-10-08 练习交互升级）
+
+    返回 question（null=范围内已刷完）与 stats 三态计数（total/untouched/wrong/done_right）。
+    """
+    names = [n for n in (kg_node_names or "").split(",") if n.strip()]
+    result = await PracticeService().get_next_question(
+        current_user.get("id"), course_id, db,
+        kg_node_names=names or None,
+        exclude_question_id=exclude_question_id,
+    )
+    return result
+
+
+@router.get("/question-status")
+async def get_question_status(
+    course_id: int = Query(...),
+    current_user: dict = Depends(get_current_user_optional),
+    db: AsyncSession = Depends(get_db),
+):
+    """该课程全部题目的做题三态（分类题库对错徽标数据源）：right/wrong；无键=未做"""
+    status = await PracticeService().get_question_status(current_user.get("id"), course_id, db)
+    return {"status": {str(k): v for k, v in status.items()}}
+
+
 @router.get("/dashboard/new-question")
 async def get_dashboard_new_question(
     course_id: int = Query(...),

@@ -11,6 +11,7 @@ import { ElMessage } from 'element-plus'
 import {
   fetchCourses,
   fetchQuestions,
+  fetchQuestionStatus,
   type Course,
   type Question,
 } from '@/api/practice'
@@ -48,6 +49,9 @@ const keyword = ref('')
 // ---- 选中要练的题 ----
 const picked = ref<Set<number>>(new Set())
 
+// 做题三态徽标：right/wrong；无键=未做
+const questionStatus = ref<Record<string, 'right' | 'wrong'>>({})
+
 const TYPE_LABEL: Record<string, string> = {
   single_choice: '单选',
   multiple_choice: '多选',
@@ -83,13 +87,15 @@ async function load() {
       }
     }
 
-    // 题目全量 + 已入库卷子（来源下拉）
-    const [qs, ps] = await Promise.all([
+    // 题目全量 + 已入库卷子（来源下拉）+ 做题三态
+    const [qs, ps, st] = await Promise.all([
       fetchQuestions(course.value.course_id),
       fetchPaperList().catch(() => [] as PaperListItem[]),
+      fetchQuestionStatus(course.value.course_id).catch(() => ({})),
     ])
     questions.value = qs || []
     papers.value = ps.filter(p => p.status === 'completed')
+    questionStatus.value = st
   } catch (e: any) {
     errorText.value = extractError(e, '题库加载失败')
   } finally {
@@ -262,6 +268,13 @@ function startPractice() {
   })
 }
 
+function statusLabel(q: Question): { text: string; cls: string } {
+  const s = questionStatus.value[String(q.question_id)]
+  if (s === 'right') return { text: '✓ 已做对', cls: 'aly-badge-green' }
+  if (s === 'wrong') return { text: '✗ 做错过', cls: 'aly-badge-red' }
+  return { text: '未做', cls: 'aly-badge-orange' }
+}
+
 function sourceLabel(q: Question): string {
   if (!q.source_paper_id) return '题库'
   return paperNameOf.value.get(q.source_paper_id) || `卷#${q.source_paper_id}`
@@ -391,6 +404,7 @@ function sourceLabel(q: Question): string {
             <span class="q-diff" :title="`难度 ${q.question_difficulty}`">{{ DIFFICULTY_LABEL[q.question_difficulty] ?? q.question_difficulty }}</span>
             <span class="q-content" :title="q.question_description">{{ q.question_description }}</span>
             <span v-if="q.kg_node_name" class="q-node mono">{{ q.kg_node_name }}</span>
+            <span class="aly-badge" :class="statusLabel(q).cls">{{ statusLabel(q).text }}</span>
             <span class="aly-badge" :class="q.source_paper_id ? 'aly-badge-accent' : 'aly-badge-green'">
               {{ sourceLabel(q) }}
             </span>
