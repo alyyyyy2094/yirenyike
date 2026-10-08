@@ -43,6 +43,8 @@ export const REVIEW_ENDPOINTS: EndpointSpec[] = [
 
 export const STUCK_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '卡点清单（按知识点分组、时间倒序；只看未解决=重做清单）', status: 'live' },
+  { method: 'POST', path: '/stuck-points', desc: '记入卡点（确认制：换题时提炼出的候选经用户确认才落库，source=chat）', status: 'live' },
+  { method: 'POST', path: '/ai/analysis/stuck_extract', desc: '卡点提炼：做题问答会话 → 候选卡点（只出候选不落库；服务端注入已有卡点防重复；失败安静降级空候选）', status: 'live' },
   { method: 'PUT', path: '/stuck-points/{id}', desc: '标记已解决 / 编辑条目（实现为 PUT；条目可增删是噪声唯一闸门）', status: 'live' },
   { method: 'DELETE', path: '/stuck-points/{id}', desc: '删除卡点', status: 'live' },
   { method: 'POST', path: '/stuck-points/{id}/redo', desc: '卡点重做：返回该知识点题目 idList（前端带进练习面板）', status: 'live' },

@@ -34,6 +34,22 @@ export const redoStuckPoint = (id: number): Promise<{ kg_node_name: string | nul
   return request.post(`/stuck-points/${id}/redo`)
 }
 
+// ==================== 卡点提炼（题目问答 → 候选卡点，确认制） ====================
+
+export interface StuckCandidate {
+  description: string
+  evidence: string
+}
+
+/** 从做题问答会话提炼候选卡点——只出候选不落库，用户在候选卡上点「记入」才走 createStuckPoint */
+export const extractStuckCandidates = (data: {
+  kg_node_name?: string
+  question_context: string
+  chat_history: { role: 'user' | 'assistant'; content: string }[]
+}): Promise<{ stuck_points: StuckCandidate[] }> => {
+  return request.post('/ai/analysis/stuck_extract', data)
+}
+
 // ==================== SM-2 复习队列（P1 巩固闭环） ====================
 
 export interface ReviewItem {

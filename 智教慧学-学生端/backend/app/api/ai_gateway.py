@@ -304,3 +304,47 @@ async def question_analysis(request: Request):
             params=params,
         )
         return resp.json()
+
+
+@router.post("/analysis/stuck_extract")
+async def stuck_extract(request: Request, current_user: dict = Depends(get_current_user)):
+    """卡点提炼 — 做题问答会话 → 候选卡点（确认制：只出候选不落库，用户确认后走 POST /api/stuck-points）
+
+    服务端按登录身份查该知识点已有的未解决卡点注入 existing_points（防重复提炼），
+    客户端传入的同名字段一律覆盖。ai 侧失败安静降级为空候选，不打扰刷题。
+    """
+    body = await request.json()
+    body["existing_points"] = []
+    kg_node_name = body.get("kg_node_name")
+    if kg_node_name:
+        try:
+            from sqlalchemy import select
+            from app.core.database import async_session
+            from app.models.consolidation import StuckPoint
+
+            async with async_session() as db:
+                rows = await db.execute(
+                    select(StuckPoint.description)
+                    .where(
+                        StuckPoint.stu_id == current_user["id"],
+                        StuckPoint.kg_node_name == kg_node_name,
+                        StuckPoint.status == "open",
+                    )
+                    .limit(20)
+                )
+                body["existing_points"] = [r for r in rows.scalars().all()]
+        except Exception as e:
+            # 已有卡点是防重复的辅助信号，查询失败不阻断提炼
+            logging.getLogger(__name__).warning(f"[AI Gateway] 已有卡点查询失败: {e}")
+
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+            resp = await client.post(
+                f"{settings.AI_SERVICE_URL}/analysis/stuck_extract",
+                headers=_ai_headers(),
+                json=body,
+            )
+            return resp.json()
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"[AI Gateway] 卡点提炼转发失败: {e}")
+        return {"stuck_points": []}

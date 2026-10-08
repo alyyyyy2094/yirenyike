@@ -354,6 +354,12 @@
         </div>
       </div>
     </div>
+    <StuckCandidateCard
+      v-if="stuckVisible"
+      :candidates="stuckCandidates"
+      :node-name="stuckNodeName"
+      @close="stuckVisible = false"
+    />
   </div>
 </template>
 
@@ -365,6 +371,8 @@ import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRec
 import { fetchQuestionAnalysis, type QuestionAnalysisResult } from '@/api/questionAnalysis'
 import { sendQuickMessage, type ChatHistoryItem } from '@/api/ai'
 import { ocrImageToText } from '@/api/ocr'
+import { extractStuckCandidates, type StuckCandidate } from '@/api/consolidation'
+import StuckCandidateCard from '@/components/practice/StuckCandidateCard.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
@@ -523,6 +531,54 @@ function scrollAskLog() {
   if (askLogEl.value) askLogEl.value.scrollTop = askLogEl.value.scrollHeight
 }
 
+// ---- 卡点提炼（确认制，2026-10-08）：换题时对刚结束的问答会话后台提炼候选，
+// 用户在候选卡上点「记入」才落库；提炼失败/无困惑安静降级不打扰刷题 ----
+const stuckVisible = ref(false)
+const stuckCandidates = ref<StuckCandidate[]>([])
+const stuckNodeName = ref('')
+let stuckSeq = 0
+
+interface AskSnapshot {
+  nodeName: string
+  questionContext: string
+  history: { role: 'user' | 'assistant'; content: string }[]
+}
+
+function captureAskForStuck() {
+  const msgs = askMessages.value
+  // 会话有效性：至少一条学生提问，且 AI 已回复完（流式中的会话不完整，放弃本次）
+  if (!msgs.some(m => m.role === 'user' && m.content.trim())) return
+  if (msgs.some(m => m.streaming)) return
+  const q = currentQuestion.value
+  if (!q) return
+  // 快照在 resetAnswer 清空会话/作答状态之前抓取
+  const snapshot: AskSnapshot = {
+    nodeName: q.kg_node_name || '',
+    questionContext: askContextPrefix(),
+    history: msgs.map(m => ({ role: m.role, content: m.content })),
+  }
+  void requestStuckExtract(snapshot)
+}
+
+async function requestStuckExtract(snap: AskSnapshot) {
+  const seq = ++stuckSeq
+  try {
+    const resp = await extractStuckCandidates({
+      kg_node_name: snap.nodeName || undefined,
+      question_context: snap.questionContext,
+      chat_history: snap.history,
+    })
+    if (seq !== stuckSeq) return // 已发起更新的提炼，丢弃旧候选
+    if (resp.stuck_points?.length) {
+      stuckCandidates.value = resp.stuck_points
+      stuckNodeName.value = snap.nodeName
+      stuckVisible.value = true
+    }
+  } catch {
+    // 安静降级：提炼失败不出候选
+  }
+}
+
 const ocrFileInput = ref<HTMLInputElement | null>(null)
 const ocrRunning = ref(false)
 const ocrError = ref('')
@@ -644,6 +700,7 @@ onMounted(async () => {
 
 // 题目切换逻辑
 const prevQuestion = async () => {
+  captureAskForStuck()
   if (cachedIdList.value.length > 0) {
     // 全量 ID 缓存模式：通过索引切换
     if (cachedIndex.value > 0) {
@@ -662,6 +719,7 @@ const prevQuestion = async () => {
 }
 
 const nextQuestion = async () => {
+  captureAskForStuck()
   if (cachedIdList.value.length > 0) {
     // 全量 ID 缓存模式：通过索引切换
     if (cachedIndex.value < cachedIdList.value.length - 1) {
