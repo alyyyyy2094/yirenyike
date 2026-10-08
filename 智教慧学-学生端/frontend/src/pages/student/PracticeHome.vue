@@ -11,10 +11,11 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchCourses, type Course } from '@/api/practice'
 import RecordsPanel from '@/components/practice/RecordsPanel.vue'
+import BrowsePanel from '@/components/practice/BrowsePanel.vue'
 
 const router = useRouter()
 
-const activeKey = ref<'practice' | 'records'>('practice')
+const activeKey = ref<'practice' | 'browse' | 'records'>('practice')
 
 // ---------- 练习标签：学科模块网格 ----------
 const courses = ref<Course[]>([])
@@ -84,6 +85,7 @@ const navigateToPanel = (module: any) => {
       <!-- 标签行 -->
       <div class="tab-row">
         <button class="tab-pill" :class="{ active: activeKey === 'practice' }" @click="activeKey = 'practice'">练习</button>
+        <button class="tab-pill" :class="{ active: activeKey === 'browse' }" @click="activeKey = 'browse'">分类题库</button>
         <button class="tab-pill" :class="{ active: activeKey === 'records' }" @click="activeKey = 'records'">做题记录</button>
       </div>
 
@@ -104,6 +106,11 @@ const navigateToPanel = (module: any) => {
           <span v-else class="module-hint">进入练习 →</span>
         </button>
       </section>
+
+      <!-- 分类题库：章节树 + 来源（卷子）+ 题型/难度浏览选题 -->
+      <KeepAlive>
+        <BrowsePanel v-if="activeKey === 'browse'" />
+      </KeepAlive>
 
       <!-- 做题记录 -->
       <KeepAlive>

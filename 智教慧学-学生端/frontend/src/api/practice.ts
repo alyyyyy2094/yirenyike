@@ -19,6 +19,8 @@ export interface Question {
   question_explanation?: string;
   course_id: number;
   kg_node_name?: string;
+  /** 来源试卷（M3 卷题入库）；null=常规题库题 */
+  source_paper_id?: number | null;
   created_at: string;
   updated_at: string;
 }
