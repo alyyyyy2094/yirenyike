@@ -1,5 +1,9 @@
 # B 代码清理记录（2026-10-06）
 
+2026-10-08复查：迁移修复1fd646e已推送B分支。同步后的旧setter、旧Create schema及005_add_stuck_points.py无剩余代码引用；移除quick路由无用quick_profile导入及已注释调用（实际仍用deepseek_profile），保留Agent仍使用的quick_profile。删除STATUS中合并残留的过时下一步建议；没有删除有效服务、测试、迁移或历史决策。
+
+本轮7项quick/deep画像、提示词及RAG替身回归通过，未调用真实模型；diff检查通过。本地联调工具只剩仍使用的setup/serve及007验证工具，无一次性PR脚本或旧check代码残留。
+
 ## 清理依据与范围
 
 检查 backend 学习/掌握度/画像/错题/卡点模块、AI 画像消费方、frontend API 与页面调用、测试及仓库文档引用。只处理 B 学习状态范围；不删除数据库数据、历史迁移、A 的图谱流水线或 C 的页面占位。
