@@ -256,8 +256,10 @@ async def list_papers(
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """试卷清单（新卷在前）"""
-    papers = await ExamService().list_papers(db)
+    """试卷清单（新卷在前；含各卷已入库题数）"""
+    service = ExamService()
+    papers = await service.list_papers(db)
+    ingested_map = await service.count_ingested_batch(db)
     return [
         PaperListItem(
             id=p.id,
@@ -267,6 +269,7 @@ async def list_papers(
             error=p.error,
             question_count=p.question_count or 0,
             total_score=p.total_score,
+            ingested_count=ingested_map.get(p.id, 0),
             created_at=p.created_at.isoformat() if p.created_at else None,
         )
         for p in papers

@@ -33,6 +33,8 @@ export interface PaperListItem {
   error: string | null
   question_count: number
   total_score: number | null
+  /** 已入库题库可练的题数（0=尚未入库——确认挂接 ≠ 入库可练） */
+  ingested_count: number
   created_at: string | null
 }
 

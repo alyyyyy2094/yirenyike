@@ -341,8 +341,14 @@ function sourceLabel(q: Question): string {
           </select>
           <select v-if="origin === 'paper'" v-model.number="paperId" class="f-select">
             <option :value="null" disabled>选择卷子</option>
-            <option v-for="p in papers" :key="p.id" :value="p.id">
-              {{ p.original_filename }}（{{ p.question_count }} 题）
+            <option
+              v-for="p in papers"
+              :key="p.id"
+              :value="p.id"
+              :disabled="!p.ingested_count"
+            >
+              {{ p.original_filename.slice(0, 24) }}
+              {{ p.ingested_count ? `（已入库 ${p.ingested_count} 题）` : '（未入库——先到急救页入库可练）' }}
             </option>
           </select>
           <select v-model="typeFilter" class="f-select">

@@ -37,6 +37,8 @@ class PaperListItem(BaseModel):
     error: str | None = None
     question_count: int = 0
     total_score: float | None = None
+    # 已入库题库可练的题数（0=尚未入库——分类题库"按卷子"来源里不可选）
+    ingested_count: int = 0
     created_at: str | None = None
 
 

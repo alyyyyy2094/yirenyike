@@ -13,7 +13,7 @@ import logging
 import os
 from collections import defaultdict
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.course import Course
@@ -177,6 +177,15 @@ class ExamService:
             select(Question.question_id).filter_by(source_paper_id=paper_id)
         )).scalars()
         return len(list(rows))
+
+    async def count_ingested_batch(self, db: AsyncSession) -> dict[int, int]:
+        """全部卷子的已入库题数（清单页一次 group by，避免 N+1）"""
+        rows = (await db.execute(
+            select(Question.source_paper_id, func.count(Question.question_id))
+            .where(Question.source_paper_id.is_not(None))
+            .group_by(Question.source_paper_id)
+        )).all()
+        return {int(pid): int(cnt) for pid, cnt in rows if pid is not None}
 
     async def get_course_by_graph(self, kg_graph_id: int, db: AsyncSession) -> Course | None:
         return (await db.execute(
