@@ -110,16 +110,20 @@ export async function sendDeepMessage(
   onChunk: (chunk: ChatChunk) => void,
   onDone: () => void,
   onError: (err: Error) => void,
+  sourceDocumentIds: number[] = [],
 ): Promise<void> {
   try {
     const token = localStorage.getItem('token')
+    // source_document_ids 非空 = 指定资料问答（backend 解析文件名后收敛 deep 检索域）
+    const body: Record<string, unknown> = { question, history }
+    if (sourceDocumentIds.length) body.source_document_ids = sourceDocumentIds
     const response = await fetch(`${API_BASE}/ai/chat/deep`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ question, history }),
+      body: JSON.stringify(body),
     })
 
     if (!response.ok) {

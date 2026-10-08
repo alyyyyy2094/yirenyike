@@ -1,4 +1,4 @@
-"""独立库卡点真实HTTP回归，须先准备005表，不调用模型或伪造图谱。"""
+"""独立库卡点真实HTTP回归，须先准备007卡点表，不调用模型或伪造图谱。"""
 import argparse
 import asyncio
 from uuid import uuid4

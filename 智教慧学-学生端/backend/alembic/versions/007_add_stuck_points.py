@@ -1,9 +1,13 @@
-"""新增学生确认卡点表，不修改现有学习账本。"""
+"""新增学生确认卡点表，接在主线006之后，不修改现有学习账本。
+
+原B分支005未合入主线，本机独立库未用于Alembic版本记账；调整为007以避免
+与主线005向量维度迁移冲突。原库版本不应通过stamp改写。
+"""
 from alembic import op
 import sqlalchemy as sa
 
-revision = "005"
-down_revision = "004"
+revision = "007"
+down_revision = "006"
 branch_labels = None
 depends_on = None
 

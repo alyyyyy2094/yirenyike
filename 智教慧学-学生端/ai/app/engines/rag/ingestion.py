@@ -130,6 +130,19 @@ class DocIngestion:
         )
         return inserted
 
+    async def has_source(self, kg_graph_id: int, source: str) -> bool:
+        """检查该图下是否已存在同来源切片（追加合并重复确认/重传同份笔记的幂等闸门）"""
+        conn = await asyncpg.connect(self.pg_dsn)
+        try:
+            count = await conn.fetchval(
+                "SELECT count(*) FROM document_chunks "
+                "WHERE kg_graph_id = $1 AND metadata->>'source' = $2",
+                kg_graph_id, source,
+            )
+            return int(count or 0) > 0
+        finally:
+            await conn.close()
+
     async def _batch_insert(
         self,
         sub_chunks: list[dict],

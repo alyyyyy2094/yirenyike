@@ -50,9 +50,32 @@ const phase = ref<Phase>('idle')
 const taskId = ref('')
 const plan = ref<MergePlan | null>(null)
 const processingSeconds = ref(0)
-const resultSummary = ref<{ created: number; merged: number; total_nodes: number; total_edges: number } | null>(null)
+const resultSummary = ref<{
+  created: number
+  merged: number
+  total_nodes: number
+  total_edges: number
+  chunks_ingested: number
+  description_fused: number
+  aliases_written: number
+} | null>(null)
 const errorMsg = ref('')
 let pollTimer: number | null = null
+
+// "疑似同义并入已有"裁决：{待并入节点名: 是否并入}
+const aliasChecks = ref<Record<string, boolean>>({})
+const checkedAliasMerges = computed(() =>
+  Object.entries(aliasChecks.value)
+    .filter(([, checked]) => checked)
+    .map(([alias]) => {
+      const node = plan.value?.new_nodes.find(n => n.name === alias)
+      return { alias, target: node?.suggest_name ?? '' }
+    })
+    .filter(item => !!item.target),
+)
+// 确认计数：勾选并入的"将新建"实际走合并
+const effectiveNewCount = computed(() => plan.value ? plan.value.new_nodes.length - checkedAliasMerges.value.length : 0)
+const effectiveMergeCount = computed(() => plan.value ? plan.value.merge_nodes.length + checkedAliasMerges.value.length : 0)
 
 const canSubmit = computed(() => !!pickedFile.value && !!targetGraphId.value && phase.value === 'idle')
 
@@ -106,6 +129,7 @@ async function pollPreview() {
     stopPoll()
     if (resp.status === 'pending_confirm' && resp.plan) {
       plan.value = resp.plan
+      aliasChecks.value = {}
       phase.value = 'preview'
     } else if (resp.status === 'failed') {
       phase.value = 'idle'
@@ -130,12 +154,15 @@ async function onConfirm() {
   if (!taskId.value) return
   phase.value = 'confirming'
   try {
-    const resp = await confirmMerge(taskId.value)
+    const resp = await confirmMerge(taskId.value, checkedAliasMerges.value)
     resultSummary.value = {
       created: resp.created,
       merged: resp.merged,
       total_nodes: resp.total_nodes,
       total_edges: resp.total_edges,
+      chunks_ingested: resp.chunks_ingested ?? 0,
+      description_fused: resp.description_fused ?? 0,
+      aliases_written: resp.aliases_written ?? 0,
     }
     phase.value = 'done'
     ElMessage.success('合并已落库')
@@ -210,25 +237,36 @@ onUnmounted(stopPoll)
 
     <section v-if="(phase === 'preview' || phase === 'confirming') && plan" class="section">
       <div class="aly-section-title">
-        合并预览 —— 将新建 {{ plan.new_nodes.length }} 个节点 · 将合并增强 {{ plan.merge_nodes.length }} 个节点 · 新增关系 {{ plan.new_edges }} 条
+        合并预览 —— 将新建 {{ effectiveNewCount }} 个节点 · 将合并增强 {{ effectiveMergeCount }} 个节点 · 新增关系 {{ plan.new_edges }} 条
       </div>
       <div class="preview-card">
         <div v-for="node in plan.merge_nodes" :key="'m-' + node.name" class="preview-row">
           <span class="p-name mono">{{ node.name }}</span>
           <span class="aly-badge aly-badge-green">合并增强</span>
-          <span class="p-detail">基准图已有（{{ node.existing_type }}）· 新描述将融合追加</span>
+          <span class="p-detail">
+            <template v-if="node.match_type === 'alias'">别名命中——基准图已有「{{ node.canonical_name }}」（{{ node.existing_type }}），将并入该节点并回写别名</template>
+            <template v-else>基准图已有（{{ node.existing_type }}）· 新描述将融合追加</template>
+          </span>
         </div>
         <div v-for="node in plan.new_nodes" :key="'n-' + node.name" class="preview-row">
           <span class="p-name mono">{{ node.name }}</span>
           <span class="aly-badge aly-badge-accent">新建节点</span>
-          <span class="p-detail">{{ node.type }} · {{ node.description || '基准图中不存在' }}</span>
+          <span class="p-detail">
+            {{ node.type }} · {{ node.description || '基准图中不存在' }}
+            <template v-if="node.suggest_name">
+              · 疑似已有：<label class="alias-check">
+                <input v-model="aliasChecks[node.name]" type="checkbox" />
+                并入「{{ node.suggest_name }}」（相似度 {{ node.suggest_similarity?.toFixed(2) }}）
+              </label>
+            </template>
+          </span>
         </div>
         <div v-if="!plan.merge_nodes.length && !plan.new_nodes.length" class="preview-row">
           <span class="p-detail">没有可合并的内容</span>
         </div>
         <div class="preview-actions">
           <button class="aly-btn" :disabled="phase === 'confirming'" @click="onConfirm">
-            {{ phase === 'confirming' ? '落库中…' : `确认合并（新建 ${plan.new_nodes.length} · 合并 ${plan.merge_nodes.length} · 新边 ${plan.new_edges}）` }}
+            {{ phase === 'confirming' ? '落库中…' : `确认合并（新建 ${effectiveNewCount} · 合并 ${effectiveMergeCount} · 新边 ${plan.new_edges}）` }}
           </button>
           <button class="aly-btn-ghost" :disabled="phase === 'confirming'" @click="onDiscard">放弃——不做任何落库</button>
         </div>
@@ -247,6 +285,26 @@ onUnmounted(stopPoll)
           <span class="p-name">合并后全图</span>
           <span class="aly-badge aly-badge-green">{{ resultSummary.total_nodes }} 节点 / {{ resultSummary.total_edges }} 边</span>
           <span class="p-detail">可在「知识图谱」页查看合并效果</span>
+        </div>
+        <div class="preview-row">
+          <span class="p-name">检索切片</span>
+          <span v-if="resultSummary.chunks_ingested > 0" class="aly-badge aly-badge-green">+{{ resultSummary.chunks_ingested }} 条</span>
+          <span v-else class="aly-badge aly-badge-accent">未入库</span>
+          <span class="p-detail">
+            {{ resultSummary.chunks_ingested > 0 ? '笔记内容已进入 RAG 检索域，AI 深度解答可引用本笔记出处' : '向量服务不可用或切片已存在，deep 问答暂无法引用本笔记（可重传触发）' }}
+          </span>
+        </div>
+        <div class="preview-row">
+          <span class="p-name">描述融合</span>
+          <span class="aly-badge aly-badge-green">{{ resultSummary.description_fused }} 个节点</span>
+          <span class="p-detail">
+            {{ resultSummary.description_fused > 0 ? '长描述由 LLM 融合为摘要，其余节点按纯追加去重' : '描述按纯追加去重融合（无超长候选或 LLM 不可用）' }}
+          </span>
+        </div>
+        <div v-if="resultSummary.aliases_written > 0" class="preview-row">
+          <span class="p-name">别名回写</span>
+          <span class="aly-badge aly-badge-green">{{ resultSummary.aliases_written }} 条</span>
+          <span class="p-detail">同名变体已登记为别名，下次合并自动并入规范节点</span>
         </div>
         <div class="preview-actions">
           <button class="aly-btn-ghost" @click="resetFlow">再合并一份</button>
@@ -394,5 +452,18 @@ onUnmounted(stopPoll)
   position: sticky;
   bottom: 0;
   background: var(--bg-secondary);
+}
+
+.alias-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-primary);
+  cursor: pointer;
+  white-space: nowrap;
+
+  input[type='checkbox'] {
+    accent-color: var(--color-primary);
+  }
 }
 </style>

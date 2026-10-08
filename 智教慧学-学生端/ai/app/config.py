@@ -45,8 +45,13 @@ class Settings(BaseSettings):
     KG_MODEL_BASE_URL: str = ""
     KG_MODEL_NAME: str = ""
     KG_PRUNING_ENABLED: bool = True  # 知识图谱后处理剪枝总开关
+    KG_MERGE_SUMMARY_ENABLED: bool = True  # 追加合并描述 LLM 融合摘要总开关（失败自动回退纯追加）
+    KG_MERGE_SUMMARY_MAX_NODES: int = 8  # 单次合并确认最多做 LLM 融合的节点数，其余回退纯追加
 
     # OCR 文档解析
+    # 解析后端：pipeline = 本地 CPU 模型（无需独立服务，慢但零显存要求）；
+    # vlm-http-client = 外部 VLM 服务（OCR_VLM_URL，需 6GB+ 显存的 vllm）
+    OCR_BACKEND: str = "vlm-http-client"
     OCR_VLM_URL: str = ""
     OCR_OUTPUT_DIR: str = "data/ocr_output"
     OCR_TASK_RETENTION_SECONDS: int = 86400
@@ -85,6 +90,9 @@ class Settings(BaseSettings):
     RAG_VECTOR_TOP_K: int = 30
     RAG_FUSION_TOP_K: int = 15
     RAG_RERANKER_TOP_K: int = 5
+    # 图信号融合增益系数：score = cosine × (1 + α × degree_factor)
+    # α=0 时退化为纯余弦排序；增益式避免新并入笔记（低度实体）被系统性沉底
+    RAG_FUSION_ALPHA: float = 0.3
 
     def get_mcp_server_urls(self) -> list[str]:
         """返回所有待连接的 MCP Server URL 列表

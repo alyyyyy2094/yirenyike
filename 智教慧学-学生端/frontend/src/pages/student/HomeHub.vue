@@ -108,7 +108,7 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
     group: '助学与工具',
     items: [
       { path: '/student/chat', title: 'AI 助学', icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
-      { path: '/student/mistakes', title: '错题共性', icon: 'M3 3v18h18M8 17v-5m4 5V8m4 9v-3', planned: true },
+      { path: '/student/mistakes', title: '错题共性', icon: 'M3 3v18h18M8 17v-5m4 5V8m4 9v-3' },
       { path: '/student/preferences', title: '偏好设置', icon: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6M9 8h6m2 8h6', planned: true },
     ],
   },

@@ -125,6 +125,10 @@ class MergeNodePlan(BaseModel):
     type: str = "Concept"
     existing_type: Optional[str] = None   # 合并增强时：基准图中已有类型
     description: str = ""
+    match_type: Optional[str] = None      # "exact" 同名合并 / "alias" 别名命中合并
+    canonical_name: Optional[str] = None  # alias 合并：基准图规范节点名
+    suggest_name: Optional[str] = None    # 将新建节点：疑似同义的基准图节点名（向量建议）
+    suggest_similarity: Optional[float] = None
 
 
 class MergePlan(BaseModel):

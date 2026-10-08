@@ -132,8 +132,31 @@ class ApiSqlTests(unittest.IsolatedAsyncioTestCase):
 
 
 class MigrationTests(unittest.TestCase):
+    def test_revision_chain_has_unique_single_head(self):
+        import ast
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+        migrations = Path(__file__).resolve().parents[1] / "alembic"
+        revisions = []
+        for path in (migrations / "versions").glob("*.py"):
+            for node in ast.parse(path.read_text(encoding="utf-8")).body:
+                targets = node.targets if isinstance(node, ast.Assign) else (
+                    [node.target] if isinstance(node, ast.AnnAssign) else []
+                )
+                if any(isinstance(target, ast.Name) and target.id == "revision" for target in targets):
+                    revisions.append(ast.literal_eval(node.value))
+        self.assertEqual(len(revisions), len(set(revisions)), "迁移revision必须唯一")
+        config = Config()
+        config.set_main_option("script_location", str(migrations))
+        scripts = ScriptDirectory.from_config(config)
+        self.assertEqual(scripts.get_heads(), ["007"])
+        self.assertEqual(scripts.get_revision("007").down_revision, "006")
+        self.assertEqual(scripts.get_revision("006").down_revision, "005")
+        self.assertEqual(scripts.get_revision("005").down_revision, "004")
+        self.assertEqual(len(list(scripts.walk_revisions())), len(revisions))
+
     def test_upgrade_downgrade_schema(self):
-        path = Path(__file__).resolve().parents[1] / "alembic/versions/005_add_stuck_points.py"
+        path = Path(__file__).resolve().parents[1] / "alembic/versions/007_add_stuck_points.py"
         spec = importlib.util.spec_from_file_location("stuck_migration", path)
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)

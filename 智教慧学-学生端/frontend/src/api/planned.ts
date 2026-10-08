@@ -63,17 +63,20 @@ export const BASELIB_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 个人资料（个人层内容增益，改善项 1/4） ---------------- */
 
 export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
-  { method: 'POST', path: '/kg/merge/upload', desc: '上传笔记/讲义 → 追加合并进基准图（MERGE upsert，非新建孤图；已接通，见"笔记合并"页）', status: 'live' },
+  { method: 'POST', path: '/kg/merge/upload', desc: '上传笔记/讲义 → 追加合并进基准图（MERGE upsert，非新建孤图；已接通，见"笔记合并"页）；上传同时自动存档原文到"我的资料"', status: 'live' },
   { method: 'GET', path: '/kg/merge/preview/{task_id}', desc: '合并预览：将合并 / 将新建节点清单（合并前确认制）', status: 'live' },
-  { method: 'POST', path: '/kg/merge/confirm/{task_id}', desc: '确认落库（描述融合追加，同名同关系边跳过）', status: 'live' },
+  { method: 'POST', path: '/kg/merge/confirm/{task_id}', desc: '确认落库（描述融合追加，超长候选 LLM 摘要；别名裁决回写；同名同关系边跳过；确认后笔记切片补灌 pgvector 进入 RAG 检索域，失败安静降级）', status: 'live' },
   { method: 'POST', path: '/kg/merge/discard/{task_id}', desc: '放弃合并——清理预览缓存，不落库任何内容', status: 'live' },
+  { method: 'GET', path: '/materials', desc: '我的资料清单（合并笔记原文存档；可按 kg_graph_id 过滤）', status: 'live' },
+  { method: 'GET', path: '/materials/{id}', desc: '查看资料原版全文（content 为 null 表示二进制资料不可预览）', status: 'live' },
+  { method: 'DELETE', path: '/materials/{id}', desc: '删除资料：删原文存档 + 删该资料的检索切片；已并入图谱的知识保留', status: 'live' },
   { method: 'GET', path: '/knowledge/annotations', desc: '节点级个人标注（笔记/理解/复盘）清单', status: 'planned' },
 ]
 
 /* ---------------- 错题共性（文本型状态输入，输入与消费思路·输入 4） ---------------- */
 
 export const MISTAKE_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/mistakes/patterns', desc: '当前错题按知识点/题型只读汇总（后端已实现，页面待接；不诊断具体误区）', status: 'live' },
+  { method: 'GET', path: '/mistakes/patterns', desc: '当前错题按知识点/题型只读汇总（已接通，错题共性页；不诊断具体误区）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records?wrong=true', desc: '原始错题记录（已接通，共性的数据源）', status: 'live' },
   { method: 'POST', path: '/mistakes/patterns/{id}/practice', desc: '按模式"再练一组"', status: 'planned' },
 ]
@@ -93,6 +96,7 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/kg/graph/neighbors', desc: '节点 1-hop 关联子图（双击知识点弹出，含邻居间内部边）', status: 'live' },
   { method: 'POST', path: '/learning/mastery/batch', desc: '批量掌握度（需登录；仅已作答节点；附 UID/统计/档位，空名单返回空）', status: 'live' },
   { method: 'POST', path: '/ai/agent/chat', desc: 'Agent 对话（需登录；服务端画像 + 检索掌握度标注，真实模型对比待验收）', status: 'live' },
+  { method: 'POST', path: '/ai/chat/deep', desc: '深度解答（需登录；默认按教材检索注入出处；可选 source_document_ids 指定资料——仅基于该资料回答并标注（资料 章节路径））', status: 'live' },
   { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
   { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五将结构化落图、自动核销）', status: 'live' },
 ]

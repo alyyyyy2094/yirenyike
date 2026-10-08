@@ -43,10 +43,12 @@ open→resolved记resolved_at；重复提交resolved不重置解决时间。reso
 
 ## 迁移与验证
 
-新增Alembic 005，down_revision=004，单head；现有已按Alembic管理到004的库先备份再 `python -m alembic upgrade head`。不要在本次ORM create_all建表且无迁移版本的独立库上冒然升级整条历史迁移链，也不要用stamp掩盖结构差异。
+卡点迁移现为Alembic 007，down_revision=006（2026-10-08同步主线后调整；原B分支005未用于Alembic版本记账）。主线005负责向量512维，006负责资料表，不可混用。已按Alembic管理到006且尚无stuck_points表的库备份后可执行 `python -m alembic upgrade head`；更早版本须逐项核查前置迁移及向量数据，不能盲目升级。不要在本次ORM create_all建表且无迁移版本的独立库上冒然升级整条历史迁移链，也不要用stamp掩盖结构差异。
 
 29项单元/ASGI/内存SQL回归通过。PostgreSQL只在chuma_b_integration临时schema验证005升级/降级/再升级与外键，临时DDL事务回滚；之后在该独立库按005创建卡点表供HTTP测试，未stamp历史版本、未验证完整历史迁移链。8006及8008代理均通过未关联卡点的确认/创建/隔离/编辑/解决/重开/过滤/删除。测试账号保留，测试卡点最后删除；原chuma库未连接或修改。
 
 后端验收账号verify-stuck-0417df2c9c@chuma.local / verify-stuck-c783e463db@chuma.local；代理账号verify-stuck-8365ee5047@chuma.local / verify-stuck-c10e94ea50@chuma.local。测试密码Demo2026!，与demo学生数据无关。
 
 真实AGE节点关联、页面闭环、LLM提取/总结、Agent卡点注入、redo/distill、SM-2复习均尚未实现或未验收。registry登记后端可用并注明页面待接；不把它等同于C页面已接通。
+
+2026-10-08验证补记：36项后端回归、类型检查及独立PostgreSQL临时schema的007单迁移升降级/外键检查通过。原库未连接，完整历史链在线执行未验收。如果其他环境曾把B的旧卡点005记入alembic_version，必须先核查向量列、资料表、卡点表和迁移记录，不可直接当作主线向量005继续升级，也不可直接stamp到007。
