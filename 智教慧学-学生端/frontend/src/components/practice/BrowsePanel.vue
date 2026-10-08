@@ -452,10 +452,19 @@ function statusLabel(q: Question): { text: string; cls: string } {
 }
 
 .bank-card {
-  /* 模块卡 = 分类题库标签胶囊同款粉调：半透明粉底 + 粉边（主题令牌，浅色自适应），卷卡同款 */
-  --card-bg: var(--accent-soft);
-  --card-bg-hover: var(--accent-glow);
+  /* 模块卡粉调加强（用户反馈"粉色不够、字体发黑"）：更实的粉底 + 粉色标题 + 粉调正文，
+     与"分类题库"标签胶囊同款观感；浅色主题同步适配 */
+  --card-bg: rgba(244, 114, 182, 0.2);
+  --card-bg-hover: rgba(244, 114, 182, 0.3);
   --card-border: var(--accent-border);
+  --card-title: var(--color-primary);
+  --card-text: #d8c3d2;
+
+  html[data-theme='light'] & {
+    --card-bg: rgba(219, 39, 119, 0.12);
+    --card-bg-hover: rgba(219, 39, 119, 0.2);
+    --card-text: #6d5560;
+  }
 
   background: var(--card-bg);
   border: 1px solid var(--card-border);
@@ -472,7 +481,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
     transform: translateY(-2px);
 
     .enter-hint {
-      color: var(--color-primary);
+      opacity: 1;
     }
   }
 
@@ -495,7 +504,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
   .card-name {
     font-size: 13px;
     font-weight: 700;
-    color: var(--text-primary);
+    color: var(--card-title);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -503,7 +512,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
 
   .card-stats {
     font-size: 11px;
-    color: var(--text-tertiary);
+    color: var(--card-text);
 
     i {
       font-style: normal;
@@ -522,8 +531,9 @@ function statusLabel(q: Question): { text: string; cls: string } {
 
     .enter-hint {
       font-size: 11px;
-      color: var(--text-tertiary);
-      transition: color 0.2s ease;
+      color: var(--color-primary);
+      opacity: 0.7;
+      transition: opacity 0.2s ease;
     }
 
     .aly-btn-ghost {
@@ -548,7 +558,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
   .list-title {
     font-size: 14px;
     font-weight: 700;
-    color: var(--text-primary);
+    color: var(--color-primary);
     max-width: 320px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -578,7 +588,8 @@ function statusLabel(q: Question): { text: string; cls: string } {
 .q-list {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--bg-divider);
+  background: var(--bg-secondary);
+  border: 1px solid var(--accent-border);
   border-radius: var(--radius-md);
   overflow: hidden;
   max-height: 520px;
