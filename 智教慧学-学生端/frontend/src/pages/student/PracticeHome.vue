@@ -202,6 +202,15 @@ const navigateToPanel = (course: Course) => {
 }
 
 .module-card {
+  /* 对错柔和色：与分类题库列表同款薄荷绿/豆沙粉（饱和绿红在粉调卡面突兀；浅色主题加深） */
+  --soft-right: #8fcbaa;
+  --soft-wrong: #dd97a3;
+
+  html[data-theme='light'] & {
+    --soft-right: #3e8f68;
+    --soft-wrong: #bb5f6f;
+  }
+
   background: var(--bg-secondary);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -253,11 +262,11 @@ const navigateToPanel = (course: Course) => {
     }
 
     .s-right {
-      color: var(--green);
+      color: var(--soft-right);
     }
 
     .s-wrong {
-      color: var(--red);
+      color: var(--soft-wrong);
     }
   }
 

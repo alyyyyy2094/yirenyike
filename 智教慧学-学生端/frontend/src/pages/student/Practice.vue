@@ -1387,7 +1387,7 @@ h3 {
 }
 
 .personal-title {
-  color: var(--green);
+  color: var(--color-primary);
 }
 
 .ai-block {
