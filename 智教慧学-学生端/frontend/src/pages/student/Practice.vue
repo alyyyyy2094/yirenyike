@@ -110,7 +110,8 @@
                 <div class="ocr-row">
                   <input ref="ocrFileInput" type="file" accept="image/*" capture="environment" hidden @change="onOcrPick" />
                   <button class="ocr-btn" :disabled="ocrRunning || isAnswerSubmitted" @click="ocrFileInput?.click()">
-                    📷 拍照上传答案
+                    <svg viewBox="0 0 24 24" class="ocr-ico"><path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /><circle cx="12" cy="13.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7" /></svg>
+                  拍照上传答案
                   </button>
                   <button class="ocr-btn ocr-btn-ghost" :disabled="ocrRunning || isAnswerSubmitted" @click="triggerOcrPick">
                     从相册选图
@@ -1067,6 +1068,9 @@ const parsedOptions = computed(() => {
   margin-bottom: 10px;
 
   .ocr-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 6px 14px;
     border-radius: 999px;
     border: 1px solid var(--accent-border);
@@ -1076,6 +1080,12 @@ const parsedOptions = computed(() => {
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s ease;
+
+    .ocr-ico {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
 
     &:hover:not(:disabled) {
       filter: brightness(1.1);
