@@ -6,8 +6,6 @@
  */
 import { computed, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import ApiPanel from '@/components/aly/ApiPanel.vue'
-import { MATERIALS_ENDPOINTS } from '@/api/planned'
 import {
   confirmMerge,
   discardMerge,
@@ -312,7 +310,6 @@ onUnmounted(stopPoll)
       </div>
     </section>
 
-    <ApiPanel :endpoints="MATERIALS_ENDPOINTS" title="个人资料接口" />
   </div>
 </template>
 

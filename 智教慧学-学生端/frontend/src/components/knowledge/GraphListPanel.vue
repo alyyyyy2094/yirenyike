@@ -6,9 +6,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import request from '@/utils/request'
-import ApiPanel from '@/components/aly/ApiPanel.vue'
 import AlyIllustration from '@/components/aly/AlyIllustration.vue'
-import { BASELIB_ENDPOINTS } from '@/api/planned'
 
 const emit = defineEmits<{ import: [] }>()
 const router = useRouter()
@@ -79,7 +77,6 @@ onMounted(async () => {
       </div>
     </section>
 
-    <ApiPanel :endpoints="BASELIB_ENDPOINTS" title="基准库接口" />
   </div>
 </template>
 

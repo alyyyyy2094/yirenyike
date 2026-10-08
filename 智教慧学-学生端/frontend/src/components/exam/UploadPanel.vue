@@ -7,8 +7,6 @@
  */
 import { computed, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import ApiPanel from '@/components/aly/ApiPanel.vue'
-import { EXAM_ENDPOINTS } from '@/api/planned'
 import { fetchPaperStatus, submitExamPaper } from '@/api/exam'
 import { fetchGraphList, type KgGraphInfo } from '@/api/knowledge'
 
@@ -192,7 +190,6 @@ onUnmounted(stopPoll)
       </div>
     </section>
 
-    <ApiPanel :endpoints="EXAM_ENDPOINTS" title="期末急救接口" />
   </div>
 </template>
 

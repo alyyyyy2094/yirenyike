@@ -7,8 +7,6 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { marked } from 'marked'
-import ApiPanel from '@/components/aly/ApiPanel.vue'
-import { MATERIALS_ENDPOINTS } from '@/api/planned'
 import {
   deleteMaterial,
   fetchMaterials,
@@ -112,7 +110,6 @@ async function onDelete(item: MaterialItem) {
       </div>
     </section>
 
-    <ApiPanel :endpoints="MATERIALS_ENDPOINTS" title="个人资料接口" />
   </div>
 </template>
 

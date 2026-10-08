@@ -8,8 +8,6 @@
 import { onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import ApiPanel from '@/components/aly/ApiPanel.vue'
-import { EXAM_ENDPOINTS } from '@/api/planned'
 import {
   fetchRescueAdvice,
   fetchRescueOverview,
@@ -147,7 +145,6 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
       <p class="honest-note">基于你上传的 {{ overview.paper_count }} 张卷子计算，仅供参考；掌握度取自做题账本，没做过题的知识点按 0 计。</p>
     </template>
 
-    <ApiPanel :endpoints="EXAM_ENDPOINTS" title="期末急救接口" />
   </div>
 </template>
 
