@@ -42,6 +42,7 @@ const router = createRouter({
         // 巩固
         { path: 'review', component: () => import('@/pages/student/ReviewQueue.vue') },
         { path: 'stuck', component: () => import('@/pages/student/StuckBook.vue') },
+        { path: 'rescue', component: () => import('@/pages/student/RescueCenter.vue') },
         // 设置
         { path: 'preferences', component: () => import('@/pages/student/Preferences.vue') },
       ],

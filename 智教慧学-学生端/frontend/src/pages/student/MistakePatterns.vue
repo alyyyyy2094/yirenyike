@@ -6,8 +6,6 @@
  */
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import ApiPanel from '@/components/aly/ApiPanel.vue'
-import { MISTAKE_ENDPOINTS } from '@/api/planned'
 import { fetchMistakePatterns, type MistakePattern } from '@/api/mistakes'
 
 const loading = ref(false)
@@ -143,7 +141,6 @@ onMounted(load)
         </section>
       </template>
 
-      <ApiPanel :endpoints="MISTAKE_ENDPOINTS" title="错题共性接口" />
     </div>
   </div>
 </template>

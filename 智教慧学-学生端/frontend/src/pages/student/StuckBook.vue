@@ -6,8 +6,6 @@
  */
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import ApiPanel from '@/components/aly/ApiPanel.vue'
-import { STUCK_ENDPOINTS } from '@/api/planned'
 
 const onlyOpen = ref(true)
 
@@ -86,7 +84,6 @@ function redo(it: StuckItem) {
         </div>
       </section>
 
-      <ApiPanel :endpoints="STUCK_ENDPOINTS" title="卡点本接口" />
     </div>
   </div>
 </template>

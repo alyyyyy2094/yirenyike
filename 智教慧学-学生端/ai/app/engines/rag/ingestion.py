@@ -82,6 +82,7 @@ class DocIngestion:
         kg_graph_id: int | None = None,
         course_id: int | None = None,
         source: str = "",
+        source_type: str = "",
     ) -> int:
         """执行完整入库
 
@@ -91,10 +92,13 @@ class DocIngestion:
             kg_graph_id: 关联的知识图谱 ID
             course_id: 所属课程 ID
             source: 来源文件名
+            source_type: 来源类型标记（如 'exam' 试卷——默认教材检索排除该类切片，
+                仅 deep 指定该资料时检索）；空串=常规教材/笔记
 
         Returns:
             写入的子切片数量
         """
+        self._current_source_type = source_type
         # Step 1: 段落分割 — 大切片 → 子切片
         all_sub_chunks: list[dict] = []
         for chunk in chunks:
@@ -122,6 +126,7 @@ class DocIngestion:
         inserted = await self._batch_insert(
             all_sub_chunks, embeddings,
             kg_graph_id, course_id, source,
+            source_type=getattr(self, "_current_source_type", ""),
         )
 
         logger.info(
@@ -150,6 +155,7 @@ class DocIngestion:
         kg_graph_id: int | None,
         course_id: int | None,
         source: str,
+        source_type: str = "",
     ) -> int:
         """批量写入 document_chunks 表"""
         conn = await asyncpg.connect(self.pg_dsn)
@@ -166,6 +172,8 @@ class DocIngestion:
                             if sub["heading_path"] else ""
                         ),
                     }
+                    if source_type:
+                        metadata["source_type"] = source_type
                     records.append((
                         sub["text"],
                         str(embeddings[i]),  # list → "[0.0199, -0.0138, ...]"

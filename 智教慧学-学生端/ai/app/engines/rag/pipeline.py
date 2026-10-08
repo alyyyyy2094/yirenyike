@@ -116,6 +116,8 @@ class RagPipeline:
         query_vec = await self.embedder.encode(query)
         candidates = await self._vector_search(
             query_vec, course_id=course_id, kg_graph_ids=kg_graph_ids, source_names=source_names,
+            # 指定资料 = 检索域已显式收敛（可能是试卷），不再排除试卷切片
+            exclude_exam=not source_names,
         )
         if not candidates:
             return []
@@ -131,6 +133,7 @@ class RagPipeline:
         kg_graph_ids: list[int] | None = None,
         limit: int | None = None,
         source_names: list[str] | None = None,
+        exclude_exam: bool = True,
     ) -> list[ChunkResult]:
         """pgvector ANN 搜索 — 余弦距离
 
@@ -138,6 +141,9 @@ class RagPipeline:
             kg_graph_ids: 按知识图谱 ID 过滤（可选，None 或空列表不过滤）
             source_names: 按资料来源过滤（原始文件名，对齐 metadata->>'source'；
                 指定后检索域收敛到该资料——deep "指定笔记问答" 的过滤通道）
+            exclude_exam: 默认 True——排除试卷切片（metadata source_type='exam'，
+                期末急救的试卷资料），保持默认"教材参考"检索域纯净；
+                source_names 指定资料时调用方应传 False（指定卷子时正要检索它）
         """
         if limit is None:
             limit = settings.RAG_VECTOR_TOP_K
@@ -154,6 +160,7 @@ class RagPipeline:
                       AND ($2::bigint IS NULL OR course_id = $2)
                       AND ($4::bigint[] IS NULL OR kg_graph_id = ANY($4))
                       AND ($5::text[] IS NULL OR metadata->>'source' = ANY($5))
+                      AND ($6::bool = false OR COALESCE(metadata->>'source_type','') <> 'exam')
                     ORDER BY distance ASC
                     LIMIT $3
                     """,
@@ -162,6 +169,7 @@ class RagPipeline:
                     limit,
                     kg_graph_ids if kg_graph_ids else None,
                     source_names if source_names else None,
+                    exclude_exam,
                 )
                 # Fallback: if course_id filter yields nothing but kg_graph_ids
                 # has data, retry without course_id (course_id may be NULL in DB)
@@ -174,6 +182,7 @@ class RagPipeline:
                         WHERE embedding IS NOT NULL
                           AND kg_graph_id = ANY($3)
                           AND ($4::text[] IS NULL OR metadata->>'source' = ANY($4))
+                          AND ($5::bool = false OR COALESCE(metadata->>'source_type','') <> 'exam')
                         ORDER BY distance ASC
                         LIMIT $2
                         """,
@@ -181,6 +190,7 @@ class RagPipeline:
                         limit,
                         kg_graph_ids,
                         source_names if source_names else None,
+                        exclude_exam,
                     )
                 results = []
                 for row in rows:

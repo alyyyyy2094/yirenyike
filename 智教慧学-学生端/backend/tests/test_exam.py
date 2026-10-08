@@ -1,0 +1,334 @@
+"""期末急救回归：试卷生命周期、确认统计、聚合 ROI 与接口认证。不用本机业务数据。"""
+import unittest
+from unittest.mock import AsyncMock
+
+import test_mastery_batch  # noqa: F401  复用测试环境变量引导
+import httpx
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from types import SimpleNamespace
+
+from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.main import app
+from app.models.course import Course
+from app.models.exam import ExamPaper, ExamQuestion
+from app.models.learning import StudentKnowledgeMastery
+from app.models.question import Question
+from app.services.exam_service import ExamService
+
+
+def make_engine():
+    engine = create_engine("sqlite:///:memory:")
+    ExamPaper.__table__.create(engine)
+    ExamQuestion.__table__.create(engine)
+    Course.__table__.create(engine)
+    StudentKnowledgeMastery.__table__.create(engine)
+    return engine
+
+
+def sample_questions():
+    return [
+        {"no": "1", "type": "single_choice", "content": "栈题", "options": [], "score": 2,
+         "kg_node_name": "栈", "kg_node_uid": "uid-1", "match_type": "exact", "confidence": 0.98},
+        {"no": "2", "type": "Q_A", "content": "哈夫曼题", "options": [], "score": 10,
+         "kg_node_name": "哈夫曼树", "kg_node_uid": "uid-2", "match_type": "semantic", "confidence": 0.66},
+        {"no": "3", "type": "unknown", "content": "无法归类的题", "options": [], "score": 5,
+         "kg_node_name": None, "kg_node_uid": None, "match_type": None, "confidence": None},
+    ]
+
+
+class LifecycleTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.engine = make_engine()
+        self.session = Session(self.engine)
+        # service 会 db.add/commit/refresh/delete：一并代理到真实 session
+        self.db = SimpleNamespace(
+            execute=AsyncMock(side_effect=self.session.execute),
+            add=self.session.add,
+            delete=AsyncMock(side_effect=self.session.delete),
+            commit=AsyncMock(side_effect=self.session.commit),
+            refresh=AsyncMock(side_effect=self.session.refresh),
+        )
+
+    async def asyncTearDown(self):
+        self.session.close()
+        self.engine.dispose()
+
+    async def test_confirm_writes_stats_and_is_idempotent(self):
+        service = ExamService()
+        paper = await service.create_paper("卷A.pdf", "/tmp/a.pdf", 12, self.db)
+        self.assertEqual(paper.status, "pending")
+
+        await service.replace_paper_questions(paper.id, sample_questions(), self.db)
+        self.assertEqual(len(await service.list_questions(paper.id, self.db)), 3)
+
+        # 推进到待确认态（模拟轮询回写后的状态）
+        await service.update_paper_status(paper.id, "pending_confirm", self.db)
+        confirmed = await service.confirm_paper(paper.id, self.db)
+        self.assertEqual(confirmed.status, "completed")
+        self.assertEqual(confirmed.question_count, 3)
+        # 未归类题计入题数但不计入分值？——设计口径：分值只计有分值题（含未归类）
+        self.assertEqual(confirmed.total_score, 17.0)
+
+        # 二次确认幂等：不重复统计
+        again = await service.confirm_paper(paper.id, self.db)
+        self.assertEqual(again.question_count, 3)
+
+        # 状态非 pending_confirm 时 confirm 直接幂等返回
+        await service.update_paper_status(paper.id, "completed", self.db)
+        same = await service.confirm_paper(paper.id, self.db)
+        self.assertEqual(same.status, "completed")
+
+    async def test_relink_marks_manual_full_confidence(self):
+        service = ExamService()
+        paper = await service.create_paper("卷B.md", "/tmp/b.md", 12, self.db)
+        await service.replace_paper_questions(paper.id, sample_questions(), self.db)
+        await service.update_paper_status(paper.id, "pending_confirm", self.db)
+        rows = await service.list_questions(paper.id, self.db)
+        target = next(q for q in rows if q.kg_node_name is None)
+
+        updated = await service.relink_question(target.id, "二叉树", "uid-tree", self.db)
+        self.assertEqual(updated.kg_node_name, "二叉树")
+        self.assertEqual(updated.kg_node_uid, "uid-tree")
+        self.assertEqual(updated.match_type, "manual")
+        self.assertEqual(updated.confidence, 1.0)
+        self.assertTrue(updated.confirmed)
+
+    async def test_delete_paper_removes_questions(self):
+        service = ExamService()
+        paper = await service.create_paper("卷C.txt", "/tmp/c.txt", 12, self.db)
+        await service.replace_paper_questions(paper.id, sample_questions(), self.db)
+        self.assertTrue(await service.delete_paper(paper.id, self.db))
+        self.assertIsNone(await service.get_paper(paper.id, self.db))
+        self.assertEqual(await service.list_questions(paper.id, self.db), [])
+        self.assertFalse(await service.delete_paper(paper.id, self.db))
+
+
+class IngestTests(unittest.IsolatedAsyncioTestCase):
+    """M3 卷题入库可练：幂等 / 未挂接跳过 / 无答案跳过 / 课程未绑定报错"""
+
+    async def asyncSetUp(self):
+        self.engine = make_engine()
+        Question.__table__.create(self.engine)
+        self.session = Session(self.engine)
+        self.db = SimpleNamespace(
+            execute=AsyncMock(side_effect=self.session.execute),
+            add=self.session.add,
+            delete=AsyncMock(side_effect=self.session.delete),
+            commit=AsyncMock(side_effect=self.session.commit),
+            refresh=AsyncMock(side_effect=self.session.refresh),
+        )
+        self.service = ExamService()
+        self.session.add(Course(course_id=9, course_name="数据结构", kg_id=12))
+        self.session.commit()
+
+    async def asyncTearDown(self):
+        self.session.close()
+        self.engine.dispose()
+
+    def seed_paper(self, status="completed", with_answers=True):
+        paper = ExamPaper(id=1, original_filename="卷A.md", file_path="/tmp/a", kg_graph_id=12, status=status)
+        self.session.add(paper)
+        answer = "true" if with_answers else None
+        self.session.add_all([
+            ExamQuestion(id=11, paper_id=1, question_no="1", question_type="true_false",
+                         content="栈是先进后出的线性表", answer=answer,
+                         kg_node_name="栈", kg_node_uid="u1", match_type="exact", confidence=0.98, score=2),
+            ExamQuestion(id=12, paper_id=1, question_no="2", question_type="Q_A",
+                         content="简述哈夫曼树构造过程", answer=answer,
+                         kg_node_name="哈夫曼树", kg_node_uid="u2", match_type="exact", confidence=0.98, score=5),
+            ExamQuestion(id=13, paper_id=1, question_no="3", question_type="single_choice",
+                         content="未挂接的题", answer=answer, score=2),
+        ])
+        self.session.commit()
+        return paper
+
+    async def test_ingest_writes_questions_with_source_and_skips(self):
+        paper = self.seed_paper()
+        result = await self.service.ingest_paper_questions(paper, self.session.get(Course, 9), {}, self.db)
+        # 2 题挂接且有答案入库；1 题未挂接跳过
+        self.assertEqual(result["ingested"], 2)
+        self.assertEqual(result["skipped_unlinked"], 1)
+        self.assertEqual(await self.service.count_ingested(1, self.db), 2)
+        rows = self.session.query(Question).all()
+        by_content = {r.question_description: r for r in rows}
+        # 来源标记与挂接字段双写
+        self.assertEqual(by_content["栈是先进后出的线性表"].source_paper_id, 1)
+        self.assertEqual(by_content["栈是先进后出的线性表"].course_id, 9)
+        self.assertEqual(by_content["栈是先进后出的线性表"].kg_id, 12)
+        self.assertEqual(by_content["栈是先进后出的线性表"].question_difficulty, 1)  # 判断题难度 1
+        self.assertEqual(by_content["简述哈夫曼树构造过程"].question_difficulty, 3)  # 简答难度 3
+
+    async def test_ingest_uses_llm_answer_and_marks_no_answer(self):
+        paper = self.seed_paper(with_answers=False)
+        # LLM 只补出了第 1 题答案
+        result = await self.service.ingest_paper_questions(
+            paper, self.session.get(Course, 9), {"1": "true"}, self.db)
+        self.assertEqual(result["ingested"], 1)
+        self.assertEqual(result["skipped_no_answer"], 1)
+        row = self.session.query(Question).filter_by(question_description="栈是先进后出的线性表").one()
+        self.assertEqual(row.question_answer, "true")
+
+    async def test_ingest_idempotent_on_second_call(self):
+        paper = self.seed_paper()
+        course = self.session.get(Course, 9)
+        await self.service.ingest_paper_questions(paper, course, {}, self.db)
+        again = await self.service.ingest_paper_questions(paper, course, {}, self.db)
+        self.assertEqual(again["ingested"], 0)
+        self.assertEqual(again["skipped_duplicated"], 2)
+        self.assertEqual(await self.service.count_ingested(1, self.db), 2)
+
+    async def test_unknown_type_falls_back_to_qa(self):
+        paper = ExamPaper(id=2, original_filename="卷B.md", file_path="/tmp/b", kg_graph_id=12, status="completed")
+        self.session.add(paper)
+        self.session.add(ExamQuestion(id=21, paper_id=2, question_no="1", question_type="unknown",
+                                      content="未知题型题", answer="参考答案",
+                                      kg_node_name="栈", kg_node_uid="u1", match_type="manual",
+                                      confidence=1.0, score=2))
+        self.session.commit()
+        await self.service.ingest_paper_questions(paper, self.session.get(Course, 9), {}, self.db)
+        row = self.session.query(Question).filter_by(question_description="未知题型题").one()
+        self.assertEqual(row.question_type, "Q_A")
+
+    async def test_fill_blank_typecode_matches_grading_whitelist(self):
+        # 拆题映射的 fill_blank 入库须转为 Fill_blanks（判分服务白名单），否则提交直接 ValueError
+        paper = ExamPaper(id=3, original_filename="卷C.md", file_path="/tmp/c", kg_graph_id=12, status="completed")
+        self.session.add(paper)
+        self.session.add(ExamQuestion(id=31, paper_id=3, question_no="1", question_type="fill_blank",
+                                      content="链表删除结点的语句是____", answer="p->next",
+                                      kg_node_name="单链表", kg_node_uid="u1", match_type="exact",
+                                      confidence=0.98, score=2))
+        self.session.commit()
+        await self.service.ingest_paper_questions(paper, self.session.get(Course, 9), {}, self.db)
+        row = self.session.query(Question).filter_by(question_description="链表删除结点的语句是____").one()
+        self.assertEqual(row.question_type, "Fill_blanks")
+
+
+class OverviewTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.engine = make_engine()
+        self.session = Session(self.engine)
+        # service 会 db.add/commit/refresh/delete：一并代理到真实 session
+        self.db = SimpleNamespace(
+            execute=AsyncMock(side_effect=self.session.execute),
+            add=self.session.add,
+            delete=AsyncMock(side_effect=self.session.delete),
+            commit=AsyncMock(side_effect=self.session.commit),
+            refresh=AsyncMock(side_effect=self.session.refresh),
+        )
+
+    async def asyncTearDown(self):
+        self.session.close()
+        self.engine.dispose()
+
+    def seed(self):
+        # 课程绑定基准图 12
+        self.session.add(Course(course_id=9, course_name="数据结构", kg_id=12))
+        paper_a = ExamPaper(id=1, original_filename="A.pdf", file_path="/tmp/a", kg_graph_id=12, status="completed")
+        paper_b = ExamPaper(id=2, original_filename="B.pdf", file_path="/tmp/b", kg_graph_id=12, status="completed")
+        # pending 卷不参与聚合
+        paper_c = ExamPaper(id=3, original_filename="C.pdf", file_path="/tmp/c", kg_graph_id=12, status="pending")
+        self.session.add_all([paper_a, paper_b, paper_c])
+        rows = [
+            # 卷A：栈 2 分×1 题、树遍历 10 分×1 题；1 题未归类
+            ExamQuestion(id=11, paper_id=1, question_no="1", question_type="single_choice", content="栈",
+                         kg_node_name="栈", kg_node_uid="u1", match_type="exact", confidence=0.98, score=2),
+            ExamQuestion(id=12, paper_id=1, question_no="2", question_type="Q_A", content="遍历",
+                         kg_node_name="树遍历", kg_node_uid="u2", match_type="exact", confidence=0.98, score=10),
+            ExamQuestion(id=13, paper_id=1, question_no="3", question_type="unknown", content="?",
+                         score=5),
+            # 卷B：栈 2 分×1 题、树遍历 12 分×1 题、哈夫曼 8 分×1 题
+            ExamQuestion(id=21, paper_id=2, question_no="1", question_type="single_choice", content="栈",
+                         kg_node_name="栈", kg_node_uid="u1", match_type="exact", confidence=0.98, score=2),
+            ExamQuestion(id=22, paper_id=2, question_no="2", question_type="Q_A", content="遍历",
+                         kg_node_name="树遍历", kg_node_uid="u2", match_type="exact", confidence=0.98, score=12),
+            ExamQuestion(id=23, paper_id=2, question_no="3", question_type="Q_A", content="哈夫曼",
+                         kg_node_name="哈夫曼树", kg_node_uid="u3", match_type="semantic", confidence=0.7, score=8),
+        ]
+        self.session.add_all(rows)
+        # 学生 7：栈已掌握（degree 5，答过）→ ROI 底；哈夫曼薄弱（degree 0，答过）；树遍历没做过题
+        self.session.add(StudentKnowledgeMastery(
+            stu_id=7, course_id=9, kg_node_name="栈", kg_degree=5, answered_count=2, correct_count=2, kg_id=12))
+        self.session.add(StudentKnowledgeMastery(
+            stu_id=7, course_id=9, kg_node_name="哈夫曼树", kg_degree=0, answered_count=1, correct_count=0, kg_id=12))
+        self.session.commit()
+
+    async def test_roi_ranking_and_semantics(self):
+        self.seed()
+        result = await ExamService().get_rescue_overview(7, self.db)
+
+        self.assertEqual(result["paper_count"], 2)  # pending 卷不计
+        self.assertEqual(result["unlinked_question_count"], 1)
+        self.assertEqual(result["node_count"], 3)
+        self.assertTrue(result["sample_warning"])  # <3 张卷弱化提示
+
+        by_name = {i["kg_node_name"]: i for i in result["items"]}
+        # 栈：考频 1.0、分值权重 2/11、掌握 1.0 → ROI 0（已掌握不该排前）
+        self.assertEqual(by_name["栈"]["roi"], 0.0)
+        # 树遍历：考频 1.0、分值权重 1.0（均分 11 最大）、无记录按 0 → ROI 最高
+        self.assertEqual(by_name["树遍历"]["mastery"], 0.0)
+        self.assertFalse(by_name["树遍历"]["mastery_known"])
+        # 哈夫曼：薄弱但分值小 → ROI 介于中间
+        self.assertEqual(by_name["哈夫曼树"]["mastery"], 0.0)
+        self.assertTrue(by_name["哈夫曼树"]["mastery_known"])
+
+        ranks = [i["kg_node_name"] for i in result["items"]]
+        self.assertEqual(ranks[0], "树遍历")
+        self.assertEqual(ranks[-1], "栈")
+        # rank 连续
+        self.assertEqual([i["rank"] for i in result["items"]], [1, 2, 3])
+
+    async def test_other_student_mastery_not_leaked(self):
+        self.seed()
+        result = await ExamService().get_rescue_overview(99, self.db)
+        by_name = {i["kg_node_name"]: i for i in result["items"]}
+        # 别的学生的掌握记录不注入：全部按无记录处理
+        self.assertTrue(all(not i["mastery_known"] for i in result["items"]))
+
+
+class ApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_strict_auth_and_not_found(self):
+        engine = make_engine()
+        session = Session(engine)
+
+        async def db_override():
+            # 同步 Session 以 AsyncMock 侧效方式伪装 AsyncSession（惯例同 test_mistakes）
+            yield SimpleNamespace(
+                execute=AsyncMock(side_effect=session.execute),
+                add=session.add,
+                delete=AsyncMock(side_effect=session.delete),
+                commit=AsyncMock(side_effect=session.commit),
+                refresh=AsyncMock(side_effect=session.refresh),
+            )
+
+        app.dependency_overrides[get_db] = db_override
+        try:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                # 未登录：全部 401（严格认证，无匿名回退）
+                for method, url in [
+                    (client.get, "/api/exam/papers"),
+                    (client.get, "/api/exam/overview"),
+                    (client.post, "/api/exam/papers/1/confirm"),
+                    (client.put, "/api/exam/questions/1"),
+                    (client.delete, "/api/exam/papers/1"),
+                ]:
+                    resp = await method(url)
+                    # 401=无效凭据；403=HTTPBearer 无凭据——都算拒绝匿名访问
+                    self.assertIn(resp.status_code, (401, 403), f"{url} 未拒绝匿名访问")
+
+                # 已登录但资源不存在：404
+                async def user_override():
+                    return {"id": 7, "user_type": "student"}
+
+                app.dependency_overrides[get_current_user] = user_override
+                resp = await client.get("/api/exam/papers/999")
+                self.assertEqual(resp.status_code, 404)
+                resp = await client.put("/api/exam/questions/999", json={"kg_node_name": "栈"})
+                self.assertEqual(resp.status_code, 404)
+                resp = await client.post("/api/exam/papers/999/confirm")
+                self.assertEqual(resp.status_code, 404)
+        finally:
+            app.dependency_overrides.clear()
+            session.close()
+            engine.dispose()
