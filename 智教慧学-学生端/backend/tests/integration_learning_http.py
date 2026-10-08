@@ -23,6 +23,7 @@ async def check(base_url):
         for path, method, payload in [
             ("/api/mistakes/patterns", "GET", None),
             ("/api/learning/mastery/batch", "POST", {"course_id": 1}),
+            ("/api/practice/recommendation/next", "POST", {"course_id": 1}),
             ("/api/ai/agent/chat", "POST", {"message": "栈是什么"}),
         ]:
             response = await client.request(method, path, json=payload)
@@ -57,6 +58,16 @@ async def check(base_url):
             return await request("POST", "/api/learning/mastery/batch", auth,
                                  json={"course_id": cid, **filters})
 
+        async def recommend(auth, excluded=None):
+            return await request("POST", "/api/practice/recommendation/next", auth,
+                                 json={"course_id": cid, "exclude_question_ids": excluded or []})
+
+        initial = await recommend(token)
+        require(initial["status"] == "ready" and initial["mode"] == "new" and
+                initial["reason_code"] == "new_question", "冷启动推荐不应伪装薄弱")
+        require("question_answer" not in initial["question"] and
+                "question_explanation" not in initial["question"], "推荐题干不应直接暴露答案/解析")
+
         require((await batch(token))["node_states"] == {}, "新账号掌握度应为空")
         payload = {"question_id": question["question_id"], "course_id": cid,
                    "question_type": "single_choice", "question_difficulty": 1, "do_stu_answer": "B"}
@@ -81,6 +92,18 @@ async def check(base_url):
         require((await batch(cold_token))["masteries"] == {}, "掌握度串到第二账号")
         require((await request("GET", "/api/mistakes/patterns", cold_token))["total_wrong_questions"] == 0,
                 "错题串到第二账号")
+        suggested = await recommend(token)
+        require(suggested["reason_code"] == "weak_new" and suggested["mode"] == "new" and
+                suggested["question"]["kg_node_name"] == "栈" and
+                suggested["question"]["question_id"] != question["question_id"], "错答后应推荐栈的另一道新题")
+        require(suggested["evidence"]["mastery"] == 0 and
+                suggested["evidence"]["current_wrong_question_count"] == 1, "推荐依据未反映当前学习记录")
+        require((await recommend(cold_token))["reason_code"] == "new_question", "推荐串到第二账号")
+        alternatives = [q["question_id"] for q in questions if q["question_id"] != question["question_id"]]
+        retry = await recommend(token, alternatives)
+        require(retry["mode"] == "retry" and retry["reason_code"] == "wrong_retry", "无可用新题时应允许重做当前错题")
+        require((await recommend(token, [q["question_id"] for q in questions]))["reason_code"] == "all_excluded",
+                "全部排除应返回耗尽状态")
         invalid = await client.get("/api/mistakes/patterns?limit=0",
                                    headers={"Authorization": "Bearer " + token})
         require(invalid.status_code == 422, "错题 limit=0 应拒绝")
@@ -95,9 +118,12 @@ async def check(base_url):
                 state["correct_count"] == 1 and state["mastery_status"] == "learning", "重做累计记账错误")
         require(len((await request("GET", "/api/learning/progress", token))["knowledge_mastery"]) == 1,
                 "进度接口未返回该账号掌握度")
+        require((await recommend(token, alternatives))["reason_code"] == "completed",
+                "改对题不应继续作为错题重做推荐")
         require(await request("GET", "/api/knowledge/graphs", token) == [], "本脚本只适用于无 AGE 图的独立库")
         print(f"通过：{base_url} 登录限制、双账号隔离、名单语义、错答→改对、掌握度0→0.5、计数1→2、错题1→0。")
         print("验收账号（记录保留在独立库）：" + ", ".join(emails))
+        print("推荐通过：冷启动、题干无答案、薄弱新题、双账号隔离、排除/耗尽及改对退出重做。")
 
 
 if __name__ == "__main__":

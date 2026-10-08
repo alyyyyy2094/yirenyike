@@ -12,6 +12,7 @@
 - document_chunks 列维度与 BGE 轻量化不匹配修复（2026-10-07）：003 迁移按原 BGE-M3 建 vector(1024) 列，2026-10-05 换 bge-small-zh-v1.5（512 维）后写入即报维度错误——新增 alembic 005 迁移（删 HNSW 索引 → 改列 vector(512) → 重建索引，单 head 链上追加）；向量切片补灌脚本 `ai/scripts/backfill_document_chunks.py`（重跑切片 + 按"图节点名出现在切片文本"恢复实体标注，不重跑 LLM，已有切片时拒绝重复灌入）；基准图实测 57 切片 → 219 子切片入库，RAG 检索（"红黑树"/"哈希冲突"）端到端检回正确章节内容。追加合并路径仍跳过切片入库，笔记合并内容的补灌可用同一脚本。
 
 ### Added
+- feat（2026-10-08）：新增B非LLM下一题推荐后端，严格登录、按薄弱/当前错题优先未做题，无新题回退当前错题；支持本轮排除，返回推荐理由/证据及无答案题干，沿用现有账本和图身份/UID纪律，页面待接。
 - 学生确认卡点记录后端（2026-10-06）：新增stuck_points与迁移005，严格登录增删改查、描述/证据编辑、解决/重开；可保存未关联条目，图谱关联只接受现有接口的节点名/UID。29项回归、独立PostgreSQL单迁移升降级/外键与8006/8008 HTTP通过；页面、真实AGE节点关联及模型提取/问答注入未验收。
 - OCR 本地 pipeline 解析落地（2026-10-07）：`OCR_BACKEND` 配置化——pipeline（本地 CPU 模型，默认，无需独立服务，首跑自动下载模型约 1.5GB）或 vlm-http-client（外部 VLM，需 6GB+ 显存）。补装 `mineru[core]`（原 venv 为残缺空壳），requirements 钉 `mineru[core]~=3.4.0`（4.x 删除 `mineru.cli.common`，服务层按 3.x API 编写；gradio 拖高 fastapi 已钉回 0.115.*）。修两个 Windows 坑：中文仓库路径下 fasttext 语言模型打不开（资源复制到 %TEMP% 并重定向模块常量）、pipeline 输出目录探测补 `auto` 层。E2E：测试 PDF → markdown 逐字正确，全产物（md/content_list/middle_json）齐备。已知隐患：图片裁剪写入中文路径可能失败（cv2 限制），待真实试卷验证。
 - deep 指定资料问答（2026-10-07，知识库资料域第二期）：对话页 deep 模式新增"资料范围"选择器（默认全部资料；选某一篇已存档笔记后仅基于该资料回答）。链路：前端 source_document_ids → backend 按 source_documents 解析为原始文件名（非法 id 安静忽略回退默认）→ ai 检索按 metadata->>'source' 过滤（retrieve/_vector_search 新增 source_names 参数），注入段切换为「指定资料参考」，出处标注从（教材 章节路径）切换为（资料 章节路径）；资料未覆盖的问题如实回答「该资料未涉及」、不编造。默认 deep 行为完全不变（教材检索 + 出处标注）。真实模型 E2E：指定笔记提问返回 5 处（资料 …）标注；资料外问题明牌未涉及；默认模式 7 处（教材 …）标注零回归。ai 侧更新 deep 检索注入回归并新增指定资料口径回归。

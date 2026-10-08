@@ -3,7 +3,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
-from app.core.deps import get_current_user_optional
+from app.core.deps import get_current_user_optional, get_current_user
+from app.schemas.recommendation import RecommendationRequest, RecommendationResponse
+from app.services.recommendation_service import RecommendationService
 from app.schemas.practice import (
     QuestionCreate,
     QuestionResponse,
@@ -16,6 +18,18 @@ from app.services.practice_service import PracticeService
 from app.services.course_service import CourseService
 
 router = APIRouter()
+
+
+@router.post("/recommendation/next", response_model=RecommendationResponse)
+async def recommend_next_question(
+    data: RecommendationRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """按登录学生学习记录推荐下一题，读操作、不返回答案、无需模型。"""
+    return await RecommendationService().next_question(
+        current_user["id"], data.course_id, data.exclude_question_ids, db
+    )
 
 
 @router.get("/courses", response_model=list[CourseResponse])
