@@ -26,26 +26,26 @@ export const HOME_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/knowledge/graphs', desc: '知识图谱列表（统计卡：图谱数）', status: 'live' },
   { method: 'GET', path: '/learning/dashboard-progress', desc: '学科学习进度（统计卡：平均进度）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records', desc: '做题记录（统计卡：累计做题）', status: 'live' },
-  { method: 'GET', path: '/review/due', desc: '今日到期复习项数（统计卡：待复习）', status: 'planned' },
-  { method: 'GET', path: '/stuck-points?status=open', desc: '未解决卡点数（统计卡：卡点）', status: 'planned' },
+  { method: 'GET', path: '/review/due', desc: '今日到期复习项数（统计卡：待复习）', status: 'live' },
+  { method: 'GET', path: '/stuck-points?status=open', desc: '未解决卡点数（统计卡：卡点）', status: 'live' },
 ]
 
 /* ---------------- 今日复习（SM-2 间隔重复队列，落地方案·方向四） ---------------- */
 
 export const REVIEW_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/review/due', desc: '到期复习项清单（题 + 知识点两类）', status: 'planned' },
-  { method: 'POST', path: '/review/{item_id}/grade', desc: '三档回忆自评：忘了(重置明天) / 费劲(间隔微增) / 顺利(1→6→×EF)', status: 'planned' },
-  { method: 'GET', path: '/review/forecast?days=7', desc: '未来 7 天到期量前瞻', status: 'planned' },
-  { method: 'DELETE', path: '/review/{item_id}', desc: '移出复习队列', status: 'planned' },
+  { method: 'GET', path: '/review/due', desc: '到期复习项清单（题 + 知识点两类，判分后自动入队）', status: 'live' },
+  { method: 'POST', path: '/review/{item_id}/grade', desc: '三档回忆自评：忘了(重置明天) / 费劲(间隔微增) / 顺利(1→6→×EF)', status: 'live' },
+  { method: 'GET', path: '/review/forecast?days=7', desc: '未来 7 天到期量前瞻', status: 'live' },
+  { method: 'DELETE', path: '/review/{item_id}', desc: '移出复习队列', status: 'live' },
 ]
 
 /* ---------------- 卡点本（对话困惑的结构化沉淀，落地方案·方向三） ---------------- */
 
 export const STUCK_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '卡点清单（按知识点分组、时间倒序；只看未解决=重做清单）', status: 'planned' },
-  { method: 'PATCH', path: '/stuck-points/{id}', desc: '标记已解决 / 编辑条目（条目可增删是噪声唯一闸门）', status: 'planned' },
-  { method: 'DELETE', path: '/stuck-points/{id}', desc: '删除卡点', status: 'planned' },
-  { method: 'POST', path: '/stuck-points/{id}/redo', desc: '生成卡点重做练习（关联题目）', status: 'planned' },
+  { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '卡点清单（按知识点分组、时间倒序；只看未解决=重做清单）', status: 'live' },
+  { method: 'PUT', path: '/stuck-points/{id}', desc: '标记已解决 / 编辑条目（实现为 PUT；条目可增删是噪声唯一闸门）', status: 'live' },
+  { method: 'DELETE', path: '/stuck-points/{id}', desc: '删除卡点', status: 'live' },
+  { method: 'POST', path: '/stuck-points/{id}/redo', desc: '卡点重做：返回该知识点题目 idList（前端带进练习面板）', status: 'live' },
   { method: 'POST', path: '/stuck-points/distill', desc: 'LLM 提炼合并同点反复卡（可选增强）', status: 'planned' },
 ]
 
@@ -83,8 +83,8 @@ export const MISTAKE_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 偏好设置（状态类输入的档位，落地方案·user_preferences） ---------------- */
 
 export const PREFERENCE_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/preferences', desc: '读取偏好：备考日期 / 目标 / 解释风格 / 严格度档位', status: 'planned' },
-  { method: 'PUT', path: '/preferences', desc: '保存偏好（缺失时全部走默认档：直答优先、风格中性）', status: 'planned' },
+  { method: 'GET', path: '/preferences', desc: '读取偏好：备考日期 / 目标 / 解释风格 / 严格度档位', status: 'live' },
+  { method: 'PUT', path: '/preferences', desc: '保存偏好（缺失时全部走默认档：直答优先、风格中性）', status: 'live' },
 ]
 
 /* ---------------- 期末急救（试卷解析与复习路径，docs/plans/智教慧学-期末急救） ---------------- */
