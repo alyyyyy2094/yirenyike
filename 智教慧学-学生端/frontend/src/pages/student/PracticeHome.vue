@@ -9,7 +9,7 @@
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { fetchCourses, fetchQuestions, fetchQuestionStatus, type Course } from '@/api/practice'
+import { fetchCourses, type Course } from '@/api/practice'
 import RecordsPanel from '@/components/practice/RecordsPanel.vue'
 import BrowsePanel from '@/components/practice/BrowsePanel.vue'
 
@@ -27,30 +27,6 @@ const activeKey = ref<TabKey>(
 
 // ---------- 练习标签：学科模块网格 ----------
 const courses = ref<Course[]>([])
-// 课程 → 做题三态计数（未做/做对/做错），总览统计卡数据源
-const statusMap = ref<Record<number, { untouched: number; right: number; wrong: number }>>({})
-
-async function loadStatus(course: Course) {
-  try {
-    const status = await fetchQuestionStatus(course.course_id)
-    let right = 0
-    let wrong = 0
-    Object.values(status).forEach(s => (s === 'right' ? right++ : wrong++))
-    const total = await fetchCourseQuestionTotal(course.course_id)
-    statusMap.value[course.course_id] = {
-      untouched: Math.max(total - right - wrong, 0),
-      right,
-      wrong,
-    }
-  } catch {
-    // 统计失败不阻断模块卡
-  }
-}
-
-async function fetchCourseQuestionTotal(courseId: number): Promise<number> {
-  const qs = await fetchQuestions(courseId)
-  return qs.length
-}
 
 function startFlow(course: Course) {
   router.push({
@@ -80,9 +56,6 @@ onMounted(async () => {
       })
       return
     }
-
-    // 做题三态统计（未做/做对/做错）
-    courses.value.forEach(c => loadStatus(c))
   } catch (error) {
     console.error('Failed to fetch courses:', error)
     ElMessage.error('获取学科列表失败')
@@ -124,11 +97,6 @@ const navigateToPanel = (course: Course) => {
             <svg viewBox="0 0 24 24"><path :d="moduleIcons[course.course_name] || moduleIcons['数据结构']" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
           </span>
           <span class="module-name">{{ course.course_name }}</span>
-          <span class="module-stats mono">
-            <i>未做 {{ statusMap[course.course_id]?.untouched ?? '–' }}</i>
-            <i class="s-right">做对 {{ statusMap[course.course_id]?.right ?? '–' }}</i>
-            <i class="s-wrong">错题 {{ statusMap[course.course_id]?.wrong ?? '–' }}</i>
-          </span>
           <span class="module-actions" @click.stop>
             <button class="aly-btn" @click="startFlow(course)">开始刷题 →</button>
             <button class="aly-btn-ghost" @click="activeKey = 'browse'">分类题库</button>
@@ -202,15 +170,6 @@ const navigateToPanel = (course: Course) => {
 }
 
 .module-card {
-  /* 对错柔和色：与分类题库列表同款薄荷绿/豆沙粉（饱和绿红在粉调卡面突兀；浅色主题加深） */
-  --soft-right: #8fcbaa;
-  --soft-wrong: #dd97a3;
-
-  html[data-theme='light'] & {
-    --soft-right: #3e8f68;
-    --soft-wrong: #bb5f6f;
-  }
-
   background: var(--bg-secondary);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -249,25 +208,6 @@ const navigateToPanel = (course: Course) => {
     font-size: 15px;
     font-weight: 700;
     color: var(--text-primary);
-  }
-
-  .module-stats {
-    display: flex;
-    gap: 10px;
-    font-size: 11px;
-
-    i {
-      font-style: normal;
-      color: var(--text-tertiary);
-    }
-
-    .s-right {
-      color: var(--soft-right);
-    }
-
-    .s-wrong {
-      color: var(--soft-wrong);
-    }
   }
 
   .module-actions {
