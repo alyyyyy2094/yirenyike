@@ -1,49 +1,107 @@
 <script setup lang="ts">
 /**
- * 卡点本 —— 对话困惑的结构化沉淀（落地方案·方向三 3.1，待接入）。
- * 界面先行：按知识点分组的折叠卡 + 来源/状态徽标 + 只看未解决过滤；
- * 数据模型 stuck_points(kg_id, node_name, description, evidence, status, source)。
+ * 卡点本 —— 对话困惑的结构化沉淀（落地方案·方向三 3.1，已接真实接口 2026-10-08）。
+ * 按知识点分组的折叠卡 + 来源/状态徽标 + 只看未解决过滤；
+ * 「去重做」取该知识点题目 idList 进练习面板；「标记解决」PATCH 落库。
  */
-import { computed, ref } from 'vue'
+import { computed, onActivated, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import {
+  fetchStuckPoints,
+  updateStuckPoint,
+  deleteStuckPoint,
+  redoStuckPoint,
+  type StuckPointItem,
+} from '@/api/consolidation'
+
+const router = useRouter()
 
 const onlyOpen = ref(true)
+const loading = ref(true)
+const items = ref<StuckPointItem[]>([])
 
-interface StuckItem {
-  id: number
-  node: string
-  desc: string
-  evidence: string
-  source: '对话' | '点评'
-  status: 'open' | 'resolved'
-  time: string
-}
-
-const demoItems = ref<StuckItem[]>([
-  { id: 1, node: 'B+ 树', desc: '混淆了非叶节点与叶节点的存储内容', evidence: '「非叶节点也存数据记录吧？」', source: '对话', status: 'open', time: '2026-09-30' },
-  { id: 2, node: '红黑树', desc: '旋转后颜色调整的判断顺序记不清', evidence: '两次追问叔叔节点颜色分支', source: '对话', status: 'open', time: '2026-09-29' },
-  { id: 3, node: '范式判断', desc: '部分函数依赖与传递依赖的区分', evidence: '简答题评语标注困惑点', source: '点评', status: 'resolved', time: '2026-09-27' },
-])
-
-const groups = computed(() => {
-  const filtered = demoItems.value.filter((i) => (onlyOpen.value ? i.status === 'open' : true))
-  const map = new Map<string, StuckItem[]>()
-  for (const it of filtered) {
-    if (!map.has(it.node)) map.set(it.node, [])
-    map.get(it.node)!.push(it)
+async function load() {
+  loading.value = true
+  try {
+    items.value = await fetchStuckPoints()
+  } catch (e: any) {
+    const detail = e?.response?.data?.detail
+    ElMessage.error(typeof detail === 'string' ? detail : '卡点清单获取失败')
+  } finally {
+    loading.value = false
   }
-  return Array.from(map.entries()).map(([node, items]) => ({ node, items }))
+}
+onMounted(load)
+// KeepAlive 场景回来时静默刷新
+onActivated(() => {
+  if (!loading.value) load()
 })
 
-function resolve(it: StuckItem) {
-  it.status = 'resolved'
-  ElMessage.info('已在界面标记——PATCH /stuck-points/{id} 待接入，接入后落库')
+const groups = computed(() => {
+  const filtered = items.value.filter((i) => (onlyOpen.value ? i.status === 'open' : true))
+  const map = new Map<string, StuckItem[]>()
+  for (const it of filtered) {
+    // 未知识点卡点归"未挂接知识点"兜底组（与题库/错题页口径一致）
+    const key = it.kg_node_name || '未挂接知识点'
+    if (!map.has(key)) map.set(key, [])
+    map.get(key)!.push(it)
+  }
+  return Array.from(map.entries()).map(([node, list]) => ({ node, items: list }))
+})
+
+interface StuckView extends StuckItem {}
+
+type StuckItem = StuckPointItem
+
+const SOURCE_LABEL: Record<string, string> = { chat: '对话', review: '点评' }
+
+async function resolve(it: StuckItem) {
+  try {
+    const updated = await updateStuckPoint(it.id, { status: 'resolved' })
+    it.status = updated.status
+    ElMessage.success('已标记解决')
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '操作失败')
+  }
 }
 
-function redo(it: StuckItem) {
-  void it
-  ElMessage.info('卡点重做练习：POST /stuck-points/{id}/redo 待接入')
+async function remove(it: StuckItem) {
+  try {
+    await deleteStuckPoint(it.id)
+    items.value = items.value.filter((x) => x.id !== it.id)
+    ElMessage.success('已删除该卡点')
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '删除失败')
+  }
 }
+
+/** 去重做：取该知识点题目 idList 进练习面板（面板内可前后切换） */
+async function redo(it: StuckItem) {
+  if (!it.kg_node_name) {
+    ElMessage.info('该卡点未挂接知识点，无法生成重做练习')
+    return
+  }
+  try {
+    const resp = await redoStuckPoint(it.id)
+    if (!resp.question_ids.length) {
+      ElMessage.info(`「${it.kg_node_name}」暂无题库题目——先去别处练习，题目入库后这里可重做`)
+      return
+    }
+    router.push({
+      path: '/student/practice/panel',
+      query: {
+        module: String(it.kg_id ?? 1),
+        idList: resp.question_ids.join(','),
+        randomIndex: '0',
+      },
+    })
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '重做练习获取失败')
+  }
+}
+
+const formatDate = (dateStr: string) => (dateStr || '').slice(0, 10)
 </script>
 
 <template>
@@ -51,7 +109,7 @@ function redo(it: StuckItem) {
     <div class="aly-container">
       <header class="page-head">
         <div>
-          <h1 class="page-title">卡点本 <span class="aly-badge aly-badge-orange">待接入</span></h1>
+          <h1 class="page-title">卡点本</h1>
         </div>
         <button class="aly-btn-ghost filter-btn" :class="{ on: onlyOpen }" @click="onlyOpen = !onlyOpen">
           {{ onlyOpen ? '只看未解决 ✓' : '只看未解决' }}
@@ -59,8 +117,9 @@ function redo(it: StuckItem) {
       </header>
 
       <section class="section">
-        <div v-if="groups.length === 0" class="aly-empty">
-          <span>没有未解决的卡点——对话中暴露困惑后，这里会出现重做清单</span>
+        <div v-if="loading" class="aly-empty"><span>正在加载卡点…</span></div>
+        <div v-else-if="groups.length === 0" class="aly-empty">
+          <span>{{ onlyOpen ? '没有未解决的卡点——对话中暴露困惑后，这里会出现重做清单' : '还没有卡点记录' }}</span>
         </div>
 
         <div v-for="g in groups" :key="g.node" class="stuck-group">
@@ -70,15 +129,16 @@ function redo(it: StuckItem) {
           </div>
           <div v-for="it in g.items" :key="it.id" class="stuck-row" :class="{ resolved: it.status === 'resolved' }">
             <div class="row-meta">
-              <span class="aly-badge" :class="it.source === '对话' ? 'aly-badge-accent' : 'aly-badge-orange'">{{ it.source }}</span>
+              <span class="aly-badge" :class="it.source === 'chat' ? 'aly-badge-accent' : 'aly-badge-orange'">{{ SOURCE_LABEL[it.source] ?? it.source }}</span>
               <span v-if="it.status === 'resolved'" class="aly-badge aly-badge-green">已解决</span>
-              <span class="row-time mono">{{ it.time }}</span>
+              <span class="row-time mono">{{ formatDate(it.created_at) }}</span>
             </div>
-            <div class="row-desc">{{ it.desc }}</div>
-            <div class="row-evidence">{{ it.evidence }}</div>
+            <div class="row-desc">{{ it.description }}</div>
+            <div v-if="it.evidence" class="row-evidence">{{ it.evidence }}</div>
             <div class="row-actions">
               <button v-if="it.status === 'open'" class="aly-btn-ghost act" @click="resolve(it)">标记解决</button>
               <button class="aly-btn-ghost act" @click="redo(it)">去重做</button>
+              <button class="aly-btn-ghost act act-danger" @click="remove(it)">删除</button>
             </div>
           </div>
         </div>
@@ -201,6 +261,11 @@ function redo(it: StuckItem) {
     .act {
       padding: 4px 12px;
       font-size: 11px;
+    }
+
+    .act-danger:hover {
+      color: var(--red);
+      border-color: var(--red);
     }
   }
 }

@@ -19,7 +19,10 @@ import {
   type PaperDetail,
   type PaperListItem,
 } from '@/api/exam'
-import { fetchGraphList, searchNodes, type KgGraphInfo } from '@/api/knowledge'
+import { fetchGraphList, fetchGraphData, searchNodes, type KgGraphInfo } from '@/api/knowledge'
+import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
+
+const emit = defineEmits<{ (e: 'goUpload'): void; (e: 'goPath'): void }>()
 
 const loading = ref(true)
 const errorText = ref('')
@@ -71,6 +74,7 @@ async function openPaper(p: PaperListItem) {
   detail.value = null
   try {
     detail.value = await fetchPaperDetail(p.id)
+    if (p.kg_graph_id) await ensureHierarchy(p.kg_graph_id)
   } catch (e: any) {
     ElMessage.error(extractError(e, '试卷详情获取失败'))
   } finally {
@@ -86,26 +90,84 @@ function graphNameOf(kgGraphId: number): string | undefined {
   return graphs.value.find(g => g.id === kgGraphId)?.graph_name
 }
 
-// ---- 单卷统计（确认前后都可看）----
-const paperStats = computed(() => {
+// ---- 单卷统计（确认前后都可看；按章分组，2026-10-08 用户反馈"知识点粒度太小"）----
+
+// 当前详情卷绑定图的章节树（拉不到安静降级为不分组平铺）
+const hierarchy = ref<HierarchyResult | null>(null)
+const hierarchyGraphId = ref<number | null>(null)
+
+async function ensureHierarchy(kgGraphId: number) {
+  if (hierarchyGraphId.value === kgGraphId) return
+  hierarchy.value = null
+  hierarchyGraphId.value = kgGraphId
+  const g = graphs.value.find(x => x.id === kgGraphId)
+  if (!g) return
+  try {
+    const data = await fetchGraphData(g.graph_name)
+    // 防并发：仅当仍是当前卷的图时生效
+    if (hierarchyGraphId.value === kgGraphId) hierarchy.value = parseHierarchy(data)
+  } catch {
+    hierarchy.value = null
+  }
+}
+
+function collectChapterKpNames(chapterId: string, into: Set<string>) {
+  const h = hierarchy.value
+  if (!h) return
+  ;(h.chapterKnowledgePoints.get(chapterId) || []).forEach(kp => into.add(kp.name))
+  ;(h.chapterChildren.get(chapterId) || []).forEach(c => collectChapterKpNames(c.id, into))
+}
+
+interface StatRow { name: string; questions: number; score: number; pct: number }
+interface StatSection { name: string; rows: StatRow[]; totalScore: number }
+
+const paperStats = computed<StatSection[]>(() => {
   if (!detail.value) return []
-  const byNode = new Map<string, { name: string; questions: number; score: number; hasScore: boolean }>()
+  const byNode = new Map<string, { questions: number; score: number }>()
   for (const q of detail.value.questions) {
     if (!q.kg_node_name) continue
     let row = byNode.get(q.kg_node_name)
     if (!row) {
-      row = { name: q.kg_node_name, questions: 0, score: 0, hasScore: false }
+      row = { questions: 0, score: 0 }
       byNode.set(q.kg_node_name, row)
     }
     row.questions += 1
-    if (q.score != null) {
-      row.score += q.score
-      row.hasScore = true
-    }
+    if (q.score != null) row.score += q.score
   }
-  const rows = [...byNode.values()].sort((a, b) => b.score - a.score)
-  const max = Math.max(...rows.map(r => r.score), 1)
-  return rows.map(r => ({ ...r, pct: Math.round((r.score / max) * 100) }))
+  const maxScore = Math.max(...[...byNode.values()].map(r => r.score), 1)
+  const toRow = ([name, r]: [string, { questions: number; score: number }]): StatRow => ({
+    name, questions: r.questions, score: r.score, pct: Math.round((r.score / maxScore) * 100),
+  })
+
+  // 无章节树：单组平铺（降级不丢数据）
+  const h = hierarchy.value
+  if (!h) {
+    const rows = [...byNode.entries()].map(toRow).sort((a, b) => b.score - a.score)
+    return rows.length ? [{ name: '全部考点', rows, totalScore: rows.reduce((s, r) => s + r.score, 0) }] : []
+  }
+
+  // 按章分组（并集语义：共享知识点多章同现）；章按总分降序，章内知识点按分值降序
+  const sections: StatSection[] = []
+  const buildSection = (node: { id: string; name: string }) => {
+    const names = new Set<string>()
+    collectChapterKpNames(node.id, names)
+    const rows = [...byNode.entries()].filter(([n]) => names.has(n)).map(toRow).sort((a, b) => b.score - a.score)
+    if (!rows.length) return
+    sections.push({ name: node.name, rows, totalScore: rows.reduce((s, r) => s + r.score, 0) })
+  }
+  for (const top of h.topLevelChapters) {
+    const children = h.chapterChildren.get(top.id) || []
+    if (children.length) children.forEach(buildSection)
+    else buildSection(top)
+  }
+  // 未挂接兜底组
+  const assigned = new Set<string>()
+  sections.forEach(s => s.rows.forEach(r => assigned.add(r.name)))
+  const orphanRows = [...byNode.entries()].filter(([n]) => !assigned.has(n)).map(toRow).sort((a, b) => b.score - a.score)
+  if (orphanRows.length) {
+    sections.push({ name: '未挂接知识点', rows: orphanRows, totalScore: orphanRows.reduce((s, r) => s + r.score, 0) })
+  }
+  return sections.sort((a, b) => b.totalScore - a.totalScore)
 })
 
 // ---- 确认落定 ----
@@ -124,12 +186,16 @@ async function onConfirm() {
     const paperId = detail.value.id
     await load()
     detail.value = await fetchPaperDetail(paperId)
+    justConfirmed.value = true
   } catch (e: any) {
     ElMessage.error(extractError(e, '确认失败'))
   } finally {
     confirming.value = false
   }
 }
+
+// 确认落定后的下一步引导（看完统计手动跳转复习路径）
+const justConfirmed = ref(false)
 
 async function onDelete(p: PaperListItem) {
   try {
@@ -246,7 +312,10 @@ const router = useRouter()
       <span>{{ errorText }}</span>
       <button class="aly-btn-ghost" @click="load">重试</button>
     </div>
-    <div v-else-if="!papers.length" class="aly-empty"><span>还没有试卷——去「试卷上传」传一份往年卷开始急救</span></div>
+    <div v-else-if="!papers.length" class="aly-empty empty-with-action">
+      <span>还没有试卷——先传一份往年卷开始急救</span>
+      <button class="aly-btn" @click="emit('goUpload')">去上传试卷 →</button>
+    </div>
 
     <div v-else class="paper-list">
       <div
@@ -296,13 +365,19 @@ const router = useRouter()
           : '全部题目已挂接，核对无误后确认落定' }}
       </p>
 
-      <!-- 单卷统计（有挂接才展示） -->
+      <!-- 单卷统计（有挂接才展示；章 → 知识点两级） -->
       <div v-if="paperStats.length" class="stats-block">
-        <div class="aly-section-title">单卷考点分布（知识点 × 分值 × 题数）</div>
-        <div v-for="row in paperStats" :key="row.name" class="stat-row">
-          <span class="s-name mono">{{ row.name }}</span>
-          <div class="s-track"><div class="s-fill" :style="{ width: row.pct + '%' }" /></div>
-          <span class="s-num">{{ row.score }} 分 / {{ row.questions }} 题</span>
+        <div class="aly-section-title">单卷考点分布（章 → 知识点 × 分值 × 题数）</div>
+        <div v-for="section in paperStats" :key="section.name" class="stat-section">
+          <div class="stat-section-head">
+            <span class="ss-name mono">{{ section.name }}</span>
+            <span class="ss-total mono">{{ section.totalScore }} 分</span>
+          </div>
+          <div v-for="row in section.rows" :key="row.name" class="stat-row">
+            <span class="s-name mono">{{ row.name }}</span>
+            <div class="s-track"><div class="s-fill" :style="{ width: row.pct + '%' }" /></div>
+            <span class="s-num">{{ row.score }} 分 / {{ row.questions }} 题</span>
+          </div>
         </div>
       </div>
 
@@ -334,6 +409,13 @@ const router = useRouter()
           {{ confirming ? '落定中…' : `确认落定（${detail.questions.length} 题 · 共 ${detail.questions.reduce((s, q) => s + (q.score ?? 0), 0)} 分）` }}
         </button>
         <span class="confirm-note">确认后进入多卷聚合；未挂接题不计入复习路径</span>
+      </div>
+
+      <!-- 确认落定后的下一步引导 -->
+      <div v-if="detail.status === 'completed' && justConfirmed" class="next-step-row">
+        <span class="next-step-text">✓ 已落定进入多卷聚合——去「复习路径」看它排出的优先级</span>
+        <button class="aly-btn" @click="emit('goPath')">去复习路径 →</button>
+        <button class="aly-btn-ghost" @click="justConfirmed = false">稍后</button>
       </div>
 
       <!-- M3：卷题入库可练 -->
@@ -486,7 +568,35 @@ const router = useRouter()
 .stats-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+}
+
+.stat-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+}
+
+.stat-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed var(--bg-divider);
+
+  .ss-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-primary);
+  }
+
+  .ss-total {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
 }
 
 .stat-row {
@@ -613,6 +723,29 @@ const router = useRouter()
     flex: 1;
     font-size: 12px;
     color: var(--text-tertiary);
+  }
+}
+
+.empty-with-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.next-step-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--green) 40%, transparent);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
+  border-radius: var(--radius-md);
+  padding: 10px 16px;
+
+  .next-step-text {
+    flex: 1;
+    font-size: 12px;
+    color: var(--green);
   }
 }
 

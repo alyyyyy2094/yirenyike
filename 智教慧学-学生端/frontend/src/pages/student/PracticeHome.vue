@@ -1,48 +1,32 @@
 <script setup lang="ts">
 /**
  * 题目练习 —— 练习中枢（aly 风格）。
- * 「练习」标签：学科模块卡片（真实学科填充前 4 位，其余为占位）；
+ * 「练习」标签：学科模块卡片（三态统计 + 开始刷题入口）；
  * 「做题记录」标签：分组错题列表（搜索、学科过滤、双击重做，RecordsPanel）。
  * 数据接口：/practice/questions（fetchCourses）、/practice/wrong-records-grouped。
  * RecordsPanel 用 KeepAlive 保活，切标签不丢错题列表状态。
  */
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { fetchCourses, fetchQuestions, fetchQuestionStatus, type Course } from '@/api/practice'
+import { fetchCourses, type Course } from '@/api/practice'
 import RecordsPanel from '@/components/practice/RecordsPanel.vue'
 import BrowsePanel from '@/components/practice/BrowsePanel.vue'
 
+const route = useRoute()
 const router = useRouter()
 
-const activeKey = ref<'practice' | 'browse' | 'records'>('practice')
+type TabKey = 'practice' | 'browse' | 'records'
+const VALID_TABS: TabKey[] = ['practice', 'browse', 'records']
+
+// 支持 ?tab= 深链直达（如从其他页面跳"做题记录"）
+const tabFromQuery = route.query.tab as string
+const activeKey = ref<TabKey>(
+  VALID_TABS.includes(tabFromQuery as TabKey) ? (tabFromQuery as TabKey) : 'practice'
+)
 
 // ---------- 练习标签：学科模块网格 ----------
 const courses = ref<Course[]>([])
-// 课程 → 做题三态计数（未做/做对/做错），总览统计卡数据源
-const statusMap = ref<Record<number, { untouched: number; right: number; wrong: number }>>({})
-
-async function loadStatus(course: Course) {
-  try {
-    const status = await fetchQuestionStatus(course.course_id)
-    let right = 0
-    let wrong = 0
-    Object.values(status).forEach(s => (s === 'right' ? right++ : wrong++))
-    const total = await fetchCourseQuestionTotal(course.course_id)
-    statusMap.value[course.course_id] = {
-      untouched: Math.max(total - right - wrong, 0),
-      right,
-      wrong,
-    }
-  } catch {
-    // 统计失败不阻断模块卡
-  }
-}
-
-async function fetchCourseQuestionTotal(courseId: number): Promise<number> {
-  const qs = await fetchQuestions(courseId)
-  return qs.length
-}
 
 function startFlow(course: Course) {
   router.push({
@@ -50,16 +34,6 @@ function startFlow(course: Course) {
     query: { mode: 'flow', module: String(course.course_id) },
   })
 }
-
-// 固定显示的 6 个模块（包含占位）
-const practiceModules = ref([
-  { id: 'placeholder-1', name: '学科1', isPlaceholder: true },
-  { id: 'placeholder-2', name: '学科2', isPlaceholder: true },
-  { id: 'exam', name: '作业与考试', isPlaceholder: true },
-  { id: 'placeholder-3', name: '学科3', isPlaceholder: true },
-  { id: 'placeholder-4', name: '学科4', isPlaceholder: true },
-  { id: 'special', name: '专项练习', isPlaceholder: true }
-])
 
 const moduleIcons: Record<string, string> = {
   数据结构: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6',
@@ -73,37 +47,25 @@ onMounted(async () => {
     const data = await fetchCourses()
     courses.value = data || []
 
-    // 将真实学科填充到占位符中 (前 4 个位置)
-    let courseIndex = 0;
-    for (let i = 0; i < practiceModules.value.length; i++) {
-      if (practiceModules.value[i].id.startsWith('placeholder-') && courseIndex < courses.value.length) {
-        practiceModules.value[i] = {
-          id: courses.value[courseIndex].course_id.toString(),
-          name: courses.value[courseIndex].course_name,
-          isPlaceholder: false
-        }
-        courseIndex++;
-      }
+    // 外部带知识点跳入（期末急救「去练一组」等）：直接转发进刷题流按该知识点抽题
+    const nodeName = typeof route.query.kg_node_name === 'string' ? route.query.kg_node_name.trim() : ''
+    if (nodeName && courses.value.length) {
+      router.replace({
+        path: '/student/practice/panel',
+        query: { mode: 'flow', module: String(courses.value[0].course_id), names: nodeName },
+      })
+      return
     }
-
-    // 做题三态统计（未做/做对/做错）
-    courses.value.forEach(c => loadStatus(c))
   } catch (error) {
     console.error('Failed to fetch courses:', error)
     ElMessage.error('获取学科列表失败')
   }
 })
 
-const navigateToPanel = (module: any) => {
-  if (module.isPlaceholder) {
-    ElMessage.warning('功能开发中，敬请期待')
-    return
-  }
-
-  // 直接跳转到题库页面
+const navigateToPanel = (course: Course) => {
   router.push({
     path: '/student/practice/panel',
-    query: { module: module.id }
+    query: { module: String(course.course_id) }
   })
 }
 </script>
@@ -126,29 +88,23 @@ const navigateToPanel = (module: any) => {
       <!-- 练习：模块网格（含三态统计与刷题入口） -->
       <section v-if="activeKey === 'practice'" class="module-grid">
         <button
-          v-for="module in practiceModules"
-          :key="module.id"
+          v-for="course in courses"
+          :key="course.course_id"
           class="module-card"
-          :class="{ placeholder: module.isPlaceholder }"
-          @click="navigateToPanel(module)"
+          @click="navigateToPanel(course)"
         >
-          <span v-if="!module.isPlaceholder" class="module-ico">
-            <svg viewBox="0 0 24 24"><path :d="moduleIcons[module.name] || moduleIcons['数据结构']" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <span class="module-ico">
+            <svg viewBox="0 0 24 24"><path :d="moduleIcons[course.course_name] || moduleIcons['数据结构']" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
           </span>
-          <span class="module-name">{{ module.name }}</span>
-          <span v-if="module.isPlaceholder" class="aly-badge aly-badge-orange">待接入</span>
-          <template v-else>
-            <span class="module-stats mono">
-              <i>未做 {{ statusMap[Number(module.id)]?.untouched ?? '–' }}</i>
-              <i class="s-right">做对 {{ statusMap[Number(module.id)]?.right ?? '–' }}</i>
-              <i class="s-wrong">错题 {{ statusMap[Number(module.id)]?.wrong ?? '–' }}</i>
-            </span>
-            <span class="module-actions" @click.stop>
-              <button class="aly-btn" @click="startFlow({ course_id: Number(module.id), course_name: module.name } as Course)">开始刷题 →</button>
-              <button class="aly-btn-ghost" @click="activeKey = 'browse'">分类题库</button>
-            </span>
-          </template>
+          <span class="module-name">{{ course.course_name }}</span>
+          <span class="module-actions" @click.stop>
+            <button class="aly-btn" @click="startFlow(course)">开始刷题 →</button>
+            <button class="aly-btn-ghost" @click="activeKey = 'browse'">分类题库</button>
+          </span>
         </button>
+        <div v-if="!courses.length" class="aly-empty module-empty">
+          <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
+        </div>
       </section>
 
       <!-- 分类题库：章节树 + 来源（卷子）+ 题型/难度浏览选题 -->
@@ -209,6 +165,10 @@ const navigateToPanel = (module: any) => {
   gap: 16px;
 }
 
+.module-empty {
+  grid-column: 1 / -1;
+}
+
 .module-card {
   background: var(--bg-secondary);
   border: 1px solid transparent;
@@ -226,26 +186,6 @@ const navigateToPanel = (module: any) => {
     background: var(--bg-content);
     transform: translateY(-2px);
     border-color: var(--accent-border);
-
-    .module-hint {
-      color: var(--color-primary);
-    }
-  }
-
-  &.placeholder {
-    border-style: dashed;
-    border-color: var(--bg-divider);
-    cursor: default;
-
-    &:hover {
-      background: var(--bg-secondary);
-      transform: none;
-      border-color: var(--bg-divider);
-    }
-
-    .module-name {
-      color: var(--text-tertiary);
-    }
   }
 
   .module-ico {
@@ -268,31 +208,6 @@ const navigateToPanel = (module: any) => {
     font-size: 15px;
     font-weight: 700;
     color: var(--text-primary);
-  }
-
-  .module-hint {
-    font-size: 11px;
-    color: var(--text-tertiary);
-    transition: color 0.2s ease;
-  }
-
-  .module-stats {
-    display: flex;
-    gap: 10px;
-    font-size: 11px;
-
-    i {
-      font-style: normal;
-      color: var(--text-tertiary);
-    }
-
-    .s-right {
-      color: var(--green);
-    }
-
-    .s-wrong {
-      color: var(--red);
-    }
   }
 
   .module-actions {

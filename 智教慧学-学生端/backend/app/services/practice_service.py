@@ -158,7 +158,19 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
             )
-            return ExerciseRecordResponse.model_validate(existing_record)
+            # 入 SM-2 复习队列（P1 巩固闭环）——放在响应序列化之后：
+            # enqueue 的唯一约束冲突回滚会使 session 内实例过期，若先入队再序列化
+            # 会令 ExerciseRecordResponse 取属性时抛 MissingGreenlet（实测 Q30 重复错答 400）
+            response = ExerciseRecordResponse.model_validate(existing_record)
+            await self._enqueue_review(
+                stu_id=stu_id,
+                question_id=data.question_id,
+                kg_node_name=kg_node_name,
+                do_isTrue=do_isTrue,
+                do_score=do_score,
+                db=db,
+            )
+            return response
         else:
             # 不存在则创建新记录，本次即首次作答，判定 iserror_firstly
             iserror_firstly = self._judge_first_error(
@@ -192,7 +204,17 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
             )
-            return ExerciseRecordResponse.model_validate(record)
+            # 入 SM-2 复习队列（P1 巩固闭环）——同上，先序列化响应再入队
+            response = ExerciseRecordResponse.model_validate(record)
+            await self._enqueue_review(
+                stu_id=stu_id,
+                question_id=data.question_id,
+                kg_node_name=kg_node_name,
+                do_isTrue=do_isTrue,
+                do_score=do_score,
+                db=db,
+            )
+            return response
 
     async def _update_mastery(
         self,
@@ -227,6 +249,37 @@ class PracticeService:
             logger.error(
                 f"[PracticeService] 更新知识点掌握度失败 stu_id={stu_id} "
                 f"kg_node_name={kg_node_name}: {e}",
+                exc_info=True,
+            )
+
+    async def _enqueue_review(
+        self,
+        stu_id: int,
+        question_id: int,
+        kg_node_name: str | None,
+        do_isTrue: bool | None,
+        do_score: float | None,
+        db: AsyncSession,
+    ) -> None:
+        """做题提交后入 SM-2 复习队列（P1 巩固闭环）。
+
+        判错口径与错题一致（客观题 do_isTrue=False；主观题 <6 分）；错题立即到期。
+        入队失败不阻断做题提交，仅记录日志。
+        """
+        try:
+            wrong = (do_isTrue is False) or (do_score is not None and do_score < 6)
+            from app.services.consolidation_service import ReviewService
+            await ReviewService().enqueue(
+                stu_id=stu_id,
+                db=db,
+                question_id=question_id,
+                kg_node_name=kg_node_name,
+                wrong=wrong,
+            )
+        except Exception as e:
+            logger.error(
+                f"[PracticeService] 复习队列入队失败 stu_id={stu_id} "
+                f"question_id={question_id}: {e}",
                 exc_info=True,
             )
 

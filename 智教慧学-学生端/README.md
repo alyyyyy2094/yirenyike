@@ -163,6 +163,7 @@ npm run dev
 | 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md） |
 | 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`GET /api/practice/exercise-records`、`GET /api/practice/next-question`（刷题流抽题：未做优先+错题重现，可按章节知识点/来源试卷过滤）、`GET /api/practice/question-status`（课程题目做题三态） |
 | 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，前端错题共性页已接入，见 docs/B错题统计接口.md） |
+| 巩固闭环 | `GET/POST /api/stuck-points`、`PUT/DELETE /api/stuck-points/{id}`（卡点本）、`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`GET /api/review/due`、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
 | 图谱 | `GET /api/knowledge/graphs`、`POST /api/kg/build`、`GET /api/kg/build/status/{task_id}`、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |
 | 我的资料 | `GET /api/materials`、`GET /api/materials/{id}`（原版全文）、`DELETE /api/materials/{id}`（删存档+检索切片，图谱知识保留） |
@@ -182,7 +183,7 @@ npm run dev
 
 1. **改善项 1 追加合并**：已落地（2026-10-05 起，含 BGE 向量挂载兜底、合并描述 LLM 融合摘要、切片进检索域、别名归并前半）——后续迭代为构建期自动实体对齐与基于别名的存量掌握度迁移（改善项 7）；
 2. **改善项 3 + 2**：图谱分级标记（基准图/资料图）+ 自建个人基准库；
-3. **个性化落地**（见《个性化落地方案》P0/P1/P2）：P0（图谱掌握度染色、回答深度自适应、掌握度批量接口）已落地并通过真实模型双账号验收（2026-10-07）；P1 待做：卡点本、SM-2 复习队列、加权抽题、薄弱加权检索。
+3. **个性化落地**（见《个性化落地方案》P0/P1/P2）：P0（图谱掌握度染色、回答深度自适应、掌握度批量接口）已落地并通过真实模型双账号验收（2026-10-07）；P1（卡点本、SM-2 复习队列、偏好设置）已落地（2026-10-08）；P1 剩余：加权抽题、薄弱加权检索、错题共性 LLM 误区归纳。
 
 ## 相关文档
 

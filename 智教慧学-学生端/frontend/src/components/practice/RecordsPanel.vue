@@ -1,13 +1,19 @@
 <script setup lang="ts">
 /**
- * 做题记录面板 —— 分组错题列表（搜索、双击重做）+ 按学科过滤。
- * 原「做题记录」页的主体；学科卡点击过滤列表（不再跳独立子页）。
- * 数据接口：/practice/questions（fetchCourses）、/practice/wrong-records-grouped。
+ * 做题记录面板 —— 章节级分组错题列表（2026-10-08 按用户反馈改版）。
+ * 原按学科分组粒度过大（单科平台即一坨平铺），改为：
+ *   左栏章节过滤（章名 + 当前错题数，单科平台不保留学科层）；
+ *   右侧按章分组 + 章内「重练本章」直接进刷题流（names 范围，未做优先/错题重现）；
+ *   章节归属复用分类题库 BrowsePanel 的同套口径——基准图 parseHierarchy 子章整棵子树递归、
+ *   并集语义（共享知识点多章同现，不藏题），未挂接知识点落"未挂接"兜底组。
+ * 数据接口：/practice/wrong-records-grouped + /kg/graph/data（章节树），零后端改动。
  */
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchCourses, fetchWrongRecordsGrouped, type Course, type ExerciseRecordListItem } from '@/api/practice'
+import { fetchGraphList, fetchGraphData, type KgGraphInfo } from '@/api/knowledge'
+import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
 import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 
 interface WrongGroup {
@@ -15,84 +21,187 @@ interface WrongGroup {
   records: ExerciseRecordListItem[]
 }
 
+interface ChapterGroup {
+  key: string
+  name: string
+  records: ExerciseRecordListItem[]
+  /** 章覆盖的知识点名集合（重练本章的抽题范围）；兜底组为空 */
+  names: string[]
+}
+
 const router = useRouter()
 
-const subjects = ref<Course[]>([])
-const groupedWrongRecords = ref<Record<number, WrongGroup>>({})
 const loading = ref(true)
+const errorText = ref('')
+const course = ref<Course | null>(null)
+const groupedWrongRecords = ref<Record<number, WrongGroup>>({})
+const hierarchy = ref<HierarchyResult | null>(null)
 
-const hasNoRecords = computed(() => {
-  return Object.keys(filteredGroups.value).length === 0
+// 全部错题平铺（单科平台直接摊开；多科时按所选课程收敛）
+const allRecords = computed<ExerciseRecordListItem[]>(() => {
+  const lists = Object.values(groupedWrongRecords.value)
+  return lists.flatMap(g => g.records)
 })
 
-// 搜索错题 + 学科过滤
-const searchQuery = ref('')
-const selectedCourseId = ref<number | null>(null)
+// ---- 章节归属（与 BrowsePanel 同口径：顶层章展开为子章、并集语义、未挂接兜底） ----
 
-const filteredGroups = ref<Record<number, WrongGroup>>({})
-const buildFilteredGroups = (): Record<number, WrongGroup> => {
-  let source = groupedWrongRecords.value
-  if (selectedCourseId.value !== null) {
-    const group = groupedWrongRecords.value[selectedCourseId.value]
-    source = group ? { [selectedCourseId.value]: group } : {}
-  }
+/** 章节归属的全部知识点名（含子章节递归） */
+function collectChapterKpNames(chapterId: string, into: Set<string>) {
+  const h = hierarchy.value
+  if (!h) return
+  ;(h.chapterKnowledgePoints.get(chapterId) || []).forEach(kp => into.add(kp.name))
+  ;(h.chapterChildren.get(chapterId) || []).forEach(c => collectChapterKpNames(c.id, into))
+}
 
-  const keyword = searchQuery.value.trim().toLowerCase()
-  if (!keyword) return source
+const chapterGroups = computed<ChapterGroup[]>(() => {
+  const h = hierarchy.value
+  if (!h) return []
+  const groups: ChapterGroup[] = []
 
-  const result: Record<number, WrongGroup> = {}
-  for (const [cid, group] of Object.entries(source)) {
-    const matched = group.records.filter((record) => {
-      const stem = (record.question_description || '').toLowerCase()
-      const kg = (record.kg_node_name || '').toLowerCase()
-      const course = (record.course_name || group.course_name || '').toLowerCase()
-      return stem.includes(keyword) || kg.includes(keyword) || course.includes(keyword)
+  const buildGroup = (node: { id: string; name: string }) => {
+    const names = new Set<string>()
+    collectChapterKpNames(node.id, names)
+    const records = allRecords.value.filter(r => r.kg_node_name && names.has(r.kg_node_name))
+    if (!records.length) return
+    groups.push({
+      key: `chapter:${node.id}`,
+      name: node.name,
+      records,
+      names: [...names],
     })
-    if (matched.length > 0) {
-      result[Number(cid)] = { course_name: group.course_name, records: matched }
-    }
   }
-  return result
+
+  for (const top of h.topLevelChapters) {
+    const children = h.chapterChildren.get(top.id) || []
+    if (children.length) children.forEach(buildGroup)
+    else buildGroup(top)
+  }
+  return groups
+})
+
+/** 未挂接知识点/挂接不在任何章子树内的错题兜底组 */
+const uncategorizedGroup = computed<ChapterGroup | null>(() => {
+  const assigned = new Set<string>()
+  chapterGroups.value.forEach(g => g.names.forEach(n => assigned.add(n)))
+  const records = allRecords.value.filter(r => !r.kg_node_name || !assigned.has(r.kg_node_name))
+  if (!records.length) return null
+  return { key: 'uncategorized', name: '未挂接知识点', records, names: [] }
+})
+
+const allGroups = computed<ChapterGroup[]>(() => {
+  const groups = [...chapterGroups.value]
+  if (uncategorizedGroup.value) groups.push(uncategorizedGroup.value)
+  return groups
+})
+
+// ---- 过滤与搜索 ----
+
+const searchQuery = ref('')
+const selectedChapterKey = ref<string | null>(null)
+// 默认展开全部章分组；点组头可折叠
+const collapsedKeys = ref<Set<string>>(new Set())
+
+const filteredGroups = computed<ChapterGroup[]>(() => {
+  let groups = allGroups.value
+  if (selectedChapterKey.value) {
+    groups = groups.filter(g => g.key === selectedChapterKey.value)
+  }
+  const keyword = searchQuery.value.trim().toLowerCase()
+  if (!keyword) return groups
+  return groups
+    .map(g => ({
+      ...g,
+      records: g.records.filter(r =>
+        (r.question_description || '').toLowerCase().includes(keyword)
+        || (r.kg_node_name || '').toLowerCase().includes(keyword)
+        || g.name.toLowerCase().includes(keyword),
+      ),
+    }))
+    .filter(g => g.records.length > 0)
+})
+
+const hasNoRecords = computed(() => effectiveGroups.value.length === 0)
+
+function toggleChapterFilter(key: string) {
+  selectedChapterKey.value = selectedChapterKey.value === key ? null : key
 }
 
-const handleSearch = () => {
-  // 触发 filteredGroups 重新计算
-  filteredGroups.value = buildFilteredGroups()
+function toggleCollapse(key: string) {
+  const next = new Set(collapsedKeys.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  collapsedKeys.value = next
 }
 
-function toggleSubject(courseId: number) {
-  selectedCourseId.value = selectedCourseId.value === courseId ? null : courseId
-  handleSearch()
+// ---- 动作 ----
+
+/** 重练本章：带该章知识点集合进刷题流（未做优先 + 错题重现） */
+function retrainChapter(group: ChapterGroup) {
+  if (!course.value || !group.names.length) return
+  router.push({
+    path: '/student/practice/panel',
+    query: {
+      mode: 'flow',
+      module: String(course.value.course_id),
+      names: group.names.join(','),
+    },
+  })
 }
 
-onMounted(async () => {
+/** 点击错题行直接重做（原为双击，隐藏交互改明示） */
+function redoRecord(record: ExerciseRecordListItem) {
+  const cid = course.value?.course_id
+  if (!cid) return
+  router.push({
+    path: '/student/practice/panel',
+    query: { questionId: String(record.question_id), module: String(cid) },
+  })
+}
+
+// ---- 加载 ----
+
+async function load() {
+  loading.value = true
+  errorText.value = ''
   try {
-    // 并行获取学科列表和分组错题
     const [courses, grouped] = await Promise.all([
       fetchCourses(),
       fetchWrongRecordsGrouped(),
     ])
-    subjects.value = courses || []
+    course.value = courses.find(c => c.kg_id) || courses[0] || null
     groupedWrongRecords.value = grouped || {}
-    filteredGroups.value = grouped || {}
-  } catch (error) {
-    console.error('获取数据失败:', error)
-    ElMessage.error('获取数据失败')
+
+    // 章节树：课程绑定基准图 → parseHierarchy（失败安静降级为不分组的单列表）
+    if (course.value?.kg_id) {
+      try {
+        const graphs = await fetchGraphList()
+        const g: KgGraphInfo | undefined = (graphs || []).find(x => x.id === course.value!.kg_id)
+        if (g) {
+          const data = await fetchGraphData(g.graph_name)
+          hierarchy.value = parseHierarchy(data)
+        }
+      } catch {
+        hierarchy.value = null
+      }
+    }
+  } catch (e: any) {
+    console.error('获取数据失败:', e)
+    errorText.value = e?.message || '获取数据失败'
+    ElMessage.error('获取错题记录失败')
   } finally {
     loading.value = false
   }
-})
-
-// 双击跳转到错题练习面板（携带学科 ID 和题目 ID）
-const goToPracticePanel = (questionId: number, courseId: number) => {
-  router.push({
-    path: '/student/practice/panel',
-    query: {
-      questionId: String(questionId),
-      module: String(courseId),
-    }
-  })
 }
+onMounted(load)
+
+// 无章节树时的兜底：全部错题归入一个组，保证记录不丢
+const effectiveGroups = computed<ChapterGroup[]>(() => {
+  if (filteredGroups.value.length) return filteredGroups.value
+  if (!hierarchy.value && allRecords.value.length) {
+    return [{ key: 'all', name: course.value?.course_name || '全部错题', records: allRecords.value, names: [] }]
+  }
+  return filteredGroups.value
+})
 
 // 格式化日期
 const formatDate = (dateStr: string) => {
@@ -105,71 +214,84 @@ const formatDate = (dateStr: string) => {
 
 <template>
   <div class="panel-body">
-    <div class="records-layout">
-      <!-- 左侧：学科过滤 -->
+    <div v-if="loading" class="aly-empty"><span>正在加载错题记录…</span></div>
+    <div v-else-if="errorText" class="error-box">
+      <span>{{ errorText }}</span>
+      <button class="aly-btn-ghost" @click="load">重试</button>
+    </div>
+
+    <div v-else class="records-layout">
+      <!-- 左侧：章节过滤（单科平台不保留学科层） -->
       <div class="left-col">
-        <div class="aly-section-title">按学科查看</div>
-        <div class="subject-grid">
-          <template v-if="loading">
-            <div v-for="i in 3" :key="i" class="aly-skeleton skel-subject" />
-          </template>
+        <div class="aly-section-title">按章节查看</div>
+        <div class="chapter-grid">
           <button
-            v-else
-            v-for="subject in subjects"
-            :key="subject.course_id"
-            class="aly-card subject-card"
-            :class="{ active: selectedCourseId === subject.course_id }"
-            @click="toggleSubject(subject.course_id)"
+            v-for="g in allGroups"
+            :key="g.key"
+            class="aly-card chapter-card"
+            :class="{ active: selectedChapterKey === g.key }"
+            @click="toggleChapterFilter(g.key)"
           >
-            <span class="subject-name">{{ subject.course_name }}</span>
-            <span class="subject-hint">{{ selectedCourseId === subject.course_id ? '点击取消过滤' : '过滤错题' }}</span>
+            <span class="chapter-name" :title="g.name">{{ g.name }}</span>
+            <span class="chapter-count mono">{{ g.records.length }} 道当前错题</span>
           </button>
+          <div v-if="!allGroups.length" class="aly-empty chapter-empty">
+            <span>暂无错题</span>
+          </div>
         </div>
       </div>
 
-      <!-- 右侧：分组错题 -->
+      <!-- 右侧：章节分组错题 -->
       <div class="right-col aly-panel">
         <div class="right-head">
-          <div class="aly-section-title">错题记录</div>
+          <div class="aly-section-title">错题记录（按章分组）</div>
           <div class="search-box">
             <svg viewBox="0 0 24 24" class="search-ico"><path d="M21 21l-4.35-4.35M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
             <input
               v-model="searchQuery"
               type="text"
               class="search-input"
-              placeholder="搜索错题..."
-              @keyup.enter="handleSearch"
+              placeholder="搜索错题 / 知识点 / 章节..."
             />
-            <button class="search-btn" @click="handleSearch">搜索</button>
           </div>
         </div>
 
         <div class="records-list">
-          <div v-for="(group, cid) in filteredGroups" :key="cid" class="group-section">
-            <div class="group-header">{{ group.course_name }}</div>
-            <div
-              v-for="record in group.records"
-              :key="record.do_id"
-              class="record-item"
-              title="双击重做此题"
-              @dblclick="goToPracticePanel(record.question_id, Number(cid))"
-            >
-              <div class="record-stem" :title="record.question_description">
-                {{ record.question_description }}
-              </div>
-              <div class="record-meta">
-                <span v-if="record.kg_node_name" class="aly-badge aly-badge-accent">{{ record.kg_node_name }}</span>
-                <span class="date mono">{{ formatDate(record.created_at) }}</span>
+          <div v-for="group in effectiveGroups" :key="group.key" class="group-section">
+            <div class="group-header">
+              <button class="group-toggle" @click="toggleCollapse(group.key)">
+                <span class="toggle-arrow" :class="{ collapsed: collapsedKeys.has(group.key) }">▾</span>
+                <span class="group-name">{{ group.name }}</span>
+                <span class="group-count mono">{{ group.records.length }}</span>
+              </button>
+              <button
+                v-if="group.names.length"
+                class="aly-btn-ghost retrain-btn"
+                @click="retrainChapter(group)"
+              >重练本章 →</button>
+            </div>
+            <div v-if="!collapsedKeys.has(group.key)" class="group-body">
+              <div
+                v-for="record in group.records"
+                :key="record.do_id"
+                class="record-item"
+                title="点击重做此题"
+                @click="redoRecord(record)"
+              >
+                <div class="record-stem" :title="record.question_description">
+                  {{ record.question_description }}
+                </div>
+                <div class="record-meta">
+                  <span v-if="record.kg_node_name" class="aly-badge aly-badge-accent">{{ record.kg_node_name }}</span>
+                  <span class="date mono">{{ formatDate(record.created_at) }}</span>
+                  <span class="redo-hint">重做 →</span>
+                </div>
               </div>
             </div>
           </div>
-          <!-- 加载骨架 -->
-          <div v-if="loading" class="skel-list">
-            <div v-for="i in 5" :key="i" class="aly-skeleton skel-row" :style="{ width: 94 - (i % 3) * 9 + '%' }" />
-          </div>
 
           <!-- 空态 -->
-          <div v-else-if="hasNoRecords" class="aly-empty">
+          <div v-if="hasNoRecords" class="aly-empty">
             <AlyIllustration name="notes" />
             <span>暂无错题记录——继续保持！</span>
           </div>
@@ -180,6 +302,18 @@ const formatDate = (dateStr: string) => {
 </template>
 
 <style scoped lang="scss">
+.error-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--orange);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
 .records-layout {
   display: grid;
   grid-template-columns: 300px 1fr;
@@ -193,47 +327,45 @@ const formatDate = (dateStr: string) => {
   gap: 12px;
 }
 
-.subject-grid {
+.chapter-grid {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.skel-subject {
-  height: 58px;
+.chapter-empty {
+  padding: 16px 0;
 }
 
-.skel-list {
+.chapter-card {
+  padding: 12px 16px;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
-}
-
-.skel-row {
-  height: 40px;
-}
-
-.subject-card {
-  padding: 16px 18px;
 
   &.active {
     border-color: var(--accent-border);
     background: var(--accent-soft);
 
-    .subject-hint {
+    .chapter-count {
       color: var(--color-primary);
     }
   }
 
-  .subject-name {
-    font-size: 14px;
+  .chapter-name {
+    font-size: 13px;
     font-weight: 700;
     color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .subject-hint {
+  .chapter-count {
     font-size: 11px;
     color: var(--text-tertiary);
+    flex-shrink: 0;
   }
 }
 
@@ -288,19 +420,6 @@ const formatDate = (dateStr: string) => {
       color: var(--text-tertiary);
     }
   }
-
-  .search-btn {
-    flex-shrink: 0;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--color-primary);
-    padding: 4px 10px;
-    border-radius: 999px;
-
-    &:hover {
-      background: var(--accent-soft);
-    }
-  }
 }
 
 .records-list {
@@ -319,11 +438,50 @@ const formatDate = (dateStr: string) => {
 }
 
 .group-header {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--color-primary);
-  padding-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   border-bottom: 1px solid var(--bg-divider);
+  padding-bottom: 6px;
+
+  .group-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    color: inherit;
+
+    .toggle-arrow {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      transition: transform 0.15s ease;
+
+      &.collapsed {
+        transform: rotate(-90deg);
+      }
+    }
+
+    .group-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--color-primary);
+    }
+
+    .group-count {
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+  }
+
+  .retrain-btn {
+    font-size: 11px;
+    padding: 3px 10px;
+    flex-shrink: 0;
+  }
 }
 
 .record-item {
@@ -341,6 +499,11 @@ const formatDate = (dateStr: string) => {
   &:hover {
     background: var(--bg-content);
     border-color: var(--accent-border);
+
+    .redo-hint {
+      color: var(--color-primary);
+      opacity: 1;
+    }
   }
 
   .record-stem {
@@ -362,6 +525,13 @@ const formatDate = (dateStr: string) => {
     .date {
       font-size: 11px;
       color: var(--text-tertiary);
+    }
+
+    .redo-hint {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      opacity: 0.65;
+      transition: all 0.15s ease;
     }
   }
 }

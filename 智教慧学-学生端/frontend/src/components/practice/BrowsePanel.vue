@@ -328,7 +328,6 @@ function statusLabel(q: Question): { text: string; cls: string } {
           <span class="q-go">去做题 →</span>
         </div>
       </div>
-      <div class="action-note">点击任意一题进入练习——面板内"上一题 / 下一题"在本模块内顺序切换</div>
     </div>
 
     <!-- 第一层：模块入口 -->
@@ -678,8 +677,4 @@ function statusLabel(q: Question): { text: string; cls: string } {
   }
 }
 
-.action-note {
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
 </style>

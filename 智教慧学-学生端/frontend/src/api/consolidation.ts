@@ -1,0 +1,86 @@
+import request from '@/utils/request'
+
+// ==================== 卡点本（P1 巩固闭环） ====================
+
+export interface StuckPointItem {
+  id: number
+  kg_node_name: string | null
+  kg_id: number | null
+  description: string
+  evidence: string | null
+  status: 'open' | 'resolved'
+  source: 'chat' | 'review'
+  created_at: string
+}
+
+export const fetchStuckPoints = (params?: { status?: 'open' | 'resolved'; kg_node_name?: string }): Promise<StuckPointItem[]> => {
+  return request.get('/stuck-points', { params })
+}
+
+export const createStuckPoint = (data: { kg_node_name?: string; description: string; evidence?: string; source?: 'chat' | 'review' }): Promise<StuckPointItem> => {
+  return request.post('/stuck-points', data)
+}
+
+export const updateStuckPoint = (id: number, data: { status?: 'open' | 'resolved'; description?: string }): Promise<StuckPointItem> => {
+  return request.put(`/stuck-points/${id}`, data)
+}
+
+export const deleteStuckPoint = (id: number): Promise<{ deleted: boolean }> => {
+  return request.delete(`/stuck-points/${id}`)
+}
+
+/** 卡点重做：该知识点下的题目 id 列表（前端带 idList 进练习面板） */
+export const redoStuckPoint = (id: number): Promise<{ kg_node_name: string | null; question_ids: number[]; total: number }> => {
+  return request.post(`/stuck-points/${id}/redo`)
+}
+
+// ==================== SM-2 复习队列（P1 巩固闭环） ====================
+
+export interface ReviewItem {
+  id: number
+  target_type: 'question' | 'node'
+  question_id: number | null
+  kg_node_name: string | null
+  question_stem: string | null
+  interval_days: number
+  reps: number
+  ease_factor: number
+  due_date: string
+  last_result: string | null
+  overdue_days: number
+}
+
+export const fetchReviewDue = (limit = 100): Promise<{ items: ReviewItem[]; total: number }> => {
+  return request.get('/review/due', { params: { limit } })
+}
+
+export const fetchReviewForecast = (days = 7): Promise<{ date: string; count: number }[]> => {
+  return request.get('/review/forecast', { params: { days } })
+}
+
+/** 三档回忆自评：forget=忘了重置明天 / hard=费劲间隔微增 / good=顺利进阶（EF 下限 1.3） */
+export const gradeReviewItem = (id: number, rating: 'forget' | 'hard' | 'good'): Promise<ReviewItem> => {
+  return request.post(`/review/${id}/grade`, { rating })
+}
+
+export const removeReviewItem = (id: number): Promise<{ deleted: boolean }> => {
+  return request.delete(`/review/${id}`)
+}
+
+// ==================== 偏好设置（P1 巩固闭环） ====================
+
+export interface Preference {
+  exam_date: string | null
+  goal: string | null
+  explanation_style: 'neutral' | 'example' | 'exam'
+  strictness: 'direct' | 'socratic'
+  personalization: boolean
+}
+
+export const fetchPreferences = (): Promise<Preference> => {
+  return request.get('/preferences')
+}
+
+export const updatePreferences = (data: Partial<Preference>): Promise<Preference> => {
+  return request.put('/preferences', data)
+}

@@ -1,10 +1,14 @@
 <script setup lang="ts">
 /**
- * 偏好设置 —— user_preferences 档位（落地方案·输入端，待接入）。
+ * 偏好设置 —— user_preferences 档位（已接真实接口 2026-10-08）。
  * 全部字段可选：缺失时走默认档（直答优先、解释风格中性），个性化安静降级。
  */
-import { reactive } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { fetchPreferences, updatePreferences } from '@/api/consolidation'
+
+const saving = ref(false)
+const loaded = ref(false)
 
 const form = reactive({
   examDate: '',
@@ -25,8 +29,39 @@ const strictnessOptions = [
   { value: 'socratic', label: '引导优先', desc: '先提问引导思考，逐步给提示' },
 ]
 
-function save() {
-  ElMessage.info('偏好保存 PUT /preferences 待接入——接入前一切走默认档，不影响使用')
+onMounted(async () => {
+  try {
+    const pref = await fetchPreferences()
+    form.examDate = pref.exam_date ? pref.exam_date.slice(0, 10) : ''
+    form.goal = pref.goal || ''
+    form.style = pref.explanation_style
+    form.strictness = pref.strictness
+    form.personalization = pref.personalization
+    loaded.value = true
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '偏好读取失败（走默认档）')
+  }
+})
+
+async function save() {
+  if (saving.value) return
+  saving.value = true
+  try {
+    const pref = await updatePreferences({
+      exam_date: form.examDate || null,
+      goal: form.goal || null,
+      explanation_style: form.style as 'neutral' | 'example' | 'exam',
+      strictness: form.strictness as 'direct' | 'socratic',
+      personalization: form.personalization,
+    })
+    form.examDate = pref.exam_date ? pref.exam_date.slice(0, 10) : ''
+    form.goal = pref.goal || ''
+    ElMessage.success('偏好已保存——AI 回答与个性化通道将按新档位生效')
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '保存失败')
+  } finally {
+    saving.value = false
+  }
 }
 
 /** 外部依赖就绪情况（静态展示：在 .env 中配置；后续可换成探测接口） */
@@ -43,9 +78,9 @@ const configItems: { name: string; ok: boolean; note: string }[] = [
     <div class="aly-container">
       <header class="page-head">
         <div>
-          <h1 class="page-title">偏好设置 <span class="aly-badge aly-badge-orange">待接入</span></h1>
+          <h1 class="page-title">偏好设置</h1>
         </div>
-        <button class="aly-btn" @click="save">保存</button>
+        <button class="aly-btn" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存' }}</button>
       </header>
 
       <section class="section">

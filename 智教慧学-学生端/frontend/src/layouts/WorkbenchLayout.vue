@@ -82,14 +82,14 @@ const navGroups: NavGroup[] = [
     title: '巩固',
     items: [
       { path: '/student/rescue', label: '期末急救', match: ['/student/rescue'], icon: 'M12 2v4m0 12v4M2 12h4m12 0h4M5 5l2.5 2.5m9 9L19 19M19 5l-2.5 2.5m-9 9L5 19' },
-      { path: '/student/review', label: '今日复习', match: ['/student/review'], icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6', planned: true },
-      { path: '/student/stuck', label: '卡点本', match: ['/student/stuck'], icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z', planned: true },
+      { path: '/student/review', label: '今日复习', match: ['/student/review'], icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6' },
+      { path: '/student/stuck', label: '卡点本', match: ['/student/stuck'], icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' },
     ],
   },
   {
     title: '设置',
     items: [
-      { path: '/student/preferences', label: '偏好设置', match: ['/student/preferences'], icon: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6M9 8h6m2 8h6', planned: true },
+      { path: '/student/preferences', label: '偏好设置', match: ['/student/preferences'], icon: 'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6M9 8h6m2 8h6' },
     ],
   },
 ]
@@ -182,7 +182,9 @@ function handleLogout() {
 
     <main class="main" :class="route.meta.legacy ? 'main-legacy' : 'main-aly dotgrid'">
       <RouterView v-slot="{ Component }">
-        <Transition name="page" mode="out-in">
+        <!-- duration 显式给定：prefers-reduced-motion 下 transition:none 不触发 transitionend，
+             mode="out-in" 的离开回调会永久挂起，导致"URL 已变、页面不切换" -->
+        <Transition name="page" mode="out-in" :duration="{ enter: 260, leave: 140 }">
           <component :is="Component" />
         </Transition>
       </RouterView>
