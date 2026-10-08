@@ -118,7 +118,6 @@ function goPractice(it: ReviewItem) {
             </span>
           </li>
         </ul>
-        <p class="hint-line">评分口径：忘了 = 间隔重置明天重来 · 费劲 = 间隔微增 · 顺利 = 进入下一阶梯（EF 下限 1.3）</p>
       </section>
 
       <section class="section">
@@ -290,10 +289,6 @@ function goPractice(it: ReviewItem) {
   }
 }
 
-.hint-line {
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
 
 .empty-sub {
   font-size: 11px;

@@ -72,6 +72,12 @@
 
 ~~卡点本（StuckBook）、今日复习 SM-2（ReviewQueue）、偏好设置（Preferences）~~（2026-10-08 全部接真实接口，见上节）。当前无待接入页面；接口契约见 `frontend/src/api/planned.ts`（仅剩 stuck distill 为 planned）。
 
+### 前端收敛（2026-10-08，用户反馈三点：冗余文案/配色突兀/问答框位置）
+- [x] **删解释性文案**：填空"按空判分每空 X 分"、OCR"可再手动修改（首次 10~40 秒）"、复习页"评分口径：忘了=…EF 下限 1.3"、题库页"点击任意一题进入练习——…"、路径页"按章汇总…点章头展开细看"与底部脚注、判定横幅"详情见下方/6 分及格"——交互自明的口径文字全部移除（样本不足橙条等功能性警示保留）
+- [x] **配色收敛（治本）**：EP 的 `--el-color-success/warning/info/error` 此前从未映射到 aly 令牌，success 蓝绿/warning 黄/info 灰蓝与品牌粉冲突——aly.scss 深浅两主题补全四组功能色映射（success=aly 绿、warning=aly 橙、info=中性灰、error=aly 红）；**dark 块选择器改 `html.dark:root`**（0,2,0）压过 EP dark css-vars 的 html.dark（0,1,1）——EP 样式表加载在后，平级特异性会被默认色反覆盖；难度徽标 warning 黄改 info 中性；做题页 title-blue/title-green 死类清理（标题统一 text-primary）
+- [x] **问答输入框移底部**：从 AI 面板顶部移到面板底部（聊天式惯例）——滚动区放会话流与分析内容，输入行固定底部
+- E2E：功能色 computed 值确认为 aly 系（success #45d09e / warning #d8664d / info #9aa0a8 / error #ff4155）、各文案移除生效、输入框底部定位 ✓、截图视觉确认配色统一无突兀蓝黄；vue-tsc 0 错误
+
 ### 做题页三项体验改进（2026-10-08，用户反馈三点）
 - [x] **① 左栏动态占比**：答题区/答案区从固定 1:1 改为动态——未提交 7:3（答题为主），提交后 3:6.5（答案解释为主），section-container 绑定 question-focus/answer-focus class
 - [x] **② 砍「同类型题型列举」面板**：与刷题流"相似题"功能完全重复（同知识点其他题，入口三连击路径冗长）——移除右下角面板及 state/函数/样式，AI 分析独占右栏（内容长不再被压缩）；相似题入口保留刷题流动作条

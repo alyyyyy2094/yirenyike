@@ -265,7 +265,6 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
 
       <!-- 复习路径：章 → 知识点 两级下钻 -->
       <div class="path-head">
-        <span class="path-mode-note">按章汇总、章内按知识点 ROI 排序——点章头展开细看</span>
         <button class="aly-btn-ghost" :disabled="advising" @click="genAdvice">
           {{ advising ? '生成中…' : '生成复习建议' }}
         </button>
@@ -310,7 +309,6 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
           </div>
         </div>
       </div>
-      <p class="honest-note">基于你上传的 {{ overview.paper_count }} 张卷子计算，仅供参考；掌握度取自做题账本，没做过题的知识点按 0 计。</p>
     </template>
 
   </div>
@@ -380,11 +378,6 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-
-  .path-mode-note {
-    font-size: 11px;
-    color: var(--text-tertiary);
-  }
 }
 
 .path-list {
@@ -552,10 +545,6 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
   }
 }
 
-.honest-note {
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
 
 .path-empty {
   display: flex;

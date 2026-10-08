@@ -9,7 +9,7 @@
             <h3 class="title-red">题目 ({{ cachedIdList.length > 0 ? cachedIndex + 1 : currentIndex + 1 }} / {{ cachedIdList.length > 0 ? cachedIdList.length : questions.length }})：</h3>
             <!-- 题型与难度徽标（作答前即可见，不影响防剧透——考点才剧透） -->
             <el-tag size="small" effect="plain" class="q-meta-tag">{{ typeLabel(currentQuestion.question_type) }}</el-tag>
-            <el-tag size="small" type="warning" effect="plain" class="q-meta-tag">难度 {{ currentQuestion.question_difficulty }}/5</el-tag>
+            <el-tag size="small" type="info" effect="plain" class="q-meta-tag">难度 {{ currentQuestion.question_difficulty }}/5</el-tag>
             <!-- 刷题流：考点默认折叠（防剧透），提交判分后自动展开 -->
             <template v-if="isFlowMode">
               <el-tag
@@ -103,7 +103,6 @@
                     placeholder="填入答案"
                   />
                 </div>
-                <p class="fill-blank-tip">共 {{ fillBlankCount }} 空 · 按空判分（每空 {{ (10 / fillBlankCount).toFixed(fillBlankCount > 2 ? 1 : 0) }} 分）</p>
               </div>
 
               <!-- 简答题：手写作答拍照 OCR 转文字 + 手动输入 -->
@@ -116,9 +115,8 @@
                   <button class="ocr-btn ocr-btn-ghost" :disabled="ocrRunning || isAnswerSubmitted" @click="triggerOcrPick">
                     从相册选图
                   </button>
-                  <span v-if="ocrRunning" class="ocr-status">OCR 识别中…（首次约 10~40 秒）</span>
+                  <span v-if="ocrRunning" class="ocr-status">OCR 识别中…</span>
                   <span v-else-if="ocrError" class="ocr-status ocr-error">{{ ocrError }}</span>
-                  <span v-else class="ocr-hint">手写答案拍照后自动转文字填入下方（可再手动修改）</span>
                 </div>
                 <el-input
                   v-model="userAnswer"
@@ -198,10 +196,10 @@
         <!-- 右侧面板 -->
       <div class="right-panel">
         <!-- 上半部分：AI 分析与解惑 -->
-        <div class="glass-card flex-card">
-          <h3 class="title-blue">ai分析与解惑</h3>
-          <!-- 题目问答：提交前后都可用（不懂就问，不必先硬答） -->
-          <div class="ask-box">
+        <div class="glass-card flex-card ask-panel">
+          <h3 class="title-red">ai分析与解惑</h3>
+          <div class="scroll-area">
+            <!-- 题目问答会话流 -->
             <div class="ask-log" ref="askLogEl" v-if="askMessages.length">
               <div
                 v-for="(m, i) in askMessages"
@@ -213,19 +211,6 @@
                 <span class="ask-text">{{ m.content }}<span v-if="m.streaming" class="ask-cursor">▌</span></span>
               </div>
             </div>
-            <div class="ask-input-row">
-              <input
-                v-model="askInput"
-                class="ask-input"
-                :placeholder="isAnswerSubmitted ? '针对这道题继续追问…' : '哪里没看懂？直接问（不必先作答）'"
-                @keyup.enter="sendAsk"
-              />
-              <button class="ask-send" :disabled="askRunning || !askInput.trim()" @click="sendAsk">
-                {{ askRunning ? '…' : '发送' }}
-              </button>
-            </div>
-          </div>
-          <div class="scroll-area">
             <!-- 加载中 -->
             <div v-if="aiLoading" class="ai-loading">
               <div class="spinner-ring"></div>
@@ -352,6 +337,19 @@
             </div>
             <div class="spacer"></div>
           </div>
+
+          <!-- 题目问答输入：固定面板底部（聊天式） -->
+          <div class="ask-input-row">
+            <input
+              v-model="askInput"
+              class="ask-input"
+              :placeholder="isAnswerSubmitted ? '针对这道题继续追问…' : '哪里没看懂？直接问（不必先作答）'"
+              @keyup.enter="sendAsk"
+            />
+            <button class="ask-send" :disabled="askRunning || !askInput.trim()" @click="sendAsk">
+              {{ askRunning ? '…' : '发送' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -446,8 +444,8 @@ const verdictText = computed(() => {
 })
 const verdictSub = computed(() => {
   if (!lastRecord.value) return ''
-  if (lastRecord.value.do_isTrue != null) return '详情见下方答案与解释'
-  return `得分 ${lastRecord.value.do_score ?? 0} / 10 · 6 分及格`
+  if (lastRecord.value.do_isTrue != null) return ''
+  return `得分 ${lastRecord.value.do_score ?? 0} / 10`
 })
 
 // ---- 填空题按空作答 ----
@@ -952,21 +950,14 @@ const parsedOptions = computed(() => {
   }
 }
 
-/* --- 题目问答（提交前后均可用） --- */
-.ask-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 10px;
-  flex-shrink: 0;
-
+/* --- 题目问答（提交前后均可用；输入固定面板底部，聊天式） --- */
+.ask-panel {
   .ask-log {
-    max-height: 220px;
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 8px;
     padding: 8px 10px;
+    margin-bottom: 8px;
     background: var(--bg-primary);
     border: 1px solid var(--bg-divider);
     border-radius: var(--radius-sm);
@@ -1110,11 +1101,6 @@ const parsedOptions = computed(() => {
   .ocr-error {
     color: var(--red);
   }
-
-  .ocr-hint {
-    font-size: 11px;
-    color: var(--text-tertiary);
-  }
 }
 
 /* --- 填空题按空作答 --- */
@@ -1134,12 +1120,6 @@ const parsedOptions = computed(() => {
       color: var(--text-tertiary);
       flex-shrink: 0;
     }
-  }
-
-  .fill-blank-tip {
-    margin: 2px 0 0;
-    font-size: 11px;
-    color: var(--text-tertiary);
   }
 }
 
@@ -1255,14 +1235,6 @@ h3 {
 .title-red {
   color: var(--text-primary);
   margin: 0;
-}
-
-.title-blue {
-  color: var(--color-primary);
-}
-
-.title-green {
-  color: var(--green);
 }
 
 .question-header {
