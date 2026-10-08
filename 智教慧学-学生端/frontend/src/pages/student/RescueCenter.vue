@@ -5,6 +5,7 @@
  * 多卷聚合出 ROI 复习路径（考频×分值×薄弱）。三个面板 KeepAlive 保活轮询。
  */
 import { ref, shallowRef, type Component } from 'vue'
+import { useRoute } from 'vue-router'
 import UploadPanel from '@/components/exam/UploadPanel.vue'
 import PaperListPanel from '@/components/exam/PaperListPanel.vue'
 import RescuePathPanel from '@/components/exam/RescuePathPanel.vue'
@@ -21,8 +22,12 @@ const tabs: RescueTab[] = [
   { key: 'path', label: '③ 复习路径', comp: RescuePathPanel },
 ]
 
-const activeKey = ref('upload')
-const activeComp = shallowRef<Component>(UploadPanel)
+// 支持 ?tab= 深链直达（upload/papers/path）
+const route = useRoute()
+const initialTab = tabs.find(t => t.key === route.query.tab) ?? tabs[0]
+
+const activeKey = ref(initialTab.key)
+const activeComp = shallowRef<Component>(initialTab.comp)
 
 function switchTab(t: RescueTab) {
   activeKey.value = t.key

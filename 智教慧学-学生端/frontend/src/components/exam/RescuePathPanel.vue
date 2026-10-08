@@ -2,7 +2,9 @@
 /**
  * 复习路径面板 —— M2 聚合与冲刺排序（规则引擎，可复算）。
  * ROI = 考频权重 × 分值权重 × (1 − 掌握度)：越常考、分越重、越薄弱排得越前。
- * LLM 只补"怎么补"的建议文案（手动生成，失败回退规则摘要，不阻断排序）。
+ * 展示粒度为"章 → 知识点"两级下钻（2026-10-08 按用户反馈改版）：知识点按基准图
+ * 章节归属归章（parseHierarchy 子章子树递归、并集语义），章按章内 ROI 合计降序，
+ * 默认展开前 3 章；LLM 只补"怎么补"的建议文案（手动生成，失败回退，不阻断排序）。
  * 明牌：卷数 <3 时样本不足提示；无作答记录的掌握度按 0 计并单独标注。
  */
 import { onActivated, onMounted, ref } from 'vue'
@@ -12,7 +14,11 @@ import {
   fetchRescueAdvice,
   fetchRescueOverview,
   type RescueOverview,
+  type RescuePathItem,
 } from '@/api/exam'
+import { fetchCourses } from '@/api/practice'
+import { fetchGraphList, fetchGraphData, type KgGraphInfo } from '@/api/knowledge'
+import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
 
 const emit = defineEmits<{ (e: 'goUpload'): void }>()
 
@@ -24,11 +30,150 @@ const overview = ref<RescueOverview | null>(null)
 
 const advising = ref(false)
 
+// ---- 章节归属（与题库/错题页同口径：并集语义，未挂接兜底） ----
+const hierarchy = ref<HierarchyResult | null>(null)
+const courseId = ref<number | null>(null)
+
+async function loadHierarchy() {
+  try {
+    const courses = await fetchCourses()
+    const course = courses.find(c => c.kg_id) || courses[0]
+    courseId.value = course?.course_id ?? null
+    if (!course?.kg_id) return
+    const graphs: KgGraphInfo[] = await fetchGraphList()
+    const g = graphs.find(x => x.id === course.kg_id)
+    if (!g) return
+    const data = await fetchGraphData(g.graph_name)
+    hierarchy.value = parseHierarchy(data)
+  } catch {
+    hierarchy.value = null // 拉不到章节树：安静降级为不分组平铺
+  }
+}
+
+/** 章节覆盖的全部知识点名（含子章递归） */
+function collectChapterKpNames(chapterId: string, into: Set<string>) {
+  const h = hierarchy.value
+  if (!h) return
+  ;(h.chapterKnowledgePoints.get(chapterId) || []).forEach(kp => into.add(kp.name))
+  ;(h.chapterChildren.get(chapterId) || []).forEach(c => collectChapterKpNames(c.id, into))
+}
+
+interface ChapterSection {
+  key: string
+  name: string
+  items: RescuePathItem[]
+  /** 章内知识点集合（重练本章的抽题范围） */
+  names: string[]
+  questionCount: number
+  totalScore: number
+  roiSum: number
+  masteryKnownCount: number
+  masteryAvg: number | null
+  expanded: boolean
+}
+
+/** 章节 sections：章按 ROI 合计降序；无章节树时整体退化为一个平铺组 */
+const chapterSections = ref<ChapterSection[]>([])
+
+function buildSections() {
+  if (!overview.value?.items.length) {
+    chapterSections.value = []
+    return
+  }
+  const items = overview.value.items
+  if (!hierarchy.value) {
+    chapterSections.value = [{
+      key: 'all', name: '全部薄弱知识点', items, names: items.map(i => i.kg_node_name),
+      questionCount: items.reduce((s, i) => s + i.question_count, 0),
+      totalScore: items.reduce((s, i) => s + i.total_score, 0),
+      roiSum: items.reduce((s, i) => s + i.roi, 0),
+      masteryKnownCount: items.filter(i => i.mastery_known).length,
+      masteryAvg: avgMastery(items),
+      expanded: true,
+    }]
+    return
+  }
+
+  const h = hierarchy.value
+  const sections: ChapterSection[] = []
+
+  const buildSection = (node: { id: string; name: string }) => {
+    const names = new Set<string>()
+    collectChapterKpNames(node.id, names)
+    const inner = items.filter(i => names.has(i.kg_node_name))
+    if (!inner.length) return
+    sections.push({
+      key: `chapter:${node.id}`,
+      name: node.name,
+      items: inner,
+      names: inner.map(i => i.kg_node_name),
+      questionCount: inner.reduce((s, i) => s + i.question_count, 0),
+      totalScore: inner.reduce((s, i) => s + i.total_score, 0),
+      roiSum: inner.reduce((s, i) => s + i.roi, 0),
+      masteryKnownCount: inner.filter(i => i.mastery_known).length,
+      masteryAvg: avgMastery(inner),
+      expanded: false,
+    })
+  }
+
+  for (const top of h.topLevelChapters) {
+    const children = h.chapterChildren.get(top.id) || []
+    if (children.length) children.forEach(buildSection)
+    else buildSection(top)
+  }
+
+  // 未挂接任何章的知识点兜底组（不丢点）
+  const assigned = new Set<string>()
+  sections.forEach(s => s.items.forEach(i => assigned.add(i.kg_node_name)))
+  const orphan = items.filter(i => !assigned.has(i.kg_node_name))
+  if (orphan.length) {
+    sections.push({
+      key: 'uncategorized',
+      name: '未挂接知识点',
+      items: orphan,
+      names: orphan.map(i => i.kg_node_name),
+      questionCount: orphan.reduce((s, i) => s + i.question_count, 0),
+      totalScore: orphan.reduce((s, i) => s + i.total_score, 0),
+      roiSum: orphan.reduce((s, i) => s + i.roi, 0),
+      masteryKnownCount: orphan.filter(i => i.mastery_known).length,
+      masteryAvg: avgMastery(orphan),
+      expanded: false,
+    })
+  }
+
+  sections.sort((a, b) => b.roiSum - a.roiSum)
+  // 默认展开 ROI 最高的前 3 章
+  sections.slice(0, 3).forEach(s => { s.expanded = true })
+  chapterSections.value = sections
+}
+
+function avgMastery(items: RescuePathItem[]): number | null {
+  const known = items.filter(i => i.mastery_known)
+  if (!known.length) return null
+  return known.reduce((s, i) => s + i.mastery, 0) / known.length
+}
+
+function toggleSection(key: string) {
+  const s = chapterSections.value.find(x => x.key === key)
+  if (s) s.expanded = !s.expanded
+}
+
+/** 重练本章：该章进入路径的知识点集合进刷题流 */
+function retrainChapter(section: ChapterSection) {
+  if (!section.names.length || !courseId.value) return
+  router.push({
+    path: '/student/practice/panel',
+    query: { mode: 'flow', module: String(courseId.value), names: section.names.join(',') },
+  })
+}
+
 async function load() {
   loading.value = true
   errorText.value = ''
   try {
-    overview.value = await fetchRescueOverview()
+    const [ov, _] = await Promise.all([fetchRescueOverview(), loadHierarchy()])
+    overview.value = ov
+    buildSections()
   } catch (e: any) {
     errorText.value = extractError(e, '复习路径获取失败')
   } finally {
@@ -118,30 +263,50 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
         </div>
       </div>
 
-      <!-- 复习路径 -->
+      <!-- 复习路径：章 → 知识点 两级下钻 -->
       <div class="path-head">
+        <span class="path-mode-note">按章汇总、章内按知识点 ROI 排序——点章头展开细看</span>
         <button class="aly-btn-ghost" :disabled="advising" @click="genAdvice">
           {{ advising ? '生成中…' : '生成复习建议' }}
         </button>
       </div>
 
       <div class="path-list">
-        <div v-for="item in overview.items" :key="item.kg_node_name" class="path-row">
-          <span class="rank" :class="{ top: item.rank <= 3 }">{{ item.rank }}</span>
-          <div class="main">
-            <div class="line-1">
-              <span class="name mono">{{ item.kg_node_name }}</span>
-              <span class="meta">考过 {{ item.paper_count }} 卷 · {{ item.question_count }} 题 · 共 {{ item.total_score }} 分</span>
-              <span class="roi mono">ROI {{ item.roi.toFixed(2) }}</span>
+        <div v-for="section in chapterSections" :key="section.key" class="chapter-section">
+          <div class="chapter-head" @click="toggleSection(section.key)">
+            <span class="ch-toggle" :class="{ collapsed: !section.expanded }">▾</span>
+            <span class="ch-name mono">{{ section.name }}</span>
+            <span class="ch-meta">
+              {{ section.items.length }} 个知识点 · {{ section.questionCount }} 题 · 共 {{ section.totalScore }} 分
+            </span>
+            <span class="ch-mastery" :class="{ unknown: section.masteryAvg == null }">
+              {{ section.masteryAvg == null
+                ? '全部未做题'
+                : `掌握度均值 ${(section.masteryAvg * 100).toFixed(0)}%${section.masteryKnownCount < section.items.length ? `（${section.items.length - section.masteryKnownCount} 点未做题按 0）` : ''}` }}
+            </span>
+            <span class="ch-roi mono">ROI 合计 {{ section.roiSum.toFixed(2) }}</span>
+            <button v-if="section.expanded" class="aly-btn-ghost ch-retrain" @click.stop="retrainChapter(section)">重练本章 →</button>
+          </div>
+
+          <div v-if="section.expanded" class="path-rows">
+            <div v-for="item in section.items" :key="item.kg_node_name" class="path-row">
+              <span class="rank" :class="{ top: item.rank <= 3 }">{{ item.rank }}</span>
+              <div class="main">
+                <div class="line-1">
+                  <span class="name mono">{{ item.kg_node_name }}</span>
+                  <span class="meta">考过 {{ item.paper_count }} 卷 · {{ item.question_count }} 题 · 共 {{ item.total_score }} 分</span>
+                  <span class="roi mono">ROI {{ item.roi.toFixed(2) }}</span>
+                </div>
+                <div class="line-2">
+                  <span class="mastery" :class="{ unknown: !item.mastery_known }">
+                    掌握度 {{ masteryText(item) }}
+                  </span>
+                  <span class="freq">考频 {{ (item.freq_ratio * 100).toFixed(0) }}% · 分值权重 {{ (item.score_ratio * 100).toFixed(0) }}%</span>
+                  <button class="aly-btn-ghost go-practice" @click="goPractice(item.kg_node_name)">去练一组 →</button>
+                </div>
+                <p v-if="item.advice" class="advice">{{ item.advice }}</p>
+              </div>
             </div>
-            <div class="line-2">
-              <span class="mastery" :class="{ unknown: !item.mastery_known }">
-                掌握度 {{ masteryText(item) }}
-              </span>
-              <span class="freq">考频 {{ (item.freq_ratio * 100).toFixed(0) }}% · 分值权重 {{ (item.score_ratio * 100).toFixed(0) }}%</span>
-              <button class="aly-btn-ghost go-practice" @click="goPractice(item.kg_node_name)">去练一组 →</button>
-            </div>
-            <p v-if="item.advice" class="advice">{{ item.advice }}</p>
           </div>
         </div>
       </div>
@@ -213,19 +378,97 @@ function masteryText(item: { mastery: number; mastery_known: boolean }): string 
 .path-head {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+
+  .path-mode-note {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
 }
 
 .path-list {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.chapter-section {
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.chapter-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  cursor: pointer;
+  user-select: none;
+  flex-wrap: wrap;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: var(--accent-soft);
+  }
+
+  .ch-toggle {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    transition: transform 0.15s ease;
+
+    &.collapsed {
+      transform: rotate(-90deg);
+    }
+  }
+
+  .ch-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--color-primary);
+  }
+
+  .ch-meta {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+
+  .ch-mastery {
+    font-size: 11px;
+    color: var(--text-secondary);
+
+    &.unknown {
+      color: var(--orange);
+    }
+  }
+
+  .ch-roi {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-primary);
+  }
+
+  .ch-retrain {
+    font-size: 11px;
+    padding: 3px 10px;
+    flex-shrink: 0;
+  }
+}
+
+.path-rows {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  padding: 0 12px 12px;
 }
 
 .path-row {
   display: flex;
   gap: 14px;
-  background: var(--bg-secondary);
+  background: var(--bg-primary);
   border: 1px solid var(--bg-divider);
   border-radius: var(--radius-md);
   padding: 12px 16px;
