@@ -53,8 +53,8 @@ const navGroups: NavGroup[] = [
   {
     title: '概览',
     items: [
-      { path: '/student/home', label: '主页', match: ['/student/home'], icon: 'M3 10.5L12 3l9 7.5M5 9.5V21h5v-6h4v6h5V9.5' },
-      { path: '/student/dashboard', label: '学习仪表盘', match: ['/student/dashboard'], icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
+      // 主页已合并原学习仪表盘（2026-10-09），旧 /student/dashboard 路由重定向到主页
+      { path: '/student/home', label: '主页', match: ['/student/home', '/student/dashboard'], icon: 'M3 10.5L12 3l9 7.5M5 9.5V21h5v-6h4v6h5V9.5' },
       { path: '/student/plan', label: '学习计划', match: ['/student/plan'], icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
     ],
   },

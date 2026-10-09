@@ -7,18 +7,23 @@
 ## 当前已接通功能
 
 - 注册、登录、个人资料编辑和 JWT 会话（单用户角色）。
-- 学习仪表盘：个人信息、学科进度、AI 学习分析、"为你推荐"（未做新题按掌握度薄弱加权，薄弱知识点的题优先）和历史题目入口。
-- 知识图谱探索：选择图谱、查看节点与边、搜索知识点、查看节点详情和关联题目、按掌握度档位染色、双击知识点查看 1-hop 关联子图。
+- 主页（含学习概览）：个人信息（首字符头像、评级、座右铭与编辑入口）、学科进度与"为你推荐"（未做新题按掌握度薄弱加权，薄弱知识点的题优先）、巩固跳转、AI 学习分析、统计卡（图谱数/平均进度/待复习/卡点/计划完成）和功能地图。
+- 知识图谱探索：选择图谱、查看节点与边、搜索知识点、查看节点详情和关联题目、按掌握度档位染色、双击知识点查看 1-hop 关联子图；全图总览按章节聚簇布局（默认聚焦重点：骨架章 + 枢纽 + 薄弱），"薄弱/未学"统计一键直达该补的课，搜索命中自动点亮前置上游链路，标签分级与 hover 邻域聚焦降噪。
 - 笔记追加合并：上传笔记与基准图做差集预览，确认后合并落库，浮动章节按 BGE 语义相似度挂载进基准章节树；跨章收编拦截保证笔记不会把其他章已有知识点"收编"进自己的章节子树（题库/复习路径不跨章串味）；合并内容切片进入 RAG 检索域（deep 问答可引用笔记出处）。
 - 期末急救：上传往年试卷（PDF/MD/TXT）→ LLM 结构化拆题 → 按知识点挂接基准图（置信度分级+低置信度人工确认，试卷不建图）→ 单卷考点统计 → 多卷聚合 ROI 复习路径（考频×分值×薄弱，可复算）→ 薄弱点一键去练。
 - 错题共性：按知识点/题型汇总当前错题（已接真实接口，不诊断具体误区）；可选「AI 归纳误区」按知识点提炼共性理解偏差与补救建议（软证据仅供参考）；「再练一组」带知识点直进刷题流。
 - 卡点本：做题页"题目问答"换题时自动提炼候选卡点（判入困惑信号、排除好奇与操作请求），确认制——用户在候选卡点「记入」才落库；按知识点分组展示、标记解决、一键重做；同点多条卡点 AI 归并（确认制）；所有对话模式（快速/深度/智能体）自动注入未解决卡点上下文，回答针对性回应历史困惑。
 - 题目练习：单选、多选、判断、填空和简答题；提交后保存做题记录。
+- 分类题库与刷题流：练习页"章节模块 / 试卷模块"两层入口（题按章子树并集归属，共享知识点不藏题），题目列表带做题三态徽标（做对/做错过/未做）；「开始刷题」按"未做优先 + 做错可重现 + 排除已做对"抽题，考点默认折叠防剧透，答后可去下一题或同考点相似题。
 - 做题闭环：客观题自动判定，填空题按空计分，简答题调用 AI 按 10 分制评分，并据此更新知识点/学科掌握度。
-- 做题记录和按学科筛选的错题记录。
-- AI 助学：快速回答、深度回答、Agent 智能体三种模式，支持流式输出、工具调用过程和知识图谱命中结果展示。
-- 学习规划：按学科综合 AI 分析、知识掌握、做题情况生成规划，对数据不足提供兜底状态。
-- OCR 文档解析：上传 PDF 或图片，异步查询任务并下载 ZIP 结果。
+- 做题记录和错题记录（按章分组、可搜索、"重练本章"直进刷题流）。
+- 题目问答与卡点提炼：练习页 AI 面板可对当前题提问（提交前后都可用，quick 流式）；换题时自动从问答会话提炼候选卡点，用户「记入」才落库。
+- 今日复习（SM-2）：错题与低分主观题判分后自动入队，到期清单附题干，"忘了/费劲/顺利"三档自评驱动 1→6→×EF 间隔阶梯，附 7 天到期量前瞻。
+- 偏好设置：解释风格 / 严格度 / 个性化总开关；未设置走默认档（冷启动降级）。
+- AI 助学：快速回答、深度回答、Agent 智能体三种模式，支持流式输出、工具调用过程和知识图谱命中结果展示；检索排序按读者画像薄弱加权（薄弱相关素材前移、已掌握让位，无学习记录不加权）。
+- 我的资料：合并上传的笔记与试卷原文自动存档，可查看原版 markdown、删除（联动清检索切片，图谱知识保留）；deep 模式可指定某一篇资料或某张试卷作答，资料未覆盖时明牌"未涉及"。
+- 学习计划：按学科生成结构化计划——计划项挂知识点坐标（目标掌握度 + 建议动作），做题把掌握度推过目标后**自动核销**，支持移除计划项与"去练一组"；讲义文字部分（每周计划/优先突破点）一并保留；上期未完成项自动进入下期规划；对数据不足提供兜底状态。
+- OCR 文档解析：上传 PDF 或图片，异步查询任务并下载 ZIP 结果；练习页简答题支持拍照/选图作答（OCR 识别文字自动填入，可修改后提交）。
 - 知识图谱自动构建：上传 PDF/Markdown/TXT（可勾选设为基准图），并发抽取（默认 4 路）带 chunk 级进度条与构建质量报告（失败切片/剪枝/章节覆盖率/耗时）；基准图重建后可做版本迁移（学习记录不清零）。
 - 基准库管理：图谱按"基准图/资料图"分级——基准图是笔记合并的目标并受误删保护，资料图可自由删除重建；按分级过滤清单、点击徽标切换分级。
 
@@ -33,8 +38,8 @@ backend（FastAPI：认证、业务数据、网关）
    ├── PostgreSQL（业务表、AGE 图、pgvector 文档切片）
    └── Redis（KG 异步队列、任务结果缓存）
                                       │
-                                      ├── 远程/本地 OpenAI 兼容模型
-                                      ├── OCR VLM 服务（MinerU HTTP client，未部署时降级）
+                                      ├── DeepSeek 兼容 LLM（多档 profile）
+                                      ├── OCR：MinerU 本地 CPU pipeline（默认）/ 可选外部 VLM
                                       ├── BGE embedding 服务（bge-small-zh-v1.5，:8010 自建容器）
                                       └── 可选 MCP Server
 ```
@@ -63,21 +68,23 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 
 | 层次 | 当前实现 |
 | --- | --- |
-| 前端 | Vue 3、TypeScript、Vite、Vue Router、Pinia、Element Plus、Tailwind CSS |
-| 可视化 | ECharts、Three.js、3d-force-graph、AntV G6、Monaco Editor、Marked、KaTeX |
-| 业务后端 | FastAPI、SQLAlchemy asyncio、asyncpg、Pydantic Settings、Alembic |
-| 认证 | JWT（`python-jose`）和密码哈希（`passlib/bcrypt`） |
-| AI 服务 | FastAPI、OpenAI 兼容 HTTP 客户端、Agent/ReAct 流程、MinerU、NetworkX、PyTorch/PyG |
-| 数据库 | PostgreSQL、Apache AGE、pgvector、pg_trgm |
-| 队列与缓存 | Redis、APScheduler |
-| 外部能力 | 远程/本地 LLM、OCR VLM、BGE-M3、BGE-Reranker、可选 MCP |
+| 前端 | Vue 3、TypeScript、Vite、Vue Router、Pinia、Element Plus、Tailwind CSS 4 + SCSS（aly 设计令牌体系）、Axios、jszip（OCR 结果 ZIP 解包） |
+| 可视化 | ECharts（2D 图谱/统计）、Three.js + 3d-force-graph（3D 图谱）、AntV G6、Monaco Editor、Marked + KaTeX + highlight.js（回答渲染） |
+| 业务后端 | FastAPI、SQLAlchemy 2.0（asyncio）+ asyncpg、Pydantic Settings、Alembic、httpx（服务间转发与 LLM 出站）、unittest 回归测试 |
+| 认证 | JWT（`python-jose`）+ 密码哈希（`passlib/bcrypt`）；backend→ai 服务间 `X-Service-Token` |
+| AI 服务 | FastAPI、自研 LLMClient（httpx 直写 OpenAI 兼容协议：流式、工具调用积攒、DSML 标记清洗、退避重试）、Agent/ReAct 编排、MinerU 3.x（OCR 本地 pipeline）、NetworkX（图合并去重）、PyTorch（MinerU 传递依赖）、psycopg2（分析/规划直查 PostgreSQL）、mcp 客户端、pytest |
+| 数据库 | PostgreSQL 16：Apache AGE（知识图谱）、pgvector（切片向量，512 维）、pg_trgm |
+| 队列与调度 | Redis 7（KG 构建队列 `chuma:tasks`、构建进度、结果缓存）、APScheduler（每日任务占位） |
+| 嵌入服务 | bge-small-zh-v1.5（512 维、95MB，自建 CPU 容器 :8010，OpenAI 兼容 `/v1/embeddings`，`local-run/bge_service/`）；BGE-Reranker 已移除（RAG 第三阶段自动降级） |
+| OCR | MinerU 本地 CPU pipeline（默认，`OCR_BACKEND=pipeline`，约 1~5 分钟/份）或外部 VLM（`OCR_BACKEND=vlm-http-client`，需 6GB+ 显存） |
+| 外部能力 | DeepSeek 兼容 LLM（quick/deep/图谱抽取/评分分档 profile）、可选 MCP Server（`MCP_SERVER_URLS` 动态注册联网/数据库工具） |
 
 ## 项目结构
 
 ```text
 .
 ├── frontend/                 # Vue 3 前端（仅学习端页面）
-│   ├── src/pages/student/    # 仪表盘、图谱、练习、AI 助学、OCR、建库等页面
+│   ├── src/pages/student/    # 主页（含学习概览）、图谱、练习、AI 助学、OCR、建库等页面
 │   ├── src/components/       # 聊天、图谱可视化等组件
 │   └── src/router/           # 路由与登录态守卫（无角色区分）
 ├── backend/                  # 业务后端
@@ -102,7 +109,7 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 - Python 3.11+。
 - PostgreSQL：必须提供 Apache AGE、pgvector 和 pg_trgm 扩展——直接用 `local-run/docker-compose.yml`。
 - Redis 7+。
-- OpenAI 兼容 LLM、OCR VLM（可不部署，对应功能降级）、embedding 服务（包内自带轻量容器；Reranker 已移除）。
+- OpenAI 兼容 LLM（DeepSeek 官方或任意兼容网关）、embedding 服务（包内自带轻量容器）；OCR 默认走 MinerU 本地 CPU pipeline（首次解析自动下载模型约 1.5GB），无需部署外部服务，可选切换外部 VLM；Reranker 已移除。
 
 ## 配置环境变量
 
@@ -162,7 +169,7 @@ npm run dev
 | --- | --- |
 | 认证 | `POST /api/auth/register/student`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/profile` |
 | AI 个性化 | `POST /api/ai/agent/chat`、`POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（需学生登录；服务端注入学习画像，客户端不得指定他人身份或自填画像；真实模型双账号验收已通过 2026-10-07） |
-| 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md） |
+| 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md）、`GET /api/learning/plans/current`（当前学习计划：结构化计划项+进度+live 掌握度）、`DELETE /api/learning/plans/items/{id}`（移除计划项；均需登录） |
 | 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`GET /api/practice/exercise-records`、`GET /api/practice/next-question`（刷题流抽题：未做优先+错题重现，可按章节知识点/来源试卷过滤）、`GET /api/practice/question-status`（课程题目做题三态） |
 | 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，前端错题共性页已接入，见 docs/B错题统计接口.md）、`POST /api/mistakes/insight`（需登录；LLM 按知识点归纳共性误区与补救建议，软证据仅供参考，失败降级空归纳） |
 | 巩固闭环 | `GET/POST /api/stuck-points`、`PUT/DELETE /api/stuck-points/{id}`（卡点本）、`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`POST /api/ai/analysis/stuck_extract`（卡点提炼：做题问答会话→候选卡点，确认制不落库）、`GET /api/review/due`、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
@@ -178,15 +185,17 @@ npm run dev
 ## 当前限制与未完成项
 
 1. `frontend/Dockerfile` 不存在；中间件请用 `local-run/` 编排。
-2. Alembic 迁移仍会创建历史遗留的 teachers/classes 等表（迁移文件是历史，不追溯修改）；ORM 已不再映射它们。
+2. 历史遗留的 teachers/classes/interaction 等教师端表与 `students.class_id` 死列已在 alembic 012 drop——`alembic upgrade head` 后的库不再包含；中间历史迁移文件不追溯修改。
 3. 部分学生接口使用可选认证并在无凭据时回退到用户 ID 1；正式部署前应补齐服务端鉴权。
 4. quick 对话的 profile 定义与实际路由实现不一致：定义了 `quick_profile()`，但 `/rag/query/stream` 使用 `deepseek_profile()`。
+5. ai 服务存量 6 个单元测试失败待排查（test_pruning / test_kg_hierarchical 等，与近期改动无关，见 docs/STATUS.md 已知问题 9）。
 
 ## 路线图（docs/plans/）
 
-1. **改善项 1 追加合并**：已落地（2026-10-05 起，含 BGE 向量挂载兜底、合并描述 LLM 融合摘要、切片进检索域、别名归并前半）——后续迭代为构建期自动实体对齐与基于别名的存量掌握度迁移（改善项 7）；
-2. **改善项 3 + 2**：图谱分级标记（基准图/资料图）+ 自建个人基准库；
-3. **个性化落地**（见《个性化落地方案》P0/P1/P2）：P0（图谱掌握度染色、回答深度自适应、掌握度批量接口）已落地并通过真实模型双账号验收（2026-10-07）；P1（卡点本、SM-2 复习队列、偏好设置）已落地（2026-10-08）；P1 剩余：加权抽题、薄弱加权检索、错题共性 LLM 误区归纳。
+1. **改善项 1/2/3/5/6/7（知识导入治理）已全部落地**：追加合并（差集预览确认制 + BGE 章节挂载 + 描述融合摘要 + 切片进检索域 + 别名归并）、图谱分级与基准库管理、构建进度/质量报告/内容门禁、跨章收编拦截（2026-10-09）、图谱版本迁移（2026-10-09，学习记录不清零）；剩余延伸：构建期自动实体对齐、同名异义拆分；
+2. **个性化落地（P0/P1 + P2 方向五）已全部落地**（见《个性化落地方案》）：P0（图谱掌握度染色、回答深度自适应、掌握度批量接口）2026-10-07 真实模型双账号验收通过；P1（卡点本 + 题目问答提炼 + 归并 + 对话注入、SM-2 复习队列、偏好设置、错题共性 + AI 误区归纳、加权抽题"为你推荐"、薄弱加权检索）2026-10-08~09 落地；P2 学习计划结构化核销（方向五）2026-10-09 落地；P2 剩余：前置补漏未排期；
+3. **期末急救 M1+M2+M3 已全部落地**（2026-10-07~08）：拆题/挂接/ROI 路径/卷题入库可练全通，待真实试卷 PDF 验证 OCR 拆题链路；
+4. **后续候选**（设计/决策记录已就绪，未排期）：Judge 复核层（LLM 可信度，优先级最低，见 docs/plans/）、卡点 Chat 页来源接入、每日画像/每日一题定时任务。
 
 ## 相关文档
 

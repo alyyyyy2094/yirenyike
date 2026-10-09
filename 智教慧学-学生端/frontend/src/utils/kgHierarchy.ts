@@ -176,3 +176,115 @@ export function tryDrillInto(
   return null // 非 Chapter → 外部处理为详情面板
 }
 
+/**
+ * 全图聚簇确定性布局（图谱可视化第二批）。
+ *
+ * 按"包含"树把整图分成若干簇（唯一根章时其子章各成一簇，否则顶层章自成一簇），
+ * 簇在画布上按网格摆布，簇内节点绕簇心按黄角度螺旋排布（度数降序，枢纽靠中心）。
+ * 并集归属的知识点只进第一个遇到的簇（确定性：按数据顺序）。
+ * 返回 nodeId → 画布坐标；配合 ECharts graph layout:'none' 渲染，覆盖力导向
+ * "全图一坨毛线"的问题——空间分区让课程结构一眼可读。
+ */
+export function computeClusterLayout(data: GraphData): Map<string, { x: number; y: number }> {
+  const nodeMap = new Map(data.nodes.map(n => [n.id, n]))
+  const contains = new Map<string, string[]>() // 章 → 直接包含的节点（子章 + 知识点）
+  const containedChapters = new Set<string>()
+
+  for (const e of data.edges) {
+    if (e.relationship_name !== '包含') continue
+    const source = nodeMap.get(e.source)
+    const target = nodeMap.get(e.target)
+    if (!source || !target || source.type !== 'Chapter' || source.id === target.id) continue
+    const arr = contains.get(e.source) || []
+    arr.push(target.id)
+    contains.set(e.source, arr)
+    if (target.type === 'Chapter') containedChapters.add(target.id)
+  }
+
+  const topLevel = data.nodes
+    .filter(n => n.type === 'Chapter' && !containedChapters.has(n.id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+
+  let rootNode: GraphNode | null = null
+  let anchors: GraphNode[]
+  if (topLevel.length === 1) {
+    // 唯一根章（如"数据结构"）：其子章各成一簇，根章悬浮在画布顶部中央
+    rootNode = topLevel[0]
+    anchors = (contains.get(rootNode.id) || [])
+      .map(id => nodeMap.get(id))
+      .filter((n): n is GraphNode => Boolean(n && n.type === 'Chapter'))
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+  } else {
+    anchors = topLevel
+  }
+
+  const positions = new Map<string, { x: number; y: number }>()
+  const assigned = new Set<string>(rootNode ? [rootNode.id] : [])
+  const clusters: GraphNode[][] = []
+  for (const anchor of anchors) {
+    const bucket: GraphNode[] = [anchor]
+    assigned.add(anchor.id)
+    const stack = [anchor.id]
+    const visited = new Set<string>([anchor.id])
+    while (stack.length) {
+      const chapterId = stack.pop() as string
+      for (const childId of contains.get(chapterId) || []) {
+        if (visited.has(childId)) continue
+        visited.add(childId)
+        const node = nodeMap.get(childId)
+        if (!node || assigned.has(childId)) continue
+        assigned.add(childId)
+        bucket.push(node)
+        if (node.type === 'Chapter') stack.push(childId)
+      }
+    }
+    clusters.push(bucket)
+  }
+  // 挂不进任何章节子树的节点 → 兜底簇（与题库"未挂接"兜底卡同语义）
+  const orphans = data.nodes.filter(n => !assigned.has(n.id))
+  if (orphans.length > 0) clusters.push(orphans)
+
+  // 网格摆簇 + 簇内黄角度螺旋（SPACING ≥ 最大球径 70 + 间隙，保证球不相叠）
+  const SPACING = 94
+  const CELL_PAD = 90
+  const sized = clusters.map(bucket => ({
+    bucket,
+    radius: SPACING * Math.sqrt(Math.max(1, bucket.length)),
+  }))
+  const cols = Math.max(1, Math.ceil(Math.sqrt(sized.length)))
+  const cellWidths = sized.map(s => s.radius * 2 + CELL_PAD)
+  const rowHeights: number[] = []
+  for (let i = 0; i < sized.length; i += cols) {
+    rowHeights.push(Math.max(...sized.slice(i, i + cols).map(s => s.radius * 2 + CELL_PAD)))
+  }
+
+  let yOffset = rootNode ? 240 : 0 // 顶部留根章位置
+  let idx = 0
+  for (let row = 0; idx < sized.length; row += 1) {
+    const rowHeight = rowHeights[row]
+    let xOffset = 0
+    for (let col = 0; col < cols && idx < sized.length; col += 1, idx += 1) {
+      const { bucket } = sized[idx]
+      const cx = xOffset + cellWidths[idx] / 2
+      const cy = yOffset + rowHeight / 2
+      const ordered = [...bucket].sort((a, b) => (b.degree || 0) - (a.degree || 0))
+      ordered.forEach((node, i) => {
+        const angle = i * 2.399963 // 黄金角 ~137.5°，均匀铺开不重叠
+        const r = i === 0 ? 0 : SPACING * Math.sqrt(i)
+        positions.set(node.id, {
+          x: cx + r * Math.cos(angle),
+          y: cy + r * Math.sin(angle),
+        })
+      })
+      xOffset += cellWidths[idx] + 120
+    }
+    yOffset += rowHeight + 140
+  }
+
+  if (rootNode) {
+    const xs = [...positions.values()].map(p => p.x)
+    positions.set(rootNode.id, { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: 0 })
+  }
+  return positions
+}
+

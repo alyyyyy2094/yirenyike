@@ -13,7 +13,6 @@ export interface SubjectPlan {
     ai_analysis: number
     knowledge_mastery: number
     exercise: number
-    teacher_opinion: number
   }
   dimensions_detail: Record<string, unknown>
   missing_dimensions: string[]
@@ -29,7 +28,6 @@ export interface SubjectPlan {
       exercises: string
     }>
     priority_focus: string[]
-    teacher_notes: string
   } | null
 }
 
@@ -39,6 +37,8 @@ export interface LearningPlanResult {
   subjects: SubjectPlan[]
   error: string | null
   error_message?: string
+  /** 方向五：backend 落库结果明牌（saved=false 表示本次仅返回文本规划） */
+  plan_persisted?: { saved: boolean; plans: number; items: number }
 }
 
 /** 发起学习规划（按学科分别制定） */

@@ -1,10 +1,9 @@
-"""学习规划数据库查询工具 — 从 PostgreSQL 获取四个维度的数据
+"""学习规划数据库查询工具 — 从 PostgreSQL 获取三个维度的数据
 
-四个维度（各占 25% 权重，动态调整）：
+三个维度（等权，动态调整）：
 1. 学生端 AI 分析内容   (evaluation_analysis 中 publisher_name='AI')
 2. 学生自身知识图谱     (student_knowledge_mastery，按学科 kg_id 过滤)
 3. 习题情况             (exercise_records + questions，按学科 course_id 过滤：题库题目总数 + 已做题目数 → 各科进度)
-4. 老师意见与评估       (evaluation_analysis 中 publisher_name != 'AI')
 
 所有查询使用 psycopg2 直连 PostgreSQL（复用 AGE 的数据库配置）。
 
@@ -106,27 +105,6 @@ def query_ai_analysis(stu_id: int) -> dict[str, Any] | None:
             return dict(row) if row else None
     except Exception as e:
         logger.error(f"查询 AI 分析失败 (stu_id={stu_id}): {e}")
-        raise
-    finally:
-        conn.close()
-
-
-def query_teacher_opinion(stu_id: int) -> dict[str, Any] | None:
-    """查询老师意见与评估（evaluation_analysis 中 publisher_name != 'AI'）"""
-    try:
-        conn = _get_conn()
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(
-                "SELECT publisher_name, ea_description, updated_at "
-                "FROM evaluation_analysis "
-                "WHERE stu_id = %s AND publisher_name != 'AI' "
-                "ORDER BY updated_at DESC LIMIT 1",
-                (stu_id,),
-            )
-            row = cur.fetchone()
-            return dict(row) if row else None
-    except Exception as e:
-        logger.error(f"查询老师意见失败 (stu_id={stu_id}): {e}")
         raise
     finally:
         conn.close()
@@ -263,38 +241,6 @@ def _build_ai_analysis_result(stu_id: int) -> dict[str, Any]:
     }
 
 
-def _build_teacher_opinion_result(stu_id: int) -> dict[str, Any]:
-    """构建老师意见维度的 Agent 工具结果"""
-    try:
-        row = query_teacher_opinion(stu_id)
-    except Exception as e:
-        return {
-            "tool": "query_teacher_opinion",
-            "success": False,
-            "error_type": "db_error",
-            "data": {"teacher_opinion": None},
-            "summary": f"查询老师意见时数据库连接异常: {str(e)}",
-        }
-    if not row or not row.get("ea_description"):
-        return {
-            "tool": "query_teacher_opinion",
-            "success": False,
-            "error_type": "no_data",
-            "data": {"teacher_opinion": None},
-            "summary": f"学生 {stu_id} 暂无老师意见与评估。可能用户还没有开展学习哦~",
-        }
-    return {
-        "tool": "query_teacher_opinion",
-        "success": True,
-        "error_type": None,
-        "data": {
-            "teacher_opinion": row.get("ea_description"),
-            "publisher_name": row.get("publisher_name"),
-        },
-        "summary": f"学生 {stu_id} 的老师意见已获取（发布者：{row.get('publisher_name')}）。",
-    }
-
-
 def _build_knowledge_mastery_result(stu_id: int, course_id: int) -> dict[str, Any]:
     """构建知识图谱维度的 Agent 工具结果"""
     try:
@@ -382,7 +328,6 @@ def _build_exercise_result(stu_id: int, course_id: int) -> dict[str, Any]:
 _TOOL_EXECUTORS: dict[str, Any] = {
     "query_subjects": _build_subjects_result,
     "query_ai_analysis": _build_ai_analysis_result,
-    "query_teacher_opinion": _build_teacher_opinion_result,
     "query_knowledge_mastery": _build_knowledge_mastery_result,
     "query_exercise_progress": _build_exercise_result,
 }
@@ -408,21 +353,7 @@ def get_learning_plan_tool_definitions() -> list[dict[str, Any]]:
             "type": "function",
             "function": {
                 "name": "query_ai_analysis",
-                "description": "查询学生端 AI 分析内容（evaluation_analysis 中 publisher_name='AI'）。这是学习规划四维度之一。",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "stu_id": {"type": "integer", "description": "学生 ID"},
-                    },
-                    "required": ["stu_id"],
-                },
-            },
-        },
-        {
-            "type": "function",
-            "function": {
-                "name": "query_teacher_opinion",
-                "description": "查询老师意见与评估（evaluation_analysis 中 publisher_name != 'AI'）。这是学习规划四维度之一。",
+                "description": "查询学生端 AI 分析内容（evaluation_analysis 中 publisher_name='AI'）。这是学习规划三维度之一。",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -436,7 +367,7 @@ def get_learning_plan_tool_definitions() -> list[dict[str, Any]]:
             "type": "function",
             "function": {
                 "name": "query_knowledge_mastery",
-                "description": "查询学生某学科的知识图谱掌握度（student_knowledge_mastery 按学科 kg_id 过滤）。这是学习规划四维度之一。",
+                "description": "查询学生某学科的知识图谱掌握度（student_knowledge_mastery 按学科 kg_id 过滤）。这是学习规划三维度之一。",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -451,7 +382,7 @@ def get_learning_plan_tool_definitions() -> list[dict[str, Any]]:
             "type": "function",
             "function": {
                 "name": "query_exercise_progress",
-                "description": "查询学生某学科的做题进度（该学科题库题目总数 + 学生已做题目数，用于判断各科进度）。这是学习规划四维度之一。",
+                "description": "查询学生某学科的做题进度（该学科题库题目总数 + 学生已做题目数，用于判断各科进度）。这是学习规划三维度之一。",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -489,7 +420,7 @@ def execute_learning_plan_tool(tool_name: str, arguments: dict[str, Any]) -> dic
     try:
         if tool_name == "query_subjects":
             return executor()
-        if tool_name in ("query_ai_analysis", "query_teacher_opinion"):
+        if tool_name == "query_ai_analysis":
             return executor(arguments.get("stu_id"))
         if tool_name in ("query_knowledge_mastery", "query_exercise_progress"):
             return executor(

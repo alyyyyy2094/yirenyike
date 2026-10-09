@@ -1,15 +1,20 @@
 <script setup lang="ts">
 /**
- * 主页 —— 工作台枢纽（aly 风格）。
- * 信息架构：Hero → 统计卡 → 功能地图（带图标三列分组）。
- * 统计卡全部拉真实接口取数（复习队列/卡点本均已上线），失败安静降级为 "--"。
+ * 主页 —— 工作台枢纽（aly 风格）。已合并原"学习仪表盘"页（2026-10-09）：
+ * Hero（首字符头像 + 问候 + 评级 + 座右铭 + 编辑入口）→ 统计卡 →
+ * 学习概览（AI 助学建议 + 学科进度与"为你推荐"/巩固跳转）→ 功能地图。
+ * 统计卡全部拉真实接口取数（复习队列/卡点本/学习计划均已上线），失败安静降级为 "--"。
  */
-import { computed, onMounted, ref } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { fetchDashboardProgress } from '@/api/learning'
-import { fetchReviewDue } from '@/api/consolidation'
-import { fetchStuckPoints } from '@/api/consolidation'
+import { fetchReviewDue, fetchStuckPoints } from '@/api/consolidation'
+import { fetchCurrentPlans } from '@/api/plans'
+import { fetchCourses, fetchDashboardNewQuestion, fetchDashboardRecordQuestion, type Course } from '@/api/practice'
+import { fetchCurrentUser, updateProfile } from '@/api/auth'
+import { fetchStuAnalysis, type StuAnalysisResult } from '@/api/analysis'
 import request from '@/utils/request'
 
 const router = useRouter()
@@ -28,17 +33,336 @@ const graphCount = ref<number | null>(null)
 const avgProgress = ref<number | null>(null)
 const dueCount = ref<number | null>(null)
 const openStuckCount = ref<number | null>(null)
+/** 学习计划进度 "done/total"（方向五；无计划或无计划项显示 "--"） */
+const planDoneText = ref<string | null>(null)
+
+// ========== 个人信息（原学习仪表盘；从 /auth/me 获取，Store 兜底） ==========
+const userName = ref(authStore.user?.name || '学习者')
+const userEmail = ref('')
+const userGender = ref<string | null>(null)
+const stuLevel = ref<string | null>(null)
+
+// 座右铭仅存前端 localStorage，不从数据库获取
+const MOTTO_KEY = 'chuma_user_motto'
+const motto = ref(localStorage.getItem(MOTTO_KEY) || '')
+
+// 头像：姓名首字符的品牌色圆徽（替换原 emoji 头像）
+const avatarInitial = computed(() => {
+  const name = (userName.value || '').trim()
+  return name ? name.charAt(0).toUpperCase() : '学'
+})
+
+// 评级颜色映射（aly 语义色）
+const ratingColorMap: Record<string, string> = {
+  A: 'var(--green)',
+  B: 'var(--color-primary)',
+  C: 'var(--orange)',
+  D: 'var(--red)',
+  E: 'var(--text-tertiary)',
+}
+const ratingColor = computed(() => {
+  if (!stuLevel.value) return 'var(--text-tertiary)'
+  const key = stuLevel.value.toUpperCase()
+  return ratingColorMap[key] || 'var(--text-tertiary)'
+})
+
+const getRatingColor = (rating: string): string => {
+  const key = rating.toUpperCase()
+  return ratingColorMap[key] || 'var(--text-tertiary)'
+}
+
+// ========== AI 助学建议（原学习仪表盘） ==========
+const analysisLoading = ref(false)
+const analysisResult = ref<StuAnalysisResult | null>(null)
+const analysisError = ref('')
+
+/** 维度标签与可用性 */
+const dimensionLabels = computed(() => {
+  const detail = analysisResult.value?.dimensions_detail
+  return [
+    { key: 'level', label: '个人评级', available: !!detail?.level?.available },
+    { key: 'mastery', label: '知识图谱', available: !!detail?.mastery?.available },
+    { key: 'wrong', label: '错题记录', available: !!detail?.wrong_exercises?.available },
+  ]
+})
+
+/** 触发 AI 分析 */
+const triggerAnalysis = async () => {
+  const userId = authStore.user?.id
+  if (!userId) {
+    ElMessage.warning('无法获取用户信息，请重新登录')
+    return
+  }
+
+  analysisLoading.value = true
+  analysisResult.value = null
+  analysisError.value = ''
+
+  try {
+    const result = await fetchStuAnalysis(userId)
+    if (result.error) {
+      analysisError.value = result.error
+    } else {
+      analysisResult.value = result
+      // 分析完成后刷新个人信息，同步展示最新评级（stu_level 已写回数据库）
+      await loadUserInfo()
+    }
+  } catch (err: any) {
+    console.error('AI 分析失败:', err)
+    let msg = 'AI 分析请求失败，请稍后重试'
+    const detail = err?.response?.data?.detail
+    if (typeof detail === 'string') {
+      msg = detail
+    } else if (err?.message) {
+      msg = err.message
+    }
+    analysisError.value = msg
+  } finally {
+    analysisLoading.value = false
+  }
+}
+
+/** 加载当前用户信息 */
+const loadUserInfo = async () => {
+  try {
+    const me = await fetchCurrentUser()
+    userName.value = me.name || '学习者'
+    userEmail.value = me.email || ''
+    userGender.value = me.gender || null
+    stuLevel.value = me.stu_level || null
+    // 同步到 Store
+    authStore.setUser({
+      id: me.id,
+      name: me.name,
+      email: me.email,
+      gender: me.gender,
+      stu_level: me.stu_level,
+      role: 'student',
+    })
+  } catch {
+    // 接口失败时降级使用 Store 中的已有信息；两者皆无也不停留"加载中"
+    if (authStore.user) {
+      userName.value = authStore.user.name
+      userEmail.value = authStore.user.email || ''
+      userGender.value = authStore.user.gender
+      stuLevel.value = authStore.user.stu_level || null
+    } else {
+      userName.value = '学习者'
+    }
+  }
+}
+
+// ========== 编辑弹窗（aly 自绘） ==========
+const editDialogVisible = ref(false)
+const saving = ref(false)
+
+const editForm = ref({
+  stu_name: '',
+  stu_email: '',
+  stu_gender: '',
+  stu_pwd: '',
+  motto: '',
+})
+
+const openEditDialog = () => {
+  editForm.value = {
+    stu_name: userName.value,
+    stu_email: userEmail.value,
+    stu_gender: userGender.value || '',
+    stu_pwd: '',
+    motto: motto.value,
+  }
+  editDialogVisible.value = true
+}
+
+const handleSaveProfile = async () => {
+  saving.value = true
+  try {
+    // 1. 保存数据库字段（姓名、邮箱、性别、密码）到后端
+    const updateData: Record<string, string> = {}
+    if (editForm.value.stu_name) updateData.stu_name = editForm.value.stu_name
+    if (editForm.value.stu_email) updateData.stu_email = editForm.value.stu_email
+    if (editForm.value.stu_gender) updateData.stu_gender = editForm.value.stu_gender
+    if (editForm.value.stu_pwd) updateData.stu_pwd = editForm.value.stu_pwd
+
+    if (Object.keys(updateData).length > 0) {
+      await updateProfile(updateData)
+    }
+
+    // 2. 保存座右铭到 localStorage（仅前端）
+    localStorage.setItem(MOTTO_KEY, editForm.value.motto)
+    motto.value = editForm.value.motto
+
+    // 3. 更新页面显示和 Store
+    userName.value = editForm.value.stu_name || userName.value
+    userEmail.value = editForm.value.stu_email || userEmail.value
+    userGender.value = editForm.value.stu_gender || userGender.value
+
+    if (authStore.user) {
+      authStore.setUser({
+        ...authStore.user,
+        name: userName.value,
+        email: userEmail.value,
+        gender: userGender.value,
+      })
+    }
+
+    editDialogVisible.value = false
+    ElMessage.success('个人信息已保存')
+  } catch (err: any) {
+    console.error('保存个人信息失败:', err)
+    // FastAPI 校验错误 detail 可能是数组，统一提取为可读消息
+    let msg = '保存失败，请重试'
+    const detail = err?.response?.data?.detail
+    if (typeof detail === 'string') {
+      msg = detail
+    } else if (Array.isArray(detail) && detail.length > 0) {
+      msg = detail.map((d: any) => d.msg || JSON.stringify(d)).join('；')
+    } else if (err?.message) {
+      msg = err.message
+    }
+    ElMessage.error(msg)
+  } finally {
+    saving.value = false
+  }
+}
+
+// ========== 学科卡片（原学习仪表盘） ==========
+const subjects = ref<Array<{
+  id: number
+  name: string
+  progress: number
+  latestMsg: string
+  recordMsg: string
+  newQuestionId: number | null
+  recordQuestionId: number | null
+  newRandomIndex: number
+  recordRandomIndex: number
+  newIdList: number[]
+  recordIdList: number[]
+}>>([])
+const subjectsLoading = ref(true)
+const subjectsError = ref(false)
+
+/** 截断题目描述，保留前 maxLen 个字符 */
+const truncateDesc = (desc: string, maxLen: number = 28): string => {
+  if (!desc) return '暂无记录'
+  return desc.length > maxLen ? desc.slice(0, maxLen) + '...' : desc
+}
+
+async function loadSubjects(externalProgress?: Record<string, number> | null) {
+  subjectsLoading.value = true
+  subjectsError.value = false
+  try {
+    const progressMap = externalProgress ?? await fetchDashboardProgress()
+    const courses = await fetchCourses()
+    if (!courses || courses.length === 0) {
+      // 冷启动诚实空态：不造假数据，引导去建库
+      subjects.value = []
+      return
+    }
+    // 先构建基础学科列表（进度取 student_course_mastery.course_process 0~1，无记录按 0）
+    const baseSubjects = courses.map((course: Course) => {
+      const rawProcess = progressMap[course.course_id]
+      const progress = rawProcess != null ? Math.round(rawProcess * 100) : 0
+      return {
+        id: course.course_id,
+        name: course.course_name,
+        progress,
+        latestMsg: '正在加载…',
+        recordMsg: '正在加载…',
+        newQuestionId: null as number | null,
+        recordQuestionId: null as number | null,
+        newRandomIndex: -1,
+        recordRandomIndex: -1,
+        newIdList: [] as number[],
+        recordIdList: [] as number[],
+      }
+    })
+    subjects.value = baseSubjects
+
+    // 并行获取每个学科的随机题目
+    const promises = baseSubjects.map(async (s) => {
+      try {
+        const [newRes, recordRes] = await Promise.all([
+          fetchDashboardNewQuestion(s.id),
+          fetchDashboardRecordQuestion(s.id),
+        ])
+        if (newRes.question) {
+          s.newQuestionId = newRes.question.question_id
+          s.newRandomIndex = newRes.random_index
+          s.newIdList = newRes.id_list
+          s.latestMsg = truncateDesc(newRes.question.question_description)
+        } else {
+          s.latestMsg = '暂无未做的新题'
+        }
+        if (recordRes.question) {
+          s.recordQuestionId = recordRes.question.question_id
+          s.recordRandomIndex = recordRes.random_index
+          s.recordIdList = recordRes.id_list
+          s.recordMsg = truncateDesc(recordRes.question.question_description)
+        } else {
+          s.recordMsg = '暂无记录'
+        }
+      } catch (e) {
+        console.error(`获取学科 ${s.name} 的题目失败:`, e)
+        s.latestMsg = '加载失败'
+        s.recordMsg = '加载失败'
+      }
+    })
+    await Promise.all(promises)
+  } catch (error) {
+    console.error('获取学科列表失败:', error)
+    ElMessage.error('获取学科列表失败')
+    subjects.value = []
+    subjectsError.value = true
+  } finally {
+    subjectsLoading.value = false
+  }
+}
+
+// 路由跳转逻辑
+const navigateTo = (path: string, subjectId?: number | string) => {
+  router.push({
+    path,
+    query: subjectId ? { module: subjectId.toString() } : undefined
+  })
+}
+
+/** 跳转到练习面板，携带随机题目 ID、随机索引和全量 ID 列表 */
+const navigateToPractice = (subject: any, mode: 'new' | 'record') => {
+  const questionId = mode === 'new' ? subject.newQuestionId : subject.recordQuestionId
+  const randomIndex = mode === 'new' ? subject.newRandomIndex : subject.recordRandomIndex
+  const idList = mode === 'new' ? subject.newIdList : subject.recordIdList
+  if (!questionId) {
+    ElMessage.warning('暂无可用题目')
+    return
+  }
+  router.push({
+    path: '/student/practice/panel',
+    query: {
+      questionId: String(questionId),
+      module: String(subject.id),
+      randomIndex: String(randomIndex),
+      idList: idList.join(','),
+    }
+  })
+}
 
 onMounted(async () => {
-  const [graphs, progress, due, stuck] = await Promise.allSettled([
+  await loadUserInfo()
+  // 学科卡片复用统计卡的 dashboard-progress 结果，少打一次接口
+  const [graphs, progress, due, stuck, plans] = await Promise.allSettled([
     request.get<GraphInfo[]>('/knowledge/graphs'),
     fetchDashboardProgress(),
     fetchReviewDue(),
     fetchStuckPoints(),
+    fetchCurrentPlans(),
   ])
   if (graphs.status === 'fulfilled' && Array.isArray(graphs.value)) {
     graphCount.value = graphs.value.length
   }
+  let progressValue: Record<string, number> | null = null
   if (progress.status === 'fulfilled') {
     const values = Object.values(progress.value)
     if (values.length > 0) {
@@ -46,6 +370,7 @@ onMounted(async () => {
     } else {
       avgProgress.value = 0
     }
+    progressValue = progress.value
   }
   if (due.status === 'fulfilled') {
     const data: any = due.value
@@ -54,14 +379,21 @@ onMounted(async () => {
   if (stuck.status === 'fulfilled' && Array.isArray(stuck.value)) {
     openStuckCount.value = stuck.value.filter((it: any) => it.status === 'open').length
   }
+  if (plans.status === 'fulfilled' && Array.isArray(plans.value?.plans) && plans.value.plans.length > 0) {
+    const totals = plans.value.plans.reduce(
+      (acc: { done: number; total: number }, p: any) => ({
+        done: acc.done + (p?.progress?.done ?? 0),
+        total: acc.total + (p?.progress?.total ?? 0),
+      }),
+      { done: 0, total: 0 },
+    )
+    if (totals.total > 0) {
+      planDoneText.value = `${totals.done}/${totals.total}`
+    }
+  }
+  loadSubjects(progressValue)
 })
 
-const userName = computed(() => authStore.user?.name || '学习者')
-const progressText = computed(() =>
-  avgProgress.value === null ? '--' : `${Math.round(avgProgress.value * 100)}%`,
-)
-
-/** 时段问候 + 中文日期 */
 const greeting = computed(() => {
   const h = new Date().getHours()
   if (h < 5) return '夜深了'
@@ -82,9 +414,10 @@ interface StatCard {
 
 const stats = computed<StatCard[]>(() => [
   { label: '知识图谱', value: graphCount.value === null ? '--' : String(graphCount.value), icon: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6' },
-  { label: '学科平均进度', value: progressText.value, icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
+  { label: '学科平均进度', value: avgProgress.value === null ? '--' : `${Math.round(avgProgress.value * 100)}%`, icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
   { label: '今日待复习', value: dueCount.value === null ? '--' : String(dueCount.value), icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6' },
   { label: '未解决卡点', value: openStuckCount.value === null ? '--' : String(openStuckCount.value), icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' },
+  { label: '计划完成', value: planDoneText.value === null ? '--' : planDoneText.value, icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
 ])
 
 interface FeatureCard {
@@ -97,7 +430,6 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   {
     group: '学习主线',
     items: [
-      { path: '/student/dashboard', title: '学习仪表盘', icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
       { path: '/student/practice', title: '题目练习', icon: 'M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' },
       { path: '/student/review', title: '今日复习', icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6' },
       { path: '/student/plan', title: '学习计划', icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
@@ -125,11 +457,24 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 <template>
   <div class="aly-page dotgrid">
     <div class="aly-container">
-      <!-- Hero -->
+      <!-- Hero：头像 + 问候 + 评级 + 座右铭 + 编辑入口 -->
       <section class="hero">
         <div class="hero-glow" aria-hidden="true" />
-        <h1 class="hero-title">{{ greeting }}，{{ userName }}</h1>
-        <p class="hero-date mono">{{ dateText }}</p>
+        <div class="hero-row">
+          <span class="hero-avatar mono">{{ avatarInitial }}</span>
+          <div class="hero-main">
+            <div class="hero-title-line">
+              <h1 class="hero-title">{{ greeting }}，{{ userName }}</h1>
+              <span v-if="stuLevel" class="rating-badge" :style="{ color: ratingColor, borderColor: ratingColor }">{{ stuLevel }}</span>
+            </div>
+            <p class="hero-date mono">{{ dateText }}</p>
+            <p v-if="motto" class="hero-motto">"{{ motto }}"</p>
+          </div>
+          <button class="aly-btn-ghost hero-edit" @click="openEditDialog">
+            <svg viewBox="0 0 24 24" class="btn-ico"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            编辑个人信息
+          </button>
+        </div>
       </section>
 
       <!-- 统计卡 -->
@@ -142,6 +487,140 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
             <span class="stat-label">{{ s.label }}</span>
           </div>
           <span class="stat-value mono">{{ s.value }}</span>
+        </div>
+      </section>
+
+      <!-- 学习概览（原学习仪表盘）：学科进度为主内容，AI 助学建议收为右侧栏 -->
+      <section class="section">
+        <div class="aly-section-title">学习概览</div>
+        <div class="dash-layout">
+          <!-- 主列：学科进度网格 -->
+          <div class="main-col">
+            <!-- 加载中 -->
+            <section v-if="subjectsLoading" class="aly-panel subject-card">
+              <div class="aly-empty"><span>正在加载学科数据…</span></div>
+            </section>
+            <!-- 加载失败 -->
+            <section v-else-if="subjectsError" class="aly-panel subject-card">
+              <div class="aly-empty">
+                <span>学科数据加载失败</span>
+                <button class="aly-btn-ghost" style="margin-top: 10px" @click="loadSubjects()">重试</button>
+              </div>
+            </section>
+            <!-- 冷启动空态：无课程 -->
+            <section v-else-if="!subjects.length" class="aly-panel subject-card">
+              <div class="aly-empty">
+                <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
+                <button class="aly-btn-ghost" style="margin-top: 10px" @click="navigateTo('/student/library')">去知识库</button>
+              </div>
+            </section>
+            <section v-for="subject in subjects" :key="subject.id" class="aly-panel subject-card">
+              <!-- 左：课程与进度摘要（大号进度数字做视觉锚点） -->
+              <div class="subject-summary">
+                <div class="subject-head">
+                  <h3 class="subject-name">{{ subject.name }}</h3>
+                  <button class="aly-btn-ghost graph-link" @click="navigateTo('/student/knowledge', subject.id)">知识图谱</button>
+                </div>
+                <div class="progress-row">
+                  <span class="subject-progress mono">{{ subject.progress }}<small>%</small></span>
+                  <span class="progress-label">课程进度</span>
+                </div>
+                <div class="track">
+                  <div class="track-fill" :style="{ width: subject.progress + '%' }" />
+                </div>
+              </div>
+
+              <!-- 右：为你推荐 / 巩固磁贴 -->
+              <div class="subject-actions">
+                <div class="action-tile" :title="subject.latestMsg">
+                  <span class="action-label">为你推荐 · 薄弱优先</span>
+                  <span class="action-desc">{{ subject.latestMsg || '暂无未做的新题' }}</span>
+                  <button class="aly-btn tile-btn" :disabled="!subject.newQuestionId" title="按你的掌握度推荐——薄弱知识点的题优先（未做过的新题）" @click="navigateToPractice(subject, 'new')">去练习</button>
+                </div>
+                <div class="action-tile" :title="subject.recordMsg">
+                  <span class="action-label">巩固</span>
+                  <span class="action-desc">{{ subject.recordMsg || '暂无记录' }}</span>
+                  <button class="aly-btn-ghost tile-btn warm" :disabled="!subject.recordQuestionId" @click="navigateToPractice(subject, 'record')">做题记录</button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- 侧栏：AI 助学建议 -->
+          <div class="side-col">
+            <section class="aly-panel ai-panel">
+              <div class="aly-section-title">AI 助学建议</div>
+
+              <!-- 未分析：维度预览 + 通栏按钮（撑起面板，不留大片空白） -->
+              <div v-if="!analysisResult && !analysisLoading && !analysisError" class="ai-idle">
+                <p class="ai-desc">综合以下三个维度，生成你的专属学习分析报告：</p>
+                <div class="dim-preview">
+                  <span class="aly-badge">个人评级</span>
+                  <span class="aly-badge">知识图谱掌握</span>
+                  <span class="aly-badge">错题记录</span>
+                </div>
+                <button class="aly-btn ai-cta" @click="triggerAnalysis">开始 AI 分析</button>
+              </div>
+
+              <!-- 加载中 -->
+              <div v-if="analysisLoading" class="ai-loading">
+                <span class="spinner" />
+                <p class="ai-desc">AI 正在分析你的学习数据...</p>
+                <p class="ai-sub">正在综合评估知识图谱、错题记录与个人评级</p>
+              </div>
+
+              <!-- 出错 -->
+              <div v-if="analysisError && !analysisLoading" class="ai-error">
+                <p class="ai-err-text">{{ analysisError }}</p>
+                <button class="aly-btn-ghost" @click="triggerAnalysis">重试</button>
+              </div>
+
+              <!-- 结果 -->
+              <div v-if="analysisResult && !analysisLoading" class="ai-result">
+                <div class="rating-row">
+                  <span class="rating-label">综合评级</span>
+                  <span class="rating-value" :style="{ color: getRatingColor(analysisResult.analysis?.comprehensive_rating || '') }">
+                    {{ analysisResult.analysis?.comprehensive_rating || 'N/A' }}
+                  </span>
+                  <button class="aly-btn-ghost re-run" @click="triggerAnalysis">重新分析</button>
+                </div>
+
+                <div class="dim-row">
+                  <span
+                    v-for="dim in dimensionLabels"
+                    :key="dim.key"
+                    class="aly-badge"
+                    :class="dim.available ? 'aly-badge-green' : 'aly-badge-orange'"
+                  >
+                    {{ dim.label }}
+                  </span>
+                </div>
+
+                <div v-if="analysisResult.analysis" class="ai-sections">
+                  <div class="ai-section">
+                    <h4 class="ai-sec-title">总体概述</h4>
+                    <p class="ai-sec-text">{{ analysisResult.analysis.summary }}</p>
+                  </div>
+                  <div class="ai-section">
+                    <h4 class="ai-sec-title">薄弱环节</h4>
+                    <p class="ai-sec-text">{{ analysisResult.analysis.weakness_analysis }}</p>
+                  </div>
+                  <div class="ai-section">
+                    <h4 class="ai-sec-title">改进建议</h4>
+                    <p class="ai-sec-text">{{ analysisResult.analysis.improvement_suggestions }}</p>
+                  </div>
+                  <div v-if="analysisResult.analysis.priority_focus?.length" class="ai-section">
+                    <h4 class="ai-sec-title">优先攻克知识点</h4>
+                    <div class="chip-list">
+                      <span v-for="(item, idx) in analysisResult.analysis.priority_focus" :key="idx" class="aly-badge aly-badge-accent chip">
+                        {{ idx + 1 }}. {{ item }}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
       </section>
 
@@ -162,15 +641,56 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
           </div>
         </div>
       </section>
-
-      <!-- 接口清单 -->
-      <section class="section">
-      </section>
     </div>
+
+    <!-- 编辑个人信息（aly 自绘弹窗） -->
+    <Teleport to="body">
+      <div v-if="editDialogVisible" class="modal-overlay" @click.self="editDialogVisible = false">
+        <div class="modal-panel">
+          <h3 class="modal-title">编辑个人信息</h3>
+
+          <label class="field">
+            <span class="field-label">姓名</span>
+            <input v-model="editForm.stu_name" type="text" class="field-input" placeholder="请输入姓名" />
+          </label>
+          <label class="field">
+            <span class="field-label">邮箱</span>
+            <input v-model="editForm.stu_email" type="email" class="field-input" placeholder="请输入邮箱" />
+          </label>
+          <label class="field">
+            <span class="field-label">性别</span>
+            <select v-model="editForm.stu_gender" class="field-input">
+              <option value="">请选择性别</option>
+              <option value="男">男</option>
+              <option value="女">女</option>
+              <option value="保密">保密</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">新密码</span>
+            <input v-model="editForm.stu_pwd" type="password" class="field-input" placeholder="留空则不修改密码" />
+          </label>
+          <label class="field">
+            <span class="field-label">座右铭</span>
+            <textarea v-model="editForm.motto" class="field-input" rows="2" maxlength="100" placeholder="请输入您的座右铭" />
+          </label>
+
+          <div class="modal-footer">
+            <button class="aly-btn-ghost" @click="editDialogVisible = false">取消</button>
+            <button class="aly-btn" :disabled="saving" @click="handleSaveProfile">{{ saving ? '保存中…' : '保存' }}</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <style scoped lang="scss">
+.btn-ico {
+  width: 14px;
+  height: 14px;
+}
+
 .hero {
   position: relative;
   padding: 8px 0 0;
@@ -187,26 +707,84 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
     pointer-events: none;
   }
 
+  .hero-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  /* 姓名首字符圆徽（替换原 emoji 头像）：品牌粉渐变底 + 白字 */
+  .hero-avatar {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 25px;
+    font-weight: 800;
+    color: #fff;
+    background: linear-gradient(135deg, var(--color-primary), color-mix(in srgb, var(--color-primary) 58%, #1c1e21));
+    border: 2px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 6px 18px var(--accent-glow);
+    flex-shrink: 0;
+  }
+
+  .hero-main {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .hero-title-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
   .hero-title {
     position: relative;
-    font-size: 26px;
+    margin: 0;
+    font-size: 24px;
     font-weight: 700;
     color: var(--text-primary);
   }
 
+  .rating-badge {
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid;
+    border-radius: 999px;
+    padding: 1px 10px;
+    background: var(--bg-secondary);
+  }
+
   .hero-date {
     position: relative;
-    margin-top: 6px;
+    margin: 6px 0 0;
     font-size: 12px;
     color: var(--text-tertiary);
+  }
+
+  .hero-motto {
+    position: relative;
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .hero-edit {
+    flex-shrink: 0;
   }
 }
 
 /* 统计卡 */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 14px;
+  margin-top: 18px;
 }
 
 .stat-card {
@@ -361,5 +939,387 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   .map-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* 学习概览（原学习仪表盘）：学科进度为主内容列，AI 建议收为右侧栏；窄屏收单列。
+   不设 align-items:start——两栏面板等高（拉伸对齐）更整齐 */
+.dash-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+@media (max-width: 1100px) {
+  .dash-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.main-col {
+  /* auto-fit：空轨道折叠——单课程时卡片占满整行（auto-fill 会预留空轨道造成大片留白） */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+/* AI 助学建议 */
+.ai-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ai-idle,
+.ai-loading,
+.ai-error {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+/* 未分析态：维度预览 + 通栏按钮（按钮贴面板底部，内容垂直居中不留头重脚轻空白） */
+.dim-preview {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ai-cta {
+  width: 100%;
+  justify-content: center;
+  margin-top: auto;
+}
+
+.ai-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+  margin: 0;
+}
+
+.ai-sub {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin: 0;
+}
+
+.spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-divider);
+  border-top-color: var(--color-primary);
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.ai-error .ai-err-text {
+  font-size: 12px;
+  color: var(--orange);
+  margin: 0;
+}
+
+.ai-result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rating-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  .rating-label {
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+
+  .rating-value {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .re-run {
+    margin-left: auto;
+    padding: 4px 12px;
+    font-size: 11px;
+  }
+}
+
+.dim-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ai-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-section {
+  .ai-sec-title {
+    margin: 0 0 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .ai-sec-text {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+    white-space: pre-wrap;
+  }
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  .chip {
+    font-size: 11px;
+  }
+}
+
+/* 侧栏 AI 建议（面板拉伸到与主列等高） */
+.side-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  .ai-panel {
+    flex: 1;
+  }
+}
+
+/* 学科卡：横向 dashboard 条——左摘要（大号进度数字做锚点）+ 右双磁贴，宽度被内容填满 */
+.subject-card {
+  display: flex;
+  gap: 18px;
+  align-items: stretch;
+
+  .subject-summary {
+    flex: 0 0 230px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .subject-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    .subject-name {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .graph-link {
+      padding: 3px 12px;
+      font-size: 11px;
+    }
+  }
+
+  .progress-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 2px;
+
+    .subject-progress {
+      font-size: 34px;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--color-primary);
+
+      small {
+        font-size: 15px;
+        font-weight: 700;
+        margin-left: 1px;
+      }
+    }
+
+    .progress-label {
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+  }
+
+  .track {
+    margin-top: auto; // 进度条贴摘要块底部
+  }
+
+  .subject-actions {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    border-left: 1px solid var(--bg-divider);
+    padding-left: 18px;
+  }
+}
+
+@media (max-width: 760px) {
+  .subject-card {
+    flex-direction: column;
+
+    .subject-actions {
+      border-left: none;
+      padding-left: 0;
+    }
+  }
+}
+
+.track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  overflow: hidden;
+
+  .track-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--color-primary);
+    transition: width 0.5s ease;
+  }
+}
+
+/* 双磁贴：为你推荐 / 巩固（宽卡下填充横向空间，窄卡自动换行） */
+.subject-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+
+.action-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg-content);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  min-width: 0;
+
+  .action-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--color-primary);
+  }
+
+  .action-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 38px;
+  }
+
+  .tile-btn {
+    align-self: flex-start;
+    margin-top: 2px;
+    padding: 4px 14px;
+    font-size: 11px;
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    &.warm:hover {
+      color: var(--orange);
+      border-color: var(--orange);
+    }
+  }
+}
+
+/* 编辑弹窗（aly 自绘） */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-panel {
+  width: 440px;
+  max-width: calc(100vw - 40px);
+  max-height: 86vh;
+  overflow-y: auto;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  box-shadow: var(--content-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  .field-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  .field-input {
+    background: var(--bg-primary);
+    border: 1px solid var(--bg-divider);
+    border-radius: var(--radius-sm);
+    padding: 8px 12px;
+    font-size: 13px;
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    outline: none;
+    transition: border-color 0.2s ease;
+    resize: vertical;
+
+    &:focus {
+      border-color: var(--accent-border);
+    }
+  }
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
 }
 </style>
