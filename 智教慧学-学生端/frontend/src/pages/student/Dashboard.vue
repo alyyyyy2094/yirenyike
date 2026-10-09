@@ -277,9 +277,9 @@ onMounted(async () => {
             s.newQuestionId = newRes.question.question_id
             s.newRandomIndex = newRes.random_index
             s.newIdList = newRes.id_list
-            s.latestMsg = '【最新】' + truncateDesc(newRes.question.question_description)
+            s.latestMsg = '【为你推荐】' + truncateDesc(newRes.question.question_description)
           } else {
-            s.latestMsg = '【最新】暂无新题'
+            s.latestMsg = '【为你推荐】暂无未做的新题'
           }
           if (recordRes.question) {
             s.recordQuestionId = recordRes.question.question_id
@@ -469,7 +469,7 @@ const navigateToPractice = (subject: any, mode: 'new' | 'record') => {
 
             <div class="action-row" :title="subject.latestMsg">
               <span class="action-text">{{ subject.latestMsg }}</span>
-              <button class="aly-btn-ghost act" :disabled="!subject.newQuestionId" @click="navigateToPractice(subject, 'new')">跳转练习</button>
+              <button class="aly-btn-ghost act" :disabled="!subject.newQuestionId" title="按你的掌握度推荐——薄弱知识点的题优先（未做过的新题）" @click="navigateToPractice(subject, 'new')">跳转练习</button>
             </div>
             <div class="action-row" :title="subject.recordMsg">
               <span class="action-text">{{ subject.recordMsg }}</span>
