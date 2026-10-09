@@ -517,7 +517,10 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
             <section v-for="subject in subjects" :key="subject.id" class="aly-panel subject-card">
               <div class="subject-head">
                 <h3 class="subject-name">{{ subject.name }}</h3>
-                <span class="subject-progress mono">{{ subject.progress }}%</span>
+                <div class="head-right">
+                  <span class="subject-progress mono">{{ subject.progress }}%</span>
+                  <button class="aly-btn-ghost graph-link" @click="navigateTo('/student/knowledge', subject.id)">知识图谱</button>
+                </div>
               </div>
 
               <!-- 进度条（aly 语言：细轨 + accent 填充） -->
@@ -538,10 +541,6 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
                   <button class="aly-btn-ghost tile-btn warm" :disabled="!subject.recordQuestionId" @click="navigateToPractice(subject, 'record')">做题记录</button>
                 </div>
               </div>
-
-              <button class="aly-btn-ghost graph-btn" @click="navigateTo('/student/knowledge', subject.id)">
-                {{ subject.name }} 知识图谱
-              </button>
             </section>
           </div>
 
@@ -935,12 +934,12 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   }
 }
 
-/* 学习概览（原学习仪表盘）：学科进度为主内容列，AI 建议收为右侧栏；窄屏收单列 */
+/* 学习概览（原学习仪表盘）：学科进度为主内容列，AI 建议收为右侧栏；窄屏收单列。
+   不设 align-items:start——两栏面板等高（拉伸对齐）更整齐 */
 .dash-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
   gap: 16px;
-  align-items: start;
   margin-top: 14px;
 }
 
@@ -1072,11 +1071,15 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   }
 }
 
-/* 侧栏 AI 建议 */
+/* 侧栏 AI 建议（面板拉伸到与主列等高） */
 .side-col {
   display: flex;
   flex-direction: column;
   gap: 16px;
+
+  .ai-panel {
+    flex: 1;
+  }
 }
 
 .subject-card {
@@ -1086,8 +1089,9 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 
   .subject-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
+    gap: 10px;
 
     .subject-name {
       margin: 0;
@@ -1096,10 +1100,22 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
       color: var(--text-primary);
     }
 
+    .head-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
     .subject-progress {
       font-size: 15px;
       font-weight: 700;
       color: var(--color-primary);
+    }
+
+    .graph-link {
+      padding: 3px 12px;
+      font-size: 11px;
     }
   }
 }
@@ -1168,11 +1184,6 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
       border-color: var(--orange);
     }
   }
-}
-
-.graph-btn {
-  width: 100%;
-  justify-content: center;
 }
 
 /* 编辑弹窗（aly 自绘） */
