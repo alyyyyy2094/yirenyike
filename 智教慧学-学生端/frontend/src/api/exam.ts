@@ -57,6 +57,9 @@ export interface PaperParseStatus {
 export interface RescuePathItem {
   rank: number
   kg_node_name: string
+  kg_id: number
+  kg_node_uid: string | null
+  identity_conflict: boolean
   paper_count: number
   question_count: number
   total_score: number
@@ -141,8 +144,8 @@ export const deleteExamPaper = (paperId: number): Promise<{ status: string }> =>
   return request.delete(`/exam/papers/${paperId}`)
 }
 
-export const fetchRescueOverview = (): Promise<RescueOverview> => {
-  return request.get('/exam/overview')
+export const fetchRescueOverview = (kgGraphId?: number): Promise<RescueOverview> => {
+  return request.get('/exam/overview', { params: { kg_graph_id: kgGraphId } })
 }
 
 /** 批量生成复习建议文案（LLM；失败时调用方回退规则文案） */
