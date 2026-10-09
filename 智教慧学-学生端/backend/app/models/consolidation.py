@@ -5,11 +5,14 @@
 from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func, CheckConstraint, Index, true
 from app.core.database import Base
 
+# SQLite（测试内存库）不支持 BIGINT 主键自增，方言级回退 INTEGER；PostgreSQL 生产不受影响
+_PK_BIGINT = BigInteger().with_variant(Integer(), "sqlite")
+
 
 class StuckPoint(Base):
     __tablename__ = "stuck_points"
 
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)
     stu_id = Column(BigInteger, ForeignKey("students.stu_id"), nullable=False)
     kg_id = Column(BigInteger, nullable=True)
     kg_node_name = Column(String(128), nullable=True)

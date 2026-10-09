@@ -50,6 +50,32 @@ export const extractStuckCandidates = (data: {
   return request.post('/ai/analysis/stuck_extract', data)
 }
 
+// ==================== 卡点归并（stuck distill，同点多条归并为一条） ====================
+
+export interface StuckDistillPreview {
+  kg_node_name: string
+  kg_id: number | null
+  card_count: number
+  merged_description: string
+  merged_evidence: string
+  source_ids: number[]
+}
+
+/** 同点多条卡点归并预览（ai 建议，确认制不落库）；失败降级空建议 */
+export const previewStuckDistill = (): Promise<{ previews: StuckDistillPreview[]; group_count: number }> => {
+  return request.post('/stuck-points/distill/preview')
+}
+
+/** 执行归并：确认的组旧条目 resolved + 新建归并条目 */
+export const confirmStuckDistill = (items: {
+  kg_node_name: string
+  merged_description: string
+  merged_evidence: string
+  source_ids: number[]
+}[]): Promise<{ groups_merged: number; cards_resolved: number }> => {
+  return request.post('/stuck-points/distill/confirm', { items })
+}
+
 // ==================== SM-2 复习队列（P1 巩固闭环） ====================
 
 export interface ReviewItem {
