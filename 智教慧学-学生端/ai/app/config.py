@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     KG_MODEL_NAME: str = ""
     KG_PRUNING_ENABLED: bool = True  # 知识图谱后处理剪枝总开关
     CONTENT_GATE_ENABLED: bool = True  # 建图内容相关性门禁（改善项 5）：非学科内容终止构建；LLM 失败安静放行
+    KG_EXTRACT_CONCURRENCY: int = 4  # 知识点抽取并发度（改善项 1 顺手收益）：逐 chunk 串行改并发，整本教材建图提速
     CONTENT_GATE_MAX_CHARS: int = 2000  # 门禁送审的文档前缀长度
     KG_MERGE_SUMMARY_ENABLED: bool = True  # 追加合并描述 LLM 融合摘要总开关（失败自动回退纯追加）
     KG_MERGE_SUMMARY_MAX_NODES: int = 8  # 单次合并确认最多做 LLM 融合的节点数，其余回退纯追加

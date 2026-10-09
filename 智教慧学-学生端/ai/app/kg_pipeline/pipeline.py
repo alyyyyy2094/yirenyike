@@ -10,6 +10,7 @@
 7. AGE Storage + pgvector 切片入库
 
 """
+import asyncio
 import logging
 import os
 import tempfile
@@ -111,21 +112,39 @@ class KGPipeline:
         Returns:
             (chunk_graphs, failed_chunks)：失败的 chunk 以空图占位
         """
+        total = len(chunks)
+        concurrency = max(1, int(getattr(settings, "KG_EXTRACT_CONCURRENCY", 4)))
+        semaphore = asyncio.Semaphore(concurrency)
+        completed = 0
+
+        async def _extract_one(index: int, chunk: DocumentChunk):
+            """单 chunk 抽取（受并发度约束）；失败返回 None 占位，不中断整本"""
+            nonlocal completed
+            async with semaphore:
+                try:
+                    kg = await self.extractor.extract_from_chunk(chunk)
+                except LlmExtractionError as e:
+                    logger.error(f"[KG] Chunk {index + 1}/{total} extraction failed, skipped: {e}")
+                    return index, None
+                except Exception as e:
+                    logger.error(f"[KG] Chunk {index + 1}/{total} extraction crashed, skipped: {e}")
+                    return index, None
+            completed += 1
+            await self._report_progress("extract", completed, total)
+            return index, kg
+
+        if total > 0:
+            logger.info(f"[KG] Extracting {total} chunks with concurrency={concurrency}")
+        results = await asyncio.gather(*[_extract_one(i, c) for i, c in enumerate(chunks)])
+        # 按索引回填：合并行为与串行版本完全一致（graph_builder 按 chunk 顺序合并去重）
         chunk_graphs: list[KnowledgeGraph3D] = []
         failed_chunks = 0
-        total = len(chunks)
-        for i, chunk in enumerate(chunks):
-            logger.info(f"[KG] Extracting chunk {i + 1}/{total}")
-            await self._report_progress("extract", i, total)
-            try:
-                kg = await self.extractor.extract_from_chunk(chunk)
-            except LlmExtractionError as e:
+        for _i, kg in sorted(results):
+            if kg is None:
                 failed_chunks += 1
-                logger.error(f"[KG] Chunk {i + 1}/{total} extraction failed, skipped: {e}")
                 chunk_graphs.append(KnowledgeGraph3D())
-                continue
-            chunk_graphs.append(kg)
-        await self._report_progress("extract", total, total)
+            else:
+                chunk_graphs.append(kg)
         return chunk_graphs, failed_chunks
     async def run_from_markdown(self, markdown_text: str, kg_graph_id: int | None = None, append_target: bool = False) -> PipelineResult:
         """从 Markdown 文本直接构建知识图谱（跳过 OCR）
