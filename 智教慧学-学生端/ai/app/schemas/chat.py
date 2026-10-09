@@ -24,6 +24,29 @@ class DeepChatRequest(BaseModel):
     source_names: list[str] = []
 
 
+class GuidedChatRequest(BaseModel):
+    """引导式问答请求（做题页题目问答的引导模式）
+
+    答案成分（reference_answer/question_explanation）只在讲解态被组进提示词——
+    level 提示请求即使误传这两个字段也不会进入上下文（物理隔离答案）。
+    """
+    question_description: str
+    question_type: str = "single_choice"  # 题库五码：single_choice/multiple_choice/true_false/Fill_blanks/Q_A
+    question_options: list[str] = []      # 客观题选项
+    kg_node_name: str | None = None       # 挂接知识点（L1 定位与 L2 取材用）
+    student_answer: str | None = None     # 学生当前作答（未提交也带："我这么想的，卡住了"）
+    judge_status: str = "unsubmitted"     # unsubmitted / passed / failed——已判分自动切讲解态
+    level: int = 1                        # 提示级别 1/2/3
+    unveil: bool = False                  # 显式请求完整讲解
+    repeat: bool = False                  # 同级重复请求（换角度重述，不跨级放水）
+    history: list[dict] = []              # 本题引导会话历史（每题独立会话）
+    reader_profile: dict[str, dict[str, dict]] = Field(default_factory=dict)
+    stuck_points: list[dict] = Field(default_factory=list)
+    # 讲解态参考（backend 在 unveil/判分态才随请求携带）
+    reference_answer: str | None = None
+    question_explanation: str | None = None
+
+
 class RAGQueryRequest(BaseModel):
     question: str
     mode: str = "deep"  # "quick" | "deep"

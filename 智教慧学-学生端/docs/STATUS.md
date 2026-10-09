@@ -67,8 +67,8 @@
 ### 引导式问答（B 任务 /rag/chat/guided，2026-10-09 立项，5 阶段推进）
 - [x] **阶段 0 简答评分失败=未提交（2026-10-09）**：`practice_service._score_qa` 失败重试一次，仍失败抛 `QAScoreUnavailableError` → `/practice/submit` 返回 503 明牌"AI 评分服务暂不可用"，**不落 0 分记录**（旧逻辑静默降级 0 分并照常落库，污染掌握度与错题账本——B错题统计文档记为数据质量债的治本）；评分 0 分是有效结果（答错）不触发失败语义。前端 Practice 提交 catch 按 503 状态明牌提示，答案保留输入框可直接重试。backend 新增 4 项回归（重试一次成功/两次失败上抛/0 分有效/提交零落库）全过（全量 86 项）、vue-tsc 0 错误；分支 fix/qa-score-explicit-failure
 - [x] 阶段 1 提示粒度设计 **已落地（2026-10-09）**：决策记录 `docs/plans/智教慧学-引导式问答-提示粒度设计.md`——核心设计判断"**按题型分策略，不搞统一阶梯**"：交互协议统一（L1/L2/L3/unveil + 跳级累计 + 同级重述不放水）+ **五册策略书**（S1 模拟陪跑 / S2 对照走查——判断题 L2 给精确规则即设计本身 / S3 不变量与次序 / S4 方法迁移——小例迁移不碰本题数据 / S5 框架脚手架），各册给/禁/停笔点机械化定义（验收可判读不靠模型自觉）；附八族 L3 停笔点模板、接地策略（图谱节点→教材切片出处→自述明牌，open 卡点 L1 优先提起）、边界规则（判分后自动切讲解态/直索答案固定话术）、真实模型试测集 **19 道实题**（落到 question_id）与"不越级/不空洞/可推进"三判读标准；阶段 2 的 system prompt 以该文档为唯一内容依据
-- [ ] 阶段 2 ai 侧 `/rag/chat/guided` 实现 + 真实模型迭代（试测集逐题检查"不越级泄露答案/不空洞"）
-- [ ] 阶段 3 backend 网关 `/api/ai/chat/guided`（严格认证 + 画像/卡点注入 + strictness 偏好消费接通）
+- [x] 阶段 2 ai 侧 `/rag/chat/guided` **已落地（2026-10-09）**：`app/agent/guided_playbooks.py`（五册策略书 system prompt + `classify_strategy` 服务端确定性策略判定——设计文档 §三 判定顺序的纯函数化，true_false 无条件 S2 等规则）+ `app/api/chat.py` 新端点（SSE meta 事件带 strategy/level/lecture；`level`/`unveil`/`repeat`/`judge_status` 判分态自动切讲解；**答案物理隔离**——reference_answer 仅讲解态入 prompt；级别 token 上限 160/320/640；两级失败语义：LLM 失败明牌 error 事件、检索失败安静降级）。回归 `test_guided_chat.py` 21 项全过（全量 203 过、存量 6 失败不变）。**真实模型试测完成**（19 题 × L1→L2→L3→unveil = 76 调用/轮，三轮 prompt 迭代：R1 34 flag→修复 options dict 归一/判断题无条件 S2/S3 表达式禁令→R2 16→R3 定向→最终实质泄露 0、组装等式消失、字母类 4 例人工判读全合规；试测脚本 `ai/scripts/test_guided_real_model.py` 入库，报告见 `docs/引导式问答-真实模型试测报告.md`）。已知边界：① 本机代理间歇 TLS 劫持致 ~20% 调用失败（环境问题，复跑渐进补齐）；② LLM 概率性偶发越级（203 一例，同题复测 3/3 过），上线由明牌+学生裁决兜底
+- [ ] 阶段 3 backend 网关 `/api/ai/chat/guided`（严格认证 + 画像/卡点注入 + strictness 偏好消费接通 + options dict→list 归一——试测发现的题库 json 列形态，网关须做）
 - [ ] 阶段 4 前端题目问答引导模式接入 + E2E 收口（范围只落题目问答场景，Chat 页三模式不做——与卡点提炼来源收敛纪律一致）
 
 ### LLM 可信度 · Judge 复核层（2026-10-08 立项讨论，**只写文档未实施**）
