@@ -7,7 +7,7 @@ import logging
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from app.agent.reader_profile import profile_prompt
+from app.agent.reader_profile import profile_prompt, stuck_prompt
 from app.engines.llm.client import LLMClient
 from app.engines.llm.profiles import deepseek_profile, quick_profile
 from app.engines.rag.pipeline import RagPipeline
@@ -89,7 +89,7 @@ async def quick_chat_stream(req: QuickChatRequest):
 
     # 画像为空时 profile_prompt 返回空串，system prompt 与原行为完全一致（冷启动纪律）
     messages = [
-        {"role": "system", "content": QUICK_SYSTEM_PROMPT + profile_prompt(req.reader_profile)},
+        {"role": "system", "content": QUICK_SYSTEM_PROMPT + profile_prompt(req.reader_profile) + stuck_prompt(req.stuck_points)},
         *req.history,
         {"role": "user", "content": req.message},
     ]
@@ -120,7 +120,7 @@ async def deep_chat_stream(req: DeepChatRequest):
     messages = [
         {
             "role": "system",
-            "content": DEEP_SYSTEM_PROMPT + profile_prompt(req.reader_profile) + textbook_context,
+            "content": DEEP_SYSTEM_PROMPT + profile_prompt(req.reader_profile) + stuck_prompt(req.stuck_points) + textbook_context,
         },
         *req.history,
         {"role": "user", "content": req.question},

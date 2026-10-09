@@ -136,6 +136,10 @@ class AgentOrchestrator:
         reader_prompt = profile_prompt(current_reader_profile.get())
         if reader_prompt:
             lines.append(reader_prompt)
+        from app.agent.reader_profile import stuck_prompt
+        stuck = stuck_prompt(current_stuck_points.get())
+        if stuck:
+            lines.append(stuck)
         lines.append("")
 
         # 注入教材上下文
