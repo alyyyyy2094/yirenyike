@@ -12,7 +12,10 @@ import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 import {
   fetchGraphList,
   setGraphScope,
+  generateMigrationPlan,
+  confirmMigration,
   type KgGraphInfo,
+  type MigrationPlanResponse,
 } from '@/api/knowledge'
 
 const emit = defineEmits<{ import: [] }>()
@@ -58,6 +61,64 @@ async function toggleScope(g: KgGraphInfo) {
 
 const pct = (v: number | undefined) =>
   v === undefined ? '--' : `${Math.round(v * 100)}%`
+
+// ---- 版本迁移（改善项 7）：基准图重建后学习记录不清零 ----
+const migDialog = ref(false)
+const migLoading = ref(false)
+const migPlan = ref<MigrationPlanResponse | null>(null)
+const migTargetId = ref<number | null>(null)
+const migChecks = ref<Record<string, boolean>>({})
+const migConfirming = ref(false)
+const migResult = ref('')
+
+const baseGraph = computed(() => graphs.value.find(g => g.scope === 'base'))
+const migCandidates = computed(() => graphs.value.filter(g => g.status === 'completed' && g.id !== baseGraph.value?.id))
+
+function openMigration() {
+  if (!baseGraph.value) {
+    ElMessage.warning('当前没有基准图——迁移是把学习记录从基准图搬到新图')
+    return
+  }
+  migPlan.value = null
+  migResult.value = ''
+  migTargetId.value = null
+  migDialog.value = true
+}
+
+async function buildPlan() {
+  if (!migTargetId.value || !baseGraph.value || migLoading.value) return
+  migLoading.value = true
+  try {
+    const plan = await generateMigrationPlan(baseGraph.value.id, migTargetId.value)
+    migPlan.value = plan
+    // 同名/别名默认勾选；向量配对建议人工过目后自行勾选
+    migChecks.value = Object.fromEntries(
+      plan.mappings.map(m => [m.old_name, m.match_type !== 'vector']),
+    )
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '配对预览生成失败')
+  } finally {
+    migLoading.value = false
+  }
+}
+
+async function doMigrate() {
+  if (!migPlan.value || migConfirming.value) return
+  const picked = migPlan.value.mappings.filter(m => migChecks.value[m.old_name])
+  if (!picked.length) return
+  migConfirming.value = true
+  try {
+    const stats = await confirmMigration(migPlan.value.task_id, picked.map(m => ({ old_name: m.old_name, new_name: m.new_name })))
+    migResult.value = `迁移完成：${stats.pairs_executed} 对知识点、${stats.mastery_migrated} 条掌握度、${stats.questions_migrated} 道题已改写到新图；「${stats.base_graph}」现在是基准图。建议刷新清单查看。`
+    await load()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '迁移执行失败')
+  } finally {
+    migConfirming.value = false
+  }
+}
+
+const MATCH_LABEL: Record<string, string> = { exact: '同名', alias: '别名', vector: '向量' }
 </script>
 
 <template>
@@ -80,6 +141,7 @@ const pct = (v: number | undefined) =>
             {{ t.label }}
           </button>
         </div>
+        <button class="aly-btn-ghost" @click="openMigration">版本迁移</button>
         <button class="aly-btn" @click="emit('import')">上传教材建库</button>
       </div>
       <!-- 加载骨架 -->
@@ -156,8 +218,134 @@ const pct = (v: number | undefined) =>
       </template>
     </section>
 
+      <!-- 版本迁移弹层（确认制） -->
+      <el-dialog v-model="migDialog" title="图谱版本迁移" width="640px">
+        <p class="mig-hint">
+          基准图重建后，把学习记录（掌握度/题目挂接/错题/卡点）从「{{ baseGraph?.graph_name }}」迁移到新图——
+          三级配对（同名 → 别名 → 向量），未确认的映射不迁移。
+        </p>
+        <div v-if="!migPlan" class="mig-step">
+          <div class="course-row">
+            <span>目标新图</span>
+            <select v-model="migTargetId" class="field-input">
+              <option :value="null">选择重建好的新图</option>
+              <option v-for="g in migCandidates" :key="g.id" :value="g.id">{{ g.graph_name }}（{{ g.node_count }} 节点）</option>
+            </select>
+          </div>
+          <button class="aly-btn" :disabled="!migTargetId || migLoading" @click="buildPlan">
+            {{ migLoading ? '配对中…' : '生成配对预览' }}
+          </button>
+        </div>
+        <template v-else>
+          <div v-if="migResult" class="mig-result">{{ migResult }}</div>
+          <template v-else>
+            <p class="mig-hint">配对结果 {{ migPlan.mappings.length }} 对；未配对 {{ migPlan.unmatched.length }} 个知识点不迁移（学习记录留在课程账本，按名字继续生效）。</p>
+            <div class="mig-list">
+              <label v-for="m in migPlan.mappings" :key="m.old_name" class="mig-row">
+                <input type="checkbox" v-model="migChecks[m.old_name]" />
+                <span class="m-old">{{ m.old_name }}</span>
+                <span class="m-arrow">→</span>
+                <span class="m-new">{{ m.new_name }}</span>
+                <span class="aly-badge" :class="m.match_type === 'exact' ? 'aly-badge-green' : m.match_type === 'alias' ? 'aly-badge-accent' : 'aly-badge-orange'">
+                  {{ MATCH_LABEL[m.match_type] }}{{ m.match_type === 'vector' ? ` ${(m.similarity * 100).toFixed(0)}%` : '' }}
+                </span>
+              </label>
+            </div>
+            <div v-if="migPlan.unmatched.length" class="mig-unmatched">
+              未配对：{{ migPlan.unmatched.map(u => u.old_name + (u.suggestion ? `（疑似 ${u.suggestion.name} ${(u.suggestion.similarity * 100).toFixed(0)}%，低于阈值未自动配对）` : '')).join('、') }}
+            </div>
+            <div class="preview-actions">
+              <button class="aly-btn-ghost" @click="migPlan = null">重新选择</button>
+              <button class="aly-btn" :disabled="migConfirming || !migPlan.mappings.some(m => migChecks[m.old_name])" @click="doMigrate">
+                {{ migConfirming ? '迁移中…' : `确认迁移（${migPlan.mappings.filter(m => migChecks[m.old_name]).length} 对）` }}
+              </button>
+            </div>
+          </template>
+        </template>
+      </el-dialog>
   </div>
 </template>
+
+.mig-hint {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  line-height: 1.6;
+  margin: 0 0 12px;
+}
+
+.mig-step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  .course-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-primary);
+  }
+}
+
+.mig-result {
+  font-size: 12px;
+  color: var(--text-primary);
+  line-height: 1.7;
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+
+.mig-list {
+  max-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.mig-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  cursor: pointer;
+
+  .m-old {
+    color: var(--text-primary);
+    width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .m-new {
+    color: var(--text-primary);
+    font-weight: 700;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .m-arrow {
+    color: var(--text-tertiary);
+  }
+}
+
+.mig-unmatched {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  line-height: 1.6;
+  margin-bottom: 10px;
+}
+
+.preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
 
 <style scoped lang="scss">
 .section {

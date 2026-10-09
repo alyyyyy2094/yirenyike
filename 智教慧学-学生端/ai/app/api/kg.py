@@ -75,6 +75,32 @@ async def get_build_status(task_id: str):
     return json.loads(result)
 
 
+@router.post("/migration/plan")
+async def build_migration_plan_route(req: dict):
+    """图谱版本迁移配对（改善项 7）：旧图知识点 → 新图知识点三级配对（名字/别名/向量）
+
+    只读不落库；映射由 backend 确认后改写业务表。
+    """
+    import uuid as _uuid
+
+    from app.config import settings as app_settings
+    from app.kg_pipeline.migration import build_migration_plan, cache_migration
+    from app.kg_pipeline.storage import AgeStorage
+
+    old_name = (req or {}).get("old_graph_name")
+    new_name = (req or {}).get("new_graph_name")
+    if not old_name or not new_name or old_name == new_name:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="需要 old_graph_name 与 new_graph_name 且二者不同")
+    plan = await asyncio.to_thread(
+        build_migration_plan, AgeStorage(graph_name=old_name), AgeStorage(graph_name=new_name)
+    )
+    task_id = str(_uuid.uuid4())
+    r = aioredis.from_url(app_settings.REDIS_URL)
+    cache_migration(r, task_id, plan, old_name, new_name)
+    return {"task_id": task_id, "old_graph_name": old_name, "new_graph_name": new_name, **plan}
+
+
 @router.get("/build/result/{task_id}")
 async def get_build_result(task_id: str):
     """获取构建结果"""

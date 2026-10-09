@@ -236,3 +236,35 @@ export async function deleteEdge(
     },
   })
 }
+
+// ==================== 图谱版本迁移（改善项 7） ====================
+
+export interface MigrationMapping {
+  old_name: string
+  old_uid: string | null
+  new_name: string
+  new_uid: string
+  match_type: 'exact' | 'alias' | 'vector'
+  similarity: number
+}
+
+export interface MigrationPlanResponse {
+  task_id: string
+  old_graph_name: string
+  new_graph_name: string
+  mappings: MigrationMapping[]
+  unmatched: { old_name: string; old_uid: string | null; suggestion?: { name: string; similarity: number } | null }[]
+}
+
+/** 生成版本迁移配对预览（确认制，不落库） */
+export async function generateMigrationPlan(oldGraphId: number, newGraphId: number): Promise<MigrationPlanResponse> {
+  return request.post('/kg/migration/plan', { old_graph_id: oldGraphId, new_graph_id: newGraphId })
+}
+
+/** 执行迁移：确认的映射对改写学习记录，基准图角色交给新图 */
+export async function confirmMigration(
+  taskId: string,
+  confirmed: { old_name: string; new_name: string }[],
+): Promise<{ pairs_executed: number; mastery_migrated: number; questions_migrated: number; base_graph: string }> {
+  return request.post(`/kg/migration/confirm/${taskId}`, { confirmed })
+}
