@@ -96,6 +96,7 @@ export interface MergeConfirmResponse {
   description_fused?: number
   aliases_written?: number
   alias_ignored?: string[]
+  annexation_blocked?: number
 }
 
 export interface MergeSubmitResponse extends TaskSubmitResponse {

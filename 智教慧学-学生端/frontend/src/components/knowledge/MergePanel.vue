@@ -58,6 +58,7 @@ const resultSummary = ref<{
   chunks_ingested: number
   description_fused: number
   aliases_written: number
+  annexation_blocked: number
 } | null>(null)
 const errorMsg = ref('')
 let pollTimer: number | null = null
@@ -163,6 +164,7 @@ async function onConfirm() {
       chunks_ingested: resp.chunks_ingested ?? 0,
       description_fused: resp.description_fused ?? 0,
       aliases_written: resp.aliases_written ?? 0,
+      annexation_blocked: resp.annexation_blocked ?? 0,
     }
     phase.value = 'done'
     ElMessage.success('合并已落库')
@@ -305,6 +307,15 @@ onUnmounted(stopPoll)
           <span class="p-name">别名回写</span>
           <span class="aly-badge aly-badge-green">{{ resultSummary.aliases_written }} 条</span>
           <span class="p-detail">同名变体已登记为别名，下次合并自动并入规范节点</span>
+        </div>
+        <div class="preview-row">
+          <span class="p-name">跨章收编拦截</span>
+          <span class="aly-badge" :class="resultSummary.annexation_blocked > 0 ? 'aly-badge-orange' : 'aly-badge-green'">
+            {{ resultSummary.annexation_blocked }} 条
+          </span>
+          <span class="p-detail">
+            笔记章节不再"收编"图谱已有知识点进自己的章节子树——已归属其他章节的知识点保持原归属（防题库跨章串味）
+          </span>
         </div>
         <div class="preview-actions">
           <button class="aly-btn-ghost" @click="resetFlow">再合并一份</button>
