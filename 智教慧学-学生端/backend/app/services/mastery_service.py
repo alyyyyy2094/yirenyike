@@ -282,17 +282,18 @@ class MasteryService:
         )
         course = course_result.scalar_one_or_none()
         course_name = course.course_name if course else f"course-{course_id}"
+        if course is None or course.kg_id is None:
+            return self._empty_hierarchy(course_id, course_name)
 
         mastery_result = await db.execute(
             select(StudentKnowledgeMastery).where(
                 StudentKnowledgeMastery.stu_id == stu_id,
                 StudentKnowledgeMastery.course_id == course_id,
+                StudentKnowledgeMastery.kg_id == course.kg_id,
+                StudentKnowledgeMastery.answered_count > 0,
             )
         )
         mastery_rows = mastery_result.scalars().all()
-        degree_map = {m.kg_node_name: float(m.kg_degree or 0.0) for m in mastery_rows}
-        answered_map = {m.kg_node_name: int(m.answered_count or 0) for m in mastery_rows}
-        correct_map = {m.kg_node_name: int(m.correct_count or 0) for m in mastery_rows}
 
         graph_name = await self._get_graph_name(course, db)
         if graph_name is None:
@@ -302,6 +303,17 @@ class MasteryService:
         data = graph_data if graph_data is not None else await self._fetch_graph_data(graph_name)
         if data is None:
             return self._empty_hierarchy(course_id, course_name)
+
+        # 名字沿用图谱出口；同名身份不唯一或双方UID矛盾时不借用个人记录。
+        nodes_by_name = {}
+        for node in data.get("nodes", []):
+            nodes_by_name.setdefault(node.get("name"), []).append(node)
+        mastery_rows = [m for m in mastery_rows if len(nodes_by_name.get(m.kg_node_name, [])) == 1
+            and (not m.kg_node_uid or not nodes_by_name[m.kg_node_name][0].get("uid")
+                 or m.kg_node_uid == nodes_by_name[m.kg_node_name][0]["uid"])]
+        degree_map = {m.kg_node_name: float(m.kg_degree or 0.0) for m in mastery_rows}
+        answered_map = {m.kg_node_name: int(m.answered_count or 0) for m in mastery_rows}
+        correct_map = {m.kg_node_name: int(m.correct_count or 0) for m in mastery_rows}
 
         hierarchy = self._parse_hierarchy(data)
         chapters = [

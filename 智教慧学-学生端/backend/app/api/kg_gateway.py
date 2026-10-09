@@ -24,7 +24,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.database import async_session, get_db
-from app.core.deps import get_current_user_optional
+from app.core.deps import get_current_user_optional, get_current_user, security_scheme
 from app.models.source_document import SourceDocument
 from app.services.kg_graph_service import KgGraphService
 from app.services.mastery_service import MasteryService
@@ -318,11 +318,24 @@ def _flatten_hierarchy_mastery(hierarchy: dict) -> dict[str, float | None]:
     return flat
 
 
+async def _graph_reader(
+    with_mastery: bool = Query(False),
+    credentials=Depends(security_scheme),
+    db=Depends(get_db),
+):
+    # 公开图数据仍可读取；个人染色必须验证真实登录学生，不能使用匿名id=1。
+    if not with_mastery:
+        return None
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="个人掌握度需要登录")
+    return await get_current_user(credentials, db)
+
+
 @router.get("/graph/data")
 async def get_graph_data(
     request: Request,
     with_mastery: bool = Query(False, description="按当前学生合入节点掌握度（0~1；null=未学过）"),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict | None = Depends(_graph_reader),
     db=Depends(get_db),
 ):
     """获取知识图谱全量数据。

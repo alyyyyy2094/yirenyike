@@ -131,7 +131,7 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
         service = MasteryService()
         service._fetch_graph_data = AsyncMock()
         self.assertEqual((await service.get_mastery_hierarchy(7, 9, db))["chapters"], [])
-        self.assertEqual(db.execute.await_count, 2)
+        self.assertEqual(db.execute.await_count, 1)
         service._fetch_graph_data.assert_not_awaited()
 
     async def test_hierarchy_reuses_gateway_graph(self):
