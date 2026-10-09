@@ -26,9 +26,9 @@ const router = createRouter({
       component: () => import('@/layouts/WorkbenchLayout.vue'),
       redirect: '/student/home',
       children: [
-        // 概览
+        // 概览（主页已合并原学习仪表盘，旧路径重定向防书签失效）
         { path: 'home', component: () => import('@/pages/student/HomeHub.vue') },
-        { path: 'dashboard', component: () => import('@/pages/student/Dashboard.vue') },
+        { path: 'dashboard', redirect: '/student/home' },
         { path: 'plan', component: () => import('@/pages/student/LearningPlan.vue') },
         // 知识：知识库负责导入（图谱随导入形成），知识图谱负责查看
         { path: 'library', component: () => import('@/pages/student/KnowledgeLibrary.vue') },

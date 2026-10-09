@@ -2,7 +2,7 @@
 
 import logging
 
-from app.agent.context import current_kg_graph_ids
+from app.agent.context import current_kg_graph_ids, current_reader_profile
 from app.agent.tool_registry import ToolRegistry
 from app.engines.rag.pipeline import RagPipeline, DetailLevel
 
@@ -59,6 +59,8 @@ async def read_document(
             detail_level=DetailLevel(detail_level),
             course_id=course_id,
             kg_graph_ids=kg_graph_ids if kg_graph_ids else None,
+            # 检索排序叠加个人相关度（与 search_kg 的掌握度标注同源画像；空画像因子恒 1）
+            reader_profile=current_reader_profile.get(),
         )
     except Exception as e:
         logger.error(f"Document query failed: {e}")

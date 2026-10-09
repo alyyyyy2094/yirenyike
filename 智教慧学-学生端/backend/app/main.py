@@ -6,7 +6,7 @@ from app.api import stuck_points
 from app.api import guided
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway, kg_gateway, kg_migration, materials, exam_gateway, consolidation
+from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway, kg_gateway, kg_migration, materials, exam_gateway, consolidation, plan
 from app.core.config import settings
 
 app = FastAPI(title="ChuMa Backend", version="0.1.0")
@@ -25,6 +25,7 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api/auth", tags=["认证"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["知识图谱"])
 app.include_router(learning.router, prefix="/api/learning", tags=["学习管理"])
+app.include_router(plan.router, prefix="/api/learning", tags=["学习计划"])
 app.include_router(practice.router, prefix="/api/practice", tags=["题目练习"])
 app.include_router(ai_gateway.router, prefix="/api/ai", tags=["AI 网关"])
 app.include_router(ocr_gateway.router, prefix="/api/ocr", tags=["OCR 网关"])

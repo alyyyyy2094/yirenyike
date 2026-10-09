@@ -82,8 +82,8 @@ async def check(preflight=False):
                             pk_columns = set(inspector.get_pk_constraint(table.name)['constrained_columns'])
                             assert pk_columns == {c.name for c in table.primary_key}, f'{table.name}主键与ORM不同'
                     await db.run_sync(compare)
-                # 空表的013降级/再升级验证，不覆盖已存在的跨课程数据。
-                await asyncio.to_thread(migrate, 'downgrade', '012')
+                # 空表的015降级/再升级验证，不覆盖已存在的跨课程数据。
+                await asyncio.to_thread(migrate, 'downgrade', '014')
                 await asyncio.to_thread(migrate, 'upgrade', 'head')
                 from app.models import Student, Course, StudentKnowledgeMastery
                 sessions = async_sessionmaker(target, expire_on_commit=False)
@@ -104,21 +104,21 @@ async def check(preflight=False):
                     assert values == [4,1], values
                 # 有跨课程同名时降级必须明确失败，事务回滚保留版本及两条账本。
                 result = await asyncio.to_thread(subprocess.run,
-                    [sys.executable, '-m', 'alembic', 'downgrade', '012'], cwd=root, env=env,
+                    [sys.executable, '-m', 'alembic', 'downgrade', '014'], cwd=root, env=env,
                     capture_output=True, text=True, encoding='utf-8')
                 assert result.returncode != 0 and '不能无损降级' in result.stderr
                 async with target.connect() as db:
                     assert await db.scalar(text('SELECT version_num FROM alembic_version')) == heads[0]
                     assert await db.scalar(text('SELECT count(*) FROM student_knowledge_mastery')) == 2
                     def already_correct(sync_conn):
-                        spec = importlib.util.spec_from_file_location('mastery_pk', root / 'alembic/versions/013_mastery_course_primary_key.py')
+                        spec = importlib.util.spec_from_file_location('mastery_pk', root / 'alembic/versions/015_mastery_course_primary_key.py')
                         module = importlib.util.module_from_spec(spec)
                         spec.loader.exec_module(module)
                         with Operations.context(MigrationContext.configure(sync_conn)):
                             module.upgrade()
                         assert sync_conn.execute(text('SELECT kg_degree FROM student_knowledge_mastery ORDER BY course_id')).scalars().all() == [4,1]
                     await db.run_sync(already_correct)
-                print('空库base→head、vector512/HNSW、全部ORM列/主键、013升降级、跨课程同名零覆盖、拒绝有损降级与正确主键不变通过')
+                print('空库base→head、vector512/HNSW、全部ORM列/主键、015升降级、跨课程同名零覆盖、拒绝有损降级与正确主键不变通过')
             finally:
                 if target is not None:
                     await target.dispose()

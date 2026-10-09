@@ -59,8 +59,9 @@ class DeepTextbookContextTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(HASH_CHUNK.text, system)
         self.assertIn("标注出处", system)
         self.assertNotIn("薄弱知识点", system)
+        # 无画像请求：reader_profile 仍透传（空 dict），检索加权在管道内因子恒 1
         pipeline.retrieve.assert_awaited_once_with(
-            "哈希冲突怎么解决", top_k=3, source_names=None)
+            "哈希冲突怎么解决", top_k=3, source_names=None, reader_profile={})
 
     async def test_pinned_source_switches_to_material_scope(self):
         """指定资料问答：检索按资料名过滤，注入段与引用规则切换为「资料」口径"""
@@ -82,7 +83,7 @@ class DeepTextbookContextTests(unittest.IsolatedAsyncioTestCase):
         (messages, _), = captured
         system = messages[0]["content"]
         pipeline.retrieve.assert_awaited_once_with(
-            "什么是装填因子", top_k=3, source_names=["我的笔记.md"])
+            "什么是装填因子", top_k=3, source_names=["我的笔记.md"], reader_profile={})
         self.assertIn("指定资料参考", system)
         self.assertIn("仅基于以下资料回答：我的笔记.md", system)
         self.assertIn(pinned_chunk.text, system)

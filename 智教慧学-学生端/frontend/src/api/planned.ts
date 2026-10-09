@@ -118,7 +118,9 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
   { method: 'GET', path: '/practice/next-question', desc: '需学生登录；当前课程图刷题：无有效判分优先+当前错题重现（含分数题六分线），支持知识点/来源卷过滤', status: 'live' },
   { method: 'GET', path: '/practice/question-status', desc: '需学生登录；当前课程图最新有效判分right/wrong，无有效判分不返回键（分类题库徽标）', status: 'live' },
-  { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五将结构化落图、自动核销）', status: 'live' },
+  { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五已落地：结构化计划项落库，查看走 /learning/plans/current）', status: 'live' },
+  { method: 'GET', path: '/learning/plans/current', desc: '当前学习计划（结构化计划项+进度+live 掌握度，需登录）', status: 'live' },
+  { method: 'DELETE', path: '/learning/plans/items/{id}', desc: '移除计划项（条目可增删纪律，仅本人计划内可删，需登录）', status: 'live' },
 ]
 
 // B提交契约：/practice/submit严格JWT，简答评分故障503不记账；客户端保留输入重试。

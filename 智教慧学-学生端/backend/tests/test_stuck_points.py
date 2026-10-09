@@ -166,8 +166,10 @@ class MigrationTests(unittest.TestCase):
         config = Config()
         config.set_main_option("script_location", str(migrations))
         scripts = ScriptDirectory.from_config(config)
-        self.assertEqual(scripts.get_heads(), ["013"])
+        self.assertEqual(scripts.get_heads(), ["015"])
         self.assertEqual(scripts.get_revision("013").down_revision, "012")
+        self.assertEqual(scripts.get_revision("015").down_revision, "014")
+        self.assertEqual(scripts.get_revision("014").down_revision, "013")
         self.assertEqual(scripts.get_revision("012").down_revision, "011")
         self.assertEqual(scripts.get_revision("011").down_revision, "010")
         self.assertEqual(scripts.get_revision("010").down_revision, "009")
@@ -180,7 +182,7 @@ class MigrationTests(unittest.TestCase):
 
     def test_postgres_upgrade_sql_keeps_mainline_table(self):
         import io
-        path = Path(__file__).resolve().parents[1] / "alembic/versions/012_unify_stuck_points.py"
+        path = Path(__file__).resolve().parents[1] / "alembic/versions/014_unify_stuck_points.py"
         spec = importlib.util.spec_from_file_location("stuck_migration", path)
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)

@@ -172,6 +172,9 @@ class PracticeService:
                 do_score=do_score,
                 db=db,
             )
+            await self._check_plan_items(
+                stu_id=stu_id, course_id=course_id, kg_node_name=kg_node_name, db=db,
+            )
             return response
         else:
             # 不存在则创建新记录，本次即首次作答，判定 iserror_firstly
@@ -215,6 +218,9 @@ class PracticeService:
                 do_isTrue=do_isTrue,
                 do_score=do_score,
                 db=db,
+            )
+            await self._check_plan_items(
+                stu_id=stu_id, course_id=course_id, kg_node_name=kg_node_name, db=db,
             )
             return response
 
@@ -282,6 +288,32 @@ class PracticeService:
             logger.error(
                 f"[PracticeService] 复习队列入队失败 stu_id={stu_id} "
                 f"question_id={question_id}: {e}",
+                exc_info=True,
+            )
+
+    async def _check_plan_items(
+        self,
+        stu_id: int,
+        course_id: int | None,
+        kg_node_name: str | None,
+        db: AsyncSession,
+    ) -> None:
+        """做题后核对学习计划项（方向五自动核销）：掌握度跨过目标 → done。
+
+        必须在掌握度更新之后调用；失败安静降级不阻断做题提交（与 SM-2 入队同纪律）。
+        """
+        try:
+            from app.services.plan_service import PlanService
+            await PlanService().check_and_complete(
+                stu_id=stu_id,
+                course_id=course_id,
+                kg_node_name=kg_node_name,
+                db=db,
+            )
+        except Exception as e:
+            logger.error(
+                f"[PracticeService] 学习计划核对失败 stu_id={stu_id} "
+                f"kg_node_name={kg_node_name}: {e}",
                 exc_info=True,
             )
 

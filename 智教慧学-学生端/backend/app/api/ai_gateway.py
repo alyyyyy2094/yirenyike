@@ -303,7 +303,11 @@ async def stu_analysis(request: Request):
 
 @router.post("/analysis/learning_plan")
 async def learning_plan(request: Request):
-    """学习规划 — 转发到 ai/ 服务（按学科分别制定）"""
+    """学习规划 — 转发到 ai/ 服务（按学科分别制定）
+
+    方向五结构化核销：转发前注入上期未完成知识点（下期规划输入带"上周未完成"），
+    ai 成功后把结构化计划落库（失败明牌 persisted=false，不影响文本规划展示）。
+    """
     body = await request.json()
     user = getattr(request.state, "user", None)
     stu_id = body.get("stu_id") or (user.get("id") if user else None)
@@ -311,13 +315,45 @@ async def learning_plan(request: Request):
         from fastapi.responses import JSONResponse
         return JSONResponse({"error": "缺少 stu_id 参数"}, status_code=400)
 
+    # 上期未完成知识点 → 注入 ai 规划输入（连续性：到期未动下期优先考虑）
+    pending_nodes: list[str] = []
+    try:
+        from app.core.database import async_session
+        from app.services.plan_service import PlanService
+        async with async_session() as db:
+            pending_nodes = await PlanService().pending_nodes(int(stu_id), db)
+    except Exception:
+        logging.getLogger(__name__).warning("上期计划未完成项查询失败，本次规划不带连续性输入")
+
+    params = {"stu_id": stu_id}
+    if pending_nodes:
+        import json as _json
+        params["pending_nodes"] = _json.dumps(pending_nodes, ensure_ascii=False)
+
     async with httpx.AsyncClient(trust_env=False, timeout=300.0) as client:
         resp = await client.post(
             f"{settings.AI_SERVICE_URL}/analysis/learning_plan",
             headers=_ai_headers(),
-            params={"stu_id": stu_id},
+            params=params,
         )
-        return resp.json()
+        result = resp.json()
+
+    # 结构化计划落库（方向五）：失败明牌 persisted=false，不影响规划文本返回
+    persisted = {"saved": False, "plans": 0, "items": 0}
+    if isinstance(result, dict) and not result.get("error"):
+        try:
+            from app.core.database import async_session
+            from app.services.plan_service import PlanService
+            async with async_session() as db:
+                saved = await PlanService().save_generated(int(stu_id), result.get("subjects") or [], db)
+            persisted = {"saved": True, "plans": saved["plans_saved"], "items": saved["items_saved"]}
+        except Exception:
+            logging.getLogger(__name__).warning(
+                "学习计划落库失败，本次仅返回文本规划", exc_info=True,
+            )
+    if isinstance(result, dict):
+        result["plan_persisted"] = persisted
+    return result
 
 
 @router.post("/analysis/question")

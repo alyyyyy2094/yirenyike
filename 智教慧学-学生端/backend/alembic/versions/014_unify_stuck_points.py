@@ -1,4 +1,4 @@
-"""统一卡点锚点与生命周期；保留主线010/011历史，012接011。
+"""统一卡点锚点与生命周期；保留主线010至013历史，014接013。
 
 仅适用于正式主线迁移结构；旧B的独立建表库须另行对账，不可直接stamp。
 历史无图或失效图保留名字作为线索，UID不伪造；原时间按UTC解释。
@@ -6,8 +6,8 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "012"
-down_revision = "011"
+revision = "014"
+down_revision = "013"
 branch_labels = None
 depends_on = None
 

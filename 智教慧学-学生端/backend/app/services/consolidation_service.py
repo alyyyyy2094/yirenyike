@@ -6,8 +6,13 @@
 - 偏好缺失走默认档（直答优先、风格中性），个性化安静降级；
 - 可选过滤在 Python 侧过滤（单人数据量小）；ORM 对象一律属性赋值构造；
 - 查询为 SQLAlchemy ORM 绑定参数（Column == 值），无字符串拼 SQL。
+
+时钟约定（2026-10-09 统一）：本服务一切时间取 UTC——与全库 DateTime 列的
+server_default=func.now() 同时钟（PG 服务器时区 Etc/UTC，SQLite CURRENT_TIMESTAMP
+同为 UTC）；前端按 UTC 解释转本地展示（utils/datetime.ts）。自此不存在
+"created_at 存 UTC、due_date 取本地"的混用。
 """
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +33,11 @@ EASE_MAX = 2.8
 
 
 from app.services.stuck_point_service import StuckPointService  # 共用卡点校验与持久化
+def _utcnow() -> datetime:
+    """当前 UTC 时间（剥成 naive，与 DateTime 列的 func.now() 存储形态一致）"""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 
 
 class PreferenceService:
@@ -72,7 +82,7 @@ class ReviewService:
     """
 
     async def due_items(self, stu_id: int, db: AsyncSession, limit: int = 100) -> dict:
-        now = datetime.now()
+        now = _utcnow()
         query = select(ReviewItem).where(
             ReviewItem.stu_id == stu_id,
             ReviewItem.due_date <= now,
@@ -85,7 +95,7 @@ class ReviewService:
     async def forecast(self, stu_id: int, db: AsyncSession, days: int = 7) -> list[dict]:
         """未来 N 天到期量前瞻：单条件全量拉取后 Python 侧按日聚合。"""
         days = max(1, min(days, 30))
-        start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        start = _utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
         end = start + timedelta(days=days)
         query = select(ReviewItem).where(
             ReviewItem.stu_id == stu_id,
@@ -106,7 +116,7 @@ class ReviewService:
         item = await self._get_owned(stu_id, item_id, db)
         if item is None:
             return None
-        now = datetime.now()
+        now = _utcnow()
         ef = item.ease_factor
         if data.rating == "good":
             item.reps += 1
@@ -165,7 +175,7 @@ class ReviewService:
             item.question_id = qid
             item.kg_node_name = node
             if wrong:
-                item.due_date = datetime.now()
+                item.due_date = _utcnow()
             db.add(item)
             await db.commit()
         except Exception:
@@ -175,7 +185,7 @@ class ReviewService:
                     return
                 existing = await self._get_by_target(stu_id, target_type, qid, node, db)
                 if existing is not None and wrong:
-                    existing.due_date = datetime.now()
+                    existing.due_date = _utcnow()
                     await db.commit()
             except Exception:
                 await db.rollback()

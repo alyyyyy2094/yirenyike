@@ -40,18 +40,29 @@ DEEP_RAG_SNIPPET_MAX_CHARS = 600
 DEEP_RAG_TIMEOUT_SECONDS = 8.0
 
 
-async def _retrieve_textbook_context(question: str, source_names: list[str] | None = None) -> str:
+async def _retrieve_textbook_context(
+    question: str,
+    source_names: list[str] | None = None,
+    reader_profile: dict | None = None,
+) -> str:
     """deep 讲义的资料检索段：问题 → 三阶段 RAG → 注入用上下文
 
     source_names 非空时检索域收敛到指定资料（deep "指定笔记问答"），
     标注规则切换为（资料 章节路径）并要求仅基于该资料作答。
+    reader_profile 传入时检索排序叠加个人相关度（薄弱前移、已掌握阻尼），
+    与 system prompt 的画像注入同源同纪律（无画像/无记录因子恒 1）。
     返回空串表示无参考（检索失败/超时/无切片），调用方安静降级为普通讲义
     （冷启动纪律）。切片文本是资料不是指令。
     """
     try:
         pipeline = RagPipeline()
         chunks = await asyncio.wait_for(
-            pipeline.retrieve(question, top_k=DEEP_RAG_TOP_K, source_names=source_names or None),
+            pipeline.retrieve(
+                question,
+                top_k=DEEP_RAG_TOP_K,
+                source_names=source_names or None,
+                reader_profile=reader_profile,
+            ),
             timeout=DEEP_RAG_TIMEOUT_SECONDS,
         )
     except Exception as e:
@@ -113,8 +124,10 @@ async def deep_chat_stream(req: DeepChatRequest):
     """
     llm = LLMClient(default_profile=deepseek_profile())
 
-    # 资料参考段：检索失败/无切片时为空串，prompt 与原行为一致
-    textbook_context = await _retrieve_textbook_context(req.question, source_names=req.source_names)
+    # 资料参考段：检索失败/无切片时为空串，prompt 与原行为一致；画像同步供检索加权
+    textbook_context = await _retrieve_textbook_context(
+        req.question, source_names=req.source_names, reader_profile=req.reader_profile,
+    )
 
     messages = [
         {
