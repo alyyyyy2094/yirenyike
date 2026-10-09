@@ -957,10 +957,11 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 }
 
 .main-col {
+  /* auto-fit：空轨道折叠——单课程时卡片占满整行（auto-fill 会预留空轨道造成大片留白） */
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 /* AI 助学建议 */
@@ -973,13 +974,15 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 .ai-idle,
 .ai-loading,
 .ai-error {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 10px;
   align-items: flex-start;
+  justify-content: center;
 }
 
-/* 未分析态：维度预览 + 通栏按钮，撑起面板高度 */
+/* 未分析态：维度预览 + 通栏按钮（按钮贴面板底部，内容垂直居中不留头重脚轻空白） */
 .dim-preview {
   display: flex;
   gap: 6px;
@@ -989,6 +992,7 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 .ai-cta {
   width: 100%;
   justify-content: center;
+  margin-top: auto;
 }
 
 .ai-desc {
