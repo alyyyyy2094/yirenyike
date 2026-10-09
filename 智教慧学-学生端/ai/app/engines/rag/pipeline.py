@@ -18,6 +18,50 @@ def _age_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
 
 
+def _build_mastery_lookup(reader_profile: dict | None) -> dict[str, float]:
+    """展平 reader_profile 为 {节点名: 掌握度}（跨图同名取最小值=最薄弱优先）
+
+    reader_profile 形如 {graph_name: {node_name: {mastery, answered_count, uid}}}，
+    由 backend 服务端构建注入（与 search_kg 标注同源）。仅含 answered_count>0 的
+    记录（未作答不等于薄弱）；非法 mastery 值忽略。
+    """
+    lookup: dict[str, float] = {}
+    for nodes in (reader_profile or {}).values():
+        if not isinstance(nodes, dict):
+            continue
+        for name, state in nodes.items():
+            if not isinstance(state, dict) or state.get("answered_count", 0) <= 0:
+                continue
+            m = state.get("mastery")
+            if not isinstance(m, (int, float)):
+                continue
+            if name not in lookup or m < lookup[name]:
+                lookup[name] = float(m)
+    return lookup
+
+
+def compute_personal_factor(
+    entities: list[str],
+    mastery_lookup: dict[str, float],
+    alpha: float,
+) -> float:
+    """个人相关度因子（个性化落地方案方向三 3.2 薄弱加权检索）
+
+    - 命中的知识点按最薄弱者计（薄弱前移）：factor = 1 + α × (1 − mastery)
+    - 已掌握（>0.8）恒乘 0.7 阻尼后移，给薄弱/未学相关素材让出名额
+    - α≤0（配置关闭）、无画像、无命中实体 → 恒 1.0，行为与未加权完全一致（冷启动纪律）
+    """
+    if alpha <= 0 or not mastery_lookup or not entities:
+        return 1.0
+    masteries = [mastery_lookup[e] for e in entities if e in mastery_lookup]
+    if not masteries:
+        return 1.0
+    m = min(masteries)
+    if m > 0.8:
+        return 0.7
+    return 1.0 + alpha * (1.0 - m)
+
+
 class DetailLevel(str, Enum):
     TEXT = "text"
     ENTITIES = "entities"
@@ -73,6 +117,7 @@ class RagPipeline:
         detail_level: DetailLevel = DetailLevel.TEXT,
         course_id: int | None = None,
         kg_graph_ids: list[int] | None = None,
+        reader_profile: dict | None = None,
     ) -> str:
         """执行完整 RAG 查询
 
@@ -82,6 +127,7 @@ class RagPipeline:
             detail_level: 详细程度
             course_id: 按课程过滤（可选）
             kg_graph_ids: 按知识图谱 ID 过滤（可选，None 或空列表不过滤）
+            reader_profile: 服务端读者画像（薄弱加权检索，可选；None/空 = 不加权）
         """
         # Stage 1: 查询向量化 + pgvector 粗排
         query_vec = await self.embedder.encode(query)
@@ -90,8 +136,8 @@ class RagPipeline:
         if not candidates:
             return self._empty_result(query)
 
-        # Stage 2: 图信号融合
-        fused = await self._graph_fusion(candidates)
+        # Stage 2: 图信号融合 + 个人相关度
+        fused = await self._graph_fusion(candidates, reader_profile=reader_profile)
 
         # Stage 3: Reranker 精排
         ranked = await self._rerank_final(query, fused, top_k)
@@ -106,12 +152,14 @@ class RagPipeline:
         course_id: int | None = None,
         kg_graph_ids: list[int] | None = None,
         source_names: list[str] | None = None,
+        reader_profile: dict | None = None,
     ) -> list[ChunkResult]:
         """检索并返回结构化切片（与 run() 同一三阶段管道，不做展示格式化）
 
         供 prompt 注入等程序化消费：调用方拿到 ChunkResult（text/chapter_path/
         source/entities/各阶段评分）自行组织上下文。source_names 指定后检索域
-        收敛到该资料（deep "指定笔记问答"）。
+        收敛到该资料（deep "指定笔记问答"）。reader_profile 传入时融合阶段叠加
+        个人相关度（薄弱前移、已掌握阻尼，见 compute_personal_factor）。
         """
         query_vec = await self.embedder.encode(query)
         candidates = await self._vector_search(
@@ -121,7 +169,7 @@ class RagPipeline:
         )
         if not candidates:
             return []
-        fused = await self._graph_fusion(candidates)
+        fused = await self._graph_fusion(candidates, reader_profile=reader_profile)
         return await self._rerank_final(query, fused, top_k)
 
     # ── 向量检索 ──────────────────────────────────────────────
@@ -223,14 +271,18 @@ class RagPipeline:
     async def _graph_fusion(
         self,
         candidates: list[ChunkResult],
+        reader_profile: dict | None = None,
     ) -> list[ChunkResult]:
-        """乘法融合评分: score = cosine × (1 + α × degree_factor)
+        """乘法融合评分: score = cosine × (1 + α × degree_factor) × 个人相关度
 
         图信号从 AGE 获取（通过 psycopg2 + cypher 查询）。
         2026-10-07 由乘性惩罚（cosine × degree_factor）改为乘性增益——原式会把
         "新并入笔记/低度实体"的切片系统性压出结果集（实测余弦第一名沉底），
         违背"合并内容进检索域"的承诺；增益式保持"越核心越靠前"为加分项，
         无实体/零度（冷启动）退化为纯余弦排序，行为不降级。
+        2026-10-09 叠加个人相关度（个性化方向三 3.2）：reader_profile 命中的
+        切片按最薄弱知识点前移、已掌握（>0.8）阻尼后移；无画像/无命中因子恒 1，
+        退化路径（无实体/AGE 失败→纯余弦）不叠加，保持现状行为。
         """
         if not candidates:
             return []
@@ -254,10 +306,13 @@ class RagPipeline:
             candidates.sort(key=lambda c: c.cosine_score, reverse=True)
             return candidates[:settings.RAG_FUSION_TOP_K]
 
+        mastery_lookup = _build_mastery_lookup(reader_profile)
+
         # 为每个候选计算融合分
         for c in candidates:
             degree_factor = self._graph_degree_factor(c.entities, graph_info)
-            c.fused_score = c.cosine_score * (1 + settings.RAG_FUSION_ALPHA * degree_factor)
+            personal = compute_personal_factor(c.entities, mastery_lookup, settings.RAG_PERSONAL_ALPHA)
+            c.fused_score = c.cosine_score * (1 + settings.RAG_FUSION_ALPHA * degree_factor) * personal
 
         candidates.sort(key=lambda c: c.fused_score, reverse=True)
         return candidates[:settings.RAG_FUSION_TOP_K]

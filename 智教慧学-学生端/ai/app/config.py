@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     # 图信号融合增益系数：score = cosine × (1 + α × degree_factor)
     # α=0 时退化为纯余弦排序；增益式避免新并入笔记（低度实体）被系统性沉底
     RAG_FUSION_ALPHA: float = 0.3
+    # 个人相关度系数（个性化方向三 3.2 薄弱加权检索）：
+    # 融合分再乘个人因子——薄弱(≤0.8) 1 + α×(1−掌握度) 前移、已掌握(>0.8) 阻尼 0.7 后移；
+    # α=0 或无画像/无命中实体时因子恒 1，行为与未加权完全一致（冷启动纪律）
+    RAG_PERSONAL_ALPHA: float = 0.3
 
     def get_mcp_server_urls(self) -> list[str]:
         """返回所有待连接的 MCP Server URL 列表
