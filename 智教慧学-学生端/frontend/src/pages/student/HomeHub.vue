@@ -515,20 +515,22 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
               </div>
             </section>
             <section v-for="subject in subjects" :key="subject.id" class="aly-panel subject-card">
-              <div class="subject-head">
-                <h3 class="subject-name">{{ subject.name }}</h3>
-                <div class="head-right">
-                  <span class="subject-progress mono">{{ subject.progress }}%</span>
+              <!-- 左：课程与进度摘要（大号进度数字做视觉锚点） -->
+              <div class="subject-summary">
+                <div class="subject-head">
+                  <h3 class="subject-name">{{ subject.name }}</h3>
                   <button class="aly-btn-ghost graph-link" @click="navigateTo('/student/knowledge', subject.id)">知识图谱</button>
+                </div>
+                <div class="progress-row">
+                  <span class="subject-progress mono">{{ subject.progress }}<small>%</small></span>
+                  <span class="progress-label">课程进度</span>
+                </div>
+                <div class="track">
+                  <div class="track-fill" :style="{ width: subject.progress + '%' }" />
                 </div>
               </div>
 
-              <!-- 进度条（aly 语言：细轨 + accent 填充） -->
-              <div class="track">
-                <div class="track-fill" :style="{ width: subject.progress + '%' }" />
-              </div>
-
-              <!-- 双磁贴：为你推荐 / 巩固（宽卡下填充横向空间） -->
+              <!-- 右：为你推荐 / 巩固磁贴 -->
               <div class="subject-actions">
                 <div class="action-tile" :title="subject.latestMsg">
                   <span class="action-label">为你推荐 · 薄弱优先</span>
@@ -549,10 +551,15 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
             <section class="aly-panel ai-panel">
               <div class="aly-section-title">AI 助学建议</div>
 
-              <!-- 未分析 -->
+              <!-- 未分析：维度预览 + 通栏按钮（撑起面板，不留大片空白） -->
               <div v-if="!analysisResult && !analysisLoading && !analysisError" class="ai-idle">
-                <p class="ai-desc">综合掌握度、错题记录与个人评级，生成你的学习分析报告。</p>
-                <button class="aly-btn" @click="triggerAnalysis">开始 AI 分析</button>
+                <p class="ai-desc">综合以下三个维度，生成你的专属学习分析报告：</p>
+                <div class="dim-preview">
+                  <span class="aly-badge">个人评级</span>
+                  <span class="aly-badge">知识图谱掌握</span>
+                  <span class="aly-badge">错题记录</span>
+                </div>
+                <button class="aly-btn ai-cta" @click="triggerAnalysis">开始 AI 分析</button>
               </div>
 
               <!-- 加载中 -->
@@ -938,7 +945,7 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
    不设 align-items:start——两栏面板等高（拉伸对齐）更整齐 */
 .dash-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-columns: minmax(0, 1fr) 420px;
   gap: 16px;
   margin-top: 14px;
 }
@@ -970,6 +977,18 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   flex-direction: column;
   gap: 10px;
   align-items: flex-start;
+}
+
+/* 未分析态：维度预览 + 通栏按钮，撑起面板高度 */
+.dim-preview {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ai-cta {
+  width: 100%;
+  justify-content: center;
 }
 
 .ai-desc {
@@ -1082,10 +1101,18 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   }
 }
 
+/* 学科卡：横向 dashboard 条——左摘要（大号进度数字做锚点）+ 右双磁贴，宽度被内容填满 */
 .subject-card {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  gap: 18px;
+  align-items: stretch;
+
+  .subject-summary {
+    flex: 0 0 230px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
 
   .subject-head {
     display: flex;
@@ -1100,22 +1127,59 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
       color: var(--text-primary);
     }
 
-    .head-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-shrink: 0;
-    }
-
-    .subject-progress {
-      font-size: 15px;
-      font-weight: 700;
-      color: var(--color-primary);
-    }
-
     .graph-link {
       padding: 3px 12px;
       font-size: 11px;
+    }
+  }
+
+  .progress-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 2px;
+
+    .subject-progress {
+      font-size: 34px;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--color-primary);
+
+      small {
+        font-size: 15px;
+        font-weight: 700;
+        margin-left: 1px;
+      }
+    }
+
+    .progress-label {
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+  }
+
+  .track {
+    margin-top: auto; // 进度条贴摘要块底部
+  }
+
+  .subject-actions {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    border-left: 1px solid var(--bg-divider);
+    padding-left: 18px;
+  }
+}
+
+@media (max-width: 760px) {
+  .subject-card {
+    flex-direction: column;
+
+    .subject-actions {
+      border-left: none;
+      padding-left: 0;
     }
   }
 }
