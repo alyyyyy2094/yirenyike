@@ -65,7 +65,7 @@
 
 
 ### 基础设施
-- [x] 建 GitHub 远程仓库并推送 main：**alyyyyy2094/zhihuijiaoxue**（私有；本机 git 已配置 github.com 专用代理 `http.https://github.com/.proxy=127.0.0.1:7892`，代理换端口需同步更新；gh CLI 已登录）
+- [x] 建 GitHub 远程仓库并推送 main：**alyyyyy2094/zhihuijiaoxue**（私有；本机 git 已配置 github.com 专用代理 `http.https://github.com/.proxy=127.0.0.1:7892`，代理换端口需同步更新；gh CLI 已登录；代理 HTTP/2 隧道下 git push 报 TLS unexpected eof 时追加 `-c http.version=HTTP/1.1` 可稳定推送）
 - [ ] learning_plan 死维度剥离：teacher_opinion（ai 两文件 + 前端两文件，权重 4→3）
 - [x] **节点稳定 UID 引入（2026-10-05，改善项 6/7 地基）**：AGE 节点 `n.uid`（uuid4，首次入图生成，合并以基准图为准）→ 全部查询接口透出 → `questions`/`student_knowledge_mastery` 加 `kg_node_uid` 双写列（alembic 004，名字仍是现行主键）；存量已回填（AGE 318 节点 + 32 题）；名字挂接纪律入 AGENTS.md 红线 6，决策记录见 docs/plans/智教慧学-图谱决策-节点稳定UID与名字挂接纪律.md
 - [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump（**注意：2026-10-04 图谱数据已清空，db_dump.sql 里的旧图谱视为废弃；重导出前不要还原 dump，否则旧图会回来**）
