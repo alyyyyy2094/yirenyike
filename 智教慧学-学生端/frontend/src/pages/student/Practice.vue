@@ -48,6 +48,11 @@
                 〔{{ flowScopeLabel }}〕未做 {{ flowStats.untouched }} · 错题 {{ flowStats.wrong }} · 已掌握 {{ flowStats.done_right }} / 共 {{ flowStats.total }}
               </span>
               <div class="question-actions">
+                <template v-if="isAnswerSubmitted">
+                  <!-- 提交后动作条放题头：始终可见可点（原在解析尾部，长解析要滚很久） -->
+                  <el-button size="small" type="primary" :loading="flowLoading" @click="loadFlowQuestion(currentQuestion.question_id)">下一题</el-button>
+                  <el-button size="small" type="success" plain @click="flowSimilar">相似题</el-button>
+                </template>
                 <el-button size="small" type="info" plain @click="goBack">退出刷题</el-button>
               </div>
             </template>
@@ -63,7 +68,7 @@
             </template>
           </div>
           <div class="scroll-area relative-area">
-            <div class="stem-content">{{ currentQuestion.question_description }}</div>
+            <div class="stem-content" v-html="renderMathText(currentQuestion.question_description)"></div>
             
             <div class="answer-area">
               <div class="flex justify-between items-center mb-3">
@@ -92,7 +97,7 @@
               <div v-if="currentQuestion.question_type === 'single_choice' || currentQuestion.question_type === 'choice'">
                 <el-radio-group v-model="userAnswer" class="custom-radio-group" :disabled="isAnswerSubmitted">
                   <el-radio v-for="opt in parsedOptions" :key="opt.label" :value="opt.label">
-                    {{ opt.label }}. {{ opt.text }}
+                    {{ opt.label }}. <span v-html="renderMathText(opt.text)"></span>
                   </el-radio>
                 </el-radio-group>
               </div>
@@ -101,7 +106,7 @@
               <div v-else-if="currentQuestion.question_type === 'multiple_choice'">
                 <el-checkbox-group v-model="userAnswerArray" class="custom-checkbox-group" :disabled="isAnswerSubmitted">
                   <el-checkbox v-for="opt in parsedOptions" :key="opt.label" :value="opt.label">
-                    {{ opt.label }}. {{ opt.text }}
+                    {{ opt.label }}. <span v-html="renderMathText(opt.text)"></span>
                   </el-checkbox>
                 </el-checkbox-group>
               </div>
@@ -162,13 +167,6 @@
                 />
               </div>
             </div>
-            <!-- 刷题流：提交后出现"下一题 / 相似题"动作条 -->
-            <div v-if="isFlowMode && isAnswerSubmitted" class="flow-actions">
-              <el-button type="primary" :loading="flowLoading" @click="loadFlowQuestion(currentQuestion.question_id)">
-                下一题（随机未做/错题）
-              </el-button>
-              <el-button type="success" plain @click="flowSimilar">相似题（同知识点）</el-button>
-            </div>
             <!-- 占位，确保底部不被遮挡 -->
             <div class="spacer"></div>
           </div>
@@ -203,8 +201,8 @@
           <h3 class="title-red">答案与解释</h3>
           <div class="scroll-area">
             <div class="explanation-content" v-if="isAnswerSubmitted">
-              <p><strong>正确答案：</strong> {{ currentQuestion.question_answer }}</p>
-              <p class="mt-2" v-if="currentQuestion.question_explanation">{{ currentQuestion.question_explanation }}</p>
+              <p><strong>正确答案：</strong> <span v-html="renderMathText(currentQuestion.question_answer)"></span></p>
+              <p class="mt-2" v-if="currentQuestion.question_explanation"><span v-html="renderMathText(currentQuestion.question_explanation)"></span></p>
             </div>
             <div class="unsubmitted-notice" v-else>
               <el-icon class="mr-2"><Warning /></el-icon>
@@ -420,6 +418,7 @@
 import { ref, onMounted, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import katex from 'katex'
 import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, type Question } from '@/api/practice'
 import { fetchQuestionAnalysis, type QuestionAnalysisResult } from '@/api/questionAnalysis'
 import { sendQuickMessage, sendGuidedHint, type ChatHistoryItem, type GuidedHintMeta } from '@/api/ai'
@@ -588,6 +587,30 @@ async function sendAsk() {
 
 function scrollAskLog() {
   if (askLogEl.value) askLogEl.value.scrollTop = askLogEl.value.scrollHeight
+}
+
+// ---- 题面数学公式渲染：卷题原文含 LaTeX（$O(\log n)$ 等），纯文本插值会露出标记。
+// 只把 $$..$$ / $..$ 段交给 KaTeX，其余文本一律 HTML 转义（题面不做 markdown，防注入） ----
+function renderMathText(text: string | null | undefined): string {
+  if (!text) return ''
+  const escapeHtml = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  let out = ''
+  let last = 0
+  const re = /\$\$([\s\S]+?)\$\$|\$([^\$\n]+?)\$/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    out += escapeHtml(text.slice(last, m.index))
+    const math = (m[1] ?? m[2]).trim()
+    try {
+      out += katex.renderToString(math, { displayMode: !!m[1], throwOnError: false })
+    } catch {
+      out += escapeHtml(m[0])
+    }
+    last = m.index + m[0].length
+  }
+  out += escapeHtml(text.slice(last))
+  return out
 }
 
 // ---- 引导式问答（阶段 4）：开关默认读偏好严格度（socratic=开，direct/未设置=关）；
@@ -1415,13 +1438,6 @@ const parsedOptions = computed(() => {
   font-size: 11px;
   color: var(--text-tertiary);
   white-space: nowrap;
-}
-
-.flow-actions {
-  display: flex;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--bg-divider);
 }
 
 .flow-exhausted {
