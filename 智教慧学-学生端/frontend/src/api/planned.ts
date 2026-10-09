@@ -48,7 +48,8 @@ export const STUCK_ENDPOINTS: EndpointSpec[] = [
   { method: 'PUT', path: '/stuck-points/{id}', desc: '标记已解决 / 编辑条目（实现为 PUT；条目可增删是噪声唯一闸门）', status: 'live' },
   { method: 'DELETE', path: '/stuck-points/{id}', desc: '删除卡点', status: 'live' },
   { method: 'POST', path: '/stuck-points/{id}/redo', desc: '卡点重做：返回该知识点题目 idList（前端带进练习面板）', status: 'live' },
-  { method: 'POST', path: '/stuck-points/distill', desc: 'LLM 提炼合并同点反复卡（可选增强）', status: 'planned' },
+  { method: 'POST', path: '/stuck-points/distill/preview', desc: '同点多条卡点 AI 归并建议（确认制不落库，2026-10-09 落地）', status: 'live' },
+  { method: 'POST', path: '/stuck-points/distill/confirm', desc: '执行归并：旧条目 resolved + 新建归并条目（可追溯不删除）', status: 'live' },
 ]
 
 /* ---------------- 基准库管理（普遍性地基，改善项 2/3/5） ---------------- */
