@@ -78,8 +78,8 @@ export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
 
 export const MISTAKE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/mistakes/patterns', desc: '当前错题按知识点/题型只读汇总（已接通，错题共性页；不诊断具体误区）', status: 'live' },
+  { method: 'POST', path: '/mistakes/insight', desc: 'AI 误区归纳：按知识点归纳当前错题的共性理解偏差与补救建议（手动触发，软证据仅供参考不落库；失败降级空归纳）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records?wrong=true', desc: '原始错题记录（已接通，共性的数据源）', status: 'live' },
-  { method: 'POST', path: '/mistakes/patterns/{id}/practice', desc: '按模式"再练一组"', status: 'planned' },
 ]
 
 /* ---------------- 偏好设置（状态类输入的档位，落地方案·user_preferences） ---------------- */

@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI
 
-from app.api import analysis, chat, exam, kg, learning_plan, question_analysis, qa_score, stuck_extract
+from app.api import analysis, chat, exam, kg, learning_plan, question_analysis, qa_score, stuck_extract, mistake_insight
 from app.agent.router import router as agent_router
 from app.config import settings
 from app.dependencies import verify_service_token
@@ -78,6 +78,9 @@ app.include_router(qa_score.router, prefix="/analysis", tags=["AI 简答题评�
 
 # 卡点提炼路由（做题问答会话 → 候选卡点，确认制不落库）
 app.include_router(stuck_extract.router, prefix="/analysis", tags=["AI 卡点提炼"], dependencies=auth_dep)
+
+# 错题共性误区归纳路由（当前错题 → 按知识点的误区与补救建议，软证据只管说法）
+app.include_router(mistake_insight.router, prefix="/analysis", tags=["AI 错题误区归纳"], dependencies=auth_dep)
 
 # OCR 路由 — 无需认证
 app.include_router(ocr_router, prefix="/ocr", tags=["OCR 文档解析"])
