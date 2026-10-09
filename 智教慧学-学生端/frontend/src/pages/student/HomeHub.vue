@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { fetchDashboardProgress } from '@/api/learning'
 import { fetchReviewDue } from '@/api/consolidation'
 import { fetchStuckPoints } from '@/api/consolidation'
+import { fetchCurrentPlans } from '@/api/plans'
 import request from '@/utils/request'
 
 const router = useRouter()
@@ -28,13 +29,16 @@ const graphCount = ref<number | null>(null)
 const avgProgress = ref<number | null>(null)
 const dueCount = ref<number | null>(null)
 const openStuckCount = ref<number | null>(null)
+/** 学习计划进度 "done/total"（方向五；无计划或无计划项显示 "--"） */
+const planDoneText = ref<string | null>(null)
 
 onMounted(async () => {
-  const [graphs, progress, due, stuck] = await Promise.allSettled([
+  const [graphs, progress, due, stuck, plans] = await Promise.allSettled([
     request.get<GraphInfo[]>('/knowledge/graphs'),
     fetchDashboardProgress(),
     fetchReviewDue(),
     fetchStuckPoints(),
+    fetchCurrentPlans(),
   ])
   if (graphs.status === 'fulfilled' && Array.isArray(graphs.value)) {
     graphCount.value = graphs.value.length
@@ -53,6 +57,18 @@ onMounted(async () => {
   }
   if (stuck.status === 'fulfilled' && Array.isArray(stuck.value)) {
     openStuckCount.value = stuck.value.filter((it: any) => it.status === 'open').length
+  }
+  if (plans.status === 'fulfilled' && Array.isArray(plans.value?.plans) && plans.value.plans.length > 0) {
+    const totals = plans.value.plans.reduce(
+      (acc: { done: number; total: number }, p: any) => ({
+        done: acc.done + (p?.progress?.done ?? 0),
+        total: acc.total + (p?.progress?.total ?? 0),
+      }),
+      { done: 0, total: 0 },
+    )
+    if (totals.total > 0) {
+      planDoneText.value = `${totals.done}/${totals.total}`
+    }
   }
 })
 
@@ -85,6 +101,7 @@ const stats = computed<StatCard[]>(() => [
   { label: '学科平均进度', value: progressText.value, icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
   { label: '今日待复习', value: dueCount.value === null ? '--' : String(dueCount.value), icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6' },
   { label: '未解决卡点', value: openStuckCount.value === null ? '--' : String(openStuckCount.value), icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' },
+  { label: '计划完成', value: planDoneText.value === null ? '--' : planDoneText.value, icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
 ])
 
 interface FeatureCard {
@@ -205,7 +222,7 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 /* 统计卡 */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 14px;
 }
 

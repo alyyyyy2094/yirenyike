@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 8fV0fuYWhuKYf3KaXMGQiduWz1feEuSvVcVNtf31UtsAayLwDxFLmAtanUKbXzn
+\restrict 7dvdB2aw6fboskyENI9YecaT0HCx5GDwYsabjz7zVgo7OuUFr3nIah3CyEd6uDS
 
 -- Dumped from database version 16.15 (Debian 16.15-1.pgdg12+2)
 -- Dumped by pg_dump version 16.15 (Debian 16.15-1.pgdg12+2)
@@ -29,6 +29,9 @@ ALTER TABLE IF EXISTS ONLY public.review_items DROP CONSTRAINT IF EXISTS review_
 ALTER TABLE IF EXISTS ONLY public.review_items DROP CONSTRAINT IF EXISTS review_items_question_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.questions DROP CONSTRAINT IF EXISTS questions_kg_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.questions DROP CONSTRAINT IF EXISTS questions_course_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.plan_items DROP CONSTRAINT IF EXISTS plan_items_plan_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.learning_plans DROP CONSTRAINT IF EXISTS learning_plans_stu_id_fkey;
+ALTER TABLE IF EXISTS ONLY public.learning_plans DROP CONSTRAINT IF EXISTS learning_plans_course_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.document_chunks DROP CONSTRAINT IF EXISTS fk_document_chunks_kg_graph;
 ALTER TABLE IF EXISTS ONLY public.exercise_records DROP CONSTRAINT IF EXISTS exercise_records_stu_id_fkey;
 ALTER TABLE IF EXISTS ONLY public.exercise_records DROP CONSTRAINT IF EXISTS exercise_records_question_id_fkey;
@@ -49,6 +52,10 @@ DROP INDEX IF EXISTS public.ix_questions_kg_node_name;
 DROP INDEX IF EXISTS public.ix_questions_kg_id;
 DROP INDEX IF EXISTS public.ix_questions_difficulty;
 DROP INDEX IF EXISTS public.ix_questions_course_id;
+DROP INDEX IF EXISTS public.ix_plan_items_plan;
+DROP INDEX IF EXISTS public.ix_plan_items_node;
+DROP INDEX IF EXISTS public.ix_learning_plans_stu;
+DROP INDEX IF EXISTS public.ix_learning_plans_course;
 DROP INDEX IF EXISTS public.ix_kg_graphs_course_id;
 DROP INDEX IF EXISTS public.ix_exercise_records_stu_node;
 DROP INDEX IF EXISTS public.ix_exercise_records_stu_id;
@@ -74,6 +81,8 @@ ALTER TABLE IF EXISTS ONLY public.stuck_points DROP CONSTRAINT IF EXISTS stuck_p
 ALTER TABLE IF EXISTS ONLY public.source_documents DROP CONSTRAINT IF EXISTS source_documents_pkey;
 ALTER TABLE IF EXISTS ONLY public.review_items DROP CONSTRAINT IF EXISTS review_items_pkey;
 ALTER TABLE IF EXISTS ONLY public.questions DROP CONSTRAINT IF EXISTS questions_pkey;
+ALTER TABLE IF EXISTS ONLY public.plan_items DROP CONSTRAINT IF EXISTS plan_items_pkey;
+ALTER TABLE IF EXISTS ONLY public.learning_plans DROP CONSTRAINT IF EXISTS learning_plans_pkey;
 ALTER TABLE IF EXISTS ONLY public.kg_graphs DROP CONSTRAINT IF EXISTS kg_graphs_pkey;
 ALTER TABLE IF EXISTS ONLY public.kg_graphs DROP CONSTRAINT IF EXISTS kg_graphs_graph_name_key;
 ALTER TABLE IF EXISTS ONLY public.exercise_records DROP CONSTRAINT IF EXISTS exercise_records_pkey;
@@ -94,6 +103,8 @@ ALTER TABLE IF EXISTS public.stuck_points ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.source_documents ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.review_items ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.questions ALTER COLUMN question_id DROP DEFAULT;
+ALTER TABLE IF EXISTS public.plan_items ALTER COLUMN id DROP DEFAULT;
+ALTER TABLE IF EXISTS public.learning_plans ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.kg_graphs ALTER COLUMN id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.exercise_records ALTER COLUMN do_id DROP DEFAULT;
 ALTER TABLE IF EXISTS public.exam_questions ALTER COLUMN id DROP DEFAULT;
@@ -125,6 +136,10 @@ DROP SEQUENCE IF EXISTS public.review_items_id_seq;
 DROP TABLE IF EXISTS public.review_items;
 DROP SEQUENCE IF EXISTS public.questions_question_id_seq;
 DROP TABLE IF EXISTS public.questions;
+DROP SEQUENCE IF EXISTS public.plan_items_id_seq;
+DROP TABLE IF EXISTS public.plan_items;
+DROP SEQUENCE IF EXISTS public.learning_plans_id_seq;
+DROP TABLE IF EXISTS public.learning_plans;
 DROP SEQUENCE IF EXISTS public.kg_graphs_id_seq;
 DROP TABLE IF EXISTS public.kg_graphs;
 DROP SEQUENCE IF EXISTS public.exercise_records_do_id_seq;
@@ -828,6 +843,93 @@ ALTER SEQUENCE public.kg_graphs_id_seq OWNED BY public.kg_graphs.id;
 
 
 --
+-- Name: learning_plans; Type: TABLE; Schema: public; Owner: chuma
+--
+
+CREATE TABLE public.learning_plans (
+    id bigint NOT NULL,
+    stu_id bigint NOT NULL,
+    course_id bigint NOT NULL,
+    kg_id bigint,
+    week_label character varying(16) NOT NULL,
+    overall_goal text,
+    plan_detail json,
+    status character varying(16) DEFAULT 'active'::character varying NOT NULL,
+    created_at timestamp without time zone DEFAULT now(),
+    updated_at timestamp without time zone DEFAULT now(),
+    CONSTRAINT ck_plan_status CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'superseded'::character varying])::text[])))
+);
+
+
+ALTER TABLE public.learning_plans OWNER TO chuma;
+
+--
+-- Name: learning_plans_id_seq; Type: SEQUENCE; Schema: public; Owner: chuma
+--
+
+CREATE SEQUENCE public.learning_plans_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.learning_plans_id_seq OWNER TO chuma;
+
+--
+-- Name: learning_plans_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: chuma
+--
+
+ALTER SEQUENCE public.learning_plans_id_seq OWNED BY public.learning_plans.id;
+
+
+--
+-- Name: plan_items; Type: TABLE; Schema: public; Owner: chuma
+--
+
+CREATE TABLE public.plan_items (
+    id bigint NOT NULL,
+    plan_id bigint NOT NULL,
+    kg_node_name character varying(128) NOT NULL,
+    current_mastery double precision DEFAULT '0'::double precision NOT NULL,
+    target_mastery double precision DEFAULT '0.7'::double precision NOT NULL,
+    actions json,
+    status character varying(16) DEFAULT 'pending'::character varying NOT NULL,
+    done_at timestamp without time zone,
+    done_reason character varying(16),
+    created_at timestamp without time zone DEFAULT now(),
+    updated_at timestamp without time zone DEFAULT now(),
+    CONSTRAINT ck_plan_item_current CHECK (((current_mastery >= (0)::double precision) AND (current_mastery <= (1)::double precision))),
+    CONSTRAINT ck_plan_item_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'done'::character varying])::text[]))),
+    CONSTRAINT ck_plan_item_target CHECK (((target_mastery >= (0)::double precision) AND (target_mastery <= (1)::double precision)))
+);
+
+
+ALTER TABLE public.plan_items OWNER TO chuma;
+
+--
+-- Name: plan_items_id_seq; Type: SEQUENCE; Schema: public; Owner: chuma
+--
+
+CREATE SEQUENCE public.plan_items_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER SEQUENCE public.plan_items_id_seq OWNER TO chuma;
+
+--
+-- Name: plan_items_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: chuma
+--
+
+ALTER SEQUENCE public.plan_items_id_seq OWNED BY public.plan_items.id;
+
+
+--
 -- Name: questions; Type: TABLE; Schema: public; Owner: chuma
 --
 
@@ -1215,6 +1317,20 @@ ALTER TABLE ONLY public.exercise_records ALTER COLUMN do_id SET DEFAULT nextval(
 --
 
 ALTER TABLE ONLY public.kg_graphs ALTER COLUMN id SET DEFAULT nextval('public.kg_graphs_id_seq'::regclass);
+
+
+--
+-- Name: learning_plans id; Type: DEFAULT; Schema: public; Owner: chuma
+--
+
+ALTER TABLE ONLY public.learning_plans ALTER COLUMN id SET DEFAULT nextval('public.learning_plans_id_seq'::regclass);
+
+
+--
+-- Name: plan_items id; Type: DEFAULT; Schema: public; Owner: chuma
+--
+
+ALTER TABLE ONLY public.plan_items ALTER COLUMN id SET DEFAULT nextval('public.plan_items_id_seq'::regclass);
 
 
 --
@@ -3207,7 +3323,7 @@ COPY kg_ds_textbook_f1504950._ag_label_vertex (id, properties) FROM stdin;
 --
 
 COPY public.alembic_version (version_num) FROM stdin;
-012
+013
 \.
 
 
@@ -3607,6 +3723,22 @@ COPY public.kg_graphs (id, graph_name, original_filename, file_path, node_count,
 
 
 --
+-- Data for Name: learning_plans; Type: TABLE DATA; Schema: public; Owner: chuma
+--
+
+COPY public.learning_plans (id, stu_id, course_id, kg_id, week_label, overall_goal, plan_detail, status, created_at, updated_at) FROM stdin;
+\.
+
+
+--
+-- Data for Name: plan_items; Type: TABLE DATA; Schema: public; Owner: chuma
+--
+
+COPY public.plan_items (id, plan_id, kg_node_name, current_mastery, target_mastery, actions, status, done_at, done_reason, created_at, updated_at) FROM stdin;
+\.
+
+
+--
 -- Data for Name: questions; Type: TABLE DATA; Schema: public; Owner: chuma
 --
 
@@ -3938,6 +4070,7 @@ COPY public.students (stu_id, stu_name, stu_gender, stu_email, stu_pwd, created_
 
 COPY public.user_preferences (stu_id, exam_date, goal, explanation_style, strictness, personalization, updated_at) FROM stdin;
 14	\N	数据结构期末 90+	example	socratic	t	2026-10-08 13:11:54.121471
+1	\N	\N	neutral	direct	t	2026-10-09 10:56:38.880772
 \.
 
 
@@ -4058,6 +4191,20 @@ SELECT pg_catalog.setval('public.exercise_records_do_id_seq', 66, true);
 --
 
 SELECT pg_catalog.setval('public.kg_graphs_id_seq', 6, true);
+
+
+--
+-- Name: learning_plans_id_seq; Type: SEQUENCE SET; Schema: public; Owner: chuma
+--
+
+SELECT pg_catalog.setval('public.learning_plans_id_seq', 1, false);
+
+
+--
+-- Name: plan_items_id_seq; Type: SEQUENCE SET; Schema: public; Owner: chuma
+--
+
+SELECT pg_catalog.setval('public.plan_items_id_seq', 1, false);
 
 
 --
@@ -4213,6 +4360,22 @@ ALTER TABLE ONLY public.kg_graphs
 
 ALTER TABLE ONLY public.kg_graphs
     ADD CONSTRAINT kg_graphs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: learning_plans learning_plans_pkey; Type: CONSTRAINT; Schema: public; Owner: chuma
+--
+
+ALTER TABLE ONLY public.learning_plans
+    ADD CONSTRAINT learning_plans_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: plan_items plan_items_pkey; Type: CONSTRAINT; Schema: public; Owner: chuma
+--
+
+ALTER TABLE ONLY public.plan_items
+    ADD CONSTRAINT plan_items_pkey PRIMARY KEY (id);
 
 
 --
@@ -4402,6 +4565,34 @@ CREATE INDEX ix_kg_graphs_course_id ON public.kg_graphs USING btree (course_id);
 
 
 --
+-- Name: ix_learning_plans_course; Type: INDEX; Schema: public; Owner: chuma
+--
+
+CREATE INDEX ix_learning_plans_course ON public.learning_plans USING btree (stu_id, course_id, status);
+
+
+--
+-- Name: ix_learning_plans_stu; Type: INDEX; Schema: public; Owner: chuma
+--
+
+CREATE INDEX ix_learning_plans_stu ON public.learning_plans USING btree (stu_id, status);
+
+
+--
+-- Name: ix_plan_items_node; Type: INDEX; Schema: public; Owner: chuma
+--
+
+CREATE INDEX ix_plan_items_node ON public.plan_items USING btree (kg_node_name);
+
+
+--
+-- Name: ix_plan_items_plan; Type: INDEX; Schema: public; Owner: chuma
+--
+
+CREATE INDEX ix_plan_items_plan ON public.plan_items USING btree (plan_id, status);
+
+
+--
 -- Name: ix_questions_course_id; Type: INDEX; Schema: public; Owner: chuma
 --
 
@@ -4549,6 +4740,30 @@ ALTER TABLE ONLY public.document_chunks
 
 
 --
+-- Name: learning_plans learning_plans_course_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: chuma
+--
+
+ALTER TABLE ONLY public.learning_plans
+    ADD CONSTRAINT learning_plans_course_id_fkey FOREIGN KEY (course_id) REFERENCES public.courses(course_id);
+
+
+--
+-- Name: learning_plans learning_plans_stu_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: chuma
+--
+
+ALTER TABLE ONLY public.learning_plans
+    ADD CONSTRAINT learning_plans_stu_id_fkey FOREIGN KEY (stu_id) REFERENCES public.students(stu_id);
+
+
+--
+-- Name: plan_items plan_items_plan_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: chuma
+--
+
+ALTER TABLE ONLY public.plan_items
+    ADD CONSTRAINT plan_items_plan_id_fkey FOREIGN KEY (plan_id) REFERENCES public.learning_plans(id);
+
+
+--
 -- Name: questions questions_course_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: chuma
 --
 
@@ -4640,5 +4855,5 @@ ALTER TABLE ONLY public.user_preferences
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 8fV0fuYWhuKYf3KaXMGQiduWz1feEuSvVcVNtf31UtsAayLwDxFLmAtanUKbXzn
+\unrestrict 7dvdB2aw6fboskyENI9YecaT0HCx5GDwYsabjz7zVgo7OuUFr3nIah3CyEd6uDS
 

@@ -1,66 +1,57 @@
 <script setup lang="ts">
 /**
- * 学习计划 —— aly 风格重写版。
- * 功能与旧版一致：按学科生成 AI 学习规划（总体目标/薄弱点/每周计划/优先突破点）。
- * 数据接口：/ai/analysis/learning_plan（经 backend 网关）。
- * 方向五落地后，这里将升级为结构化计划（计划项挂图谱坐标、自动核销）。
+ * 学习计划 —— 结构化核销版（个性化落地方案方向五）。
+ * 主视图：当前 active 计划（计划项挂知识点坐标、掌握度达标由做题自动核销）；
+ * 讲义文字部分（每周计划/优先突破点）随 plan_detail 一并展示。
+ * 生成入口：POST /ai/analysis/learning_plan（ai 网关成功后落库，本页重新拉取）。
+ * 无计划时自动生成一次；"重新生成"仅在已有结果后出现。
  */
 import { ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
-import { fetchLearningPlan, type LearningPlanResult, type SubjectPlan } from '@/api/learningPlan'
-import AlyIllustration from '@/components/aly/AlyIllustration.vue'
+import { fetchLearningPlan } from '@/api/learningPlan'
+import { fetchCurrentPlans, deletePlanItem, type CurrentPlan, type PlanItemOut } from '@/api/plans'
 
+const router = useRouter()
 const authStore = useAuthStore()
 
-// 学生姓名（优先从 Store 获取）
-const studentName = ref(authStore.user?.name || '学习者')
-
-// 规划状态
-const planLoading = ref(false)
-const planResult = ref<LearningPlanResult | null>(null)
+// 计划状态
+const plans = ref<CurrentPlan[] | null>(null)
+const plansLoading = ref(false)
+const generating = ref(false)
 const globalError = ref('')
 
-// 三维度元数据
-const dimensionMeta = [
-  { key: 'ai_analysis', label: 'AI 分析' },
-  { key: 'knowledge_mastery', label: '知识图谱' },
-  { key: 'exercise', label: '习题情况' },
-] as const
-
-/** 判断某学科某维度是否可用 */
-const dimAvailable = (subject: SubjectPlan, dimKey: string): boolean => {
-  const detail = subject.dimensions_detail?.[dimKey] as { available?: boolean } | undefined
-  return !!detail?.available
+const loadCurrent = async () => {
+  plansLoading.value = true
+  try {
+    const result = await fetchCurrentPlans()
+    plans.value = result.plans || []
+  } catch {
+    plans.value = null
+  } finally {
+    plansLoading.value = false
+  }
 }
 
-/** 状态文案 */
-const statusText = (status: string): string => {
-  if (status === 'ok') return '已生成规划'
-  if (status === 'insufficient') return '维度不足'
-  if (status === 'db_error') return '数据异常'
-  return status
-}
-
-/** 加载学习规划 */
-const loadPlan = async () => {
+/** 生成新规划（ai 网关成功后已落库，成功后重新拉取当前计划） */
+const generate = async () => {
   const userId = authStore.user?.id
   if (!userId) {
     ElMessage.warning('无法获取用户信息，请重新登录')
     return
   }
-
-  planLoading.value = true
+  generating.value = true
   globalError.value = ''
-  planResult.value = null
-
   try {
     const result = await fetchLearningPlan(userId)
     if (result.error) {
-      // 全局错误（数据库异常 / 无学科）
       globalError.value = result.error_message || '学习规划生成失败，请稍后重试'
     } else {
-      planResult.value = result
+      await loadCurrent()
+      if (result.plan_persisted && !result.plan_persisted.saved) {
+        ElMessage.warning('计划已生成但落库失败，本次仅展示文本内容')
+      }
     }
   } catch (err: any) {
     console.error('学习规划请求失败:', err)
@@ -73,13 +64,50 @@ const loadPlan = async () => {
     }
     globalError.value = msg
   } finally {
-    planLoading.value = false
+    generating.value = false
   }
 }
 
-onMounted(() => {
-  // 页面加载时自动生成一次规划
-  loadPlan()
+/** 计划项掌握度展示值：优先账本现值，无记录回退生成时快照 */
+const itemMastery = (item: PlanItemOut): number =>
+  item.live_mastery ?? item.current_mastery
+
+const masteryPercent = (v: number): string => `${Math.round(v * 100)}%`
+
+/** 去练：带知识点进刷题流（未做优先+错题重现） */
+const goPractice = (plan: CurrentPlan, item: PlanItemOut) => {
+  router.push({
+    path: '/student/practice',
+    query: { mode: 'flow', module: String(plan.course_id), names: item.kg_node_name },
+  })
+}
+
+const removeItem = async (item: PlanItemOut) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定移除计划项「${item.kg_node_name}」吗？该知识点不再计入本计划进度。`,
+      '移除计划项',
+      { type: 'warning', confirmButtonText: '移除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await deletePlanItem(item.id)
+    ElMessage.success('已移除')
+    await loadCurrent()
+  } catch {
+    ElMessage.error('移除失败，请稍后重试')
+  }
+}
+
+onMounted(async () => {
+  await loadCurrent()
+  // 冷启动：请求成功但无任何计划时自动生成一次（与旧版"进页生成"行为一致；
+  // 请求失败时 plans 为 null，不自动重试生成，交由用户手动）
+  if (Array.isArray(plans.value) && plans.value.length === 0) {
+    await generate()
+  }
 })
 </script>
 
@@ -91,14 +119,14 @@ onMounted(() => {
         <div>
           <h1 class="page-title">学习计划</h1>
         </div>
-        <button v-if="planResult && !planLoading" class="aly-btn-ghost" @click="loadPlan">
+        <button v-if="plans && plans.length > 0 && !generating" class="aly-btn-ghost" @click="generate">
           <svg viewBox="0 0 24 24" class="btn-ico"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
           重新生成
         </button>
       </header>
 
-      <!-- 加载状态 -->
-      <section v-if="planLoading" class="plan-state aly-panel">
+      <!-- 生成中 -->
+      <section v-if="generating" class="plan-state aly-panel">
         <span class="spinner" />
         <p class="state-text">AI 正在为各学科制定学习规划...</p>
         <p class="state-sub">正在综合 AI 分析、知识图谱与习题情况</p>
@@ -107,84 +135,92 @@ onMounted(() => {
       <!-- 全局错误 -->
       <section v-else-if="globalError" class="plan-state aly-panel">
         <p class="state-err">{{ globalError }}</p>
-        <button class="aly-btn-ghost" @click="loadPlan">重试</button>
+        <button class="aly-btn-ghost" @click="generate">重试</button>
       </section>
 
-      <!-- 未加载 -->
-      <section v-else-if="!planResult" class="plan-state aly-panel">
-        <AlyIllustration name="notes" />
-        <p class="state-text">点击"生成学习规划"，AI 将为你的各门学科制定个性化学习规划。</p>
-        <button class="aly-btn" @click="loadPlan">生成学习规划</button>
+      <!-- 计划加载中 -->
+      <section v-else-if="plansLoading && !plans" class="plan-state aly-panel">
+        <span class="spinner" />
+        <p class="state-text">正在加载学习计划...</p>
       </section>
 
-      <!-- 规划结果 -->
-      <template v-else>
-        <section
-          v-for="subject in planResult.subjects"
-          :key="subject.course_id"
-          class="aly-panel subject-plan"
-        >
-          <!-- 学科标题 + 状态 -->
+      <!-- 计划列表 -->
+      <template v-else-if="plans && plans.length > 0">
+        <section v-for="plan in plans" :key="plan.plan_id" class="aly-panel subject-plan">
+          <!-- 计划头：学科 + 周期 + 进度 -->
           <div class="subject-head">
-            <h3 class="subject-name">{{ subject.course_name }}</h3>
+            <h3 class="subject-name">{{ plan.course_name }}</h3>
+            <span class="aly-badge week-badge">{{ plan.week_label }}</span>
             <span
               class="aly-badge"
-              :class="subject.status === 'ok' ? 'aly-badge-green' : subject.status === 'insufficient' ? 'aly-badge-orange' : 'aly-badge-red'"
+              :class="plan.progress.total > 0 && plan.progress.done >= plan.progress.total ? 'aly-badge-green' : 'aly-badge-accent'"
             >
-              {{ statusText(subject.status) }}
+              {{ plan.progress.done }}/{{ plan.progress.total }} 项已完成
             </span>
           </div>
 
-          <!-- 维度可用性 -->
-          <div class="dim-row">
-            <span
-              v-for="dim in dimensionMeta"
-              :key="dim.key"
-              class="aly-badge"
-              :class="dimAvailable(subject, dim.key) ? 'aly-badge-green' : 'aly-badge-orange'"
-            >
-              {{ dim.label }}
-            </span>
+          <div v-if="plan.progress.total > 0" class="progress-track">
+            <div
+              class="progress-fill"
+              :style="{ width: (plan.progress.total > 0 ? (plan.progress.done / plan.progress.total) * 100 : 0) + '%' }"
+            />
           </div>
 
-          <!-- 权重说明 -->
-          <div v-if="subject.status === 'ok'" class="weight-row">
-            <span class="weight-label">维度权重</span>
-            <span v-for="dim in dimensionMeta" :key="dim.key" class="weight-chip mono">
-              {{ dim.label }} {{ ((subject.weights[dim.key] || 0) * 100).toFixed(0) }}%
-            </span>
-          </div>
+          <p v-if="plan.overall_goal" class="goal-text">{{ plan.overall_goal }}</p>
 
-          <!-- 维度不足 -->
-          <div v-if="subject.status === 'insufficient'" class="subject-err">
-            <p class="err-text">{{ subject.error_message }}</p>
-            <p class="err-hint">可能这门学科还没开始学习哦～</p>
-          </div>
+          <!-- 结构化计划项 -->
+          <ul v-if="plan.items.length > 0" class="item-list">
+            <li v-for="item in plan.items" :key="item.id" class="plan-item" :class="{ 'item-done': item.status === 'done' }">
+              <div class="item-top">
+                <span class="item-node">{{ item.kg_node_name }}</span>
+                <span class="aly-badge" :class="item.status === 'done' ? 'aly-badge-green' : 'aly-badge-orange'">
+                  {{ item.status === 'done' ? '已完成' : '进行中' }}
+                </span>
+              </div>
+              <div class="item-progress">
+                <div class="mastery-track">
+                  <div
+                    class="mastery-fill"
+                    :class="itemMastery(item) >= item.target_mastery ? 'fill-done' : ''"
+                    :style="{ width: Math.min(100, itemMastery(item) * 100) + '%' }"
+                  />
+                  <div class="target-mark" :style="{ left: item.target_mastery * 100 + '%' }" />
+                </div>
+                <span class="mastery-text mono">
+                  {{ masteryPercent(itemMastery(item)) }} / 目标 {{ masteryPercent(item.target_mastery) }}
+                </span>
+              </div>
+              <ul v-if="item.actions.length > 0" class="action-list">
+                <li v-for="(a, idx) in item.actions" :key="idx">{{ a.note }}</li>
+              </ul>
+              <div class="item-actions">
+                <button
+                  v-if="item.status === 'pending'"
+                  class="aly-btn-ghost btn-practice"
+                  @click="goPractice(plan, item)"
+                >
+                  去练一组
+                </button>
+                <button class="aly-btn-ghost btn-remove" @click="removeItem(item)">移除</button>
+              </div>
+            </li>
+          </ul>
+          <p v-else class="state-sub">本期规划为讲义文字版，暂无结构化计划项。</p>
 
-          <!-- 数据库异常 -->
-          <div v-else-if="subject.status === 'db_error'" class="subject-err">
-            <p class="err-text">{{ subject.error_message }}</p>
-          </div>
-
-          <!-- 规划成功 -->
-          <div v-else-if="subject.plan" class="plan-detail">
-            <div class="plan-section">
-              <h4 class="sec-title">总体目标</h4>
-              <p class="sec-text">{{ subject.plan.overall_goal }}</p>
-            </div>
-
-            <div v-if="subject.plan.weak_points?.length" class="plan-section">
+          <!-- 讲义文字部分 -->
+          <div v-if="plan.plan_detail" class="plan-detail">
+            <div v-if="plan.plan_detail.weak_points?.length" class="plan-section">
               <h4 class="sec-title">薄弱知识点</h4>
               <div class="chip-list">
-                <span v-for="(wp, idx) in subject.plan.weak_points" :key="idx" class="aly-badge aly-badge-orange chip">{{ wp }}</span>
+                <span v-for="(wp, idx) in plan.plan_detail.weak_points" :key="idx" class="aly-badge aly-badge-orange chip">{{ wp }}</span>
               </div>
             </div>
 
-            <div v-if="subject.plan.weekly_plan?.length" class="plan-section">
+            <div v-if="plan.plan_detail.weekly_plan?.length" class="plan-section">
               <h4 class="sec-title">每周计划</h4>
-              <div v-for="week in subject.plan.weekly_plan" :key="week.week" class="week-item">
+              <div v-for="week in plan.plan_detail.weekly_plan" :key="week.week" class="week-item">
                 <div class="week-head">
-                  <span class="week-badge">第 {{ week.week }} 周</span>
+                  <span class="week-badge2">第 {{ week.week }} 周</span>
                   <span class="week-theme">{{ week.theme }}</span>
                 </div>
                 <ul class="week-tasks">
@@ -194,10 +230,10 @@ onMounted(() => {
               </div>
             </div>
 
-            <div v-if="subject.plan.priority_focus?.length" class="plan-section">
+            <div v-if="plan.plan_detail.priority_focus?.length" class="plan-section">
               <h4 class="sec-title">优先突破点</h4>
               <div class="chip-list">
-                <span v-for="(pf, idx) in subject.plan.priority_focus" :key="idx" class="aly-badge aly-badge-accent chip">
+                <span v-for="(pf, idx) in plan.plan_detail.priority_focus" :key="idx" class="aly-badge aly-badge-accent chip">
                   {{ idx + 1 }}. {{ pf }}
                 </span>
               </div>
@@ -205,6 +241,12 @@ onMounted(() => {
           </div>
         </section>
       </template>
+
+      <!-- 未加载 -->
+      <section v-else class="plan-state aly-panel">
+        <p class="state-text">点击"生成学习规划"，AI 将为你的各门学科制定个性化学习规划。</p>
+        <button class="aly-btn" @click="generate">生成学习规划</button>
+      </section>
     </div>
   </div>
 </template>
@@ -220,12 +262,6 @@ onMounted(() => {
     font-size: 20px;
     font-weight: 700;
     color: var(--text-primary);
-  }
-
-  .page-sub {
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--text-tertiary);
   }
 }
 
@@ -284,6 +320,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 
   .subject-name {
     margin: 0;
@@ -291,44 +328,129 @@ onMounted(() => {
     font-weight: 700;
     color: var(--text-primary);
   }
-}
 
-.dim-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.weight-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-
-  .weight-label {
-    font-size: 11px;
+  .week-badge {
+    background: var(--bg-content);
     color: var(--text-tertiary);
   }
+}
 
-  .weight-chip {
-    font-size: 11px;
-    color: var(--text-secondary);
-    background: var(--bg-content);
+.progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-divider);
+  overflow: hidden;
+
+  .progress-fill {
+    height: 100%;
     border-radius: 999px;
-    padding: 2px 10px;
+    background: var(--color-primary);
+    transition: width 0.3s ease;
   }
 }
 
-.subject-err {
-  .err-text {
-    margin: 0 0 4px;
-    font-size: 12px;
-    color: var(--orange);
+.goal-text {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.item-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plan-item {
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &.item-done {
+    opacity: 0.75;
+  }
+}
+
+.item-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  .item-node {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+}
+
+.item-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  .mastery-track {
+    position: relative;
+    flex: 1;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--bg-divider);
+
+    .mastery-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--color-primary);
+      transition: width 0.3s ease;
+
+      &.fill-done {
+        background: var(--green, var(--color-primary));
+      }
+    }
+
+    /* 目标阈值刻度线 */
+    .target-mark {
+      position: absolute;
+      top: -3px;
+      width: 2px;
+      height: 12px;
+      border-radius: 1px;
+      background: var(--text-tertiary);
+      opacity: 0.6;
+    }
   }
 
-  .err-hint {
-    margin: 0;
+  .mastery-text {
     font-size: 11px;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+}
+
+.action-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+
+  li {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+}
+
+.item-actions {
+  display: flex;
+  gap: 8px;
+
+  .btn-remove {
     color: var(--text-tertiary);
   }
 }
@@ -347,14 +469,6 @@ onMounted(() => {
     font-size: 12px;
     font-weight: 700;
     color: var(--text-primary);
-  }
-
-  .sec-text {
-    margin: 0;
-    font-size: 12px;
-    color: var(--text-secondary);
-    line-height: 1.7;
-    white-space: pre-wrap;
   }
 }
 
@@ -384,7 +498,7 @@ onMounted(() => {
     gap: 10px;
     margin-bottom: 6px;
 
-    .week-badge {
+    .week-badge2 {
       font-size: 11px;
       font-weight: 700;
       color: var(--color-primary);

@@ -115,5 +115,7 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
   { method: 'GET', path: '/practice/next-question', desc: '刷题流抽题：未做优先+错题重现，支持章节知识点/来源试卷（source_paper_id）范围过滤', status: 'live' },
   { method: 'GET', path: '/practice/question-status', desc: '课程全部题目做题三态（分类题库模块对错徽标数据源）', status: 'live' },
-  { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五将结构化落图、自动核销）', status: 'live' },
+  { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五已落地：结构化计划项落库，查看走 /learning/plans/current）', status: 'live' },
+  { method: 'GET', path: '/learning/plans/current', desc: '当前学习计划（结构化计划项+进度+live 掌握度，需登录）', status: 'live' },
+  { method: 'DELETE', path: '/learning/plans/items/{id}', desc: '移除计划项（条目可增删纪律，仅本人计划内可删，需登录）', status: 'live' },
 ]

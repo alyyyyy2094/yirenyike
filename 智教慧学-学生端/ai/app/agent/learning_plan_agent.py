@@ -44,6 +44,11 @@
     ],
     "error": str | None
 }
+
+plan.plan_items 为结构化计划项（方向五核销）：agent 生成后经 _normalize_plan_items
+按掌握度数据服务端校验——节点名必须来自知识图谱维度数据（防臆造），
+current_mastery 以账本实际值覆盖 LLM 输出；backend 落库后由做题钩子按掌握度阈值
+自动核销。
 """
 import json
 import logging
@@ -105,7 +110,7 @@ DATA_COLLECTION_SYSTEM_PROMPT = """你是一位学习规划数据采集助手。
 
 # ── 规划生成系统提示词（权重约束）──────────────────────────────
 def build_plan_system_prompt() -> str:
-    """构建规划生成阶段的系统提示词（约束三维度权重）"""
+    """构建规划生成阶段的系统提示词（约束三维度权重 + 结构化计划项）"""
     return """你是一位专业的数据结构学习规划师。你的任务是为指定学科制定**具体、细粒度、可执行**的学习规划。
 
 ## 规划原则
@@ -118,7 +123,13 @@ def build_plan_system_prompt() -> str:
 ## 输出格式
 
 只输出一行纯 JSON，不要包含任何其他内容、解释或 markdown 标记：
-{"overall_goal":"本学科总体学习目标（100字以内）","weak_points":["薄弱知识点1","薄弱知识点2"],"weekly_plan":[{"week":1,"theme":"本周主题","tasks":["具体任务1","具体任务2"],"exercises":"练习量建议"}],"priority_focus":["优先突破点1","优先突破点2","优先突破点3"]}"""
+{"overall_goal":"本学科总体学习目标（100字以内）","weak_points":["薄弱知识点1","薄弱知识点2"],"weekly_plan":[{"week":1,"theme":"本周主题","tasks":["具体任务1","具体任务2"],"exercises":"练习量建议"}],"priority_focus":["优先突破点1","优先突破点2","优先突破点3"],"plan_items":[{"node":"知识点名","target_mastery":0.7,"actions":[{"type":"practice","note":"具体动作（30字内）"}]}]}
+
+plan_items 是结构化计划项（系统将落库并在掌握度达标后自动核销），硬性规则：
+- 最多 5 条；node 必须原样取自输入中「知识图谱候选知识点」清单里给出的名字，**不得臆造或改写**；
+- target_mastery 取 0.5~0.9 之间的一位小数；
+- actions 每条 1~3 个，note 是具体可执行的短动作（做题/复习某个具体内容），不得空泛；
+- 上期未完成的知识点若仍薄弱应优先纳入，已明显掌握的不再列入。"""
 
 
 # ── 达到最大轮次时的强制输出提示 ───────────────────────────────
@@ -143,11 +154,12 @@ class LearningPlanAgent:
 
     # ── 公开接口 ─────────────────────────────────────────────
 
-    async def generate(self, stu_id: int) -> dict[str, Any]:
+    async def generate(self, stu_id: int, pending_nodes: list[str] | None = None) -> dict[str, Any]:
         """为某学生生成各学科学习规划（ReAct Agent 循环）
 
         Args:
             stu_id: 学生 ID
+            pending_nodes: 上期计划未完成知识点（规划连续性输入，backend 注入）
 
         Returns:
             学习规划结果字典（含 subjects 列表与全局 error）
@@ -181,7 +193,7 @@ class LearningPlanAgent:
         # ── Phase 2: 对每门学科分别处理 ──
         subject_plans: list[dict[str, Any]] = []
         for subject in subjects:
-            plan = await self._process_subject(stu_id, subject)
+            plan = await self._process_subject(stu_id, subject, pending_nodes)
             subject_plans.append(plan)
 
         return {
@@ -196,6 +208,7 @@ class LearningPlanAgent:
         self,
         stu_id: int,
         subject: dict[str, Any],
+        pending_nodes: list[str] | None = None,
     ) -> dict[str, Any]:
         """处理单门学科：收集数据 → 计算权重 → 兜底判定 → 生成规划"""
         course_id = subject.get("course_id")
@@ -203,6 +216,17 @@ class LearningPlanAgent:
 
         # 1. ReAct 循环收集三维度数据
         tool_results = await self._collect_dimensions(stu_id, course_id)
+
+        # 知识图谱维度的全部节点掌握度（0~5）——plan_items 服务端校验的依据
+        kg_nodes: dict[str, float] = {}
+        for n in tool_results.get("query_knowledge_mastery", {}).get("data", {}).get("nodes", []):
+            name = n.get("kg_node_name")
+            if not name:
+                continue
+            try:
+                kg_nodes[name] = float(n.get("kg_degree") or 0)
+            except (TypeError, ValueError):
+                continue
 
         # 2. 确定性后处理：构建维度详情
         dimensions_detail = self._build_dimensions_detail(tool_results)
@@ -257,7 +281,8 @@ class LearningPlanAgent:
 
         # 6. 可用维度 ≥3 → 生成细粒度规划
         plan = await self._generate_plan(
-            stu_id, subject, dimensions_detail, weights, available_count
+            stu_id, subject, dimensions_detail, weights, available_count,
+            kg_nodes=kg_nodes, pending_nodes=pending_nodes,
         )
 
         return {
@@ -458,8 +483,10 @@ class LearningPlanAgent:
         dimensions_detail: dict[str, Any],
         weights: dict[str, float],
         available_count: int,
+        kg_nodes: dict[str, float] | None = None,
+        pending_nodes: list[str] | None = None,
     ) -> dict[str, Any] | None:
-        """用权重约束提示词生成某学科的细粒度学习规划"""
+        """用权重约束提示词生成某学科的细粒度学习规划（含结构化计划项）"""
         course_id = subject.get("course_id")
         course_name = subject.get("course_name", f"学科{course_id}")
 
@@ -488,7 +515,7 @@ class LearningPlanAgent:
 
 本次规划综合以下维度，各维度权重相等：{weight_text}
 {('缺失维度：' + missing_text + '（该维度无数据，其余维度权重相应提高）') if missing_text else '三个维度数据齐全，各占 33%。'}
-
+{self._plan_candidates_text(kg_nodes)}{self._pending_text(pending_nodes)}
 请基于以上数据，为「{course_name}」制定具体、细粒度、可执行的学习规划。"""
 
         messages: list[dict] = [
@@ -504,6 +531,11 @@ class LearningPlanAgent:
             )
             if response.content:
                 plan = self._parse_plan_json(response.content)
+                if isinstance(plan, dict):
+                    # 结构化计划项服务端校验（防臆造节点、current 以账本实际值覆盖）
+                    plan["plan_items"] = self._normalize_plan_items(
+                        plan.get("plan_items"), kg_nodes or {},
+                    )
                 return plan
         except Exception as e:
             logger.error(
@@ -553,6 +585,64 @@ class LearningPlanAgent:
             texts.append("【习题情况】暂无数据（可能用户还没有开展学习哦~）")
 
         return texts
+
+    @staticmethod
+    def _plan_candidates_text(kg_nodes: dict[str, float] | None) -> str:
+        """plan_items 候选知识点清单（掌握度升序前 10，约束 LLM 只能从中选）"""
+        if not kg_nodes:
+            return ""
+        weakest = sorted(kg_nodes.items(), key=lambda kv: kv[1])[:10]
+        lines = "\n".join(f"  - {name}：掌握度 {degree}/5" for name, degree in weakest)
+        return f"\n## 知识图谱候选知识点（plan_items 的 node 只能从下列名字中选取）\n\n{lines}\n"
+
+    @staticmethod
+    def _pending_text(pending_nodes: list[str] | None) -> str:
+        """上期计划未完成知识点（规划连续性输入）"""
+        if not pending_nodes:
+            return ""
+        lines = "\n".join(f"  - {n}" for n in pending_nodes[:20])
+        return f"\n## 上期计划未完成知识点（仍薄弱优先纳入，已明显掌握不再列入）\n\n{lines}\n"
+
+    @staticmethod
+    def _normalize_plan_items(raw_items, kg_nodes: dict[str, float]) -> list[dict[str, Any]]:
+        """plan_items 服务端校验（方向五）：宁缺毋滥，非法条目静默剔除。
+
+        - node 必须命中知识图谱维度的真实节点名（防臆造），名字原样保留不归一化
+          （红线 6：名字来自掌握度账本出口，不引入第二套归一化）；
+        - current_mastery 以账本实际值（kg_degree/5）覆盖 LLM 输出；
+        - target_mastery 截到 [0.5, 0.9]；actions 上限 3 条、note 截断 60 字符；
+        - 上限 5 条。
+        """
+        if not isinstance(raw_items, list):
+            return []
+        out: list[dict[str, Any]] = []
+        for raw in raw_items[:5]:
+            if not isinstance(raw, dict):
+                continue
+            node = str(raw.get("node") or "").strip()
+            if not node or node not in kg_nodes:
+                continue
+            target = raw.get("target_mastery")
+            try:
+                target = float(target)
+            except (TypeError, ValueError):
+                target = 0.7
+            target = round(min(0.9, max(0.5, target)), 2)
+            actions: list[dict[str, str]] = []
+            for a in (raw.get("actions") or [])[:3]:
+                if isinstance(a, dict):
+                    note = str(a.get("note") or "").strip()[:60]
+                    if note:
+                        actions.append({"type": str(a.get("type") or "practice")[:16], "note": note})
+                elif isinstance(a, str) and a.strip():
+                    actions.append({"type": "practice", "note": a.strip()[:60]})
+            out.append({
+                "node": node,
+                "current_mastery": round(kg_nodes[node] / 5.0, 4),
+                "target_mastery": target,
+                "actions": actions,
+            })
+        return out
 
     @staticmethod
     def _build_assistant_message(response) -> dict:
@@ -610,15 +700,18 @@ class LearningPlanAgent:
 
 
 # 便捷函数（保持与 stu_analysis_agent 一致的调用方式）
-async def generate_learning_plan(stu_id: int) -> dict[str, Any]:
+async def generate_learning_plan(
+    stu_id: int, pending_nodes: list[str] | None = None,
+) -> dict[str, Any]:
     """为某学生生成各学科学习规划（便捷函数）
 
     Args:
         stu_id: 学生 ID
+        pending_nodes: 上期计划未完成知识点（规划连续性输入）
 
     Returns:
         学习规划结果字典
     """
     llm = LLMClient(default_profile=deepseek_profile())
     agent = LearningPlanAgent(llm_client=llm)
-    return await agent.generate(stu_id)
+    return await agent.generate(stu_id, pending_nodes=pending_nodes)
