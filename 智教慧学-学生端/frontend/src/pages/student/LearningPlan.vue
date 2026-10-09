@@ -21,12 +21,11 @@ const planLoading = ref(false)
 const planResult = ref<LearningPlanResult | null>(null)
 const globalError = ref('')
 
-// 四维度元数据
+// 三维度元数据
 const dimensionMeta = [
   { key: 'ai_analysis', label: 'AI 分析' },
   { key: 'knowledge_mastery', label: '知识图谱' },
   { key: 'exercise', label: '习题情况' },
-  { key: 'teacher_opinion', label: '老师意见' },
 ] as const
 
 /** 判断某学科某维度是否可用 */
@@ -202,11 +201,6 @@ onMounted(() => {
                   {{ idx + 1 }}. {{ pf }}
                 </span>
               </div>
-            </div>
-
-            <div v-if="subject.plan.teacher_notes" class="plan-section">
-              <h4 class="sec-title">老师意见补充</h4>
-              <p class="sec-text">{{ subject.plan.teacher_notes }}</p>
             </div>
           </div>
         </section>

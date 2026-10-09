@@ -4,11 +4,10 @@
 
 学习规划必须**按学科分别制定**，当前内容范围为数据结构单科，不做跨科目总体规划。
 
-规划依据四个维度（各占 25% 权重，动态调整）：
+规划依据三个维度（等权，动态调整）：
 1. 学生端 AI 分析内容   (evaluation_analysis 中 publisher_name='AI')
 2. 学生自身知识图谱     (student_knowledge_mastery，按学科 kg_id 过滤)
 3. 习题情况             (exercise_records + questions，按学科 course_id 过滤：题库题目总数 + 已做题目数 → 各科进度)
-4. 老师意见与评估       (evaluation_analysis 中 publisher_name != 'AI')
 
 ===== 兜底机制（确定性计算，不交给 LLM）=====
 
@@ -18,9 +17,12 @@
 - 数据库异常（success=False, error_type="db_error"）→ 前端显示用户友好错误
 
 权重动态计算：
-- 4 个维度可用 → 各 25%
-- 3 个维度可用（缺 1 个）→ 各 1/3，仍执行规划
+- 3 个维度可用 → 各 1/3
 - ≤2 个维度可用 → 无法准确规划，前端提示"缺失哪一方面的维度，导致无法准确地进行学习规划！"
+
+（历史注记：原第四维"老师意见与评估"依赖教师端写入，教师端移除后恒为空，
+2026-10-09 剥离；三维全齐才规划与剥离前实际行为一致——彼时教师维恒缺，
+可用维度的上限本就是 3。）
 
 ===== 输出格式（与前端兼容）=====
 
@@ -57,15 +59,14 @@ from app.engines.llm.profiles import deepseek_profile
 logger = logging.getLogger(__name__)
 
 # ── Agent 配置 ─────────────────────────────────────────────────
-MAX_TURNS = 10  # 最大推理轮次（5 个工具 + 缓冲）
+MAX_TURNS = 10  # 最大推理轮次（4 个工具 + 缓冲）
 
-# 四个维度的固定标识（用于权重计算与缺失判定）
-DIMENSION_KEYS = ["ai_analysis", "knowledge_mastery", "exercise", "teacher_opinion"]
+# 三个维度的固定标识（用于权重计算与缺失判定）
+DIMENSION_KEYS = ["ai_analysis", "knowledge_mastery", "exercise"]
 DIMENSION_LABELS = {
     "ai_analysis": "学生端 AI 分析内容",
     "knowledge_mastery": "学生自身知识图谱",
     "exercise": "习题情况",
-    "teacher_opinion": "老师意见与评估",
 }
 
 # 工具名 → 维度 key 的映射
@@ -73,53 +74,51 @@ _TOOL_TO_DIMENSION = {
     "query_ai_analysis": "ai_analysis",
     "query_knowledge_mastery": "knowledge_mastery",
     "query_exercise_progress": "exercise",
-    "query_teacher_opinion": "teacher_opinion",
 }
 
 
 # ── 数据采集系统提示词（ReAct 循环用）──────────────────────────
-DATA_COLLECTION_SYSTEM_PROMPT = """你是一位学习规划数据采集助手。你的任务是为指定学科收集制定学习规划所需的四个维度数据。
+DATA_COLLECTION_SYSTEM_PROMPT = """你是一位学习规划数据采集助手。你的任务是为指定学科收集制定学习规划所需的三个维度数据。
 
-## 四个维度
+## 三个维度
 
 | 维度 | 工具 | 说明 |
 |------|------|------|
 | 学生端 AI 分析内容 | query_ai_analysis | 学生已有的 AI 学习分析 |
 | 学生自身知识图谱 | query_knowledge_mastery | 各知识点掌握度（需 course_id） |
 | 习题情况 | query_exercise_progress | 做题进度（题库题目总数 + 已做题目数，需 course_id） |
-| 老师意见与评估 | query_teacher_opinion | 老师给出的意见与评估 |
 
 ## 工作方式
 
-1. **必须调用全部四个维度工具**，为当前学科收集完整数据
+1. **必须调用全部三个维度工具**，为当前学科收集完整数据
 2. 观察每个工具返回的结果，判断数据是否充足
 3. 如果某个工具返回"暂无数据"或"数据库异常"，如实记录，不要臆造数据
-4. 收集完四个维度后，输出一行纯 JSON 表示"数据收集完成"
+4. 收集完三个维度后，输出一行纯 JSON 表示"数据收集完成"
 
 ## 输出格式
 
-当你收集完四个维度数据后，只输出一行纯 JSON：
-{"status":"collected","collected":["ai_analysis","knowledge_mastery","exercise","teacher_opinion"]}
+当你收集完三个维度数据后，只输出一行纯 JSON：
+{"status":"collected","collected":["ai_analysis","knowledge_mastery","exercise"]}
 
 不要输出任何其他内容、解释或 markdown 标记。"""
 
 
 # ── 规划生成系统提示词（权重约束）──────────────────────────────
 def build_plan_system_prompt() -> str:
-    """构建规划生成阶段的系统提示词（约束四维度权重）"""
+    """构建规划生成阶段的系统提示词（约束三维度权重）"""
     return """你是一位专业的数据结构学习规划师。你的任务是为指定学科制定**具体、细粒度、可执行**的学习规划。
 
 ## 规划原则
 
 1. **按学科分别规划**：你只负责当前这一门学科，不要混入其他学科内容。
-2. **四维度等权约束**：规划必须综合四个维度（学生端 AI 分析、知识图谱、习题情况、老师意见），各维度权重相等，**不得偏向任何一方的片面结论**。若某个维度缺失，其余维度权重相应提高，但必须明确标注缺失维度。
+2. **三维度等权约束**：规划必须综合三个维度（学生端 AI 分析、知识图谱、习题情况），各维度权重相等，**不得偏向任何一方的片面结论**。若某个维度缺失，其余维度权重相应提高，但必须明确标注缺失维度。
 3. **细粒度**：规划要具体到知识点、章节、时间安排、练习量，而不是泛泛而谈。
 4. **实事求是**：只能基于给定的数据制定规划，数据中没有的信息不得臆造。
 
 ## 输出格式
 
 只输出一行纯 JSON，不要包含任何其他内容、解释或 markdown 标记：
-{"overall_goal":"本学科总体学习目标（100字以内）","weak_points":["薄弱知识点1","薄弱知识点2"],"weekly_plan":[{"week":1,"theme":"本周主题","tasks":["具体任务1","具体任务2"],"exercises":"练习量建议"}],"priority_focus":["优先突破点1","优先突破点2","优先突破点3"],"teacher_notes":"结合老师意见的补充说明（若无老师意见则说明）"}"""
+{"overall_goal":"本学科总体学习目标（100字以内）","weak_points":["薄弱知识点1","薄弱知识点2"],"weekly_plan":[{"week":1,"theme":"本周主题","tasks":["具体任务1","具体任务2"],"exercises":"练习量建议"}],"priority_focus":["优先突破点1","优先突破点2","优先突破点3"]}"""
 
 
 # ── 达到最大轮次时的强制输出提示 ───────────────────────────────
@@ -134,7 +133,7 @@ class LearningPlanAgent:
 
     核心流程：
     1. 确定性查询学科列表（courses 表全部学科）
-    2. 对每门学科：ReAct 循环收集四维度数据
+    2. 对每门学科：ReAct 循环收集三维度数据
     3. 确定性后处理：计算权重、判定兜底
     4. 对可用维度 ≥3 的学科：用权重约束提示词生成细粒度规划
     """
@@ -202,7 +201,7 @@ class LearningPlanAgent:
         course_id = subject.get("course_id")
         course_name = subject.get("course_name", f"学科{course_id}")
 
-        # 1. ReAct 循环收集四维度数据
+        # 1. ReAct 循环收集三维度数据
         tool_results = await self._collect_dimensions(stu_id, course_id)
 
         # 2. 确定性后处理：构建维度详情
@@ -280,7 +279,7 @@ class LearningPlanAgent:
         stu_id: int,
         course_id: int,
     ) -> dict[str, dict[str, Any]]:
-        """通过 ReAct 循环收集某学科的四维度数据
+        """通过 ReAct 循环收集某学科的三维度数据
 
         返回 {工具名: 工具结果} 字典。循环结束后，确定性补齐
         未被 LLM 调用的维度工具，确保兜底判定有完整信息。
@@ -293,8 +292,8 @@ class LearningPlanAgent:
             {
                 "role": "user",
                 "content": (
-                    f"请为学科 course_id={course_id} 收集四个维度的数据。"
-                    f"学生 ID={stu_id}。请依次调用四个维度工具。"
+                    f"请为学科 course_id={course_id} 收集三个维度的数据。"
+                    f"学生 ID={stu_id}。请依次调用三个维度工具。"
                 ),
             },
         ]
@@ -344,7 +343,7 @@ class LearningPlanAgent:
                 exc_info=True,
             )
 
-        # ── 确定性补齐：确保四个维度工具都被调用 ──
+        # ── 确定性补齐：确保三个维度工具都被调用 ──
         # 若 LLM 漏调了某个维度工具，直接调用补齐，保证兜底判定完整
         for tool_name, dim_key in _TOOL_TO_DIMENSION.items():
             if tool_name not in tool_results:
@@ -366,7 +365,7 @@ class LearningPlanAgent:
     def _build_dimensions_detail(
         tool_results: dict[str, dict[str, Any]],
     ) -> dict[str, Any]:
-        """从工具结果构建四维度详情（确定性计算）"""
+        """从工具结果构建三维度详情（确定性计算）"""
         detail: dict[str, Any] = {
             "ai_analysis": {"available": False, "error_type": None, "value": None},
             "knowledge_mastery": {
@@ -381,12 +380,6 @@ class LearningPlanAgent:
                 "total_questions": 0,
                 "done_count": 0,
                 "progress_rate": 0.0,
-            },
-            "teacher_opinion": {
-                "available": False,
-                "error_type": None,
-                "value": None,
-                "publisher_name": None,
             },
         }
 
@@ -434,18 +427,6 @@ class LearningPlanAgent:
                     "progress_rate": progress.get("progress_rate") or 0.0,
                 }
 
-        # ── 维度 4: 老师意见与评估 ──
-        teacher_result = tool_results.get("query_teacher_opinion", {})
-        if teacher_result.get("error_type") == "db_error":
-            detail["teacher_opinion"]["error_type"] = "db_error"
-        elif teacher_result.get("success") and teacher_result.get("data", {}).get("teacher_opinion"):
-            detail["teacher_opinion"] = {
-                "available": True,
-                "error_type": None,
-                "value": teacher_result["data"]["teacher_opinion"],
-                "publisher_name": teacher_result["data"].get("publisher_name"),
-            }
-
         return detail
 
     @staticmethod
@@ -482,7 +463,7 @@ class LearningPlanAgent:
         course_id = subject.get("course_id")
         course_name = subject.get("course_name", f"学科{course_id}")
 
-        # 构建四维度描述文本
+        # 构建三维度描述文本
         dimension_texts = self._build_dimension_texts(dimensions_detail)
 
         # 权重说明（等权，动态调整）
@@ -499,14 +480,14 @@ class LearningPlanAgent:
 
         user_prompt = f"""请为学科「{course_name}」(course_id={course_id}) 制定学习规划。
 
-## 四维度数据（各维度权重相等，综合考量，不得偏向任何一方）
+## 三维度数据（各维度权重相等，综合考量，不得偏向任何一方）
 
 {chr(10).join(dimension_texts)}
 
 ## 权重分配
 
 本次规划综合以下维度，各维度权重相等：{weight_text}
-{('缺失维度：' + missing_text + '（该维度无数据，其余维度权重相应提高）') if missing_text else '四个维度数据齐全，各占 25%。'}
+{('缺失维度：' + missing_text + '（该维度无数据，其余维度权重相应提高）') if missing_text else '三个维度数据齐全，各占 33%。'}
 
 请基于以上数据，为「{course_name}」制定具体、细粒度、可执行的学习规划。"""
 
@@ -537,7 +518,7 @@ class LearningPlanAgent:
     def _build_dimension_texts(
         dimensions_detail: dict[str, Any],
     ) -> list[str]:
-        """将四维度详情转换为可读文本（供规划提示词使用）"""
+        """将三维度详情转换为可读文本（供规划提示词使用）"""
         texts: list[str] = []
 
         # 维度 1: AI 分析
@@ -570,16 +551,6 @@ class LearningPlanAgent:
             )
         else:
             texts.append("【习题情况】暂无数据（可能用户还没有开展学习哦~）")
-
-        # 维度 4: 老师意见
-        teacher = dimensions_detail.get("teacher_opinion", {})
-        if teacher.get("available"):
-            texts.append(
-                f"【老师意见与评估】{teacher.get('value', '')}"
-                f"（发布者：{teacher.get('publisher_name', '老师')}）"
-            )
-        else:
-            texts.append("【老师意见与评估】暂无数据（可能用户还没有开展学习哦~）")
 
         return texts
 

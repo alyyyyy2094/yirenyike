@@ -13,7 +13,6 @@ export interface SubjectPlan {
     ai_analysis: number
     knowledge_mastery: number
     exercise: number
-    teacher_opinion: number
   }
   dimensions_detail: Record<string, unknown>
   missing_dimensions: string[]
@@ -29,7 +28,6 @@ export interface SubjectPlan {
       exercises: string
     }>
     priority_focus: string[]
-    teacher_notes: string
   } | null
 }
 
