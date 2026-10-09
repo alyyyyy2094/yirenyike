@@ -21,6 +21,7 @@ import {
 } from '@/api/exam'
 import { fetchGraphList, fetchGraphData, searchNodes, type KgGraphInfo } from '@/api/knowledge'
 import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
+import { formatUtcDate } from '@/utils/datetime'
 
 const emit = defineEmits<{ (e: 'goUpload'): void; (e: 'goPath'): void }>()
 
@@ -339,7 +340,7 @@ const router = useRouter()
         <span class="p-meta">
           <template v-if="p.status === 'completed'">{{ p.question_count }} 题 · 共 {{ p.total_score ?? '?' }} 分</template>
           <template v-else-if="p.error">{{ p.error }}</template>
-          <template v-else>{{ p.created_at?.slice(0, 10) }}</template>
+          <template v-else>{{ formatUtcDate(p.created_at) }}</template>
         </span>
         <button class="p-del" title="删除试卷" @click.stop="onDelete(p)">✕</button>
       </div>

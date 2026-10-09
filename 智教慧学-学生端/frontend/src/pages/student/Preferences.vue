@@ -96,7 +96,7 @@ const configItems: { name: string; ok: boolean; note: string }[] = [
           <div class="form-row">
             <label class="form-label">目标</label>
             <div class="form-body">
-              <input v-model="form.goal" type="text" class="form-input" placeholder="如：408 目标 120 分 / 数据结构 Chapter 1-8 精通" />
+              <input v-model="form.goal" type="text" class="form-input" placeholder="如：期末数据结构 90 分以上 / 吃透第 1-8 章核心考点" />
               <span class="form-hint">学习规划 Agent 的输入之一（方向五落地后结构化生效）</span>
             </div>
           </div>

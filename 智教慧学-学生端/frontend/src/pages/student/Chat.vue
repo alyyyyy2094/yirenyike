@@ -100,7 +100,7 @@ const MODES: { value: ChatMode; label: string; desc: string }[] = [
 const suggestions = [
   '用通俗的语言解释二叉树的中序遍历',
   '帮我制定数据结构第一章的复习计划',
-  'TCP 三次握手每一步的作用是什么？',
+  '哈希冲突有哪些解决方法？各适用什么场景？',
   '栈和队列的区别，分别举一个应用场景',
 ]
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null)

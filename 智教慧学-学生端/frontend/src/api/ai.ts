@@ -46,6 +46,7 @@ export async function sendQuickMessage(
   onChunk: (chunk: ChatChunk) => void,
   onDone: () => void,
   onError: (err: Error) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   try {
     const token = localStorage.getItem('token')
@@ -56,6 +57,7 @@ export async function sendQuickMessage(
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({ message, history }),
+      signal,
     })
 
     if (!response.ok) {
@@ -97,6 +99,7 @@ export async function sendQuickMessage(
 
     onDone()
   } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return
     onError(err instanceof Error ? err : new Error(String(err)))
   }
 }
@@ -111,6 +114,7 @@ export async function sendDeepMessage(
   onDone: () => void,
   onError: (err: Error) => void,
   sourceDocumentIds: number[] = [],
+  signal?: AbortSignal,
 ): Promise<void> {
   try {
     const token = localStorage.getItem('token')
@@ -124,6 +128,7 @@ export async function sendDeepMessage(
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(body),
+      signal,
     })
 
     if (!response.ok) {
@@ -165,6 +170,7 @@ export async function sendDeepMessage(
 
     onDone()
   } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return
     onError(err instanceof Error ? err : new Error(String(err)))
   }
 }

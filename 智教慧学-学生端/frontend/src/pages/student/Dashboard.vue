@@ -221,14 +221,8 @@ const subjects = ref<Array<{
   newIdList: number[]
   recordIdList: number[]
 }>>([])
-
-// Mock 数据映射：按学科名称匹配消息文案（进度始终取真实 course_process）
-const mockSubjectData: Record<string, { progress: number; latestMsg: string; recordMsg: string }> = {
-  '数据结构':         { progress: 75, latestMsg: '最新：二叉树非递归遍历', recordMsg: '记录：图的连通性分析' },
-  '计算机组成原理':   { progress: 35, latestMsg: '最新：Cache 组相联映射', recordMsg: '记录：浮点数 IEEE754 标准' },
-  '操作系统':         { progress: 55, latestMsg: '最新：页面置换算法', recordMsg: '记录：死锁避免与银行家算法' },
-  '计算机网络':       { progress: 85, latestMsg: '最新：TCP 拥塞控制状态机', recordMsg: '记录：CIDR 子网划分计算' }
-}
+const subjectsLoading = ref(true)
+const subjectsError = ref(false)
 
 /** 截断题目描述，保留前 maxLen 个字符 */
 const truncateDesc = (desc: string, maxLen: number = 28): string => {
@@ -236,94 +230,82 @@ const truncateDesc = (desc: string, maxLen: number = 28): string => {
   return desc.length > maxLen ? desc.slice(0, maxLen) + '...' : desc
 }
 
+async function loadSubjects() {
+  subjectsLoading.value = true
+  subjectsError.value = false
+  try {
+    const [courses, progressMap] = await Promise.all([fetchCourses(), fetchDashboardProgress()])
+    if (!courses || courses.length === 0) {
+      // 冷启动诚实空态：不造假数据，引导去建库
+      subjects.value = []
+      return
+    }
+    // 先构建基础学科列表
+    const baseSubjects = courses.map((course: Course) => {
+      // 学科进度取自 student_course_mastery.course_process（0~1），
+      // 表中无该学科记录或进度为 0 时，一律默认为 0
+      const rawProcess = progressMap[course.course_id]
+      const progress = rawProcess != null ? Math.round(rawProcess * 100) : 0
+      return {
+        id: course.course_id,
+        name: course.course_name,
+        progress,
+        latestMsg: '正在加载…',
+        recordMsg: '正在加载…',
+        newQuestionId: null as number | null,
+        recordQuestionId: null as number | null,
+        newRandomIndex: -1,
+        recordRandomIndex: -1,
+        newIdList: [] as number[],
+        recordIdList: [] as number[],
+      }
+    })
+    subjects.value = baseSubjects
+
+    // 并行获取每个学科的随机题目
+    const promises = baseSubjects.map(async (s) => {
+      try {
+        const [newRes, recordRes] = await Promise.all([
+          fetchDashboardNewQuestion(s.id),
+          fetchDashboardRecordQuestion(s.id),
+        ])
+        if (newRes.question) {
+          s.newQuestionId = newRes.question.question_id
+          s.newRandomIndex = newRes.random_index
+          s.newIdList = newRes.id_list
+          s.latestMsg = '【为你推荐】' + truncateDesc(newRes.question.question_description)
+        } else {
+          s.latestMsg = '【为你推荐】暂无未做的新题'
+        }
+        if (recordRes.question) {
+          s.recordQuestionId = recordRes.question.question_id
+          s.recordRandomIndex = recordRes.random_index
+          s.recordIdList = recordRes.id_list
+          s.recordMsg = '【巩固】' + truncateDesc(recordRes.question.question_description)
+        } else {
+          s.recordMsg = '【巩固】暂无记录'
+        }
+      } catch (e) {
+        console.error(`获取学科 ${s.name} 的题目失败:`, e)
+        s.latestMsg = '【为你推荐】加载失败'
+        s.recordMsg = '【巩固】加载失败'
+      }
+    })
+    await Promise.all(promises)
+  } catch (error) {
+    console.error('获取学科列表失败:', error)
+    ElMessage.error('获取学科列表失败')
+    subjects.value = []
+    subjectsError.value = true
+  } finally {
+    subjectsLoading.value = false
+  }
+}
+
 onMounted(async () => {
   // 并行加载用户信息和学科列表
   await loadUserInfo()
-
-  try {
-    const [courses, progressMap] = await Promise.all([fetchCourses(), fetchDashboardProgress()])
-    if (courses && courses.length > 0) {
-      // 先构建基础学科列表
-      const baseSubjects = courses.map((course: Course) => {
-        const mock = mockSubjectData[course.course_name] || { progress: 0, latestMsg: '暂无记录', recordMsg: '暂无记录' }
-        // 学科进度取自 student_course_mastery.course_process（0~1），
-        // 表中无该学科记录或进度为 0 时，一律默认为 0
-        const rawProcess = progressMap[course.course_id]
-        const progress = rawProcess != null ? Math.round(rawProcess * 100) : 0
-        return {
-          id: course.course_id,
-          name: course.course_name,
-          progress,
-          latestMsg: mock.latestMsg,
-          recordMsg: mock.recordMsg,
-          newQuestionId: null as number | null,
-          recordQuestionId: null as number | null,
-          newRandomIndex: -1,
-          recordRandomIndex: -1,
-          newIdList: [] as number[],
-          recordIdList: [] as number[],
-        }
-      })
-      subjects.value = baseSubjects
-
-      // 并行获取每个学科的随机题目
-      const promises = baseSubjects.map(async (s) => {
-        try {
-          const [newRes, recordRes] = await Promise.all([
-            fetchDashboardNewQuestion(s.id),
-            fetchDashboardRecordQuestion(s.id),
-          ])
-          if (newRes.question) {
-            s.newQuestionId = newRes.question.question_id
-            s.newRandomIndex = newRes.random_index
-            s.newIdList = newRes.id_list
-            s.latestMsg = '【为你推荐】' + truncateDesc(newRes.question.question_description)
-          } else {
-            s.latestMsg = '【为你推荐】暂无未做的新题'
-          }
-          if (recordRes.question) {
-            s.recordQuestionId = recordRes.question.question_id
-            s.recordRandomIndex = recordRes.random_index
-            s.recordIdList = recordRes.id_list
-            s.recordMsg = '【巩固】' + truncateDesc(recordRes.question.question_description)
-          } else {
-            s.recordMsg = '【巩固】暂无记录'
-          }
-        } catch (e) {
-          console.error(`获取学科 ${s.name} 的题目失败:`, e)
-        }
-      })
-      await Promise.all(promises)
-    } else {
-      // 无数据时回退到静态 Mock
-      subjects.value = Object.entries(mockSubjectData).map(([name, data], index) => ({
-        id: index + 1,
-        name,
-        ...data,
-        newQuestionId: null,
-        recordQuestionId: null,
-        newRandomIndex: -1,
-        recordRandomIndex: -1,
-        newIdList: [],
-        recordIdList: [],
-      }))
-    }
-  } catch (error) {
-    console.error('获取学科列表失败:', error)
-    ElMessage.error('获取学科列表失败，使用本地数据')
-    // 接口失败时回退到静态 Mock
-    subjects.value = Object.entries(mockSubjectData).map(([name, data], index) => ({
-      id: index + 1,
-      name,
-      ...data,
-      newQuestionId: null,
-      recordQuestionId: null,
-      newRandomIndex: -1,
-      recordRandomIndex: -1,
-      newIdList: [],
-      recordIdList: [],
-    }))
-  }
+  await loadSubjects()
 })
 
 // 路由跳转逻辑
@@ -456,6 +438,24 @@ const navigateToPractice = (subject: any, mode: 'new' | 'record') => {
 
         <!-- 右列：学科进度网格 -->
         <div class="right-col">
+          <!-- 加载中 -->
+          <section v-if="subjectsLoading" class="aly-panel subject-card">
+            <div class="aly-empty"><span>正在加载学科数据…</span></div>
+          </section>
+          <!-- 加载失败 -->
+          <section v-else-if="subjectsError" class="aly-panel subject-card">
+            <div class="aly-empty">
+              <span>学科数据加载失败</span>
+              <button class="aly-btn-ghost" style="margin-top: 10px" @click="loadSubjects">重试</button>
+            </div>
+          </section>
+          <!-- 冷启动空态：无课程 -->
+          <section v-else-if="!subjects.length" class="aly-panel subject-card">
+            <div class="aly-empty">
+              <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
+              <button class="aly-btn-ghost" style="margin-top: 10px" @click="navigateTo('/student/library')">去知识库</button>
+            </div>
+          </section>
           <section v-for="subject in subjects" :key="subject.id" class="aly-panel subject-card">
             <div class="subject-head">
               <h3 class="subject-name">{{ subject.name }}</h3>

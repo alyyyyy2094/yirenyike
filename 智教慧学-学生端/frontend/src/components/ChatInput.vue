@@ -1,34 +1,6 @@
 <template>
   <div class="chat-input-container">
     <div class="messageBox">
-      <div class="fileUploadWrapper">
-        <label for="file">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 337 337">
-            <circle
-              stroke-width="20"
-              stroke="currentColor"
-              fill="none"
-              r="158.5"
-              cy="168.5"
-              cx="168.5"
-            ></circle>
-            <path
-              stroke-linecap="round"
-              stroke-width="25"
-              stroke="currentColor"
-              d="M167.759 79V259"
-            ></path>
-            <path
-              stroke-linecap="round"
-              stroke-width="25"
-              stroke="currentColor"
-              d="M79 167.138H259"
-            ></path>
-          </svg>
-          <span class="tooltip">Add an image</span>
-        </label>
-        <input type="file" id="file" name="file" />
-      </div>
       <textarea
         required
         placeholder="输入你的问题... (Enter 发送, Shift+Enter 换行)"
@@ -151,68 +123,6 @@ defineExpose({ setText })
     border-color: var(--accent-border);
     color: var(--color-primary);
   }
-}
-
-.fileUploadWrapper {
-  width: fit-content;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#file {
-  display: none;
-}
-
-.fileUploadWrapper label {
-  cursor: pointer;
-  width: fit-content;
-  height: fit-content;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-}
-
-.fileUploadWrapper label svg {
-  height: 18px;
-}
-
-.fileUploadWrapper label svg path,
-.fileUploadWrapper label svg circle {
-  transition: all 0.3s;
-}
-
-.fileUploadWrapper label:hover svg path {
-  stroke: var(--color-primary);
-}
-
-.fileUploadWrapper label:hover svg circle {
-  stroke: var(--color-primary);
-  fill: var(--accent-soft);
-}
-
-.fileUploadWrapper label:hover .tooltip {
-  display: block;
-  opacity: 1;
-}
-
-.tooltip {
-  position: absolute;
-  top: -40px;
-  display: none;
-  opacity: 0;
-  color: var(--text-primary);
-  font-size: 10px;
-  text-wrap: nowrap;
-  background-color: var(--bg-secondary);
-  padding: 6px 10px;
-  border: 1px solid var(--bg-divider);
-  border-radius: 5px;
-  box-shadow: var(--content-shadow);
-  transition: all 0.3s;
-  z-index: 10;
 }
 
 #messageInput {

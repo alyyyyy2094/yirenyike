@@ -17,6 +17,7 @@ import {
   type StuckPointItem,
   type StuckDistillPreview,
 } from '@/api/consolidation'
+import { formatUtcDate } from '@/utils/datetime'
 
 const router = useRouter()
 
@@ -104,7 +105,8 @@ async function redo(it: StuckItem) {
   }
 }
 
-const formatDate = (dateStr: string) => (dateStr || '').slice(0, 10)
+// created_at 由数据库按 UTC 存储，日期粒度也要先按 UTC 解析再转本地
+const formatDate = (dateStr: string) => formatUtcDate(dateStr)
 
 // ---- 卡点归并（stuck distill）：同一知识点多条卡点由 LLM 归并为一条（确认制） ----
 const distillDialog = ref(false)

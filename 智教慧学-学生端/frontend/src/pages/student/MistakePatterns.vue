@@ -9,6 +9,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchMistakePatterns, fetchMistakeInsight, type MistakePattern, type MistakeInsightItem } from '@/api/mistakes'
+import { formatUtcDate } from '@/utils/datetime'
 
 const router = useRouter()
 
@@ -71,8 +72,8 @@ const typeChips = (p: MistakePattern) =>
     .map(([t, n]) => `${typeLabel(t)} ${n}`)
     .join(' · ')
 
-/** 记录创建时间只展示日期——接口明确该字段不可用于推断趋势 */
-const formatRecordedAt = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
+/** 记录创建时间只展示日期——接口明确该字段不可用于推断趋势；created_at 为 UTC 存储，转本地日期 */
+const formatRecordedAt = (iso: string | null) => formatUtcDate(iso)
 
 /** 提取 FastAPI 错误 detail 为可读消息（惯例同 Dashboard） */
 const extractError = (err: any, fallback: string): string => {
