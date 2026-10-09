@@ -4,9 +4,30 @@
       <!-- 左侧面板：题目与答案 (同一个大框，内部独立滚动；未提交答题区为主，提交后答案区为主) -->
       <div class="left-panel glass-card">
         <!-- 上半部分：题目与答题区 -->
-        <div class="section-container" :class="isAnswerSubmitted ? 'answer-focus' : 'question-focus'" v-if="currentQuestion">
+        <!-- 加载骨架 -->
+        <div class="section-container" v-if="loading">
+          <div class="question-header"><h3 class="title-red">题目</h3></div>
+          <div class="aly-empty"><span>正在加载题目…</span></div>
+        </div>
+        <!-- 普通模式拉题失败 -->
+        <div class="section-container" v-else-if="loadError">
+          <div class="question-header"><h3 class="title-red">题目加载失败</h3></div>
+          <div class="aly-empty">
+            <span>获取题目失败——网络或服务异常</span>
+            <button class="aly-btn-ghost" style="margin-top: 10px" @click="retryLoad">重试</button>
+          </div>
+        </div>
+        <!-- 刷题流抽题失败 -->
+        <div class="section-container" v-else-if="isFlowMode && flowLoadError && !currentQuestion">
+          <div class="question-header"><h3 class="title-red">抽题失败</h3></div>
+          <div class="aly-empty">
+            <span>随机抽题失败——网络或服务异常</span>
+            <button class="aly-btn-ghost" style="margin-top: 10px" @click="retryLoad">重试</button>
+          </div>
+        </div>
+        <div class="section-container" :class="isAnswerSubmitted ? 'answer-focus' : 'question-focus'" v-else-if="currentQuestion">
           <div class="question-header">
-            <h3 class="title-red">题目 ({{ cachedIdList.length > 0 ? cachedIndex + 1 : currentIndex + 1 }} / {{ cachedIdList.length > 0 ? cachedIdList.length : questions.length }})：</h3>
+            <h3 class="title-red">题目<template v-if="!isFlowMode"> ({{ cachedIdList.length > 0 ? cachedIndex + 1 : currentIndex + 1 }} / {{ cachedIdList.length > 0 ? cachedIdList.length : questions.length }})</template>：</h3>
             <!-- 题型与难度徽标（作答前即可见，不影响防剧透——考点才剧透） -->
             <el-tag size="small" effect="plain" class="q-meta-tag">{{ typeLabel(currentQuestion.question_type) }}</el-tag>
             <el-tag size="small" type="info" effect="plain" class="q-meta-tag">难度 {{ currentQuestion.question_difficulty }}/5</el-tag>
@@ -35,8 +56,8 @@
                 知识点：{{ practiceNodeName }}
               </el-tag>
               <div class="question-actions">
-                <el-button size="small" type="danger" plain @click="prevQuestion" :disabled="cachedIdList.length > 0 ? cachedIndex === 0 : currentIndex === 0">上一题</el-button>
-                <el-button size="small" type="danger" plain @click="nextQuestion" :disabled="cachedIdList.length > 0 ? cachedIndex === cachedIdList.length - 1 : currentIndex === questions.length - 1">下一题</el-button>
+                <el-button size="small" type="info" plain @click="prevQuestion" :disabled="cachedIdList.length > 0 ? cachedIndex === 0 : currentIndex === 0">上一题</el-button>
+                <el-button size="small" type="info" plain @click="nextQuestion" :disabled="cachedIdList.length > 0 ? cachedIndex === cachedIdList.length - 1 : currentIndex === questions.length - 1">下一题</el-button>
                 <el-button size="small" type="info" plain @click="goBack">返回上一级</el-button>
               </div>
             </template>
@@ -154,7 +175,7 @@
         </div>
         
         <!-- 暂无题目 -->
-        <div class="section-container" v-else-if="!loading">
+        <div class="section-container" v-else>
            <div class="question-header">
             <h3 class="title-red">{{ flowExhausted ? '本模块已刷完' : emptyQuestionMessage }}</h3>
             <div class="question-actions">
@@ -198,7 +219,7 @@
       <div class="right-panel">
         <!-- 上半部分：AI 分析与解惑 -->
         <div class="glass-card flex-card ask-panel">
-          <h3 class="title-red">ai分析与解惑</h3>
+          <h3 class="title-red">AI 分析与解惑</h3>
           <div class="scroll-area">
             <!-- 题目问答会话流 -->
             <div class="ask-log" ref="askLogEl" v-if="askMessages.length">
@@ -382,8 +403,12 @@ const authStore = useAuthStore()
 const questions = ref<Question[]>([])
 const currentIndex = ref(0)
 const loading = ref(true)
+const loadError = ref(false) // 普通模式拉题失败（区别于空数据，可重试）
 const isAnswerSubmitted = ref(false)
 const showAiAnalysis = ref(false)
+
+// 切题请求序号：连点上一题/下一题时丢弃过期响应，防慢返回覆盖新题
+let loadSeq = 0
 
 // 学生已提交的答案字符串（用于 AI 个性化作答剖析）
 const submittedAnswer = ref('')
@@ -399,6 +424,7 @@ const flowPaperId = ref<number | undefined>(undefined) // 试卷模块刷题：�
 const flowStats = ref<{ total: number; untouched: number; wrong: number; done_right: number } | null>(null)
 const flowLoading = ref(false)
 const flowExhausted = ref(false)
+const flowLoadError = ref(false) // 抽题失败（区别于刷完/空范围，可重试）
 const showKnowledge = ref(false) // 考点折叠：默认收起，提交判分后自动展开
 
 /** 刷题范围标签（题头统计前展示，防止不知道自己在刷哪个范围） */
@@ -622,7 +648,21 @@ watch(() => currentQuestion.value?.question_id, () => {
   lastRecord.value = null
 })
 
-onMounted(async () => {
+onMounted(() => {
+  // 刷题流范围参数解析放 loadAll 内，保证重试路径口径一致
+  loadAll()
+})
+
+/** 失败重试入口：清错误态后按当前路由参数重新加载 */
+const retryLoad = () => {
+  loadError.value = false
+  flowLoadError.value = false
+  questions.value = []
+  loadAll()
+}
+
+// 拉题主体（onMounted 与失败重试共用；路由参数不变）
+async function loadAll() {
   const courseIdStr = route.query.module as string
   const questionIdStr = route.query.questionId as string
   const idListStr = route.query.idList as string
@@ -636,6 +676,7 @@ onMounted(async () => {
     flowNames.value = (route.query.names as string || '').split(',').map(s => s.trim()).filter(Boolean)
     const paperStr = route.query.paper as string | undefined
     flowPaperId.value = paperStr ? parseInt(paperStr, 10) : undefined
+    flowLoadError.value = false
     await loadFlowQuestion()
     return
   }
@@ -646,6 +687,7 @@ onMounted(async () => {
     return
   }
 
+  loading.value = true
   try {
     if (idListStr) {
       // 从仪表盘跳转：携带了全量 ID 列表和随机索引（全量 ID 数组缓存法）
@@ -677,7 +719,7 @@ onMounted(async () => {
         ElMessage.error('未找到该题目')
       }
     } else if (questionId) {
-      // 通过 questionId 加载指定题目（从做题记录双击跳转）
+      // 通过 questionId 加载指定题目（从做题记录跳转）
       const question = await fetchQuestionById(questionId)
       if (question) {
         questions.value = [question]
@@ -693,10 +735,12 @@ onMounted(async () => {
   } catch (error) {
     console.error('Failed to fetch questions:', error)
     ElMessage.error('获取题目失败')
+    questions.value = []
+    loadError.value = true
   } finally {
     loading.value = false
   }
-})
+}
 
 // 题目切换逻辑
 const prevQuestion = async () => {
@@ -737,12 +781,14 @@ const nextQuestion = async () => {
   }
 }
 
-/** 根据 cachedIndex 从 cachedIdList 中加载对应题目 */
+/** 根据 cachedIndex 从 cachedIdList 中加载对应题目（序号守卫：连点时丢弃过期响应） */
 const loadQuestionByCachedIndex = async () => {
   const targetId = cachedIdList.value[cachedIndex.value]
   if (!targetId) return
+  const seq = ++loadSeq
   try {
     const question = await fetchQuestionById(targetId)
+    if (seq !== loadSeq) return // 已有更新的切题请求，丢弃本次结果
     if (question) {
       questions.value = [question]
       currentIndex.value = 0
@@ -750,6 +796,7 @@ const loadQuestionByCachedIndex = async () => {
       ElMessage.success(`已切换至第 ${cachedIndex.value + 1} 题`)
     }
   } catch (error) {
+    if (seq !== loadSeq) return
     console.error('切换题目失败:', error)
     ElMessage.error('切换题目失败')
   }
@@ -814,11 +861,13 @@ const loadFlowQuestion = async (excludeId?: number) => {
     flowStats.value = resp.stats
     if (!resp.question) {
       flowExhausted.value = true
+      flowLoadError.value = false
       questions.value = []
       ElMessage.success('本范围未做/错题已刷完，可回分类题库换模块继续')
       return
     }
     flowExhausted.value = false
+    flowLoadError.value = false
     questions.value = [resp.question]
     currentIndex.value = 0
     resetAnswer()
@@ -826,6 +875,8 @@ const loadFlowQuestion = async (excludeId?: number) => {
   } catch (e) {
     console.error('抽题失败:', e)
     ElMessage.error('抽题失败，请重试')
+    questions.value = []
+    flowLoadError.value = true
   } finally {
     flowLoading.value = false
   }

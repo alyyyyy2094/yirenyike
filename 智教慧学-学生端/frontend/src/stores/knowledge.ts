@@ -87,25 +87,28 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
     }
   }
 
-  async function deleteKgGraph(graphId: number, graphName: string) {
+  async function deleteKgGraph(graphId: number, graphName: string): Promise<boolean> {
     try {
       await deleteGraph(graphId)
-      graphList.value = graphList.value.filter(g => g.id !== graphId)
-      if (currentGraphId.value === graphId) {
-        currentGraphId.value = null
-        currentGraphName.value = null
-        graphData.value = null
-        // 如果有其他图谱，自动切换到第一个
-        if (graphList.value.length > 0) {
-          const first = graphList.value[0]
-          currentGraphId.value = first.id
-          currentGraphName.value = first.graph_name
-          loadGraphData(first.graph_name)
-        }
-      }
     } catch (e: any) {
+      // 失败必须如实上抛给调用方提示，绝不能静默吞掉后假装成功
       console.error('Failed to delete graph:', e)
+      throw new Error(e?.response?.data?.detail || `删除图谱「${graphName}」失败`)
     }
+    graphList.value = graphList.value.filter(g => g.id !== graphId)
+    if (currentGraphId.value === graphId) {
+      currentGraphId.value = null
+      currentGraphName.value = null
+      graphData.value = null
+      // 如果有其他图谱，自动切换到第一个
+      if (graphList.value.length > 0) {
+        const first = graphList.value[0]
+        currentGraphId.value = first.id
+        currentGraphName.value = first.graph_name
+        loadGraphData(first.graph_name)
+      }
+    }
+    return true
   }
 
   function selectNode(node: GraphNode | null) {

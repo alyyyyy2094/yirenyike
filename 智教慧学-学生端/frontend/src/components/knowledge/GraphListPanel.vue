@@ -119,6 +119,7 @@ async function doMigrate() {
 }
 
 const MATCH_LABEL: Record<string, string> = { exact: '同名', alias: '别名', vector: '向量' }
+const STATUS_LABEL: Record<string, string> = { completed: '已完成', pending: '排队中', processing: '构建中', failed: '构建失败' }
 </script>
 
 <template>
@@ -172,10 +173,10 @@ const MATCH_LABEL: Record<string, string> = { exact: '同名', alias: '别名', 
           >
             {{ scopeLabel[g.scope] }}
           </span>
-          <span class="graph-name">{{ g.graph_name }}</span>
-          <span class="graph-src">{{ g.original_filename || '—' }}</span>
+          <span class="graph-name">{{ g.original_filename || g.graph_name }}</span>
+          <span class="graph-src">{{ g.graph_name }}</span>
           <span class="aly-badge" :class="g.status === 'completed' ? 'aly-badge-green' : 'aly-badge-orange'">
-            {{ g.status || '未知' }}
+            {{ STATUS_LABEL[g.status ?? ''] ?? g.status ?? '未知' }}
           </span>
           <span class="graph-stat mono">{{ g.node_count ?? 0 }} 节点 · {{ g.edge_count ?? 0 }} 边</span>
         </li>

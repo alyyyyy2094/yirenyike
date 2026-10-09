@@ -7,7 +7,7 @@
  */
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   confirmPaper,
   deleteExamPaper,
@@ -199,6 +199,15 @@ async function onConfirm() {
 const justConfirmed = ref(false)
 
 async function onDelete(p: PaperListItem) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除试卷「${p.original_filename || p.id}」？解析结果与挂接确认将一并清除（已入库的题目不受影响）。`,
+      '删除试卷',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
   try {
     await deleteExamPaper(p.id)
     ElMessage.success('试卷已删除')

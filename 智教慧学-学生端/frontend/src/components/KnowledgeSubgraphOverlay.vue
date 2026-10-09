@@ -25,7 +25,7 @@
           :data="data"
           :show-labels="true"
           :show-mastery-wave="true"
-          @node-dbl-click="() => {}"
+          @node-dbl-click="(node) => emit('drill', node)"
         />
       </div>
 
@@ -47,7 +47,7 @@ const props = defineProps<{
   truncated?: boolean
 }>()
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; drill: [node: GraphNode] }>()
 
 function onEsc(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')

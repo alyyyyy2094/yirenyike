@@ -6,7 +6,7 @@
  */
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   fetchStuckPoints,
   updateStuckPoint,
@@ -71,6 +71,15 @@ async function resolve(it: StuckItem) {
 }
 
 async function remove(it: StuckItem) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除卡点「${it.description.slice(0, 30)}${it.description.length > 30 ? '…' : ''}」？删除后不可恢复。`,
+      '删除卡点',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
   try {
     await deleteStuckPoint(it.id)
     items.value = items.value.filter((x) => x.id !== it.id)

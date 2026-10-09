@@ -60,6 +60,7 @@
             :nodes="subgraphs.nodes"
             :edges="subgraphs.edges"
             :hit-node-id="subgraphs.hitNode.id"
+            :hit-node="subgraphs.hitNode"
             @node-click="onNodeClick"
           />
         </div>
@@ -126,6 +127,7 @@
             :nodes="subgraphs.nodes"
             :edges="subgraphs.edges"
             :hit-node-id="subgraphs.hitNode.id"
+            :hit-node="subgraphs.hitNode"
             :roam="true"
             :fullscreen="true"
             @node-click="onNodeClick"

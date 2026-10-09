@@ -319,6 +319,10 @@ function handleLogout() {
   transition: all 0.2s ease;
   white-space: nowrap;
   overflow: visible;
+  /* button 元素的 UA 默认 text-align:center 会让 flex:1 的文字标签在剩余空间居中，
+     与上方 RouterLink 导航项（默认左对齐）错位——统一左对齐 */
+  text-align: left;
+  width: 100%;
 
   &:hover {
     color: var(--text-primary);
@@ -374,6 +378,8 @@ function handleLogout() {
   border-radius: var(--radius-sm);
   color: var(--text-tertiary);
   transition: all 0.2s ease;
+  text-align: left;
+  width: 100%;
 
   &:hover {
     color: var(--text-primary);
