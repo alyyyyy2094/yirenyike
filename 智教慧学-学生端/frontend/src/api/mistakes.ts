@@ -30,3 +30,25 @@ export const fetchMistakePatterns = (courseId?: number, limit = 100): Promise<Mi
     params: { course_id: courseId, limit }
   })
 }
+
+/** 单个知识点的共性误区归纳（LLM，软证据仅供参考） */
+export interface MistakeInsightItem {
+  node_name: string
+  /** 共性误区（一句话提炼理解偏差，非表面错误） */
+  mistake: string
+  /** 具体可执行的补救动作 */
+  suggestion: string
+}
+
+export interface MistakeInsightResponse {
+  insights: MistakeInsightItem[]
+  /** 本次归纳依据的错题明细条数（0 = 无当前错题，未调用 LLM） */
+  detail_count: number
+  /** 错题明细达到上限，可能未含全部错题 */
+  truncated: boolean
+}
+
+/** 错题共性误区归纳（手动触发；失败降级为空归纳，客观统计不受影响） */
+export const fetchMistakeInsight = (courseId?: number): Promise<MistakeInsightResponse> => {
+  return request.post<MistakeInsightResponse>('/mistakes/insight', { course_id: courseId ?? null })
+}

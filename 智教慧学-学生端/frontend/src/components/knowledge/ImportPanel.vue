@@ -15,6 +15,8 @@ const { tasks, isSubmitting, submitTask, removeTask } = useKgPipeline()
 const selectedFiles = ref<File[]>([])
 const courses = ref<Course[]>([])
 const selectedCourseId = ref<number | null>(null)
+// 分级标记（改善项 3）：勾选则本次上传的图设为基准图（合并目标、误删保护），默认资料图
+const markAsBase = ref(false)
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
@@ -76,7 +78,7 @@ async function handleSubmit(): Promise<void> {
   }
   for (const file of files) {
     try {
-      await submitTask(file, selectedCourseId.value ?? undefined)
+      await submitTask(file, selectedCourseId.value ?? undefined, markAsBase.value ? 'base' : 'material')
     } catch (e: any) {
       ElMessage.error(e?.message || '提交失败')
     }
@@ -103,11 +105,25 @@ function phaseLabel(s: string): string {
   return ''
 }
 
+const STAGE_LABEL: Record<string, string> = {
+  gate: '内容预检',
+  chunk: '文档切片',
+  chapter: '章节骨架',
+  extract: '知识点抽取',
+  merge: '合并去重',
+}
+
 function taskProgress(task: KgTask): number {
-  if (task.status === 'pending') return 5
-  if (task.status === 'processing') return 60
+  // 真进度（改善项 5）：后端 chunk 级进度透出；无进度数据时按阶段给保守估计
   if (task.status === 'completed') return 100
-  return 0
+  if (task.status === 'failed') return 0
+  const p = task.progress
+  if (!p || p.total <= 0) return task.status === 'pending' ? 3 : 8
+  if (p.stage === 'extract') {
+    // 抽取是主体耗时阶段，映射到 15%~92% 区间
+    return Math.min(92, 15 + Math.round((p.done / p.total) * 77))
+  }
+  return p.stage === 'gate' ? 5 : p.stage === 'chunk' ? 8 : p.stage === 'chapter' ? 12 : 95
 }
 
 function elapsed(task: KgTask): string {
@@ -124,11 +140,19 @@ function elapsed(task: KgTask): string {
     <section class="aly-panel">
       <div class="aly-section-title">上传文档</div>
       <div class="course-row">
-        <span class="course-label">所属学科</span>
+        <span class="course-label">关联课程</span>
         <select v-model="selectedCourseId" class="field-input">
-          <option :value="null">选择学科（可选）</option>
+          <option :value="null">不关联</option>
           <option v-for="c in courses" :key="c.course_id" :value="c.course_id">{{ c.course_name }}</option>
         </select>
+      </div>
+      <div class="course-row">
+        <span class="course-label">图谱分级</span>
+        <label class="scope-check">
+          <input type="checkbox" v-model="markAsBase" />
+          <span>设为基准图</span>
+          <em class="scope-note">{{ markAsBase ? '笔记合并的目标，删除受保护' : '默认资料图：可自由删除重建，可合并进基准图' }}</em>
+        </label>
       </div>
 
       <div
@@ -173,7 +197,11 @@ function elapsed(task: KgTask): string {
           <div v-if="task.status === 'pending' || task.status === 'processing'" class="task-progress">
             <div class="track"><div class="track-fill" :style="{ width: taskProgress(task) + '%' }" /></div>
             <div class="progress-meta">
-              <span class="task-phase">{{ phaseLabel(task.status) }}</span>
+              <span class="task-phase">
+                {{ task.progress
+                  ? `${STAGE_LABEL[task.progress.stage] ?? task.progress.stage} ${task.progress.done}/${task.progress.total}`
+                  : phaseLabel(task.status) }}
+              </span>
               <span class="task-time mono">已耗时 {{ elapsed(task) }}</span>
             </div>
           </div>
@@ -201,6 +229,24 @@ function elapsed(task: KgTask): string {
 </template>
 
 <style scoped lang="scss">
+.scope-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+
+  input {
+    accent-color: var(--orange);
+  }
+
+  .scope-note {
+    font-style: normal;
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+}
 section.aly-panel {
   display: flex;
   flex-direction: column;

@@ -1,12 +1,17 @@
 <script setup lang="ts">
 /**
  * 错题共性 —— 文本型状态输入（输入与消费思路·输入 4）。
- * 单题是噪声，共性才是信号。本页只做客观汇总：统计"当前错几道"，
- * 不统计作答次数、不做时间趋势，也不诊断具体误区（口径见接口 basis）。
+ * 单题是噪声，共性才是信号。客观统计"当前错几道"（每题最后保存的判分），
+ * 不统计作答次数、不做时间趋势；LLM 误区归纳为可选增强（手动触发，
+ * 软证据明牌仅供参考，不落库、不影响统计与掌握度）。
  */
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { fetchMistakePatterns, type MistakePattern } from '@/api/mistakes'
+import { fetchMistakePatterns, fetchMistakeInsight, type MistakePattern, type MistakeInsightItem } from '@/api/mistakes'
+import { formatUtcDate } from '@/utils/datetime'
+
+const router = useRouter()
 
 const loading = ref(false)
 const errorText = ref('')
@@ -14,6 +19,43 @@ const totalWrong = ref(0)
 const totalPatterns = ref(0)
 const basis = ref('')
 const items = ref<MistakePattern[]>([])
+
+// ---- LLM 误区归纳（软证据）：手动触发，按知识点匹配展示 ----
+const insightLoading = ref(false)
+const insightMap = ref<Map<string, MistakeInsightItem>>(new Map())
+const insightNote = ref('')
+
+const insightFor = (p: MistakePattern): MistakeInsightItem | undefined =>
+  (p.node_name ? insightMap.value.get(p.node_name) : undefined)
+
+async function requestInsight() {
+  if (insightLoading.value || items.value.length === 0) return
+  insightLoading.value = true
+  insightNote.value = ''
+  try {
+    const data = await fetchMistakeInsight()
+    insightMap.value = new Map(data.insights.map(i => [i.node_name, i]))
+    if (data.insights.length === 0) {
+      insightNote.value = data.detail_count > 0
+        ? 'AI 未能从当前错题中归纳出共性误区（证据不足时不硬凑）'
+        : '当前没有错题，无需归纳'
+    }
+  } catch (err: any) {
+    const detail = err?.response?.data?.detail
+    ElMessage.error(typeof detail === 'string' ? detail : '误区归纳失败，请稍后重试')
+  } finally {
+    insightLoading.value = false
+  }
+}
+
+/** 再练一组：带该知识点进刷题流（未做优先 + 错题重现，与"重练本章"同款通道） */
+function practiceOne(p: MistakePattern) {
+  if (!p.node_name || !p.course_id) return
+  router.push({
+    path: '/student/practice/panel',
+    query: { mode: 'flow', module: String(p.course_id), names: p.node_name },
+  })
+}
 
 const TYPE_LABELS: Record<string, string> = {
   single_choice: '单选',
@@ -30,8 +72,8 @@ const typeChips = (p: MistakePattern) =>
     .map(([t, n]) => `${typeLabel(t)} ${n}`)
     .join(' · ')
 
-/** 记录创建时间只展示日期——接口明确该字段不可用于推断趋势 */
-const formatRecordedAt = (iso: string | null) => (iso ? iso.slice(0, 10) : '')
+/** 记录创建时间只展示日期——接口明确该字段不可用于推断趋势；created_at 为 UTC 存储，转本地日期 */
+const formatRecordedAt = (iso: string | null) => formatUtcDate(iso)
 
 /** 提取 FastAPI 错误 detail 为可读消息（惯例同 Dashboard） */
 const extractError = (err: any, fallback: string): string => {
@@ -52,6 +94,9 @@ const load = async () => {
     totalPatterns.value = data.total_patterns
     basis.value = data.basis
     items.value = data.items
+    // 客观统计刷新后旧归纳过期
+    insightMap.value = new Map()
+    insightNote.value = ''
   } catch (err: any) {
     console.error('获取错题统计失败:', err)
     // 401 由请求层统一清除 token 并跳登录页，这里兜接口/网络错误
@@ -72,8 +117,7 @@ onMounted(load)
         <div>
           <h1 class="page-title">错题共性</h1>
           <p class="page-sub">
-            单题是噪声，共性才是信号。本页只统计"当前错几道"（按每道题最后保存的判分），
-            不统计作答次数、不做近期趋势，也不诊断具体误区。
+            按"每道题最后保存的判分"统计当前错几道；「AI 归纳误区」为可选参考，不影响统计。
           </p>
         </div>
       </header>
@@ -102,9 +146,6 @@ onMounted(load)
             <div class="stat-num mono">{{ totalPatterns }}</div>
             <div class="stat-label">涉及知识点（个）</div>
           </div>
-          <div class="stat-card stat-basis">
-            <div class="stat-basis-text">统计口径：{{ basis || '每道题最后保存的答题结果；非作答次数或误区诊断' }}</div>
-          </div>
         </section>
 
         <!-- 空状态 -->
@@ -116,27 +157,51 @@ onMounted(load)
 
         <!-- 薄弱知识点条目（按当前错题数降序，后端已排序） -->
         <section v-else class="section">
-          <div class="aly-section-title">薄弱知识点</div>
+          <div class="section-head">
+            <div class="aly-section-title">薄弱知识点</div>
+            <button
+              class="aly-btn-ghost"
+              :disabled="insightLoading"
+              title="按知识点归纳当前错题暴露的共性理解偏差（LLM，仅供参考）"
+              @click="requestInsight"
+            >
+              {{ insightLoading ? '归纳中…' : (insightMap.size > 0 ? '重新归纳' : 'AI 归纳误区') }}
+            </button>
+          </div>
+          <p v-if="insightNote" class="hint-line">{{ insightNote }}</p>
           <ul class="pattern-list">
             <li
               v-for="p in items"
               :key="`${p.course_id}-${p.kg_id}-${p.node_name ?? 'none'}`"
               class="pattern-row"
-              :title="p.summary"
             >
-              <span class="p-node">{{ p.node_name ?? '未关联知识点' }}</span>
-              <span class="aly-badge aly-badge-accent">{{ typeChips(p) }}</span>
-              <span class="p-count mono">当前错 {{ p.wrong_question_count }} 道</span>
-              <span v-if="formatRecordedAt(p.last_recorded_at)" class="p-recorded">
-                记录于 {{ formatRecordedAt(p.last_recorded_at) }}
-              </span>
-              <button class="aly-btn-ghost act" disabled title="按模式再练一组：接口尚未实现">
-                再练一组<span class="aly-badge aly-badge-orange planned-tag">待接入</span>
-              </button>
+              <div class="row-line" :title="p.summary">
+                <span class="p-node">{{ p.node_name ?? '未关联知识点' }}</span>
+                <span class="aly-badge aly-badge-accent">{{ typeChips(p) }}</span>
+                <span class="p-count mono">当前错 {{ p.wrong_question_count }} 道</span>
+                <span v-if="formatRecordedAt(p.last_recorded_at)" class="p-recorded">
+                  记录于 {{ formatRecordedAt(p.last_recorded_at) }}
+                </span>
+                <button
+                  class="aly-btn-ghost act"
+                  :disabled="!p.node_name"
+                  :title="p.node_name ? '按该知识点进刷题流（未做优先 + 错题重现）' : '未关联知识点，无抽题范围'"
+                  @click="practiceOne(p)"
+                >
+                  再练一组 →
+                </button>
+              </div>
+              <div v-if="insightFor(p)" class="insight-box">
+                <span class="insight-tag">AI 归纳 · 仅供参考</span>
+                <p class="insight-line"><span class="insight-label">误区</span>{{ insightFor(p)!.mistake }}</p>
+                <p v-if="insightFor(p)!.suggestion" class="insight-line">
+                  <span class="insight-label">建议</span>{{ insightFor(p)!.suggestion }}
+                </p>
+              </div>
             </li>
           </ul>
           <p class="hint-line">
-            原始错题可在「题目练习」的做题记录中按学科查看；消费方式：结构化条目拼接进提示词，由 LLM 调整讲解侧重（定"讲法"）——不进图、不改变知识内容。
+            原始错题可在「题目练习 → 做题记录」中按章查看；AI 归纳仅供参考，不计入掌握度。
           </p>
         </section>
       </template>
@@ -168,6 +233,13 @@ onMounted(load)
 .section {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
 }
 
@@ -235,8 +307,8 @@ onMounted(load)
 
 .pattern-row {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
   background: var(--bg-secondary);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -246,6 +318,12 @@ onMounted(load)
   &:hover {
     background: var(--bg-content);
     border-color: var(--accent-border);
+  }
+
+  .row-line {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
 
   .p-node {
@@ -270,11 +348,37 @@ onMounted(load)
   .act {
     padding: 4px 12px;
     font-size: 11px;
-    cursor: not-allowed;
-    opacity: 0.75;
+  }
+}
 
-    .planned-tag {
-      margin-left: 6px;
+.insight-box {
+  border-top: 1px dashed var(--accent-border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  .insight-tag {
+    font-size: 10px;
+    color: var(--text-tertiary);
+    letter-spacing: 0.5px;
+  }
+
+  .insight-line {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-primary);
+    line-height: 1.6;
+
+    .insight-label {
+      display: inline-block;
+      margin-right: 8px;
+      padding: 0 6px;
+      font-size: 10px;
+      color: var(--orange);
+      border: 1px solid var(--orange);
+      border-radius: 999px;
+      line-height: 1.5;
     }
   }
 }

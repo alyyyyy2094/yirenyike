@@ -17,13 +17,15 @@ async def create(data: StuckPointCreate, user=Depends(get_current_user), db: Asy
 
 @router.get("", response_model=StuckPointList)
 async def list_items(kg_id: int | None = Query(None, gt=0),
+                     kg_node_name: str | None = Query(None, min_length=1, max_length=128),
                      status: Literal["open", "resolved"] | None = None,
                      limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
                      user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await StuckPointService().list(user["id"], db, kg_id, status, limit, offset)
+    return await StuckPointService().list(user["id"], db, kg_id, status, limit, offset, kg_node_name)
 
 
 @router.patch("/{item_id}", response_model=StuckPointResponse)
+@router.put("/{item_id}", response_model=StuckPointResponse)
 async def patch(data: StuckPointPatch, item_id: int = Path(gt=0),
                 user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await StuckPointService().patch(user["id"], item_id, data, db)

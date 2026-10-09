@@ -13,9 +13,20 @@ class StuckPointCreate(BaseModel):
     confirmed: Literal[True]
     description: Description
     evidence: Evidence = ""
-    source: Literal["manual", "chat", "feedback"] = "manual"
+    source: Literal["manual", "chat", "feedback", "review"] = "manual"
     kg_id: int | None = Field(default=None, gt=0)
     node_name: NodeName | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def compatible_node_name(cls, value):
+        if isinstance(value, dict) and "kg_node_name" in value:
+            value = dict(value)
+            name = value.pop("kg_node_name")
+            if "node_name" in value and value["node_name"] != name:
+                raise ValueError("两种名字字段必须一致")
+            value["node_name"] = name
+        return value
 
     @model_validator(mode="after")
     def paired_graph_node(self):
@@ -42,10 +53,11 @@ class StuckPointResponse(BaseModel):
     id: int
     kg_id: int | None
     node_name: str | None
+    kg_node_name: str | None
     kg_node_uid: str | None
     description: str
     evidence: str
-    source: Literal["manual", "chat", "feedback"]
+    source: Literal["manual", "chat", "feedback", "review"]
     status: Literal["open", "resolved"]
     created_at: datetime
     updated_at: datetime

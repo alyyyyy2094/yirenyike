@@ -77,6 +77,23 @@ class ApiSqlTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.delete(url)).status_code, 204)
         self.assertEqual((await self.client.delete(url)).status_code, 404)
 
+    async def test_unified_mapping_routes_and_mainline_alias(self):
+        from app.models.consolidation import StuckPoint as MainlinePoint
+        self.assertIs(MainlinePoint, StuckPoint)
+        registered = []
+        for route in app.routes:
+            if getattr(route, "path", "").startswith("/api/stuck-points"):
+                registered.extend((method, route.path) for method in route.methods)
+        self.assertEqual(len(registered), len(set(registered)))
+        with patch("app.services.stuck_point_service.StuckPointService.resolve_node",
+                   new=AsyncMock(return_value=("栈", "uid"))):
+            item = (await self.create(kg_id=12, kg_node_name="栈", source="review")).json()
+        self.assertEqual(item["node_name"], item["kg_node_name"])
+        response = await self.client.put(f"/api/stuck-points/{item['id']}", json={"status": "resolved"})
+        self.assertIsNotNone(response.json()["resolved_at"])
+        self.assertEqual((await self.client.get("/api/stuck-points?kg_node_name=队列")).json()["total"], 0)
+        self.assertEqual((await self.create(kg_id=12, kg_node_name="队列", node_name="栈")).status_code, 422)
+
     async def test_confirmation_and_validation(self):
         for fields in [{"confirmed": False}, {"description": "   "}, {"stu_id": 8},
                        {"kg_node_uid": "fake"}, {"kg_id": 12}, {"node_name": "栈"}]:
@@ -149,7 +166,9 @@ class MigrationTests(unittest.TestCase):
         config = Config()
         config.set_main_option("script_location", str(migrations))
         scripts = ScriptDirectory.from_config(config)
-        self.assertEqual(scripts.get_heads(), ["010"])
+        self.assertEqual(scripts.get_heads(), ["012"])
+        self.assertEqual(scripts.get_revision("012").down_revision, "011")
+        self.assertEqual(scripts.get_revision("011").down_revision, "010")
         self.assertEqual(scripts.get_revision("010").down_revision, "009")
         self.assertEqual(scripts.get_revision("009").down_revision, "008")
         self.assertEqual(scripts.get_revision("008").down_revision, "007")
@@ -158,23 +177,20 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(scripts.get_revision("005").down_revision, "004")
         self.assertEqual(len(list(scripts.walk_revisions())), len(revisions))
 
-    def test_upgrade_downgrade_schema(self):
-        path = Path(__file__).resolve().parents[1] / "alembic/versions/010_add_stuck_points.py"
+    def test_postgres_upgrade_sql_keeps_mainline_table(self):
+        import io
+        path = Path(__file__).resolve().parents[1] / "alembic/versions/012_unify_stuck_points.py"
         spec = importlib.util.spec_from_file_location("stuck_migration", path)
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
-        engine = create_engine("sqlite:///:memory:")
-        try:
-            with engine.begin() as conn:
-                Student.__table__.create(conn)
-                KgGraph.__table__.create(conn)
-                with Operations.context(MigrationContext.configure(conn)):
-                    migration.upgrade()
-                    self.assertEqual({c["name"] for c in inspect(conn).get_columns("stuck_points")},
-                                     {c.name for c in StuckPoint.__table__.columns})
-                    self.assertEqual(len(inspect(conn).get_foreign_keys("stuck_points")), 2)
-                    self.assertEqual(len(inspect(conn).get_check_constraints("stuck_points")), 3)
-                    migration.downgrade()
-                    self.assertNotIn("stuck_points", inspect(conn).get_table_names())
-        finally:
-            engine.dispose()
+        output = io.StringIO()
+        context = MigrationContext.configure(dialect_name="postgresql", opts={
+            "as_sql": True, "output_buffer": output})
+        with Operations.context(context):
+            migration.upgrade()
+        sql = output.getvalue()
+        self.assertNotIn("CREATE TABLE stuck_points", sql)
+        self.assertIn("ADD COLUMN kg_node_uid", sql)
+        self.assertIn("ON DELETE SET NULL", sql)
+        self.assertIn("ON DELETE CASCADE", sql)
+        self.assertIn("AT TIME ZONE 'UTC'", sql)

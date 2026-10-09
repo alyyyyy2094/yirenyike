@@ -12,14 +12,15 @@
         <div class="mastery-section">
           <div class="mastery-heading">
             <span>掌握度</span>
-            <strong>{{ masteryPercentage }}%</strong>
+            <strong :style="{ color: masteryColor }">{{ masteryText }}</strong>
           </div>
           <el-progress
             :percentage="masteryPercentage"
             :stroke-width="10"
             :show-text="false"
-            color="#38BDF8"
+            :color="masteryColor"
           />
+          <p v-if="!masteryKnown" class="mastery-hint">未做过该知识点的题——染色按未学计</p>
         </div>
 
         <div class="section">
@@ -35,20 +36,6 @@
           <el-empty v-else description="暂无关联关系" :image-size="40" />
         </div>
 
-        <div class="section">
-          <h4>属性</h4>
-          <div class="attr-list">
-            <div class="attr-item">
-              <span class="attr-key">Degree</span>
-              <span class="attr-value">{{ node.degree }}</span>
-            </div>
-            <div class="attr-item">
-              <span class="attr-key">ID</span>
-              <span class="attr-value">{{ node.id }}</span>
-            </div>
-          </div>
-        </div>
-
         <div v-if="canPractice" class="practice-section">
           <el-button
             type="primary"
@@ -58,7 +45,6 @@
           >
             查看关联题目
           </el-button>
-          <p class="practice-hint">查看与“{{ node.name }}”关联的题目合集</p>
         </div>
       </div>
     </div>
@@ -88,7 +74,23 @@ const TYPE_COLORS: Record<string, string> = {
 }
 
 const typeColor = computed(() => TYPE_COLORS[props.node.type] || '#94A3B8')
+
+// 掌握度档位口径与主图染色一致：绿≥70% / 黄30~70% / 红<30% / 灰=未学过（null）
+const MASTERED_COLOR = '#10B981'
+const LEARNING_COLOR = '#F59E0B'
+const WEAK_COLOR = '#EF4444'
+const UNKNOWN_COLOR = '#94A3B8'
+
+const masteryKnown = computed(() => props.node.mastery != null)
 const masteryPercentage = computed(() => Math.round(Math.max(0, Math.min(1, props.node.mastery || 0)) * 100))
+const masteryColor = computed(() => {
+  if (!masteryKnown.value) return UNKNOWN_COLOR
+  const v = masteryPercentage.value
+  if (v >= 70) return MASTERED_COLOR
+  if (v >= 30) return LEARNING_COLOR
+  return WEAK_COLOR
+})
+const masteryText = computed(() => (masteryKnown.value ? `${masteryPercentage.value}%` : '未学'))
 const canPractice = computed(() => props.courseId != null)
 
 const relations = computed(() => {
@@ -117,44 +119,42 @@ const relations = computed(() => {
 </script>
 
 <style scoped>
+/* 面板低于子图弹层遮罩（kso-mask z-index:30），弹层打开时不悬浮在遮罩之上 */
 .detail-panel {
   position: absolute;
   right: 16px;
   top: 16px;
   width: 320px;
   max-height: calc(100vh - 200px);
-  background: #1a1a2e;
-  border: 1px solid #333;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
   border-radius: 12px;
   overflow-y: auto;
-  z-index: 100;
+  z-index: 20;
 }
 .panel-header {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 16px;
-  border-bottom: 1px solid #2a2a3e;
+  border-bottom: 1px solid var(--bg-divider);
 }
-.panel-header h3 { margin: 0; font-size: 16px; color: #F4F4F4; flex: 1; }
-.close-btn { color: #94A3B8; }
+.panel-header h3 { margin: 0; font-size: 16px; color: var(--text-primary); flex: 1; }
+.close-btn { color: var(--text-tertiary); }
 .panel-body { padding: 16px; }
-.description { font-size: 13px; color: #aaa; line-height: 1.6; margin: 0 0 16px; }
+.description { font-size: 13px; color: var(--text-secondary); line-height: 1.6; margin: 0 0 16px; }
 .mastery-section { margin: 0 0 18px; }
-.mastery-heading { display: flex; justify-content: space-between; margin-bottom: 7px; color: #CBD5E1; font-size: 12px; }
-.mastery-heading strong { color: #38BDF8; font-size: 16px; }
+.mastery-heading { display: flex; justify-content: space-between; margin-bottom: 7px; color: var(--text-secondary); font-size: 12px; }
+.mastery-heading strong { font-size: 16px; }
+.mastery-hint { margin: 6px 0 0; font-size: 11px; color: var(--text-tertiary); }
 .section { margin-bottom: 16px; }
-.section h4 { font-size: 12px; color: #94A3B8; text-transform: uppercase; margin: 0 0 8px; letter-spacing: 0.05em; }
+.section h4 { font-size: 12px; color: var(--text-tertiary); margin: 0 0 8px; letter-spacing: 0.05em; }
 .relation-item { display: flex; align-items: center; gap: 6px; padding: 6px 0; font-size: 13px; }
-.rel-direction { color: #3B82F6; font-weight: bold; }
-.rel-node { color: #F4F4F4; }
-.rel-name { color: #94A3B8; font-size: 11px; margin-left: auto; }
-.attr-item { display: flex; justify-content: space-between; padding: 4px 0; font-size: 13px; }
-.attr-key { color: #94A3B8; }
-.attr-value { color: #F4F4F4; }
-.practice-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid #2a2a3e; }
+.rel-direction { color: var(--blue, #3B82F6); font-weight: bold; }
+.rel-node { color: var(--text-primary); }
+.rel-name { color: var(--text-tertiary); font-size: 11px; margin-left: auto; }
+.practice-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--bg-divider); }
 .practice-button { width: 100%; }
-.practice-hint { margin: 8px 0 0; color: #94A3B8; font-size: 12px; line-height: 1.5; text-align: center; }
 .slide-enter-active, .slide-leave-active { transition: all 0.3s ease; }
 .slide-enter-from, .slide-leave-to { transform: translateX(100%); opacity: 0; }
 </style>

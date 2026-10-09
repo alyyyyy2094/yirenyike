@@ -19,6 +19,7 @@ class QuestionCreate(BaseModel):
 
 class QuestionResponse(BaseModel):
     question_id: int
+    kg_id: Optional[int] = None
     question_description: str
     question_answer: str
     question_options: Optional[Any] = None

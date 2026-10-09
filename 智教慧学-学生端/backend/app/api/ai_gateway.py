@@ -38,12 +38,52 @@ async def _build_reader_profile(student_id: int) -> dict:
         return {}
 
 
+async def _build_stuck_context(student_id: int, graph_ids: list[int] | None = None) -> list[dict]:
+    """卡点本 open 条目注入上下文（方向三 3.1 消费口）。
+
+    quick/deep 走"全部图谱"约定（不按图过滤）；agent 传 graph_ids 时按记录
+    kg_id 过滤（NULL 图身份不猜、不在所选范围的不注入——与画像注入同纪律）。
+    失败/超时安静降级为空列表，2 秒预算封顶 10 条（新→旧）。
+    """
+    from sqlalchemy import select
+    from app.core.database import async_session
+    from app.models.consolidation import StuckPoint
+    from app.models.kg_graph import KgGraph
+
+    async def _query():
+        async with async_session() as db:
+            query = (
+                select(StuckPoint.kg_node_name, StuckPoint.description)
+                .join(KgGraph, StuckPoint.kg_id == KgGraph.id)
+                .where(
+                    StuckPoint.stu_id == student_id,
+                    StuckPoint.status == "open",
+                    KgGraph.status == "completed",
+                    StuckPoint.kg_node_name.is_not(None),
+                )
+                .order_by(StuckPoint.created_at.desc())
+                .limit(10)
+            )
+            if graph_ids is not None:
+                query = query.where(StuckPoint.kg_id.in_(graph_ids))
+            rows = (await db.execute(query)).all()
+            return [{"kg_node_name": name, "description": desc} for name, desc in rows]
+
+    try:
+        return await asyncio.wait_for(_query(), timeout=2.0)
+    except Exception:
+        # 卡点是只读增强项；失败不阻断对话
+        logging.getLogger(__name__).warning("卡点上下文查询失败，本次不注入历史卡点")
+        return []
+
+
 @router.post("/chat/quick")
 async def chat_quick(request: Request, current_user: dict = Depends(get_current_user)):
     """快速回答 — SSE 透传到 AI 引擎（注入服务端读者画像）"""
     body = await request.json()
     # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
     body["reader_profile"] = await _build_reader_profile(current_user["id"])
+    body["stuck_points"] = await _build_stuck_context(current_user["id"])
 
     async def proxy_stream():
         try:
@@ -77,6 +117,7 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
     body = await request.json()
     # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
     body["reader_profile"] = await _build_reader_profile(current_user["id"])
+    body["stuck_points"] = await _build_stuck_context(current_user["id"])
 
     source_ids = body.pop("source_document_ids", None) or []
     if source_ids:
@@ -152,6 +193,7 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
             body["reader_profile"] = await ReaderProfileService().build(
                 current_user["id"], graph_ids, db
             )
+            body["stuck_points"] = await _build_stuck_context(current_user["id"], graph_ids)
 
     try:
         # 总预算覆盖会话获取、图谱解析、画像查询和会话退出。
@@ -160,6 +202,7 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
         raise
     except Exception:
         body["reader_profile"] = {}
+        body["stuck_points"] = []
         if not graph_resolved:
             # 空图名会使上游回退全库搜索，不能冒充已解析的所选教材。
             logging.getLogger(__name__).warning("图谱范围解析失败，本次未发起智能体对话")
@@ -304,3 +347,47 @@ async def question_analysis(request: Request):
             params=params,
         )
         return resp.json()
+
+
+@router.post("/analysis/stuck_extract")
+async def stuck_extract(request: Request, current_user: dict = Depends(get_current_user)):
+    """卡点提炼 — 做题问答会话 → 候选卡点（确认制：只出候选不落库，用户确认后走 POST /api/stuck-points）
+
+    服务端按登录身份查该知识点已有的未解决卡点注入 existing_points（防重复提炼），
+    客户端传入的同名字段一律覆盖。ai 侧失败安静降级为空候选，不打扰刷题。
+    """
+    body = await request.json()
+    body["existing_points"] = []
+    kg_node_name = body.get("kg_node_name")
+    if kg_node_name:
+        try:
+            from sqlalchemy import select
+            from app.core.database import async_session
+            from app.models.consolidation import StuckPoint
+
+            async with async_session() as db:
+                rows = await db.execute(
+                    select(StuckPoint.description)
+                    .where(
+                        StuckPoint.stu_id == current_user["id"],
+                        StuckPoint.kg_node_name == kg_node_name,
+                        StuckPoint.status == "open",
+                    )
+                    .limit(20)
+                )
+                body["existing_points"] = [r for r in rows.scalars().all()]
+        except Exception as e:
+            # 已有卡点是防重复的辅助信号，查询失败不阻断提炼
+            logging.getLogger(__name__).warning(f"[AI Gateway] 已有卡点查询失败: {e}")
+
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+            resp = await client.post(
+                f"{settings.AI_SERVICE_URL}/analysis/stuck_extract",
+                headers=_ai_headers(),
+                json=body,
+            )
+            return resp.json()
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"[AI Gateway] 卡点提炼转发失败: {e}")
+        return {"stuck_points": []}

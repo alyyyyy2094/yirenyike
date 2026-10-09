@@ -62,8 +62,11 @@ class GraphBuilder:
             self._auto_mount_chapters(G, chunk_graphs, chunks)
 
         # 4. 全局剪枝：孤立节点剔除、关系词表兜底、规模上限
+        before_prune = G.number_of_nodes()
         if settings.KG_PRUNING_ENABLED:
             G = prune_global_graph(G)
+        # 剪枝统计（改善项 5 质量报告）：剔除节点数 = 输入 - 输出（含孤立点与截断）
+        self.last_pruned_nodes = max(0, before_prune - G.number_of_nodes())
 
         return G
 

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.question import Question
 from app.models.exercise_record import ExerciseRecord
 from app.models.course import Course
+from app.models.learning import StudentKnowledgeMastery
 from app.schemas.practice import (
     QuestionCreate,
     QuestionResponse,
@@ -159,7 +160,19 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
             )
-            return ExerciseRecordResponse.model_validate(existing_record)
+            # 入 SM-2 复习队列（P1 巩固闭环）——放在响应序列化之后：
+            # enqueue 的唯一约束冲突回滚会使 session 内实例过期，若先入队再序列化
+            # 会令 ExerciseRecordResponse 取属性时抛 MissingGreenlet（实测 Q30 重复错答 400）
+            response = ExerciseRecordResponse.model_validate(existing_record)
+            await self._enqueue_review(
+                stu_id=stu_id,
+                question_id=data.question_id,
+                kg_node_name=kg_node_name,
+                do_isTrue=do_isTrue,
+                do_score=do_score,
+                db=db,
+            )
+            return response
         else:
             # 不存在则创建新记录，本次即首次作答，判定 iserror_firstly
             iserror_firstly = self._judge_first_error(
@@ -193,7 +206,17 @@ class PracticeService:
                 db=db,
                 kg_node_uid=kg_node_uid,
             )
-            return ExerciseRecordResponse.model_validate(record)
+            # 入 SM-2 复习队列（P1 巩固闭环）——同上，先序列化响应再入队
+            response = ExerciseRecordResponse.model_validate(record)
+            await self._enqueue_review(
+                stu_id=stu_id,
+                question_id=data.question_id,
+                kg_node_name=kg_node_name,
+                do_isTrue=do_isTrue,
+                do_score=do_score,
+                db=db,
+            )
+            return response
 
     async def _update_mastery(
         self,
@@ -228,6 +251,37 @@ class PracticeService:
             logger.error(
                 f"[PracticeService] 更新知识点掌握度失败 stu_id={stu_id} "
                 f"kg_node_name={kg_node_name}: {e}",
+                exc_info=True,
+            )
+
+    async def _enqueue_review(
+        self,
+        stu_id: int,
+        question_id: int,
+        kg_node_name: str | None,
+        do_isTrue: bool | None,
+        do_score: float | None,
+        db: AsyncSession,
+    ) -> None:
+        """做题提交后入 SM-2 复习队列（P1 巩固闭环）。
+
+        判错口径与错题一致（客观题 do_isTrue=False；主观题 <6 分）；错题立即到期。
+        入队失败不阻断做题提交，仅记录日志。
+        """
+        try:
+            wrong = (do_isTrue is False) or (do_score is not None and do_score < 6)
+            from app.services.consolidation_service import ReviewService
+            await ReviewService().enqueue(
+                stu_id=stu_id,
+                db=db,
+                question_id=question_id,
+                kg_node_name=kg_node_name,
+                wrong=wrong,
+            )
+        except Exception as e:
+            logger.error(
+                f"[PracticeService] 复习队列入队失败 stu_id={stu_id} "
+                f"question_id={question_id}: {e}",
                 exc_info=True,
             )
 
@@ -583,25 +637,43 @@ class PracticeService:
     async def get_random_new_question(
         self, stu_id: int, course_id: int, db: AsyncSession
     ) -> Optional[QuestionResponse]:
-        """获取指定学科下、不在学生做题记录中的随机一道题（用于仪表盘"跳转练习"）"""
+        """获取指定学科下、不在学生做题记录中的一道题（用于仪表盘"为你推荐"）。
+
+        P1 加权抽题（个性化落地方案 4.1）：按知识点掌握度薄弱加权——
+        weight = (1 − 掌握度/5) × random() 取最大，薄弱节点关联题优先；
+        无掌握度记录的节点（含未挂接题）按中值 0.5 参与排序，冷启动不偏向也不忽略；
+        学生零掌握度记录时全部落中值，行为退化为纯随机（冷启动纪律）。
+        """
         # 子查询：该学生已做过的题目 ID
         subquery = (
             select(ExerciseRecord.question_id)
             .where(ExerciseRecord.stu_id == stu_id)
             .subquery()
         )
-        result = await db.execute(
+        mastery_norm = StudentKnowledgeMastery.kg_degree / 5.0
+        # abs：PostgreSQL random() 恒 [0,1)，SQLite random() 是有符号整数——取绝对值让
+        # "权重×随机取最大"的排序在两库语义一致（权重 0 的已满掌握节点恒排最后）
+        weight = (1.0 - func.coalesce(mastery_norm, 0.5)) * func.abs(func.random())
+        result = await db.scalars(
             select(Question)
+            .outerjoin(
+                StudentKnowledgeMastery,
+                and_(
+                    StudentKnowledgeMastery.stu_id == stu_id,
+                    StudentKnowledgeMastery.course_id == course_id,
+                    StudentKnowledgeMastery.kg_node_name == Question.kg_node_name,
+                ),
+            )
             .where(
                 and_(
                     Question.course_id == course_id,
                     Question.question_id.notin_(subquery),
                 )
             )
-            .order_by(func.random())
+            .order_by(weight.desc())
             .limit(1)
         )
-        question = result.scalar_one_or_none()
+        question = result.first()
         if question is None:
             return None
         return QuestionResponse.model_validate(question)

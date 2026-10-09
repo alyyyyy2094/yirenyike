@@ -92,7 +92,7 @@ onMounted(() => {
         <div>
           <h1 class="page-title">学习计划</h1>
         </div>
-        <button v-if="!planLoading" class="aly-btn-ghost" @click="loadPlan">
+        <button v-if="planResult && !planLoading" class="aly-btn-ghost" @click="loadPlan">
           <svg viewBox="0 0 24 24" class="btn-ico"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
           重新生成
         </button>
@@ -102,7 +102,7 @@ onMounted(() => {
       <section v-if="planLoading" class="plan-state aly-panel">
         <span class="spinner" />
         <p class="state-text">AI 正在为各学科制定学习规划...</p>
-        <p class="state-sub">正在综合 AI 分析、知识图谱、习题情况与老师意见</p>
+        <p class="state-sub">正在综合 AI 分析、知识图谱与习题情况</p>
       </section>
 
       <!-- 全局错误 -->

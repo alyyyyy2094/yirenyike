@@ -1,0 +1,169 @@
+"""图谱版本迁移回归（改善项 7）：plan 校验、confirm 改写（uid/图身份/角色交接）与越权拒绝。"""
+import unittest
+from datetime import datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+import test_mastery_batch  # noqa: F401  复用测试环境占位配置
+import httpx
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from app.main import app
+from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.models.course import Course
+from app.models.exercise_record import ExerciseRecord
+from app.models.kg_graph import KgGraph
+from app.models.learning import StudentKnowledgeMastery
+from app.models.question import Question
+from app.models.consolidation import StuckPoint
+from app.api.kg_migration import migration_confirm
+
+PLAN = {
+    "old_graph_name": "kg_old",
+    "new_graph_name": "kg_new",
+    "mappings": [
+        {"old_name": "链表", "old_uid": "u-old-list", "new_name": "链表", "new_uid": "u-new-list", "match_type": "exact"},
+        {"old_name": "二叉排序树", "old_uid": "u-old-bst", "new_name": "BST", "new_uid": "u-new-bst", "match_type": "alias"},
+    ],
+    "unmatched": [{"old_name": "稀有知识点", "old_uid": "u-old-x"}],
+}
+
+
+TABLES = [t for t in (
+    KgGraph.__table__, Course.__table__, StudentKnowledgeMastery.__table__,
+    Question.__table__, ExerciseRecord.__table__, StuckPoint.__table__,
+    __import__("app.models.exam", fromlist=["ExamPaper"]).ExamPaper.__table__,
+)]
+
+
+def _prepare(engine):
+    for t in TABLES:
+        t.create(engine)
+    session = Session(engine)
+    session.add(KgGraph(id=1, graph_name="kg_old", original_filename="a.md", scope="base", status="completed"))
+    session.add(KgGraph(id=2, graph_name="kg_new", original_filename="b.md", scope="material", status="completed"))
+    session.add(Course(course_id=9, course_name="数据结构", kg_id=1))
+    session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="链表", kg_degree=3.0, kg_node_uid="u-old-list", kg_id=1))
+    session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="队列", kg_degree=1.0, kg_id=1))
+    session.add(Question(question_id=101, course_id=9, question_type="single_choice", question_difficulty=2,
+                         question_description="题", question_answer="A", kg_node_name="链表", kg_node_uid="u-old-list", kg_id=1))
+    session.add(ExerciseRecord(do_id=1, question_id=101, stu_id=7, course_id=9, kg_id=1, kg_node_name="链表",
+                               do_stu_answer="B", do_isTrue=False, created_at=datetime(2026, 10, 9)))
+    session.add(StuckPoint(id=1, stu_id=7, kg_id=1, kg_node_name="链表", description="卡", status="open", source="chat"))
+    session.add(StuckPoint(id=2, stu_id=7, kg_id=1, kg_node_name="二叉排序树", kg_node_uid="u-old-bst", description="改名卡", source="chat"))
+    session.add(StuckPoint(id=3, stu_id=7, kg_id=1, kg_node_name="未确认", description="历史卡", source="chat"))
+    session.commit()
+    return session
+
+
+class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.engine = create_engine("sqlite:///:memory:")
+        self.session = _prepare(self.engine)
+        self.db = SimpleNamespace(
+            execute=AsyncMock(side_effect=self.session.execute),
+            scalars=AsyncMock(side_effect=self.session.scalars),
+            add=self.session.add,
+            commit=AsyncMock(side_effect=self.session.commit),
+            refresh=AsyncMock(side_effect=self.session.refresh),
+        )
+
+    async def asyncTearDown(self):
+        self.session.close()
+        self.engine.dispose()
+
+    async def test_confirm_rewrites_and_hands_over_base(self):
+        async def user_override():
+            return {"id": 7, "user_type": "student"}
+        app.dependency_overrides[get_current_user] = user_override
+
+        async def db_override():
+            yield self.db
+        app.dependency_overrides[get_db] = db_override
+        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        try:
+            with patch("app.api.kg_migration._load_cached_plan", new=AsyncMock(return_value=PLAN)):
+                resp = await client.post("/api/kg/migration/confirm/task-1", json={
+                    "confirmed": [{"old_name": "链表", "new_name": "链表"},
+                                  {"old_name": "二叉排序树", "new_name": "BST"}],
+                })
+            self.assertEqual(resp.status_code, 200)
+            body = resp.json()
+            self.assertEqual(body["pairs_executed"], 2)
+
+            mastery = {m.kg_node_name: m for m in self.session.query(StudentKnowledgeMastery).all()}
+            self.assertEqual(mastery["链表"].kg_node_uid, "u-new-list")
+            self.assertEqual(mastery["链表"].kg_id, 2)
+            # 未在确认对中的知识点（队列）只做图身份换绑，uid 不动
+            self.assertEqual(mastery["队列"].kg_id, 2)
+            self.assertIsNone(mastery["队列"].kg_node_uid)
+            question = self.session.get(Question, 101)
+            self.assertEqual(question.kg_node_uid, "u-new-list")
+            self.assertEqual(question.kg_id, 2)
+            record = self.session.get(ExerciseRecord, 1)
+            self.assertEqual(record.kg_id, 2)
+            stuck = self.session.get(StuckPoint, 1)
+            self.assertEqual(stuck.kg_id, 2)
+            self.assertEqual(stuck.kg_node_uid, "u-new-list")
+            renamed = self.session.get(StuckPoint, 2)
+            self.assertEqual((renamed.kg_id, renamed.kg_node_name, renamed.kg_node_uid), (2, "BST", "u-new-bst"))
+            self.assertEqual(self.session.get(StuckPoint, 3).kg_id, 1)
+            course = self.session.get(Course, 9)
+            self.assertEqual(course.kg_id, 2)
+            g1 = self.session.get(KgGraph, 1)
+            g2 = self.session.get(KgGraph, 2)
+            self.assertEqual(g1.scope, "material")
+            self.assertEqual(g2.scope, "base")
+        finally:
+            await client.aclose()
+            app.dependency_overrides.clear()
+
+    async def test_confirm_rejects_unknown_pair(self):
+        async def user_override():
+            return {"id": 7, "user_type": "student"}
+        app.dependency_overrides[get_current_user] = user_override
+
+        async def db_override():
+            yield self.db
+        app.dependency_overrides[get_db] = db_override
+        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        try:
+            with patch("app.api.kg_migration._load_cached_plan", new=AsyncMock(return_value=PLAN)):
+                resp = await client.post("/api/kg/migration/confirm/task-1", json={
+                    "confirmed": [{"old_name": "缓存里没有", "new_name": "x"}],
+                })
+            self.assertEqual(resp.status_code, 400)
+        finally:
+            await client.aclose()
+            app.dependency_overrides.clear()
+
+
+class MigrationPlanApiTests(unittest.IsolatedAsyncioTestCase):
+    async def test_plan_requires_base_source_and_distinct(self):
+        async def user_override():
+            return {"id": 7, "user_type": "student"}
+        app.dependency_overrides[get_current_user] = user_override
+
+        async def db_override():
+            yield MagicMock()
+        app.dependency_overrides[get_db] = db_override
+        graphs = {
+            1: SimpleNamespace(id=1, graph_name="kg_old", scope="material", status="completed"),
+            2: SimpleNamespace(id=2, graph_name="kg_new", scope="base", status="completed"),
+        }
+        client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        try:
+            from app.services.kg_graph_service import KgGraphService
+            with patch.object(KgGraphService, "get_graph_by_id", new=AsyncMock(side_effect=lambda gid, db: graphs.get(gid))):
+                resp = await client.post("/api/kg/migration/plan", json={"old_graph_id": 1, "new_graph_id": 2})
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn("基准图", resp.json()["detail"])
+                resp = await client.post("/api/kg/migration/plan", json={"old_graph_id": 2, "new_graph_id": 2})
+                self.assertEqual(resp.status_code, 400)
+        finally:
+            await client.aclose()
+            app.dependency_overrides.clear()
+
+
+if __name__ == "__main__":
+    unittest.main()

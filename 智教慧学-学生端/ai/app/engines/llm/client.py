@@ -97,7 +97,8 @@ class LLMClient:
         p = self._get_profile(profile)
         for attempt in range(p.max_retries + 1):
             try:
-                async with httpx.AsyncClient() as client:
+                # trust_env=False：绕过系统代理（Windows 代理软件会 TLS 劫持 api.deepseek.com）
+                async with httpx.AsyncClient(trust_env=False) as client:
                     payload: dict = {
                         "model": p.model_name,
                         "messages": messages,
@@ -192,7 +193,8 @@ class LLMClient:
         for attempt in range(p.max_retries + 1):
             yielded = False
             try:
-                async with httpx.AsyncClient() as client:
+                # trust_env=False：绕过系统代理（同 chat()，防 TLS 劫持）
+                async with httpx.AsyncClient(trust_env=False) as client:
                     payload: dict = {
                         "model": p.model_name,
                         "messages": messages,

@@ -1,0 +1,161 @@
+"""P1 巩固闭环路由 — 卡点本 / SM-2 复习队列 / 偏好设置。
+
+全部严格学生认证（get_current_user），身份来自登录、不接受指定其他学生。
+对应 docs/plans/智教慧学-个性化落地方案.md 方向三 3.1 / 方向四 4.2 与 planned.ts 契约。
+"""
+import httpx
+from fastapi import APIRouter, Depends, Query, Path
+from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.stuck_point import Description, Evidence, NodeName
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.schemas.consolidation import (
+    PreferenceOut,
+    PreferenceUpdate,
+    ReviewDueResponse,
+    ReviewForecastDay,
+    ReviewGradeRequest,
+    ReviewItemOut,
+    StuckPointCreate,
+    StuckPointItem,
+    StuckPointRedo,
+    StuckPointUpdate,
+)
+from app.services.consolidation_service import (
+    PreferenceService,
+    ReviewService,
+    StuckPointService,
+)
+
+router = APIRouter()
+
+
+# ---------------- 卡点本 ----------------
+
+@router.post("/stuck-points/{point_id}/redo", response_model=StuckPointRedo)
+async def redo_stuck_point(point_id: int = Path(gt=0),
+                           user: dict = Depends(get_current_user),
+                           db: AsyncSession = Depends(get_db)):
+    result = await StuckPointService().redo(user["id"], point_id, db)
+    if result is None:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="卡点不存在")
+    return result
+
+
+# ---------------- 卡点归并（stuck distill，同点多条归并为一条） ----------------
+
+class DistillItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kg_node_name: NodeName
+    merged_description: Description
+    merged_evidence: Evidence = ""
+    source_ids: list[int] = Field(min_length=2, max_length=100)
+
+
+class DistillConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[DistillItem] = Field(min_length=1, max_length=20)
+
+
+@router.post("/stuck-points/distill/preview")
+async def stuck_distill_preview(user: dict = Depends(get_current_user),
+                                db: AsyncSession = Depends(get_db)):
+    """同点多条卡点归并预览（确认制）：ai 归并建议不落库；失败降级空建议"""
+    groups = await StuckPointService().distill_groups(user["id"], db)
+    if not groups:
+        return {"previews": [], "group_count": 0}
+    from app.core.config import settings
+    import asyncio
+
+    async def preview_group(client, g):
+        # 上游契约只返回名字；逐组请求保持图身份，禁止按名字把不同图的结果混合。
+        resp = await client.post(f"{settings.AI_SERVICE_URL}/analysis/stuck_distill",
+            headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+            json={"groups": [{"kg_node_name": g["kg_node_name"], "cards": g["cards"]}]})
+        resp.raise_for_status()
+        result = resp.json()
+        for merged in result.get("merged", []):
+            if merged.get("kg_node_name") != g["kg_node_name"]:
+                continue
+            checked = DistillItem(kg_node_name=g["kg_node_name"],
+                merged_description=merged.get("merged_description", ""),
+                merged_evidence=merged.get("merged_evidence", ""),
+                source_ids=[c["id"] for c in g["cards"]])
+            return {**checked.model_dump(), "kg_id": g["kg_id"], "card_count": len(g["cards"])}
+        return None
+
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+            results = await asyncio.wait_for(asyncio.gather(
+                *(preview_group(client, g) for g in groups[:20]), return_exceptions=True), timeout=60)
+        previews = [r for r in results if isinstance(r, dict)]
+    except Exception:
+        previews = []
+    return {"previews": previews, "group_count": len(groups)}
+
+
+@router.post("/stuck-points/distill/confirm")
+async def stuck_distill_confirm(data: DistillConfirmRequest,
+                                user: dict = Depends(get_current_user),
+                                db: AsyncSession = Depends(get_db)):
+    """执行归并：确认的组旧条目 resolved + 新建归并条目（越权/已解决条目整组拒绝）"""
+    stats = await StuckPointService().distill_confirm(
+        user["id"], db, [item.model_dump() for item in data.items]
+    )
+    return stats
+
+
+# ---------------- SM-2 复习队列 ----------------
+
+@router.get("/review/due", response_model=ReviewDueResponse)
+async def review_due(limit: int = Query(default=100, ge=1, le=500),
+                     user: dict = Depends(get_current_user),
+                     db: AsyncSession = Depends(get_db)):
+    return await ReviewService().due_items(user["id"], db, limit)
+
+
+@router.get("/review/forecast", response_model=list[ReviewForecastDay])
+async def review_forecast(days: int = Query(default=7, ge=1, le=30),
+                          user: dict = Depends(get_current_user),
+                          db: AsyncSession = Depends(get_db)):
+    return await ReviewService().forecast(user["id"], db, days)
+
+
+@router.post("/review/{item_id}/grade", response_model=ReviewItemOut)
+async def review_grade(item_id: int, data: ReviewGradeRequest,
+                       user: dict = Depends(get_current_user),
+                       db: AsyncSession = Depends(get_db)):
+    item = await ReviewService().grade(user["id"], item_id, data, db)
+    if item is None:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="复习项不存在")
+    return ReviewItemOut.model_validate(item, from_attributes=True)
+
+
+@router.delete("/review/{item_id}")
+async def review_remove(item_id: int,
+                        user: dict = Depends(get_current_user),
+                        db: AsyncSession = Depends(get_db)):
+    ok = await ReviewService().remove(user["id"], item_id, db)
+    if not ok:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="复习项不存在")
+    return {"deleted": True}
+
+
+# ---------------- 偏好设置 ----------------
+
+@router.get("/preferences", response_model=PreferenceOut)
+async def get_preferences(user: dict = Depends(get_current_user),
+                          db: AsyncSession = Depends(get_db)):
+    return await PreferenceService().get(user["id"], db)
+
+
+@router.put("/preferences", response_model=PreferenceOut)
+async def update_preferences(data: PreferenceUpdate,
+                             user: dict = Depends(get_current_user),
+                             db: AsyncSession = Depends(get_db)):
+    return await PreferenceService().update(user["id"], data, db)

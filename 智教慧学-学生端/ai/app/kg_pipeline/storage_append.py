@@ -330,6 +330,8 @@ def write_append(
     edge_keys: set = set(snapshot.get("edge_keys", set()))
     fused_map = fused_descriptions or {}
     combined: Dict[str, str] = {**resolve_alias_hits(graph, snapshot), **(alias_map or {})}
+    # 合并前的基准节点集合：跨章收编拦截的判定基准（节点循环会往 node_info 里加新节点）
+    baseline_node_ids: Set[str] = set(node_info.keys())
 
     # 合并前的基准顶层章（Chapter 且无 Chapter 来源的入向包含边）——浮动章节根的归位锚点
     pre_chapter_parents = {
@@ -345,6 +347,7 @@ def write_append(
 
     conn = storage._get_conn()
     created = merged = edges_created = edges_skipped = 0
+    annexation_blocked = 0
     created_chapter_ids: list = []
     alias_writeback: Dict[str, list] = {}
     try:
@@ -434,6 +437,23 @@ def write_append(
                     logger.warning(f"[KG] Append write: skipped self-loop edge {src} -[{rel_name}]-> {dst}")
                     edges_skipped += 1
                     continue
+                # 跨章收编拦截（2026-10-09，题库章节污染治理）：笔记章节对基准图
+                # 已有节点的"包含"边会把已有知识点收编进笔记章节子树——该知识点在
+                # 基准章节树中本有归属，收编会让题库/复习路径按章子树并集归属时
+                # 跨章同现（实测：笔记"二叉树的退化"收编第2章"链表"，链表题混进
+                # 树章模块）。规则：章节树的"包含"边只由基准建图与章节挂载维护，
+                # 笔记对已有知识点用"使用/应用"等引用语义边不受限；新知识点不受限。
+                if (
+                    rel_name == "包含"
+                    and dst in baseline_node_ids
+                    and node_info.get(src, {}).get("type") == "Chapter"
+                ):
+                    logger.info(
+                        f"[KG] Append write: blocked chapter annexation edge "
+                        f"{src} -[包含]-> {dst}（已有节点不被笔记章节收编）"
+                    )
+                    annexation_blocked += 1
+                    continue
                 key = (src, dst, rel_name)
                 if key in edge_keys:
                     edges_skipped += 1
@@ -515,6 +535,8 @@ def write_append(
     finally:
         conn.close()
 
+    if annexation_blocked:
+        logger.info(f"[KG] Append write: blocked {annexation_blocked} chapter annexation edge(s)")
     logger.info(
         f"[KG] Append write: nodes created={created} merged={merged}, "
         f"edges created={edges_created} skipped={edges_skipped}"
@@ -525,6 +547,7 @@ def write_append(
         "edges_created": edges_created,
         "edges_skipped": edges_skipped,
         "aliases_written": aliases_written,
+        "annexation_blocked": annexation_blocked,
     }
 
 

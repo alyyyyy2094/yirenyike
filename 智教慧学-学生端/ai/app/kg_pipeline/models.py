@@ -149,3 +149,7 @@ class PipelineResult(BaseModel):
     error: Optional[str] = None
     failed_chunks: int = 0
     plan: Optional[MergePlan] = None   # 追加合并模式：pending_confirm 时携带合并预览
+    # ── 构建质量报告（改善项 5）──
+    pruned_nodes: int = 0              # 剪枝剔除节点总数（孤立点剔除 + 词表兜底 + 规模截断）
+    chapter_coverage: float = 0.0      # 章节覆盖率：挂上章节的知识点 / 知识点总数（0~1）
+    elapsed_seconds: float = 0.0       # 全流程耗时（秒）

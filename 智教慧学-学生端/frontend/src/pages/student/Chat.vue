@@ -89,18 +89,18 @@ import ChatSubgraphPanel from '@/components/ChatSubgraphPanel.vue'
 import type { SuggestedQuestion } from '@/api/ai'
 import { fetchMaterials, type MaterialItem } from '@/api/materials'
 
-/** 三种对话模式：quick=直答契约（简短），deep=讲义契约（结构化），agent=工具循环（过程面板） */
+/** 三种对话模式：quick=简短直答，deep=结构化讲义，agent=工具循环（过程面板） */
 const MODES: { value: ChatMode; label: string; desc: string }[] = [
-  { value: 'quick', label: '快速回答', desc: '直答契约：先给结论，简短不铺垫' },
-  { value: 'deep', label: '深度解答', desc: '讲义契约：定义→原理→例子→易混点→小结' },
-  { value: 'agent', label: 'Agent 智能体', desc: '多步工具检索：查图谱/教材后作答，展示任务过程' },
+  { value: 'quick', label: '快速回答', desc: '先给结论，简短不铺垫' },
+  { value: 'deep', label: '深度解答', desc: '从定义到例子完整讲解，系统梳理不留死角' },
+  { value: 'agent', label: 'Agent 智能体', desc: '自动查图谱/教材后作答，展示检索过程' },
 ]
 
 /** 空态快捷提问（点击填入输入框） */
 const suggestions = [
   '用通俗的语言解释二叉树的中序遍历',
   '帮我制定数据结构第一章的复习计划',
-  'TCP 三次握手每一步的作用是什么？',
+  '哈希冲突有哪些解决方法？各适用什么场景？',
   '栈和队列的区别，分别举一个应用场景',
 ]
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null)

@@ -29,6 +29,8 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
   const graphListLoading = ref(false)
   const currentGraphId = ref<number | null>(null)
   const currentGraphName = ref<string | null>(null)
+  // 最近一次请求加载的图名（失败时 currentGraphName 会被清空，重试要回到用户选的图而不是默认图）
+  let lastRequestedGraphName: string | undefined = undefined
 
   const isEmpty = computed(() => !loading.value && !error.value && !graphData.value)
   const nodeCount = computed(() => graphData.value?.stats.total_nodes ?? 0)
@@ -50,6 +52,7 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
     if (graphName === currentGraphName.value && graphData.value && !error.value) {
       return
     }
+    lastRequestedGraphName = graphName
     loading.value = true
     error.value = null
     // Avoid searching a previous graph after a failed graph switch.
@@ -87,25 +90,33 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
     }
   }
 
-  async function deleteKgGraph(graphId: number, graphName: string) {
+  /** 失败重试：回到用户最近请求的图（失败时 currentGraphName 已被清空） */
+  function retryLoadGraphData() {
+    return loadGraphData(lastRequestedGraphName)
+  }
+
+  async function deleteKgGraph(graphId: number, graphName: string): Promise<boolean> {
     try {
       await deleteGraph(graphId)
-      graphList.value = graphList.value.filter(g => g.id !== graphId)
-      if (currentGraphId.value === graphId) {
-        currentGraphId.value = null
-        currentGraphName.value = null
-        graphData.value = null
-        // 如果有其他图谱，自动切换到第一个
-        if (graphList.value.length > 0) {
-          const first = graphList.value[0]
-          currentGraphId.value = first.id
-          currentGraphName.value = first.graph_name
-          loadGraphData(first.graph_name)
-        }
-      }
     } catch (e: any) {
+      // 失败必须如实上抛给调用方提示，绝不能静默吞掉后假装成功
       console.error('Failed to delete graph:', e)
+      throw new Error(e?.response?.data?.detail || `删除图谱「${graphName}」失败`)
     }
+    graphList.value = graphList.value.filter(g => g.id !== graphId)
+    if (currentGraphId.value === graphId) {
+      currentGraphId.value = null
+      currentGraphName.value = null
+      graphData.value = null
+      // 如果有其他图谱，自动切换到第一个
+      if (graphList.value.length > 0) {
+        const first = graphList.value[0]
+        currentGraphId.value = first.id
+        currentGraphName.value = first.graph_name
+        loadGraphData(first.graph_name)
+      }
+    }
+    return true
   }
 
   function selectNode(node: GraphNode | null) {
@@ -123,6 +134,6 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
     graphData, loading, error, selectedNode, searchQuery, activeTypes,
     graphList, graphListLoading, currentGraphId, currentGraphName,
     isEmpty, nodeCount, edgeCount,
-    loadGraphList, loadGraphData, searchNodesByQuery, deleteKgGraph, selectNode, toggleType,
+    loadGraphList, loadGraphData, retryLoadGraphData, searchNodesByQuery, deleteKgGraph, selectNode, toggleType,
   }
 })

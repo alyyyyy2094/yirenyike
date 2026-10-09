@@ -41,7 +41,21 @@ async def run_kg_build(task_data: dict):
         f"(kg_graph_id={kg_graph_id}, append={append})"
     )
 
-    pipeline = KGPipeline(graph_name=graph_name)
+    # 构建进度回调（改善项 5）：chunk 级进度写 Redis kg:progress:{task_id}，
+    # 状态接口在 result 未就绪时透出，前端进度条替代"完成前永远 processing"的黑箱等待
+    async def _push_progress(stage: str, done: int, total: int) -> None:
+        r = aioredis.from_url(settings.REDIS_URL)
+        try:
+            import time as _time
+            payload = json.dumps({
+                "stage": stage, "done": done, "total": total,
+                "updated_at": int(_time.time()),
+            })
+            await r.set(f"kg:progress:{task_id}", payload, ex=7200)
+        finally:
+            await r.aclose()
+
+    pipeline = KGPipeline(graph_name=graph_name, progress_callback=_push_progress)
     try:
         result = await pipeline.run_from_file(file_path, kg_graph_id=kg_graph_id, append_target=append)
     except Exception as e:

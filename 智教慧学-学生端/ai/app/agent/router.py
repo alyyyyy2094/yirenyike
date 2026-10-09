@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 
 from app.agent.orchestrator import AgentOrchestrator
 from app.agent.schemas import AgentChatRequest
-from app.agent.context import current_reader_profile
+from app.agent.context import current_reader_profile, current_stuck_points
 from app.dependencies import verify_service_token
 from app.engines.llm.client import LLMClient
 from app.engines.llm.profiles import deepseek_profile
@@ -30,6 +30,7 @@ async def agent_chat_stream(req: AgentChatRequest):
 
     async def event_stream():
         profile_token = current_reader_profile.set(req.reader_profile)
+        stuck_token = current_stuck_points.set(req.stuck_points)
         try:
             async for event in agent.run(
                 req.message,
@@ -50,6 +51,7 @@ async def agent_chat_stream(req: AgentChatRequest):
             yield f"data: {json.dumps({'type': 'error', 'content': '智能体服务暂时不可用'}, ensure_ascii=False)}\n\n"
         finally:
             current_reader_profile.reset(profile_token)
+            current_stuck_points.reset(stuck_token)
             yield "data: [DONE]\n\n"
 
     return StreamingResponse(

@@ -1,6 +1,7 @@
 """KgGraph Pydantic 校验模型"""
 
 from datetime import datetime
+from typing import Any, Optional
 
 from pydantic import BaseModel
 
@@ -11,6 +12,12 @@ class KgGraphCreate(BaseModel):
     file_path: str
     graph_name: str
     course_id: int | None = None
+    scope: str = "material"
+
+
+class KgGraphScopeUpdate(BaseModel):
+    """图谱分级标记修改（改善项 3）：base 基准图 / material 资料图"""
+    scope: str
 
 
 class KgGraphResponse(BaseModel):
@@ -23,6 +30,8 @@ class KgGraphResponse(BaseModel):
     edge_count: int
     chunk_count: int
     status: str
+    scope: str = "material"
+    quality_report: Optional[dict[str, Any]] = None
     created_at: datetime
 
     class Config:

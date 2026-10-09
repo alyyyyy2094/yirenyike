@@ -38,7 +38,7 @@
       <div v-else-if="store.error" class="kg-state">
         <p class="state-err">{{ store.error.type === 'network' ? '网络错误' : '加载失败' }}</p>
         <p class="state-sub">{{ store.error.message }}</p>
-        <button class="aly-btn" @click="store.loadGraphData(store.currentGraphName || undefined)">重试</button>
+        <button class="aly-btn" @click="store.retryLoadGraphData()">重试</button>
       </div>
 
       <!-- 空状态 -->
@@ -180,6 +180,7 @@
             :max-neighbors="SUBGRAPH_MAX_NEIGHBORS"
             :truncated="subgraphTruncated"
             @close="closeSubgraph"
+            @drill="openSubgraph"
           />
           <!-- 知识点层空状态 -->
           <div
@@ -494,11 +495,15 @@ async function handleDelete() {
       '确认删除',
       { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' }
     )
+  } catch {
+    return // 用户取消
+  }
+  try {
     await store.deleteKgGraph(graph.id, graph.graph_name)
     ElMessage.success('图谱已删除')
     selectedGraphId.value = null
-  } catch {
-    // 用户取消
+  } catch (e: any) {
+    ElMessage.error(e?.message || '删除图谱失败')
   }
 }
 

@@ -30,6 +30,11 @@ html[data-theme='dark'] {
   --orange: #d8664d;
   --red: #ff4155;
 
+  /* 柔和对错色：饱和绿红在粉调卡面上太突兀的场合（题库/记录徽标、统计行），浅色主题加深保证对比 */
+  --soft-right: #8fcbaa;
+  --soft-wrong: #dd97a3;
+  --soft-right-bg: rgba(143, 203, 170, 0.08);
+
   --accent-soft: rgba(244, 114, 182, 0.12);
   --accent-border: rgba(244, 114, 182, 0.32);
   --accent-glow: rgba(244, 114, 182, 0.28);
@@ -67,6 +72,11 @@ html[data-theme='light'] {
   --orange: #d8664d;
   --red: #e0324a;
 
+  /* 柔和对错色（浅色主题加深） */
+  --soft-right: #3e8f68;
+  --soft-wrong: #bb5f6f;
+  --soft-right-bg: rgba(62, 143, 104, 0.08);
+
   --accent-soft: rgba(219, 39, 119, 0.08);
   --accent-border: rgba(219, 39, 119, 0.26);
   --accent-glow: rgba(219, 39, 119, 0.16);
@@ -74,10 +84,45 @@ html[data-theme='light'] {
   --scrollbar-thumb: #d8d2d5;
 
   --content-shadow: 3px 10px 40px rgba(60, 50, 55, 0.08);
+
+  /* 浅色主题 EP 功能色（加深保证白底对比度） */
+  --el-color-success: #199d76;
+  --el-color-success-light-3: #4bb493;
+  --el-color-success-light-5: #7ccbb1;
+  --el-color-success-light-7: #ade1ce;
+  --el-color-success-light-8: #c6ebe0;
+  --el-color-success-light-9: #e9f6f1;
+  --el-color-success-dark-2: #147e5f;
+
+  --el-color-warning: #c25540;
+  --el-color-warning-light-3: #ce7766;
+  --el-color-warning-light-5: #db998c;
+  --el-color-warning-light-7: #e8bbb2;
+  --el-color-warning-light-8: #efcdc7;
+  --el-color-warning-light-9: #faecea;
+  --el-color-warning-dark-2: #9b4433;
+
+  --el-color-info: #7c7d82;
+  --el-color-info-light-3: #96979c;
+  --el-color-info-light-5: #b0b1b5;
+  --el-color-info-light-7: #cacbd0;
+  --el-color-info-light-8: #d8d9dc;
+  --el-color-info-light-9: #ececed;
+  --el-color-info-dark-2: #636468;
+
+  --el-color-error: #e0324a;
+  --el-color-error-light-3: #e65b6e;
+  --el-color-error-light-5: #ec8493;
+  --el-color-error-light-7: #f2adb7;
+  --el-color-error-light-8: #f6c5cc;
+  --el-color-error-light-9: #fbebee;
+  --el-color-error-dark-2: #b3283b;
 }
 
-/* Element Plus 暗色变量 → aly 令牌映射（残余 EP 组件融入深色工作台） */
-html.dark {
+/* Element Plus 暗色变量 → aly 令牌映射（残余 EP 组件融入深色工作台）。
+   选择器用 html.dark:root（0,2,0）压过 EP dark css-vars 的 html.dark（0,1,1）——
+   EP dark 样式表加载顺序在本文件之后，平级特异性会被其默认功能色（蓝绿/黄/灰）反覆盖 */
+html.dark:root {
   --el-color-primary: #f472b6;
   --el-color-primary-light-3: #f88fc8;
   --el-color-primary-light-5: #faabd7;
@@ -106,6 +151,40 @@ html.dark {
   --el-fill-color-blank: #131417;
 
   --el-mask-color: rgba(0, 0, 0, 0.6);
+
+  /* EP 功能色收敛到 aly 语义色（success/warning/info 默认蓝绿黄与品牌粉冲突，统一映射）：
+     success=绿（对/正确）、danger=红（错/删除）、warning=橙（警示）、info=中性灰 */
+  --el-color-success: #45d09e;
+  --el-color-success-light-3: #6fdcb2;
+  --el-color-success-light-5: #93e7c7;
+  --el-color-success-light-7: #b7f1dc;
+  --el-color-success-light-8: #caf5e5;
+  --el-color-success-light-9: #1c2a26;
+  --el-color-success-dark-2: #37a67f;
+
+  --el-color-warning: #d8664d;
+  --el-color-warning-light-3: #e28572;
+  --el-color-warning-light-5: #eba497;
+  --el-color-warning-light-7: #f4c3bb;
+  --el-color-warning-light-8: #f8d4cf;
+  --el-color-warning-light-9: #2d211f;
+  --el-color-warning-dark-2: #ad523e;
+
+  --el-color-info: #9aa0a8;
+  --el-color-info-light-3: #aeb3ba;
+  --el-color-info-light-5: #c2c6cc;
+  --el-color-info-light-7: #d6d9dd;
+  --el-color-info-light-8: #e1e3e5;
+  --el-color-info-light-9: #1c1e21;
+  --el-color-info-dark-2: #7b8087;
+
+  --el-color-error: #ff4155;
+  --el-color-error-light-3: #ff6778;
+  --el-color-error-light-5: #ff8d99;
+  --el-color-error-light-7: #ffb3bb;
+  --el-color-error-light-8: #ffc9cf;
+  --el-color-error-light-9: #2d161a;
+  --el-color-error-dark-2: #cc3544;
 
   /* EP 组件字体对齐 aly */
   font-family: var(--font-sans);

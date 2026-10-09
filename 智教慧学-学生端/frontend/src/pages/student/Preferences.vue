@@ -1,10 +1,14 @@
 <script setup lang="ts">
 /**
- * 偏好设置 —— user_preferences 档位（落地方案·输入端，待接入）。
+ * 偏好设置 —— user_preferences 档位（已接真实接口 2026-10-08）。
  * 全部字段可选：缺失时走默认档（直答优先、解释风格中性），个性化安静降级。
  */
-import { reactive } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { fetchPreferences, updatePreferences } from '@/api/consolidation'
+
+const saving = ref(false)
+const loaded = ref(false)
 
 const form = reactive({
   examDate: '',
@@ -25,16 +29,48 @@ const strictnessOptions = [
   { value: 'socratic', label: '引导优先', desc: '先提问引导思考，逐步给提示' },
 ]
 
-function save() {
-  ElMessage.info('偏好保存 PUT /preferences 待接入——接入前一切走默认档，不影响使用')
+onMounted(async () => {
+  try {
+    const pref = await fetchPreferences()
+    form.examDate = pref.exam_date ? pref.exam_date.slice(0, 10) : ''
+    form.goal = pref.goal || ''
+    form.style = pref.explanation_style
+    form.strictness = pref.strictness
+    form.personalization = pref.personalization
+    loaded.value = true
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '偏好读取失败（走默认档）')
+  }
+})
+
+async function save() {
+  if (saving.value) return
+  saving.value = true
+  try {
+    const pref = await updatePreferences({
+      exam_date: form.examDate || null,
+      goal: form.goal || null,
+      explanation_style: form.style as 'neutral' | 'example' | 'exam',
+      strictness: form.strictness as 'direct' | 'socratic',
+      personalization: form.personalization,
+    })
+    form.examDate = pref.exam_date ? pref.exam_date.slice(0, 10) : ''
+    form.goal = pref.goal || ''
+    ElMessage.success('偏好已保存——AI 回答与个性化通道将按新档位生效')
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '保存失败')
+  } finally {
+    saving.value = false
+  }
 }
 
-/** 外部依赖就绪情况（静态展示：在 .env 中配置；后续可换成探测接口） */
-const configItems: { name: string; ok: boolean; note: string }[] = [
-  { name: 'AI 模型（REMOTE_MODEL_*）', ok: true, note: 'DeepSeek 兼容接口，.env 配置' },
-  { name: '图数据库（Apache AGE + pgvector）', ok: true, note: 'local-run/docker-compose.yml 提供' },
-  { name: '向量 / 重排服务（BGE_M3_URL / BGE_RERANKER_URL）', ok: false, note: '.env 当前为空，RAG 语义检索受限' },
-  { name: 'OCR VLM（OCR_VLM_URL）', ok: false, note: 'MinerU 服务未启动，OCR 与 PDF 建图不可用' },
+/** 功能依赖说明（诚实降级：前端无法探测各服务真实可用性，不放假状态灯——
+ *  哪个功能不可用时其页面会给出明确报错，这里只说明各能力依赖什么） */
+const capabilityNotes: { name: string; note: string }[] = [
+  { name: 'AI 对话 / 简答评分 / 学习分析', note: '依赖模型服务，未配置 Key 时对应功能明确报错' },
+  { name: '深度解答的教材引用 / 笔记合并挂载', note: '依赖 BGE 向量服务（local-run 的 bge-embed 容器），未启动时安静降级' },
+  { name: 'PDF / 图片解析（建图、试卷、拍照作答）', note: '本地 OCR 解析（首次使用自动下载模型），无需额外服务' },
+  { name: '复习队列 / 卡点本 / 错题共性', note: '纯本地功能，登录即可用，不依赖外部服务' },
 ]
 </script>
 
@@ -43,9 +79,9 @@ const configItems: { name: string; ok: boolean; note: string }[] = [
     <div class="aly-container">
       <header class="page-head">
         <div>
-          <h1 class="page-title">偏好设置 <span class="aly-badge aly-badge-orange">待接入</span></h1>
+          <h1 class="page-title">偏好设置</h1>
         </div>
-        <button class="aly-btn" @click="save">保存</button>
+        <button class="aly-btn" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存' }}</button>
       </header>
 
       <section class="section">
@@ -61,8 +97,8 @@ const configItems: { name: string; ok: boolean; note: string }[] = [
           <div class="form-row">
             <label class="form-label">目标</label>
             <div class="form-body">
-              <input v-model="form.goal" type="text" class="form-input" placeholder="如：408 目标 120 分 / 数据结构 Chapter 1-8 精通" />
-              <span class="form-hint">学习规划 Agent 的输入之一（方向五落地后结构化生效）</span>
+              <input v-model="form.goal" type="text" class="form-input" placeholder="如：期末数据结构 90 分以上 / 吃透第 1-8 章核心考点" />
+              <span class="form-hint">生成学习规划时会把这里的目标纳入考量</span>
             </div>
           </div>
 
@@ -83,7 +119,7 @@ const configItems: { name: string; ok: boolean; note: string }[] = [
                 <span class="opt-label">{{ o.label }}</span>
                 <span class="opt-desc">{{ o.desc }}</span>
               </button>
-              <span class="form-hint">按掌握度自动切档（薄弱自动转引导）属 P2 规划</span>
+              <span class="form-hint">目前为手动选择档位，暂不支持按掌握度自动切换</span>
             </div>
           </div>
 
@@ -100,10 +136,9 @@ const configItems: { name: string; ok: boolean; note: string }[] = [
       </section>
 
       <section class="section">
-        <div class="aly-section-title">配置状态</div>
+        <div class="aly-section-title">功能依赖说明</div>
         <div class="config-card">
-          <div v-for="c in configItems" :key="c.name" class="config-row">
-            <span class="config-dot" :class="c.ok ? 'ok' : 'bad'" />
+          <div v-for="c in capabilityNotes" :key="c.name" class="config-row">
             <span class="config-name">{{ c.name }}</span>
             <span class="config-note">{{ c.note }}</span>
           </div>
@@ -293,28 +328,16 @@ const configItems: { name: string; ok: boolean; note: string }[] = [
     border-top: none;
   }
 
-  .config-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-
-    &.ok {
-      background: var(--green);
-    }
-
-    &.bad {
-      background: var(--orange);
-    }
-  }
-
   .config-name {
     color: var(--text-primary);
     font-weight: 600;
+    flex-shrink: 0;
   }
 
   .config-note {
-    margin-left: auto;
+    flex: 1;
+    min-width: 0;
+    text-align: right;
     color: var(--text-tertiary);
     text-align: right;
   }

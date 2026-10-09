@@ -6,16 +6,19 @@
 import { ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
 import * as echarts from 'echarts'
 import type { GraphNode, GraphEdge } from '@/api/knowledge'
-import { TYPE_COLORS, HIT_NODE_COLOR } from '@/constants/knowledgeColors'
+import { TYPE_COLORS, HIT_NODE_COLOR, RELATION_COLORS } from '@/constants/knowledgeColors'
 import type { SubgraphNode } from '@/composables/useSubgraph'
 
 const props = withDefaults(defineProps<{
   nodes: SubgraphNode[]
   edges: GraphEdge[]
   hitNodeId: string
+  /** 命中节点完整数据：占位渲染用真实名称/类型，缺省时才退回 hitNodeId 当占位名 */
+  hitNode?: SubgraphNode | null
   roam?: boolean
   fullscreen?: boolean
 }>(), {
+  hitNode: null,
   roam: false,
   fullscreen: false,
 })
@@ -39,10 +42,16 @@ const MIN_RENDER_HEIGHT = 160
 const sizeScale = props.fullscreen ? 1.5 : 1
 const fontScale = props.fullscreen ? 1.2 : 1
 
-// Colors for relation directions
-const UPSTREAM_COLOR = '#7c3aed'   // purple
-const DOWNSTREAM_COLOR = '#059669' // green
-const BOTH_COLOR = '#0ea5e9'       // cyan
+// Colors for relation directions（与 KnowledgeCard 共用常量中心，避免跨组件色值漂移）
+const UPSTREAM_COLOR = RELATION_COLORS.upstream
+const DOWNSTREAM_COLOR = RELATION_COLORS.downstream
+const BOTH_COLOR = RELATION_COLORS.both
+
+/** canvas 无法解析 CSS 变量，渲染时读主题令牌的计算值（深浅主题各自正确） */
+function themeTextColor(): string {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim()
+  return v || '#94a3b8'
+}
 
 function getNodeColor(node: SubgraphNode): string {
   if (node.relation === 'hit') return HIT_NODE_COLOR
@@ -73,8 +82,8 @@ function initChart(): boolean {
 function updateChart() {
   if (!chartInstance.value) return
 
-  // Build node set including hit node
-  const hitNodePlaceholder: SubgraphNode = {
+  // Build node set including hit node（优先真实命中节点数据，名称不再显示内部 ID）
+  const hitNodePlaceholder: SubgraphNode = props.hitNode ?? {
     id: props.hitNodeId,
     name: props.hitNodeId,
     type: 'Concept',
@@ -135,7 +144,7 @@ function updateChart() {
       label: {
         show: true,
         position: 'bottom' as const,
-        color: isHit ? HIT_NODE_COLOR : '#444',
+        color: isHit ? HIT_NODE_COLOR : themeTextColor(),
         fontSize: baseFontSize * fontScale,
         fontWeight: isHit ? 'bold' : 'normal',
       },

@@ -5,6 +5,7 @@
  * 多卷聚合出 ROI 复习路径（考频×分值×薄弱）。三个面板 KeepAlive 保活轮询。
  */
 import { ref, shallowRef, type Component } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import UploadPanel from '@/components/exam/UploadPanel.vue'
 import PaperListPanel from '@/components/exam/PaperListPanel.vue'
 import RescuePathPanel from '@/components/exam/RescuePathPanel.vue'
@@ -16,21 +17,35 @@ interface RescueTab {
 }
 
 const tabs: RescueTab[] = [
-  { key: 'upload', label: '试卷上传', comp: UploadPanel },
-  { key: 'papers', label: '试卷与统计', comp: PaperListPanel },
-  { key: 'path', label: '复习路径', comp: RescuePathPanel },
+  { key: 'upload', label: '① 上传试卷', comp: UploadPanel },
+  { key: 'papers', label: '② 确认挂接', comp: PaperListPanel },
+  { key: 'path', label: '③ 复习路径', comp: RescuePathPanel },
 ]
 
-const activeKey = ref('upload')
-const activeComp = shallowRef<Component>(UploadPanel)
+// 支持 ?tab= 深链直达（upload/papers/path）；切换时回写 URL，刷新/分享不丢当前 tab
+const route = useRoute()
+const router = useRouter()
+const initialTab = tabs.find(t => t.key === route.query.tab) ?? tabs[0]
+
+const activeKey = ref(initialTab.key)
+const activeComp = shallowRef<Component>(initialTab.comp)
 
 function switchTab(t: RescueTab) {
   activeKey.value = t.key
   activeComp.value = t.comp
+  router.replace({ query: { ...route.query, tab: t.key } })
 }
 
 function goPapers() {
   switchTab(tabs[1])
+}
+
+function goUpload() {
+  switchTab(tabs[0])
+}
+
+function goPath() {
+  switchTab(tabs[2])
 }
 </script>
 
@@ -55,7 +70,7 @@ function goPapers() {
       </div>
 
       <KeepAlive>
-        <component :is="activeComp" @go-papers="goPapers" />
+        <component :is="activeComp" @go-papers="goPapers" @go-upload="goUpload" @go-path="goPath" />
       </KeepAlive>
     </div>
   </div>
@@ -84,6 +99,7 @@ function goPapers() {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  align-items: center;
 }
 
 .tab-pill {
