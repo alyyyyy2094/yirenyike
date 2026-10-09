@@ -10,6 +10,8 @@ export interface KgTask {
   nodes?: number
   edges?: number
   error?: string
+  /** chunk 级构建进度（改善项 5） */
+  progress?: { stage: string; done: number; total: number }
 }
 
 const POLL_INTERVAL = 3000
@@ -22,10 +24,10 @@ export function useKgPipeline() {
   const pollingTimers = ref<Map<string, number>>(new Map())
   const activePolling = new Set<string>()
 
-  async function submitTask(file: File, courseId?: number): Promise<void> {
+  async function submitTask(file: File, courseId?: number, scope: 'base' | 'material' = 'material'): Promise<void> {
     submitCount.value++
     try {
-      const response = await submitKgBuild(file, courseId)
+      const response = await submitKgBuild(file, courseId, scope)
 
       const task: KgTask = {
         taskId: response.task_id,
@@ -98,6 +100,7 @@ export function useKgPipeline() {
     if (resp.nodes !== undefined) task.nodes = resp.nodes
     if (resp.edges !== undefined) task.edges = resp.edges
     if (resp.error) task.error = resp.error
+    if (resp.progress) task.progress = resp.progress
   }
 
   function removeTask(taskId: string): void {

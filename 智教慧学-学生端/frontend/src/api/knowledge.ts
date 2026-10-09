@@ -47,7 +47,19 @@ export interface KgGraphInfo {
   edge_count: number
   chunk_count: number
   status: 'pending' | 'completed' | 'failed'
+  /** 图谱分级（改善项 3）：base 基准图（合并目标、误删保护）/ material 资料图 */
+  scope: 'base' | 'material'
+  /** 构建质量报告（改善项 5）：失败 chunk/剪枝/章节覆盖率/耗时；旧图无此数据为 null */
+  quality_report: Record<string, number> | null
   created_at: string
+}
+
+/** 构建质量报告（改善项 5） */
+export interface BuildQualityResponse {
+  graph_id: number
+  graph_name: string
+  status: string
+  quality_report: Record<string, number>
 }
 
 export interface DeleteGraphStats {
@@ -64,8 +76,18 @@ export async function fetchGraphStats(graphId: number): Promise<DeleteGraphStats
   return request.get(`/knowledge/graphs/${graphId}/stats`)
 }
 
-export async function fetchGraphList(): Promise<KgGraphInfo[]> {
-  return request.get('/knowledge/graphs')
+export async function fetchGraphList(scope?: 'base' | 'material'): Promise<KgGraphInfo[]> {
+  return request.get('/knowledge/graphs', { params: scope ? { scope } : {} })
+}
+
+/** 修改图谱分级标记（改善项 3）：base 基准图 / material 资料图 */
+export async function setGraphScope(graphId: number, scope: 'base' | 'material'): Promise<KgGraphInfo> {
+  return request.put(`/knowledge/graphs/${graphId}/scope`, { scope })
+}
+
+/** 构建质量报告（改善项 5）；旧图未采集返回 404 */
+export async function fetchBuildQuality(graphId: number): Promise<BuildQualityResponse> {
+  return request.get(`/kg/build/quality/${graphId}`)
 }
 
 export async function fetchGraphData(graphName?: string): Promise<GraphData> {

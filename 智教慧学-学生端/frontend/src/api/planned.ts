@@ -54,11 +54,11 @@ export const STUCK_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 基准库管理（普遍性地基，改善项 2/3/5） ---------------- */
 
 export const BASELIB_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/knowledge/graphs?scope=base', desc: '基准图列表（scope 标记：base / material）', status: 'planned' },
-  { method: 'POST', path: '/kg/build', desc: '建库入口——上传规范教材构建基准图（已接通，见"图谱构建"页）', status: 'live' },
-  { method: 'GET', path: '/kg/build/status/{task_id}', desc: '构建进度与统计', status: 'live' },
-  { method: 'GET', path: '/kg/build/quality/{kg_graph_id}', desc: '构建质量报告：失败 chunk 数 / 剪枝数 / 章节覆盖率', status: 'planned' },
-  { method: 'PUT', path: '/knowledge/graphs/{id}/scope', desc: '设置图谱 scope（基准图误删保护挂在此）', status: 'planned' },
+  { method: 'GET', path: '/knowledge/graphs?scope=base', desc: '图谱清单（scope 分级：base 基准 / material 资料，2026-10-09 落地；知识库页按分级过滤）', status: 'live' },
+  { method: 'POST', path: '/kg/build', desc: '建库入口——上传规范教材构建基准图（可勾选"设为基准图"，默认资料图）', status: 'live' },
+  { method: 'GET', path: '/kg/build/status/{task_id}', desc: '构建状态轮询（2026-10-09 起 processing 附 chunk 级进度 progress）', status: 'live' },
+  { method: 'GET', path: '/kg/build/quality/{kg_graph_id}', desc: '构建质量报告：失败 chunk / 剪枝剔除 / 章节覆盖率 / 耗时（构建完成回写；旧图未采集 404 明牌）', status: 'live' },
+  { method: 'PUT', path: '/knowledge/graphs/{id}/scope', desc: '设置图谱 scope；base 图删除受保护（先改回 material 才能删）', status: 'live' },
 ]
 
 /* ---------------- 个人资料（个人层内容增益，改善项 1/4） ---------------- */

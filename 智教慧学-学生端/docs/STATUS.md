@@ -148,4 +148,10 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 
 ## 下一步建议顺序
 
-真实试卷 PDF 验证 OCR 拆题链路（仿真卷已验证文本链路，题源已补齐）→ **P1 巩固闭环全部落地**（卡点本/SM-2/偏好/误区归纳/再练一组/加权抽题均完成）→ 卡点 Chat 页来源接入与消费注入（见卡点提炼决策记录后续方向）→ 改善项 2/3（自建基准库管理、图谱分级标记）与改善项 5 剩余（构建进度透出、质量报告）→ Judge 复核层实施（设计记录已就绪，优先级最低）
+真实试卷 PDF 验证 OCR 拆题链路（仿真卷已验证文本链路，题源已补齐）→ **P1 巩固闭环全部落地**（卡点本/SM-2/偏好/误区归纳/再练一组/加权抽题均完成）→ **改善项 2/3/5 已落地**（2026-10-09：scope 分级、基准库管理、构建进度、质量报告、大小预检、内容门禁，见下节）→ 卡点 Chat 页来源接入与消费注入（见卡点提炼决策记录后续方向）→ 改善项 7（图谱版本迁移，依赖 scope/uid 地基已备）与抽取并行化（改善项 1 顺手收益未做）→ Judge 复核层实施（设计记录已就绪，优先级最低）
+
+### 改善项 2/3/5——图谱分级、基准库管理、构建可观测（2026-10-09 已落地）
+- [x] **改善项 3 图谱分级标记**：alembic 011 `kg_graphs` 加 `scope`（base/material，默认 material）与 `quality_report` JSON 列；存量回填=课程绑定（courses.kg_id）的图标为 base（实测 1 张命中）；清单接口透出 scope + `?scope=` 过滤；`PUT /knowledge/graphs/{id}/scope` 改标记；**基准图误删保护**——删除 scope=base 的图返回 400 明牌"先改回资料图"；上传建图默认 material，可勾选"设为基准图"；笔记合并目标图下拉优先列 base 图（无 base 回退全量防死路）
+- [x] **改善项 5 构建可观测 + 入口预检**：① 上传大小预检（backend 50MB 与前端对齐，绕过前端直传也拦截）；② **内容相关性门禁**——pipeline Step0 用 KG flash 档 LLM 判断文档前缀（2000 字符）是否学科教学材料，不相关终止构建（failed 明牌原因+误判出路），LLM 失败/超短文本安静放行（保险丝不卡死正常建图，CONTENT_GATE_ENABLED 可关）；③ **chunk 级构建进度**——pipeline 进度回调（gate/chunk/chapter/extract/merge 阶段）→ worker 写 Redis `kg:progress:{task_id}`（TTL 2h）→ 状态接口 processing 时透出 progress → 前端真进度条替换原 5%/60% 假进度；④ **构建质量报告**——PipelineResult 新增 pruned_nodes（graph_builder 记录剪枝前后差值）/chapter_coverage（挂章节知识点占比）/elapsed_seconds，完成轮询回写 `kg_graphs.quality_report`，`GET /kg/build/quality/{id}` 查询（旧图未采集 404 明牌）
+- [x] **改善项 2 基准库管理（前端收口）**：GraphListPanel 从占位改真实——scope 分级徽标（点击切换基准/资料）+ 全部/基准/资料过滤 tabs + 点选图谱查看质量报告（失败切片红色明牌/覆盖率/耗时；旧图明牌"重新构建后可查看"）；ImportPanel 加"设为基准图"勾选（默认资料图，注释随勾选态变化）
+- E2E：alembic 010→011 单 head 迁移实测（回填 1 张 base）✓；ai 新增 9 项、backend 新增 7 项回归全过（scope 过滤/修改/非法值/默认归一/质量保存、PUT 契约/base 删除 400/大小预检；门禁三分支/覆盖率/进度回调兜底），存量 6 失败不变；vue-tsc 0 错误。已知边界：内容门禁依赖 LLM 可用（不可用放行）；构建进度 Redis TTL 2h；浏览器端管理页人工点验待做（链路 API 级验证）

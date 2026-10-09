@@ -14,7 +14,7 @@ import logging
 import os
 import tempfile
 import datetime
-from typing import Optional
+from typing import Optional, Callable, Awaitable
 
 import networkx as nx
 
@@ -51,6 +51,7 @@ class KGPipeline:
         graph_name: Optional[str] = None,
         enable_cross_chapter: bool = True,
         ingestor: Optional[DocIngestion] = None,
+        progress_callback: Optional[Callable[[str, int, int], Awaitable[None]]] = None,
     ):
         self.chunker = chunker or MarkdownChunker()
         self.extractor = extractor or KGExtractor()
@@ -59,9 +60,20 @@ class KGPipeline:
         self.cross_chapter_extractor = cross_chapter_extractor or CrossChapterExtractor(enable=enable_cross_chapter)
         self.storage = storage or AgeStorage(graph_name=graph_name)
         self.ingestor = ingestor or DocIngestion()
+        # 构建进度回调（改善项 5）：async (stage, done, total)，任务层写 Redis 供状态接口透出
+        self._progress_callback = progress_callback
         self._pending_graph: Optional[nx.DiGraph] = None  # 追加模式：待确认的内存图
         self._pending_chunks: list[DocumentChunk] = []  # 追加模式：待确认切片（确认后补灌 pgvector）
         self._pending_kg_graph_id: int | None = None  # 追加模式：目标基准图的 kg_graphs.id
+
+    async def _report_progress(self, stage: str, done: int, total: int) -> None:
+        """进度回调兜底：回调异常不阻断构建"""
+        if self._progress_callback is None:
+            return
+        try:
+            await self._progress_callback(stage, done, total)
+        except Exception as e:
+            logger.warning(f"[KG] progress callback failed (stage={stage}): {e}")
     async def _parse_document(self, file_path: str, output_dir: str) -> str:
         """调用 OCR 服务解析文档为 Markdown"""
         filename = os.path.basename(file_path)
@@ -104,6 +116,7 @@ class KGPipeline:
         total = len(chunks)
         for i, chunk in enumerate(chunks):
             logger.info(f"[KG] Extracting chunk {i + 1}/{total}")
+            await self._report_progress("extract", i, total)
             try:
                 kg = await self.extractor.extract_from_chunk(chunk)
             except LlmExtractionError as e:
@@ -112,6 +125,7 @@ class KGPipeline:
                 chunk_graphs.append(KnowledgeGraph3D())
                 continue
             chunk_graphs.append(kg)
+        await self._report_progress("extract", total, total)
         return chunk_graphs, failed_chunks
     async def run_from_markdown(self, markdown_text: str, kg_graph_id: int | None = None, append_target: bool = False) -> PipelineResult:
         """从 Markdown 文本直接构建知识图谱（跳过 OCR）
@@ -140,14 +154,33 @@ class KGPipeline:
             PipelineResult 执行统计
 
         """
+        import time
+        started = time.monotonic()
+
+        # Step 0: 内容相关性门禁（改善项 5）：非学科内容提前终止，不烧 OCR/抽取配额；
+        # 门禁 LLM 失败安静放行（不阻断正常构建），开关 CONTENT_GATE_ENABLED 可关
+        await self._report_progress("gate", 0, 1)
+        gate_ok = await self._check_content_relevance(markdown_text)
+        if not gate_ok:
+            return PipelineResult(
+                status="failed",
+                error="内容相关性预检未通过：文档内容不像计算机学科的教学材料，已终止建图"
+                "（如误判可在 .env 将 CONTENT_GATE_ENABLED 置 false 后重传）",
+            )
+        await self._report_progress("gate", 1, 1)
+
         # Step 1: Chunking
         logger.info("[KG] Phase 1: Chunking")
+        await self._report_progress("chunk", 0, 1)
         chunks = self.chunker.chunk(markdown_text)
         logger.info(f"[KG] Generated {len(chunks)} chunks")
+        await self._report_progress("chunk", len(chunks), len(chunks))
         # Step 2: 章节节点生成（不用 LLM）
         logger.info("[KG] Phase 2: Chapter node generation")
+        await self._report_progress("chapter", 0, 1)
         chapter_graph = self.chapter_builder.build(chunks)
         logger.info(f"[KG] Generated {len(chapter_graph.nodes)} chapter nodes, {len(chapter_graph.edges)} contains edges")
+        await self._report_progress("chapter", 1, 1)
         # Step 3: LLM 知识点抽取
         logger.info("[KG] Phase 3: LLM Knowledge point extraction")
         chunk_graphs, failed_chunks = await self._extract_all_chunks(chunks)
@@ -164,6 +197,7 @@ class KGPipeline:
             chunks=chunks,
         )
         logger.info(f"[KG] Merged graph: {graph.number_of_nodes()} nodes, {graph.number_of_edges()} edges")
+        await self._report_progress("merge", 1, 1)
         # Step 5: 跨章节依赖抽取（可选）
         if self.cross_chapter_extractor.enable:
             logger.info("[KG] Phase 5: Cross-chapter dependency extraction")
@@ -217,6 +251,7 @@ class KGPipeline:
             # Step 7 失败不影响整体 Pipeline 结果
 
         all_failed = failed_chunks > 0 and failed_chunks == len(chunks)
+        elapsed = time.monotonic() - started
         return PipelineResult(
             chunks=len(chunks),
             nodes=graph.number_of_nodes(),
@@ -228,7 +263,64 @@ class KGPipeline:
                 else None
             ),
             failed_chunks=failed_chunks,
+            pruned_nodes=getattr(self.graph_builder, "last_pruned_nodes", 0),
+            chapter_coverage=self._chapter_coverage(graph),
+            elapsed_seconds=round(elapsed, 1),
         )
+
+    @staticmethod
+    def _chapter_coverage(graph: nx.DiGraph) -> float:
+        """章节覆盖率：有"章节-包含->知识点"入边的知识点 / 知识点总数（无知识点返回 0）"""
+        knowledge_points = [
+            n for n, d in graph.nodes(data=True)
+            if d.get("type") != "Chapter"
+        ]
+        if not knowledge_points:
+            return 0.0
+        mounted = sum(
+            1 for n in knowledge_points
+            if any(
+                graph.nodes[src].get("type") == "Chapter"
+                for src, _ in graph.in_edges(n)
+            )
+        )
+        return round(mounted / len(knowledge_points), 4)
+
+    async def _check_content_relevance(self, markdown_text: str) -> bool:
+        """内容相关性门禁（改善项 5）：LLM 判断文档前缀是否为计算机学科教学材料。
+
+        失败/超时/未配置一律放行（安静降级）——门禁是防垃圾配额消耗的保险丝，
+        不能反过来卡死正常建图。
+        """
+        if not settings.CONTENT_GATE_ENABLED:
+            return True
+        sample = markdown_text[:settings.CONTENT_GATE_MAX_CHARS]
+        if len(sample.strip()) < 50:
+            return True
+        try:
+            from app.engines.llm.client import LLMClient
+            from app.kg_pipeline.extraction import _kg_extraction_profile
+
+            llm = LLMClient(default_profile=_kg_extraction_profile())
+            messages = [
+                {"role": "system", "content": (
+                    "你是内容审核员。判断给定的文档片段是否属于计算机学科（数据结构、算法、"
+                    "操作系统、网络等）或其他正经学科的教学/讲义/教材内容。"
+                    "广告、闲聊、新闻、小说、无意义乱码都算不相关。"
+                    '只输出一行 JSON：{"relevant": true} 或 {"relevant": false, "reason": "一句话原因"}'
+                )},
+                {"role": "user", "content": f"文档片段：\n{sample}"},
+            ]
+            response = await llm.chat(messages, temperature=0.0, response_format={"type": "json_object"})
+            import json as _json
+            verdict = _json.loads(response.content or "{}")
+            relevant = bool(verdict.get("relevant", True))
+            if not relevant:
+                logger.warning(f"[KG] 内容门禁拦截: {verdict.get('reason', '')}")
+            return relevant
+        except Exception as e:
+            logger.warning(f"[KG] 内容门禁调用失败，放行: {e}")
+            return True
 
     def _plan_append(self, graph: nx.DiGraph, chunks: list[DocumentChunk], failed_chunks: int,
                      kg_graph_id: int | None = None) -> PipelineResult:

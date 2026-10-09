@@ -60,11 +60,18 @@ async def start_kg_build(
 
 @router.get("/build/status/{task_id}")
 async def get_build_status(task_id: str):
-    """查询构建任务状态"""
+    """查询构建任务状态；处理中时附带 chunk 级进度（改善项 5）"""
     r = aioredis.from_url(settings.REDIS_URL)
     result = await r.get(f"kg:result:{task_id}")
     if result is None:
-        return {"task_id": task_id, "status": "processing"}
+        resp = {"task_id": task_id, "status": "processing"}
+        progress_raw = await r.get(f"kg:progress:{task_id}")
+        if progress_raw:
+            try:
+                resp["progress"] = json.loads(progress_raw)
+            except Exception:
+                pass
+        return resp
     return json.loads(result)
 
 

@@ -1,45 +1,85 @@
 <script setup lang="ts">
 /**
- * 图谱清单面板 —— 库内图谱列表 + 质量报告占位。原「基准库」页的主体。
- * 建库动作走「导入建图」标签（emit('import') 通知父级切换）。
+ * 图谱清单面板 —— 基准库管理主体（改善项 2/3/5 落地版）。
+ * 图谱清单带 scope 分级徽标（base 基准图 / material 资料图）+ 过滤 + 改标记；
+ * 质量报告区展示选中图谱的构建质量（失败 chunk/剪枝/章节覆盖率/耗时），
+ * 旧图未采集质量数据时明牌占位。建库动作走「导入建图」标签（emit('import')）。
  */
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
-import request from '@/utils/request'
 import AlyIllustration from '@/components/aly/AlyIllustration.vue'
+import {
+  fetchGraphList,
+  setGraphScope,
+  type KgGraphInfo,
+} from '@/api/knowledge'
 
 const emit = defineEmits<{ import: [] }>()
 const router = useRouter()
 
-interface GraphInfo {
-  id: number
-  graph_name: string
-  original_filename?: string
-  status?: string
-  total_nodes?: number | null
-  total_edges?: number | null
-}
-
-const graphs = ref<GraphInfo[]>([])
+const graphs = ref<KgGraphInfo[]>([])
 const loaded = ref(false)
+const scopeFilter = ref<'all' | 'base' | 'material'>('all')
+const selectedId = ref<number | null>(null)
 
-onMounted(async () => {
+const filtered = computed(() =>
+  scopeFilter.value === 'all' ? graphs.value : graphs.value.filter(g => g.scope === scopeFilter.value),
+)
+const selected = computed(() => graphs.value.find(g => g.id === selectedId.value) ?? null)
+
+const scopeLabel: Record<string, string> = { base: '基准图', material: '资料图' }
+
+async function load() {
+  loaded.value = false
   try {
-    const res = await request.get<GraphInfo[]>('/knowledge/graphs')
-    graphs.value = Array.isArray(res) ? res : []
+    graphs.value = await fetchGraphList()
   } catch {
     graphs.value = []
   } finally {
     loaded.value = true
   }
-})
+}
+onMounted(load)
+
+async function toggleScope(g: KgGraphInfo) {
+  const target = g.scope === 'base' ? 'material' : 'base'
+  try {
+    const updated = await setGraphScope(g.id, target)
+    g.scope = updated.scope
+    ElMessage.success(target === 'base'
+      ? '已设为基准图：笔记合并的目标、受误删保护'
+      : '已改为资料图：可自由删除重建')
+  } catch (e: any) {
+    const detail = e?.response?.data?.detail
+    ElMessage.error(typeof detail === 'string' ? detail : '修改标记失败')
+  }
+}
+
+const pct = (v: number | undefined) =>
+  v === undefined ? '--' : `${Math.round(v * 100)}%`
 </script>
 
 <template>
   <div class="panel-body">
     <section class="section">
       <div class="graph-toolbar">
-        <div class="aly-section-title">图谱清单 <span class="aly-badge aly-badge-orange">scope 标记待接入</span></div>
+        <div class="aly-section-title">图谱清单</div>
+        <div class="scope-tabs">
+          <button
+            v-for="t in [
+              { key: 'all', label: '全部' },
+              { key: 'base', label: '基准图' },
+              { key: 'material', label: '资料图' },
+            ]"
+            :key="t.key"
+            class="tab-btn"
+            :class="{ active: scopeFilter === t.key }"
+            @click="scopeFilter = t.key as 'all' | 'base' | 'material'"
+          >
+            {{ t.label }}
+          </button>
+        </div>
         <button class="aly-btn" @click="emit('import')">上传教材建库</button>
       </div>
       <!-- 加载骨架 -->
@@ -48,33 +88,72 @@ onMounted(async () => {
       </div>
 
       <!-- 空态 -->
-      <div v-else-if="graphs.length === 0" class="aly-empty">
+      <div v-else-if="filtered.length === 0" class="aly-empty">
         <AlyIllustration name="graph" />
-        <span>还没有任何图谱——从规范教材开始建第一张基准图</span>
+        <span>{{ scopeFilter === 'all' ? '还没有任何图谱——从规范教材开始建第一张基准图' : '该分级下暂无图谱' }}</span>
       </div>
 
       <!-- 图谱列表 -->
       <ul v-else class="graph-list">
-        <li v-for="g in graphs" :key="g.id" class="graph-row" @click="router.push('/student/knowledge')">
+        <li
+          v-for="g in filtered"
+          :key="g.id"
+          class="graph-row"
+          :class="{ selected: g.id === selectedId }"
+          @click="selectedId = g.id"
+        >
+          <span
+            class="aly-badge scope-badge"
+            :class="g.scope === 'base' ? 'aly-badge-green' : 'aly-badge-orange'"
+            :title="g.scope === 'base' ? '基准图：笔记合并的目标，删除受保护' : '资料图：可自由删除重建'"
+            @click.stop="toggleScope(g)"
+          >
+            {{ scopeLabel[g.scope] }}
+          </span>
           <span class="graph-name">{{ g.graph_name }}</span>
           <span class="graph-src">{{ g.original_filename || '—' }}</span>
           <span class="aly-badge" :class="g.status === 'completed' ? 'aly-badge-green' : 'aly-badge-orange'">
             {{ g.status || '未知' }}
           </span>
-          <span class="graph-stat mono">{{ g.total_nodes ?? 0 }} 节点 · {{ g.total_edges ?? 0 }} 边</span>
-          <span class="aly-badge aly-badge-orange">scope 待标记</span>
+          <span class="graph-stat mono">{{ g.node_count ?? 0 }} 节点 · {{ g.edge_count ?? 0 }} 边</span>
         </li>
       </ul>
+      <p class="hint-line">点「基准图/资料图」徽标可切换分级；基准图是笔记合并的目标并受误删保护（先改回资料图才能删）。</p>
     </section>
 
     <section class="section">
-      <div class="aly-section-title">质量报告</div>
-      <div class="quality-grid">
-        <div class="quality-item"><span class="q-label">失败 chunk 数</span><span class="q-value mono">--</span></div>
-        <div class="quality-item"><span class="q-label">剪枝删除节点</span><span class="q-value mono">--</span></div>
-        <div class="quality-item"><span class="q-label">孤立点数</span><span class="q-value mono">--</span></div>
-        <div class="quality-item"><span class="q-label">章节覆盖率</span><span class="q-value mono">--</span></div>
+      <div class="aly-section-title">
+        质量报告
+        <span v-if="selected" class="quality-graph-name">{{ selected.graph_name }}</span>
       </div>
+      <div v-if="!selected" class="aly-empty"><span>在上方清单中点选一张图谱查看构建质量</span></div>
+      <template v-else>
+        <div v-if="selected.quality_report" class="quality-grid">
+          <div class="quality-item">
+            <span class="q-label">切片 / 失败</span>
+            <span class="q-value mono">
+              {{ selected.quality_report.chunks ?? '--' }}
+              <em class="q-failed" v-if="selected.quality_report.failed_chunks">/ {{ selected.quality_report.failed_chunks }}</em>
+              <em class="q-ok" v-else>/ 0</em>
+            </span>
+          </div>
+          <div class="quality-item">
+            <span class="q-label">剪枝剔除节点</span>
+            <span class="q-value mono">{{ selected.quality_report.pruned_nodes ?? '--' }}</span>
+          </div>
+          <div class="quality-item">
+            <span class="q-label">章节覆盖率</span>
+            <span class="q-value mono">{{ pct(selected.quality_report.chapter_coverage) }}</span>
+          </div>
+          <div class="quality-item">
+            <span class="q-label">构建耗时</span>
+            <span class="q-value mono">{{ selected.quality_report.elapsed_seconds ?? '--' }}s</span>
+          </div>
+        </div>
+        <div v-else class="aly-empty">
+          <span>该图谱构建于质量采集上线之前，暂无报告——重新构建后可查看（失败 chunk / 剪枝 / 章节覆盖率 / 耗时）</span>
+        </div>
+      </template>
     </section>
 
   </div>
@@ -90,7 +169,6 @@ onMounted(async () => {
 .graph-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
 
   .aly-section-title {
@@ -98,6 +176,37 @@ onMounted(async () => {
     align-items: center;
     gap: 8px;
   }
+
+  .aly-btn {
+    margin-left: auto;
+  }
+}
+
+.scope-tabs {
+  display: flex;
+  gap: 4px;
+
+  .tab-btn {
+    padding: 4px 12px;
+    font-size: 12px;
+    border: 1px solid var(--bg-divider);
+    background: transparent;
+    color: var(--text-tertiary);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &.active {
+      color: var(--text-primary);
+      border-color: var(--accent-border);
+      background: var(--bg-content);
+    }
+  }
+}
+
+.hint-line {
+  font-size: 11px;
+  color: var(--text-tertiary);
 }
 
 .graph-list {
@@ -130,16 +239,22 @@ onMounted(async () => {
   cursor: pointer;
   transition: all 0.2s ease;
 
-  &:hover {
+  &:hover,
+  &.selected {
     background: var(--bg-content);
     border-color: var(--accent-border);
+  }
+
+  .scope-badge {
+    cursor: pointer;
+    flex-shrink: 0;
   }
 
   .graph-name {
     font-size: 13px;
     font-weight: 700;
     color: var(--text-primary);
-    width: 260px;
+    width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -160,6 +275,15 @@ onMounted(async () => {
     color: var(--text-tertiary);
     flex-shrink: 0;
   }
+}
+
+.quality-graph-name {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .quality-grid {
@@ -184,7 +308,19 @@ onMounted(async () => {
   .q-value {
     font-size: 22px;
     font-weight: 700;
-    color: var(--text-tertiary);
+    color: var(--text-primary);
+
+    .q-failed {
+      font-style: normal;
+      font-size: 13px;
+      color: var(--orange);
+    }
+
+    .q-ok {
+      font-style: normal;
+      font-size: 13px;
+      color: var(--text-tertiary);
+    }
   }
 }
 </style>

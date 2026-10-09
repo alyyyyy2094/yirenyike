@@ -47,14 +47,16 @@ class KgGraphService:
         file_path: str,
         db: AsyncSession,
         course_id: int | None = None,
+        scope: str = "material",
     ) -> KgGraphResponse:
-        """创建图谱元数据记录"""
+        """创建图谱元数据记录（scope：base 基准图 / material 资料图，随手建图默认资料图）"""
         graph_name = self._generate_graph_name(original_filename)
         kg_graph = KgGraph(
             original_filename=original_filename,
             file_path=file_path,
             graph_name=graph_name,
             course_id=course_id,
+            scope=scope if scope in ("base", "material") else "material",
             status="pending",
         )
         db.add(kg_graph)
@@ -65,14 +67,45 @@ class KgGraphService:
     async def list_graphs(
         self,
         db: AsyncSession,
+        scope: str | None = None,
     ) -> list[KgGraphResponse]:
-        """查询所有图谱列表，按创建时间降序"""
-        result = await db.execute(
-            select(KgGraph)
-            .order_by(KgGraph.created_at.desc())
-        )
-        graphs = result.scalars().all()
+        """查询图谱列表，按创建时间降序；scope 可选过滤（base 基准 / material 资料）"""
+        query = select(KgGraph).order_by(KgGraph.created_at.desc())
+        if scope in ("base", "material"):
+            query = query.where(KgGraph.scope == scope)
+        result = await db.scalars(query)
+        graphs = result.all()
         return [KgGraphResponse.model_validate(g) for g in graphs]
+
+    async def set_scope(
+        self,
+        graph_id: int,
+        scope: str,
+        db: AsyncSession,
+    ) -> Optional[KgGraph]:
+        """修改图谱分级标记（改善项 3）；图谱不存在返回 None"""
+        if scope not in ("base", "material"):
+            return None
+        result = await db.scalars(select(KgGraph).where(KgGraph.id == graph_id))
+        kg_graph = result.first()
+        if kg_graph is None:
+            return None
+        kg_graph.scope = scope
+        await db.commit()
+        return kg_graph
+
+    async def save_quality_report(
+        self,
+        graph_id: int,
+        quality_report: dict,
+        db: AsyncSession,
+    ) -> None:
+        """保存构建质量报告（改善项 5，构建完成轮询回写时调用；失败安静降级不影响主流程）"""
+        result = await db.scalars(select(KgGraph).where(KgGraph.id == graph_id))
+        kg_graph = result.first()
+        if kg_graph:
+            kg_graph.quality_report = quality_report
+            await db.commit()
 
     async def get_graph_by_id(
         self,

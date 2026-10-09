@@ -41,6 +41,8 @@ os.makedirs(KG_UPLOAD_DIR, exist_ok=True)
 
 # KG 构建支持的输入类型（与 AI 引擎 kg_pipeline 的格式白名单保持一致）
 KG_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt", ".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".tif", ".webp"}
+# 上传大小上限（改善项 5，与前端 ImportPanel 50MB 限制对齐）
+KG_UPLOAD_MAX_BYTES = 50 * 1024 * 1024
 
 
 def _ai_headers() -> dict[str, str]:
@@ -94,13 +96,14 @@ async def _proxy(
 async def start_kg_build(
     file: UploadFile = File(...),
     course_id: int | None = Form(None),
+    scope: str = Form("material"),
     current_user: dict = Depends(get_current_user_optional),
 ):
     """提交知识图谱构建任务 — 创建元数据记录后转发到 AI 引擎
 
     流程：
       1. 保存上传文件到临时目录
-      2. 创建 KgGraph 元数据记录（status=pending），绑定 course_id（学科）
+      2. 创建 KgGraph 元数据记录（status=pending），绑定 course_id（学科）与 scope（分级）
       3. 将 kg_graph_id 映射存入 Redis（供 status 轮询使用）
       4. 转发到 AI 引擎 /kg/build，携带 graph_name
       5. 返回 task_id + kg_graph_id 给前端
@@ -111,8 +114,11 @@ async def start_kg_build(
     safe_suffix = os.path.splitext(original_name)[1].lower()
     if safe_suffix not in KG_UPLOAD_ALLOWED_SUFFIXES:
         raise HTTPException(status_code=400, detail=f"不支持的文件类型: {safe_suffix or '(无扩展名)'}")
-
+    # 大小预检（改善项 5，与前端 50MB 限制对齐）：绕过前端直传也可拦截
     content = await file.read()
+    if len(content) > KG_UPLOAD_MAX_BYTES:
+        raise HTTPException(status_code=400, detail="文件过大（上限 50MB），请拆分后再上传")
+    scope_normalized = scope if scope in ("base", "material") else "material"
     fd, file_path = tempfile.mkstemp(dir=KG_UPLOAD_DIR, prefix="kg_", suffix=safe_suffix)
     try:
         with os.fdopen(fd, "wb") as f:
@@ -132,6 +138,7 @@ async def start_kg_build(
             file_path=file_path,
             db=db,
             course_id=course_id,
+            scope=scope_normalized,
         )
 
     # 转发到 AI 引擎，携带 graph_name
@@ -214,6 +221,13 @@ async def get_build_status(task_id: str, request: Request):
                         status="completed",
                         db=db,
                     )
+                    # 质量报告落库（改善项 5）：失败 chunk/剪枝/孤立点/章节覆盖率/耗时
+                    quality_keys = ("chunks", "failed_chunks", "nodes", "edges",
+                                    "pruned_nodes", "isolated_removed", "chapter_coverage",
+                                    "elapsed_seconds")
+                    quality_report = {k: result_data[k] for k in quality_keys if result_data.get(k) is not None}
+                    if quality_report:
+                        await kg_service.save_quality_report(kg_graph_id, quality_report, db)
                 else:
                     await kg_service.update_graph_stats(
                         graph_id=kg_graph_id,
@@ -225,6 +239,30 @@ async def get_build_status(task_id: str, request: Request):
                     )
 
     return result
+
+
+# ---------------------------------------------------------------------------
+# GET /build/quality/{kg_graph_id} — 构建质量报告（改善项 5）
+# ---------------------------------------------------------------------------
+
+@router.get("/build/quality/{kg_graph_id}")
+async def get_build_quality(kg_graph_id: int):
+    """获取图谱的构建质量报告（失败 chunk 数/剪枝删除数/孤立点数/章节覆盖率/耗时）
+
+    旧版本（011 迁移之前）构建的图谱未采集质量数据，返回 404 明牌。
+    """
+    async with async_session() as db:
+        record = await KgGraphService().get_graph_by_id(kg_graph_id, db)
+        if record is None:
+            raise HTTPException(status_code=404, detail="图谱不存在")
+        if record.quality_report is None:
+            raise HTTPException(status_code=404, detail="暂无质量报告（该图谱构建于质量采集上线之前）")
+        return {
+            "graph_id": kg_graph_id,
+            "graph_name": record.graph_name,
+            "status": record.status,
+            "quality_report": record.quality_report,
+        }
 
 
 # ---------------------------------------------------------------------------
