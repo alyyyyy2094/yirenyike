@@ -210,7 +210,9 @@ const formatDate = (dateStr: string) => formatUtcDateTime(dateStr)
 
 <template>
   <div class="panel-body">
-    <div v-if="loading" class="aly-empty"><span>正在加载错题记录…</span></div>
+    <div v-if="loading" class="skel-list">
+      <div v-for="i in 4" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - (i % 3) * 10 + '%' }" />
+    </div>
     <div v-else-if="errorText" class="error-box">
       <span>{{ errorText }}</span>
       <button class="aly-btn-ghost" @click="load">重试</button>
@@ -530,5 +532,16 @@ const formatDate = (dateStr: string) => formatUtcDateTime(dateStr)
       transition: all 0.15s ease;
     }
   }
+}
+
+/* 加载骨架行（与 GraphListPanel 同语言） */
+.skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skel-row {
+  height: 40px;
 }
 </style>

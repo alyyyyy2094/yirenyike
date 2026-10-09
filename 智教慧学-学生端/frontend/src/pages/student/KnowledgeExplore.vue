@@ -38,7 +38,7 @@
       <div v-else-if="store.error" class="kg-state">
         <p class="state-err">{{ store.error.type === 'network' ? '网络错误' : '加载失败' }}</p>
         <p class="state-sub">{{ store.error.message }}</p>
-        <button class="aly-btn" @click="store.loadGraphData(store.currentGraphName || undefined)">重试</button>
+        <button class="aly-btn" @click="store.retryLoadGraphData()">重试</button>
       </div>
 
       <!-- 空状态 -->

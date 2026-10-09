@@ -289,7 +289,9 @@ function statusLabel(q: Question): { text: string; cls: string } {
 
 <template>
   <div class="panel-body">
-    <div v-if="loading" class="aly-empty"><span>正在加载题库模块…</span></div>
+    <div v-if="loading" class="card-grid">
+      <div v-for="i in 6" :key="i" class="aly-skeleton skel-card" />
+    </div>
     <div v-else-if="errorText" class="error-box">
       <span>{{ errorText }}</span>
       <button class="aly-btn-ghost" @click="load">重试</button>
@@ -409,15 +411,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
 <style scoped lang="scss">
 .panel-body {
   min-height: 420px;
-
-  /* 对错柔和色：饱和绿红在粉调卡面上太突兀，改薄荷绿/豆沙粉（浅色主题加深保证对比） */
-  --soft-right: #8fcbaa;
-  --soft-wrong: #dd97a3;
-
-  html[data-theme='light'] & {
-    --soft-right: #3e8f68;
-    --soft-wrong: #bb5f6f;
-  }
+  /* 对错柔和色走全局令牌 --soft-right/--soft-wrong（aly.scss 深浅双主题定义） */
 }
 
 .error-box {
@@ -452,15 +446,14 @@ function statusLabel(q: Question): { text: string; cls: string } {
 
 .bank-card {
   /* 模块卡走"粉描边"方案（用户反馈）：卡底保持常规面板色，粉色集中在描边与标题，
-     悬停铺极淡粉晕；浅色主题同步适配 */
+     悬停铺极淡粉晕。描边浓度高于 --accent-border（0.45 vs 0.32）是设计决定，保留局部值 */
   --card-bg: var(--bg-secondary);
-  --card-bg-hover: rgba(244, 114, 182, 0.1);
+  --card-bg-hover: var(--accent-soft);
   --card-border: rgba(244, 114, 182, 0.45);
   --card-title: var(--color-primary);
   --card-text: #d8c3d2;
 
   html[data-theme='light'] & {
-    --card-bg-hover: rgba(219, 39, 119, 0.08);
     --card-border: rgba(219, 39, 119, 0.35);
     --card-text: #6d5560;
   }
@@ -662,13 +655,13 @@ function statusLabel(q: Question): { text: string; cls: string } {
   .aly-badge-green {
     color: var(--soft-right);
     border-color: var(--soft-right);
-    background: rgba(143, 203, 170, 0.08);
+    background: var(--soft-right-bg);
   }
 
   .aly-badge-red {
     color: var(--soft-wrong);
     border-color: var(--soft-wrong);
-    background: rgba(221, 151, 163, 0.08);
+    background: var(--soft-right-bg);
   }
 
   .aly-badge-orange {
@@ -677,4 +670,9 @@ function statusLabel(q: Question): { text: string; cls: string } {
   }
 }
 
+
+/* 加载骨架卡（题库模块卡形状） */
+.skel-card {
+  height: 96px;
+}
 </style>

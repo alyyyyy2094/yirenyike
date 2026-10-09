@@ -19,11 +19,16 @@ const router = useRouter()
 type TabKey = 'practice' | 'browse' | 'records'
 const VALID_TABS: TabKey[] = ['practice', 'browse', 'records']
 
-// 支持 ?tab= 深链直达（如从其他页面跳"做题记录"）
+// 支持 ?tab= 深链直达（如从其他页面跳"做题记录"）；切换回写 URL，刷新不丢
 const tabFromQuery = route.query.tab as string
 const activeKey = ref<TabKey>(
   VALID_TABS.includes(tabFromQuery as TabKey) ? (tabFromQuery as TabKey) : 'practice'
 )
+
+function switchTab(key: TabKey) {
+  activeKey.value = key
+  router.replace({ query: { ...route.query, tab: key } })
+}
 
 // ---------- 练习标签：学科模块网格 ----------
 const courses = ref<Course[]>([])
@@ -101,9 +106,9 @@ const navigateToPanel = (course: Course) => {
 
       <!-- 标签行 -->
       <div class="tab-row">
-        <button class="tab-pill" :class="{ active: activeKey === 'practice' }" @click="activeKey = 'practice'">练习</button>
-        <button class="tab-pill" :class="{ active: activeKey === 'browse' }" @click="activeKey = 'browse'">分类题库</button>
-        <button class="tab-pill" :class="{ active: activeKey === 'records' }" @click="activeKey = 'records'">做题记录</button>
+        <button class="tab-pill" :class="{ active: activeKey === 'practice' }" @click="switchTab('practice')">练习</button>
+        <button class="tab-pill" :class="{ active: activeKey === 'browse' }" @click="switchTab('browse')">分类题库</button>
+        <button class="tab-pill" :class="{ active: activeKey === 'records' }" @click="switchTab('records')">做题记录</button>
       </div>
 
       <!-- 练习：模块网格（含三态统计与刷题入口） -->
@@ -132,7 +137,7 @@ const navigateToPanel = (course: Course) => {
             </span>
             <span class="module-actions" @click.stop>
               <button class="aly-btn" @click="startFlow(course)">开始刷题 →</button>
-              <button class="aly-btn-ghost" @click="activeKey = 'browse'">分类题库</button>
+              <button class="aly-btn-ghost" @click="switchTab('browse')">分类题库</button>
             </span>
           </div>
           <div v-if="!courses.length" class="aly-empty module-empty">

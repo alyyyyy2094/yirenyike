@@ -23,7 +23,7 @@
 <script setup lang="ts">
 import { ArrowRight } from '@element-plus/icons-vue'
 import type { SuggestedQuestion } from '@/api/ai'
-import { TYPE_COLORS } from '@/constants/knowledgeColors'
+import { TYPE_COLORS, RELATION_COLORS } from '@/constants/knowledgeColors'
 
 defineProps<{
   questions: SuggestedQuestion[]
@@ -32,12 +32,6 @@ defineProps<{
 defineEmits<{
   select: [question: SuggestedQuestion]
 }>()
-
-const RELATION_COLORS: Record<string, string> = {
-  upstream: '#7C3AED',   // 紫色 — 前置知识
-  downstream: '#10B981', // 绿色 — 后续知识
-  both: '#06B6D4',       // 青色 — 双向关联
-}
 
 function relationColor(relation: string): string {
   return RELATION_COLORS[relation] || TYPE_COLORS['Term'] || '#94A3B8'

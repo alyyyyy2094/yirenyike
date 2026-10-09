@@ -117,8 +117,7 @@ onMounted(load)
         <div>
           <h1 class="page-title">错题共性</h1>
           <p class="page-sub">
-            单题是噪声，共性才是信号。本页统计"当前错几道"（按每道题最后保存的判分），
-            不统计作答次数、不做近期趋势；「AI 归纳误区」为可选参考，不改变任何统计数字。
+            按"每道题最后保存的判分"统计当前错几道；「AI 归纳误区」为可选参考，不影响统计。
           </p>
         </div>
       </header>
@@ -146,9 +145,6 @@ onMounted(load)
           <div class="stat-card">
             <div class="stat-num mono">{{ totalPatterns }}</div>
             <div class="stat-label">涉及知识点（个）</div>
-          </div>
-          <div class="stat-card stat-basis">
-            <div class="stat-basis-text">统计口径：{{ basis || '每道题最后保存的答题结果；非作答次数或误区诊断' }}</div>
           </div>
         </section>
 
@@ -205,7 +201,7 @@ onMounted(load)
             </li>
           </ul>
           <p class="hint-line">
-            原始错题可在「题目练习」的做题记录中按章查看；误区归纳为软证据——只影响讲解侧重，不计入掌握度账本。
+            原始错题可在「题目练习 → 做题记录」中按章查看；AI 归纳仅供参考，不计入掌握度。
           </p>
         </section>
       </template>

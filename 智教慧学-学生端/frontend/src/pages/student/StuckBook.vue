@@ -184,7 +184,9 @@ async function doDistillConfirm() {
       </header>
 
       <section class="section">
-        <div v-if="loading" class="aly-empty"><span>正在加载卡点…</span></div>
+        <div v-if="loading" class="skel-list">
+          <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
+        </div>
         <div v-else-if="groups.length === 0" class="aly-empty">
           <span>{{ onlyOpen ? '没有未解决的卡点——对话中暴露困惑后，这里会出现重做清单' : '还没有卡点记录' }}</span>
         </div>
@@ -406,5 +408,16 @@ async function doDistillConfirm() {
       border-color: var(--red);
     }
   }
+}
+
+/* 加载骨架行（与 GraphListPanel 同语言） */
+.skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skel-row {
+  height: 46px;
 }
 </style>

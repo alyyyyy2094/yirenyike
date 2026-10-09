@@ -91,9 +91,9 @@ async function handleSubmit(): Promise<void> {
 }
 
 function handleRetry(task: OcrTask): void {
-  // 重新上传逻辑：移除旧任务，重新提交
+  // 重新上传：清除失败任务记录，并直接唤起文件选择框（原 File 引用未保留，无法静默重传）
   removeTask(task.taskId)
-  ElMessage.info('请重新选择文件并提交')
+  fileInput.value?.click()
 }
 
 function downloadResult(task: OcrTask): void {

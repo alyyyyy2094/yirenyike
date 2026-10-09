@@ -122,12 +122,14 @@ const loadUserInfo = async () => {
       role: 'student',
     })
   } catch {
-    // 接口失败时降级使用 Store 中的已有信息
+    // 接口失败时降级使用 Store 中的已有信息；两者皆无也不停留"加载中"
     if (authStore.user) {
       userName.value = authStore.user.name
       userEmail.value = authStore.user.email || ''
       userGender.value = authStore.user.gender
       stuLevel.value = authStore.user.stu_level || null
+    } else {
+      userName.value = '学习者'
     }
   }
 }
@@ -372,7 +374,7 @@ const navigateToPractice = (subject: any, mode: 'new' | 'record') => {
 
             <!-- 未分析 -->
             <div v-if="!analysisResult && !analysisLoading && !analysisError" class="ai-idle">
-              <p class="ai-desc">基于你的知识图谱掌握度、错题记录和个人评级，AI 将生成个性化的学习分析报告。</p>
+              <p class="ai-desc">综合掌握度、错题记录与个人评级，生成你的学习分析报告。</p>
               <button class="aly-btn" @click="triggerAnalysis">开始 AI 分析</button>
             </div>
 

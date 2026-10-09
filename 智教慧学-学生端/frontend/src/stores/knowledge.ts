@@ -29,6 +29,8 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
   const graphListLoading = ref(false)
   const currentGraphId = ref<number | null>(null)
   const currentGraphName = ref<string | null>(null)
+  // 最近一次请求加载的图名（失败时 currentGraphName 会被清空，重试要回到用户选的图而不是默认图）
+  let lastRequestedGraphName: string | undefined = undefined
 
   const isEmpty = computed(() => !loading.value && !error.value && !graphData.value)
   const nodeCount = computed(() => graphData.value?.stats.total_nodes ?? 0)
@@ -50,6 +52,7 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
     if (graphName === currentGraphName.value && graphData.value && !error.value) {
       return
     }
+    lastRequestedGraphName = graphName
     loading.value = true
     error.value = null
     // Avoid searching a previous graph after a failed graph switch.
@@ -85,6 +88,11 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
     } catch {
       return []
     }
+  }
+
+  /** 失败重试：回到用户最近请求的图（失败时 currentGraphName 已被清空） */
+  function retryLoadGraphData() {
+    return loadGraphData(lastRequestedGraphName)
   }
 
   async function deleteKgGraph(graphId: number, graphName: string): Promise<boolean> {
@@ -126,6 +134,6 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
     graphData, loading, error, selectedNode, searchQuery, activeTypes,
     graphList, graphListLoading, currentGraphId, currentGraphName,
     isEmpty, nodeCount, edgeCount,
-    loadGraphList, loadGraphData, searchNodesByQuery, deleteKgGraph, selectNode, toggleType,
+    loadGraphList, loadGraphData, retryLoadGraphData, searchNodesByQuery, deleteKgGraph, selectNode, toggleType,
   }
 })

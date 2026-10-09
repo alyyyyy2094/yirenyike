@@ -826,14 +826,7 @@ const submitAnswer = async () => {
     })
     isAnswerSubmitted.value = true
     lastRecord.value = record ?? null
-    // 即时对错反馈：客观题对错明示，主观题提示已评分
-    if (record?.do_isTrue === true) {
-      ElMessage.success('回答正确！')
-    } else if (record?.do_isTrue === false) {
-      ElMessage.error('回答错误，看看下方解析')
-    } else {
-      ElMessage.success(`已提交，AI 评分 ${record?.do_score ?? 0} / 10`)
-    }
+    // 判定结论由常驻横幅展示（verdict-banner），不再叠加重复 toast
     // 刷题流：判分后自动展开考点（不再有剧透问题），并刷新三态统计
     if (isFlowMode.value) {
       showKnowledge.value = true

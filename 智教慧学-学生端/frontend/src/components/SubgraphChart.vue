@@ -6,7 +6,7 @@
 import { ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
 import * as echarts from 'echarts'
 import type { GraphNode, GraphEdge } from '@/api/knowledge'
-import { TYPE_COLORS, HIT_NODE_COLOR } from '@/constants/knowledgeColors'
+import { TYPE_COLORS, HIT_NODE_COLOR, RELATION_COLORS } from '@/constants/knowledgeColors'
 import type { SubgraphNode } from '@/composables/useSubgraph'
 
 const props = withDefaults(defineProps<{
@@ -42,10 +42,10 @@ const MIN_RENDER_HEIGHT = 160
 const sizeScale = props.fullscreen ? 1.5 : 1
 const fontScale = props.fullscreen ? 1.2 : 1
 
-// Colors for relation directions
-const UPSTREAM_COLOR = '#7c3aed'   // purple
-const DOWNSTREAM_COLOR = '#059669' // green
-const BOTH_COLOR = '#0ea5e9'       // cyan
+// Colors for relation directions（与 KnowledgeCard 共用常量中心，避免跨组件色值漂移）
+const UPSTREAM_COLOR = RELATION_COLORS.upstream
+const DOWNSTREAM_COLOR = RELATION_COLORS.downstream
+const BOTH_COLOR = RELATION_COLORS.both
 
 /** canvas 无法解析 CSS 变量，渲染时读主题令牌的计算值（深浅主题各自正确） */
 function themeTextColor(): string {

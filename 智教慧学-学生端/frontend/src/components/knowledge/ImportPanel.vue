@@ -140,9 +140,9 @@ function elapsed(task: KgTask): string {
     <section class="aly-panel">
       <div class="aly-section-title">上传文档</div>
       <div class="course-row">
-        <span class="course-label">所属学科</span>
+        <span class="course-label">关联课程</span>
         <select v-model="selectedCourseId" class="field-input">
-          <option :value="null">选择学科（可选）</option>
+          <option :value="null">不关联</option>
           <option v-for="c in courses" :key="c.course_id" :value="c.course_id">{{ c.course_name }}</option>
         </select>
       </div>

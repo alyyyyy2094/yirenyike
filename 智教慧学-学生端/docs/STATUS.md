@@ -150,6 +150,15 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 
 真实试卷 PDF 验证 OCR 拆题链路（仿真卷已验证文本链路，题源已补齐）→ **P1 巩固闭环全部落地**（卡点本/SM-2/偏好/误区归纳/再练一组/加权抽题均完成）→ **改善项 2/3/5 已落地**（2026-10-09：scope 分级、基准库管理、构建进度、质量报告、大小预检、内容门禁，见下节）→ **章节收编拦截已落地**（题库跨章污染治理，见下节）→ **改善项 1/3/7 全部收口、P1 闭环全通**（2026-10-09：抽取并行化、卡点归并、卡点消费注入、图谱版本迁移，见上节）→ **前端交互/视觉巡检 P0+P1 已全部修复**（2026-10-09 两批，见下节；剩余 P2 打磨项：提交后 toast 与横幅重复、解释性文案精简、?tab= 不回写 URL、死代码清理等）→ 卡点 Chat 页来源接入（见卡点提炼决策记录后续方向）→ 真实试卷 PDF 验证 OCR 拆题 → Judge 复核层实施（设计记录已就绪，优先级最低）
 
+### 全端交互/视觉巡检 + 第三批修复——P2 打磨清零（2026-10-09，同日续）
+- [x] **文案与反馈去重**：做题提交后删除与判定横幅重复的 toast（横幅已完整覆盖对/错/AI 评分三态）；错题共性页解释性文案三处并一处（删统计口径卡与"单题是噪声"口号）；急救页删 tab 行重复流程解释（保留页头一处）；Chat 三模式描述黑话清零（"直答契约/讲义契约"→用户语言）
+- [x] **交互补漏**：`?tab=` 切换回写 URL（PracticeHome/RescueCenter，刷新与分享不再丢 tab）；OcrPanel「重新上传」从只弹提示改为真的唤起文件选择框（原 File 引用未保留，无法静默重传，行为与文案对齐）；Dashboard `/auth/me` 失败时用户名兜底"学习者"不再停留"加载中..."；ReviewQueue 跳练习面板去掉硬编码 `module: '1'`（面板按 questionId 加载本不需要）；知识库导入「所属学科」改「关联课程」（单科平台语义对齐）
+- [x] **一致性**：关系方向色（前置紫/后继绿/双向青）提升到 constants/knowledgeColors.ts，KnowledgeCard 与 SubgraphChart 共用（原后继 #10B981 vs #059669、双向 #06B6D4 vs #0ea5e9 漂移）；KnowledgeExplore 失败重试回到用户所选图（原 store 失败时清空图名，重试错加载默认图——store 记录 lastRequestedGraphName + retryLoadGraphData()）；Dashboard AI 分析说明文案精简
+- [x] **令牌治理**：柔和对错色（--soft-right/--soft-wrong/--soft-right-bg）从 BrowsePanel 局部提升到 aly.scss 深浅双主题；粉 hover 底统一走 --accent-soft；粉描边浓度（0.45）保留局部值（设计决定，注释说明）
+- [x] **死代码清理**：删除 WrongBook 死页与 FloatingLines/GooeyNav/StarBorder/BorderGlow/KnowledgeGraph3D/PagePlaceholder 六个零引用组件（共 7 文件）；rAF 常驻的 LetterGlitch 为登录/注册页专用（登录即卸载）保留
+- [x] **加载语言统一**：ReviewQueue/StuckBook/RecordsPanel 加载态从 aly-empty 文字改为 aly-skeleton 骨架行，BrowsePanel 改骨架卡（与 GraphListPanel 同语言）
+- E2E：vue-tsc 0 错误；浏览器实测 tab 回写（切"复习路径"URL 带 ?tab=path）与错题共性文案生效。已知边界：骨架屏视觉效果与 Chat 模式描述为代码级验证；图谱语义色硬编码组（档位/类型/关系线色，图例与图形一致）评估豁免不改
+
 ### 全端交互/视觉巡检 + 第二批修复——P1 清零（2026-10-09，同日续）
 - [x] **明牌修复**：HomeHub 三处假「待接入」徽标摘除（三页早已 live），「今日待复习/未解决卡点」统计卡接真实接口（fetchReviewDue/fetchStuckPoints，失败安静降级 "--"）；Preferences「配置状态」假红绿灯撤除（前端无探测通道，静态布尔与事实相反且暴露 .env 变量名）改「功能依赖说明」诚实文案；学习计划空态双按钮收敛（"重新生成"只在有结果后出现）+ 黑话 hint 清理（"方向五落地后结构化生效"/"属 P2 规划"→用户语言）
 - [x] **练习域健壮性**：Practice.vue 补 loading 骨架分支（原 loading 变量从未渲染）、普通模式拉题失败改独立错误态+重试（原伪装成"暂无题目"空态）、刷题流抽题失败同理；切题加请求序号守卫（连点上一题/下一题丢弃过期响应防错位）；flow 模式题头不再显示误导的"题目(1/1)"；上一题/下一题红色 danger 改中性 info；"ai分析与解惑"改"AI 分析与解惑"。**PracticeHome 课程卡三态统计恢复**（模块入口式改版时整体丢失，CHANGELOG 声称有实测无）——question-status 汇总"共/对/错/未做"一行，单课失败安静降级；顺带修学科列表无 loading 闪空态、button 嵌套 button
