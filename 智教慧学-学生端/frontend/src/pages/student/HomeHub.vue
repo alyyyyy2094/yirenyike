@@ -292,22 +292,22 @@ async function loadSubjects(externalProgress?: Record<string, number> | null) {
           s.newQuestionId = newRes.question.question_id
           s.newRandomIndex = newRes.random_index
           s.newIdList = newRes.id_list
-          s.latestMsg = '【为你推荐】' + truncateDesc(newRes.question.question_description)
+          s.latestMsg = truncateDesc(newRes.question.question_description)
         } else {
-          s.latestMsg = '【为你推荐】暂无未做的新题'
+          s.latestMsg = '暂无未做的新题'
         }
         if (recordRes.question) {
           s.recordQuestionId = recordRes.question.question_id
           s.recordRandomIndex = recordRes.random_index
           s.recordIdList = recordRes.id_list
-          s.recordMsg = '【巩固】' + truncateDesc(recordRes.question.question_description)
+          s.recordMsg = truncateDesc(recordRes.question.question_description)
         } else {
-          s.recordMsg = '【巩固】暂无记录'
+          s.recordMsg = '暂无记录'
         }
       } catch (e) {
         console.error(`获取学科 ${s.name} 的题目失败:`, e)
-        s.latestMsg = '【为你推荐】加载失败'
-        s.recordMsg = '【巩固】加载失败'
+        s.latestMsg = '加载失败'
+        s.recordMsg = '加载失败'
       }
     })
     await Promise.all(promises)
@@ -463,11 +463,12 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
         <div class="hero-row">
           <span class="hero-avatar mono">{{ avatarInitial }}</span>
           <div class="hero-main">
-            <h1 class="hero-title">
-              {{ greeting }}，{{ userName }}
+            <div class="hero-title-line">
+              <h1 class="hero-title">{{ greeting }}，{{ userName }}</h1>
               <span v-if="stuLevel" class="rating-badge" :style="{ color: ratingColor, borderColor: ratingColor }">{{ stuLevel }}</span>
-            </h1>
-            <p class="hero-date mono">{{ dateText }}<template v-if="motto"> · {{ motto }}</template></p>
+            </div>
+            <p class="hero-date mono">{{ dateText }}</p>
+            <p v-if="motto" class="hero-motto">"{{ motto }}"</p>
           </div>
           <button class="aly-btn-ghost hero-edit" @click="openEditDialog">
             <svg viewBox="0 0 24 24" class="btn-ico"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -489,12 +490,63 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
         </div>
       </section>
 
-      <!-- 学习概览（原学习仪表盘）：AI 助学建议 + 学科进度 -->
+      <!-- 学习概览（原学习仪表盘）：学科进度为主内容，AI 助学建议收为右侧栏 -->
       <section class="section">
         <div class="aly-section-title">学习概览</div>
         <div class="dash-layout">
-          <!-- 左列：AI 助学建议 -->
-          <div class="left-col">
+          <!-- 主列：学科进度网格 -->
+          <div class="main-col">
+            <!-- 加载中 -->
+            <section v-if="subjectsLoading" class="aly-panel subject-card">
+              <div class="aly-empty"><span>正在加载学科数据…</span></div>
+            </section>
+            <!-- 加载失败 -->
+            <section v-else-if="subjectsError" class="aly-panel subject-card">
+              <div class="aly-empty">
+                <span>学科数据加载失败</span>
+                <button class="aly-btn-ghost" style="margin-top: 10px" @click="loadSubjects()">重试</button>
+              </div>
+            </section>
+            <!-- 冷启动空态：无课程 -->
+            <section v-else-if="!subjects.length" class="aly-panel subject-card">
+              <div class="aly-empty">
+                <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
+                <button class="aly-btn-ghost" style="margin-top: 10px" @click="navigateTo('/student/library')">去知识库</button>
+              </div>
+            </section>
+            <section v-for="subject in subjects" :key="subject.id" class="aly-panel subject-card">
+              <div class="subject-head">
+                <h3 class="subject-name">{{ subject.name }}</h3>
+                <span class="subject-progress mono">{{ subject.progress }}%</span>
+              </div>
+
+              <!-- 进度条（aly 语言：细轨 + accent 填充） -->
+              <div class="track">
+                <div class="track-fill" :style="{ width: subject.progress + '%' }" />
+              </div>
+
+              <!-- 双磁贴：为你推荐 / 巩固（宽卡下填充横向空间） -->
+              <div class="subject-actions">
+                <div class="action-tile" :title="subject.latestMsg">
+                  <span class="action-label">为你推荐 · 薄弱优先</span>
+                  <span class="action-desc">{{ subject.latestMsg || '暂无未做的新题' }}</span>
+                  <button class="aly-btn tile-btn" :disabled="!subject.newQuestionId" title="按你的掌握度推荐——薄弱知识点的题优先（未做过的新题）" @click="navigateToPractice(subject, 'new')">去练习</button>
+                </div>
+                <div class="action-tile" :title="subject.recordMsg">
+                  <span class="action-label">巩固</span>
+                  <span class="action-desc">{{ subject.recordMsg || '暂无记录' }}</span>
+                  <button class="aly-btn-ghost tile-btn warm" :disabled="!subject.recordQuestionId" @click="navigateToPractice(subject, 'record')">做题记录</button>
+                </div>
+              </div>
+
+              <button class="aly-btn-ghost graph-btn" @click="navigateTo('/student/knowledge', subject.id)">
+                {{ subject.name }} 知识图谱
+              </button>
+            </section>
+          </div>
+
+          <!-- 侧栏：AI 助学建议 -->
+          <div class="side-col">
             <section class="aly-panel ai-panel">
               <div class="aly-section-title">AI 助学建议</div>
 
@@ -561,52 +613,6 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
                   </div>
                 </div>
               </div>
-            </section>
-          </div>
-
-          <!-- 右列：学科进度网格 -->
-          <div class="right-col">
-            <!-- 加载中 -->
-            <section v-if="subjectsLoading" class="aly-panel subject-card">
-              <div class="aly-empty"><span>正在加载学科数据…</span></div>
-            </section>
-            <!-- 加载失败 -->
-            <section v-else-if="subjectsError" class="aly-panel subject-card">
-              <div class="aly-empty">
-                <span>学科数据加载失败</span>
-                <button class="aly-btn-ghost" style="margin-top: 10px" @click="loadSubjects()">重试</button>
-              </div>
-            </section>
-            <!-- 冷启动空态：无课程 -->
-            <section v-else-if="!subjects.length" class="aly-panel subject-card">
-              <div class="aly-empty">
-                <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
-                <button class="aly-btn-ghost" style="margin-top: 10px" @click="navigateTo('/student/library')">去知识库</button>
-              </div>
-            </section>
-            <section v-for="subject in subjects" :key="subject.id" class="aly-panel subject-card">
-              <div class="subject-head">
-                <h3 class="subject-name">{{ subject.name }}</h3>
-                <span class="subject-progress mono">{{ subject.progress }}%</span>
-              </div>
-
-              <!-- 进度条（aly 语言：细轨 + accent 填充） -->
-              <div class="track">
-                <div class="track-fill" :style="{ width: subject.progress + '%' }" />
-              </div>
-
-              <div class="action-row" :title="subject.latestMsg">
-                <span class="action-text">{{ subject.latestMsg }}</span>
-                <button class="aly-btn-ghost act" :disabled="!subject.newQuestionId" title="按你的掌握度推荐——薄弱知识点的题优先（未做过的新题）" @click="navigateToPractice(subject, 'new')">跳转练习</button>
-              </div>
-              <div class="action-row" :title="subject.recordMsg">
-                <span class="action-text">{{ subject.recordMsg }}</span>
-                <button class="aly-btn-ghost act warm" :disabled="!subject.recordQuestionId" @click="navigateToPractice(subject, 'record')">做题记录</button>
-              </div>
-
-              <button class="aly-btn-ghost graph-btn" @click="navigateTo('/student/knowledge', subject.id)">
-                {{ subject.name }} 知识图谱
-              </button>
             </section>
           </div>
         </div>
@@ -724,25 +730,28 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
     flex: 1;
   }
 
+  .hero-title-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
   .hero-title {
     position: relative;
     margin: 0;
     font-size: 24px;
     font-weight: 700;
     color: var(--text-primary);
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
+  }
 
-    .rating-badge {
-      font-size: 12px;
-      font-weight: 700;
-      border: 1px solid;
-      border-radius: 999px;
-      padding: 1px 10px;
-      background: var(--bg-secondary);
-    }
+  .rating-badge {
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid;
+    border-radius: 999px;
+    padding: 1px 10px;
+    background: var(--bg-secondary);
   }
 
   .hero-date {
@@ -750,9 +759,13 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
     margin: 6px 0 0;
     font-size: 12px;
     color: var(--text-tertiary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+
+  .hero-motto {
+    position: relative;
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--text-secondary);
   }
 
   .hero-edit {
@@ -765,14 +778,16 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 14px;
+  margin-top: 18px;
 }
 
-/* 学习概览（原学习仪表盘两列布局；窄屏收单列） */
+/* 学习概览（原学习仪表盘）：学科进度为主内容列，AI 建议收为右侧栏；窄屏收单列 */
 .dash-layout {
   display: grid;
-  grid-template-columns: 360px 1fr;
+  grid-template-columns: minmax(0, 1fr) 380px;
   gap: 16px;
   align-items: start;
+  margin-top: 14px;
 }
 
 @media (max-width: 1100px) {
@@ -781,10 +796,11 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   }
 }
 
-.left-col {
-  display: flex;
-  flex-direction: column;
+.main-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
   gap: 16px;
+  align-items: start;
 }
 
 /* AI 助学建议 */
@@ -902,10 +918,10 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   }
 }
 
-/* 右列学科网格 */
-.right-col {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+/* 侧栏 AI 建议 */
+.side-col {
+  display: flex;
+  flex-direction: column;
   gap: 16px;
 }
 
@@ -948,24 +964,44 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   }
 }
 
-.action-row {
-  display: flex;
-  align-items: center;
+/* 双磁贴：为你推荐 / 巩固（宽卡下填充横向空间，窄卡自动换行） */
+.subject-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 10px;
+}
 
-  .action-text {
-    flex: 1;
-    min-width: 0;
+.action-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg-content);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  min-width: 0;
+
+  .action-label {
     font-size: 11px;
-    color: var(--text-tertiary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-weight: 700;
+    color: var(--color-primary);
   }
 
-  .act {
-    flex-shrink: 0;
-    padding: 4px 12px;
+  .action-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 38px;
+  }
+
+  .tile-btn {
+    align-self: flex-start;
+    margin-top: 2px;
+    padding: 4px 14px;
     font-size: 11px;
 
     &:disabled {
