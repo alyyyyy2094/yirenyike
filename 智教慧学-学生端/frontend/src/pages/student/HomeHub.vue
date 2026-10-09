@@ -781,6 +781,160 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   margin-top: 18px;
 }
 
+.stat-card {
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+
+  &:hover {
+    background: var(--bg-content);
+    transform: translateY(-2px);
+    border-color: var(--accent-border);
+  }
+
+  .stat-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .stat-ico {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--color-primary);
+    background: var(--accent-soft);
+
+    svg {
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  .stat-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-tertiary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .stat-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.1;
+    padding-left: 2px;
+  }
+}
+
+/* 入场错峰动画（配合 aly.scss 的 .stagger 弱动效豁免） */
+.stagger {
+  animation: aly-slide-up 0.45s ease backwards;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 功能地图：三列分组 */
+.map-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.feat-group {
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-lg);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.feat-group-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+}
+
+.feat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feat-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  transition: all 0.15s ease;
+  text-align: left;
+
+  &:hover {
+    background: var(--bg-content);
+
+    .feat-icon {
+      color: var(--color-primary);
+      background: var(--accent-soft);
+    }
+  }
+
+  .feat-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--color-primary);
+    background: var(--accent-soft);
+    transition: all 0.15s ease;
+
+    svg {
+      width: 17px;
+      height: 17px;
+    }
+  }
+
+  .feat-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* 窄屏回退单列 */
+@media (max-width: 980px) {
+  .map-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* 学习概览（原学习仪表盘）：学科进度为主内容列，AI 建议收为右侧栏；窄屏收单列 */
 .dash-layout {
   display: grid;
