@@ -132,7 +132,7 @@ export const fetchWrongRecordsGrouped = (): Promise<Record<number, { course_name
   return request.get<Record<number, { course_name: string; records: ExerciseRecordListItem[] }>>('/practice/wrong-records/grouped')
 }
 
-/** 仪表盘 - 获取学科下不在做题记录中的随机题目（跳转练习用）
+/** 仪表盘 - 为你推荐：学科下未做过的新题，按掌握度薄弱加权（薄弱知识点的题优先；无掌握度记录退化为随机）
  *  返回：{ question: Question | null, random_index: number, id_list: number[] }
  */
 export const fetchDashboardNewQuestion = (courseId: number): Promise<{ question: Question | null; random_index: number; id_list: number[] }> => {

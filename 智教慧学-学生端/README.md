@@ -7,18 +7,20 @@
 ## 当前已接通功能
 
 - 注册、登录、个人资料编辑和 JWT 会话（单用户角色）。
-- 学习仪表盘：个人信息、学科进度、AI 学习分析、随机新题和历史题目入口。
+- 学习仪表盘：个人信息、学科进度、AI 学习分析、"为你推荐"（未做新题按掌握度薄弱加权，薄弱知识点的题优先）和历史题目入口。
 - 知识图谱探索：选择图谱、查看节点与边、搜索知识点、查看节点详情和关联题目、按掌握度档位染色、双击知识点查看 1-hop 关联子图。
-- 笔记追加合并：上传笔记与基准图做差集预览，确认后合并落库，浮动章节按 BGE 语义相似度挂载进基准章节树；合并内容切片进入 RAG 检索域（deep 问答可引用笔记出处）。
+- 笔记追加合并：上传笔记与基准图做差集预览，确认后合并落库，浮动章节按 BGE 语义相似度挂载进基准章节树；跨章收编拦截保证笔记不会把其他章已有知识点"收编"进自己的章节子树（题库/复习路径不跨章串味）；合并内容切片进入 RAG 检索域（deep 问答可引用笔记出处）。
 - 期末急救：上传往年试卷（PDF/MD/TXT）→ LLM 结构化拆题 → 按知识点挂接基准图（置信度分级+低置信度人工确认，试卷不建图）→ 单卷考点统计 → 多卷聚合 ROI 复习路径（考频×分值×薄弱，可复算）→ 薄弱点一键去练。
-- 错题共性：按知识点/题型汇总当前错题（已接真实接口，不诊断具体误区）。
+- 错题共性：按知识点/题型汇总当前错题（已接真实接口，不诊断具体误区）；可选「AI 归纳误区」按知识点提炼共性理解偏差与补救建议（软证据仅供参考）；「再练一组」带知识点直进刷题流。
+- 卡点本：做题页"题目问答"换题时自动提炼候选卡点（判入困惑信号、排除好奇与操作请求），确认制——用户在候选卡点「记入」才落库；按知识点分组展示、标记解决、一键重做；同点多条卡点 AI 归并（确认制）；所有对话模式（快速/深度/智能体）自动注入未解决卡点上下文，回答针对性回应历史困惑。
 - 题目练习：单选、多选、判断、填空和简答题；提交后保存做题记录。
 - 做题闭环：客观题自动判定，填空题按空计分，简答题调用 AI 按 10 分制评分，并据此更新知识点/学科掌握度。
 - 做题记录和按学科筛选的错题记录。
 - AI 助学：快速回答、深度回答、Agent 智能体三种模式，支持流式输出、工具调用过程和知识图谱命中结果展示。
 - 学习规划：按学科综合 AI 分析、知识掌握、做题情况生成规划，对数据不足提供兜底状态。
 - OCR 文档解析：上传 PDF 或图片，异步查询任务并下载 ZIP 结果。
-- 知识图谱自动构建：上传 PDF/Markdown/TXT，异步查看节点、边和文档切片统计。
+- 知识图谱自动构建：上传 PDF/Markdown/TXT（可勾选设为基准图），并发抽取（默认 4 路）带 chunk 级进度条与构建质量报告（失败切片/剪枝/章节覆盖率/耗时）；基准图重建后可做版本迁移（学习记录不清零）。
+- 基准库管理：图谱按"基准图/资料图"分级——基准图是笔记合并的目标并受误删保护，资料图可自由删除重建；按分级过滤清单、点击徽标切换分级。
 
 ## 系统架构
 
@@ -162,14 +164,15 @@ npm run dev
 | AI 个性化 | `POST /api/ai/agent/chat`、`POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（需学生登录；服务端注入学习画像，客户端不得指定他人身份或自填画像；真实模型双账号验收已通过 2026-10-07） |
 | 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md） |
 | 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`GET /api/practice/exercise-records`、`GET /api/practice/next-question`（刷题流抽题：未做优先+错题重现，可按章节知识点/来源试卷过滤）、`GET /api/practice/question-status`（课程题目做题三态） |
-| 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，前端错题共性页已接入，见 docs/B错题统计接口.md） |
-| 巩固闭环 | `GET/POST /api/stuck-points`、`PUT/DELETE /api/stuck-points/{id}`（卡点本）、`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`GET /api/review/due`、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
-| 图谱 | `GET /api/knowledge/graphs`、`POST /api/kg/build`、`GET /api/kg/build/status/{task_id}`、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
+| 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，前端错题共性页已接入，见 docs/B错题统计接口.md）、`POST /api/mistakes/insight`（需登录；LLM 按知识点归纳共性误区与补救建议，软证据仅供参考，失败降级空归纳） |
+| 巩固闭环 | `GET/POST /api/stuck-points`、`PUT/DELETE /api/stuck-points/{id}`（卡点本）、`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`POST /api/ai/analysis/stuck_extract`（卡点提炼：做题问答会话→候选卡点，确认制不落库）、`GET /api/review/due`、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
+| 图谱 | `GET /api/knowledge/graphs`（可 `?scope=base|material` 分级过滤）、`PUT /api/knowledge/graphs/{id}/scope`（改分级；base 图删除受保护）、`POST /api/kg/build`（可传 scope）、`GET /api/kg/build/status/{task_id}`（processing 附 chunk 级进度）、`GET /api/kg/build/quality/{kg_graph_id}`（构建质量报告）、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |
+| 图谱版本迁移 | `POST /api/kg/migration/plan`（三级配对预览：同名/别名/向量）、`POST /api/kg/migration/confirm/{task_id}`（确认制改写学习记录并把基准角色交给新图；均需登录） |
 | 我的资料 | `GET /api/materials`、`GET /api/materials/{id}`（原版全文）、`DELETE /api/materials/{id}`（删存档+检索切片，图谱知识保留） |
 | 期末急救 | `POST /api/exam/papers`（上传试卷解析）、`GET /api/exam/papers/status/{task_id}`、`GET /api/exam/papers/{id}`、`PUT /api/exam/questions/{id}`（人工改挂）、`POST /api/exam/papers/{id}/confirm`、`POST /api/exam/papers/{id}/ingest`（卷题入库可练，M3）、`DELETE /api/exam/papers/{id}`、`GET /api/exam/overview`（聚合+ROI 复习路径）、`POST /api/exam/advice`（LLM 建议文案）、`POST /api/exam/answers`（服务间，批量生成卷题答案；均需登录） |
 | AI 对话 | `POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（可选 `source_document_ids` 指定资料问答）、`POST /api/ai/agent/chat`（SSE） |
-| AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question` |
+| AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question`、`POST /api/ai/analysis/stuck_extract`（卡点提炼）、`POST /api/ai/analysis/stuck_distill`（卡点归并）、`POST /api/ai/analysis/mistake_insight`（错题误区归纳） |
 | OCR | `POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |
 
 ## 当前限制与未完成项

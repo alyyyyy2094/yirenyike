@@ -43,6 +43,62 @@ class StuckPointService:
             rows = [r for r in rows if r.kg_node_name == kg_node_name]
         return rows
 
+    async def distill_groups(self, stu_id: int, db: AsyncSession, min_cards: int = 2) -> list[dict]:
+        """同知识点 open 卡点分组（归并预览的数据源）；未挂接知识点（kg_node_name NULL）跳过"""
+        rows = await self.list_points(stu_id, db, status=STATUS_OPEN)
+        groups: dict[str, list] = {}
+        for r in rows:
+            if not r.kg_node_name:
+                continue
+            groups.setdefault(r.kg_node_name, []).append(r)
+        return [
+            {
+                "kg_node_name": name,
+                "kg_id": cards[0].kg_id,
+                "cards": [
+                    {"id": c.id, "description": c.description, "evidence": c.evidence or ""}
+                    for c in cards
+                ],
+            }
+            for name, cards in groups.items() if len(cards) >= min_cards
+        ]
+
+    async def distill_confirm(self, stu_id: int, db: AsyncSession, items: list[dict]) -> dict:
+        """执行归并：组内旧条目标记 resolved，每组新建一条归并卡点（确认制落库）
+
+        items: [{kg_node_name, merged_description, merged_evidence, source_ids}]
+        source_ids 必须属于当前学生且当前为 open，否则整组拒绝。
+        """
+        merged_groups = resolved_cards = 0
+        for item in items:
+            source_ids = [int(x) for x in (item.get("source_ids") or [])]
+            if not source_ids or not (item.get("merged_description") or "").strip():
+                continue
+            rows = list((await db.execute(
+                select(StuckPoint).where(
+                    StuckPoint.stu_id == stu_id,
+                    StuckPoint.id.in_(source_ids),
+                    StuckPoint.status == STATUS_OPEN,
+                )
+            )).scalars().all())
+            if len(rows) != len(source_ids):
+                continue  # 有越权/已解决条目，整组拒绝
+            for r in rows:
+                r.status = STATUS_RESOLVED
+            first = rows[0]
+            point = StuckPoint()
+            point.stu_id = stu_id
+            point.kg_id = first.kg_id
+            point.kg_node_name = first.kg_node_name
+            point.description = item["merged_description"].strip()
+            point.evidence = (item.get("merged_evidence") or "").strip() or None
+            point.source = "chat"
+            db.add(point)
+            merged_groups += 1
+            resolved_cards += len(rows)
+        await db.commit()
+        return {"groups_merged": merged_groups, "cards_resolved": resolved_cards}
+
     async def create(self, stu_id: int, data: StuckPointCreate, db: AsyncSession) -> StuckPoint:
         point = StuckPoint()
         point.stu_id = stu_id

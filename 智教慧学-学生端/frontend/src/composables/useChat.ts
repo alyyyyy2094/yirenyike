@@ -390,9 +390,9 @@ export function useChat() {
     }
     if (mode === 'deep') {
       // 指定资料问答：选中资料范围时随请求携带，backend 解析文件名后收敛检索域
-      await sendDeepMessage(content, history, onChunk, onDone, onError, deepSourceIds.value)
+      await sendDeepMessage(content, history, onChunk, onDone, onError, deepSourceIds.value, controller.signal)
     } else {
-      await sendQuickMessage(content, history, onChunk, onDone, onError)
+      await sendQuickMessage(content, history, onChunk, onDone, onError, controller.signal)
     }
   }
 

@@ -5,3 +5,4 @@ from contextvars import ContextVar
 current_kg_graph_ids: ContextVar[list[int]] = ContextVar("kg_graph_ids", default=[])
 current_graph_names: ContextVar[list[str]] = ContextVar("graph_names", default=[])
 current_reader_profile: ContextVar[dict] = ContextVar("reader_profile", default={})
+current_stuck_points: ContextVar[list[dict]] = ContextVar("stuck_points", default=[])

@@ -7,6 +7,15 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 
+/** 字符雨配色可配：默认 aly 品牌粉 + 深色底（登录/注册页共用） */
+const props = withDefaults(defineProps<{
+  textColor?: string
+  fadeColor?: string
+}>(), {
+  textColor: '#f472b6',
+  fadeColor: 'rgba(5, 5, 5, 0.06)',
+})
+
 const container = ref<HTMLElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 
@@ -31,10 +40,10 @@ onMounted(() => {
   }
 
   const draw = () => {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.05)'
+    ctx.fillStyle = props.fadeColor
     ctx.fillRect(0, 0, width, height)
 
-    ctx.fillStyle = '#58bc82' // template.txt 中定义的绿色 --clr
+    ctx.fillStyle = props.textColor
     ctx.font = `${fontSize}px monospace`
 
     for (let i = 0; i < drops.length; i++) {
@@ -74,7 +83,7 @@ onMounted(() => {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #000;
+  background: #050505;
 }
 
 canvas {

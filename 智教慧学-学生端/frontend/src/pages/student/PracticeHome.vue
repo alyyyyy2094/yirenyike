@@ -9,7 +9,7 @@
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { fetchCourses, type Course } from '@/api/practice'
+import { fetchCourses, fetchQuestionStatus, type Course } from '@/api/practice'
 import RecordsPanel from '@/components/practice/RecordsPanel.vue'
 import BrowsePanel from '@/components/practice/BrowsePanel.vue'
 
@@ -19,14 +19,24 @@ const router = useRouter()
 type TabKey = 'practice' | 'browse' | 'records'
 const VALID_TABS: TabKey[] = ['practice', 'browse', 'records']
 
-// 支持 ?tab= 深链直达（如从其他页面跳"做题记录"）
+// 支持 ?tab= 深链直达（如从其他页面跳"做题记录"）；切换回写 URL，刷新不丢
 const tabFromQuery = route.query.tab as string
 const activeKey = ref<TabKey>(
   VALID_TABS.includes(tabFromQuery as TabKey) ? (tabFromQuery as TabKey) : 'practice'
 )
 
+function switchTab(key: TabKey) {
+  activeKey.value = key
+  router.replace({ query: { ...route.query, tab: key } })
+}
+
 // ---------- 练习标签：学科模块网格 ----------
 const courses = ref<Course[]>([])
+const loading = ref(true)
+
+/** 课程卡三态统计（question-status：每题最新判分对/错，无键 = 未做） */
+interface CourseTriStat { total: number; right: number; wrong: number; untouched: number }
+const courseStats = ref<Record<number, CourseTriStat>>({})
 
 function startFlow(course: Course) {
   router.push({
@@ -47,6 +57,20 @@ onMounted(async () => {
     const data = await fetchCourses()
     courses.value = data || []
 
+    // 并行拉每门课的三态统计（失败安静降级为无统计行，不阻断卡片）
+    await Promise.all(courses.value.map(async (course) => {
+      try {
+        const status = await fetchQuestionStatus(course.course_id)
+        const entries = Object.values(status ?? {})
+        const right = entries.filter(s => s === 'right').length
+        const wrong = entries.filter(s => s === 'wrong').length
+        const total = Object.keys(status ?? {}).length
+        courseStats.value[course.course_id] = { total, right, wrong, untouched: Math.max(0, total - right - wrong) }
+      } catch {
+        // 单课统计失败不影响卡片
+      }
+    }))
+
     // 外部带知识点跳入（期末急救「去练一组」等）：直接转发进刷题流按该知识点抽题
     const nodeName = typeof route.query.kg_node_name === 'string' ? route.query.kg_node_name.trim() : ''
     if (nodeName && courses.value.length) {
@@ -59,6 +83,8 @@ onMounted(async () => {
   } catch (error) {
     console.error('Failed to fetch courses:', error)
     ElMessage.error('获取学科列表失败')
+  } finally {
+    loading.value = false
   }
 })
 
@@ -80,31 +106,44 @@ const navigateToPanel = (course: Course) => {
 
       <!-- 标签行 -->
       <div class="tab-row">
-        <button class="tab-pill" :class="{ active: activeKey === 'practice' }" @click="activeKey = 'practice'">练习</button>
-        <button class="tab-pill" :class="{ active: activeKey === 'browse' }" @click="activeKey = 'browse'">分类题库</button>
-        <button class="tab-pill" :class="{ active: activeKey === 'records' }" @click="activeKey = 'records'">做题记录</button>
+        <button class="tab-pill" :class="{ active: activeKey === 'practice' }" @click="switchTab('practice')">练习</button>
+        <button class="tab-pill" :class="{ active: activeKey === 'browse' }" @click="switchTab('browse')">分类题库</button>
+        <button class="tab-pill" :class="{ active: activeKey === 'records' }" @click="switchTab('records')">做题记录</button>
       </div>
 
       <!-- 练习：模块网格（含三态统计与刷题入口） -->
       <section v-if="activeKey === 'practice'" class="module-grid">
-        <button
-          v-for="course in courses"
-          :key="course.course_id"
-          class="module-card"
-          @click="navigateToPanel(course)"
-        >
-          <span class="module-ico">
-            <svg viewBox="0 0 24 24"><path :d="moduleIcons[course.course_name] || moduleIcons['数据结构']" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-          </span>
-          <span class="module-name">{{ course.course_name }}</span>
-          <span class="module-actions" @click.stop>
-            <button class="aly-btn" @click="startFlow(course)">开始刷题 →</button>
-            <button class="aly-btn-ghost" @click="activeKey = 'browse'">分类题库</button>
-          </span>
-        </button>
-        <div v-if="!courses.length" class="aly-empty module-empty">
-          <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
+        <!-- 加载中 -->
+        <div v-if="loading" class="module-card">
+          <div class="aly-empty"><span>正在加载课程…</span></div>
         </div>
+        <template v-else>
+          <div
+            v-for="course in courses"
+            :key="course.course_id"
+            class="module-card"
+            @click="navigateToPanel(course)"
+          >
+            <span class="module-ico">
+              <svg viewBox="0 0 24 24"><path :d="moduleIcons[course.course_name] || moduleIcons['数据结构']" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </span>
+            <span class="module-name">{{ course.course_name }}</span>
+            <!-- 三态统计：未做/做对/错题（做题情况一眼可读） -->
+            <span v-if="courseStats[course.course_id]" class="module-stats mono">
+              <span class="st-item">共 {{ courseStats[course.course_id].total }}</span>
+              <span class="st-right">对 {{ courseStats[course.course_id].right }}</span>
+              <span class="st-wrong">错 {{ courseStats[course.course_id].wrong }}</span>
+              <span class="st-item">未做 {{ courseStats[course.course_id].untouched }}</span>
+            </span>
+            <span class="module-actions" @click.stop>
+              <button class="aly-btn" @click="startFlow(course)">开始刷题 →</button>
+              <button class="aly-btn-ghost" @click="switchTab('browse')">分类题库</button>
+            </span>
+          </div>
+          <div v-if="!courses.length" class="aly-empty module-empty">
+            <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
+          </div>
+        </template>
       </section>
 
       <!-- 分类题库：章节树 + 来源（卷子）+ 题型/难度浏览选题 -->
@@ -173,7 +212,7 @@ const navigateToPanel = (course: Course) => {
   background: var(--bg-secondary);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  padding: 28px 20px;
+  padding: 24px 20px;
   min-height: 150px;
   display: flex;
   flex-direction: column;
@@ -181,6 +220,7 @@ const navigateToPanel = (course: Course) => {
   justify-content: center;
   gap: 10px;
   transition: all 0.2s ease;
+  cursor: pointer;
 
   &:hover {
     background: var(--bg-content);
@@ -208,6 +248,21 @@ const navigateToPanel = (course: Course) => {
     font-size: 15px;
     font-weight: 700;
     color: var(--text-primary);
+  }
+
+  .module-stats {
+    display: flex;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--text-tertiary);
+
+    .st-right {
+      color: var(--green);
+    }
+
+    .st-wrong {
+      color: var(--red);
+    }
   }
 
   .module-actions {

@@ -73,7 +73,8 @@ function goPractice(it: ReviewItem) {
   if (it.target_type === 'question' && it.question_id) {
     router.push({
       path: '/student/practice/panel',
-      query: { questionId: String(it.question_id), module: '1' },
+      // 面板按 questionId 加载即可，无需 module（ReviewItem 无课程字段，不硬编码）
+      query: { questionId: String(it.question_id) },
     })
     return
   }
@@ -98,7 +99,9 @@ function goPractice(it: ReviewItem) {
 
       <section class="section">
         <div class="aly-section-title">到期项（{{ items.length }}）</div>
-        <div v-if="loading" class="aly-empty"><span>正在加载复习队列…</span></div>
+        <div v-if="loading" class="skel-list">
+          <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
+        </div>
         <div v-else-if="!items.length" class="aly-empty">
           <span>今天没有到期的复习项——做错的题会自动进入队列，明天回来看看</span>
         </div>
@@ -293,5 +296,16 @@ function goPractice(it: ReviewItem) {
 .empty-sub {
   font-size: 11px;
   opacity: 0.7;
+}
+
+/* 加载骨架行（与 GraphListPanel 同语言） */
+.skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skel-row {
+  height: 46px;
 }
 </style>

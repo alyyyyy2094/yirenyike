@@ -43,20 +43,23 @@ export const REVIEW_ENDPOINTS: EndpointSpec[] = [
 
 export const STUCK_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '卡点清单（按知识点分组、时间倒序；只看未解决=重做清单）', status: 'live' },
+  { method: 'POST', path: '/stuck-points', desc: '记入卡点（确认制：换题时提炼出的候选经用户确认才落库，source=chat）', status: 'live' },
+  { method: 'POST', path: '/ai/analysis/stuck_extract', desc: '卡点提炼：做题问答会话 → 候选卡点（只出候选不落库；服务端注入已有卡点防重复；失败安静降级空候选）', status: 'live' },
   { method: 'PUT', path: '/stuck-points/{id}', desc: '标记已解决 / 编辑条目（实现为 PUT；条目可增删是噪声唯一闸门）', status: 'live' },
   { method: 'DELETE', path: '/stuck-points/{id}', desc: '删除卡点', status: 'live' },
   { method: 'POST', path: '/stuck-points/{id}/redo', desc: '卡点重做：返回该知识点题目 idList（前端带进练习面板）', status: 'live' },
-  { method: 'POST', path: '/stuck-points/distill', desc: 'LLM 提炼合并同点反复卡（可选增强）', status: 'planned' },
+  { method: 'POST', path: '/stuck-points/distill/preview', desc: '同点多条卡点 AI 归并建议（确认制不落库，2026-10-09 落地）', status: 'live' },
+  { method: 'POST', path: '/stuck-points/distill/confirm', desc: '执行归并：旧条目 resolved + 新建归并条目（可追溯不删除）', status: 'live' },
 ]
 
 /* ---------------- 基准库管理（普遍性地基，改善项 2/3/5） ---------------- */
 
 export const BASELIB_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/knowledge/graphs?scope=base', desc: '基准图列表（scope 标记：base / material）', status: 'planned' },
-  { method: 'POST', path: '/kg/build', desc: '建库入口——上传规范教材构建基准图（已接通，见"图谱构建"页）', status: 'live' },
-  { method: 'GET', path: '/kg/build/status/{task_id}', desc: '构建进度与统计', status: 'live' },
-  { method: 'GET', path: '/kg/build/quality/{kg_graph_id}', desc: '构建质量报告：失败 chunk 数 / 剪枝数 / 章节覆盖率', status: 'planned' },
-  { method: 'PUT', path: '/knowledge/graphs/{id}/scope', desc: '设置图谱 scope（基准图误删保护挂在此）', status: 'planned' },
+  { method: 'GET', path: '/knowledge/graphs?scope=base', desc: '图谱清单（scope 分级：base 基准 / material 资料，2026-10-09 落地；知识库页按分级过滤）', status: 'live' },
+  { method: 'POST', path: '/kg/build', desc: '建库入口——上传规范教材构建基准图（可勾选"设为基准图"，默认资料图）', status: 'live' },
+  { method: 'GET', path: '/kg/build/status/{task_id}', desc: '构建状态轮询（2026-10-09 起 processing 附 chunk 级进度 progress）', status: 'live' },
+  { method: 'GET', path: '/kg/build/quality/{kg_graph_id}', desc: '构建质量报告：失败 chunk / 剪枝剔除 / 章节覆盖率 / 耗时（构建完成回写；旧图未采集 404 明牌）', status: 'live' },
+  { method: 'PUT', path: '/knowledge/graphs/{id}/scope', desc: '设置图谱 scope；base 图删除受保护（先改回 material 才能删）', status: 'live' },
 ]
 
 /* ---------------- 个人资料（个人层内容增益，改善项 1/4） ---------------- */
@@ -76,8 +79,8 @@ export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
 
 export const MISTAKE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/mistakes/patterns', desc: '当前错题按知识点/题型只读汇总（已接通，错题共性页；不诊断具体误区）', status: 'live' },
+  { method: 'POST', path: '/mistakes/insight', desc: 'AI 误区归纳：按知识点归纳当前错题的共性理解偏差与补救建议（手动触发，软证据仅供参考不落库；失败降级空归纳）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records?wrong=true', desc: '原始错题记录（已接通，共性的数据源）', status: 'live' },
-  { method: 'POST', path: '/mistakes/patterns/{id}/practice', desc: '按模式"再练一组"', status: 'planned' },
 ]
 
 /* ---------------- 偏好设置（状态类输入的档位，落地方案·user_preferences） ---------------- */

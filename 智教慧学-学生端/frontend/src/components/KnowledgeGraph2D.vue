@@ -76,6 +76,13 @@ function masteryBandColor(mastery: number | null | undefined): string {
   return MASTERY_BAND.good
 }
 
+/** 水球模式下球体近乎透明，文字浮在画布上——浅色主题下白色不可读。
+ *  canvas 无法解析 CSS 变量，渲染时读主题令牌计算值。 */
+function themeTextColor(): string {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--text-primary').trim()
+  return v || '#94a3b8'
+}
+
 function buildChartNode(node: GraphNode): ChartNodePayload {
   const mastery = Math.max(0, Math.min(1, node.mastery || 0))
   const symbolSize = Math.max(30, Math.min(70, 20 + (node.degree || 0) * 3))
@@ -112,7 +119,8 @@ function buildChartNode(node: GraphNode): ChartNodePayload {
           : `{pct|${percentText}}`,
       rich: {
         pct: {
-          color: '#fff',
+          // 水球模式字浮在画布上跟主题走；普通模式字在类型色填充内部，白字恒可读
+          color: waveMode ? themeTextColor() : '#fff',
           fontSize: Math.max(14, Math.min(24, Math.round(symbolSize * 0.34))),
           fontWeight: 700,
           align: 'center',
@@ -121,7 +129,7 @@ function buildChartNode(node: GraphNode): ChartNodePayload {
           textShadowColor: 'rgba(15, 23, 42, 0.35)',
         },
         name: {
-          color: props.showMasteryWave ? '#fff' : '#334155',
+          color: waveMode ? themeTextColor() : '#334155',
           fontSize: 12,
           fontWeight: 700,
           align: 'center',
@@ -611,7 +619,8 @@ defineExpose({
 :deep(.kg-wave-name) {
   max-width: 150px;
   margin-top: 2px;
-  color: #fff;
+  /* 球下方名字直接浮在画布上，跟主题字色走（球内白字有深色衬底不受影响） */
+  color: var(--text-primary);
   font-size: 12px;
   font-weight: 700;
   line-height: 15px;

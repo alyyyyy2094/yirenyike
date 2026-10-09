@@ -1,0 +1,136 @@
+/* 登录/注册页共享样式 —— aly 深色门面：品牌粉字符雨 + 深色面板卡片（改一处两页生效） */
+.login-wrapper {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-color: #050505;
+}
+
+.background-glitch {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+.form-container {
+  position: relative;
+  z-index: 10;
+  background: var(--bg-secondary, #131417);
+  border: 1px solid var(--bg-divider, #2c3236);
+  padding: 2rem;
+  border-radius: 1rem;
+  box-shadow: var(--content-shadow, 3px 10px 40px rgba(24, 29, 32, 0.45));
+  width: 500px;
+}
+
+.title {
+  text-align: center;
+  margin-bottom: 1.4rem;
+  color: var(--text-primary, #e3e3e3);
+  font-size: 1.9rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.role-selector {
+  display: none;
+}
+
+.form {
+  /* aly 品牌粉替换原 template 矩阵绿 */
+  --clr: #f472b6;
+  --clr-strong: #db2777;
+  --field-bg: rgba(244, 114, 182, 0.06);
+  --field-border: #2c3236;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  max-width: 500px;
+}
+
+.form .input-span {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.form input[type="email"],
+.form input[type="password"],
+.form input[type="text"],
+.form .select-input {
+  border-radius: 0.5rem;
+  padding: 1rem 0.75rem;
+  width: 100%;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background-color: var(--field-bg);
+  outline: 1px solid var(--field-border);
+  box-sizing: border-box;
+  font-size: 1rem;
+  color: var(--text-primary, #e3e3e3);
+  transition: outline-color 0.2s ease;
+}
+
+.form input[type="email"]:focus,
+.form input[type="password"]:focus,
+.form input[type="text"]:focus,
+.form .select-input:focus {
+  outline: 1px solid var(--clr);
+}
+
+.label {
+  align-self: flex-start;
+  color: var(--clr);
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.form .submit {
+  padding: 1rem 0.75rem;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 3rem;
+  background-color: var(--clr);
+  color: #1a0b12;
+  border: none;
+  cursor: pointer;
+  transition: all 300ms;
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+.form .submit:hover {
+  background-color: var(--clr-strong);
+  color: #fff;
+}
+
+.form .submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.span {
+  text-decoration: none;
+  color: var(--text-tertiary, #7a7f88);
+  font-size: 0.9rem;
+}
+
+.span a {
+  color: var(--clr);
+  font-weight: bold;
+}

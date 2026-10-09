@@ -7,7 +7,7 @@
  */
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   confirmPaper,
   deleteExamPaper,
@@ -21,6 +21,7 @@ import {
 } from '@/api/exam'
 import { fetchGraphList, fetchGraphData, searchNodes, type KgGraphInfo } from '@/api/knowledge'
 import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
+import { formatUtcDate } from '@/utils/datetime'
 
 const emit = defineEmits<{ (e: 'goUpload'): void; (e: 'goPath'): void }>()
 
@@ -199,6 +200,15 @@ const justConfirmed = ref(false)
 
 async function onDelete(p: PaperListItem) {
   try {
+    await ElMessageBox.confirm(
+      `确定删除试卷「${p.original_filename || p.id}」？解析结果与挂接确认将一并清除（已入库的题目不受影响）。`,
+      '删除试卷',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
     await deleteExamPaper(p.id)
     ElMessage.success('试卷已删除')
     if (detail.value?.id === p.id) closeDetail()
@@ -339,7 +349,7 @@ const router = useRouter()
         <span class="p-meta">
           <template v-if="p.status === 'completed'">{{ p.question_count }} 题 · 共 {{ p.total_score ?? '?' }} 分</template>
           <template v-else-if="p.error">{{ p.error }}</template>
-          <template v-else>{{ p.created_at?.slice(0, 10) }}</template>
+          <template v-else>{{ formatUtcDate(p.created_at) }}</template>
         </span>
         <button class="p-del" title="删除试卷" @click.stop="onDelete(p)">✕</button>
       </div>

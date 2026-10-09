@@ -14,6 +14,7 @@ import { ElMessage } from 'element-plus'
 import { fetchCourses, fetchWrongRecordsGrouped, type Course, type ExerciseRecordListItem } from '@/api/practice'
 import { fetchGraphList, fetchGraphData, type KgGraphInfo } from '@/api/knowledge'
 import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
+import { formatUtcDateTime } from '@/utils/datetime'
 import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 
 interface WrongGroup {
@@ -203,18 +204,15 @@ const effectiveGroups = computed<ChapterGroup[]>(() => {
   return filteredGroups.value
 })
 
-// 格式化日期
-const formatDate = (dateStr: string) => {
-  if (!dateStr) return ''
-  const d = new Date(dateStr)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
+// created_at 由数据库按 UTC 存储，必须按 UTC 解析后转本地时区展示
+const formatDate = (dateStr: string) => formatUtcDateTime(dateStr)
 </script>
 
 <template>
   <div class="panel-body">
-    <div v-if="loading" class="aly-empty"><span>正在加载错题记录…</span></div>
+    <div v-if="loading" class="skel-list">
+      <div v-for="i in 4" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - (i % 3) * 10 + '%' }" />
+    </div>
     <div v-else-if="errorText" class="error-box">
       <span>{{ errorText }}</span>
       <button class="aly-btn-ghost" @click="load">重试</button>
@@ -534,5 +532,16 @@ const formatDate = (dateStr: string) => {
       transition: all 0.15s ease;
     }
   }
+}
+
+/* 加载骨架行（与 GraphListPanel 同语言） */
+.skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skel-row {
+  height: 40px;
 }
 </style>

@@ -34,6 +34,48 @@ export const redoStuckPoint = (id: number): Promise<{ kg_node_name: string | nul
   return request.post(`/stuck-points/${id}/redo`)
 }
 
+// ==================== 卡点提炼（题目问答 → 候选卡点，确认制） ====================
+
+export interface StuckCandidate {
+  description: string
+  evidence: string
+}
+
+/** 从做题问答会话提炼候选卡点——只出候选不落库，用户在候选卡上点「记入」才走 createStuckPoint */
+export const extractStuckCandidates = (data: {
+  kg_node_name?: string
+  question_context: string
+  chat_history: { role: 'user' | 'assistant'; content: string }[]
+}): Promise<{ stuck_points: StuckCandidate[] }> => {
+  return request.post('/ai/analysis/stuck_extract', data)
+}
+
+// ==================== 卡点归并（stuck distill，同点多条归并为一条） ====================
+
+export interface StuckDistillPreview {
+  kg_node_name: string
+  kg_id: number | null
+  card_count: number
+  merged_description: string
+  merged_evidence: string
+  source_ids: number[]
+}
+
+/** 同点多条卡点归并预览（ai 建议，确认制不落库）；失败降级空建议 */
+export const previewStuckDistill = (): Promise<{ previews: StuckDistillPreview[]; group_count: number }> => {
+  return request.post('/stuck-points/distill/preview')
+}
+
+/** 执行归并：确认的组旧条目 resolved + 新建归并条目 */
+export const confirmStuckDistill = (items: {
+  kg_node_name: string
+  merged_description: string
+  merged_evidence: string
+  source_ids: number[]
+}[]): Promise<{ groups_merged: number; cards_resolved: number }> => {
+  return request.post('/stuck-points/distill/confirm', { items })
+}
+
 // ==================== SM-2 复习队列（P1 巩固闭环） ====================
 
 export interface ReviewItem {

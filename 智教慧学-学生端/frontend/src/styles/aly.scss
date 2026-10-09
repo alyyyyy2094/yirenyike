@@ -30,6 +30,11 @@ html[data-theme='dark'] {
   --orange: #d8664d;
   --red: #ff4155;
 
+  /* 柔和对错色：饱和绿红在粉调卡面上太突兀的场合（题库/记录徽标、统计行），浅色主题加深保证对比 */
+  --soft-right: #8fcbaa;
+  --soft-wrong: #dd97a3;
+  --soft-right-bg: rgba(143, 203, 170, 0.08);
+
   --accent-soft: rgba(244, 114, 182, 0.12);
   --accent-border: rgba(244, 114, 182, 0.32);
   --accent-glow: rgba(244, 114, 182, 0.28);
@@ -66,6 +71,11 @@ html[data-theme='light'] {
   --green: #199d76;
   --orange: #d8664d;
   --red: #e0324a;
+
+  /* 柔和对错色（浅色主题加深） */
+  --soft-right: #3e8f68;
+  --soft-wrong: #bb5f6f;
+  --soft-right-bg: rgba(62, 143, 104, 0.08);
 
   --accent-soft: rgba(219, 39, 119, 0.08);
   --accent-border: rgba(219, 39, 119, 0.26);

@@ -3,7 +3,9 @@
 全部严格学生认证（get_current_user），身份来自登录、不接受指定其他学生。
 对应 docs/plans/智教慧学-个性化落地方案.md 方向三 3.1 / 方向四 4.2 与 planned.ts 契约。
 """
+import httpx
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -77,6 +79,72 @@ async def redo_stuck_point(point_id: int,
         from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="卡点不存在")
     return result
+
+
+# ---------------- 卡点归并（stuck distill，同点多条归并为一条） ----------------
+
+class DistillItem(BaseModel):
+    kg_node_name: str
+    merged_description: str
+    merged_evidence: str = ""
+    source_ids: list[int]
+
+
+class DistillConfirmRequest(BaseModel):
+    items: list[DistillItem]
+
+
+@router.post("/stuck-points/distill/preview")
+async def stuck_distill_preview(user: dict = Depends(get_current_user),
+                                db: AsyncSession = Depends(get_db)):
+    """同点多条卡点归并预览（确认制）：ai 归并建议不落库；失败降级空建议"""
+    groups = await StuckPointService().distill_groups(user["id"], db)
+    if not groups:
+        return {"previews": [], "group_count": 0}
+    try:
+        from app.core.config import settings
+
+        async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+            resp = await client.post(
+                f"{settings.AI_SERVICE_URL}/analysis/stuck_distill",
+                headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                json={"groups": [
+                    {"kg_node_name": g["kg_node_name"], "cards": g["cards"]}
+                    for g in groups
+                ]},
+            )
+            result = resp.json()
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(f"[Consolidation] 卡点归并转发失败: {e}")
+        return {"previews": [], "group_count": len(groups)}
+
+    by_name = {g["kg_node_name"]: g for g in groups}
+    previews = []
+    for m in result.get("merged", []):
+        g = by_name.get(m.get("kg_node_name"))
+        if not g:
+            continue  # ai 返回了输入之外的知识点名，丢弃
+        previews.append({
+            "kg_node_name": g["kg_node_name"],
+            "kg_id": g["kg_id"],
+            "card_count": len(g["cards"]),
+            "merged_description": m.get("merged_description", ""),
+            "merged_evidence": m.get("merged_evidence", ""),
+            "source_ids": [c["id"] for c in g["cards"]],
+        })
+    return {"previews": previews, "group_count": len(groups)}
+
+
+@router.post("/stuck-points/distill/confirm")
+async def stuck_distill_confirm(data: DistillConfirmRequest,
+                                user: dict = Depends(get_current_user),
+                                db: AsyncSession = Depends(get_db)):
+    """执行归并：确认的组旧条目 resolved + 新建归并条目（越权/已解决条目整组拒绝）"""
+    stats = await StuckPointService().distill_confirm(
+        user["id"], db, [item.model_dump() for item in data.items]
+    )
+    return stats
 
 
 # ---------------- SM-2 复习队列 ----------------

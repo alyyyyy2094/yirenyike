@@ -15,6 +15,7 @@ class AgentChatRequest(BaseModel):
     kg_graph_ids: list[int] = Field(default_factory=list)
     graph_names: list[str] = Field(default_factory=list)
     reader_profile: dict[str, dict[str, dict]] = Field(default_factory=dict)
+    stuck_points: list[dict] = Field(default_factory=list, description="服务端注入的历史卡点，客户端传入值被覆盖")
     message_id: str = Field(default_factory=lambda: f"msg_{uuid4().hex}")
 
 

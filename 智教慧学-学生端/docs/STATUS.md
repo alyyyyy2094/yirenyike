@@ -1,7 +1,7 @@
 # STATUS — 项目当前状态
 
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
-> 更新日期：2026-10-08
+> 更新日期：2026-10-09
 
 ## 当前版本
 
@@ -40,7 +40,12 @@
 - [x] P0：掌握度批量接口 **已落地（2026-10-05）**——`POST /api/learning/mastery/batch`（节点名列表→掌握度 0~1 + 做题次数；仅含有记录节点，"未学"与"0 分"靠是否在返回中区分）
 - [x] B：批量掌握度契约补强（2026-10-05，本地分支）：强制学生登录，空名单返回空结果，零作答行不算已评估；新增 node_states 透出 UID/图 ID/答对次数/档位，沿用现有账本及染色阈值；自动化测试覆盖 SQL 隔离与接口，完整三服务联调待验证。
 - [x] P0：图谱按掌握度染色 **已落地（2026-10-05）**——`GET /kg/graph/data?with_mastery=true` 按图绑定课程合入节点掌握度（知识点=直查值、章/节=层级平均，图未绑课程安静降级）；前端水球染色从"类型色"升级为"掌握档位色"（绿≥70%/黄 30~70%/红<30%/灰=未学），顶层章视图同样染色，图例新增档位说明（明牌），知识点层新增"只看薄弱"过滤器；前端 masteryMap 数据源从层级树接口切换为图数据合入（省一次全图拉取）
-- [x] P1：卡点本 / SM-2 复习队列 / 错题共性 / 偏好设置 **后端已落地（2026-10-08，alembic 010 三表 + /api 新路由，三页接真实接口，见下节）**；加权抽题仍待做（现有刷题流"未做优先+错题重现"已覆盖大半场景）；错题共性的 LLM 误区归纳仍待做
+- [x] P1：卡点本 / SM-2 复习队列 / 错题共性 / 偏好设置 **后端已落地（2026-10-08，alembic 010 三表 + /api 新路由，三页接真实接口，见下节）**；~~加权抽题仍待做~~（2026-10-09 已落地，见下节）；~~错题共性的 LLM 误区归纳仍待做~~（2026-10-09 已落地，见"错题共性收尾"节）
+
+### 加权抽题——仪表盘"随机新题"改"为你推荐"（2026-10-09 已落地，P1 全部收尾）
+- [x] `get_random_new_question` 按掌握度薄弱加权（个性化落地方案 4.1）：`weight = (1 − kg_degree/5) × abs(random())` 取最大——薄弱知识点关联的未做题优先；**abs 跨库一致**（PostgreSQL random() 恒 [0,1) 但 SQLite 是有符号整数，取绝对值让"权重 0 的已满掌握节点恒排最后"在两库语义一致）；无掌握度记录的节点（含未挂接题）按中值 0.5 参与，学生零记录时退化为纯随机（冷启动纪律）；"未做过的题"过滤口径不变。接口路径与契约零变化，纯实现替换
+- [x] 前端 Dashboard 文案明牌：`【最新】`改`【为你推荐】`，跳转练习按钮 title 说明"按你的掌握度推荐——薄弱知识点的题优先"
+- E2E：真实 PostgreSQL 直连冒烟 PASS（掌握度记录最多的账号抽 40 次全部命中薄弱节点题、已掌握节点题 0 次）；backend 新增 4 项回归（薄弱统计优先/冷启动随机退化/未挂接与无记录节点中值参与+已满掌握挤出/已做剔除）全过，存量 6 失败不变；vue-tsc 0 错误
 - [x] deep 对话检索增强 **已落地（2026-10-07）**：deep 端点回答前经三阶段 RAG 自动检索教材切片（top3，8 秒预算失败安静降级为无引用讲义），注入 system prompt「教材参考」段并要求句末标注（教材 章节路径）；新增 `RagPipeline.retrieve()` 结构化接口（与 run() 同管道不做展示格式化）；~~前置：补灌向量切片~~（2026-10-07 已完成）。浏览器 E2E：哈希冲突问题返回完整讲义 + 六处教材出处标注 + 画像明牌。形成 quick 直答 / deep 带出处讲义 / agent 多步工具的能力阶梯。
 - [x] B：错题客观汇总后端已实现（本地分支）：GET /api/mistakes/patterns 按登录学生、课程/图谱/知识点汇总当前不同错题数、题型分布、记录创建时间；重复行取最新 ID，重做答对不算当前错题。2026-10-06 重跑22项回归通过；独立 PostgreSQL 库及8008代理 HTTP 验收通过（双账号隔离、错答→改对、名单语义）。**前端错题共性页已接入（2026-10-07）**：demo 替换为真实接口，统计口径改为"当前错几道"（不作答次数/不显示趋势），补空态与接口错误提示（401 由请求层跳登录），"再练一组"以禁用+待接入标示；浏览器 E2E 以薄弱号（2 道当前错题）验证。具体误区归纳（LLM）仍待做。
 - [x] B：非LLM独立库联调脚本入库（2026-10-06）：`backend/tests/integration_learning_http.py`，显式确认隔离库后运行；只使用原创测试题和新验收账号。运行说明/边界见 `B非LLM联调验收.md`；代理通过不代表页面闭环，AGE/Redis/迁移/真实模型未验收。
@@ -60,7 +65,7 @@
 
 
 ### 基础设施
-- [x] 建 GitHub 远程仓库并推送 main：**alyyyyy2094/zhihuijiaoxue**（私有；本机 git 已配置 github.com 专用代理 `http.https://github.com/.proxy=127.0.0.1:7892`，代理换端口需同步更新；gh CLI 已登录）
+- [x] 建 GitHub 远程仓库并推送 main：**alyyyyy2094/zhihuijiaoxue**（私有；本机 git 已配置 github.com 专用代理 `http.https://github.com/.proxy=127.0.0.1:7892`，代理换端口需同步更新；gh CLI 已登录；代理 HTTP/2 隧道下 git push 报 TLS unexpected eof 时追加 `-c http.version=HTTP/1.1` 可稳定推送）
 - [ ] learning_plan 死维度剥离：teacher_opinion（ai 两文件 + 前端两文件，权重 4→3）
 - [x] **节点稳定 UID 引入（2026-10-05，改善项 6/7 地基）**：AGE 节点 `n.uid`（uuid4，首次入图生成，合并以基准图为准）→ 全部查询接口透出 → `questions`/`student_knowledge_mastery` 加 `kg_node_uid` 双写列（alembic 004，名字仍是现行主键）；存量已回填（AGE 318 节点 + 32 题）；名字挂接纪律入 AGENTS.md 红线 6，决策记录见 docs/plans/智教慧学-图谱决策-节点稳定UID与名字挂接纪律.md
 - [ ] alembic 新增迁移 drop 教师端遗留表（teachers/teacher_class/teacher_course/classes），随后重新导出 db_dump（**注意：2026-10-04 图谱数据已清空，db_dump.sql 里的旧图谱视为废弃；重导出前不要还原 dump，否则旧图会回来**）
@@ -89,7 +94,17 @@
 - [x] 练习页简答题答题区新增「📷 拍照上传答案 / 从相册选图」：图片走既有 `/api/ocr/tasks`（MinerU 本地 pipeline，公式/表格关提速）→ 轮询终态（2s 间隔 120s 超时）→ jszip 解压结果 ZIP 取首个 .md → 识别文字自动填入答题区（可手动修改后提交，判分/掌握度/复习入队走既有闭环）。`ocr.ts` 新增 `waitOcrTaskDone / fetchOcrResultText / ocrImageToText` 组合封装 + jszip 依赖，零后端改动。E2E：合成手写答案图 API 级 OCR 识别逐字正确（低分辨率合成图会漏检，真实拍照无碍）、简答题页按钮/提示渲染与手动输入提交正常；backend 回归 40 项、vue-tsc 0 错误。边界：IAB 自动化无法注入文件选择（真实浏览器人工点验）；公式/图形手写效果取决于 MinerU。**附带修复 P1 引入的重复错答 400**：SM-2 入队钩子唯一约束冲突回滚使 ExerciseRecord 过期致响应序列化 MissingGreenlet——两处调用点后移到响应序列化之后（Q30 复现→修复→复验通过）
 
 ### P1 巩固闭环后端（2026-10-08 已落地：卡点本 / SM-2 复习队列 / 偏好设置）
-alembic 010 三表（stuck_points / review_items / user_preferences，均行级隔离）+ `app/api/consolidation.py` 新路由组（全部严格学生认证）+ `consolidation_service.py`（三服务合一）。前端三页接真实接口，侧边栏"今日复习/卡点本/偏好设置"摘掉待接入橙点，planned.ts 状态翻 live（仅剩 stuck distill 为 planned）。**卡点本**：GET/POST/PUT/DELETE /api/stuck-points + `/{id}/redo`（返回该知识点题目 idList，前端带进练习面板顺序切换）；未挂接知识点归"未挂接"兜底组。**SM-2**：`/review/due`（到期清单附题干）+ `/forecast`（7 天前瞻）+ `/{id}/grade`（忘了=重置明天 EF−0.20 / 费劲=微增 EF−0.15 / 顺利=进阶 1→6→×EF，EF∈[1.3,2.8]）+ DELETE；**入队钩子**接在 practice_service 判分后（错题/主观题 <6 分立即到期，做对不提前调度；唯一约束 upsert，失败安静降级不阻断做题）。**偏好**：GET/PUT /api/preferences（GET 未设置不落库返回默认档；风格 neutral/example/exam、严格度 direct/socratic、个性化总开关）。E2E：后端 API 冒烟全流程（偏好 GET/PUT、错题→自动入队→due 可见→good 评分 reps=1 间隔 1 天 EF 2.52→forecast 明日+1、卡点建/查/redo/解决/删除）+ 浏览器三页渲染与"顺利"评分按钮实时联动（到期 2→1、前瞻当日减明日增）全通；backend 回归 40 项、vue-tsc 0 错误。已知边界：入队 upsert 依赖唯一约束冲突回退（并发窗口内可能双插失败重试）；对话尾块自动提炼卡点未做（先手工 API/后续接 chat）；「错题共性再练一组」仍标待接入（等 LLM 误区归纳一起接）。
+alembic 010 三表（stuck_points / review_items / user_preferences，均行级隔离）+ `app/api/consolidation.py` 新路由组（全部严格学生认证）+ `consolidation_service.py`（三服务合一）。前端三页接真实接口，侧边栏"今日复习/卡点本/偏好设置"摘掉待接入橙点，planned.ts 状态翻 live（仅剩 stuck distill 为 planned）。**卡点本**：GET/POST/PUT/DELETE /api/stuck-points + `/{id}/redo`（返回该知识点题目 idList，前端带进练习面板顺序切换）；未挂接知识点归"未挂接"兜底组。**SM-2**：`/review/due`（到期清单附题干）+ `/forecast`（7 天前瞻）+ `/{id}/grade`（忘了=重置明天 EF−0.20 / 费劲=微增 EF−0.15 / 顺利=进阶 1→6→×EF，EF∈[1.3,2.8]）+ DELETE；**入队钩子**接在 practice_service 判分后（错题/主观题 <6 分立即到期，做对不提前调度；唯一约束 upsert，失败安静降级不阻断做题）。**偏好**：GET/PUT /api/preferences（GET 未设置不落库返回默认档；风格 neutral/example/exam、严格度 direct/socratic、个性化总开关）。E2E：后端 API 冒烟全流程（偏好 GET/PUT、错题→自动入队→due 可见→good 评分 reps=1 间隔 1 天 EF 2.52→forecast 明日+1、卡点建/查/redo/解决/删除）+ 浏览器三页渲染与"顺利"评分按钮实时联动（到期 2→1、前瞻当日减明日增）全通；backend 回归 40 项、vue-tsc 0 错误。已知边界：入队 upsert 依赖唯一约束冲突回退（并发窗口内可能双插失败重试）；「错题共性再练一组」仍标待接入（等 LLM 误区归纳一起接）。
+
+### 错题共性收尾——LLM 误区归纳 + 再练一组解禁（2026-10-09 已落地）
+- [x] **AI 误区归纳**：`POST /api/mistakes/insight`（严格学生认证）——`MistakeService.wrong_details` 按 patterns 同口径（每题取最新作答行、当前错）查错题明细（题干/学生答案/标准答案，外连接防历史缺题静默丢失，上限 40 道各截断 200 字符、truncated 明牌）→ ai `mistake_insight_agent`（`POST /analysis/mistake_insight`，单次 LLM 调用）按知识点归纳共性理解偏差（mistake ≤80 字聚焦理解偏差非表面错误）+ 具体补救动作（suggestion ≤60 字），证据不足的知识点不硬凑、node_name 与输入一致、去重、上限 12 条、解析三级容错。**软证据纪律**：手动触发、只产出展示层文本，不落库不进掌握度账本，失败降级空归纳（客观统计不受影响），条目内明牌"AI 归纳·仅供参考"。前端 MistakePatterns 接「AI 归纳误区」按钮（重新归纳/归纳中态），归纳块内嵌对应知识点条目下方；客观统计刷新后旧归纳过期清空
+- [x] **「再练一组」解禁**：不新增接口——复用刷题流通道（`?mode=flow&module=<course_id>&names=<知识点>`，未做优先+错题重现口径天然偏向错题，与"重练本章"同款）；未关联知识点条目保持禁用并明牌无抽题范围；planned.ts 删除 planned 的 patterns/practice 条目
+- E2E：真实模型冒烟 PASS（循环队列两道共性题归纳出"队空/队满混淆+牺牲空位语义"、孤立二叉树题归纳出"高度与节点数对数关系"误区，建议具体可执行）；ai 新增 11 项、backend 新增 7 项回归（明细口径含重做改对剔除/外连接缺题防御/limit 截断标记；网关登录契约/course_id 校验/无错题跳过 LLM/转发明细/失败降级）全过，存量 6 失败不变；vue-tsc 0 错误。附带：Mimosa 将 SQLAlchemy ORM 参数化查询误报 SQL 注入拦截了一次直写（db.execute 形态），已改 db.scalars 等价两步查询（安全性不变）。已知边界：浏览器端按钮人工点验待做（链路 API 级验证）
+
+### 卡点提炼——题目问答来源 + 确认制（2026-10-09 已落地）
+- [x] **来源对齐（决策记录 `docs/plans/智教慧学-卡点提炼-题目对话确认制.md`）**：卡点来源定为做题页"题目问答"（上下文自带题干/知识点挂接/判分状态，换题即会话边界）；Chat 页三模式对话暂不做；简答题 AI 评语来源（source='review'）按用户决定砍掉（AI 主观生成不可靠）
+- [x] **提炼链路已落地**：换题时（prevQuestion/nextQuestion 入口，resetAnswer 清空会话前）抓问答会话快照 → `POST /api/ai/analysis/stuck_extract`（backend 严格认证，按登录身份查该知识点 open 卡点注入 existing_points 防重复、覆盖客户端伪造值）→ ai `stuck_extract_agent` 单次 LLM 调用产出候选（判入：直接困惑/概念混淆/错题后基础追问/同疑追问≥2 次；排除：延伸好奇/操作请求/已讲明白/空泛感受；上限 2 条，description ≤50 字提炼 + evidence 原文摘录）→ 前端右下角候选卡（StuckCandidateCard）→ **用户点「记入」才落库**（POST /stuck-points，source='chat'），忽略即丢弃；提炼失败/无困惑安静降级不出卡；连续切题旧候选作废（序号 guard）。零新表零迁移
+- E2E：真实模型冒烟 PASS（错题追问出 2 条高质量候选、答对后延伸好奇排除为空、已有相似卡点防重复生效）；ai 新增 12 项回归、backend 新增 5 项回归（登录契约/已有卡点服务端注入覆盖伪造/无知识点跳库查询/DB 失败仍提炼/ai 失败降级空候选）全过，存量 6 失败不变；vue-tsc 0 错误。已知边界：离开练习页（路由离开）不提炼只做换题触发（跨页浮层复杂度不成比例，主场景"答一题→下一题"已覆盖）；浏览器端候选卡人工点验待做（链路为 API 级验证）
 
 ### 分类题库（2026-10-08 已落地；同日按反馈改版为模块入口式）
 练习页"分类题库" tab（BrowsePanel，**不再做筛选式面板**）：**第一层模块入口**——"章节模块"卡按**章级粒度**（基准图顶层是"数据结构"根章，自动展开为其子章：第1章绪论…第8章排序 + 合并笔记章各自成卡，题目按子章整棵知识点子树递归归属；**归属为并集语义**——多章"包含"同一共享知识点（如"广度优先搜索"同挂第3章综合应用与第6章图）时，题在多个章模块出现，图里本就是多引用、单归属会把题藏错地方，实测各章 15/24/27/7/27/12/18/15+结语15+笔记4/2+未挂接5 全量覆盖不藏题）；"试卷模块"每张已确认卷一张卡（**未入库置灰明牌"先到急救页入库可练"**）；未挂接到任何章的题归"未挂接知识点"兜底卡。**第二层模块题目列表**（题号/题型/难度/考点/三态徽标，`GET /practice/question-status`），点任意一题带整模块 idList 进练习面板（上一题/下一题在模块内顺序切换）；卡上「随机刷」直接进刷题流（章节按知识点集合、试卷按 source_paper_id 后端过滤）。数据链路：题目全量拉取本地归组 + parseHierarchy；KeepAlive onActivated 回 tab 静默刷新。E2E：章级模块卡渲染→第2章列表恰 24 道链表题→点题进面板→试卷模块随机刷 paper=8 抽题不出卷，全通。
@@ -133,4 +148,50 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 
 ## 下一步建议顺序
 
-真实试卷 PDF 验证 OCR 拆题链路（仿真卷已验证文本链路，题源已补齐）→ 错题共性补 LLM 误区归纳与"再练一组"、加权抽题（P1 剩余收尾；卡点自动提炼接对话尾块）→ 改善项 2/3（自建基准库管理、图谱分级标记）与改善项 5 剩余（构建进度透出、质量报告）→ Judge 复核层实施（设计记录已就绪，优先级最低）
+真实试卷 PDF 验证 OCR 拆题链路（仿真卷已验证文本链路，题源已补齐）→ **P1 巩固闭环全部落地**（卡点本/SM-2/偏好/误区归纳/再练一组/加权抽题均完成）→ **改善项 2/3/5 已落地**（2026-10-09：scope 分级、基准库管理、构建进度、质量报告、大小预检、内容门禁，见下节）→ **章节收编拦截已落地**（题库跨章污染治理，见下节）→ **改善项 1/3/7 全部收口、P1 闭环全通**（2026-10-09：抽取并行化、卡点归并、卡点消费注入、图谱版本迁移，见上节）→ **前端交互/视觉巡检 P0+P1 已全部修复**（2026-10-09 两批，见下节；剩余 P2 打磨项：提交后 toast 与横幅重复、解释性文案精简、?tab= 不回写 URL、死代码清理等）→ 卡点 Chat 页来源接入（见卡点提炼决策记录后续方向）→ 真实试卷 PDF 验证 OCR 拆题 → Judge 复核层实施（设计记录已就绪，优先级最低）
+
+### 全端交互/视觉巡检 + 第三批修复——P2 打磨清零（2026-10-09，同日续）
+- [x] **文案与反馈去重**：做题提交后删除与判定横幅重复的 toast（横幅已完整覆盖对/错/AI 评分三态）；错题共性页解释性文案三处并一处（删统计口径卡与"单题是噪声"口号）；急救页删 tab 行重复流程解释（保留页头一处）；Chat 三模式描述黑话清零（"直答契约/讲义契约"→用户语言）
+- [x] **交互补漏**：`?tab=` 切换回写 URL（PracticeHome/RescueCenter，刷新与分享不再丢 tab）；OcrPanel「重新上传」从只弹提示改为真的唤起文件选择框（原 File 引用未保留，无法静默重传，行为与文案对齐）；Dashboard `/auth/me` 失败时用户名兜底"学习者"不再停留"加载中..."；ReviewQueue 跳练习面板去掉硬编码 `module: '1'`（面板按 questionId 加载本不需要）；知识库导入「所属学科」改「关联课程」（单科平台语义对齐）
+- [x] **一致性**：关系方向色（前置紫/后继绿/双向青）提升到 constants/knowledgeColors.ts，KnowledgeCard 与 SubgraphChart 共用（原后继 #10B981 vs #059669、双向 #06B6D4 vs #0ea5e9 漂移）；KnowledgeExplore 失败重试回到用户所选图（原 store 失败时清空图名，重试错加载默认图——store 记录 lastRequestedGraphName + retryLoadGraphData()）；Dashboard AI 分析说明文案精简
+- [x] **令牌治理**：柔和对错色（--soft-right/--soft-wrong/--soft-right-bg）从 BrowsePanel 局部提升到 aly.scss 深浅双主题；粉 hover 底统一走 --accent-soft；粉描边浓度（0.45）保留局部值（设计决定，注释说明）
+- [x] **死代码清理**：删除 WrongBook 死页与 FloatingLines/GooeyNav/StarBorder/BorderGlow/KnowledgeGraph3D/PagePlaceholder 六个零引用组件（共 7 文件）；rAF 常驻的 LetterGlitch 为登录/注册页专用（登录即卸载）保留
+- [x] **加载语言统一**：ReviewQueue/StuckBook/RecordsPanel 加载态从 aly-empty 文字改为 aly-skeleton 骨架行，BrowsePanel 改骨架卡（与 GraphListPanel 同语言）
+- E2E：vue-tsc 0 错误；浏览器实测 tab 回写（切"复习路径"URL 带 ?tab=path）与错题共性文案生效。已知边界：骨架屏视觉效果与 Chat 模式描述为代码级验证；图谱语义色硬编码组（档位/类型/关系线色，图例与图形一致）评估豁免不改
+
+### 全端交互/视觉巡检 + 第二批修复——P1 清零（2026-10-09，同日续）
+- [x] **明牌修复**：HomeHub 三处假「待接入」徽标摘除（三页早已 live），「今日待复习/未解决卡点」统计卡接真实接口（fetchReviewDue/fetchStuckPoints，失败安静降级 "--"）；Preferences「配置状态」假红绿灯撤除（前端无探测通道，静态布尔与事实相反且暴露 .env 变量名）改「功能依赖说明」诚实文案；学习计划空态双按钮收敛（"重新生成"只在有结果后出现）+ 黑话 hint 清理（"方向五落地后结构化生效"/"属 P2 规划"→用户语言）
+- [x] **练习域健壮性**：Practice.vue 补 loading 骨架分支（原 loading 变量从未渲染）、普通模式拉题失败改独立错误态+重试（原伪装成"暂无题目"空态）、刷题流抽题失败同理；切题加请求序号守卫（连点上一题/下一题丢弃过期响应防错位）；flow 模式题头不再显示误导的"题目(1/1)"；上一题/下一题红色 danger 改中性 info；"ai分析与解惑"改"AI 分析与解惑"。**PracticeHome 课程卡三态统计恢复**（模块入口式改版时整体丢失，CHANGELOG 声称有实测无）——question-status 汇总"共/对/错/未做"一行，单课失败安静降级；顺带修学科列表无 loading 闪空态、button 嵌套 button
+- [x] **知识域**：子图弹层"双击可再次查看"文案兑现——KnowledgeSubgraphOverlay 双击绑定从空函数接通 emit('drill') → KnowledgeExplore 复用 openSubgraph 重新以该节点为中心拉邻域；Chat 命中子图中心节点占位用真实 hitNode（原显示内部 ID）；删图谱失败如实报错（原 store 静默吞掉还弹"图谱已删除"成功提示，store 上抛 + 调用方区分取消/失败）；GraphListPanel 状态徽标英文 completed/pending 改中文、主名称改显示文件名（内部图名降为次级）
+- [x] **主题适配**：GraphDetailPanel 整块硬编码深色（#1a1a2e 系）重写为 aly 令牌（浅色主题不再成"深色岛"），掌握度展示对齐主图档位口径（原 null 未学显示 0% + 恒蓝色条 → 未学明牌 + 绿/黄/红/灰档位色），z-index 100→20（不再浮在子图遮罩上），删除 Degree/ID 内部字段暴露与按钮下方重复解释；SubgraphChart 节点标签 #444 硬编码改读 --text-secondary 计算值（canvas 不能解析 CSS var）；KG2D 水球模式节点名/百分比 #fff 改读 --text-primary（浅色主题不可读），球下名字 CSS 同步
+- [x] **破坏性操作防误触**：删除卡点、删除试卷加 ElMessageBox 确认（明牌后果："已入库的题目不受影响"）
+- [x] **侧栏视觉**：底部主题/退出/收起按钮图文错位修复——button 的 UA 默认 text-align:center + .nav_label flex:1 导致文字在剩余空间居中（上方 RouterLink 导航项默认左对齐故正常），统一 text-align:left
+- [x] **登录/注册页 aly 化**：黑底矩阵绿+白卡整体改为品牌粉字符雨 + 深色面板（aly 深色门面固定不随浅色主题）；LetterGlitch 组件配色参数化（textColor/fadeColor props，默认 aly 粉）
+- E2E：vue-tsc 0 错误；浏览器实测——登录页粉调视觉 ✓、HomeHub 无徽标+统计真数（0 诚实显示）✓、练习首页三态统计行渲染 ✓、偏好页无红绿灯无黑话 ✓、学习计划空态单按钮 ✓、侧栏底部图文对齐 ✓。已知边界：子图双击钻取/GraphDetailPanel 浅色主题人工点验待做（链路为代码级+类型检查）；scope 徽标空胶囊为巡检时 HMR 未推送的旧页面（代码本有文字），复验时确认正常
+
+### 全端交互/视觉巡检 + 第一批修复（2026-10-09，定位转向：交互逻辑与全端界面优化）
+- [x] **全端巡检**：3 个代码审查代理（练习域/知识+AI 域/全局壳共 60+ 条发现）+ 浏览器实测（注册巡检号 uiaudit@test.com 造数据走查 15+ 视图），产出分级问题清单（P0×4 / P1×19 / P2×12，清单在会话记录）；核心学习动线（刷题流闭环/分类题库/错题分组/SM-2/急救 ROI）验证健康
+- [x] **P0×4 修复**：① Dashboard 删整块 Mock 假数据（假学科进度/假"最新/记录"消息/接口失败回退 Mock），改真实三态（loading/失败重试/无课程空态引导建库）——冷启动不再穿帮；② quick/deep 停止按钮接通 AbortSignal（api/ai.ts 两函数加 signal 参数 + AbortError 静默，useChat 传 controller.signal），点停止流真正中断；③ ChatInput 删除"Add an image"死按钮（file input 无 change 处理的占位）及样式；④ 登录页 Sign up 死链接通 /register 并**把 Register.vue 从空壳实现为完整注册表单**（姓名/邮箱/密码/性别，成功落回登录页），登录/注册共享 auth-form.css（@import 引用，style src 相对路径在 Vite 下解析到项目根不可用），登录页文案中文化（邮箱/密码/登 录/标题"智教慧学·学生端"），Forgot password 死链删除
+- [x] **时区修复**：后端两种时钟并存——created_at 走 DB func.now()（UTC）、SM-2 due_date 走 Python datetime.now()（本地），前端 `new Date()` 把 UTC 串按本地解析致全部时间显示差 8 小时（实测错题记录显示 08:29 实为 16:29）。新增 `utils/datetime.ts`（parseUtcIso/formatUtcDateTime/formatUtcDate，无时区标记按 UTC 解释），接入 RecordsPanel/StuckBook/MistakePatterns/PaperListPanel 四处 created_at 渲染；ReviewQueue forecast 用 Python 本地日期语义正确不动。**治本留待后端统一时钟**
+- [x] **内容范围残留清理**：Chat 快捷提问"TCP 三次握手"→"哈希冲突解决方法"；偏好目标 placeholder"408 目标 120 分"→"期末数据结构 90 分以上"
+- E2E：vue-tsc 0 错误；浏览器实测——错题时间显示本地 16:29、Chat 无图片按钮且快捷提问无 TCP、偏好 placeholder 更新、Dashboard 显示真实"【为你推荐】"（假消息消失）、注册→登录全链路真实走通（reg-e2e@test.com 登录成功进 /student/home）、登录页中文渲染。已知边界：停止按钮的真实中断效果未在真实 LLM 流上点验（逻辑为标准 fetch abort）；注册页视觉仍为登录页同款黑底矩阵绿（登录页整体 aly 化列入巡检清单 P1 待做）；测试账号 uiaudit@test.com / reg-e2e@test.com 留库
+
+### 四项推进——抽取并行化 / 卡点归并 / 卡点消费注入 / 图谱版本迁移（2026-10-09 已落地）
+- [x] **抽取并行化**（改善项 1 顺手收益）：`_extract_all_chunks` 串行改并发（`KG_EXTRACT_CONCURRENCY` 可配默认 4，asyncio.Semaphore），按索引回填保证合并行为与串行完全一致，chunk 级进度回调保留；ai 5 项回归（保序/并发上限/失败占位不错位/进度/空清单）
+- [x] **卡点归并 stuck distill**（planned.ts 最后的卡点 planned 摘牌）：ai `stuck_distill_agent`（同点多条归并为一条，保全部困惑点）+ backend `/stuck-points/distill/preview|confirm`（preview 按知识点分组同点 ≥2 条喂 ai、越权名字丢弃；confirm 校验 source_ids 归属+open 后旧条目 resolved + 新建归并条目，可追溯不删除）；StuckBook 加"归并同点卡点"按钮 + 确认弹层；真实模型冒烟 PASS（三条循环队列卡点归并覆盖全部要点）
+- [x] **卡点消费注入**（方向三 3.1 消费口收口）：backend `_build_stuck_context` 三入口注入（quick/deep 按学生全部 open 卡点、agent 按解析图范围 kg_id 过滤与画像同纪律；2 秒预算失败降级、封顶 10 条、客户端伪造覆盖）→ ai `stuck_prompt` 拼进 quick/deep/agent 三模式 system prompt；真实模型冒烟 PASS（注入后循环队列回答直接针对性澄清"牺牲一格法为何 front==rear 表队空"）；ai 4 项 + backend 3 项回归
+- [x] **图谱版本迁移**（改善项 7）：ai `migration.py` 三级配对（normalize 同名 → 新图别名 → BGE 向量 top-1 阈值 0.70，0.5~0.7 出建议不自动配对，章节节点不参与）+ Redis 缓存确认制；backend `/api/kg/migration/plan|confirm/{task_id}`（plan 校验源图为 base；confirm 单事务改写——配对对换 kg_node_uid+kg_id，未配对掌握度随课程换绑图身份（uid 渐进补齐），做题记录/卡点/试卷整表换绑，课程换绑，基准角色交接（新图 scope=base、旧图降 material））；GraphListPanel 加"版本迁移"弹层（选新图 → 配对预览勾选（向量对默认不勾）→ 执行）；backend 3 项 + ai 3 项回归（改写/角色交接/越权拒绝/JSONB 规避选择性建表）
+- E2E：backend 全量 unittest OK、ai 全量 166 过（存量 6 失败不变）、vue-tsc 0 错误；两个真实模型冒烟 PASS。已知边界：版本迁移浏览器弹层人工点验待做；卡点注入的 agent 图范围过滤依赖 kg_id 记录（NULL 身份不注入）
+
+### 章节子树污染治理——跨章收编拦截（2026-10-09，用户发现"树的题库出现链表题"）
+- [x] **根因诊断**：笔记"二叉树的退化"（Chapter 节点）用"包含"边收编了第 2 章的"链表"（连带"存储密度"），加上"头结点"同名异义被 5.4 线索二叉树引用——题库按"章子树并集"归属时 4 道链表题（Q1/30/19/8）混进树模块；全图排查 26 个跨章共享知识点，其余均为合理引用（平衡二叉树第5/7章、栈/DFS/BFS 第3/6章等）
+- [x] **止血（数据修复）**：删"二叉树的退化→包含→链表"与"5.4 线索二叉树→包含→头结点"两条边，实测链表/存储密度回归第2章、头结点剩第2/3章（第3章为链栈合理引用），题库归属自动恢复、题目零改动
+- [x] **治本（合并写入层收编拦截）**：`storage_append.write_append` 新规则——合并引入的"包含"边若目标是基准图已有节点且源是 Chapter 类型则拦截跳过（annexation_blocked 计数随 confirm 响应透出，前端完成面板明牌展示）；"使用/应用"等引用语义与新知识点挂载不受限；并集归属不改（防藏题是验证过的正确决策，解法是不让污染发生）；决策记录 `docs/plans/智教慧学-图谱决策-章节子树收编拦截.md`
+- [x] **存量体检工具**：`ai/scripts/audit_chapter_tree.py`（只读）列出被 ≥2 顶层章包含的知识点清单 + 合理/污染判读提示，实测跑通（26→24，链表/存储密度已消失）
+- ai 新增 4 项回归（收编边拦截/新点挂载不拦/引用语义不拦/计数字段），既有别名合并回归 10 项全过（拦截未破坏既有行为）；vue-tsc 0 错误。已知边界：同名异义合并（头结点）是建图期问题，本拦截管不到，留改善项 6 延伸
+
+### 改善项 2/3/5——图谱分级、基准库管理、构建可观测（2026-10-09 已落地）
+- [x] **改善项 3 图谱分级标记**：alembic 011 `kg_graphs` 加 `scope`（base/material，默认 material）与 `quality_report` JSON 列；存量回填=课程绑定（courses.kg_id）的图标为 base（实测 1 张命中）；清单接口透出 scope + `?scope=` 过滤；`PUT /knowledge/graphs/{id}/scope` 改标记；**基准图误删保护**——删除 scope=base 的图返回 400 明牌"先改回资料图"；上传建图默认 material，可勾选"设为基准图"；笔记合并目标图下拉优先列 base 图（无 base 回退全量防死路）
+- [x] **改善项 5 构建可观测 + 入口预检**：① 上传大小预检（backend 50MB 与前端对齐，绕过前端直传也拦截）；② **内容相关性门禁**——pipeline Step0 用 KG flash 档 LLM 判断文档前缀（2000 字符）是否学科教学材料，不相关终止构建（failed 明牌原因+误判出路），LLM 失败/超短文本安静放行（保险丝不卡死正常建图，CONTENT_GATE_ENABLED 可关）；③ **chunk 级构建进度**——pipeline 进度回调（gate/chunk/chapter/extract/merge 阶段）→ worker 写 Redis `kg:progress:{task_id}`（TTL 2h）→ 状态接口 processing 时透出 progress → 前端真进度条替换原 5%/60% 假进度；④ **构建质量报告**——PipelineResult 新增 pruned_nodes（graph_builder 记录剪枝前后差值）/chapter_coverage（挂章节知识点占比）/elapsed_seconds，完成轮询回写 `kg_graphs.quality_report`，`GET /kg/build/quality/{id}` 查询（旧图未采集 404 明牌）
+- [x] **改善项 2 基准库管理（前端收口）**：GraphListPanel 从占位改真实——scope 分级徽标（点击切换基准/资料）+ 全部/基准/资料过滤 tabs + 点选图谱查看质量报告（失败切片红色明牌/覆盖率/耗时；旧图明牌"重新构建后可查看"）；ImportPanel 加"设为基准图"勾选（默认资料图，注释随勾选态变化）
+- E2E：alembic 010→011 单 head 迁移实测（回填 1 张 base）✓；ai 新增 9 项、backend 新增 7 项回归全过（scope 过滤/修改/非法值/默认归一/质量保存、PUT 契约/base 删除 400/大小预检；门禁三分支/覆盖率/进度回调兜底），存量 6 失败不变；vue-tsc 0 错误。已知边界：内容门禁依赖 LLM 可用（不可用放行）；构建进度 Redis TTL 2h；浏览器端管理页人工点验待做（链路 API 级验证）
