@@ -60,9 +60,14 @@ async def check(port):
             choice = Question(course_id=course.course_id, question_type="single_choice",
                 question_difficulty=1, question_description="原创：栈遵循哪种顺序？",
                 question_options={"A": "后进先出", "B": "先进先出"}, question_answer="A")
+            qa = Question(course_id=course.course_id, question_type="Q_A", question_difficulty=1,
+                question_description="原创：解释栈的后进先出", question_answer="后进先出")
             db.add_all([fill, choice])
             await db.commit()
             cid, fid, qid = course.course_id, fill.question_id, choice.question_id
+            db.add(qa)
+            await db.commit()
+            qa_id = qa.question_id
 
         server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
         task = asyncio.create_task(server.serve())
@@ -101,6 +106,26 @@ async def check(port):
                     "question_id": q, "course_id": cid, "question_type": kind,
                     "question_difficulty": 1, "do_stu_answer": answer})
 
+            payload = {"question_id": qa_id, "course_id": cid, "question_type": "Q_A",
+                       "question_difficulty": 1, "do_stu_answer": "保留这份回答"}
+            response = await client.post("/api/practice/submit", json=payload)
+            require(response.status_code in (401, 403), "提交接口不得回退demo身份")
+            response = await client.post("/api/practice/submit", json=payload,
+                headers={"Authorization": "Bearer " + tokens[0]})
+            require(response.status_code == 503, "禁用AI时简答评分必须失败且不记零分")
+            status = await request("/api/practice/question-status", params={"course_id": cid})
+            require(status == {"status": {}}, "评分失败不得记为错题")
+            async with async_session() as db:
+                from app.models import ExerciseRecord, StudentKnowledgeMastery, ReviewItem
+                from sqlalchemy import select, func
+                for model in (ExerciseRecord, StudentKnowledgeMastery, ReviewItem):
+                    require(await db.scalar(select(func.count()).select_from(model)) == 0,
+                            "评分失败不得写学习账本")
+                # 故障题验收后删除，保持下方原有两题刷题统计契约。
+                item = await db.get(Question, qa_id)
+                await db.delete(item)
+                await db.commit()
+
             await submit(qid, "A", "single_choice")
             partial = await submit(fid, "stack,wrong", "Fill_blanks")
             require(partial["do_score"] == 5 and partial["do_isTrue"] is None, "填空应按空计5分")
@@ -120,7 +145,7 @@ async def check(port):
             result = await request("/api/practice/next-question", params={"course_id": cid})
             require(result["question"] is None and result["stats"]["done_right"] == 2,
                     "改对后应退出错题池并耗尽")
-            print("通过：真实JWT双账号、填空5分错题→10分改对、三态统计、重做及耗尽；未调用AI/AGE。")
+            print("通过：真实JWT双账号、简答上游不可用503且账本零写入、填空5→10分、三态/重做/耗尽；未调用模型/AGE。")
     finally:
         if server is not None:
             server.should_exit = True

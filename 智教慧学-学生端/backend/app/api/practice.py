@@ -61,7 +61,7 @@ async def get_question(question_id: int, db: AsyncSession = Depends(get_db)):
 @router.post("/submit", response_model=ExerciseRecordResponse)
 async def submit_answer(
     data: ExerciseRecordCreate,
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     stu_id = current_user.get("id")

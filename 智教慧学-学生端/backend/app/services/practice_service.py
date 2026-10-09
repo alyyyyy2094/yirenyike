@@ -340,7 +340,7 @@ class PracticeService:
     ) -> float:
         """简答题大模型评分：根据题目答案对比学生回答酌情给分（满分 10 分，float）。
 
-        调用 AI 服务评分接口；若 AI 服务不可用，则降级为 0 分并记录日志。
+        调用AI评分接口；不可用或结果非法时返回503，禁止将服务故障记为学生零分。
         """
         try:
             import httpx
@@ -358,16 +358,19 @@ class PracticeService:
                 )
                 resp.raise_for_status()
                 result = resp.json()
-                score = float(result.get("score", 0.0))
-                # 限制在 0~10 分范围内
-                return max(0.0, min(10.0, round(score, 2)))
-        except Exception as e:
+                import math
+                # 兼容当前AI Agent把异常包装为HTTP200的旧协议；这些是服务失败标记。
+                if result.get("reason") in ("评分失败，默认 0 分", "解析失败"):
+                    raise ValueError("上游返回评分失败标记")
+                score = result.get("score")
+                if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score) or not 0 <= score <= 10:
+                    raise ValueError("评分结果必须是0到10之间的有限数值")
+                return round(float(score), 2)
+        except Exception:
             import logging
-            logging.getLogger(__name__).error(
-                f"[PracticeService] Q_A 大模型评分失败，降级为 0 分: {e}",
-                exc_info=True,
-            )
-            return 0.0
+            from fastapi import HTTPException
+            logging.getLogger(__name__).warning("简答评分暂不可用，本次未保存作答或学习状态")
+            raise HTTPException(503, "简答评分暂时不可用，本次未保存，请保留答案稍后重试") from None
 
     @staticmethod
     def _judge_first_error(

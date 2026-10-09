@@ -31,3 +31,9 @@ question-status保持`{"status": {"题目ID": "right|wrong"}}`；无有效判分
 backend unittest包含test_practice_next.py：内存真实SQL及ASGI覆盖六分线、分数题重做/耗尽、未判分、双账号、最新记录归属、当前图过滤、来源卷/知识点交集、排除、认证与参数错误。
 
 独立真实HTTP：backend目录，显式配置DATABASE_URL到本地chuma_b_integration后运行`python tests/integration_practice_flow_http.py --confirm-isolated-database`。脚本再次核对实际配置，仅创建随机b_flow_临时schema，ORM建表后在8009启动最新服务，以真实JWT双账号执行客观题与填空5分→10分闭环，结束停止服务并删除临时schema。端口须空闲；不修改public，不执行Alembic迁移，不复用原库、AGE、Redis或模型；简答真实模型判分、C浏览器、完整迁移链仍未验收。
+
+## 简答故障与提交身份（2026-10-09）
+
+2026-10-09 B简答判分修复：POST /practice/submit严格学生JWT；AI请求失败、超时、缺分/非法分数或现有AI固定失败文案返回503，提交前即退出，不改作答、首次错标记、掌握度或复习队列。真实0分仍有效。7项专项与完整backend 118项通过；独立库随机schema真实HTTP验证未登录拒绝、上游禁用503且三表零写入，原填空5→10分/双账号/三态/重做/耗尽回归通过，临时服务/schema已清理。
+
+客户端503时保持答案、允许重试；不会返回成功作答对象。AI上游score须是有限0~10数值（布尔/字符串拒绝，不钳位）；真实0分正常保存。兼容现有AI两种固定失败reason，但其它合法0分不能推断失败；结构化错误状态待AI负责人落实。现有照片入口仍是简答OCR转文本，填空拍照及大模型原图阅卷未实现。

@@ -120,3 +120,5 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/practice/question-status', desc: '需学生登录；当前课程图最新有效判分right/wrong，无有效判分不返回键（分类题库徽标）', status: 'live' },
   { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五将结构化落图、自动核销）', status: 'live' },
 ]
+
+// B提交契约：/practice/submit严格JWT，简答评分故障503不记账；客户端保留输入重试。
