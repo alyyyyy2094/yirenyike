@@ -11,6 +11,7 @@ import { onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import * as echarts from 'echarts'
 import type { GraphData, GraphNode } from '@/api/knowledge'
 import { TYPE_COLORS } from '@/constants/knowledgeColors'
+import { computeClusterLayout } from '@/utils/kgHierarchy'
 
 interface ChartNodePayload {
   id: string
@@ -29,6 +30,10 @@ const props = defineProps<{
   showLabels: boolean
   activeTypes?: Set<string>
   showMasteryWave?: boolean
+  /** force=力导向（默认，小图/子图）；cluster=章节聚簇确定性布局（全图总览） */
+  layoutMode?: 'force' | 'cluster'
+  /** 搜索命中等焦点节点：名字常显（标签分级的一部分） */
+  focusNodeId?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -76,6 +81,40 @@ function masteryBandColor(mastery: number | null | undefined): string {
   return MASTERY_BAND.good
 }
 
+// ── 标签分级（可视化降噪第一批）────────────────────────────────
+// 大图只给三类节点常显名字：枢纽（度数前 10%）、薄弱（有记录且 <0.3）、
+// 焦点（搜索命中/hover）；其余节点 hover 才出名字。小图（≤30 节点）全显。
+let currentLabelTier = new Set<string>()
+let hoveredNodeId: string | null = null
+
+function computeLabelTier(nodes: GraphNode[]): Set<string> {
+  const tier = new Set<string>()
+  if (props.focusNodeId) tier.add(props.focusNodeId)
+  if (nodes.length <= 30) {
+    for (const n of nodes) tier.add(n.id)
+    return tier
+  }
+  const sorted = [...nodes].sort((a, b) => (b.degree || 0) - (a.degree || 0))
+  const hubCount = Math.max(8, Math.round(nodes.length * 0.1))
+  for (const n of sorted.slice(0, hubCount)) tier.add(n.id)
+  for (const n of nodes) {
+    if (n.mastery != null && n.mastery < 0.3) tier.add(n.id)
+  }
+  return tier
+}
+
+function waveNameVisible(nodeId: string): boolean {
+  return props.showLabels || currentLabelTier.has(nodeId) || hoveredNodeId === nodeId
+}
+
+/** hover 态直接切换单个水球名字（布局静止停帧后帧循环不会刷新 DOM） */
+function setWaveNameDisplay(nodeId: string | null) {
+  if (!nodeId) return
+  const overlayNode = waveOverlayNodes.get(nodeId)
+  const name = overlayNode?.querySelector('.kg-wave-name') as HTMLElement | null
+  if (name) name.style.display = waveNameVisible(nodeId) ? '' : 'none'
+}
+
 /** 水球模式下球体近乎透明，文字浮在画布上——浅色主题下白色不可读。
  *  canvas 无法解析 CSS 变量，渲染时读主题令牌计算值。 */
 function themeTextColor(): string {
@@ -83,13 +122,15 @@ function themeTextColor(): string {
   return v || '#94a3b8'
 }
 
-function buildChartNode(node: GraphNode): ChartNodePayload {
+function buildChartNode(node: GraphNode, tier: Set<string>): ChartNodePayload {
   const mastery = Math.max(0, Math.min(1, node.mastery || 0))
   const symbolSize = Math.max(30, Math.min(70, 20 + (node.degree || 0) * 3))
   const percentText = `${Math.round(mastery * 100)}%`
   const nameGap = 4
   const nameLineHeight = 15
   const percentLineHeight = Math.round(symbolSize)
+  // 标签分级：名字仅对分级节点（或"标签"开关全开）显示，百分比恒显示
+  const showName = props.showLabels || tier.has(node.id)
 
   // 水球模式对章/知识点统一生效，水色按掌握档位（区别于节点类型色）；
   // 未学过（mastery=null）呈灰色空球——档位说明见 KnowledgeExplore 图例
@@ -111,10 +152,10 @@ function buildChartNode(node: GraphNode): ChartNodePayload {
     label: {
       show: !waveMode,
       position: 'inside',
-      offset: props.showLabels ? [0, Math.round((nameGap + nameLineHeight) / 2)] : [0, 0],
+      offset: showName ? [0, Math.round((nameGap + nameLineHeight) / 2)] : [0, 0],
       formatter: node.type === 'Chapter'
         ? `{name|${node.name}}`
-        : props.showLabels
+        : showName
           ? `{pct|${percentText}}\n{name|${node.name}}`
           : `{pct|${percentText}}`,
       rich: {
@@ -143,7 +184,7 @@ function buildChartNode(node: GraphNode): ChartNodePayload {
       },
     },
     labelLayout: {
-      hideOverlap: false,
+      hideOverlap: true,
     },
     ...(waveMode ? { symbol: 'circle' } : {}),
     rawNode: node,
@@ -179,6 +220,20 @@ function initChart() {
       emit('nodeDblClick', params.data.rawNode)
     }
   })
+  // hover 聚焦（focus+context）：点亮邻接边、其余边进一步压暗；水球名字临时显示
+  chartInstance.value.on('mouseover', (params: any) => {
+    if (params.dataType !== 'node') return
+    hoveredNodeId = params.data?.id != null ? String(params.data.id) : null
+    applyEdgeFocus()
+    setWaveNameDisplay(hoveredNodeId)
+  })
+  chartInstance.value.on('mouseout', (params: any) => {
+    if (params.dataType !== 'node') return
+    const id = params.data?.id != null ? String(params.data.id) : null
+    if (hoveredNodeId === id) hoveredNodeId = null
+    applyEdgeFocus()
+    setWaveNameDisplay(id)
+  })
 
   updateChart()
 }
@@ -193,7 +248,20 @@ function updateChart() {
   const filteredEdges = props.data.edges.filter(edge => (
     nodeIds.has(edge.source) && nodeIds.has(edge.target)
   ))
-  const nodes = filteredNodes.map(buildChartNode)
+
+  // 标签分级集合 + 章节聚簇布局（全图总览）：大图按"包含"树分岛确定性排布，
+  // 小图（<12 节点）聚簇无意义，回退力导向
+  currentLabelTier = computeLabelTier(filteredNodes)
+  const useCluster = props.layoutMode === 'cluster' && filteredNodes.length >= 12
+  const layoutPositions = useCluster
+    ? computeClusterLayout({ nodes: filteredNodes, edges: filteredEdges, stats: props.data.stats })
+    : null
+
+  const nodes = filteredNodes.map(node => {
+    const payload = buildChartNode(node, currentLabelTier)
+    const pos = layoutPositions?.get(node.id)
+    return pos ? { ...payload, x: pos.x, y: pos.y } : payload
+  })
   const links = filteredEdges.map(edge => {
     const relationName = edge.relationship_name.trim()
     return {
@@ -218,18 +286,29 @@ function updateChart() {
     series: [
       {
         type: 'graph',
-        layout: 'force',
+        layout: layoutPositions ? 'none' : 'force',
         data: nodes,
         links,
         roam: true,
-        force: {
-          repulsion: 800,
-          edgeLength: 200,
-          gravity: 0.1,
+        // 聚簇布局坐标已定（layout:'none'），力导参数仅 force 模式携带
+        ...(layoutPositions ? {} : {
+          force: {
+            repulsion: 800,
+            edgeLength: 200,
+            gravity: 0.1,
+          },
+        }),
+        emphasis: {
+          ...(props.showMasteryWave
+            ? { focus: 'none' as const }
+            : { focus: 'adjacency' as const }),
+          lineStyle: { width: 0, opacity: 0 },
+          // hover 时名字恒显示（标签分级之外的兜底通道），纯文本避免 rich 标签未定义
+          label: {
+            show: true,
+            formatter: (params: any) => params?.data?.name || '',
+          },
         },
-        emphasis: props.showMasteryWave
-          ? { focus: 'none', lineStyle: { width: 0, opacity: 0 } }
-          : { focus: 'adjacency', lineStyle: { width: 0, opacity: 0 } },
         edgeLabel: {
           show: false,
           formatter: (params: any) => params.data?.value || '',
@@ -237,6 +316,8 @@ function updateChart() {
       },
     ],
   })
+  hoveredNodeId = null
+  applyEdgeFocus()
   scheduleOverlayUpdate()
 }
 
@@ -278,7 +359,7 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
   const name = document.createElement('div')
   name.className = 'kg-wave-name'
   name.textContent = node.name
-  name.style.display = props.showLabels ? '' : 'none'
+  name.style.display = waveNameVisible(node.id) ? '' : 'none'
   wrapper.appendChild(name)
   return wrapper
 }
@@ -341,7 +422,7 @@ function updateWaveOverlayPositions(positions: Map<string, [number, number]>) {
       waveOverlayRef.value.appendChild(overlayNode)
     }
     const name = overlayNode.querySelector('.kg-wave-name') as HTMLElement | null
-    if (name) name.style.display = props.showLabels ? '' : 'none'
+    if (name) name.style.display = waveNameVisible(nodeId) ? '' : 'none'
     // 定位的是水波纹圆本身，而不是包含下方名称的整个容器，保证边的中心线
     // 与节点视觉圆心重合。
     const symbolSize = Math.max(30, Math.min(70, 20 + (node.degree || 0) * 3))
@@ -361,28 +442,64 @@ function createEdgeOverlayGroup(edge: { source: string; target: string; relation
   const relationName = edge.relationship_name.trim()
   const isDependency = DEPENDENCY_RELATIONS.has(relationName)
   const isStructural = relationName === '包含'
+
+  // 边分级降噪（可视化第一批）："包含"=章节树骨架，灰细线几乎隐入背景；
+  // 依赖/前提=语义边稍强；其余引用边次之。全局发光撤除——glow 仅在
+  // hover 邻域（applyEdgeFocus）点亮，763 条 blur 光晕叠加的"发糊"由此消除。
+  const baseWidth = isStructural ? 1.2 : isDependency ? 2.0 : 1.5
+  const baseOpacity = isStructural ? 0.14 : isDependency ? 0.34 : 0.22
+
   const group = document.createElementNS('http://www.w3.org/2000/svg', 'g')
   group.classList.add('kg-edge-group')
+  group.dataset.source = edge.source
+  group.dataset.target = edge.target
+  group.dataset.baseWidth = String(baseWidth)
+  group.dataset.baseOpacity = String(baseOpacity)
 
   const glow = document.createElementNS('http://www.w3.org/2000/svg', 'line')
   glow.classList.add('kg-edge-glow')
   glow.setAttribute('stroke', relationColor)
-  glow.setAttribute('stroke-width', isDependency || props.showMasteryWave ? '9' : '6')
+  glow.setAttribute('stroke-width', '9')
   glow.setAttribute('stroke-linecap', 'round')
-  glow.setAttribute('opacity', isDependency || props.showMasteryWave ? '0.24' : '0.12')
+  glow.setAttribute('opacity', '0')
 
   const line = document.createElementNS('http://www.w3.org/2000/svg', 'line')
   line.classList.add('kg-edge-core')
   line.setAttribute('stroke', relationColor)
-  line.setAttribute('stroke-width', isDependency || props.showMasteryWave ? '2.8' : '1.5')
+  line.setAttribute('stroke-width', String(baseWidth))
   line.setAttribute('stroke-linecap', 'round')
+  line.setAttribute('opacity', String(baseOpacity))
+
   const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'polygon')
   arrow.classList.add('kg-edge-arrow')
   arrow.setAttribute('fill', relationColor)
+  arrow.setAttribute('opacity', '0.6')
   if (isStructural) arrow.setAttribute('display', 'none')
 
   group.append(glow, line, arrow)
   return group
+}
+
+/** hover 聚焦：邻接边点亮（glow + 加粗提亮），非邻接边压暗到基础态的四成 */
+function applyEdgeFocus() {
+  for (const group of edgeOverlayGroups.values()) {
+    const glow = group.children[0] as SVGLineElement
+    const line = group.children[1] as SVGLineElement
+    const arrow = group.children[2] as SVGPolygonElement
+    if (!glow || !line || !arrow) continue
+    const baseWidth = Number(group.dataset.baseWidth || 1.5)
+    const baseOpacity = Number(group.dataset.baseOpacity || 0.22)
+    const source = group.dataset.source
+    const target = group.dataset.target
+    const active = hoveredNodeId != null && (source === hoveredNodeId || target === hoveredNodeId)
+    const dimmed = hoveredNodeId != null && !active
+    glow.setAttribute('opacity', active ? '0.3' : '0')
+    line.setAttribute('stroke-width', String(active ? baseWidth * 1.5 + 0.6 : baseWidth))
+    line.setAttribute('opacity', String(active ? Math.min(0.95, baseOpacity * 3 + 0.25) : baseOpacity * (dimmed ? 0.45 : 1)))
+    if (arrow.getAttribute('display') !== 'none') {
+      arrow.setAttribute('opacity', active ? '1' : dimmed ? '0.28' : '0.6')
+    }
+  }
 }
 
 function getNodeRadius(node: GraphNode): number {
@@ -459,6 +576,8 @@ function updateEdgeOverlayPositions(positions: Map<string, [number, number]>) {
       edgeOverlayGroups.delete(edgeId)
     }
   }
+  // 新建分组带上当前 hover 态（布局更新期间悬停不丢聚焦）
+  applyEdgeFocus()
 }
 
 function scheduleOverlayUpdate() {
@@ -501,7 +620,7 @@ function handleResize() {
 }
 
 watch(
-  () => [props.data, props.showLabels, props.activeTypes, props.showMasteryWave],
+  () => [props.data, props.showLabels, props.activeTypes, props.showMasteryWave, props.layoutMode, props.focusNodeId],
   () => {
     updateChart()
     overlayLastSignature = ''  // 数据/标签开关变化后强制重写一次叠加层

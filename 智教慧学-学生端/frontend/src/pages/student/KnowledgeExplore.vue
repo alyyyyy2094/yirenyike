@@ -75,10 +75,22 @@
             />
           </div>
           <div class="kg-controls">
-            <span v-if="drillPath.length" class="current-scope-summary">{{ currentScopeSummary }}</span>
+            <span v-if="drillPath.length || overviewMode" class="current-scope-summary">{{ currentScopeSummary }}</span>
             <el-tooltip content="单击查看详情；双击章/节进入下一级；双击知识点查看关联子图">
               <el-tag type="info" plain size="small">双击钻取</el-tag>
             </el-tooltip>
+            <el-button
+              size="small"
+              :type="overviewMode ? 'primary' : 'default'"
+              :plain="!overviewMode"
+              @click="toggleOverview"
+            >全图总览</el-button>
+            <el-switch
+              v-if="overviewMode"
+              v-model="focusEssentials"
+              active-text="聚焦重点"
+              size="small"
+            />
             <el-button
               v-if="isKnowledgePointLevel"
               size="small"
@@ -160,6 +172,8 @@
             :data="currentGraphData!"
             :show-labels="showLabels"
             :show-mastery-wave="true"
+            :layout-mode="overviewMode ? 'cluster' : 'force'"
+            :focus-node-id="focusNodeId"
             @node-click="handleNodeClick"
             @node-dbl-click="handleNodeDoubleClick"
           />
@@ -222,6 +236,11 @@ const { showLabels, handleSearch } = useGraph()
 const selectedGraphId = ref<number | null>(null)
 // "只看薄弱"过滤器（知识点层视图生效）：仅显示有记录且掌握度 <0.3 的知识点
 const weakOnly = ref(false)
+// 全图总览（可视化第二批）：整图按章节聚簇布局一次看全课程结构
+const overviewMode = ref(false)
+// 聚焦重点（总览默认开）：骨架章 ∪ 枢纽（度数前 20%）∪ 薄弱（有记录 <0.3）∪ 搜索焦点
+const focusEssentials = ref(true)
+const focusNodeId = ref<string | null>(null)
 const currentCourseId = computed(() => (
   store.graphList.find(graph => graph.id === selectedGraphId.value)?.course_id ?? null
 ))
@@ -301,12 +320,37 @@ function onChapterPathChange(value: string[] | string | null) {
 // 当前层级应展示的图谱数据。进入具体小节后切换为“知识点掌握度 + 关系”视图。
 const currentGraphData = computed<GraphData | null>(() => {
   if (!store.graphData || !hierarchy.value) return store.graphData
-  const base = getVisibleData(store.graphData, drillPath.value, hierarchy.value)
-  const projectedBase = base
 
   // 注入掌握度（节点名 → 掌握度 0~1 | null=未学过），用于节点球"装水"染色
   const injectMastery = (nodes: GraphNode[]) =>
     nodes.map(n => ({ ...n, mastery: masteryMap.value[n.name] ?? null }))
+
+  // 全图总览：整图渲染（KG2D 章节聚簇布局）。默认"聚焦重点"——
+  // 骨架章 ∪ 枢纽（度数前 20%）∪ 薄弱（有记录 <0.3）∪ 搜索焦点，"显示全部"开关随时放开
+  if (overviewMode.value) {
+    const all = injectMastery(store.graphData.nodes)
+    const nodes = focusEssentials.value && all.length > 40
+      ? essentialNodes(all)
+      : all
+    const nodeIds = new Set(nodes.map(node => node.id))
+    const edges = store.graphData.edges.filter(edge => (
+      nodeIds.has(edge.source) && nodeIds.has(edge.target)
+    ))
+    const nodeTypes: Record<string, number> = {}
+    for (const node of nodes) nodeTypes[node.type] = (nodeTypes[node.type] || 0) + 1
+    return {
+      nodes,
+      edges,
+      stats: {
+        total_nodes: nodes.length,
+        total_edges: edges.length,
+        node_types: nodeTypes,
+      },
+    }
+  }
+
+  const base = getVisibleData(store.graphData, drillPath.value, hierarchy.value)
+  const projectedBase = base
 
   const currentChapter = drillPath.value[drillPath.value.length - 1]
   const isSectionView = drillPath.value.length >= 2
@@ -343,9 +387,34 @@ const currentGraphData = computed<GraphData | null>(() => {
   }
 })
 
+/** 聚焦重点筛选：骨架章 ∪ 枢纽（度数前 20%）∪ 薄弱（有记录 <0.3）∪ 搜索焦点 */
+function essentialNodes(all: GraphNode[]): GraphNode[] {
+  const sorted = [...all].sort((a, b) => (b.degree || 0) - (a.degree || 0))
+  const hubCount = Math.max(10, Math.round(all.length * 0.2))
+  const hubIds = new Set(sorted.slice(0, hubCount).map(node => node.id))
+  return all.filter(node => (
+    node.type === 'Chapter'
+    || hubIds.has(node.id)
+    || (node.mastery != null && node.mastery < 0.3)
+    || node.id === focusNodeId.value
+  ))
+}
+
+function toggleOverview() {
+  overviewMode.value = !overviewMode.value
+  if (overviewMode.value) {
+    drillPath.value = []
+    weakOnly.value = false
+    store.selectNode(null)
+  }
+}
+
 const currentScopeSummary = computed(() => {
   const data = currentGraphData.value
   if (!data) return ''
+  if (overviewMode.value) {
+    return `全图总览 · ${data.nodes.length} 节点 · ${data.edges.length} 关系 · 章节聚簇布局`
+  }
   const knowledgeCount = data.nodes.filter(node => node.type !== 'Chapter').length
   if (isKnowledgePointLevel.value) {
     const connectedIds = new Set<string>()
@@ -384,6 +453,13 @@ function handleNodeClick(node: GraphNode) {
 function handleNodeDoubleClick(node: GraphNode) {
   if (!hierarchy.value) return
   if (node.type === 'Chapter') {
+    // 总览中双击章 → 退出总览，进入该章的层级钻取
+    if (overviewMode.value) {
+      overviewMode.value = false
+      drillPath.value = tryDrillInto(node, [], hierarchy.value) ?? []
+      store.selectNode(null)
+      return
+    }
     const newPath = tryDrillInto(node, drillPath.value, hierarchy.value)
     if (newPath !== null) drillPath.value = newPath
     store.selectNode(null)
@@ -459,6 +535,7 @@ function querySearch(query: string, cb: (results: any[]) => void) {
 
 function onSearchSelect(item: { value: string; nodeId: string }) {
   const data = currentGraphData.value
+  focusNodeId.value = item.nodeId  // 焦点节点名字常显（标签分级）并在聚焦重点下保留
   const node = data?.nodes.find((n: { id: string }) => n.id === item.nodeId)
   if (node) {
     handleNodeClick(node)
