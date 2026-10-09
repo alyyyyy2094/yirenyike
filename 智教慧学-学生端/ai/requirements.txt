@@ -4,9 +4,8 @@ pydantic-settings==2.7.*
 httpx==0.28.*
 redis==5.2.*
 apscheduler==3.11.*
-openai>=1.70.0,<3
+# torch 为 MinerU OCR 的传递依赖，显式钉版保证 CPU 推理可用；LLM 客户端走 httpx 自研，不需要 openai SDK
 torch>=2.0
-torch-geometric>=2.5
 # mineru 钉在 3.x：4.x 移除了 mineru.cli.common（OCR 服务层按 3.x API 编写）
 mineru[core]~=3.4.0
 defusedxml>=0.7
