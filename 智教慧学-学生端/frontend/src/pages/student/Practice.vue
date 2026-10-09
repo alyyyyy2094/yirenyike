@@ -835,9 +835,14 @@ const submitAnswer = async () => {
       showKnowledge.value = true
       await refreshFlowStats()
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('提交答案失败:', error)
-    ElMessage.error('提交答案失败，请重试')
+    // 503 = 简答题 AI 评分不可用（失败=未提交，答案保留在输入框可直接重试）
+    if (error?.response?.status === 503) {
+      ElMessage.error(error?.response?.data?.detail || 'AI 评分暂不可用，本次提交未保存，请稍后重试')
+    } else {
+      ElMessage.error('提交答案失败，请重试')
+    }
   }
 }
 

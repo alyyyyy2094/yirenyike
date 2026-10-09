@@ -12,7 +12,7 @@ from app.schemas.practice import (
     ExerciseRecordListResponse,
 )
 from app.schemas.course import CourseResponse
-from app.services.practice_service import PracticeService
+from app.services.practice_service import PracticeService, QAScoreUnavailableError
 from app.services.course_service import CourseService
 
 router = APIRouter()
@@ -54,6 +54,9 @@ async def submit_answer(
     service = PracticeService()
     try:
         return await service.submit_exercise(stu_id, data, db)
+    except QAScoreUnavailableError as e:
+        # 简答题 AI 评分不可用：明牌 503，本次提交不落库（失败=未提交），不静默落 0 分
+        raise HTTPException(status_code=503, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
