@@ -90,7 +90,16 @@
               v-model="focusEssentials"
               active-text="聚焦重点"
               size="small"
+              @change="onFocusEssentialsChange"
             />
+            <el-tooltip content="只看薄弱与未学的知识点（含章节骨架）——从统计直达该补的课">
+              <el-button
+                size="small"
+                :type="weakUnlearnedOnly ? 'danger' : 'default'"
+                :plain="!weakUnlearnedOnly"
+                @click="toggleWeakUnlearned"
+              >薄弱 {{ weakUnlearnedStats.weak }} · 未学 {{ weakUnlearnedStats.unlearned }}</el-button>
+            </el-tooltip>
             <el-button
               v-if="isKnowledgePointLevel"
               size="small"
@@ -241,6 +250,20 @@ const overviewMode = ref(false)
 // 聚焦重点（总览默认开）：骨架章 ∪ 枢纽（度数前 20%）∪ 薄弱（有记录 <0.3）∪ 搜索焦点
 const focusEssentials = ref(true)
 const focusNodeId = ref<string | null>(null)
+// 薄弱/未学视图（可视化第三批）：骨架章 ∪ 未学 ∪ 薄弱——与聚焦重点互斥
+const weakUnlearnedOnly = ref(false)
+
+/** 全图口径统计（排除章节节点）：薄弱=有记录且 <0.3，未学=无做题记录 */
+const weakUnlearnedStats = computed(() => {
+  let weak = 0
+  let unlearned = 0
+  for (const node of store.graphData?.nodes ?? []) {
+    if (node.type === 'Chapter') continue
+    if (node.mastery == null) unlearned += 1
+    else if (node.mastery < 0.3) weak += 1
+  }
+  return { weak, unlearned }
+})
 const currentCourseId = computed(() => (
   store.graphList.find(graph => graph.id === selectedGraphId.value)?.course_id ?? null
 ))
@@ -326,12 +349,23 @@ const currentGraphData = computed<GraphData | null>(() => {
     nodes.map(n => ({ ...n, mastery: masteryMap.value[n.name] ?? null }))
 
   // 全图总览：整图渲染（KG2D 章节聚簇布局）。默认"聚焦重点"——
-  // 骨架章 ∪ 枢纽（度数前 20%）∪ 薄弱（有记录 <0.3）∪ 搜索焦点，"显示全部"开关随时放开
+  // 骨架章 ∪ 枢纽（度数前 20%）∪ 薄弱（有记录 <0.3）∪ 搜索焦点；"聚焦重点"开关
+  // 随时看全量；"薄弱/未学"统计卡点击进入薄弱/未学视图（骨架章 ∪ 未学 ∪ 薄弱）
   if (overviewMode.value) {
     const all = injectMastery(store.graphData.nodes)
-    const nodes = focusEssentials.value && all.length > 40
-      ? essentialNodes(all)
-      : all
+    let nodes: GraphNode[]
+    if (weakUnlearnedOnly.value) {
+      nodes = all.filter(node => (
+        node.type === 'Chapter'
+        || node.mastery == null
+        || (node.mastery != null && node.mastery < 0.3)
+        || node.id === focusNodeId.value
+      ))
+    } else {
+      nodes = focusEssentials.value && all.length > 40
+        ? essentialNodes(all)
+        : all
+    }
     const nodeIds = new Set(nodes.map(node => node.id))
     const edges = store.graphData.edges.filter(edge => (
       nodeIds.has(edge.source) && nodeIds.has(edge.target)
@@ -406,14 +440,39 @@ function toggleOverview() {
     drillPath.value = []
     weakOnly.value = false
     store.selectNode(null)
+    focusEssentials.value = true
+    weakUnlearnedOnly.value = false
+  } else {
+    weakUnlearnedOnly.value = false
   }
+}
+
+/** 统计卡点击：不在总览则进入总览并直接进入薄弱/未学视图；在总览则切换该视图 */
+function toggleWeakUnlearned() {
+  if (!overviewMode.value) {
+    overviewMode.value = true
+    drillPath.value = []
+    weakOnly.value = false
+    store.selectNode(null)
+    focusEssentials.value = false
+    weakUnlearnedOnly.value = true
+    return
+  }
+  weakUnlearnedOnly.value = !weakUnlearnedOnly.value
+  if (weakUnlearnedOnly.value) focusEssentials.value = false
+}
+
+function onFocusEssentialsChange(value: string | number | boolean) {
+  // 聚焦重点与薄弱/未学视图互斥
+  if (value) weakUnlearnedOnly.value = false
 }
 
 const currentScopeSummary = computed(() => {
   const data = currentGraphData.value
   if (!data) return ''
   if (overviewMode.value) {
-    return `全图总览 · ${data.nodes.length} 节点 · ${data.edges.length} 关系 · 章节聚簇布局`
+    const mode = weakUnlearnedOnly.value ? '薄弱/未学视图' : focusEssentials.value ? '聚焦重点' : '全量'
+    return `全图总览 · ${data.nodes.length} 节点 · ${data.edges.length} 关系 · ${mode}`
   }
   const knowledgeCount = data.nodes.filter(node => node.type !== 'Chapter').length
   if (isKnowledgePointLevel.value) {

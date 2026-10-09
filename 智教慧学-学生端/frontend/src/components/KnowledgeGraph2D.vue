@@ -9,7 +9,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import * as echarts from 'echarts'
-import type { GraphData, GraphNode } from '@/api/knowledge'
+import type { GraphData, GraphEdge, GraphNode } from '@/api/knowledge'
 import { TYPE_COLORS } from '@/constants/knowledgeColors'
 import { computeClusterLayout } from '@/utils/kgHierarchy'
 
@@ -86,10 +86,55 @@ function masteryBandColor(mastery: number | null | undefined): string {
 // 焦点（搜索命中/hover）；其余节点 hover 才出名字。小图（≤30 节点）全显。
 let currentLabelTier = new Set<string>()
 let hoveredNodeId: string | null = null
+// 前置链路（可视化第三批）：焦点节点沿"依赖/前置"边的上游回溯
+let dependencyChainNodes = new Set<string>()
+let dependencyChainEdges = new Set<string>()
 
-function computeLabelTier(nodes: GraphNode[]): Set<string> {
+const CHAIN_MAX_NODES = 12
+const CHAIN_MAX_DEPTH = 6
+
+/** 前置链路回溯：从焦点节点沿"依赖/前提"边向上游走（回答"要先经过什么"）——
+ *  链上边点亮、节点名字常显；深度 6 层、上限 12 节点防枢纽节点点亮半个图 */
+function computeDependencyChain(nodes: GraphNode[], edges: GraphEdge[]): { nodeIds: Set<string>; edgeKeys: Set<string> } {
+  const nodeIds = new Set<string>()
+  const edgeKeys = new Set<string>()
+  if (!props.focusNodeId) return { nodeIds, edgeKeys }
+  const visible = new Set(nodes.map(n => n.id))
+  const incoming = new Map<string, Array<{ source: string; rel: string }>>()
+  for (const e of edges) {
+    const rel = e.relationship_name.trim()
+    if (!DEPENDENCY_RELATIONS.has(rel)) continue
+    if (!visible.has(e.source) || !visible.has(e.target)) continue
+    const arr = incoming.get(e.target) || []
+    arr.push({ source: e.source, rel })
+    incoming.set(e.target, arr)
+  }
+  const visited = new Set<string>([props.focusNodeId])
+  let frontier: string[] = [props.focusNodeId]
+  let depth = 0
+  while (frontier.length && depth < CHAIN_MAX_DEPTH && nodeIds.size < CHAIN_MAX_NODES) {
+    const next: string[] = []
+    for (const nodeId of frontier) {
+      for (const { source, rel } of incoming.get(nodeId) || []) {
+        if (visited.has(source)) continue
+        visited.add(source)
+        nodeIds.add(source)
+        edgeKeys.add(`${source}->${nodeId}:${rel}`)
+        next.push(source)
+        if (nodeIds.size >= CHAIN_MAX_NODES) break
+      }
+      if (nodeIds.size >= CHAIN_MAX_NODES) break
+    }
+    frontier = next
+    depth += 1
+  }
+  return { nodeIds, edgeKeys }
+}
+
+function computeLabelTier(nodes: GraphNode[], extraIds?: Set<string>): Set<string> {
   const tier = new Set<string>()
   if (props.focusNodeId) tier.add(props.focusNodeId)
+  if (extraIds) for (const id of extraIds) tier.add(id)
   if (nodes.length <= 30) {
     for (const n of nodes) tier.add(n.id)
     return tier
@@ -249,9 +294,12 @@ function updateChart() {
     nodeIds.has(edge.source) && nodeIds.has(edge.target)
   ))
 
-  // 标签分级集合 + 章节聚簇布局（全图总览）：大图按"包含"树分岛确定性排布，
+  // 标签分级集合 + 前置链路 + 章节聚簇布局（全图总览）：大图按"包含"树分岛确定性排布，
   // 小图（<12 节点）聚簇无意义，回退力导向
-  currentLabelTier = computeLabelTier(filteredNodes)
+  const chain = computeDependencyChain(filteredNodes, filteredEdges)
+  dependencyChainNodes = chain.nodeIds
+  dependencyChainEdges = chain.edgeKeys
+  currentLabelTier = computeLabelTier(filteredNodes, dependencyChainNodes)
   const useCluster = props.layoutMode === 'cluster' && filteredNodes.length >= 12
   const layoutPositions = useCluster
     ? computeClusterLayout({ nodes: filteredNodes, edges: filteredEdges, stats: props.data.stats })
@@ -453,6 +501,7 @@ function createEdgeOverlayGroup(edge: { source: string; target: string; relation
   group.classList.add('kg-edge-group')
   group.dataset.source = edge.source
   group.dataset.target = edge.target
+  group.dataset.relation = relationName
   group.dataset.baseWidth = String(baseWidth)
   group.dataset.baseOpacity = String(baseOpacity)
 
@@ -480,7 +529,8 @@ function createEdgeOverlayGroup(edge: { source: string; target: string; relation
   return group
 }
 
-/** hover 聚焦：邻接边点亮（glow + 加粗提亮），非邻接边压暗到基础态的四成 */
+/** hover 聚焦 + 前置链路：hover 邻接边最强（glow+加粗提亮），焦点节点的
+ *  前置链路边次强（回答"要先经过什么"），hover 时其余边压暗到基础态四成 */
 function applyEdgeFocus() {
   for (const group of edgeOverlayGroups.values()) {
     const glow = group.children[0] as SVGLineElement
@@ -493,11 +543,24 @@ function applyEdgeFocus() {
     const target = group.dataset.target
     const active = hoveredNodeId != null && (source === hoveredNodeId || target === hoveredNodeId)
     const dimmed = hoveredNodeId != null && !active
-    glow.setAttribute('opacity', active ? '0.3' : '0')
-    line.setAttribute('stroke-width', String(active ? baseWidth * 1.5 + 0.6 : baseWidth))
-    line.setAttribute('opacity', String(active ? Math.min(0.95, baseOpacity * 3 + 0.25) : baseOpacity * (dimmed ? 0.45 : 1)))
-    if (arrow.getAttribute('display') !== 'none') {
-      arrow.setAttribute('opacity', active ? '1' : dimmed ? '0.28' : '0.6')
+    const inChain = dependencyChainEdges.has(`${source}->${target}:${group.dataset.relation}`)
+    if (active) {
+      glow.setAttribute('opacity', '0.3')
+      line.setAttribute('stroke-width', String(baseWidth * 1.5 + 0.6))
+      line.setAttribute('opacity', String(Math.min(0.95, baseOpacity * 3 + 0.25)))
+      if (arrow.getAttribute('display') !== 'none') arrow.setAttribute('opacity', '1')
+    } else if (inChain && !dimmed) {
+      glow.setAttribute('opacity', '0.2')
+      line.setAttribute('stroke-width', String(baseWidth * 1.2 + 0.3))
+      line.setAttribute('opacity', String(Math.min(0.8, baseOpacity * 2.5 + 0.2)))
+      if (arrow.getAttribute('display') !== 'none') arrow.setAttribute('opacity', '0.9')
+    } else {
+      glow.setAttribute('opacity', '0')
+      line.setAttribute('stroke-width', String(baseWidth))
+      line.setAttribute('opacity', String(baseOpacity * (dimmed ? (inChain ? 0.7 : 0.45) : 1)))
+      if (arrow.getAttribute('display') !== 'none') {
+        arrow.setAttribute('opacity', dimmed ? (inChain ? '0.6' : '0.28') : '0.6')
+      }
     }
   }
 }
