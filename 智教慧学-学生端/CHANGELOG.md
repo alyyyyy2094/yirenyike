@@ -6,6 +6,7 @@
 ## [0.1.0] - 2026-10-04
 
 ### Fixed
+- ai 侧死代码与死配置清理（2026-10-10，工程卫生）：删除仅存于注释与 docstring 的 `quick_profile()`/`local_profile()` 及指向不存在本地 Qwen 端点的 `QUICK_MODEL_*`/`LOCAL_MODEL_*` 配置（STATUS 已知问题 2 治本）——quick 对话遗留的注释行、orchestrator/client 文档示例同步改用真实存在的 profile，`.env.example` 与 `ai/app/config.py` 同步删键（红线 5）。ai 导入冒烟 + 全量 188 项回归通过。
 - 学生接口可选认证全部收敛为严格认证（2026-10-10，工程卫生）：删除 `get_current_user_optional` 依赖与"无凭据回退用户 ID 1"的匿名回退（STATUS 已知问题 3 治本）——practice / learning / knowledge / kg_gateway 共 23 个端点统一改 `get_current_user`（JWT 解码 + 查库验证学生存在，无凭据或伪造身份一律 401），全后端不再存在可匿名访问的学生数据接口；前端路由守卫保证页面必带 token、请求层统一注入 Authorization，行为无感。backend 全量 82 项回归通过。
 - 后端时钟统一 UTC（2026-10-09）：consolidation_service 的 SM-2 调度 5 处 Python 本地 `datetime.now()` 改 `_utcnow()`（naive UTC），与全库 DateTime 列的 `func.now()` 同时钟（PG 服务器时区 Etc/UTC、SQLite CURRENT_TIMESTAMP 同为 UTC）——消除"created_at 存 UTC、due_date 取本地"的混用，前端 utils/datetime.ts 按 UTC 解释转本地展示的口径自此对全部字段成立。表现变化：复习到期/7 天前瞻按 UTC 日切，"明天到期"= 评分后整 24 小时对齐。backend 回归 75 项全过。
 - 全端交互/视觉巡检第三批修复——P2 打磨清零（2026-10-09）：① **文案与反馈去重**：做题提交后删与判定横幅重复的 toast；错题共性页三处解释并一处；急救页删重复流程解释；Chat 三模式描述黑话清零；Dashboard AI 分析说明精简。② **交互补漏**：`?tab=` 切换回写 URL（练习首页/急救页，刷新不丢 tab）；OcrPanel「重新上传」接通文件选择框（原只弹提示）；Dashboard 用户名加载失败兜底；ReviewQueue 去硬编码 module；知识库导入「所属学科」改「关联课程」。③ **一致性**：关系方向色提升常量中心双组件共用；图谱页失败重试回到用户所选图（原错加载默认图）。④ **令牌治理**：柔和对错色提升 aly.scss 双主题令牌，粉 hover 统一 --accent-soft。⑤ **死代码清理**：删 WrongBook 死页与 FloatingLines/GooeyNav/StarBorder/BorderGlow/KnowledgeGraph3D/PagePlaceholder 六个零引用组件。⑥ **加载语言统一**：复习/卡点/错题记录/题库四页加载态改 aly-skeleton 骨架。E2E：vue-tsc 0 错误；tab 回写与文案精简浏览器实测通过。

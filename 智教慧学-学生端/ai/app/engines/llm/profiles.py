@@ -25,16 +25,6 @@ class ModelProfile:
         return headers
 
 
-def local_profile() -> ModelProfile:
-    """从环境变量构建本地模型 profile"""
-    from app.config import settings
-    return ModelProfile(
-        base_url=settings.LOCAL_MODEL_URL,
-        model_name=settings.LOCAL_MODEL_NAME,
-        timeout=60.0,
-    )
-
-
 def remote_profile() -> ModelProfile:
     """从环境变量构建远程模型 profile"""
     from app.config import settings
@@ -43,16 +33,6 @@ def remote_profile() -> ModelProfile:
         model_name=settings.REMOTE_MODEL_NAME,
         api_key=settings.REMOTE_MODEL_API_KEY,
         timeout=120.0,
-    )
-
-
-def quick_profile() -> ModelProfile:
-    """快速回答模型 profile（内网 Qwen3.5-9B）"""
-    from app.config import settings
-    return ModelProfile(
-        base_url=settings.QUICK_MODEL_URL,
-        model_name=settings.QUICK_MODEL_NAME,
-        timeout=60.0,
     )
 
 

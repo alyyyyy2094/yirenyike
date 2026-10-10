@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 
 from app.agent.reader_profile import profile_prompt, stuck_prompt
 from app.engines.llm.client import LLMClient
-from app.engines.llm.profiles import deepseek_profile, quick_profile
+from app.engines.llm.profiles import deepseek_profile
 from app.engines.rag.pipeline import RagPipeline
 from app.schemas.chat import DeepChatRequest, QuickChatRequest
 
@@ -95,7 +95,6 @@ async def _retrieve_textbook_context(
 @router.post("/query/stream")
 async def quick_chat_stream(req: QuickChatRequest):
     """快速回答 — 流式输出（纯 LLM，不走 RAG；注入服务端读者画像）"""
-    # llm = LLMClient(default_profile=quick_profile())
     llm = LLMClient(default_profile=deepseek_profile())
 
     # 画像为空时 profile_prompt 返回空串，system prompt 与原行为完全一致（冷启动纪律）

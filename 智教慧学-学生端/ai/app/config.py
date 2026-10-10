@@ -18,18 +18,10 @@ class Settings(BaseSettings):
     # 后端服务地址
     BACKEND_URL: str = ""
 
-    # 本地微调模型
-    LOCAL_MODEL_URL: str = ""
-    LOCAL_MODEL_NAME: str = ""
-
     # 远程大模型 API
     REMOTE_MODEL_API_KEY: str = ""
     REMOTE_MODEL_BASE_URL: str = ""
     REMOTE_MODEL_NAME: str = ""
-
-    # 快速回答模型（内网部署的 Qwen3.5-9B）
-    QUICK_MODEL_URL: str = ""
-    QUICK_MODEL_NAME: str = ""
 
     # DeepSeek 深度解答模型
     DEEPSEEK_API_KEY: str = ""
