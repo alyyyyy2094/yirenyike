@@ -705,7 +705,8 @@ class PracticeService:
         return questions, status
 
     async def get_random_new_question(
-        self, stu_id: int, course_id: int, db: AsyncSession
+        self, stu_id: int, course_id: int, db: AsyncSession,
+        *, allowed_question_ids: list[int] | None = None,
     ) -> Optional[QuestionResponse]:
         """获取指定学科下、不在学生做题记录中的一道题（用于仪表盘"为你推荐"）。
 
@@ -724,20 +725,31 @@ class PracticeService:
         # abs：PostgreSQL random() 恒 [0,1)，SQLite random() 是有符号整数——取绝对值让
         # "权重×随机取最大"的排序在两库语义一致（权重 0 的已满掌握节点恒排最后）
         weight = (1.0 - func.coalesce(mastery_norm, 0.5)) * func.abs(func.random())
+        query = select(Question)
+        if allowed_question_ids is not None:
+            query = query.where(Question.question_id.in_(allowed_question_ids))
         result = await db.scalars(
-            select(Question)
+            query
+            .join(Course, Course.course_id == Question.course_id)
             .outerjoin(
                 StudentKnowledgeMastery,
                 and_(
                     StudentKnowledgeMastery.stu_id == stu_id,
                     StudentKnowledgeMastery.course_id == course_id,
                     StudentKnowledgeMastery.kg_node_name == Question.kg_node_name,
+                    StudentKnowledgeMastery.answered_count > 0,
+                    or_(StudentKnowledgeMastery.kg_id == Question.kg_id,
+                        and_(StudentKnowledgeMastery.kg_id.is_(None), Question.kg_id.is_(None))),
+                    or_(StudentKnowledgeMastery.kg_node_uid.is_(None), Question.kg_node_uid.is_(None),
+                        StudentKnowledgeMastery.kg_node_uid == Question.kg_node_uid),
                 ),
             )
             .where(
                 and_(
                     Question.course_id == course_id,
                     Question.question_id.notin_(subquery),
+                    or_(Question.kg_id == Course.kg_id,
+                        and_(Question.kg_id.is_(None), Course.kg_id.is_(None))),
                 )
             )
             .order_by(weight.desc())
