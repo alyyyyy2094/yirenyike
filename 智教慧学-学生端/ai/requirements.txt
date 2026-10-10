@@ -20,6 +20,13 @@ asyncpg>=0.30
 # === MCP 客户端 ===
 mcp>=1.0.0
 
+# === 视频导入（多平台下载 + 音频转写兜底）===
+yt-dlp>=2026.8
+# faster-whisper 钉 1.2.x：依赖 huggingface_hub<1.0（hub 1.x 移除 metadata_errors 传递）与
+# av<15（av 19 同样移除）——转写器已绕开 av 解码（ffmpeg 直出 16k PCM），hub 需保持 0.x
+faster-whisper>=1.2,<1.3
+huggingface_hub<1.0
+
 # === 测试 ===
 pytest>=8.0
 pytest-asyncio>=0.24.0

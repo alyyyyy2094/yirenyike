@@ -23,6 +23,8 @@ frontend/dist/
 ai/data/models/*.pt
 ai/data/models/*.pth
 ai/data/models/*.bin
+# ai 运行时数据（whisper 模型缓存 / 视频截图产物），整目录不入库
+ai/data/
 
 # 工具运行状态
 .mimosa/

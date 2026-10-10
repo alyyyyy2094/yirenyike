@@ -51,15 +51,26 @@ def _db_with_note(note):
 
 
 class SubmitVideoNoteTests(unittest.IsolatedAsyncioTestCase):
-    async def test_rejects_non_bilibili_url(self):
+    async def test_rejects_non_supported_platform(self):
         with self.assertRaises(HTTPException) as ctx:
             await video_gateway.submit_video_note(
-                url="https://www.youtube.com/watch?v=x",
+                url="https://v.douyin.com/xxx",
+                style="minimal", screenshot=True, video_understanding=False,
                 db=MagicMock(),
                 current_user={"id": 7},
             )
         self.assertEqual(ctx.exception.status_code, 400)
         self.assertIn("B 站", ctx.exception.detail)
+
+    async def test_rejects_unknown_style(self):
+        with self.assertRaises(HTTPException) as ctx:
+            await video_gateway.submit_video_note(
+                url="https://www.bilibili.com/video/BV1x",
+                style="xiaohongshu", screenshot=True, video_understanding=False,
+                db=MagicMock(),
+                current_user={"id": 7},
+            )
+        self.assertEqual(ctx.exception.status_code, 400)
 
     async def test_submits_and_creates_pending_row(self):
         db = MagicMock()
@@ -73,13 +84,17 @@ class SubmitVideoNoteTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(video_gateway, "_ai_post", side_effect=fake_ai_post):
             result = await video_gateway.submit_video_note(
-                url="https://b23.tv/abc",
+                url="https://www.bilibili.com/video/BV1x",
+                style="tutorial", screenshot=False, video_understanding=True,
                 db=db,
                 current_user={"id": 7},
             )
         self.assertEqual(result["task_id"], "task-9")
         self.assertEqual(captured["path"], "/video/notes/parse")
-        self.assertEqual(captured["payload"]["url"], "https://b23.tv/abc")
+        # 二期参数全量透传
+        self.assertEqual(captured["payload"]["style"], "tutorial")
+        self.assertFalse(captured["payload"]["screenshot"])
+        self.assertTrue(captured["payload"]["video_understanding"])
         # 建了 pending 行且归属登录学生
         row = db.add.call_args.args[0]
         self.assertIsInstance(row, VideoNote)
@@ -89,7 +104,8 @@ class SubmitVideoNoteTests(unittest.IsolatedAsyncioTestCase):
     async def test_rejects_blank_url(self):
         with self.assertRaises(HTTPException) as ctx:
             await video_gateway.submit_video_note(
-                url="   ", db=MagicMock(), current_user={"id": 7}
+                url="   ", style="minimal", screenshot=True, video_understanding=False,
+                db=MagicMock(), current_user={"id": 7}
             )
         self.assertEqual(ctx.exception.status_code, 400)
 
@@ -149,17 +165,27 @@ class VideoNoteStatusTests(unittest.IsolatedAsyncioTestCase):
 
 
 class DeleteVideoNoteTests(unittest.IsolatedAsyncioTestCase):
-    async def test_delete_own_note(self):
+    def _db_with_owned_note(self, note):
+        """select（查归属）+ db.delete（ORM 实例删除）两步替身"""
         db = MagicMock()
-        db.execute = AsyncMock(return_value=SimpleNamespace(rowcount=1))
+        scalars_result = MagicMock()
+        scalars_result.first = MagicMock(return_value=note)
+        db.scalars = AsyncMock(return_value=scalars_result)
+        db.delete = AsyncMock(return_value=None)
         db.commit = AsyncMock(return_value=None)
-        result = await video_gateway.delete_video_note(1, db=db, current_user={"id": 7})
+        return db
+
+    async def test_delete_own_note(self):
+        note = SimpleNamespace(task_id="task-1")
+        db = self._db_with_owned_note(note)
+        with patch.object(video_gateway.httpx, "AsyncClient", MagicMock()):
+            result = await video_gateway.delete_video_note(1, db=db, current_user={"id": 7})
         self.assertEqual(result["deleted"], 1)
+        db.delete.assert_awaited_once_with(note)
 
     async def test_delete_other_students_note_returns_404(self):
-        db = MagicMock()
-        db.execute = AsyncMock(return_value=SimpleNamespace(rowcount=0))
-        db.commit = AsyncMock(return_value=None)
+        """他人任务：真实 SQL 带 stu_id 条件查不到行（first 返回 None）→ 404"""
+        db = self._db_with_owned_note(None)
         with self.assertRaises(HTTPException) as ctx:
             await video_gateway.delete_video_note(1, db=db, current_user={"id": 7})
         self.assertEqual(ctx.exception.status_code, 404)
