@@ -156,7 +156,7 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 2. ~~quick 对话定义了 `quick_profile()` 但实际用 `deepseek_profile()`~~（2026-10-10 已清理）：`quick_profile()`/`local_profile()` 死函数与 `QUICK_MODEL_*`/`LOCAL_MODEL_*` 配置（指向不存在的本地 Qwen 端点）已删除，quick/deep/agent 统一走 `deepseek_profile()`/`remote_profile()`；`.env.example` 已同步
 3. ~~部分学生接口可选认证且回退用户 ID 1~~（2026-10-10 已收敛）：删除 `get_current_user_optional` 与 uid=1 匿名回退，practice/learning/knowledge/kg_gateway 共 23 个端点全部改 `get_current_user` 严格学生认证（解码 + 查库验证学生存在，无凭据/伪造一律 401）；前端路由守卫 + 请求层统一带 token，行为无感
 4. RAG 图信号融合只查默认第一张图（`ai/app/engines/rag/pipeline.py` `resolve_default_graph`），多图语义不一致
-5. 删图谱时 AGE 清图是尽力而为，失败仅告警，可能留孤儿图（`backend/app/api/knowledge.py`）
+5. ~~删图谱时 AGE 清图是尽力而为，失败仅告警，可能留孤儿图~~（2026-10-10 治本）：删除链路改为"ai 清理校验状态 + 重试一次，失败保留 kg_graphs 记录 502 明牌可重试"（原实现 ai 报错也照常删行）；检索切片删除挪到清理成功后（失败零副作用）；回归 `test_delete_graph_guard.py` 3 项（连接失败/上游 502/成功删除）；存量体检工具 `ai/scripts/audit_orphan_graphs.py`（只读列出 + --drop --yes 确认制删除）——实测清掉历史孤儿图 kg_ds_textbook_cf3dcc12，复检无孤儿
 6. ~~AGE Cypher 用 f-string 拼接（有转义非参数化）~~（2026-10-10 治本）：AGE 层查询全部经 `age_client.execute_cypher` 参数化——AGE 1.5 的 cypher() 第三参只接受协议级参数，psycopg2 客户端拼接产生不了是历史上"参数绑定不可用"的根因，改用 psycopg3 扩展协议（值走 $n 绑定；图名只能为字面量，经字符集白名单校验——图名由 API 查询参数透传、历史上无转义直拼，是真实注入面）。真实库冒烟全链路通过（基准图读对齐 318/939、特殊字符往返无损、节点/边 CRUD、收编拦截、浮动章节挂载兜底）；顺带修复裸 `desc` 保留字列别名致 create/update/_get_node 三方法必然报错的存量 bug（冒烟暴露）；ai 新增 psycopg[binary] 依赖（psycopg2 保留给分析类工具的普通 SQL）
 7. `.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效；模型 Key 已配置（2026-10-07 真实模型双账号验收通过，原"Key 为空"状态解除）
 8. backend 已新增 B 掌握度契约/记账测试，其他业务与 frontend 自动化覆盖仍待补；alembic 迁移会建 teachers 等遗留表（历史不追溯）
