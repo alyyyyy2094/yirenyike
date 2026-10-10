@@ -556,3 +556,19 @@ async def confirm_kg_merge(task_id: str, request: Request):
 async def discard_kg_merge(task_id: str, request: Request):
     """放弃合并（不落库任何内容）"""
     return await _proxy(request, "POST", f"/kg/merge/discard/{task_id}")
+
+
+# ---------------------------------------------------------------------------
+# 同名异义节点拆分（改善项 6 延伸）——分析按章聚类，确认制拆分
+# ---------------------------------------------------------------------------
+
+@router.post("/split/analyze")
+async def analyze_node_split(request: Request, current_user: dict = Depends(get_current_user)):
+    """同名异义分析：节点关联边按对端顶层章聚成语境簇（规则可复算），产出拆分计划待人工裁决"""
+    return await _proxy(request, "POST", "/kg/split/analyze")
+
+
+@router.post("/split/confirm/{task_id}")
+async def confirm_node_split(task_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    """确认拆分：单事务新建拆分节点并重定向裁决簇的边（题目/掌握度按名保留在原名节点）"""
+    return await _proxy(request, "POST", f"/kg/split/confirm/{task_id}")

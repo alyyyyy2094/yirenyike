@@ -268,3 +268,38 @@ export async function confirmMigration(
 ): Promise<{ pairs_executed: number; mastery_migrated: number; questions_migrated: number; base_graph: string }> {
   return request.post(`/kg/migration/confirm/${taskId}`, { confirmed })
 }
+
+// ── 同名异义节点拆分（改善项 6 延伸）──
+
+export interface SplitSense {
+  chapter_id: string
+  chapter_name: string
+  edges: { dir: 'in' | 'out'; peer_id: string; peer_name: string; peer_type: string; rel: string; desc: string }[]
+  suggested_new_name: string
+}
+
+export interface SplitAnalyzeResponse {
+  task_id: string
+  graph_name: string
+  node: { id: string; name: string; type: string; description: string; uid: string | null }
+  splittable: boolean
+  reason: string
+  senses: SplitSense[]
+  questions: { id: number; type: string; stem: string }[]
+  mastery_count: number
+  edge_total: number
+}
+
+/** 同名异义分析：节点关联边按对端顶层章聚成语境簇（确认制，不落库） */
+export async function analyzeNodeSplit(graphName: string, nodeName: string): Promise<SplitAnalyzeResponse> {
+  return request.post('/kg/split/analyze', { graph_name: graphName, node_name: nodeName })
+}
+
+/** 确认拆分：新建拆分节点并重定向所选语境簇的边（题目/掌握度保留在原名节点） */
+export async function confirmNodeSplit(
+  taskId: string,
+  senseIndex: number,
+  newName: string,
+): Promise<{ moved_edges: number; new_name: string; chapter_name: string }> {
+  return request.post(`/kg/split/confirm/${taskId}`, { sense_index: senseIndex, new_name: newName })
+}

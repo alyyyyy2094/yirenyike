@@ -47,9 +47,9 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
     }
   }
 
-  async function loadGraphData(graphName?: string) {
-    // Cache guard: skip re-fetch if the same graph is already loaded
-    if (graphName === currentGraphName.value && graphData.value && !error.value) {
+  async function loadGraphData(graphName?: string, force = false) {
+    // Cache guard: skip re-fetch if the same graph is already loaded（force 用于图内容变更后的强制刷新）
+    if (!force && graphName === currentGraphName.value && graphData.value && !error.value) {
       return
     }
     lastRequestedGraphName = graphName
