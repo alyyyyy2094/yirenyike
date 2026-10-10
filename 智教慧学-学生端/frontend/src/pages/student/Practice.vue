@@ -678,6 +678,9 @@ async function loadAll() {
     flowPaperId.value = paperStr ? parseInt(paperStr, 10) : undefined
     flowLoadError.value = false
     await loadFlowQuestion()
+    // flow 分支由 flowLoading 管加载态，但外层骨架 v-if="loading" 初始 true——
+    // 全新挂载直达 flow（主页"再来一道同考点"等首次进入）必须关掉，否则永远卡骨架
+    loading.value = false
     return
   }
 

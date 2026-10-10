@@ -31,6 +31,7 @@ def make_db(session: Session):
         scalars=AsyncMock(side_effect=session.scalars),
         get=AsyncMock(side_effect=session.get),
         add=session.add,
+        delete=AsyncMock(side_effect=session.delete),
         commit=AsyncMock(side_effect=session.commit),
         rollback=AsyncMock(side_effect=session.rollback),
     )
@@ -91,6 +92,10 @@ class DailyServiceTests(unittest.IsolatedAsyncioTestCase):
         self.session.add(ExerciseRecord(
             question_id=1, stu_id=1, course_id=1, do_stu_answer="A",
             do_isTrue=True, created_at=_utcnow() - timedelta(days=3)))
+        # 今日一笔作答（答完回刷语义：判分钩子失效快照后重算可见）
+        self.session.add(ExerciseRecord(
+            question_id=3, stu_id=1, course_id=1, do_stu_answer="A",
+            do_isTrue=True, created_at=_utcnow()))
         self.session.commit()
 
         result = await self.svc.get_today(1, self.db)
@@ -100,6 +105,8 @@ class DailyServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(course["process"], 0.4)
         self.assertEqual(course["answered_yesterday"], 2)
         self.assertEqual(course["correct_yesterday"], 1)
+        self.assertEqual(course["answered_today"], 1)
+        self.assertEqual(course["correct_today"], 1)
         # 薄弱 Top 按掌握度升序，链表(0.2)在最前
         self.assertEqual(course["weak_top"][0]["node"], "链表")
         self.assertEqual(course["weak_top"][0]["mastery"], 0.2)
@@ -138,6 +145,35 @@ class DailyServiceTests(unittest.IsolatedAsyncioTestCase):
         result = await self.svc.refresh_all(self.db)
         self.assertEqual(result, {"students": 1, "ok": 1, "fail": 0})
         self.assertEqual(len(self.session.query(DailyProfile).all()), 1)
+
+    async def test_invalidate_today_drops_profile_keeps_question(self):
+        """判分回刷语义：失效只删画像（重算掌握度/统计），每日一题当日固定不换"""
+        self._seed_mastery()
+        self._seed_questions()
+        await self.svc.ensure_today(1, self.db)
+        self.assertEqual(len(self.session.query(DailyProfile).all()), 1)
+        question_before = self.session.query(DailyQuestion).one().question_id
+
+        await self.svc.invalidate_today(1, self.db)
+        self.assertEqual(len(self.session.query(DailyProfile).all()), 0)   # 画像已失效
+        self.assertEqual(len(self.session.query(DailyQuestion).all()), 1)  # 一题不动
+        self.assertEqual(self.session.query(DailyQuestion).one().question_id, question_before)
+
+        # 再次失效零副作用；随后惰性重算恢复画像
+        await self.svc.invalidate_today(1, self.db)
+        result = await self.svc.get_today(1, self.db)
+        self.assertIsNotNone(result["profile"])
+        self.assertEqual(result["question"]["question_id"], question_before)
+
+    async def test_practice_hook_swallows_failure(self):
+        """判分钩子失效失败安静降级：DailyService 抛异常不外溢（不阻断做题提交）"""
+        from app.services.practice_service import PracticeService
+
+        broken_db = SimpleNamespace(
+            scalars=AsyncMock(side_effect=RuntimeError("db down")),
+            commit=AsyncMock(side_effect=RuntimeError("db down")),
+        )
+        await PracticeService()._invalidate_daily_profile(1, broken_db)  # 不抛即通过
 
 
 if __name__ == "__main__":

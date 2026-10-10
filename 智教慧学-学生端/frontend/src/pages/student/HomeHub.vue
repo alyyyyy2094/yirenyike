@@ -12,7 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { fetchDashboardProgress } from '@/api/learning'
 import { fetchReviewDue, fetchStuckPoints } from '@/api/consolidation'
 import { fetchCurrentPlans } from '@/api/plans'
-import { fetchDailyToday, type DailyToday } from '@/api/daily'
+import { fetchDailyToday, type DailyToday, type DailyCourseSnapshot } from '@/api/daily'
 import { fetchCourses, fetchDashboardNewQuestion, fetchDashboardRecordQuestion, type Course } from '@/api/practice'
 import { fetchCurrentUser, updateProfile } from '@/api/auth'
 import { fetchStuAnalysis, type StuAnalysisResult } from '@/api/analysis'
@@ -52,12 +52,23 @@ const dailyVisible = computed(() => {
   return hasProfile || dailyToday.value.question !== null
 })
 
-/** 薄弱知识点 chip 点击 → 带该知识点进刷题流 */
+/** 薄弱知识点 chip / 再来一道同考点 → 带知识点直达刷题流面板（与错题共性"再练一组"同款） */
 const practiceWeakNode = (courseId: number, nodeName: string) => {
   router.push({
-    path: '/student/practice',
+    path: '/student/practice/panel',
     query: { mode: 'flow', module: String(courseId), names: nodeName },
   })
+}
+
+/** 画像卡做题统计行：今日为主（判分回刷后实时增长），今日未做题回退昨日 */
+const dailyPracticeLine = (course: DailyCourseSnapshot) => {
+  if (course.answered_today > 0) {
+    return `今日 ${course.answered_today} 题 · 答对 ${course.correct_today} · 昨日 ${course.answered_yesterday} 题`
+  }
+  if (course.answered_yesterday > 0) {
+    return `昨日 ${course.answered_yesterday} 题 · 答对 ${course.correct_yesterday}`
+  }
+  return '今天还没做题——从每日一题开始？'
 }
 
 /** 每日一题 → 直达练习面板（单题 idList，答完自然回到主页流） */
@@ -611,9 +622,7 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
               <h3 class="daily-course">{{ course.course_name }}</h3>
               <span v-if="course.mastery_avg !== null" class="daily-mastery mono">掌握 {{ Math.round(course.mastery_avg * 100) }}%</span>
             </div>
-            <p class="daily-yesterday">
-              昨日 {{ course.answered_yesterday }} 题 · 答对 {{ course.correct_yesterday }}
-            </p>
+            <p class="daily-yesterday">{{ dailyPracticeLine(course) }}</p>
             <div v-if="course.weak_top.length" class="daily-weak">
               <span class="daily-weak-label">薄弱知识点</span>
               <div class="daily-chips">
@@ -635,12 +644,22 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
               <span class="daily-qtag">{{ dailyToday!.question.question_type }} · 难度 {{ dailyToday!.question.question_difficulty }}</span>
             </div>
             <p class="daily-qdesc">{{ truncateDesc(dailyToday!.question.question_description, 64) }}</p>
-            <button
-              v-if="!dailyToday!.question.answered_today"
-              class="aly-btn daily-qbtn"
-              @click="goDailyQuestion(dailyToday!.question!.question_id, dailyToday!.question!.course_id)"
-            >去答今天的题</button>
-            <span v-else class="daily-done">今日已完成 ✓</span>
+            <div class="daily-qactions">
+              <button
+                v-if="!dailyToday!.question.answered_today"
+                class="aly-btn daily-qbtn"
+                @click="goDailyQuestion(dailyToday!.question!.question_id, dailyToday!.question!.course_id)"
+              >去答今天的题</button>
+              <template v-else>
+                <span class="daily-done">今日已完成 ✓</span>
+                <button
+                  v-if="dailyToday!.question.kg_node_name"
+                  class="aly-btn-ghost daily-qbtn"
+                  title="从题库再抽一道同知识点的题"
+                  @click="practiceWeakNode(dailyToday!.question!.course_id, dailyToday!.question!.kg_node_name!)"
+                >再来一道同考点</button>
+              </template>
+            </div>
           </div>
         </div>
       </section>
@@ -1210,6 +1229,13 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 
 .daily-qbtn {
   align-self: flex-start;
+}
+
+.daily-qactions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .daily-done {

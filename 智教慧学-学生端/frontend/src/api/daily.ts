@@ -17,6 +17,9 @@ export interface DailyCourseSnapshot {
   weak_top: DailyWeakNode[]
   answered_yesterday: number
   correct_yesterday: number
+  /** 今日做题统计（判分钩子失效快照后惰性重算，答完回刷） */
+  answered_today: number
+  correct_today: number
 }
 
 export interface DailyProfileSnapshot {

@@ -35,11 +35,11 @@ def _utcnow() -> datetime:
 
 class DailyService:
     async def build_profile_snapshot(self, student_id: int, db: AsyncSession) -> dict:
-        """聚合学生画像快照：分课程掌握概况 + 薄弱 Top5 + 昨日做题统计"""
+        """聚合学生画像快照：分课程掌握概况 + 薄弱 Top5 + 昨日/今日做题统计"""
         today = _utcnow().date()
         yesterday = today - timedelta(days=1)
         yesterday_start = datetime.combine(yesterday, time.min)
-        yesterday_end = datetime.combine(today, time.min)
+        today_start = datetime.combine(today, time.min)
         courses = (await db.scalars(select(Course).order_by(Course.course_id))).all()
 
         # 分课程掌握与薄弱 Top5（只算有作答记录的节点，与画像注入口径一致）
@@ -64,23 +64,26 @@ class DailyService:
         )).all()
         process_by_course = {row.course_id: row.course_process for row in process_rows}
 
-        # 昨日做题统计（UTC 日切；拉明细行 Python 聚合，与 get_question_status 的逐行判口径一致）
-        yesterday_records = (await db.scalars(
+        # 昨日 + 今日做题统计（UTC 日切；拉明细行 Python 聚合，
+        # 与 get_question_status 的逐行判口径一致；今日段由判分钩子失效快照后反映最新）
+        recent_records = (await db.scalars(
             select(ExerciseRecord).where(
                 ExerciseRecord.stu_id == student_id,
                 ExerciseRecord.created_at >= yesterday_start,
-                ExerciseRecord.created_at < yesterday_end,
             )
         )).all()
         course_stats: dict[int, list[int]] = {}
-        for record in yesterday_records:
-            total, correct = course_stats.get(record.course_id, [0, 0])
-            course_stats[record.course_id] = [total + 1, correct + (1 if record.do_isTrue else 0)]
+        for record in recent_records:
+            is_today = record.created_at >= today_start
+            key = f"{'today' if is_today else 'yesterday'}_{record.course_id}"
+            total, correct = course_stats.get(key, [0, 0])
+            course_stats[key] = [total + 1, correct + (1 if record.do_isTrue else 0)]
 
         snapshot_courses = []
         for course in courses:
             degrees = sum_by_course.get(course.course_id, [])
-            answered, correct = course_stats.get(course.course_id, [0, 0])
+            y_total, y_correct = course_stats.get(f"yesterday_{course.course_id}", [0, 0])
+            t_total, t_correct = course_stats.get(f"today_{course.course_id}", [0, 0])
             process = process_by_course.get(course.course_id)
             snapshot_courses.append({
                 "course_id": course.course_id,
@@ -88,8 +91,10 @@ class DailyService:
                 "mastery_avg": round(sum(degrees) / len(degrees) / 5, 2) if degrees else None,
                 "process": round(float(process), 2) if process is not None else None,
                 "weak_top": weak_by_course.get(course.course_id, []),
-                "answered_yesterday": answered,
-                "correct_yesterday": correct,
+                "answered_yesterday": y_total,
+                "correct_yesterday": y_correct,
+                "answered_today": t_total,
+                "correct_today": t_correct,
             })
 
         return {
@@ -149,6 +154,24 @@ class DailyService:
                     await db.commit()
                 except IntegrityError:
                     await db.rollback()
+
+    async def invalidate_today(self, student_id: int, db: AsyncSession) -> None:
+        """当日画像快照失效（做题判分后调用）：下次 GET /api/daily/today 惰性重算。
+
+        只删画像不动每日一题（当日一题固定不变，答完不换题）；
+        无当日行时零副作用；失败由调用方安静降级。
+        """
+        today = _utcnow().date()
+        rows = (await db.scalars(
+            select(DailyProfile).where(
+                DailyProfile.stu_id == student_id, DailyProfile.profile_date == today,
+            )
+        )).all()
+        if not rows:
+            return
+        for row in rows:
+            await db.delete(row)
+        await db.commit()
 
     async def get_today(self, student_id: int, db: AsyncSession) -> dict:
         """当日画像 + 每日一题（含实时做题状态），供 GET /api/daily/today"""
