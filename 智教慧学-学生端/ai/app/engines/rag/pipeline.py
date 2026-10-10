@@ -72,6 +72,7 @@ class ChunkResult:
     entities: list[str] = field(default_factory=list)
     chapter_path: str = ""
     source: str = ""  # 资料来源（原始文件名，对齐 metadata.source）
+    kg_graph_id: int | None = None  # 切片所属图（图信号融合按此图查度数，STATUS 问题 4）
 
     # Stage 1 - 向量检索
     cosine_score: float = 0.0
@@ -196,7 +197,7 @@ class RagPipeline:
                 query_vec_str = str(query_vec)
                 rows = await conn.fetch(
                     """
-                    SELECT id, chunk_text, metadata,
+                    SELECT id, chunk_text, metadata, kg_graph_id,
                            embedding <=> $1::vector AS distance
                     FROM document_chunks
                     WHERE embedding IS NOT NULL
@@ -219,7 +220,7 @@ class RagPipeline:
                 if not rows and course_id is not None and kg_graph_ids:
                     rows = await conn.fetch(
                         """
-                        SELECT id, chunk_text, metadata,
+                        SELECT id, chunk_text, metadata, kg_graph_id,
                                embedding <=> $1::vector AS distance
                         FROM document_chunks
                         WHERE embedding IS NOT NULL
@@ -253,6 +254,7 @@ class RagPipeline:
                         chapter_path=chapter_path,
                         source=meta.get("source", ""),
                         cosine_score=1.0 - float(row["distance"]),
+                        kg_graph_id=row["kg_graph_id"],
                     ))
                 return results
             finally:
@@ -278,34 +280,35 @@ class RagPipeline:
         2026-10-09 叠加个人相关度（个性化方向三 3.2）：reader_profile 命中的
         切片按最薄弱知识点前移、已掌握（>0.8）阻尼后移；无画像/无命中因子恒 1，
         退化路径（无实体/AGE 失败→纯余弦）不叠加，保持现状行为。
+        2026-10-10 多图治本（STATUS 问题 4）：切片按自身 kg_graph_id 分组，
+        度数查各自所属图（原实现对全部实体只查"第一张图"，多图语义不一致）；
+        无图身份/该图解析或查询失败 → 该切片图因子 0（退纯余弦+个人相关度）。
         """
         if not candidates:
             return []
 
-        # 收集所有实体名
-        all_entities = set()
+        # 按切片所属图分组收集实体（kg_graph_id=None 的切片不参与图信号）
+        entities_by_graph: dict[int, set[str]] = {}
         for c in candidates:
-            all_entities.update(c.entities)
+            if c.kg_graph_id is not None:
+                entities_by_graph.setdefault(c.kg_graph_id, set()).update(c.entities)
 
-        if not all_entities:
-            # 无实体信息，降级为纯向量排序
-            candidates.sort(key=lambda c: c.cosine_score, reverse=True)
-            return candidates[:settings.RAG_FUSION_TOP_K]
-
-        try:
-            # 查 AGE 获取实体图距离和度
-            # 使用与 kg_pipeline/storage.py 相同的 AGE 连接
-            graph_info = await self._query_age_graph(list(all_entities))
-        except Exception as e:
-            logger.warning("AGE query failed, fallback to pure vector sort: %s", e)
-            candidates.sort(key=lambda c: c.cosine_score, reverse=True)
-            return candidates[:settings.RAG_FUSION_TOP_K]
+        graph_infos: dict[int, dict] = {}
+        if entities_by_graph:
+            grouped = {gid: sorted(entities) for gid, entities in entities_by_graph.items() if entities}
+            if grouped:
+                try:
+                    graph_infos = await self._query_age_graph(grouped)
+                except Exception as e:
+                    logger.warning("AGE query failed, fallback to pure vector sort: %s", e)
+                    graph_infos = {}
 
         mastery_lookup = _build_mastery_lookup(reader_profile)
 
-        # 为每个候选计算融合分
+        # 为每个候选计算融合分（图因子用切片自己图的度数信息）
         for c in candidates:
-            degree_factor = self._graph_degree_factor(c.entities, graph_info)
+            info = graph_infos.get(c.kg_graph_id) if c.kg_graph_id is not None else None
+            degree_factor = self._graph_degree_factor(c.entities, info) if info else 0.0
             personal = compute_personal_factor(c.entities, mastery_lookup, settings.RAG_PERSONAL_ALPHA)
             c.fused_score = c.cosine_score * (1 + settings.RAG_FUSION_ALPHA * degree_factor) * personal
 
@@ -326,45 +329,80 @@ class RagPipeline:
         from math import log
         return (log(avg_degree + 1) / log(max_deg + 1)) if max_deg > 0 else 0.0
 
-    async def _query_age_graph(self, entities: list[str]) -> dict:
-        """查 AGE 获取实体出度（通过 asyncio.to_thread 避免阻塞事件循环）"""
-        import asyncio
-        return await asyncio.to_thread(self._query_age_graph_sync, entities)
+    async def _query_age_graph(self, entities_by_graph: dict[int, list[str]]) -> dict[int, dict]:
+        """按图查实体出度（通过 asyncio.to_thread 避免阻塞事件循环）
 
-    def _query_age_graph_sync(self, entities: list[str]) -> dict:
-        """同步查询 AGE 获取实体出度（psycopg3 扩展协议，实体名走协议参数）"""
-        from app.kg_pipeline.age_client import connect_age, execute_cypher
+        Args:
+            entities_by_graph: {kg_graph_id: [实体名]} — 各图各自实体集
+        Returns:
+            {kg_graph_id: {"entity_degrees": {实体: 度}, "max_degree": int}}
+        """
+        import asyncio
+        return await asyncio.to_thread(self._query_age_graph_sync, entities_by_graph)
+
+    def _query_age_graph_sync(self, entities_by_graph: dict[int, list[str]]) -> dict[int, dict]:
+        """同步按图查询实体出度（STATUS 问题 4 治本：切片用自己图的信号）
+
+        图名由 kg_graphs 表按 id 一次解析（切片携带的 kg_graph_id 是唯一事实源，
+        不再依赖"第一张 completed 图"的默认猜测）；解析不到的图直接 absent，
+        调用方按空信息处理（该组切片退纯余弦）。实体名经 psycopg3 扩展协议
+        参数化下发（问题 6 治本口径，与工程卫生批次对齐）。
+        """
+        from app.kg_pipeline.age_client import connect_age
 
         conn = connect_age()
         try:
             with conn.cursor() as cur:
-                # 从数据库 kg_graphs 表解析真实存在的图谱，而非硬编码默认图
-                from app.kg_pipeline.graph_registry import resolve_default_graph
-                resolved = resolve_default_graph()
-                if not resolved:
-                    return {"entity_degrees": {}, "max_degree": 0}
+                cur.execute("LOAD 'age'")
+                cur.execute("SET search_path TO ag_catalog, public")
 
-                # 查询实体出度（实体名来自切片实体标注，参数化下发）
-                entity_degrees = {}
-                for ent in entities:
-                    execute_cypher(
-                        cur, resolved,
-                        "MATCH (n:Entity {name: $name})-[r]->() RETURN count(r)",
-                        "degree agtype",
-                        {"name": ent},
-                    )
-                    row = cur.fetchone()
-                    degree = int(str(row[0])) if row and row[0] is not None else 0
-                    entity_degrees[ent] = degree
-
-                max_degree = max(entity_degrees.values()) if entity_degrees else 0
-
-            return {
-                "entity_degrees": entity_degrees,
-                "max_degree": max_degree,
-            }
+                graph_ids = [gid for gid in entities_by_graph if gid is not None]
+                if not graph_ids:
+                    return {}
+                name_by_id = self._resolve_graph_names(cur, graph_ids)
+                return self._collect_graph_infos(cur, name_by_id, entities_by_graph)
         finally:
             conn.close()
+
+    def _resolve_graph_names(self, cur, graph_ids: list[int]) -> dict[int, str]:
+        """kg_graphs 表按 id 批量解析图名（普通参数化 SQL，一次查询）"""
+        cur.execute(
+            "SELECT id, graph_name FROM kg_graphs WHERE id = ANY(%s)",
+            (graph_ids,),
+        )
+        return {int(row[0]): row[1] for row in cur.fetchall()}
+
+    def _collect_graph_infos(
+        self, cur, name_by_id: dict[int, str], entities_by_graph: dict[int, list[str]],
+    ) -> dict[int, dict]:
+        """逐图调度数查询组装返回；解析不到的图 absent → 调用方按空信息退纯余弦"""
+        graph_infos: dict[int, dict] = {}
+        for graph_id, entities in entities_by_graph.items():
+            graph_name = name_by_id.get(int(graph_id))
+            if not graph_name:
+                continue  # 图已删/id 无效：该组 absent → 切片退纯余弦
+            graph_infos[int(graph_id)] = self._query_entity_degrees(cur, graph_name, list(entities))
+        return graph_infos
+
+    def _query_entity_degrees(self, cur, graph_name: str, entities: list[str]) -> dict:
+        """单图实体出度查询（实体名经协议参数化下发；测试通过 mock 本方法注入度数）"""
+        from app.kg_pipeline.age_client import execute_cypher
+
+        entity_degrees = {}
+        for ent in entities:
+            execute_cypher(
+                cur, graph_name,
+                "MATCH (n:Entity {name: $name})-[r]->() RETURN count(r)",
+                "degree agtype",
+                {"name": ent},
+            )
+            row = cur.fetchone()
+            degree = int(str(row[0])) if row and row[0] is not None else 0
+            entity_degrees[ent] = degree
+        return {
+            "entity_degrees": entity_degrees,
+            "max_degree": max(entity_degrees.values()) if entity_degrees else 0,
+        }
 
     # ── Reranker 精排 ─────────────────────────────────────────
 
