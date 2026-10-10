@@ -1,6 +1,6 @@
 """Apache AGE 持久化适配器
 
-通过 PostgreSQL 协议操作 AGE 扩展的 Cypher 接口。
+通过 PostgreSQL 协议操作 AGE 扩展的 Cypher 接口（psycopg3 扩展协议，查询参数化）。
 AGE 图数据模型：
   - Vertex label: Entity
     - Properties: id (str), name (str), type (str), description (str)
@@ -13,10 +13,10 @@ import uuid
 from typing import Optional
 
 import networkx as nx
-import psycopg2
+import psycopg
 
 from app.config import settings
-
+from app.kg_pipeline.age_client import connect_age, execute_cypher
 
 logger = logging.getLogger(__name__)
 
@@ -37,14 +37,9 @@ def _build_dsn() -> str:
     )
 
 
-def _escape(value: Optional[str]) -> str:
-    """转义 Cypher 字符串中的单引号和反斜杠
-
-    LLM 抽取结果中的 description 等字段可能为 None，统一兜底为空串。
-    """
-    if value is None:
-        return ""
-    return value.replace("\\", "\\\\").replace("'", "\\'")
+def _s(value: Optional[str]) -> str:
+    """None 兜底为空串（与历史 _escape(None) 行为一致，LLM 抽取字段可能为 None）"""
+    return value if value is not None else ""
 
 
 class AgeStorage:
@@ -59,14 +54,17 @@ class AgeStorage:
             # 而是从数据库 kg_graphs 表解析真实存在的图谱。
             from app.kg_pipeline.graph_registry import resolve_default_graph
             self._graph_name = resolve_default_graph()
+        # 图名经 API 查询参数透传且只能以字面量进 cypher()（AGE 限制），
+        # 字符集白名单在入口处拦截注入（合法注册名 kg_{净化名}_{uuid8} 恒命中）
+        from app.kg_pipeline.age_client import GRAPH_NAME_RE
+        if self._graph_name and not GRAPH_NAME_RE.match(self._graph_name):
+            raise ValueError(f"非法图谱名: {self._graph_name!r}")
 
     def _get_conn(self):
-        """创建 AGE 数据库连接"""
+        """创建 AGE 数据库连接（psycopg3，autocommit，已加载 age 扩展）"""
         try:
-            conn = psycopg2.connect(self._dsn)
-            conn.set_session(autocommit=True)
-            return conn
-        except psycopg2.OperationalError as e:
+            return connect_age(self._dsn)
+        except psycopg.OperationalError as e:
             raise AgeConnectionError(f"Cannot connect to AGE: {e}") from e
 
     def initialize_graph(self) -> None:
@@ -74,10 +72,8 @@ class AgeStorage:
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
                 cur.execute("SELECT * FROM ag_catalog.create_graph(%s)", (self._graph_name,))
-        except (psycopg2.errors.DuplicateObject, psycopg2.errors.InvalidSchemaName):
+        except (psycopg.errors.DuplicateObject, psycopg.errors.InvalidSchemaName):
             logger.info(f"Graph '{self._graph_name}' already exists, skipping")
         except Exception as e:
             raise AgeConnectionError(
@@ -100,44 +96,36 @@ class AgeStorage:
 
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-
                 for node_id, attrs in graph.nodes(data=True):
-                    name = attrs.get("name", node_id)
-                    ntype = attrs.get("type", "Concept")
-                    desc = attrs.get("description", "")
-                    # 稳定 UID（服务端 uuid4 生成，非外部输入）；内存图未携带时就地生成兜底。
-                    # AGE 1.5.0 的 cypher() 参数绑定不可用，沿用 _escape 内联模式（同 storage_append.py）
-                    node_uid = attrs.get("uid") or str(uuid.uuid4())
-                    cur.execute(
-                        f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                        f"MERGE (n:Entity {{id: '{_escape(node_id)}'}}) "
-                        f"SET n.name = '{_escape(name)}', "
-                        f"n.type = '{_escape(ntype)}', "
-                        f"n.description = '{_escape(desc)}', "
-                        f"n.uid = '{_escape(node_uid)}' "
-                        f"$$) AS (n agtype);"
+                    name = _s(attrs.get("name", node_id))
+                    ntype = _s(attrs.get("type", "Concept"))
+                    desc = _s(attrs.get("description", ""))
+                    # 稳定 UID（服务端 uuid4 生成，非外部输入）；内存图未携带时就地生成兜底
+                    node_uid = _s(attrs.get("uid") or str(uuid.uuid4()))
+                    execute_cypher(
+                        cur, self._graph_name,
+                        "MERGE (n:Entity {id: $id}) "
+                        "SET n.name = $name, n.type = $ntype, "
+                        "n.description = $desc, n.uid = $uid",
+                        "n agtype",
+                        {"id": node_id, "name": name, "ntype": ntype,
+                         "desc": desc, "uid": node_uid},
                     )
 
                 for src, dst, attrs in graph.edges(data=True):
-                    rel_name = attrs.get("relationship_name", "related_to")
-                    desc = attrs.get("description", "")
-
-                    cypher = (
-                        f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                        f"MATCH (a:Entity {{id: '{_escape(src)}'}}) "
-                        f"MATCH (b:Entity {{id: '{_escape(dst)}'}}) "
-                        f"CREATE (a)-[r:RELATION {{"
-                        f"relationship_name: '{_escape(rel_name)}', "
-                        f"description: '{_escape(desc)}'"
-                        f"}}]->(b) "
-                        f"$$) AS (r agtype);"
+                    rel_name = _s(attrs.get("relationship_name", "related_to"))
+                    desc = _s(attrs.get("description", ""))
+                    execute_cypher(
+                        cur, self._graph_name,
+                        "MATCH (a:Entity {id: $src}) "
+                        "MATCH (b:Entity {id: $dst}) "
+                        "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc}]->(b)",
+                        "r agtype",
+                        {"src": src, "dst": dst, "rel": rel_name, "desc": desc},
                     )
-                    cur.execute(cypher)
                     edge_count += 1
 
-        except psycopg2.Error as e:
+        except psycopg.Error as e:
             logger.error(f"AGE write failed: {e}")
             raise AgeConnectionError(f"AGE write failed: {e}") from e
         finally:
@@ -150,15 +138,12 @@ class AgeStorage:
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-                cypher = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"MATCH (n) DETACH DELETE n "
-                    f"$$) AS (n agtype);"
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (n) DETACH DELETE n",
+                    "n agtype",
                 )
-                cur.execute(cypher)
-        except psycopg2.Error as e:
+        except psycopg.Error as e:
             logger.error(f"AGE clear failed: {e}")
             raise AgeConnectionError(f"AGE clear failed: {e}") from e
         finally:
@@ -169,15 +154,13 @@ class AgeStorage:
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
                 cur.execute(
                     "SELECT * FROM ag_catalog.drop_graph(%s, true)",
                     (self._graph_name,),
                 )
-        except psycopg2.errors.UndefinedTable:
+        except (psycopg.errors.UndefinedTable, psycopg.errors.InvalidSchemaName):
             logger.info(f"Graph '{self._graph_name}' does not exist, nothing to drop")
-        except psycopg2.Error as e:
+        except psycopg.Error as e:
             logger.error(f"AGE drop failed: {e}")
             raise AgeConnectionError(f"AGE drop failed: {e}") from e
         finally:
@@ -195,20 +178,13 @@ class AgeStorage:
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-                cypher = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"CREATE (n:Entity {{"
-                    f"id: '{_escape(node_id)}', "
-                    f"name: '{_escape(name)}', "
-                    f"type: '{_escape(ntype)}', "
-                    f"description: '{_escape(description)}'"
-                    f"}}) "
-                    f"RETURN n.id, n.name, n.type, n.description "
-                    f"$$) AS (id agtype, name agtype, ntype agtype, desc agtype);"
+                execute_cypher(
+                    cur, self._graph_name,
+                    "CREATE (n:Entity {id: $id, name: $name, type: $ntype, description: $desc}) "
+                    "RETURN n.id, n.name, n.type, n.description",
+                    "id agtype, name agtype, ntype agtype, \"desc\" agtype",
+                    {"id": node_id, "name": name, "ntype": ntype, "desc": description},
                 )
-                cur.execute(cypher)
                 row = cur.fetchone()
                 if row is None:
                     raise AgeConnectionError("CREATE node returned no result")
@@ -219,7 +195,7 @@ class AgeStorage:
                     "type": _strip_agtype(row[2]),
                     "description": _strip_agtype(row[3]),
                 }
-        except psycopg2.Error as e:
+        except psycopg.Error as e:
             logger.error(f"AGE create_node failed: {e}")
             raise AgeConnectionError(f"AGE create_node failed: {e}") from e
         finally:
@@ -236,22 +212,18 @@ class AgeStorage:
             # 无需更新，直接返回当前值
             return self._get_node(node_id)
 
-        set_clauses = ", ".join(
-            f"n.{k} = '{_escape(v)}'" for k, v in updates.items()
-        )
+        # 键来自 allowed 白名单，值全部走协议参数
+        set_clauses = ", ".join(f"n.{key} = ${key}" for key in updates)
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-                cypher = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"MATCH (n:Entity {{id: '{_escape(node_id)}'}}) "
-                    f"SET {set_clauses} "
-                    f"RETURN n.id, n.name, n.type, n.description "
-                    f"$$) AS (id agtype, name agtype, ntype agtype, desc agtype);"
+                execute_cypher(
+                    cur, self._graph_name,
+                    f"MATCH (n:Entity {{id: $nid}}) SET {set_clauses} "
+                    "RETURN n.id, n.name, n.type, n.description",
+                    "id agtype, name agtype, ntype agtype, \"desc\" agtype",
+                    {"nid": node_id, **updates},
                 )
-                cur.execute(cypher)
                 row = cur.fetchone()
                 if row is None:
                     raise AgeConnectionError(
@@ -264,7 +236,7 @@ class AgeStorage:
                     "type": _strip_agtype(row[2]),
                     "description": _strip_agtype(row[3]),
                 }
-        except psycopg2.Error as e:
+        except psycopg.Error as e:
             logger.error(f"AGE update_node failed: {e}")
             raise AgeConnectionError(f"AGE update_node failed: {e}") from e
         finally:
@@ -275,15 +247,13 @@ class AgeStorage:
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-                cypher = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"MATCH (n:Entity {{id: '{_escape(node_id)}'}}) "
-                    f"RETURN n.id, n.name, n.type, n.description "
-                    f"$$) AS (id agtype, name agtype, ntype agtype, desc agtype);"
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (n:Entity {id: $nid}) "
+                    "RETURN n.id, n.name, n.type, n.description",
+                    "id agtype, name agtype, ntype agtype, \"desc\" agtype",
+                    {"nid": node_id},
                 )
-                cur.execute(cypher)
                 row = cur.fetchone()
                 if row is None:
                     raise AgeConnectionError(f"Node '{node_id}' not found")
@@ -302,31 +272,26 @@ class AgeStorage:
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-
                 # 先统计关联边数
-                cypher_count = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"MATCH (n:Entity {{id: '{_escape(node_id)}'}})-[r]-() "
-                    f"RETURN count(r) "
-                    f"$$) AS (cnt agtype);"
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (n:Entity {id: $nid})-[r]-() RETURN count(r)",
+                    "cnt agtype",
+                    {"nid": node_id},
                 )
-                cur.execute(cypher_count)
                 row = cur.fetchone()
                 from app.kg_pipeline.queries import _strip_agtype
                 edge_count = int(_strip_agtype(row[0])) if row else 0
 
                 # DETACH DELETE 同时删除节点和关联边
-                cypher_del = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"MATCH (n:Entity {{id: '{_escape(node_id)}'}}) "
-                    f"DETACH DELETE n "
-                    f"$$) AS (n agtype);"
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (n:Entity {id: $nid}) DETACH DELETE n",
+                    "n agtype",
+                    {"nid": node_id},
                 )
-                cur.execute(cypher_del)
                 return (node_id, edge_count)
-        except psycopg2.Error as e:
+        except psycopg.Error as e:
             logger.error(f"AGE delete_node failed: {e}")
             raise AgeConnectionError(f"AGE delete_node failed: {e}") from e
         finally:
@@ -343,19 +308,14 @@ class AgeStorage:
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-
                 # 检查边是否已存在
-                cypher_check = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"MATCH (a:Entity {{id: '{_escape(source_id)}'}})"
-                    f"-[r:RELATION]->"
-                    f"(b:Entity {{id: '{_escape(target_id)}'}}) "
-                    f"RETURN count(r) "
-                    f"$$) AS (cnt agtype);"
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                    "RETURN count(r)",
+                    "cnt agtype",
+                    {"src": source_id, "dst": target_id},
                 )
-                cur.execute(cypher_check)
                 row = cur.fetchone()
                 from app.kg_pipeline.queries import _strip_agtype
                 existing = int(_strip_agtype(row[0])) if row else 0
@@ -364,18 +324,16 @@ class AgeStorage:
                         f"Edge from '{source_id}' to '{target_id}' already exists"
                     )
 
-                cypher = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"MATCH (a:Entity {{id: '{_escape(source_id)}'}}) "
-                    f"MATCH (b:Entity {{id: '{_escape(target_id)}'}}) "
-                    f"CREATE (a)-[r:RELATION {{"
-                    f"relationship_name: '{_escape(relationship_name)}', "
-                    f"description: '{_escape(description)}'"
-                    f"}}]->(b) "
-                    f"RETURN a.id, b.id, r.relationship_name, r.description "
-                    f"$$) AS (src agtype, tgt agtype, rel agtype, rel_desc agtype);"
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (a:Entity {id: $src}) "
+                    "MATCH (b:Entity {id: $dst}) "
+                    "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc}]->(b) "
+                    "RETURN a.id, b.id, r.relationship_name, r.description",
+                    "src agtype, tgt agtype, rel agtype, rel_desc agtype",
+                    {"src": source_id, "dst": target_id,
+                     "rel": relationship_name, "desc": description},
                 )
-                cur.execute(cypher)
                 row = cur.fetchone()
                 if row is None:
                     raise AgeConnectionError(
@@ -388,7 +346,7 @@ class AgeStorage:
                     "relationship_name": _strip_agtype(row[2]),
                     "description": _strip_agtype(row[3]),
                 }
-        except psycopg2.Error as e:
+        except psycopg.Error as e:
             logger.error(f"AGE create_edge failed: {e}")
             raise AgeConnectionError(f"AGE create_edge failed: {e}") from e
         finally:
@@ -401,24 +359,19 @@ class AgeStorage:
         if not updates:
             return self._get_edge(source_id, target_id)
 
-        set_clauses = ", ".join(
-            f"r.{k} = '{_escape(v)}'" for k, v in updates.items()
-        )
+        # 键来自 allowed 白名单，值全部走协议参数
+        set_clauses = ", ".join(f"r.{key} = ${key}" for key in updates)
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-                cypher = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"MATCH (a:Entity {{id: '{_escape(source_id)}'}})"
-                    f"-[r:RELATION]->"
-                    f"(b:Entity {{id: '{_escape(target_id)}'}}) "
+                execute_cypher(
+                    cur, self._graph_name,
+                    f"MATCH (a:Entity {{id: $src}})-[r:RELATION]->(b:Entity {{id: $dst}}) "
                     f"SET {set_clauses} "
-                    f"RETURN a.id, b.id, r.relationship_name, r.description "
-                    f"$$) AS (src agtype, tgt agtype, rel agtype, rel_desc agtype);"
+                    "RETURN a.id, b.id, r.relationship_name, r.description",
+                    "src agtype, tgt agtype, rel agtype, rel_desc agtype",
+                    {"src": source_id, "dst": target_id, **updates},
                 )
-                cur.execute(cypher)
                 row = cur.fetchone()
                 if row is None:
                     raise AgeConnectionError(
@@ -431,7 +384,7 @@ class AgeStorage:
                     "relationship_name": _strip_agtype(row[2]),
                     "description": _strip_agtype(row[3]),
                 }
-        except psycopg2.Error as e:
+        except psycopg.Error as e:
             logger.error(f"AGE update_edge failed: {e}")
             raise AgeConnectionError(f"AGE update_edge failed: {e}") from e
         finally:
@@ -442,17 +395,13 @@ class AgeStorage:
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-                cypher = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"MATCH (a:Entity {{id: '{_escape(source_id)}'}})"
-                    f"-[r:RELATION]->"
-                    f"(b:Entity {{id: '{_escape(target_id)}'}}) "
-                    f"RETURN a.id, b.id, r.relationship_name, r.description "
-                    f"$$) AS (src agtype, tgt agtype, rel agtype, rel_desc agtype);"
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                    "RETURN a.id, b.id, r.relationship_name, r.description",
+                    "src agtype, tgt agtype, rel agtype, rel_desc agtype",
+                    {"src": source_id, "dst": target_id},
                 )
-                cur.execute(cypher)
                 row = cur.fetchone()
                 if row is None:
                     raise AgeConnectionError(
@@ -473,18 +422,13 @@ class AgeStorage:
         conn = self._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-                cypher = (
-                    f"SELECT * FROM cypher('{self._graph_name}', $$ "
-                    f"MATCH (a:Entity {{id: '{_escape(source_id)}'}})"
-                    f"-[r:RELATION]->"
-                    f"(b:Entity {{id: '{_escape(target_id)}'}}) "
-                    f"DELETE r "
-                    f"RETURN a.id, b.id "
-                    f"$$) AS (src agtype, tgt agtype);"
+                execute_cypher(
+                    cur, self._graph_name,
+                    "MATCH (a:Entity {id: $src})-[r:RELATION]->(b:Entity {id: $dst}) "
+                    "DELETE r RETURN a.id, b.id",
+                    "src agtype, tgt agtype",
+                    {"src": source_id, "dst": target_id},
                 )
-                cur.execute(cypher)
                 row = cur.fetchone()
                 if row is None:
                     raise AgeConnectionError(
@@ -492,7 +436,7 @@ class AgeStorage:
                     )
                 from app.kg_pipeline.queries import _strip_agtype
                 return (_strip_agtype(row[0]), _strip_agtype(row[1]))
-        except psycopg2.Error as e:
+        except psycopg.Error as e:
             logger.error(f"AGE delete_edge failed: {e}")
             raise AgeConnectionError(f"AGE delete_edge failed: {e}") from e
         finally:

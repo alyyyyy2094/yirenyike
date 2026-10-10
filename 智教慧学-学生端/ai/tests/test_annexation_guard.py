@@ -25,7 +25,17 @@ class _RecordingStorage:
 
 
 def _statement_texts(recorder: _RecordingStorage) -> list[str]:
-    return [str(call.args[0]) for call in recorder.cursor.execute.call_args_list]
+    """每条 execute 的 SQL 文本 + 绑定参数 JSON 拼接视图
+
+    查询经 age_client 参数化后，写入值在 params（JSON 串）里而非 SQL 文本内，
+    断言以 JSON 双引号包值（如 '"链表"'）匹配。
+    """
+    out = []
+    for call in recorder.cursor.execute.call_args_list:
+        text = str(call.args[0])
+        params = str(call.args[1]) if len(call.args) > 1 else ""
+        out.append(f"{text} {params}")
+    return out
 
 
 def _snapshot() -> dict:
@@ -60,7 +70,7 @@ def test_annexation_edge_blocked():
     edge_writes = [t for t in texts if "RELATION" in t]
     # 只写两条边：退化章→新知识点（包含）、退化章→二叉树（使用）
     assert len(edge_writes) == 2
-    assert not any("'链表'" in t for t in edge_writes)
+    assert not any('"链表"' in t for t in edge_writes)
     assert stats["annexation_blocked"] == 1
     assert stats["edges_created"] == 2
 
@@ -72,7 +82,7 @@ def test_new_node_contains_not_blocked():
 
     texts = _statement_texts(recorder)
     edge_writes = [t for t in texts if "RELATION" in t]
-    assert any("'二叉树的退化'" in t and "'二叉树退化'" in t for t in edge_writes)
+    assert any('"二叉树的退化"' in t and '"二叉树退化"' in t for t in edge_writes)
 
 
 def test_reference_semantic_edges_not_blocked():
@@ -82,7 +92,7 @@ def test_reference_semantic_edges_not_blocked():
 
     texts = _statement_texts(recorder)
     edge_writes = [t for t in texts if "RELATION" in t]
-    assert any("使用" in t and "'二叉树'" in t for t in edge_writes)
+    assert any('"使用"' in t and '"二叉树"' in t for t in edge_writes)
 
 
 def test_stats_field_in_result():

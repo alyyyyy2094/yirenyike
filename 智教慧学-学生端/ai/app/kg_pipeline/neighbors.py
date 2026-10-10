@@ -3,7 +3,8 @@
 import logging
 from dataclasses import dataclass
 
-from app.kg_pipeline.queries import GraphQueryError, _escape, _strip_agtype
+from app.kg_pipeline.age_client import execute_cypher
+from app.kg_pipeline.queries import GraphQueryError, _strip_agtype
 from app.kg_pipeline.storage import AgeStorage, AgeConnectionError
 
 logger = logging.getLogger(__name__)
@@ -45,26 +46,26 @@ def get_node_neighbors(
 
     try:
         with conn.cursor() as cur:
-            cur.execute("LOAD 'age';")
-            cur.execute("SET search_path TO ag_catalog, public;")
-
+            # 中心节点 id 经协议参数下发，不拼进查询文本
             # Query outgoing edges: center -> neighbor (downstream)
-            cur.execute(
-                f"SELECT * FROM cypher('{storage._graph_name}', $$ "
-                f"MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
-                f"WHERE a.id = '{_escape(node_id)}' "
-                f"RETURN b.id, b.name, b.type, b.description, b.uid "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype, uid agtype)"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
+                "WHERE a.id = $nid "
+                "RETURN b.id, b.name, b.type, b.description, b.uid",
+                "id agtype, name agtype, type agtype, description agtype, uid agtype",
+                {"nid": node_id},
             )
             downstream_rows = cur.fetchall()
 
             # Query incoming edges: neighbor -> center (upstream)
-            cur.execute(
-                f"SELECT * FROM cypher('{storage._graph_name}', $$ "
-                f"MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
-                f"WHERE b.id = '{_escape(node_id)}' "
-                f"RETURN a.id, a.name, a.type, a.description, a.uid "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype, uid agtype)"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
+                "WHERE b.id = $nid "
+                "RETURN a.id, a.name, a.type, a.description, a.uid",
+                "id agtype, name agtype, type agtype, description agtype, uid agtype",
+                {"nid": node_id},
             )
             upstream_rows = cur.fetchall()
 

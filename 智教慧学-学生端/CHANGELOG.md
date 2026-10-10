@@ -6,6 +6,7 @@
 ## [0.1.0] - 2026-10-04
 
 ### Fixed
+- AGE Cypher 查询全面参数化（2026-10-10，工程卫生，STATUS 已知问题 6 治本）：AGE 1.5 的 cypher() 第三参只接受协议级绑定参数，psycopg2 只做客户端拼接产生不了——这正是历史上"AGE 参数绑定不可用"、全部查询退化为 f-string + _escape 内联转义的根因。新增 `ai/app/kg_pipeline/age_client.py`（psycopg3 扩展协议 + `execute_cypher`：查询体仅 $x 占位、值经 json 走协议参数、图名字面量白名单校验——图名由 API 查询参数透传且历史上无转义直拼，是真实注入面），storage/queries/neighbors/storage_append/rag pipeline/question_analysis 六处 AGE 查询全部迁移，psycopg2 保留给分析类工具的普通 SQL（本就安全绑定）。requirements 新增 psycopg[binary]。真实库冒烟全链路通过（基准图读对齐 318 节点/939 对边、含引号反斜杠换行的特殊字符写入读回无损、参数化 CONTAINS 搜索、注入串字面化、节点/边 CRUD 含重复边拦截、1-hop 邻居、追加合并收编拦截与浮动章节挂载兜底、clear/drop）；**顺带修复冒烟暴露的存量 bug**——`create_node/update_node/_get_node` 的 AS 列签名裸用 SQL 保留字 `desc` 作别名必然语法报错（改造前即坏，加引号修复）；两个 mock 断言测试（收编拦截/别名合并）从 SQL 文本匹配改为 SQL+params 合并视图匹配，ai 全量 188 项回归通过。
 - mastery_service GBK 乱码补丁清理（2026-10-10，工程卫生）：`CONTAINS_RELATION_NAMES` 中历史遗留的 GBK 乱码别名 `"鍖呭惈"` 删除——实测基准图 8 种关系名全为干净中文（建图链路的 normalize_name/词表归一化早已治本），补丁失去存在意义。
 - ai 侧死代码与死配置清理（2026-10-10，工程卫生）：删除仅存于注释与 docstring 的 `quick_profile()`/`local_profile()` 及指向不存在本地 Qwen 端点的 `QUICK_MODEL_*`/`LOCAL_MODEL_*` 配置（STATUS 已知问题 2 治本）——quick 对话遗留的注释行、orchestrator/client 文档示例同步改用真实存在的 profile，`.env.example` 与 `ai/app/config.py` 同步删键（红线 5）。ai 导入冒烟 + 全量 188 项回归通过。
 - 学生接口可选认证全部收敛为严格认证（2026-10-10，工程卫生）：删除 `get_current_user_optional` 依赖与"无凭据回退用户 ID 1"的匿名回退（STATUS 已知问题 3 治本）——practice / learning / knowledge / kg_gateway 共 23 个端点统一改 `get_current_user`（JWT 解码 + 查库验证学生存在，无凭据或伪造身份一律 401），全后端不再存在可匿名访问的学生数据接口；前端路由守卫保证页面必带 token、请求层统一注入 Authorization，行为无感。backend 全量 82 项回归通过。
