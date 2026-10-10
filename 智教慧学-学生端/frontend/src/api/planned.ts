@@ -26,7 +26,7 @@ export const HOME_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/knowledge/graphs', desc: '知识图谱列表（统计卡：图谱数）', status: 'live' },
   { method: 'GET', path: '/learning/dashboard-progress', desc: '学科学习进度（统计卡：平均进度）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records', desc: '做题记录（统计卡：累计做题）', status: 'live' },
-  { method: 'GET', path: '/review/due', desc: '今日到期复习项数（统计卡：待复习）', status: 'live' },
+  // /review/due 与 /stuck-points?status=open 见 REVIEW/STUCK 清单（2026-10-10 契约测试去重）
   { method: 'GET', path: '/stuck-points?status=open', desc: '未解决卡点数（统计卡：卡点）', status: 'live' },
 ]
 
