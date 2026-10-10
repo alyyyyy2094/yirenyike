@@ -46,6 +46,13 @@
 - 已知边界：常驻 ai 服务无自动重载，三服务重启后 deep/agent 线上链路才吃到新配置（管道级 retrieve 已验证）；Reranker 精排对最终答案质量的收益经由"检索序"间接体现
 
 ### 两个已知问题收口——RAG 多图融合 + 测试覆盖与遗留表（2026-10-10，feat/daily-digest 续，合流自 #11/#12 两分支各自记录）
+- [x] **判分钩子失效快照**：practice 判分后（两处调用点，`_invalidate_daily_profile` 与 SM-2 入队/计划核对同纪律）删当日 daily_profiles 行——只失效画像不动作答，每日一题当日固定不换；失败安静降级不阻断提交；下次 GET /api/daily/today 惰性重算
+- [x] **快照补今日做题统计**：answered_today/correct_today 进 snapshot（拉昨日以来的明细行按 UTC 日切 Python 分段聚合），画像卡从"只看昨天"变成活的今日进度
+- [x] **前端**：画像卡统计行今日为主（今日 N 题·答对 M·昨日 X 题；今日未做回退昨日；两者皆无给"从每日一题开始"引导）+ 每日一题答完后出现**「再来一道同考点」**（带 kg_node_name 直达刷题流面板，与错题共性"再练一组"同款）
+- [x] **顺修刷题流直达骨架卡死（真 bug）**：`Practice.vue` 的 `loading` 初始 true 而 `loadAll` 的 flow 分支从不关闭——**全新挂载直达 flow**（主页"再来一道同考点"首次出现的路径）永远卡"正在加载题目…"；既有 E2E 因 keep-alive 缓存过面板实例未暴露。flow 分支补 `loading.value = false`
+- 验证：backend 102 项（+2：失效只删画像保一题/钩子失败降级）+ vue-tsc 0 错误；真实链路——提交 Q1 答对后快照重算（answered_today 2、generated_at 更新、一题保持 83 不变），浏览器主页"今日 2 题·答对 2"与"再来一道同考点"→ B树 刷题流（未做 4/共 5）全链路渲染 ✓
+
+### 两个已知问题收口——RAG 多图融合 + 测试覆盖与遗留表（2026-10-10，feat/daily-digest 续）
 - [x] **RAG 图信号融合多图治本（问题 4）**：切片按自身 `kg_graph_id` 分组查度数——`ChunkResult` 带图身份、`_vector_search` 补查该列、id→图名一次参数化 SQL 解析、逐图 cypher 度数循环（度数循环抽 `_query_entity_degrees` 可测缝），替换原"全部实体只查第一张 completed 图"的默认猜测；无图身份/图解析失败/AGE 异常该组退纯余弦（退化纪律不变，单图库行为等价）；ai 新增 5 项多图回归 + 既有 2 项断言同步新契约，全量 197 过，真实库冒烟融合增益正常
 - [x] **alembic 历史迁移收敛（问题 8 后半，用户拍板改"历史不追溯"旧决策）**：002 删 teachers 建表、e009 删五张教师端遗留表与 students.class_id 建段（evaluation_analysis 在用保留）、012 转 no-op 保留锚点——空库重建不再先建后删；**顺修 e009 downgrade 三处存量地雷**（匿名外键 drop_constraint(None) 必报错 / sa.NullType 不可渲染 / document_chunks 误判重建与遗留表 drop）——临时库实测空库 upgrade head 零遗留表、downgrade 全链到 base 再升回 014 往返一致
 - [x] **测试覆盖补齐（问题 8 前半，一次有边界批次）**：backend 五个零覆盖 service 全部补上（auth 注册哈希+登录契约+明文兼容+更新只动非空字段 / course CRUD / learning 两级掌握度 upsert 与学生隔离 / evaluation AI 建议 upsert / material 清单过滤+删除语义），SQLite 下 BigInteger 主键不自增用改列类型的表副本建表，全量 **100** 项；frontend 测试基建从零建立——vitest 纯函数测试跑 node 环境（不引 jsdom，组件级仍走浏览器 E2E）+ `npm run test` 入口，首批 datetime UTC 语义（getTime 断言不依赖测试机时区）+ planned 契约注册表健全性 **10** 项——**顺手抓出真实重复**：/review/due 双登记，已去重
