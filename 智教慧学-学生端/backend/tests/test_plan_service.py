@@ -1,7 +1,7 @@
 """学习计划回归（方向五）：生成落库/当前查询/删项越权/做题自动核销。不用本机业务数据。"""
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import test_mastery_batch  # noqa: F401  复用测试环境变量引导
 from sqlalchemy import create_engine
@@ -10,12 +10,14 @@ from sqlalchemy.orm import Session
 from app.models.course import Course
 from app.models.learning import StudentKnowledgeMastery
 from app.models.plan import LearningPlan, PlanItem
+from app.models.kg_graph import KgGraph
 from app.services.plan_service import PlanService
 
 
 def make_engine():
     engine = create_engine("sqlite:///:memory:")
     Course.__table__.create(engine)
+    KgGraph.__table__.create(engine)
     StudentKnowledgeMastery.__table__.create(engine)
     LearningPlan.__table__.create(engine)
     PlanItem.__table__.create(engine)
@@ -57,9 +59,15 @@ class PlanServiceTests(unittest.IsolatedAsyncioTestCase):
         self.session = Session(self.engine)
         self.db = make_db(self.session)
         self.session.add(Course(course_id=1, course_name="数据结构", kg_id=7))
+        self.session.add(KgGraph(id=7, graph_name="plan_graph", original_filename="test.md", status="completed"))
         self.session.commit()
+        self.graph_data = {"nodes": [{"name": "链表", "uid": "chain"}, {"name": "栈", "uid": "stack"}]}
+        self.graph_patch = patch("app.services.mastery_service.MasteryService._fetch_graph_data",
+                                 AsyncMock(side_effect=lambda _: self.graph_data))
+        self.graph_patch.start()
 
     async def asyncTearDown(self):
+        self.graph_patch.stop()
         self.session.close()
 
     async def test_save_generated_supersedes_and_persists(self):
@@ -83,7 +91,7 @@ class PlanServiceTests(unittest.IsolatedAsyncioTestCase):
         svc = PlanService()
         await svc.save_generated(1, sample_subjects(), self.db)
         self.session.add(StudentKnowledgeMastery(
-            stu_id=1, kg_node_name="链表", kg_degree=3.0, course_id=1))
+            stu_id=1, kg_node_name="链表", kg_degree=3.0, course_id=1, kg_id=7, answered_count=1))
         self.session.commit()
 
         result = await svc.get_current(1, self.db)
@@ -100,7 +108,7 @@ class PlanServiceTests(unittest.IsolatedAsyncioTestCase):
         svc = PlanService()
         await svc.save_generated(1, sample_subjects(), self.db)
         self.session.add(StudentKnowledgeMastery(
-            stu_id=1, kg_node_name="链表", kg_degree=4.5, course_id=1))  # 0.9 ≥ 0.8
+            stu_id=1, kg_node_name="链表", kg_degree=4.5, course_id=1, kg_id=7, answered_count=1))  # 0.9 ≥ 0.8
         self.session.commit()
 
         done = await svc.check_and_complete(1, 1, "链表", self.db)
@@ -162,6 +170,78 @@ class PlanServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await svc.pending_nodes(1, self.db), ["链表", "栈"])
         # 无计划的学生的 pending 清单为空
         self.assertEqual(await svc.pending_nodes(2, self.db), [])
+
+    async def test_rebound_course_never_completes_old_plan(self):
+        """新图同名高掌握度不能核销旧图计划，读取也不嫁接。"""
+        svc = PlanService()
+        await svc.save_generated(1, sample_subjects(), self.db)
+        self.session.get(Course, 1).kg_id = 8
+        self.session.add(StudentKnowledgeMastery(stu_id=1, course_id=1,
+            kg_id=8, kg_node_name="链表", kg_degree=5, answered_count=1))
+        self.session.commit()
+        commits = self.db.commit.await_count
+        result = await svc.get_current(1, self.db)
+        self.assertTrue(all(i["live_mastery"] is None for i in result["plans"][0]["items"]))
+        self.assertEqual(await svc.check_and_complete(1, 1, "链表", self.db), 0)
+        self.assertEqual(await svc.pending_nodes(1, self.db), [])
+        self.assertEqual(self.db.commit.await_count, commits)
+        self.assertEqual(self.session.query(PlanItem).filter_by(status="done").count(), 0)
+
+    async def test_invalid_mastery_identity_is_not_live_or_completed(self):
+        svc = PlanService()
+        await svc.save_generated(1, sample_subjects(), self.db)
+        row = StudentKnowledgeMastery(stu_id=1, course_id=1, kg_id=7,
+            kg_node_name="链表", kg_node_uid="chain", kg_degree=5, answered_count=1)
+        self.session.add(row)
+        self.session.commit()
+        for graph_id, uid, count in [(8, "chain", 1), (None, "chain", 1),
+                                     (7, "conflict", 1), (7, "chain", 0)]:
+            with self.subTest(graph_id=graph_id, uid=uid, count=count):
+                row.kg_id, row.kg_node_uid, row.answered_count = graph_id, uid, count
+                self.session.commit()
+                commits = self.db.commit.await_count
+                result = await svc.get_current(1, self.db)
+                self.assertIsNone(result["plans"][0]["items"][0]["live_mastery"])
+                self.assertEqual(await svc.check_and_complete(1, 1, "链表", self.db), 0)
+                self.assertEqual(self.db.commit.await_count, commits)
+
+    async def test_graph_missing_duplicate_or_unavailable_is_read_only(self):
+        svc = PlanService()
+        await svc.save_generated(1, sample_subjects(), self.db)
+        self.session.add(StudentKnowledgeMastery(stu_id=1, course_id=1, kg_id=7,
+            kg_node_name="链表", kg_node_uid="chain", kg_degree=5, answered_count=1))
+        self.session.commit()
+        for data in [None, {"nodes": []}, {"nodes": [{"name": "链表"}, {"name": "链表"}]}]:
+            with self.subTest(data=data):
+                self.graph_data = data
+                commits = self.db.commit.await_count
+                result = await svc.get_current(1, self.db)
+                self.assertIsNone(result["plans"][0]["items"][0]["live_mastery"])
+                self.assertEqual(await svc.check_and_complete(1, 1, "链表", self.db), 0)
+                self.assertEqual(self.db.commit.await_count, commits)
+
+    async def test_missing_uid_and_valid_zero_keep_existing_semantics(self):
+        svc = PlanService()
+        await svc.save_generated(1, sample_subjects(), self.db)
+        row = StudentKnowledgeMastery(stu_id=1, course_id=1, kg_id=7,
+            kg_node_name="链表", kg_degree=0, answered_count=1)
+        self.session.add(row)
+        self.session.commit()
+        result = await svc.get_current(1, self.db)
+        self.assertEqual(result["plans"][0]["items"][0]["live_mastery"], 0)
+        self.assertEqual(await svc.check_and_complete(1, 1, "链表", self.db), 0)
+        row.kg_degree = 5
+        self.session.commit()
+        self.assertEqual(await svc.check_and_complete(1, 1, "链表", self.db), 1)
+
+    async def test_graph_timeout_never_completes(self):
+        svc = PlanService()
+        await svc.save_generated(1, sample_subjects(), self.db)
+        with patch("app.services.mastery_service.MasteryService._fetch_graph_data",
+                   AsyncMock(side_effect=TimeoutError)):
+            result = await svc.get_current(1, self.db)
+            self.assertIsNone(result["plans"][0]["items"][0]["live_mastery"])
+            self.assertEqual(await svc.check_and_complete(1, 1, "链表", self.db), 0)
 
 
 if __name__ == "__main__":
