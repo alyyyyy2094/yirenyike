@@ -6,6 +6,7 @@
 ## [0.1.0] - 2026-10-04
 
 ### Fixed
+- mastery_service GBK 乱码补丁清理（2026-10-10，工程卫生）：`CONTAINS_RELATION_NAMES` 中历史遗留的 GBK 乱码别名 `"鍖呭惈"` 删除——实测基准图 8 种关系名全为干净中文（建图链路的 normalize_name/词表归一化早已治本），补丁失去存在意义。
 - ai 侧死代码与死配置清理（2026-10-10，工程卫生）：删除仅存于注释与 docstring 的 `quick_profile()`/`local_profile()` 及指向不存在本地 Qwen 端点的 `QUICK_MODEL_*`/`LOCAL_MODEL_*` 配置（STATUS 已知问题 2 治本）——quick 对话遗留的注释行、orchestrator/client 文档示例同步改用真实存在的 profile，`.env.example` 与 `ai/app/config.py` 同步删键（红线 5）。ai 导入冒烟 + 全量 188 项回归通过。
 - 学生接口可选认证全部收敛为严格认证（2026-10-10，工程卫生）：删除 `get_current_user_optional` 依赖与"无凭据回退用户 ID 1"的匿名回退（STATUS 已知问题 3 治本）——practice / learning / knowledge / kg_gateway 共 23 个端点统一改 `get_current_user`（JWT 解码 + 查库验证学生存在，无凭据或伪造身份一律 401），全后端不再存在可匿名访问的学生数据接口；前端路由守卫保证页面必带 token、请求层统一注入 Authorization，行为无感。backend 全量 82 项回归通过。
 - 后端时钟统一 UTC（2026-10-09）：consolidation_service 的 SM-2 调度 5 处 Python 本地 `datetime.now()` 改 `_utcnow()`（naive UTC），与全库 DateTime 列的 `func.now()` 同时钟（PG 服务器时区 Etc/UTC、SQLite CURRENT_TIMESTAMP 同为 UTC）——消除"created_at 存 UTC、due_date 取本地"的混用，前端 utils/datetime.ts 按 UTC 解释转本地展示的口径自此对全部字段成立。表现变化：复习到期/7 天前瞻按 UTC 日切，"明天到期"= 评分后整 24 小时对齐。backend 回归 75 项全过。

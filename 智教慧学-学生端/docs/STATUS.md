@@ -157,7 +157,7 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 3. ~~部分学生接口可选认证且回退用户 ID 1~~（2026-10-10 已收敛）：删除 `get_current_user_optional` 与 uid=1 匿名回退，practice/learning/knowledge/kg_gateway 共 23 个端点全部改 `get_current_user` 严格学生认证（解码 + 查库验证学生存在，无凭据/伪造一律 401）；前端路由守卫 + 请求层统一带 token，行为无感
 4. RAG 图信号融合只查默认第一张图（`ai/app/engines/rag/pipeline.py` `resolve_default_graph`），多图语义不一致
 5. 删图谱时 AGE 清图是尽力而为，失败仅告警，可能留孤儿图（`backend/app/api/knowledge.py`）
-6. AGE Cypher 用 f-string 拼接（有转义非参数化）；`mastery_service.py:27` 存在 GBK 乱码补丁 `"鍖呭惈"`
+6. ~~`mastery_service.py:27` GBK 乱码补丁~~（2026-10-10 已清理）：实测基准图 8 种关系名全为干净中文（"鍖呭惈"无残留），补丁删除；AGE Cypher f-string 拼接的参数化改造见下条
 7. `.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效；模型 Key 已配置（2026-10-07 真实模型双账号验收通过，原"Key 为空"状态解除）
 8. backend 已新增 B 掌握度契约/记账测试，其他业务与 frontend 自动化覆盖仍待补；alembic 迁移会建 teachers 等遗留表（历史不追溯）
 9. ai 存量 6 个单元测试失败（test_pruning / test_kg_hierarchical / test_cross_chapter_cap，stash 对照确认与 2026-10-04 提示词清理无关），待排查；本地 ai venv 缺 pytest，已在 requirements.txt 显式补声明
