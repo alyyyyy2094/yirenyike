@@ -104,6 +104,95 @@ export async function sendQuickMessage(
   }
 }
 
+/** 引导式问答的元信息（SSE meta 事件；策略册名与级别由 ai 服务端判定） */
+export interface GuidedHintMeta {
+  strategy: string
+  strategy_name: string
+  level: number | null
+  lecture: boolean
+}
+
+/**
+ * 引导式问答 — 流式调用（题目问答的引导模式；题目上下文与判分状态由服务端判定）
+ */
+export async function sendGuidedHint(
+  questionId: number,
+  opts: { level?: number; unveil?: boolean; repeat?: boolean; studentAnswer?: string },
+  onMeta: (meta: GuidedHintMeta) => void,
+  onChunk: (chunk: ChatChunk) => void,
+  onDone: () => void,
+  onError: (err: Error) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  try {
+    const token = localStorage.getItem('token')
+    const body: Record<string, unknown> = {
+      question_id: questionId,
+      level: opts.level ?? 1,
+      unveil: opts.unveil ?? false,
+      repeat: opts.repeat ?? false,
+    }
+    if (opts.studentAnswer) body.student_answer = opts.studentAnswer
+    const response = await fetch(`${API_BASE}/ai/chat/guided`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+      signal,
+    })
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+    }
+
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        const trimmed = line.trim()
+        if (!trimmed || !trimmed.startsWith('data: ')) continue
+
+        const data = trimmed.slice(6)
+        if (data === '[DONE]') {
+          onDone()
+          return
+        }
+
+        try {
+          const parsed = JSON.parse(data) as (ChatChunk & Partial<GuidedHintMeta> & { meta?: GuidedHintMeta; error?: string })
+          if (parsed.meta) {
+            onMeta(parsed.meta)
+          } else if (parsed.error) {
+            // 明牌错误事件（LLM 失败无降级空间）：以错误结束，不再等 [DONE]
+            onError(new Error(parsed.error))
+            return
+          } else if (parsed.content || parsed.reasoning) {
+            onChunk(parsed)
+          }
+        } catch {
+          // 忽略解析错误
+        }
+      }
+    }
+
+    onDone()
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return
+    onError(err instanceof Error ? err : new Error(String(err)))
+  }
+}
+
 /**
  * 深度解答 — 流式调用（调用 DeepSeek）
  */

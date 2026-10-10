@@ -151,6 +151,109 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
     )
 
 
+@router.post("/chat/guided")
+async def guided_chat(request: Request, current_user: dict = Depends(get_current_user)):
+    """引导式问答 — 题目问答的引导模式（SSE 透传到 ai /rag/chat/guided）
+
+    题目上下文（题干/选项/题型/挂接知识点）一律以题库为准，客户端传参不采信；
+    判分状态由服务端查做题记录最新一行判定（unsubmitted/passed/failed），
+    已判分或 unveil 时进入讲解态并把题库参考答案注入 ai（级别提示请求不携带答案——
+    ai 侧物理隔离）。选项为题库 json 列的 dict 形态（{"A": "..."}），归一为 "A. xxx" 列表。
+    """
+    body = await request.json()
+    question_id = body.get("question_id")
+    if not question_id:
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"error": "缺少 question_id 参数"}, status_code=400)
+
+    from sqlalchemy import select
+
+    from app.core.database import async_session
+    from app.models.exercise_record import ExerciseRecord
+    from app.models.question import Question
+
+    async with async_session() as db:
+        question = (await db.execute(
+            select(Question).where(Question.question_id == int(question_id))
+        )).scalar_one_or_none()
+        if question is None:
+            raise HTTPException(status_code=404, detail="题目不存在")
+        last_record = (await db.execute(
+            select(ExerciseRecord.do_isTrue, ExerciseRecord.do_score)
+            .where(
+                ExerciseRecord.stu_id == current_user["id"],
+                ExerciseRecord.question_id == int(question_id),
+            )
+            .order_by(ExerciseRecord.do_id.desc())
+            .limit(1)
+        )).first()
+
+    # 判分状态以做题记录为准（客户端不可自选）：客观题看 do_isTrue，主观题看 do_score<6
+    judge_status = "unsubmitted"
+    if last_record is not None:
+        is_true, score = last_record
+        if is_true is not None:
+            judge_status = "passed" if is_true else "failed"
+        elif score is not None:
+            judge_status = "passed" if score >= 6.0 else "failed"
+
+    # 题库 question_options 为 json 列，实际存 dict（{"A": "..."}）——归一为 "A. xxx" 列表
+    raw_options = question.question_options
+    if isinstance(raw_options, dict):
+        options = [f"{k}. {v}" for k, v in raw_options.items()]
+    elif isinstance(raw_options, list):
+        options = [str(x) for x in raw_options]
+    else:
+        options = []
+
+    try:
+        level = int(body.get("level") or 1)
+    except (TypeError, ValueError):
+        level = 1
+
+    unveil = bool(body.get("unveil"))
+    lecture_mode = unveil or judge_status != "unsubmitted"
+
+    payload = {
+        "question_description": question.question_description,
+        "question_type": question.question_type,
+        "question_options": options,
+        "kg_node_name": question.kg_node_name,
+        "student_answer": body.get("student_answer"),
+        "judge_status": judge_status,
+        "level": level,
+        "unveil": unveil,
+        "repeat": bool(body.get("repeat")),
+        "history": body.get("history") or [],
+        # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
+        "reader_profile": await _build_reader_profile(current_user["id"]),
+        "stuck_points": await _build_stuck_context(current_user["id"]),
+    }
+    if lecture_mode:
+        payload["reference_answer"] = question.question_answer
+        payload["question_explanation"] = question.question_explanation
+
+    async def proxy_stream():
+        try:
+            async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
+                async with client.stream(
+                    "POST",
+                    f"{settings.AI_SERVICE_URL}/rag/chat/guided",
+                    headers=_ai_headers(),
+                    json=payload,
+                ) as resp:
+                    async for chunk in resp.aiter_bytes():
+                        yield chunk
+        except httpx.RemoteProtocolError:
+            pass
+
+    return StreamingResponse(
+        proxy_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @router.post("/agent/chat")
 async def agent_chat(request: Request, current_user: dict = Depends(get_current_user)):
     """智能体模式对话 — SSE 透传到 AI 引擎 Agent 路由"""

@@ -24,6 +24,10 @@ QA_TYPES = {"Q_A", "q_a"}
 PASS_SCORE = 6.0
 
 
+class QAScoreUnavailableError(RuntimeError):
+    """简答题 AI 评分服务不可用（重试后仍失败）——本次提交不落库（失败=未提交）。"""
+
+
 class PracticeService:
     async def create_question(self, data: QuestionCreate, db: AsyncSession) -> QuestionResponse:
         kg_id = await self._get_course_kg_id(data.course_id, db)
@@ -77,7 +81,8 @@ class PracticeService:
         规则（依据 questions.question_type）：
         - single_choice / multiple_choice / T_or_F：do_isTrue 生效（比较答案），do_score 置 null；
         - Fill_blanks：do_score 按空给分（满分/填空总数 × 填对数量），do_isTrue 置 null；
-        - Q_A：do_score 由大模型根据题目答案对比学生回答酌情给分（满分 10 分，float），do_isTrue 置 null。
+        - Q_A：do_score 由大模型根据题目答案对比学生回答酌情给分（满分 10 分，float），do_isTrue 置 null；
+          评分失败重试一次，仍失败抛 QAScoreUnavailableError（接口 503，本次提交不落库——失败=未提交）。
 
         iserror_firstly（首次作答是否错误）采用历史首次判定：
         - 客观题：首次作答做错为 true；
@@ -387,34 +392,43 @@ class PracticeService:
     ) -> float:
         """简答题大模型评分：根据题目答案对比学生回答酌情给分（满分 10 分，float）。
 
-        调用 AI 服务评分接口；若 AI 服务不可用，则降级为 0 分并记录日志。
+        失败语义（2026-10-09）：调用失败重试一次，仍失败抛 QAScoreUnavailableError，
+        本次提交不落库（失败=未提交）——静默落 0 分会污染掌握度与错题账本。
+        评分为 0 是有效评分结果（学生答错了），与"评分失败"是两回事。
         """
-        try:
-            import httpx
-            from app.core.config import settings
+        import httpx
+        from app.core.config import settings
 
-            async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-                resp = await client.post(
-                    f"{settings.AI_SERVICE_URL}/analysis/qa_score",
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
-                    json={
-                        "question_description": question_description,
-                        "question_answer": question_answer,
-                        "stu_answer": stu_answer,
-                    },
+        last_error: Exception | None = None
+        for attempt in range(2):
+            try:
+                async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+                    resp = await client.post(
+                        f"{settings.AI_SERVICE_URL}/analysis/qa_score",
+                        headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                        json={
+                            "question_description": question_description,
+                            "question_answer": question_answer,
+                            "stu_answer": stu_answer,
+                        },
+                    )
+                    resp.raise_for_status()
+                    result = resp.json()
+                    score = float(result.get("score", 0.0))
+                    # 限制在 0~10 分范围内
+                    return max(0.0, min(10.0, round(score, 2)))
+            except Exception as e:
+                last_error = e
+                logger.warning(
+                    "[PracticeService] Q_A 大模型评分失败（第 %d 次尝试）: %s", attempt + 1, e
                 )
-                resp.raise_for_status()
-                result = resp.json()
-                score = float(result.get("score", 0.0))
-                # 限制在 0~10 分范围内
-                return max(0.0, min(10.0, round(score, 2)))
-        except Exception as e:
-            import logging
-            logging.getLogger(__name__).error(
-                f"[PracticeService] Q_A 大模型评分失败，降级为 0 分: {e}",
-                exc_info=True,
-            )
-            return 0.0
+        logger.error(
+            "[PracticeService] Q_A 大模型评分重试后仍失败，本次提交按未保存处理: %s",
+            last_error,
+        )
+        raise QAScoreUnavailableError(
+            "AI 评分服务暂不可用，本次提交未保存，请稍后重试"
+        ) from last_error
 
     @staticmethod
     def _judge_first_error(
