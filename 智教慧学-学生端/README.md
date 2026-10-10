@@ -10,6 +10,7 @@
 - 主页（含学习概览）：个人信息（首字符头像、评级、座右铭与编辑入口）、**今日提醒横幅**（SM-2 到期/卡点/计划核销聚合，有任务粉色强调一键直达、清完安静确认、零记录引导开始）、学科进度与"为你推荐"（未做新题按掌握度薄弱加权，薄弱知识点的题优先）、巩固跳转、AI 学习分析、统计卡（图谱数/平均进度/待复习/卡点/计划完成，后三卡可点击直达且到期时高亮提醒）和功能地图。
 - 知识图谱探索：选择图谱、查看节点与边、搜索知识点、查看节点详情和关联题目、按掌握度档位染色、双击知识点查看 1-hop 关联子图；全图总览按章节聚簇布局（默认聚焦重点：骨架章 + 枢纽 + 薄弱），"薄弱/未学"统计一键直达该补的课，搜索命中自动点亮前置上游链路，标签分级与 hover 邻域聚焦降噪。
 - 笔记追加合并：上传笔记与基准图做差集预览，确认后合并落库，浮动章节按 BGE 语义相似度挂载进基准章节树；跨章收编拦截保证笔记不会把其他章已有知识点"收编"进自己的章节子树（题库/复习路径不跨章串味）；合并内容切片进入 RAG 检索域（deep 问答可引用笔记出处）。
+- 视频导入：粘贴 B 站视频链接（BV 号/短链/分 P/分享文本），AI 基于视频字幕整理成结构化学习笔记（中文/LaTeX 公式/章节标题带原片时间戳跳转链接），可预览、复制、下载 .md 后走「笔记合并」进基准图；字幕优先（人工 > AI），AI 字幕需在 .env 配置 BILIBILI_COOKIE 登录态，无字幕视频明牌失败（一期不做音频转写兜底）。
 - 同名异义拆分：图谱页节点详情可对"一名多义"节点（如链表与线索二叉树的头结点）按章语境聚类分析，人工裁决拆走哪个语境并命名新节点，确认制落库（题目/掌握度保留在原名节点，首例"头结点·线索二叉树"已在基准图落地）。
 - 期末急救：上传往年试卷（PDF/MD/TXT）→ LLM 结构化拆题 → 按知识点挂接基准图（置信度分级+低置信度人工确认，试卷不建图）→ 单卷考点统计 → 多卷聚合 ROI 复习路径（考频×分值×薄弱，可复算）→ 薄弱点一键去练。
 - 错题共性：按知识点/题型汇总当前错题（已接真实接口，不诊断具体误区）；可选「AI 归纳误区」按知识点提炼共性理解偏差与补救建议（软证据仅供参考）；「再练一组」带知识点直进刷题流。
@@ -180,6 +181,7 @@ npm run dev
 | 图谱版本迁移 | `POST /api/kg/migration/plan`（三级配对预览：同名/别名/向量）、`POST /api/kg/migration/confirm/{task_id}`（确认制改写学习记录并把基准角色交给新图；均需登录） |
 | 我的资料 | `GET /api/materials`、`GET /api/materials/{id}`（原版全文）、`DELETE /api/materials/{id}`（删存档+检索切片，图谱知识保留） |
 | 期末急救 | `POST /api/exam/papers`（上传试卷解析）、`GET /api/exam/papers/status/{task_id}`、`GET /api/exam/papers/{id}`、`PUT /api/exam/questions/{id}`（人工改挂）、`POST /api/exam/papers/{id}/confirm`、`POST /api/exam/papers/{id}/ingest`（卷题入库可练，M3）、`DELETE /api/exam/papers/{id}`、`GET /api/exam/overview`（聚合+ROI 复习路径）、`POST /api/exam/advice`（LLM 建议文案）、`POST /api/exam/answers`（服务间，批量生成卷题答案；均需登录） |
+| 视频导入 | `POST /api/video/notes`（提交 B 站视频转笔记任务，异步）、`GET /api/video/notes/status/{task_id}`（轮询，terminal 回写笔记 Markdown，章节标题带原片时间戳跳转链接）、`GET /api/video/notes`（清单）、`DELETE /api/video/notes/{id}`（均需登录；字幕优先，AI 字幕需 `.env` 配 `BILIBILI_COOKIE`，无字幕明牌失败） |
 | AI 对话 | `POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（可选 `source_document_ids` 指定资料问答）、`POST /api/ai/chat/guided`（引导式问答：题目上下文与判分状态服务端判定，参考答案仅讲解态注入，level 1~3/unveil/repeat）、`POST /api/ai/agent/chat`（SSE） |
 | AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question`、`POST /api/ai/analysis/stuck_extract`（卡点提炼）、`POST /api/ai/analysis/stuck_distill`（卡点归并）、`POST /api/ai/analysis/mistake_insight`（错题误区归纳） |
 | OCR | `POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |

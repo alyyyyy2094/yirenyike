@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     # MCP 数据库服务 (FastMCP SSE)
     MCP_DB_URL: str = ""
 
+    # 视频导入（B 站字幕拉取）：完整 Cookie 头（至少 SESSDATA=...；AI 字幕必须登录态，
+    # 留空则仅人工字幕视频可用）。惰性读取，改 .env 重启服务生效
+    BILIBILI_COOKIE: str = ""
+
     # BGE 嵌入模型（2026-10-05 起用轻量版 bge-small-zh-v1.5，512 维；换模型需同步 BGE_M3_DIM）
     BGE_M3_URL: str = ""
     BGE_M3_DIM: int = 512
