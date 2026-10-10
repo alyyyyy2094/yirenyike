@@ -45,6 +45,12 @@
 - [x] **附带修复：RerankerClient 与 EmbeddingClient 补 `trust_env=False`**——E2E 途中实测系统代理劫持 localhost 调用（embedding 客户端无信任环境参数返回 502、带参数的 reranker 客户端正常），与 2026-10-08 LLM 客户端治本同款，两处 httpx 补参数
 - 已知边界：常驻 ai 服务无自动重载，三服务重启后 deep/agent 线上链路才吃到新配置（管道级 retrieve 已验证）；Reranker 精排对最终答案质量的收益经由"检索序"间接体现
 
+### 两个已知问题收口——RAG 多图融合 + 测试覆盖与遗留表（2026-10-10，feat/daily-digest 续，合流自 #11/#12 两分支各自记录）
+- [x] **RAG 图信号融合多图治本（问题 4）**：切片按自身 `kg_graph_id` 分组查度数——`ChunkResult` 带图身份、`_vector_search` 补查该列、id→图名一次参数化 SQL 解析、逐图 cypher 度数循环（度数循环抽 `_query_entity_degrees` 可测缝），替换原"全部实体只查第一张 completed 图"的默认猜测；无图身份/图解析失败/AGE 异常该组退纯余弦（退化纪律不变，单图库行为等价）；ai 新增 5 项多图回归 + 既有 2 项断言同步新契约，全量 197 过，真实库冒烟融合增益正常
+- [x] **alembic 历史迁移收敛（问题 8 后半，用户拍板改"历史不追溯"旧决策）**：002 删 teachers 建表、e009 删五张教师端遗留表与 students.class_id 建段（evaluation_analysis 在用保留）、012 转 no-op 保留锚点——空库重建不再先建后删；**顺修 e009 downgrade 三处存量地雷**（匿名外键 drop_constraint(None) 必报错 / sa.NullType 不可渲染 / document_chunks 误判重建与遗留表 drop）——临时库实测空库 upgrade head 零遗留表、downgrade 全链到 base 再升回 014 往返一致
+- [x] **测试覆盖补齐（问题 8 前半，一次有边界批次）**：backend 五个零覆盖 service 全部补上（auth 注册哈希+登录契约+明文兼容+更新只动非空字段 / course CRUD / learning 两级掌握度 upsert 与学生隔离 / evaluation AI 建议 upsert / material 清单过滤+删除语义），SQLite 下 BigInteger 主键不自增用改列类型的表副本建表，全量 **100** 项；frontend 测试基建从零建立——vitest 纯函数测试跑 node 环境（不引 jsdom，组件级仍走浏览器 E2E）+ `npm run test` 入口，首批 datetime UTC 语义（getTime 断言不依赖测试机时区）+ planned 契约注册表健全性 **10** 项——**顺手抓出真实重复**：/review/due 双登记，已去重
+- 已知边界：覆盖补齐是"零覆盖 service 清零 + 前端基建立起来"，非全覆盖宣言；组件级前端测试仍以浏览器 E2E 为准；本分支基于 main(ecb6221) 切出，未含 feat/node-split 的 9 个 commit（含其 STATUS 销账记录），两分支合 main 时 STATUS 需手工合流
+
 ### 每日触达定时任务——每日画像 + 每日一题（2026-10-10，feat/daily-digest）
 - [x] **backend**：alembic **014** 两表（daily_profiles / daily_questions，各按 (stu_id, 日期) 唯一）+ `daily_service.py`（快照纯只读聚合：分课程掌握均值/薄弱 Top5/昨日做题对错；一题复用既有加权抽题"为你推荐"口径，不引入第二套抽题逻辑；时钟 UTC 与账本同纪律）+ `GET /api/daily/today`（严格学生认证）+ `POST /api/internal/daily/refresh`（X-Service-Token 服务间认证，遍历全部学生幂等预热）
 - [x] **惰性兜底（关键健壮性）**：当日行缺失时 GET /daily/today 现场生成落库（唯一约束冲突静默让位并发方）——单人自用机器凌晨多半关机，定时任务只是预热，不开机也不穿帮；作答状态查询时实时核对不落库存（避免状态漂移）
@@ -181,11 +187,11 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 1. ~~每日画像/每日一题定时任务未实现~~（2026-10-10 已落地，见"每日触达定时任务"节）
 2. ~~quick 对话定义了 `quick_profile()` 但实际用 `deepseek_profile()`~~（2026-10-10 已清理）：`quick_profile()`/`local_profile()` 死函数与 `QUICK_MODEL_*`/`LOCAL_MODEL_*` 配置（指向不存在的本地 Qwen 端点）已删除，quick/deep/agent 统一走 `deepseek_profile()`/`remote_profile()`；`.env.example` 已同步
 3. ~~部分学生接口可选认证且回退用户 ID 1~~（2026-10-10 已收敛）：删除 `get_current_user_optional` 与 uid=1 匿名回退，practice/learning/knowledge/kg_gateway 共 23 个端点全部改 `get_current_user` 严格学生认证（解码 + 查库验证学生存在，无凭据/伪造一律 401）；前端路由守卫 + 请求层统一带 token，行为无感
-4. RAG 图信号融合只查默认第一张图（`ai/app/engines/rag/pipeline.py` `resolve_default_graph`），多图语义不一致
+4. ~~RAG 图信号融合只查默认第一张图~~（2026-10-10 治本：切片按自身 kg_graph_id 分组查度数，见"两个已知问题收口"节）
 5. ~~删图谱时 AGE 清图是尽力而为，失败仅告警，可能留孤儿图~~（2026-10-10 治本）：删除链路改为"ai 清理校验状态 + 重试一次，失败保留 kg_graphs 记录 502 明牌可重试"（原实现 ai 报错也照常删行）；检索切片删除挪到清理成功后（失败零副作用）；回归 `test_delete_graph_guard.py` 3 项（连接失败/上游 502/成功删除）；存量体检工具 `ai/scripts/audit_orphan_graphs.py`（只读列出 + --drop --yes 确认制删除）——实测清掉历史孤儿图 kg_ds_textbook_cf3dcc12，复检无孤儿
 6. ~~AGE Cypher 用 f-string 拼接（有转义非参数化）~~（2026-10-10 治本）：AGE 层查询全部经 `age_client.execute_cypher` 参数化——AGE 1.5 的 cypher() 第三参只接受协议级参数，psycopg2 客户端拼接产生不了是历史上"参数绑定不可用"的根因，改用 psycopg3 扩展协议（值走 $n 绑定；图名只能为字面量，经字符集白名单校验——图名由 API 查询参数透传、历史上无转义直拼，是真实注入面）。真实库冒烟全链路通过（基准图读对齐 318/939、特殊字符往返无损、节点/边 CRUD、收编拦截、浮动章节挂载兜底）；顺带修复裸 `desc` 保留字列别名致 create/update/_get_node 三方法必然报错的存量 bug（冒烟暴露）；ai 新增 psycopg[binary] 依赖（psycopg2 保留给分析类工具的普通 SQL）
 7. ~~`.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效~~（2026-10-10 已清理）：本地 `.env` 已为空（安静降级不注册 MCP 工具），`.env.example` 的两个失效默认地址（公网/内网 IP 与 MCP_PROXY）改为留空并明牌降级语义；模型 Key 已配置（2026-10-07 真实模型双账号验收通过，原"Key 为空"状态解除）
-8. backend 已新增 B 掌握度契约/记账测试，其他业务与 frontend 自动化覆盖仍待补；alembic 迁移会建 teachers 等遗留表（历史不追溯）
+8. ~~backend 业务与 frontend 自动化覆盖仍待补；alembic 迁移会建 teachers 等遗留表~~（2026-10-10 收口：五个零覆盖 service 测试补齐 + vitest 基建落地；历史迁移收敛后空库重建零遗留表，见"两个已知问题收口"节；组件级前端测试仍以浏览器 E2E 为准）
 9. ~~ai 存量 6 个单元测试失败~~（2026-10-10 已解）：根因是本地 venv 没装 requirements.txt 里已声明的 pytest-asyncio（6 个失败全是 @pytest.mark.asyncio 异步测试，插件缺失即跳过报错），安装后 188 项全过——代码本身零问题，属环境未同步依赖
 10. ~~掌握度层级树遇自环"包含"边递归爆栈~~（2026-10-05 已修）：笔记合并写入层漏剔除自环（主建图路径有剔除、追加合并路径没有），致 mastery/hierarchy 无限递归爆栈且被 try/except 静默吞掉——已清存量 9 条自环、storage_append 写入跳过自环、mastery 建树加 on_path 防环兜底
 11. ~~本机代理软件间歇性 TLS 劫持 api.deepseek.com~~（2026-10-08 治本：ai LLMClient 两处 httpx 加 trust_env=False 绕过系统代理，实测不再复现；退避重试保留兜底）
