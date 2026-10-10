@@ -24,7 +24,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.database import async_session, get_db
-from app.core.deps import get_current_user_optional
+from app.core.deps import get_current_user
 from app.models.source_document import SourceDocument
 from app.services.kg_graph_service import KgGraphService
 from app.services.mastery_service import MasteryService
@@ -97,7 +97,7 @@ async def start_kg_build(
     file: UploadFile = File(...),
     course_id: int | None = Form(None),
     scope: str = Form("material"),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
 ):
     """提交知识图谱构建任务 — 创建元数据记录后转发到 AI 引擎
 
@@ -322,7 +322,7 @@ def _flatten_hierarchy_mastery(hierarchy: dict) -> dict[str, float | None]:
 async def get_graph_data(
     request: Request,
     with_mastery: bool = Query(False, description="按当前学生合入节点掌握度（0~1；null=未学过）"),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
     """获取知识图谱全量数据。
@@ -379,37 +379,37 @@ async def get_graph_neighbors(request: Request):
 # ---------------------------------------------------------------------------
 
 @router.post("/graph/node")
-async def create_node(request: Request, current_user: dict = Depends(get_current_user_optional)):
+async def create_node(request: Request, current_user: dict = Depends(get_current_user)):
     """创建节点 — 代理到 AI 引擎"""
     return await _proxy(request, "POST", "/kg/graph/node")
 
 
 @router.put("/graph/node/{node_id}")
-async def update_node(node_id: str, request: Request, current_user: dict = Depends(get_current_user_optional)):
+async def update_node(node_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     """更新节点 — 代理到 AI 引擎"""
     return await _proxy(request, "PUT", f"/kg/graph/node/{node_id}")
 
 
 @router.delete("/graph/node/{node_id}")
-async def delete_node(node_id: str, request: Request, current_user: dict = Depends(get_current_user_optional)):
+async def delete_node(node_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     """删除节点 — 代理到 AI 引擎"""
     return await _proxy(request, "DELETE", f"/kg/graph/node/{node_id}")
 
 
 @router.post("/graph/edge")
-async def create_edge(request: Request, current_user: dict = Depends(get_current_user_optional)):
+async def create_edge(request: Request, current_user: dict = Depends(get_current_user)):
     """创建边 — 代理到 AI 引擎"""
     return await _proxy(request, "POST", "/kg/graph/edge")
 
 
 @router.put("/graph/edge")
-async def update_edge(request: Request, current_user: dict = Depends(get_current_user_optional)):
+async def update_edge(request: Request, current_user: dict = Depends(get_current_user)):
     """更新边 — 代理到 AI 引擎"""
     return await _proxy(request, "PUT", "/kg/graph/edge")
 
 
 @router.delete("/graph/edge")
-async def delete_edge(request: Request, current_user: dict = Depends(get_current_user_optional)):
+async def delete_edge(request: Request, current_user: dict = Depends(get_current_user)):
     """删除边 — 代理到 AI 引擎"""
     return await _proxy(request, "DELETE", "/kg/graph/edge")
 
@@ -423,7 +423,7 @@ async def delete_edge(request: Request, current_user: dict = Depends(get_current
 async def start_kg_merge(
     file: UploadFile = File(...),
     target_graph_id: int | None = Form(None),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
 ):
     """上传笔记/讲义 → 追加合并进基准图（抽取后出预览，用户确认才落库）"""
     original_name = file.filename or "upload"

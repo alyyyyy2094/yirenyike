@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.database import async_session
-from app.core.deps import get_current_user_optional
+from app.core.deps import get_current_user
 from app.schemas.kg_graph import KgGraphResponse, KgGraphScopeUpdate
 from app.services.kg_graph_service import KgGraphService
 
@@ -12,7 +12,7 @@ router = APIRouter()
 
 @router.get("/graphs", response_model=list[KgGraphResponse])
 async def list_graphs(scope: str | None = Query(default=None),
-                      current_user: dict = Depends(get_current_user_optional)):
+                      current_user: dict = Depends(get_current_user)):
     """获取知识图谱列表（含 pending 状态自动对账）；scope 可选过滤 base 基准图 / material 资料图"""
     kg_service = KgGraphService()
     async with async_session() as db:
@@ -24,7 +24,7 @@ async def list_graphs(scope: str | None = Query(default=None),
 
 @router.put("/graphs/{graph_id}/scope", response_model=KgGraphResponse)
 async def set_graph_scope(graph_id: int, data: KgGraphScopeUpdate,
-                          current_user: dict = Depends(get_current_user_optional)):
+                          current_user: dict = Depends(get_current_user)):
     """修改图谱分级标记（改善项 3）：base 基准图 / material 资料图"""
     if data.scope not in ("base", "material"):
         raise HTTPException(status_code=400, detail="scope 只能为 base 或 material")
@@ -67,7 +67,7 @@ async def get_graph_stats(graph_id: int):
 @router.delete("/graphs/{graph_id}")
 async def delete_graph(
     graph_id: int,
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
 ):
     """删除知识图谱（同时清理 AGE 图、document_chunks 和本地文件）"""
     import logging

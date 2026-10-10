@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
-from app.core.deps import get_current_user_optional
+from app.core.deps import get_current_user
 from app.schemas.practice import (
     QuestionCreate,
     QuestionResponse,
@@ -47,7 +47,7 @@ async def get_question(question_id: int, db: AsyncSession = Depends(get_db)):
 @router.post("/submit", response_model=ExerciseRecordResponse)
 async def submit_answer(
     data: ExerciseRecordCreate,
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     stu_id = current_user.get("id")
@@ -62,7 +62,7 @@ async def submit_answer(
 async def get_exercise_records(
     course_id: Optional[int] = Query(None),
     wrong_only: Optional[bool] = Query(False),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取当前学生的做题记录。
@@ -84,7 +84,7 @@ async def get_exercise_records(
 
 @router.get("/wrong-records/grouped")
 async def get_wrong_records_grouped(
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取当前学生按学科分组的错题记录。
@@ -102,7 +102,7 @@ async def get_next_question(
     kg_node_names: Optional[str] = Query(None, description="章节下知识点集合，逗号分隔；空=不限知识点"),
     exclude_question_id: Optional[int] = Query(None, description="排除刚做过的题"),
     source_paper_id: Optional[int] = Query(None, description="来源试卷过滤（试卷模块随机刷）"),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """刷题流抽题：未做过优先 + 做错可重现，排除已做对（2026-10-08 练习交互升级）
@@ -122,7 +122,7 @@ async def get_next_question(
 @router.get("/question-status")
 async def get_question_status(
     course_id: int = Query(...),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """该课程全部题目的做题三态（分类题库对错徽标数据源）：right/wrong；无键=未做"""
@@ -133,7 +133,7 @@ async def get_question_status(
 @router.get("/dashboard/new-question")
 async def get_dashboard_new_question(
     course_id: int = Query(...),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取指定学科下、不在学生做题记录中的随机一道题（仪表盘"跳转练习"用）
@@ -161,7 +161,7 @@ async def get_dashboard_new_question(
 @router.get("/dashboard/record-question")
 async def get_dashboard_record_question(
     course_id: int = Query(...),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取指定学科下、学生做题记录中的随机一道题（仪表盘"做题记录"用）
