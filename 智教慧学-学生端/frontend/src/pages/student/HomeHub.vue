@@ -12,6 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { fetchDashboardProgress } from '@/api/learning'
 import { fetchReviewDue, fetchStuckPoints } from '@/api/consolidation'
 import { fetchCurrentPlans } from '@/api/plans'
+import { fetchDailyToday, type DailyToday, type DailyCourseSnapshot } from '@/api/daily'
 import { fetchCourses, fetchDashboardNewQuestion, fetchDashboardRecordQuestion, type Course } from '@/api/practice'
 import { fetchCurrentUser, updateProfile } from '@/api/auth'
 import { fetchStuAnalysis, type StuAnalysisResult } from '@/api/analysis'
@@ -40,6 +41,48 @@ const planTotal = ref<number | null>(null)
 // 是否有过任何作答记录（区分提醒横幅"全部完成"与"从未开始"两态；
 // 不用 avgProgress 判断——全错作答掌握度为 0，课程进度聚合也覆盖不到树外知识点）
 const hasAnswerRecord = ref<boolean | null>(null)
+
+// ========== 每日触达：今日画像 + 每日一题（接口失败安静降级不渲染该卡） ==========
+const dailyToday = ref<DailyToday | null>(null)
+const dailyVisible = computed(() => {
+  if (!dailyToday.value) return false
+  const hasProfile = (dailyToday.value.profile?.courses ?? []).some(
+    (c) => c.mastery_avg !== null || c.weak_top.length > 0 || c.answered_yesterday > 0,
+  )
+  return hasProfile || dailyToday.value.question !== null
+})
+
+/** 薄弱知识点 chip / 再来一道同考点 → 带知识点直达刷题流面板（与错题共性"再练一组"同款） */
+const practiceWeakNode = (courseId: number, nodeName: string) => {
+  router.push({
+    path: '/student/practice/panel',
+    query: { mode: 'flow', module: String(courseId), names: nodeName },
+  })
+}
+
+/** 画像卡做题统计行：今日为主（判分回刷后实时增长），今日未做题回退昨日 */
+const dailyPracticeLine = (course: DailyCourseSnapshot) => {
+  if (course.answered_today > 0) {
+    return `今日 ${course.answered_today} 题 · 答对 ${course.correct_today} · 昨日 ${course.answered_yesterday} 题`
+  }
+  if (course.answered_yesterday > 0) {
+    return `昨日 ${course.answered_yesterday} 题 · 答对 ${course.correct_yesterday}`
+  }
+  return '今天还没做题——从每日一题开始？'
+}
+
+/** 每日一题 → 直达练习面板（单题 idList，答完自然回到主页流） */
+const goDailyQuestion = (questionId: number, courseId: number) => {
+  router.push({
+    path: '/student/practice/panel',
+    query: {
+      questionId: String(questionId),
+      module: String(courseId),
+      randomIndex: '0',
+      idList: String(questionId),
+    },
+  })
+}
 
 // ========== 个人信息（原学习仪表盘；从 /auth/me 获取，Store 兜底） ==========
 const userName = ref(authStore.user?.name || '学习者')
@@ -357,13 +400,14 @@ const navigateToPractice = (subject: any, mode: 'new' | 'record') => {
 onMounted(async () => {
   await loadUserInfo()
   // 学科卡片复用统计卡的 dashboard-progress 结果，少打一次接口
-  const [graphs, progress, due, stuck, plans, answerRecords] = await Promise.allSettled([
+  const [graphs, progress, due, stuck, plans, answerRecords, daily] = await Promise.allSettled([
     request.get<GraphInfo[]>('/knowledge/graphs'),
     fetchDashboardProgress(),
     fetchReviewDue(),
     fetchStuckPoints(),
     fetchCurrentPlans(),
     request.get<{ knowledge_mastery: any[] }>('/learning/progress'),
+    fetchDailyToday(),
   ])
   if (graphs.status === 'fulfilled' && Array.isArray(graphs.value)) {
     graphCount.value = graphs.value.length
@@ -401,6 +445,9 @@ onMounted(async () => {
   }
   if (answerRecords.status === 'fulfilled' && answerRecords.value) {
     hasAnswerRecord.value = (answerRecords.value.knowledge_mastery?.length ?? 0) > 0
+  }
+  if (daily.status === 'fulfilled' && daily.value) {
+    dailyToday.value = daily.value
   }
   loadSubjects(progressValue)
 })
@@ -564,6 +611,57 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
           </div>
           <span class="stat-value mono">{{ s.value }}</span>
         </component>
+      </section>
+
+      <!-- 今日画像 + 每日一题（每日触达定时任务；数据缺失/接口失败安静降级不渲染） -->
+      <section v-if="dailyVisible" class="section">
+        <div class="aly-section-title">今日画像</div>
+        <div class="daily-grid">
+          <div v-for="course in dailyToday!.profile?.courses ?? []" :key="course.course_id" class="aly-panel daily-card">
+            <div class="daily-head">
+              <h3 class="daily-course">{{ course.course_name }}</h3>
+              <span v-if="course.mastery_avg !== null" class="daily-mastery mono">掌握 {{ Math.round(course.mastery_avg * 100) }}%</span>
+            </div>
+            <p class="daily-yesterday">{{ dailyPracticeLine(course) }}</p>
+            <div v-if="course.weak_top.length" class="daily-weak">
+              <span class="daily-weak-label">薄弱知识点</span>
+              <div class="daily-chips">
+                <button
+                  v-for="w in course.weak_top"
+                  :key="w.node"
+                  class="daily-chip"
+                  :title="`掌握 ${Math.round(w.mastery * 100)}%——点击去练这个知识点`"
+                  @click="practiceWeakNode(course.course_id, w.node)"
+                >{{ w.node }} · {{ Math.round(w.mastery * 100) }}%</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 每日一题（当日固定一题，答完显示已完成态） -->
+          <div v-if="dailyToday!.question" class="aly-panel daily-card daily-qcard">
+            <div class="daily-head">
+              <h3 class="daily-course">每日一题</h3>
+              <span class="daily-qtag">{{ dailyToday!.question.question_type }} · 难度 {{ dailyToday!.question.question_difficulty }}</span>
+            </div>
+            <p class="daily-qdesc">{{ truncateDesc(dailyToday!.question.question_description, 64) }}</p>
+            <div class="daily-qactions">
+              <button
+                v-if="!dailyToday!.question.answered_today"
+                class="aly-btn daily-qbtn"
+                @click="goDailyQuestion(dailyToday!.question!.question_id, dailyToday!.question!.course_id)"
+              >去答今天的题</button>
+              <template v-else>
+                <span class="daily-done">今日已完成 ✓</span>
+                <button
+                  v-if="dailyToday!.question.kg_node_name"
+                  class="aly-btn-ghost daily-qbtn"
+                  title="从题库再抽一道同知识点的题"
+                  @click="practiceWeakNode(dailyToday!.question!.course_id, dailyToday!.question!.kg_node_name!)"
+                >再来一道同考点</button>
+              </template>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- 学习概览（原学习仪表盘）：学科进度为主内容，AI 助学建议收为右侧栏 -->
@@ -1037,6 +1135,113 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* 今日画像 + 每日一题（每日触达）：课程画像卡与一题卡同排，窄屏堆叠 */
+.daily-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.daily-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.daily-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.daily-course {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.daily-mastery {
+  font-size: 12px;
+  color: var(--accent, var(--color-primary));
+}
+
+.daily-yesterday {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.daily-weak {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.daily-weak-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+}
+
+.daily-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.daily-chip {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--bg-divider);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.daily-chip:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent, var(--color-primary));
+  color: var(--text-primary);
+}
+
+.daily-qcard {
+  border-color: var(--accent, var(--color-primary));
+}
+
+.daily-qtag {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.daily-qdesc {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  flex: 1;
+}
+
+.daily-qbtn {
+  align-self: flex-start;
+}
+
+.daily-qactions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.daily-done {
+  font-size: 13px;
+  color: var(--green, #45d09e);
+  font-weight: 600;
 }
 
 /* 功能地图：三列分组 */

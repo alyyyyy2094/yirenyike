@@ -14,3 +14,4 @@ from app.models.source_document import SourceDocument  # noqa: F401
 from app.models.exam import ExamPaper, ExamQuestion  # noqa: F401
 from app.models.consolidation import StuckPoint, ReviewItem, UserPreference  # noqa: F401
 from app.models.plan import LearningPlan, PlanItem  # noqa: F401
+from app.models.daily import DailyProfile, DailyQuestion  # noqa: F401

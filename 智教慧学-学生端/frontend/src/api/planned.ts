@@ -26,7 +26,7 @@ export const HOME_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/knowledge/graphs', desc: '知识图谱列表（统计卡：图谱数）', status: 'live' },
   { method: 'GET', path: '/learning/dashboard-progress', desc: '学科学习进度（统计卡：平均进度）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records', desc: '做题记录（统计卡：累计做题）', status: 'live' },
-  { method: 'GET', path: '/review/due', desc: '今日到期复习项数（统计卡：待复习）', status: 'live' },
+  // /review/due 与 /stuck-points?status=open 见 REVIEW/STUCK 清单（2026-10-10 契约测试去重）
   { method: 'GET', path: '/stuck-points?status=open', desc: '未解决卡点数（统计卡：卡点）', status: 'live' },
 ]
 
@@ -120,4 +120,6 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五已落地：结构化计划项落库，查看走 /learning/plans/current）', status: 'live' },
   { method: 'GET', path: '/learning/plans/current', desc: '当前学习计划（结构化计划项+进度+live 掌握度，需登录）', status: 'live' },
   { method: 'DELETE', path: '/learning/plans/items/{id}', desc: '移除计划项（条目可增删纪律，仅本人计划内可删，需登录）', status: 'live' },
+  { method: 'GET', path: '/daily/today', desc: '每日触达：当日画像快照+每日一题（需登录；当日行缺失惰性生成）', status: 'live' },
+  { method: 'POST', path: '/internal/daily/refresh', desc: '每日触达定时预热（ai APScheduler 回调，X-Service-Token 认证，幂等）', status: 'live' },
 ]

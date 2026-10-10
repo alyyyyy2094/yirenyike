@@ -174,6 +174,7 @@ class PracticeService:
             await self._check_plan_items(
                 stu_id=stu_id, course_id=course_id, kg_node_name=kg_node_name, db=db,
             )
+            await self._invalidate_daily_profile(stu_id=stu_id, db=db)
             return response
         else:
             # 不存在则创建新记录，本次即首次作答，判定 iserror_firstly
@@ -221,6 +222,7 @@ class PracticeService:
             await self._check_plan_items(
                 stu_id=stu_id, course_id=course_id, kg_node_name=kg_node_name, db=db,
             )
+            await self._invalidate_daily_profile(stu_id=stu_id, db=db)
             return response
 
     async def _update_mastery(
@@ -313,6 +315,20 @@ class PracticeService:
             logger.error(
                 f"[PracticeService] 学习计划核对失败 stu_id={stu_id} "
                 f"kg_node_name={kg_node_name}: {e}",
+                exc_info=True,
+            )
+
+    async def _invalidate_daily_profile(self, stu_id: int, db: AsyncSession) -> None:
+        """做题后失效当日画像快照（每日触达答完回刷）：下次拉取惰性重算。
+
+        只失效画像不动作答；失败安静降级不阻断做题提交（与 SM-2 入队同纪律）。
+        """
+        try:
+            from app.services.daily_service import DailyService
+            await DailyService().invalidate_today(stu_id, db)
+        except Exception as e:
+            logger.error(
+                f"[PracticeService] 当日画像失效失败 stu_id={stu_id}: {e}",
                 exc_info=True,
             )
 
