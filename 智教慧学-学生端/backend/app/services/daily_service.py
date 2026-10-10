@@ -62,9 +62,9 @@ class DailyService:
                     data_by_course[course.course_id] = None
         # 快照只记录身份签名；换绑、改名、UID变化或上游失效后不沿用旧图快照。
         signature = [[c.course_id, c.kg_id, sorted(
-            [(n.get("name") or "", n.get("uid") or "") for n in
+            [[n.get("name") or "", n.get("uid") or ""] for n in
              (data_by_course.get(c.course_id) or {}).get("nodes", [])]),
-             sorted([(e.get("source") or "", e.get("target") or "", e.get("relationship_name") or "")
+             sorted([[e.get("source") or "", e.get("target") or "", e.get("relationship_name") or ""]
                      for e in (data_by_course.get(c.course_id) or {}).get("edges", [])]),
              data_by_course.get(c.course_id) is not None]
             for c in courses]

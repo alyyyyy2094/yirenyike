@@ -8,6 +8,7 @@
 """
 import asyncio
 import logging
+import math
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -66,12 +67,14 @@ class PlanService:
         """把 ai 学习规划结果落库（只落 status=='ok' 的学科）。
 
         subjects 为 ai /analysis/learning_plan 的 subjects 列表；每个 subject.plan
-        须带 plan_items（ai 侧已按掌握度数据校验过节点名）。旧 active 计划转
+        须带 plan_items，后端再核对当前图唯一节点名和有效目标值。旧 active 计划转
         superseded。返回 {plans_saved, items_saved}。
         """
         week_label = _utcnow().strftime("%G-W%V")
         plans_saved = items_saved = 0
         for subj in subjects or []:
+            if not isinstance(subj, dict):
+                continue
             if subj.get("status") != "ok":
                 continue
             course_id = subj.get("course_id")
@@ -79,8 +82,27 @@ class PlanService:
             if not course_id:
                 continue
             course = await db.get(Course, int(course_id))
-            if course is None:
+            if course is None or course.course_name != "数据结构" or course.kg_id is None:
                 continue
+            if not isinstance(plan, dict):
+                continue
+            # 生成文本不是身份凭据；校验通过后才替换旧计划。
+            svc = MasteryService()
+            graph_name = await svc._get_graph_name(course, db)
+            try:
+                data = (await asyncio.wait_for(svc._fetch_graph_data(graph_name), 2.0)
+                        if graph_name else None)
+            except TimeoutError:
+                data = None
+            if not data:
+                continue
+            names = {}
+            for node in data.get("nodes", []):
+                names[node.get("name")] = names.get(node.get("name"), 0) + 1
+            items = self._sanitize_items(plan.get("plan_items"))
+            if not items or any(names.get(item["node"]) != 1 for item in items):
+                continue
+            live = await self._live_map(stu_id, course, db)
             # 旧 active 计划转 superseded（同学科）
             olds = list((await db.execute(
                 select(LearningPlan).where(
@@ -97,7 +119,8 @@ class PlanService:
             lp.course_id = int(course_id)
             lp.kg_id = course.kg_id
             lp.week_label = week_label
-            lp.overall_goal = (plan.get("overall_goal") or "").strip() or None
+            goal = plan.get("overall_goal")
+            lp.overall_goal = goal.strip() or None if isinstance(goal, str) else None
             lp.plan_detail = {
                 k: plan[k] for k in ("weak_points", "weekly_plan", "priority_focus")
                 if plan.get(k)
@@ -105,11 +128,11 @@ class PlanService:
             db.add(lp)
             await db.flush()  # 取 lp.id
 
-            for item in self._sanitize_items(plan.get("plan_items")):
+            for item in items:
                 pi = PlanItem()
                 pi.plan_id = lp.id
                 pi.kg_node_name = item["node"]
-                pi.current_mastery = item["current_mastery"]
+                pi.current_mastery = live.get(item["node"], 0.0)
                 pi.target_mastery = item["target_mastery"]
                 pi.actions = item["actions"] or None
                 db.add(pi)
@@ -127,23 +150,28 @@ class PlanService:
         for raw in raw_items[:ITEMS_PER_PLAN_MAX]:
             if not isinstance(raw, dict):
                 continue
-            node = str(raw.get("node") or "").strip()
-            if not node:
+            node = raw.get("node")
+            if not isinstance(node, str) or not node or len(node) > 128:
+                continue
+            if any(item["node"] == node for item in out):
                 continue
             try:
-                current = float(raw.get("current_mastery", 0.0))
                 target = float(raw.get("target_mastery", 0.7))
             except (TypeError, ValueError):
                 continue
+            if (isinstance(raw.get("target_mastery"), bool)
+                    or not math.isfinite(target) or not 0 <= target <= 1):
+                continue
             actions = []
-            for a in (raw.get("actions") or [])[:3]:
+            raw_actions = raw.get("actions")
+            for a in (raw_actions if isinstance(raw_actions, list) else [])[:3]:
                 if isinstance(a, dict):
                     note = str(a.get("note") or "").strip()[:ACTION_NOTE_MAX]
                     if note:
                         actions.append({"type": str(a.get("type") or "practice")[:16], "note": note})
             out.append({
-                "node": node[:128],
-                "current_mastery": min(1.0, max(0.0, current)),
+                "node": node,
+                "current_mastery": 0.0,
                 "target_mastery": min(1.0, max(0.0, target)),
                 "actions": actions,
             })

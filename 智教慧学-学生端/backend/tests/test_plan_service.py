@@ -87,6 +87,38 @@ class PlanServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.session.query(PlanItem).all()), 4)
         self.assertEqual(second["items_saved"], 2)
 
+    async def test_invalid_generated_identity_preserves_active_plan(self):
+        svc = PlanService()
+        await svc.save_generated(1, sample_subjects(), self.db)
+        for data in [None, {"nodes": []}, {"nodes": [{"name": "链表"}, {"name": "链表"}]}]:
+            self.graph_data = data
+            result = await svc.save_generated(1, sample_subjects(), self.db)
+            self.assertEqual(result["plans_saved"], 0)
+            self.assertEqual(self.session.query(LearningPlan).count(), 1)
+            self.assertEqual(self.session.query(LearningPlan).one().status, "active")
+
+    async def test_generated_current_is_authoritative_and_targets_are_finite(self):
+        self.session.add(StudentKnowledgeMastery(stu_id=1, course_id=1, kg_id=7,
+            kg_node_name="链表", kg_node_uid="chain", kg_degree=3, answered_count=1))
+        self.session.commit()
+        subjects = sample_subjects()
+        subjects[0]["plan"]["plan_items"][0]["current_mastery"] = "伪造状态"
+        await PlanService().save_generated(1, subjects, self.db)
+        self.assertEqual(self.session.query(PlanItem).filter_by(kg_node_name="链表").one().current_mastery, 0.6)
+        for target in [True, float("nan"), float("inf"), -1, 2]:
+            self.assertEqual(PlanService._sanitize_items([{"node": "链表", "target_mastery": target}]), [])
+
+    async def test_unknown_node_and_other_course_cannot_replace_plan(self):
+        svc = PlanService()
+        await svc.save_generated(1, sample_subjects(), self.db)
+        subjects = sample_subjects()
+        subjects[0]["plan"]["plan_items"][0]["node"] = "不存在的知识点"
+        self.assertEqual((await svc.save_generated(1, subjects, self.db))["plans_saved"], 0)
+        self.session.get(Course, 1).course_name = "其他课程"
+        self.session.commit()
+        self.assertEqual((await svc.save_generated(1, sample_subjects(), self.db))["plans_saved"], 0)
+        self.assertEqual(self.session.query(LearningPlan).one().status, "active")
+
     async def test_get_current_live_mastery_and_progress(self):
         svc = PlanService()
         await svc.save_generated(1, sample_subjects(), self.db)

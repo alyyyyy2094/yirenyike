@@ -402,7 +402,7 @@ async def learning_plan(request: Request):
             from app.services.plan_service import PlanService
             async with async_session() as db:
                 saved = await PlanService().save_generated(int(stu_id), result.get("subjects") or [], db)
-            persisted = {"saved": True, "plans": saved["plans_saved"], "items": saved["items_saved"]}
+            persisted = {"saved": saved["plans_saved"] > 0, "plans": saved["plans_saved"], "items": saved["items_saved"]}
         except Exception:
             logging.getLogger(__name__).warning(
                 "学习计划落库失败，本次仅返回文本规划", exc_info=True,
