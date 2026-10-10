@@ -45,6 +45,13 @@
 - [x] **附带修复：RerankerClient 与 EmbeddingClient 补 `trust_env=False`**——E2E 途中实测系统代理劫持 localhost 调用（embedding 客户端无信任环境参数返回 502、带参数的 reranker 客户端正常），与 2026-10-08 LLM 客户端治本同款，两处 httpx 补参数
 - 已知边界：常驻 ai 服务无自动重载，三服务重启后 deep/agent 线上链路才吃到新配置（管道级 retrieve 已验证）；Reranker 精排对最终答案质量的收益经由"检索序"间接体现
 
+### 每日触达定时任务——每日画像 + 每日一题（2026-10-10，feat/daily-digest）
+- [x] **backend**：alembic **014** 两表（daily_profiles / daily_questions，各按 (stu_id, 日期) 唯一）+ `daily_service.py`（快照纯只读聚合：分课程掌握均值/薄弱 Top5/昨日做题对错；一题复用既有加权抽题"为你推荐"口径，不引入第二套抽题逻辑；时钟 UTC 与账本同纪律）+ `GET /api/daily/today`（严格学生认证）+ `POST /api/internal/daily/refresh`（X-Service-Token 服务间认证，遍历全部学生幂等预热）
+- [x] **惰性兜底（关键健壮性）**：当日行缺失时 GET /daily/today 现场生成落库（唯一约束冲突静默让位并发方）——单人自用机器凌晨多半关机，定时任务只是预热，不开机也不穿帮；作答状态查询时实时核对不落库存（避免状态漂移）
+- [x] **ai 侧**：两个占位任务（daily_profile 4:00 / daily_question 4:30）实现为 HTTP 调 backend 内部刷新端点（共用一个端点，ensure_today 幂等）；BACKEND_URL 缺失跳过、失败告警不抛栈（次日定时重试+惰性兜底双保险）；httpx trust_env=False 绕代理（与 LLM 客户端治本同款）；.env/.env.example 补 BACKEND_URL
+- [x] **frontend**：主页统计卡与学习概览之间新增**「今日画像」区**（数据结构卡：掌握均值+昨日做题统计+薄弱知识点 chips 点击带 names 进刷题流；每日一题卡：题干截断+题型难度+「去答今天的题」直达练习面板 idList 单题，答过显示"今日已完成 ✓"）；接口失败/零数据安静降级不渲染（与横幅纪律一致）
+- 验证：backend 新增 5 项回归（惰性幂等/快照口径含薄弱升序与昨日统计/实时作答核对/冷启动 null+纯随机退化/refresh 全学生）全量 87 过；ai 新增 3 项（cron 注册/BACKEND_URL 缺失跳过/HTTP 失败不抛栈）全量 191 过；vue-tsc 0 错误；014 临时库空库全链 upgrade→downgrade→upgrade 往返演练过（AGE 扩展需预装）后实库升 014；真实链路 E2E：新号 daily-e2e@test.com 冷启动惰性生成 ✓ → refresh 18 学生全 ok ✓ → 改日期模拟次日重新生成新题 ✓ → ai 任务函数手动触发回调 200 ✓ → 浏览器全链路（登录→主页画像卡渲染→点每日一题直达练习→答对入账→回主页"今日已完成 ✓"翻转+为你推荐同步换题）✓。已知边界：薄弱 Top5 与昨日统计为快照时点值（当日后续做题不回刷，次日刷新反映）；定时任务真实 4:00 触发未过夜验证（调度注册与回调链路已验证）
+
 ### LLM 可信度 · Judge 复核层（2026-10-08 立项讨论，**只写文档未实施**）
 - [ ] 设计记录见 `docs/plans/智教慧学-LLM可信度-Judge复核层设计评估.md`——结论：LLM-as-a-Judge 技术成熟但非创新点本身，对外叙事用"分层可信框架"；只落两个口：M3 卷题入库答案复核（分歧走 pending_confirm 人工确认）与 qa_score 简答评分复核（分歧超阈值不计掌握度）；对话逐条审查不做。实施优先级低于补题与 P1 巩固闭环
 
@@ -171,7 +178,7 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 
 ## 已知问题 / 技术债
 
-1. 每日画像/每日一题定时任务未实现
+1. ~~每日画像/每日一题定时任务未实现~~（2026-10-10 已落地，见"每日触达定时任务"节）
 2. ~~quick 对话定义了 `quick_profile()` 但实际用 `deepseek_profile()`~~（2026-10-10 已清理）：`quick_profile()`/`local_profile()` 死函数与 `QUICK_MODEL_*`/`LOCAL_MODEL_*` 配置（指向不存在的本地 Qwen 端点）已删除，quick/deep/agent 统一走 `deepseek_profile()`/`remote_profile()`；`.env.example` 已同步
 3. ~~部分学生接口可选认证且回退用户 ID 1~~（2026-10-10 已收敛）：删除 `get_current_user_optional` 与 uid=1 匿名回退，practice/learning/knowledge/kg_gateway 共 23 个端点全部改 `get_current_user` 严格学生认证（解码 + 查库验证学生存在，无凭据/伪造一律 401）；前端路由守卫 + 请求层统一带 token，行为无感
 4. RAG 图信号融合只查默认第一张图（`ai/app/engines/rag/pipeline.py` `resolve_default_graph`），多图语义不一致
@@ -185,7 +192,7 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 
 ## 下一步建议顺序
 
-真实试卷 PDF 验证 OCR 拆题链路（仿真卷已验证文本链路，题源已补齐）→ **P1 巩固闭环全部落地**（卡点本/SM-2/偏好/误区归纳/再练一组/加权抽题均完成）→ **改善项 2/3/5 已落地**（2026-10-09：scope 分级、基准库管理、构建进度、质量报告、大小预检、内容门禁，见下节）→ **章节收编拦截已落地**（题库跨章污染治理，见下节）→ **改善项 1/3/7 全部收口、P1 闭环全通**（2026-10-09：抽取并行化、卡点归并、卡点消费注入、图谱版本迁移，见上节）→ **前端交互/视觉巡检 P0+P1 已全部修复**（2026-10-09 两批，见下节；剩余 P2 打磨项：提交后 toast 与横幅重复、解释性文案精简、?tab= 不回写 URL、死代码清理等）→ 卡点 Chat 页来源接入（见卡点提炼决策记录后续方向）→ 真实试卷 PDF 验证 OCR 拆题 → Judge 复核层实施（设计记录已就绪，优先级最低）
+真实试卷 PDF 验证 OCR 拆题链路（仿真卷已验证文本链路，题源已补齐）→ **每日触达定时任务已落地**（2026-10-10：每日画像+每日一题，见上节）→ 卡点 Chat 页来源接入（见卡点提炼决策记录后续方向）→ Judge 复核层实施（设计记录已就绪，优先级最低）
 
 ### 全端交互/视觉巡检 + 第三批修复——P2 打磨清零（2026-10-09，同日续）
 - [x] **文案与反馈去重**：做题提交后删除与判定横幅重复的 toast（横幅已完整覆盖对/错/AI 评分三态）；错题共性页解释性文案三处并一处（删统计口径卡与"单题是噪声"口号）；急救页删 tab 行重复流程解释（保留页头一处）；Chat 三模式描述黑话清零（"直答契约/讲义契约"→用户语言）
