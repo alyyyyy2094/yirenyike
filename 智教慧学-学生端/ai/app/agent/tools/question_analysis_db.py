@@ -26,6 +26,7 @@ import psycopg2
 import psycopg2.extras
 
 from app.config import settings
+from app.kg_pipeline.age_client import execute_cypher
 from app.kg_pipeline.queries import GraphQueryError, search_nodes
 from app.kg_pipeline.storage import AgeStorage
 
@@ -155,19 +156,18 @@ def query_center_node(graph_name: str, kg_node_name: str) -> dict[str, Any] | No
     优先精确匹配，其次模糊搜索（CONTAINS）。
     """
     try:
-        # 先尝试精确匹配
+        # 先尝试精确匹配（知识点名经协议参数下发）
         storage = AgeStorage(graph_name=graph_name)
         conn = storage._get_conn()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age';")
-                cur.execute("SET search_path TO ag_catalog, public;")
-                cur.execute(
-                    f"SELECT * FROM cypher('{storage._graph_name}', $$ "
-                    f"MATCH (n:Entity) "
-                    f"WHERE n.name = '{_escape(kg_node_name)}' "
-                    f"RETURN n.id, n.name, n.type, n.description LIMIT 1 "
-                    f"$$) AS (id agtype, name agtype, type agtype, description agtype)"
+                execute_cypher(
+                    cur, storage._graph_name,
+                    "MATCH (n:Entity) "
+                    "WHERE n.name = $name "
+                    "RETURN n.id, n.name, n.type, n.description LIMIT 1",
+                    "id agtype, name agtype, type agtype, description agtype",
+                    {"name": kg_node_name},
                 )
                 row = cur.fetchone()
                 if row:
@@ -206,28 +206,29 @@ def query_one_hop_neighbors(graph_name: str, center_id: str) -> list[dict[str, A
         raise
     try:
         with conn.cursor() as cur:
-            cur.execute("LOAD 'age';")
-            cur.execute("SET search_path TO ag_catalog, public;")
+            # 中心节点 id 经协议参数下发，不拼进查询文本
 
             # 出边：center -> neighbor
-            cur.execute(
-                f"SELECT * FROM cypher('{storage._graph_name}', $$ "
-                f"MATCH (a:Entity {{id: '{_escape(center_id)}'}})-[r:RELATION]->(b:Entity) "
-                f"RETURN b.id, b.name, b.type, b.description, "
-                f"r.relationship_name, r.description, 'out' AS direction "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype, "
-                f"rel agtype, rel_desc agtype, direction agtype)"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (a:Entity {id: $cid})-[r:RELATION]->(b:Entity) "
+                "RETURN b.id, b.name, b.type, b.description, "
+                "r.relationship_name, r.description, 'out' AS direction",
+                "id agtype, name agtype, type agtype, description agtype, "
+                "rel agtype, rel_desc agtype, direction agtype",
+                {"cid": center_id},
             )
             out_rows = cur.fetchall()
 
             # 入边：neighbor -> center
-            cur.execute(
-                f"SELECT * FROM cypher('{storage._graph_name}', $$ "
-                f"MATCH (a:Entity)-[r:RELATION]->(b:Entity {{id: '{_escape(center_id)}'}}) "
-                f"RETURN a.id, a.name, a.type, a.description, "
-                f"r.relationship_name, r.description, 'in' AS direction "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype, "
-                f"rel agtype, rel_desc agtype, direction agtype)"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (a:Entity)-[r:RELATION]->(b:Entity {id: $cid}) "
+                "RETURN a.id, a.name, a.type, a.description, "
+                "r.relationship_name, r.description, 'in' AS direction",
+                "id agtype, name agtype, type agtype, description agtype, "
+                "rel agtype, rel_desc agtype, direction agtype",
+                {"cid": center_id},
             )
             in_rows = cur.fetchall()
     except Exception as e:
@@ -256,10 +257,6 @@ def query_one_hop_neighbors(graph_name: str, center_id: str) -> list[dict[str, A
             "direction": direction,
         })
     return neighbors
-
-
-def _escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
 def _strip_agtype(value) -> str:

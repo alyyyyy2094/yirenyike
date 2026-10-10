@@ -48,6 +48,11 @@
                 〔{{ flowScopeLabel }}〕未做 {{ flowStats.untouched }} · 错题 {{ flowStats.wrong }} · 已掌握 {{ flowStats.done_right }} / 共 {{ flowStats.total }}
               </span>
               <div class="question-actions">
+                <template v-if="isAnswerSubmitted">
+                  <!-- 提交后动作条放题头：始终可见可点（原在解析尾部，长解析要滚很久） -->
+                  <el-button size="small" type="primary" :loading="flowLoading" @click="loadFlowQuestion(currentQuestion.question_id)">下一题</el-button>
+                  <el-button size="small" type="success" plain @click="flowSimilar">相似题</el-button>
+                </template>
                 <el-button size="small" type="info" plain @click="goBack">退出刷题</el-button>
               </div>
             </template>
@@ -63,7 +68,7 @@
             </template>
           </div>
           <div class="scroll-area relative-area">
-            <div class="stem-content">{{ currentQuestion.question_description }}</div>
+            <div class="stem-content" v-html="renderMathText(currentQuestion.question_description)"></div>
             
             <div class="answer-area">
               <div class="flex justify-between items-center mb-3">
@@ -92,7 +97,7 @@
               <div v-if="currentQuestion.question_type === 'single_choice' || currentQuestion.question_type === 'choice'">
                 <el-radio-group v-model="userAnswer" class="custom-radio-group" :disabled="isAnswerSubmitted">
                   <el-radio v-for="opt in parsedOptions" :key="opt.label" :value="opt.label">
-                    {{ opt.label }}. {{ opt.text }}
+                    {{ opt.label }}. <span v-html="renderMathText(opt.text)"></span>
                   </el-radio>
                 </el-radio-group>
               </div>
@@ -101,7 +106,7 @@
               <div v-else-if="currentQuestion.question_type === 'multiple_choice'">
                 <el-checkbox-group v-model="userAnswerArray" class="custom-checkbox-group" :disabled="isAnswerSubmitted">
                   <el-checkbox v-for="opt in parsedOptions" :key="opt.label" :value="opt.label">
-                    {{ opt.label }}. {{ opt.text }}
+                    {{ opt.label }}. <span v-html="renderMathText(opt.text)"></span>
                   </el-checkbox>
                 </el-checkbox-group>
               </div>
@@ -162,13 +167,6 @@
                 />
               </div>
             </div>
-            <!-- 刷题流：提交后出现"下一题 / 相似题"动作条 -->
-            <div v-if="isFlowMode && isAnswerSubmitted" class="flow-actions">
-              <el-button type="primary" :loading="flowLoading" @click="loadFlowQuestion(currentQuestion.question_id)">
-                下一题（随机未做/错题）
-              </el-button>
-              <el-button type="success" plain @click="flowSimilar">相似题（同知识点）</el-button>
-            </div>
             <!-- 占位，确保底部不被遮挡 -->
             <div class="spacer"></div>
           </div>
@@ -203,8 +201,8 @@
           <h3 class="title-red">答案与解释</h3>
           <div class="scroll-area">
             <div class="explanation-content" v-if="isAnswerSubmitted">
-              <p><strong>正确答案：</strong> {{ currentQuestion.question_answer }}</p>
-              <p class="mt-2" v-if="currentQuestion.question_explanation">{{ currentQuestion.question_explanation }}</p>
+              <p><strong>正确答案：</strong> <span v-html="renderMathText(currentQuestion.question_answer)"></span></p>
+              <p class="mt-2" v-if="currentQuestion.question_explanation"><span v-html="renderMathText(currentQuestion.question_explanation)"></span></p>
             </div>
             <div class="unsubmitted-notice" v-else>
               <el-icon class="mr-2"><Warning /></el-icon>
@@ -230,7 +228,12 @@
                 :class="m.role"
               >
                 <span class="ask-role">{{ m.role === 'user' ? '我' : 'AI' }}</span>
-                <span class="ask-text">{{ m.content }}<span v-if="m.streaming" class="ask-cursor">▌</span></span>
+                <span class="ask-text">
+                  <span v-if="m.meta" class="guided-meta-tag">
+                    {{ m.meta.strategy_name }} · {{ m.meta.lecture ? '讲解' : `提示 ${m.meta.level ?? '?'}/3` }}
+                  </span>
+                  {{ m.content }}<span v-if="m.streaming" class="ask-cursor">▌</span>
+                </span>
               </div>
             </div>
             <!-- 加载中 -->
@@ -360,6 +363,33 @@
             <div class="spacer"></div>
           </div>
 
+          <!-- 引导模式行：级别提示 + unveil（题目上下文/判分状态/答案注入由服务端判定） -->
+          <div class="ask-guided-row">
+            <button
+              class="guided-toggle"
+              :class="{ on: guidedOn }"
+              title="引导模式不直接给答案，按提示阶梯引导你自己得出结论"
+              @click="guidedOn = !guidedOn"
+            >
+              {{ guidedOn ? '✓ 引导模式' : '引导模式' }}
+            </button>
+            <template v-if="guidedOn">
+              <template v-if="!isAnswerSubmitted">
+                <button
+                  v-for="n in 3"
+                  :key="n"
+                  class="guided-chip"
+                  :disabled="askRunning"
+                  @click="requestGuided(n)"
+                >提示 {{ n }}</button>
+                <span class="guided-note">不给直接答案，逐步引导</span>
+              </template>
+              <template v-else>
+                <button class="guided-chip unveil" :disabled="askRunning" @click="requestGuided(0, true)">看讲解</button>
+                <span class="guided-note">已判分，进入讲解模式</span>
+              </template>
+            </template>
+          </div>
           <!-- 题目问答输入：固定面板底部（聊天式） -->
           <div class="ask-input-row">
             <input
@@ -389,11 +419,12 @@
 import { ref, onMounted, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import katex from 'katex'
 import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, type Question } from '@/api/practice'
 import { fetchQuestionAnalysis, type QuestionAnalysisResult } from '@/api/questionAnalysis'
-import { sendQuickMessage, type ChatHistoryItem } from '@/api/ai'
+import { sendQuickMessage, sendGuidedHint, type ChatHistoryItem, type GuidedHintMeta } from '@/api/ai'
 import { ocrImageToText } from '@/api/ocr'
-import { extractStuckCandidates, type StuckCandidate } from '@/api/consolidation'
+import { extractStuckCandidates, fetchPreferences, type StuckCandidate } from '@/api/consolidation'
 import StuckCandidateCard from '@/components/practice/StuckCandidateCard.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -495,6 +526,7 @@ const isQa = computed(() => currentQuestion.value?.question_type === 'Q_A')
 // ---- 题目问答（提交前后均可用；quick 模式流式，上下文自动带题干） ----
 interface AskMsg extends ChatHistoryItem {
   streaming?: boolean
+  meta?: GuidedHintMeta
 }
 const askMessages = ref<AskMsg[]>([])
 const askInput = ref('')
@@ -556,6 +588,71 @@ async function sendAsk() {
 
 function scrollAskLog() {
   if (askLogEl.value) askLogEl.value.scrollTop = askLogEl.value.scrollHeight
+}
+
+// ---- 题面数学公式渲染：卷题原文含 LaTeX（$O(\log n)$ 等），纯文本插值会露出标记。
+// 只把 $$..$$ / $..$ 段交给 KaTeX，其余文本一律 HTML 转义（题面不做 markdown，防注入） ----
+function renderMathText(text: string | null | undefined): string {
+  if (!text) return ''
+  const escapeHtml = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  let out = ''
+  let last = 0
+  const re = /\$\$([\s\S]+?)\$\$|\$([^\$\n]+?)\$/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    out += escapeHtml(text.slice(last, m.index))
+    const math = (m[1] ?? m[2]).trim()
+    try {
+      out += katex.renderToString(math, { displayMode: !!m[1], throwOnError: false })
+    } catch {
+      out += escapeHtml(m[0])
+    }
+    last = m.index + m[0].length
+  }
+  out += escapeHtml(text.slice(last))
+  return out
+}
+
+// ---- 引导式问答（阶段 4）：开关默认读偏好严格度（socratic=开，direct/未设置=关）；
+// 题目上下文/判分状态/答案注入全部由后端服务端判定，前端只带 question_id 与交互参数 ----
+const guidedOn = ref(false)
+const guidedLevel = ref(0) // 已请求过的最高提示级别（同级再点 = 换角度重述）
+
+async function requestGuided(level: number, unveil = false) {
+  if (!currentQuestion.value || askRunning.value) return
+  const repeat = !unveil && guidedLevel.value >= level
+  guidedLevel.value = unveil ? guidedLevel.value : Math.max(guidedLevel.value, level)
+  askRunning.value = true
+  const label = unveil ? '看讲解' : `提示 ${level}/3${repeat ? '（换个角度）' : ''}`
+  askMessages.value.push({ role: 'user', content: `【${label}】` })
+  const reply: AskMsg = { role: 'assistant', content: '', streaming: true }
+  askMessages.value.push(reply)
+  await nextTick()
+  scrollAskLog()
+  try {
+    await sendGuidedHint(
+      currentQuestion.value.question_id,
+      { level, unveil, repeat, studentAnswer: submittedAnswer.value || undefined },
+      (meta) => { reply.meta = meta },
+      (chunk) => {
+        reply.content += chunk.content || ''
+        scrollAskLog()
+      },
+      () => {
+        reply.streaming = false
+        askRunning.value = false
+      },
+      (err) => {
+        reply.streaming = false
+        if (!reply.content) reply.content = `（${err.message}）`
+        askRunning.value = false
+      },
+    )
+  } catch {
+    reply.streaming = false
+    askRunning.value = false
+  }
 }
 
 // ---- 卡点提炼（确认制，2026-10-08）：换题时对刚结束的问答会话后台提炼候选，
@@ -654,6 +751,10 @@ watch(() => currentQuestion.value?.question_id, () => {
 })
 
 onMounted(() => {
+  // 引导开关默认态：偏好严格度 socratic 时开启（direct/未设置安静保持关闭，冷启动纪律）
+  fetchPreferences()
+    .then(pref => { guidedOn.value = pref.strictness === 'socratic' })
+    .catch(() => { guidedOn.value = false })
   // 刷题流范围参数解析放 loadAll 内，保证重试路径口径一致
   loadAll()
 })
@@ -678,11 +779,17 @@ async function loadAll() {
 
   // 刷题流：章节/试卷模块随机未做/错题，逐题抽放（2026-10-08 交互升级）
   if (isFlowMode.value) {
+    // flow 有独立的 flowLoading 骨架；通用 loading 骨架初始为 true 且 flow 路径
+    // 不走普通拉题段，必须在此放行，否则永远卡在"正在加载题目…"（巡检 P1 回归）
+    loading.value = false
     flowNames.value = (route.query.names as string || '').split(',').map(s => s.trim()).filter(Boolean)
     const paperStr = route.query.paper as string | undefined
     flowPaperId.value = paperStr ? parseInt(paperStr, 10) : undefined
     flowLoadError.value = false
     await loadFlowQuestion()
+    // flow 分支由 flowLoading 管加载态，但外层骨架 v-if="loading" 初始 true——
+    // 全新挂载直达 flow（主页"再来一道同考点"等首次进入）必须关掉，否则永远卡骨架
+    loading.value = false
     return
   }
 
@@ -837,9 +944,14 @@ const submitAnswer = async () => {
       showKnowledge.value = true
       await refreshFlowStats()
     }
-  } catch (error) {
+  } catch (error: any) {
     console.error('提交答案失败:', error)
-    ElMessage.error('提交答案失败，请重试')
+    // 503 = 简答题 AI 评分不可用（失败=未提交，答案保留在输入框可直接重试）
+    if (error?.response?.status === 503) {
+      ElMessage.error(error?.response?.data?.detail || 'AI 评分暂不可用，本次提交未保存，请稍后重试')
+    } else {
+      ElMessage.error('提交答案失败，请重试')
+    }
   }
 }
 
@@ -960,6 +1072,7 @@ const resetAnswer = () => {
   askMessages.value = []
   askInput.value = ''
   askRunning.value = false
+  guidedLevel.value = 0
 }
 
 const goBack = () => {
@@ -1118,6 +1231,87 @@ const parsedOptions = computed(() => {
     }
   }
 
+  .ask-guided-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 2px;
+
+    .guided-toggle {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--bg-divider);
+      background: transparent;
+      color: var(--text-tertiary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+
+      &:hover {
+        color: var(--text-primary);
+        border-color: var(--accent-border);
+      }
+
+      &.on {
+        background: var(--accent-soft);
+        border-color: var(--accent-border);
+        color: var(--color-primary);
+      }
+    }
+
+    .guided-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--accent-border);
+      background: transparent;
+      color: var(--color-primary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+
+      &:hover:not(:disabled) {
+        background: var(--accent-soft);
+      }
+
+      &.unveil {
+        border-style: dashed;
+        color: var(--text-secondary);
+        border-color: var(--bg-divider);
+
+        &:hover:not(:disabled) {
+          color: var(--color-primary);
+          border-color: var(--accent-border);
+        }
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    }
+
+    .guided-note {
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+  }
+
+  .guided-meta-tag {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--color-primary);
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
   .ask-input-row {
     display: flex;
     gap: 8px;
@@ -1249,13 +1443,6 @@ const parsedOptions = computed(() => {
   font-size: 11px;
   color: var(--text-tertiary);
   white-space: nowrap;
-}
-
-.flow-actions {
-  display: flex;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--bg-divider);
 }
 
 .flow-exhausted {

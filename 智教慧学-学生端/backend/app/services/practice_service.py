@@ -25,6 +25,10 @@ QA_TYPES = {"Q_A", "q_a"}
 PASS_SCORE = 6.0
 
 
+class QAScoreUnavailableError(RuntimeError):
+    """简答题 AI 评分服务不可用（重试后仍失败）——本次提交不落库（失败=未提交）。"""
+
+
 class PracticeService:
     async def create_question(self, data: QuestionCreate, db: AsyncSession) -> QuestionResponse:
         kg_id = await self._get_course_kg_id(data.course_id, db)
@@ -78,7 +82,8 @@ class PracticeService:
         规则（依据 questions.question_type）：
         - single_choice / multiple_choice / T_or_F：do_isTrue 生效（比较答案），do_score 置 null；
         - Fill_blanks：do_score 按空给分（满分/填空总数 × 填对数量），do_isTrue 置 null；
-        - Q_A：do_score 由大模型根据题目答案对比学生回答酌情给分（满分 10 分，float），do_isTrue 置 null。
+        - Q_A：do_score 由大模型根据题目答案对比学生回答酌情给分（满分 10 分，float），do_isTrue 置 null；
+          评分失败重试一次，仍失败抛 QAScoreUnavailableError（接口 503，本次提交不落库——失败=未提交）。
 
         iserror_firstly（首次作答是否错误）采用历史首次判定：
         - 客观题：首次作答做错为 true；
@@ -175,6 +180,7 @@ class PracticeService:
             await self._check_plan_items(
                 stu_id=stu_id, course_id=course_id, kg_node_name=kg_node_name, db=db,
             )
+            await self._invalidate_daily_profile(stu_id=stu_id, db=db)
             return response
         else:
             # 不存在则创建新记录，本次即首次作答，判定 iserror_firstly
@@ -222,6 +228,7 @@ class PracticeService:
             await self._check_plan_items(
                 stu_id=stu_id, course_id=course_id, kg_node_name=kg_node_name, db=db,
             )
+            await self._invalidate_daily_profile(stu_id=stu_id, db=db)
             return response
 
     async def _update_mastery(
@@ -317,6 +324,20 @@ class PracticeService:
                 exc_info=True,
             )
 
+    async def _invalidate_daily_profile(self, stu_id: int, db: AsyncSession) -> None:
+        """做题后失效当日画像快照（每日触达答完回刷）：下次拉取惰性重算。
+
+        只失效画像不动作答；失败安静降级不阻断做题提交（与 SM-2 入队同纪律）。
+        """
+        try:
+            from app.services.daily_service import DailyService
+            await DailyService().invalidate_today(stu_id, db)
+        except Exception as e:
+            logger.error(
+                f"[PracticeService] 当日画像失效失败 stu_id={stu_id}: {e}",
+                exc_info=True,
+            )
+
     async def _get_course_kg_id(self, course_id: int, db: AsyncSession) -> int | None:
         result = await db.execute(select(Course.kg_id).where(Course.course_id == course_id))
         return result.scalar_one_or_none()
@@ -372,37 +393,51 @@ class PracticeService:
     ) -> float:
         """简答题大模型评分：根据题目答案对比学生回答酌情给分（满分 10 分，float）。
 
-        调用AI评分接口；不可用或结果非法时返回503，禁止将服务故障记为学生零分。
+        失败语义（2026-10-09）：调用失败重试一次，仍失败抛 QAScoreUnavailableError，
+        本次提交不落库（失败=未提交）——静默落 0 分会污染掌握度与错题账本。
+        评分为 0 是有效评分结果（学生答错了），与"评分失败"是两回事。
         """
-        try:
-            import httpx
-            from app.core.config import settings
+        import httpx
+        from app.core.config import settings
 
-            async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-                resp = await client.post(
-                    f"{settings.AI_SERVICE_URL}/analysis/qa_score",
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
-                    json={
-                        "question_description": question_description,
-                        "question_answer": question_answer,
-                        "stu_answer": stu_answer,
-                    },
+        last_error: Exception | None = None
+        for attempt in range(2):
+            try:
+                async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
+                    resp = await client.post(
+                        f"{settings.AI_SERVICE_URL}/analysis/qa_score",
+                        headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                        json={
+                            "question_description": question_description,
+                            "question_answer": question_answer,
+                            "stu_answer": stu_answer,
+                        },
+                    )
+                    resp.raise_for_status()
+                    result = resp.json()
+                    import math
+                    if not isinstance(result, dict):
+                        raise ValueError("评分响应必须是对象")
+                    if result.get("reason") in ("评分失败，默认 0 分", "解析失败"):
+                        raise ValueError("AI 返回旧版失败占位")
+                    score = result.get("score")
+                    if isinstance(score, bool) or not isinstance(score, (int, float)):
+                        raise ValueError("评分必须是数字")
+                    if not math.isfinite(score) or not 0 <= score <= 10:
+                        raise ValueError("评分必须在0至10之间且有限")
+                    return round(float(score), 2)
+            except Exception as e:
+                last_error = e
+                logger.warning(
+                    "[PracticeService] Q_A 大模型评分失败（第 %d 次尝试）: %s", attempt + 1, e
                 )
-                resp.raise_for_status()
-                result = resp.json()
-                import math
-                # 兼容当前AI Agent把异常包装为HTTP200的旧协议；这些是服务失败标记。
-                if result.get("reason") in ("评分失败，默认 0 分", "解析失败"):
-                    raise ValueError("上游返回评分失败标记")
-                score = result.get("score")
-                if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score) or not 0 <= score <= 10:
-                    raise ValueError("评分结果必须是0到10之间的有限数值")
-                return round(float(score), 2)
-        except Exception:
-            import logging
-            from fastapi import HTTPException
-            logging.getLogger(__name__).warning("简答评分暂不可用，本次未保存作答或学习状态")
-            raise HTTPException(503, "简答评分暂时不可用，本次未保存，请保留答案稍后重试") from None
+        logger.error(
+            "[PracticeService] Q_A 大模型评分重试后仍失败，本次提交按未保存处理: %s",
+            last_error,
+        )
+        raise QAScoreUnavailableError(
+            "AI 评分服务暂不可用，本次提交未保存，请稍后重试"
+        ) from last_error
 
     @staticmethod
     def _judge_first_error(

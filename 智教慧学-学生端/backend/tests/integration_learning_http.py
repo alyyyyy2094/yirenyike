@@ -25,7 +25,7 @@ async def check(base_url):
             ("/api/learning/mastery/batch", "POST", {"course_id": 1}),
             ("/api/practice/recommendation/next", "POST", {"course_id": 1}),
             ("/api/ai/agent/chat", "POST", {"message": "栈是什么"}),
-            ("/api/ai/chat/guided", "POST", {"question_id": 1, "action": "start"}),
+            ("/api/ai/chat/guided", "POST", {"question_id": 1, "level": 1}),
         ]:
             response = await client.request(method, path, json=payload)
             require(response.status_code in (401, 403), f"未登录访问未被拒绝：{path}")
@@ -50,14 +50,14 @@ async def check(base_url):
             tokens.append(login["access_token"])
             emails.append(email)
         token, cold_token = tokens
-        async def guided(auth, action, **kwargs):
+        async def guided(auth, **kwargs):
             return await client.post("/api/ai/chat/guided",
                 headers={"Authorization": "Bearer " + auth},
-                json={"question_id": question["question_id"], "action": action, **kwargs})
-        require((await guided(token, "reveal")).status_code == 409, "未作答不能查看解析")
-        capped = await guided(token, "hint", hint_level=3)
-        require(capped.status_code == 200 and "event: completed" in capped.text and
-                "标准答案" not in capped.text, "提示上限不能自动揭晓")
+                json={"question_id": question["question_id"], **kwargs})
+        require((await guided(token, action="reveal")).status_code == 422, "旧动作契约必须明确拒绝")
+        capped = await guided(token, level=3)
+        require(capped.status_code == 200 and '"error"' in capped.text and
+                "[DONE]" not in capped.text, "禁用AI时必须明牌失败，不冒充成功")
         # 失效所选图必须在网关结束，不请求已禁用的模型上游。
         missing_graph = await client.post("/api/ai/agent/chat", headers={"Authorization": "Bearer " + token},
                                           json={"message": "栈是什么", "kg_graph_ids": [2147483647]})
@@ -89,14 +89,11 @@ async def check(base_url):
         require(item["node_name"] == "栈" and item["wrong_question_count"] == 1 and
                 item["question_type_counts"] == {"single_choice": 1}, "错题分组契约错误")
         first = await batch(token)
-        reveal = await guided(token, "reveal")
-        require(reveal.status_code == 200 and "标准答案：A" in reveal.text and
-                "event: completed" in reveal.text, "本人已作答应能显式查看题库解析")
-        require((await guided(cold_token, "reveal")).status_code == 409, "解析授权不能串账号")
-        confirm = await guided(token, "confirm", stage="explained")
-        require(confirm.status_code == 200 and '"stage": "finished"' in confirm.text,
-                "确认理解应结束本轮")
-        require(await batch(token) == first, "解析/确认理解不应改写掌握度")
+        for auth in (token, cold_token):
+            response = await guided(auth, unveil=True)
+            require(response.status_code == 200 and '"error"' in response.text,
+                    "禁用AI时讲解也应明牌失败")
+        require(await batch(token) == first, "引导失败不应改写掌握度")
         require(first == await batch(token, node_names=None), "省略名单与 null 应等价")
         require((await batch(token, node_names=[]))["node_states"] == {}, "空名单不应查询全部")
         require((await batch(token, node_names=["不存在的知识点"]))["masteries"] == {},

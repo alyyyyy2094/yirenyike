@@ -61,10 +61,6 @@ class LLMClient:
         llm = LLMClient()
         answer = await llm.chat([{"role": "user", "content": "什么是银行家算法？"}])
 
-        # 使用本地模型
-        from app.engines.llm.profiles import local_profile
-        answer = await llm.chat(messages, profile=local_profile())
-
         # 流式输出
         async for chunk in llm.stream(messages):
             print(chunk, end="")

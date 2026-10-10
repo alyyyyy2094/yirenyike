@@ -24,7 +24,7 @@ from app.models.learning import StudentCourseMastery, StudentKnowledgeMastery
 logger = logging.getLogger(__name__)
 
 OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "T_or_F", "choice", "true_false"}
-CONTAINS_RELATION_NAMES = {"包含", "鍖呭惈"}
+CONTAINS_RELATION_NAMES = {"包含"}
 PASS_DEGREE = 3.0
 
 

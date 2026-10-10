@@ -7,9 +7,10 @@
 ## 当前已接通功能
 
 - 注册、登录、个人资料编辑和 JWT 会话（单用户角色）。
-- 主页（含学习概览）：个人信息（首字符头像、评级、座右铭与编辑入口）、学科进度与"为你推荐"（未做新题按掌握度薄弱加权，薄弱知识点的题优先）、巩固跳转、AI 学习分析、统计卡（图谱数/平均进度/待复习/卡点/计划完成）和功能地图。
+- 主页（含学习概览）：个人信息（首字符头像、评级、座右铭与编辑入口）、**今日提醒横幅**（SM-2 到期/卡点/计划核销聚合，有任务粉色强调一键直达、清完安静确认、零记录引导开始）、学科进度与"为你推荐"（未做新题按掌握度薄弱加权，薄弱知识点的题优先）、巩固跳转、AI 学习分析、统计卡（图谱数/平均进度/待复习/卡点/计划完成，后三卡可点击直达且到期时高亮提醒）和功能地图。
 - 知识图谱探索：选择图谱、查看节点与边、搜索知识点、查看节点详情和关联题目、按掌握度档位染色、双击知识点查看 1-hop 关联子图；全图总览按章节聚簇布局（默认聚焦重点：骨架章 + 枢纽 + 薄弱），"薄弱/未学"统计一键直达该补的课，搜索命中自动点亮前置上游链路，标签分级与 hover 邻域聚焦降噪。
 - 笔记追加合并：上传笔记与基准图做差集预览，确认后合并落库，浮动章节按 BGE 语义相似度挂载进基准章节树；跨章收编拦截保证笔记不会把其他章已有知识点"收编"进自己的章节子树（题库/复习路径不跨章串味）；合并内容切片进入 RAG 检索域（deep 问答可引用笔记出处）。
+- 同名异义拆分：图谱页节点详情可对"一名多义"节点（如链表与线索二叉树的头结点）按章语境聚类分析，人工裁决拆走哪个语境并命名新节点，确认制落库（题目/掌握度保留在原名节点，首例"头结点·线索二叉树"已在基准图落地）。
 - 期末急救：上传往年试卷（PDF/MD/TXT）→ LLM 结构化拆题 → 按知识点挂接基准图（置信度分级+低置信度人工确认，试卷不建图）→ 单卷考点统计 → 多卷聚合 ROI 复习路径（考频×分值×薄弱，可复算）→ 薄弱点一键去练。
 
 急救统计后端支持 `GET /api/exam/overview?kg_graph_id=图ID`：同名知识点按图分开，个人掌握度核对当前课程图与兼容UID；新增图ID/UID/冲突标记。接口与C接入边界见 [B期末急救统计接口](docs/B期末急救统计接口.md)。本次后端修复已通过125项测试与独立库HTTP，页面按所选图接入仍待C验收。
@@ -63,7 +64,7 @@ backend（FastAPI：认证、业务数据、网关）
 Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内置的主要工具包括：
 
 - `search_kg`：查询 AGE 中的知识节点，未精确命中时可用节点向量进行语义降级搜索。
-- `read_document`：执行"向量粗排 → AGE 图信号融合 → Reranker 精排"的文档检索（Reranker 已从部署移除，第三阶段自动降级为两阶段）。
+- `read_document`：执行"向量粗排 → AGE 图信号融合 → Reranker 精排"的文档检索（Reranker 为包内自建容器 bge-reranker-base，未启动时第三阶段自动降级为两阶段）。
 - MCP 工具：AI 服务启动时读取 `MCP_SERVER_URLS`，动态注册可用的 Streamable HTTP MCP Server 工具。
 
 ## 技术栈
@@ -77,7 +78,7 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 | AI 服务 | FastAPI、自研 LLMClient（httpx 直写 OpenAI 兼容协议：流式、工具调用积攒、DSML 标记清洗、退避重试）、Agent/ReAct 编排、MinerU 3.x（OCR 本地 pipeline）、NetworkX（图合并去重）、PyTorch（MinerU 传递依赖）、psycopg2（分析/规划直查 PostgreSQL）、mcp 客户端、pytest |
 | 数据库 | PostgreSQL 16：Apache AGE（知识图谱）、pgvector（切片向量，512 维）、pg_trgm |
 | 队列与调度 | Redis 7（KG 构建队列 `chuma:tasks`、构建进度、结果缓存）、APScheduler（每日任务占位） |
-| 嵌入服务 | bge-small-zh-v1.5（512 维、95MB，自建 CPU 容器 :8010，OpenAI 兼容 `/v1/embeddings`，`local-run/bge_service/`）；BGE-Reranker 已移除（RAG 第三阶段自动降级） |
+| 嵌入服务 | bge-small-zh-v1.5（512 维、95MB，自建 CPU 容器 :8010，OpenAI 兼容 `/v1/embeddings`，`local-run/bge_service/`）；BGE-Reranker 精排（bge-reranker-base 约 1.1GB，自建 CPU 容器 :8011，`/v1/score`，未启动时 RAG 第三阶段自动降级） |
 | OCR | MinerU 本地 CPU pipeline（默认，`OCR_BACKEND=pipeline`，约 1~5 分钟/份）或外部 VLM（`OCR_BACKEND=vlm-http-client`，需 6GB+ 显存） |
 | 外部能力 | DeepSeek 兼容 LLM（quick/deep/图谱抽取/评分分档 profile）、可选 MCP Server（`MCP_SERVER_URLS` 动态注册联网/数据库工具） |
 
@@ -111,7 +112,7 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 - Python 3.11+。
 - PostgreSQL：必须提供 Apache AGE、pgvector 和 pg_trgm 扩展——直接用 `local-run/docker-compose.yml`。
 - Redis 7+。
-- OpenAI 兼容 LLM（DeepSeek 官方或任意兼容网关）、embedding 服务（包内自带轻量容器）；OCR 默认走 MinerU 本地 CPU pipeline（首次解析自动下载模型约 1.5GB），无需部署外部服务，可选切换外部 VLM；Reranker 已移除。
+- OpenAI 兼容 LLM（DeepSeek 官方或任意兼容网关）、embedding 服务与 Reranker 精排（包内自带轻量容器，模型权重本地挂载）；OCR 默认走 MinerU 本地 CPU pipeline（首次解析自动下载模型约 1.5GB），无需部署外部服务，可选切换外部 VLM。
 
 ## 配置环境变量
 
@@ -183,14 +184,16 @@ npm run dev
 | 图谱 | `GET /api/knowledge/graphs`、`POST /api/kg/build`、`GET /api/kg/build/status/{task_id}`、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，前端错题共性页已接入，见 docs/B错题统计接口.md）、`POST /api/mistakes/insight`（需登录；LLM 按知识点归纳共性误区与补救建议，软证据仅供参考，失败降级空归纳） |
 | 巩固闭环 | 卡点CRUD见上；`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`POST /api/ai/analysis/stuck_extract`（卡点提炼：做题问答会话→候选卡点，确认制不落库）、`GET /api/review/due`、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
+| 巩固闭环 | `GET/POST /api/stuck-points`、`PUT/DELETE /api/stuck-points/{id}`（卡点本）、`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`POST /api/ai/analysis/stuck_extract`（卡点提炼：做题问答会话→候选卡点，确认制不落库）、`GET /api/review/due`、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
+| 每日触达 | `GET /api/daily/today`（当日画像快照+每日一题，需登录；当日行缺失惰性生成）、`POST /api/internal/daily/refresh`（ai 定时任务预热回调，X-Service-Token 认证，幂等；2026-10-10 落地） |
 | 图谱 | `GET /api/knowledge/graphs`（可 `?scope=base|material` 分级过滤）、`PUT /api/knowledge/graphs/{id}/scope`（改分级；base 图删除受保护）、`POST /api/kg/build`（可传 scope）、`GET /api/kg/build/status/{task_id}`（processing 附 chunk 级进度）、`GET /api/kg/build/quality/{kg_graph_id}`（构建质量报告）、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |
 | 图谱版本迁移 | `POST /api/kg/migration/plan`（三级配对预览：同名/别名/向量）、`POST /api/kg/migration/confirm/{task_id}`（确认映射名字/UID双写；账本主键或课程冲突409，预览不一致400；均需登录） |
 | 我的资料 | `GET /api/materials`、`GET /api/materials/{id}`（原版全文）、`DELETE /api/materials/{id}`（删存档+检索切片，图谱知识保留） |
 | 期末急救 | `POST /api/exam/papers`（上传试卷解析）、`GET /api/exam/papers/status/{task_id}`、`GET /api/exam/papers/{id}`、`PUT /api/exam/questions/{id}`（人工改挂）、`POST /api/exam/papers/{id}/confirm`、`POST /api/exam/papers/{id}/ingest`（卷题入库可练，M3）、`DELETE /api/exam/papers/{id}`、`GET /api/exam/overview`（聚合+ROI 复习路径）、`POST /api/exam/advice`（LLM 建议文案）、`POST /api/exam/answers`（服务间，批量生成卷题答案；均需登录） |
 | AI 对话 | `POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（可选 `source_document_ids` 指定资料问答）、`POST /api/ai/agent/chat`（SSE） |
-| 引导练习 | `POST /api/ai/chat/guided`（B网关与解析/确认就绪，上游显式区分单图/禁止检索；AI专用生成和页面待接，不能当作完整引导教学） |
 | AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question` |
+| AI 对话 | `POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（可选 `source_document_ids` 指定资料问答）、`POST /api/ai/chat/guided`（引导式问答：题目上下文与判分状态服务端判定，参考答案仅讲解态注入，level 1~3/unveil/repeat）、`POST /api/ai/agent/chat`（SSE） |
 | AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question`、`POST /api/ai/analysis/stuck_extract`（卡点提炼）、`POST /api/ai/analysis/stuck_distill`（卡点归并）、`POST /api/ai/analysis/mistake_insight`（错题误区归纳） |
 | OCR | `POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |
 
@@ -204,13 +207,14 @@ npm run dev
 4. `/rag/query/stream` 当前使用 `deepseek_profile()`；quick以直答提示词与512 token上限区分，`quick_profile()`仍供Agent使用。
 4. quick 对话的 profile 定义与实际路由实现不一致：定义了 `quick_profile()`，但 `/rag/query/stream` 使用 `deepseek_profile()`。
 5. ai 服务存量 6 个单元测试失败待排查（test_pruning / test_kg_hierarchical 等，与近期改动无关，见 docs/STATUS.md 已知问题 9）。
+3. 全部学生接口已收敛为严格认证（2026-10-10 移除可选认证的 uid=1 匿名回退）；AGE 层查询已全面参数化（psycopg3 扩展协议）；历史技术债余项见 docs/STATUS.md 已知问题。
 
 ## 路线图（docs/plans/）
 
-1. **改善项 1/2/3/5/6/7（知识导入治理）已全部落地**：追加合并（差集预览确认制 + BGE 章节挂载 + 描述融合摘要 + 切片进检索域 + 别名归并）、图谱分级与基准库管理、构建进度/质量报告/内容门禁、跨章收编拦截（2026-10-09）、图谱版本迁移（2026-10-09，学习记录不清零）；剩余延伸：构建期自动实体对齐、同名异义拆分；
+1. **改善项 1/2/3/5/6/7（知识导入治理）已全部落地**：追加合并（差集预览确认制 + BGE 章节挂载 + 描述融合摘要 + 切片进检索域 + 别名归并）、图谱分级与基准库管理、构建进度/质量报告/内容门禁、跨章收编拦截（2026-10-09）、图谱版本迁移（2026-10-09，学习记录不清零）、同名异义拆分（2026-10-10，按章语境聚类 + 确认制，首例"头结点"已在基准图落地）；剩余延伸：构建期自动实体对齐；
 2. **个性化落地（P0/P1 + P2 方向五）已全部落地**（见《个性化落地方案》）：P0（图谱掌握度染色、回答深度自适应、掌握度批量接口）2026-10-07 真实模型双账号验收通过；P1（卡点本 + 题目问答提炼 + 归并 + 对话注入、SM-2 复习队列、偏好设置、错题共性 + AI 误区归纳、加权抽题"为你推荐"、薄弱加权检索）2026-10-08~09 落地；P2 学习计划结构化核销（方向五）2026-10-09 落地；P2 剩余：前置补漏未排期；
 3. **期末急救 M1+M2+M3 已全部落地**（2026-10-07~08）：拆题/挂接/ROI 路径/卷题入库可练全通，待真实试卷 PDF 验证 OCR 拆题链路；
-4. **后续候选**（设计/决策记录已就绪，未排期）：Judge 复核层（LLM 可信度，优先级最低，见 docs/plans/）、卡点 Chat 页来源接入、每日画像/每日一题定时任务。
+4. **后续候选**（设计/决策记录已就绪，未排期）：Judge 复核层（LLM 可信度，优先级最低，见 docs/plans/）、卡点 Chat 页来源接入。
 
 ## 相关文档
 

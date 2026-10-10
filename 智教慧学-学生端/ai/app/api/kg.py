@@ -449,3 +449,49 @@ async def discard_kg_merge(task_id: str):
     if not deleted:
         raise HTTPException(status_code=404, detail="合并预览不存在或已过期")
     return {"task_id": task_id, "status": "discarded"}
+
+
+# ---------------------------------------------------------------------------
+# 同名异义节点拆分（改善项 6 延伸）——分析按章聚类，确认制拆分
+# ---------------------------------------------------------------------------
+
+class SplitAnalyzeRequest(BaseModel):
+    graph_name: str
+    node_name: str
+
+
+class SplitConfirmRequest(BaseModel):
+    sense_index: int
+    new_name: str
+
+
+@router.post("/split/analyze")
+async def analyze_node_split(req: SplitAnalyzeRequest):
+    """同名异义分析：节点关联边按对端顶层章聚成语境簇（规则可复算），产出拆分计划"""
+    from app.kg_pipeline.node_split import NodeSplitError, analyze_split, cache_split_plan
+
+    try:
+        plan = await asyncio.to_thread(analyze_split, req.graph_name, req.node_name)
+    except NodeSplitError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"拆分分析失败: {e}")
+    task_id = await cache_split_plan(plan)
+    return {"task_id": task_id, **plan}
+
+
+@router.post("/split/confirm/{task_id}")
+async def confirm_node_split(task_id: str, req: SplitConfirmRequest):
+    """确认拆分：单事务新建拆分节点并重定向裁决簇的边（题目/掌握度保留在原名节点）"""
+    from app.kg_pipeline.node_split import NodeSplitError, confirm_split, load_split_plan
+
+    try:
+        plan = await load_split_plan(task_id)
+        result = await asyncio.to_thread(confirm_split, plan, req.sense_index, req.new_name)
+    except NodeSplitError as e:
+        msg = str(e)
+        status = 409 if "已存在" in msg or "不能与原名相同" in msg or "越界" in msg else 404
+        raise HTTPException(status_code=status, detail=msg)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"拆分落库失败: {e}")
+    return {"task_id": task_id, "status": "completed", **result}

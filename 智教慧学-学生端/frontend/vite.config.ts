@@ -19,4 +19,9 @@ export default defineConfig({
       },
     },
   },
+  // vitest 纯函数单测跑 node 环境（不引 jsdom，组件级验证仍走浏览器 E2E）
+  test: {
+    environment: 'node',
+    include: ['src/**/__tests__/**/*.spec.ts'],
+  },
 })

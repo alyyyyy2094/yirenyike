@@ -4,14 +4,22 @@ import asyncio
 import json
 import logging
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
+from app.agent.guided_playbooks import (
+    GUIDED_LEVEL_MAX_TOKENS,
+    GUIDED_LECTURE_SUFFIX,
+    GUIDED_SYSTEM_PROMPT,
+    STRATEGY_NAMES,
+    build_guided_task_message,
+    classify_strategy,
+)
 from app.agent.reader_profile import profile_prompt, stuck_prompt
 from app.engines.llm.client import LLMClient
 from app.engines.llm.profiles import deepseek_profile
 from app.engines.rag.pipeline import RagPipeline
-from app.schemas.chat import DeepChatRequest, QuickChatRequest
+from app.schemas.chat import DeepChatRequest, GuidedChatRequest, QuickChatRequest
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +52,7 @@ async def _retrieve_textbook_context(
     question: str,
     source_names: list[str] | None = None,
     reader_profile: dict | None = None,
+    kg_graph_ids: list[int] | None = None,
 ) -> str:
     """deep 讲义的资料检索段：问题 → 三阶段 RAG → 注入用上下文
 
@@ -62,6 +71,7 @@ async def _retrieve_textbook_context(
                 top_k=DEEP_RAG_TOP_K,
                 source_names=source_names or None,
                 reader_profile=reader_profile,
+                **({"kg_graph_ids": kg_graph_ids} if kg_graph_ids is not None else {}),
             ),
             timeout=DEEP_RAG_TIMEOUT_SECONDS,
         )
@@ -107,6 +117,88 @@ async def quick_chat_stream(req: QuickChatRequest):
     async def event_stream():
         async for chunk in llm.stream(messages, max_tokens=QUICK_MAX_TOKENS):
             yield f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.post("/chat/guided")
+async def guided_chat_stream(req: GuidedChatRequest):
+    """引导式问答 — 流式输出（策略册提示 + 教材接地 + 画像/卡点注入）
+
+    两级失败语义（设计文档 §九）：LLM 失败明牌（yield error 事件——引导的核心
+    是 LLM，无降级空间）；教材检索失败安静降级为无引用引导。
+    """
+    llm = LLMClient(default_profile=deepseek_profile())
+
+    # 策略判定（服务端确定性执行，规则见 guided_playbooks.classify_strategy）与讲解态判定
+    strategy = classify_strategy(req.question_type, req.question_description, req.kg_node_name)
+    lecture_mode = req.unveil or req.judge_status in ("passed", "failed")
+
+    # 教材接地：检索失败/无切片安静降级（与 deep 同纪律）；检索查询用题干+知识点
+    retrieval_query = f"{req.kg_node_name or ''} {req.question_description}".strip()
+    textbook_context = ""
+    if req.retrieval_scope == "graph":
+        textbook_context = await _retrieve_textbook_context(
+            retrieval_query, reader_profile=req.reader_profile,
+            kg_graph_ids=req.kg_graph_ids, source_names=req.source_names,
+        )
+        if req.source_names and not textbook_context:
+            raise HTTPException(503, "指定资料暂时无法检索，请稍后重试")
+
+    system_content = (
+        GUIDED_SYSTEM_PROMPT
+        + (GUIDED_LECTURE_SUFFIX if lecture_mode else "")
+        + profile_prompt(req.reader_profile)
+        + stuck_prompt(req.stuck_points)
+        + textbook_context
+    )
+    user_content = build_guided_task_message(
+        strategy=strategy,
+        question_description=req.question_description,
+        question_type=req.question_type,
+        question_options=req.question_options,
+        kg_node_name=req.kg_node_name,
+        student_answer=req.student_answer,
+        judge_status=req.judge_status,
+        level=req.level,
+        unveil=req.unveil,
+        repeat=req.repeat,
+        reference_answer=req.reference_answer,
+        question_explanation=req.question_explanation,
+    )
+    messages = [
+        {"role": "system", "content": system_content},
+        *req.history,
+        {"role": "user", "content": user_content},
+    ]
+    max_tokens = None if lecture_mode else GUIDED_LEVEL_MAX_TOKENS.get(min(max(req.level, 1), 3))
+
+    async def event_stream():
+        # meta 事件：前端展示"策略名 · 提示 N/3"与讲解态明牌
+        meta = {
+            "meta": {
+                "strategy": strategy,
+                "strategy_name": STRATEGY_NAMES.get(strategy, ""),
+                "level": None if lecture_mode else min(max(req.level, 1), 3),
+                "lecture": lecture_mode,
+            }
+        }
+        yield f"data: {json.dumps(meta, ensure_ascii=False)}\n\n"
+        try:
+            async for chunk in llm.stream(messages, max_tokens=max_tokens):
+                yield f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"
+        except Exception as e:  # LLM 失败必须明牌（引导无降级空间），不能断流静默
+            logger.error("引导问答 LLM 流式失败: %s", e, exc_info=True)
+            yield (
+                "data: "
+                + json.dumps({"error": "AI 引导服务暂不可用，请稍后重试"}, ensure_ascii=False)
+                + "\n\n"
+            )
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(

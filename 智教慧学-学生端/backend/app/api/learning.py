@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
-from app.core.deps import get_current_user_optional, get_current_user
+from app.core.deps import get_current_user
 from app.schemas.learning import (
     MasteryBatchRequest, MasteryBatchResponse,
 )
@@ -14,7 +14,7 @@ router = APIRouter()
 
 @router.get("/progress")
 async def get_learning_progress(
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     stu_id = current_user.get("id")
@@ -26,7 +26,7 @@ async def get_learning_progress(
 
 @router.get("/dashboard-progress")
 async def get_dashboard_progress(
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -43,7 +43,7 @@ async def get_dashboard_progress(
 @router.get("/mastery/hierarchy")
 async def get_mastery_hierarchy(
     course_id: int = Query(..., description="学科 ID"),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取某学科下学生的掌握度层级树（学科→章节→小节→知识点）。

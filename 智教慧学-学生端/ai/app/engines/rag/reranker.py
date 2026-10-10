@@ -81,7 +81,7 @@ class RerankerClient:
             # 多个独立评分对，逐个请求（/v1/score 不支持批量不同 query）
             return await self._rerank_separate(pairs, top_k)
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(trust_env=False) as client:
             resp = await client.post(
                 f"{self._base_url}{self._endpoint}",
                 json=request_body,
@@ -113,7 +113,7 @@ class RerankerClient:
         """不同 query 对各自打分（逐对请求）"""
         scores = []
         for query, candidate in pairs:
-            async with httpx.AsyncClient() as client:
+            async with httpx.AsyncClient(trust_env=False) as client:
                 resp = await client.post(
                     f"{self._base_url}{self._endpoint}",
                     json={

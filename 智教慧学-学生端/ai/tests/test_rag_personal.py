@@ -17,13 +17,14 @@ from app.engines.rag.pipeline import (
 )
 
 
-def _chunk(chunk_id: int, cosine: float, entities: list[str]) -> ChunkResult:
+def _chunk(chunk_id: int, cosine: float, entities: list[str], kg_graph_id: int | None = 1) -> ChunkResult:
     return ChunkResult(
         chunk_id=chunk_id,
         text=f"片段{chunk_id}",
         metadata={},
         entities=entities,
         cosine_score=cosine,
+        kg_graph_id=kg_graph_id,
     )
 
 
@@ -92,8 +93,9 @@ def test_lookup_skips_unanswered_and_invalid():
 # ── 融合分叠加与排序 ──────────────────────────────────────────────
 
 def test_fusion_applies_personal_factor_and_reorders(monkeypatch):
-    async def fake_age(self, entities):
-        return {"entity_degrees": {e: 10 for e in entities}, "max_degree": 10}
+    async def fake_age(self, entities_by_graph):
+        return {gid: {"entity_degrees": {e: 10 for e in ents}, "max_degree": 10}
+                for gid, ents in entities_by_graph.items()}
 
     monkeypatch.setattr(RagPipeline, "_query_age_graph", fake_age)
     monkeypatch.setattr(settings, "RAG_FUSION_ALPHA", 0.3)
@@ -119,8 +121,9 @@ def test_fusion_applies_personal_factor_and_reorders(monkeypatch):
 
 
 def test_fusion_without_profile_unchanged(monkeypatch):
-    async def fake_age(self, entities):
-        return {"entity_degrees": {e: 10 for e in entities}, "max_degree": 10}
+    async def fake_age(self, entities_by_graph):
+        return {gid: {"entity_degrees": {e: 10 for e in ents}, "max_degree": 10}
+                for gid, ents in entities_by_graph.items()}
 
     monkeypatch.setattr(RagPipeline, "_query_age_graph", fake_age)
     monkeypatch.setattr(settings, "RAG_FUSION_ALPHA", 0.3)
@@ -148,4 +151,6 @@ def test_fusion_no_entities_degrades_to_cosine(monkeypatch):
     ))
 
     assert [c.chunk_id for c in fused] == [1, 2]
-    assert fused[0].fused_score == 0.0  # 退化路径不计算融合分，按余弦排序
+    # 无实体退化：图因子/个人因子恒不增益，融合分等于纯余弦（排序不变）
+    assert fused[0].fused_score == pytest.approx(0.9)
+    assert fused[1].fused_score == pytest.approx(0.7)

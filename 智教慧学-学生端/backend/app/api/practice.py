@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
-from app.core.deps import get_current_user_optional, get_current_user
+from app.core.deps import get_current_user
 from app.schemas.recommendation import RecommendationRequest, RecommendationResponse
 from app.services.recommendation_service import RecommendationService
 from app.schemas.practice import (
@@ -14,7 +14,7 @@ from app.schemas.practice import (
     ExerciseRecordListResponse,
 )
 from app.schemas.course import CourseResponse
-from app.services.practice_service import PracticeService
+from app.services.practice_service import PracticeService, QAScoreUnavailableError
 from app.services.course_service import CourseService
 
 router = APIRouter()
@@ -68,6 +68,9 @@ async def submit_answer(
     service = PracticeService()
     try:
         return await service.submit_exercise(stu_id, data, db)
+    except QAScoreUnavailableError as e:
+        # 简答题 AI 评分不可用：明牌 503，本次提交不落库（失败=未提交），不静默落 0 分
+        raise HTTPException(status_code=503, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -76,7 +79,7 @@ async def submit_answer(
 async def get_exercise_records(
     course_id: Optional[int] = Query(None),
     wrong_only: Optional[bool] = Query(False),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取当前学生的做题记录。
@@ -98,7 +101,7 @@ async def get_exercise_records(
 
 @router.get("/wrong-records/grouped")
 async def get_wrong_records_grouped(
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取当前学生按学科分组的错题记录。
@@ -147,7 +150,7 @@ async def get_question_status(
 @router.get("/dashboard/new-question")
 async def get_dashboard_new_question(
     course_id: int = Query(...),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取指定学科下、不在学生做题记录中的随机一道题（仪表盘"跳转练习"用）
@@ -175,7 +178,7 @@ async def get_dashboard_new_question(
 @router.get("/dashboard/record-question")
 async def get_dashboard_record_question(
     course_id: int = Query(...),
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """获取指定学科下、学生做题记录中的随机一道题（仪表盘"做题记录"用）

@@ -13,7 +13,7 @@ from app.models.course import Course
 from app.models.question import Question
 from app.models.exercise_record import ExerciseRecord
 from app.schemas.practice import ExerciseRecordCreate
-from app.services.practice_service import PracticeService
+from app.services.practice_service import PracticeService, QAScoreUnavailableError
 
 
 class ScoreTests(unittest.IsolatedAsyncioTestCase):
@@ -22,8 +22,8 @@ class ScoreTests(unittest.IsolatedAsyncioTestCase):
             if failure:
                 raise failure("上游内部细节", request=request)
             return httpx.Response(status, json=body)
-        fake = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
-        with patch("httpx.AsyncClient", return_value=fake):
+        client_type = httpx.AsyncClient
+        with patch("httpx.AsyncClient", side_effect=lambda **kwargs: client_type(transport=httpx.MockTransport(upstream))):
             return await PracticeService()._score_qa("题干", "参考答案", "学生答案")
 
     async def test_valid_zero_and_rounding(self):
@@ -33,16 +33,14 @@ class ScoreTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_existing_ai_failure_markers_are_not_student_zero(self):
         for reason in ("评分失败，默认 0 分", "解析失败"):
-            with self.assertRaises(HTTPException) as error:
+            with self.assertRaises(QAScoreUnavailableError) as error:
                 await self.score({"score": 0.0, "reason": reason})
-            self.assertEqual(error.exception.status_code, 503)
 
     async def test_invalid_missing_scores_never_clamped_or_defaulted(self):
         for body in [{}, {"score": None}, {"score": True}, {"score": "6"},
                      {"score": -1}, {"score": 11}, [], {"score": "NaN"}]:
-            with self.subTest(body=body), self.assertRaises(HTTPException) as error:
+            with self.subTest(body=body), self.assertRaises(QAScoreUnavailableError) as error:
                 await self.score(body)
-            self.assertEqual(error.exception.status_code, 503)
         # 非标准JSON中的非有限float也不可进入账本。
         from unittest.mock import MagicMock
         response = MagicMock()
@@ -51,16 +49,15 @@ class ScoreTests(unittest.IsolatedAsyncioTestCase):
         client.__aenter__ = AsyncMock(return_value=client)
         client.__aexit__ = AsyncMock(return_value=False)
         client.post = AsyncMock(return_value=response)
-        with patch("httpx.AsyncClient", return_value=client), self.assertRaises(HTTPException):
+        with patch("httpx.AsyncClient", return_value=client), self.assertRaises(QAScoreUnavailableError):
             await PracticeService()._score_qa("题", "答案", "回答")
 
     async def test_timeout_connection_and_http_failure(self):
         for failure in (httpx.ConnectError, httpx.ReadTimeout):
-            with self.assertRaises(HTTPException) as error:
+            with self.assertRaises(QAScoreUnavailableError) as error:
                 await self.score(failure=failure)
-            self.assertEqual(error.exception.status_code, 503)
-            self.assertNotIn("内部细节", error.exception.detail)
-        with self.assertRaises(HTTPException):
+            self.assertNotIn("内部细节", str(error.exception))
+        with self.assertRaises(QAScoreUnavailableError):
             await self.score({"score": 0}, status=500)
 
 

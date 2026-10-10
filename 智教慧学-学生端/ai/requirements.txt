@@ -13,6 +13,8 @@ defusedxml>=0.7
 # === 知识图谱构建 Pipeline ===
 networkx>=3.0
 psycopg2-binary>=2.9
+# AGE cypher() 第三参只接受协议级参数——psycopg2 客户端拼接产生不了，AGE 层查询经 age_client 走 psycopg3 扩展协议参数化
+psycopg[binary]>=3.1
 asyncpg>=0.30
 
 # === MCP 客户端 ===

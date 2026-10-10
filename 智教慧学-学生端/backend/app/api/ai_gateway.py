@@ -17,7 +17,7 @@ def _ai_headers() -> dict[str, str]:
     return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
 
 
-async def _build_reader_profile(student_id: int) -> dict:
+async def _build_reader_profile(student_id: int, graph_ids: list[int] | None = None) -> dict:
     """快速/深度对话的只读画像：无图谱范围转发，超时或失败安静降级为普通回答"""
     from app.core.database import async_session
     from app.services.kg_graph_service import KgGraphService
@@ -27,7 +27,7 @@ async def _build_reader_profile(student_id: int) -> dict:
         async with async_session() as db:
             graphs = await KgGraphService().list_graphs(db)
             return await ReaderProfileService().build(
-                student_id, [g.id for g in graphs], db
+                student_id, graph_ids if graph_ids is not None else [g.id for g in graphs], db
             )
 
     try:
@@ -152,6 +152,62 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/chat/guided")
+async def guided_chat(request: Request, current_user: dict = Depends(get_current_user)):
+    """统一引导网关；题目与判分证据只读，客户端身份字段不采信。"""
+    import json
+    from pydantic import ValidationError
+    from app.core.database import async_session
+    from app.schemas.guided import GuidedRequest
+    from app.services.guided_service import GuidedService
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(422, "请求必须是JSON对象")
+    if isinstance(body, dict) and "question_id" not in body:
+        raise HTTPException(400, "缺少question_id参数")
+    try:
+        req = GuidedRequest.model_validate(body)
+    except ValidationError:
+        raise HTTPException(422, "引导参数无效，请检查级别、历史或旧动作字段")
+    async with async_session() as db:
+        payload = await GuidedService().prepare(req, current_user["id"], db)
+    graph_ids = payload["kg_graph_ids"]
+    payload["reader_profile"] = await _build_reader_profile(current_user["id"], graph_ids)
+    payload["stuck_points"] = await _build_stuck_context(current_user["id"], graph_ids)
+
+    async def proxy_stream():
+        completed = False
+        try:
+            async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
+                async with client.stream("POST", f"{settings.AI_SERVICE_URL}/rag/chat/guided",
+                                         headers=_ai_headers(), json=payload) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            completed = True
+                            yield "data: [DONE]\n\n"
+                            break
+                        event = json.loads(data)
+                        if not isinstance(event, dict):
+                            raise ValueError("无效SSE响应")
+                        # 引导页面只消费正文、元数据和明牌错误，不转发模型思考过程。
+                        filtered = {key: event[key] for key in ("content", "meta", "error") if key in event}
+                        if filtered:
+                            yield f"data: {json.dumps(filtered, ensure_ascii=False)}\n\n"
+                        if "error" in filtered:
+                            return
+            if not completed:
+                raise ValueError("引导流提前结束")
+        except (httpx.HTTPError, ValueError):
+            yield 'data: {"error":"引导服务暂不可用，请稍后重试"}\n\n'
+    return StreamingResponse(proxy_stream(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.post("/agent/chat")

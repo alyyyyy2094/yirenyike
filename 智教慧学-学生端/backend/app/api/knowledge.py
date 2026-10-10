@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.database import async_session
-from app.core.deps import get_current_user_optional
+from app.core.deps import get_current_user
 from app.schemas.kg_graph import KgGraphResponse, KgGraphScopeUpdate
 from app.services.kg_graph_service import KgGraphService
 
@@ -12,7 +12,7 @@ router = APIRouter()
 
 @router.get("/graphs", response_model=list[KgGraphResponse])
 async def list_graphs(scope: str | None = Query(default=None),
-                      current_user: dict = Depends(get_current_user_optional)):
+                      current_user: dict = Depends(get_current_user)):
     """获取知识图谱列表（含 pending 状态自动对账）；scope 可选过滤 base 基准图 / material 资料图"""
     kg_service = KgGraphService()
     async with async_session() as db:
@@ -24,7 +24,7 @@ async def list_graphs(scope: str | None = Query(default=None),
 
 @router.put("/graphs/{graph_id}/scope", response_model=KgGraphResponse)
 async def set_graph_scope(graph_id: int, data: KgGraphScopeUpdate,
-                          current_user: dict = Depends(get_current_user_optional)):
+                          current_user: dict = Depends(get_current_user)):
     """修改图谱分级标记（改善项 3）：base 基准图 / material 资料图"""
     if data.scope not in ("base", "material"):
         raise HTTPException(status_code=400, detail="scope 只能为 base 或 material")
@@ -67,9 +67,14 @@ async def get_graph_stats(graph_id: int):
 @router.delete("/graphs/{graph_id}")
 async def delete_graph(
     graph_id: int,
-    current_user: dict = Depends(get_current_user_optional),
+    current_user: dict = Depends(get_current_user),
 ):
-    """删除知识图谱（同时清理 AGE 图、document_chunks 和本地文件）"""
+    """删除知识图谱（同时清理 AGE 图、document_chunks 和本地文件）
+
+    失败=未删除：AGE 清理失败时保留 kg_graphs 记录并 502 明牌可重试，
+    不静默留孤儿图（STATUS 已知问题 5 治本——原实现不校验 ai 响应状态，
+    ai 报错也照常删行，图数据成为无记录的孤儿）。
+    """
     import logging
 
     logger = logging.getLogger(__name__)
@@ -90,7 +95,32 @@ async def delete_graph(
             )
         graph_name = kg_record.graph_name
 
-    # Step 1.5: Delete document_chunks for this graph
+    # Step 2: Call AI engine to clear AGE graph (before deleting DB record)
+    import httpx
+    from app.core.config import settings
+
+    last_error: Exception | None = None
+    for attempt in range(2):
+        try:
+            async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
+                resp = await client.post(
+                    f"{settings.AI_SERVICE_URL}/kg/graph/delete",
+                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                    params={"graph_name": graph_name},
+                )
+                resp.raise_for_status()
+            last_error = None
+            break
+        except Exception as e:
+            last_error = e
+            logger.warning(f"AGE 清理失败（第 {attempt + 1} 次）graph={graph_name}: {e}")
+    if last_error is not None:
+        raise HTTPException(
+            status_code=502,
+            detail=f"图谱数据清理失败（{last_error}），图谱记录已保留，请稍后重试删除",
+        )
+
+    # Step 3: AGE 清理成功后才删检索切片与 PostgreSQL 记录（失败时零副作用，可重试）
     from sqlalchemy import text
 
     async with async_session() as db:
@@ -100,21 +130,6 @@ async def delete_graph(
         )
         await db.commit()
 
-    # Step 2: Call AI engine to clear AGE graph (before deleting DB record)
-    try:
-        import httpx
-        from app.core.config import settings
-
-        async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
-            await client.post(
-                f"{settings.AI_SERVICE_URL}/kg/graph/delete",
-                headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
-                params={"graph_name": graph_name},
-            )
-    except Exception as e:
-        logger.warning(f"Failed to clear AGE graph {graph_name}: {e}")
-
-    # Step 3: Delete PostgreSQL record and local file
     async with async_session() as db:
         await kg_service.delete_graph(graph_id, db)
 

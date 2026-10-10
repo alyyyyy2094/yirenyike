@@ -193,6 +193,7 @@
             :course-id="currentCourseId"
             @close="store.selectNode(null)"
             @practice="goToNodePractice"
+            @split-done="reloadAfterSplit"
           />
           <!-- 知识点关联子图（双击知识点弹出，1-hop 邻域） -->
           <KnowledgeSubgraphOverlay
@@ -561,6 +562,14 @@ async function openSubgraph(node: GraphNode) {
 function closeSubgraph() {
   subgraphCenter.value = null
   subgraphData.value = null
+}
+
+/** 同名异义拆分完成：刷新图数据（拆出的新节点与重定向的边落库后可见） */
+async function reloadAfterSplit() {
+  const graphName = store.currentGraphName
+  if (graphName) {
+    await store.loadGraphData(graphName, true)
+  }
 }
 
 function goToNodePractice() {

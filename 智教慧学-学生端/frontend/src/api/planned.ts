@@ -26,7 +26,7 @@ export const HOME_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/knowledge/graphs', desc: '知识图谱列表（统计卡：图谱数）', status: 'live' },
   { method: 'GET', path: '/learning/dashboard-progress', desc: '学科学习进度（统计卡：平均进度）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records', desc: '做题记录（统计卡：累计做题）', status: 'live' },
-  { method: 'GET', path: '/review/due', desc: '今日到期复习项数（统计卡：待复习）', status: 'live' },
+  // /review/due 与 /stuck-points?status=open 见 REVIEW/STUCK 清单（2026-10-10 契约测试去重）
   { method: 'GET', path: '/stuck-points?status=open', desc: '未解决卡点数（统计卡：卡点）', status: 'live' },
 ]
 
@@ -69,6 +69,8 @@ export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/kg/merge/preview/{task_id}', desc: '合并预览：将合并 / 将新建节点清单（合并前确认制）', status: 'live' },
   { method: 'POST', path: '/kg/merge/confirm/{task_id}', desc: '确认落库（描述融合追加，超长候选 LLM 摘要；别名裁决回写；同名同关系边跳过；确认后笔记切片补灌 pgvector 进入 RAG 检索域，失败安静降级）', status: 'live' },
   { method: 'POST', path: '/kg/merge/discard/{task_id}', desc: '放弃合并——清理预览缓存，不落库任何内容', status: 'live' },
+  { method: 'POST', path: '/kg/split/analyze', desc: '同名异义分析：节点关联边按对端顶层章聚成语境簇（规则可复算），产出拆分计划（确认制不落库；图谱页节点详情入口）', status: 'live' },
+  { method: 'POST', path: '/kg/split/confirm/{task_id}', desc: '确认拆分：单事务新建拆分节点（挂来源簇顶层章）并重定向所选簇的边；题目/掌握度按名保留在原名节点', status: 'live' },
   { method: 'GET', path: '/materials', desc: '我的资料清单（合并笔记原文存档；可按 kg_graph_id 过滤）', status: 'live' },
   { method: 'GET', path: '/materials/{id}', desc: '查看资料原版全文（content 为 null 表示二进制资料不可预览）', status: 'live' },
   { method: 'DELETE', path: '/materials/{id}', desc: '删除资料：删原文存档 + 删该资料的检索切片；已并入图谱的知识保留', status: 'live' },
@@ -107,7 +109,6 @@ export const EXAM_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 既有核心功能（已接通，入口见导航） ---------------- */
 
 export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
-  { method: 'POST', path: '/ai/chat/guided', desc: '引导练习B网关：严格登录，上游显式限定检索范围，解析/确认只读；AI提示生成和页面尚未接入', status: 'live' },
   { method: 'POST', path: '/practice/recommendation/next', desc: '下一题推荐（后端已实现，页面待接；需登录，按薄弱/当前错题优先新题，附理由、支持本轮排除，无模型调用）', status: 'live' },
   // 旧 /learning/mastery/course 与 /knowledge 手工覆盖接口已移除；掌握度由做题记账。
   { method: 'GET', path: '/kg/graph/data', desc: '图数据（with_mastery=true需严格学生登录：当前图/兼容UID/有效作答合入 mastery 0~1，null=未学过）', status: 'live' },
@@ -116,12 +117,15 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/mastery/batch', desc: '批量掌握度（需登录；仅已作答节点；附 UID/统计/档位，空名单返回空）', status: 'live' },
   { method: 'POST', path: '/ai/agent/chat', desc: 'Agent 对话（需登录；服务端画像 + 检索掌握度标注，真实模型对比待验收）', status: 'live' },
   { method: 'POST', path: '/ai/chat/deep', desc: '深度解答（需登录；默认按教材检索注入出处；可选 source_document_ids 指定资料——仅基于该资料回答并标注（资料 章节路径））', status: 'live' },
+  { method: 'POST', path: '/ai/chat/guided', desc: '引导式问答（需登录；题目问答的引导模式——题目上下文与判分状态服务端判定，题库参考答案仅讲解态注入；参数 level 1~3 / unveil / repeat / student_answer）', status: 'live' },
   { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
   { method: 'GET', path: '/practice/next-question', desc: '需学生登录；当前课程图刷题：无有效判分优先+当前错题重现（含分数题六分线），支持知识点/来源卷过滤', status: 'live' },
   { method: 'GET', path: '/practice/question-status', desc: '需学生登录；当前课程图最新有效判分right/wrong，无有效判分不返回键（分类题库徽标）', status: 'live' },
   { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五已落地：结构化计划项落库，查看走 /learning/plans/current）', status: 'live' },
   { method: 'GET', path: '/learning/plans/current', desc: '当前学习计划（结构化计划项+进度+live 掌握度，需登录）', status: 'live' },
   { method: 'DELETE', path: '/learning/plans/items/{id}', desc: '移除计划项（条目可增删纪律，仅本人计划内可删，需登录）', status: 'live' },
+  { method: 'GET', path: '/daily/today', desc: '每日触达：当日画像快照+每日一题（需登录；当日行缺失惰性生成）', status: 'live' },
+  { method: 'POST', path: '/internal/daily/refresh', desc: '每日触达定时预热（ai APScheduler 回调，X-Service-Token 认证，幂等）', status: 'live' },
 ]
 
 // B提交契约：/practice/submit严格JWT，简答评分故障503不记账；客户端保留输入重试。

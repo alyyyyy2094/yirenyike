@@ -55,7 +55,7 @@ async def check():
             return result.stdout
         await asyncio.to_thread(run, '-m', 'alembic', 'upgrade', 'head')
         async with target.connect() as conn:
-            assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '015'
+            assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '016'
         bridge = str(root / 'tests/integration_age_bridge.py')
         graphs = json.loads(await asyncio.to_thread(run, bridge, 'seed', '--graphs', *graph_names))
         stack_nodes = [next(n for n in g['nodes'] if n['id']=='stack') for g in graphs]
@@ -144,12 +144,24 @@ async def check():
             assert await colored(0) == .8
             for headers in ({}, {'Authorization':'Bearer invalid'}):
                 r = await client.get('/api/kg/graph/data', params={'graph_name':graph_names[0],'with_mastery':'true'}, headers=headers)
-                assert r.status_code == 401, '匿名或无效JWT读取个人染色'
+                assert r.status_code in (401, 403), '匿名或无效JWT读取个人染色'
             r = await client.get('/api/kg/graph/data', params={'graph_name':graph_names[0]})
-            r.raise_for_status()
+            assert r.status_code in (401, 403), '主线图谱数据入口须登录'
             r = await request('POST','/api/practice/recommendation/next',json={'course_id':cids[0]})
             r.raise_for_status()
             assert r.json()['reason_code']=='new_question' and r.json()['question']['kg_node_uid']==uids[0]
+            # 正式后端/JWT/数据库与真实HTTP上游；提示正文是显式替身，不调用模型。
+            for student, unveil in ((0, False), (0, True), (1, False)):
+                r = await request('POST', '/api/ai/chat/guided', student,
+                    json={'question_id':qids[0], 'level':3, 'unveil':unveil})
+                r.raise_for_status()
+                assert '[DONE]' in r.text and '验收替身思考' not in r.text
+                frames = [json.loads(line[5:].strip()) for line in r.text.splitlines()
+                          if line.startswith('data:') and '[DONE]' not in line]
+                context = json.loads(frames[0]['content'])
+                assert context == {'judge_status':'unsubmitted', 'has_answer':unveil, 'kg_graph_ids':[gids[0]]}
+            assert (await request('POST','/api/ai/chat/guided',json={'question_id':qids[0],'action':'reveal'})).status_code == 422
+            assert await colored(0) == .8, '只读引导改写掌握度'
             cards=[]
             for i in (0,1):
                 r=await request('POST','/api/stuck-points',json={'confirmed':True,'description':'栈操作的困惑',
@@ -193,7 +205,7 @@ async def check():
             r.raise_for_status()
             assert r.json()['question']['kg_node_uid']==uids[2] and r.json()['question']['kg_node_name']=='顺序栈'
         await engine.dispose()
-        print('base→015、真实AGE/UUID、双JWT与匿名拒绝、跨图隔离、缺UID兼容、卡点/推荐、Redis确认名字双写及主键冲突零写入通过')
+        print('base→016、真实AGE/UUID、双JWT与匿名拒绝、跨图隔离、缺UID兼容、卡点/推荐、引导HTTP/SSE显式替身与只读、Redis确认名字双写及主键冲突零写入通过')
     finally:
         if cache is not None:
             await cache.delete(cache_key)

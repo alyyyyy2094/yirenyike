@@ -1,4 +1,4 @@
-"""独立PostgreSQL临时schema验收主线010到卡点014，不是完整base到head验收。"""
+"""独立PostgreSQL临时schema验收主线010到卡点015，不是完整base到head验收。"""
 import argparse
 import asyncio
 import importlib.util
@@ -33,7 +33,7 @@ async def check():
             def migrate(sync_conn):
                 modules = []
                 root = Path(__file__).resolve().parents[1] / "alembic/versions"
-                for filename in ("010_p1_consolidation_tables.py", "014_unify_stuck_points.py"):
+                for filename in ("010_p1_consolidation_tables.py", "015_unify_stuck_points.py"):
                     spec = importlib.util.spec_from_file_location(filename[:-3], root / filename)
                     module = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(module)
@@ -57,7 +57,7 @@ async def check():
                     sync_conn.execute(text("DELETE FROM students WHERE stu_id=7"))
                     assert sync_conn.scalar(text("SELECT count(*) FROM stuck_points")) == 0
             await conn.run_sync(migrate)
-        print("独立库010→014升级/降级/再升级、历史回填、图删除置空及学生级联删除通过")
+        print("独立库010→015升级/降级/再升级、历史回填、图删除置空及学生级联删除通过")
     finally:
         try:
             if created:

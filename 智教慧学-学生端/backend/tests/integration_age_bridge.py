@@ -37,12 +37,25 @@ def main():
             output.append(get_full_graph(name))
         print(json.dumps(output, ensure_ascii=False))
     else:
-        from fastapi import FastAPI, Depends
+        from fastapi import FastAPI, Depends, Request
+        from fastapi.responses import StreamingResponse
         import uvicorn
         from app.api.kg import router
         from app.dependencies import verify_service_token
         app = FastAPI()
         app.include_router(router, prefix='/kg', dependencies=[Depends(verify_service_token)])
+        @app.post('/rag/chat/guided', dependencies=[Depends(verify_service_token)])
+        async def guided_transport_fixture(request: Request):
+            # 仅验收SSE网络契约的显式替身，不是模型生成或RAG效果证据。
+            payload = await request.json()
+            assert payload['retrieval_scope'] == 'graph' and len(payload['kg_graph_ids']) == 1
+            async def events():
+                content = json.dumps({'judge_status': payload['judge_status'],
+                    'has_answer': 'reference_answer' in payload,
+                    'kg_graph_ids': payload['kg_graph_ids']}, ensure_ascii=False)
+                yield 'data: ' + json.dumps({'content': content, 'reasoning': '验收替身思考不应转发'}, ensure_ascii=False) + '\n\n'
+                yield 'data: [DONE]\n\n'
+            return StreamingResponse(events(), media_type='text/event-stream')
         uvicorn.run(app, host='127.0.0.1', port=8019, log_level='warning')
 
 

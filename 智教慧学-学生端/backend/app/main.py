@@ -3,16 +3,14 @@
 from fastapi import FastAPI
 from app.api import mistakes
 from app.api import stuck_points
-from app.api import guided
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway, kg_gateway, kg_migration, materials, exam_gateway, consolidation, plan
+from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway, kg_gateway, kg_migration, materials, exam_gateway, consolidation, plan, daily
 from app.core.config import settings
 
 app = FastAPI(title="ChuMa Backend", version="0.1.0")
 app.include_router(mistakes.router, prefix="/api/mistakes", tags=["错题统计"])
 app.include_router(stuck_points.router, prefix="/api/stuck-points", tags=["卡点记录"])
-app.include_router(guided.router, prefix="/api/ai", tags=["引导练习"])
 
 app.add_middleware(
     CORSMiddleware,
@@ -34,6 +32,7 @@ app.include_router(kg_migration.router, prefix="/api/kg", tags=["图谱版本迁
 app.include_router(materials.router, prefix="/api/materials", tags=["个人资料"])
 app.include_router(exam_gateway.router, prefix="/api/exam", tags=["期末急救"])
 app.include_router(consolidation.router, prefix="/api", tags=["巩固闭环"])
+app.include_router(daily.router, prefix="/api", tags=["每日触达"])
 
 
 @app.get("/health")

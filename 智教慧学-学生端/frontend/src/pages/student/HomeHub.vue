@@ -12,6 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { fetchDashboardProgress } from '@/api/learning'
 import { fetchReviewDue, fetchStuckPoints } from '@/api/consolidation'
 import { fetchCurrentPlans } from '@/api/plans'
+import { fetchDailyToday, type DailyToday, type DailyCourseSnapshot } from '@/api/daily'
 import { fetchCourses, fetchDashboardNewQuestion, fetchDashboardRecordQuestion, type Course } from '@/api/practice'
 import { fetchCurrentUser, updateProfile } from '@/api/auth'
 import { fetchStuAnalysis, type StuAnalysisResult } from '@/api/analysis'
@@ -35,6 +36,53 @@ const dueCount = ref<number | null>(null)
 const openStuckCount = ref<number | null>(null)
 /** 学习计划进度 "done/total"（方向五；无计划或无计划项显示 "--"） */
 const planDoneText = ref<string | null>(null)
+const planDone = ref<number | null>(null)
+const planTotal = ref<number | null>(null)
+// 是否有过任何作答记录（区分提醒横幅"全部完成"与"从未开始"两态；
+// 不用 avgProgress 判断——全错作答掌握度为 0，课程进度聚合也覆盖不到树外知识点）
+const hasAnswerRecord = ref<boolean | null>(null)
+
+// ========== 每日触达：今日画像 + 每日一题（接口失败安静降级不渲染该卡） ==========
+const dailyToday = ref<DailyToday | null>(null)
+const dailyVisible = computed(() => {
+  if (!dailyToday.value) return false
+  const hasProfile = (dailyToday.value.profile?.courses ?? []).some(
+    (c) => c.mastery_avg !== null || c.weak_top.length > 0 || c.answered_yesterday > 0,
+  )
+  return hasProfile || dailyToday.value.question !== null
+})
+
+/** 薄弱知识点 chip / 再来一道同考点 → 带知识点直达刷题流面板（与错题共性"再练一组"同款） */
+const practiceWeakNode = (courseId: number, nodeName: string) => {
+  router.push({
+    path: '/student/practice/panel',
+    query: { mode: 'flow', module: String(courseId), names: nodeName },
+  })
+}
+
+/** 画像卡做题统计行：今日为主（判分回刷后实时增长），今日未做题回退昨日 */
+const dailyPracticeLine = (course: DailyCourseSnapshot) => {
+  if (course.answered_today > 0) {
+    return `今日 ${course.answered_today} 题 · 答对 ${course.correct_today} · 昨日 ${course.answered_yesterday} 题`
+  }
+  if (course.answered_yesterday > 0) {
+    return `昨日 ${course.answered_yesterday} 题 · 答对 ${course.correct_yesterday}`
+  }
+  return '今天还没做题——从每日一题开始？'
+}
+
+/** 每日一题 → 直达练习面板（单题 idList，答完自然回到主页流） */
+const goDailyQuestion = (questionId: number, courseId: number) => {
+  router.push({
+    path: '/student/practice/panel',
+    query: {
+      questionId: String(questionId),
+      module: String(courseId),
+      randomIndex: '0',
+      idList: String(questionId),
+    },
+  })
+}
 
 // ========== 个人信息（原学习仪表盘；从 /auth/me 获取，Store 兜底） ==========
 const userName = ref(authStore.user?.name || '学习者')
@@ -352,12 +400,14 @@ const navigateToPractice = (subject: any, mode: 'new' | 'record') => {
 onMounted(async () => {
   await loadUserInfo()
   // 学科卡片复用统计卡的 dashboard-progress 结果，少打一次接口
-  const [graphs, progress, due, stuck, plans] = await Promise.allSettled([
+  const [graphs, progress, due, stuck, plans, answerRecords, daily] = await Promise.allSettled([
     request.get<GraphInfo[]>('/knowledge/graphs'),
     fetchDashboardProgress(),
     fetchReviewDue(),
     fetchStuckPoints(),
     fetchCurrentPlans(),
+    request.get<{ knowledge_mastery: any[] }>('/learning/progress'),
+    fetchDailyToday(),
   ])
   if (graphs.status === 'fulfilled' && Array.isArray(graphs.value)) {
     graphCount.value = graphs.value.length
@@ -388,8 +438,16 @@ onMounted(async () => {
       { done: 0, total: 0 },
     )
     if (totals.total > 0) {
+      planDone.value = totals.done
+      planTotal.value = totals.total
       planDoneText.value = `${totals.done}/${totals.total}`
     }
+  }
+  if (answerRecords.status === 'fulfilled' && answerRecords.value) {
+    hasAnswerRecord.value = (answerRecords.value.knowledge_mastery?.length ?? 0) > 0
+  }
+  if (daily.status === 'fulfilled' && daily.value) {
+    dailyToday.value = daily.value
   }
   loadSubjects(progressValue)
 })
@@ -410,15 +468,48 @@ interface StatCard {
   label: string
   value: string
   icon: string
+  to?: string
+  nudge?: boolean
 }
 
 const stats = computed<StatCard[]>(() => [
   { label: '知识图谱', value: graphCount.value === null ? '--' : String(graphCount.value), icon: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6' },
   { label: '学科平均进度', value: avgProgress.value === null ? '--' : `${Math.round(avgProgress.value * 100)}%`, icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
-  { label: '今日待复习', value: dueCount.value === null ? '--' : String(dueCount.value), icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6' },
-  { label: '未解决卡点', value: openStuckCount.value === null ? '--' : String(openStuckCount.value), icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' },
-  { label: '计划完成', value: planDoneText.value === null ? '--' : planDoneText.value, icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
+  { label: '今日待复习', value: dueCount.value === null ? '--' : String(dueCount.value), icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6', to: '/student/review', nudge: (dueCount.value ?? 0) > 0 },
+  { label: '未解决卡点', value: openStuckCount.value === null ? '--' : String(openStuckCount.value), icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z', to: '/student/stuck', nudge: (openStuckCount.value ?? 0) > 0 },
+  { label: '计划完成', value: planDoneText.value === null ? '--' : planDoneText.value, icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', to: '/student/plan', nudge: (planTotal.value ?? 0) > 0 && (planDone.value ?? 0) < (planTotal.value ?? 0) },
 ])
+
+const goStat = (s: StatCard) => {
+  if (s.to) router.push(s.to)
+}
+
+// ── 今日提醒（每日触达）：SM-2 到期 / 卡点 / 计划核销三路聚合，数据在手才渲染 ──
+interface NudgeTask {
+  text: string
+  to: string
+  action: string
+}
+
+const nudgeTasks = computed<NudgeTask[]>(() => {
+  const tasks: NudgeTask[] = []
+  if ((dueCount.value ?? 0) > 0) tasks.push({ text: `${dueCount.value} 题到期待复习`, to: '/student/review', action: '去复习' })
+  if ((openStuckCount.value ?? 0) > 0) tasks.push({ text: `${openStuckCount.value} 个卡点待解决`, to: '/student/stuck', action: '看卡点' })
+  if ((planTotal.value ?? 0) > 0 && (planDone.value ?? 0) < (planTotal.value ?? 0)) {
+    tasks.push({ text: `学习计划已核销 ${planDone.value}/${planTotal.value}`, to: '/student/plan', action: '看计划' })
+  }
+  return tasks
+})
+
+// 冷启动：零掌握度记录、无计划、无到期——不穿帮，给引导而非空提醒
+const nudgeState = computed<'todo' | 'done' | 'guide' | 'hidden'>(() => {
+  if (dueCount.value === null || openStuckCount.value === null || hasAnswerRecord.value === null) return 'hidden'
+  if (nudgeTasks.value.length > 0) return 'todo'
+  // 有作答记录且当前无到期任务 = 全部完成；零记录 = 冷启动引导
+  return hasAnswerRecord.value ? 'done' : 'guide'
+})
+
+const nudgeVisible = computed(() => nudgeState.value !== 'hidden')
 
 interface FeatureCard {
   path: string
@@ -477,16 +568,99 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
         </div>
       </section>
 
+      <!-- 今日提醒：SM-2 到期 / 卡点 / 计划核销聚合（每日触达） -->
+      <section v-if="nudgeVisible" class="daily-nudge stagger" :class="`is-${nudgeState}`">
+        <div class="nudge-main">
+          <span class="nudge-ico">
+            <svg v-if="nudgeState === 'todo'" viewBox="0 0 24 24"><path d="M12 8v4l2.5 2.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <svg v-else-if="nudgeState === 'done'" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <svg v-else viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </span>
+          <span class="nudge-text">
+            <template v-if="nudgeState === 'todo'">
+              今日任务：{{ nudgeTasks.map((t) => t.text).join('，') }}
+            </template>
+            <template v-else-if="nudgeState === 'done'">今日到期任务已全部完成，保持节奏 ✓</template>
+            <template v-else>今天从一道题开始吧——做完第一题，掌握度与复习计划就动起来了</template>
+          </span>
+        </div>
+        <button class="aly-btn-ghost nudge-action" @click="router.push(nudgeState === 'guide' ? '/student/practice' : nudgeTasks[0].to)">
+          {{ nudgeState === 'todo' ? nudgeTasks[0].action : nudgeState === 'done' ? '继续刷题' : '开始练习' }}
+        </button>
+      </section>
+
       <!-- 统计卡 -->
       <section class="stat-grid">
-        <div v-for="(s, i) in stats" :key="s.label" class="stat-card stagger" :style="{ animationDelay: i * 0.05 + 's' }">
+        <component
+          :is="s.to ? 'button' : 'div'"
+          v-for="(s, i) in stats"
+          :key="s.label"
+          class="stat-card stagger"
+          :class="{ clickable: !!s.to, nudge: s.nudge }"
+          :style="{ animationDelay: i * 0.05 + 's' }"
+          @click="goStat(s)"
+        >
           <div class="stat-top">
             <span class="stat-ico">
               <svg viewBox="0 0 24 24"><path :d="s.icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </span>
-            <span class="stat-label">{{ s.label }}</span>
+            <span class="stat-label">
+              <span v-if="s.nudge" class="nudge-dot" aria-hidden="true" />
+              {{ s.label }}
+            </span>
           </div>
           <span class="stat-value mono">{{ s.value }}</span>
+        </component>
+      </section>
+
+      <!-- 今日画像 + 每日一题（每日触达定时任务；数据缺失/接口失败安静降级不渲染） -->
+      <section v-if="dailyVisible" class="section">
+        <div class="aly-section-title">今日画像</div>
+        <div class="daily-grid">
+          <div v-for="course in dailyToday!.profile?.courses ?? []" :key="course.course_id" class="aly-panel daily-card">
+            <div class="daily-head">
+              <h3 class="daily-course">{{ course.course_name }}</h3>
+              <span v-if="course.mastery_avg !== null" class="daily-mastery mono">掌握 {{ Math.round(course.mastery_avg * 100) }}%</span>
+            </div>
+            <p class="daily-yesterday">{{ dailyPracticeLine(course) }}</p>
+            <div v-if="course.weak_top.length" class="daily-weak">
+              <span class="daily-weak-label">薄弱知识点</span>
+              <div class="daily-chips">
+                <button
+                  v-for="w in course.weak_top"
+                  :key="w.node"
+                  class="daily-chip"
+                  :title="`掌握 ${Math.round(w.mastery * 100)}%——点击去练这个知识点`"
+                  @click="practiceWeakNode(course.course_id, w.node)"
+                >{{ w.node }} · {{ Math.round(w.mastery * 100) }}%</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 每日一题（当日固定一题，答完显示已完成态） -->
+          <div v-if="dailyToday!.question" class="aly-panel daily-card daily-qcard">
+            <div class="daily-head">
+              <h3 class="daily-course">每日一题</h3>
+              <span class="daily-qtag">{{ dailyToday!.question.question_type }} · 难度 {{ dailyToday!.question.question_difficulty }}</span>
+            </div>
+            <p class="daily-qdesc">{{ truncateDesc(dailyToday!.question.question_description, 64) }}</p>
+            <div class="daily-qactions">
+              <button
+                v-if="!dailyToday!.question.answered_today"
+                class="aly-btn daily-qbtn"
+                @click="goDailyQuestion(dailyToday!.question!.question_id, dailyToday!.question!.course_id)"
+              >去答今天的题</button>
+              <template v-else>
+                <span class="daily-done">今日已完成 ✓</span>
+                <button
+                  v-if="dailyToday!.question.kg_node_name"
+                  class="aly-btn-ghost daily-qbtn"
+                  title="从题库再抽一道同知识点的题"
+                  @click="practiceWeakNode(dailyToday!.question!.course_id, dailyToday!.question!.kg_node_name!)"
+                >再来一道同考点</button>
+              </template>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -803,6 +977,22 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
     border-color: var(--accent-border);
   }
 
+  &.clickable {
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+  }
+
+  // 提醒态：有到期任务时品牌粉描边常驻 + 标签旁粉点（每日触达）
+  &.nudge {
+    border-color: var(--accent-border);
+
+    .stat-value {
+      color: var(--color-primary);
+    }
+  }
+
   .stat-top {
     display: flex;
     align-items: center;
@@ -844,6 +1034,98 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   }
 }
 
+.nudge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  flex-shrink: 0;
+}
+
+// 今日提醒横幅：todo 品牌粉强调 / done 绿色安静 / guide 中性引导
+.daily-nudge {
+  margin-top: 18px;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+
+  .nudge-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .nudge-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  .nudge-text {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .nudge-action {
+    flex-shrink: 0;
+  }
+
+  &.is-todo {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+
+    .nudge-ico {
+      color: var(--color-primary);
+      background: var(--bg-secondary);
+    }
+
+    .nudge-action {
+      border-color: var(--accent-border);
+      color: var(--color-primary);
+    }
+  }
+
+  &.is-done {
+    .nudge-ico {
+      color: var(--el-color-success);
+      background: var(--bg-content);
+    }
+
+    .nudge-text {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+  }
+
+  &.is-guide {
+    .nudge-ico {
+      color: var(--text-secondary);
+      background: var(--bg-content);
+    }
+
+    .nudge-text {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+  }
+}
+
 /* 入场错峰动画（配合 aly.scss 的 .stagger 弱动效豁免） */
 .stagger {
   animation: aly-slide-up 0.45s ease backwards;
@@ -853,6 +1135,113 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* 今日画像 + 每日一题（每日触达）：课程画像卡与一题卡同排，窄屏堆叠 */
+.daily-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.daily-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.daily-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.daily-course {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.daily-mastery {
+  font-size: 12px;
+  color: var(--accent, var(--color-primary));
+}
+
+.daily-yesterday {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.daily-weak {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.daily-weak-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+}
+
+.daily-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.daily-chip {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--bg-divider);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.daily-chip:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent, var(--color-primary));
+  color: var(--text-primary);
+}
+
+.daily-qcard {
+  border-color: var(--accent, var(--color-primary));
+}
+
+.daily-qtag {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.daily-qdesc {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  flex: 1;
+}
+
+.daily-qbtn {
+  align-self: flex-start;
+}
+
+.daily-qactions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.daily-done {
+  font-size: 13px;
+  color: var(--green, #45d09e);
+  font-weight: 600;
 }
 
 /* 功能地图：三列分组 */

@@ -6,22 +6,7 @@ from app.core.database import get_db
 from app.core.security import decode_access_token
 from app.services.auth_service import AuthService
 
-security_scheme = HTTPBearer(auto_error=False)
 security_scheme_strict = HTTPBearer()
-
-
-async def get_current_user_optional(
-    credentials: HTTPAuthorizationCredentials = Depends(security_scheme),
-    db: AsyncSession = Depends(get_db),
-):
-    if credentials and credentials.credentials:
-        payload = decode_access_token(credentials.credentials)
-        if payload and payload.get("sub"):
-            return {
-                "id": int(payload.get("sub")),
-                "user_type": payload.get("user_type", "anonymous"),
-            }
-    return {"id": 1, "user_type": "anonymous"}
 
 
 async def get_current_user(
