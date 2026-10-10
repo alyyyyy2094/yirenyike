@@ -26,6 +26,12 @@
 
 ## 进行中 / 待办
 
+### RAG 第三阶段 Reranker 精排重启（2026-10-10，feat/reranker-restart）
+- [x] **bge-reranker-base 落地**：compose 新增 `bge-reranker` 服务（:8011，复用 `bge_service` 同一份 app.py 的 `BGE_MODE=rerank` 角色——该模式与 `/v1/score` 协议当时已内置，客户端 `RerankerClient` 协议完全匹配，ai 主服务零新增依赖）；模型权重 1.04GB 本地挂载（.gitignore 已覆盖 models/）；`.env`/`.env.example` 接线 `BGE_RERANKER_URL`（.env.example 原本缺失 RERANKER 两键，补齐红线 5）
+- [x] **真实链路 E2E**：RerankerClient 打分冒烟（栈 0.731 > 队列 0.721 > 红黑树 0.507，排序正确）；`RagPipeline.retrieve` 三阶段全通——"哈希冲突的处理方法" top4 全为 7.4 哈希表且 Stage3 改写了第 4/5 位次序（降级路径按融合分排序不会出现该倒挂，证明精排生效），"红黑树的性质" top3 全 7.3 树形查找、相关(0.72)与弱相关(0.51)区分度清晰；耗时 4.5~7s（deep 检索 8s 预算内，15 候选 CPU 精排约百毫秒级）；ai 全量 188 项回归通过
+- [x] **附带修复：RerankerClient 与 EmbeddingClient 补 `trust_env=False`**——E2E 途中实测系统代理劫持 localhost 调用（embedding 客户端无信任环境参数返回 502、带参数的 reranker 客户端正常），与 2026-10-08 LLM 客户端治本同款，两处 httpx 补参数
+- 已知边界：常驻 ai 服务无自动重载，三服务重启后 deep/agent 线上链路才吃到新配置（管道级 retrieve 已验证）；Reranker 精排对最终答案质量的收益经由"检索序"间接体现
+
 ### LLM 可信度 · Judge 复核层（2026-10-08 立项讨论，**只写文档未实施**）
 - [ ] 设计记录见 `docs/plans/智教慧学-LLM可信度-Judge复核层设计评估.md`——结论：LLM-as-a-Judge 技术成熟但非创新点本身，对外叙事用"分层可信框架"；只落两个口：M3 卷题入库答案复核（分歧走 pending_confirm 人工确认）与 qa_score 简答评分复核（分歧超阈值不计掌握度）；对话逐条审查不做。实施优先级低于补题与 P1 巩固闭环
 

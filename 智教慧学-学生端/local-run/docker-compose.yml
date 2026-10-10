@@ -44,5 +44,20 @@ services:
     volumes:
       - ./bge_service/models:/models:ro
 
+  # BGE-Reranker 精排服务（vLLM 风格 /v1/score，RAG 第三阶段；未启动时自动降级两阶段）
+  # bge-reranker-base（cross-encoder，约 1.1GB，CPU 推理，本地文件挂载离线可用）
+  bge-reranker:
+    build:
+      context: ./bge_service
+    container_name: chuma-bge-reranker
+    environment:
+      BGE_MODE: rerank
+      BGE_MODEL_NAME: /models/bge-reranker-base
+    command: uvicorn app:app --host 0.0.0.0 --port 8011
+    ports:
+      - "8011:8011"
+    volumes:
+      - ./bge_service/models:/models:ro
+
 volumes:
   chuma_pgdata:

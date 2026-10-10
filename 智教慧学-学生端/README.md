@@ -61,7 +61,7 @@ backend（FastAPI：认证、业务数据、网关）
 Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内置的主要工具包括：
 
 - `search_kg`：查询 AGE 中的知识节点，未精确命中时可用节点向量进行语义降级搜索。
-- `read_document`：执行"向量粗排 → AGE 图信号融合 → Reranker 精排"的文档检索（Reranker 已从部署移除，第三阶段自动降级为两阶段）。
+- `read_document`：执行"向量粗排 → AGE 图信号融合 → Reranker 精排"的文档检索（Reranker 为包内自建容器 bge-reranker-base，未启动时第三阶段自动降级为两阶段）。
 - MCP 工具：AI 服务启动时读取 `MCP_SERVER_URLS`，动态注册可用的 Streamable HTTP MCP Server 工具。
 
 ## 技术栈
@@ -75,7 +75,7 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 | AI 服务 | FastAPI、自研 LLMClient（httpx 直写 OpenAI 兼容协议：流式、工具调用积攒、DSML 标记清洗、退避重试）、Agent/ReAct 编排、MinerU 3.x（OCR 本地 pipeline）、NetworkX（图合并去重）、PyTorch（MinerU 传递依赖）、psycopg2（分析/规划直查 PostgreSQL）、mcp 客户端、pytest |
 | 数据库 | PostgreSQL 16：Apache AGE（知识图谱）、pgvector（切片向量，512 维）、pg_trgm |
 | 队列与调度 | Redis 7（KG 构建队列 `chuma:tasks`、构建进度、结果缓存）、APScheduler（每日任务占位） |
-| 嵌入服务 | bge-small-zh-v1.5（512 维、95MB，自建 CPU 容器 :8010，OpenAI 兼容 `/v1/embeddings`，`local-run/bge_service/`）；BGE-Reranker 已移除（RAG 第三阶段自动降级） |
+| 嵌入服务 | bge-small-zh-v1.5（512 维、95MB，自建 CPU 容器 :8010，OpenAI 兼容 `/v1/embeddings`，`local-run/bge_service/`）；BGE-Reranker 精排（bge-reranker-base 约 1.1GB，自建 CPU 容器 :8011，`/v1/score`，未启动时 RAG 第三阶段自动降级） |
 | OCR | MinerU 本地 CPU pipeline（默认，`OCR_BACKEND=pipeline`，约 1~5 分钟/份）或外部 VLM（`OCR_BACKEND=vlm-http-client`，需 6GB+ 显存） |
 | 外部能力 | DeepSeek 兼容 LLM（quick/deep/图谱抽取/评分分档 profile）、可选 MCP Server（`MCP_SERVER_URLS` 动态注册联网/数据库工具） |
 
@@ -109,7 +109,7 @@ Agent 通过 OpenAI function calling 决定是否调用工具。目前代码内�
 - Python 3.11+。
 - PostgreSQL：必须提供 Apache AGE、pgvector 和 pg_trgm 扩展——直接用 `local-run/docker-compose.yml`。
 - Redis 7+。
-- OpenAI 兼容 LLM（DeepSeek 官方或任意兼容网关）、embedding 服务（包内自带轻量容器）；OCR 默认走 MinerU 本地 CPU pipeline（首次解析自动下载模型约 1.5GB），无需部署外部服务，可选切换外部 VLM；Reranker 已移除。
+- OpenAI 兼容 LLM（DeepSeek 官方或任意兼容网关）、embedding 服务与 Reranker 精排（包内自带轻量容器，模型权重本地挂载）；OCR 默认走 MinerU 本地 CPU pipeline（首次解析自动下载模型约 1.5GB），无需部署外部服务，可选切换外部 VLM。
 
 ## 配置环境变量
 
