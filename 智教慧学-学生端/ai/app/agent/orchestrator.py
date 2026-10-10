@@ -91,7 +91,7 @@ class AgentOrchestrator:
     """Agent 编排器 — 核心能力：多步推理 + 工具调用
 
     Usage:
-        llm = LLMClient(default_profile=quick_profile())
+        llm = LLMClient(default_profile=remote_profile())
         agent = AgentOrchestrator(user_id=1, llm_client=llm)
         async for chunk in agent.run("帮我复习红黑树", history=[]):
             # SSE event dicts: {"type": "tool_used"|"tool_result"|"kg_hit"|"content"|"done"}

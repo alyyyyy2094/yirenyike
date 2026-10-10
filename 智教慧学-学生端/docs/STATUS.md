@@ -1,7 +1,7 @@
 # STATUS — 项目当前状态
 
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
-> 更新日期：2026-10-09
+> 更新日期：2026-10-10
 
 ## 当前版本
 
@@ -25,6 +25,25 @@
 - 文档体系建立（AGENTS.md + STATUS/需求/技术/测试/CHANGELOG），git 仓库已初始化
 
 ## 进行中 / 待办
+
+### 同名异义节点拆分（改善项 6 延伸收口，2026-10-10，feat/node-split）
+- [x] **分析→裁决→确认制拆分链路**：ai `node_split.py` + `POST /kg/split/analyze|confirm/{task_id}` + backend 网关（严格认证）+ 图谱页节点详情"同名异义拆分"弹层。分析按**对端顶层章聚成语境簇**（规则可复算不引入 LLM——章祖先沿"包含"链上溯、多父取最长链、防环，顶层章对齐题库模块口径：唯一根章自动展开为子章）；confirm 单事务新建拆分节点（挂来源簇顶层章、新 uid）并逐边重定向，重名防御回滚；**题目/掌握度按名保留在原名节点**（拆分零影响既有挂接）
+- [x] **真实图 E2E：头结点拆分落地**——拆前 6 边混两语境（第2章链表 5 边 + 第5章线索 1 边）→ 分析聚类为两簇 → 确认拆走第5章簇（新名"头结点·线索二叉树"）→ 拆后原节点剩 4 条纯链表边、新节点带第5章挂载 + 树.依赖 + 线索二叉树.使用 三条边、题目 Q1/Q30 与 4 条掌握度零影响；题库章归属自动恢复（头结点不再进树模块）。HTTP 全链路（网关→ai）+ 未认证 403 + 拆后单语境节点 splittable=false 均验证
+- [x] ai 回归 8 项（章祖先/聚类/建议名/confirm 参数序/重名回滚/空名与越界拦截），全量 196 过；vue-tsc 0 错误
+- 已知边界：语义裁决仍靠人工在预览中选簇与命名（建议名取簇内首个非"包含"对端，可改）；题目若属于被拆走语境需人工改挂（v1 未做题目重分配——实测头结点 2 题均链表语境）；E2E 途中发现 ai/backend 常驻进程均需重启才加载新代码（开发环境已重启）
+- **附带修复**：服务重启后端到端验证了 2026-10-10 工程卫生批次的 AGE 参数化在全部查询路径生效
+
+### 每日触达第一版——主页今日提醒（2026-10-10，feat/daily-nudge）
+- [x] **纯前端聚合，零新接口零后端改动**：主页 onMounted 原本就并行拉 SM-2 到期（review/due）/ 卡点（stuck-points）/ 计划核销（plans/current）三路数据——缺的只是"推到眼前"。Hero 与统计卡之间新增**今日提醒横幅**三态：todo（有到期任务 → 品牌粉强调底 + 任务清单文案 + 主按钮直达第一优先任务：复习 > 卡点 > 计划）/ done（有作答记录且无到期任务 → 绿勾"今日到期任务已全部完成，保持节奏 ✓"+ 继续刷题）/ guide（零记录冷启动 → "今天从一道题开始吧"+ 开始练习，不穿帮）；数据加载失败横幅不渲染（安静降级）
+- [x] **统计卡升级为行动入口**：今日待复习 → /student/review、未解决卡点 → /student/stuck、计划完成 → /student/plan 三卡可点击直达；N>0（计划为未核销完）时卡片品牌粉描边 + 粉色数值 + 标签旁提醒点
+- [x] **判据修正（E2E 发现）**：done/guide 区分最初用 avgProgress>0——实测全错作答掌握度为 0 且树外知识点（如污染治理后的"头结点"）不进 course_process 聚合，会被误判为冷启动；改用 `/learning/progress` 的 knowledge_mastery 行数（hasAnswerRecord）判"有过作答记录"
+- E2E（真实浏览器，新注册号 nudge-e2e2）：guide 态渲染 ✓ → 故意答错一题（SM-2 立即到期）→ todo 态「今日任务：1 题到期待复习」+ 粉色视觉断言（横幅底 rgba(244,114,182,.12)/描边 .32、卡片 BUTTON+粉描边+粉数值）全对 ✓ → 横幅「去复习」与统计卡点击均直达 /student/review ✓ → 复习页评分"顺利" → done 态「保持节奏 ✓」✓；vue-tsc 0 错误。已知边界：IAB 自动化对部分元素点击派发失灵（已知环境问题，统计卡经页面内原生 click 验证处理器生效）；"每日"语义即打开主页时点验，无后端定时任务（每日画像/每日一题占位仍在 STATUS 问题 1）
+
+### RAG 第三阶段 Reranker 精排重启（2026-10-10，feat/reranker-restart）
+- [x] **bge-reranker-base 落地**：compose 新增 `bge-reranker` 服务（:8011，复用 `bge_service` 同一份 app.py 的 `BGE_MODE=rerank` 角色——该模式与 `/v1/score` 协议当时已内置，客户端 `RerankerClient` 协议完全匹配，ai 主服务零新增依赖）；模型权重 1.04GB 本地挂载（.gitignore 已覆盖 models/）；`.env`/`.env.example` 接线 `BGE_RERANKER_URL`（.env.example 原本缺失 RERANKER 两键，补齐红线 5）
+- [x] **真实链路 E2E**：RerankerClient 打分冒烟（栈 0.731 > 队列 0.721 > 红黑树 0.507，排序正确）；`RagPipeline.retrieve` 三阶段全通——"哈希冲突的处理方法" top4 全为 7.4 哈希表且 Stage3 改写了第 4/5 位次序（降级路径按融合分排序不会出现该倒挂，证明精排生效），"红黑树的性质" top3 全 7.3 树形查找、相关(0.72)与弱相关(0.51)区分度清晰；耗时 4.5~7s（deep 检索 8s 预算内，15 候选 CPU 精排约百毫秒级）；ai 全量 188 项回归通过
+- [x] **附带修复：RerankerClient 与 EmbeddingClient 补 `trust_env=False`**——E2E 途中实测系统代理劫持 localhost 调用（embedding 客户端无信任环境参数返回 502、带参数的 reranker 客户端正常），与 2026-10-08 LLM 客户端治本同款，两处 httpx 补参数
+- 已知边界：常驻 ai 服务无自动重载，三服务重启后 deep/agent 线上链路才吃到新配置（管道级 retrieve 已验证）；Reranker 精排对最终答案质量的收益经由"检索序"间接体现
 
 ### LLM 可信度 · Judge 复核层（2026-10-08 立项讨论，**只写文档未实施**）
 - [ ] 设计记录见 `docs/plans/智教慧学-LLM可信度-Judge复核层设计评估.md`——结论：LLM-as-a-Judge 技术成熟但非创新点本身，对外叙事用"分层可信框架"；只落两个口：M3 卷题入库答案复核（分歧走 pending_confirm 人工确认）与 qa_score 简答评分复核（分歧超阈值不计掌握度）；对话逐条审查不做。实施优先级低于补题与 P1 巩固闭环
@@ -153,14 +172,14 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 ## 已知问题 / 技术债
 
 1. 每日画像/每日一题定时任务未实现
-2. quick 对话定义了 `quick_profile()` 但实际用 `deepseek_profile()`（`ai/app/api/chat.py`）
-3. 部分学生接口可选认证且回退用户 ID 1（`backend/app/core/deps.py`）；quick/deep 对话已改严格认证（2026-10-06），其余仍待收敛
+2. ~~quick 对话定义了 `quick_profile()` 但实际用 `deepseek_profile()`~~（2026-10-10 已清理）：`quick_profile()`/`local_profile()` 死函数与 `QUICK_MODEL_*`/`LOCAL_MODEL_*` 配置（指向不存在的本地 Qwen 端点）已删除，quick/deep/agent 统一走 `deepseek_profile()`/`remote_profile()`；`.env.example` 已同步
+3. ~~部分学生接口可选认证且回退用户 ID 1~~（2026-10-10 已收敛）：删除 `get_current_user_optional` 与 uid=1 匿名回退，practice/learning/knowledge/kg_gateway 共 23 个端点全部改 `get_current_user` 严格学生认证（解码 + 查库验证学生存在，无凭据/伪造一律 401）；前端路由守卫 + 请求层统一带 token，行为无感
 4. RAG 图信号融合只查默认第一张图（`ai/app/engines/rag/pipeline.py` `resolve_default_graph`），多图语义不一致
-5. 删图谱时 AGE 清图是尽力而为，失败仅告警，可能留孤儿图（`backend/app/api/knowledge.py`）
-6. AGE Cypher 用 f-string 拼接（有转义非参数化）；`mastery_service.py:27` 存在 GBK 乱码补丁 `"鍖呭惈"`
-7. `.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效；模型 Key 已配置（2026-10-07 真实模型双账号验收通过，原"Key 为空"状态解除）
+5. ~~删图谱时 AGE 清图是尽力而为，失败仅告警，可能留孤儿图~~（2026-10-10 治本）：删除链路改为"ai 清理校验状态 + 重试一次，失败保留 kg_graphs 记录 502 明牌可重试"（原实现 ai 报错也照常删行）；检索切片删除挪到清理成功后（失败零副作用）；回归 `test_delete_graph_guard.py` 3 项（连接失败/上游 502/成功删除）；存量体检工具 `ai/scripts/audit_orphan_graphs.py`（只读列出 + --drop --yes 确认制删除）——实测清掉历史孤儿图 kg_ds_textbook_cf3dcc12，复检无孤儿
+6. ~~AGE Cypher 用 f-string 拼接（有转义非参数化）~~（2026-10-10 治本）：AGE 层查询全部经 `age_client.execute_cypher` 参数化——AGE 1.5 的 cypher() 第三参只接受协议级参数，psycopg2 客户端拼接产生不了是历史上"参数绑定不可用"的根因，改用 psycopg3 扩展协议（值走 $n 绑定；图名只能为字面量，经字符集白名单校验——图名由 API 查询参数透传、历史上无转义直拼，是真实注入面）。真实库冒烟全链路通过（基准图读对齐 318/939、特殊字符往返无损、节点/边 CRUD、收编拦截、浮动章节挂载兜底）；顺带修复裸 `desc` 保留字列别名致 create/update/_get_node 三方法必然报错的存量 bug（冒烟暴露）；ai 新增 psycopg[binary] 依赖（psycopg2 保留给分析类工具的普通 SQL）
+7. ~~`.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效~~（2026-10-10 已清理）：本地 `.env` 已为空（安静降级不注册 MCP 工具），`.env.example` 的两个失效默认地址（公网/内网 IP 与 MCP_PROXY）改为留空并明牌降级语义；模型 Key 已配置（2026-10-07 真实模型双账号验收通过，原"Key 为空"状态解除）
 8. backend 已新增 B 掌握度契约/记账测试，其他业务与 frontend 自动化覆盖仍待补；alembic 迁移会建 teachers 等遗留表（历史不追溯）
-9. ai 存量 6 个单元测试失败（test_pruning / test_kg_hierarchical / test_cross_chapter_cap，stash 对照确认与 2026-10-04 提示词清理无关），待排查；本地 ai venv 缺 pytest，已在 requirements.txt 显式补声明
+9. ~~ai 存量 6 个单元测试失败~~（2026-10-10 已解）：根因是本地 venv 没装 requirements.txt 里已声明的 pytest-asyncio（6 个失败全是 @pytest.mark.asyncio 异步测试，插件缺失即跳过报错），安装后 188 项全过——代码本身零问题，属环境未同步依赖
 10. ~~掌握度层级树遇自环"包含"边递归爆栈~~（2026-10-05 已修）：笔记合并写入层漏剔除自环（主建图路径有剔除、追加合并路径没有），致 mastery/hierarchy 无限递归爆栈且被 try/except 静默吞掉——已清存量 9 条自环、storage_append 写入跳过自环、mastery 建树加 on_path 防环兜底
 11. ~~本机代理软件间歇性 TLS 劫持 api.deepseek.com~~（2026-10-08 治本：ai LLMClient 两处 httpx 加 trust_env=False 绕过系统代理，实测不再复现；退避重试保留兜底）
 

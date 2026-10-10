@@ -4,9 +4,8 @@
 同名同关系边去重跳过）、全图计数。借鉴 LightRAG 的合并策略：
 归并逻辑在 Python 层完成，AGE 只做幂等写。
 
-说明：Apache AGE 1.5.0 的 cypher() 不支持有效的参数绑定（仅单个 params 位，
-且属性 map 访问不可用，见 docs/STATUS.md 已知问题 6），故与 storage.py 一致
-采用 f-string + _escape 转义内联的模式，转义层覆盖单引号与反斜杠。
+写入经 age_client.execute_cypher 参数化执行（psycopg3 扩展协议）：笔记文本、
+节点 id、别名 JSON 等外部值一律走协议参数，不拼进查询文本。
 """
 
 import json
@@ -16,7 +15,8 @@ from typing import Dict, Set, Tuple
 
 import networkx as nx
 
-from app.kg_pipeline.storage import AgeStorage, _escape
+from app.kg_pipeline.age_client import execute_cypher
+from app.kg_pipeline.storage import AgeStorage
 
 logger = logging.getLogger(__name__)
 
@@ -106,12 +106,10 @@ def snapshot_existing(storage: AgeStorage) -> dict:
     conn = storage._get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("LOAD 'age';")
-            cur.execute("SET search_path TO ag_catalog, public;")
-            cur.execute(
-                f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
-                f"MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid, n.aliases "
-                f"$$) AS (id agtype, name agtype, type agtype, dsc agtype, uid agtype, aliases agtype)"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid, n.aliases",
+                "id agtype, name agtype, type agtype, dsc agtype, uid agtype, aliases agtype",
             )
             node_info: Dict[str, dict] = {}
             for row in cur.fetchall():
@@ -128,11 +126,10 @@ def snapshot_existing(storage: AgeStorage) -> dict:
                     "uid": _strip_agtype(row[4]) or None,
                     "aliases": aliases if isinstance(aliases, list) else [],
                 }
-            cur.execute(
-                f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
-                f"MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
-                f"RETURN a.id, b.id, r.relationship_name "
-                f"$$) AS (src agtype, tgt agtype, rel agtype)"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (a:Entity)-[r:RELATION]->(b:Entity) RETURN a.id, b.id, r.relationship_name",
+                "src agtype, tgt agtype, rel agtype",
             )
             edge_keys: Set[Tuple[str, str, str]] = set()
             for row in cur.fetchall():
@@ -393,14 +390,15 @@ def write_append(
                     if final_type == "Chapter":
                         created_chapter_ids.append(effective_id)
 
-                cur.execute(
-                    f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
-                    f"MERGE (n:Entity {{id: '{_escape(effective_id)}'}}) "
-                    f"SET n.name = '{_escape(final_name)}', "
-                    f"n.type = '{_escape(final_type)}', "
-                    f"n.description = '{_escape(final_desc)}', "
-                    f"n.uid = '{_escape(final_uid)}' "
-                    f"$$) AS (n agtype);"
+                execute_cypher(
+                    cur, storage._graph_name,
+                    "MERGE (n:Entity {id: $id}) "
+                    "SET n.name = $name, n.type = $ntype, "
+                    "n.description = $desc, n.uid = $uid",
+                    "n agtype",
+                    {"id": effective_id, "name": final_name or "",
+                     "ntype": final_type or "", "desc": final_desc or "",
+                     "uid": final_uid or ""},
                 )
 
             # 别名回写：裁决/命中的别名追加到基准节点 n.aliases（JSON 字符串，读取时解析），
@@ -414,11 +412,12 @@ def write_append(
                         merged_aliases.append(nm)
                 if merged_aliases == existing_aliases:
                     continue
-                cur.execute(
-                    f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
-                    f"MATCH (n:Entity {{id: '{_escape(canonical_id)}'}}) "
-                    f"SET n.aliases = '{_escape(json.dumps(merged_aliases, ensure_ascii=False))}' "
-                    f"$$) AS (n agtype);"
+                execute_cypher(
+                    cur, storage._graph_name,
+                    "MATCH (n:Entity {id: $cid}) SET n.aliases = $aliases",
+                    "n agtype",
+                    {"cid": canonical_id,
+                     "aliases": json.dumps(merged_aliases, ensure_ascii=False)},
                 )
                 node_info[canonical_id]["aliases"] = merged_aliases
                 aliases_written += len(merged_aliases) - len(existing_aliases)
@@ -459,15 +458,13 @@ def write_append(
                     edges_skipped += 1
                     continue
                 edge_keys.add(key)
-                cur.execute(
-                    f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
-                    f"MATCH (a:Entity {{id: '{_escape(src)}'}}) "
-                    f"MATCH (b:Entity {{id: '{_escape(dst)}'}}) "
-                    f"CREATE (a)-[r:RELATION {{"
-                    f"relationship_name: '{_escape(rel_name)}', "
-                    f"description: '{_escape(desc)}'"
-                    f"}}]->(b) "
-                    f"$$) AS (r agtype);"
+                execute_cypher(
+                    cur, storage._graph_name,
+                    "MATCH (a:Entity {id: $src}) "
+                    "MATCH (b:Entity {id: $dst}) "
+                    "CREATE (a)-[r:RELATION {relationship_name: $rel, description: $desc}]->(b)",
+                    "r agtype",
+                    {"src": src, "dst": dst, "rel": rel_name, "desc": desc or ""},
                 )
                 edges_created += 1
 
@@ -515,15 +512,13 @@ def write_append(
                         else:
                             semantic_mounted += 1
                             edge_desc = f"语义挂载（相似度 {mount_sims.get(fid, 0):.2f}）"
-                        cur.execute(
-                            f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
-                            f"MATCH (a:Entity {{id: '{_escape(target)}'}}) "
-                            f"MATCH (b:Entity {{id: '{_escape(fid)}'}}) "
-                            f"CREATE (a)-[r:RELATION {{"
-                            f"relationship_name: '包含', "
-                            f"description: '{_escape(edge_desc)}'"
-                            f"}}]->(b) "
-                            f"$$) AS (r agtype);"
+                        execute_cypher(
+                            cur, storage._graph_name,
+                            "MATCH (a:Entity {id: $src}) "
+                            "MATCH (b:Entity {id: $dst}) "
+                            "CREATE (a)-[r:RELATION {relationship_name: '包含', description: $desc}]->(b)",
+                            "r agtype",
+                            {"src": target, "dst": fid, "desc": edge_desc},
                         )
                         edges_created += 1
                         chapters_attached += 1
@@ -558,16 +553,16 @@ def count_graph(storage: AgeStorage) -> Tuple[int, int]:
     conn = storage._get_conn()
     try:
         with conn.cursor() as cur:
-            cur.execute("LOAD 'age';")
-            cur.execute("SET search_path TO ag_catalog, public;")
-            cur.execute(
-                f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
-                f"MATCH (n:Entity) RETURN count(n) $$) AS (cnt agtype);"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (n:Entity) RETURN count(n)",
+                "cnt agtype",
             )
             nodes = int(_strip_agtype(cur.fetchone()[0]))
-            cur.execute(
-                f"SELECT * FROM cypher('{_escape(storage._graph_name)}', $$ "
-                f"MATCH ()-[r:RELATION]->() RETURN count(r) $$) AS (cnt agtype);"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH ()-[r:RELATION]->() RETURN count(r)",
+                "cnt agtype",
             )
             edges = int(_strip_agtype(cur.fetchone()[0]))
             return nodes, edges

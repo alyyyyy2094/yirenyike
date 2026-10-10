@@ -4,6 +4,7 @@ import logging
 import json
 from typing import Any, Optional
 
+from app.kg_pipeline.age_client import execute_cypher
 from app.kg_pipeline.storage import AgeStorage, AgeConnectionError
 
 logger = logging.getLogger(__name__)
@@ -24,12 +25,10 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
         raise GraphQueryError(f"Cannot connect to AGE: {e}") from e
     try:
         with conn.cursor() as cur:
-            cur.execute("LOAD 'age';")
-            cur.execute("SET search_path TO ag_catalog, public;")
-            cur.execute(
-                f"SELECT * FROM cypher('{storage._graph_name}', $$ "
-                f"MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype, uid agtype)"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (n:Entity) RETURN n.id, n.name, n.type, n.description, n.uid",
+                "id agtype, name agtype, type agtype, description agtype, uid agtype",
             )
             rows = cur.fetchall()
 
@@ -55,11 +54,11 @@ def get_full_graph(graph_name: Optional[str] = None) -> dict[str, Any]:
                 t = ntype or "Concept"
                 type_counter[t] = type_counter.get(t, 0) + 1
 
-            cur.execute(
-                f"SELECT * FROM cypher('{storage._graph_name}', $$ "
-                f"MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
-                f"RETURN a.id, b.id, r.relationship_name, r.description "
-                f"$$) AS (source agtype, target agtype, rel agtype, rel_desc agtype)"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (a:Entity)-[r:RELATION]->(b:Entity) "
+                "RETURN a.id, b.id, r.relationship_name, r.description",
+                "source agtype, target agtype, rel agtype, rel_desc agtype",
             )
             edge_rows = cur.fetchall()
 
@@ -106,14 +105,14 @@ def search_nodes(query: str, graph_name: Optional[str] = None) -> list[dict]:
         raise GraphQueryError(f"Cannot connect to AGE: {e}") from e
     try:
         with conn.cursor() as cur:
-            cur.execute("LOAD 'age';")
-            cur.execute("SET search_path TO ag_catalog, public;")
-            cur.execute(
-                f"SELECT * FROM cypher('{storage._graph_name}', $$ "
-                f"MATCH (n:Entity) "
-                f"WHERE toLower(n.name) CONTAINS toLower('{_escape(query)}') "
-                f"RETURN n.id, n.name, n.type, n.description, n.uid LIMIT 20 "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype, uid agtype)"
+            # 搜索词经协议参数下发，不拼进查询文本
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (n:Entity) "
+                "WHERE toLower(n.name) CONTAINS toLower($q) "
+                "RETURN n.id, n.name, n.type, n.description, n.uid LIMIT 20",
+                "id agtype, name agtype, type agtype, description agtype, uid agtype",
+                {"q": query},
             )
             rows = cur.fetchall()
     except Exception as e:
@@ -150,13 +149,11 @@ def list_nodes(graph_name: Optional[str] = None) -> list[dict]:
         raise GraphQueryError(f"Cannot connect to AGE: {e}") from e
     try:
         with conn.cursor() as cur:
-            cur.execute("LOAD 'age';")
-            cur.execute("SET search_path TO ag_catalog, public;")
-            cur.execute(
-                f"SELECT * FROM cypher('{storage._graph_name}', $$ "
-                f"MATCH (n:Entity) "
-                f"RETURN n.id, n.name, n.type, n.description, n.uid "
-                f"$$) AS (id agtype, name agtype, type agtype, description agtype, uid agtype)"
+            execute_cypher(
+                cur, storage._graph_name,
+                "MATCH (n:Entity) "
+                "RETURN n.id, n.name, n.type, n.description, n.uid",
+                "id agtype, name agtype, type agtype, description agtype, uid agtype",
             )
             rows = cur.fetchall()
     except Exception as e:
@@ -182,10 +179,6 @@ def list_nodes(graph_name: Optional[str] = None) -> list[dict]:
         })
     results.sort(key=lambda node: (node["id"], node["name"]))
     return results
-
-
-def _escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
 def _strip_agtype(value) -> str:

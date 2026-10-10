@@ -69,6 +69,8 @@ export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/kg/merge/preview/{task_id}', desc: '合并预览：将合并 / 将新建节点清单（合并前确认制）', status: 'live' },
   { method: 'POST', path: '/kg/merge/confirm/{task_id}', desc: '确认落库（描述融合追加，超长候选 LLM 摘要；别名裁决回写；同名同关系边跳过；确认后笔记切片补灌 pgvector 进入 RAG 检索域，失败安静降级）', status: 'live' },
   { method: 'POST', path: '/kg/merge/discard/{task_id}', desc: '放弃合并——清理预览缓存，不落库任何内容', status: 'live' },
+  { method: 'POST', path: '/kg/split/analyze', desc: '同名异义分析：节点关联边按对端顶层章聚成语境簇（规则可复算），产出拆分计划（确认制不落库；图谱页节点详情入口）', status: 'live' },
+  { method: 'POST', path: '/kg/split/confirm/{task_id}', desc: '确认拆分：单事务新建拆分节点（挂来源簇顶层章）并重定向所选簇的边；题目/掌握度按名保留在原名节点', status: 'live' },
   { method: 'GET', path: '/materials', desc: '我的资料清单（合并笔记原文存档；可按 kg_graph_id 过滤）', status: 'live' },
   { method: 'GET', path: '/materials/{id}', desc: '查看资料原版全文（content 为 null 表示二进制资料不可预览）', status: 'live' },
   { method: 'DELETE', path: '/materials/{id}', desc: '删除资料：删原文存档 + 删该资料的检索切片；已并入图谱的知识保留', status: 'live' },

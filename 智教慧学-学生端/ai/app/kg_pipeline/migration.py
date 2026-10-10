@@ -11,7 +11,7 @@ import json
 import logging
 from typing import Dict
 
-from app.kg_pipeline.storage import AgeStorage, _escape
+from app.kg_pipeline.storage import AgeStorage
 from app.kg_pipeline.storage_append import _embed_texts, snapshot_existing
 
 logger = logging.getLogger(__name__)

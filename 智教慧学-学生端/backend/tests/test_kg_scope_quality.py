@@ -8,7 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from app.main import app
 from app.core.database import get_db
-from app.core.deps import get_current_user_optional
+from app.core.deps import get_current_user
 from app.models.kg_graph import KgGraph
 from app.services.kg_graph_service import KgGraphService
 
@@ -75,7 +75,7 @@ class ScopeApiTests(unittest.IsolatedAsyncioTestCase):
         async def db_override():
             yield MagicMockSession()
         app.dependency_overrides[get_db] = db_override
-        app.dependency_overrides[get_current_user_optional] = lambda: {"id": 7, "user_type": "student"}
+        app.dependency_overrides[get_current_user] = lambda: {"id": 7, "user_type": "student"}
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
 
     async def asyncTearDown(self):

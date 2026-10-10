@@ -32,7 +32,8 @@ class EmbeddingClient:
     async def encode(self, text: str) -> list[float]:
         """单条文本 → 1024 维向量"""
         input_text = f"{self._query_prefix}{text}" if self._query_prefix else text
-        async with httpx.AsyncClient() as client:
+        # trust_env=False：绕过系统代理（Windows 代理软件会劫持 localhost 调用，实测 502）
+        async with httpx.AsyncClient(trust_env=False) as client:
             resp = await client.post(
                 f"{self._base_url}/v1/embeddings",
                 json={"model": EMBEDDING_MODEL, "input": input_text},
@@ -45,7 +46,7 @@ class EmbeddingClient:
         """批量文本 → 向量列表（顺序与输入一致）"""
         if self._query_prefix:
             texts = [f"{self._query_prefix}{t}" for t in texts]
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(trust_env=False) as client:
             resp = await client.post(
                 f"{self._base_url}/v1/embeddings",
                 json={"model": EMBEDDING_MODEL, "input": texts},

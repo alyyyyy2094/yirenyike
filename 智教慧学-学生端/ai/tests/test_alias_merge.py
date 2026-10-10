@@ -166,7 +166,17 @@ class _RecordingStorage:
 
 
 def _statement_texts(recorder: _RecordingStorage) -> list[str]:
-    return [str(call.args[0]) for call in recorder.cursor.execute.call_args_list]
+    """每条 execute 的 SQL 文本 + 绑定参数 JSON 拼接视图
+
+    查询经 age_client 参数化后，写入值在 params（JSON 串）里而非 SQL 文本内，
+    断言以 JSON 双引号包值（如 '"id": "B树"'）匹配。
+    """
+    out = []
+    for call in recorder.cursor.execute.call_args_list:
+        text = str(call.args[0])
+        params = str(call.args[1]) if len(call.args) > 1 else ""
+        out.append(f"{text} {params}")
+    return out
 
 
 def test_write_append_alias_redirect_and_writeback():
@@ -186,10 +196,10 @@ def test_write_append_alias_redirect_and_writeback():
     alias_writes = [t for t in texts if "aliases" in t]
     # 节点写入落在规范节点，别名 id 不单独建点
     assert len(node_writes) == 2
-    assert any("id: 'B树'" in t and "id: 'B-树'" not in t for t in node_writes)
-    assert not any("id: 'B-树'" in t for t in node_writes)
+    assert any('"id": "B树"' in t for t in node_writes)
+    assert not any('"id": "B-树"' in t for t in node_writes)
     # 边端点重定向到规范节点
-    assert any("id: 'B树'" in t and "id: '红黑树'" in t for t in edge_writes)
+    assert any('"src": "B树"' in t and '"dst": "红黑树"' in t for t in edge_writes)
     # 别名回写：n.aliases 内容包含别名 "B-树"
     assert alias_writes and "B-树" in alias_writes[0]
     assert stats["merged"] == 2 and stats["created"] == 0
@@ -207,7 +217,7 @@ def test_write_append_auto_alias_hit_without_user_map():
     texts = _statement_texts(recorder)
     node_writes = [t for t in texts if "n.name" in t]
     assert len(node_writes) == 1
-    assert "id: 'B树'" in node_writes[0]
+    assert '"id": "B树"' in node_writes[0]
     # 别名已登记，无需再回写
     assert not any("aliases" in t for t in texts)
     assert stats["aliases_written"] == 0

@@ -46,15 +46,70 @@
             查看关联题目
           </el-button>
         </div>
+
+        <div class="practice-section">
+          <el-button
+            class="split-button"
+            plain
+            :loading="splitAnalyzing"
+            @click="openSplitDialog"
+          >
+            同名异义拆分
+          </el-button>
+          <p class="split-hint">同一名字承载多个概念时（如链表与线索二叉树的头结点），按章语境拆成独立节点</p>
+        </div>
       </div>
+
+      <!-- 同名异义拆分弹层：分析 → 裁决拆走哪个语境簇 + 新名 → 二次确认落库 -->
+      <el-dialog
+        v-model="splitDialogVisible"
+        :title="`同名异义拆分 · ${node.name}`"
+        width="520px"
+        append-to-body
+      >
+        <div v-if="splitAnalyzing" class="split-state">正在分析关联边…</div>
+        <template v-else-if="splitResult">
+          <el-alert v-if="!splitResult.splittable" type="info" :closable="false"
+                    :title="`共 ${splitResult.edge_total} 条关联边`" :description="splitResult.reason" />
+          <template v-else>
+            <p class="split-tip">按关联边的所属章聚类出 {{ splitResult.senses.length }} 个语境。选择要拆走的语境（其余留在原名节点）：</p>
+            <el-radio-group v-model="splitSenseIndex" class="split-senses">
+              <div v-for="(sense, i) in splitResult.senses" :key="sense.chapter_id || i" class="split-sense"
+                   :class="{ active: splitSenseIndex === i }" @click="splitSenseIndex = i">
+                <el-radio :value="i" class="sense-radio">{{ sense.chapter_name }}（{{ sense.edges.length }} 条边）</el-radio>
+                <div class="sense-edges">
+                  <div v-for="(e, j) in sense.edges" :key="j" class="sense-edge">
+                    {{ e.dir === 'in' ? '←' : '→' }} {{ e.peer_name }} · {{ e.rel }}
+                  </div>
+                </div>
+              </div>
+            </el-radio-group>
+            <div class="split-newname">
+              <span class="newname-label">新节点名</span>
+              <el-input v-model="splitNewName" maxlength="40" placeholder="拆出节点的名字" />
+            </div>
+            <p class="split-note">
+              拆走后：所选语境的 {{ selectedSenseEdgeCount }} 条边改挂到新节点；
+              {{ splitResult.questions.length }} 道题与 {{ splitResult.mastery_count }} 条掌握度记录保留在「{{ splitResult.node.name }}」。
+            </p>
+          </template>
+        </template>
+        <template #footer>
+          <el-button @click="splitDialogVisible = false">关闭</el-button>
+          <el-button v-if="splitResult?.splittable" type="primary" :loading="splitConfirming"
+                     @click="doConfirmSplit">确认拆分</el-button>
+        </template>
+      </el-dialog>
     </div>
   </transition>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Close } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import type { GraphNode, GraphEdge } from '@/api/knowledge'
+import { analyzeNodeSplit, confirmNodeSplit, type SplitAnalyzeResponse } from '@/api/knowledge'
 import { useKnowledgeStore } from '@/stores/knowledge'
 
 const props = defineProps<{
@@ -63,7 +118,7 @@ const props = defineProps<{
   courseId?: number | null
 }>()
 
-defineEmits<{ close: []; practice: [] }>()
+const emit = defineEmits<{ close: []; practice: []; 'split-done': [] }>()
 
 const store = useKnowledgeStore()
 
@@ -116,6 +171,79 @@ const relations = computed(() => {
     })
     .slice(0, 20)
 })
+
+// ── 同名异义拆分（改善项 6 延伸）：分析 → 裁决语境簇 + 新名 → 确认制落库 ──
+const splitDialogVisible = ref(false)
+const splitAnalyzing = ref(false)
+const splitConfirming = ref(false)
+const splitResult = ref<SplitAnalyzeResponse | null>(null)
+const splitSenseIndex = ref(0)
+const splitNewName = ref('')
+
+const selectedSenseEdgeCount = computed(() =>
+  splitResult.value?.senses[splitSenseIndex.value]?.edges.length ?? 0,
+)
+
+// 换节点重置拆分弹层状态
+watch(() => props.node.id, () => {
+  splitDialogVisible.value = false
+  splitResult.value = null
+  splitAnalyzing.value = false
+})
+
+const openSplitDialog = async () => {
+  const graphName = store.currentGraphName
+  if (!graphName) {
+    ElMessage.warning('未找到当前图谱名')
+    return
+  }
+  splitDialogVisible.value = true
+  splitAnalyzing.value = true
+  splitResult.value = null
+  try {
+    const result = await analyzeNodeSplit(graphName, props.node.name)
+    splitResult.value = result
+    // 默认拆走"少数派语境"（边数最少的簇）——保留主流语境原名
+    splitSenseIndex.value = result.senses.length > 1 ? result.senses.length - 1 : 0
+    splitNewName.value = result.senses[splitSenseIndex.value]?.suggested_new_name || ''
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '拆分分析失败')
+    splitDialogVisible.value = false
+  } finally {
+    splitAnalyzing.value = false
+  }
+}
+
+const doConfirmSplit = async () => {
+  if (!splitResult.value) return
+  const newName = splitNewName.value.trim()
+  if (!newName) {
+    ElMessage.warning('请填写新节点名')
+    return
+  }
+  const sense = splitResult.value.senses[splitSenseIndex.value]
+  try {
+    await ElMessageBox.confirm(
+      `把「${sense.chapter_name}」语境的 ${sense.edges.length} 条边拆到新节点「${newName}」？` +
+      `原名「${splitResult.value.node.name}」保留其余语境，题目与掌握度不受影响。`,
+      '确认拆分',
+      { confirmButtonText: '拆分', cancelButtonText: '再想想', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  splitConfirming.value = true
+  try {
+    const result = await confirmNodeSplit(splitResult.value.task_id, splitSenseIndex.value, newName)
+    ElMessage.success(`已拆分：${result.moved_edges} 条边挂到「${result.new_name}」`)
+    splitDialogVisible.value = false
+    emit('split-done')
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '拆分失败')
+  } finally {
+    splitConfirming.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -155,6 +283,25 @@ const relations = computed(() => {
 .rel-name { color: var(--text-tertiary); font-size: 11px; margin-left: auto; }
 .practice-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--bg-divider); }
 .practice-button { width: 100%; }
+.split-button { width: 100%; }
+.split-hint { margin: 8px 0 0; font-size: 11px; color: var(--text-tertiary); line-height: 1.5; }
+.split-state { text-align: center; color: var(--text-secondary); padding: 24px 0; }
+.split-tip { font-size: 13px; color: var(--text-secondary); margin: 0 0 12px; }
+.split-senses { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.split-sense {
+  border: 1px solid var(--bg-divider);
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+.split-sense.active { border-color: var(--el-color-primary); }
+.sense-radio { width: 100%; }
+.sense-edges { padding: 2px 0 4px 24px; }
+.sense-edge { font-size: 12px; color: var(--text-secondary); line-height: 1.7; }
+.split-newname { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.newname-label { font-size: 13px; color: var(--text-secondary); flex-shrink: 0; }
+.split-note { margin: 12px 0 0; font-size: 12px; color: var(--text-tertiary); line-height: 1.6; }
 .slide-enter-active, .slide-leave-active { transition: all 0.3s ease; }
 .slide-enter-from, .slide-leave-to { transform: translateX(100%); opacity: 0; }
 </style>

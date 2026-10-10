@@ -13,11 +13,6 @@ from app.engines.rag.reranker import RerankerClient
 logger = logging.getLogger(__name__)
 
 
-def _age_escape(value: str) -> str:
-    """Safe escaping for Cypher string literals"""
-    return value.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n")
-
-
 def _build_mastery_lookup(reader_profile: dict | None) -> dict[str, float]:
     """展平 reader_profile 为 {节点名: 掌握度}（跨图同名取最小值=最薄弱优先）
 
@@ -337,36 +332,26 @@ class RagPipeline:
         return await asyncio.to_thread(self._query_age_graph_sync, entities)
 
     def _query_age_graph_sync(self, entities: list[str]) -> dict:
-        """同步查询 AGE 获取实体出度"""
-        import psycopg2
+        """同步查询 AGE 获取实体出度（psycopg3 扩展协议，实体名走协议参数）"""
+        from app.kg_pipeline.age_client import connect_age, execute_cypher
 
-        dsn = (
-            f"host={settings.AGE_HOST} port={settings.AGE_PORT} "
-            f"dbname={settings.AGE_DB} user={settings.AGE_USER} "
-            f"password={settings.AGE_PASSWORD}"
-        )
-        conn = psycopg2.connect(dsn)
-        conn.set_session(autocommit=True)
+        conn = connect_age()
         try:
             with conn.cursor() as cur:
-                cur.execute("LOAD 'age'")
-                cur.execute("SET search_path TO ag_catalog, public")
-
                 # 从数据库 kg_graphs 表解析真实存在的图谱，而非硬编码默认图
                 from app.kg_pipeline.graph_registry import resolve_default_graph
                 resolved = resolve_default_graph()
                 if not resolved:
                     return {"entity_degrees": {}, "max_degree": 0}
-                graph_name = _age_escape(resolved)
 
-                # 查询实体出度
+                # 查询实体出度（实体名来自切片实体标注，参数化下发）
                 entity_degrees = {}
                 for ent in entities:
-                    safe = _age_escape(ent)
-                    cur.execute(
-                        f"SELECT * FROM cypher('{graph_name}', $$ "
-                        f"MATCH (n:Entity {{name: '{safe}'}})-[r]->() "
-                        f"RETURN count(r) $$) AS (degree agtype)"
+                    execute_cypher(
+                        cur, resolved,
+                        "MATCH (n:Entity {name: $name})-[r]->() RETURN count(r)",
+                        "degree agtype",
+                        {"name": ent},
                     )
                     row = cur.fetchone()
                     degree = int(str(row[0])) if row and row[0] is not None else 0
