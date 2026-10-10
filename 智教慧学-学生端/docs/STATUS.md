@@ -1,7 +1,7 @@
 # STATUS — 项目当前状态
 
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
-> 更新日期：2026-10-09
+> 更新日期：2026-10-10
 
 ## 当前版本
 
@@ -158,9 +158,9 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 4. RAG 图信号融合只查默认第一张图（`ai/app/engines/rag/pipeline.py` `resolve_default_graph`），多图语义不一致
 5. ~~删图谱时 AGE 清图是尽力而为，失败仅告警，可能留孤儿图~~（2026-10-10 治本）：删除链路改为"ai 清理校验状态 + 重试一次，失败保留 kg_graphs 记录 502 明牌可重试"（原实现 ai 报错也照常删行）；检索切片删除挪到清理成功后（失败零副作用）；回归 `test_delete_graph_guard.py` 3 项（连接失败/上游 502/成功删除）；存量体检工具 `ai/scripts/audit_orphan_graphs.py`（只读列出 + --drop --yes 确认制删除）——实测清掉历史孤儿图 kg_ds_textbook_cf3dcc12，复检无孤儿
 6. ~~AGE Cypher 用 f-string 拼接（有转义非参数化）~~（2026-10-10 治本）：AGE 层查询全部经 `age_client.execute_cypher` 参数化——AGE 1.5 的 cypher() 第三参只接受协议级参数，psycopg2 客户端拼接产生不了是历史上"参数绑定不可用"的根因，改用 psycopg3 扩展协议（值走 $n 绑定；图名只能为字面量，经字符集白名单校验——图名由 API 查询参数透传、历史上无转义直拼，是真实注入面）。真实库冒烟全链路通过（基准图读对齐 318/939、特殊字符往返无损、节点/边 CRUD、收编拦截、浮动章节挂载兜底）；顺带修复裸 `desc` 保留字列别名致 create/update/_get_node 三方法必然报错的存量 bug（冒烟暴露）；ai 新增 psycopg[binary] 依赖（psycopg2 保留给分析类工具的普通 SQL）
-7. `.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效；模型 Key 已配置（2026-10-07 真实模型双账号验收通过，原"Key 为空"状态解除）
+7. ~~`.env` 中 MCP_SERVER_URLS 指向内网地址，换环境即失效~~（2026-10-10 已清理）：本地 `.env` 已为空（安静降级不注册 MCP 工具），`.env.example` 的两个失效默认地址（公网/内网 IP 与 MCP_PROXY）改为留空并明牌降级语义；模型 Key 已配置（2026-10-07 真实模型双账号验收通过，原"Key 为空"状态解除）
 8. backend 已新增 B 掌握度契约/记账测试，其他业务与 frontend 自动化覆盖仍待补；alembic 迁移会建 teachers 等遗留表（历史不追溯）
-9. ai 存量 6 个单元测试失败（test_pruning / test_kg_hierarchical / test_cross_chapter_cap，stash 对照确认与 2026-10-04 提示词清理无关），待排查；本地 ai venv 缺 pytest，已在 requirements.txt 显式补声明
+9. ~~ai 存量 6 个单元测试失败~~（2026-10-10 已解）：根因是本地 venv 没装 requirements.txt 里已声明的 pytest-asyncio（6 个失败全是 @pytest.mark.asyncio 异步测试，插件缺失即跳过报错），安装后 188 项全过——代码本身零问题，属环境未同步依赖
 10. ~~掌握度层级树遇自环"包含"边递归爆栈~~（2026-10-05 已修）：笔记合并写入层漏剔除自环（主建图路径有剔除、追加合并路径没有），致 mastery/hierarchy 无限递归爆栈且被 try/except 静默吞掉——已清存量 9 条自环、storage_append 写入跳过自环、mastery 建树加 on_path 防环兜底
 11. ~~本机代理软件间歇性 TLS 劫持 api.deepseek.com~~（2026-10-08 治本：ai LLMClient 两处 httpx 加 trust_env=False 绕过系统代理，实测不再复现；退避重试保留兜底）
 

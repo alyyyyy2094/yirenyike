@@ -186,9 +186,7 @@ npm run dev
 
 1. `frontend/Dockerfile` 不存在；中间件请用 `local-run/` 编排。
 2. 历史遗留的 teachers/classes/interaction 等教师端表与 `students.class_id` 死列已在 alembic 012 drop——`alembic upgrade head` 后的库不再包含；中间历史迁移文件不追溯修改。
-3. 部分学生接口使用可选认证并在无凭据时回退到用户 ID 1；正式部署前应补齐服务端鉴权。
-4. quick 对话的 profile 定义与实际路由实现不一致：定义了 `quick_profile()`，但 `/rag/query/stream` 使用 `deepseek_profile()`。
-5. ai 服务存量 6 个单元测试失败待排查（test_pruning / test_kg_hierarchical 等，与近期改动无关，见 docs/STATUS.md 已知问题 9）。
+3. 全部学生接口已收敛为严格认证（2026-10-10 移除可选认证的 uid=1 匿名回退）；AGE 层查询已全面参数化（psycopg3 扩展协议）；历史技术债余项见 docs/STATUS.md 已知问题。
 
 ## 路线图（docs/plans/）
 
