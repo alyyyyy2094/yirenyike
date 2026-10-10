@@ -4,7 +4,7 @@
 计划项的 kg_node_name 来自掌握度账本/图谱接口出口的名字（红线 6：
 不引入第二套归一化，通道内不改动名字字符串）。
 """
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, JSON, CheckConstraint, Index, func
+from sqlalchemy import BigInteger, Column, DateTime, Float, ForeignKey, Integer, String, Text, JSON, CheckConstraint, Index, func
 
 from app.core.database import Base
 

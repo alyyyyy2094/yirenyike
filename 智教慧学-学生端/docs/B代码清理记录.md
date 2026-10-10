@@ -1,5 +1,16 @@
 # B 代码清理记录（2026-10-06）
 
+## 2026-10-10 推送前清理
+
+用户明确授权推送B分支及删除不需要的代码。fetch核对main已包含于HEAD、B分支107 ahead/0 behind；沿用feature/b-learning-state，不重写历史。
+
+- 旧backend/app/api/guided.py已在49df65a删除，远端尚未收到，此次推送同步删除。guided_service/schema被正式ai_gateway及测试调用，保留；迁移、有效回归脚本和历史决策保留。
+- 删除plan.py模型没有引用的Boolean导入，不改表定义或迁移。
+- 本地联调工具删除已完成的unify-b-main.py、resolve-b-merge.py、finish-b-docs.py、update-guided-docs.py补丁生成器，禁止重放旧补丁；删除引用已不存在007_add_stuck_points.py的prepare_stuck_integration.py，现行仓库integration_stuck_migration.py替代其验收职责。
+- 清理B后端9个__pycache__目录（含旧guided路由编译缓存）；这些文件未被Git跟踪，运行可再生成。联调工具README已同步。原项目/依赖环境/配置/数据库和备份未删除。
+
+验证：学习计划12项回归及禁用模型配置的backend导入冒烟通过，git diff --check通过。上轮完整183项结果保持为已有证据，本轮清理不声称重新运行AGE/模型/页面验收。
+
 2026-10-08复查：迁移修复1fd646e已推送B分支。同步后的旧setter、旧Create schema及005_add_stuck_points.py无剩余代码引用；移除quick路由无用quick_profile导入及已注释调用（实际仍用deepseek_profile），保留Agent仍使用的quick_profile。删除STATUS中合并残留的过时下一步建议；没有删除有效服务、测试、迁移或历史决策。
 
 本轮7项quick/deep画像、提示词及RAG替身回归通过，未调用真实模型；diff检查通过。本地联调工具只剩仍使用的setup/serve及007验证工具，无一次性PR脚本或旧check代码残留。
