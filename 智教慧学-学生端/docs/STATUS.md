@@ -26,6 +26,12 @@
 
 ## 进行中 / 待办
 
+### 每日触达第一版——主页今日提醒（2026-10-10，feat/daily-nudge）
+- [x] **纯前端聚合，零新接口零后端改动**：主页 onMounted 原本就并行拉 SM-2 到期（review/due）/ 卡点（stuck-points）/ 计划核销（plans/current）三路数据——缺的只是"推到眼前"。Hero 与统计卡之间新增**今日提醒横幅**三态：todo（有到期任务 → 品牌粉强调底 + 任务清单文案 + 主按钮直达第一优先任务：复习 > 卡点 > 计划）/ done（有作答记录且无到期任务 → 绿勾"今日到期任务已全部完成，保持节奏 ✓"+ 继续刷题）/ guide（零记录冷启动 → "今天从一道题开始吧"+ 开始练习，不穿帮）；数据加载失败横幅不渲染（安静降级）
+- [x] **统计卡升级为行动入口**：今日待复习 → /student/review、未解决卡点 → /student/stuck、计划完成 → /student/plan 三卡可点击直达；N>0（计划为未核销完）时卡片品牌粉描边 + 粉色数值 + 标签旁提醒点
+- [x] **判据修正（E2E 发现）**：done/guide 区分最初用 avgProgress>0——实测全错作答掌握度为 0 且树外知识点（如污染治理后的"头结点"）不进 course_process 聚合，会被误判为冷启动；改用 `/learning/progress` 的 knowledge_mastery 行数（hasAnswerRecord）判"有过作答记录"
+- E2E（真实浏览器，新注册号 nudge-e2e2）：guide 态渲染 ✓ → 故意答错一题（SM-2 立即到期）→ todo 态「今日任务：1 题到期待复习」+ 粉色视觉断言（横幅底 rgba(244,114,182,.12)/描边 .32、卡片 BUTTON+粉描边+粉数值）全对 ✓ → 横幅「去复习」与统计卡点击均直达 /student/review ✓ → 复习页评分"顺利" → done 态「保持节奏 ✓」✓；vue-tsc 0 错误。已知边界：IAB 自动化对部分元素点击派发失灵（已知环境问题，统计卡经页面内原生 click 验证处理器生效）；"每日"语义即打开主页时点验，无后端定时任务（每日画像/每日一题占位仍在 STATUS 问题 1）
+
 ### RAG 第三阶段 Reranker 精排重启（2026-10-10，feat/reranker-restart）
 - [x] **bge-reranker-base 落地**：compose 新增 `bge-reranker` 服务（:8011，复用 `bge_service` 同一份 app.py 的 `BGE_MODE=rerank` 角色——该模式与 `/v1/score` 协议当时已内置，客户端 `RerankerClient` 协议完全匹配，ai 主服务零新增依赖）；模型权重 1.04GB 本地挂载（.gitignore 已覆盖 models/）；`.env`/`.env.example` 接线 `BGE_RERANKER_URL`（.env.example 原本缺失 RERANKER 两键，补齐红线 5）
 - [x] **真实链路 E2E**：RerankerClient 打分冒烟（栈 0.731 > 队列 0.721 > 红黑树 0.507，排序正确）；`RagPipeline.retrieve` 三阶段全通——"哈希冲突的处理方法" top4 全为 7.4 哈希表且 Stage3 改写了第 4/5 位次序（降级路径按融合分排序不会出现该倒挂，证明精排生效），"红黑树的性质" top3 全 7.3 树形查找、相关(0.72)与弱相关(0.51)区分度清晰；耗时 4.5~7s（deep 检索 8s 预算内，15 候选 CPU 精排约百毫秒级）；ai 全量 188 项回归通过
