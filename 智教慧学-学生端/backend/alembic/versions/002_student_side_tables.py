@@ -3,6 +3,9 @@
 Revision ID: 002
 Revises: 001
 Create Date: 2026-07-20
+
+2026-10-10 历史迁移收敛：teachers 建表移除（教师端遗留，012 原负责 drop，
+现空库重建路径不再先建后删；见 STATUS 已知问题 8 收口记录）。
 """
 from alembic import op
 import sqlalchemy as sa
@@ -30,18 +33,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(), server_default=sa.func.now()),
     )
 
-    # 3. Create teachers
-    op.create_table(
-        "teachers",
-        sa.Column("tea_id", sa.BigInteger(), primary_key=True, autoincrement=True),
-        sa.Column("tea_name", sa.String(64), nullable=False),
-        sa.Column("tea_email", sa.String(128), nullable=True, unique=True),
-        sa.Column("tea_pwd", sa.String(256), nullable=True),
-        sa.Column("created_at", sa.DateTime(), server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(), server_default=sa.func.now()),
-    )
-
-    # 4. Create courses
+    # 3. Create courses（原 3. teachers 建表已移除——教师端遗留表，2026-10-10 收敛）
     op.create_table(
         "courses",
         sa.Column("course_id", sa.BigInteger(), primary_key=True, autoincrement=True),
@@ -128,7 +120,6 @@ def downgrade() -> None:
     op.drop_table("questions")
 
     op.drop_table("courses")
-    op.drop_table("teachers")
     op.drop_table("students")
 
     # Restore kg_graphs.user_id (was NOT NULL originally)
