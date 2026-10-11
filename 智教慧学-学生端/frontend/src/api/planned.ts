@@ -126,6 +126,7 @@ export const VIDEO_ENDPOINTS: EndpointSpec[] = [
   { method: 'DELETE', path: '/video/notes/{id}', desc: '删除视频笔记（仅本人；顺带清理原片截图）', status: 'live' },
   { method: 'POST', path: '/video/notes/{id}/merge', desc: '一键合并进图谱：markdown 转交既有 merge 管线（确认制在前端合并预览承载；目标图缺省第一张 completed，2026-10-11 落地）', status: 'live' },
   { method: 'POST', path: '/video/notes/{id}/questions/generate', desc: '从视频笔记出练习题草稿（共用 ai 出题端点，草稿不入库；超时 180s 适配 LLM，2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/video/notes/{id}/archive', desc: '笔记原文存入「我的资料」（不并图的独立动作：存档 upsert + 切片经 ai /video/notes/ingest-chunks 进默认检索域，deep 指定可问答；文件名与合并存档同名收敛，2026-10-11 落地）', status: 'live' },
   { method: 'GET', path: '/video/capabilities', desc: '能力探测（vl_ready 多模态配置 / whisper 模型缓存 / ffmpeg），前端开关明牌', status: 'live' },
   { method: 'GET', path: '/video/notes/shot/{task_id}/{file}', desc: '原片截图文件转发（笔记内嵌图片同域可达）', status: 'live' },
 ]

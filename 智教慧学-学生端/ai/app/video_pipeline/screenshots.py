@@ -49,11 +49,8 @@ def capture_shots(video_path: str, task_id: str, markers: list[tuple[str, str]])
                 bits = _dhash_bits(im)
             dup = next((k for k in keep if _hamming(bits, k["bits"]) <= DEDUP_THRESHOLD), None)
             if dup is not None:
-                # 近重复：旧帧删掉，原位置与本次标记都引用保留的最新帧
-                try:
-                    os.remove(dup["path"])
-                except OSError:
-                    pass
+                # 近重复：原位置与本次标记都引用保留的最新帧（旧文件由扫尾统一清理，
+                # 不边走边删——同一文件可能被多个标记引用，只回写簇内首个会让他处悬空）
                 alias[dup["marker"]] = file_path.name
                 dup["path"] = str(file_path)
                 dup["bits"] = bits
@@ -62,6 +59,13 @@ def capture_shots(video_path: str, task_id: str, markers: list[tuple[str, str]])
             alias[marker] = file_path.name
         except Exception as e:
             logger.warning(f"[Shots] capture failed for {ts}: {e}")
+    referenced = set(alias.values())
+    for stray in out_dir.glob("shot_*.jpg"):
+        if stray.name not in referenced:
+            try:
+                os.remove(stray)
+            except OSError:
+                pass
     return alias
 
 

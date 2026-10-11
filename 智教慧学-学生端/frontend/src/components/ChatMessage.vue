@@ -54,7 +54,7 @@
 import { computed, ref, watch } from 'vue'
 import { User, Monitor, ArrowRight, ArrowDown } from '@element-plus/icons-vue'
 import { marked } from 'marked'
-import katex from 'katex'
+import { renderKatex } from '@/utils/mathRender'
 import type { ChatMessage } from '@/composables/useChat'
 import type { SuggestedQuestion } from '@/api/ai'
 import KnowledgeCard from './KnowledgeCard.vue'
@@ -97,20 +97,8 @@ function renderMarkdown(content: string): string {
 }
 
 function renderMath(text: string): string {
-  text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
-    try {
-      return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false })
-    } catch {
-      return `$$${math}$$`
-    }
-  })
-  return text.replace(/\$([^\$\n]+?)\$/g, (_, math) => {
-    try {
-      return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false })
-    } catch {
-      return `$${math}$`
-    }
-  })
+  text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => renderKatex(math, true))
+  return text.replace(/\$([^\$\n]+?)\$/g, (_, math) => renderKatex(math, false))
 }
 
 const renderedContent = computed(() => renderMath(renderMarkdown(props.message.content || '')))

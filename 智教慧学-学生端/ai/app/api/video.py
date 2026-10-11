@@ -130,3 +130,22 @@ async def delete_video_shots(task_id: str):
     if not _TASK_ID_RE.match(task_id):
         raise HTTPException(status_code=404, detail="任务不存在")
     return {"deleted": screenshots.delete_shots(task_id)}
+
+
+class NoteChunkIngestRequest(BaseModel):
+    """视频笔记切片进检索域（backend「存入我的资料」调用，服务间）"""
+    kg_graph_id: int
+    source: str  # 资料文件名（我的资料清单 / deep 指定问答的过滤键）
+    text: str  # 笔记 markdown 全文
+
+
+@router.post("/notes/ingest-chunks")
+async def ingest_video_note_chunks(req: NoteChunkIngestRequest):
+    """视频笔记原文切片写入 pgvector（source_type='video_note'）
+
+    与合并笔记同入默认检索域（deep 问答可引用出处），非 exam 的排除域；
+    复用试卷切片的共用实现（MarkdownChunker + DocIngestion，has_source 幂等）。
+    """
+    from app.api.exam import ingest_text_chunks
+
+    return await ingest_text_chunks(req.kg_graph_id, req.source, req.text, "video_note")

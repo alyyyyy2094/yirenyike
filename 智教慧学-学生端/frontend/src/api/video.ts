@@ -100,3 +100,16 @@ export const mergeVideoNote = (id: number, targetGraphId?: number): Promise<Merg
 export const generateQuestionsFromNote = (id: number, count = 5): Promise<{ questions: QuestionDraft[] }> => {
   return request.post(`/video/notes/${id}/questions/generate`, { count })
 }
+
+/** 笔记原文存入「我的资料」（不并图的独立动作；切片进默认检索域，deep 指定该资料可问答） */
+export interface ArchiveNoteResult {
+  material_id: number
+  kg_graph_id: number
+  filename: string
+  chunks_ingested: number
+  chunk_note: string
+}
+
+export const archiveVideoNote = (id: number, targetGraphId?: number): Promise<ArchiveNoteResult> => {
+  return request.post(`/video/notes/${id}/archive`, { target_graph_id: targetGraphId ?? null })
+}

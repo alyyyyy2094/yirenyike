@@ -117,6 +117,31 @@ async def resolve_video_url(url: str) -> BiliVideoRef:
     return BiliVideoRef(bvid=bv.group(1), p=int(p_m.group(1)) if p_m else 1)
 
 
+def resolve_meta_fields(data: dict, p_wanted: int) -> dict:
+    """从 view API 响应解析标题/cid/时长/实际 P 号（纯函数，回归可断言）。
+
+    分 P 视频标题取分集名（pages[p].part）——合集名只是外壳（如"浙江大学数据结构"），
+    用户看/存/检索的是这一集；part 缺失或空白回退合集名。无 pages 的单 P 视频用合集名。
+    """
+    fallback_title = str(data.get("title") or "未知标题")
+    pages = data.get("pages") or []
+    if not pages:
+        return {
+            "title": fallback_title,
+            "p": 1,
+            "cid": int(data["cid"]),
+            "duration": int(data.get("duration") or 0),
+        }
+    idx = p_wanted - 1 if 1 <= p_wanted <= len(pages) else 0
+    page = pages[idx]
+    return {
+        "title": str(page.get("part") or "").strip() or fallback_title,
+        "p": idx + 1,
+        "cid": int(page["cid"]),
+        "duration": int(page.get("duration") or 0),
+    }
+
+
 async def fetch_video_meta(ref: BiliVideoRef, cookie: str | None = None) -> VideoMeta:
     """拉视频元信息（标题/UP主/时长/第 p 集 cid）。风控或接口错误抛 BiliApiError。"""
     async with _client() as client:
@@ -127,24 +152,17 @@ async def fetch_video_meta(ref: BiliVideoRef, cookie: str | None = None) -> Vide
         )
         data = _check_api(resp, "视频信息")
 
-    pages = data.get("pages") or []
-    if pages:
-        idx = ref.p - 1 if 1 <= ref.p <= len(pages) else 0
-        page = pages[idx]
-        cid, duration = int(page["cid"]), int(page.get("duration") or 0)
-    else:
-        cid, duration = int(data["cid"]), int(data.get("duration") or 0)
-
-    p = ref.p if pages and 1 <= ref.p <= len(pages) else 1
+    fields = resolve_meta_fields(data, ref.p)
+    p = fields["p"]
     p_suffix = f"?p={p}" if p > 1 else ""
     return VideoMeta(
         bvid=ref.bvid,
         p=p,
-        title=str(data.get("title") or "未知标题"),
+        title=fields["title"],
         uploader=str((data.get("owner") or {}).get("name") or ""),
-        duration=duration,
+        duration=fields["duration"],
         url=f"https://www.bilibili.com/video/{ref.bvid}{p_suffix}",
-        cid=cid,
+        cid=fields["cid"],
     )
 
 
