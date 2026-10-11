@@ -1,6 +1,7 @@
 """Practice 业务逻辑层 — 题库与做题记录"""
 import logging
 import random
+import re
 from typing import Optional
 from sqlalchemy import select, and_, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +23,13 @@ OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "T_or_F", "choice", "true
 FILL_TYPES = {"Fill_blanks", "fill_Blanks", "fill_blanks"}
 QA_TYPES = {"Q_A", "q_a"}
 PASS_SCORE = 6.0
+
+# AI 出题草稿入库的题型归一（ai 侧 question_gen 已净化的第二道防线——草稿经前端回传可能被改）
+_INGEST_TYPE_ALIASES = {
+    "fill_blank": "Fill_blanks", "fill_Blanks": "Fill_blanks", "fill_blanks": "Fill_blanks",
+    "T_or_F": "true_false", "choice": "single_choice", "q_a": "Q_A",
+}
+_INGEST_KNOWN_TYPES = OBJECTIVE_TYPES | FILL_TYPES | QA_TYPES
 
 
 class QAScoreUnavailableError(RuntimeError):
@@ -47,6 +55,78 @@ class PracticeService:
         await db.commit()
         await db.refresh(question)
         return QuestionResponse.model_validate(question)
+
+    async def ingest_questions(self, db: AsyncSession, items: list, course_id: Optional[int] = None) -> dict:
+        """AI 出题草稿确认入库（pending_confirm 落库口，视频笔记出题/覆盖缺口补题共用）。
+
+        服务端二次净化：题型归一白名单（Fill_blanks 等码不对齐会导致提交判分直接
+        ValueError）、单选/多选选项-答案一致性、判断题答案白名单、难度 clamp——
+        不合格草稿逐题跳过并在 skipped 明牌，不影响同批其他题。课程缺省取首课程
+        （与每日一题冷启动同款查询）；kg_id 随课程继承（做题闭环从题继承归属）。
+        """
+        if course_id is not None:
+            course = (await db.execute(
+                select(Course).where(Course.course_id == course_id)
+            )).scalar_one_or_none()
+            if course is None:
+                raise ValueError("课程不存在")
+        else:
+            course = (await db.scalars(
+                select(Course).order_by(Course.course_id).limit(1)
+            )).first()
+            if course is None:
+                raise ValueError("尚无课程，无法入库")
+        ingested, skipped = 0, []
+        for idx, item in enumerate(items):
+            qtype = _INGEST_TYPE_ALIASES.get(item.question_type, item.question_type)
+            description = (item.question_description or "").strip()
+            answer = (item.question_answer or "").strip()
+            if qtype not in _INGEST_KNOWN_TYPES or not description or not answer:
+                skipped.append({"index": idx, "reason": "invalid_type_or_empty"})
+                continue
+            options = item.question_options
+            if qtype in ("single_choice", "multiple_choice"):
+                options = [str(o).strip() for o in (options or []) if str(o).strip()]
+                if len(options) < 2 or not self._letters_in_options(answer, options):
+                    skipped.append({"index": idx, "reason": "options_answer_mismatch"})
+                    continue
+            else:
+                options = None
+            if qtype == "true_false" and answer.casefold() not in ("true", "false"):
+                skipped.append({"index": idx, "reason": "invalid_tf_answer"})
+                continue
+            try:
+                difficulty = int(item.question_difficulty or 3)
+            except (TypeError, ValueError):
+                difficulty = 3
+            db.add(Question(
+                question_description=description[:800],
+                question_answer=answer[:400],
+                question_options=options,
+                question_type=qtype,
+                question_difficulty=max(1, min(difficulty, 5)),
+                question_explanation=(item.question_explanation or "").strip() or None,
+                course_id=course.course_id,
+                kg_id=course.kg_id,
+                kg_node_name=((item.kg_node_name or "").strip()[:128] or None),
+            ))
+            ingested += 1
+        await db.commit()
+        return {"ingested": ingested, "skipped": skipped, "course_id": course.course_id}
+
+    @staticmethod
+    def _letters_in_options(answer: str, options: list[str]) -> bool:
+        """客观题答案字母必须能在选项前缀里找到（"B" ↔ "B. xxx"），防答案悬空"""
+        letters = set(re.findall(r"[A-Za-z]", answer.upper()))
+        if not letters:
+            return False
+        option_letters = {
+            m.group(1)
+            for o in options
+            for m in [re.match(r"\s*([A-Za-z])[\.、]?", o)]
+            if m
+        }
+        return letters <= option_letters
 
     async def list_questions(
         self,

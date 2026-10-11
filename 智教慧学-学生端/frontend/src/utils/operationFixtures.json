@@ -1,0 +1,325 @@
+{
+  "comment": "结构操作状态机共享回归夹具——backend pytest（tests/test_operation_machine.py）与前端 vitest（operationMachine.spec.ts）共用本文件，断言同一批复算结果与逐字一致的错误文案，防两端逻辑漂移。语义：练习式（错步不推进状态可重试，is_correct=期望序列最终走通，first_wrong_idx=首个出错步骤 0 基）。勿删除/改名。",
+  "cases": [
+    {
+      "name": "栈_全对一次通过",
+      "initial_state": { "type": "stack", "slots": [null, null, null, null], "top": -1 },
+      "expected_ops": [
+        { "op": "push", "value": "A" }, { "op": "push", "value": "B" }, { "op": "push", "value": "C" },
+        { "op": "pop" }, { "op": "push", "value": "D" }
+      ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "push", "value": "A" }, { "op": "push", "value": "B" }, { "op": "push", "value": "C" },
+            { "op": "pop" }, { "op": "push", "value": "D" }
+          ],
+          "is_correct": true, "first_wrong_idx": null,
+          "attempts": [1, 1, 1, 1, 1],
+          "errors": [null, null, null, null, null],
+          "final_slots": ["A", "B", "D", null], "final_top": 2
+        }
+      ]
+    },
+    {
+      "name": "栈_入错值重试",
+      "initial_state": { "type": "stack", "slots": [null, null, null], "top": -1 },
+      "expected_ops": [ { "op": "push", "value": "A" }, { "op": "pop" } ],
+      "runs": [
+        {
+          "actions": [ { "op": "push", "value": "B" }, { "op": "push", "value": "A" }, { "op": "pop" } ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1],
+          "errors": ["第 1 步应执行 push「A」，你入的值是「B」", null],
+          "final_slots": [null, null, null], "final_top": -1
+        }
+      ]
+    },
+    {
+      "name": "栈_对空栈pop",
+      "initial_state": { "type": "stack", "slots": [null, null], "top": -1 },
+      "expected_ops": [ { "op": "push", "value": "A" }, { "op": "push", "value": "B" }, { "op": "pop" } ],
+      "runs": [
+        {
+          "actions": [ { "op": "pop" }, { "op": "push", "value": "A" }, { "op": "push", "value": "B" }, { "op": "pop" } ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1, 1],
+          "errors": ["第 1 步应执行 push「A」，但此刻对空栈执行 pop", null, null],
+          "final_slots": ["A", null], "final_top": 0
+        }
+      ]
+    },
+    {
+      "name": "栈_中途放弃",
+      "initial_state": { "type": "stack", "slots": [null, null], "top": -1 },
+      "expected_ops": [ { "op": "push", "value": "A" }, { "op": "push", "value": "B" }, { "op": "pop" } ],
+      "runs": [
+        {
+          "actions": [ { "op": "push", "value": "A" } ],
+          "is_correct": false, "first_wrong_idx": null,
+          "attempts": [1, 0, 0],
+          "errors": [null, null, null],
+          "final_slots": ["A", null], "final_top": 0
+        }
+      ]
+    },
+    {
+      "name": "栈_完成后多余动作",
+      "initial_state": { "type": "stack", "slots": [null, null], "top": -1 },
+      "expected_ops": [ { "op": "push", "value": "A" } ],
+      "runs": [
+        {
+          "actions": [ { "op": "push", "value": "A" }, { "op": "pop" } ],
+          "is_correct": true, "first_wrong_idx": null,
+          "attempts": [1],
+          "errors": [null],
+          "overflow_actions": ["pop"],
+          "final_slots": ["A", null], "final_top": 0
+        }
+      ]
+    },
+    {
+      "name": "栈_合法但顺序错",
+      "initial_state": { "type": "stack", "slots": [null, null], "top": -1 },
+      "expected_ops": [ { "op": "push", "value": "A" }, { "op": "push", "value": "B" } ],
+      "runs": [
+        {
+          "actions": [ { "op": "push", "value": "A" }, { "op": "pop" } ],
+          "is_correct": false, "first_wrong_idx": 1,
+          "attempts": [1, 1],
+          "errors": [null, "第 2 步应执行 push「B」，你执行的是 pop"],
+          "final_slots": ["A", null], "final_top": 0
+        }
+      ]
+    },
+    {
+      "name": "栈_栈满",
+      "initial_state": { "type": "stack", "slots": ["A", "B"], "top": 1 },
+      "expected_ops": [ { "op": "pop" }, { "op": "push", "value": "C" } ],
+      "runs": [
+        {
+          "actions": [ { "op": "push", "value": "C" }, { "op": "pop" }, { "op": "push", "value": "C" } ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1],
+          "errors": ["第 1 步应执行 pop，但此刻栈满，无法再 push", null],
+          "final_slots": ["A", "C"], "final_top": 1
+        }
+      ]
+    },
+    {
+      "name": "栈_非法操作词",
+      "initial_state": { "type": "stack", "slots": [null, null], "top": -1 },
+      "expected_ops": [ { "op": "push", "value": "A" } ],
+      "runs": [
+        {
+          "actions": [ { "op": "delete" }, { "op": "push", "value": "A" } ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2],
+          "errors": ["第 1 步应执行 push「A」，但此刻栈不支持操作「delete」"],
+          "final_slots": ["A", null], "final_top": 0
+        }
+      ]
+    },
+    {
+      "name": "队_全对一次通过",
+      "initial_state": { "type": "queue", "slots": [null, null, null, null, null], "front": 0, "rear": 0 },
+      "expected_ops": [
+        { "op": "enqueue", "value": "A" }, { "op": "enqueue", "value": "B" },
+        { "op": "dequeue" }, { "op": "enqueue", "value": "C" }
+      ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "enqueue", "value": "A" }, { "op": "enqueue", "value": "B" },
+            { "op": "dequeue" }, { "op": "enqueue", "value": "C" }
+          ],
+          "is_correct": true, "first_wrong_idx": null,
+          "attempts": [1, 1, 1, 1],
+          "errors": [null, null, null, null],
+          "final_slots": [null, "B", "C", null, null], "final_front": 1, "final_rear": 3
+        }
+      ]
+    },
+    {
+      "name": "队_对空队dequeue",
+      "initial_state": { "type": "queue", "slots": [null, null], "front": 0, "rear": 0 },
+      "expected_ops": [ { "op": "enqueue", "value": "A" }, { "op": "dequeue" } ],
+      "runs": [
+        {
+          "actions": [ { "op": "dequeue" }, { "op": "enqueue", "value": "A" }, { "op": "dequeue" } ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1],
+          "errors": ["第 1 步应执行 enqueue「A」，但此刻对空队执行 dequeue", null],
+          "final_slots": [null, null], "final_front": 1, "final_rear": 1
+        }
+      ]
+    },
+    {
+      "name": "队_队满",
+      "initial_state": { "type": "queue", "slots": ["A", "B", "C"], "front": 0, "rear": 3 },
+      "expected_ops": [ { "op": "dequeue" } ],
+      "runs": [
+        {
+          "actions": [ { "op": "enqueue", "value": "D" }, { "op": "dequeue" } ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2],
+          "errors": ["第 1 步应执行 dequeue，但此刻队满，无法再 enqueue"],
+          "final_slots": [null, "B", "C"], "final_front": 1, "final_rear": 3
+        }
+      ]
+    },
+    {
+      "name": "队_入错值重试",
+      "initial_state": { "type": "queue", "slots": [null, null], "front": 0, "rear": 0 },
+      "expected_ops": [ { "op": "enqueue", "value": "A" }, { "op": "enqueue", "value": "B" } ],
+      "runs": [
+        {
+          "actions": [ { "op": "enqueue", "value": "B" }, { "op": "enqueue", "value": "A" }, { "op": "enqueue", "value": "B" } ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1],
+          "errors": ["第 1 步应执行 enqueue「A」，你入的值是「B」", null],
+          "final_slots": ["A", "B"], "final_front": 0, "final_rear": 2
+        }
+      ]
+    },
+    {
+      "name": "链_混合插删一次通过",
+      "initial_state": { "type": "linked_list", "slots": ["A", "B", "C"] },
+      "expected_ops": [
+        { "op": "insert_at", "pos": 2, "value": "X" },
+        { "op": "delete_at", "pos": 4 },
+        { "op": "delete_value", "value": "A" }
+      ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "insert_at", "pos": 2, "value": "X" },
+            { "op": "delete_at", "pos": 4 },
+            { "op": "delete_value", "value": "A" }
+          ],
+          "is_correct": true, "first_wrong_idx": null,
+          "attempts": [1, 1, 1],
+          "errors": [null, null, null],
+          "final_slots": ["X", "B"]
+        }
+      ]
+    },
+    {
+      "name": "链_位号错重试",
+      "initial_state": { "type": "linked_list", "slots": ["A", "B"] },
+      "expected_ops": [ { "op": "insert_at", "pos": 2, "value": "X" }, { "op": "delete_at", "pos": 3 } ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "insert_at", "pos": 3, "value": "X" },
+            { "op": "insert_at", "pos": 2, "value": "X" },
+            { "op": "delete_at", "pos": 3 }
+          ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1],
+          "errors": ["第 1 步应执行 在第 2 位插入「X」，你执行的是 在第 3 位插入「X」", null],
+          "final_slots": ["A", "X"]
+        }
+      ]
+    },
+    {
+      "name": "链_删除后按值再删触发不存在",
+      "initial_state": { "type": "linked_list", "slots": ["A", "B"] },
+      "expected_ops": [ { "op": "delete_value", "value": "A" }, { "op": "insert_at", "pos": 1, "value": "Z" } ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "delete_value", "value": "A" },
+            { "op": "delete_value", "value": "A" },
+            { "op": "insert_at", "pos": 1, "value": "Z" }
+          ],
+          "is_correct": true, "first_wrong_idx": 1,
+          "attempts": [1, 2],
+          "errors": [null, "第 2 步应执行 在第 1 位插入「Z」，但此刻链表中不存在值为「A」的节点"],
+          "final_slots": ["Z", "B"]
+        }
+      ]
+    },
+    {
+      "name": "链_插入越界",
+      "initial_state": { "type": "linked_list", "slots": ["A"] },
+      "expected_ops": [ { "op": "insert_at", "pos": 2, "value": "B" }, { "op": "delete_at", "pos": 1 } ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "insert_at", "pos": 5, "value": "B" },
+            { "op": "insert_at", "pos": 2, "value": "B" },
+            { "op": "delete_at", "pos": 1 }
+          ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1],
+          "errors": ["第 1 步应执行 在第 2 位插入「B」，但此刻插入位置非法（当前长度 1，有效 1~2）", null],
+          "final_slots": ["B"]
+        }
+      ]
+    },
+    {
+      "name": "树_前序一次通过",
+      "initial_state": {
+        "type": "tree_traversal", "traversal": "preorder",
+        "tree": {
+          "value": "A",
+          "left": { "value": "B",
+                    "left": { "value": "D", "left": null, "right": null },
+                    "right": { "value": "E", "left": null, "right": null } },
+          "right": { "value": "C",
+                     "left": { "value": "F", "left": null, "right": null },
+                     "right": { "value": "G", "left": null, "right": null } }
+        }
+      },
+      "expected_ops": [
+        { "op": "pick", "value": "A" }, { "op": "pick", "value": "B" }, { "op": "pick", "value": "D" },
+        { "op": "pick", "value": "E" }, { "op": "pick", "value": "C" }, { "op": "pick", "value": "F" },
+        { "op": "pick", "value": "G" }
+      ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "pick", "value": "A" }, { "op": "pick", "value": "B" }, { "op": "pick", "value": "D" },
+            { "op": "pick", "value": "E" }, { "op": "pick", "value": "C" }, { "op": "pick", "value": "F" },
+            { "op": "pick", "value": "G" }
+          ],
+          "is_correct": true, "first_wrong_idx": null,
+          "attempts": [1, 1, 1, 1, 1, 1, 1],
+          "errors": [null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "树_点错重试",
+      "initial_state": {
+        "type": "tree_traversal", "traversal": "inorder",
+        "tree": {
+          "value": "A",
+          "left": { "value": "B",
+                    "left": { "value": "D", "left": null, "right": null },
+                    "right": null },
+          "right": { "value": "C",
+                     "left": { "value": "E", "left": null, "right": null },
+                     "right": null }
+        }
+      },
+      "expected_ops": [
+        { "op": "pick", "value": "D" }, { "op": "pick", "value": "B" }, { "op": "pick", "value": "A" },
+        { "op": "pick", "value": "E" }, { "op": "pick", "value": "C" }
+      ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "pick", "value": "A" },
+            { "op": "pick", "value": "D" }, { "op": "pick", "value": "B" }, { "op": "pick", "value": "A" },
+            { "op": "pick", "value": "E" }, { "op": "pick", "value": "C" }
+          ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1, 1, 1, 1],
+          "errors": ["第 1 步应执行 访问「D」，你执行的是 访问「A」", null, null, null, null]
+        }
+      ]
+    }
+  ]
+}

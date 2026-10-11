@@ -13,6 +13,8 @@ from app.core.deps import get_current_user
 from app.schemas.consolidation import (
     PreferenceOut,
     PreferenceUpdate,
+    ReviewCardGenerateRequest,
+    ReviewCardGenerateResponse,
     ReviewDueResponse,
     ReviewForecastDay,
     ReviewGradeRequest,
@@ -154,6 +156,26 @@ async def review_due(limit: int = Query(default=100, ge=1, le=500),
                      user: dict = Depends(get_current_user),
                      db: AsyncSession = Depends(get_db)):
     return await ReviewService().due_items(user["id"], db, limit)
+
+
+@router.post("/review/cards/generate", response_model=ReviewCardGenerateResponse)
+async def review_cards_generate(data: ReviewCardGenerateRequest,
+                                user: dict = Depends(get_current_user),
+                                db: AsyncSession = Depends(get_db)):
+    """知识点闪卡批量生成：节点存在性以 ai 图数据为准，模板组卡零 LLM。
+
+    名单为空 400；图谱服务不可用 502 明牌可重试（不安静生成空卡）。
+    """
+    try:
+        return await ReviewService().generate_cards(
+            user["id"], db, data.kg_node_names, data.graph_name,
+        )
+    except ValueError as exc:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=502, detail="图谱服务暂不可用，请稍后重试")
 
 
 @router.get("/review/forecast", response_model=list[ReviewForecastDay])

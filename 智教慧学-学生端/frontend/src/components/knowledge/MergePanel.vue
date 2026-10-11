@@ -196,6 +196,19 @@ function resetFlow() {
   phase.value = 'idle'
 }
 
+/** 外部发起（视频笔记一键合并）：已有 task_id 时跳过上传区直接轮询预览——确认制不变 */
+function startFromTask(externalTaskId: string) {
+  if (!externalTaskId) return
+  resetFlow()
+  taskId.value = externalTaskId
+  phase.value = 'processing'
+  processingSeconds.value = 0
+  pollTimer = window.setInterval(pollPreview, 3000)
+  pollPreview()
+}
+
+defineExpose({ startFromTask })
+
 onUnmounted(stopPoll)
 </script>
 

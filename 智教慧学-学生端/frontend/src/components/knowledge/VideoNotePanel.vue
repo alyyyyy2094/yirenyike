@@ -3,8 +3,9 @@
  * 视频导入 —— 视频链接/本地视频 → AI 学习笔记（知识库页 tab）。
  * 二期：B 站 / YouTube / 本地视频上传；字幕优先、无字幕自动转写（whisper，首跑下载模型）；
  * 风格三档（默认精简）；原片截图（默认开）；视频理解（需 .env 配多模态模型，未配置禁用）；
- * 笔记自带目录（锚点跳转）与原片时间戳链接。产出 Markdown 可预览/复制/下载，
- * 下游走既有「笔记合并」（进基准图）或「导入建图」，本面板不做图谱操作。
+ * 笔记自带目录（锚点跳转）与原片时间戳链接。
+ * 笔记消费深化（2026-10-11 立项）：一键合并进图谱（backend 转交既有 merge 管线，
+ * 确认制在「笔记合并」页预览承载）+ AI 从笔记出题（草稿勾选确认后入库题库）。
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -15,12 +16,17 @@ import {
   fetchVideoCapabilities,
   fetchVideoNoteStatus,
   fetchVideoNotes,
+  generateQuestionsFromNote,
+  mergeVideoNote,
   submitVideoNote,
   uploadLocalVideo,
   type NoteStyle,
   type VideoCapabilities,
   type VideoNoteItem,
 } from '@/api/video'
+import { ingestQuestions, type QuestionDraft } from '@/api/practice'
+
+const emit = defineEmits<{ 'merge-started': [taskId: string] }>()
 
 const urlInput = ref('')
 const style = ref<NoteStyle>('minimal')
@@ -35,6 +41,25 @@ const items = ref<VideoNoteItem[]>([])
 const loading = ref(false)
 const viewing = ref<{ title: string; html: string; markdown: string } | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
+
+// 一键合并（发起后切「笔记合并」tab 由父页处理，确认制不变）
+const mergingId = ref<number | null>(null)
+
+// AI 出题（草稿勾选确认制：勾选后才 ingest 入库）
+const qgVisible = ref(false)
+const qgGenerating = ref(false)
+const qgConfirming = ref(false)
+const qgItem = ref<VideoNoteItem | null>(null)
+const qgDrafts = ref<QuestionDraft[]>([])
+const qgChecked = ref<Set<number>>(new Set())
+
+const TYPE_LABELS: Record<string, string> = {
+  single_choice: '单选',
+  multiple_choice: '多选',
+  true_false: '判断',
+  fill_blank: '填空',
+  Q_A: '简答',
+}
 
 const STYLES: { value: NoteStyle; label: string; hint: string }[] = [
   { value: 'minimal', label: '精简', hint: '只记录最重要内容，简洁明了' },
@@ -279,6 +304,77 @@ async function onDelete(item: VideoNoteItem) {
     ElMessage.error(e?.response?.data?.detail || e?.message || '删除失败')
   }
 }
+
+/** 一键合并进图谱：backend 转交既有 merge 管线，抽完切「笔记合并」tab 走确认预览（确认制不变） */
+async function onMerge(item: VideoNoteItem) {
+  try {
+    await ElMessageBox.confirm(
+      `将「${item.title || item.bvid}」合并进基准图？会先抽取差集进入合并预览，你确认后才落库（与「笔记合并」同一流程）。`,
+      '合并进图谱',
+      { confirmButtonText: '开始合并', cancelButtonText: '取消', type: 'info' },
+    )
+  } catch {
+    return
+  }
+  mergingId.value = item.id
+  try {
+    const resp = await mergeVideoNote(item.id)
+    ElMessage.success(`抽取已发起——切到「笔记合并」页稍候即可看到预览（目标图：${resp.target_graph_name}）`)
+    emit('merge-started', resp.task_id)
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '合并发起失败')
+  } finally {
+    mergingId.value = null
+  }
+}
+
+/** AI 从笔记出题：草稿不入库，勾选确认后才 ingest（服务端二次净化） */
+async function onGenQuestions(item: VideoNoteItem) {
+  qgItem.value = item
+  qgDrafts.value = []
+  qgChecked.value = new Set()
+  qgVisible.value = true
+  qgGenerating.value = true
+  try {
+    const resp = await generateQuestionsFromNote(item.id, 5)
+    qgDrafts.value = resp.questions
+    qgChecked.value = new Set(resp.questions.map((_, i) => i))
+    if (!resp.questions.length) {
+      ElMessage.warning('没能生成题目草稿——笔记内容可能太短，稍后可重试')
+    }
+  } catch (e: any) {
+    qgVisible.value = false
+    ElMessage.error(e?.response?.data?.detail || e?.message || '出题失败')
+  } finally {
+    qgGenerating.value = false
+  }
+}
+
+function toggleDraft(index: number) {
+  const next = new Set(qgChecked.value)
+  if (next.has(index)) next.delete(index)
+  else next.add(index)
+  qgChecked.value = next
+}
+
+async function onConfirmIngest() {
+  const items = qgDrafts.value.filter((_, i) => qgChecked.value.has(i))
+  if (!items.length) {
+    ElMessage.warning('请至少勾选一道题')
+    return
+  }
+  qgConfirming.value = true
+  try {
+    const resp = await ingestQuestions(items)
+    const skipped = resp.skipped.length
+    ElMessage.success(`已入库 ${resp.ingested} 道题${skipped ? `（${skipped} 道未通过校验被跳过）` : ''}——题库与刷题流即可见`)
+    qgVisible.value = false
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '入库失败')
+  } finally {
+    qgConfirming.value = false
+  }
+}
 </script>
 
 <template>
@@ -288,7 +384,7 @@ async function onDelete(item: VideoNoteItem) {
       <p class="hint-text">
         支持 B 站、YouTube 链接（BV 号 / 短链 / 分 P / 分享文本），或直接上传本地视频文件。
         笔记基于视频字幕（无字幕自动音频转写，首次转写需下载约 140MB 模型），含目录与原片时间戳链接；
-        生成后可下载 .md，再走「笔记合并」并入基准图或「导入建图」单独成图。
+        生成后可「合并图谱」（一键走笔记合并确认流）或「AI 出题」（草稿勾选入库题库），也可下载 .md 自行使用。
       </p>
       <div class="submit-row">
         <input
@@ -359,6 +455,14 @@ async function onDelete(item: VideoNoteItem) {
             <button v-if="item.status === 'completed'" class="aly-btn-ghost" @click="onView(item)">预览</button>
             <button v-if="item.status === 'completed'" class="aly-btn-ghost" @click="onCopy(item)">复制</button>
             <button v-if="item.status === 'completed'" class="aly-btn-ghost" @click="onDownload(item)">下载 .md</button>
+            <button
+              v-if="item.status === 'completed'"
+              class="aly-btn-ghost"
+              :disabled="mergingId === item.id"
+              title="转交既有笔记合并管线，抽完差集进「笔记合并」页确认"
+              @click="onMerge(item)"
+            >{{ mergingId === item.id ? '发起中…' : '合并图谱' }}</button>
+            <button v-if="item.status === 'completed'" class="aly-btn-ghost" @click="onGenQuestions(item)">AI 出题</button>
             <button class="aly-btn-ghost danger" @click="onDelete(item)">删除</button>
           </span>
         </div>
@@ -372,6 +476,46 @@ async function onDelete(item: VideoNoteItem) {
         <button class="aly-btn-ghost" @click="viewing = null">收起预览</button>
       </div>
     </section>
+
+    <!-- AI 出题确认（pending_confirm）：草稿勾选后才入库，服务端二次净化 -->
+    <el-dialog v-model="qgVisible" :title="`AI 出题 —— ${qgItem?.title || '视频笔记'}`" width="640px" append-to-body>
+      <div v-if="qgGenerating" class="qg-state">AI 正在根据笔记内容出题（约 10~30 秒）…</div>
+      <template v-else>
+        <div v-if="!qgDrafts.length" class="qg-state">没有生成题目草稿——稍后可重试</div>
+        <template v-else>
+          <p class="qg-tip">勾选确认后入库题库（入库即可练，判分/掌握度/复习自动生效）。AI 生成内容请过目核对。</p>
+          <div class="qg-list">
+            <div
+              v-for="(d, i) in qgDrafts"
+              :key="i"
+              class="qg-item"
+              :class="{ checked: qgChecked.has(i) }"
+              @click="toggleDraft(i)"
+            >
+              <input type="checkbox" :checked="qgChecked.has(i)" @click.stop="toggleDraft(i)" />
+              <div class="qg-body">
+                <div class="qg-head">
+                  <span class="aly-badge aly-badge-accent">{{ TYPE_LABELS[d.question_type] || d.question_type }}</span>
+                  <span v-if="d.kg_node_name" class="qg-node">{{ d.kg_node_name }}</span>
+                  <span class="qg-diff">难度 {{ d.question_difficulty }}</span>
+                </div>
+                <div class="qg-desc">{{ d.question_description }}</div>
+                <div v-if="d.question_options?.length" class="qg-opts">{{ d.question_options.join('　') }}</div>
+                <div class="qg-answer">
+                  答案：{{ d.question_answer }}<template v-if="d.question_explanation"> · {{ d.question_explanation }}</template>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+      </template>
+      <template #footer>
+        <el-button @click="qgVisible = false">关闭</el-button>
+        <el-button v-if="qgDrafts.length && !qgGenerating" type="primary" :loading="qgConfirming" @click="onConfirmIngest">
+          入库已勾选（{{ qgChecked.size }}）
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -510,6 +654,85 @@ async function onDelete(item: VideoNoteItem) {
 .action-row {
   display: flex;
   gap: 10px;
+}
+
+/* AI 出题确认弹层 */
+.qg-state {
+  text-align: center;
+  color: var(--text-secondary);
+  padding: 24px 0;
+  font-size: 13px;
+}
+
+.qg-tip {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  line-height: 1.6;
+}
+
+.qg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.qg-item {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+
+  &.checked {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+  }
+
+  input {
+    margin-top: 3px;
+    flex-shrink: 0;
+  }
+}
+
+.qg-body {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.qg-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .qg-node {
+    color: var(--text-tertiary);
+  }
+
+  .qg-diff {
+    margin-left: auto;
+    color: var(--text-tertiary);
+    font-size: 11px;
+  }
+}
+
+.qg-desc {
+  color: var(--text-primary);
+  margin-top: 4px;
+}
+
+.qg-opts {
+  color: var(--text-secondary);
+}
+
+.qg-answer {
+  color: var(--text-tertiary);
 }
 
 .md-card {

@@ -9,7 +9,7 @@ export interface StuckPointItem {
   description: string
   evidence: string | null
   status: 'open' | 'resolved'
-  source: 'chat' | 'review'
+  source: 'chat' | 'review' | 'operation'
   created_at: string
 }
 
@@ -17,7 +17,8 @@ export const fetchStuckPoints = (params?: { status?: 'open' | 'resolved'; kg_nod
   return request.get('/stuck-points', { params })
 }
 
-export const createStuckPoint = (data: { kg_node_name?: string; description: string; evidence?: string; source?: 'chat' | 'review' }): Promise<StuckPointItem> => {
+// source='operation'：结构操作错步卡点（M3 账本闭环，确认制）
+export const createStuckPoint = (data: { kg_node_name?: string; description: string; evidence?: string; source?: 'chat' | 'review' | 'operation' }): Promise<StuckPointItem> => {
   return request.post('/stuck-points', data)
 }
 
@@ -78,12 +79,20 @@ export const confirmStuckDistill = (items: {
 
 // ==================== SM-2 复习队列（P1 巩固闭环） ====================
 
+export interface ReviewCardMeta {
+  description: string | null
+  chapter_path: string | null
+  source: string | null
+}
+
 export interface ReviewItem {
   id: number
-  target_type: 'question' | 'node'
+  target_type: 'question' | 'node' | 'card'
   question_id: number | null
   kg_node_name: string | null
   question_stem: string | null
+  /** 概念闪卡内容快照（target_type='card' 时有值，生成时点定格） */
+  card_meta: ReviewCardMeta | null
   interval_days: number
   reps: number
   ease_factor: number
@@ -107,6 +116,20 @@ export const gradeReviewItem = (id: number, rating: 'forget' | 'hard' | 'good'):
 
 export const removeReviewItem = (id: number): Promise<{ deleted: boolean }> => {
   return request.delete(`/review/${id}`)
+}
+
+/** 知识点闪卡批量生成（单次上限 10；节点存在性以 ai 图数据为准，模板组卡零 LLM） */
+export interface CardGenerateResult {
+  created: string[]
+  skipped: { kg_node_name: string; reason: 'not_in_graph' | 'exists' }[]
+  omitted: number
+}
+
+export const generateReviewCards = (kgNodeNames: string[], graphName?: string): Promise<CardGenerateResult> => {
+  return request.post('/review/cards/generate', {
+    kg_node_names: kgNodeNames,
+    graph_name: graphName || null,
+  })
 }
 
 // ==================== 偏好设置（P1 巩固闭环） ====================

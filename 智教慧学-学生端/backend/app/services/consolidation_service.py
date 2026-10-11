@@ -14,10 +14,14 @@ server_default=func.now() 同时钟（PG 服务器时区 Etc/UTC，SQLite CURREN
 """
 from datetime import datetime, timedelta, timezone
 
+import httpx
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.consolidation import StuckPoint, ReviewItem, UserPreference
+from app.models.consolidation import StuckPoint, ReviewItem, ReviewGradeLog, UserPreference
+from app.models.document_chunk import DocumentChunkRow
+from app.models.kg_graph import KgGraph
 from app.models.question import Question
 from app.schemas.consolidation import (
     StuckPointCreate,
@@ -30,6 +34,9 @@ STATUS_OPEN = "open"
 STATUS_RESOLVED = "resolved"
 EASE_MIN = 1.3
 EASE_MAX = 2.8
+# 概念闪卡（知识点闪卡立项）：target_type 扩展值与批量上限（拍板：单次 ≤10 提示分批）
+CARD_TARGET = "card"
+CARD_BATCH_LIMIT = 10
 
 
 def _utcnow() -> datetime:
@@ -263,6 +270,13 @@ class ReviewService:
         item.last_result = data.rating
         next_days = 1 if data.rating == "forget" else max(item.interval_days, 1)
         item.due_date = now + timedelta(days=next_days)
+        # 评分流水（学习周报"复习完成数"数据源）：与评分同一事务，原子落库
+        db.add(ReviewGradeLog(
+            stu_id=stu_id,
+            review_item_id=item.id,
+            target_type=item.target_type,
+            grade=data.rating,
+        ))
         await db.commit()
         await db.refresh(item)
         return item
@@ -274,6 +288,124 @@ class ReviewService:
         await db.delete(item)
         await db.commit()
         return True
+
+    async def generate_cards(self, stu_id: int, db: AsyncSession,
+                             kg_node_names: list[str],
+                             graph_name: str | None = None) -> dict:
+        """知识点闪卡批量生成（知识点闪卡立项，模板组装零 LLM 零幻觉）。
+
+        - 名单清洗去重；超出 CARD_BATCH_LIMIT 截断并在 omitted 明牌；
+        - 节点存在性以 ai 图数据为准（服务端校验，不采信客户端伪造图谱内容）；
+          ai 不可用抛 RuntimeError（路由转 502 明牌，不安静生成空卡）；
+        - 教材出处从该图切片实体标注取首个命中的章节路径（尽力而为，缺失为 null）；
+        - 内容为生成时点快照存 card_meta，到期清单零额外取数；
+        - 新卡 due=次日（SM-2 新卡纪律，拍板记录）；同知识点重复生成 skipped=exists；
+        - 并发撞唯一约束按保存点逐卡回退，记 exists 不影响同批其他卡。
+        """
+        clean: list[str] = []
+        for raw in kg_node_names:
+            name = (raw or "").strip()
+            if name and name not in clean:
+                clean.append(name)
+        if not clean:
+            raise ValueError("知识点名单为空")
+        omitted = max(0, len(clean) - CARD_BATCH_LIMIT)
+        clean = clean[:CARD_BATCH_LIMIT]
+
+        graph_nodes = await self._fetch_graph_nodes(graph_name)
+        if graph_nodes is None:
+            raise RuntimeError("graph_unavailable")
+
+        chunk_sources = await self._load_chunk_sources(db, graph_name, clean)
+
+        created: list[str] = []
+        skipped: list[dict] = []
+        due = _utcnow() + timedelta(days=1)
+        for name in clean:
+            description = graph_nodes.get(name)
+            if not description:
+                skipped.append({"kg_node_name": name, "reason": "not_in_graph"})
+                continue
+            existing = await self._get_by_target(stu_id, CARD_TARGET, None, name, db)
+            if existing is not None:
+                skipped.append({"kg_node_name": name, "reason": "exists"})
+                continue
+            source_info = chunk_sources.get(name) or {}
+            item = ReviewItem()
+            item.stu_id = stu_id
+            item.target_type = CARD_TARGET
+            item.question_id = None
+            item.kg_node_name = name
+            item.card_meta = {
+                "description": description,
+                "chapter_path": source_info.get("chapter_path"),
+                "source": source_info.get("source"),
+            }
+            item.due_date = due
+            db.add(item)
+            try:
+                # 保存点逐卡 flush：并发撞 uq_review_target 只回退本卡
+                async with db.begin_nested():
+                    await db.flush()
+                created.append(name)
+            except IntegrityError:
+                skipped.append({"kg_node_name": name, "reason": "exists"})
+        await db.commit()
+        return {"created": created, "skipped": skipped, "omitted": omitted}
+
+    async def _fetch_graph_nodes(self, graph_name: str | None) -> dict[str, str] | None:
+        """拉取图数据构建 名字→描述 映射；ai 不可用返回 None（调用方明牌 502）。
+
+        与 mastery_service._fetch_graph_data 同款直连（trust_env=False 绕系统代理）。
+        """
+        try:
+            from app.core.config import settings
+
+            params = {"graph_name": graph_name} if graph_name else None
+            async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
+                resp = await client.get(
+                    f"{settings.AI_SERVICE_URL}/kg/graph/data",
+                    params=params,
+                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                )
+                resp.raise_for_status()
+                data = resp.json()
+            return {
+                n.get("name", ""): (n.get("description") or "").strip()
+                for n in data.get("nodes", [])
+                if n.get("name")
+            }
+        except Exception:
+            return None
+
+    async def _load_chunk_sources(self, db: AsyncSession, graph_name: str | None,
+                                  names: list[str]) -> dict[str, dict]:
+        """按图定位教材切片，取每知识点首个实体命中切片的章节路径与来源文件名。
+
+        实体标注为生成期"节点名出现在切片文本"的口径（backfill 同款），
+        单人数据量小（百级切片），Python 侧过滤足够。
+        """
+        if not graph_name:
+            return {}
+        graph_row = (await db.execute(
+            select(KgGraph).where(KgGraph.graph_name == graph_name)
+        )).scalar_one_or_none()
+        if graph_row is None:
+            return {}
+        chunks = (await db.scalars(
+            select(DocumentChunkRow).where(DocumentChunkRow.kg_graph_id == graph_row.id)
+        )).all()
+        sources: dict[str, dict] = {}
+        for name in names:
+            for chunk in chunks:
+                meta = chunk.chunk_metadata or {}
+                if name in (meta.get("entities") or []):
+                    sources[name] = {
+                        "chapter_path": meta.get("chapter_path"),
+                        "source": meta.get("source"),
+                    }
+                    break
+        return sources
 
     async def enqueue(self, stu_id: int, db: AsyncSession, question_id: int | None = None,
                       kg_node_name: str | None = None, wrong: bool = True) -> None:
@@ -351,6 +483,7 @@ class ReviewService:
             "question_id": r.question_id,
             "kg_node_name": r.kg_node_name,
             "question_stem": getattr(r, "question_stem", None),
+            "card_meta": r.card_meta if r.target_type == CARD_TARGET else None,
             "interval_days": r.interval_days,
             "reps": r.reps,
             "ease_factor": r.ease_factor,

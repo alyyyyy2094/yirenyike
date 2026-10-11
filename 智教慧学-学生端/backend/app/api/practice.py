@@ -1,6 +1,7 @@
 """题目练习路由"""
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
@@ -13,9 +14,79 @@ from app.schemas.practice import (
 )
 from app.schemas.course import CourseResponse
 from app.services.practice_service import PracticeService, QAScoreUnavailableError
+from app.services.coverage_service import CoverageService
 from app.services.course_service import CourseService
 
 router = APIRouter()
+
+
+class QuestionIngestItem(BaseModel):
+    """AI 出题草稿（确认制：前端勾选后才提交本接口落库）"""
+    question_description: str = Field(min_length=1, max_length=800)
+    question_answer: str = Field(min_length=1, max_length=400)
+    question_type: str = Field(max_length=32)
+    question_options: Optional[list[str]] = None
+    question_explanation: Optional[str] = None
+    kg_node_name: Optional[str] = Field(default=None, max_length=128)
+    question_difficulty: int = 3
+
+
+class QuestionIngestRequest(BaseModel):
+    course_id: Optional[int] = None  # 缺省取首课程（单科平台）
+    items: list[QuestionIngestItem] = Field(min_length=1, max_length=20)
+
+
+class CoverageGenerateRequest(BaseModel):
+    """缺口补题草稿生成（M2 双锚定：教材切片锚内容 + 同课程近题锚风格）"""
+    course_id: int
+    kg_node_name: str = Field(min_length=1, max_length=128)
+    count: int = Field(default=3, ge=1, le=5)
+
+
+@router.post("/questions/ingest")
+async def ingest_questions(data: QuestionIngestRequest,
+                           current_user: dict = Depends(get_current_user),
+                           db: AsyncSession = Depends(get_db)):
+    """AI 出题草稿确认入库（pending_confirm 落库口，视频笔记出题/覆盖缺口补题共用）。
+
+    服务端二次净化（题型码白名单/选项答案一致性/判断答案白名单/难度 clamp），
+    不合格草稿逐题跳过在 skipped 明牌；课程缺省取首课程。
+    """
+    try:
+        return await PracticeService().ingest_questions(db, data.items, data.course_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/coverage")
+async def coverage(course_id: int = Query(..., ge=1),
+                   current_user: dict = Depends(get_current_user),
+                   db: AsyncSession = Depends(get_db)):
+    """题库覆盖度全景（M1 只读，docs/plans/智教慧学-题库覆盖缺口分析）。
+
+    三档口径 = "有题"：uncovered 零题 / thin 1~2 题 / covered ≥3 题——题源口径
+    非掌握度口径（前端图例明牌）；章节聚合复用掌握度层级"包含"边并集口径；
+    priority_gaps 零题节点按"有作答且掌握 <0.3"最痛置顶。实时查询零缓存。
+    """
+    return await CoverageService().coverage(current_user["id"], course_id, db)
+
+
+@router.post("/questions/coverage-generate")
+async def generate_coverage_questions(data: CoverageGenerateRequest,
+                                      current_user: dict = Depends(get_current_user),
+                                      db: AsyncSession = Depends(get_db)):
+    """缺口补题草稿（M2 双锚定）：教材切片锚内容 + 同课程近题锚风格，LLM 只产草稿。
+
+    草稿不入库——确认制走既有 /practice/questions/ingest；kg_node_name 由服务端
+    强制为缺口节点（名字来自覆盖查询的图节点出口，红线 6，不信 LLM 挑名）。
+    """
+    try:
+        return await CoverageService().generate_gap_questions(
+            current_user["id"], data.course_id, data.kg_node_name, data.count, db)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
 
 
 @router.get("/courses", response_model=list[CourseResponse])
