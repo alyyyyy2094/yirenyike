@@ -34,7 +34,8 @@
 - [x] **E2E（真实链路）**：**本地视频全链**——SAPI 合成中文课程语音 + ffmpeg 合成测试视频 → 上传 → 真实 whisper 转写（9 段中文）→ 真实 LLM 笔记（3 小节/简体/忠实）→ TOC 生成；**B 站转写兜底**——王道导学片（无字幕）→ yt-dlp 下音频 → whisper → 6 小节笔记全带 `?t=` 跳转链接 + 目录锚点全部命中 heading id（离线复算 + 浏览器点击平滑滚动验证）；capabilities 明牌、前端新控件（风格 pills/截图勾选/理解禁用态/上传按钮）浏览器全验
 - [x] **治了三个环境坑**：① `ai/.venv/Scripts/pip.exe` 是从旧目录复制来的、launcher 内嵌绝对路径——`pip install` 装到别处，**一律 `python -m pip`**（部署指南已警示）；② HF 直连不可达 → transcriber 内 `HF_ENDPOINT` 默认 hf-mirror；③ faster-whisper 1.2.1 与 huggingface_hub 1.x / av 19 不兼容（`metadata_errors` 移除，av 14 无 Windows wheel）→ **requirements 钉 hub<1.0 + 转写器绕开 av 解码（ffmpeg 直出 16k float32 PCM 喂 numpy）**；④ B 站 playurl 无 cookie 高频请求触发频率风控（空 formats，冷却恢复）→ 下载退避加长 3s/10s/20s，cookie 可大幅缓解
 - 验证：ai 新增 15 项回归（平台路由/YouTube 字幕解析/转写降级链 mock/风格段/TOC slug/截图标记替换/dHash/local 无链接形态/VL 多模态消息）全量 **261** 过；backend 网关测试同步二期契约（YouTube 合法化/参数透传/ORM 实例删除）全量 **133** 过；vue-tsc 0 错误
-- 已知边界：视频理解需用户配 `VIDEO_VL_*`（未验证真实 VL 模型调用）；截图真实触发需带演示画面的视频（导学片 LLM 合理不插，机械链路单测+一期 E2E 覆盖）；YouTube 链路未真实跑通（需代理环境，解析器单测覆盖）；B 站合集视频 yt-dlp extract 会遍历全部分 P（本例 104 集，noplaylist 下取单集正常但首次 extract 较慢）
+- **同日续：视频理解真实跑通（用户指正 + 实测）**——实测 `deepseek-flash`（用户当前 DeepSeek 端点的 flash 档）**支持图像输入**（图像识别问答正确，此前"deepseek 纯文本"的判断只适用于 `deepseek-chat` 旧别名）；`.env` 已配 `VIDEO_VL_*` 指向 deepseek-flash（复用主 key），capabilities `vl_ready=true`，本地视频开启理解后帧拼图（1 张 2×2 网格）真实进模型并生成笔记；顺修上传标题 bug（backend 把原始文件名随 parse 传给 ai，此前显示 mkstemp 临时名）
+- 已知边界：截图真实触发需带演示画面的视频（导学片 LLM 合理不插，机械链路单测+一期 E2E 覆盖）；YouTube 链路未真实跑通（需代理环境，解析器单测覆盖）；B 站合集视频 yt-dlp extract 会遍历全部分 P（本例 104 集，noplaylist 下取单集正常但首次 extract 较慢）；deepseek-v4-pro 接受图像但识别不稳定（视觉档用 deepseek-flash）
 
 ### 视频导入——B 站链接转学习笔记（2026-10-10，feat/video-note）
 - [x] **单一功能边界（用户拍板）**：只做"视频 → 笔记"，产出 Markdown 由用户自行走既有「笔记合并」进基准图——合并/资料域代码零改动。设计记录 `docs/plans/智教慧学-视频导入-视频转笔记.md`（借鉴 BiliNote：字幕直拉/URL 解析/标记协议/合并纪律；不引入其框架）

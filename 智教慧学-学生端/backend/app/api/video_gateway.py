@@ -148,6 +148,7 @@ async def upload_local_video(
     submitted = await _ai_post("/video/notes/parse", {
         "url": file_path, "platform": "local", "style": style,
         "screenshot": screenshot, "video_understanding": video_understanding,
+        "title": os.path.splitext(original)[0],  # 原始文件名（ai 侧拿到的是 mkstemp 临时路径）
     })
     task_id = submitted["task_id"]
     note = VideoNote(

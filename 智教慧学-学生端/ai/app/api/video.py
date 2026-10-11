@@ -50,6 +50,7 @@ async def start_video_note(
     style: str = Body(default="minimal", embed=True, description="minimal 精简（默认）/detailed 详细/tutorial 教程"),
     screenshot: bool = Body(default=True, embed=True, description="是否在演示画面处插入原片截图"),
     video_understanding: bool = Body(default=False, embed=True, description="视频理解（需 VIDEO_VL_* 多模态配置）"),
+    title: str | None = Body(default=None, embed=True, description="local 平台的原始文件名（覆盖临时路径名）"),
 ):
     """提交视频转笔记任务（异步）：字幕/转写 → LLM 生成 → 截图后处理"""
     plat = platform or ("local" if _looks_like_path(url) else downloaders.detect_platform(url))
@@ -73,6 +74,7 @@ async def start_video_note(
         "style": style,
         "screenshot": screenshot,
         "video_understanding": video_understanding,
+        "title": (title or "").strip() or None,
         "output_key": f"video:result:{task_id}",
     }))
     await r.aclose()
