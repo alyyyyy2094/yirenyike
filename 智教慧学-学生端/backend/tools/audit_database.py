@@ -11,13 +11,19 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
 
+def catalog_value(value):
+    """部分PG/驱动组合把系统目录char返回bytes，严格转为UTF-8文本。"""
+    return value.decode("utf-8") if isinstance(value, bytes) else value
+
+
 async def collect(conn):
     """调用方必须先开启只读事务；只输出结构与聚合数量，不输出学生内容。"""
     if await conn.scalar(text("SHOW transaction_read_only")) != "on":
         raise RuntimeError("对账必须在只读事务中执行")
 
     async def rows(sql):
-        return [dict(row) for row in (await conn.execute(text(sql))).mappings()]
+        return [{key: catalog_value(value) for key, value in row.items()}
+                for row in (await conn.execute(text(sql))).mappings()]
 
     report = {
         "collected_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -51,7 +57,9 @@ async def collect(conn):
     for table in ("students", "courses", "kg_graphs", "questions", "exercise_records",
                   "student_knowledge_mastery", "stuck_points", "review_items", "learning_plans",
                   "plan_items", "daily_profiles", "daily_questions", "video_notes",
-                  "review_grade_log", "study_time_log", "operation_questions", "operation_records"):
+                  "review_grade_log", "study_time_log", "operation_questions", "operation_records",
+                  "teachers", "classes", "teacher_class", "teacher_course", "interaction_messages",
+                  "interaction_answers", "learning_nodes", "node_answer_events", "node_learning_states"):
         report["row_counts"][table] = (
             await conn.scalar(text(f'SELECT count(*) FROM public."{table}"')) if table in tables else None
         )
@@ -62,11 +70,11 @@ async def collect(conn):
         "JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=k.attnum "
         "WHERE n.nspname='public' AND t.relname='student_knowledge_mastery' "
         "AND c.contype='p' ORDER BY k.ord")]
-    report["embedding_type"] = await conn.scalar(text(
+    report["embedding_type"] = catalog_value(await conn.scalar(text(
         "SELECT format_type(a.atttypid,a.atttypmod) FROM pg_attribute a "
         "JOIN pg_class t ON t.oid=a.attrelid JOIN pg_namespace n ON n.oid=t.relnamespace "
         "WHERE n.nspname='public' AND t.relname='document_chunks' AND a.attname='embedding' "
-        "AND NOT a.attisdropped"))
+        "AND NOT a.attisdropped")))
     report["duplicate_card_groups"] = None
     if {"stu_id", "target_type", "kg_node_name"} <= tables.get("review_items", set()):
         report["duplicate_card_groups"] = await conn.scalar(text(
@@ -108,9 +116,10 @@ async def audit(args):
                 await conn.execute(text("SET LOCAL lock_timeout='3s'"))
                 report = await collect(conn)
         output = Path(args.output)
+        serialized = json.dumps(report, ensure_ascii=False, indent=2)
         # 不覆盖已有报告；连接凭据不进入报告。
         with output.open("x", encoding="utf-8") as handle:
-            json.dump(report, handle, ensure_ascii=False, indent=2)
+            handle.write(serialized)
         print(f"只读对账报告已生成：{output.resolve()}")
         print(f"版本={report['revisions']}，掌握度主键={report['mastery_pk']}，"
               f"重复闪卡组={report['duplicate_card_groups']}；尚未批准升级")
