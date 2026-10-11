@@ -1158,6 +1158,8 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   display: flex;
   flex-direction: column;
   gap: 12px;
+  /* 两卡等高拉伸（dash-layout 同纪律）：日历卡内容不足时垂直居中不留底部的空白 */
+  justify-content: center;
 }
 
 .insight-head {
@@ -1191,15 +1193,18 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 
 .heatmap {
   display: flex;
-  gap: 3px;
-  overflow-x: auto;
-  padding-bottom: 2px;
+  gap: 4px;
+  flex: 1;
+  align-content: center;
 }
 
+/* 列均分卡片宽度，格子按列宽取正方形——26 周铺满整卡不留右侧空白 */
 .heat-col {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .heat-cell {
@@ -1213,6 +1218,13 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   &.l1 { background: rgba(244, 114, 182, 0.30); border-color: transparent; }
   &.l2 { background: rgba(244, 114, 182, 0.55); border-color: transparent; }
   &.l3 { background: rgba(244, 114, 182, 0.90); border-color: transparent; }
+}
+
+/* 热力图内的格子放大为弹性格（图例的格子保持 11px 基准） */
+.heatmap .heat-cell {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
 }
 
 .heat-legend {
