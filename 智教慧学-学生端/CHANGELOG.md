@@ -6,6 +6,7 @@
 ## [0.1.0] - 2026-10-04
 
 ### Fixed
+- 视频转写模型加载被系统代理劫持治本（2026-10-11）：音频转写报 `LocalEntryNotFoundError`——模型缓存完整（142MB）却报"本地缓存找不到"。根因：`WhisperModel` 默认每次加载都向 HF 端点做存在性校验（即使模型已缓存），该请求经 huggingface_hub（requests）走 Windows 注册表系统代理（127.0.0.1:7892）被间歇劫持返回"伪 200 无 HF 头"（FileMetadataError），而该失败类别不像纯断网（ConnectionError，实测死端点可回退缓存正常加载）那样回退本地缓存、直接抛错。修复：`transcriber._get_model` 按快照 model.bin 判定缓存完整即 `local_files_only=True` 零网络加载（半成品缓存仍联网补齐），对代理劫持免疫、冷启动 3.3s→1.0s；新增三分支回归用例，ai 全量 275 过 + 真实缓存冒烟（日志明牌"本地缓存"）。
 - 覆盖分析同名行重复（用户报"出现四个队列"）：诊断确认图数据正常（0 同名节点/0 重复边），根因是 KG 构建产物的**多父知识点**——同一知识点被多个章节"包含"（真实图 103 个，「队列」×4 ← 第3章/3.3/3.4/3.5，教材多节讲同一概念），覆盖收集按章节递归时每个父章各产出一行。修复：coverage_service 收集按知识点名字全局去重（挂接/题库/掌握度全按名字聚合，"这个知识点有没有题"天然按名字唯一）；去重后全景 340→239 节点（消除 101 行重复），真实库验证「队列」×1 零残留；新增多父去重回归用例。既有问题明牌未修：mastery_service._build_chapter_node 章聚合对多父知识点重复计权（影响课程掌握度均值权重，行不重复显示），建议单独治理。
 - 学习时长上报全量静默丢失（排查覆盖问题时从日志发现）：前端 toISOString() 带 UTC 时区（aware datetime），study_time_log PG 列 naive——asyncpg 插入直接 DataError，第二批上线以来**用户真实时长数据一直没落库**（sqlite 单测不触发）。修复：insights_service.record_time 入库前 aware → naive UTC（astimezone(utc) + 剥 tzinfo，与全库 UTC 时钟纪律一致）；真实验证带 tz ISO 上报 200 落库 + 日历分钟数正确；新增 aware 剥离回归用例。
 
