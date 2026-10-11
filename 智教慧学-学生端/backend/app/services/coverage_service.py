@@ -89,10 +89,14 @@ class CoverageService:
         chapters: list[dict] = []
         summary = {"total_nodes": 0, "uncovered": 0, "thin": 0, "covered": 0}
         all_uncovered: list[dict] = []
+        # 多父知识点去重：KG 构建管线中同一知识点可被多个章节"包含"（教材多节
+        # 讲同一概念），递归收集会按父章节重复产出——覆盖视图按知识点唯一化
+        # （挂接/题库/掌握度全部按名字聚合，"这个知识点有没有题"天然按名字唯一）
+        seen: set[str] = set()
 
         for chapter in hierarchy["top_level_chapters"]:
             kps: list[str] = []
-            self._collect_knowledge_points(chapter, hierarchy, kps)
+            self._collect_knowledge_points(chapter, hierarchy, kps, seen)
             node_rows = []
             for name in kps:
                 if not name:
@@ -261,9 +265,17 @@ class CoverageService:
         return [q for q in (questions or []) if isinstance(q, dict)]
 
     @staticmethod
-    def _collect_knowledge_points(chapter: dict, hierarchy: dict, out: list) -> None:
-        """子树知识点并集（顶级章直属 + 子章节递归，与掌握度层级聚合同口径）。"""
+    def _collect_knowledge_points(chapter: dict, hierarchy: dict, out: list, seen: set) -> None:
+        """子树知识点并集（顶级章直属 + 子章节递归，与掌握度层级聚合同口径）。
+
+        seen 按名字全局去重：多父知识点（同一名被多个章节"包含"，KG 构建产物
+        中约占 1/3）只在首次遇到的章节下产出一行——重复行对覆盖视图无意义
+        （同名知识点挂接/题库/掌握度完全相同）。
+        """
         for kp in hierarchy["chapter_knowledge_points"].get(chapter.get("id"), []):
-            out.append(kp.get("name"))
+            name = kp.get("name")
+            if name and name not in seen:
+                seen.add(name)
+                out.append(name)
         for child in hierarchy["chapter_children"].get(chapter.get("id"), []):
-            CoverageService._collect_knowledge_points(child, hierarchy, out)
+            CoverageService._collect_knowledge_points(child, hierarchy, out, seen)

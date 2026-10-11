@@ -130,6 +130,30 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(gaps[0]["chapter"], "第2章 线性表")
         self.assertTrue(all(g["kg_node_name"] != "单链表" for g in gaps[1:]))
 
+    async def test_multi_parent_kp_collected_once(self):
+        """多父知识点去重：KG 构建产物中同一知识点可被多个章节"包含"（真实图
+        数据 103 个，如「队列」被第3章 + 3.3/3.4/3.5 同时包含）——覆盖视图按
+        名字唯一化，否则同名行重复（用户实测 4 行"队列"）。"""
+        graph = {
+            "nodes": [
+                {"id": "c1", "name": "第3章", "type": "Chapter"},
+                {"id": "c11", "name": "3.3 队列", "type": "Chapter"},
+                {"id": "q", "name": "队列", "type": "Concept"},
+                {"id": "k1", "name": "循环队列", "type": "Concept"},
+            ],
+            "edges": [
+                {"source": "c1", "target": "c11", "relationship_name": "包含"},
+                {"source": "c1", "target": "q", "relationship_name": "包含"},
+                {"source": "c11", "target": "q", "relationship_name": "包含"},  # 多父
+                {"source": "c11", "target": "k1", "relationship_name": "包含"},
+            ],
+        }
+        with mock.patch.object(MasteryService, "_fetch_graph_data", AsyncMock(return_value=graph)):
+            result = await self.svc.coverage(stu_id=7, course_id=1, db=self.db)
+        names = [n["kg_node_name"] for c in result["chapters"] for n in c["nodes"]]
+        self.assertEqual(names.count("队列"), 1)  # 多父只产出一行
+        self.assertEqual(result["summary"]["total_nodes"], 2)  # 队列 + 循环队列
+
     async def test_unbound_course_degrades_honestly(self):
         self.session.add(Course(course_id=9, course_name="无图课程", kg_id=None))
         self.session.commit()
