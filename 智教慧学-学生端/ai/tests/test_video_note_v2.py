@@ -263,3 +263,63 @@ async def test_generate_note_vl_mode_uses_image_content():
     assert content[1]["type"] == "image_url"
     assert content[1]["image_url"]["url"].endswith("base64,AAAA")
     assert "画面" in captured["messages"][0]["content"]  # VL system prompt 含画面理解指令
+
+
+# ---------------- 元信息分集名 / 截图去重不悬空（2026-10-11 修复） ----------------
+
+def test_resolve_meta_fields_uses_part_title():
+    """分 P 视频标题取分集名（part）而非合集名；缺失/越界回退。"""
+    from app.video_pipeline.bilibili import resolve_meta_fields
+
+    data = {
+        "title": "浙江大学数据结构 陈越",
+        "cid": 1,
+        "duration": 100,
+        "pages": [
+            {"part": "第一讲 基本概念", "cid": 11, "duration": 300},
+            {"part": "第二讲 线性表", "cid": 12, "duration": 600},
+            {"part": "", "cid": 13, "duration": 900},
+        ],
+    }
+    f = resolve_meta_fields(data, 2)
+    assert f["title"] == "第二讲 线性表" and f["p"] == 2 and f["cid"] == 12
+    # part 空白回退合集名
+    assert resolve_meta_fields(data, 3)["title"] == "浙江大学数据结构 陈越"
+    # p 越界回退第 1 集
+    assert resolve_meta_fields(data, 99)["p"] == 1
+    # 单 P（无 pages）用合集名与主 cid
+    single = resolve_meta_fields({"title": "某单P视频", "cid": 7, "duration": 60}, 1)
+    assert single == {"title": "某单P视频", "p": 1, "cid": 7, "duration": 60}
+
+
+def test_capture_shots_keeps_every_referenced_file(monkeypatch, tmp_path):
+    """回归（2026-10-11 悬空引用修复）：近重复去重后，返回的每个文件名都必须真实存在，
+    无引用文件统一扫尾——旧实现边走边删会让共享旧帧的其他标记图片挂掉。"""
+    from PIL import Image
+
+    from app.video_pipeline import screenshots
+
+    def fake_frame(video_path, seconds, out_path):
+        # 渐变方向随秒数交替：相邻秒近重复（同向渐变），隔秒反向渐变有区分度
+        width = 64
+        img = Image.new("L", (width, 16))
+        img.putdata([((x * 4) % 256 if seconds % 2 == 0 else ((width - x) * 4) % 256)
+                     for y in range(16) for x in range(width)])
+        img.save(out_path)
+
+    monkeypatch.setattr(screenshots, "_ffmpeg_frame", fake_frame)
+    monkeypatch.setattr(screenshots, "SHOT_ROOT", tmp_path)
+
+    markers = [("*Screenshot-[00:01]", "00:01"),
+               ("*Screenshot-[00:02]", "00:02"),
+               ("*Screenshot-[00:03]", "00:03")]
+    alias = screenshots.capture_shots("fake.mp4", "task-dedup-test", markers)
+
+    assert len(alias) == 3
+    referenced = set(alias.values())
+    # 每个被引用的文件都真实存在（旧实现的悬空场景：引用指向已被删除的旧帧）
+    for name in referenced:
+        assert (tmp_path / "task-dedup-test" / name).exists(), f"悬空引用：{name}"
+    # 目录里恰好只剩被引用的文件（无引用帧已扫尾）
+    on_disk = {p.name for p in (tmp_path / "task-dedup-test").glob("shot_*.jpg")}
+    assert on_disk == referenced

@@ -16,6 +16,7 @@ from fastapi import HTTPException
 
 import test_mastery_batch  # noqa: F401  复用测试环境占位配置
 from app.api import video_gateway
+from app.models.source_document import SourceDocument
 from app.models.video_note import VideoNote
 
 
@@ -189,6 +190,103 @@ class DeleteVideoNoteTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as ctx:
             await video_gateway.delete_video_note(1, db=db, current_user={"id": 7})
         self.assertEqual(ctx.exception.status_code, 404)
+
+
+class _ExecuteResult:
+    """db.execute(...) 的替身结果：scalar_one_or_none 返回固定值"""
+    def __init__(self, value):
+        self._value = value
+
+    def scalar_one_or_none(self):
+        return self._value
+
+
+class ArchiveNoteTests(unittest.IsolatedAsyncioTestCase):
+    """POST /notes/{id}/archive（2026-10-11 存入我的资料）：归属/状态契约、
+    存档 upsert、切片转发与失败降级。ai 与 DB 均为替身。"""
+
+    def _db(self, note, graph, existing_doc, executed=None):
+        db = MagicMock()
+        db.execute = AsyncMock(side_effect=[
+            _ExecuteResult(note),      # 笔记归属查询
+            _ExecuteResult(existing_doc),  # SourceDocument 同名查询
+        ])
+        scalars_result = MagicMock()
+        scalars_result.first = MagicMock(return_value=graph)
+        db.scalars = AsyncMock(return_value=scalars_result)
+        db.add = MagicMock()
+        db.flush = AsyncMock(return_value=None)
+        db.commit = AsyncMock(return_value=None)
+        return db
+
+    async def test_rejects_unfinished_note(self):
+        note = _note_record(status="processing", markdown=None)
+        db = self._db(note, graph=SimpleNamespace(id=3), existing_doc=None)
+        with self.assertRaises(HTTPException) as ctx:
+            await video_gateway.archive_note_to_materials(
+                1, video_gateway.ArchiveNoteRequest(), db=db, current_user={"id": 7})
+        self.assertEqual(ctx.exception.status_code, 400)
+
+    async def test_rejects_other_students_note(self):
+        db = self._db(None, graph=SimpleNamespace(id=3), existing_doc=None)
+        with self.assertRaises(HTTPException) as ctx:
+            await video_gateway.archive_note_to_materials(
+                1, video_gateway.ArchiveNoteRequest(), db=db, current_user={"id": 7})
+        self.assertEqual(ctx.exception.status_code, 404)
+
+    async def test_archives_and_forwards_chunks(self):
+        note = _note_record(status="completed", title="第二讲 线性表",
+                            markdown="# 笔记\n\n内容")
+        graph = SimpleNamespace(id=3)
+        db = self._db(note, graph=graph, existing_doc=None)
+        captured = {}
+
+        async def fake_ai_post(path, payload, timeout=30.0):
+            captured["path"], captured["payload"] = path, payload
+            return {"chunks_ingested": 5}
+
+        with patch.object(video_gateway, "_ai_post", side_effect=fake_ai_post):
+            result = await video_gateway.archive_note_to_materials(
+                1, video_gateway.ArchiveNoteRequest(), db=db, current_user={"id": 7})
+        self.assertEqual(result["chunks_ingested"], 5)
+        self.assertEqual(result["kg_graph_id"], 3)
+        self.assertEqual(result["filename"], "视频笔记-第二讲 线性表.md")
+        self.assertEqual(captured["path"], "/video/notes/ingest-chunks")
+        self.assertEqual(captured["payload"]["source"], result["filename"])
+        self.assertEqual(captured["payload"]["kg_graph_id"], 3)
+        row = db.add.call_args.args[0]
+        self.assertIsInstance(row, SourceDocument)
+        self.assertEqual(row.kg_graph_id, 3)
+        self.assertEqual(row.content, "# 笔记\n\n内容")
+
+    async def test_same_name_refreshes_existing_row(self):
+        note = _note_record(status="completed", title="t", markdown="新内容")
+        existing = SimpleNamespace(id=99, kg_graph_id=3, filename="视频笔记-t.md", content="旧内容")
+        db = self._db(note, graph=SimpleNamespace(id=3), existing_doc=existing)
+
+        async def fake_ai_post(path, payload, timeout=30.0):
+            return {"chunks_ingested": 0, "reason": "already_ingested"}
+
+        with patch.object(video_gateway, "_ai_post", side_effect=fake_ai_post):
+            result = await video_gateway.archive_note_to_materials(
+                1, video_gateway.ArchiveNoteRequest(), db=db, current_user={"id": 7})
+        self.assertEqual(result["material_id"], 99)
+        self.assertEqual(existing.content, "新内容")  # 刷新而非新增
+        db.add.assert_not_called()
+
+    async def test_chunk_failure_degrades_not_blocks(self):
+        note = _note_record(status="completed", title="t", markdown="内容")
+        db = self._db(note, graph=SimpleNamespace(id=3), existing_doc=None)
+
+        async def failing_ai_post(path, payload, timeout=30.0):
+            raise HTTPException(status_code=502, detail="切片入库失败")
+
+        with patch.object(video_gateway, "_ai_post", side_effect=failing_ai_post):
+            result = await video_gateway.archive_note_to_materials(
+                1, video_gateway.ArchiveNoteRequest(), db=db, current_user={"id": 7})
+        self.assertIn("可重试", result["chunk_note"])
+        self.assertEqual(result["chunks_ingested"], 0)
+        db.commit.assert_awaited_once()  # 存档已落库（切片失败不回滚）
 
 
 if __name__ == "__main__":

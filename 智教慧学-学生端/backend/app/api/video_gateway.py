@@ -22,6 +22,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.kg_graph import KgGraph
+from app.models.source_document import SourceDocument
 from app.models.video_note import VideoNote
 
 logger = logging.getLogger(__name__)
@@ -371,3 +372,61 @@ async def generate_questions_from_note(note_id: int, data: GenerateFromNoteReque
         timeout=180.0,  # LLM 单次生成可达分钟级，默认 30s 会误杀
     )
     return {"questions": result.get("questions", [])}
+
+
+class ArchiveNoteRequest(BaseModel):
+    """存档目标图：缺省取第一张 completed 图（与合并目标缺省同纪律）"""
+    target_graph_id: int | None = None
+
+
+@router.post("/notes/{note_id}/archive")
+async def archive_note_to_materials(note_id: int, data: ArchiveNoteRequest,
+                                    current_user: dict = Depends(get_current_user),
+                                    db: AsyncSession = Depends(get_db)):
+    """笔记原文存入「我的资料」——不并图的独立动作，与「合并图谱」互补。
+
+    合并 = 进图谱（差集 pending_confirm 确认制）；存档 = 只进资料域
+    （我的资料可预览/下载/删除，切片经 ai /video/notes/ingest-chunks 进默认
+    检索域 → deep 指定该资料可问答）。文件名与合并链路的存档命名一致
+    （视频笔记-{标题}.md），同图同名两路收敛为同一存档行（唯一约束刷新 +
+    has_source 切片幂等跳过），不会产生重复资料。删笔记不级联已存档资料
+    （与"删除不级联已合并内容"同语义）。
+    """
+    note = await _get_owned_completed_note(note_id, current_user["id"], db)
+    graph = await _resolve_merge_target(db, data.target_graph_id)
+    safe_title = re.sub(r'[\\/:*?"<>|]', "_", note.title or f"note-{note.id}")[:80]
+    filename = f"视频笔记-{safe_title}.md"
+
+    existing = (await db.execute(
+        select(SourceDocument).where(
+            SourceDocument.kg_graph_id == graph.id,
+            SourceDocument.filename == filename,
+        )
+    )).scalar_one_or_none()
+    if existing is not None:
+        existing.content = note.markdown  # 重传刷新语义：同图同名刷新存档而非新增
+        material_id = existing.id
+    else:
+        row = SourceDocument(kg_graph_id=graph.id, filename=filename, content=note.markdown)
+        db.add(row)
+        await db.flush()
+        material_id = row.id
+    await db.commit()
+
+    chunks_ingested, chunk_note = 0, ""
+    try:
+        result = await _ai_post("/video/notes/ingest-chunks", {
+            "kg_graph_id": graph.id, "source": filename, "text": note.markdown,
+        }, timeout=120.0)
+        chunks_ingested = int(result.get("chunks_ingested") or 0)
+    except Exception as exc:
+        # 存档是主体、切片是增益：ai 侧失败不回滚存档，明牌可重试
+        logger.warning(f"视频笔记切片入库失败（存档已完成）: {exc}")
+        chunk_note = "检索切片入库失败（存档已完成，可重试存档补齐）"
+    return {
+        "material_id": material_id,
+        "kg_graph_id": graph.id,
+        "filename": filename,
+        "chunks_ingested": chunks_ingested,
+        "chunk_note": chunk_note,
+    }
