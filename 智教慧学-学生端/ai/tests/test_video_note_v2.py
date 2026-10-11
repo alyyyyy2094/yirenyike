@@ -110,6 +110,42 @@ async def _noop(*a, **k):
     return None
 
 
+def test_get_model_local_files_only_follows_cache(monkeypatch, tmp_path):
+    """回归（2026-10-11 代理劫持治本）：缓存有权重时 local_files_only=True 零网络加载；
+    无缓存 / 只有目录没有 model.bin（下载中断）时保持联网下载。全 mock 不碰真模型。"""
+    from app.video_pipeline import transcriber
+
+    captured = {}
+
+    class FakeWhisperModel:
+        def __init__(self, size, device, compute_type, download_root, local_files_only=False):
+            captured["local_files_only"] = local_files_only
+
+    monkeypatch.setattr(transcriber, "_model", None)
+    monkeypatch.setattr(transcriber.settings, "WHISPER_MODEL_SIZE", "base")
+    monkeypatch.setattr(transcriber.settings, "WHISPER_DOWNLOAD_ROOT", tmp_path)
+    monkeypatch.setattr("faster_whisper.WhisperModel", FakeWhisperModel)
+
+    snapshot = tmp_path / "models--Systran--faster-whisper-base" / "snapshots" / "abc123"
+
+    # 1) 无缓存 → 联网下载
+    transcriber._get_model()
+    assert captured["local_files_only"] is False
+
+    # 2) 有权重缓存 → 零网络加载（对系统代理劫持免疫）
+    monkeypatch.setattr(transcriber, "_model", None)
+    snapshot.mkdir(parents=True)
+    (snapshot / "model.bin").write_bytes(b"x")
+    transcriber._get_model()
+    assert captured["local_files_only"] is True
+
+    # 3) 下载中断（有目录无 model.bin）→ 仍联网补齐
+    monkeypatch.setattr(transcriber, "_model", None)
+    (snapshot / "model.bin").unlink()
+    transcriber._get_model()
+    assert captured["local_files_only"] is False
+
+
 # ---------------- 风格 / TOC / 截图标记 / local 链接 ----------------
 
 def _meta(url: str | None = "https://www.bilibili.com/video/BV1GJ411x7h7") -> VideoMeta:

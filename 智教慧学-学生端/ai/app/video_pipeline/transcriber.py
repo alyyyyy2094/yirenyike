@@ -29,6 +29,17 @@ class TranscribeError(RuntimeError):
     """转写失败（模型加载/推理异常）"""
 
 
+def _cache_has_weights() -> bool:
+    """本地缓存是否已有模型权重（快照目录下任一 revision 的 model.bin）。
+
+    只认 model.bin 不认目录存在：下载中断会留下"有目录无权重"的缓存，
+    此时仍须走联网下载补齐而不是零网络加载失败。
+    """
+    size = settings.WHISPER_MODEL_SIZE or "base"
+    models_dir = settings.WHISPER_DOWNLOAD_ROOT / f"models--Systran--faster-whisper-{size}"
+    return any(models_dir.glob("snapshots/*/model.bin"))
+
+
 def _get_model():
     """惰性单例加载 WhisperModel（阻塞操作，调用方放 to_thread）。"""
     global _model
@@ -40,15 +51,24 @@ def _get_model():
         from faster_whisper import WhisperModel
 
         size = settings.WHISPER_MODEL_SIZE or "base"
+        cached = _cache_has_weights()
         t0 = time.time()
         model = WhisperModel(
             size,
             device="cpu",
             compute_type="int8",
             download_root=str(settings.WHISPER_DOWNLOAD_ROOT),
+            # 缓存完整即零网络加载：WhisperModel 默认每次加载都向 HF 端点做
+            # 存在性校验，该请求经 huggingface_hub（requests）会走系统代理且被
+            # 间歇劫持（伪 200 无 HF 头），这类失败不回退本地缓存直接报
+            # "找不到模型"（2026-10-11 实测）——缓存完整时无需联网
+            local_files_only=cached,
         )
         _model = model
-        logger.info(f"[Transcriber] whisper-{size} loaded in {time.time() - t0:.1f}s")
+        logger.info(
+            f"[Transcriber] whisper-{size} loaded in {time.time() - t0:.1f}s"
+            f"（{'本地缓存' if cached else '联网下载'}）"
+        )
         return _model
 
 
