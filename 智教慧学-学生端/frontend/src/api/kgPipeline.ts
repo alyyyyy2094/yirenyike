@@ -59,6 +59,8 @@ export interface MergeNodePlanItem {
   canonical_name?: string | null
   suggest_name?: string | null
   suggest_similarity?: number | null
+  /** 默认并入门槛命中（类型一致 + 相似度 ≥0.80 + 名字互含）——前端据此默认勾选 */
+  suggest_default?: boolean | null
 }
 
 export interface MergePlan {
@@ -97,6 +99,8 @@ export interface MergeConfirmResponse {
   aliases_written?: number
   alias_ignored?: string[]
   annexation_blocked?: number
+  /** 预览中用户剔除的节点数（不落库，相关边一并丢弃） */
+  excluded_nodes?: number
 }
 
 export interface MergeSubmitResponse extends TaskSubmitResponse {
@@ -120,9 +124,11 @@ export async function getMergePreview(taskId: string): Promise<MergePreviewRespo
 export async function confirmMerge(
   taskId: string,
   aliasMerges?: { alias: string; target: string }[],
+  excludedNodes?: string[],
 ): Promise<MergeConfirmResponse> {
   return request.post(`/kg/merge/confirm/${taskId}`, {
     alias_merges: aliasMerges ?? [],
+    excluded_nodes: excludedNodes ?? [],
   }) as unknown as MergeConfirmResponse
 }
 

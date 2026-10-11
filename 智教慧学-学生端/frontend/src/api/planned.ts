@@ -75,9 +75,9 @@ export const BASELIB_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 个人资料（个人层内容增益，改善项 1/4） ---------------- */
 
 export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
-  { method: 'POST', path: '/kg/merge/upload', desc: '上传笔记/讲义 → 追加合并进基准图（MERGE upsert，非新建孤图；已接通，见"笔记合并"页）；上传同时自动存档原文到"我的资料"', status: 'live' },
-  { method: 'GET', path: '/kg/merge/preview/{task_id}', desc: '合并预览：将合并 / 将新建节点清单（合并前确认制）', status: 'live' },
-  { method: 'POST', path: '/kg/merge/confirm/{task_id}', desc: '确认落库（描述融合追加，超长候选 LLM 摘要；别名裁决回写；同名同关系边跳过；确认后笔记切片补灌 pgvector 进入 RAG 检索域，失败安静降级）', status: 'live' },
+  { method: 'POST', path: '/kg/merge/upload', desc: '上传笔记/讲义 → 追加合并进基准图（MERGE upsert，非新建孤图；已接通，见"笔记合并"页）；上传同时自动存档原文到"我的资料"；合并入口对文本类输入自动净化——剥「目录」块与 [mm:ss](url) 时间戳链接等自动生成物（2026-10-11）', status: 'live' },
+  { method: 'GET', path: '/kg/merge/preview/{task_id}', desc: '合并预览：将合并 / 将新建节点清单（合并前确认制）；前端对向量疑似同义建议默认勾选并入、支持剔除节点', status: 'live' },
+  { method: 'POST', path: '/kg/merge/confirm/{task_id}', desc: '确认落库（描述融合追加，超长候选 LLM 摘要；别名裁决回写；同名同关系边跳过；确认后笔记切片补灌 pgvector 进入 RAG 检索域，失败安静降级）；请求体支持 excluded_nodes 剔除节点（预览删除的不落库，相关边一并丢弃，剔除数随响应明牌；2026-10-11）', status: 'live' },
   { method: 'POST', path: '/kg/merge/discard/{task_id}', desc: '放弃合并——清理预览缓存，不落库任何内容', status: 'live' },
   { method: 'POST', path: '/kg/split/analyze', desc: '同名异义分析：节点关联边按对端顶层章聚成语境簇（规则可复算），产出拆分计划（确认制不落库；图谱页节点详情入口）', status: 'live' },
   { method: 'POST', path: '/kg/split/confirm/{task_id}', desc: '确认拆分：单事务新建拆分节点（挂来源簇顶层章）并重定向所选簇的边；题目/掌握度按名保留在原名节点', status: 'live' },

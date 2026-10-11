@@ -4,12 +4,14 @@ import asyncio
 import json
 import logging
 import uuid
+from pathlib import Path
 
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.config import settings
+from app.kg_pipeline.markdown_hygiene import sanitize_markdown_for_merge
 from app.kg_pipeline.models import PipelineResult
 from app.kg_pipeline.neighbors import extract_neighborhood
 from app.kg_pipeline.queries import GraphQueryError, get_full_graph, search_nodes
@@ -29,6 +31,7 @@ class AliasMergeItem(BaseModel):
 class ConfirmMergeRequest(BaseModel):
     """确认合并请求体（可省略）"""
     alias_merges: list[AliasMergeItem] = []
+    excluded_nodes: list[str] = []  # 预览中用户剔除的节点名——不落库，相关边一并丢弃
 
 
 @router.post("/build", response_model=TaskSubmitResponse)
@@ -347,6 +350,23 @@ async def start_kg_merge(
     if not target:
         raise HTTPException(status_code=404, detail="没有可用的基准图，请先构建基准图谱")
 
+    # 合并输入净化（仅文本类）：视频笔记的自动生成物对图谱是纯杂质——头部
+    # 「> 来源：…」引用块、H1 文档标题（分P名）与「## 目录」会被抽成 Chapter
+    # 节点、标题里的 [mm:ss](url) 跳转链接会原样进入节点名与描述（2026-10-11
+    # 用户实测反馈）。只清洗本临时文件，笔记原文/存档/前端预览不受影响；PDF
+    # 为二进制不做文本处理；清洗失败安静放行（不卡合并主流程）。
+    if file_path.lower().endswith((".md", ".txt")):
+        try:
+            cleaned = sanitize_markdown_for_merge(
+                Path(file_path).read_text(encoding="utf-8", errors="replace")
+            )
+            stats = {k: v for k, v in cleaned.items() if k != "text"}
+            if any(stats.values()):
+                Path(file_path).write_text(cleaned["text"], encoding="utf-8")
+                logger.info("[KG] Merge input sanitized: %s", stats)
+        except OSError as e:
+            logger.warning("[KG] Merge input sanitize skipped (io error): %s", e)
+
     task_id = str(uuid.uuid4())
     r = aioredis.from_url(settings.REDIS_URL)
     await r.lpush("chuma:tasks", json.dumps({
@@ -383,9 +403,12 @@ async def confirm_kg_merge(task_id: str, payload: ConfirmMergeRequest | None = N
 
     payload.alias_merges 为预览页勾选的"疑似同义并入已有"裁决对
     （[{alias: 待并入节点名, target: 基准图节点名}]），可省略。
+    payload.excluded_nodes 为预览页用户剔除的节点名（杂质节点不落库，
+    连带相关边一并丢弃——从内存图移除，下游别名/收编拦截/切片标注天然不见）。
     """
     import networkx as nx
 
+    from app.kg_pipeline import storage_append
     from app.kg_pipeline.pipeline import KGPipeline
 
     r = aioredis.from_url(settings.REDIS_URL)
@@ -395,6 +418,9 @@ async def confirm_kg_merge(task_id: str, payload: ConfirmMergeRequest | None = N
     pending = json.loads(raw)
 
     graph = nx.node_link_graph(pending["graph"])
+    excluded_count = storage_append.drop_excluded_nodes(
+        graph, payload.excluded_nodes if payload else []
+    )
     pipeline = KGPipeline(graph_name=pending["graph_name"])
     try:
         stats = await pipeline.apply_merge_confirmed(
@@ -432,7 +458,8 @@ async def confirm_kg_merge(task_id: str, payload: ConfirmMergeRequest | None = N
         await r.set(f"kg:result:{task_id}", json.dumps(result), ex=86400)
     await r.delete(f"kg:pending:{task_id}")
 
-    return {"task_id": task_id, "status": "completed", "chunks_ingested": chunks_ingested, **stats}
+    return {"task_id": task_id, "status": "completed", "chunks_ingested": chunks_ingested,
+            "excluded_nodes": excluded_count, **stats}
 
 
 @router.post("/merge/discard/{task_id}")

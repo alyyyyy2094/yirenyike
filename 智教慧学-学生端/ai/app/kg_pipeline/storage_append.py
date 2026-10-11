@@ -29,6 +29,14 @@ MOUNT_SIMILARITY_THRESHOLD = 0.45
 # 由用户在合并预览中勾选裁决（改善项 6：向量为主、确认制兜底、裁决回写别名）。
 ALIAS_SUGGEST_SIM_THRESHOLD = 0.70
 
+# 默认并入门槛（预览自动勾选）：相似度 ≥0.75 且两名字互含。校准依据（2026-10-11
+# 真实数据）：真同义"树的定义→5.1 树的定义与基本术语"原始余弦 0.7996 且互含；
+# 而"树的度→树的深度"余弦高达 0.86 却是经典易混错配且互不包含——互含是比余弦
+# 更可靠的确定性信号（bge-reranker 交叉编码器实测也分不开这对，全部打 0.66~0.73），
+# 余弦只做下限确认（0.80 会把唯一正确的建议挡在门外）。不满足门槛的建议照常展示，
+# 只是不默认勾选，裁决权留给用户。
+ALIAS_DEFAULT_MERGE_SIM_THRESHOLD = 0.75
+
 
 def _chapter_text(node_id: str, node_info: dict) -> str:
     """章节节点 → 用于向量化的文本（标题 + 描述首行）"""
@@ -213,11 +221,24 @@ def _node_vector_text(node_id: str, attrs: dict) -> str:
     return f"{attrs.get('name', node_id)} {desc}".strip()
 
 
+def _types_compatible(new_type: str | None, base_type: str | None) -> bool:
+    """建议的类型一致约束（2026-10-11 复验反馈）：类型不一致不产出并入建议。
+
+    实测错配：Chapter 章节"结点的层次与树的深度"被建议并入 Concept"树的深度"
+    （0.81）——章节并入知识点会让章节子树挂到知识点下，破坏章节树结构。
+    类型缺失（存量旧数据）不设限，交给相似度与人工裁决。
+    """
+    if not new_type or not base_type:
+        return True
+    return new_type == base_type
+
+
 def suggest_vector_matches(graph: nx.DiGraph, snapshot: dict, unmatched_ids: list) -> Dict[str, tuple]:
-    """为待新建节点找疑似同义的基准节点（BGE 余弦 top-1）
+    """为待新建节点找疑似同义的基准节点（BGE 余弦 top-1，类型一致约束内择优）
 
     只产出预览建议，不自动合并——同名不同义（"B树" vs "B+树"）相似度天然偏高，
     自动合并会踩 E12 错融风险，裁决权留给用户（勾选后经 confirm 回写别名）。
+    top-1 在类型一致的候选中选取（跨类型不建建议，而非选全局 top-1 再否决）。
 
     Returns:
         {待新建节点id: (基准图节点id, 相似度)}；BGE 不可用时返回空。
@@ -236,9 +257,12 @@ def suggest_vector_matches(graph: nx.DiGraph, snapshot: dict, unmatched_ids: lis
     inc_vecs = embeddings[: len(incoming)]
     can_vecs = embeddings[len(incoming):]
     suggestions: Dict[str, tuple] = {}
-    for (nid, _attrs), ivec in zip(incoming, inc_vecs):
+    for (nid, attrs), ivec in zip(incoming, inc_vecs):
+        new_type = attrs.get("type")
         best_id, best_sim = None, -1.0
-        for (cid, _info), cvec in zip(canonical, can_vecs):
+        for (cid, info), cvec in zip(canonical, can_vecs):
+            if not _types_compatible(new_type, (info or {}).get("type")):
+                continue
             sim = sum(a * b for a, b in zip(ivec, cvec))
             if sim > best_sim:
                 best_id, best_sim = cid, sim
@@ -286,8 +310,16 @@ def compute_append_plan(graph: nx.DiGraph, snapshot: dict, suggest: bool = True)
             hit = suggestions.get(node_id)
             if hit:
                 canonical_id, sim = hit
-                entry["suggest_name"] = node_info[canonical_id].get("name") or canonical_id
+                base_name = node_info[canonical_id].get("name") or canonical_id
+                entry["suggest_name"] = base_name
                 entry["suggest_similarity"] = round(float(sim), 2)
+                # 默认并入三重门槛：类型一致（建议源头已保证）+ 相似度足够高 + 名字互含。
+                # 互含拦"树的度/树的深度"这类字面近义实为易混的高分错配；
+                # 不满足仍展示建议，只是前端不默认勾选。
+                entry["suggest_default"] = (
+                    sim >= ALIAS_DEFAULT_MERGE_SIM_THRESHOLD
+                    and (entry["name"] in base_name or base_name in entry["name"])
+                )
 
     new_edges = skipped_edges = 0
     for src, dst, attrs in graph.edges(data=True):
@@ -302,6 +334,26 @@ def compute_append_plan(graph: nx.DiGraph, snapshot: dict, suggest: bool = True)
         "new_edges": new_edges,
         "merge_edges": skipped_edges,
     }
+
+
+def drop_excluded_nodes(graph: nx.DiGraph, excluded_names: list[str] | set[str]) -> int:
+    """按名字剔除预览中用户删除的节点（2026-10-11 用户反馈"预览可删除节点"）。
+
+    在 confirm 落库前从内存图移除——关联边随 NetworkX 语义一并丢弃，
+    下游别名解析/收编拦截/切片实体标注天然不见这些节点。名字在图内可能对应
+    多个节点 id（历史合并产物），全部剔除；未命中的名字忽略（不报错）。
+    返回实际剔除的节点数（随 confirm 响应透出，前端完成面板明牌）。
+    """
+    wanted = {n for n in (excluded_names or []) if n}
+    if not wanted:
+        return 0
+    remove_ids = [
+        nid for nid, attrs in graph.nodes(data=True)
+        if attrs.get("name", nid) in wanted
+    ]
+    if remove_ids:
+        graph.remove_nodes_from(remove_ids)
+    return len(remove_ids)
 
 
 def write_append(
