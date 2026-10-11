@@ -1,6 +1,7 @@
 """ChuMa AI Engine"""
 
 import asyncio
+import json
 import logging
 from contextlib import asynccontextmanager
 
@@ -30,14 +31,24 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 清理 Redis 残留缓存（如旧版 KG 构建结果）
+    # 清理 Redis 残留缓存（如旧版 KG 构建结果）；挂起中的合并预览（pending_confirm）
+    # 保留——用户还没确认，重启就清掉会让前端轮询永远落空（结果键本就 24h 自过期）
     try:
         r = aioredis.from_url(settings.REDIS_URL)
         cursor = 0
         while True:
             cursor, keys = await r.scan(cursor=cursor, match="kg:result:*", count=100)
-            if keys:
-                await r.delete(*keys)
+            deletable = []
+            for key in keys:
+                raw = await r.get(key)
+                try:
+                    if json.loads(raw).get("status") == "pending_confirm":
+                        continue
+                except Exception:
+                    pass
+                deletable.append(key)
+            if deletable:
+                await r.delete(*deletable)
             if cursor == 0:
                 break
         await r.aclose()

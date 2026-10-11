@@ -192,6 +192,21 @@ def test_plan_suggest_default_gate(monkeypatch):
     assert low["suggest_name"] == "树的深度" and low["suggest_default"] is False
 
 
+def test_merge_plan_model_keeps_suggest_default():
+    """回归：MergeNodePlan 必须声明 suggest_default——pydantic 过滤未声明字段
+    （同 OperationQuestionOut 漏 description 的坑），漏声明则默认勾选标记
+    在 worker 序列化时被丢掉、到不了前端（2026-10-12 实测踩坑）"""
+    from app.kg_pipeline.models import MergePlan
+
+    plan = MergePlan(target_graph="kg_test", new_nodes=[{
+        "name": "树的定义", "type": "Chapter",
+        "suggest_name": "5.1 树的定义与基本术语", "suggest_similarity": 0.8,
+        "suggest_default": True,
+    }])
+
+    assert plan.new_nodes[0].suggest_default is True
+
+
 # ---------------------------------------------------------------------------
 # resolve_user_alias_merges
 # ---------------------------------------------------------------------------
