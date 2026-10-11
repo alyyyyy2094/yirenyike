@@ -13,6 +13,13 @@ from app.models.evaluation_analysis import EvaluationAnalysis  # noqa: F401
 from app.models.stuck_point import StuckPoint  # noqa: F401
 from app.models.source_document import SourceDocument  # noqa: F401
 from app.models.exam import ExamPaper, ExamQuestion  # noqa: F401
-from app.models.consolidation import ReviewItem, UserPreference  # noqa: F401
+from app.models.consolidation import (
+    ReviewGradeLog,
+    ReviewItem,
+    StuckPoint,
+    UserPreference,
+)  # noqa: F401
 from app.models.plan import LearningPlan, PlanItem  # noqa: F401
 from app.models.daily import DailyProfile, DailyQuestion  # noqa: F401
+from app.models.video_note import VideoNote  # noqa: F401
+from app.models.study_time import StudyTimeLog  # noqa: F401

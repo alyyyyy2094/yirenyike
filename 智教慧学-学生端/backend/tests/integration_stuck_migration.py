@@ -1,4 +1,4 @@
-"""独立PostgreSQL临时schema验收主线010到卡点015，不是完整base到head验收。"""
+"""独立PostgreSQL临时schema验收卡点022，不是完整base到head验收。"""
 import argparse
 import asyncio
 import importlib.util
@@ -33,7 +33,7 @@ async def check():
             def migrate(sync_conn):
                 modules = []
                 root = Path(__file__).resolve().parents[1] / "alembic/versions"
-                for filename in ("010_p1_consolidation_tables.py", "015_unify_stuck_points.py"):
+                for filename in ("010_p1_consolidation_tables.py", "022_unify_stuck_points.py"):
                     spec = importlib.util.spec_from_file_location(filename[:-3], root / filename)
                     module = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(module)
@@ -45,6 +45,7 @@ async def check():
                     sync_conn.execute(text("INSERT INTO stuck_points (stu_id,kg_id,kg_node_name,description,status,source) "
                         "VALUES (7,12,'栈','原卡点','resolved','chat'), (7,99,'栈','失效图','open','review')"))
                     modules[1].upgrade()
+                    sync_conn.execute(text("INSERT INTO stuck_points (stu_id,description,source) VALUES (7,'操作错步','operation')"))
                     rows = sync_conn.execute(text("SELECT kg_id,evidence,resolved_at,kg_node_uid FROM stuck_points ORDER BY id")).all()
                     assert rows[0][0] == 12 and rows[0][1] == '' and rows[0][2] is not None and rows[0][3] is None
                     assert rows[1][0] is None and rows[1][2] is None
@@ -57,7 +58,7 @@ async def check():
                     sync_conn.execute(text("DELETE FROM students WHERE stu_id=7"))
                     assert sync_conn.scalar(text("SELECT count(*) FROM stuck_points")) == 0
             await conn.run_sync(migrate)
-        print("独立库010→015升级/降级/再升级、历史回填、图删除置空及学生级联删除通过")
+        print("独立库010→022专项：operation来源、升降级/再升级、历史回填、图删除置空及学生级联删除通过")
     finally:
         try:
             if created:

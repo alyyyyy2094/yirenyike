@@ -23,7 +23,7 @@ class StuckPoint(Base):
 
     __table_args__ = (
         CheckConstraint("status IN ('open', 'resolved')", name="ck_stuck_status"),
-        CheckConstraint("source IN ('manual', 'chat', 'feedback', 'review')", name="ck_stuck_source"),
+        CheckConstraint("source IN ('manual', 'chat', 'feedback', 'review', 'operation')", name="ck_stuck_source"),
         CheckConstraint("(status = 'open' AND resolved_at IS NULL) OR "
                         "(status = 'resolved' AND resolved_at IS NOT NULL)", name="ck_stuck_points_resolved_at"),
         Index("ix_stuck_points_student_graph_status", "stu_id", "kg_id", "status"),

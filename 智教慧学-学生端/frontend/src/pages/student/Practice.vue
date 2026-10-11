@@ -88,9 +88,15 @@
 
               <!-- 提交后即时判定横幅：客观题对/错，主观题得分 -->
               <div v-if="isAnswerSubmitted && lastRecord" class="verdict-banner" :class="verdictClass">
+                <!-- 高光微光层（WebGPU；连对里程碑扫光 / 破档星芒，平时待命不渲染） -->
+                <ShaderAmbient variant="leak" :active="flashLeak" />
+                <ShaderAmbient variant="sparkle" :active="flashSparkle" />
                 <span class="verdict-icon">{{ verdictClass === 'correct' ? '✓' : verdictClass === 'wrong' ? '✗' : '≈' }}</span>
                 <span class="verdict-text">{{ verdictText }}</span>
                 <span class="verdict-sub">{{ verdictSub }}</span>
+                <transition name="milestone-fade">
+                  <span v-if="milestoneNote" class="milestone-note">{{ milestoneNote }}</span>
+                </transition>
               </div>
               
               <!-- 单选题 -->
@@ -425,8 +431,15 @@ import { fetchQuestionAnalysis, type QuestionAnalysisResult } from '@/api/questi
 import { sendQuickMessage, sendGuidedHint, type ChatHistoryItem, type GuidedHintMeta } from '@/api/ai'
 import { ocrImageToText } from '@/api/ocr'
 import { extractStuckCandidates, fetchPreferences, type StuckCandidate } from '@/api/consolidation'
+import { fetchMasteryBatch } from '@/api/learning'
 import StuckCandidateCard from '@/components/practice/StuckCandidateCard.vue'
+import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useStudyTimer } from '@/composables/useStudyTimer'
+import { bumpStreak, isStreakMilestone, crossedMasteryLine } from '@/utils/shaderMilestones'
+
+// 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
+useStudyTimer('practice')
 
 const route = useRoute()
 const router = useRouter()
@@ -514,6 +527,51 @@ const verdictSub = computed(() => {
   if (lastRecord.value.do_isTrue != null) return ''
   return `得分 ${lastRecord.value.do_score ?? 0} / 10`
 })
+
+// ---- 高光时刻（shader 微光反馈：只给里程碑，平时答题只有文本横幅） ----
+// 连对里程碑：答对累计、答错清零，每满 5 题判定横幅扫光一次
+const correctStreak = ref(0)
+const flashLeak = ref(false)
+// 掌握度突破：提交前记录该知识点掌握度，判对后对比是否向上跨越 0.7 已掌握线
+const masteryBefore = ref<number | null>(null)
+const flashSparkle = ref(false)
+const milestoneNote = ref('')
+let flashTimer: number | null = null
+
+/** 点亮一次微光：时长由调用处给定，期间防重入 */
+function fireMilestone(kind: 'leak' | 'sparkle', note: string, durationMs: number) {
+  milestoneNote.value = note
+  if (kind === 'leak') flashLeak.value = true
+  else flashSparkle.value = true
+  if (flashTimer !== null) window.clearTimeout(flashTimer)
+  flashTimer = window.setTimeout(() => {
+    flashLeak.value = false
+    flashSparkle.value = false
+    milestoneNote.value = ''
+    flashTimer = null
+  }, durationMs)
+}
+
+/** 题目切换时记录当前知识点掌握度（判对后对比是否破 0.7）；查询失败安静放弃该次高光 */
+watch(
+  () => currentQuestion.value?.question_id,
+  (qid) => {
+    masteryBefore.value = null
+    const q = currentQuestion.value
+    if (!qid || !q?.kg_node_name || !q.course_id) return
+    const nodeName = q.kg_node_name
+    fetchMasteryBatch(q.course_id, [nodeName])
+      .then((res) => {
+        // 竞态防御：响应回来时已换题则丢弃
+        if (currentQuestion.value?.question_id !== qid) return
+        masteryBefore.value = res.masteries?.[nodeName] ?? null
+      })
+      .catch(() => {
+        /* 掌握度对照缺失只是少了破档高光，不影响做题 */
+      })
+  },
+  { immediate: true },
+)
 
 // ---- 填空题按空作答 ----
 const isFillBlank = computed(() =>
@@ -939,6 +997,28 @@ const submitAnswer = async () => {
     isAnswerSubmitted.value = true
     lastRecord.value = record ?? null
     // 判定结论由常驻横幅展示（verdict-banner），不再叠加重复 toast
+    // 高光时刻：连对里程碑扫光 / 掌握度破 0.7 星芒（判对才可能向上破档）
+    const isCorrect = verdictClass.value === 'correct'
+    correctStreak.value = bumpStreak(correctStreak.value, isCorrect)
+    if (isCorrect) {
+      if (isStreakMilestone(correctStreak.value)) {
+        fireMilestone('leak', `连对 ${correctStreak.value} 题，状态在线 🔥`, 1600)
+      }
+      const q = currentQuestion.value
+      if (q?.kg_node_name && q.course_id) {
+        const nodeName = q.kg_node_name
+        fetchMasteryBatch(q.course_id, [nodeName])
+          .then((res) => {
+            const after = res.masteries?.[nodeName] ?? null
+            if (crossedMasteryLine(masteryBefore.value, after)) {
+              fireMilestone('sparkle', `「${nodeName}」掌握度突破 70%，已掌握 ✓`, 2200)
+            }
+          })
+          .catch(() => {
+            /* 对照查询失败安静放弃，不影响做题 */
+          })
+      }
+    }
     // 刷题流：判分后自动展开考点（不再有剧透问题），并刷新三态统计
     if (isFlowMode.value) {
       showKnowledge.value = true
@@ -1113,6 +1193,8 @@ const parsedOptions = computed(() => {
 
 /* --- 提交后即时判定横幅 --- */
 .verdict-banner {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1121,6 +1203,24 @@ const parsedOptions = computed(() => {
   border-radius: var(--radius-sm);
   font-size: 13px;
   font-weight: 700;
+
+  /* 高光文案（连对/破档里程碑；微光层 z-index:0，文字需在其上） */
+  .milestone-note {
+    position: relative;
+    z-index: 1;
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-primary);
+    white-space: nowrap;
+  }
+
+  .verdict-icon,
+  .verdict-text,
+  .verdict-sub {
+    position: relative;
+    z-index: 1;
+  }
 
   .verdict-icon {
     width: 22px;
@@ -1169,6 +1269,15 @@ const parsedOptions = computed(() => {
       background: color-mix(in srgb, var(--orange) 18%, transparent);
     }
   }
+}
+
+.milestone-fade-enter-active,
+.milestone-fade-leave-active {
+  transition: opacity 0.4s ease;
+}
+.milestone-fade-enter-from,
+.milestone-fade-leave-to {
+  opacity: 0;
 }
 
 /* --- 题目问答（提交前后均可用；输入固定面板底部，聊天式） --- */

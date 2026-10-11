@@ -33,9 +33,10 @@ const router = createRouter({
         // 知识：知识库负责导入（图谱随导入形成），知识图谱负责查看
         { path: 'library', component: () => import('@/pages/student/KnowledgeLibrary.vue') },
         { path: 'knowledge', component: () => import('@/pages/student/KnowledgeExplore.vue') },
-        // 练习：题目练习（含做题记录标签）
+        // 练习：题目练习（含做题记录标签）+ 结构操作（过程性知识载体）
         { path: 'practice', component: () => import('@/pages/student/PracticeHome.vue') },
         { path: 'practice/panel', component: () => import('@/pages/student/Practice.vue') },
+        { path: 'practice/operation', component: () => import('@/pages/student/OperationPractice.vue') },
         { path: 'mistakes', component: () => import('@/pages/student/MistakePatterns.vue') },
         // AI 助学
         { path: 'chat', component: () => import('@/pages/student/Chat.vue') },

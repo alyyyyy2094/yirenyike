@@ -23,7 +23,9 @@ from app.models.learning import StudentCourseMastery, StudentKnowledgeMastery
 
 logger = logging.getLogger(__name__)
 
-OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "T_or_F", "choice", "true_false"}
+# 客观判分口径（判对满账 5.0 / 判错零账）：五题型客观码 + 结构操作（operation，
+# 判定即状态机全量复算，走通=对——M3 账本闭环与做题闭环同口径）
+OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "T_or_F", "choice", "true_false", "operation"}
 CONTAINS_RELATION_NAMES = {"包含"}
 PASS_DEGREE = 3.0
 
@@ -42,6 +44,7 @@ class MasteryService:
         db: AsyncSession,
         kg_id: int | None = None,
         kg_node_uid: str | None = None,
+        commit: bool = True,
     ) -> None:
         """Update one knowledge unit after an exercise submission.
 
@@ -103,7 +106,8 @@ class MasteryService:
                 exc_info=True,
             )
 
-        await db.commit()
+        if commit:
+            await db.commit()
 
     @staticmethod
     def _calc_degree(
@@ -205,6 +209,8 @@ class MasteryService:
         return hierarchy
 
     async def _get_graph_name(self, course: Course | None, db: AsyncSession) -> Optional[str]:
+        if isinstance(course, int):
+            course = await db.get(Course, course)
         # 层级入口已读取课程，直接复用，避免同一次请求重复查 courses。
         if course is None or course.kg_id is None:
             return None

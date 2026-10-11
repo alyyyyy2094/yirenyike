@@ -176,6 +176,8 @@ function buildChartNode(node: GraphNode, tier: Set<string>): ChartNodePayload {
   const percentLineHeight = Math.round(symbolSize)
   // 标签分级：名字仅对分级节点（或"标签"开关全开）显示，百分比恒显示
   const showName = props.showLabels || tier.has(node.id)
+  // 技能树模式：前置未掌握的未学节点 🔒 前缀（锁定语义见 utils/skillTree.ts）
+  const displayName = node.locked ? `🔒 ${node.name}` : node.name
 
   // 水球模式对章/知识点统一生效，水色按掌握档位（区别于节点类型色）；
   // 未学过（mastery=null）呈灰色空球——档位说明见 KnowledgeExplore 图例
@@ -190,7 +192,7 @@ function buildChartNode(node: GraphNode, tier: Set<string>): ChartNodePayload {
       color: waveMode ? 'rgba(15, 23, 42, 0.01)' : nodeColor,
       borderColor: waveMode ? 'transparent' : '#fff',
       borderWidth: waveMode ? 0 : 2,
-      opacity: waveMode ? 0.01 : 1,
+      opacity: waveMode ? 0.01 : (node.locked ? 0.35 : 1),
       shadowBlur: waveMode ? 0 : 10,
       shadowColor: 'rgba(99, 102, 241, 0.5)',
     },
@@ -201,7 +203,7 @@ function buildChartNode(node: GraphNode, tier: Set<string>): ChartNodePayload {
       formatter: node.type === 'Chapter'
         ? `{name|${node.name}}`
         : showName
-          ? `{pct|${percentText}}\n{name|${node.name}}`
+          ? `{pct|${percentText}}\n{name|${displayName}}`
           : `{pct|${percentText}}`,
       rich: {
         pct: {
@@ -380,7 +382,8 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
   const wrapper = document.createElement('div')
   wrapper.className = 'kg-wave-node'
   wrapper.dataset.nodeId = node.id
-  wrapper.dataset.signature = `${node.mastery ?? 'na'}:${node.degree ?? 0}`
+  // 签名含 locked：技能树开关切换时叠加层缓存失效重建
+  wrapper.dataset.signature = `${node.mastery ?? 'na'}:${node.degree ?? 0}:${node.locked ? 1 : 0}`
   wrapper.style.width = `${symbolSize}px`
   wrapper.style.height = `${symbolSize + 36}px`
 
@@ -406,7 +409,7 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
 
   const name = document.createElement('div')
   name.className = 'kg-wave-name'
-  name.textContent = node.name
+  name.textContent = node.locked ? `🔒 ${node.name}` : node.name
   name.style.display = waveNameVisible(node.id) ? '' : 'none'
   wrapper.appendChild(name)
   return wrapper

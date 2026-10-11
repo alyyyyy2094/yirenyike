@@ -82,8 +82,8 @@ async def check(preflight=False):
                             pk_columns = set(inspector.get_pk_constraint(table.name)['constrained_columns'])
                             assert pk_columns == {c.name for c in table.primary_key}, f'{table.name}主键与ORM不同'
                     await db.run_sync(compare)
-                # 空表的016降级/再升级验证，不覆盖已存在的跨课程数据。
-                await asyncio.to_thread(migrate, 'downgrade', '015')
+                # 空表的023降级/再升级验证，不覆盖已存在的跨课程数据。
+                await asyncio.to_thread(migrate, 'downgrade', '022')
                 await asyncio.to_thread(migrate, 'upgrade', 'head')
                 from app.models import Student, Course, StudentKnowledgeMastery
                 sessions = async_sessionmaker(target, expire_on_commit=False)
@@ -104,21 +104,48 @@ async def check(preflight=False):
                     assert values == [4,1], values
                 # 有跨课程同名时降级必须明确失败，事务回滚保留版本及两条账本。
                 result = await asyncio.to_thread(subprocess.run,
-                    [sys.executable, '-m', 'alembic', 'downgrade', '015'], cwd=root, env=env,
+                    [sys.executable, '-m', 'alembic', 'downgrade', '022'], cwd=root, env=env,
                     capture_output=True, text=True, encoding='utf-8')
                 assert result.returncode != 0 and '不能无损降级' in result.stderr
                 async with target.connect() as db:
                     assert await db.scalar(text('SELECT version_num FROM alembic_version')) == heads[0]
                     assert await db.scalar(text('SELECT count(*) FROM student_knowledge_mastery')) == 2
                     def already_correct(sync_conn):
-                        spec = importlib.util.spec_from_file_location('mastery_pk', root / 'alembic/versions/016_mastery_course_primary_key.py')
+                        spec = importlib.util.spec_from_file_location('mastery_pk', root / 'alembic/versions/023_mastery_course_primary_key.py')
                         module = importlib.util.module_from_spec(spec)
                         spec.loader.exec_module(module)
                         with Operations.context(MigrationContext.configure(sync_conn)):
                             module.upgrade()
                         assert sync_conn.execute(text('SELECT kg_degree FROM student_knowledge_mastery ORDER BY course_id')).scalars().all() == [4,1]
                     await db.run_sync(already_correct)
-                print('空库base→head、vector512/HNSW、全部ORM列/主键、016升降级、跨课程同名零覆盖、拒绝有损降级与正确主键不变通过')
+                # 024对已有重复闪卡拒绝升级，保持版本和记录，不做破坏性去重。
+                await asyncio.to_thread(migrate, 'downgrade', '023')
+                async with target.begin() as db:
+                    await db.execute(text("INSERT INTO review_items (stu_id,target_type,kg_node_name) "
+                        "VALUES (:stu,'card','验收重复卡'),(:stu,'card','验收重复卡')"), {'stu':student.stu_id})
+                result = await asyncio.to_thread(subprocess.run,
+                    [sys.executable, '-m', 'alembic', 'upgrade', 'head'], cwd=root, env=env,
+                    capture_output=True, text=True, encoding='utf-8')
+                assert result.returncode != 0 and '存在重复闪卡' in result.stderr
+                async with target.begin() as db:
+                    assert await db.scalar(text('SELECT version_num FROM alembic_version')) == '023'
+                    assert await db.scalar(text("SELECT count(*) FROM review_items WHERE kg_node_name='验收重复卡'")) == 2
+                    await db.execute(text("DELETE FROM review_items WHERE kg_node_name='验收重复卡'"))
+                await asyncio.to_thread(migrate, 'upgrade', 'head')
+                from sqlalchemy.exc import IntegrityError
+                async with target.begin() as db:
+                    await db.execute(text("INSERT INTO review_items (stu_id,target_type,kg_node_name) "
+                        "VALUES (:stu,'card','验收唯一卡')"), {'stu':student.stu_id})
+                    try:
+                        async with db.begin_nested():
+                            await db.execute(text("INSERT INTO review_items (stu_id,target_type,kg_node_name) "
+                                "VALUES (:stu,'card','验收唯一卡')"), {'stu':student.stu_id})
+                    except IntegrityError:
+                        pass
+                    else:
+                        raise AssertionError('NULL question_id重复闪卡未拦截')
+                    assert await db.scalar(text("SELECT count(*) FROM review_items WHERE kg_node_name='验收唯一卡'")) == 1
+                print('空库base→024、vector512/HNSW、全部ORM列/主键、023保护及024重复卡拒绝升级/NULL唯一性通过')
             finally:
                 if target is not None:
                     await target.dispose()

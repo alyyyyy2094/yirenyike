@@ -33,7 +33,7 @@ def _utcnow() -> datetime:
 class PlanService:
     """学习计划：生成落库、当前查询、做题自动核销。"""
 
-    async def _live_map(self, stu_id, course, db):
+    async def _live_map(self, stu_id, course, db, anchors=None):
         """只读当前图有效账本；复用图谱名字出口与既有 UID 兼容纪律。"""
         if course is None or course.course_name != "数据结构" or course.kg_id is None:
             return {}
@@ -58,12 +58,15 @@ class PlanService:
         ))).scalars().all()
         return {m.kg_node_name: m.kg_degree / 5.0 for m in rows
                 if len(nodes.get(m.kg_node_name, [])) == 1
+                and (not anchors or not anchors.get(m.kg_node_name)
+                     or anchors[m.kg_node_name] == nodes[m.kg_node_name][0].get("uid"))
                 and (not m.kg_node_uid or not nodes[m.kg_node_name][0].get("uid")
                      or m.kg_node_uid == nodes[m.kg_node_name][0]["uid"])}
 
     # ── 生成结果落库（backend ai_gateway 在 ai 成功后调用）──────
 
-    async def save_generated(self, stu_id: int, subjects: list[dict], db: AsyncSession) -> dict:
+    async def save_generated(self, stu_id: int, subjects: list[dict], db: AsyncSession,
+                             expected_graph_ids=None, expected_node_uids=None) -> dict:
         """把 ai 学习规划结果落库（只落 status=='ok' 的学科）。
 
         subjects 为 ai /analysis/learning_plan 的 subjects 列表；每个 subject.plan
@@ -81,8 +84,11 @@ class PlanService:
             plan = subj.get("plan") or {}
             if not course_id:
                 continue
-            course = await db.get(Course, int(course_id))
+            course = (await db.execute(select(Course).where(
+                Course.course_id == int(course_id)).with_for_update())).scalar_one_or_none()
             if course is None or course.course_name != "数据结构" or course.kg_id is None:
+                continue
+            if expected_graph_ids is not None and expected_graph_ids.get(course.course_id) != course.kg_id:
                 continue
             if not isinstance(plan, dict):
                 continue
@@ -101,6 +107,12 @@ class PlanService:
                 names[node.get("name")] = names.get(node.get("name"), 0) + 1
             items = self._sanitize_items(plan.get("plan_items"))
             if not items or any(names.get(item["node"]) != 1 for item in items):
+                continue
+            current_uids = {node.get("name"): node.get("uid") for node in data.get("nodes", [])}
+            if expected_node_uids is not None and any(
+                    item["node"] not in expected_node_uids.get(course.course_id, {})
+                    or expected_node_uids[course.course_id][item["node"]] != current_uids.get(item["node"])
+                    for item in items):
                 continue
             live = await self._live_map(stu_id, course, db)
             # 旧 active 计划转 superseded（同学科）
@@ -125,6 +137,9 @@ class PlanService:
                 k: plan[k] for k in ("weak_points", "weekly_plan", "priority_focus")
                 if plan.get(k)
             } or None
+            lp.plan_detail = {**(lp.plan_detail or {}), "_node_uids": {
+                node["name"]: node.get("uid") for node in data.get("nodes", [])
+                if node.get("name") in {item["node"] for item in items}}}
             db.add(lp)
             await db.flush()  # 取 lp.id
 
@@ -195,7 +210,7 @@ class PlanService:
             )).scalars().all())
             course = await db.get(Course, lp.course_id)
             # 旧计划保留展示，不把课程换绑后的同名状态嫁接到旧计划。
-            live_map = (await self._live_map(stu_id, course, db)
+            live_map = (await self._live_map(stu_id, course, db, (lp.plan_detail or {}).get("_node_uids"))
                         if course and lp.kg_id == course.kg_id else {})
 
             item_out = []
@@ -274,7 +289,10 @@ class PlanService:
 
         done = 0
         for it in items:
-            if live >= it.target_mastery:
+            plan = await db.get(LearningPlan, it.plan_id)
+            anchored_live = (await self._live_map(stu_id, course, db,
+                             (plan.plan_detail or {}).get("_node_uids"))).get(kg_node_name)
+            if anchored_live is not None and anchored_live >= it.target_mastery:
                 it.status = "done"
                 it.done_at = _utcnow()
                 it.done_reason = "mastery_reached"
@@ -306,6 +324,16 @@ class PlanService:
         )).scalars().all())
         seen: list[str] = []
         for it in items:
+            plan = await db.get(LearningPlan, it.plan_id)
+            from app.services.course_scope import load_scope
+            try:
+                _, _, nodes = await load_scope(db, plan.course_id)
+            except (ValueError, RuntimeError):
+                continue
+            node = nodes.get(it.kg_node_name)
+            anchor = (plan.plan_detail or {}).get("_node_uids", {}).get(it.kg_node_name)
+            if node is None or (anchor and anchor != node.get("uid")):
+                continue
             if it.kg_node_name not in seen:
                 seen.append(it.kg_node_name)
         return seen

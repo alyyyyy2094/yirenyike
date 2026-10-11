@@ -382,6 +382,20 @@ async def learning_plan(request: Request):
         logging.getLogger(__name__).warning("上期计划未完成项查询失败，本次规划不带连续性输入")
 
     params = {"stu_id": stu_id}
+    from sqlalchemy import select
+    from app.models.course import Course
+    from app.core.database import async_session
+    async with async_session() as scope_db:
+        courses = (await scope_db.scalars(select(Course).where(Course.course_name == "数据结构"))).all()
+        expected_graph_ids = {course.course_id: course.kg_id for course in courses}
+        from app.services.course_scope import load_scope
+        expected_node_uids = {}
+        for course in courses:
+            try:
+                _, _, nodes = await load_scope(scope_db, course.course_id)
+                expected_node_uids[course.course_id] = {name: node.get("uid") for name, node in nodes.items()}
+            except (ValueError, RuntimeError):
+                expected_node_uids[course.course_id] = {}
     if pending_nodes:
         import json as _json
         params["pending_nodes"] = _json.dumps(pending_nodes, ensure_ascii=False)
@@ -401,7 +415,9 @@ async def learning_plan(request: Request):
             from app.core.database import async_session
             from app.services.plan_service import PlanService
             async with async_session() as db:
-                saved = await PlanService().save_generated(int(stu_id), result.get("subjects") or [], db)
+                saved = await PlanService().save_generated(int(stu_id), result.get("subjects") or [], db,
+                                                          expected_graph_ids=expected_graph_ids,
+                                                          expected_node_uids=expected_node_uids)
             persisted = {"saved": saved["plans_saved"] > 0, "plans": saved["plans_saved"], "items": saved["items_saved"]}
         except Exception:
             logging.getLogger(__name__).warning(

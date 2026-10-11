@@ -13,7 +13,7 @@ class StuckPointCreate(BaseModel):
     confirmed: Literal[True]
     description: Description
     evidence: Evidence = ""
-    source: Literal["manual", "chat", "feedback", "review"] = "manual"
+    source: Literal["manual", "chat", "feedback", "review", "operation"] = "manual"
     kg_id: int | None = Field(default=None, gt=0)
     node_name: NodeName | None = None
 
@@ -57,7 +57,7 @@ class StuckPointResponse(BaseModel):
     kg_node_uid: str | None
     description: str
     evidence: str
-    source: Literal["manual", "chat", "feedback", "review"]
+    source: Literal["manual", "chat", "feedback", "review", "operation"]
     status: Literal["open", "resolved"]
     created_at: datetime
     updated_at: datetime

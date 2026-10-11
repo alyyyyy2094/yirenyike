@@ -13,9 +13,11 @@ import { fetchDashboardProgress } from '@/api/learning'
 import { fetchReviewDue, fetchStuckPoints } from '@/api/consolidation'
 import { fetchCurrentPlans } from '@/api/plans'
 import { fetchDailyToday, type DailyToday, type DailyCourseSnapshot } from '@/api/daily'
+import { fetchLearningCalendar, fetchWeeklyReport, type LearningCalendar, type WeeklyReport } from '@/api/insights'
 import { fetchCourses, fetchDashboardNewQuestion, fetchDashboardRecordQuestion, type Course } from '@/api/practice'
 import { fetchCurrentUser, updateProfile } from '@/api/auth'
 import { fetchStuAnalysis, type StuAnalysisResult } from '@/api/analysis'
+import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import request from '@/utils/request'
 
 const router = useRouter()
@@ -44,6 +46,33 @@ const hasAnswerRecord = ref<boolean | null>(null)
 
 // ========== 每日触达：今日画像 + 每日一题（接口失败安静降级不渲染该卡） ==========
 const dailyToday = ref<DailyToday | null>(null)
+
+// ========== 学习日历 + 周报（纵向触达；接口失败安静降级不渲染） ==========
+const learningCalendar = ref<LearningCalendar | null>(null)
+const weeklyReport = ref<WeeklyReport | null>(null)
+const insightVisible = computed(() => learningCalendar.value !== null || weeklyReport.value !== null)
+
+/** 热力格色阶：按当日做题数分四档（0 / 1~2 / 3~5 / ≥6），aly 粉色由浅到深 */
+function heatLevel(answered: number): number {
+  if (answered <= 0) return 0
+  if (answered <= 2) return 1
+  if (answered <= 5) return 2
+  return 3
+}
+
+/** 日历按周一列对齐的周列（backend 已从周一起返回连续天） */
+const calendarColumns = computed<LearningCalendar['days'][]>(() => {
+  const days = learningCalendar.value?.days ?? []
+  const cols: LearningCalendar['days'][] = []
+  for (let i = 0; i < days.length; i += 7) cols.push(days.slice(i, i + 7))
+  return cols
+})
+
+const cellTitle = (d: { date: string; answered: number; correct: number }) =>
+  `${d.date.slice(5)} · ${d.answered} 题 · 答对 ${d.correct}`
+
+const correctRate = (w: { answered: number; correct: number }) =>
+  w.answered > 0 ? `${Math.round((w.correct / w.answered) * 100)}%` : '--'
 const dailyVisible = computed(() => {
   if (!dailyToday.value) return false
   const hasProfile = (dailyToday.value.profile?.courses ?? []).some(
@@ -400,7 +429,7 @@ const navigateToPractice = (subject: any, mode: 'new' | 'record') => {
 onMounted(async () => {
   await loadUserInfo()
   // 学科卡片复用统计卡的 dashboard-progress 结果，少打一次接口
-  const [graphs, progress, due, stuck, plans, answerRecords, daily] = await Promise.allSettled([
+  const [graphs, progress, due, stuck, plans, answerRecords, daily, calendar, weekly] = await Promise.allSettled([
     request.get<GraphInfo[]>('/knowledge/graphs'),
     fetchDashboardProgress(),
     fetchReviewDue(),
@@ -408,6 +437,8 @@ onMounted(async () => {
     fetchCurrentPlans(),
     request.get<{ knowledge_mastery: any[] }>('/learning/progress'),
     fetchDailyToday(),
+    fetchLearningCalendar(26),
+    fetchWeeklyReport(0),
   ])
   if (graphs.status === 'fulfilled' && Array.isArray(graphs.value)) {
     graphCount.value = graphs.value.length
@@ -449,6 +480,12 @@ onMounted(async () => {
   if (daily.status === 'fulfilled' && daily.value) {
     dailyToday.value = daily.value
   }
+  if (calendar.status === 'fulfilled' && calendar.value) {
+    learningCalendar.value = calendar.value
+  }
+  if (weekly.status === 'fulfilled' && weekly.value) {
+    weeklyReport.value = weekly.value
+  }
   loadSubjects(progressValue)
 })
 
@@ -478,7 +515,14 @@ const stats = computed<StatCard[]>(() => [
   { label: '今日待复习', value: dueCount.value === null ? '--' : String(dueCount.value), icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6', to: '/student/review', nudge: (dueCount.value ?? 0) > 0 },
   { label: '未解决卡点', value: openStuckCount.value === null ? '--' : String(openStuckCount.value), icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z', to: '/student/stuck', nudge: (openStuckCount.value ?? 0) > 0 },
   { label: '计划完成', value: planDoneText.value === null ? '--' : planDoneText.value, icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', to: '/student/plan', nudge: (planTotal.value ?? 0) > 0 && (planDone.value ?? 0) < (planTotal.value ?? 0) },
+  { label: '今日专注', value: todayFocusMinutes.value === null ? '--' : `${todayFocusMinutes.value} 分`, icon: 'M12 8v4l3 3M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z' },
 ])
+
+/** 今日学习时长（页面可见时长近似口径，来自日历接口最后一天；时长埋点自 2026-10-11 起积累） */
+const todayFocusMinutes = computed<number | null>(() => {
+  const days = learningCalendar.value?.days
+  return days?.length ? days[days.length - 1].minutes : null
+})
 
 const goStat = (s: StatCard) => {
   if (s.to) router.push(s.to)
@@ -551,6 +595,8 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
       <!-- Hero：头像 + 问候 + 评级 + 座右铭 + 编辑入口 -->
       <section class="hero">
         <div class="hero-glow" aria-hidden="true" />
+        <!-- shader 氛围层（WebGPU；不支持/reduced-motion 时安静降级为纯 CSS hero-glow） -->
+        <ShaderAmbient variant="mesh" />
         <div class="hero-row">
           <span class="hero-avatar mono">{{ avatarInitial }}</span>
           <div class="hero-main">
@@ -611,6 +657,75 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
           </div>
           <span class="stat-value mono">{{ s.value }}</span>
         </component>
+      </section>
+
+      <!-- 学习日历 + 周报（纵向触达；接口失败安静降级不渲染） -->
+      <section v-if="insightVisible" class="section insight-section stagger">
+        <div class="insight-grid">
+          <div v-if="learningCalendar" class="aly-panel insight-card">
+            <div class="insight-head">
+              <h3 class="insight-title">学习日历</h3>
+              <span class="insight-streak" :class="{ active: (learningCalendar.streak ?? 0) > 0 }">
+                🔥 连续 {{ learningCalendar.streak }} 天
+              </span>
+            </div>
+            <div class="heatmap" role="img" aria-label="近 26 周每日做题热力图">
+              <div v-for="(col, ci) in calendarColumns" :key="ci" class="heat-col">
+                <span
+                  v-for="cell in col"
+                  :key="cell.date"
+                  class="heat-cell"
+                  :class="`l${heatLevel(cell.answered)}`"
+                  :title="cellTitle(cell)"
+                />
+              </div>
+            </div>
+            <div class="heat-legend">
+              <span>少</span>
+              <span class="heat-cell l0" /><span class="heat-cell l1" /><span class="heat-cell l2" /><span class="heat-cell l3" />
+              <span>多</span>
+            </div>
+          </div>
+          <div v-if="weeklyReport" class="aly-panel insight-card">
+            <div class="insight-head">
+              <h3 class="insight-title">本周 vs 上周</h3>
+              <span class="insight-week mono">自 {{ weeklyReport.week_start.slice(5) }}</span>
+            </div>
+            <ul class="week-rows">
+              <li class="week-row">
+                <span class="wr-label">做题</span>
+                <span class="wr-value mono">{{ weeklyReport.this_week.answered }}</span>
+                <span class="wr-last">上周 {{ weeklyReport.last_week.answered }}</span>
+              </li>
+              <li class="week-row">
+                <span class="wr-label">正确率</span>
+                <span class="wr-value mono">{{ correctRate(weeklyReport.this_week) }}</span>
+                <span class="wr-last">上周 {{ correctRate(weeklyReport.last_week) }}</span>
+              </li>
+              <li class="week-row">
+                <span class="wr-label">新掌握知识点</span>
+                <span class="wr-value mono">{{ weeklyReport.this_week.mastered_nodes }}</span>
+                <span class="wr-last">上周 {{ weeklyReport.last_week.mastered_nodes }}</span>
+              </li>
+              <li class="week-row">
+                <span class="wr-label">卡点解决</span>
+                <span class="wr-value mono">{{ weeklyReport.this_week.stuck_resolved }}</span>
+                <span class="wr-last">上周 {{ weeklyReport.last_week.stuck_resolved }}</span>
+              </li>
+              <li class="week-row">
+                <span class="wr-label">复习完成</span>
+                <span class="wr-value mono">{{ weeklyReport.this_week.review_done }}</span>
+                <span class="wr-last">上周 {{ weeklyReport.last_week.review_done }}</span>
+              </li>
+              <li class="week-row">
+                <span class="wr-label">学习时长</span>
+                <span class="wr-value mono">{{ weeklyReport.this_week.minutes }} 分</span>
+                <span class="wr-last">上周 {{ weeklyReport.last_week.minutes }} 分</span>
+              </li>
+            </ul>
+            <p class="insight-note">"新掌握"为练过且当前已掌握的近似口径；复习完成自流水上线起统计；时长为页面可见时长近似</p>
+          </div>
+        </div>
       </section>
 
       <!-- 今日画像 + 每日一题（每日触达定时任务；数据缺失/接口失败安静降级不渲染） -->
@@ -1040,6 +1155,130 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   border-radius: 50%;
   background: var(--color-primary);
   flex-shrink: 0;
+}
+
+// ── 学习日历 + 周报（纵向触达） ──
+.insight-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+
+  @media (max-width: 900px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.insight-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* 两卡等高拉伸（dash-layout 同纪律）：日历卡内容不足时垂直居中不留底部的空白 */
+  justify-content: center;
+}
+
+.insight-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.insight-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.insight-streak {
+  font-size: 11px;
+  color: var(--text-tertiary);
+
+  &.active {
+    color: var(--color-primary);
+    font-weight: 700;
+  }
+}
+
+.insight-week {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.heatmap {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  align-content: center;
+}
+
+/* 列均分卡片宽度，格子按列宽取正方形——26 周铺满整卡不留右侧空白 */
+.heat-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.heat-cell {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  flex-shrink: 0;
+
+  &.l1 { background: rgba(244, 114, 182, 0.30); border-color: transparent; }
+  &.l2 { background: rgba(244, 114, 182, 0.55); border-color: transparent; }
+  &.l3 { background: rgba(244, 114, 182, 0.90); border-color: transparent; }
+}
+
+/* 热力图内的格子放大为弹性格（图例的格子保持 11px 基准） */
+.heatmap .heat-cell {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+
+.heat-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+
+.week-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.week-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--bg-divider);
+  font-size: 12px;
+
+  &:last-child { border-bottom: none; }
+
+  .wr-label { color: var(--text-secondary); flex: 1; }
+  .wr-value { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+  .wr-last { font-size: 10px; color: var(--text-tertiary); }
+}
+
+.insight-note {
+  margin: 0;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  line-height: 1.6;
 }
 
 // 今日提醒横幅：todo 品牌粉强调 / done 绿色安静 / guide 中性引导

@@ -28,13 +28,23 @@ export const HOME_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/practice/exercise-records', desc: '做题记录（统计卡：累计做题）', status: 'live' },
   // /review/due 与 /stuck-points?status=open 见 REVIEW/STUCK 清单（2026-10-10 契约测试去重）
   { method: 'GET', path: '/stuck-points?status=open', desc: '未解决卡点数（统计卡：卡点）', status: 'live' },
+  // 学习日历/周报见 INSIGHTS 清单（2026-10-11 纵向触达立项）
+]
+
+/* ---------------- 学习洞察（学习日历 + 周报，纵向触达 2026-10-11） ---------------- */
+
+export const INSIGHTS_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/learning/calendar?weeks=26', desc: '学习日历：按 UTC 日聚合做题数（周一列对齐）+ 连续作答天数（streak 宽口径）+ 每日学习时长分钟数', status: 'live' },
+  { method: 'GET', path: '/learning/weekly?offset=0', desc: '周报：本周 vs 上周七指标（做题/正确率/新掌握/卡点解决/复习完成/学习时长；周起始周一）', status: 'live' },
+  { method: 'POST', path: '/learning/time-log', desc: '学习时长批量上报（页面可见时长近似；单段服务端 clamp ≤3600s、批量 ≤50、非法项安静跳过；2026-10-11 落地）', status: 'live' },
 ]
 
 /* ---------------- 今日复习（SM-2 间隔重复队列，落地方案·方向四） ---------------- */
 
 export const REVIEW_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/review/due', desc: '到期复习项清单（题 + 知识点两类，判分后自动入队）', status: 'live' },
-  { method: 'POST', path: '/review/{item_id}/grade', desc: '三档回忆自评：忘了(重置明天) / 费劲(间隔微增) / 顺利(1→6→×EF)', status: 'live' },
+  { method: 'GET', path: '/review/due', desc: '到期复习项清单（题 + 知识点 + 概念闪卡三类，闪卡附 card_meta 内容快照）', status: 'live' },
+  { method: 'POST', path: '/review/cards/generate', desc: '知识点闪卡批量生成（单次≤10；节点存在性以 ai 图数据为准，模板组卡零 LLM；新卡次日到期，2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/review/{item_id}/grade', desc: '三档回忆自评：忘了(重置明天) / 费劲(间隔微增) / 顺利(1→6→×EF)；同事务写评分流水（周报数据源）', status: 'live' },
   { method: 'GET', path: '/review/forecast?days=7', desc: '未来 7 天到期量前瞻', status: 'live' },
   { method: 'DELETE', path: '/review/{item_id}', desc: '移出复习队列', status: 'live' },
 ]
@@ -106,6 +116,30 @@ export const EXAM_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/exam/advice', desc: 'LLM 复习建议文案（规则算优先级、LLM 只管说法；失败回退规则文案）', status: 'live' },
 ]
 
+/* ---------------- 视频导入（B 站链接 → 学习笔记，docs/plans/智教慧学-视频导入-视频转笔记） ---------------- */
+
+export const VIDEO_ENDPOINTS: EndpointSpec[] = [
+  { method: 'POST', path: '/video/notes', desc: '提交视频转笔记任务（B 站 / YouTube；异步；字幕优先转写兜底；参数 style 三档 / screenshot / video_understanding）', status: 'live' },
+  { method: 'POST', path: '/video/notes/upload', desc: '上传本地视频生成笔记（ffmpeg 提音频 → whisper 转写，零平台接口依赖）', status: 'live' },
+  { method: 'GET', path: '/video/notes/status/{task_id}', desc: '轮询任务状态；terminal 时幂等回写并返回笔记 Markdown（目录锚点 + 原片时间戳跳转 + 截图内嵌）', status: 'live' },
+  { method: 'GET', path: '/video/notes', desc: '视频笔记清单（新→旧，不含正文）', status: 'live' },
+  { method: 'DELETE', path: '/video/notes/{id}', desc: '删除视频笔记（仅本人；顺带清理原片截图）', status: 'live' },
+  { method: 'POST', path: '/video/notes/{id}/merge', desc: '一键合并进图谱：markdown 转交既有 merge 管线（确认制在前端合并预览承载；目标图缺省第一张 completed，2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/video/notes/{id}/questions/generate', desc: '从视频笔记出练习题草稿（共用 ai 出题端点，草稿不入库；超时 180s 适配 LLM，2026-10-11 落地）', status: 'live' },
+  { method: 'GET', path: '/video/capabilities', desc: '能力探测（vl_ready 多模态配置 / whisper 模型缓存 / ffmpeg），前端开关明牌', status: 'live' },
+  { method: 'GET', path: '/video/notes/shot/{task_id}/{file}', desc: '原片截图文件转发（笔记内嵌图片同域可达）', status: 'live' },
+]
+
+/* ---------------- 结构操作（过程性知识载体 M1 栈队/M2 链表/M3 树遍历+账本，docs/plans/智教慧学-结构操作交互题） ---------------- */
+
+export const OPERATION_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/operation/questions', desc: '结构操作题单（四类结构：栈/队列/链表/树遍历；expected_ops 随题下发供前端即时反馈；2026-10-11 落地）', status: 'live' },
+  { method: 'GET', path: '/operation/status', desc: '结构操作三态统计（每题取最新判分，练习页模块卡口径；2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/operation/questions/{id}/submit', desc: '终判：后端状态机对全操作序列复算（练习式错步可重试）；做对按客观题口径入掌握度、错步出卡点候选（确认制，2026-10-11 M3 落地）', status: 'live' },
+  { method: 'POST', path: '/operation/questions/generate', desc: 'AI 出结构操作题草稿（链表/树遍历；ai LLM 产稿 → backend 状态机校验器逐题把关，不合格明牌淘汰；草稿不入库，超时 180s，2026-10-11 M2 落地）', status: 'live' },
+  { method: 'POST', path: '/operation/questions/ingest', desc: '草稿确认入库（确认制第二步：前端勾选 + 服务端再过校验器防直灌坏题，单次≤10，2026-10-11 M2 落地）', status: 'live' },
+]
+
 /* ---------------- 既有核心功能（已接通，入口见导航） ---------------- */
 
 export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
@@ -121,6 +155,9 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
   { method: 'GET', path: '/practice/next-question', desc: '需学生登录；当前课程图刷题：无有效判分优先+当前错题重现（含分数题六分线），支持知识点/来源卷过滤', status: 'live' },
   { method: 'GET', path: '/practice/question-status', desc: '需学生登录；当前课程图最新有效判分right/wrong，无有效判分不返回键（分类题库徽标）', status: 'live' },
+  { method: 'GET', path: '/practice/coverage', desc: '题库覆盖度全景（红=零题/黄=1~2/绿≥3 题源口径；章节聚合复用掌握度层级口径；priority_gaps 低掌握零题置顶；实时查询，2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/practice/questions/coverage-generate', desc: '缺口补题草稿（双锚定：教材切片锚内容 + 同课程近题锚风格；kg_node_name 服务端强制为缺口节点；草稿不入库走 ingest 确认制，2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/practice/questions/ingest', desc: 'AI 出题草稿确认入库（pending_confirm 落库口，视频笔记出题/覆盖缺口补题共用；服务端二次净化，2026-10-11 落地）', status: 'live' },
   { method: 'POST', path: '/ai/analysis/learning_plan', desc: '学习规划（方向五已落地：结构化计划项落库，查看走 /learning/plans/current）', status: 'live' },
   { method: 'GET', path: '/learning/plans/current', desc: '当前学习计划（结构化计划项+进度+live 掌握度，需登录）', status: 'live' },
   { method: 'DELETE', path: '/learning/plans/items/{id}', desc: '移除计划项（条目可增删纪律，仅本人计划内可删，需登录）', status: 'live' },

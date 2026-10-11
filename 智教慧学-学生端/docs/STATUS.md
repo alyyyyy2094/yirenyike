@@ -3,6 +3,13 @@
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
 > 更新日期：2026-10-11
 
+## 2026-10-11 B 主线4f8f00b合流收口（最新）
+
+- [x] 主线015→021保留，B补强顺延022→023，024补闪卡NULL唯一性；唯一head024，保留统一卡点及operation来源。
+- [x] 补覆盖/补题当前图与UID、操作题JSON身份快照及同事务入账/故障回滚、计划UID和生成版本冲突、周报隔离及主观六分线、闪卡身份快照和冲突明牌。
+- [x] 后端295项、前端类型检查/63项回归、禁用模型导入冒烟；真实独立base→024/023保护/024重复卡与NULL保护、AGE/JWT/操作题HTTP及补题/闪卡、022卡点专项通过。详情见B主线合流与新学习载体验收.md。
+- [ ] 旧B编号既有库升级方案与整链降级未验收；原库未改。旧计划/通用种子无历史UID不伪造回填；统计created_at和操作题活动口径保留边界。真实模型由A、页面由C验收，本轮本地提交不推送。
+
 ## 2026-10-11 B 后端收口
 
 - [ ] 最新fetch主线已到4f8f00b（新增视频、闪卡、日历周报、操作题、覆盖分析等）；尚未合入。已确认015/016迁移编号与B重复、CoverageService调用B_get_graph_name参数不兼容；其它身份与统计核对清单见B最新主线核对-2026-10-11.md。旧196项结果不代表新主线组合通过。
@@ -76,6 +83,77 @@
 - [ ] B与AI负责人待联调：AI评分应提供明确失败状态，当前仅兼容两种既有失败文案；其它被包装为合法0分的故障B无法可靠区分。原图阅卷、评分质量及浏览器闭环未验收。
 
 - [x] B：2026-10-09合入主线59b7273并统一卡点ORM/CRUD/前端接口兼容，保留提炼/归并/注入/重做；新增012接011，主线010保留。归并图/名/UID隔离、重做当前图、迁移锚点双写。独立库随机schema010→012升降级/回填/外键通过，原库与独立public未改；真实AGE/模型/浏览器仍待验收。
+### 全端 shader 氛围层与高光时刻微光（2026-10-11，feature/shader-ambience，简约高级感）
+- [x] **接入 shaders.com 组件库**（`npm install shaders`，WebGPU + 官方 Vue 入口，MIT）：统一封装 `components/ShaderAmbient.vue`——五种 variant（mesh=Hero 氛围 / flow=空态流云 / leak=判定横幅扫光 / sparkle=达成星芒 / edge=核销描边流光），品牌粉 #f472b6 + 邻近紫极淡参数。**三道降级闸缺一不渲染**（父容器本有 CSS 静态底，降级=只是少了动效不穿帮）：①prefers-reduced-motion（DEV 构建 `?shader-force=1` 调试逃生口可绕过）②WebGPU requestAdapter 探测 ③运行中 GPU 永久失败（Shader @unavailable 事件）；懒加载动态 import('shaders/vue') 不进主包；页面隐藏 pause / 回可见 resume；深浅双主题分档透明度（深 0.16/浅 0.07 档）
+- [x] **P1 主页 Hero 氛围层**：MeshGradient（粉+紫 3 色点慢游）叠在原 hero-glow 之上，hero-row 内容 z-index 在光层之上；深色主题明显、浅色极淡，WebGPU 不可用回退纯 CSS hero-glow
+- [x] **P2 高光时刻微光（动效只给里程碑，平时答题只有文本横幅）**：①刷题流连对每满 5 题 → 判定横幅 LightLeak 扫光 1.6s；②掌握度向上跨越 0.7 已掌握线（与图谱染色绿档同线）→ Sparkle 星芒 2.2s + 横幅里程碑文案——提交前 watch 当前题 kg_node_name 记录 before（fetchMasteryBatch 既有接口首次前端封装 + 竞态防御），判对后查 after 对比，before 缺失不触发（无对照不算突破）；③学习计划项新核销 → LightEdge 描边流光 2.5s——localStorage 按计划 id 存上次 done 快照对比新 done（首次见到只记快照不闪，防换新计划闪一片；上限 2 个）；④结构操作题"一次通过"→ 结算面板 Sparkle 1.8s。判据全部抽 `utils/shaderMilestones.ts` 纯函数（vitest 8 项）
+- [x] **P3 空状态氛围**：ReviewQueue 复习清空态 + PracticeHome 冷启动无课程空态挂 FlowingGradient 极淡流云（该空态仅空库出现，本库有全局课程未触达；组件与复习页同款已验证）
+- [x] 验证：vue-tsc 0 错误；vitest 新增 8 项全量 **63** 过（连对计数/0.7 边界两侧/跨线方向/null 不触发/新核销对比三态）；**真实浏览器点验（WebGPU intel adapter 实机渲染）**：Hero mesh 深浅双主题截图 ✓、复习页空态流云 ✓、操作题真实做对"一次通过"→ settle 出现 +600ms canvas 挂载 ✓、判定横幅 leak+sparkle 双层待命挂载 ✓；**降级路径多点实证**——本机自动化浏览器系统级开启"减弱动态效果"，所有无 shader-force 的路径（Hero/横幅/结算）全部安静降级 0 层 0 报错，静态底正常显示
+- 已知边界：自动点验环境为 reduced-motion，`?shader-force=1` 仅 DEV 构建生效（生产用户 reduced-motion 下一律静态，符合可访问性纪律）；LearningPlan 核销扫光需真实核销事件未在浏览器触发（对比逻辑 vitest 覆盖、LightEdge 组件已在操作题侧验证）；PracticeHome 冷启动空态仅空库出现；WebGPU 浏览器兼容面（Chrome/Edge 113+、Safari 18+、Firefox 141+ Win）之外的浏览器全部走降级闸 ②
+
+### 两项线上修复（2026-10-11，用户实测反馈）
+- [x] **覆盖分析同名行重复**（用户报"出现四个队列"）：诊断确认图数据正常（0 同名节点/0 重复边），根因是 **KG 构建产物的多父知识点**——同一知识点被多个章节"包含"（真实图 103 个，如「队列」×4 ← 第3章/3.3/3.4/3.5，教材多节讲同一概念），覆盖收集按章节递归时每个父章产出一行。修复：收集按知识点名字全局去重（挂接/题库/掌握度全按名字聚合，覆盖视图天然按名字唯一）；去重后全景 340→**239 节点**（消除 101 行重复），真实库验证「队列」×1 零残留。**顺带发现既有问题未修**：mastery_service._build_chapter_node 的章聚合对多父知识点重复计权（影响课程掌握度均值的权重分布，行不重复显示），建议单独治理
+- [x] **学习时长上报全量丢失**（日志排查覆盖问题时发现）：前端 toISOString() 带 UTC 时区（aware），PG 列 naive——asyncpg 插入直接 DataError，**用户真实时长数据一直没落库**（第二批上线时的漏网缺陷，sqlite 测试不报）。修复：record_time 入库前 aware → naive UTC（astimezone + 剥 tzinfo，与全库 UTC 纪律一致）；真实验证带 tz ISO 上报 200 落库 + 日历分钟数正确。注：冒烟脚本经系统代理会 502，httpx 须 trust_env=False（与 ai 侧 SSL 报错同源）
+
+### 视频转写模型加载被系统代理劫持——缓存即零网络加载（2026-10-11，用户实测报错）
+- [x] **现象与根因**：视频转笔记音频转写失败 `LocalEntryNotFoundError`——**模型缓存完整（142MB）却报"本地缓存找不到"**。实测三事实：① `WhisperModel` 默认每次加载都向 HF 端点做存在性校验（local_files_only=False），即使模型已完整缓存；② huggingface_hub 底层 requests 在 Windows 上拾取注册表系统代理（127.0.0.1:7892），该请求被间歇劫持返回"伪 200 无 HF 头"→ FileMetadataError；③ 对照实验：纯断网（ConnectionError）hub 会回退本地缓存正常加载，但 FileMetadataError 类别**不回退**直接抛错——本机代理 TLS 劫持（STATUS 已知问题 11 同源）的又一发作形态，huggingface_hub 无 trust_env 旋钮、代码层绕不开
+- [x] **修复**：`transcriber._get_model` 按缓存权重（快照下 model.bin——下载中断的"有目录无权重"半成品缓存仍走联网补齐）决定 `local_files_only`：缓存完整即零网络加载，对代理劫持免疫，冷启动 3.3s→1.0s；`is_model_cached` 就绪门禁语义不变。回归 `test_get_model_local_files_only_follows_cache` 三分支（无缓存联网/有权重零网络/半成品联网），ai 全量 **275** 过 + 真实缓存冒烟（日志明牌"本地缓存"）
+
+### 结构操作题面陈述修复——回应"期望序列不可推导=猜谜"（2026-10-11，用户实测反馈）
+- [x] **归因与修复**（拍板记录二，alembic **021**）：树遍历题无此问题（规则在题面唯一可推导），但栈/队列/链表题原题面只有短标题，期望序列是私定剧本、不可推导=只能猜——题面设计缺陷。修复为**模拟执行型题面**：`operation_questions` 加 `description` 列，题面明示完整操作序列（"空栈依次执行：push A → … pop → push D，注意 pop 弹的是栈顶 C"），学生照题面精确执行并观察结构变化（教材"画出依次操作后结果"的数字化），expected 与题面一一对应零猜测；种子题 9 道 021 统一 UPDATE 改写；validate_draft 强制题面陈述非空（缺则淘汰）+ ai 出题 prompt 同步；前端做题页显示题面陈述框 + **题目选择器**（带每题最新判分三态）+「跳过」按钮（选题自由）。修两坑：FastAPI response_model 过滤未声明字段（OperationQuestionOut 漏 description 致前端拿不到）；一次 backend 重启未生效（端口未释放新进程启动失败，health 200 来自旧进程——重启后必须核对进程启动时间）
+- 验证：backend 41 项（validate_draft 题面门 + ingest 落库 description）全量 **205** 过、vue-tsc 0、vitest 55；升库 021（种子题面补写核对）；浏览器点验（题面陈述渲染/选择器切题/跳过）全通。后续方向（v2 再议）：推导型题面（给目标状态自行推序列）与多解判定
+
+### 功能拓展第四批落地——题库覆盖缺口分析 M1+M2（2026-10-11，docs/plans-nine-features 续）
+- [x] **九项拓展第 7 项做完（覆盖全景 + 缺口补题）**：`GET /practice/coverage`（M1 纯只读实时聚合零缓存）——三档口径 = "有题"（uncovered 零题/thin 1~2/covered ≥3，题源口径与掌握度染色同视觉语言不同语义、图例明牌）；章节聚合复用 mastery_service._parse_hierarchy "包含"边层级口径（子章知识点并入顶级章，不发明第二套层级）；priority_gaps 零题节点按"有作答且掌握 <0.3"最痛置顶（拍板记录 2，与期末急救 ROI 同源）。**缺口补题（M2 双锚定）**：`POST /practice/questions/coverage-generate`——内容锚定教材切片（chunk 实体标注命中节点，≤2 片/6000 字，与闪卡出处同口径；无切片 400 明牌拒绝）+ 风格锚定同课程最近 3 道单选题 few-shot；复用 ai 共用出题端点 /questions/generate（KG flash 档，零新 ai 代码）；kg_node_name 服务端强制为缺口节点（红线 6）；入库走既有 /practice/questions/ingest 确认制（一份落库口三处消费）。前端：PracticeHome 第四 tab「覆盖分析」（CoveragePanel：图例/四格总览/最痛缺口 Top10/按章折叠分组三档圆点/缺口行 AI 出题；dialog 草稿勾选入库后刷新实时反映）+ ?tab=coverage 深链。**无迁移零新表**
+- 验证：backend 新增 7 项（三档边界/子章并入/缺口排序/无图降级/双锚定内容组装与强制挂接/无切片拒绝/ai 挂降级 502）全量 **205** 过；vue-tsc 0 错误、vitest 55 过；**真实冒烟**：全景实证（340 节点/零题 166/偏薄 127/已覆盖 47、缺口 170 条低掌握置顶）→ 真实 LLM 对缺口节点「图」出 3 道草稿（单选/判断/填空，内容忠实切片原文，挂接强制）→ ingest 入库 → 覆盖查询实时「图」0 题红档→3 题绿档；浏览器点验（tab 深链/总览/缺口清单/dialog 渲染）全通。已知边界：ai LLM 调用偶发环境 SSL 拦截安静降级空草稿（前端明牌"生成失败可重试"，重试即恢复）；同名节点的重复行是图数据现状诚实呈现（挂接主键就是名字）
+- 拍板记录见立项文档五·二节（练习页 tab/低掌握零题置顶/KG flash 档/双锚定与强制挂接口径）
+
+### 功能拓展第三批落地——结构操作交互题 M1+M2+M3 全量（2026-10-11，docs/plans-nine-features 续）
+- [x] **九项拓展第 6 项做完（四类结构 + AI 题源 + 账本闭环）**：alembic **019/020** `operation_questions` + `operation_records`（独立小表不并入五题型判分口径；种子题 9 道：栈 3/队列 3/树遍历 3 迁移内置，均过校验器自证可解；020 顺修 bulk_insert 显式 id 不推进 PG 序列的 setval）。后端纯规则状态机 `operation_service`：序列槽位模型四类结构（栈=槽位+top、队列=槽位+front/rear、链表=节点值序列 head 隐含首位、树遍历=静态树按序点选无状态转移）；`validate_question_payload` 确定性校验器（结构不变量/操作词表白名单/期望序列可走通；树遍历强制"期望序列 === 树本身算出的遍历序"）。**AI 只做题源**（M2）：ai `operation_gen`（KG flash 档 + 三级 JSON 容错，链表/树两套 prompt）→ backend `/operation/questions/generate` 转发后逐题过校验器（不合格明牌淘汰 + 原因）→ `/operation/questions/ingest` 确认制落库（服务端二次校验防直灌）。**账本闭环**（M3）：做对按客观题口径入掌握度（mastery_service OBJECTIVE_TYPES 扩 'operation'，判对满账/判错零账；课程缺省首课程惯例解析 kg_id）；错步产出卡点候选（source 新枚举 **'operation'**，020 扩 stuck_points 约束）→ 结算面板「记入卡点」确认制走既有 POST /stuck-points。**防两端漂移**：operationMachine.ts 同逻辑 TS 移植（含 placeTree 中序位布局），共享 operationFixtures.json 17 组场景逐字断言文案。前端：Canvas 四形态（栈纵向 top/队列 front·rear/链表 head→→NULL/树 SVG 连线 + 圆节点点选 + 访问序号徽标）+ 页面三段操作条（值池 ∪ 画布节点值动态并集、位号池随长度伸缩）+ AI 出题 dialog（题型/数量/草稿勾选/淘汰原因明牌）+ 结算卡点候选卡
+- 验证：backend **41** 项（新增链表/树单测 + 账本闭环 + 草稿校验）全量 **198** 过；ai 新增 5 项全量 **274** 过；vitest **33** 项全量 **55** 过；vue-tsc 0 错误；实库升 020（9 种子 + 卡点约束）。**真实链路冒烟**：ingest 链表题 → 错步重试走通（mastery_recorded + source=operation 候选）→ 卡点落库过新约束 → mastery batch 实证「单链表/二叉树」1.0 mastered → 树种子 perfect；**真实 LLM 出题**：链表 3 道草稿校验器逮住 1 道 LLM 幻觉（"删除不存在的 B"）明牌淘汰、2 道入库后实战 perfect 入账；树遍历 2 道草稿全过（遍历序一致校验）。**浏览器点验**：树画布（错点当场指出/序号徽标/SVG 渲染）、链表画布（head→→NULL、三段操作条、AI 题一次通过入账）、AI dialog 渲染全通。修两坑：bulk_insert 序列 setval；链表按值删除目标不在值池（值池 ∪ 现有节点值动态并集）
+- 已知边界：AI 出题单次 ≤5 道、180s 超时窗（LLM 慢时前端明牌"生成中"）；树遍历 AI 草稿偶发遍历序不一致被校验器整题淘汰（重试即可）；掌握度入账要求题挂 kg_node_name 且库内存在课程（种子题均挂"栈/队列/二叉树/链表"）
+- 拍板记录见立项文档五·二节（练习式重试/树 ≤7 节点/M2 出题走 KG_MODEL_* 档/种子题迁移内置等）
+
+### 功能拓展第二批落地——视频笔记消费深化 + 学习时长埋点（2026-10-11，docs/plans-nine-features 续）
+- [x] **视频笔记一键合并进图谱**：backend `POST /video/notes/{id}/merge`——markdown 落盘临时 .md 后以 JSON `{file_path, graph_name, kg_graph_id, source_name}` 转交既有 kg merge/upload 管线（backend→ai 一跳本就不是 multipart，零新合并逻辑；收编拦截/别名建议/向量挂载/切片补灌全部既有防线继承；目标图缺省第一张 completed，显式 id 404 校验）；**确认制不绕过**——只发起，LLM 抽取差集仍走既有 pending_confirm 预览。前端：清单卡「合并图谱」按钮 → 发起后自动切「笔记合并」tab，MergePanel 新增 `startFromTask` expose（已有 task_id 跳过上传区直接轮询预览），KnowledgeLibrary 中转（pendingMergeTask + watcher + nextTick，兼容 KeepAlive 唤醒/首挂两态）
+- [x] **AI 从笔记出题（共用出题组件落成）**：ai 新模块 `question_gen/`（内容无关，首个消费者视频笔记、后续覆盖缺口补题共用）——`POST /questions/generate` LLM 草稿 + **确定性净化**（五码归一白名单/单选多选选项-答案字母一致性/判断答案 true/false 白名单/难度 clamp/字段截断，不合格整题丢弃"宁可少一道不出坏题"）；复用 KG flash 档与 `_parse_llm_json_response` 三级容错，失败安静降级空列表。backend `POST /video/notes/{id}/questions/generate`（转发，timeout 180s 适配 LLM）+ **`POST /practice/questions/ingest` 确认制落库口**（服务端二次净化：题型码对齐判分白名单 fill_blank→Fill_blanks/课程缺省首课程/kg_id 随课程继承）。前端：清单卡「AI 出题」→ dialog 草稿勾选（默认全选/题型徽标/挂接名/答案解析展示）→ 入库 toast 明牌跳过数。实测课程内容笔记出 4~5 道高质量单链表题，挂接全是基准图真实术语（节点/头结点/指针域/单链表）
+- [x] **学习时长埋点（time-on-task M1+M2）**：alembic **018** `study_time_log`（scene 白名单/服务端 clamp ≤3600s 第二闸/批量 ≤50，非法项安静跳过）。前端 `useStudyTimer` composable——visibilitychange 可见性时钟（隐藏即结算，挂机不计）+ 60s 心跳滚动切段 + 卸载 `fetch keepalive` 上报 + 失败安静丢弃永不阻塞主链路；构造逻辑抽 `utils/studyTime.ts` 纯函数（<5s 噪声丢弃/30min 封顶/ended_at 按封顶推导，vitest 覆盖）。挂载练习页×2/复习页/图谱页（探索确认页面级无 KeepAlive，unmount 即收段）。消费：日历 API 每日 minutes + 周报"学习时长"行（七指标）+ 主页第 6 张统计卡"今日专注 X 分"（读日历末日，接口失败 '--'）
+- 验证：backend 新增 16 项回归（转交 payload/临时文件落盘/默认图解析/越权 404/未完成 400/出题转发 timeout/入库归一净化/课程继承/时长白名单 clamp 批量上限/日历周报分钟数）全量 **157** 过；ai 新增 8 项（归一/选项答案一致性/判断白名单/上限截断/短内容拒/失败降级）全量 **269** 过；vitest 新增 4 项全量 **22** 过；vue-tsc 0 错误；实库升 018。**真实链路冒烟**：真实 LLM 出题（3s，草稿字段齐）→ 入库 → 题库可查；合并发起 → 真实 LLM 抽取 → **pending_confirm 预览**（新建 12/合并 2/新边 25）→ 放弃零落库。**浏览器全链路**：AI 出题 dialog 真实生成 5 道四题型（视觉 ✓）→ 入库 toast「已入库 5 道」→ DB 落库（挂接全图内术语）；「合并图谱」→ 确认框 → 自动切「笔记合并」tab → MergePanel 预览渲染 → 放弃清理
+- 已知边界：**门禁语义**——王道导学片笔记（广告性质内容）合并会被内容相关性门禁明牌拦截（改善项 5 正确工作，错误可重试/明牌原因）；出题忠实于笔记内容（导学片会出"课程由谁讲授"这类题——输入质量决定输出，界面明牌"AI 生成请过目核对"）；时长为页面可见时长下界近似（30min 封顶/失败丢弃不补偿）；出题确认面板 v1 内嵌 VideoNotePanel（覆盖缺口 M2 复用时再抽共用组件——ai 端点与 ingest 落库口已是共用）
+- 冒烟残留清理：出题入库的测试题已删（题库回 198→测试后 203 为 browsee2e 号浏览器入库的 5 道真实单链表题，留库作种子）
+
+### 功能拓展第一批落地——闪卡 + 日历周报 + 技能树（2026-10-11，docs/plans-nine-features 续）
+- [x] **拍板先行**：三篇 plans 文档追加"拍板记录"节（锁形克制视觉/依赖分层为底；卡题分区/批量≤10/复用 DELETE；streak 宽口径/统计卡下通栏/周起始周一）
+- [x] **知识点闪卡**（alembic **016**）：不新增 kind 列——`review_items.target_type` 枚举扩展 **'card'**（'node' 已有去练语义不混载，唯一约束天然保证每生每知识点一张卡）+ `card_meta` JSONB 内容快照（图谱描述/教材章节路径/文件名，生成时点定格，due 零额外取数）。生成 `POST /review/cards/generate`：节点存在性以 ai 图数据为准（直连 `/kg/graph/data` trust_env=False，同 mastery_service 模式；不可用 502 明牌不安静生成空卡）、出处从切片实体标注取章节路径、批量≤10 超出 omitted 明牌、新卡次日到期（SM-2 新卡纪律）、保存点逐卡回退防并发重名。SM-2 调度/due/forecast/grade/DELETE 全部零改动复用；卡背出处实测命中（"循环队列→数据结构 > 第3章 栈和队列 > 3.3 队列的定义与实现"）。前端：复习页"概念闪卡"分区（与题分区呈现——拍板）、点击翻面先回忆后看答案、三档评分/移除复用既有语义（移除加确认框）；图谱节点详情"加入复习"入口（Chapter 不参与）
+- [x] **学习日历 + 周报**（alembic **017** `review_grade_log` 评分流水，与 grade 同事务落库不设复习项外键）：新路由组 `insights.py`——`GET /learning/calendar?weeks=26`（明细实时聚合按 UTC 日分桶、周一列对齐、streak 宽口径今天缺从昨天回溯）+ `GET /learning/weekly?offset=N`（本周 vs 上周六指标：做题/正确率/新掌握/卡点解决/复习完成；新掌握=窗口有作答且当前 kg_degree≥3.0 近似口径、卡点按 updated_at 近似、复习完成自流水上线起积累——三条近似口径界面明牌）。聚合模式照 daily_service 拉明细 Python 分桶（跨 SQLite/PG 可复算），不读 daily_profiles 快照（时点值不回刷）。前端：主页统计卡与今日画像之间通栏"学习日历+周报"（GitHub 风格热力格四档粉、🔥连续 N 天、六行对比块），接口失败安静降级不渲染
+- [x] **技能树闯关地图 M1**（纯前端零新接口）：`utils/skillTree.ts` 纯函数状态机——"依赖/前提"边（trim 后精确匹配、source=前置→target=依赖方与写入端 prompt 同口径）+ 掌握度四态（锁定/解锁未学/进行中/已掌握），**解锁线 0.7 与染色绿档同线不发明第二套口径**；锁定只作用于未学节点（在学不堵死）；前置环宁解锁勿假锁（O(V·E) 环检测，图规模百级）；自环防御跳过（读接口不过滤）；章节节点不参与四态。KnowledgeExplore 工具栏"技能树"按钮（与总览/薄弱视图互斥）+ 左侧"可学清单"面板（按章分组并集语义、四态计数、行点击直达刷题流/无课程回退 kg_node_name 转发）+ 图中锁定节点 🔒 前缀与灰显（KG2D 标签/水球名/缓存签名三处小改）
+- 验证：backend 新增 17 项回归（生成幂等/not_in_graph/批量上限/快照出处/次日到期/评分流水/日历分桶/streak 断签回溯/周窗口六指标/offset 回看/冷启动）全量 **145** 过；vitest 新增 8 项（四态/0.69 vs 0.70 边界/环解锁/自环/章节跳过/可学清单排序）全量 **18** 过；vue-tsc 0 错误；实库 alembic 015→017 升级 ✓；真实 API 冒烟 **18/18**（随机新号注册→冷启动日历周报→真实图生成闪卡带真实切片出处→幂等→提前到期 due 附 card_meta→评分流水→周报联动 review_done=1→未登录 401/空名单 422）；浏览器 E2E（browsee2e-card 造数）：主页热力格/streak=2/周报六行 ✓ → 复习页闪卡 3 张带出处、翻面评分 3→2 ✓ → 技能树 242 知识点=122 锁+119 可学+1 已掌握（与该号 mastery 恰 0.7 自洽）、去练跳转 flow URL 正确 ✓
+- 已知边界：闪卡卡面为生成时点快照（图谱描述更新不回刷，界面明牌）；复习完成数不回溯（上线前日期如实为 0）；技能树 M1 无专属拓扑布局视图（M2 待做：依赖分层为底、章归属色彩标注——拍板记录）；个别噪声依赖边假锁定靠"忽略锁定"逃生口（点锁定节点仍可强行去练）；IAB 自动化对技能树按钮 Playwright 派发偶发失灵（已知环境问题，页面内原生 click 验证正常）
+- **实现偏离说明**：立项设计写"review_items 加 kind 列"，实现改为扩展既有 `target_type` 枚举（同判别语义、少一列，'node' 行语义保留不混载）——探索发现模型已有 target_type+kg_node_name 双列，扩展即达成设计意图
+
+### 功能拓展九项立项（2026-10-11，docs/plans-nine-features，其中三项已于同日落地见上节）
+- [x] **立项设计 9 篇入库 `docs/plans/`**（只新增不改写，决策记录）：①技能树闯关地图（依赖边+掌握度→锁定/解锁四态，纯前端 M1 起步）②知识点闪卡（KG 描述模板组卡零幻觉，review_items 加 kind 复用 SM-2）③自组模拟考（规则组卷+刷题流 exam 通道，作答走既有 submit 不建平行账本）④学习日历+周报（exercise_records 按日聚合热力格；复习评分需新流水表 review_grade_log 从上线起积累）⑤结构操作交互题（栈队/链表/树遍历三类，纯规则状态机判定，AI 只做题源走确认制——九项中工作量最大差异化最强）⑥费曼检验（学生讲 AI 评点三段式 ✓△✗，软证据不动账本）⑦题库覆盖缺口分析（260 节点 vs 102 挂接的全景缺口，M2 补题双锚定+pending_confirm）⑧视频笔记消费深化（一键合并走既有 merge 管线零新概念 + 笔记出题共用确认制组件）⑨学习时长埋点（可见性时钟+合批上报，30min 封顶防虚增）
+- 共性设计判断：**"既有数据新消费"优先**（①②③④⑦几乎全在现有账本/图谱上做文章）；AI 生成类（⑤⑦⑧出题）一律 pending_confirm 确认制；账本单一来源不引入平行记账；掌握度唯一变化源仍是做题判分
+- 建议推进顺序：~~技能树 / 闪卡 / 视频笔记深化 / 时长埋点~~（均已落地 2026-10-11）→ **覆盖缺口 M1 / 模拟考**（下一个，低成本高确定性；覆盖缺口 M2 补题可直接复用已成型的共用出题组件）→ 结构操作题 / 费曼检验（独立里程碑）；动工前先确认各文档"待拍板问题"节
+
+### 视频导入二期——多平台 / 转写兜底 / 笔记增强 / 视频理解（2026-10-11，feat/video-note 续）
+- [x] **多平台（用户需求①）**：B 站 + **YouTube**（yt-dlp 字幕 vtt/json3 解析、元信息，代理 `YTDLP_PROXY` 可配）+ **本地视频上传**（backend multipart 存临时文件 → ffmpeg 提音频，零平台接口依赖的可靠底座）；抖音/快手明确不做（BiliNote 自身实现即脆弱网页接口）
+- [x] **转写兜底（推翻一期取舍 2，多平台后的刚需）**：faster-whisper CPU int8（默认 base 档 `WHISPER_MODEL_SIZE` 可配，hf-mirror 下载约 140MB，惰性单例）；获取链变为**平台字幕 → 音频转写 → 明牌**，whisper segments 自带时间戳与字幕同构进标记协议
+- [x] **笔记增强（用户需求②③）**：风格三档 **minimal 精简（默认）/ detailed / tutorial**（借鉴 BiliNote style_map 裁剪学习向）；**目录由代码生成**（解析 ## 标题插「## 目录」块，slug 与前端 heading id 同规则两端一致，预览点击平滑滚动）；原片截图（`*Screenshot-[mm:ss]` 标记 → ffmpeg 截帧 → **dHash 感知去重** → 经 backend 转发内嵌，`GET /video/notes/shot/...`；删除笔记顺带清图）；时间戳跳转一期已有
+- [x] **视频理解（用户需求④）**：`video_understanding` 开关 → ffmpeg 15s 间隔截帧 → 相邻帧 sha256 去重 → 2×2 网格拼图（每格 mm:ss 黄色水印）→ base64 进多模态消息（LLMClient 透传 content 数组零改动）；**依赖新配置组 `VIDEO_VL_*`**（deepseek 纯文本不可用），未配置时 capabilities 明牌 `vl_ready=false` 前端开关禁用
+- [x] **E2E（真实链路）**：**本地视频全链**——SAPI 合成中文课程语音 + ffmpeg 合成测试视频 → 上传 → 真实 whisper 转写（9 段中文）→ 真实 LLM 笔记（3 小节/简体/忠实）→ TOC 生成；**B 站转写兜底**——王道导学片（无字幕）→ yt-dlp 下音频 → whisper → 6 小节笔记全带 `?t=` 跳转链接 + 目录锚点全部命中 heading id（离线复算 + 浏览器点击平滑滚动验证）；capabilities 明牌、前端新控件（风格 pills/截图勾选/理解禁用态/上传按钮）浏览器全验
+- [x] **治了三个环境坑**：① `ai/.venv/Scripts/pip.exe` 是从旧目录复制来的、launcher 内嵌绝对路径——`pip install` 装到别处，**一律 `python -m pip`**（部署指南已警示）；② HF 直连不可达 → transcriber 内 `HF_ENDPOINT` 默认 hf-mirror；③ faster-whisper 1.2.1 与 huggingface_hub 1.x / av 19 不兼容（`metadata_errors` 移除，av 14 无 Windows wheel）→ **requirements 钉 hub<1.0 + 转写器绕开 av 解码（ffmpeg 直出 16k float32 PCM 喂 numpy）**；④ B 站 playurl 无 cookie 高频请求触发频率风控（空 formats，冷却恢复）→ 下载退避加长 3s/10s/20s，cookie 可大幅缓解
+- 验证：ai 新增 15 项回归（平台路由/YouTube 字幕解析/转写降级链 mock/风格段/TOC slug/截图标记替换/dHash/local 无链接形态/VL 多模态消息）全量 **261** 过；backend 网关测试同步二期契约（YouTube 合法化/参数透传/ORM 实例删除）全量 **133** 过；vue-tsc 0 错误
+- **同日续：视频理解真实跑通（用户指正 + 实测）**——实测 `deepseek-flash`（用户当前 DeepSeek 端点的 flash 档）**支持图像输入**（图像识别问答正确，此前"deepseek 纯文本"的判断只适用于 `deepseek-chat` 旧别名）；`.env` 已配 `VIDEO_VL_*` 指向 deepseek-flash（复用主 key），capabilities `vl_ready=true`，本地视频开启理解后帧拼图（1 张 2×2 网格）真实进模型并生成笔记；顺修上传标题 bug（backend 把原始文件名随 parse 传给 ai，此前显示 mkstemp 临时名）
+- 已知边界：截图真实触发需带演示画面的视频（导学片 LLM 合理不插，机械链路单测+一期 E2E 覆盖）；YouTube 链路未真实跑通（需代理环境，解析器单测覆盖）；B 站合集视频 yt-dlp extract 会遍历全部分 P（本例 104 集，noplaylist 下取单集正常但首次 extract 较慢）；deepseek-v4-pro 接受图像但识别不稳定（视觉档用 deepseek-flash）
+
+### 视频导入——B 站链接转学习笔记（2026-10-10，feat/video-note）
+- [x] **单一功能边界（用户拍板）**：只做"视频 → 笔记"，产出 Markdown 由用户自行走既有「笔记合并」进基准图——合并/资料域代码零改动。设计记录 `docs/plans/智教慧学-视频导入-视频转笔记.md`（借鉴 BiliNote：字幕直拉/URL 解析/标记协议/合并纪律；不引入其框架）
+- [x] **ai 侧** `video_pipeline/`：URL 解析（BV/`b23.tv` 短链跟随重定向/分 P/分享文本提链）→ view API 元信息 → player wbi API 字幕选轨（人工中文 > AI 中文 > 任意；AI 字幕需 `BILIBILI_COOKIE` 登录态，cookie 惰性读取每次任务最新）→ LLM 生成笔记（deepseek 档；超预算按段分组 map-reduce，合并纪律不发明新内容；prompt 中文/LaTeX 公式/去广告/不虚构）→ `*Content-[mm:ss]` 标记后处理替换原片跳转链接（单 P `?t=`、分 P `?p=N&t=`，修正 BiliNote 单 P 缺 `?` 的 quirk）。任务 `@task_handler("video_note")` 走既有 Redis 队列，进度 `video:progress:`、结果 `video:result:`（TTL 24h）；全部 B 站请求 trust_env=False + Referer（绕代理劫持同款）
+- [x] **backend** alembic **015** `video_notes` 独立小表（不写 source_documents 不碰合并链路）+ `video_gateway.py`（提交浅校验/状态轮询 terminal 幂等回写/清单剥正文/删除，全部严格认证）；**frontend** 知识库页新 tab「视频导入」（提交 → 轮询 → 清单徽标 → 预览 marked+KaTeX 渲染、链接统一新标签页/复制/下载 .md）；planned.ts 登记 4 接口、README/技术文档同步
+- [x] **E2E**：真实链路失败语义 ✓（王道导学片 BV1b7411N798 无字幕 → worker NoSubtitleError 明牌 → backend 回写 error 不穿帮）；成功路径半真实 E2E ✓（patch 字幕注入自造课程文本，其余全真实——真实 deepseek 生成 5 小节带精确时间戳跳转链接 + `$O(1)$`/`$O(n)$` KaTeX 渲染、内容忠实无编造；真实队列/回写/前端预览/下载）；拦截 400/未登录 403/越权 404/删除归属全验；浏览器截图视觉确认（aly 风格面板/徽标/预览卡）。**附带修复**：① 预览链接 target=_blank 的 DOM 时序 bug（改 marked HTML 字符串后处理）；② `.env.example` 存量 `OCR_VLM_URL` 键名丢失（孤立 URL 行）
+- 验证：ai 新增 20 项（URL 解析/选轨/分组/标记替换/笔记头/map-reduce 编排）全量 **246** 过；backend 新增 10 项（登录契约/浅校验/幂等回写/越权/删除归属）全量 **127** 过；vue-tsc 0 错误
+- 已知边界：**B 站 AI 字幕必须 `BILIBILI_COOKIE`（.env 新键，实测无 cookie 时 AI 字幕不下发、热门 20 视频零人工字幕——实际可用性依赖此配置）**；一期不做音频转写兜底（无字幕明牌失败，决策记录取舍 2）；B 站接口非官方，风控/签名变化需跟进上游（BiliNote 活跃维护可对照）；真实 cookie 全链路（真视频字幕→真笔记）待用户配 cookie 后复验
 ### 同名异义节点拆分（改善项 6 延伸收口，2026-10-10，feat/node-split）
 - [x] **分析→裁决→确认制拆分链路**：ai `node_split.py` + `POST /kg/split/analyze|confirm/{task_id}` + backend 网关（严格认证）+ 图谱页节点详情"同名异义拆分"弹层。分析按**对端顶层章聚成语境簇**（规则可复算不引入 LLM——章祖先沿"包含"链上溯、多父取最长链、防环，顶层章对齐题库模块口径：唯一根章自动展开为子章）；confirm 单事务新建拆分节点（挂来源簇顶层章、新 uid）并逐边重定向，重名防御回滚；**题目/掌握度按名保留在原名节点**（拆分零影响既有挂接）
 - [x] **真实图 E2E：头结点拆分落地**——拆前 6 边混两语境（第2章链表 5 边 + 第5章线索 1 边）→ 分析聚类为两簇 → 确认拆走第5章簇（新名"头结点·线索二叉树"）→ 拆后原节点剩 4 条纯链表边、新节点带第5章挂载 + 树.依赖 + 线索二叉树.使用 三条边、题目 Q1/Q30 与 4 条掌握度零影响；题库章归属自动恢复（头结点不再进树模块）。HTTP 全链路（网关→ai）+ 未认证 403 + 拆后单语境节点 splittable=false 均验证
@@ -292,7 +370,7 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 
 ## 下一步建议顺序
 
-真实试卷 PDF 验证 OCR 拆题链路（仿真卷已验证文本链路，题源已补齐）→ **每日触达定时任务已落地**（2026-10-10：每日画像+每日一题，见上节）→ 卡点 Chat 页来源接入（见卡点提炼决策记录后续方向）→ Judge 复核层实施（设计记录已就绪，优先级最低）
+功能拓展第一批已落地（2026-10-11）：闪卡/日历周报/技能树 M1（见上节）→ 下一个从**题库覆盖缺口 M1**（纯只读视图）或**自组模拟考**起步；技能树 M2 专属拓扑布局视图待做。视频导入二期收尾：**待用户配 `VIDEO_VL_*` 后验证视频理解真实调用**、配 BILIBILI_COOKIE 后用带演示画面的真网课视频复验截图链路与 YouTube 代理链路 → 真实试卷 PDF 验证 OCR 拆题链路 → 卡点 Chat 页来源接入 → Judge 复核层实施（优先级最低）
 
 ### 全端交互/视觉巡检 + 第三批修复——P2 打磨清零（2026-10-09，同日续）
 - [x] **文案与反馈去重**：做题提交后删除与判定横幅重复的 toast（横幅已完整覆盖对/错/AI 评分三态）；错题共性页解释性文案三处并一处（删统计口径卡与"单题是噪声"口号）；急救页删 tab 行重复流程解释（保留页头一处）；Chat 三模式描述黑话清零（"直答契约/讲义契约"→用户语言）

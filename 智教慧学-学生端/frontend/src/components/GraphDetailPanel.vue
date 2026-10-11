@@ -47,6 +47,18 @@
           </el-button>
         </div>
 
+        <div v-if="canMakeCard" class="practice-section">
+          <el-button
+            class="card-button"
+            plain
+            :loading="cardGenerating"
+            @click="addToReview"
+          >
+            加入复习（概念闪卡）
+          </el-button>
+          <p class="split-hint">用图谱描述生成正反面概念卡，次日进入复习队列（SM-2 调度）</p>
+        </div>
+
         <div class="practice-section">
           <el-button
             class="split-button"
@@ -110,6 +122,7 @@ import { Close } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { GraphNode, GraphEdge } from '@/api/knowledge'
 import { analyzeNodeSplit, confirmNodeSplit, type SplitAnalyzeResponse } from '@/api/knowledge'
+import { generateReviewCards } from '@/api/consolidation'
 import { useKnowledgeStore } from '@/stores/knowledge'
 
 const props = defineProps<{
@@ -147,6 +160,29 @@ const masteryColor = computed(() => {
 })
 const masteryText = computed(() => (masteryKnown.value ? `${masteryPercentage.value}%` : '未学'))
 const canPractice = computed(() => props.courseId != null)
+
+// ── 概念闪卡（知识点闪卡立项）：章/节聚合节点不参与，只有知识点可生成 ──
+const canMakeCard = computed(() => props.node.type !== 'Chapter')
+const cardGenerating = ref(false)
+
+const addToReview = async () => {
+  const graphName = store.currentGraphName
+  cardGenerating.value = true
+  try {
+    const result = await generateReviewCards([props.node.name], graphName || undefined)
+    if (result.created.length) {
+      ElMessage.success(`「${props.node.name}」概念卡已生成——次日进入复习队列`)
+    } else if (result.skipped[0]?.reason === 'exists') {
+      ElMessage.info('该知识点已在复习队列中')
+    } else {
+      ElMessage.warning('该节点暂无图谱描述，无法生成概念卡')
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || '生成失败')
+  } finally {
+    cardGenerating.value = false
+  }
+}
 
 const relations = computed(() => {
   const edges = store.graphData?.edges ?? []
@@ -284,6 +320,7 @@ const doConfirmSplit = async () => {
 .practice-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--bg-divider); }
 .practice-button { width: 100%; }
 .split-button { width: 100%; }
+.card-button { width: 100%; }
 .split-hint { margin: 8px 0 0; font-size: 11px; color: var(--text-tertiary); line-height: 1.5; }
 .split-state { text-align: center; color: var(--text-secondary); padding: 24px 0; }
 .split-tip { font-size: 13px; color: var(--text-secondary); margin: 0 0 12px; }

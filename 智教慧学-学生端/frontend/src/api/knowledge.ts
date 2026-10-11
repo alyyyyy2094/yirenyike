@@ -8,6 +8,8 @@ export interface GraphNode {
   degree: number
   /** 当前学生掌握度 0~1；null/undefined = 未学过（无做题记录），与 0 分（学过全错）区分 */
   mastery?: number | null
+  /** 技能树模式注入的展示标记（非接口字段）：前置未掌握锁定，前端灰显 + 🔒 */
+  locked?: boolean
 }
 
 export interface GraphEdge {

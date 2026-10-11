@@ -55,7 +55,7 @@ async def check():
             return result.stdout
         await asyncio.to_thread(run, '-m', 'alembic', 'upgrade', 'head')
         async with target.connect() as conn:
-            assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '016'
+            assert (await conn.execute(text('SELECT version_num FROM alembic_version'))).scalar_one() == '024'
         bridge = str(root / 'tests/integration_age_bridge.py')
         graphs = json.loads(await asyncio.to_thread(run, bridge, 'seed', '--graphs', *graph_names))
         stack_nodes = [next(n for n in g['nodes'] if n['id']=='stack') for g in graphs]
@@ -227,9 +227,40 @@ async def check():
                 assert daily['question']['answered_today'] is False
                 assert daily['profile']['identity_scope']
                 assert await DailyService().get_today(students[0], db)==daily
+                from app.services.practice_service import PracticeService
+                from app.services.operation_service import OperationService
+                from app.services.consolidation_service import ReviewService
+                from app.models.operation import OperationQuestion
+                from types import SimpleNamespace
+                draft = SimpleNamespace(question_description='原创栈验收题', question_answer='A',
+                    question_type='single_choice', question_options=['A. 栈','B. 队列'],
+                    question_explanation='原创说明', question_difficulty=2, kg_node_name='顺序栈',
+                    kg_id=gids[0], kg_node_uid=uids[0])
+                assert (await PracticeService().ingest_questions(db,[draft],cids[0]))['ingested']==0
+                draft.kg_id, draft.kg_node_uid = gids[2], uids[2]
+                assert (await PracticeService().ingest_questions(db,[draft],cids[0]))['ingested']==1
+                operation = OperationQuestion(course_id=cids[0], structure_type='stack', title='原创入栈',
+                    initial_state={'type':'stack','slots':[None],'top':-1,
+                                   '_learning_identity':{'kg_id':gids[2],'uid':uids[2]}},
+                    expected_ops=[{'op':'push','value':'A'}], kg_node_name='顺序栈', enabled=True)
+                db.add(operation)
+                await db.flush()
+                operation_id = operation.id
+                await db.commit()
+                response = await request('POST',f'/api/operation/questions/{operation_id}/submit',
+                    json={'actions':[{'op':'pop'},{'op':'push','value':'A'}]})
+                response.raise_for_status()
+                result = response.json()
+                assert result['mastery_recorded'] is True
+                assert result['stuck_candidates'][0]['kg_id']==gids[2]
+                assert result['stuck_candidates'][0]['kg_node_uid']==uids[2]
+                await db.refresh(await db.get(StudentKnowledgeMastery,(students[0],cids[0],'顺序栈')))
+                assert (await db.get(StudentKnowledgeMastery,(students[0],cids[0],'顺序栈'))).kg_node_uid==uids[2]
+                card_result = await ReviewService().generate_cards(students[0],db,['顺序栈'],graph_names[2])
+                assert card_result['created']==['顺序栈']
             print('真实AGE/业务SQL：生成节点校验、权威掌握度、无效生成保留旧计划、双学生与每日快照通过')
         await engine.dispose()
-        print('base→016、真实AGE/UUID、双JWT与匿名拒绝、跨图隔离、缺UID兼容、卡点/推荐、引导HTTP/SSE显式替身与只读、Redis确认名字双写及主键冲突零写入通过')
+        print('base→024、真实AGE/JWT/跨图、补题确认、操作题HTTP图UID/入账、闪卡快照、引导SSE显式替身及确认迁移零覆盖通过')
     finally:
         if cache is not None:
             await cache.delete(cache_key)
