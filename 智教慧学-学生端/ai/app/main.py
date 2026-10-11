@@ -4,6 +4,14 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
+import truststore
+
+# TLS 验证改用系统证书库（Windows 证书库）：本机代理软件开 TLS 解密（MITM）时，
+# 其根证书装在系统库里而 Python certifi 不含——LLM 出站会整体 SSL 失败。注入后
+# 与浏览器同信任模型（单机自用部署），代理开关/换模式不再打断 LLM 调用。
+# 必须在任何 SSL 上下文创建前执行（import 期即全局注入）。
+truststore.inject_into_ssl()
+
 import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI
 

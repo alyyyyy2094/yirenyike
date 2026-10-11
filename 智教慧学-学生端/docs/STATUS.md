@@ -412,7 +412,7 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 8. ~~backend 业务与 frontend 自动化覆盖仍待补；alembic 迁移会建 teachers 等遗留表~~（2026-10-10 收口：五个零覆盖 service 测试补齐 + vitest 基建落地；历史迁移收敛后空库重建零遗留表，见"两个已知问题收口"节；组件级前端测试仍以浏览器 E2E 为准）
 9. ~~ai 存量 6 个单元测试失败~~（2026-10-10 已解）：根因是本地 venv 没装 requirements.txt 里已声明的 pytest-asyncio（6 个失败全是 @pytest.mark.asyncio 异步测试，插件缺失即跳过报错），安装后 188 项全过——代码本身零问题，属环境未同步依赖
 10. ~~掌握度层级树遇自环"包含"边递归爆栈~~（2026-10-05 已修）：笔记合并写入层漏剔除自环（主建图路径有剔除、追加合并路径没有），致 mastery/hierarchy 无限递归爆栈且被 try/except 静默吞掉——已清存量 9 条自环、storage_append 写入跳过自环、mastery 建树加 on_path 防环兜底
-11. ~~本机代理软件间歇性 TLS 劫持 api.deepseek.com~~（2026-10-08 治本：ai LLMClient 两处 httpx 加 trust_env=False 绕过系统代理，实测不再复现；退避重试保留兜底）
+11. ~~本机代理软件间歇性 TLS 劫持 api.deepseek.com~~（2026-10-08 治本：ai LLMClient 两处 httpx 加 trust_env=False 绕过系统代理；**2026-10-11 二次治本**：trust_env 只管代理设置、管不了 TUN/透明模式下的网络层 TLS 解密——实测代理 MITM 态下 Python certifi 拒收代理自签 CA 而 curl/浏览器走系统库正常，`main.py` 启动注入 `truststore.inject_into_ssl()` 让全部出站 TLS 改用系统证书库（与浏览器同信任模型，单机自用），requirements 新增 truststore>=0.9；MITM/DNS 瞬断/直连三种代理状态下实测 LLM 出站均通；退避重试保留兜底）
 
 ## 下一步建议顺序
 
