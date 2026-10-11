@@ -130,6 +130,14 @@ export const VIDEO_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/video/notes/shot/{task_id}/{file}', desc: '原片截图文件转发（笔记内嵌图片同域可达）', status: 'live' },
 ]
 
+/* ---------------- 结构操作（过程性知识载体 M1 栈/队列，docs/plans/智教慧学-结构操作交互题） ---------------- */
+
+export const OPERATION_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/operation/questions', desc: '结构操作题单（expected_ops 随题下发供前端即时反馈；values_pool 缺省推导；2026-10-11 落地）', status: 'live' },
+  { method: 'GET', path: '/operation/status', desc: '结构操作三态统计（每题取最新判分，练习页模块卡口径；2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/operation/questions/{id}/submit', desc: '终判：后端状态机对全操作序列复算（练习式错步可重试，is_correct=期望序列最终走通），落 operation_records；掌握度/卡点入账为 M3（2026-10-11 落地）', status: 'live' },
+]
+
 /* ---------------- 既有核心功能（已接通，入口见导航） ---------------- */
 
 export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [

@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from app.api import mistakes
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway, kg_gateway, kg_migration, materials, exam_gateway, consolidation, plan, daily, insights, video_gateway
+from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway, kg_gateway, kg_migration, materials, exam_gateway, consolidation, plan, daily, insights, video_gateway, operation
 from app.core.config import settings
 
 app = FastAPI(title="ChuMa Backend", version="0.1.0")
@@ -33,6 +33,7 @@ app.include_router(video_gateway.router, prefix="/api/video", tags=["视频导�
 app.include_router(consolidation.router, prefix="/api", tags=["巩固闭环"])
 app.include_router(daily.router, prefix="/api", tags=["每日触达"])
 app.include_router(insights.router, prefix="/api", tags=["学习洞察"])
+app.include_router(operation.router, prefix="/api/operation", tags=["结构操作"])
 
 
 @app.get("/health")

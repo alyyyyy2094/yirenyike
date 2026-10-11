@@ -10,6 +10,7 @@ import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchCourses, fetchQuestionStatus, type Course } from '@/api/practice'
+import { fetchOperationStatus, type OperationStatus } from '@/api/operation'
 import RecordsPanel from '@/components/practice/RecordsPanel.vue'
 import BrowsePanel from '@/components/practice/BrowsePanel.vue'
 import { useStudyTimer } from '@/composables/useStudyTimer'
@@ -49,11 +50,19 @@ function startFlow(course: Course) {
   })
 }
 
+// ---------- 结构操作模块卡（过程性知识载体，题卡同款三态统计） ----------
+const opStats = ref<OperationStatus | null>(null)
+
+function startOperation() {
+  router.push('/student/practice/operation')
+}
+
 const moduleIcons: Record<string, string> = {
   数据结构: 'M5 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm14 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM5 22a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM19 4a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 8l10 8M7 18.5 17 6',
   计算机组成原理: 'M4 4h16v12H4zM8 20h8m-4-4v4M8 8h.01M12 8h.01M16 8h.01M8 12h.01M12 12h.01M16 12h.01',
   操作系统: 'M12 2v4m0 12v4M2 12h4m12 0h4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   计算机网络: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z',
+  结构操作: 'M4 5h16M8 5v4a4 4 0 0 0 8 0V5M12 13v3m-3 0h6M6 21h12',
 }
 
 onMounted(async () => {
@@ -74,6 +83,9 @@ onMounted(async () => {
         // 单课统计失败不影响卡片
       }
     }))
+
+    // 结构操作模块三态统计（失败安静降级为无统计行）
+    fetchOperationStatus().then(s => { opStats.value = s }).catch(() => {})
 
     // 外部带知识点跳入（期末急救「去练一组」等）：直接转发进刷题流按该知识点抽题
     const nodeName = typeof route.query.kg_node_name === 'string' ? route.query.kg_node_name.trim() : ''
@@ -146,6 +158,24 @@ const navigateToPanel = (course: Course) => {
           </div>
           <div v-if="!courses.length" class="aly-empty module-empty">
             <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
+          </div>
+
+          <!-- 结构操作：独立于课程的题型模块（过程性知识载体，M1 栈/队列） -->
+          <div class="module-card op-card" @click="startOperation">
+            <span class="module-ico">
+              <svg viewBox="0 0 24 24"><path :d="moduleIcons['结构操作']" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </span>
+            <span class="module-name">结构操作</span>
+            <span class="module-desc">栈 / 队列动手执行，逐步判分</span>
+            <span v-if="opStats" class="module-stats mono">
+              <span class="st-item">共 {{ opStats.total }}</span>
+              <span class="st-right">对 {{ opStats.right }}</span>
+              <span class="st-wrong">错 {{ opStats.wrong }}</span>
+              <span class="st-item">未做 {{ opStats.untouched }}</span>
+            </span>
+            <span class="module-actions" @click.stop>
+              <button class="aly-btn" @click="startOperation">开始操作 →</button>
+            </span>
           </div>
         </template>
       </section>
@@ -252,6 +282,11 @@ const navigateToPanel = (course: Course) => {
     font-size: 15px;
     font-weight: 700;
     color: var(--text-primary);
+  }
+
+  .module-desc {
+    font-size: 11px;
+    color: var(--text-tertiary);
   }
 
   .module-stats {
