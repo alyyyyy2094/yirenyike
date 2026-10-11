@@ -14,12 +14,14 @@ import tempfile
 import httpx
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.models.kg_graph import KgGraph
 from app.models.video_note import VideoNote
 
 logger = logging.getLogger(__name__)
@@ -36,8 +38,8 @@ def _ai_headers() -> dict[str, str]:
     return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
 
 
-async def _ai_post(path: str, payload: dict) -> dict:
-    async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
+async def _ai_post(path: str, payload: dict, timeout: float = 30.0) -> dict:
+    async with httpx.AsyncClient(trust_env=False, timeout=timeout) as client:
         response = await client.post(
             f"{settings.AI_SERVICE_URL}{path}", headers=_ai_headers(), json=payload
         )
@@ -277,3 +279,95 @@ async def video_note_shot(task_id: str, filename: str):
 async def video_capabilities():
     """能力探测（前端开关明牌）：多模态配置 / whisper 模型缓存 / ffmpeg 可用性"""
     return await _ai_get("/video/capabilities")
+
+
+# ---------------- 笔记消费深化：一键合并进图谱 + 从笔记出题（2026-10-11 立项） ----------------
+
+class MergeNoteRequest(BaseModel):
+    """合并目标图：缺省取第一张 completed 图（与笔记合并页既有纪律一致）"""
+    target_graph_id: int | None = None
+
+
+class GenerateFromNoteRequest(BaseModel):
+    count: int = Field(default=5, ge=1, le=8)
+
+
+async def _get_owned_completed_note(note_id: int, stu_id: int, db: AsyncSession) -> VideoNote:
+    """归属校验 + 完成态/非空正文校验（合并与出题共用）"""
+    note = (await db.execute(
+        select(VideoNote).where(VideoNote.id == note_id, VideoNote.stu_id == stu_id)
+    )).scalar_one_or_none()
+    if note is None:
+        raise HTTPException(status_code=404, detail="笔记不存在")
+    if note.status != "completed" or not (note.markdown or "").strip():
+        raise HTTPException(status_code=400, detail="笔记尚未生成完成或内容为空")
+    return note
+
+
+async def _resolve_merge_target(db: AsyncSession, target_graph_id: int | None):
+    if target_graph_id is not None:
+        graph = (await db.execute(
+            select(KgGraph).where(KgGraph.id == target_graph_id)
+        )).scalar_one_or_none()
+        if graph is None:
+            raise HTTPException(status_code=404, detail="目标图谱不存在")
+        return graph
+    graph = (await db.scalars(
+        select(KgGraph).where(KgGraph.status == "completed").order_by(KgGraph.id)
+    )).first()
+    if graph is None:
+        raise HTTPException(status_code=404, detail="没有可用的基准图")
+    return graph
+
+
+@router.post("/notes/{note_id}/merge")
+async def merge_note_to_graph(note_id: int, data: MergeNoteRequest,
+                              current_user: dict = Depends(get_current_user),
+                              db: AsyncSession = Depends(get_db)):
+    """一键合并视频笔记进图谱：markdown 落盘临时 .md 后转交既有 kg merge/upload 管线。
+
+    等价于用户下载笔记再走"笔记合并"上传，免去下载/切页/重传；LLM 抽取差集
+    仍走既有 pending_confirm 确认制（本端点只发起，不绕过确认）；存档/别名建议/
+    收编拦截/切片补灌全部既有防线继承，本网关零新合并逻辑。
+    """
+    note = await _get_owned_completed_note(note_id, current_user["id"], db)
+    graph = await _resolve_merge_target(db, data.target_graph_id)
+    safe_title = re.sub(r'[\\/:*?"<>|]', "_", note.title or f"note-{note.id}")[:80]
+    source_name = f"视频笔记-{safe_title}.md"
+    fd, file_path = tempfile.mkstemp(prefix="vnote_", suffix=".md")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(note.markdown)
+    try:
+        result = await _ai_post("/kg/merge/upload", {
+            "file_path": file_path,
+            "graph_name": graph.graph_name,
+            "kg_graph_id": graph.id,
+            "source_name": source_name,
+        })
+    except HTTPException:
+        raise
+    return {
+        "task_id": result.get("task_id"),
+        "status": result.get("status"),
+        "target_graph_name": graph.graph_name,
+        "kg_graph_id": graph.id,
+        "source_name": source_name,
+    }
+
+
+@router.post("/notes/{note_id}/questions/generate")
+async def generate_questions_from_note(note_id: int, data: GenerateFromNoteRequest,
+                                       current_user: dict = Depends(get_current_user),
+                                       db: AsyncSession = Depends(get_db)):
+    """从视频笔记出练习题草稿：转发共用 ai 出题端点（LLM 生成 + 确定性净化）。
+
+    草稿不入库（确认制由前端勾选 + /api/practice/questions/ingest 落库承载）；
+    LLM 失败安静降级空列表（ai 侧纪律），前端明牌"生成失败可重试"。
+    """
+    note = await _get_owned_completed_note(note_id, current_user["id"], db)
+    result = await _ai_post(
+        "/questions/generate",
+        {"content": note.markdown[:15000], "count": data.count},
+        timeout=180.0,  # LLM 单次生成可达分钟级，默认 30s 会误杀
+    )
+    return {"questions": result.get("questions", [])}

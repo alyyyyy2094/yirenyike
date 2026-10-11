@@ -1,5 +1,27 @@
 import request from '@/utils/request'
 
+/** AI 出题草稿（视频笔记出题/覆盖缺口补题共用；确认制：前端勾选后走 ingestQuestions 落库） */
+export interface QuestionDraft {
+  question_type: string
+  question_description: string
+  question_options: string[] | null
+  question_answer: string
+  question_explanation: string | null
+  kg_node_name: string | null
+  question_difficulty: number
+}
+
+export interface QuestionIngestResult {
+  ingested: number
+  skipped: { index: number; reason: string }[]
+  course_id: number
+}
+
+/** AI 出题草稿确认入库（服务端二次净化：题型码白名单/选项答案一致性/难度 clamp） */
+export const ingestQuestions = (items: QuestionDraft[], courseId?: number): Promise<QuestionIngestResult> => {
+  return request.post('/practice/questions/ingest', { course_id: courseId ?? null, items })
+}
+
 export interface Course {
   course_id: number;
   course_name: string;

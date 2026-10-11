@@ -8,6 +8,7 @@
 import { computed, onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useStudyTimer } from '@/composables/useStudyTimer'
 import {
   fetchReviewDue,
   fetchReviewForecast,
@@ -15,6 +16,9 @@ import {
   removeReviewItem,
   type ReviewItem,
 } from '@/api/consolidation'
+
+// 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
+useStudyTimer('review')
 
 const router = useRouter()
 

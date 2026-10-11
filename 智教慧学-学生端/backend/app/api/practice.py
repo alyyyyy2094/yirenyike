@@ -1,6 +1,7 @@
 """题目练习路由"""
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
@@ -16,6 +17,37 @@ from app.services.practice_service import PracticeService, QAScoreUnavailableErr
 from app.services.course_service import CourseService
 
 router = APIRouter()
+
+
+class QuestionIngestItem(BaseModel):
+    """AI 出题草稿（确认制：前端勾选后才提交本接口落库）"""
+    question_description: str = Field(min_length=1, max_length=800)
+    question_answer: str = Field(min_length=1, max_length=400)
+    question_type: str = Field(max_length=32)
+    question_options: Optional[list[str]] = None
+    question_explanation: Optional[str] = None
+    kg_node_name: Optional[str] = Field(default=None, max_length=128)
+    question_difficulty: int = 3
+
+
+class QuestionIngestRequest(BaseModel):
+    course_id: Optional[int] = None  # 缺省取首课程（单科平台）
+    items: list[QuestionIngestItem] = Field(min_length=1, max_length=20)
+
+
+@router.post("/questions/ingest")
+async def ingest_questions(data: QuestionIngestRequest,
+                           current_user: dict = Depends(get_current_user),
+                           db: AsyncSession = Depends(get_db)):
+    """AI 出题草稿确认入库（pending_confirm 落库口，视频笔记出题/覆盖缺口补题共用）。
+
+    服务端二次净化（题型码白名单/选项答案一致性/判断答案白名单/难度 clamp），
+    不合格草稿逐题跳过在 skipped 明牌；课程缺省取首课程。
+    """
+    try:
+        return await PracticeService().ingest_questions(db, data.items, data.course_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/courses", response_model=list[CourseResponse])

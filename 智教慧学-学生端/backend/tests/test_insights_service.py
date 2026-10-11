@@ -15,12 +15,13 @@ from sqlalchemy.orm import Session
 from app.models.consolidation import ReviewGradeLog, StuckPoint
 from app.models.exercise_record import ExerciseRecord
 from app.models.learning import StudentKnowledgeMastery
+from app.models.study_time import StudyTimeLog
 from app.services.insights_service import InsightsService, _monday_of, _utcnow
 
 
 def make_engine():
     engine = create_engine("sqlite:///:memory:")
-    for table in (ExerciseRecord, StudentKnowledgeMastery, StuckPoint, ReviewGradeLog):
+    for table in (ExerciseRecord, StudentKnowledgeMastery, StuckPoint, ReviewGradeLog, StudyTimeLog):
         table.__table__.create(engine)
     return engine
 
@@ -202,6 +203,87 @@ class InsightsWeeklyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(week["mastered_nodes"], 0)
             self.assertEqual(week["stuck_resolved"], 0)
             self.assertEqual(week["review_done"], 0)
+            self.assertEqual(week["minutes"], 0)
+
+
+class StudyTimeTests(unittest.IsolatedAsyncioTestCase):
+    """时长埋点：scene 白名单/单段 clamp/批量上限/日历与周报分钟数聚合。"""
+
+    async def asyncSetUp(self):
+        self.engine = make_engine()
+        self.session = Session(self.engine)
+        self.db = make_db(self.session)
+        self.svc = InsightsService()
+
+    async def asyncTearDown(self):
+        self.session.close()
+
+    @staticmethod
+    def _item(scene="practice", duration=300, minute_of_day=120, meta=None, day_offset=0):
+        """锚定"当天零点起第 N 分钟"造段，避开午夜附近 hours_ago 跨天的时界抖动"""
+        from datetime import datetime as _dtc, time as _t
+        base = (_utcnow() + timedelta(days=day_offset)).date()
+        start = _dtc.combine(base, _t.min) + timedelta(minutes=minute_of_day)
+        return {
+            "scene": scene,
+            "duration_seconds": duration,
+            "started_at": start,
+            "ended_at": start + timedelta(seconds=duration),
+            "meta": meta,
+        }
+
+    async def test_record_time_scene_whitelist_and_clamp(self):
+        items = [
+            self._item(scene="practice", duration=1800),
+            self._item(scene="chat", duration=600),            # 白名单外跳过
+            self._item(scene="review", duration=999999),        # clamp 到 3600
+            self._item(scene="knowledge", duration=-5),         # 负值 clamp 到 0（保留行）
+        ]
+        recorded = await self.svc.record_time(1, self.db, items)
+        self.assertEqual(recorded, 3)
+        rows = self.session.query(StudyTimeLog).all()
+        self.assertEqual(len(rows), 3)
+        by_scene = {r.scene: r.duration_seconds for r in rows}
+        self.assertEqual(by_scene["practice"], 1800)
+        self.assertEqual(by_scene["review"], 3600)
+        self.assertEqual(by_scene["knowledge"], 0)
+
+    async def test_record_time_batch_cap_and_bad_time_skipped(self):
+        items = [self._item(duration=60, minute_of_day=i + 1) for i in range(60)]
+        items.append({"scene": "practice", "duration_seconds": 60,
+                      "started_at": "not-a-date", "ended_at": None})
+        recorded = await self.svc.record_time(1, self.db, items)
+        self.assertEqual(recorded, 50)  # 批量上限 50；坏时间项被跳过
+        self.assertEqual(len(self.session.query(StudyTimeLog).all()), 50)
+
+    async def test_calendar_minutes_bucketed_per_day(self):
+        await self.svc.record_time(1, self.db, [
+            self._item(duration=1800, minute_of_day=120),
+            self._item(scene="review", duration=900, minute_of_day=300),
+        ])
+        # 昨天一段（day_offset=-1）
+        await self.svc.record_time(1, self.db, [
+            self._item(scene="knowledge", duration=600, day_offset=-1)])
+        result = await self.svc.calendar(1, self.db, weeks=4)
+        by_date = {d["date"]: d for d in result["days"]}
+        today = _utcnow().date().isoformat()
+        yesterday = (_utcnow() - timedelta(days=1)).date().isoformat()
+        self.assertEqual(by_date[today]["minutes"], 45)  # (1800+900)//60
+        self.assertEqual(by_date[yesterday]["minutes"], 10)
+
+    async def test_weekly_minutes_windows(self):
+        await self.svc.record_time(1, self.db, [
+            self._item(duration=1200, minute_of_day=600),
+            self._item(scene="review", duration=3000, day_offset=-2),
+        ])
+        result = await self.svc.weekly(1, self.db)
+        # day_offset=-2 在本周窗口内的前提是周一距今 ≥2 天；周一当天跑测试会落上周
+        monday = _monday_of(_utcnow().date())
+        if _utcnow().date() >= monday + timedelta(days=2):
+            self.assertGreaterEqual(result["this_week"]["minutes"], 20)
+        else:
+            self.assertGreaterEqual(
+                result["last_week"]["minutes"] + result["this_week"]["minutes"], 20)
 
 
 if __name__ == "__main__":

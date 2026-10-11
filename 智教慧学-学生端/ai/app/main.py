@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI
 
-from app.api import analysis, chat, exam, kg, learning_plan, question_analysis, qa_score, stuck_extract, stuck_distill, mistake_insight, video
+from app.api import analysis, chat, exam, kg, learning_plan, question_analysis, question_gen, qa_score, stuck_extract, stuck_distill, mistake_insight, video
 from app.agent.router import router as agent_router
 from app.config import settings
 from app.dependencies import verify_service_token
@@ -96,6 +96,9 @@ app.include_router(exam.router, prefix="/exam", tags=["期末急救"], dependenc
 
 # 视频导入 — B 站视频转笔记任务提交/状态
 app.include_router(video.router, prefix="/video", tags=["视频导入"], dependencies=auth_dep)
+
+# 共用 AI 出题 — 内容 → 题目草稿（视频笔记出题/覆盖缺口补题共用，确认制在 backend/前端）
+app.include_router(question_gen.router, prefix="/questions", tags=["AI 出题"], dependencies=auth_dep)
 
 
 @app.get("/health")

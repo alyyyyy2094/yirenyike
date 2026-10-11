@@ -426,6 +426,10 @@ import { ocrImageToText } from '@/api/ocr'
 import { extractStuckCandidates, fetchPreferences, type StuckCandidate } from '@/api/consolidation'
 import StuckCandidateCard from '@/components/practice/StuckCandidateCard.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useStudyTimer } from '@/composables/useStudyTimer'
+
+// 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
+useStudyTimer('practice')
 
 const route = useRoute()
 const router = useRouter()

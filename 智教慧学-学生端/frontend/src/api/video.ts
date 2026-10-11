@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import type { QuestionDraft } from '@/api/practice'
 
 /** 视频笔记 —— 视频链接/本地视频 → 学习笔记（B 站 / YouTube / 本地；字幕优先转写兜底） */
 export interface VideoNoteItem {
@@ -80,4 +81,22 @@ export const fetchVideoNotes = (): Promise<{ notes: VideoNoteItem[] }> => {
 /** 删除视频笔记（仅本人；顺带清理原片截图） */
 export const deleteVideoNote = (id: number): Promise<{ deleted: number }> => {
   return request.delete(`/video/notes/${id}`)
+}
+
+/** 一键合并进图谱：backend 把笔记 markdown 转交既有 merge 管线（确认制在前端合并预览承载） */
+export interface MergeNoteResult {
+  task_id: string
+  status: string
+  target_graph_name: string
+  kg_graph_id: number
+  source_name: string
+}
+
+export const mergeVideoNote = (id: number, targetGraphId?: number): Promise<MergeNoteResult> => {
+  return request.post(`/video/notes/${id}/merge`, { target_graph_id: targetGraphId ?? null })
+}
+
+/** 从视频笔记出练习题草稿（共用 ai 出题端点；确认制入库走 /practice/questions/ingest） */
+export const generateQuestionsFromNote = (id: number, count = 5): Promise<{ questions: QuestionDraft[] }> => {
+  return request.post(`/video/notes/${id}/questions/generate`, { count })
 }

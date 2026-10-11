@@ -8,6 +8,8 @@ export interface CalendarDay {
   date: string
   answered: number
   correct: number
+  /** 学习时长（页面可见时长近似，time-on-task 埋点） */
+  minutes: number
 }
 
 export interface LearningCalendar {
@@ -26,6 +28,8 @@ export interface WeekStats {
   stuck_resolved: number
   /** 复习完成数（评分流水，2026-10-11 起积累） */
   review_done: number
+  /** 学习时长分钟数（time-on-task 埋点） */
+  minutes: number
 }
 
 export interface WeeklyReport {
@@ -40,4 +44,18 @@ export const fetchLearningCalendar = (weeks = 26): Promise<LearningCalendar> => 
 
 export const fetchWeeklyReport = (offset = 0): Promise<WeeklyReport> => {
   return request.get('/learning/weekly', { params: { offset } })
+}
+
+/** 学习时长段（time-on-task 埋点上报载荷；纯构造逻辑见 utils/studyTime.ts） */
+export interface TimeLogPayload {
+  scene: 'practice' | 'review' | 'knowledge'
+  duration_seconds: number
+  started_at: string
+  ended_at: string
+}
+
+/** 时长批量上报（合批心跳 + 页面卸载 keepalive 两通道；失败安静丢弃）
+ *  useStudyTimer 走原生 fetch(keepalive) 上报（axios 包装不保活），此函数供契约登记与非常规调用。 */
+export const postTimeLog = (logs: TimeLogPayload[]): Promise<{ recorded: number }> => {
+  return request.post('/learning/time-log', { logs })
 }

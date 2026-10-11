@@ -12,6 +12,10 @@ import { ElMessage } from 'element-plus'
 import { fetchCourses, fetchQuestionStatus, type Course } from '@/api/practice'
 import RecordsPanel from '@/components/practice/RecordsPanel.vue'
 import BrowsePanel from '@/components/practice/BrowsePanel.vue'
+import { useStudyTimer } from '@/composables/useStudyTimer'
+
+// 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
+useStudyTimer('practice')
 
 const route = useRoute()
 const router = useRouter()

@@ -20,12 +20,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.consolidation import ReviewGradeLog, StuckPoint
 from app.models.exercise_record import ExerciseRecord
 from app.models.learning import StudentKnowledgeMastery
+from app.models.study_time import SCENES, StudyTimeLog
 
 STATUS_RESOLVED = "resolved"
 # "已掌握"档线：kg_degree 5 分制下 3.0 分（=归一 0.6，接近染色绿档下沿的近似口径）
 MASTERY_BAR = 3.0
 MAX_WEEKS = 53
 MAX_OFFSET = 52
+# 时长埋点闸门（口径见 models/study_time.py 与立项文档）：单段服务端 clamp、批量上限
+MAX_TIME_SEGMENT_SECONDS = 3600
+MAX_TIME_BATCH = 50
 
 
 def _utcnow() -> datetime:
@@ -39,6 +43,40 @@ def _monday_of(day: date) -> date:
 
 
 class InsightsService:
+    async def record_time(self, student_id: int, db: AsyncSession, items: list[dict]) -> int:
+        """批量落学习时长流水：非法项安静跳过（scene 白名单/时长 clamp/批量上限）。
+
+        服务端 clamp ≤3600s 是防虚增第二闸（第一闸在客户端 30min 封顶）；
+        上报是锦上添花的非关键路径，任何单条非法都不影响其余条目落库。
+        """
+        clean = []
+        for raw in items[:MAX_TIME_BATCH]:
+            scene = (raw.get("scene") or "").strip()
+            if scene not in SCENES:
+                continue
+            try:
+                duration = int(raw.get("duration_seconds") or 0)
+                started_at = raw.get("started_at")
+                ended_at = raw.get("ended_at")
+                if not isinstance(started_at, datetime) or not isinstance(ended_at, datetime):
+                    continue
+            except (TypeError, ValueError):
+                continue
+            duration = max(0, min(duration, MAX_TIME_SEGMENT_SECONDS))
+            clean.append(StudyTimeLog(
+                stu_id=student_id,
+                scene=scene,
+                duration_seconds=duration,
+                started_at=started_at,
+                ended_at=ended_at,
+                meta=raw.get("meta") if isinstance(raw.get("meta"), dict) else None,
+            ))
+        for row in clean:
+            db.add(row)
+        if clean:
+            await db.commit()
+        return len(clean)
+
     async def calendar(self, student_id: int, db: AsyncSession, weeks: int = 26) -> dict:
         """热力日历数据：近 N 周按日做题聚合 + 连续作答天数（streak）。"""
         weeks = max(1, min(weeks, MAX_WEEKS))
@@ -55,10 +93,21 @@ class InsightsService:
         )).all()
         buckets: dict[str, dict] = {}
         for created_at, do_istrue in rows:
-            day = buckets.setdefault(created_at.date().isoformat(), {"answered": 0, "correct": 0})
+            day = buckets.setdefault(created_at.date().isoformat(), {"answered": 0, "correct": 0, "minutes": 0})
             day["answered"] += 1
             if do_istrue:
                 day["correct"] += 1
+
+        # 学习时长（页面可见时长近似，time-on-task 埋点）：按日聚合分钟数
+        time_rows = (await db.execute(
+            select(StudyTimeLog.started_at, StudyTimeLog.duration_seconds).where(
+                StudyTimeLog.stu_id == student_id,
+                StudyTimeLog.started_at >= start_dt,
+            )
+        )).all()
+        for started_at, duration_seconds in time_rows:
+            day = buckets.setdefault(started_at.date().isoformat(), {"answered": 0, "correct": 0, "minutes": 0})
+            day["minutes"] += int(duration_seconds or 0)
 
         days = []
         cursor = start
@@ -68,6 +117,7 @@ class InsightsService:
                 "date": cursor.isoformat(),
                 "answered": b.get("answered", 0),
                 "correct": b.get("correct", 0),
+                "minutes": b.get("minutes", 0) // 60,
             })
             cursor += timedelta(days=1)
         return {
@@ -97,6 +147,20 @@ class InsightsService:
         this_answered, this_correct, this_nodes = self._agg(records, this_start, this_end)
         last_answered, last_correct, last_nodes = self._agg(records, window_start, last_end)
 
+        # 学习时长（time-on-task 埋点）：两窗口分钟数
+        time_rows = (await db.execute(
+            select(StudyTimeLog.started_at, StudyTimeLog.duration_seconds).where(
+                StudyTimeLog.stu_id == student_id,
+                StudyTimeLog.started_at >= window_start,
+            )
+        )).all()
+        this_minutes = sum(
+            int(d or 0) for started, d in time_rows if this_start <= started < this_end
+        ) // 60
+        last_minutes = sum(
+            int(d or 0) for started, d in time_rows if window_start <= started < last_end
+        ) // 60
+
         mastered_by_name = await self._mastery_map(student_id, db, this_nodes | last_nodes)
         stuck_by_week = await self._stuck_resolved_counts(
             student_id, db, [(this_start, this_end), (window_start, last_end)])
@@ -111,6 +175,7 @@ class InsightsService:
                 "mastered_nodes": self._count_mastered(this_nodes, mastered_by_name),
                 "stuck_resolved": stuck_by_week[0],
                 "review_done": review_by_week[0],
+                "minutes": this_minutes,
             },
             "last_week": {
                 "answered": last_answered,
@@ -118,6 +183,7 @@ class InsightsService:
                 "mastered_nodes": self._count_mastered(last_nodes, mastered_by_name),
                 "stuck_resolved": stuck_by_week[1],
                 "review_done": review_by_week[1],
+                "minutes": last_minutes,
             },
         }
 

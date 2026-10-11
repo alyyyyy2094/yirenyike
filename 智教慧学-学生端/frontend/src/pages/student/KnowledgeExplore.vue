@@ -268,6 +268,7 @@ import { useGraph } from '@/composables/useGraph'
 
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
 import { computeSkillStates, skillStateSummary, unlockedUnlearned } from '@/utils/skillTree'
+import { useStudyTimer } from '@/composables/useStudyTimer'
 import { fetchNodeNeighbors } from '@/api/knowledge'
 import type { GraphNode, GraphData, NeighborsGraph } from '@/api/knowledge'
 
@@ -276,6 +277,9 @@ const $router = useRouter()
 const store = useKnowledgeStore()
 const graphRef2D = ref<InstanceType<typeof KnowledgeGraph2D>>()
 const { showLabels, handleSearch } = useGraph()
+
+// 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
+useStudyTimer('knowledge')
 const selectedGraphId = ref<number | null>(null)
 // "只看薄弱"过滤器（知识点层视图生效）：仅显示有记录且掌握度 <0.3 的知识点
 const weakOnly = ref(false)
