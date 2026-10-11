@@ -10,8 +10,9 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { marked } from 'marked'
-import katex from 'katex'
+import { renderKatex } from '@/utils/mathRender'
 import {
+  archiveVideoNote,
   deleteVideoNote,
   fetchVideoCapabilities,
   fetchVideoNoteStatus,
@@ -44,6 +45,9 @@ const fileInput = ref<HTMLInputElement | null>(null)
 
 // 一键合并（发起后切「笔记合并」tab 由父页处理，确认制不变）
 const mergingId = ref<number | null>(null)
+
+// 存入我的资料（不并图的独立动作）
+const archivingId = ref<number | null>(null)
 
 // AI 出题（草稿勾选确认制：勾选后才 ingest 入库）
 const qgVisible = ref(false)
@@ -217,20 +221,8 @@ function slugify(text: string): string {
 /** 公式渲染 + heading 锚点 + 链接新标签页（与 ChatMessage 同纪律：先 markdown 后 math） */
 function renderNoteHtml(markdown: string): string {
   let html = String(marked.parse(markdown || '', { breaks: true, gfm: true }))
-  html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
-    try {
-      return katex.renderToString(math.trim(), { displayMode: true, throwOnError: false })
-    } catch {
-      return `$$${math}$$`
-    }
-  })
-  html = html.replace(/\$([^\$\n<>]+?)\$/g, (_, math) => {
-    try {
-      return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false })
-    } catch {
-      return `$${math}$`
-    }
-  })
+  html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => renderKatex(math, true))
+  html = html.replace(/\$([^\$\n<>]+?)\$/g, (_, math) => renderKatex(math, false))
   // heading id：剥离内联标签与尾部时间戳链接文本后按同规则 slug（与 ai build_toc 一致）
   html = html.replace(/<h([23])>([\s\S]*?)<\/h\1>/g, (_, level: string, inner: string) => {
     const text = inner.replace(/<[^>]+>/g, '').trim()
@@ -254,6 +246,16 @@ async function onView(item: VideoNoteItem) {
           ev.preventDefault()
           const id = decodeURIComponent((a.getAttribute('href') || '').slice(1))
           document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        })
+      })
+      // 历史笔记的截图文件可能已不存在（旧版去重缺陷误删）：破图换成明牌占位
+      document.querySelectorAll('.md-card img').forEach((img) => {
+        img.addEventListener('error', () => {
+          const alt = img.getAttribute('alt') || '原片截图'
+          const tip = document.createElement('span')
+          tip.className = 'shot-missing'
+          tip.textContent = `［${alt}：截图文件缺失，重新生成笔记可恢复］`
+          img.replaceWith(tip)
         })
       })
     })
@@ -325,6 +327,23 @@ async function onMerge(item: VideoNoteItem) {
     ElMessage.error(e?.response?.data?.detail || e?.message || '合并发起失败')
   } finally {
     mergingId.value = null
+  }
+}
+
+/** 存入我的资料：只进资料域不并图（切片进检索域，deep 指定该资料可问答）；与合并互补 */
+async function onArchive(item: VideoNoteItem) {
+  archivingId.value = item.id
+  try {
+    const resp = await archiveVideoNote(item.id)
+    if (resp.chunk_note) {
+      ElMessage.warning(`已存入我的资料（${resp.filename}）。${resp.chunk_note}`)
+    } else {
+      ElMessage.success(`已存入我的资料（${resp.filename}，切片 ${resp.chunks_ingested} 条）——deep 指定该资料可问答`)
+    }
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.detail || e?.message || '存入失败')
+  } finally {
+    archivingId.value = null
   }
 }
 
@@ -462,6 +481,13 @@ async function onConfirmIngest() {
               title="转交既有笔记合并管线，抽完差集进「笔记合并」页确认"
               @click="onMerge(item)"
             >{{ mergingId === item.id ? '发起中…' : '合并图谱' }}</button>
+            <button
+              v-if="item.status === 'completed'"
+              class="aly-btn-ghost"
+              :disabled="archivingId === item.id"
+              title="原文存入「我的资料」（不并图）：deep 指定该资料可问答"
+              @click="onArchive(item)"
+            >{{ archivingId === item.id ? '存入中…' : '存入资料' }}</button>
             <button v-if="item.status === 'completed'" class="aly-btn-ghost" @click="onGenQuestions(item)">AI 出题</button>
             <button class="aly-btn-ghost danger" @click="onDelete(item)">删除</button>
           </span>
@@ -745,6 +771,15 @@ async function onConfirmIngest() {
   color: var(--text-secondary);
   max-height: 520px;
   overflow-y: auto;
+
+  :deep(.shot-missing) {
+    display: inline-block;
+    padding: 2px 8px;
+    border: 1px dashed var(--bg-divider);
+    border-radius: var(--radius-sm);
+    color: var(--text-tertiary, var(--text-secondary));
+    font-size: 12px;
+  }
 
   :deep(h1),
   :deep(h2),
