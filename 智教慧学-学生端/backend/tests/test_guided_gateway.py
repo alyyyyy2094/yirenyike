@@ -13,6 +13,7 @@ from app.core.deps import get_current_user
 from app.main import app
 
 QUESTION_ROW = SimpleNamespace(
+    course_id=1, kg_id=2, kg_node_uid="uid",
     question_id=26,
     question_description="删除双链表中 p 所指结点，需要执行：p->prior->next = ____",
     question_type="Fill_blanks",
@@ -22,6 +23,7 @@ QUESTION_ROW = SimpleNamespace(
     question_explanation="让 p 的前驱后继绕过 p 互连",
 )
 QUESTION_OPTIONS_DICT = SimpleNamespace(
+    course_id=1, kg_id=2, kg_node_uid="uid",
     question_id=15,
     question_description="下列出栈序列中不可能得到的是？",
     question_type="single_choice",
@@ -47,13 +49,18 @@ def _question_result(question):
 
 
 def _record_result(row):
-    return SimpleNamespace(first=lambda: row)
+    record = None if row is None else SimpleNamespace(course_id=1, kg_id=2,
+        kg_node_name="双链表删除", kg_node_uid="uid", do_isTrue=row[0], do_score=row[1])
+    return SimpleNamespace(scalar_one_or_none=lambda: record)
 
 
-def _capture_stream(captured):
+def _capture_stream(captured, lines=None, status=200):
     class Response:
-        async def aiter_bytes(self):
-            yield b"data: [DONE]\n\n"
+        def raise_for_status(self):
+            httpx.Response(status, request=httpx.Request("POST", "http://isolated")).raise_for_status()
+        async def aiter_lines(self):
+            for line in lines if lines is not None else ["data: [DONE]"]:
+                yield line
 
     stream_context = MagicMock()
     stream_context.__aenter__ = AsyncMock(return_value=Response())
@@ -82,6 +89,8 @@ class GuidedGatewayTests(unittest.IsolatedAsyncioTestCase):
         await self.client.aclose()
 
     async def _post(self, payload, execute_results, captured):
+        if len(execute_results) >= 2:
+            execute_results.insert(1, _question_result(SimpleNamespace(course_id=1, course_name="数据结构", kg_id=2)))
         db_ctx = _db_session(execute_results)
         with patch("app.core.database.async_session", return_value=db_ctx), \
              patch("app.api.ai_gateway._build_reader_profile", new=AsyncMock(return_value={})), \
@@ -157,7 +166,7 @@ class GuidedGatewayTests(unittest.IsolatedAsyncioTestCase):
         captured = []
         response = await self._post(
             {"question_id": 26, "judge_status": "unsubmitted"},  # 客户端伪判不采信
-            [_question_result(QUESTION_ROW), _record_result((False, None))],
+            [_question_result(QUESTION_ROW), _record_result((None, 3.0))],
             captured,
         )
         self.assertEqual(response.status_code, 200)
@@ -194,6 +203,39 @@ class GuidedGatewayTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn("reference_answer", captured[0]["json"])
+
+    async def test_invalid_legacy_score_does_not_authorize_lecture(self):
+        for score in (12, -1, float("nan"), True):
+            captured = []
+            response = await self._post({"question_id":26},
+                [_question_result(QUESTION_ROW), _record_result((None, score))], captured)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(captured[0]["json"]["judge_status"], "unsubmitted")
+            self.assertNotIn("reference_answer", captured[0]["json"])
+
+    async def test_stream_filters_reasoning_and_requires_completion(self):
+        results = [_question_result(QUESTION_ROW),
+                   _question_result(SimpleNamespace(course_id=1, course_name="数据结构", kg_id=2)),
+                   _record_result(None)]
+        for lines, status, success in (
+            (['data: {"content":"提示正文","reasoning":"隐藏思考"}', 'data: [DONE]'], 200, True),
+            (['data: {"content":"尚未完成"}'], 200, False),
+            (['data: {"error":"模型失败"}', 'data: [DONE]'], 200, False),
+            (['data: not-json'], 200, False),
+            (['data: [DONE]'], 503, False),
+        ):
+            captured = []
+            with patch("app.core.database.async_session", return_value=_db_session(results.copy())), \
+                 patch("app.api.ai_gateway._build_reader_profile", new=AsyncMock(return_value={})) as profile, \
+                 patch("app.api.ai_gateway._build_stuck_context", new=AsyncMock(return_value=[])) as stuck, \
+                 patch("app.api.ai_gateway.httpx.AsyncClient", return_value=_capture_stream(captured, lines, status)):
+                response = await self.client.post("/api/ai/chat/guided", json={"question_id":26})
+            self.assertNotIn("隐藏思考", response.text)
+            self.assertNotIn("reasoning", response.text)
+            self.assertEqual("[DONE]" in response.text, success)
+            self.assertEqual('"error"' in response.text, not success)
+            profile.assert_awaited_once_with(7, [2])
+            stuck.assert_awaited_once_with(7, [2])
 
 
 if __name__ == "__main__":

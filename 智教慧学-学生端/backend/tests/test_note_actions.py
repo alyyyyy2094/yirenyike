@@ -167,6 +167,11 @@ class IngestQuestionsTests(unittest.IsolatedAsyncioTestCase):
         self.session = Session(self.engine)
         self.db = make_db(self.session)
         self.session.add(Course(course_id=1, course_name="数据结构", kg_id=6))
+        self.session.add(KgGraph(id=6, graph_name="ingest_graph", original_filename="test.md", status="completed"))
+        self.scope_patch = patch("app.services.mastery_service.MasteryService._fetch_graph_data",
+            AsyncMock(return_value={"nodes": [{"name": "循环队列", "uid": "queue"}]}))
+        self.scope_patch.start()
+        self.addCleanup(self.scope_patch.stop)
         self.session.commit()
         self.svc = PracticeService()
 

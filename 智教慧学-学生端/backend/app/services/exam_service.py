@@ -259,16 +259,18 @@ class ExamService:
     # M2：多卷聚合 + 复习路径（纯规则引擎）
     # ------------------------------------------------------------------
 
-    async def get_rescue_overview(self, stu_id: int, db: AsyncSession) -> dict:
+    async def get_rescue_overview(self, stu_id: int, db: AsyncSession, kg_graph_id: int | None = None) -> dict:
         """聚合全部 completed 卷子，输出 ROI 排序的复习路径 TopN。
 
         ROI = 考频权重 × 分值权重 × (1 − 掌握度)
           - 考频权重 = 考过卷数 / 总卷数
           - 分值权重 = 该点平均每卷分值 / 全体最大平均每卷分值
-          - 掌握度 = student_knowledge_mastery（按卷子所挂课程）；无记录按 0 并标
+          - 掌握度仅采用学生当前课程图、同名、UID兼容且answered_count>0的账本；否则按0并标
             mastery_known=False（"没做过题"与"做了全错"在界面上分开说明）
         """
         papers = await self.list_papers_by_status("completed", db)
+        if kg_graph_id is not None:
+            papers = [p for p in papers if p.kg_graph_id == kg_graph_id]
         paper_ids = [p.id for p in papers]
         if not paper_ids:
             return {
@@ -283,11 +285,15 @@ class ExamService:
         unlinked = sum(1 for q in questions if not q.kg_node_name)
 
         # 按知识点聚合：考过卷数、累计题数、累计分值（未挂接题不进路径）
-        stats: dict[str, dict] = defaultdict(lambda: {"papers": set(), "questions": 0, "score": 0.0})
+        paper_graphs = {p.id: p.kg_graph_id for p in papers}
+        stats: dict[tuple[int, str], dict] = defaultdict(
+            lambda: {"papers": set(), "questions": 0, "score": 0.0, "uids": set()})
         for q in questions:
             if not q.kg_node_name:
                 continue
-            s = stats[q.kg_node_name]
+            s = stats[(paper_graphs[q.paper_id], q.kg_node_name)]
+            if q.kg_node_uid:
+                s["uids"].add(q.kg_node_uid)
             s["papers"].add(q.paper_id)
             s["questions"] += 1
             if q.score is not None:
@@ -299,37 +305,38 @@ class ExamService:
             default=0.0,
         )
 
-        # 掌握度：卷子挂在基准图上，课程绑 kg_id=基准图 id——按这些课程查账本
-        courses: list[Course] = []
-        for gid in {p.kg_graph_id for p in papers}:
-            courses.extend((await db.execute(
-                select(Course).filter_by(kg_id=gid)
-            )).scalars())
-        mastery_map: dict[str, tuple[float, bool]] = {}
-        for course in courses:
-            rows = (await db.execute(
-                select(StudentKnowledgeMastery).filter_by(
-                    stu_id=stu_id, course_id=course.course_id
-                )
-            )).scalars()
+        # 名字仍是关联主键，图与UID只核对身份，不跨图/课程挑较高掌握度。
+        mastery_map = {}
+        for gid in sorted({p.kg_graph_id for p in papers}):
+            courses = list((await db.execute(select(Course).filter_by(kg_id=gid))).scalars())
+            if len(courses) != 1:
+                continue  # 无当前课程或同图绑多课程，无法确定个人账本归属。
+            course = courses[0]
+            rows = (await db.execute(select(StudentKnowledgeMastery).filter_by(
+                stu_id=stu_id, course_id=course.course_id, kg_id=gid
+            ).where(StudentKnowledgeMastery.answered_count > 0))).scalars()
             for row in rows:
-                known = int(row.answered_count or 0) > 0
-                ratio = round(float(row.kg_degree or 0) / 5, 2)
-                # 多课程同名时取较优记录（单人单科场景基本不触发）
-                prev = mastery_map.get(row.kg_node_name)
-                if prev is None or ratio > prev[0]:
-                    mastery_map[row.kg_node_name] = (ratio, known)
+                mastery_map[(gid, row.kg_node_name)] = (
+                    round(float(row.kg_degree) / 5, 2), row.kg_node_uid)
 
         items = []
-        for name, s in stats.items():
+        for (gid, name), s in stats.items():
             paper_count = len(s["papers"])
             avg_score = s["score"] / paper_count
-            mastery, known = mastery_map.get(name, (0.0, False))
+            identity_conflict = len(s["uids"]) > 1
+            uid = next(iter(s["uids"])) if len(s["uids"]) == 1 else None
+            record = mastery_map.get((gid, name))
+            known = bool(record is not None and not identity_conflict and (
+                uid is None or not record[1] or uid == record[1]))
+            mastery = record[0] if known else 0.0
             freq_ratio = paper_count / total_papers
             score_ratio = (avg_score / max_avg) if max_avg > 0 else 0.0
             roi = round(freq_ratio * score_ratio * (1 - mastery), 4)
             items.append({
                 "kg_node_name": name,
+                "kg_id": gid,
+                "kg_node_uid": uid,
+                "identity_conflict": identity_conflict,
                 "paper_count": paper_count,
                 "question_count": s["questions"],
                 "total_score": round(s["score"], 1),
@@ -341,7 +348,7 @@ class ExamService:
                 "roi": roi,
             })
 
-        items.sort(key=lambda x: (-x["roi"], -x["total_score"], x["kg_node_name"]))
+        items.sort(key=lambda x: (-x["roi"], -x["total_score"], x["kg_node_name"], x["kg_id"]))
         for rank, item in enumerate(items, start=1):
             item["rank"] = rank
         return {

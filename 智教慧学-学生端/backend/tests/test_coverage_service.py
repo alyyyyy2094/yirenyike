@@ -65,7 +65,7 @@ def _seed_course_with_graph(session: Session):
 
 def _question(qid, node, qtype="single_choice", options=None):
     return Question(
-        question_id=qid, course_id=1, kg_node_name=node, question_type=qtype,
+        question_id=qid, course_id=1, kg_id=6, kg_node_name=node, question_type=qtype,
         question_description=f"题{qid}", question_answer="A",
         question_options=options or ["A. x", "B. y", "C. z", "D. w"], question_difficulty=2,
     )
@@ -119,7 +119,7 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
         # 本用例不造题：5 个节点全是零题缺口。单链表有作答且掌握 0.1（最痛置顶），
         # 其余无作答节点保持章节遍历顺序跟后。
         self.session.add(StudentKnowledgeMastery(
-            stu_id=7, course_id=1, kg_node_name="单链表", kg_degree=0.5,
+            stu_id=7, course_id=1, kg_id=6, kg_node_name="单链表", kg_degree=0.5,
             answered_count=3, correct_count=0))
         self.session.commit()
         result = await self.svc.coverage(stu_id=7, course_id=1, db=self.db)

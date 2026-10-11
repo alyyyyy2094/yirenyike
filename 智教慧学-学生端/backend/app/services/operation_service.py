@@ -469,16 +469,36 @@ class OperationService:
         # 账本闭环（M3）：做对入掌握度；错步产出卡点候选（确认制在前端，不落库）。
         # 两者失败都不阻断判分主链路（practice 提交同模式）。
         stuck_candidates: list[dict] = []
-        if result["first_wrong_idx"] is not None and q.kg_node_name:
+        identity = q.initial_state.get("_learning_identity") or {}
+        valid_identity = False
+        if q.course_id is not None and identity:
+            from app.services.course_scope import load_scope
+            try:
+                course, _, nodes = await load_scope(db, q.course_id, lock=True)
+                node = nodes.get(q.kg_node_name)
+                valid_identity = bool(node and identity.get("kg_id") == course.kg_id and
+                    (not identity.get("uid") or not node.get("uid") or identity["uid"] == node["uid"]))
+            except (ValueError, RuntimeError):
+                pass
+        if result["first_wrong_idx"] is not None and valid_identity:
             bad = result["steps"][result["first_wrong_idx"]]
             stuck_candidates.append({
                 "kg_node_name": q.kg_node_name,
                 "description": f"结构操作「{q.title}」第 {result['first_wrong_idx'] + 1} 步出错：{bad['error']}",
                 "evidence": f"期望 {describe_action(bad['expected'])}；实际动作序列见作答记录 #{record_id}",
                 "source": "operation",
+                "kg_id": identity["kg_id"],
+                "kg_node_uid": identity.get("uid"),
             })
         mastery_recorded = False
-        if result["is_correct"] and q.kg_node_name:
+        allow_mastery = valid_identity
+        if allow_mastery:
+            from app.models.learning import StudentKnowledgeMastery
+            prior = await db.get(StudentKnowledgeMastery, (stu_id, q.course_id, q.kg_node_name))
+            if prior is not None and (prior.kg_id != identity["kg_id"] or (
+                    prior.kg_node_uid and identity.get("uid") and prior.kg_node_uid != identity["uid"])):
+                allow_mastery = False
+        if result["is_correct"] and allow_mastery:
             try:
                 from app.services.mastery_service import MasteryService
                 course_id, kg_id = await self._resolve_course(db, q.course_id)
@@ -487,10 +507,13 @@ class OperationService:
                         stu_id=stu_id, course_id=course_id, kg_node_name=q.kg_node_name,
                         question_type="operation", do_score=None, do_isTrue=result["is_correct"],
                         db=db, kg_id=kg_id,
+                        kg_node_uid=identity.get("uid"), commit=False,
                     )
                     mastery_recorded = True
-            except Exception as exc:
-                logger.warning("[OperationService] 掌握度入账失败 stu=%s q=%s: %s", stu_id, question_id, exc)
+            except Exception:
+                # 同一事务不能在部分账本写入失败后继续提交作答。
+                await db.rollback()
+                raise
 
         await db.commit()
         perfect = result["is_correct"] and result["first_wrong_idx"] is None
@@ -508,7 +531,7 @@ class OperationService:
         if course_id is not None:
             row = await db.get(Course, course_id)
             return (row.course_id, row.kg_id) if row else (None, None)
-        rows = (await db.scalars(select(Course).order_by(Course.course_id))).all()
+        rows = (await db.scalars(select(Course).where(Course.course_name == "数据结构").order_by(Course.course_id))).all()
         if not rows:
             return None, None
         return rows[0].course_id, rows[0].kg_id
@@ -560,17 +583,33 @@ class OperationService:
             if errs:
                 skipped += 1
                 continue
+            identity = None
+            course_id = None
+            node_name = item.get("kg_node_name")
+            if node_name:
+                from app.services.course_scope import load_scope
+                try:
+                    course, _, nodes = await load_scope(db, item.get("course_id"))
+                    node = nodes.get(node_name)
+                    if node is None:
+                        skipped += 1
+                        continue
+                    identity = {"kg_id": course.kg_id, "uid": node.get("uid")}
+                    course_id = course.course_id
+                except (ValueError, RuntimeError):
+                    skipped += 1
+                    continue
             row = OperationQuestion(
-                course_id=None,
+                course_id=course_id,
                 structure_type=str(item["structure_type"]),
                 title=str(item["title"]).strip()[:255],
                 description=(str(item.get("description") or "").strip() or None),
-                initial_state=item["initial_state"],
+                initial_state={**item["initial_state"], "_learning_identity": identity},
                 expected_ops=item["expected_ops"],
                 values_pool=(item.get("values_pool") or None) or None,
                 hint=(str(item.get("hint") or "").strip() or None),
                 difficulty=max(1, min(int(item.get("difficulty") or 2), 5)),
-                kg_node_name=(str(item.get("kg_node_name") or "").strip()[:128] or None),
+                kg_node_name=node_name or None,
                 enabled=True,
             )
             db.add(row)

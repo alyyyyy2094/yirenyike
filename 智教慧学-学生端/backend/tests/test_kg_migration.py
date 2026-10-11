@@ -17,6 +17,8 @@ from app.models.learning import StudentKnowledgeMastery
 from app.models.question import Question
 from app.models.consolidation import StuckPoint
 from app.api.kg_migration import migration_confirm
+from app.api.kg_migration import MigrationConfirmRequest
+from fastapi import HTTPException
 
 PLAN = {
     "old_graph_name": "kg_old",
@@ -45,11 +47,18 @@ def _prepare(engine):
     session.add(Course(course_id=9, course_name="数据结构", kg_id=1))
     session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="链表", kg_degree=3.0, kg_node_uid="u-old-list", kg_id=1))
     session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="队列", kg_degree=1.0, kg_id=1))
+    session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="二叉排序树", kg_degree=4.0, answered_count=2, kg_id=1))
+    session.add(Question(question_id=102, course_id=9, question_type="single_choice", question_difficulty=2,
+                         question_description="改名题", question_answer="A", kg_node_name="二叉排序树", kg_id=1))
+    session.add(ExerciseRecord(do_id=2, question_id=102, stu_id=7, course_id=9, kg_id=1, kg_node_name="二叉排序树",
+                               do_stu_answer="B", do_isTrue=False))
     session.add(Question(question_id=101, course_id=9, question_type="single_choice", question_difficulty=2,
                          question_description="题", question_answer="A", kg_node_name="链表", kg_node_uid="u-old-list", kg_id=1))
     session.add(ExerciseRecord(do_id=1, question_id=101, stu_id=7, course_id=9, kg_id=1, kg_node_name="链表",
                                do_stu_answer="B", do_isTrue=False, created_at=datetime(2026, 10, 9)))
     session.add(StuckPoint(id=1, stu_id=7, kg_id=1, kg_node_name="链表", description="卡", status="open", source="chat"))
+    session.add(StuckPoint(id=2, stu_id=7, kg_id=1, kg_node_name="二叉排序树", kg_node_uid="u-old-bst", description="改名卡", source="chat"))
+    session.add(StuckPoint(id=3, stu_id=7, kg_id=1, kg_node_name="未确认", description="历史卡", source="chat"))
     session.commit()
     return session
 
@@ -92,6 +101,10 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
             mastery = {m.kg_node_name: m for m in self.session.query(StudentKnowledgeMastery).all()}
             self.assertEqual(mastery["链表"].kg_node_uid, "u-new-list")
             self.assertEqual(mastery["链表"].kg_id, 2)
+            self.assertNotIn("二叉排序树", mastery)
+            self.assertEqual((mastery["BST"].kg_node_uid, mastery["BST"].answered_count), ("u-new-bst", 2))
+            self.assertEqual(self.session.get(Question, 102).kg_node_name, "BST")
+            self.assertEqual(self.session.get(ExerciseRecord, 2).kg_node_name, "BST")
             # 未在确认对中的知识点（队列）只做图身份换绑，uid 不动
             self.assertEqual(mastery["队列"].kg_id, 2)
             self.assertIsNone(mastery["队列"].kg_node_uid)
@@ -102,6 +115,10 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(record.kg_id, 2)
             stuck = self.session.get(StuckPoint, 1)
             self.assertEqual(stuck.kg_id, 2)
+            self.assertEqual(stuck.kg_node_uid, "u-new-list")
+            renamed = self.session.get(StuckPoint, 2)
+            self.assertEqual((renamed.kg_id, renamed.kg_node_name, renamed.kg_node_uid), (2, "BST", "u-new-bst"))
+            self.assertEqual(self.session.get(StuckPoint, 3).kg_id, 1)
             course = self.session.get(Course, 9)
             self.assertEqual(course.kg_id, 2)
             g1 = self.session.get(KgGraph, 1)
@@ -111,6 +128,25 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await client.aclose()
             app.dependency_overrides.clear()
+
+    async def test_confirm_rejects_primary_key_collision_before_writes(self):
+        self.session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="BST", kg_degree=1, kg_id=1))
+        self.session.commit()
+        request = MigrationConfirmRequest(confirmed=[{"old_name": "二叉排序树", "new_name": "BST"}])
+        with patch("app.api.kg_migration._load_cached_plan", new=AsyncMock(return_value=PLAN)):
+            with self.assertRaises(HTTPException) as error:
+                await migration_confirm("task", request, {"id": 7}, self.db)
+        self.assertEqual(error.exception.status_code, 409)
+        self.db.commit.assert_not_awaited()
+        self.assertEqual(self.session.get(Question, 102).kg_node_name, "二叉排序树")
+
+    async def test_confirm_rejects_changed_target_name(self):
+        request = MigrationConfirmRequest(confirmed=[{"old_name": "二叉排序树", "new_name": "客户端伪造"}])
+        with patch("app.api.kg_migration._load_cached_plan", new=AsyncMock(return_value=PLAN)):
+            with self.assertRaises(HTTPException) as error:
+                await migration_confirm("task", request, {"id": 7}, self.db)
+        self.assertEqual(error.exception.status_code, 400)
+        self.db.execute.assert_not_awaited()
 
     async def test_confirm_rejects_unknown_pair(self):
         async def user_override():

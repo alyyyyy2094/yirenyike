@@ -39,137 +39,13 @@ CARD_TARGET = "card"
 CARD_BATCH_LIMIT = 10
 
 
+from app.services.stuck_point_service import StuckPointService  # 共用卡点校验与持久化
 def _utcnow() -> datetime:
     """当前 UTC 时间（剥成 naive，与 DateTime 列的 func.now() 存储形态一致）"""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-class StuckPointService:
-    """卡点本：对话困惑的结构化沉淀（方向三 3.1）。"""
 
-    async def list_points(self, stu_id: int, db: AsyncSession, status: str | None = None,
-                          kg_node_name: str | None = None) -> list[StuckPoint]:
-        query = select(StuckPoint).where(
-            StuckPoint.stu_id == stu_id,
-        )
-        query = query.order_by(StuckPoint.created_at.desc())
-        rows = list((await db.execute(query)).scalars().all())
-        if status in (STATUS_OPEN, STATUS_RESOLVED):
-            rows = [r for r in rows if r.status == status]
-        if kg_node_name:
-            rows = [r for r in rows if r.kg_node_name == kg_node_name]
-        return rows
-
-    async def distill_groups(self, stu_id: int, db: AsyncSession, min_cards: int = 2) -> list[dict]:
-        """同知识点 open 卡点分组（归并预览的数据源）；未挂接知识点（kg_node_name NULL）跳过"""
-        rows = await self.list_points(stu_id, db, status=STATUS_OPEN)
-        groups: dict[str, list] = {}
-        for r in rows:
-            if not r.kg_node_name:
-                continue
-            groups.setdefault(r.kg_node_name, []).append(r)
-        return [
-            {
-                "kg_node_name": name,
-                "kg_id": cards[0].kg_id,
-                "cards": [
-                    {"id": c.id, "description": c.description, "evidence": c.evidence or ""}
-                    for c in cards
-                ],
-            }
-            for name, cards in groups.items() if len(cards) >= min_cards
-        ]
-
-    async def distill_confirm(self, stu_id: int, db: AsyncSession, items: list[dict]) -> dict:
-        """执行归并：组内旧条目标记 resolved，每组新建一条归并卡点（确认制落库）
-
-        items: [{kg_node_name, merged_description, merged_evidence, source_ids}]
-        source_ids 必须属于当前学生且当前为 open，否则整组拒绝。
-        """
-        merged_groups = resolved_cards = 0
-        for item in items:
-            source_ids = [int(x) for x in (item.get("source_ids") or [])]
-            if not source_ids or not (item.get("merged_description") or "").strip():
-                continue
-            rows = list((await db.execute(
-                select(StuckPoint).where(
-                    StuckPoint.stu_id == stu_id,
-                    StuckPoint.id.in_(source_ids),
-                    StuckPoint.status == STATUS_OPEN,
-                )
-            )).scalars().all())
-            if len(rows) != len(source_ids):
-                continue  # 有越权/已解决条目，整组拒绝
-            for r in rows:
-                r.status = STATUS_RESOLVED
-            first = rows[0]
-            point = StuckPoint()
-            point.stu_id = stu_id
-            point.kg_id = first.kg_id
-            point.kg_node_name = first.kg_node_name
-            point.description = item["merged_description"].strip()
-            point.evidence = (item.get("merged_evidence") or "").strip() or None
-            point.source = "chat"
-            db.add(point)
-            merged_groups += 1
-            resolved_cards += len(rows)
-        await db.commit()
-        return {"groups_merged": merged_groups, "cards_resolved": resolved_cards}
-
-    async def create(self, stu_id: int, data: StuckPointCreate, db: AsyncSession) -> StuckPoint:
-        point = StuckPoint()
-        point.stu_id = stu_id
-        point.kg_id = data.kg_id
-        point.kg_node_name = data.kg_node_name
-        point.description = data.description
-        point.evidence = data.evidence
-        point.source = data.source
-        db.add(point)
-        await db.commit()
-        await db.refresh(point)
-        return point
-
-    async def update(self, stu_id: int, point_id: int, data: StuckPointUpdate, db: AsyncSession) -> StuckPoint | None:
-        point = await self._get_owned(stu_id, point_id, db)
-        if point is None:
-            return None
-        if data.status is not None:
-            point.status = data.status
-        if data.description is not None:
-            point.description = data.description
-        await db.commit()
-        await db.refresh(point)
-        return point
-
-    async def delete(self, stu_id: int, point_id: int, db: AsyncSession) -> bool:
-        point = await self._get_owned(stu_id, point_id, db)
-        if point is None:
-            return False
-        await db.delete(point)
-        await db.commit()
-        return True
-
-    async def redo(self, stu_id: int, point_id: int, db: AsyncSession, limit: int = 10) -> dict | None:
-        """卡点重做：查该知识点下的题目 id 列表（无挂接卡点返回空列表）。"""
-        point = await self._get_owned(stu_id, point_id, db)
-        if point is None:
-            return None
-        node = point.kg_node_name
-        ids: list[int] = []
-        if node:
-            query = select(Question.question_id).where(
-                Question.kg_node_name == node,
-            )
-            rows = list((await db.execute(query)).scalars().all())
-            ids = [int(x) for x in rows][-limit:]
-        return {"kg_node_name": node, "question_ids": ids, "total": len(ids)}
-
-    async def _get_owned(self, stu_id: int, point_id: int, db: AsyncSession) -> StuckPoint | None:
-        query = select(StuckPoint).where(
-            StuckPoint.stu_id == stu_id,
-            StuckPoint.id == point_id,
-        )
-        return (await db.execute(query)).scalar_one_or_none()
 
 class PreferenceService:
     """偏好档位：缺失走默认档（直答优先、风格中性），GET 未设置不落库。
@@ -312,23 +188,35 @@ class ReviewService:
         omitted = max(0, len(clean) - CARD_BATCH_LIMIT)
         clean = clean[:CARD_BATCH_LIMIT]
 
+        from app.services.course_scope import load_scope
+        course, _, nodes = await load_scope(db)
+        from app.services.mastery_service import MasteryService
+        current_graph = await MasteryService()._get_graph_name(course, db)
+        if graph_name is not None and graph_name != current_graph:
+            raise ValueError("闪卡仅支持当前课程图")
+        graph_name = current_graph
         graph_nodes = await self._fetch_graph_nodes(graph_name)
         if graph_nodes is None:
             raise RuntimeError("graph_unavailable")
-
         chunk_sources = await self._load_chunk_sources(db, graph_name, clean)
 
         created: list[str] = []
         skipped: list[dict] = []
         due = _utcnow() + timedelta(days=1)
         for name in clean:
+            node = nodes.get(name)
+            if node is None:
+                skipped.append({"kg_node_name": name, "reason": "ambiguous_or_missing_node"})
+                continue
             description = graph_nodes.get(name)
             if not description:
                 skipped.append({"kg_node_name": name, "reason": "not_in_graph"})
                 continue
             existing = await self._get_by_target(stu_id, CARD_TARGET, None, name, db)
             if existing is not None:
-                skipped.append({"kg_node_name": name, "reason": "exists"})
+                anchor = (existing.card_meta or {}).get("identity")
+                same = anchor == {"course_id": course.course_id, "kg_id": course.kg_id, "uid": node.get("uid")}
+                skipped.append({"kg_node_name": name, "reason": "exists" if same else "identity_conflict"})
                 continue
             source_info = chunk_sources.get(name) or {}
             item = ReviewItem()
@@ -337,15 +225,16 @@ class ReviewService:
             item.question_id = None
             item.kg_node_name = name
             item.card_meta = {
+                "identity": {"course_id": course.course_id, "kg_id": course.kg_id, "uid": node.get("uid")},
                 "description": description,
                 "chapter_path": source_info.get("chapter_path"),
                 "source": source_info.get("source"),
             }
             item.due_date = due
-            db.add(item)
             try:
                 # 保存点逐卡 flush：并发撞 uq_review_target 只回退本卡
                 async with db.begin_nested():
+                    db.add(item)
                     await db.flush()
                 created.append(name)
             except IntegrityError:

@@ -12,6 +12,7 @@ import { createStuckPoint, type StuckCandidate } from '@/api/consolidation'
 const props = defineProps<{
   candidates: StuckCandidate[]
   nodeName: string
+  kgId?: number
 }>()
 
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -28,6 +29,7 @@ async function saveOne(idx: number) {
   savingIdx.value = idx
   try {
     await createStuckPoint({
+      kg_id: props.kgId,
       kg_node_name: props.nodeName || undefined,
       description: item.description,
       evidence: item.evidence || undefined,

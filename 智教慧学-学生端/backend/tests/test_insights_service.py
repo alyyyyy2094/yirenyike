@@ -6,7 +6,7 @@
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import test_mastery_batch  # noqa: F401  复用测试环境变量引导
 from sqlalchemy import create_engine
@@ -15,13 +15,15 @@ from sqlalchemy.orm import Session
 from app.models.consolidation import ReviewGradeLog, StuckPoint
 from app.models.exercise_record import ExerciseRecord
 from app.models.learning import StudentKnowledgeMastery
+from app.models.course import Course
+from app.models.kg_graph import KgGraph
 from app.models.study_time import StudyTimeLog
 from app.services.insights_service import InsightsService, _monday_of, _utcnow
 
 
 def make_engine():
     engine = create_engine("sqlite:///:memory:")
-    for table in (ExerciseRecord, StudentKnowledgeMastery, StuckPoint, ReviewGradeLog, StudyTimeLog):
+    for table in (Course, KgGraph, ExerciseRecord, StudentKnowledgeMastery, StuckPoint, ReviewGradeLog, StudyTimeLog):
         table.__table__.create(engine)
     return engine
 
@@ -55,7 +57,7 @@ class InsightsCalendarTests(unittest.IsolatedAsyncioTestCase):
 
     def _seed_record(self, days_ago: int, istrue: bool = True, node: str | None = "链表"):
         self.session.add(ExerciseRecord(
-            question_id=1, stu_id=1, course_id=1, kg_node_name=node,
+            question_id=1, stu_id=1, course_id=1, kg_id=7, kg_node_name=node,
             do_stu_answer="A", do_isTrue=istrue, created_at=_dt(days_ago)))
 
     async def test_calendar_daily_buckets(self):
@@ -92,7 +94,7 @@ class InsightsCalendarTests(unittest.IsolatedAsyncioTestCase):
         try:
             for d in (1, 2):
                 session2.add(ExerciseRecord(
-                    question_id=1, stu_id=1, course_id=1, kg_node_name="链表",
+                    question_id=1, stu_id=1, course_id=1, kg_id=7, kg_node_name="链表",
                     do_stu_answer="A", do_isTrue=True, created_at=_dt(d)))
             session2.commit()
             result2 = await InsightsService().calendar(1, db2)
@@ -112,13 +114,20 @@ class InsightsWeeklyTests(unittest.IsolatedAsyncioTestCase):
         self.session = Session(self.engine)
         self.db = make_db(self.session)
         self.svc = InsightsService()
+        self.session.add(Course(course_id=1, course_name="数据结构", kg_id=7))
+        self.session.add(KgGraph(id=7, graph_name="weekly", original_filename="test.md"))
+        self.session.commit()
+        graph = patch("app.services.mastery_service.MasteryService._fetch_graph_data",
+                      AsyncMock(return_value={"nodes": [{"name": n} for n in ("A", "B", "C")]}))
+        graph.start()
+        self.addCleanup(graph.stop)
 
     async def asyncTearDown(self):
         self.session.close()
 
     def _seed_mastery(self, name: str, degree: float):
         self.session.add(StudentKnowledgeMastery(
-            stu_id=1, course_id=1, kg_node_name=name, kg_degree=degree, answered_count=2))
+            stu_id=1, course_id=1, kg_id=7, kg_node_name=name, kg_degree=degree, answered_count=2))
 
     async def test_weekly_six_indicators(self):
         # 本周：答 3 对 2；节点 A(3.5≥3 计入新掌握) + B(1.0 不计) + C 仅上周
@@ -134,11 +143,11 @@ class InsightsWeeklyTests(unittest.IsolatedAsyncioTestCase):
         from datetime import datetime as _dtc, time as _t
         this_monday_dt = _dtc.combine(monday, _t.min)
         self.session.add(StuckPoint(
-            stu_id=1, description="d", status="resolved",
+            stu_id=1, description="d", status="resolved", resolved_at=_utcnow(),
             created_at=this_monday_dt + timedelta(days=1),
             updated_at=this_monday_dt + timedelta(days=1, hours=3)))
         self.session.add(StuckPoint(
-            stu_id=1, description="d", status="resolved",
+            stu_id=1, description="d", status="resolved", resolved_at=_utcnow(),
             created_at=this_monday_dt - timedelta(days=5),
             updated_at=this_monday_dt - timedelta(days=5)))
         self.session.add(StuckPoint(stu_id=1, description="d", status="open"))
@@ -171,7 +180,7 @@ class InsightsWeeklyTests(unittest.IsolatedAsyncioTestCase):
         monday = _monday_of(_utcnow().date())
         created = _dtc.combine(monday, _t.min) + timedelta(days=_utcnow().weekday(), hours=10)
         self.session.add(ExerciseRecord(
-            question_id=1, stu_id=1, course_id=1, kg_node_name=node,
+            question_id=1, stu_id=1, course_id=1, kg_id=7, kg_node_name=node,
             do_stu_answer="A", do_isTrue=istrue, created_at=created))
 
     def _seed_record_last_week(self, node: str, istrue: bool = False):
@@ -179,7 +188,7 @@ class InsightsWeeklyTests(unittest.IsolatedAsyncioTestCase):
         monday = _monday_of(_utcnow().date())
         created = _dtc.combine(monday, _t.min) - timedelta(days=2)  # 上周六，恒在上周窗口内
         self.session.add(ExerciseRecord(
-            question_id=1, stu_id=1, course_id=1, kg_node_name=node,
+            question_id=1, stu_id=1, course_id=1, kg_id=7, kg_node_name=node,
             do_stu_answer="A", do_isTrue=istrue, created_at=created))
 
     async def test_weekly_offset_looks_back(self):
@@ -187,7 +196,7 @@ class InsightsWeeklyTests(unittest.IsolatedAsyncioTestCase):
         monday = _monday_of(_utcnow().date())
         created = _dtc.combine(monday, _t.min) - timedelta(days=3)  # 上周（相对当前周恒成立）
         self.session.add(ExerciseRecord(
-            question_id=1, stu_id=1, course_id=1, kg_node_name="A",
+            question_id=1, stu_id=1, course_id=1, kg_id=7, kg_node_name="A",
             do_stu_answer="A", do_isTrue=True, created_at=created))
         self.session.commit()
         this = await self.svc.weekly(1, self.db)

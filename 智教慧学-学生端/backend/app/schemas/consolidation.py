@@ -6,32 +6,8 @@ from pydantic import BaseModel, Field
 
 # ---------------- 卡点本 ----------------
 
-class StuckPointCreate(BaseModel):
-    kg_node_name: Optional[str] = Field(default=None, max_length=128)
-    kg_id: Optional[int] = None
-    description: str = Field(min_length=1, max_length=2000)
-    evidence: Optional[str] = Field(default=None, max_length=2000)
-    # operation：结构操作错步卡点（M3 账本闭环，确认制——前端点「记入」才落库）
-    source: Literal["chat", "review", "operation"] = "chat"
-
-
-class StuckPointUpdate(BaseModel):
-    status: Optional[Literal["open", "resolved"]] = None
-    description: Optional[str] = Field(default=None, min_length=1, max_length=2000)
-
-
-class StuckPointItem(BaseModel):
-    id: int
-    kg_node_name: Optional[str]
-    kg_id: Optional[int]
-    description: str
-    evidence: Optional[str]
-    status: str
-    source: str
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
+from app.schemas.stuck_point import (StuckPointCreate, StuckPointPatch as StuckPointUpdate,
+                                    StuckPointResponse as StuckPointItem)
 
 
 class StuckPointRedo(BaseModel):
@@ -84,7 +60,7 @@ class ReviewCardGenerateRequest(BaseModel):
 
 class CardSkipItem(BaseModel):
     kg_node_name: str
-    reason: Literal["not_in_graph", "exists"]
+    reason: Literal["not_in_graph", "exists", "identity_conflict"]
 
 
 class ReviewCardGenerateResponse(BaseModel):

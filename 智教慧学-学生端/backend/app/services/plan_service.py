@@ -6,7 +6,9 @@
 - 核销纯规则零 LLM：做题钩子按 live 掌握度（kg_degree/5）≥ target 判 done；
 - 全部按登录学生行级隔离；钩子失败安静降级不阻断做题（与 SM-2 入队同纪律）。
 """
+import asyncio
 import logging
+import math
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -15,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.course import Course
 from app.models.learning import StudentKnowledgeMastery
 from app.models.plan import LearningPlan, PlanItem
+from app.services.mastery_service import MasteryService
 
 logger = logging.getLogger(__name__)
 
@@ -30,27 +33,88 @@ def _utcnow() -> datetime:
 class PlanService:
     """学习计划：生成落库、当前查询、做题自动核销。"""
 
+    async def _live_map(self, stu_id, course, db, anchors=None):
+        """只读当前图有效账本；复用图谱名字出口与既有 UID 兼容纪律。"""
+        if course is None or course.course_name != "数据结构" or course.kg_id is None:
+            return {}
+        svc = MasteryService()
+        graph_name = await svc._get_graph_name(course, db)
+        if not graph_name:
+            return {}
+        try:
+            data = await asyncio.wait_for(svc._fetch_graph_data(graph_name), timeout=2.0)
+        except TimeoutError:
+            return {}
+        if not data:
+            return {}
+        nodes = {}
+        for node in data.get("nodes", []):
+            nodes.setdefault(node.get("name"), []).append(node)
+        rows = (await db.execute(select(StudentKnowledgeMastery).where(
+            StudentKnowledgeMastery.stu_id == stu_id,
+            StudentKnowledgeMastery.course_id == course.course_id,
+            StudentKnowledgeMastery.kg_id == course.kg_id,
+            StudentKnowledgeMastery.answered_count > 0,
+        ))).scalars().all()
+        return {m.kg_node_name: m.kg_degree / 5.0 for m in rows
+                if len(nodes.get(m.kg_node_name, [])) == 1
+                and (not anchors or not anchors.get(m.kg_node_name)
+                     or anchors[m.kg_node_name] == nodes[m.kg_node_name][0].get("uid"))
+                and (not m.kg_node_uid or not nodes[m.kg_node_name][0].get("uid")
+                     or m.kg_node_uid == nodes[m.kg_node_name][0]["uid"])}
+
     # ── 生成结果落库（backend ai_gateway 在 ai 成功后调用）──────
 
-    async def save_generated(self, stu_id: int, subjects: list[dict], db: AsyncSession) -> dict:
+    async def save_generated(self, stu_id: int, subjects: list[dict], db: AsyncSession,
+                             expected_graph_ids=None, expected_node_uids=None) -> dict:
         """把 ai 学习规划结果落库（只落 status=='ok' 的学科）。
 
         subjects 为 ai /analysis/learning_plan 的 subjects 列表；每个 subject.plan
-        须带 plan_items（ai 侧已按掌握度数据校验过节点名）。旧 active 计划转
+        须带 plan_items，后端再核对当前图唯一节点名和有效目标值。旧 active 计划转
         superseded。返回 {plans_saved, items_saved}。
         """
         week_label = _utcnow().strftime("%G-W%V")
         plans_saved = items_saved = 0
         for subj in subjects or []:
+            if not isinstance(subj, dict):
+                continue
             if subj.get("status") != "ok":
                 continue
             course_id = subj.get("course_id")
             plan = subj.get("plan") or {}
             if not course_id:
                 continue
-            course = await db.get(Course, int(course_id))
-            if course is None:
+            course = (await db.execute(select(Course).where(
+                Course.course_id == int(course_id)).with_for_update())).scalar_one_or_none()
+            if course is None or course.course_name != "数据结构" or course.kg_id is None:
                 continue
+            if expected_graph_ids is not None and expected_graph_ids.get(course.course_id) != course.kg_id:
+                continue
+            if not isinstance(plan, dict):
+                continue
+            # 生成文本不是身份凭据；校验通过后才替换旧计划。
+            svc = MasteryService()
+            graph_name = await svc._get_graph_name(course, db)
+            try:
+                data = (await asyncio.wait_for(svc._fetch_graph_data(graph_name), 2.0)
+                        if graph_name else None)
+            except TimeoutError:
+                data = None
+            if not data:
+                continue
+            names = {}
+            for node in data.get("nodes", []):
+                names[node.get("name")] = names.get(node.get("name"), 0) + 1
+            items = self._sanitize_items(plan.get("plan_items"))
+            if not items or any(names.get(item["node"]) != 1 for item in items):
+                continue
+            current_uids = {node.get("name"): node.get("uid") for node in data.get("nodes", [])}
+            if expected_node_uids is not None and any(
+                    item["node"] not in expected_node_uids.get(course.course_id, {})
+                    or expected_node_uids[course.course_id][item["node"]] != current_uids.get(item["node"])
+                    for item in items):
+                continue
+            live = await self._live_map(stu_id, course, db)
             # 旧 active 计划转 superseded（同学科）
             olds = list((await db.execute(
                 select(LearningPlan).where(
@@ -67,19 +131,23 @@ class PlanService:
             lp.course_id = int(course_id)
             lp.kg_id = course.kg_id
             lp.week_label = week_label
-            lp.overall_goal = (plan.get("overall_goal") or "").strip() or None
+            goal = plan.get("overall_goal")
+            lp.overall_goal = goal.strip() or None if isinstance(goal, str) else None
             lp.plan_detail = {
                 k: plan[k] for k in ("weak_points", "weekly_plan", "priority_focus")
                 if plan.get(k)
             } or None
+            lp.plan_detail = {**(lp.plan_detail or {}), "_node_uids": {
+                node["name"]: node.get("uid") for node in data.get("nodes", [])
+                if node.get("name") in {item["node"] for item in items}}}
             db.add(lp)
             await db.flush()  # 取 lp.id
 
-            for item in self._sanitize_items(plan.get("plan_items")):
+            for item in items:
                 pi = PlanItem()
                 pi.plan_id = lp.id
                 pi.kg_node_name = item["node"]
-                pi.current_mastery = item["current_mastery"]
+                pi.current_mastery = live.get(item["node"], 0.0)
                 pi.target_mastery = item["target_mastery"]
                 pi.actions = item["actions"] or None
                 db.add(pi)
@@ -97,23 +165,28 @@ class PlanService:
         for raw in raw_items[:ITEMS_PER_PLAN_MAX]:
             if not isinstance(raw, dict):
                 continue
-            node = str(raw.get("node") or "").strip()
-            if not node:
+            node = raw.get("node")
+            if not isinstance(node, str) or not node or len(node) > 128:
+                continue
+            if any(item["node"] == node for item in out):
                 continue
             try:
-                current = float(raw.get("current_mastery", 0.0))
                 target = float(raw.get("target_mastery", 0.7))
             except (TypeError, ValueError):
                 continue
+            if (isinstance(raw.get("target_mastery"), bool)
+                    or not math.isfinite(target) or not 0 <= target <= 1):
+                continue
             actions = []
-            for a in (raw.get("actions") or [])[:3]:
+            raw_actions = raw.get("actions")
+            for a in (raw_actions if isinstance(raw_actions, list) else [])[:3]:
                 if isinstance(a, dict):
                     note = str(a.get("note") or "").strip()[:ACTION_NOTE_MAX]
                     if note:
                         actions.append({"type": str(a.get("type") or "practice")[:16], "note": note})
             out.append({
-                "node": node[:128],
-                "current_mastery": min(1.0, max(0.0, current)),
+                "node": node,
+                "current_mastery": 0.0,
                 "target_mastery": min(1.0, max(0.0, target)),
                 "actions": actions,
             })
@@ -136,14 +209,9 @@ class PlanService:
                 select(PlanItem).where(PlanItem.plan_id == lp.id).order_by(PlanItem.id.asc())
             )).scalars().all())
             course = await db.get(Course, lp.course_id)
-            # live 掌握度：一次取该课程全部节点账本，Python 侧匹配
-            mastery_rows = list((await db.execute(
-                select(StudentKnowledgeMastery).where(
-                    StudentKnowledgeMastery.stu_id == stu_id,
-                    StudentKnowledgeMastery.course_id == lp.course_id,
-                )
-            )).scalars().all())
-            live_map = {m.kg_node_name: m.kg_degree / 5.0 for m in mastery_rows}
+            # 旧计划保留展示，不把课程换绑后的同名状态嫁接到旧计划。
+            live_map = (await self._live_map(stu_id, course, db, (lp.plan_detail or {}).get("_node_uids"))
+                        if course and lp.kg_id == course.kg_id else {})
 
             item_out = []
             done_count = 0
@@ -197,6 +265,9 @@ class PlanService:
         """
         if not course_id or not kg_node_name:
             return 0
+        course = await db.get(Course, int(course_id))
+        if course is None or course.kg_id is None:
+            return 0
         items = list((await db.execute(
             select(PlanItem)
             .join(LearningPlan, LearningPlan.id == PlanItem.plan_id)
@@ -204,6 +275,7 @@ class PlanService:
                 LearningPlan.stu_id == stu_id,
                 LearningPlan.course_id == int(course_id),
                 LearningPlan.status == "active",
+                LearningPlan.kg_id == course.kg_id,
                 PlanItem.status == "pending",
                 PlanItem.kg_node_name == kg_node_name,
             )
@@ -211,20 +283,16 @@ class PlanService:
         if not items:
             return 0
 
-        mrow = (await db.execute(
-            select(StudentKnowledgeMastery).where(
-                StudentKnowledgeMastery.stu_id == stu_id,
-                StudentKnowledgeMastery.course_id == int(course_id),
-                StudentKnowledgeMastery.kg_node_name == kg_node_name,
-            )
-        )).scalar_one_or_none()
-        if mrow is None:
+        live = (await self._live_map(stu_id, course, db)).get(kg_node_name)
+        if live is None:
             return 0
-        live = mrow.kg_degree / 5.0
 
         done = 0
         for it in items:
-            if live >= it.target_mastery:
+            plan = await db.get(LearningPlan, it.plan_id)
+            anchored_live = (await self._live_map(stu_id, course, db,
+                             (plan.plan_detail or {}).get("_node_uids"))).get(kg_node_name)
+            if anchored_live is not None and anchored_live >= it.target_mastery:
                 it.status = "done"
                 it.done_at = _utcnow()
                 it.done_reason = "mastery_reached"
@@ -244,14 +312,28 @@ class PlanService:
         items = list((await db.execute(
             select(PlanItem)
             .join(LearningPlan, LearningPlan.id == PlanItem.plan_id)
+            .join(Course, Course.course_id == LearningPlan.course_id)
             .where(
                 LearningPlan.stu_id == stu_id,
                 LearningPlan.status == "active",
+                Course.course_name == "数据结构",
+                Course.kg_id.is_not(None),
+                LearningPlan.kg_id == Course.kg_id,
                 PlanItem.status == "pending",
             ).order_by(PlanItem.id.asc())
         )).scalars().all())
         seen: list[str] = []
         for it in items:
+            plan = await db.get(LearningPlan, it.plan_id)
+            from app.services.course_scope import load_scope
+            try:
+                _, _, nodes = await load_scope(db, plan.course_id)
+            except (ValueError, RuntimeError):
+                continue
+            node = nodes.get(it.kg_node_name)
+            anchor = (plan.plan_detail or {}).get("_node_uids", {}).get(it.kg_node_name)
+            if node is None or (anchor and anchor != node.get("uid")):
+                continue
             if it.kg_node_name not in seen:
                 seen.append(it.kg_node_name)
         return seen

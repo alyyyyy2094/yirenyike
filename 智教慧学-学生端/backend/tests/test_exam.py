@@ -286,6 +286,116 @@ class OverviewTests(unittest.IsolatedAsyncioTestCase):
         # 别的学生的掌握记录不注入：全部按无记录处理
         self.assertTrue(all(not i["mastery_known"] for i in result["items"]))
 
+    async def test_same_name_in_other_graph_never_merges_statistics_or_mastery(self):
+        self.seed()
+        self.session.add(Course(course_id=10, course_name="另一课程", kg_id=13))
+        self.session.add(ExamPaper(id=4, original_filename="另一图卷", file_path="unused", kg_graph_id=13, status="completed"))
+        self.session.add(ExamQuestion(id=41, paper_id=4, question_no="1", content="另图栈", kg_node_name="栈",
+            kg_node_uid="other-stack", score=20))
+        self.session.add(StudentKnowledgeMastery(stu_id=7, course_id=10, kg_id=13,
+            kg_node_name="栈", kg_node_uid="other-stack", kg_degree=0, answered_count=1))
+        self.session.commit()
+        result = await ExamService().get_rescue_overview(7, self.db)
+        stacks = {i["kg_id"]: i for i in result["items"] if i["kg_node_name"] == "栈"}
+        self.assertEqual(len(stacks), 2)
+        self.assertEqual((stacks[12]["mastery"], stacks[13]["mastery"]), (1, 0))
+        self.assertEqual((stacks[12]["total_score"], stacks[13]["total_score"]), (4, 20))
+        self.assertEqual((stacks[12]["paper_count"], stacks[13]["paper_count"]), (2, 1))
+        self.assertEqual(result["node_count"], 4)
+        self.db.commit.assert_not_awaited()
+
+    async def test_old_graph_null_graph_and_zero_answers_are_unknown(self):
+        self.seed()
+        row = self.session.get(StudentKnowledgeMastery, (7, 9, "栈"))
+        for gid, count in [(13, 2), (None, 2), (12, 0)]:
+            with self.subTest(graph=gid, count=count):
+                row.kg_id, row.answered_count = gid, count
+                self.session.commit()
+                result = await ExamService().get_rescue_overview(7, self.db)
+                item = next(i for i in result["items"] if i["kg_node_name"] == "栈")
+                self.assertFalse(item["mastery_known"])
+                self.assertEqual(item["mastery"], 0)
+        row.kg_id, row.answered_count, row.kg_degree = 12, 1, 0
+        self.session.commit()
+        item = next(i for i in (await ExamService().get_rescue_overview(7, self.db))["items"] if i["kg_node_name"] == "栈")
+        self.assertTrue(item["mastery_known"])  # 真正做过全错与未评估区分。
+
+    async def test_uid_mismatch_rejected_and_legacy_missing_uid_compatible(self):
+        self.seed()
+        row = self.session.get(StudentKnowledgeMastery, (7, 9, "栈"))
+        for uid, expected in [("another", False), ("u1", True), (None, True)]:
+            with self.subTest(uid=uid):
+                row.kg_node_uid = uid
+                self.session.commit()
+                item = next(i for i in (await ExamService().get_rescue_overview(7, self.db))["items"] if i["kg_node_name"] == "栈")
+                self.assertEqual(item["mastery_known"], expected)
+                self.assertEqual(item["kg_node_uid"], "u1")
+        row.kg_node_uid = "u1"
+        for qid in (11, 21):
+            self.session.get(ExamQuestion, qid).kg_node_uid = None
+        self.session.commit()
+        item = next(i for i in (await ExamService().get_rescue_overview(7, self.db))["items"] if i["kg_node_name"] == "栈")
+        self.assertTrue(item["mastery_known"])
+        self.assertIsNone(item["kg_node_uid"])
+
+    async def test_conflicting_question_uids_are_reported_without_personal_mastery(self):
+        self.seed()
+        self.session.get(ExamQuestion, 21).kg_node_uid = "other"
+        self.session.commit()
+        item = next(i for i in (await ExamService().get_rescue_overview(7, self.db))["items"] if i["kg_node_name"] == "栈")
+        self.assertTrue(item["identity_conflict"])
+        self.assertIsNone(item["kg_node_uid"])
+        self.assertFalse(item["mastery_known"])
+        self.assertEqual((item["question_count"], item["total_score"]), (2, 4))
+
+    async def test_course_rebinding_never_borrows_old_graph_or_uid(self):
+        self.seed()
+        self.session.get(Course, 9).kg_id = 13
+        self.session.add(ExamPaper(id=4, original_filename="新图卷", file_path="unused", kg_graph_id=13, status="completed"))
+        self.session.add(ExamQuestion(id=41, paper_id=4, question_no="1", content="新图栈", kg_node_name="栈", kg_node_uid="new-stack", score=2))
+        row = self.session.get(StudentKnowledgeMastery, (7, 9, "栈"))
+        row.kg_node_uid = "u1"
+        self.session.commit()
+        service = ExamService()
+        for gid, uid, expected in [(12, "u1", False), (13, "u1", False), (13, "new-stack", True)]:
+            row.kg_id, row.kg_node_uid = gid, uid
+            self.session.commit()
+            stacks = {i["kg_id"]: i for i in (await service.get_rescue_overview(7, self.db))["items"] if i["kg_node_name"] == "栈"}
+            self.assertFalse(stacks[12]["mastery_known"])
+            self.assertEqual(stacks[13]["mastery_known"], expected)
+
+    async def test_same_graph_cannot_bind_multiple_courses(self):
+        from sqlalchemy.exc import IntegrityError
+        self.seed()
+        self.session.add(Course(course_id=10, course_name="同图另一课程", kg_id=12))
+        with self.assertRaises(IntegrityError):
+            self.session.commit()
+        self.session.rollback()
+        result = await ExamService().get_rescue_overview(7, self.db)
+        item = next(i for i in result["items"] if i["kg_node_name"] == "栈")
+        self.assertTrue(item["mastery_known"])
+
+    async def test_graph_filter_counts_empty_scope_and_api_contract(self):
+        self.seed()
+        async def db_override():
+            yield self.db
+        app.dependency_overrides[get_db] = db_override
+        app.dependency_overrides[get_current_user] = lambda: {"id": 7, "user_type": "student"}
+        try:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                for query in ("kg_graph_id=0", "kg_graph_id=-1", "kg_graph_id=bad"):
+                    self.assertEqual((await client.get("/api/exam/overview?" + query)).status_code, 422)
+                result = (await client.get("/api/exam/overview?kg_graph_id=12")).json()
+                self.assertEqual(result["paper_count"], 2)
+                self.assertTrue(all(i["kg_id"] == 12 for i in result["items"]))
+                self.assertTrue(all("identity_conflict" in i for i in result["items"]))
+                empty = (await client.get("/api/exam/overview?kg_graph_id=99")).json()
+                self.assertEqual((empty["paper_count"], empty["items"]), (0, []))
+                app.dependency_overrides.pop(get_current_user)
+                self.assertIn((await client.get("/api/exam/overview?kg_graph_id=12")).status_code, (401, 403))
+        finally:
+            app.dependency_overrides.clear()
+
 
 class ApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_strict_auth_and_not_found(self):

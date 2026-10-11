@@ -127,6 +127,7 @@ TEXTBOOK_CHUNK = ChunkResult(
 )
 
 GUIDED_BASE_REQ = dict(
+    retrieval_scope="graph", kg_graph_ids=[1],
     question_description="采用牺牲一个存储单元方案的循环队列中，队满时 front == rear。",
     question_type="true_false",
     kg_node_name="循环队列",
@@ -242,6 +243,27 @@ class GuidedEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("读者画像", messages[0]["content"])
         self.assertIn("卡点", messages[0]["content"])
 
+
+    async def test_guided_graph_scope_reaches_retriever(self):
+        pipeline = _pipeline([TEXTBOOK_CHUNK])
+        with patch("app.api.chat.LLMClient", return_value=_fake_llm()), \
+             patch("app.api.chat.RagPipeline", return_value=pipeline):
+            resp = await guided_chat_stream(GuidedChatRequest(**GUIDED_BASE_REQ, source_names=["指定教材"]))
+            await _drain(resp)
+        self.assertEqual(pipeline.retrieve.call_args.kwargs["kg_graph_ids"], [1])
+        self.assertEqual(pipeline.retrieve.call_args.kwargs["source_names"], ["指定教材"])
+
+    async def test_unbound_skips_retrieval_and_selected_source_failure_is_explicit(self):
+        from fastapi import HTTPException
+        pipeline = _pipeline([])
+        with patch("app.api.chat.LLMClient", return_value=_fake_llm()), \
+             patch("app.api.chat.RagPipeline", return_value=pipeline):
+            req = dict(GUIDED_BASE_REQ, retrieval_scope="none", kg_graph_ids=[])
+            await _drain(await guided_chat_stream(GuidedChatRequest(**req)))
+            pipeline.retrieve.assert_not_awaited()
+            with self.assertRaises(HTTPException) as error:
+                await guided_chat_stream(GuidedChatRequest(**GUIDED_BASE_REQ, source_names=["指定教材"]))
+            self.assertEqual(error.exception.status_code, 503)
 
 if __name__ == "__main__":
     unittest.main()

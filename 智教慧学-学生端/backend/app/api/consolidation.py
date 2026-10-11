@@ -4,8 +4,9 @@
 对应 docs/plans/智教慧学-个性化落地方案.md 方向三 3.1 / 方向四 4.2 与 planned.ts 契约。
 """
 import httpx
-from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Query, Path
+from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.stuck_point import Description, Evidence, NodeName
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -35,45 +36,8 @@ router = APIRouter()
 
 # ---------------- 卡点本 ----------------
 
-@router.get("/stuck-points", response_model=list[StuckPointItem])
-async def list_stuck_points(status: str | None = Query(default=None),
-                            kg_node_name: str | None = Query(default=None),
-                            user: dict = Depends(get_current_user),
-                            db: AsyncSession = Depends(get_db)):
-    return await StuckPointService().list_points(user["id"], db, status, kg_node_name)
-
-
-@router.post("/stuck-points", response_model=StuckPointItem)
-async def create_stuck_point(data: StuckPointCreate,
-                             user: dict = Depends(get_current_user),
-                             db: AsyncSession = Depends(get_db)):
-    return await StuckPointService().create(user["id"], data, db)
-
-
-@router.put("/stuck-points/{point_id}", response_model=StuckPointItem)
-async def update_stuck_point(point_id: int, data: StuckPointUpdate,
-                             user: dict = Depends(get_current_user),
-                             db: AsyncSession = Depends(get_db)):
-    point = await StuckPointService().update(user["id"], point_id, data, db)
-    if point is None:
-        from fastapi import HTTPException
-        raise HTTPException(status_code=404, detail="卡点不存在")
-    return point
-
-
-@router.delete("/stuck-points/{point_id}")
-async def delete_stuck_point(point_id: int,
-                             user: dict = Depends(get_current_user),
-                             db: AsyncSession = Depends(get_db)):
-    ok = await StuckPointService().delete(user["id"], point_id, db)
-    if not ok:
-        from fastapi import HTTPException
-        raise HTTPException(status_code=404, detail="卡点不存在")
-    return {"deleted": True}
-
-
 @router.post("/stuck-points/{point_id}/redo", response_model=StuckPointRedo)
-async def redo_stuck_point(point_id: int,
+async def redo_stuck_point(point_id: int = Path(gt=0),
                            user: dict = Depends(get_current_user),
                            db: AsyncSession = Depends(get_db)):
     result = await StuckPointService().redo(user["id"], point_id, db)
@@ -86,14 +50,16 @@ async def redo_stuck_point(point_id: int,
 # ---------------- 卡点归并（stuck distill，同点多条归并为一条） ----------------
 
 class DistillItem(BaseModel):
-    kg_node_name: str
-    merged_description: str
-    merged_evidence: str = ""
-    source_ids: list[int]
+    model_config = ConfigDict(extra="forbid")
+    kg_node_name: NodeName
+    merged_description: Description
+    merged_evidence: Evidence = ""
+    source_ids: list[int] = Field(min_length=2, max_length=100)
 
 
 class DistillConfirmRequest(BaseModel):
-    items: list[DistillItem]
+    model_config = ConfigDict(extra="forbid")
+    items: list[DistillItem] = Field(min_length=1, max_length=20)
 
 
 @router.post("/stuck-points/distill/preview")
@@ -103,38 +69,33 @@ async def stuck_distill_preview(user: dict = Depends(get_current_user),
     groups = await StuckPointService().distill_groups(user["id"], db)
     if not groups:
         return {"previews": [], "group_count": 0}
+    from app.core.config import settings
+    import asyncio
+
+    async def preview_group(client, g):
+        # 上游契约只返回名字；逐组请求保持图身份，禁止按名字把不同图的结果混合。
+        resp = await client.post(f"{settings.AI_SERVICE_URL}/analysis/stuck_distill",
+            headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+            json={"groups": [{"kg_node_name": g["kg_node_name"], "cards": g["cards"]}]})
+        resp.raise_for_status()
+        result = resp.json()
+        for merged in result.get("merged", []):
+            if merged.get("kg_node_name") != g["kg_node_name"]:
+                continue
+            checked = DistillItem(kg_node_name=g["kg_node_name"],
+                merged_description=merged.get("merged_description", ""),
+                merged_evidence=merged.get("merged_evidence", ""),
+                source_ids=[c["id"] for c in g["cards"]])
+            return {**checked.model_dump(), "kg_id": g["kg_id"], "card_count": len(g["cards"])}
+        return None
+
     try:
-        from app.core.config import settings
-
         async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
-            resp = await client.post(
-                f"{settings.AI_SERVICE_URL}/analysis/stuck_distill",
-                headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
-                json={"groups": [
-                    {"kg_node_name": g["kg_node_name"], "cards": g["cards"]}
-                    for g in groups
-                ]},
-            )
-            result = resp.json()
-    except Exception as e:
-        import logging
-        logging.getLogger(__name__).warning(f"[Consolidation] 卡点归并转发失败: {e}")
-        return {"previews": [], "group_count": len(groups)}
-
-    by_name = {g["kg_node_name"]: g for g in groups}
-    previews = []
-    for m in result.get("merged", []):
-        g = by_name.get(m.get("kg_node_name"))
-        if not g:
-            continue  # ai 返回了输入之外的知识点名，丢弃
-        previews.append({
-            "kg_node_name": g["kg_node_name"],
-            "kg_id": g["kg_id"],
-            "card_count": len(g["cards"]),
-            "merged_description": m.get("merged_description", ""),
-            "merged_evidence": m.get("merged_evidence", ""),
-            "source_ids": [c["id"] for c in g["cards"]],
-        })
+            results = await asyncio.wait_for(asyncio.gather(
+                *(preview_group(client, g) for g in groups[:20]), return_exceptions=True), timeout=60)
+        previews = [r for r in results if isinstance(r, dict)]
+    except Exception:
+        previews = []
     return {"previews": previews, "group_count": len(groups)}
 
 

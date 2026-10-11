@@ -24,7 +24,9 @@ from app.models.document_chunk import DocumentChunkRow
 from app.models.kg_graph import KgGraph
 from app.models.learning import StudentKnowledgeMastery
 from app.models.question import Question
+from app.models.course import Course
 from app.services.mastery_service import MasteryService
+from app.services.course_scope import load_scope, matches
 
 logger = logging.getLogger(__name__)
 
@@ -52,8 +54,10 @@ class CoverageService:
     async def coverage(self, stu_id: int, course_id: int, db: AsyncSession) -> dict:
         """覆盖度全景：节点级题数 + 章节聚合 + 缺口优先清单（实时查询零缓存）。"""
         ms = MasteryService()
-        graph_name = await ms._get_graph_name(course_id, db)
-        data = await ms._fetch_graph_data(graph_name) if graph_name else None
+        try:
+            course, data, nodes = await load_scope(db, course_id)
+        except (ValueError, RuntimeError):
+            data = None
         if data is None:
             # 图不可用/课程未绑图：明牌降级为空全景，不猜不美化
             return {
@@ -67,12 +71,11 @@ class CoverageService:
         hierarchy = ms._parse_hierarchy(data)
 
         # 题数：按挂接名分组计数（course 内）
-        count_rows = (await db.execute(
-            select(Question.kg_node_name, func.count(Question.question_id))
-            .where(Question.course_id == course_id)
-            .group_by(Question.kg_node_name)
-        )).all()
-        count_map = {name: int(cnt) for name, cnt in count_rows if name}
+        questions = (await db.scalars(select(Question).where(Question.course_id == course_id))).all()
+        count_map = {}
+        for q in questions:
+            if matches(q, course, nodes):
+                count_map[q.kg_node_name] = count_map.get(q.kg_node_name, 0) + 1
 
         # 掌握度（缺口优先级排序用）：0~5 度归一 0~1
         mastery_rows = (await db.scalars(
@@ -84,6 +87,7 @@ class CoverageService:
         mastery_map = {
             m.kg_node_name: round(float(m.kg_degree or 0.0) / 5, 2)
             for m in mastery_rows
+            if m.answered_count > 0 and matches(m, course, nodes)
         }
 
         chapters: list[dict] = []
@@ -151,7 +155,9 @@ class CoverageService:
     async def generate_gap_questions(self, stu_id: int, course_id: int,
                                      kg_node_name: str, count: int, db: AsyncSession) -> dict:
         """缺口补题草稿（M2 双锚定）：教材切片锚内容 + 同课程近题锚风格，草稿不入库。"""
-        kg_node_name = (kg_node_name or "").strip()
+        course, data, nodes = await load_scope(db, course_id)
+        if kg_node_name not in nodes:
+            raise ValueError("知识点不属于当前图或名字有歧义")
         if not kg_node_name:
             raise ValueError("缺少知识点名称")
         count = max(1, min(count, MAX_GAP_QUESTIONS))
@@ -173,6 +179,8 @@ class CoverageService:
         # 挂接强制为缺口节点（红线 6 口径的名字来自覆盖查询的图节点出口，不信 LLM 挑名）
         for d in drafts:
             d["kg_node_name"] = kg_node_name
+            d["kg_id"] = course.kg_id
+            d["kg_node_uid"] = nodes[kg_node_name].get("uid")
         return {
             "kg_node_name": kg_node_name,
             "drafts": drafts,
@@ -228,6 +236,7 @@ class CoverageService:
         rows = (await db.scalars(
             select(Question)
             .where(Question.course_id == course_id,
+                   Question.kg_id == select(Course.kg_id).where(Course.course_id == course_id).scalar_subquery(),
                    Question.question_type == "single_choice")
             .order_by(Question.question_id.desc())
             .limit(limit)
@@ -236,6 +245,7 @@ class CoverageService:
             extra = (await db.scalars(
                 select(Question)
                 .where(Question.course_id == course_id,
+                       Question.kg_id == select(Course.kg_id).where(Course.course_id == course_id).scalar_subquery(),
                        Question.question_type != "single_choice")
                 .order_by(Question.question_id.desc())
                 .limit(limit - len(rows))

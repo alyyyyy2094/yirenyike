@@ -5,6 +5,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.schemas.recommendation import RecommendationRequest, RecommendationResponse
+from app.services.recommendation_service import RecommendationService
 from app.schemas.practice import (
     QuestionCreate,
     QuestionResponse,
@@ -20,6 +22,16 @@ from app.services.course_service import CourseService
 router = APIRouter()
 
 
+@router.post("/recommendation/next", response_model=RecommendationResponse)
+async def recommend_next_question(
+    data: RecommendationRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """按登录学生学习记录推荐下一题，读操作、不返回答案、无需模型。"""
+    return await RecommendationService().next_question(
+        current_user["id"], data.course_id, data.exclude_question_ids, db
+    )
 class QuestionIngestItem(BaseModel):
     """AI 出题草稿（确认制：前端勾选后才提交本接口落库）"""
     question_description: str = Field(min_length=1, max_length=800)
@@ -28,6 +40,8 @@ class QuestionIngestItem(BaseModel):
     question_options: Optional[list[str]] = None
     question_explanation: Optional[str] = None
     kg_node_name: Optional[str] = Field(default=None, max_length=128)
+    kg_id: Optional[int] = None
+    kg_node_uid: Optional[str] = Field(default=None, max_length=36)
     question_difficulty: int = 3
 
 
@@ -56,6 +70,8 @@ async def ingest_questions(data: QuestionIngestRequest,
         return await PracticeService().ingest_questions(db, data.items, data.course_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 
 @router.get("/coverage")
@@ -172,10 +188,10 @@ async def get_wrong_records_grouped(
 
 @router.get("/next-question")
 async def get_next_question(
-    course_id: int = Query(...),
+    course_id: int = Query(..., gt=0),
     kg_node_names: Optional[str] = Query(None, description="章节下知识点集合，逗号分隔；空=不限知识点"),
-    exclude_question_id: Optional[int] = Query(None, description="排除刚做过的题"),
-    source_paper_id: Optional[int] = Query(None, description="来源试卷过滤（试卷模块随机刷）"),
+    exclude_question_id: Optional[int] = Query(None, gt=0, description="排除刚做过的题"),
+    source_paper_id: Optional[int] = Query(None, gt=0, description="来源试卷过滤（试卷模块随机刷）"),
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -195,7 +211,7 @@ async def get_next_question(
 
 @router.get("/question-status")
 async def get_question_status(
-    course_id: int = Query(...),
+    course_id: int = Query(..., gt=0),
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

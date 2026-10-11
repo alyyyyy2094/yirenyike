@@ -61,6 +61,8 @@ class OperationStepResult(BaseModel):
 
 
 class StuckCandidateOut(BaseModel):
+    kg_id: Optional[int] = None
+    kg_node_uid: Optional[str] = None
     """错步卡点候选（确认制）：前端点「记入」才走 POST /stuck-points 落库。"""
     kg_node_name: Optional[str] = None
     description: str

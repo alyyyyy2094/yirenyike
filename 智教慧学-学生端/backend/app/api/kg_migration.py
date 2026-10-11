@@ -1,7 +1,7 @@
 """图谱版本迁移（改善项 7）：基准图重建后学习记录不清零
 
 plan：ai 侧三级配对（名字/别名/向量）产出 old→new 映射（缓存 Redis，1 小时内确认）；
-confirm：用户裁决后单事务改写业务表——掌握度/题目的 kg_node_uid+kg_id、做题记录/
+confirm：用户裁决后单事务改写业务表——掌握度/题目的名字+kg_node_uid+kg_id、做题记录/
 卡点/试卷的图身份、课程换绑，并把基准图角色交给新图（新图 scope=base、旧图降 material）。
 
 安全说明：全部改写走 SQLAlchemy ORM 的 update()/where()/values() 构造（参数化执行，
@@ -105,6 +105,8 @@ async def migration_confirm(task_id: str, req: MigrationConfirmRequest,
         m = mapping_by_old.get(item.old_name)
         if m is None:
             raise HTTPException(status_code=400, detail=f"映射对不存在于预览缓存：{item.old_name}")
+        if item.new_name != m.get("new_name") or any(p["old_name"] == item.old_name for p in confirmed):
+            raise HTTPException(status_code=400, detail="确认映射与预览不一致或重复")
         if not m.get("new_uid"):
             raise HTTPException(status_code=400, detail=f"目标节点缺少稳定 uid：{item.new_name}")
         confirmed.append(m)
@@ -119,6 +121,26 @@ async def migration_confirm(task_id: str, req: MigrationConfirmRequest,
     if not old_graph or not new_graph:
         raise HTTPException(status_code=404, detail="源图或目标图不存在")
     old_id, new_id = old_graph.id, new_graph.id
+    if old_id == new_id or old_graph.scope != "base" or any(g.status != "completed" for g in (old_graph, new_graph)):
+        raise HTTPException(status_code=409, detail="图谱状态已变化，请重新生成迁移预览")
+
+    # 名字是账本主键：先检查全部目标键，拒绝合并覆盖、交换名字等冲突。
+    renames = {m["old_name"]: m["new_name"] for m in confirmed}
+    affected_courses = select(StudentKnowledgeMastery.course_id).where(StudentKnowledgeMastery.kg_id == old_id)
+    rows = (await db.execute(select(StudentKnowledgeMastery).where(
+        StudentKnowledgeMastery.course_id.in_(affected_courses)))).scalars().all()
+    existing = {(r.stu_id, r.course_id, r.kg_node_name) for r in rows}
+    targets = set()
+    for row in rows:
+        if row.kg_id != old_id or row.kg_node_name not in renames:
+            continue
+        key = (row.stu_id, row.course_id, renames[row.kg_node_name])
+        if key in targets or (key[2] != row.kg_node_name and key in existing):
+            raise HTTPException(status_code=409, detail="目标知识点已有学习账本，迁移名字冲突，请重新裁决")
+        targets.add(key)
+    bound = (await db.execute(select(Course).where(Course.kg_id == new_id))).scalars().all()
+    if bound:
+        raise HTTPException(status_code=409, detail="目标图已绑定课程，不能覆盖课程身份")
 
     # 单事务：配对节点（按名字定位行，换 uid 与图身份）→ 整表图身份换绑 → 基准图角色交接
     migrated_mastery = migrated_questions = 0
@@ -126,19 +148,25 @@ async def migration_confirm(task_id: str, req: MigrationConfirmRequest,
         res = await db.execute(update(StudentKnowledgeMastery)
                                .where(StudentKnowledgeMastery.kg_id == old_id,
                                       StudentKnowledgeMastery.kg_node_name == m["old_name"])
-                               .values(kg_node_uid=m["new_uid"], kg_id=new_id))
+                               .values(kg_node_name=m["new_name"], kg_node_uid=m["new_uid"], kg_id=new_id))
         migrated_mastery += res.rowcount or 0
         res = await db.execute(update(Question)
                                .where(Question.kg_id == old_id,
                                       Question.kg_node_name == m["old_name"])
-                               .values(kg_node_uid=m["new_uid"], kg_id=new_id))
+                               .values(kg_node_name=m["new_name"], kg_node_uid=m["new_uid"], kg_id=new_id))
         migrated_questions += res.rowcount or 0
+        await db.execute(update(ExerciseRecord).where(ExerciseRecord.kg_id == old_id,
+            ExerciseRecord.kg_node_name == m["old_name"]).values(kg_id=new_id, kg_node_name=m["new_name"]))
+        # 卡点只迁移用户确认的名字映射，双写目标名字与UID，不把旧UID冒充为新图锚点。
+        await db.execute(update(StuckPoint).where(StuckPoint.kg_id == old_id,
+            StuckPoint.kg_node_name == m["old_name"]).values(
+                kg_id=new_id, kg_node_name=m["new_name"], kg_node_uid=m["new_uid"]))
 
     # 未配对知识点的掌握度记录同样随课程换绑图身份（uid 保留旧值，后续做题渐进补齐）——
     # 学习历史不清零：留在旧图身份意味着画像注入永久失明
     await db.execute(update(StudentKnowledgeMastery).where(StudentKnowledgeMastery.kg_id == old_id).values(kg_id=new_id))
     await db.execute(update(ExerciseRecord).where(ExerciseRecord.kg_id == old_id).values(kg_id=new_id))
-    await db.execute(update(StuckPoint).where(StuckPoint.kg_id == old_id).values(kg_id=new_id))
+    # 未确认的卡点留在旧图供历史查看，后续不能按新图推断关联。
     await db.execute(update(ExamPaper).where(ExamPaper.kg_graph_id == old_id).values(kg_graph_id=new_id))
     await db.execute(update(Course).where(Course.kg_id == old_id).values(kg_id=new_id))
     old_graph.scope = "material"

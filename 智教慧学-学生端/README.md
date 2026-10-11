@@ -1,5 +1,9 @@
 # 智教慧学 · 学生端（单人自用学习平台）
 
+2026-10-12 B独立暂存课程/真实AGE与后端HTTP学习闭环已验收，范围与复验见 [暂存闭环记录](docs/B暂存学习闭环验收.md)。闪卡生成遇身份冲突返回`skipped[].reason=identity_conflict`并保留原卡；后端PG会话固定UTC，旧历史时间不自动改写。本次未验收真实模型或浏览器页面。
+
+最新B合流验收与接口边界见 [B验收记录](docs/B主线合流与新学习载体验收.md)：迁移唯一head024，旧B编号库先对账；补题草稿支持kg_id/kg_node_uid，确认入库拒绝失效身份，图不可用503；操作题卡点候选透传图/UID。本轮无真实模型或页面验收。
+
 面向**数据结构**单科（内容范围已由 408 考研 + 数据库原理收窄，见 [docs/需求文档.md](docs/需求文档.md)）的**单人自用**学习平台。当前保留知识图谱、题目练习、学习分析、AI 对话（Agent/GraphRAG）等核心能力；教师端、互动专区已随定位变更移除。
 
 > 本 README 以仓库中的实际代码为准。AI 编码会话请先读仓库根 [AGENTS.md](../AGENTS.md)——那里有全部文档的索引。新方向的规划见 [docs/plans/](docs/plans/)。
@@ -13,6 +17,8 @@
 - 视频导入：支持 **B 站、YouTube 链接或本地视频上传**，AI 基于视频字幕（无字幕自动 whisper 音频转写）整理成结构化学习笔记——**风格三档（默认精简）**、自带**目录锚点**、章节标题带**原片时间戳跳转链接**、可选**原片截图**（ffmpeg 截帧 + 感知去重内嵌）与**视频理解**（画面帧拼图喂多模态模型，需配置 `VIDEO_VL_*`）；可预览、复制、下载 .md 后走「笔记合并」进基准图。AI 字幕需在 .env 配置 `BILIBILI_COOKIE` 登录态。
 - 同名异义拆分：图谱页节点详情可对"一名多义"节点（如链表与线索二叉树的头结点）按章语境聚类分析，人工裁决拆走哪个语境并命名新节点，确认制落库（题目/掌握度保留在原名节点，首例"头结点·线索二叉树"已在基准图落地）。
 - 期末急救：上传往年试卷（PDF/MD/TXT）→ LLM 结构化拆题 → 按知识点挂接基准图（置信度分级+低置信度人工确认，试卷不建图）→ 单卷考点统计 → 多卷聚合 ROI 复习路径（考频×分值×薄弱，可复算）→ 薄弱点一键去练。
+
+急救统计后端支持 `GET /api/exam/overview?kg_graph_id=图ID`：同名知识点按图分开，个人掌握度核对当前课程图与兼容UID；新增图ID/UID/冲突标记。接口与C接入边界见 [B期末急救统计接口](docs/B期末急救统计接口.md)。本次后端修复已通过125项测试与独立库HTTP，页面按所选图接入仍待C验收。
 - 错题共性：按知识点/题型汇总当前错题（已接真实接口，不诊断具体误区）；可选「AI 归纳误区」按知识点提炼共性理解偏差与补救建议（软证据仅供参考）；「再练一组」带知识点直进刷题流。
 - 卡点本：做题页"题目问答"换题时自动提炼候选卡点（判入困惑信号、排除好奇与操作请求），确认制——用户在候选卡点「记入」才落库；按知识点分组展示、标记解决、一键重做；同点多条卡点 AI 归并（确认制）；所有对话模式（快速/深度/智能体）自动注入未解决卡点上下文，回答针对性回应历史困惑。
 - 题目练习：单选、多选、判断、填空和简答题；提交后保存做题记录。
@@ -167,10 +173,23 @@ npm run dev
 
 ## 常用接口
 
+刷题流`GET /api/practice/next-question`、`GET /api/practice/question-status`要求有效学生JWT；核对当前课程图与最新作答归属，分数题按六分线进入三态，未判分不记错题。参数、空态与C联调边界见[刷题流联调接口](docs/B刷题流联调接口.md)。
+
 | 模块 | 典型接口 |
 | --- | --- |
 | 认证 | `POST /api/auth/register/student`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/profile` |
 | AI 个性化 | `POST /api/ai/agent/chat`、`POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（需学生登录；服务端注入学习画像，客户端不得指定他人身份或自填画像；真实模型双账号验收已通过 2026-10-07） |
+| 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/dashboard-progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md）；旧手工覆盖 course/knowledge POST 接口已移除，掌握度由做题记账 |
+| 下一题推荐 | `POST /api/practice/recommendation/next`（严格登录；非LLM规则推荐、排除本轮已展示题、返回理由与无答案题干；页面待接，见 docs/B下一题推荐接口.md） |
+| 学习计划 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md）、`GET /api/learning/plans/current`（当前学习计划：结构化计划项+进度+live 掌握度）、`DELETE /api/learning/plans/items/{id}`（移除计划项；均需登录） |
+| 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`GET /api/practice/exercise-records`、`GET /api/practice/next-question`（刷题流抽题：未做优先+错题重现，可按章节知识点/来源试卷过滤）、`GET /api/practice/question-status`（课程题目做题三态） |
+| 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，前端错题共性页已接入，见 docs/B错题统计接口.md） |
+| 卡点记录 | `POST/GET /api/stuck-points`、`PATCH/DELETE /api/stuck-points/{id}`（严格登录；统一卡点记录，支持PUT兼容、{total,items}列表，学生确认及图谱核对，见 docs/B卡点记录接口.md） |
+
+| 图谱 | `GET /api/knowledge/graphs`、`POST /api/kg/build`、`GET /api/kg/build/status/{task_id}`、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
+| 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，前端错题共性页已接入，见 docs/B错题统计接口.md）、`POST /api/mistakes/insight`（需登录；LLM 按知识点归纳共性误区与补救建议，软证据仅供参考，失败降级空归纳） |
+| 巩固闭环 | 卡点CRUD见上；`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`POST /api/ai/analysis/stuck_extract`（卡点提炼：做题问答会话→候选卡点，确认制不落库）、`GET /api/review/due`、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
+| 巩固闭环 | `GET/POST /api/stuck-points`、`PUT/DELETE /api/stuck-points/{id}`（卡点本）、`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`POST /api/ai/analysis/stuck_extract`（卡点提炼：做题问答会话→候选卡点，确认制不落库）、`GET /api/review/due`、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
 | 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md）、`GET /api/learning/plans/current`（当前学习计划：结构化计划项+进度+live 掌握度）、`DELETE /api/learning/plans/items/{id}`（移除计划项；均需登录） |
 | 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`POST /api/practice/questions/ingest`（AI 出题草稿确认入库：服务端二次净化题型码/选项答案一致性/难度 clamp，课程缺省首课程）、`GET /api/practice/exercise-records`、`GET /api/practice/next-question`（刷题流抽题：未做优先+错题重现，可按章节知识点/来源试卷过滤）、`GET /api/practice/question-status`（课程题目做题三态）、`GET /api/practice/coverage`（题库覆盖度全景：红=零题/黄=1~2/绿≥3 题源口径 + 缺口优先清单，实时查询）、`POST /api/practice/questions/coverage-generate`（缺口补题草稿：教材切片+同课程题风双锚定，kg_node_name 服务端强制为缺口节点，草稿走 ingest 确认制；均需登录，2026-10-11 落地） |
 | 结构操作 | `GET /api/operation/questions`（结构操作题单：栈/队列/链表/树遍历四类过程性练习，expected_ops 随题下发供前端即时反馈）、`GET /api/operation/status`（三态统计：每题取最新判分）、`POST /api/operation/questions/{id}/submit`（终判：后端纯规则状态机对全操作序列复算，练习式错步可重试；做对按客观题口径入掌握度、错步出卡点候选确认制）、`POST /api/operation/questions/generate`（AI 出题草稿：链表/树遍历，ai 产稿 → backend 状态机校验器逐题把关不合格明牌淘汰，草稿不入库）、`POST /api/operation/questions/ingest`（草稿确认入库：服务端二次校验，单次≤10；均需登录，2026-10-11 落地） |
@@ -180,7 +199,7 @@ npm run dev
 | 每日触达 | `GET /api/daily/today`（当日画像快照+每日一题，需登录；当日行缺失惰性生成）、`POST /api/internal/daily/refresh`（ai 定时任务预热回调，X-Service-Token 认证，幂等；2026-10-10 落地） |
 | 图谱 | `GET /api/knowledge/graphs`（可 `?scope=base|material` 分级过滤）、`PUT /api/knowledge/graphs/{id}/scope`（改分级；base 图删除受保护）、`POST /api/kg/build`（可传 scope）、`GET /api/kg/build/status/{task_id}`（processing 附 chunk 级进度）、`GET /api/kg/build/quality/{kg_graph_id}`（构建质量报告）、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |
-| 图谱版本迁移 | `POST /api/kg/migration/plan`（三级配对预览：同名/别名/向量）、`POST /api/kg/migration/confirm/{task_id}`（确认制改写学习记录并把基准角色交给新图；均需登录） |
+| 图谱版本迁移 | `POST /api/kg/migration/plan`（三级配对预览：同名/别名/向量）、`POST /api/kg/migration/confirm/{task_id}`（确认映射名字/UID双写；账本主键或课程冲突409，预览不一致400；均需登录） |
 | 我的资料 | `GET /api/materials`、`GET /api/materials/{id}`（原版全文）、`DELETE /api/materials/{id}`（删存档+检索切片，图谱知识保留） |
 | 期末急救 | `POST /api/exam/papers`（上传试卷解析）、`GET /api/exam/papers/status/{task_id}`、`GET /api/exam/papers/{id}`、`PUT /api/exam/questions/{id}`（人工改挂）、`POST /api/exam/papers/{id}/confirm`、`POST /api/exam/papers/{id}/ingest`（卷题入库可练，M3）、`DELETE /api/exam/papers/{id}`、`GET /api/exam/overview`（聚合+ROI 复习路径）、`POST /api/exam/advice`（LLM 建议文案）、`POST /api/exam/answers`（服务间，批量生成卷题答案；均需登录） |
 | 视频导入 | `POST /api/video/notes`（提交 B 站/YouTube 视频转笔记任务，参数 style 三档/screenshot/video_understanding）、`POST /api/video/notes/upload`（上传本地视频）、`GET /api/video/notes/status/{task_id}`（轮询，笔记含目录锚点/时间戳跳转/截图内嵌）、`GET /api/video/notes`（清单）、`DELETE /api/video/notes/{id}`、`POST /api/video/notes/{id}/merge`（一键合并进图谱：转交既有 merge 管线，确认制在合并预览承载）、`POST /api/video/notes/{id}/archive`（原文存入「我的资料」，不并图；切片进默认检索域，deep 指定可问答）、`POST /api/video/notes/{id}/questions/generate`（AI 从笔记出题草稿，不入库）、`GET /api/video/capabilities`（能力探测）、`GET /api/video/notes/shot/{task_id}/{file}`（截图转发；均需登录。转写兜底需 faster-whisper，首跑自动下载模型） |
@@ -190,8 +209,14 @@ npm run dev
 
 ## 当前限制与未完成项
 
+`GET /api/kg/graph/data?with_mastery=true` 必须学生登录；个人染色核对当前课程图、兼容UID与有效作答。独立真实AGE验收范围见 [B真实AGE联调验收](docs/B真实AGE联调验收.md)。
+
 1. `frontend/Dockerfile` 不存在；中间件请用 `local-run/` 编排。
 2. 历史遗留的 teachers/classes/interaction 等教师端表与 `students.class_id` 死列已在 alembic 012 drop——`alembic upgrade head` 后的库不再包含；中间历史迁移文件不追溯修改。
+3. 部分学生接口使用可选认证并在无凭据时回退到用户 ID 1；正式部署前应补齐服务端鉴权。
+4. `/rag/query/stream` 当前使用 `deepseek_profile()`；quick以直答提示词与512 token上限区分，`quick_profile()`仍供Agent使用。
+4. quick 对话的 profile 定义与实际路由实现不一致：定义了 `quick_profile()`，但 `/rag/query/stream` 使用 `deepseek_profile()`。
+5. ai 服务存量 6 个单元测试失败待排查（test_pruning / test_kg_hierarchical 等，与近期改动无关，见 docs/STATUS.md 已知问题 9）。
 3. 全部学生接口已收敛为严格认证（2026-10-10 移除可选认证的 uid=1 匿名回退）；AGE 层查询已全面参数化（psycopg3 扩展协议）；历史技术债余项见 docs/STATUS.md 已知问题。
 
 ## 路线图（docs/plans/）
@@ -209,3 +234,5 @@ npm run dev
 - [个性化输入与消费思路](docs/plans/智教慧学-个性化输入与消费思路.md)
 - [改善项清单（知识导入方向）](docs/plans/智教慧学-改善项-知识导入.md)
 - [知识导入缺陷分析](docs/plans/智教慧学-知识导入-缺陷分析.md)
+
+简答提交契约（2026-10-09）：POST /api/practice/submit必须学生JWT；评分不可用/非法结果/AI既有失败标记返回503且本次不保存，客户端应保留输入供重试。有效0分正常记账。原图阅卷及真实模型评分质量待联调。

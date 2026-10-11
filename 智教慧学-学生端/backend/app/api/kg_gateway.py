@@ -343,7 +343,7 @@ async def get_graph_data(
         return data
     try:
         hierarchy = await MasteryService().get_mastery_hierarchy(
-            current_user.get("id"), course_id, db
+            current_user.get("id"), course_id, db, graph_data=data
         )
     except Exception:
         return data

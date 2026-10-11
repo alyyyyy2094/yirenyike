@@ -2,6 +2,8 @@ import request from '@/utils/request'
 
 /** AI 出题草稿（视频笔记出题/覆盖缺口补题共用；确认制：前端勾选后走 ingestQuestions 落库） */
 export interface QuestionDraft {
+  kg_id?: number | null
+  kg_node_uid?: string | null
   question_type: string
   question_description: string
   question_options: string[] | null
@@ -89,6 +91,7 @@ export interface Course {
 
 export interface Question {
   question_id: number;
+  kg_id?: number | null;
   question_description: string;
   question_answer: string;
   question_options?: any;

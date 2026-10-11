@@ -17,7 +17,7 @@ def _ai_headers() -> dict[str, str]:
     return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
 
 
-async def _build_reader_profile(student_id: int) -> dict:
+async def _build_reader_profile(student_id: int, graph_ids: list[int] | None = None) -> dict:
     """快速/深度对话的只读画像：无图谱范围转发，超时或失败安静降级为普通回答"""
     from app.core.database import async_session
     from app.services.kg_graph_service import KgGraphService
@@ -27,7 +27,7 @@ async def _build_reader_profile(student_id: int) -> dict:
         async with async_session() as db:
             graphs = await KgGraphService().list_graphs(db)
             return await ReaderProfileService().build(
-                student_id, [g.id for g in graphs], db
+                student_id, graph_ids if graph_ids is not None else [g.id for g in graphs], db
             )
 
     try:
@@ -48,14 +48,17 @@ async def _build_stuck_context(student_id: int, graph_ids: list[int] | None = No
     from sqlalchemy import select
     from app.core.database import async_session
     from app.models.consolidation import StuckPoint
+    from app.models.kg_graph import KgGraph
 
     async def _query():
         async with async_session() as db:
             query = (
                 select(StuckPoint.kg_node_name, StuckPoint.description)
+                .join(KgGraph, StuckPoint.kg_id == KgGraph.id)
                 .where(
                     StuckPoint.stu_id == student_id,
                     StuckPoint.status == "open",
+                    KgGraph.status == "completed",
                     StuckPoint.kg_node_name.is_not(None),
                 )
                 .order_by(StuckPoint.created_at.desc())
@@ -153,105 +156,58 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
 
 @router.post("/chat/guided")
 async def guided_chat(request: Request, current_user: dict = Depends(get_current_user)):
-    """引导式问答 — 题目问答的引导模式（SSE 透传到 ai /rag/chat/guided）
-
-    题目上下文（题干/选项/题型/挂接知识点）一律以题库为准，客户端传参不采信；
-    判分状态由服务端查做题记录最新一行判定（unsubmitted/passed/failed），
-    已判分或 unveil 时进入讲解态并把题库参考答案注入 ai（级别提示请求不携带答案——
-    ai 侧物理隔离）。选项为题库 json 列的 dict 形态（{"A": "..."}），归一为 "A. xxx" 列表。
-    """
-    body = await request.json()
-    question_id = body.get("question_id")
-    if not question_id:
-        from fastapi.responses import JSONResponse
-        return JSONResponse({"error": "缺少 question_id 参数"}, status_code=400)
-
-    from sqlalchemy import select
-
+    """统一引导网关；题目与判分证据只读，客户端身份字段不采信。"""
+    import json
+    from pydantic import ValidationError
     from app.core.database import async_session
-    from app.models.exercise_record import ExerciseRecord
-    from app.models.question import Question
-
-    async with async_session() as db:
-        question = (await db.execute(
-            select(Question).where(Question.question_id == int(question_id))
-        )).scalar_one_or_none()
-        if question is None:
-            raise HTTPException(status_code=404, detail="题目不存在")
-        last_record = (await db.execute(
-            select(ExerciseRecord.do_isTrue, ExerciseRecord.do_score)
-            .where(
-                ExerciseRecord.stu_id == current_user["id"],
-                ExerciseRecord.question_id == int(question_id),
-            )
-            .order_by(ExerciseRecord.do_id.desc())
-            .limit(1)
-        )).first()
-
-    # 判分状态以做题记录为准（客户端不可自选）：客观题看 do_isTrue，主观题看 do_score<6
-    judge_status = "unsubmitted"
-    if last_record is not None:
-        is_true, score = last_record
-        if is_true is not None:
-            judge_status = "passed" if is_true else "failed"
-        elif score is not None:
-            judge_status = "passed" if score >= 6.0 else "failed"
-
-    # 题库 question_options 为 json 列，实际存 dict（{"A": "..."}）——归一为 "A. xxx" 列表
-    raw_options = question.question_options
-    if isinstance(raw_options, dict):
-        options = [f"{k}. {v}" for k, v in raw_options.items()]
-    elif isinstance(raw_options, list):
-        options = [str(x) for x in raw_options]
-    else:
-        options = []
-
+    from app.schemas.guided import GuidedRequest
+    from app.services.guided_service import GuidedService
     try:
-        level = int(body.get("level") or 1)
-    except (TypeError, ValueError):
-        level = 1
-
-    unveil = bool(body.get("unveil"))
-    lecture_mode = unveil or judge_status != "unsubmitted"
-
-    payload = {
-        "question_description": question.question_description,
-        "question_type": question.question_type,
-        "question_options": options,
-        "kg_node_name": question.kg_node_name,
-        "student_answer": body.get("student_answer"),
-        "judge_status": judge_status,
-        "level": level,
-        "unveil": unveil,
-        "repeat": bool(body.get("repeat")),
-        "history": body.get("history") or [],
-        # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
-        "reader_profile": await _build_reader_profile(current_user["id"]),
-        "stuck_points": await _build_stuck_context(current_user["id"]),
-    }
-    if lecture_mode:
-        payload["reference_answer"] = question.question_answer
-        payload["question_explanation"] = question.question_explanation
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(422, "请求必须是JSON对象")
+    if isinstance(body, dict) and "question_id" not in body:
+        raise HTTPException(400, "缺少question_id参数")
+    try:
+        req = GuidedRequest.model_validate(body)
+    except ValidationError:
+        raise HTTPException(422, "引导参数无效，请检查级别、历史或旧动作字段")
+    async with async_session() as db:
+        payload = await GuidedService().prepare(req, current_user["id"], db)
+    graph_ids = payload["kg_graph_ids"]
+    payload["reader_profile"] = await _build_reader_profile(current_user["id"], graph_ids)
+    payload["stuck_points"] = await _build_stuck_context(current_user["id"], graph_ids)
 
     async def proxy_stream():
+        completed = False
         try:
             async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
-                async with client.stream(
-                    "POST",
-                    f"{settings.AI_SERVICE_URL}/rag/chat/guided",
-                    headers=_ai_headers(),
-                    json=payload,
-                ) as resp:
-                    async for chunk in resp.aiter_bytes():
-                        yield chunk
-        except httpx.RemoteProtocolError:
-            pass
-
-    return StreamingResponse(
-        proxy_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+                async with client.stream("POST", f"{settings.AI_SERVICE_URL}/rag/chat/guided",
+                                         headers=_ai_headers(), json=payload) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            completed = True
+                            yield "data: [DONE]\n\n"
+                            break
+                        event = json.loads(data)
+                        if not isinstance(event, dict):
+                            raise ValueError("无效SSE响应")
+                        # 引导页面只消费正文、元数据和明牌错误，不转发模型思考过程。
+                        filtered = {key: event[key] for key in ("content", "meta", "error") if key in event}
+                        if filtered:
+                            yield f"data: {json.dumps(filtered, ensure_ascii=False)}\n\n"
+                        if "error" in filtered:
+                            return
+            if not completed:
+                raise ValueError("引导流提前结束")
+        except (httpx.HTTPError, ValueError):
+            yield 'data: {"error":"引导服务暂不可用，请稍后重试"}\n\n'
+    return StreamingResponse(proxy_stream(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.post("/agent/chat")
@@ -426,6 +382,20 @@ async def learning_plan(request: Request):
         logging.getLogger(__name__).warning("上期计划未完成项查询失败，本次规划不带连续性输入")
 
     params = {"stu_id": stu_id}
+    from sqlalchemy import select
+    from app.models.course import Course
+    from app.core.database import async_session
+    async with async_session() as scope_db:
+        courses = (await scope_db.scalars(select(Course).where(Course.course_name == "数据结构"))).all()
+        expected_graph_ids = {course.course_id: course.kg_id for course in courses}
+        from app.services.course_scope import load_scope
+        expected_node_uids = {}
+        for course in courses:
+            try:
+                _, _, nodes = await load_scope(scope_db, course.course_id)
+                expected_node_uids[course.course_id] = {name: node.get("uid") for name, node in nodes.items()}
+            except (ValueError, RuntimeError):
+                expected_node_uids[course.course_id] = {}
     if pending_nodes:
         import json as _json
         params["pending_nodes"] = _json.dumps(pending_nodes, ensure_ascii=False)
@@ -445,8 +415,10 @@ async def learning_plan(request: Request):
             from app.core.database import async_session
             from app.services.plan_service import PlanService
             async with async_session() as db:
-                saved = await PlanService().save_generated(int(stu_id), result.get("subjects") or [], db)
-            persisted = {"saved": True, "plans": saved["plans_saved"], "items": saved["items_saved"]}
+                saved = await PlanService().save_generated(int(stu_id), result.get("subjects") or [], db,
+                                                          expected_graph_ids=expected_graph_ids,
+                                                          expected_node_uids=expected_node_uids)
+            persisted = {"saved": saved["plans_saved"] > 0, "plans": saved["plans_saved"], "items": saved["items_saved"]}
         except Exception:
             logging.getLogger(__name__).warning(
                 "学习计划落库失败，本次仅返回文本规划", exc_info=True,

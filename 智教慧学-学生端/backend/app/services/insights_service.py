@@ -13,6 +13,7 @@
 聚合模式与 daily_service 同款：拉明细行 + Python 分桶（跨 SQLite/PG 可复算）。
 """
 from datetime import date, datetime, time, timedelta, timezone
+import math
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +22,16 @@ from app.models.consolidation import ReviewGradeLog, StuckPoint
 from app.models.exercise_record import ExerciseRecord
 from app.models.learning import StudentKnowledgeMastery
 from app.models.study_time import SCENES, StudyTimeLog
+from app.models.course import Course
+from app.services.course_scope import load_scope, matches
+
+
+def _correct(record):
+    if isinstance(record.do_isTrue, bool):
+        return record.do_isTrue
+    score = record.do_score
+    return bool(isinstance(score, (int, float)) and not isinstance(score, bool)
+                and math.isfinite(score) and 6 <= score <= 10)
 
 STATUS_RESOLVED = "resolved"
 # "已掌握"档线：kg_degree 5 分制下 3.0 分（=归一 0.6，接近染色绿档下沿的近似口径）
@@ -92,16 +103,16 @@ class InsightsService:
         start_dt = datetime.combine(start, time.min)
 
         rows = (await db.execute(
-            select(ExerciseRecord.created_at, ExerciseRecord.do_isTrue).where(
+            select(ExerciseRecord).where(
                 ExerciseRecord.stu_id == student_id,
                 ExerciseRecord.created_at >= start_dt,
             )
-        )).all()
+        )).scalars().all()
         buckets: dict[str, dict] = {}
-        for created_at, do_istrue in rows:
-            day = buckets.setdefault(created_at.date().isoformat(), {"answered": 0, "correct": 0, "minutes": 0})
+        for record in rows:
+            day = buckets.setdefault(record.created_at.date().isoformat(), {"answered": 0, "correct": 0, "minutes": 0})
             day["answered"] += 1
-            if do_istrue:
+            if _correct(record):
                 day["correct"] += 1
 
         # 学习时长（页面可见时长近似，time-on-task 埋点）：按日聚合分钟数
@@ -200,10 +211,10 @@ class InsightsService:
         for r in records:
             if start <= r.created_at < end:
                 answered += 1
-                if r.do_isTrue:
+                if _correct(r):
                     correct += 1
                 if r.kg_node_name:
-                    nodes.add(r.kg_node_name)
+                    nodes.add((r.course_id, r.kg_id, r.kg_node_name))
         return answered, correct, nodes
 
     async def _mastery_map(self, student_id: int, db: AsyncSession, names: set) -> dict:
@@ -213,13 +224,25 @@ class InsightsService:
         rows = (await db.scalars(
             select(StudentKnowledgeMastery).where(
                 StudentKnowledgeMastery.stu_id == student_id,
-                StudentKnowledgeMastery.kg_node_name.in_(names),
+                StudentKnowledgeMastery.answered_count > 0,
             )
         )).all()
         best: dict[str, float] = {}
+        scopes = {}
         for row in rows:
+            key = (row.course_id, row.kg_id, row.kg_node_name)
+            if key not in names:
+                continue
+            if row.course_id not in scopes:
+                try:
+                    scopes[row.course_id] = await load_scope(db, row.course_id)
+                except (ValueError, RuntimeError):
+                    scopes[row.course_id] = None
+            scope = scopes[row.course_id]
+            if scope is None or not matches(row, scope[0], scope[2]):
+                continue
             degree = float(row.kg_degree or 0)
-            best[row.kg_node_name] = max(best.get(row.kg_node_name, 0.0), degree)
+            best[key] = degree
         return best
 
     @staticmethod

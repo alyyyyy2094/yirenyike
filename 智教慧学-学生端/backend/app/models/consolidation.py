@@ -4,7 +4,7 @@
 review_items 的卡片扩展（target_type='card' + card_meta）与评分流水表
 review_grade_log 对应 alembic 016/017（知识点闪卡 + 学习日历周报）。
 """
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func, CheckConstraint, Index, true
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func, CheckConstraint, Index, true, text
 from sqlalchemy.dialects.postgresql import JSONB
 from app.core.database import Base
 
@@ -15,27 +15,7 @@ _PK_BIGINT = BigInteger().with_variant(Integer(), "sqlite")
 _JSONB = JSONB().with_variant(JSON(), "sqlite")
 
 
-class StuckPoint(Base):
-    __tablename__ = "stuck_points"
-
-    id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)
-    stu_id = Column(BigInteger, ForeignKey("students.stu_id"), nullable=False)
-    kg_id = Column(BigInteger, nullable=True)
-    kg_node_name = Column(String(128), nullable=True)
-    description = Column(Text, nullable=False)
-    evidence = Column(Text, nullable=True)
-    status = Column(String(16), nullable=False, default="open", server_default="open")
-    source = Column(String(16), nullable=False, default="chat", server_default="chat")
-    created_at = Column(DateTime, server_default=func.now())
-    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
-
-    __table_args__ = (
-        CheckConstraint("status IN ('open','resolved')", name="ck_stuck_status"),
-        # operation：结构操作错步卡点（M3 账本闭环，alembic 020 扩枚举）
-        CheckConstraint("source IN ('chat','review','operation')", name="ck_stuck_source"),
-        Index("ix_stuck_points_stu", "stu_id", "status"),
-        Index("ix_stuck_points_node", "kg_node_name"),
-    )
+from app.models.stuck_point import StuckPoint  # 兼容主线导入，同一个ORM映射
 
 
 class ReviewItem(Base):
@@ -66,6 +46,9 @@ class ReviewItem(Base):
         CheckConstraint("target_type IN ('question','node','card')", name="ck_review_target"),
         CheckConstraint("ease_factor >= 1.3", name="ck_review_ease"),
         UniqueConstraint("stu_id", "target_type", "question_id", "kg_node_name", name="uq_review_target"),
+        Index("uq_review_card_name", "stu_id", "kg_node_name", unique=True,
+              postgresql_where=text("target_type='card' AND kg_node_name IS NOT NULL"),
+              sqlite_where=text("target_type='card' AND kg_node_name IS NOT NULL")),
         Index("ix_review_items_due", "stu_id", "due_date"),
     )
 

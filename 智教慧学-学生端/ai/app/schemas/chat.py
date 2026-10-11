@@ -1,6 +1,7 @@
 """AI 对话请求/响应模型"""
 
-from pydantic import BaseModel, Field
+from typing import Literal
+from pydantic import BaseModel, Field, PositiveInt, model_validator
 
 
 class QuickChatRequest(BaseModel):
@@ -45,6 +46,17 @@ class GuidedChatRequest(BaseModel):
     # 讲解态参考（backend 在 unveil/判分态才随请求携带）
     reference_answer: str | None = None
     question_explanation: str | None = None
+    retrieval_scope: Literal["graph", "none"] = "none"
+    kg_graph_ids: list[PositiveInt] = Field(default_factory=list, max_length=1)
+    source_names: list[str] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def validate_scope(self):
+        if (self.retrieval_scope == "graph") != bool(self.kg_graph_ids):
+            raise ValueError("引导检索必须显式限定题目图谱")
+        if self.retrieval_scope == "none" and self.source_names:
+            raise ValueError("无图谱时不得指定资料")
+        return self
 
 
 class RAGQueryRequest(BaseModel):

@@ -1,4 +1,4 @@
-"""CourseService / LearningService 回归：课程 CRUD、两级掌握度 set+get 的 upsert 契约。不用本机业务数据。"""
+"""课程CRUD与掌握度只读隔离回归；手工掌握度写入已停用，不用业务数据。"""
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock
@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 from app.models.course import Course
 from app.models.learning import StudentCourseMastery, StudentKnowledgeMastery
 from app.schemas.course import CourseCreate, CourseUpdate
-from app.schemas.learning import StudentCourseMasteryCreate, StudentKnowledgeMasteryCreate
 from app.services.course_service import CourseService
 from app.services.learning_service import LearningService
 
@@ -94,31 +93,27 @@ class LearningServiceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         self.session.close()
 
-    async def test_course_mastery_upsert_and_list(self):
-        data = StudentCourseMasteryCreate(course_id=1, course_degree=2.5)
-        first = await self.svc.set_course_mastery(1, data, self.db)
-        self.assertEqual(first.course_degree, 2.5)
-
-        # 同键再写为更新而非新增
-        await self.svc.set_course_mastery(1, StudentCourseMasteryCreate(course_id=1, course_degree=4.0), self.db)
+    async def test_course_mastery_read_and_list(self):
+        self.session.add(StudentCourseMastery(stu_id=1, course_id=1, course_degree=4.0))
+        self.session.commit()
         rows = await self.svc.get_student_course_mastery(1, self.db)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].course_degree, 4.0)
+        self.assertEqual(await self.svc.get_student_course_mastery(2, self.db), [])
+        self.db.commit.assert_not_awaited()
 
-    async def test_knowledge_mastery_upsert_scoped_by_node(self):
-        await self.svc.set_knowledge_mastery(
-            1, StudentKnowledgeMasteryCreate(course_id=1, kg_node_name="链表", kg_degree=1.0), self.db)
-        await self.svc.set_knowledge_mastery(
-            1, StudentKnowledgeMasteryCreate(course_id=1, kg_node_name="栈", kg_degree=3.0), self.db)
-        # 同节点覆写
-        await self.svc.set_knowledge_mastery(
-            1, StudentKnowledgeMasteryCreate(course_id=1, kg_node_name="链表", kg_degree=2.0), self.db)
+    async def test_knowledge_mastery_read_scoped_by_node(self):
+        self.session.add_all([
+            StudentKnowledgeMastery(stu_id=1, course_id=1, kg_node_name="链表", kg_degree=2.0),
+            StudentKnowledgeMastery(stu_id=1, course_id=1, kg_node_name="栈", kg_degree=3.0)])
+        self.session.commit()
 
         rows = {r.kg_node_name: r.kg_degree for r in await self.svc.get_student_knowledge_mastery(1, self.db)}
         self.assertEqual(rows, {"链表": 2.0, "栈": 3.0})
 
         # 学生隔离：学生 2 看不到学生 1 的记录
         self.assertEqual(await self.svc.get_student_knowledge_mastery(2, self.db), [])
+        self.db.commit.assert_not_awaited()
 
 
 if __name__ == "__main__":

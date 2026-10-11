@@ -47,18 +47,18 @@ const groups = computed(() => {
   const map = new Map<string, StuckItem[]>()
   for (const it of filtered) {
     // 未知识点卡点归"未挂接知识点"兜底组（与题库/错题页口径一致）
-    const key = it.kg_node_name || '未挂接知识点'
+    const key = JSON.stringify([it.kg_id, it.kg_node_name])
     if (!map.has(key)) map.set(key, [])
     map.get(key)!.push(it)
   }
-  return Array.from(map.entries()).map(([node, list]) => ({ node, items: list }))
+  return Array.from(map.entries()).map(([key, list]) => ({ key, node: list[0].kg_node_name || '未挂接知识点', items: list }))
 })
 
 interface StuckView extends StuckItem {}
 
 type StuckItem = StuckPointItem
 
-const SOURCE_LABEL: Record<string, string> = { chat: '对话', review: '点评' }
+const SOURCE_LABEL: Record<string, string> = { chat: '对话', review: '点评', manual: '手动', feedback: '反馈' }
 
 async function resolve(it: StuckItem) {
   try {
@@ -191,7 +191,7 @@ async function doDistillConfirm() {
           <span>{{ onlyOpen ? '没有未解决的卡点——对话中暴露困惑后，这里会出现重做清单' : '还没有卡点记录' }}</span>
         </div>
 
-        <div v-for="g in groups" :key="g.node" class="stuck-group">
+        <div v-for="g in groups" :key="g.key" class="stuck-group">
           <div class="group-head">
             <span class="group-node">{{ g.node }}</span>
             <span class="group-count mono">{{ g.items.length }} 条</span>

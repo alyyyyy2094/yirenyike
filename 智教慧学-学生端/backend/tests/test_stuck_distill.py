@@ -68,15 +68,36 @@ class DistillServiceTests(unittest.IsolatedAsyncioTestCase):
         self.add_point(1, "B树", "a")
         self.add_point(2, "B树", "b", student=8)  # 别人的
         self.session.commit()
-        stats = await StuckPointService().distill_confirm(7, self.db, [{
-            "kg_node_name": "B树", "merged_description": "x", "source_ids": [1, 2],
-        }])
-        # source_ids 含他人条目 → 整组拒绝
-        self.assertEqual(stats["groups_merged"], 0)
-        stats2 = await StuckPointService().distill_confirm(7, self.db, [{
-            "kg_node_name": "B树", "merged_description": "x", "source_ids": [1],
-        }])
-        self.assertEqual(stats2["groups_merged"], 1)
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as error:
+            await StuckPointService().distill_confirm(7, self.db, [{
+                "kg_node_name": "B树", "merged_description": "x", "source_ids": [1, 2]}])
+        self.assertEqual(error.exception.status_code, 404)
+        with self.assertRaises(HTTPException) as error:
+            await StuckPointService().distill_confirm(7, self.db, [{
+                "kg_node_name": "B树", "merged_description": "x", "source_ids": [1]}])
+        self.assertEqual(error.exception.status_code, 422)
+        self.assertEqual(self.session.get(StuckPoint, 1).status, "open")
+
+    async def test_same_name_other_graph_uid_and_overlapping_groups_rejected(self):
+        from fastapi import HTTPException
+        self.add_point(1, "B树", "a")
+        self.add_point(2, "B树", "b")
+        row = self.session.get(StuckPoint, 2)
+        item = {"kg_node_name": "B树", "merged_description": "合并", "merged_evidence": "", "source_ids": [1, 2]}
+        for field, value in [("kg_id", 13), ("kg_node_uid", "other"), ("status", "resolved")]:
+            setattr(row, field, value)
+            if field == "status": row.resolved_at = datetime(2026, 10, 9)
+            self.session.commit()
+            with self.assertRaises(HTTPException):
+                await StuckPointService().distill_confirm(7, self.db, [item])
+            self.assertEqual(self.session.get(StuckPoint, 1).status, "open")
+            setattr(row, field, 12 if field == "kg_id" else None if field == "kg_node_uid" else "open")
+            row.resolved_at = None
+            self.session.commit()
+        with self.assertRaises(HTTPException):
+            await StuckPointService().distill_confirm(7, self.db, [item, item])
+        self.assertEqual(self.session.get(StuckPoint, 1).status, "open")
 
 
 class DistillApiTests(unittest.IsolatedAsyncioTestCase):

@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from app.agent.guided_playbooks import (
@@ -52,6 +52,7 @@ async def _retrieve_textbook_context(
     question: str,
     source_names: list[str] | None = None,
     reader_profile: dict | None = None,
+    kg_graph_ids: list[int] | None = None,
 ) -> str:
     """deep 讲义的资料检索段：问题 → 三阶段 RAG → 注入用上下文
 
@@ -70,6 +71,7 @@ async def _retrieve_textbook_context(
                 top_k=DEEP_RAG_TOP_K,
                 source_names=source_names or None,
                 reader_profile=reader_profile,
+                **({"kg_graph_ids": kg_graph_ids} if kg_graph_ids is not None else {}),
             ),
             timeout=DEEP_RAG_TIMEOUT_SECONDS,
         )
@@ -139,9 +141,14 @@ async def guided_chat_stream(req: GuidedChatRequest):
 
     # 教材接地：检索失败/无切片安静降级（与 deep 同纪律）；检索查询用题干+知识点
     retrieval_query = f"{req.kg_node_name or ''} {req.question_description}".strip()
-    textbook_context = await _retrieve_textbook_context(
-        retrieval_query, reader_profile=req.reader_profile,
-    )
+    textbook_context = ""
+    if req.retrieval_scope == "graph":
+        textbook_context = await _retrieve_textbook_context(
+            retrieval_query, reader_profile=req.reader_profile,
+            kg_graph_ids=req.kg_graph_ids, source_names=req.source_names,
+        )
+        if req.source_names and not textbook_context:
+            raise HTTPException(503, "指定资料暂时无法检索，请稍后重试")
 
     system_content = (
         GUIDED_SYSTEM_PROMPT

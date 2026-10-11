@@ -6,6 +6,7 @@ import test_mastery_batch  # noqa: F401  复用测试环境占位配置
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from app.models.question import Question
+from app.models.course import Course
 from app.models.exercise_record import ExerciseRecord
 from app.models.learning import StudentKnowledgeMastery
 from app.services.practice_service import PracticeService
@@ -18,9 +19,11 @@ def _make_service_db(session: Session):
 class RecommendQuestionTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.engine = create_engine("sqlite:///:memory:")
-        for table in (Question.__table__, ExerciseRecord.__table__, StudentKnowledgeMastery.__table__):
+        for table in (Course.__table__, Question.__table__, ExerciseRecord.__table__, StudentKnowledgeMastery.__table__):
             table.create(self.engine)
         self.session = Session(self.engine)
+        self.session.add(Course(course_id=9, course_name="数据结构"))
+        self.session.commit()
         self.db = _make_service_db(self.session)
         self.service = PracticeService()
 
@@ -36,7 +39,7 @@ class RecommendQuestionTests(unittest.IsolatedAsyncioTestCase):
 
     def add_mastery(self, student: int, node: str, degree: float):
         self.session.add(StudentKnowledgeMastery(
-            stu_id=student, course_id=9, kg_node_name=node, kg_degree=degree,
+            stu_id=student, course_id=9, kg_node_name=node, kg_degree=degree, answered_count=1,
         ))
 
     async def pick_n(self, student: int, n: int) -> list[int]:
@@ -86,6 +89,38 @@ class RecommendQuestionTests(unittest.IsolatedAsyncioTestCase):
         self.session.commit()
         q = await self.service.get_random_new_question(7, 9, self.db)
         self.assertIsNone(q)
+
+    async def test_current_graph_filter_and_uid_conflict_neutral(self):
+        self.session.get(Course, 9).kg_id = 7
+        self.add_question(1, "栈")
+        self.add_question(2, "队列")
+        self.session.flush()
+        self.session.get(Question, 1).kg_id = 8
+        self.session.get(Question, 2).kg_id = 7
+        self.session.get(Question, 2).kg_node_uid = "current"
+        self.add_mastery(7, "队列", 5)
+        self.session.flush()
+        row = self.session.query(StudentKnowledgeMastery).one()
+        row.kg_id, row.kg_node_uid = 7, "old"
+        self.session.commit()
+        self.assertEqual(set(await self.pick_n(7, 10)), {2})
+
+    async def test_legacy_weight_is_neutral_for_uid_conflict_or_zero_count(self):
+        self.add_question(1, "栈")
+        self.add_question(2, "队列")
+        self.add_mastery(7, "栈", 5)
+        self.add_mastery(7, "队列", 5)
+        self.session.flush()
+        self.session.get(Question, 1).kg_node_uid = "current"
+        rows = {r.kg_node_name: r for r in self.session.query(StudentKnowledgeMastery).all()}
+        rows["栈"].kg_node_uid = "old"
+        rows["队列"].answered_count = 0
+        self.session.commit()
+        # 固定随机数为1：两个无可靠掌握度的题均为0.5，按题号打破同权。
+        raw = self.session.connection().connection.driver_connection
+        raw.create_function("random", 0, lambda: 1)
+        q = await self.service.get_random_new_question(7, 9, self.db)
+        self.assertEqual(q.question_id, 1)
 
 
 if __name__ == "__main__":

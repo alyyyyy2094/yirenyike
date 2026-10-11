@@ -4,11 +4,6 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class StudentCourseMasteryCreate(BaseModel):
-    course_id: int
-    course_degree: float
-
-
 class StudentCourseMasteryResponse(BaseModel):
     stu_id: int
     course_id: int
@@ -17,12 +12,6 @@ class StudentCourseMasteryResponse(BaseModel):
     updated_at: datetime
     class Config:
         from_attributes = True
-
-
-class StudentKnowledgeMasteryCreate(BaseModel):
-    course_id: int
-    kg_node_name: str
-    kg_degree: float
 
 
 class StudentKnowledgeMasteryResponse(BaseModel):

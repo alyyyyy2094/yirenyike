@@ -57,6 +57,8 @@ export interface OperationStepResult {
 
 /** 错步卡点候选（确认制）：前端点「记入」才走 createStuckPoint 落库 */
 export interface StuckCandidatePayload {
+  kg_id: number
+  kg_node_uid?: string | null
   kg_node_name: string | null
   description: string
   evidence: string | null

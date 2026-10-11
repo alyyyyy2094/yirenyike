@@ -192,6 +192,7 @@ async function recordStuck() {
   try {
     const c = candidates[0]
     await createStuckPoint({
+      kg_id: c.kg_id,
       kg_node_name: c.kg_node_name ?? undefined,
       description: c.description,
       evidence: c.evidence ?? undefined,

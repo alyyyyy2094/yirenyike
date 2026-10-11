@@ -9,13 +9,14 @@ import json
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import test_mastery_batch  # noqa: F401  复用测试环境变量引导
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.models.course import Course
+from app.models.kg_graph import KgGraph
 from app.models.learning import StudentCourseMastery, StudentKnowledgeMastery
 from app.models.operation import OperationQuestion, OperationRecord
 from app.services.operation_seeds import OPERATION_SEEDS, TREE_SEEDS
@@ -291,11 +292,16 @@ def _seed_question(session: Session, qid: int, values_pool=None, kg_node_name=No
 class OperationServiceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.engine = create_engine("sqlite:///:memory:")
-        for table in (OperationQuestion, OperationRecord, Course, StudentKnowledgeMastery, StudentCourseMastery):
+        for table in (KgGraph, OperationQuestion, OperationRecord, Course, StudentKnowledgeMastery, StudentCourseMastery):
             table.__table__.create(self.engine)
         self.session = Session(self.engine)
         self.db = make_db(self.session)
         self.svc = OperationService()
+        graph = patch("app.services.mastery_service.MasteryService._fetch_graph_data", AsyncMock(return_value={"nodes": [{"name": "栈", "uid": "stack"}, {"name": "单链表", "uid": "list"}]}))
+        graph.start()
+        self.addCleanup(graph.stop)
+        self.session.add(KgGraph(id=7, graph_name="operation_graph", original_filename="test.md"))
+        self.session.commit()
 
     async def asyncTearDown(self):
         self.session.close()
@@ -368,8 +374,10 @@ class OperationServiceTests(unittest.IsolatedAsyncioTestCase):
     # ---------------- 账本闭环（M3） ----------------
 
     async def test_submit_correct_records_mastery(self):
-        self.session.add(Course(course_id=1, course_name="数据结构", kg_id=None))
+        self.session.add(Course(course_id=1, course_name="数据结构", kg_id=7))
         _seed_question(self.session, 1, kg_node_name="栈", course_id=1)
+        row = self.session.get(OperationQuestion, 1)
+        row.initial_state = {**row.initial_state, "_learning_identity": {"kg_id": 7, "uid": "stack"}}
         self.session.commit()
         result = await self.svc.submit(stu_id=7, question_id=1,
                                        actions=[{"op": "push", "value": "A"}], db=self.db)
@@ -380,8 +388,10 @@ class OperationServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(float(mastery.kg_degree), 5.0)  # 客观题口径：判对满账
 
     async def test_submit_wrong_step_emits_stuck_candidate(self):
-        self.session.add(Course(course_id=1, course_name="数据结构", kg_id=None))
+        self.session.add(Course(course_id=1, course_name="数据结构", kg_id=7))
         _seed_question(self.session, 1, kg_node_name="栈", course_id=1)
+        row = self.session.get(OperationQuestion, 1)
+        row.initial_state = {**row.initial_state, "_learning_identity": {"kg_id": 7, "uid": "stack"}}
         self.session.commit()
         result = await self.svc.submit(stu_id=7, question_id=1,
                                        actions=[{"op": "pop"}, {"op": "push", "value": "A"}], db=self.db)
@@ -408,8 +418,8 @@ class OperationServiceTests(unittest.IsolatedAsyncioTestCase):
         self.session.commit()
         result = await self.svc.submit(stu_id=7, question_id=1,
                                        actions=[{"op": "push", "value": "A"}], db=self.db)
-        self.assertTrue(result["mastery_recorded"])
-        self.assertIsNotNone(self.session.get(StudentKnowledgeMastery, (7, 5, "链表")))
+        self.assertFalse(result["mastery_recorded"])
+        self.assertIsNone(self.session.get(StudentKnowledgeMastery, (7, 5, "链表")))
 
     # ---------------- AI 草稿（M2/M3） ----------------
 
@@ -437,6 +447,8 @@ class OperationServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("走不通", OperationService.validate_draft(unwalkable)[0])
 
     async def test_ingest_drafts_validates_and_inserts(self):
+        self.session.add(Course(course_id=1, course_name="数据结构", kg_id=7))
+        self.session.commit()
         good = {
             "title": "按位插入", "description": "链表 [A, B] 依次执行：在第 3 位插入 X。",
             "structure_type": "linked_list",

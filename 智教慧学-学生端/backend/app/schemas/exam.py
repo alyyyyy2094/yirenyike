@@ -56,6 +56,9 @@ class RescuePathItem(BaseModel):
     """复习路径单项——规则引擎算出的硬信号 + 可选 LLM 建议文案"""
     rank: int
     kg_node_name: str
+    kg_id: int
+    kg_node_uid: str | None = None
+    identity_conflict: bool = False  # 同图同名卷题UID矛盾，不能注入个人掌握度
     paper_count: int  # 考过卷数
     question_count: int  # 累计题目数
     total_score: float  # 累计分值

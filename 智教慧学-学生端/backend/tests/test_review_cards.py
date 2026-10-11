@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session
 from app.models.consolidation import ReviewGradeLog, ReviewItem
 from app.models.document_chunk import DocumentChunkRow
 from app.models.kg_graph import KgGraph
+from app.models.course import Course
+from contextlib import contextmanager
 from app.services.consolidation_service import ReviewService, _utcnow
 
 
@@ -76,10 +78,17 @@ class ReviewCardTests(unittest.IsolatedAsyncioTestCase):
 
     def _patch_graph(self, nodes=None, fail=False):
         if fail:
-            return patch.object(ReviewService, "_fetch_graph_nodes",
-                                AsyncMock(return_value=None))
-        return patch.object(ReviewService, "_fetch_graph_nodes",
-                            AsyncMock(return_value=nodes if nodes is not None else GRAPH_NODES))
+            return patch("app.services.course_scope.load_scope",
+                         AsyncMock(side_effect=RuntimeError("graph_unavailable")))
+        data = nodes if nodes is not None else GRAPH_NODES
+        @contextmanager
+        def both():
+            with patch.object(ReviewService, "_fetch_graph_nodes", AsyncMock(return_value=data)), patch(
+                "app.services.course_scope.load_scope", AsyncMock(return_value=(
+                    SimpleNamespace(course_id=1, kg_id=7), {}, {n: {"name": n, "uid": n} for n in data}))), patch(
+                "app.services.mastery_service.MasteryService._get_graph_name", AsyncMock(return_value="基准图")):
+                yield
+        return both()
 
     async def test_generate_card_success_and_snapshot(self):
         with self._patch_graph():
@@ -117,7 +126,7 @@ class ReviewCardTests(unittest.IsolatedAsyncioTestCase):
             result = await self.svc.generate_cards(1, self.db, ["图外节点", "空描述节点"])
         self.assertEqual(result["created"], [])
         reasons = {s["kg_node_name"]: s["reason"] for s in result["skipped"]}
-        self.assertEqual(reasons["图外节点"], "not_in_graph")
+        self.assertEqual(reasons["图外节点"], "ambiguous_or_missing_node")
         self.assertEqual(reasons["空描述节点"], "not_in_graph")  # 空描述无卡可组，同口径跳过
 
     async def test_generate_card_batch_limit(self):

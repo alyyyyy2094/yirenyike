@@ -44,6 +44,7 @@ class MasteryService:
         db: AsyncSession,
         kg_id: int | None = None,
         kg_node_uid: str | None = None,
+        commit: bool = True,
     ) -> None:
         """Update one knowledge unit after an exercise submission.
 
@@ -105,7 +106,8 @@ class MasteryService:
                 exc_info=True,
             )
 
-        await db.commit()
+        if commit:
+            await db.commit()
 
     @staticmethod
     def _calc_degree(
@@ -134,6 +136,8 @@ class MasteryService:
         是否出现在 masteries 中区分。node_names 传入时按其过滤，
         不传则返回该课程全部已作答节点，过滤在 SQL 层完成。
         """
+        if node_names == []:
+            return {"course_id": course_id, "masteries": {}, "answered_counts": {}, "node_states": {}}
         query = select(StudentKnowledgeMastery).where(
             StudentKnowledgeMastery.stu_id == stu_id,
             StudentKnowledgeMastery.course_id == course_id,
@@ -204,11 +208,10 @@ class MasteryService:
         await db.flush()
         return hierarchy
 
-    async def _get_graph_name(self, course_id: int, db: AsyncSession) -> Optional[str]:
-        course_result = await db.execute(
-            select(Course).where(Course.course_id == course_id)
-        )
-        course = course_result.scalar_one_or_none()
+    async def _get_graph_name(self, course: Course | None, db: AsyncSession) -> Optional[str]:
+        if isinstance(course, int):
+            course = await db.get(Course, course)
+        # 层级入口已读取课程，直接复用，避免同一次请求重复查 courses。
         if course is None or course.kg_id is None:
             return None
 
@@ -277,32 +280,46 @@ class MasteryService:
         }
 
     async def get_mastery_hierarchy(
-        self, stu_id: int, course_id: int, db: AsyncSession
+        self, stu_id: int, course_id: int, db: AsyncSession,
+        *, graph_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         course_result = await db.execute(
             select(Course).where(Course.course_id == course_id)
         )
         course = course_result.scalar_one_or_none()
         course_name = course.course_name if course else f"course-{course_id}"
+        if course is None or course.kg_id is None:
+            return self._empty_hierarchy(course_id, course_name)
 
         mastery_result = await db.execute(
             select(StudentKnowledgeMastery).where(
                 StudentKnowledgeMastery.stu_id == stu_id,
                 StudentKnowledgeMastery.course_id == course_id,
+                StudentKnowledgeMastery.kg_id == course.kg_id,
+                StudentKnowledgeMastery.answered_count > 0,
             )
         )
         mastery_rows = mastery_result.scalars().all()
-        degree_map = {m.kg_node_name: float(m.kg_degree or 0.0) for m in mastery_rows}
-        answered_map = {m.kg_node_name: int(m.answered_count or 0) for m in mastery_rows}
-        correct_map = {m.kg_node_name: int(m.correct_count or 0) for m in mastery_rows}
 
-        graph_name = await self._get_graph_name(course_id, db)
+        graph_name = await self._get_graph_name(course, db)
         if graph_name is None:
             return self._empty_hierarchy(course_id, course_name)
 
-        data = await self._fetch_graph_data(graph_name)
+        # 图谱染色网关已拉过同一张图时复用结果，避免第二次上游全图查询。
+        data = graph_data if graph_data is not None else await self._fetch_graph_data(graph_name)
         if data is None:
             return self._empty_hierarchy(course_id, course_name)
+
+        # 名字沿用图谱出口；同名身份不唯一或双方UID矛盾时不借用个人记录。
+        nodes_by_name = {}
+        for node in data.get("nodes", []):
+            nodes_by_name.setdefault(node.get("name"), []).append(node)
+        mastery_rows = [m for m in mastery_rows if len(nodes_by_name.get(m.kg_node_name, [])) == 1
+            and (not m.kg_node_uid or not nodes_by_name[m.kg_node_name][0].get("uid")
+                 or m.kg_node_uid == nodes_by_name[m.kg_node_name][0]["uid"])]
+        degree_map = {m.kg_node_name: float(m.kg_degree or 0.0) for m in mastery_rows}
+        answered_map = {m.kg_node_name: int(m.answered_count or 0) for m in mastery_rows}
+        correct_map = {m.kg_node_name: int(m.correct_count or 0) for m in mastery_rows}
 
         hierarchy = self._parse_hierarchy(data)
         chapters = [

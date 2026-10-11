@@ -17,7 +17,7 @@ from urllib.parse import quote
 
 import httpx
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -513,11 +513,12 @@ async def ingest_paper(
 
 @router.get("/overview", response_model=RescueOverviewResponse)
 async def get_rescue_overview(
+    kg_graph_id: int | None = Query(None, gt=0),
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """多卷聚合 + 复习路径 TopN（ROI=考频×分值×(1−掌握度)，纯规则可复算）"""
-    overview = await ExamService().get_rescue_overview(current_user.get("id"), db)
+    overview = await ExamService().get_rescue_overview(current_user["id"], db, kg_graph_id)
     return overview
 
 

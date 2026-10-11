@@ -415,6 +415,7 @@
       v-if="stuckVisible"
       :candidates="stuckCandidates"
       :node-name="stuckNodeName"
+      :kg-id="stuckKgId"
       @close="stuckVisible = false"
     />
   </div>
@@ -717,9 +718,11 @@ async function requestGuided(level: number, unveil = false) {
 const stuckVisible = ref(false)
 const stuckCandidates = ref<StuckCandidate[]>([])
 const stuckNodeName = ref('')
+const stuckKgId = ref<number>()
 let stuckSeq = 0
 
 interface AskSnapshot {
+  kgId?: number
   nodeName: string
   questionContext: string
   history: { role: 'user' | 'assistant'; content: string }[]
@@ -734,6 +737,7 @@ function captureAskForStuck() {
   if (!q) return
   // 快照在 resetAnswer 清空会话/作答状态之前抓取
   const snapshot: AskSnapshot = {
+    kgId: q.kg_id ?? undefined,
     nodeName: q.kg_node_name || '',
     questionContext: askContextPrefix(),
     history: msgs.map(m => ({ role: m.role, content: m.content })),
@@ -753,6 +757,7 @@ async function requestStuckExtract(snap: AskSnapshot) {
     if (resp.stuck_points?.length) {
       stuckCandidates.value = resp.stuck_points
       stuckNodeName.value = snap.nodeName
+      stuckKgId.value = snap.kgId
       stuckVisible.value = true
     }
   } catch {

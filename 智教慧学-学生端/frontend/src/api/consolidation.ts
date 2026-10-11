@@ -9,17 +9,17 @@ export interface StuckPointItem {
   description: string
   evidence: string | null
   status: 'open' | 'resolved'
-  source: 'chat' | 'review' | 'operation'
+  source: 'chat' | 'review' | 'manual' | 'feedback' | 'operation'
   created_at: string
 }
 
 export const fetchStuckPoints = (params?: { status?: 'open' | 'resolved'; kg_node_name?: string }): Promise<StuckPointItem[]> => {
-  return request.get('/stuck-points', { params })
+  return request.get('/stuck-points', { params }).then((res: any) => res.items)
 }
 
-// source='operation'：结构操作错步卡点（M3 账本闭环，确认制）
-export const createStuckPoint = (data: { kg_node_name?: string; description: string; evidence?: string; source?: 'chat' | 'review' | 'operation' }): Promise<StuckPointItem> => {
-  return request.post('/stuck-points', data)
+export const createStuckPoint = (data: { kg_id?: number; kg_node_name?: string; description: string; evidence?: string; source?: 'chat' | 'review' | 'operation' }): Promise<StuckPointItem> => {
+  return request.post('/stuck-points', { ...data, confirmed: true,
+    kg_node_name: data.kg_id ? data.kg_node_name : undefined })
 }
 
 export const updateStuckPoint = (id: number, data: { status?: 'open' | 'resolved'; description?: string }): Promise<StuckPointItem> => {
@@ -27,7 +27,7 @@ export const updateStuckPoint = (id: number, data: { status?: 'open' | 'resolved
 }
 
 export const deleteStuckPoint = (id: number): Promise<{ deleted: boolean }> => {
-  return request.delete(`/stuck-points/${id}`)
+  return request.delete(`/stuck-points/${id}`).then(() => ({ deleted: true }))
 }
 
 /** 卡点重做：该知识点下的题目 id 列表（前端带 idList 进练习面板） */
@@ -121,7 +121,7 @@ export const removeReviewItem = (id: number): Promise<{ deleted: boolean }> => {
 /** 知识点闪卡批量生成（单次上限 10；节点存在性以 ai 图数据为准，模板组卡零 LLM） */
 export interface CardGenerateResult {
   created: string[]
-  skipped: { kg_node_name: string; reason: 'not_in_graph' | 'exists' }[]
+  skipped: { kg_node_name: string; reason: 'not_in_graph' | 'exists' | 'identity_conflict' }[]
   omitted: number
 }
 

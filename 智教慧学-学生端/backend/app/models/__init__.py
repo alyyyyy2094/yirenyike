@@ -10,6 +10,7 @@ from app.models.question import Question  # noqa: F401
 from app.models.learning import StudentCourseMastery, StudentKnowledgeMastery  # noqa: F401
 from app.models.exercise_record import ExerciseRecord  # noqa: F401
 from app.models.evaluation_analysis import EvaluationAnalysis  # noqa: F401
+from app.models.stuck_point import StuckPoint  # noqa: F401
 from app.models.source_document import SourceDocument  # noqa: F401
 from app.models.exam import ExamPaper, ExamQuestion  # noqa: F401
 from app.models.consolidation import (
