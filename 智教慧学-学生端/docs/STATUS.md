@@ -26,6 +26,14 @@
 
 ## 进行中 / 待办
 
+### 全端 shader 氛围层与高光时刻微光（2026-10-11，feature/shader-ambience，简约高级感）
+- [x] **接入 shaders.com 组件库**（`npm install shaders`，WebGPU + 官方 Vue 入口，MIT）：统一封装 `components/ShaderAmbient.vue`——五种 variant（mesh=Hero 氛围 / flow=空态流云 / leak=判定横幅扫光 / sparkle=达成星芒 / edge=核销描边流光），品牌粉 #f472b6 + 邻近紫极淡参数。**三道降级闸缺一不渲染**（父容器本有 CSS 静态底，降级=只是少了动效不穿帮）：①prefers-reduced-motion（DEV 构建 `?shader-force=1` 调试逃生口可绕过）②WebGPU requestAdapter 探测 ③运行中 GPU 永久失败（Shader @unavailable 事件）；懒加载动态 import('shaders/vue') 不进主包；页面隐藏 pause / 回可见 resume；深浅双主题分档透明度（深 0.16/浅 0.07 档）
+- [x] **P1 主页 Hero 氛围层**：MeshGradient（粉+紫 3 色点慢游）叠在原 hero-glow 之上，hero-row 内容 z-index 在光层之上；深色主题明显、浅色极淡，WebGPU 不可用回退纯 CSS hero-glow
+- [x] **P2 高光时刻微光（动效只给里程碑，平时答题只有文本横幅）**：①刷题流连对每满 5 题 → 判定横幅 LightLeak 扫光 1.6s；②掌握度向上跨越 0.7 已掌握线（与图谱染色绿档同线）→ Sparkle 星芒 2.2s + 横幅里程碑文案——提交前 watch 当前题 kg_node_name 记录 before（fetchMasteryBatch 既有接口首次前端封装 + 竞态防御），判对后查 after 对比，before 缺失不触发（无对照不算突破）；③学习计划项新核销 → LightEdge 描边流光 2.5s——localStorage 按计划 id 存上次 done 快照对比新 done（首次见到只记快照不闪，防换新计划闪一片；上限 2 个）；④结构操作题"一次通过"→ 结算面板 Sparkle 1.8s。判据全部抽 `utils/shaderMilestones.ts` 纯函数（vitest 8 项）
+- [x] **P3 空状态氛围**：ReviewQueue 复习清空态 + PracticeHome 冷启动无课程空态挂 FlowingGradient 极淡流云（该空态仅空库出现，本库有全局课程未触达；组件与复习页同款已验证）
+- [x] 验证：vue-tsc 0 错误；vitest 新增 8 项全量 **63** 过（连对计数/0.7 边界两侧/跨线方向/null 不触发/新核销对比三态）；**真实浏览器点验（WebGPU intel adapter 实机渲染）**：Hero mesh 深浅双主题截图 ✓、复习页空态流云 ✓、操作题真实做对"一次通过"→ settle 出现 +600ms canvas 挂载 ✓、判定横幅 leak+sparkle 双层待命挂载 ✓；**降级路径多点实证**——本机自动化浏览器系统级开启"减弱动态效果"，所有无 shader-force 的路径（Hero/横幅/结算）全部安静降级 0 层 0 报错，静态底正常显示
+- 已知边界：自动点验环境为 reduced-motion，`?shader-force=1` 仅 DEV 构建生效（生产用户 reduced-motion 下一律静态，符合可访问性纪律）；LearningPlan 核销扫光需真实核销事件未在浏览器触发（对比逻辑 vitest 覆盖、LightEdge 组件已在操作题侧验证）；PracticeHome 冷启动空态仅空库出现；WebGPU 浏览器兼容面（Chrome/Edge 113+、Safari 18+、Firefox 141+ Win）之外的浏览器全部走降级闸 ②
+
 ### 两项线上修复（2026-10-11，用户实测反馈）
 - [x] **覆盖分析同名行重复**（用户报"出现四个队列"）：诊断确认图数据正常（0 同名节点/0 重复边），根因是 **KG 构建产物的多父知识点**——同一知识点被多个章节"包含"（真实图 103 个，如「队列」×4 ← 第3章/3.3/3.4/3.5，教材多节讲同一概念），覆盖收集按章节递归时每个父章产出一行。修复：收集按知识点名字全局去重（挂接/题库/掌握度全按名字聚合，覆盖视图天然按名字唯一）；去重后全景 340→**239 节点**（消除 101 行重复），真实库验证「队列」×1 零残留。**顺带发现既有问题未修**：mastery_service._build_chapter_node 的章聚合对多父知识点重复计权（影响课程掌握度均值的权重分布，行不重复显示），建议单独治理
 - [x] **学习时长上报全量丢失**（日志排查覆盖问题时发现）：前端 toISOString() 带 UTC 时区（aware），PG 列 naive——asyncpg 插入直接 DataError，**用户真实时长数据一直没落库**（第二批上线时的漏网缺陷，sqlite 测试不报）。修复：record_time 入库前 aware → naive UTC（astimezone + 剥 tzinfo，与全库 UTC 纪律一致）；真实验证带 tz ISO 上报 200 落库 + 日历分钟数正确。注：冒烟脚本经系统代理会 502，httpx 须 trust_env=False（与 ai 侧 SSL 报错同源）

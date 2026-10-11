@@ -12,6 +12,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { fetchLearningPlan } from '@/api/learningPlan'
 import { fetchCurrentPlans, deletePlanItem, type CurrentPlan, type PlanItemOut } from '@/api/plans'
+import ShaderAmbient from '@/components/ShaderAmbient.vue'
+import { pickFreshlyDone, readSeenDoneIds, writeSeenDoneIds } from '@/utils/shaderMilestones'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -27,11 +29,36 @@ const loadCurrent = async () => {
   try {
     const result = await fetchCurrentPlans()
     plans.value = result.plans || []
+    markFreshlyDone(plans.value)
   } catch {
     plans.value = null
   } finally {
     plansLoading.value = false
   }
+}
+
+// ---- 高光时刻：计划项新核销扫光（对比上次见到的 done 快照，只闪"本次新 done"的项） ----
+const freshDoneIds = ref<number[]>([])
+let freshDoneTimer: number | null = null
+
+/** 拉取后对比每份计划的上次 done 快照：新核销项点亮 2.5s 描边流光；首次见到的计划只记快照不闪 */
+function markFreshlyDone(list: CurrentPlan[]) {
+  const fresh: number[] = []
+  for (const plan of list) {
+    const prev = readSeenDoneIds(plan.plan_id)
+    fresh.push(...pickFreshlyDone(prev, plan.items))
+    writeSeenDoneIds(
+      plan.plan_id,
+      plan.items.filter((it) => it.status === 'done').map((it) => it.id),
+    )
+  }
+  if (!fresh.length) return
+  freshDoneIds.value = fresh
+  if (freshDoneTimer !== null) window.clearTimeout(freshDoneTimer)
+  freshDoneTimer = window.setTimeout(() => {
+    freshDoneIds.value = []
+    freshDoneTimer = null
+  }, 2500)
 }
 
 /** 生成新规划（ai 网关成功后已落库，成功后重新拉取当前计划） */
@@ -170,7 +197,14 @@ onMounted(async () => {
 
           <!-- 结构化计划项 -->
           <ul v-if="plan.items.length > 0" class="item-list">
-            <li v-for="item in plan.items" :key="item.id" class="plan-item" :class="{ 'item-done': item.status === 'done' }">
+            <li
+              v-for="item in plan.items"
+              :key="item.id"
+              class="plan-item"
+              :class="{ 'item-done': item.status === 'done', 'item-fresh-done': freshDoneIds.includes(item.id) }"
+            >
+              <!-- 新核销描边流光（shader 高光时刻；2.5s 后熄灭） -->
+              <ShaderAmbient v-if="freshDoneIds.includes(item.id)" variant="edge" />
               <div class="item-top">
                 <span class="item-node">{{ item.kg_node_name }}</span>
                 <span class="aly-badge" :class="item.status === 'done' ? 'aly-badge-green' : 'aly-badge-orange'">
@@ -366,6 +400,7 @@ onMounted(async () => {
 }
 
 .plan-item {
+  position: relative; /* shader 核销流光层的定位基准 */
   border: 1px solid var(--bg-divider);
   border-radius: var(--radius-sm);
   padding: 12px 14px;
@@ -375,6 +410,15 @@ onMounted(async () => {
 
   &.item-done {
     opacity: 0.75;
+  }
+
+  /* 新核销：流光期间保持全亮（2.5s 后回落到 done 灰度） */
+  &.item-fresh-done {
+    opacity: 1;
+
+    > * {
+      position: relative; /* 内容位于 shader 层（z-index:0）之上 */
+    }
   }
 }
 

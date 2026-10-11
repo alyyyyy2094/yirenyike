@@ -14,6 +14,7 @@ import { fetchOperationStatus, type OperationStatus } from '@/api/operation'
 import RecordsPanel from '@/components/practice/RecordsPanel.vue'
 import BrowsePanel from '@/components/practice/BrowsePanel.vue'
 import CoveragePanel from '@/components/practice/CoveragePanel.vue'
+import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
@@ -159,6 +160,8 @@ const navigateToPanel = (course: Course) => {
             </span>
           </div>
           <div v-if="!courses.length" class="aly-empty module-empty">
+            <!-- 冷启动空态流云（shader 氛围层；不支持时安静降级为纯静态空态） -->
+            <ShaderAmbient variant="flow" />
             <span>还没有学科课程——先在知识库建立基准图谱并绑定课程</span>
           </div>
 
@@ -245,6 +248,14 @@ const navigateToPanel = (course: Course) => {
 
 .module-empty {
   grid-column: 1 / -1;
+  position: relative; /* shader 流云层的定位基准 */
+  padding: 28px 0;
+
+  /* 文字位于流云层（z-index:0）之上 */
+  > span {
+    position: relative;
+    z-index: 1;
+  }
 }
 
 .module-card {

@@ -30,6 +30,7 @@
     "monaco-editor": "^0.52.0",
     "pinia": "^2.2.0",
     "radix-vue": "^1.9.17",
+    "shaders": "^4.0.4",
     "tailwind-merge": "^3.6.0",
     "three": "^0.185.1",
     "three-spritetext": "^1.10.0",

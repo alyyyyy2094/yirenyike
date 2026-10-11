@@ -16,6 +16,7 @@ import {
   removeReviewItem,
   type ReviewItem,
 } from '@/api/consolidation'
+import ShaderAmbient from '@/components/ShaderAmbient.vue'
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
 useStudyTimer('review')
@@ -148,7 +149,9 @@ function goPractice(it: ReviewItem) {
         <div v-if="loading" class="skel-list">
           <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
         </div>
-        <div v-else-if="!practiceItems.length" class="aly-empty">
+        <div v-else-if="!practiceItems.length" class="aly-empty review-done-empty">
+          <!-- 清空态流云（shader 氛围层；不支持时安静降级为纯静态空态） -->
+          <ShaderAmbient variant="flow" />
           <span>今天没有到期的题目复习——做错的题会自动进入队列，明天回来看看</span>
         </div>
         <ul v-else class="review-list">
@@ -217,6 +220,17 @@ function goPractice(it: ReviewItem) {
 </template>
 
 <style scoped lang="scss">
+/* 清空态流云层定位基准；文字位于流云（z-index:0）之上 */
+.review-done-empty {
+  position: relative;
+  padding: 30px 0;
+
+  > span {
+    position: relative;
+    z-index: 1;
+  }
+}
+
 .page-head {
   display: flex;
   align-items: flex-start;
