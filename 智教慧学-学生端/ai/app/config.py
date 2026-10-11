@@ -72,6 +72,22 @@ class Settings(BaseSettings):
     # MCP 数据库服务 (FastMCP SSE)
     MCP_DB_URL: str = ""
 
+    # 视频导入（B 站字幕拉取）：完整 Cookie 头（至少 SESSDATA=...；AI 字幕必须登录态，
+    # 留空则仅人工字幕视频可用）。惰性读取，改 .env 重启服务生效
+    BILIBILI_COOKIE: str = ""
+    # yt-dlp 代理（YouTube 等需代理环境的平台；留空走 yt-dlp 默认语义）
+    YTDLP_PROXY: str = ""
+    # 音频转写兜底模型档（faster-whisper：tiny/base/small...；默认 base，中文效果与速度平衡）
+    WHISPER_MODEL_SIZE: str = "base"
+    # whisper 模型下载根目录（首次使用自动下载，HF 镜像由 HF_ENDPOINT 控制）
+    WHISPER_DOWNLOAD_ROOT: Path = Path("data/models/whisper")
+
+    # 视频理解多模态模型（OpenAI 兼容 VL：如 qwen-vl-plus / glm-4v-flash；deepseek 纯文本不可用）。
+    # 三项任一为空 = 视频理解不可用（capabilities 明牌，前端开关禁用），其余功能不受影响
+    VIDEO_VL_API_KEY: str = ""
+    VIDEO_VL_BASE_URL: str = ""
+    VIDEO_VL_MODEL_NAME: str = ""
+
     # BGE 嵌入模型（2026-10-05 起用轻量版 bge-small-zh-v1.5，512 维；换模型需同步 BGE_M3_DIM）
     BGE_M3_URL: str = ""
     BGE_M3_DIM: int = 512

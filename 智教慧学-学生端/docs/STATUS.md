@@ -26,6 +26,25 @@
 
 ## 进行中 / 待办
 
+### 视频导入二期——多平台 / 转写兜底 / 笔记增强 / 视频理解（2026-10-11，feat/video-note 续）
+- [x] **多平台（用户需求①）**：B 站 + **YouTube**（yt-dlp 字幕 vtt/json3 解析、元信息，代理 `YTDLP_PROXY` 可配）+ **本地视频上传**（backend multipart 存临时文件 → ffmpeg 提音频，零平台接口依赖的可靠底座）；抖音/快手明确不做（BiliNote 自身实现即脆弱网页接口）
+- [x] **转写兜底（推翻一期取舍 2，多平台后的刚需）**：faster-whisper CPU int8（默认 base 档 `WHISPER_MODEL_SIZE` 可配，hf-mirror 下载约 140MB，惰性单例）；获取链变为**平台字幕 → 音频转写 → 明牌**，whisper segments 自带时间戳与字幕同构进标记协议
+- [x] **笔记增强（用户需求②③）**：风格三档 **minimal 精简（默认）/ detailed / tutorial**（借鉴 BiliNote style_map 裁剪学习向）；**目录由代码生成**（解析 ## 标题插「## 目录」块，slug 与前端 heading id 同规则两端一致，预览点击平滑滚动）；原片截图（`*Screenshot-[mm:ss]` 标记 → ffmpeg 截帧 → **dHash 感知去重** → 经 backend 转发内嵌，`GET /video/notes/shot/...`；删除笔记顺带清图）；时间戳跳转一期已有
+- [x] **视频理解（用户需求④）**：`video_understanding` 开关 → ffmpeg 15s 间隔截帧 → 相邻帧 sha256 去重 → 2×2 网格拼图（每格 mm:ss 黄色水印）→ base64 进多模态消息（LLMClient 透传 content 数组零改动）；**依赖新配置组 `VIDEO_VL_*`**（deepseek 纯文本不可用），未配置时 capabilities 明牌 `vl_ready=false` 前端开关禁用
+- [x] **E2E（真实链路）**：**本地视频全链**——SAPI 合成中文课程语音 + ffmpeg 合成测试视频 → 上传 → 真实 whisper 转写（9 段中文）→ 真实 LLM 笔记（3 小节/简体/忠实）→ TOC 生成；**B 站转写兜底**——王道导学片（无字幕）→ yt-dlp 下音频 → whisper → 6 小节笔记全带 `?t=` 跳转链接 + 目录锚点全部命中 heading id（离线复算 + 浏览器点击平滑滚动验证）；capabilities 明牌、前端新控件（风格 pills/截图勾选/理解禁用态/上传按钮）浏览器全验
+- [x] **治了三个环境坑**：① `ai/.venv/Scripts/pip.exe` 是从旧目录复制来的、launcher 内嵌绝对路径——`pip install` 装到别处，**一律 `python -m pip`**（部署指南已警示）；② HF 直连不可达 → transcriber 内 `HF_ENDPOINT` 默认 hf-mirror；③ faster-whisper 1.2.1 与 huggingface_hub 1.x / av 19 不兼容（`metadata_errors` 移除，av 14 无 Windows wheel）→ **requirements 钉 hub<1.0 + 转写器绕开 av 解码（ffmpeg 直出 16k float32 PCM 喂 numpy）**；④ B 站 playurl 无 cookie 高频请求触发频率风控（空 formats，冷却恢复）→ 下载退避加长 3s/10s/20s，cookie 可大幅缓解
+- 验证：ai 新增 15 项回归（平台路由/YouTube 字幕解析/转写降级链 mock/风格段/TOC slug/截图标记替换/dHash/local 无链接形态/VL 多模态消息）全量 **261** 过；backend 网关测试同步二期契约（YouTube 合法化/参数透传/ORM 实例删除）全量 **133** 过；vue-tsc 0 错误
+- **同日续：视频理解真实跑通（用户指正 + 实测）**——实测 `deepseek-flash`（用户当前 DeepSeek 端点的 flash 档）**支持图像输入**（图像识别问答正确，此前"deepseek 纯文本"的判断只适用于 `deepseek-chat` 旧别名）；`.env` 已配 `VIDEO_VL_*` 指向 deepseek-flash（复用主 key），capabilities `vl_ready=true`，本地视频开启理解后帧拼图（1 张 2×2 网格）真实进模型并生成笔记；顺修上传标题 bug（backend 把原始文件名随 parse 传给 ai，此前显示 mkstemp 临时名）
+- 已知边界：截图真实触发需带演示画面的视频（导学片 LLM 合理不插，机械链路单测+一期 E2E 覆盖）；YouTube 链路未真实跑通（需代理环境，解析器单测覆盖）；B 站合集视频 yt-dlp extract 会遍历全部分 P（本例 104 集，noplaylist 下取单集正常但首次 extract 较慢）；deepseek-v4-pro 接受图像但识别不稳定（视觉档用 deepseek-flash）
+
+### 视频导入——B 站链接转学习笔记（2026-10-10，feat/video-note）
+- [x] **单一功能边界（用户拍板）**：只做"视频 → 笔记"，产出 Markdown 由用户自行走既有「笔记合并」进基准图——合并/资料域代码零改动。设计记录 `docs/plans/智教慧学-视频导入-视频转笔记.md`（借鉴 BiliNote：字幕直拉/URL 解析/标记协议/合并纪律；不引入其框架）
+- [x] **ai 侧** `video_pipeline/`：URL 解析（BV/`b23.tv` 短链跟随重定向/分 P/分享文本提链）→ view API 元信息 → player wbi API 字幕选轨（人工中文 > AI 中文 > 任意；AI 字幕需 `BILIBILI_COOKIE` 登录态，cookie 惰性读取每次任务最新）→ LLM 生成笔记（deepseek 档；超预算按段分组 map-reduce，合并纪律不发明新内容；prompt 中文/LaTeX 公式/去广告/不虚构）→ `*Content-[mm:ss]` 标记后处理替换原片跳转链接（单 P `?t=`、分 P `?p=N&t=`，修正 BiliNote 单 P 缺 `?` 的 quirk）。任务 `@task_handler("video_note")` 走既有 Redis 队列，进度 `video:progress:`、结果 `video:result:`（TTL 24h）；全部 B 站请求 trust_env=False + Referer（绕代理劫持同款）
+- [x] **backend** alembic **015** `video_notes` 独立小表（不写 source_documents 不碰合并链路）+ `video_gateway.py`（提交浅校验/状态轮询 terminal 幂等回写/清单剥正文/删除，全部严格认证）；**frontend** 知识库页新 tab「视频导入」（提交 → 轮询 → 清单徽标 → 预览 marked+KaTeX 渲染、链接统一新标签页/复制/下载 .md）；planned.ts 登记 4 接口、README/技术文档同步
+- [x] **E2E**：真实链路失败语义 ✓（王道导学片 BV1b7411N798 无字幕 → worker NoSubtitleError 明牌 → backend 回写 error 不穿帮）；成功路径半真实 E2E ✓（patch 字幕注入自造课程文本，其余全真实——真实 deepseek 生成 5 小节带精确时间戳跳转链接 + `$O(1)$`/`$O(n)$` KaTeX 渲染、内容忠实无编造；真实队列/回写/前端预览/下载）；拦截 400/未登录 403/越权 404/删除归属全验；浏览器截图视觉确认（aly 风格面板/徽标/预览卡）。**附带修复**：① 预览链接 target=_blank 的 DOM 时序 bug（改 marked HTML 字符串后处理）；② `.env.example` 存量 `OCR_VLM_URL` 键名丢失（孤立 URL 行）
+- 验证：ai 新增 20 项（URL 解析/选轨/分组/标记替换/笔记头/map-reduce 编排）全量 **246** 过；backend 新增 10 项（登录契约/浅校验/幂等回写/越权/删除归属）全量 **127** 过；vue-tsc 0 错误
+- 已知边界：**B 站 AI 字幕必须 `BILIBILI_COOKIE`（.env 新键，实测无 cookie 时 AI 字幕不下发、热门 20 视频零人工字幕——实际可用性依赖此配置）**；一期不做音频转写兜底（无字幕明牌失败，决策记录取舍 2）；B 站接口非官方，风控/签名变化需跟进上游（BiliNote 活跃维护可对照）；真实 cookie 全链路（真视频字幕→真笔记）待用户配 cookie 后复验
+
 ### 同名异义节点拆分（改善项 6 延伸收口，2026-10-10，feat/node-split）
 - [x] **分析→裁决→确认制拆分链路**：ai `node_split.py` + `POST /kg/split/analyze|confirm/{task_id}` + backend 网关（严格认证）+ 图谱页节点详情"同名异义拆分"弹层。分析按**对端顶层章聚成语境簇**（规则可复算不引入 LLM——章祖先沿"包含"链上溯、多父取最长链、防环，顶层章对齐题库模块口径：唯一根章自动展开为子章）；confirm 单事务新建拆分节点（挂来源簇顶层章、新 uid）并逐边重定向，重名防御回滚；**题目/掌握度按名保留在原名节点**（拆分零影响既有挂接）
 - [x] **真实图 E2E：头结点拆分落地**——拆前 6 边混两语境（第2章链表 5 边 + 第5章线索 1 边）→ 分析聚类为两簇 → 确认拆走第5章簇（新名"头结点·线索二叉树"）→ 拆后原节点剩 4 条纯链表边、新节点带第5章挂载 + 树.依赖 + 线索二叉树.使用 三条边、题目 Q1/Q30 与 4 条掌握度零影响；题库章归属自动恢复（头结点不再进树模块）。HTTP 全链路（网关→ai）+ 未认证 403 + 拆后单语境节点 splittable=false 均验证
@@ -220,7 +239,7 @@ alembic 010 三表（stuck_points / review_items / user_preferences，均行级�
 
 ## 下一步建议顺序
 
-真实试卷 PDF 验证 OCR 拆题链路（仿真卷已验证文本链路，题源已补齐）→ **每日触达定时任务已落地**（2026-10-10：每日画像+每日一题，见上节）→ 卡点 Chat 页来源接入（见卡点提炼决策记录后续方向）→ Judge 复核层实施（设计记录已就绪，优先级最低）
+视频导入二期已落地（2026-10-11）：**待用户配 `VIDEO_VL_*` 后验证视频理解真实调用**、配 BILIBILI_COOKIE 后用带演示画面的真网课视频复验截图链路与 YouTube 代理链路 → 真实试卷 PDF 验证 OCR 拆题链路 → 卡点 Chat 页来源接入 → Judge 复核层实施（优先级最低）
 
 ### 全端交互/视觉巡检 + 第三批修复——P2 打磨清零（2026-10-09，同日续）
 - [x] **文案与反馈去重**：做题提交后删除与判定横幅重复的 toast（横幅已完整覆盖对/错/AI 评分三态）；错题共性页解释性文案三处并一处（删统计口径卡与"单题是噪声"口号）；急救页删 tab 行重复流程解释（保留页头一处）；Chat 三模式描述黑话清零（"直答契约/讲义契约"→用户语言）

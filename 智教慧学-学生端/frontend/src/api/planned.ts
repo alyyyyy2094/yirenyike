@@ -106,6 +106,18 @@ export const EXAM_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/exam/advice', desc: 'LLM 复习建议文案（规则算优先级、LLM 只管说法；失败回退规则文案）', status: 'live' },
 ]
 
+/* ---------------- 视频导入（B 站链接 → 学习笔记，docs/plans/智教慧学-视频导入-视频转笔记） ---------------- */
+
+export const VIDEO_ENDPOINTS: EndpointSpec[] = [
+  { method: 'POST', path: '/video/notes', desc: '提交视频转笔记任务（B 站 / YouTube；异步；字幕优先转写兜底；参数 style 三档 / screenshot / video_understanding）', status: 'live' },
+  { method: 'POST', path: '/video/notes/upload', desc: '上传本地视频生成笔记（ffmpeg 提音频 → whisper 转写，零平台接口依赖）', status: 'live' },
+  { method: 'GET', path: '/video/notes/status/{task_id}', desc: '轮询任务状态；terminal 时幂等回写并返回笔记 Markdown（目录锚点 + 原片时间戳跳转 + 截图内嵌）', status: 'live' },
+  { method: 'GET', path: '/video/notes', desc: '视频笔记清单（新→旧，不含正文）', status: 'live' },
+  { method: 'DELETE', path: '/video/notes/{id}', desc: '删除视频笔记（仅本人；顺带清理原片截图）', status: 'live' },
+  { method: 'GET', path: '/video/capabilities', desc: '能力探测（vl_ready 多模态配置 / whisper 模型缓存 / ffmpeg），前端开关明牌', status: 'live' },
+  { method: 'GET', path: '/video/notes/shot/{task_id}/{file}', desc: '原片截图文件转发（笔记内嵌图片同域可达）', status: 'live' },
+]
+
 /* ---------------- 既有核心功能（已接通，入口见导航） ---------------- */
 
 export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
