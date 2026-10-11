@@ -121,7 +121,7 @@ export const removeReviewItem = (id: number): Promise<{ deleted: boolean }> => {
 /** 知识点闪卡批量生成（单次上限 10；节点存在性以 ai 图数据为准，模板组卡零 LLM） */
 export interface CardGenerateResult {
   created: string[]
-  skipped: { kg_node_name: string; reason: 'not_in_graph' | 'exists' }[]
+  skipped: { kg_node_name: string; reason: 'not_in_graph' | 'exists' | 'identity_conflict' }[]
   omitted: number
 }
 

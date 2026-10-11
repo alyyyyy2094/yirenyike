@@ -43,7 +43,7 @@ export const INSIGHTS_ENDPOINTS: EndpointSpec[] = [
 
 export const REVIEW_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/review/due', desc: '到期复习项清单（题 + 知识点 + 概念闪卡三类，闪卡附 card_meta 内容快照）', status: 'live' },
-  { method: 'POST', path: '/review/cards/generate', desc: '知识点闪卡批量生成（单次≤10；节点存在性以 ai 图数据为准，模板组卡零 LLM；新卡次日到期，2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/review/cards/generate', desc: '知识点闪卡批量生成（单次≤10；节点存在性以 ai 图数据为准，模板组卡零 LLM；身份冲突返回 skipped.identity_conflict 保留原卡，新卡次日到期）', status: 'live' },
   { method: 'POST', path: '/review/{item_id}/grade', desc: '三档回忆自评：忘了(重置明天) / 费劲(间隔微增) / 顺利(1→6→×EF)；同事务写评分流水（周报数据源）', status: 'live' },
   { method: 'GET', path: '/review/forecast?days=7', desc: '未来 7 天到期量前瞻', status: 'live' },
   { method: 'DELETE', path: '/review/{item_id}', desc: '移出复习队列', status: 'live' },

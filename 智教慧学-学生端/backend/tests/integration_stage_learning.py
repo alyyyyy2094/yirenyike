@@ -1,0 +1,235 @@
+"""持久暂存真实AGE/HTTP学习闭环；原创夹具保留，禁止原库及恢复副本。"""
+import argparse
+import asyncio
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+from uuid import uuid4
+from datetime import datetime,timezone
+
+import httpx
+from sqlalchemy import select,text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import create_async_engine,async_sessionmaker
+
+
+async def check(args):
+    url=make_url(os.environ.get('DATABASE_URL',''))
+    if (url.host,url.port,url.database)!=('127.0.0.1',55433,'chuma_b_stage_44f6c371'):
+        raise RuntimeError('仅允许已核对的持久暂存库')
+    if os.environ.get('REDIS_URL')!='redis://127.0.0.1:16379/1':
+        raise RuntimeError('缓存必须使用独立16379/1')
+    root=Path(__file__).resolve().parents[1]
+    sys.path.insert(0,str(root))
+    engine=create_async_engine(url)
+    sessions=async_sessionmaker(engine,expire_on_commit=False)
+    bridge=root/'tests/stage_age_bridge.py'
+    env=dict(os.environ,AI_SERVICE_URL='http://127.0.0.1:8019',PYTHONUTF8='1',
+             DEEPSEEK_API_KEY='',DEEPSEEK_BASE_URL='http://127.0.0.1:1',
+             QUICK_MODEL_URL='http://127.0.0.1:1',KG_MODEL_BASE_URL='http://127.0.0.1:1',KG_MODEL_API_KEY='')
+    from app.models import KgGraph,Course,Question,StudentKnowledgeMastery
+    from app.models.consolidation import ReviewItem
+    from app.services.plan_service import PlanService
+    # 直接服务调用也要使用同一真实AGE上游；配置在应用导入前已设置。
+    from app.core.config import settings
+    settings.AI_SERVICE_URL=env['AI_SERVICE_URL']
+    manifest=Path(args.fixture_manifest)
+    ai=backend=None
+    report={'model_used':False,'browser_tested':False,'database':url.database,'checks':[]}
+    logs=[]
+    try:
+        async with engine.connect() as conn:
+            assert await conn.scalar(text('SELECT version_num FROM alembic_version'))=='024'
+        if manifest.exists():
+            fixture=json.loads(manifest.read_text(encoding='utf-8'))
+            assert fixture['database']==url.database
+        else:
+            async with sessions() as db:
+                assert not await db.scalar(select(Course).where(Course.course_name=='数据结构')), '已有课程须先对账，拒绝覆盖'
+            names=['b_stage_'+uuid4().hex for _ in range(2)]
+            def seed():
+                r=subprocess.run([sys.executable,str(bridge),'seed','--confirm-stage-database','--graphs',*names],
+                    env=env,cwd=root,capture_output=True,text=True,encoding='utf-8',timeout=60)
+                if r.returncode:
+                    raise RuntimeError('AGE夹具写入失败')
+                return json.loads(r.stdout)
+            graphs=await asyncio.to_thread(seed)
+            uids=[next(n['uid'] for n in g['nodes'] if n['id']=='stack') for g in graphs]
+            assert all(uids) and uids[0]!=uids[1]
+            async with sessions() as db:
+                records=[KgGraph(graph_name=n,original_filename='原创暂存数据结构',status='completed',
+                                 scope='base' if i==0 else 'material') for i,n in enumerate(names)]
+                db.add_all(records)
+                await db.flush()
+                course=Course(course_name='数据结构',kg_id=records[0].id)
+                db.add(course)
+                await db.flush()
+                questions=[]
+                for title,kind,answer,gid,uid in (
+                    ('【原创暂存】栈遵循哪种访问顺序？','single_choice','A',records[0].id,uids[0]),
+                    ('【原创暂存】最后入栈的元素最先出栈。','true_false','true',records[0].id,uids[0]),
+                    ('【原创暂存】依次入栈A、B、C，连续出栈两次的元素是？','Fill_blanks','C,B',records[0].id,uids[0]),
+                    ('【原创暂存】解释栈的后进先出特性。','Q_A','最后入栈的元素最先出栈。',records[0].id,uids[0]),
+                    ('【原创隔离】其它图的同名栈题','single_choice','A',records[1].id,uids[1])):
+                    q=Question(course_id=course.course_id,kg_id=gid,kg_node_uid=uid,kg_node_name='栈',
+                               question_description=title,question_type=kind,question_answer=answer,
+                               question_options={'A':'后进先出','B':'先进先出'} if kind=='single_choice' else None,
+                               question_difficulty=1,question_explanation='原创规则答案，用于B后端验收。')
+                    db.add(q)
+                    questions.append(q)
+                await db.commit()
+                fixture={'database':url.database,'graphs':names,'gids':[r.id for r in records],
+                         'uids':uids,'course_id':course.course_id,'qids':[q.question_id for q in questions]}
+            manifest.write_text(json.dumps(fixture,ensure_ascii=False,indent=2),encoding='utf-8')
+        for port in (8009,8019):
+            with socket.socket() as probe:
+                probe.bind(('127.0.0.1',port))
+        for label,command in (
+            ('age',[sys.executable,str(bridge),'serve','--confirm-stage-database']),
+            ('backend',[sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1','--port','8009'])):
+            log=open(Path(args.output).with_suffix('.'+label+'.log'),'wb')
+            logs.append(log)
+            process=subprocess.Popen(command,env=env,cwd=root,stdout=log,stderr=subprocess.STDOUT,
+                                     creationflags=subprocess.CREATE_NO_WINDOW)
+            if label=='age': ai=process
+            else: backend=process
+        async with httpx.AsyncClient(base_url='http://127.0.0.1:8009',trust_env=False,timeout=15) as client:
+            for _ in range(100):
+                try:
+                    r=await client.get('/health')
+                    g=await client.get('http://127.0.0.1:8019/kg/graph/data',params={'graph_name':fixture['graphs'][0]},
+                                       headers={'X-Service-Token':env['SERVICE_TOKEN']})
+                    if r.status_code==200 and g.status_code==200: break
+                except httpx.ConnectError: pass
+                await asyncio.sleep(.15)
+            else: raise RuntimeError('暂存子服务未就绪')
+            tokens=[]
+            students=[]
+            accounts=[]
+            for _ in range(2):
+                email=uuid4().hex+'@stage.chuma.local'
+                password=secrets.token_urlsafe(20)+'!Aa1'
+                r=await client.post('/api/auth/register/student',json={'stu_name':'原创暂存验收','stu_email':email,'stu_pwd':password})
+                r.raise_for_status()
+                r=await client.post('/api/auth/login',json={'email':email,'password':password,'user_type':'student'})
+                r.raise_for_status()
+                tokens.append(r.json()['access_token'])
+                accounts.append({'email':email,'password':password})
+                r=await client.get('/api/auth/me',headers={'Authorization':'Bearer '+tokens[-1]})
+                r.raise_for_status()
+                students.append(r.json()['id'])
+            # 测试登录信息仅写仓库外私有材料，不放进报告或Git。
+            Path(args.output).with_suffix('.accounts.json').write_text(
+                json.dumps(accounts,ensure_ascii=False,indent=2),encoding='utf-8')
+            report['students']=students
+            async def req(method,path,student=0,**kwargs):
+                r=await client.request(method,path,headers={'Authorization':'Bearer '+tokens[student]},**kwargs)
+                r.raise_for_status()
+                return r.json()
+            cid=fixture['course_id']
+            q0,q1,qfill,qqa,qother=fixture['qids']
+            async def submit(qid,answer,student=0):
+                return await req('POST','/api/practice/submit',student,json={'question_id':qid,'course_id':cid,
+                    'kg_node_name':'栈','question_type':'single_choice','question_difficulty':1,'do_stu_answer':answer})
+            cold=await req('POST','/api/learning/mastery/batch',json={'course_id':cid,'node_names':['栈']})
+            assert cold['masteries']=={}
+            report['checks'].append('双JWT冷启动')
+            async with sessions() as db:
+                saved=await PlanService().save_generated(students[0],[{'status':'ok','course_id':cid,
+                    'plan':{'overall_goal':'原创规则计划候选','plan_items':[{'node':'栈','target_mastery':.5,'actions':[]}]}}],db)
+                assert saved['plans_saved']==1
+                # 固定今日题的原创夹具，确定性验收作答实时状态；随机抽题由对照号另验。
+                from app.models.daily import DailyQuestion
+                db.add(DailyQuestion(stu_id=students[0],question_date=datetime.now(timezone.utc).date(),
+                    course_id=cid,question_id=q0))
+                await db.commit()
+            before_daily=await req('GET','/api/daily/today')
+            assert before_daily['question']['question_id']!=qother
+            control_daily=await req('GET','/api/daily/today',1)
+            assert control_daily['question']['question_id']!=qother
+            assert (await submit(q0,'B'))['do_isTrue'] is False
+            async with engine.connect() as conn:
+                # 管理连接仍可为上海时区；正式后端写入必须落在实际UTC时间附近。
+                offset=await conn.scalar(text("SELECT abs(extract(epoch FROM (created_at - (now() AT TIME ZONE 'UTC')))) "
+                    "FROM exercise_records WHERE stu_id=:sid AND question_id=:qid ORDER BY do_id DESC LIMIT 1"),
+                    {'sid':students[0],'qid':q0})
+                assert offset is not None and offset < 60
+            report['checks'].append('正式后端作答server_default在UTC落库（不依赖PG实例时区）')
+            wrong=await req('GET','/api/mistakes/patterns',params={'course_id':cid})
+            assert '栈' in json.dumps(wrong,ensure_ascii=False)
+            due=await req('GET','/api/review/due')
+            item=next(i for i in due['items'] if i['question_id']==q0)
+            assert (await req('GET','/api/review/due',1))['total']==0
+            await req('POST',f"/api/review/{item['id']}/grade",json={'rating':'good'})
+            assert (await req('GET','/api/review/due'))['total']==0
+            assert (await submit(q0,'A'))['do_isTrue'] is True
+            assert (await req('GET','/api/mistakes/patterns',params={'course_id':cid}))['total_wrong_questions']==0
+            mastery=await req('POST','/api/learning/mastery/batch',json={'course_id':cid,'node_names':['栈']})
+            assert mastery['masteries']['栈']==.5
+            assert (await req('POST','/api/learning/mastery/batch',1,json={'course_id':cid,'node_names':['栈']}))['masteries']=={}
+            plans=await req('GET','/api/learning/plans/current')
+            assert plans['plans'][0]['progress']['done']==1
+            daily=await req('GET','/api/daily/today')
+            assert daily['question']['question_id']==before_daily['question']['question_id']
+            assert daily['question']['answered_today'] is True
+            assert daily['profile']['courses'][0]['answered_today']==1
+            assert (await req('GET','/api/daily/today'))==daily
+            assert (await req('GET','/api/learning/plans/current',1))['plans']==[]
+            report['checks'].append('答错入队→SM2评分→重做改对→掌握度.5→计划核销→每日快照更新/一题固定/学生隔离')
+            fill=await submit(qfill,'C,X')
+            assert fill['do_score']==5
+            assert (await submit(qfill,'C,B'))['do_score']==10
+            point=await req('POST','/api/stuck-points',json={'confirmed':True,'kg_id':fixture['gids'][0],
+                'node_name':'栈','description':'原创暂存：出栈顺序困惑','source':'manual'})
+            assert point['kg_node_uid']==fixture['uids'][0]
+            redo=await req('POST',f"/api/stuck-points/{point['id']}/redo")
+            assert q0 in redo['question_ids'] and qother not in redo['question_ids']
+            r=await client.patch(f"/api/stuck-points/{point['id']}",headers={'Authorization':'Bearer '+tokens[1]},json={'status':'resolved'})
+            assert r.status_code==404
+            await req('PATCH',f"/api/stuck-points/{point['id']}",json={'status':'resolved'})
+            card=await req('POST','/api/review/cards/generate',json={'kg_node_names':['栈'],'graph_name':fixture['graphs'][0]})
+            assert card['created']==['栈']
+            async with sessions() as db:
+                row=await db.scalar(select(ReviewItem).where(ReviewItem.stu_id==students[0],ReviewItem.target_type=='card'))
+                row.card_meta={**row.card_meta,'identity':{**row.card_meta['identity'],'uid':fixture['uids'][1]}}
+                await db.commit()
+            conflict=await req('POST','/api/review/cards/generate',json={'kg_node_names':['栈'],'graph_name':fixture['graphs'][0]})
+            assert conflict['skipped'][0]['reason']=='identity_conflict'
+            async with sessions() as db:
+                cards=(await db.scalars(select(ReviewItem).where(
+                    ReviewItem.stu_id==students[0],ReviewItem.target_type=='card'))).all()
+                assert len(cards)==1 and cards[0].card_meta['identity']['uid']==fixture['uids'][1]
+            report['checks'].append('填空5→10分/卡点确认UID双写及跨图重做/越权拒绝/解决/闪卡身份冲突')
+            async def counts():
+                async with engine.connect() as conn:
+                    return [await conn.scalar(text('SELECT count(*) FROM '+table)) for table in
+                            ('exercise_records','student_knowledge_mastery','review_items')]
+            before=await counts()
+            r=await client.post('/api/practice/submit',headers={'Authorization':'Bearer '+tokens[0]},json={
+                'question_id':qqa,'course_id':cid,'question_type':'Q_A','question_difficulty':1,'do_stu_answer':'后进先出'})
+            assert r.status_code==503 and await counts()==before
+            recommendation=await req('POST','/api/practice/recommendation/next',json={'course_id':cid})
+            assert recommendation['question']['question_id']!=qother
+            report['checks'].append('简答上游无评分端点503三表零写入/推荐排除另一图同名题')
+            report.update(passed=True,students=students,fixture=fixture)
+            print('暂存真实AGE/HTTP学习闭环通过；原创数据保留，无真实模型或浏览器验收。')
+    finally:
+        for process in (backend,ai):
+            if process is not None:
+                process.terminate()
+                process.wait(timeout=10)
+        for log in logs: log.close()
+        await engine.dispose()
+        Path(args.output).write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--confirm-stage-database',action='store_true',required=True)
+    parser.add_argument('--fixture-manifest',required=True)
+    parser.add_argument('--output',required=True)
+    asyncio.run(check(parser.parse_args()))
