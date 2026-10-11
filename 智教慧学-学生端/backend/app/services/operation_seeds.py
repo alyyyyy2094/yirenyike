@@ -61,3 +61,69 @@ OPERATION_SEEDS = [
         "difficulty": 2, "kg_node_name": "队列", "enabled": True,
     },
 ]
+
+# 树遍历种子题（M3，alembic 020 内置）：期望序列必须 === 树本身算出的遍历序（校验器强制）
+TREE_SEEDS = [
+    {
+        "id": 7, "course_id": None, "structure_type": "tree_traversal", "title": "前序遍历",
+        "initial_state": {
+            "type": "tree_traversal", "traversal": "preorder",
+            "tree": {
+                "value": "A",
+                "left": {"value": "B",
+                         "left": {"value": "D", "left": None, "right": None},
+                         "right": {"value": "E", "left": None, "right": None}},
+                "right": {"value": "C",
+                          "left": {"value": "F", "left": None, "right": None},
+                          "right": {"value": "G", "left": None, "right": None}},
+            },
+        },
+        "expected_ops": [
+            {"op": "pick", "value": "A"}, {"op": "pick", "value": "B"}, {"op": "pick", "value": "D"},
+            {"op": "pick", "value": "E"}, {"op": "pick", "value": "C"}, {"op": "pick", "value": "F"},
+            {"op": "pick", "value": "G"},
+        ],
+        "values_pool": None, "hint": "前序 = 根 → 左 → 右：先访问根 A，再递归左子树，最后递归右子树。",
+        "difficulty": 2, "kg_node_name": "二叉树", "enabled": True,
+    },
+    {
+        "id": 8, "course_id": None, "structure_type": "tree_traversal", "title": "中序遍历",
+        "initial_state": {
+            "type": "tree_traversal", "traversal": "inorder",
+            "tree": {
+                "value": "A",
+                "left": {"value": "B",
+                         "left": {"value": "D", "left": None, "right": None},
+                         "right": {"value": "E", "left": None, "right": None}},
+                "right": {"value": "C", "left": None, "right": None},
+            },
+        },
+        "expected_ops": [
+            {"op": "pick", "value": "D"}, {"op": "pick", "value": "B"}, {"op": "pick", "value": "E"},
+            {"op": "pick", "value": "A"}, {"op": "pick", "value": "C"},
+        ],
+        "values_pool": None, "hint": "中序 = 左 → 根 → 右：最小值在最左下角，根 A 被左子树隔在中间。",
+        "difficulty": 2, "kg_node_name": "二叉树", "enabled": True,
+    },
+    {
+        "id": 9, "course_id": None, "structure_type": "tree_traversal", "title": "后序遍历",
+        "initial_state": {
+            "type": "tree_traversal", "traversal": "postorder",
+            "tree": {
+                "value": "A",
+                "left": {"value": "B",
+                         "left": {"value": "D", "left": None, "right": None},
+                         "right": None},
+                "right": {"value": "C",
+                          "left": {"value": "E", "left": None, "right": None},
+                          "right": None},
+            },
+        },
+        "expected_ops": [
+            {"op": "pick", "value": "D"}, {"op": "pick", "value": "B"}, {"op": "pick", "value": "E"},
+            {"op": "pick", "value": "C"}, {"op": "pick", "value": "A"},
+        ],
+        "values_pool": None, "hint": "后序 = 左 → 右 → 根：根 A 一定是最后一个被访问的。",
+        "difficulty": 3, "kg_node_name": "二叉树", "enabled": True,
+    },
+]

@@ -23,7 +23,9 @@ from app.models.learning import StudentCourseMastery, StudentKnowledgeMastery
 
 logger = logging.getLogger(__name__)
 
-OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "T_or_F", "choice", "true_false"}
+# 客观判分口径（判对满账 5.0 / 判错零账）：五题型客观码 + 结构操作（operation，
+# 判定即状态机全量复算，走通=对——M3 账本闭环与做题闭环同口径）
+OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "T_or_F", "choice", "true_false", "operation"}
 CONTAINS_RELATION_NAMES = {"包含"}
 PASS_DEGREE = 3.0
 

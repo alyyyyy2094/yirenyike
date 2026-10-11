@@ -11,7 +11,8 @@ class StuckPointCreate(BaseModel):
     kg_id: Optional[int] = None
     description: str = Field(min_length=1, max_length=2000)
     evidence: Optional[str] = Field(default=None, max_length=2000)
-    source: Literal["chat", "review"] = "chat"
+    # operation：结构操作错步卡点（M3 账本闭环，确认制——前端点「记入」才落库）
+    source: Literal["chat", "review", "operation"] = "chat"
 
 
 class StuckPointUpdate(BaseModel):

@@ -9,7 +9,7 @@ export interface StuckPointItem {
   description: string
   evidence: string | null
   status: 'open' | 'resolved'
-  source: 'chat' | 'review'
+  source: 'chat' | 'review' | 'operation'
   created_at: string
 }
 
@@ -17,7 +17,8 @@ export const fetchStuckPoints = (params?: { status?: 'open' | 'resolved'; kg_nod
   return request.get('/stuck-points', { params })
 }
 
-export const createStuckPoint = (data: { kg_node_name?: string; description: string; evidence?: string; source?: 'chat' | 'review' }): Promise<StuckPointItem> => {
+// source='operation'：结构操作错步卡点（M3 账本闭环，确认制）
+export const createStuckPoint = (data: { kg_node_name?: string; description: string; evidence?: string; source?: 'chat' | 'review' | 'operation' }): Promise<StuckPointItem> => {
   return request.post('/stuck-points', data)
 }
 

@@ -5,16 +5,24 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyStep,
+  coercePos,
   deriveValuesPool,
   normalizeAction,
+  placeTree,
   replay,
   stepCheck,
+  treeEdges,
   type OperationState,
 } from '../operationMachine'
 import fixtures from '../operationFixtures.json'
 
 const STACK_EMPTY: OperationState = { type: 'stack', slots: [null, null], top: -1 }
 const QUEUE_EMPTY: OperationState = { type: 'queue', slots: [null, null], front: 0, rear: 0 }
+const LIST_ABC: OperationState = { type: 'linked_list', slots: ['A', 'B', 'C'] }
+const TREE_INORDER: OperationState = {
+  type: 'tree_traversal', traversal: 'inorder',
+  tree: { value: 'B', left: { value: 'A', left: null, right: null }, right: { value: 'C', left: null, right: null } },
+}
 
 describe('applyStep 单步转移', () => {
   it('栈 push/pop 推进槽位与 top', () => {
@@ -49,17 +57,58 @@ describe('applyStep 单步转移', () => {
     expect(applyStep(QUEUE_EMPTY, { op: 'delete' }).error).toBe('队列不支持操作「delete」')
   })
 
+  it('链表 insert_at / delete_at / delete_value 推进序列', () => {
+    const a = applyStep(LIST_ABC, { op: 'insert_at', pos: 2, value: 'X' })
+    expect(a.error).toBeNull()
+    expect(a.state!.slots).toEqual(['A', 'X', 'B', 'C']) // 插入后位号后移
+    const b = applyStep(a.state!, { op: 'delete_at', pos: 4 })
+    expect(b.state!.slots).toEqual(['A', 'X', 'B'])
+    const c = applyStep(b.state!, { op: 'delete_value', value: 'X' })
+    expect(c.state!.slots).toEqual(['A', 'B'])
+  })
+
+  it('链表错误：越界 / 值不存在 / 未支持操作', () => {
+    expect(applyStep(LIST_ABC, { op: 'insert_at', pos: 9, value: 'X' }).error)
+      .toBe('插入位置非法（当前长度 3，有效 1~4）')
+    expect(applyStep(LIST_ABC, { op: 'delete_at', pos: 0 }).error)
+      .toBe('删除位置非法（当前长度 3，有效 1~3）')
+    expect(applyStep(LIST_ABC, { op: 'delete_value', value: 'Z' }).error)
+      .toBe('链表中不存在值为「Z」的节点')
+    expect(applyStep(LIST_ABC, { op: 'push', value: 'A' }).error).toBe('链表不支持操作「push」')
+  })
+
+  it('树遍历 pick 无状态转移', () => {
+    const r = applyStep(TREE_INORDER, { op: 'pick', value: 'A' })
+    expect(r.error).toBeNull()
+    expect(r.state).toEqual(TREE_INORDER)
+    expect(applyStep(TREE_INORDER, { op: 'push', value: 'A' }).error).toBe('遍历不支持操作「push」')
+  })
+
+  it('coercePos 归一：整数收下 / 数字字符串转 int / bool 与小数非法', () => {
+    expect(coercePos(2)).toBe(2)
+    expect(coercePos('3')).toBe(3)
+    expect(coercePos(true)).toBeNull()
+    expect(coercePos(1.5)).toBeNull()
+  })
+
   it('纯函数：不改入参状态', () => {
-    const snapshot = JSON.parse(JSON.stringify(STACK_EMPTY))
-    applyStep(STACK_EMPTY, { op: 'push', value: 'A' })
-    expect(STACK_EMPTY).toEqual(snapshot)
+    const snapshot = JSON.parse(JSON.stringify(LIST_ABC))
+    applyStep(LIST_ABC, { op: 'delete_at', pos: 1 })
+    expect(LIST_ABC).toEqual(snapshot)
   })
 
   it('normalizeAction 归一', () => {
-    expect(normalizeAction({ op: ' push ', value: 3 })).toEqual({ op: 'push', value: '3' })
+    expect(normalizeAction({ op: ' push ', value: 3 })).toEqual({ op: 'push', value: '3', pos: null })
     expect(normalizeAction({ op: '  ' })).toBeNull()
     expect(normalizeAction('push')).toBeNull()
-    expect(normalizeAction({ op: 'pop', value: 'x' })).toEqual({ op: 'pop', value: 'x' })
+  })
+
+  it('树布局：中序位为横坐标、深度为纵坐标；边集合父→子', () => {
+    const place = placeTree(TREE_INORDER.tree!)
+    expect(place.map((p) => `${p.value}@${p.col},${p.depth}`)).toEqual(['A@0,1', 'B@1,0', 'C@2,1'])
+    const edges = treeEdges(TREE_INORDER.tree!)
+    expect(edges.length).toBe(2)
+    expect(edges.every((e) => e.from.depth === e.to.depth - 1)).toBe(true)
   })
 })
 
@@ -68,15 +117,15 @@ describe('共享夹具回归（与 backend pytest 同源）', () => {
     cases: {
       name: string
       initial_state: OperationState
-      expected_ops: { op: string; value?: string }[]
+      expected_ops: { op: string; value?: string; pos?: number }[]
       runs: {
-        actions: { op: string; value?: string }[]
+        actions: { op: string; value?: string; pos?: number }[]
         is_correct: boolean
         first_wrong_idx: number | null
         attempts: number[]
         errors: (string | null)[]
         overflow_actions?: string[]
-        final_slots: (string | null)[]
+        final_slots?: (string | null)[]
         final_top?: number
         final_front?: number
         final_rear?: number
@@ -84,8 +133,8 @@ describe('共享夹具回归（与 backend pytest 同源）', () => {
     }[]
   }
 
-  it('夹具至少覆盖 10 组用例', () => {
-    expect(data.cases.length).toBeGreaterThanOrEqual(10)
+  it('夹具至少覆盖 16 组用例', () => {
+    expect(data.cases.length).toBeGreaterThanOrEqual(16)
   })
 
   it.each(data.cases.map((c) => [c.name, c] as const))('%s', (_name, CASE) => {
@@ -96,10 +145,15 @@ describe('共享夹具回归（与 backend pytest 同源）', () => {
       expect(result.steps.map((s) => s.attempts)).toEqual(run.attempts)
       expect(result.steps.map((s) => s.error)).toEqual(run.errors)
       expect(result.overflow_actions).toEqual(run.overflow_actions ?? [])
-      expect(result.final_state.slots).toEqual(run.final_slots)
-      if (run.final_top !== undefined) expect(result.final_state.top).toBe(run.final_top)
-      if (run.final_front !== undefined) expect(result.final_state.front).toBe(run.final_front)
-      if (run.final_rear !== undefined) expect(result.final_state.rear).toBe(run.final_rear)
+      if (run.final_slots) {
+        expect(result.final_state.slots).toEqual(run.final_slots)
+        if (run.final_top !== undefined) expect(result.final_state.top).toBe(run.final_top)
+        if (run.final_front !== undefined) expect(result.final_state.front).toBe(run.final_front)
+        if (run.final_rear !== undefined) expect(result.final_state.rear).toBe(run.final_rear)
+      } else {
+        // 树遍历无状态转移：终态深等于初始态
+        expect(result.final_state).toEqual(CASE.initial_state)
+      }
       if (result.is_correct) expect(result.steps.every((s) => s.ok)).toBe(true)
     }
   })

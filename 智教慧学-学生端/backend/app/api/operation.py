@@ -1,10 +1,12 @@
-"""结构操作交互题路由 — 过程性知识载体 M1（栈/队列）。
+"""结构操作交互题路由 — 过程性知识载体（M1 栈/队列 + M2 链表 + M3 树遍历/账本闭环）。
 
 全部严格学生认证（get_current_user）。判分为纯规则状态机（operation_service，
-零 LLM）：提交时后端对全操作序列复算，结果以后端为准。M1 不做掌握度入账
-与卡点落库（M3 范围），submit 只复算 + 落 operation_records。
+零 LLM）：提交时后端对全操作序列复算，结果以后端为准。账本闭环（M3）：
+做对按客观题口径入掌握度；错步只产出卡点候选返回前端，确认制——学生点
+「记入」才走既有 POST /stuck-points 落库。AI 只做题源：generate 出草稿
+（backend 校验器把关，不合格明牌淘汰），ingest 确认制落库（服务端二次校验）。
 """
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -56,6 +58,14 @@ class OperationStepResult(BaseModel):
     error: Optional[str] = None
 
 
+class StuckCandidateOut(BaseModel):
+    """错步卡点候选（确认制）：前端点「记入」才走 POST /stuck-points 落库。"""
+    kg_node_name: Optional[str] = None
+    description: str
+    evidence: Optional[str] = None
+    source: Literal["operation"] = "operation"
+
+
 class OperationSubmitResponse(BaseModel):
     record_id: int
     is_correct: bool
@@ -64,6 +74,42 @@ class OperationSubmitResponse(BaseModel):
     steps: list[OperationStepResult]
     overflow_actions: list[str] = []
     final_state: dict
+    mastery_recorded: bool = False
+    stuck_candidates: list[StuckCandidateOut] = []
+
+
+class OperationDraftOut(BaseModel):
+    """AI 出题草稿（不入库；确认制由前端勾选 + ingest 二次校验承载）。"""
+    title: str
+    structure_type: str
+    initial_state: dict
+    expected_ops: list[dict]
+    values_pool: Optional[list[str]] = None
+    hint: Optional[str] = None
+    difficulty: int = 2
+    kg_node_name: Optional[str] = None
+
+
+class OperationGenerateRequest(BaseModel):
+    structure_type: Literal["linked_list", "tree_traversal"]
+    count: int = Field(default=3, ge=1, le=5)
+
+
+class OperationGenerateResponse(BaseModel):
+    drafts: list[OperationDraftOut]
+    skipped: int = 0
+    invalid_reasons: list[str] = []
+
+
+class OperationIngestRequest(BaseModel):
+    drafts: list[dict] = Field(min_length=1, max_length=10,
+                               description="勾选确认的草稿（服务端再过一遍校验器）")
+
+
+class OperationIngestResponse(BaseModel):
+    inserted: int
+    ids: list[int] = []
+    skipped: int = 0
 
 
 @router.get("/questions", response_model=OperationListResponse)
@@ -86,5 +132,28 @@ async def submit(question_id: int, data: OperationSubmitRequest,
         return await OperationService().submit(user["id"], question_id, data.actions, db)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/questions/generate", response_model=OperationGenerateResponse)
+async def generate_questions(data: OperationGenerateRequest,
+                             user: dict = Depends(get_current_user)):
+    """AI 出题草稿（确认制第一步：草稿不入库；LLM 生成约需 1~2 分钟，前端明牌）。"""
+    try:
+        return await OperationService().generate_drafts(data.structure_type, data.count)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.post("/questions/ingest", response_model=OperationIngestResponse)
+async def ingest_questions(data: OperationIngestRequest,
+                           user: dict = Depends(get_current_user),
+                           db: AsyncSession = Depends(get_db)):
+    """草稿确认入库（确认制第二步：服务端再过校验器，防直灌坏题）。"""
+    try:
+        return await OperationService().ingest_drafts(data.drafts, db)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

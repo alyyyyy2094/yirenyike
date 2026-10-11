@@ -31,7 +31,8 @@ class StuckPoint(Base):
 
     __table_args__ = (
         CheckConstraint("status IN ('open','resolved')", name="ck_stuck_status"),
-        CheckConstraint("source IN ('chat','review')", name="ck_stuck_source"),
+        # operation：结构操作错步卡点（M3 账本闭环，alembic 020 扩枚举）
+        CheckConstraint("source IN ('chat','review','operation')", name="ck_stuck_source"),
         Index("ix_stuck_points_stu", "stu_id", "status"),
         Index("ix_stuck_points_node", "kg_node_name"),
     )

@@ -2,7 +2,8 @@
  * 结构操作状态机 — backend/app/services/operation_service.py 的同逻辑 TS 移植。
  *
  * 序列槽位模型：栈 = 槽位 + top（-1 为空），队列 = 槽位 + front/rear
- * （front 指向下一个出队位、rear 指向下一个入队位，front === rear 为空）。
+ * （front 指向下一个出队位、rear 指向下一个入队位，front === rear 为空），
+ * 链表 = 节点值序列（head 隐含首位）；树遍历 = 静态树按序点选（无状态转移）。
  * 前端跑它做逐步即时反馈，提交后仍以后端全量复算为准；
  * 两侧共用 operationFixtures.json 回归锚定，错误文案与 Python 逐字一致。
  */
@@ -10,14 +11,23 @@
 export interface OpAction {
   op: string
   value?: string | null
+  pos?: number | null
 }
 
 export interface OperationState {
-  type: 'stack' | 'queue'
-  slots: (string | null)[]
+  type: 'stack' | 'queue' | 'linked_list' | 'tree_traversal'
+  slots?: (string | null)[]
   top?: number
   front?: number
   rear?: number
+  traversal?: 'preorder' | 'inorder' | 'postorder'
+  tree?: TreeNode | null
+}
+
+export interface TreeNode {
+  value: string
+  left: TreeNode | null
+  right: TreeNode | null
 }
 
 export interface StepResult {
@@ -36,7 +46,9 @@ export interface ReplayResult {
   final_state: OperationState
 }
 
-const INSERT_OPS = ['push', 'enqueue']
+const INSERT_OPS = ['push', 'enqueue', 'insert_at']
+const POS_OPS = ['insert_at', 'delete_at']
+const VALUE_MATCH_OPS = ['push', 'enqueue', 'insert_at', 'delete_value', 'pick']
 
 /** 文案常量：与 operation_service.py 逐字一致（fixture 回归同时断言文案） */
 export const MSG = {
@@ -47,8 +59,17 @@ export const MSG = {
 } as const
 
 function unknownOpMsg(stype: string, op: string): string {
-  const label = stype === 'stack' ? '栈' : stype === 'queue' ? '队列' : stype
+  const label = stype === 'stack' ? '栈'
+    : stype === 'queue' ? '队列'
+      : stype === 'linked_list' ? '链表'
+        : stype === 'tree_traversal' ? '遍历' : stype
   return `${label}不支持操作「${op}」`
+}
+
+export function coercePos(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isInteger(raw)) return raw
+  if (typeof raw === 'string' && /^\s*\d+\s*$/.test(raw)) return parseInt(raw.trim(), 10)
+  return null
 }
 
 export function normalizeAction(raw: unknown): OpAction | null {
@@ -58,17 +79,33 @@ export function normalizeAction(raw: unknown): OpAction | null {
   if (!op) return null
   const value = rec.value
   const str = value === null || value === undefined ? '' : String(value).trim()
-  return { op, value: str === '' ? null : str }
+  return { op, value: str === '' ? null : str, pos: coercePos(rec.pos) }
 }
 
 export function describeAction(action: OpAction): string {
-  if (INSERT_OPS.includes(action.op)) return `${action.op}「${action.value}」`
-  return action.op
+  const op = action.op
+  if (op === 'push' || op === 'enqueue') return `${op}「${action.value}」`
+  if (op === 'pop' || op === 'dequeue') return op
+  if (op === 'insert_at') {
+    if (action.pos === null || action.pos === undefined) return `插入「${action.value}」（位置缺失）`
+    return `在第 ${action.pos} 位插入「${action.value}」`
+  }
+  if (op === 'delete_at') {
+    if (action.pos === null || action.pos === undefined) return '删除（位置缺失）'
+    return `删除第 ${action.pos} 位`
+  }
+  if (op === 'delete_value') return `删除值「${action.value}」`
+  if (op === 'pick') return `访问「${action.value}」`
+  return op
 }
 
-/** 单步状态转移（纯函数）。返回 { state, error }：error 非空时 state 为 null。 */
+function deepClone<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T
+}
+
+/** 单步状态转移（纯函数）。返回 { state, error }：error 非空时 state 为 null。树遍历无状态转移。 */
 export function applyStep(state: OperationState, action: OpAction): { state: OperationState | null; error: string | null } {
-  const slots = state.slots
+  const slots = state.slots ?? []
   const value = action.value ?? null
   if (state.type === 'stack') {
     const top = state.top ?? -1
@@ -103,19 +140,54 @@ export function applyStep(state: OperationState, action: OpAction): { state: Ope
     }
     return { state: null, error: unknownOpMsg('queue', action.op) }
   }
+  if (state.type === 'linked_list') {
+    if (action.op === 'insert_at') {
+      const pos = action.pos
+      if (pos === null || pos === undefined || pos < 1 || pos > slots.length + 1) {
+        return { state: null, error: `插入位置非法（当前长度 ${slots.length}，有效 1~${slots.length + 1}）` }
+      }
+      const nextSlots = slots.slice()
+      nextSlots.splice(pos - 1, 0, value)
+      return { state: { ...state, slots: nextSlots }, error: null }
+    }
+    if (action.op === 'delete_at') {
+      const pos = action.pos
+      if (pos === null || pos === undefined || pos < 1 || pos > slots.length) {
+        return { state: null, error: `删除位置非法（当前长度 ${slots.length}，有效 1~${slots.length}）` }
+      }
+      const nextSlots = slots.slice()
+      nextSlots.splice(pos - 1, 1)
+      return { state: { ...state, slots: nextSlots }, error: null }
+    }
+    if (action.op === 'delete_value') {
+      const idx = slots.indexOf(action.value ?? '')
+      if (!action.value || idx < 0) {
+        return { state: null, error: `链表中不存在值为「${action.value}」的节点` }
+      }
+      const nextSlots = slots.slice()
+      nextSlots.splice(idx, 1)
+      return { state: { ...state, slots: nextSlots }, error: null }
+    }
+    return { state: null, error: unknownOpMsg('linked_list', action.op) }
+  }
+  if (state.type === 'tree_traversal') {
+    if (action.op === 'pick') return { state, error: null } // 无状态转移：点对推进由匹配判定
+    return { state: null, error: unknownOpMsg('tree_traversal', action.op) }
+  }
   return { state: null, error: `未知结构类型「${state.type}」` }
 }
 
 function matches(expected: OpAction, action: OpAction): boolean {
   if (expected.op !== action.op) return false
-  if (INSERT_OPS.includes(expected.op)) return expected.value === action.value
+  if (POS_OPS.includes(expected.op) && (expected.pos ?? null) !== (action.pos ?? null)) return false
+  if (VALUE_MATCH_OPS.includes(expected.op) && expected.value !== action.value) return false
   return true
 }
 
 function mismatchError(state: OperationState, expected: OpAction, action: OpAction, stepIdx: number): string {
   const expDesc = describeAction(expected)
   const stepNo = stepIdx + 1
-  if (action.op === expected.op) {
+  if (action.op === expected.op && (action.op === 'push' || action.op === 'enqueue')) {
     return `第 ${stepNo} 步应执行 ${expDesc}，你入的值是「${action.value}」`
   }
   const { error: stateErr } = applyStep(state, action)
@@ -181,4 +253,49 @@ export function deriveValuesPool(expectedOps: OpAction[]): string[] {
     if (v !== null && v !== undefined && !pool.includes(v)) pool.push(v)
   }
   return pool
+}
+
+/** 计算树布局：中序位为横坐标、深度为纵坐标（≤7 节点，画布友好）。 */
+export interface TreePlacement {
+  value: string
+  depth: number
+  col: number
+}
+
+export function placeTree(tree: TreeNode | null): TreePlacement[] {
+  const out: TreePlacement[] = []
+  let col = 0
+  const walk = (node: TreeNode | null, depth: number) => {
+    if (!node) return
+    walk(node.left, depth + 1)
+    out.push({ value: node.value, depth, col: col++ })
+    walk(node.right, depth + 1)
+  }
+  walk(tree, 0)
+  return out
+}
+
+/** 树的边集合（父→子，供 SVG 连线）：与 placeTree 同一遍遍历产出。 */
+export interface TreeEdge {
+  from: TreePlacement
+  to: TreePlacement
+}
+
+export function treeEdges(tree: TreeNode | null): TreeEdge[] {
+  const edges: TreeEdge[] = []
+  const byValue = new Map<string, TreePlacement>()
+  for (const p of placeTree(tree)) byValue.set(p.value, p)
+  const walk = (node: TreeNode | null) => {
+    if (!node) return
+    const from = byValue.get(node.value)!
+    for (const child of [node.left, node.right]) {
+      if (child) {
+        const to = byValue.get(child.value)!
+        edges.push({ from, to })
+        walk(child)
+      }
+    }
+  }
+  walk(tree)
+  return edges
 }

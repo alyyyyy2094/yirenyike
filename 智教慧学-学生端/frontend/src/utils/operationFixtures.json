@@ -181,6 +181,145 @@
           "final_slots": ["A", "B"], "final_front": 0, "final_rear": 2
         }
       ]
+    },
+    {
+      "name": "链_混合插删一次通过",
+      "initial_state": { "type": "linked_list", "slots": ["A", "B", "C"] },
+      "expected_ops": [
+        { "op": "insert_at", "pos": 2, "value": "X" },
+        { "op": "delete_at", "pos": 4 },
+        { "op": "delete_value", "value": "A" }
+      ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "insert_at", "pos": 2, "value": "X" },
+            { "op": "delete_at", "pos": 4 },
+            { "op": "delete_value", "value": "A" }
+          ],
+          "is_correct": true, "first_wrong_idx": null,
+          "attempts": [1, 1, 1],
+          "errors": [null, null, null],
+          "final_slots": ["X", "B"]
+        }
+      ]
+    },
+    {
+      "name": "链_位号错重试",
+      "initial_state": { "type": "linked_list", "slots": ["A", "B"] },
+      "expected_ops": [ { "op": "insert_at", "pos": 2, "value": "X" }, { "op": "delete_at", "pos": 3 } ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "insert_at", "pos": 3, "value": "X" },
+            { "op": "insert_at", "pos": 2, "value": "X" },
+            { "op": "delete_at", "pos": 3 }
+          ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1],
+          "errors": ["第 1 步应执行 在第 2 位插入「X」，你执行的是 在第 3 位插入「X」", null],
+          "final_slots": ["A", "X"]
+        }
+      ]
+    },
+    {
+      "name": "链_删除后按值再删触发不存在",
+      "initial_state": { "type": "linked_list", "slots": ["A", "B"] },
+      "expected_ops": [ { "op": "delete_value", "value": "A" }, { "op": "insert_at", "pos": 1, "value": "Z" } ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "delete_value", "value": "A" },
+            { "op": "delete_value", "value": "A" },
+            { "op": "insert_at", "pos": 1, "value": "Z" }
+          ],
+          "is_correct": true, "first_wrong_idx": 1,
+          "attempts": [1, 2],
+          "errors": [null, "第 2 步应执行 在第 1 位插入「Z」，但此刻链表中不存在值为「A」的节点"],
+          "final_slots": ["Z", "B"]
+        }
+      ]
+    },
+    {
+      "name": "链_插入越界",
+      "initial_state": { "type": "linked_list", "slots": ["A"] },
+      "expected_ops": [ { "op": "insert_at", "pos": 2, "value": "B" }, { "op": "delete_at", "pos": 1 } ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "insert_at", "pos": 5, "value": "B" },
+            { "op": "insert_at", "pos": 2, "value": "B" },
+            { "op": "delete_at", "pos": 1 }
+          ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1],
+          "errors": ["第 1 步应执行 在第 2 位插入「B」，但此刻插入位置非法（当前长度 1，有效 1~2）", null],
+          "final_slots": ["B"]
+        }
+      ]
+    },
+    {
+      "name": "树_前序一次通过",
+      "initial_state": {
+        "type": "tree_traversal", "traversal": "preorder",
+        "tree": {
+          "value": "A",
+          "left": { "value": "B",
+                    "left": { "value": "D", "left": null, "right": null },
+                    "right": { "value": "E", "left": null, "right": null } },
+          "right": { "value": "C",
+                     "left": { "value": "F", "left": null, "right": null },
+                     "right": { "value": "G", "left": null, "right": null } }
+        }
+      },
+      "expected_ops": [
+        { "op": "pick", "value": "A" }, { "op": "pick", "value": "B" }, { "op": "pick", "value": "D" },
+        { "op": "pick", "value": "E" }, { "op": "pick", "value": "C" }, { "op": "pick", "value": "F" },
+        { "op": "pick", "value": "G" }
+      ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "pick", "value": "A" }, { "op": "pick", "value": "B" }, { "op": "pick", "value": "D" },
+            { "op": "pick", "value": "E" }, { "op": "pick", "value": "C" }, { "op": "pick", "value": "F" },
+            { "op": "pick", "value": "G" }
+          ],
+          "is_correct": true, "first_wrong_idx": null,
+          "attempts": [1, 1, 1, 1, 1, 1, 1],
+          "errors": [null, null, null, null, null, null, null]
+        }
+      ]
+    },
+    {
+      "name": "树_点错重试",
+      "initial_state": {
+        "type": "tree_traversal", "traversal": "inorder",
+        "tree": {
+          "value": "A",
+          "left": { "value": "B",
+                    "left": { "value": "D", "left": null, "right": null },
+                    "right": null },
+          "right": { "value": "C",
+                     "left": { "value": "E", "left": null, "right": null },
+                     "right": null }
+        }
+      },
+      "expected_ops": [
+        { "op": "pick", "value": "D" }, { "op": "pick", "value": "B" }, { "op": "pick", "value": "A" },
+        { "op": "pick", "value": "E" }, { "op": "pick", "value": "C" }
+      ],
+      "runs": [
+        {
+          "actions": [
+            { "op": "pick", "value": "A" },
+            { "op": "pick", "value": "D" }, { "op": "pick", "value": "B" }, { "op": "pick", "value": "A" },
+            { "op": "pick", "value": "E" }, { "op": "pick", "value": "C" }
+          ],
+          "is_correct": true, "first_wrong_idx": 0,
+          "attempts": [2, 1, 1, 1, 1],
+          "errors": ["第 1 步应执行 访问「D」，你执行的是 访问「A」", null, null, null, null]
+        }
+      ]
     }
   ]
 }

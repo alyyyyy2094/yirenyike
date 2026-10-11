@@ -130,12 +130,14 @@ export const VIDEO_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/video/notes/shot/{task_id}/{file}', desc: '原片截图文件转发（笔记内嵌图片同域可达）', status: 'live' },
 ]
 
-/* ---------------- 结构操作（过程性知识载体 M1 栈/队列，docs/plans/智教慧学-结构操作交互题） ---------------- */
+/* ---------------- 结构操作（过程性知识载体 M1 栈队/M2 链表/M3 树遍历+账本，docs/plans/智教慧学-结构操作交互题） ---------------- */
 
 export const OPERATION_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/operation/questions', desc: '结构操作题单（expected_ops 随题下发供前端即时反馈；values_pool 缺省推导；2026-10-11 落地）', status: 'live' },
+  { method: 'GET', path: '/operation/questions', desc: '结构操作题单（四类结构：栈/队列/链表/树遍历；expected_ops 随题下发供前端即时反馈；2026-10-11 落地）', status: 'live' },
   { method: 'GET', path: '/operation/status', desc: '结构操作三态统计（每题取最新判分，练习页模块卡口径；2026-10-11 落地）', status: 'live' },
-  { method: 'POST', path: '/operation/questions/{id}/submit', desc: '终判：后端状态机对全操作序列复算（练习式错步可重试，is_correct=期望序列最终走通），落 operation_records；掌握度/卡点入账为 M3（2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/operation/questions/{id}/submit', desc: '终判：后端状态机对全操作序列复算（练习式错步可重试）；做对按客观题口径入掌握度、错步出卡点候选（确认制，2026-10-11 M3 落地）', status: 'live' },
+  { method: 'POST', path: '/operation/questions/generate', desc: 'AI 出结构操作题草稿（链表/树遍历；ai LLM 产稿 → backend 状态机校验器逐题把关，不合格明牌淘汰；草稿不入库，超时 180s，2026-10-11 M2 落地）', status: 'live' },
+  { method: 'POST', path: '/operation/questions/ingest', desc: '草稿确认入库（确认制第二步：前端勾选 + 服务端再过校验器防直灌坏题，单次≤10，2026-10-11 M2 落地）', status: 'live' },
 ]
 
 /* ---------------- 既有核心功能（已接通，入口见导航） ---------------- */
