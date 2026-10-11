@@ -397,6 +397,7 @@ def question_out(q: OperationQuestion) -> dict:
         "course_id": q.course_id,
         "structure_type": q.structure_type,
         "title": q.title,
+        "description": q.description,
         "initial_state": q.initial_state,
         "expected_ops": q.expected_ops,
         "values_pool": q.values_pool if q.values_pool else derive_values_pool(q.expected_ops),
@@ -563,6 +564,7 @@ class OperationService:
                 course_id=None,
                 structure_type=str(item["structure_type"]),
                 title=str(item["title"]).strip()[:255],
+                description=(str(item.get("description") or "").strip() or None),
                 initial_state=item["initial_state"],
                 expected_ops=item["expected_ops"],
                 values_pool=(item.get("values_pool") or None) or None,
@@ -579,10 +581,16 @@ class OperationService:
 
     @staticmethod
     def validate_draft(item: dict) -> list[str]:
-        """草稿三道关：题面完整 → 类型一致且属 AI 出题白名单 → 状态机校验器。"""
+        """草稿三道关：题面完整 → 类型一致且属 AI 出题白名单 → 状态机校验器。
+
+        description（题面陈述）强制非空——模拟执行型题面是"消除猜谜"的关键：
+        期望序列必须由题面明示或可推导，否则做对无学习意义（2026-10-11 拍板）。
+        """
         title = str(item.get("title") or "").strip()
         if not title:
             return ["缺少题面标题"]
+        if not str(item.get("description") or "").strip():
+            return ["缺少题面陈述（description 须明示完整操作序列/目标）"]
         stype = item.get("structure_type")
         initial = item.get("initial_state")
         actual = initial.get("type") if isinstance(initial, dict) else None
@@ -604,6 +612,7 @@ class OperationService:
         pool = item.get("values_pool")
         return {
             "title": str(item["title"]).strip()[:255],
+            "description": (str(item.get("description") or "").strip() or None),
             "structure_type": str(item["structure_type"]),
             "initial_state": item["initial_state"],
             "expected_ops": item["expected_ops"],

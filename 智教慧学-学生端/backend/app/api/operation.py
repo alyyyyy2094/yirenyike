@@ -24,6 +24,8 @@ class OperationQuestionOut(BaseModel):
     course_id: Optional[int] = None
     structure_type: str
     title: str
+    # 题面陈述（模拟执行型：明示完整操作序列/目标，照题面执行零猜测）
+    description: Optional[str] = None
     initial_state: dict
     # 随题下发（前端即时反馈必需；单人自用无防作弊需求，拍板记录四）
     expected_ops: list[dict]
@@ -81,6 +83,8 @@ class OperationSubmitResponse(BaseModel):
 class OperationDraftOut(BaseModel):
     """AI 出题草稿（不入库；确认制由前端勾选 + ingest 二次校验承载）。"""
     title: str
+    # 题面陈述（模拟执行型：明示完整操作序列/目标，消除"猜下一步"歧义）
+    description: Optional[str] = None
     structure_type: str
     initial_state: dict
     expected_ops: list[dict]

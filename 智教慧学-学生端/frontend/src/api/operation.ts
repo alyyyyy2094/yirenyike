@@ -29,6 +29,8 @@ export interface OperationQuestionItem {
   course_id: number | null
   structure_type: string
   title: string
+  /** 题面陈述（模拟执行型：明示完整操作序列/目标，照题面执行零猜测） */
+  description: string | null
   initial_state: OperationState
   expected_ops: OpAction[]
   values_pool: string[]
@@ -76,6 +78,7 @@ export interface OperationSubmitResult {
 /** AI 出题草稿（不入库；确认制由前端勾选 + ingest 二次校验承载） */
 export interface OperationDraft {
   title: string
+  description?: string | null
   structure_type: 'linked_list' | 'tree_traversal'
   initial_state: OperationState
   expected_ops: OpAction[]

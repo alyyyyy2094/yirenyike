@@ -25,29 +25,34 @@ _LIST_PROMPT = """你是数据结构单科的出题老师，出「单链表按�
 - {"op": "delete_value", "value": "字母"} 删除第一个值为该字母的节点
 
 要求：
-1. initial_state 为 {"type": "linked_list", "slots": [...]}：2~5 个节点，值为单个大写字母且互不相同。
-2. expected_ops 4~7 步，必须能在状态机上完整走通（插入位置不越界、删除的值必须存在）；
+1. **description（题面陈述）必须完整明示操作序列**——学生照题面精确执行（如
+   "空栈依次执行：push A → push B → pop → push D，观察栈顶变化"），expected_ops
+   必须与题面一一对应，绝不让猜下一步（2026-10-11 拍板：不可推导的期望=猜谜）。
+2. initial_state 为 {"type": "linked_list", "slots": [...]}：2~5 个节点，值为单个大写字母且互不相同。
+3. expected_ops 4~7 步，必须能在状态机上完整走通（插入位置不越界、删除的值必须存在）；
    插入与删除混合出，优先考查「插入后位号后移」的推理（如在第 2 位插入后，原第 2 位变第 3 位）。
-3. values_pool 覆盖全部 insert_at 用到的字母，另加 1~2 个干扰字母。
-4. title 一句话题面；hint 一句提示（可空字符串）；difficulty 取 1~3；kg_node_name 只能选
+4. values_pool 覆盖全部 insert_at 用到的字母，另加 1~2 个干扰字母。
+5. title 一句话短标题；difficulty 取 1~3；kg_node_name 只能选
    真实术语：单链表 / 链表 / 头结点 / 指针域 / 前驱后继。
 
 只输出一个 JSON 对象，不要任何解释或 markdown 标记，格式：
-{"drafts": [{"title": "...", "structure_type": "linked_list", "initial_state": {"type": "linked_list", "slots": ["A", "B"]}, "expected_ops": [{"op": "insert_at", "pos": 2, "value": "X"}], "values_pool": ["X", "Y"], "hint": "...", "difficulty": 2, "kg_node_name": "单链表"}]}"""
+{"drafts": [{"title": "...", "description": "依次执行：...", "structure_type": "linked_list", "initial_state": {"type": "linked_list", "slots": ["A", "B"]}, "expected_ops": [{"op": "insert_at", "pos": 2, "value": "X"}], "values_pool": ["X", "Y"], "hint": "...", "difficulty": 2, "kg_node_name": "单链表"}]}"""
 
 _TREE_PROMPT = """你是数据结构单科的出题老师，出「二叉树遍历」的结构操作题（学生按遍历序逐个点选节点）。
 
 要求：
-1. initial_state 为 {"type": "tree_traversal", "traversal": "preorder|inorder|postorder", "tree": ...}；
+1. **description（题面陈述）必须点明遍历类型与任务**——如"对这棵二叉树执行中序遍历
+   （左 → 根 → 右）：按访问顺序依次点击节点"，与 traversal 字段一致。
+2. initial_state 为 {"type": "tree_traversal", "traversal": "preorder|inorder|postorder", "tree": ...}；
    tree 用嵌套节点 {"value": "字母", "left": 节点或null, "right": 节点或null}；
    4~7 个节点，值用单个大写字母且全树唯一。
-2. expected_ops 是按 traversal 遍历序访问全部节点的 [{"op": "pick", "value": "..."}] 序列，
+3. expected_ops 是按 traversal 遍历序访问全部节点的 [{"op": "pick", "value": "..."}] 序列，
    必须与树本身算出的遍历序完全一致（逐题校验，不一致整题作废）。
-3. title 一句话题面（点明遍历类型）；hint 一句遍历口诀；difficulty 取 1~3；kg_node_name 只能选
+4. title 一句话短标题；hint 一句遍历口诀；difficulty 取 1~3；kg_node_name 只能选
    真实术语：二叉树 / 二叉树的遍历 / 前序遍历 / 中序遍历 / 后序遍历。
 
 只输出一个 JSON 对象，不要任何解释或 markdown 标记，格式：
-{"drafts": [{"title": "...", "structure_type": "tree_traversal", "initial_state": {"type": "tree_traversal", "traversal": "inorder", "tree": {"value": "A", "left": null, "right": null}}, "expected_ops": [{"op": "pick", "value": "A"}], "values_pool": null, "hint": "...", "difficulty": 2, "kg_node_name": "二叉树"}]}"""
+{"drafts": [{"title": "...", "description": "对这棵二叉树执行中序遍历（左 → 根 → 右）：按访问顺序依次点击节点。", "structure_type": "tree_traversal", "initial_state": {"type": "tree_traversal", "traversal": "inorder", "tree": {"value": "A", "left": null, "right": null}}, "expected_ops": [{"op": "pick", "value": "A"}], "values_pool": null, "hint": "...", "difficulty": 2, "kg_node_name": "二叉树"}]}"""
 
 _PROMPTS = {"linked_list": _LIST_PROMPT, "tree_traversal": _TREE_PROMPT}
 

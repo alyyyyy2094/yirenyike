@@ -200,12 +200,27 @@ async function retryQuestion() {
   startQuestion(currentIdx.value)
 }
 
+function skipQuestion() {
+  // 跳过：不提交不判分，直接换题（选题自由）
+  if (currentIdx.value + 1 < questions.value.length) {
+    startQuestion(currentIdx.value + 1)
+  } else {
+    allDone.value = true
+  }
+}
+
 function nextQuestion() {
   if (currentIdx.value + 1 < questions.value.length) {
     startQuestion(currentIdx.value + 1)
   } else {
     allDone.value = true
   }
+}
+
+/** 题目选择器里的三态标记（与模块卡同口径：每题最新判分） */
+function statusMark(id: number): string {
+  const s = statusMap.value[String(id)]
+  return s === 'right' ? '✓' : s === 'wrong' ? '✗' : '未做'
 }
 
 // ---------- AI 出题（草稿 → 勾选确认 → 入库） ----------
@@ -312,7 +327,7 @@ onMounted(async () => {
       </div>
 
       <template v-else-if="q && !allDone">
-        <!-- 顶行：进度与题目切换 -->
+        <!-- 顶行：进度与题目切换（自由选题 + 跳过） -->
         <div class="top-row">
           <span class="progress mono">题目 {{ currentIdx + 1 }} / {{ questions.length }}</span>
           <span class="badge struct-badge">{{ STRUCT_LABEL[q.structure_type] ?? q.structure_type }}</span>
@@ -320,6 +335,16 @@ onMounted(async () => {
           <span class="badge diff-badge">难度 {{ q.difficulty }}</span>
           <span class="progress mono">第 {{ Math.min(ei + 1, q.expected_ops.length) }} / {{ q.expected_ops.length }} 步</span>
           <span class="spacer"></span>
+          <el-select
+            class="q-select"
+            :model-value="currentIdx"
+            size="small"
+            @change="(idx: number) => startQuestion(idx)"
+          >
+            <el-option v-for="(item, i) in questions" :key="item.id" :value="i"
+              :label="`#${item.id} ${item.title} ${statusMark(item.id)}`" />
+          </el-select>
+          <button class="aly-btn-ghost" :disabled="submitting" @click="skipQuestion">跳过</button>
           <button class="aly-btn-ghost" :disabled="submitting" @click="retryQuestion">重做本题</button>
         </div>
 
@@ -327,6 +352,8 @@ onMounted(async () => {
           <!-- 主区：题面 + 画布 + 操作 -->
           <section class="main-card aly-card">
             <h2 class="q-title">{{ q.title }}</h2>
+            <!-- 题面陈述（模拟执行型：明示完整操作序列，照题面执行零猜测） -->
+            <p v-if="q.description" class="q-desc">{{ q.description }}</p>
             <OperationCanvas
               v-if="state"
               :state="state"
@@ -473,6 +500,7 @@ onMounted(async () => {
               <input v-model="aiChecked[i]" type="checkbox" />
               <span class="ai-draft-title">{{ d.title }}</span>
               <span class="ai-draft-meta">{{ STRUCT_LABEL[d.structure_type] }} · {{ draftSummary(d) }} · 挂接「{{ d.kg_node_name ?? '无' }}」</span>
+              <span v-if="d.description" class="ai-draft-desc">{{ d.description }}</span>
               <span class="ai-draft-ops mono">{{ d.expected_ops.map(describeAction).join(' → ') }}</span>
             </label>
           </div>
@@ -558,10 +586,25 @@ onMounted(async () => {
 }
 
 .q-title {
-  margin: 0 0 14px;
+  margin: 0 0 8px;
   font-size: 15px;
   font-weight: 700;
   color: var(--text-primary);
+}
+
+.q-desc {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-primary);
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent-border);
+  border-radius: var(--radius-sm);
+}
+
+.q-select {
+  width: 190px;
 }
 
 .hint-line {
@@ -834,6 +877,12 @@ onMounted(async () => {
   .ai-draft-meta {
     font-size: 11px;
     color: var(--text-tertiary);
+  }
+
+  .ai-draft-desc {
+    font-size: 12px;
+    color: var(--text-primary);
+    line-height: 1.6;
   }
 
   .ai-draft-ops {

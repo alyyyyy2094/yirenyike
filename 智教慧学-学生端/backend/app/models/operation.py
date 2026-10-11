@@ -31,6 +31,8 @@ class OperationQuestion(Base):
     course_id = Column(BigInteger, ForeignKey("courses.course_id"), nullable=True)
     structure_type = Column(String(16), nullable=False)
     title = Column(String(255), nullable=False)
+    # 题面陈述（021）：明示完整操作序列/目标——模拟执行型题面消除"下一步靠猜"歧义
+    description = Column(Text, nullable=True)
     initial_state = Column(_JSONB, nullable=False)
     expected_ops = Column(_JSONB, nullable=False)
     values_pool = Column(_JSONB, nullable=True)

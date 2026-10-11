@@ -415,7 +415,8 @@ class OperationServiceTests(unittest.IsolatedAsyncioTestCase):
 
     def test_validate_draft_gates(self):
         good = {
-            "title": "按位插入", "structure_type": "linked_list",
+            "title": "按位插入", "description": "链表 [A, B] 依次执行：在第 3 位插入 X → 删除第 1 位。",
+            "structure_type": "linked_list",
             "initial_state": {"type": "linked_list", "slots": ["A", "B"]},
             "expected_ops": [{"op": "insert_at", "pos": 3, "value": "X"}],
             "values_pool": ["X"],
@@ -423,6 +424,9 @@ class OperationServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(OperationService.validate_draft(good), [])
         no_title = {**good, "title": "  "}
         self.assertIn("标题", OperationService.validate_draft(no_title)[0])
+        no_desc = {**good, "description": "  "}
+        # 题面陈述强制非空（模拟执行型拍板：期望序列必须由题面明示，否则=猜谜）
+        self.assertIn("题面陈述", OperationService.validate_draft(no_desc)[0])
         mismatch = {**good, "structure_type": "tree_traversal"}
         self.assertIn("不一致", OperationService.validate_draft(mismatch)[0])
         stack_type = {**good, "structure_type": "stack",
@@ -434,19 +438,22 @@ class OperationServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_ingest_drafts_validates_and_inserts(self):
         good = {
-            "title": "按位插入", "structure_type": "linked_list",
+            "title": "按位插入", "description": "链表 [A, B] 依次执行：在第 3 位插入 X。",
+            "structure_type": "linked_list",
             "initial_state": {"type": "linked_list", "slots": ["A", "B"]},
             "expected_ops": [{"op": "insert_at", "pos": 3, "value": "X"}],
             "values_pool": ["X"], "hint": " ", "difficulty": 9, "kg_node_name": "单链表",
         }
-        bad = {**good, "title": "坏题", "expected_ops": [{"op": "insert_at", "pos": 9, "value": "X"}]}
-        result = await self.svc.ingest_drafts([good, bad], db=self.db)
+        bad_title = {**good, "title": "坏题", "expected_ops": [{"op": "insert_at", "pos": 9, "value": "X"}]}
+        bad_desc = {**good, "title": "没题面的题", "description": "  "}
+        result = await self.svc.ingest_drafts([good, bad_title, bad_desc], db=self.db)
         self.assertEqual(result["inserted"], 1)
-        self.assertEqual(result["skipped"], 1)
+        self.assertEqual(result["skipped"], 2)
         row = self.session.get(OperationQuestion, result["ids"][0])
         self.assertEqual(row.structure_type, "linked_list")
         self.assertEqual(row.difficulty, 5)  # clamp 上限
         self.assertIsNone(row.hint)  # 空白提示归一为 None
+        self.assertIn("依次执行", row.description)  # 题面陈述落库
         self.assertEqual(row.kg_node_name, "单链表")
 
     async def test_ingest_rejects_bad_batch(self):
