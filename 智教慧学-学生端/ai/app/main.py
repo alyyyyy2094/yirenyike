@@ -1,8 +1,17 @@
 """ChuMa AI Engine"""
 
 import asyncio
+import json
 import logging
 from contextlib import asynccontextmanager
+
+import truststore
+
+# TLS 验证改用系统证书库（Windows 证书库）：本机代理软件开 TLS 解密（MITM）时，
+# 其根证书装在系统库里而 Python certifi 不含——LLM 出站会整体 SSL 失败。注入后
+# 与浏览器同信任模型（单机自用部署），代理开关/换模式不再打断 LLM 调用。
+# 必须在任何 SSL 上下文创建前执行（import 期即全局注入）。
+truststore.inject_into_ssl()
 
 import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI
@@ -22,14 +31,24 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 清理 Redis 残留缓存（如旧版 KG 构建结果）
+    # 清理 Redis 残留缓存（如旧版 KG 构建结果）；挂起中的合并预览（pending_confirm）
+    # 保留——用户还没确认，重启就清掉会让前端轮询永远落空（结果键本就 24h 自过期）
     try:
         r = aioredis.from_url(settings.REDIS_URL)
         cursor = 0
         while True:
             cursor, keys = await r.scan(cursor=cursor, match="kg:result:*", count=100)
-            if keys:
-                await r.delete(*keys)
+            deletable = []
+            for key in keys:
+                raw = await r.get(key)
+                try:
+                    if json.loads(raw).get("status") == "pending_confirm":
+                        continue
+                except Exception:
+                    pass
+                deletable.append(key)
+            if deletable:
+                await r.delete(*deletable)
             if cursor == 0:
                 break
         await r.aclose()

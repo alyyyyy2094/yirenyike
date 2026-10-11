@@ -2,6 +2,8 @@ fastapi==0.115.*
 uvicorn[standard]==0.34.*
 pydantic-settings==2.7.*
 httpx==0.28.*
+# TLS 验证走系统证书库（main.py 启动注入）：本机代理开 TLS 解密时 LLM 出站不再整体 SSL 失败
+truststore>=0.9
 redis==5.2.*
 apscheduler==3.11.*
 # torch 为 MinerU OCR 的传递依赖，显式钉版保证 CPU 推理可用；LLM 客户端走 httpx 自研，不需要 openai SDK

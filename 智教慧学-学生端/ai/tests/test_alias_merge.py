@@ -113,7 +113,98 @@ def test_plan_without_bge_has_no_suggestion(monkeypatch):
     graph = _graph({"B树的变体讲解": "讲解"})
 
     plan = compute_append_plan(graph, snapshot, suggest=True)
+
     assert "suggest_name" not in plan["new_nodes"][0]
+
+
+def test_plan_suggest_type_mismatch_filtered(monkeypatch):
+    """类型一致约束（2026-10-11 复验）：Chapter 与 Concept 同分不建建议；同为 Chapter 正常建议"""
+    vecs = {
+        "结点的层次与树的深度": [1.0, 0.0, 0.0],
+        "树的深度": [1.0, 0.0, 0.0],  # Concept——与上面的 Chapter 节点向量完全同向
+        "5.1 树的定义与基本术语": [0.0, 1.0, 0.0],
+        "树的定义": [0.0, 1.0, 0.0],
+    }
+
+    def fake_embed(texts):
+        return [vecs[next(k for k in vecs if t.startswith(k))] for t in texts]
+
+    monkeypatch.setattr(storage_append, "_embed_texts", fake_embed)
+
+    snapshot = {
+        "node_info": {
+            "树的深度": {"name": "树的深度", "type": "Concept", "description": "最大层次", "uid": "u1"},
+            "5.1 树的定义与基本术语": {"name": "5.1 树的定义与基本术语", "type": "Chapter", "description": "", "uid": "u2"},
+        },
+        "edge_keys": set(),
+    }
+    g = nx.DiGraph()
+    g.add_node("结点的层次与树的深度", name="结点的层次与树的深度", type="Chapter", description="")
+    g.add_node("树的定义", name="树的定义", type="Chapter", description="")
+
+    plan = compute_append_plan(g, snapshot, suggest=True)
+    by_name = {e["name"]: e for e in plan["new_nodes"]}
+
+    # Chapter 与 Concept 同分不建建议（跨类型在候选阶段即被过滤，而非选全局 top-1 再否决）
+    assert "suggest_name" not in by_name["结点的层次与树的深度"]
+    # 同为 Chapter 正常建议，且名字互含 + 满相似 → 默认并入
+    assert by_name["树的定义"]["suggest_name"] == "5.1 树的定义与基本术语"
+    assert by_name["树的定义"]["suggest_default"] is True
+
+
+def test_plan_suggest_default_gate(monkeypatch):
+    """默认并入门槛：≥0.80 且名字互含才默认勾选；高分互不包含（树的度/树的深度类）与低分都不默认"""
+    vecs = {
+        "树的定义": [1.0, 0.0],
+        "5.1 树的定义与基本术语": [1.0, 0.0],  # 与树的定义互含 + 满相似
+        "树的度": [1.0, 0.0],
+        "树的深度": [1.0, 0.0],  # 与树的度同向但互不包含——实测 0.86 高分错配原型
+        "子树的划分": [0.75, 0.6614378277661477],  # 与树的深度余弦恰 0.75
+    }
+
+    def fake_embed(texts):
+        return [vecs[next(k for k in vecs if t.startswith(k))] for t in texts]
+
+    monkeypatch.setattr(storage_append, "_embed_texts", fake_embed)
+
+    snapshot = {
+        "node_info": {
+            "5.1 树的定义与基本术语": {"name": "5.1 树的定义与基本术语", "type": "Chapter", "description": "", "uid": "u1"},
+            "树的深度": {"name": "树的深度", "type": "Concept", "description": "", "uid": "u2"},
+        },
+        "edge_keys": set(),
+    }
+    g = nx.DiGraph()
+    g.add_node("树的定义", name="树的定义", type="Chapter", description="")
+    g.add_node("树的度", name="树的度", type="Concept", description="")
+    g.add_node("子树的划分", name="子树的划分", type="Concept", description="")
+
+    plan = compute_append_plan(g, snapshot, suggest=True)
+    by_name = {e["name"]: e for e in plan["new_nodes"]}
+
+    good = by_name["树的定义"]
+    assert good["suggest_name"] == "5.1 树的定义与基本术语" and good["suggest_default"] is True
+    # 高分（1.0）但互不包含：照常展示建议，不默认勾选——防止顺手确认造成错融
+    bad = by_name["树的度"]
+    assert bad["suggest_name"] == "树的深度" and bad["suggest_default"] is False
+    # 相似度 0.75 在建议阈值之上、默认门槛之下：建议但不默认
+    low = by_name["子树的划分"]
+    assert low["suggest_name"] == "树的深度" and low["suggest_default"] is False
+
+
+def test_merge_plan_model_keeps_suggest_default():
+    """回归：MergeNodePlan 必须声明 suggest_default——pydantic 过滤未声明字段
+    （同 OperationQuestionOut 漏 description 的坑），漏声明则默认勾选标记
+    在 worker 序列化时被丢掉、到不了前端（2026-10-12 实测踩坑）"""
+    from app.kg_pipeline.models import MergePlan
+
+    plan = MergePlan(target_graph="kg_test", new_nodes=[{
+        "name": "树的定义", "type": "Chapter",
+        "suggest_name": "5.1 树的定义与基本术语", "suggest_similarity": 0.8,
+        "suggest_default": True,
+    }])
+
+    assert plan.new_nodes[0].suggest_default is True
 
 
 # ---------------------------------------------------------------------------
@@ -238,3 +329,42 @@ def test_write_append_alias_edge_remap_self_loop_skipped():
     # 重定向后 B树→B树 自环被跳过
     assert stats["edges_skipped"] == 1
     assert stats["edges_created"] == 0
+
+
+# ---------------------------------------------------------------------------
+# drop_excluded_nodes（预览剔除节点，2026-10-11 用户反馈）
+# ---------------------------------------------------------------------------
+
+def test_drop_excluded_nodes_removes_nodes_and_incident_edges():
+    """剔除的节点从内存图移除，相关边一并消失；返回剔除数"""
+    graph = _graph(
+        {"目录": "杂质", "树的定义": "正文概念", "新概念": "全新知识点"},
+        edges=[("目录", "树的定义"), ("树的定义", "新概念")],
+    )
+
+    dropped = storage_append.drop_excluded_nodes(graph, ["目录"])
+
+    assert dropped == 1
+    assert "目录" not in graph.nodes
+    assert ("目录", "树的定义") not in graph.edges
+    assert ("树的定义", "新概念") in graph.edges
+
+
+def test_drop_excluded_nodes_unknown_names_ignored():
+    """未命中的名字忽略不报错；空名单零改动"""
+    graph = _graph({"树的定义": "正文概念"})
+
+    assert storage_append.drop_excluded_nodes(graph, ["不存在的节点"]) == 0
+    assert set(graph.nodes) == {"树的定义"}
+    assert storage_append.drop_excluded_nodes(graph, []) == 0
+
+
+def test_drop_excluded_nodes_drops_all_ids_sharing_name():
+    """同名多节点（历史合并产物）全部剔除"""
+    graph = nx.DiGraph()
+    for nid in ("目录", "目录#2"):
+        graph.add_node(nid, name="目录", type="Chapter", description="")
+    graph.add_node("树的定义", name="树的定义", type="Concept", description="")
+
+    assert storage_append.drop_excluded_nodes(graph, ["目录"]) == 2
+    assert set(graph.nodes) == {"树的定义"}

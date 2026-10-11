@@ -129,6 +129,10 @@ class MergeNodePlan(BaseModel):
     canonical_name: Optional[str] = None  # alias 合并：基准图规范节点名
     suggest_name: Optional[str] = None    # 将新建节点：疑似同义的基准图节点名（向量建议）
     suggest_similarity: Optional[float] = None
+    # 默认并入门槛命中（类型一致 + 相似度 ≥0.75 + 名字互含）——前端据此默认勾选。
+    # 注意必须在此声明：pydantic 会过滤未声明字段（同 OperationQuestionOut 漏
+    # description 的坑），不声明则 worker 产出的标记到不了前端。
+    suggest_default: Optional[bool] = None
 
 
 class MergePlan(BaseModel):
