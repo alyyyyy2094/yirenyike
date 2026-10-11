@@ -28,13 +28,22 @@ export const HOME_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/practice/exercise-records', desc: '做题记录（统计卡：累计做题）', status: 'live' },
   // /review/due 与 /stuck-points?status=open 见 REVIEW/STUCK 清单（2026-10-10 契约测试去重）
   { method: 'GET', path: '/stuck-points?status=open', desc: '未解决卡点数（统计卡：卡点）', status: 'live' },
+  // 学习日历/周报见 INSIGHTS 清单（2026-10-11 纵向触达立项）
+]
+
+/* ---------------- 学习洞察（学习日历 + 周报，纵向触达 2026-10-11） ---------------- */
+
+export const INSIGHTS_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/learning/calendar?weeks=26', desc: '学习日历：按 UTC 日聚合做题数（周一列对齐）+ 连续作答天数（streak 宽口径）', status: 'live' },
+  { method: 'GET', path: '/learning/weekly?offset=0', desc: '周报：本周 vs 上周六指标（做题/正确率/新掌握/卡点解决/复习完成；周起始周一）', status: 'live' },
 ]
 
 /* ---------------- 今日复习（SM-2 间隔重复队列，落地方案·方向四） ---------------- */
 
 export const REVIEW_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/review/due', desc: '到期复习项清单（题 + 知识点两类，判分后自动入队）', status: 'live' },
-  { method: 'POST', path: '/review/{item_id}/grade', desc: '三档回忆自评：忘了(重置明天) / 费劲(间隔微增) / 顺利(1→6→×EF)', status: 'live' },
+  { method: 'GET', path: '/review/due', desc: '到期复习项清单（题 + 知识点 + 概念闪卡三类，闪卡附 card_meta 内容快照）', status: 'live' },
+  { method: 'POST', path: '/review/cards/generate', desc: '知识点闪卡批量生成（单次≤10；节点存在性以 ai 图数据为准，模板组卡零 LLM；新卡次日到期，2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/review/{item_id}/grade', desc: '三档回忆自评：忘了(重置明天) / 费劲(间隔微增) / 顺利(1→6→×EF)；同事务写评分流水（周报数据源）', status: 'live' },
   { method: 'GET', path: '/review/forecast?days=7', desc: '未来 7 天到期量前瞻', status: 'live' },
   { method: 'DELETE', path: '/review/{item_id}', desc: '移出复习队列', status: 'live' },
 ]

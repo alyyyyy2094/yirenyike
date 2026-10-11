@@ -85,6 +85,14 @@
               :plain="!overviewMode"
               @click="toggleOverview"
             >全图总览</el-button>
+            <el-tooltip content="按「依赖/前提」链解锁闯关：前置全部掌握（绿）才解锁后继——左侧给出当前可学清单">
+              <el-button
+                size="small"
+                :type="skillTreeMode ? 'primary' : 'default'"
+                :plain="!skillTreeMode"
+                @click="toggleSkillTree"
+              >技能树</el-button>
+            </el-tooltip>
             <el-switch
               v-if="overviewMode"
               v-model="focusEssentials"
@@ -152,6 +160,9 @@
             <span class="legend-dot" :style="{ background: '#94A3B8' }" />
             <span class="legend-label">未学过</span>
           </div>
+          <div v-if="skillTreeMode" class="legend-item" style="cursor: default">
+            <span class="legend-label">🔒 前置未掌握（锁定，可点节点强行去练）</span>
+          </div>
           <template v-if="isKnowledgePointLevel">
             <div class="legend-item legend-divider" style="cursor: default" />
             <div
@@ -195,6 +206,27 @@
             @practice="goToNodePractice"
             @split-done="reloadAfterSplit"
           />
+          <!-- 技能树可学清单（左侧，避让右侧详情面板）：已解锁未学按章分组，点击直达刷题流 -->
+          <div v-if="skillTreeMode && skillSummary" class="skill-panel">
+            <div class="skill-head">
+              <h3>可学清单</h3>
+              <span class="skill-summary mono">
+                🔒{{ skillSummary.locked }} · 可学{{ skillSummary.unlocked }} · 进行{{ skillSummary.learning }} · 已掌握{{ skillSummary.mastered }}
+              </span>
+              <el-button text size="small" @click="toggleSkillTree">关闭</el-button>
+            </div>
+            <p class="skill-note">前置（依赖/前提链）全部掌握（绿档 ≥70%）才解锁后继；依赖环上的节点不锁</p>
+            <div v-if="!skillGroups.length" class="skill-empty aly-empty">
+              <span>暂无可学知识点——全部已掌握或被前置锁定</span>
+            </div>
+            <div v-for="g in skillGroups" :key="g.chapter" class="skill-group">
+              <div class="skill-chapter">{{ g.chapter }}（{{ g.nodes.length }}）</div>
+              <button v-for="n in g.nodes" :key="n.id" class="skill-row" @click="goSkillPractice(n)">
+                <span class="skill-name" :title="n.name">{{ n.name }}</span>
+                <span class="skill-go">去练 →</span>
+              </button>
+            </div>
+          </div>
           <!-- 知识点关联子图（双击知识点弹出，1-hop 邻域） -->
           <KnowledgeSubgraphOverlay
             v-if="subgraphCenter"
@@ -235,6 +267,7 @@ import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 import { useGraph } from '@/composables/useGraph'
 
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
+import { computeSkillStates, skillStateSummary, unlockedUnlearned } from '@/utils/skillTree'
 import { fetchNodeNeighbors } from '@/api/knowledge'
 import type { GraphNode, GraphData, NeighborsGraph } from '@/api/knowledge'
 
@@ -253,6 +286,67 @@ const focusEssentials = ref(true)
 const focusNodeId = ref<string | null>(null)
 // 薄弱/未学视图（可视化第三批）：骨架章 ∪ 未学 ∪ 薄弱——与聚焦重点互斥
 const weakUnlearnedOnly = ref(false)
+// 技能树闯关（M1）：状态计算纯前端（图数据+掌握度现成零新接口），与总览/薄弱视图互斥。
+// 口径：解锁线 0.7 与染色绿档同线；"依赖/前提"边 source=前置→target=依赖方；
+// 前置环宁解锁勿假锁；锁定只作用于未学节点（见 utils/skillTree.ts）
+const skillTreeMode = ref(false)
+const skillStates = computed(() =>
+  computeSkillStates(store.graphData?.nodes ?? [], store.graphData?.edges ?? []),
+)
+const skillSummary = computed(() =>
+  skillTreeMode.value ? skillStateSummary(skillStates.value) : null,
+)
+const skillList = computed(() =>
+  skillTreeMode.value ? unlockedUnlearned(skillStates.value, store.graphData?.nodes ?? []) : [],
+)
+
+/** 可学清单按章分组（parseHierarchy 并集语义：跨章共享知识点多章同现不藏） */
+const skillGroups = computed(() => {
+  if (!skillTreeMode.value) return []
+  const h = hierarchy.value
+  const groups: { chapter: string; nodes: GraphNode[] }[] = []
+  const seen = new Set<string>()
+  if (h) {
+    const byChapter = [...h.chapterKnowledgePoints.entries()]
+      .map(([chapterId, kps]) => ({
+        chapter: h.nodeMap.get(chapterId)?.name || '未命名章',
+        nodes: kps.filter((n) => skillStates.value.get(n.id)?.state === 'unlocked'),
+      }))
+      .filter((g) => g.nodes.length > 0)
+      .sort((a, b) => a.chapter.localeCompare(b.chapter, 'zh-CN'))
+    for (const g of byChapter) {
+      for (const n of g.nodes) seen.add(n.id)
+      groups.push(g)
+    }
+  }
+  const orphans = skillList.value.filter((n) => !seen.has(n.id))
+  if (orphans.length) groups.push({ chapter: '未挂接知识点', nodes: orphans })
+  return groups
+})
+
+function toggleSkillTree() {
+  skillTreeMode.value = !skillTreeMode.value
+  if (skillTreeMode.value) {
+    overviewMode.value = false
+    weakUnlearnedOnly.value = false
+    drillPath.value = []
+    weakOnly.value = false
+    store.selectNode(null)
+  }
+}
+
+/** 可学清单行 → 直达刷题流（有课程走面板同款；无课程回退 kg_node_name 转发通道） */
+function goSkillPractice(node: GraphNode) {
+  const courseId = currentCourseId.value
+  if (courseId == null) {
+    $router.push({ path: '/student/practice', query: { kg_node_name: node.name } })
+    return
+  }
+  $router.push({
+    path: '/student/practice/panel',
+    query: { module: String(courseId), kgNodeName: node.name },
+  })
+}
 
 /** 全图口径统计（排除章节节点）：薄弱=有记录且 <0.3，未学=无做题记录 */
 const weakUnlearnedStats = computed(() => {
@@ -349,6 +443,12 @@ const currentGraphData = computed<GraphData | null>(() => {
   const injectMastery = (nodes: GraphNode[]) =>
     nodes.map(n => ({ ...n, mastery: masteryMap.value[n.name] ?? null }))
 
+  // 技能树模式：给未学且被前置锁定的节点打展示标记（KG2D 灰显 + 🔒）
+  const markLocked = (nodes: GraphNode[]) =>
+    skillTreeMode.value
+      ? nodes.map(n => ({ ...n, locked: skillStates.value.get(n.id)?.state === 'locked' }))
+      : nodes
+
   // 全图总览：整图渲染（KG2D 章节聚簇布局）。默认"聚焦重点"——
   // 骨架章 ∪ 枢纽（度数前 20%）∪ 薄弱（有记录 <0.3）∪ 搜索焦点；"聚焦重点"开关
   // 随时看全量；"薄弱/未学"统计卡点击进入薄弱/未学视图（骨架章 ∪ 未学 ∪ 薄弱）
@@ -395,9 +495,9 @@ const currentGraphData = computed<GraphData | null>(() => {
   if (isSectionView) {
     const knowledgeNodes = injectMastery(projectedBase.nodes).filter(node => node.type !== 'Chapter')
     // "只看薄弱"过滤器：仅保留有记录且掌握度 <0.3 的知识点（无记录不算薄弱）
-    const nodes = weakOnly.value
+    const nodes = markLocked(weakOnly.value
       ? knowledgeNodes.filter(node => node.mastery != null && node.mastery < 0.3)
-      : knowledgeNodes
+      : knowledgeNodes)
     const nodeIds = new Set(nodes.map(node => node.id))
     const edges = projectedBase.edges.filter(edge => (
       nodeIds.has(edge.source)
@@ -418,7 +518,7 @@ const currentGraphData = computed<GraphData | null>(() => {
 
   return {
     ...projectedBase,
-    nodes: injectMastery(projectedBase.nodes),
+    nodes: markLocked(injectMastery(projectedBase.nodes)),
   }
 })
 
@@ -437,6 +537,7 @@ function essentialNodes(all: GraphNode[]): GraphNode[] {
 
 function toggleOverview() {
   overviewMode.value = !overviewMode.value
+  skillTreeMode.value = false
   if (overviewMode.value) {
     drillPath.value = []
     weakOnly.value = false
@@ -450,6 +551,7 @@ function toggleOverview() {
 
 /** 统计卡点击：不在总览则进入总览并直接进入薄弱/未学视图；在总览则切换该视图 */
 function toggleWeakUnlearned() {
+  skillTreeMode.value = false
   if (!overviewMode.value) {
     overviewMode.value = true
     drillPath.value = []
@@ -917,6 +1019,108 @@ onMounted(async () => {
   flex: 1;
   position: relative;
   overflow: hidden;
+}
+
+/* 技能树可学清单：左侧浮层（避让右侧详情面板），与详情面板同级 z-index */
+.skill-panel {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  width: 300px;
+  max-height: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  overflow-y: auto;
+  z-index: 20;
+}
+
+.skill-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  h3 {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-primary);
+    flex: 1;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
+.skill-summary {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  text-align: right;
+  line-height: 1.5;
+}
+
+.skill-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  line-height: 1.6;
+}
+
+.skill-empty {
+  padding: 16px;
+  font-size: 12px;
+}
+
+.skill-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.skill-chapter {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-tertiary);
+  letter-spacing: 0.04em;
+  margin-top: 6px;
+}
+
+.skill-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s ease;
+
+  &:hover {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+
+    .skill-go { color: var(--color-primary); }
+  }
+
+  .skill-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .skill-go {
+    font-size: 10px;
+    color: var(--text-tertiary);
+    flex-shrink: 0;
+  }
 }
 
 .kg-breadcrumb {
