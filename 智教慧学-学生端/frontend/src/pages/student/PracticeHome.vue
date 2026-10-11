@@ -13,6 +13,7 @@ import { fetchCourses, fetchQuestionStatus, type Course } from '@/api/practice'
 import { fetchOperationStatus, type OperationStatus } from '@/api/operation'
 import RecordsPanel from '@/components/practice/RecordsPanel.vue'
 import BrowsePanel from '@/components/practice/BrowsePanel.vue'
+import CoveragePanel from '@/components/practice/CoveragePanel.vue'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
@@ -21,8 +22,8 @@ useStudyTimer('practice')
 const route = useRoute()
 const router = useRouter()
 
-type TabKey = 'practice' | 'browse' | 'records'
-const VALID_TABS: TabKey[] = ['practice', 'browse', 'records']
+type TabKey = 'practice' | 'browse' | 'records' | 'coverage'
+const VALID_TABS: TabKey[] = ['practice', 'browse', 'records', 'coverage']
 
 // 支持 ?tab= 深链直达（如从其他页面跳"做题记录"）；切换回写 URL，刷新不丢
 const tabFromQuery = route.query.tab as string
@@ -125,6 +126,7 @@ const navigateToPanel = (course: Course) => {
         <button class="tab-pill" :class="{ active: activeKey === 'practice' }" @click="switchTab('practice')">练习</button>
         <button class="tab-pill" :class="{ active: activeKey === 'browse' }" @click="switchTab('browse')">分类题库</button>
         <button class="tab-pill" :class="{ active: activeKey === 'records' }" @click="switchTab('records')">做题记录</button>
+        <button class="tab-pill" :class="{ active: activeKey === 'coverage' }" @click="switchTab('coverage')">覆盖分析</button>
       </div>
 
       <!-- 练习：模块网格（含三态统计与刷题入口） -->
@@ -189,6 +191,9 @@ const navigateToPanel = (course: Course) => {
       <KeepAlive>
         <RecordsPanel v-if="activeKey === 'records'" />
       </KeepAlive>
+
+      <!-- 覆盖分析（M1 只读全景 + M2 缺口补题；实时查询不留状态，不 KeepAlive） -->
+      <CoveragePanel v-if="activeKey === 'coverage'" />
     </div>
   </div>
 </template>

@@ -22,6 +22,62 @@ export const ingestQuestions = (items: QuestionDraft[], courseId?: number): Prom
   return request.post('/practice/questions/ingest', { course_id: courseId ?? null, items })
 }
 
+// ==================== 题库覆盖缺口分析（M1 只读全景 + M2 缺口补题，docs/plans/智教慧学-题库覆盖缺口分析） ====================
+
+export type CoverageTier = 'uncovered' | 'thin' | 'covered'
+
+export interface CoverageNode {
+  kg_node_name: string
+  question_count: number
+  tier: CoverageTier
+  mastery: number | null
+}
+
+export interface CoverageChapter {
+  name: string
+  total_nodes: number
+  uncovered: number
+  nodes: CoverageNode[]
+}
+
+export interface CoverageGap {
+  kg_node_name: string
+  chapter: string
+  mastery: number | null
+}
+
+export interface CoverageResponse {
+  course_id: number
+  graph_available: boolean
+  summary: { total_nodes: number; uncovered: number; thin: number; covered: number }
+  chapters: CoverageChapter[]
+  priority_gaps: CoverageGap[]
+}
+
+/** 覆盖度全景（实时查询：红=零题/黄=1~2/绿≥3，题源口径非掌握度口径） */
+export const fetchCoverage = (courseId: number): Promise<CoverageResponse> => {
+  return request.get<CoverageResponse>('/practice/coverage', { params: { course_id: courseId } })
+}
+
+export interface CoverageGenerateResult {
+  kg_node_name: string
+  drafts: QuestionDraft[]
+  sources: { chapter_path: string | null; source: string | null }[]
+}
+
+/** 缺口补题草稿（双锚定：教材切片锚内容 + 同课程近题锚风格；草稿不入库，走 ingestQuestions 确认） */
+export const generateCoverageQuestions = (
+  courseId: number,
+  kgNodeName: string,
+  count = 3,
+): Promise<CoverageGenerateResult> => {
+  return request.post<CoverageGenerateResult>(
+    '/practice/questions/coverage-generate',
+    { course_id: courseId, kg_node_name: kgNodeName, count },
+    { timeout: 200000 },
+  )
+}
+
 export interface Course {
   course_id: number;
   course_name: string;

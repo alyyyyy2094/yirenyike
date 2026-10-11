@@ -150,6 +150,8 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/ai/chat/deep', desc: '深度解答（需登录；默认按教材检索注入出处；可选 source_document_ids 指定资料——仅基于该资料回答并标注（资料 章节路径））', status: 'live' },
   { method: 'POST', path: '/ai/chat/guided', desc: '引导式问答（需登录；题目问答的引导模式——题目上下文与判分状态服务端判定，题库参考答案仅讲解态注入；参数 level 1~3 / unveil / repeat / student_answer）', status: 'live' },
   { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
+  { method: 'GET', path: '/practice/coverage', desc: '题库覆盖度全景（红=零题/黄=1~2/绿≥3 题源口径；章节聚合复用掌握度层级口径；priority_gaps 低掌握零题置顶；实时查询，2026-10-11 落地）', status: 'live' },
+  { method: 'POST', path: '/practice/questions/coverage-generate', desc: '缺口补题草稿（双锚定：教材切片锚内容 + 同课程近题锚风格；kg_node_name 服务端强制为缺口节点；草稿不入库走 ingest 确认制，2026-10-11 落地）', status: 'live' },
   { method: 'POST', path: '/practice/questions/ingest', desc: 'AI 出题草稿确认入库（pending_confirm 落库口，视频笔记出题/覆盖缺口补题共用；服务端二次净化，2026-10-11 落地）', status: 'live' },
   { method: 'GET', path: '/practice/next-question', desc: '刷题流抽题：未做优先+错题重现，支持章节知识点/来源试卷（source_paper_id）范围过滤', status: 'live' },
   { method: 'GET', path: '/practice/question-status', desc: '课程全部题目做题三态（分类题库模块对错徽标数据源）', status: 'live' },
