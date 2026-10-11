@@ -63,6 +63,12 @@ class InsightsService:
             except (TypeError, ValueError):
                 continue
             duration = max(0, min(duration, MAX_TIME_SEGMENT_SECONDS))
+            # 客户端 toISOString() 带 UTC 时区（aware），PG 列 naive——剥 tzinfo 转
+            # naive UTC（与全库 UTC 时钟纪律一致）；不剥插入直接 DataError 丢数据
+            if started_at.tzinfo is not None:
+                started_at = started_at.astimezone(timezone.utc).replace(tzinfo=None)
+            if ended_at.tzinfo is not None:
+                ended_at = ended_at.astimezone(timezone.utc).replace(tzinfo=None)
             clean.append(StudyTimeLog(
                 stu_id=student_id,
                 scene=scene,

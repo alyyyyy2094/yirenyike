@@ -256,6 +256,28 @@ class StudyTimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(recorded, 50)  # 批量上限 50；坏时间项被跳过
         self.assertEqual(len(self.session.query(StudyTimeLog).all()), 50)
 
+    async def test_record_time_aware_datetime_stripped_to_naive_utc(self):
+        """客户端 toISOString() 带 UTC 时区（aware）——剥 tzinfo 转 naive UTC 落库。
+
+        真实缺陷（2026-10-11）：不剥 tzinfo 时 asyncpg 插入 naive 列直接
+        DataError，用户浏览器全部时长上报静默丢失。
+        """
+        from datetime import datetime, timezone, timedelta
+        aware_start = datetime.now(timezone.utc) - timedelta(seconds=60)
+        aware_end = datetime.now(timezone.utc)
+        recorded = await self.svc.record_time(1, self.db, [{
+            "scene": "practice", "duration_seconds": 60,
+            "started_at": aware_start, "ended_at": aware_end,
+        }])
+        self.assertEqual(recorded, 1)
+        row = self.session.query(StudyTimeLog).one()
+        self.assertIsNone(row.started_at.tzinfo)  # naive 落库
+        self.assertIsNone(row.ended_at.tzinfo)
+        # UTC 对齐：剥的是 tzinfo 不是值（naive 值 == 原 aware 的 UTC 值；
+        # 不能用 .timestamp() 比——naive 按本地时区解释会差时区偏移）
+        self.assertEqual(
+            row.ended_at, aware_end.astimezone(timezone.utc).replace(tzinfo=None))
+
     async def test_calendar_minutes_bucketed_per_day(self):
         await self.svc.record_time(1, self.db, [
             self._item(duration=1800, minute_of_day=120),
