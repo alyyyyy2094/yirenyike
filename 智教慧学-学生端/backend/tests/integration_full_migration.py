@@ -70,6 +70,26 @@ async def check(preflight=False):
                     assert vector_type == 'vector(512)', vector_type
                     assert await db.scalar(text("SELECT count(*) FROM pg_indexes WHERE tablename='document_chunks' "
                         "AND indexdef LIKE '%USING hnsw%vector_cosine_ops%'")) == 1
+                    # 对账工具须真实只读；相同事务快照内取结构/数量，禁止写入。
+                    sys.path.insert(0, str(root))
+                    from tools.audit_database import collect
+                    await db.rollback()
+                    await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+                    audit_report = await collect(db)
+                    assert audit_report['revisions'] == ['024']
+                    assert audit_report['mastery_pk'] == ['stu_id', 'course_id', 'kg_node_name']
+                    assert audit_report['embedding_type'] == 'vector(512)'
+                    assert audit_report['duplicate_card_groups'] == 0
+                    assert audit_report['upgrade_authorized'] is False
+                    assert audit_report['transaction_read_only'] is True
+                    try:
+                        await db.execute(text('UPDATE alembic_version SET version_num=version_num'))
+                    except Exception as exc:
+                        assert 'read-only' in str(exc), type(exc)
+                        await db.rollback()
+                    else:
+                        raise AssertionError('对账事务竟允许写入')
+                    print('只读对账024/主键/vector512/重复卡零组与数据库拒写通过')
                     # 对照全部注册ORM的列及主键，DocumentChunk为刻意的部分列映射。
                     sys.path.insert(0, str(root))
                     from app.core.database import Base
@@ -127,6 +147,11 @@ async def check(preflight=False):
                     [sys.executable, '-m', 'alembic', 'upgrade', 'head'], cwd=root, env=env,
                     capture_output=True, text=True, encoding='utf-8')
                 assert result.returncode != 0 and '存在重复闪卡' in result.stderr
+                async with target.connect() as db:
+                    await db.execute(text('SET TRANSACTION READ ONLY'))
+                    duplicate_report = await collect(db)
+                    assert duplicate_report['revisions'] == ['023']
+                    assert duplicate_report['duplicate_card_groups'] == 1
                 async with target.begin() as db:
                     assert await db.scalar(text('SELECT version_num FROM alembic_version')) == '023'
                     assert await db.scalar(text("SELECT count(*) FROM review_items WHERE kg_node_name='验收重复卡'")) == 2
