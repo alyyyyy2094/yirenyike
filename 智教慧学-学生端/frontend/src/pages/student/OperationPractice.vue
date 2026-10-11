@@ -26,6 +26,7 @@ import {
 import { createStuckPoint } from '@/api/consolidation'
 import { applyStep, describeAction, stepCheck } from '@/utils/operationMachine'
 import OperationCanvas from '@/components/practice/OperationCanvas.vue'
+import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 
 // 学习时长埋点：归属 practice 场景（与练习页同口径）
@@ -49,6 +50,9 @@ const finished = ref(false)
 const submitting = ref(false)
 const submitFailed = ref(false)
 const result = ref<OperationSubmitResult | null>(null)
+// 一次通过星芒（shader 高光时刻；onUnmounted 前清理由页面卸载自然结束，timer 挂 window）
+const perfectFlash = ref(false)
+let perfectTimer: number | null = null
 const selectedValue = ref('')
 const selectedPos = ref(1)
 const showHint = ref(false)
@@ -160,6 +164,15 @@ async function submit() {
   submitFailed.value = false
   try {
     result.value = await submitOperation(question.id, log.value.map((l) => l.action))
+    // 高光时刻：一次通过 → 结算面板星芒微闪一次（低频成就场景，1.8s 即熄）
+    if (result.value?.perfect) {
+      perfectFlash.value = true
+      if (perfectTimer !== null) window.clearTimeout(perfectTimer)
+      perfectTimer = window.setTimeout(() => {
+        perfectFlash.value = false
+        perfectTimer = null
+      }, 1800)
+    }
   } catch {
     submitFailed.value = true
     ElMessage.error('提交判分失败，请重试')
@@ -410,6 +423,8 @@ onMounted(async () => {
 
             <!-- 结算面板（后端复算口径 + 账本闭环） -->
             <div v-else class="settle">
+              <!-- 一次通过星芒（WebGPU；不支持时安静降级为纯文字） -->
+              <ShaderAmbient v-if="perfectFlash" variant="sparkle" />
               <template v-if="result">
                 <p v-if="result.perfect" class="settle-title pass">一次通过 🎉</p>
                 <p v-else-if="result.is_correct" class="settle-title pass-with-wrong">
@@ -689,11 +704,13 @@ onMounted(async () => {
 }
 
 .settle {
+  position: relative; /* shader 星芒层的定位基准 */
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px dashed var(--bg-divider);
 
   .settle-title {
+    position: relative; /* 星芒层之上（shader 层 z-index:0） */
     margin: 0 0 10px;
     font-size: 14px;
     font-weight: 700;

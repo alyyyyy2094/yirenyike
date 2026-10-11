@@ -17,6 +17,7 @@ import { fetchLearningCalendar, fetchWeeklyReport, type LearningCalendar, type W
 import { fetchCourses, fetchDashboardNewQuestion, fetchDashboardRecordQuestion, type Course } from '@/api/practice'
 import { fetchCurrentUser, updateProfile } from '@/api/auth'
 import { fetchStuAnalysis, type StuAnalysisResult } from '@/api/analysis'
+import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import request from '@/utils/request'
 
 const router = useRouter()
@@ -594,6 +595,8 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
       <!-- Hero：头像 + 问候 + 评级 + 座右铭 + 编辑入口 -->
       <section class="hero">
         <div class="hero-glow" aria-hidden="true" />
+        <!-- shader 氛围层（WebGPU；不支持/reduced-motion 时安静降级为纯 CSS hero-glow） -->
+        <ShaderAmbient variant="mesh" />
         <div class="hero-row">
           <span class="hero-avatar mono">{{ avatarInitial }}</span>
           <div class="hero-main">

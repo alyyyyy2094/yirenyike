@@ -45,3 +45,16 @@ export function fetchMasteryHierarchy(courseId: number): Promise<MasteryHierarch
 export function fetchDashboardProgress(): Promise<Record<number, number>> {
   return request.get('/learning/dashboard-progress')
 }
+
+/** 批量掌握度轻量通道（P0）：仅返回**有做题记录**的节点，名字 → 掌握度 0~1。
+ *  shader 高光时刻消费：对比提交前后该知识点是否向上跨越 0.7 已掌握线。
+ */
+export function fetchMasteryBatch(
+  courseId: number,
+  nodeNames: string[],
+): Promise<{ course_id: number; masteries: Record<string, number> }> {
+  return request.post('/learning/mastery/batch', {
+    course_id: courseId,
+    node_names: nodeNames,
+  })
+}
