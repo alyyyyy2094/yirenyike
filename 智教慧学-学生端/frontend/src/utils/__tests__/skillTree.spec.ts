@@ -9,6 +9,7 @@ import {
   skillStateSummary,
   unlockedUnlearned,
   computeSkillTreeLayout,
+  chapterOrderOf,
   type SkillNodeState,
 } from '../skillTree'
 import type { GraphData, GraphEdge, GraphNode } from '@/api/knowledge'
@@ -123,112 +124,93 @@ describe('unlockedUnlearned / skillStateSummary', () => {
   })
 })
 
-describe('computeSkillTreeLayout（M2 依赖分层拓扑布局）', () => {
-  it('链式依赖按最长链分层：上游在上（y 更小），层数正确', () => {
+describe('computeSkillTreeLayout（M2 章序锚定布局，2026-10-12 拍板修订）', () => {
+  const chNode = (id: string, name: string, chapter: string | null) => ({
+    ...node(id, name, null),
+    chapterName: chapter ?? undefined,
+  })
+
+  it('按「第N章」编号分层：第1章在上，第2章在下，层号随章序递增', () => {
     const data = graph(
-      [node('a', '数组', null), node('b', '栈', null), node('c', '队列', null)],
-      [edge('a', 'b'), edge('b', 'c')],
+      [chNode('a', '数据元素', '第1章 绪论'), chNode('b', '顺序表', '第2章 线性表'), chNode('c', '栈', '第3章 栈和队列')],
+      [], // 零依赖边——层深不再由依赖链决定
     )
     const layout = computeSkillTreeLayout(data)
     expect(layout.layerCount).toBe(3)
-    expect(layout.layerLabels.map(l => l.count)).toEqual([1, 1, 1])
     expect(layerOf(layout, 'a')).toBe(0)
     expect(layerOf(layout, 'b')).toBe(1)
     expect(layerOf(layout, 'c')).toBe(2)
-    expect(layout.positions.get('a')!.y).toBeLessThan(layout.positions.get('b')!.y)
-    expect(layout.positions.get('b')!.y).toBeLessThan(layout.positions.get('c')!.y)
+    expect(layout.layerLabels.map(l => l.count)).toEqual([1, 1, 1])
   })
 
-  it('无依赖节点全部第 0 层；菱形依赖取最长链（D 层 = C 层 + 1）', () => {
+  it('无编号章（笔记/结语）排在编号章之后，同按名字序稳定', () => {
     const data = graph(
-      [node('a', 'A', null), node('b', 'B', null), node('c', 'C', null), node('d', 'D', null), node('e', 'E', null)],
-      [edge('a', 'c'), edge('b', 'c'), edge('c', 'd'), edge('a', 'e')],
-    )
-    const layout = computeSkillTreeLayout(data)
-    expect(layerOf(layout, 'a')).toBe(0)
-    expect(layerOf(layout, 'b')).toBe(0)
-    expect(layerOf(layout, 'c')).toBe(1)
-    expect(layerOf(layout, 'd')).toBe(2) // a→c→d 最长链
-    expect(layerOf(layout, 'e')).toBe(1) // a→e 短链不压低也不抬高
-    expect(layout.layerCount).toBe(3)
-  })
-
-  it('前置环不死循环：环内节点由外部前置定层，环外后继正常 +1', () => {
-    const data = graph(
-      [node('x', 'X', null), node('y', 'Y', null), node('p', 'P', null), node('z', 'Z', null)],
-      [edge('x', 'y'), edge('y', 'x'), edge('p', 'x'), edge('x', 'z')],
-    )
-    const layout = computeSkillTreeLayout(data)
-    expect(layout.positions.size).toBe(4)
-    expect(layerOf(layout, 'x')).toBe(1) // p→x
-    expect(layerOf(layout, 'y')).toBe(1) // 环内边 x→y 被打断，与 x 同层
-    expect(layerOf(layout, 'z')).toBe(2) // x→z
-  })
-
-  it('自环跳过；"前提"边同口径；非依赖边（使用/包含）不参与分层', () => {
-    const data = graph(
-      [node('a', 'A', null), node('b', 'B', null), node('c', 'C', null), node('ch', '第1章', null, 'Chapter')],
-      [edge('a', 'a'), edge('a', 'b', '前提'), edge('b', 'c', '使用'), edge('ch', 'a', '包含')],
-    )
-    const layout = computeSkillTreeLayout(data)
-    expect(layout.positions.has('ch')).toBe(false) // 章节不参与
-    expect(layerOf(layout, 'a')).toBe(0)
-    expect(layerOf(layout, 'b')).toBe(1)
-    expect(layerOf(layout, 'c')).toBe(0) // "使用"边不参与分层
-  })
-
-  it('层内按章分组相邻（同章 x 邻近），未挂接排最后；坐标不重叠', () => {
-    const mk = (id: string, name: string, chapter: string | null) => ({
-      ...node(id, name, null),
-      chapterName: chapter ?? undefined,
-    })
-    // 名字取拼音序确定的（阿 ā < 并 bīng < 甲 jiǎ）——zh-CN 组内按音序
-    const data = graph(
-      [mk('a1', '阿一', '第1章'), mk('a2', '并二', '第1章'), mk('b1', '甲一', '第2章'), mk('u', '孤儿', null)],
+      [
+        chNode('n1', '笔记甲', '我的排序笔记'),
+        chNode('n2', '笔记乙', '结语：数据结构的知识脉络'),
+        chNode('c8', '第八章概念', '第8章 排序'),
+      ],
       [],
     )
     const layout = computeSkillTreeLayout(data)
-    const xs = new Map([...layout.positions].map(([id, p]) => [id, p.x]))
-    // 章名 zh-CN 序：第1章 < 第2章 < 未挂接（\uFFFF 前缀恒最后）
-    expect(xs.get('a1')!).toBeLessThan(xs.get('b1')!)
-    expect(xs.get('b1')!).toBeLessThan(xs.get('u')!)
-    // 同组内按名字音序：阿一 < 并二
-    expect(xs.get('a1')!).toBeLessThan(xs.get('a2')!)
-    // 同层 y 全同；坐标两两不同（无重叠）
-    const ys = new Set([...layout.positions.values()].map(p => p.y))
-    expect(ys.size).toBe(1)
-    expect(new Set([...layout.positions.values()].map(p => `${p.x},${p.y}`)).size).toBe(4)
-    expect(layout.layerCount).toBe(1)
-    expect(layout.layerLabels[0].count).toBe(4)
+    expect(layout.layerCount).toBe(3)
+    expect(layerOf(layout, 'c8')).toBe(0) // 第8章编号章在前
+    expect(layerOf(layout, 'n2')).toBe(1) // 无编号章靠后（名字序：结语 jié < 我的 wǒ）
+    expect(layerOf(layout, 'n1')).toBe(2)
   })
 
-  it('同层超上限折行（行带多行），层间距正确累积', () => {
-    const nodes = Array.from({ length: 20 }, (_, i) => node(`n${i}`, `点${i}`, null))
-    const data = graph(nodes, [])
-    const layout = computeSkillTreeLayout(data)
-    expect(layout.layerCount).toBe(1)
-    // 20 点 / 每行 8 → 3 行；行带 y 至少两种（折行生效）
-    const ys = new Set([...layout.positions.values()].map(p => p.y))
-    expect(ys.size).toBe(3)
-    // 每行最多 8 个
-    const perRow = new Map<number, number>()
-    for (const p of layout.positions.values()) perRow.set(p.y, (perRow.get(p.y) || 0) + 1)
-    expect(Math.max(...perRow.values())).toBeLessThanOrEqual(8)
-  })
-
-  it('空图/无知识点图返回零层，不抛错', () => {
-    expect(computeSkillTreeLayout(graph([], [])).layerCount).toBe(0)
-    const onlyChapter = graph([node('ch', '第1章', null, 'Chapter')], [])
-    expect(computeSkillTreeLayout(onlyChapter).positions.size).toBe(0)
-  })
-
-  it('重复依赖边不产生重复前置（最长链分层幂等）', () => {
+  it('未挂接章的知识点恒排最后', () => {
     const data = graph(
-      [node('a', 'A', null), node('b', 'B', null), node('c', 'C', null)],
-      [edge('a', 'b'), edge('a', 'b'), edge('b', 'c'), edge('a', 'c')],
+      [chNode('u', '孤儿点', null), chNode('a', '第一章点', '第1章 绪论')],
+      [],
     )
     const layout = computeSkillTreeLayout(data)
-    expect(layerOf(layout, 'c')).toBe(2)
-    expect(layout.layerCount).toBe(3)
+    expect(layerOf(layout, 'a')).toBe(0)
+    expect(layerOf(layout, 'u')).toBe(1)
+    expect(layout.layerLabels[1].title).toContain('未挂接知识点')
+  })
+
+  it('层内同章按名字音序网格排布；同章知识点同一层', () => {
+    const data = graph(
+      [chNode('a', '阿一', '第1章 绪论'), chNode('b', '波二', '第1章 绪论'), chNode('c', '次三', '第1章 绪论')],
+      [],
+    )
+    const layout = computeSkillTreeLayout(data)
+    expect(layout.layerCount).toBe(1)
+    const xs = new Map([...layout.positions].map(([id, p]) => [id, p.x]))
+    expect(xs.get('a')!).toBeLessThan(xs.get('b')!)
+    expect(xs.get('b')!).toBeLessThan(xs.get('c')!)
+    const ys = new Set([...layout.positions.values()].map(p => p.y))
+    expect(ys.size).toBe(1)
+    expect(layout.layerLabels[0].title).toBe('第1章 绪论 · 3 点')
+  })
+
+  it('超过列上限折行（层带多行）；跨章依赖边不影响层深（解锁判定另算）', () => {
+    const nodes = Array.from({ length: 20 }, (_, i) => chNode(`n${i}`, `点${i}`, '第1章 绪论'))
+    const data = graph(nodes, [edge(nodes[0].id, nodes[19].id)])
+    const layout = computeSkillTreeLayout(data)
+    expect(layout.layerCount).toBe(1)
+    const ys = new Set([...layout.positions.values()].map(p => p.y))
+    expect(ys.size).toBe(3) // 20 / 8 列 → 3 行
+  })
+
+  it('层标签 y 位于行带首行；章节点不参与布局；空图零层', () => {
+    const data = graph(
+      [node('ch', '第1章', null, 'Chapter'), chNode('a', '阿一', '第1章 绪论')],
+      [],
+    )
+    const layout = computeSkillTreeLayout(data)
+    expect(layout.positions.has('ch')).toBe(false)
+    expect(layout.layerCount).toBe(1)
+    expect(computeSkillTreeLayout(graph([], [])).layerCount).toBe(0)
+    const labelY = layout.layerLabels[0].y
+    expect(layout.positions.get('a')!.y).toBeGreaterThan(labelY - 1) // 首行中心与标签同带
+  })
+
+  it('chapterOrderOf：编号提取与无编号兜底', () => {
+    expect(chapterOrderOf('第3章 栈和队列')).toBe(3)
+    expect(chapterOrderOf('第12章 陶汰')).toBe(12)
+    expect(chapterOrderOf('结语：数据结构的知识脉络')).toBe(Number.MAX_SAFE_INTEGER)
+    expect(chapterOrderOf('哈希冲突处理笔记')).toBe(Number.MAX_SAFE_INTEGER)
   })
 })

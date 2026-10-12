@@ -97,33 +97,33 @@ export function skillStateSummary(states: Map<string, SkillState>): Record<Skill
   return summary
 }
 
-// ── M2 专属拓扑布局（docs/plans/智教慧学-技能树-依赖解锁闯关地图.md 拍板：依赖分层为底）────
+// ── M2 专属拓扑布局（docs/plans/智教慧学-技能树-依赖解锁闯关地图.md 拍板：依赖分层为底；
+// 2026-10-12 拍板修订：分层改为教材章序锚定，见 STATUS）────
 
 export interface SkillTreeLayout {
   /** nodeId → 画布坐标（y 随层号向下增大），配合 ECharts graph layout:'none' 渲染 */
   positions: Map<string, { x: number; y: number }>
-  /** 层数（=最大 layer + 1） */
+  /** 层数（=章数） */
   layerCount: number
-  /** 每层标签锚点：行带首行中心的 y 与该层节点数（KG2D 据此画"第 N 层"伪节点） */
-  layerLabels: Array<{ y: number; count: number }>
+  /** 每层标签：章名、节点数、行带首行中心的 y（KG2D 据此画章标签伪节点） */
+  layerLabels: Array<{ y: number; count: number; title: string }>
 }
 
-// 格子 ≥ 最大球径 70 + 球下名字两行；同层章组横向排布，层间留依赖边走线空间
+// 格子 ≥ 最大球径 70 + 球下名字两行；同章一行带内网格排布，层间留依赖边走线空间
 const CELL_W = 116
 const CELL_H = 132
 const MAX_COLS = 8
-const GROUP_GAP_X = 56
 const LAYER_GAP_Y = 64
 /** 层标签伪节点相对行带左缘的 x 偏移（KG2D 消费） */
 export const SKILL_LAYER_LABEL_OFFSET_X = 40
 
-function pushUniqueStr(map: Map<string, string[]>, key: string, value: string) {
-  const arr = map.get(key)
-  if (arr) {
-    if (!arr.includes(value)) arr.push(value)
-  } else {
-    map.set(key, [value])
-  }
+/**
+ * 章序：提取「第N章」编号作为教材教学序；无编号章（笔记/结语等合并章）排在
+ * 编号章之后（同层内再按名字序稳定排列）。
+ */
+export function chapterOrderOf(name: string): number {
+  const m = name.match(/第(\d+)章/)
+  return m ? parseInt(m[1] as string, 10) : Number.MAX_SAFE_INTEGER
 }
 
 function pushUniqueList(map: Map<string, GraphNode[]>, key: string, node: GraphNode) {
@@ -136,139 +136,45 @@ function pushUniqueList(map: Map<string, GraphNode[]>, key: string, node: GraphN
 }
 
 /**
- * 技能树专属拓扑布局：按"依赖/前提"最长链把知识点分层（上游在上、下游在下），
- * 层内按所属章分组（同章相邻——章归属由 KnowledgeExplore 注入节点 chapterName）、
- * 组内按名字序网格排布。章/节节点不参与布局。
+ * 技能树专属布局：按**挂接章的教材序**分层（第1章在上、第8章在下，合并笔记章靠后），
+ * 层内按名字 zh-CN 音序网格排布。章/节节点不参与布局。
  *
- * 环防御与四态同方向（宁松勿紧）：环内节点照常出现且**同环同层**——环节点沿环边
- * 归并成连通分量（收缩后必无环：环边两端皆环内，分量内部边不参与分层），分量层
- * = 外部（非环）前置最长链 + 1；环外后继照常在分量层之下。层内两两之间无依赖边
- * （有边则层号必差 ≥1），行内排序自由。
+ * 2026-10-12 拍板修订（原"依赖最长链分层"）：真实图数据体检发现依赖边存在概念粒度
+ * 不一致的链式噪声（细术语逐词互挂，最长链 14+ 层，逐段都"合理"串联却荒谬），撑不起
+ * 精确的拓扑分层——改为章序锚定后视图稳定且与教材对齐。**依赖边保留**：四态解锁判定
+ * （computeSkillStates）与视图连线不受影响，只是不再决定层深。
  */
 export function computeSkillTreeLayout(data: GraphData): SkillTreeLayout {
   const nodes = data.nodes.filter(n => n.type !== 'Chapter')
-  const nodeIds = new Set(nodes.map(n => n.id))
-
-  const prereqs = new Map<string, string[]>()
-  for (const e of data.edges) {
-    const rel = (e.relationship_name || '').trim()
-    if (!PREREQ_RELATIONS.has(rel)) continue
-    if (e.source === e.target) continue
-    if (!nodeIds.has(e.source) || !nodeIds.has(e.target)) continue
-    pushUniqueStr(prereqs, e.target, e.source)
-  }
-
-  const cyclic = findCycleNodes(prereqs)
-
-  // 环节点沿环边（两端皆环内的依赖边，无向）归并连通分量，分量内强制同层
-  const compOf = new Map<string, number>()
-  {
-    const cycAdj = new Map<string, string[]>()
-    for (const [target, sources] of prereqs) {
-      for (const s of sources) {
-        if (!cyclic.has(s) || !cyclic.has(target)) continue
-        pushUniqueStr(cycAdj, s, target)
-        pushUniqueStr(cycAdj, target, s)
-      }
-    }
-    let comp = 0
-    for (const id of cyclic) {
-      if (compOf.has(id)) continue
-      compOf.set(id, comp)
-      const stack = [id]
-      while (stack.length) {
-        const cur = stack.pop() as string
-        for (const nxt of cycAdj.get(cur) || []) {
-          if (!compOf.has(nxt)) {
-            compOf.set(nxt, comp)
-            stack.push(nxt)
-          }
-        }
-      }
-      comp += 1
-    }
-  }
-
-  // 分量的外部前置（非环节点前置——分量内部/跨分量的环边都不参与分层）
-  const compPrereqs = new Map<number, string[]>()
-  for (const [target, sources] of prereqs) {
-    const comp = compOf.get(target)
-    if (comp == null) continue
-    for (const s of sources) {
-      if (cyclic.has(s)) continue
-      let arr = compPrereqs.get(comp)
-      if (!arr) {
-        arr = []
-        compPrereqs.set(comp, arr)
-      }
-      if (!arr.includes(s)) arr.push(s)
-    }
-  }
-
-  const layerOf = new Map<string, number>()
-  const compLayer = new Map<number, number>()
-  const visiting = new Set<string>()
-  const measure = (id: string): number => {
-    const memo = layerOf.get(id)
-    if (memo != null) return memo
-    const comp = compOf.get(id)
-    if (comp != null) {
-      const cached = compLayer.get(comp)
-      if (cached != null) {
-        layerOf.set(id, cached)
-        return cached
-      }
-    }
-    if (visiting.has(id)) return 0  // 防御兜底（分量收缩后理论不可达）
-    visiting.add(id)
-    let best = 0
-    if (comp != null) {
-      for (const p of compPrereqs.get(comp) || []) best = Math.max(best, measure(p) + 1)
-    } else {
-      // 环外节点的环内前置照常 +1（measure 命中分量层缓存，不会沿环死循环）
-      for (const p of prereqs.get(id) || []) best = Math.max(best, measure(p) + 1)
-    }
-    visiting.delete(id)
-    if (comp != null) compLayer.set(comp, best)
-    layerOf.set(id, best)
-    return best
-  }
-  for (const n of nodes) measure(n.id)
-
-  // 层 → 章 → 节点（章序按名字稳定，"未挂接"恒排最后）
-  const UNGROUPED = '\uFFFF未挂接知识点'
-  const byLayer = new Map<number, Map<string, GraphNode[]>>()
+  const UNGROUPED = '未挂接知识点'
+  const byChapter = new Map<string, GraphNode[]>()
   for (const n of nodes) {
-    const layer = layerOf.get(n.id) || 0
-    const byChapter = byLayer.get(layer) || new Map<string, GraphNode[]>()
     pushUniqueList(byChapter, n.chapterName || UNGROUPED, n)
-    byLayer.set(layer, byChapter)
   }
+  const chapters = [...byChapter.keys()].sort((a, b) =>
+    chapterOrderOf(a) - chapterOrderOf(b) || a.localeCompare(b, 'zh-CN'))
 
   const positions = new Map<string, { x: number; y: number }>()
-  const layerLabels: Array<{ y: number; count: number }> = []
+  const layerLabels: Array<{ y: number; count: number; title: string }> = []
   let yOffset = 0
-  const layerCount = byLayer.size ? Math.max(...byLayer.keys()) + 1 : 0
-  for (let layer = 0; layer < layerCount; layer += 1) {
-    const byChapter = byLayer.get(layer) || new Map<string, GraphNode[]>()
-    const groups = [...byChapter.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0], 'zh-CN'))
-      .map(([chapter, list]) => [chapter, list.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))] as const)
-    let xOffset = 0
-    let bandRows = 1
-    for (const [, list] of groups) {
-      bandRows = Math.max(bandRows, Math.ceil(list.length / MAX_COLS))
-      list.forEach((n, i) => {
-        positions.set(n.id, {
-          x: xOffset + (i % MAX_COLS) * CELL_W + CELL_W / 2,
-          y: yOffset + Math.floor(i / MAX_COLS) * CELL_H + CELL_H / 2,
-        })
+  for (const chapter of chapters) {
+    const members = (byChapter.get(chapter) || [])
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+    members.forEach((n, i) => {
+      positions.set(n.id, {
+        x: (i % MAX_COLS) * CELL_W + CELL_W / 2,
+        y: yOffset + Math.floor(i / MAX_COLS) * CELL_H + CELL_H / 2,
       })
-      xOffset += Math.min(MAX_COLS, list.length) * CELL_W + GROUP_GAP_X
-    }
-    layerLabels.push({ y: yOffset + CELL_H / 2, count: groups.reduce((sum, [, list]) => sum + list.length, 0) })
-    yOffset += bandRows * CELL_H + LAYER_GAP_Y
+    })
+    const rows = Math.max(1, Math.ceil(members.length / MAX_COLS))
+    layerLabels.push({
+      y: yOffset + CELL_H / 2,
+      count: members.length,
+      title: `${chapter} · ${members.length} 点`,
+    })
+    yOffset += rows * CELL_H + LAYER_GAP_Y
   }
 
-  return { positions, layerCount, layerLabels }
+  return { positions, layerCount: chapters.length, layerLabels }
 }

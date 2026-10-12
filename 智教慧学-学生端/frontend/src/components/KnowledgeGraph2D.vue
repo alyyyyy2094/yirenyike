@@ -323,21 +323,21 @@ function updateChart() {
     const pos = layoutPositions?.get(node.id)
     return pos ? { ...payload, x: pos.x, y: pos.y } : payload
   })
-  // 技能树层标签伪节点：行带左侧"第 N 层 · M 点"（无 rawNode，点击不外发事件）
+  // 技能树层标签伪节点：行带左侧"章名 · N 点"（无 rawNode，点击不外发事件）
   if (skillLayout && skillLayout.layerCount > 0) {
     const xs = [...skillLayout.positions.values()].map(p => p.x)
     const minX = xs.length ? Math.min(...xs) : 0
     skillLayout.layerLabels.forEach((label, i) => {
       nodes.push({
         id: `__skill_layer_${i}`,
-        name: `第 ${i + 1} 层 · ${label.count} 点`,
+        name: label.title,
         value: 0,
         symbolSize: 0,
         itemStyle: { color: 'transparent' },
         label: {
           show: true,
           position: 'left',
-          formatter: `{lyr|第 ${i + 1} 层 · ${label.count} 点}`,
+          formatter: `{lyr|${label.title}}`,
           rich: {
             lyr: {
               color: themeTextColor(),
