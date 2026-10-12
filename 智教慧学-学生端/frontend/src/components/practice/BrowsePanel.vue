@@ -112,25 +112,11 @@ function extractError(e: any, fallback: string): string {
 }
 
 // ---- 模块归组 ----
-interface TriState { untouched: number; right: number; wrong: number }
-
-function triOf(ids: number[]): TriState {
-  let right = 0
-  let wrong = 0
-  ids.forEach(id => {
-    const s = questionStatus.value[String(id)]
-    if (s === 'right') right++
-    else if (s === 'wrong') wrong++
-  })
-  return { right, wrong, untouched: ids.length - right - wrong }
-}
-
 interface ModuleCard {
   key: string
   type: 'chapter' | 'paper'
   name: string
   questionIds: number[]
-  tri: TriState
   linkable: boolean
   /** chapter：模块覆盖的知识点名集合（随机刷抽题范围） */
   names: string[]
@@ -167,7 +153,6 @@ const chapterCards = computed<ModuleCard[]>(() => {
       type: 'chapter',
       name: node.name,
       questionIds: ids,
-      tri: triOf(ids),
       linkable: ids.length > 0,
       names: [...names],
     })
@@ -198,7 +183,6 @@ const uncategorizedCard = computed<ModuleCard | null>(() => {
     type: 'chapter',
     name: '未挂接知识点',
     questionIds: ids,
-    tri: triOf(ids),
     linkable: true,
     names: [],
   }
@@ -215,7 +199,6 @@ const paperCards = computed<ModuleCard[]>(() =>
       type: 'paper' as const,
       name: p.original_filename,
       questionIds: ids,
-      tri: triOf(ids),
       linkable: ingested && ids.length > 0,
       names: [],
       paperId: p.id,
@@ -306,9 +289,6 @@ function statusLabel(q: Question): { text: string; cls: string } {
         <span class="list-title mono" :title="activeCard.name">{{ activeCard.name }}</span>
         <span class="list-stats mono">
           共 <b>{{ activeCard.questionIds.length }}</b>
-          · 未做 <b>{{ activeCard.tri.untouched }}</b>
-          · <i class="c-right">对 {{ activeCard.tri.right }}</i>
-          · <i class="c-wrong">错 {{ activeCard.tri.wrong }}</i>
         </span>
         <button v-if="flowable(activeCard)" class="aly-btn" @click="startFlow(activeCard)">
           随机刷题 →
@@ -349,9 +329,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
             <div class="card-name mono" :title="card.name">{{ card.name }}</div>
             <div class="card-stats mono">
               <template v-if="card.questionIds.length">
-                共 {{ card.questionIds.length }} · 未做 {{ card.tri.untouched }}
-                · <i class="c-right">对 {{ card.tri.right }}</i>
-                · <i class="c-wrong">错 {{ card.tri.wrong }}</i>
+                共 {{ card.questionIds.length }}
               </template>
               <i v-else class="c-none">暂无题目</i>
             </div>
@@ -369,9 +347,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
           >
             <div class="card-name mono">{{ uncategorizedCard.name }}</div>
             <div class="card-stats mono">
-              共 {{ uncategorizedCard.questionIds.length }} · 未做 {{ uncategorizedCard.tri.untouched }}
-              · <i class="c-right">对 {{ uncategorizedCard.tri.right }}</i>
-              · <i class="c-wrong">错 {{ uncategorizedCard.tri.wrong }}</i>
+              共 {{ uncategorizedCard.questionIds.length }}
             </div>
             <div class="card-foot">
               <span class="enter-hint">进入模块 →</span>
@@ -393,9 +369,7 @@ function statusLabel(q: Question): { text: string; cls: string } {
             <div class="card-name mono" :title="card.name">{{ card.name }}</div>
             <div class="card-stats mono">
               <template v-if="card.linkable">
-                共 {{ card.questionIds.length }} · 未做 {{ card.tri.untouched }}
-                · <i class="c-right">对 {{ card.tri.right }}</i>
-                · <i class="c-wrong">错 {{ card.tri.wrong }}</i>
+                共 {{ card.questionIds.length }}
               </template>
               <i v-else class="c-none">{{ card.hint }}</i>
             </div>
