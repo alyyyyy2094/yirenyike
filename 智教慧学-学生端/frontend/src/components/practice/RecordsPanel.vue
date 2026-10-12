@@ -13,7 +13,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchCourses, fetchWrongRecordsGrouped, type Course, type ExerciseRecordListItem } from '@/api/practice'
 import { fetchGraphList, fetchGraphData, type KgGraphInfo } from '@/api/knowledge'
-import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
+import { parseHierarchy, collectChapterKpIds, type HierarchyResult } from '@/utils/kgHierarchy'
 import { formatUtcDateTime } from '@/utils/datetime'
 import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 
@@ -46,12 +46,14 @@ const allRecords = computed<ExerciseRecordListItem[]>(() => {
 
 // ---- 章节归属（与 BrowsePanel 同口径：顶层章展开为子章、并集语义、未挂接兜底） ----
 
-/** 章节归属的全部知识点名（含子章节递归） */
+/** 章节归属的全部知识点名（含子章节递归；防环版共享函数，环上章只展开一次） */
 function collectChapterKpNames(chapterId: string, into: Set<string>) {
   const h = hierarchy.value
   if (!h) return
-  ;(h.chapterKnowledgePoints.get(chapterId) || []).forEach(kp => into.add(kp.name))
-  ;(h.chapterChildren.get(chapterId) || []).forEach(c => collectChapterKpNames(c.id, into))
+  for (const kpId of collectChapterKpIds(h, chapterId)) {
+    const kp = h.nodeMap.get(kpId)
+    if (kp) into.add(kp.name)
+  }
 }
 
 const chapterGroups = computed<ChapterGroup[]>(() => {

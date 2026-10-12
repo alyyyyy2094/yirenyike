@@ -16,6 +16,7 @@ import {
   confirmMigration,
   type KgGraphInfo,
   type MigrationPlanResponse,
+  type DependencyAuditReport,
 } from '@/api/knowledge'
 
 const emit = defineEmits<{ import: [] }>()
@@ -61,6 +62,10 @@ async function toggleScope(g: KgGraphInfo) {
 
 const pct = (v: number | undefined) =>
   v === undefined ? '--' : `${Math.round(v * 100)}%`
+
+// 依赖边体检的可裁决问题计数（前置环组数 + 跨章可疑边条数）
+const auditProblemCount = (audit: DependencyAuditReport) =>
+  audit.cycles.length + audit.cross_chapter_suspicious.length
 
 // ---- 版本迁移（改善项 7）：基准图重建后学习记录不清零 ----
 const migDialog = ref(false)
@@ -213,6 +218,49 @@ const STATUS_LABEL: Record<string, string> = { completed: '已完成', pending: 
             <span class="q-value mono">{{ selected.quality_report.elapsed_seconds ?? '--' }}s</span>
           </div>
         </div>
+        <!-- 依赖边体检（2026-10-12 立项）：建图完成自动体检，A/B/C1 可裁决项逐条列出 -->
+        <template v-if="selected.quality_report">
+          <div v-if="selected.quality_report.dependency_audit" class="dep-audit">
+            <div class="dep-audit-head">
+              <span>依赖边体检</span>
+              <span class="dep-audit-meta">
+                {{ selected.quality_report.dependency_audit.prereq_edges }} 条依赖边 ·
+                零前置 {{ selected.quality_report.dependency_audit.zero_prereq_count }}/{{ selected.quality_report.dependency_audit.knowledge_points }} ·
+                同章边 {{ selected.quality_report.dependency_audit.same_chapter_edges_count }}（信息性）
+              </span>
+            </div>
+            <div
+              v-if="auditProblemCount(selected.quality_report.dependency_audit) > 0"
+              class="dep-audit-warn"
+            >
+              <div v-if="selected.quality_report.dependency_audit.cycles.length" class="dep-audit-row">
+                ⚠ 前置环 {{ selected.quality_report.dependency_audit.cycles.length }} 组（环内全员解锁，应定单向或删边）：
+                <span v-for="c in selected.quality_report.dependency_audit.cycles" :key="c.members.join()" class="dep-audit-item">
+                  {{ c.members.join('、') }}
+                </span>
+              </div>
+              <div v-if="selected.quality_report.dependency_audit.cross_chapter_suspicious.length" class="dep-audit-row">
+                ⚠ 跨章方向可疑 {{ selected.quality_report.dependency_audit.cross_chapter_suspicious.length }} 条（前置章序晚于依赖方，核对后翻转或删除）：
+                <span v-for="s in selected.quality_report.dependency_audit.cross_chapter_suspicious" :key="s.source + s.target" class="dep-audit-item">
+                  {{ s.source }}→{{ s.target }}
+                </span>
+              </div>
+            </div>
+            <div v-else class="dep-audit-ok">✓ 无前置环、无跨章方向可疑边</div>
+            <div
+              v-if="selected.quality_report.dependency_audit.hubs_without_prereq.length"
+              class="dep-audit-row dep-audit-muted"
+            >
+              ℹ 跨章零前置枢纽（是否需要先修边，按学习体验人工裁决）：
+              <span v-for="h in selected.quality_report.dependency_audit.hubs_without_prereq" :key="h.name" class="dep-audit-item">
+                {{ h.name }}
+              </span>
+            </div>
+          </div>
+          <div v-else class="dep-audit dep-audit-muted">
+            该图构建于依赖边体检上线之前，无体检数据——重新构建后可查看
+          </div>
+        </template>
         <div v-else class="aly-empty">
           <span>该图谱构建于质量采集上线之前，暂无报告——重新构建后可查看（失败 chunk / 剪枝 / 章节覆盖率 / 耗时）</span>
         </div>
@@ -479,6 +527,56 @@ const STATUS_LABEL: Record<string, string> = { completed: '已完成', pending: 
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
+}
+
+/* 依赖边体检区块（quality_report.audit） */
+.dep-audit {
+  margin-top: 12px;
+  border: 1px dashed var(--bg-divider);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.dep-audit-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dep-audit-meta {
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.dep-audit-row {
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+
+.dep-audit-warn .dep-audit-row {
+  color: var(--el-color-warning);
+}
+
+.dep-audit-item {
+  display: inline-block;
+  margin: 0 4px;
+  padding: 0 6px;
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-sm);
+}
+
+.dep-audit-ok {
+  color: var(--el-color-success);
+}
+
+.dep-audit-muted {
+  color: var(--text-tertiary);
 }
 
 .quality-item {

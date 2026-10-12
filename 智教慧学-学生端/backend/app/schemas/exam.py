@@ -25,6 +25,8 @@ class ExamQuestionItem(BaseModel):
     match_type: str | None = None
     confidence: float | None = None
     confirmed: bool = False
+    # 选项质量 lint 提醒（卷题入库规范清理立项 M2）：确认面板标黄数据源，只提醒不拦截
+    lint_warnings: list[str] = []
 
 
 class PaperListItem(BaseModel):

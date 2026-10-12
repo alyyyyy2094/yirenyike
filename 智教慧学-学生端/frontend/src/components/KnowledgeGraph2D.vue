@@ -12,6 +12,7 @@ import * as echarts from 'echarts'
 import type { GraphData, GraphEdge, GraphNode } from '@/api/knowledge'
 import { TYPE_COLORS } from '@/constants/knowledgeColors'
 import { computeClusterLayout } from '@/utils/kgHierarchy'
+import { computeSkillTreeLayout, SKILL_LAYER_LABEL_OFFSET_X } from '@/utils/skillTree'
 
 interface ChartNodePayload {
   id: string
@@ -22,7 +23,11 @@ interface ChartNodePayload {
   label: Record<string, unknown>
   labelLayout: Record<string, unknown>
   symbol?: string
-  rawNode: GraphNode
+  /** 确定性布局坐标（layout:'none' 时随节点下发；力导向模式缺省） */
+  x?: number
+  y?: number
+  /** 层标签等伪节点不携带（click/dblclick 处理器据此不向外发事件） */
+  rawNode?: GraphNode
 }
 
 const props = defineProps<{
@@ -30,8 +35,9 @@ const props = defineProps<{
   showLabels: boolean
   activeTypes?: Set<string>
   showMasteryWave?: boolean
-  /** force=力导向（默认，小图/子图）；cluster=章节聚簇确定性布局（全图总览） */
-  layoutMode?: 'force' | 'cluster'
+  /** force=力导向（默认，小图/子图）；cluster=章节聚簇确定性布局（全图总览）；
+   *  skill=依赖分层拓扑布局（技能树视图） */
+  layoutMode?: 'force' | 'cluster' | 'skill'
   /** 搜索命中等焦点节点：名字常显（标签分级的一部分） */
   focusNodeId?: string | null
 }>()
@@ -296,22 +302,58 @@ function updateChart() {
     nodeIds.has(edge.source) && nodeIds.has(edge.target)
   ))
 
-  // 标签分级集合 + 前置链路 + 章节聚簇布局（全图总览）：大图按"包含"树分岛确定性排布，
-  // 小图（<12 节点）聚簇无意义，回退力导向
+  // 标签分级集合 + 前置链路 + 确定性布局：大图（≥12 节点）按模式走聚簇（全图总览）
+  // 或依赖分层（技能树）；小图确定性布局无意义，回退力导向
   const chain = computeDependencyChain(filteredNodes, filteredEdges)
   dependencyChainNodes = chain.nodeIds
   dependencyChainEdges = chain.edgeKeys
   currentLabelTier = computeLabelTier(filteredNodes, dependencyChainNodes)
-  const useCluster = props.layoutMode === 'cluster' && filteredNodes.length >= 12
-  const layoutPositions = useCluster
-    ? computeClusterLayout({ nodes: filteredNodes, edges: filteredEdges, stats: props.data.stats })
+  const useDeterministic = (props.layoutMode === 'cluster' || props.layoutMode === 'skill')
+    && filteredNodes.length >= 12
+  const skillLayout = useDeterministic && props.layoutMode === 'skill'
+    ? computeSkillTreeLayout(props.data)
+    : null
+  const layoutPositions = useDeterministic
+    ? (skillLayout ? skillLayout.positions
+      : computeClusterLayout({ nodes: filteredNodes, edges: filteredEdges, stats: props.data.stats }))
     : null
 
-  const nodes = filteredNodes.map(node => {
+  const nodes: ChartNodePayload[] = filteredNodes.map(node => {
     const payload = buildChartNode(node, currentLabelTier)
     const pos = layoutPositions?.get(node.id)
     return pos ? { ...payload, x: pos.x, y: pos.y } : payload
   })
+  // 技能树层标签伪节点：行带左侧"章名 · N 点"（无 rawNode，点击不外发事件）
+  if (skillLayout && skillLayout.layerCount > 0) {
+    const xs = [...skillLayout.positions.values()].map(p => p.x)
+    const minX = xs.length ? Math.min(...xs) : 0
+    skillLayout.layerLabels.forEach((label, i) => {
+      nodes.push({
+        id: `__skill_layer_${i}`,
+        name: label.title,
+        value: 0,
+        symbolSize: 0,
+        itemStyle: { color: 'transparent' },
+        label: {
+          show: true,
+          position: 'left',
+          formatter: `{lyr|${label.title}}`,
+          rich: {
+            lyr: {
+              color: themeTextColor(),
+              fontSize: 12,
+              fontWeight: 700,
+              opacity: 0.75,
+              align: 'right',
+            },
+          },
+        },
+        labelLayout: { hideOverlap: false },
+        x: minX - SKILL_LAYER_LABEL_OFFSET_X,
+        y: label.y,
+      })
+    })
+  }
   const links = filteredEdges.map(edge => {
     const relationName = edge.relationship_name.trim()
     return {
@@ -382,8 +424,9 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
   const wrapper = document.createElement('div')
   wrapper.className = 'kg-wave-node'
   wrapper.dataset.nodeId = node.id
-  // 签名含 locked：技能树开关切换时叠加层缓存失效重建
-  wrapper.dataset.signature = `${node.mastery ?? 'na'}:${node.degree ?? 0}:${node.locked ? 1 : 0}`
+  // 签名含 locked 与 chapterColor：技能树开关切换 / 章色注入时叠加层缓存失效重建
+  // （重建即触发入场动画——解锁瞬间与切换视图都有可见过渡）
+  wrapper.dataset.signature = `${node.mastery ?? 'na'}:${node.degree ?? 0}:${node.locked ? 1 : 0}:${node.chapterColor ?? ''}`
   wrapper.style.width = `${symbolSize}px`
   wrapper.style.height = `${symbolSize + 36}px`
 
@@ -412,6 +455,15 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
   name.textContent = node.locked ? `🔒 ${node.name}` : node.name
   name.style.display = waveNameVisible(node.id) ? '' : 'none'
   wrapper.appendChild(name)
+
+  // 技能树视图章归属标注（M2）：名字上方色点 = 所属顶层章（悬停看章名）
+  if (node.chapterColor) {
+    const dot = document.createElement('span')
+    dot.className = 'kg-wave-chapter-dot'
+    dot.style.background = node.chapterColor
+    if (node.chapterName) dot.title = node.chapterName
+    wrapper.insertBefore(dot, name)
+  }
   return wrapper
 }
 
@@ -463,7 +515,7 @@ function updateWaveOverlayPositions(positions: Map<string, [number, number]>) {
     if (!node) continue
     activeIds.add(nodeId)
 
-    const signature = `${node.mastery ?? 0}:${node.degree ?? 0}`
+    const signature = `${node.mastery ?? 'na'}:${node.degree ?? 0}:${node.locked ? 1 : 0}:${node.chapterColor ?? ''}`
     let overlayNode = waveOverlayNodes.get(nodeId)
     if (!overlayNode || overlayNode.dataset.signature !== signature) {
       overlayNode?.remove()
@@ -786,11 +838,35 @@ defineExpose({
   align-items: center;
   pointer-events: none;
   will-change: transform;
+  /* wrapper 的 transform 被 JS 内联 translate 定位占用，入场动画拆两处：
+     容器只淡入，缩放放内层 svg（不碰定位） */
+  animation: kg-wave-fade 0.45s ease;
 }
 :deep(.kg-wave-svg) {
   display: block;
   overflow: visible;
   flex: none;
+  animation: kg-wave-in 0.45s ease;
+  transform-origin: center 42%;
+}
+:deep(.kg-wave-chapter-dot) {
+  width: 7px;
+  height: 7px;
+  margin-bottom: 2px;
+  border-radius: 50%;
+  box-shadow: 0 0 4px rgba(15, 23, 42, 0.45);
+}
+@keyframes kg-wave-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes kg-wave-in {
+  from { transform: scale(0.72); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :deep(.kg-wave-node),
+  :deep(.kg-wave-svg) { animation: none; }
 }
 :deep(.kg-wave-percent) {
   fill: #fff;

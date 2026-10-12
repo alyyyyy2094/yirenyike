@@ -41,3 +41,11 @@ class TestKGExtractionPrompt:
         for rel in ("包含", "属于", "使用", "依赖", "实现",
                     "基于", "组成部分", "前提", "应用"):
             assert rel in prompt
+
+    def test_dependency_edge_semantics(self):
+        """「依赖/前提」= 先修时序语义约束（2026-10-12 数据体检治理：禁止涵盖冒充依赖/同域互指成环/并列概念互指）"""
+        prompt = self._prompt()
+        assert "LEARNING-ORDER prerequisite" in prompt
+        assert "NEVER create mutual pairs" in prompt
+        assert "sibling/parallel concepts" in prompt
+        assert "包含/属于" in prompt  # 涵盖/从属应使用包含/属于而非依赖

@@ -51,7 +51,8 @@
       <!-- 图谱视图 -->
       <template v-else-if="store.graphData">
         <div class="kg-toolbar">
-          <div class="chapter-selector">
+          <!-- 技能树是全图知识点视图（依赖边跨章），章/节钻取无意义故隐藏 -->
+          <div v-if="!skillTreeMode" class="chapter-selector">
             <el-cascader
               v-model="chapterPathIds"
               :options="chapterOptions"
@@ -85,7 +86,7 @@
               :plain="!overviewMode"
               @click="toggleOverview"
             >全图总览</el-button>
-            <el-tooltip content="按「依赖/前提」链解锁闯关：前置全部掌握（绿）才解锁后继——左侧给出当前可学清单">
+            <el-tooltip content="专属闯关视图：知识点按教材章序分层（第1章在上、合并笔记章靠后），解锁由依赖边决定——前置全部掌握才解锁后继；名字上色点 = 所属章，左侧可学清单直达刷题">
               <el-button
                 size="small"
                 :type="skillTreeMode ? 'primary' : 'default'"
@@ -161,7 +162,7 @@
             <span class="legend-label">未学过</span>
           </div>
           <div v-if="skillTreeMode" class="legend-item" style="cursor: default">
-            <span class="legend-label">🔒 前置未掌握（锁定，可点节点强行去练）</span>
+            <span class="legend-label">🔒 前置未掌握（锁定，可点节点强行去练）· 名字上色点 = 所属章 · 本视图只画依赖/前提边</span>
           </div>
           <template v-if="isKnowledgePointLevel">
             <div class="legend-item legend-divider" style="cursor: default" />
@@ -192,7 +193,7 @@
             :data="currentGraphData!"
             :show-labels="showLabels"
             :show-mastery-wave="true"
-            :layout-mode="overviewMode ? 'cluster' : 'force'"
+            :layout-mode="skillTreeMode ? 'skill' : overviewMode ? 'cluster' : 'force'"
             :focus-node-id="focusNodeId"
             @node-click="handleNodeClick"
             @node-dbl-click="handleNodeDoubleClick"
@@ -205,17 +206,53 @@
             @close="store.selectNode(null)"
             @practice="goToNodePractice"
             @split-done="reloadAfterSplit"
+            @plan-path="openPrereqPath"
           />
-          <!-- 技能树可学清单（左侧，避让右侧详情面板）：已解锁未学按章分组，点击直达刷题流 -->
+          <!-- 技能树面板（M2）：闯关进度摘要 + 可学清单（左侧，避让右侧详情面板） -->
           <div v-if="skillTreeMode && skillSummary" class="skill-panel">
             <div class="skill-head">
-              <h3>可学清单</h3>
-              <span class="skill-summary mono">
-                🔒{{ skillSummary.locked }} · 可学{{ skillSummary.unlocked }} · 进行{{ skillSummary.learning }} · 已掌握{{ skillSummary.mastered }}
-              </span>
+              <h3>{{ prereqPath ? '补齐路径' : '技能树 · 可学清单' }}</h3>
               <el-button text size="small" @click="toggleSkillTree">关闭</el-button>
             </div>
-            <p class="skill-note">前置（依赖/前提链）全部掌握（绿档 ≥70%）才解锁后继；依赖环上的节点不锁</p>
+            <div class="skill-progress">
+              <div class="skill-progress-track">
+                <div class="skill-progress-fill" :style="{ width: skillProgressPct }" />
+              </div>
+              <span class="skill-progress-text">
+                已掌握 {{ skillSummary.mastered }} / {{ skillTotal }} · 可解锁 {{ skillSummary.unlocked }} · 🔒{{ skillSummary.locked }} · 进行中 {{ skillSummary.learning }}
+              </span>
+            </div>
+            <!-- 学习路径模式（学习路径立项 M1）：目标前置闭包清单，返回可学清单按钮切换 -->
+            <template v-if="prereqPath">
+              <div class="skill-path-head">
+                <span class="skill-path-target">目标：{{ pathTargetName }}（{{ prereqPath.stops.length }} 站）</span>
+                <el-button text size="small" @click="prereqPath = null">← 返回可学清单</el-button>
+              </div>
+              <p class="skill-note">
+                沿依赖边反推的前置闭包（已剔除掌握 ≥70% 的站），按教材章序排布；每站去练直达刷题流
+              </p>
+              <div v-if="prereqPath.truncated" class="skill-note skill-path-truncated">
+                路径过长已截断：仅展示前 {{ PREREQ_PATH_CAP }} 站，其余 {{ prereqPath.truncated }} 站建议按章分批补齐
+              </div>
+              <div class="skill-group">
+                <button
+                  v-for="(stop, i) in prereqPath.stops"
+                  :key="stop.node.id"
+                  class="skill-row"
+                  @click="goSkillPractice(stop.node)"
+                >
+                  <span class="skill-path-idx">{{ i + 1 }}</span>
+                  <span class="skill-name" :title="stop.node.name">
+                    {{ stop.node.name }}
+                    <em v-if="stop.cycleMembers" class="skill-path-cycle" :title="(stop.cycleMembers ?? []).map(n => n.name).join('、')">互为前置</em>
+                    <em v-else-if="(stop.node.mastery ?? 0) > 0" class="skill-path-learning">进行中</em>
+                  </span>
+                  <span class="skill-go">去练 →</span>
+                </button>
+              </div>
+            </template>
+            <template v-else>
+            <p class="skill-note">视图按教材章序分层（第1章在上）；解锁由依赖边决定：前置全部掌握（绿档 ≥70%）才解锁后继；依赖环上的节点不锁</p>
             <div v-if="!skillGroups.length" class="skill-empty aly-empty">
               <span>暂无可学知识点——全部已掌握或被前置锁定</span>
             </div>
@@ -226,6 +263,7 @@
                 <span class="skill-go">去练 →</span>
               </button>
             </div>
+            </template>
           </div>
           <!-- 知识点关联子图（双击知识点弹出，1-hop 邻域） -->
           <KnowledgeSubgraphOverlay
@@ -267,7 +305,8 @@ import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 import { useGraph } from '@/composables/useGraph'
 
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
-import { computeSkillStates, skillStateSummary, unlockedUnlearned } from '@/utils/skillTree'
+import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, computeMainChapters, computePrereqPath, PREREQ_PATH_CAP, type PrereqPath } from '@/utils/skillTree'
+import { chapterColorOf } from '@/constants/knowledgeColors'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 import { fetchNodeNeighbors } from '@/api/knowledge'
 import type { GraphNode, GraphData, NeighborsGraph } from '@/api/knowledge'
@@ -304,6 +343,11 @@ const skillList = computed(() =>
   skillTreeMode.value ? unlockedUnlearned(skillStates.value, store.graphData?.nodes ?? []) : [],
 )
 
+/** 章级组（"第N章"直接挂接，章头概念）排同序号子章组（"N.x"）前的次级键 */
+function chapterLevelRank(name: string): number {
+  return /第\d+章/.test(name) ? 0 : 1
+}
+
 /** 可学清单按章分组（parseHierarchy 并集语义：跨章共享知识点多章同现不藏） */
 const skillGroups = computed(() => {
   if (!skillTreeMode.value) return []
@@ -317,7 +361,12 @@ const skillGroups = computed(() => {
         nodes: kps.filter((n) => skillStates.value.get(n.id)?.state === 'unlocked'),
       }))
       .filter((g) => g.nodes.length > 0)
-      .sort((a, b) => a.chapter.localeCompare(b.chapter, 'zh-CN'))
+      // 组序与技能树视图分层同口径：教材章序优先（音序会把"11 排在 1.2 前"）；
+      // 同章序号时「第N章」直接挂接组（章头概念）排在 N.x 子章组前
+      .sort((a, b) =>
+        chapterOrderOf(a.chapter) - chapterOrderOf(b.chapter)
+        || chapterLevelRank(a.chapter) - chapterLevelRank(b.chapter)
+        || a.chapter.localeCompare(b.chapter, 'zh-CN'))
     for (const g of byChapter) {
       for (const n of g.nodes) seen.add(n.id)
       groups.push(g)
@@ -330,6 +379,7 @@ const skillGroups = computed(() => {
 
 function toggleSkillTree() {
   skillTreeMode.value = !skillTreeMode.value
+  prereqPath.value = null
   if (skillTreeMode.value) {
     overviewMode.value = false
     weakUnlearnedOnly.value = false
@@ -337,6 +387,20 @@ function toggleSkillTree() {
     weakOnly.value = false
     store.selectNode(null)
   }
+}
+
+// ── 学习路径模式（学习路径立项 M1）：详情面板「生成补齐路径」→ 面板切换为路径清单 ──
+const prereqPath = ref<PrereqPath | null>(null)
+const pathTargetName = ref('')
+
+function openPrereqPath() {
+  const target = store.selectedNode
+  if (!target || target.type === 'Chapter') return
+  const data = store.graphData
+  if (!data) return
+  if (!skillTreeMode.value) toggleSkillTree()
+  prereqPath.value = computePrereqPath(target.id, data.nodes, data.edges)
+  pathTargetName.value = target.name
 }
 
 /** 可学清单行 → 直达刷题流（有课程走面板同款；无课程回退 kg_node_name 转发通道） */
@@ -376,6 +440,32 @@ const masteryMap = computed<Record<string, number | null>>(() => {
     map[node.name] = node.mastery ?? null
   }
   return map
+})
+
+/** 技能树视图（M2）章归属标注：知识点 → 主章（名 + 章色），复用 utils/skillTree 的
+ *  computeMainChapters（与锁定判定的同章口径完全一致）：直接挂接章上溯到根章直接子章、
+ *  多父取教材序最小。章色按章名 zh-CN 序稳定分配（见 constants/knowledgeColors），
+ *  未挂接的知识点不给色点。 */
+const skillChapterAssignments = computed(() => {
+  const map = new Map<string, { name: string; color: string }>()
+  if (!store.graphData) return map
+  const mainChapters = computeMainChapters(store.graphData.nodes, store.graphData.edges)
+  const names = [...new Set([...mainChapters.values()].filter(c => c !== '未挂接'))]
+  for (const [nodeId, chapter] of mainChapters) {
+    if (chapter === '未挂接') continue
+    map.set(nodeId, { name: chapter, color: chapterColorOf(names, chapter) })
+  }
+  return map
+})
+
+/** 技能树闯关进度（M2 进度摘要）：已掌握 / 全部知识点 · 可解锁强调 */
+const skillTotal = computed(() => {
+  const s = skillSummary.value
+  return s ? s.locked + s.unlocked + s.learning + s.mastered : 0
+})
+const skillProgressPct = computed(() => {
+  const s = skillSummary.value
+  return s && skillTotal.value ? `${Math.round((s.mastered / skillTotal.value) * 100)}%` : '0%'
 })
 
 // 钻取状态
@@ -452,6 +542,39 @@ const currentGraphData = computed<GraphData | null>(() => {
     skillTreeMode.value
       ? nodes.map(n => ({ ...n, locked: skillStates.value.get(n.id)?.state === 'locked' }))
       : nodes
+
+  // 技能树专属视图（M2）：全图知识点（章/节不参与闯关）+ 仅"依赖/前提"边，
+  // 交给 KG2D 按依赖分层布局；节点注入锁定标记与顶层章归属（名字上色点标注）
+  if (skillTreeMode.value) {
+    const nodes = injectMastery(store.graphData.nodes)
+      .filter(node => node.type !== 'Chapter')
+      .map(node => {
+        const chapter = skillChapterAssignments.value.get(node.id)
+        return {
+          ...node,
+          locked: skillStates.value.get(node.id)?.state === 'locked',
+          chapterColor: chapter?.color,
+          chapterName: chapter?.name,
+        }
+      })
+    const nodeIds = new Set(nodes.map(node => node.id))
+    const edges = store.graphData.edges.filter(edge => (
+      nodeIds.has(edge.source)
+      && nodeIds.has(edge.target)
+      && PREREQ_RELATIONS.has((edge.relationship_name || '').trim())
+    ))
+    const nodeTypes: Record<string, number> = {}
+    for (const node of nodes) nodeTypes[node.type] = (nodeTypes[node.type] || 0) + 1
+    return {
+      nodes,
+      edges,
+      stats: {
+        total_nodes: nodes.length,
+        total_edges: edges.length,
+        node_types: nodeTypes,
+      },
+    }
+  }
 
   // 全图总览：整图渲染（KG2D 章节聚簇布局）。默认"聚焦重点"——
   // 骨架章 ∪ 枢纽（度数前 20%）∪ 薄弱（有记录 <0.3）∪ 搜索焦点；"聚焦重点"开关
@@ -577,6 +700,9 @@ function onFocusEssentialsChange(value: string | number | boolean) {
 const currentScopeSummary = computed(() => {
   const data = currentGraphData.value
   if (!data) return ''
+  if (skillTreeMode.value) {
+    return `技能树视图 · ${data.nodes.length} 知识点 · ${data.edges.length} 依赖边`
+  }
   if (overviewMode.value) {
     const mode = weakUnlearnedOnly.value ? '薄弱/未学视图' : focusEssentials.value ? '聚焦重点' : '全量'
     return `全图总览 · ${data.nodes.length} 节点 · ${data.edges.length} 关系 · ${mode}`
@@ -1058,10 +1184,30 @@ onMounted(async () => {
   }
 }
 
-.skill-summary {
+/* 闯关进度摘要（M2）：已掌握占比进度条 + 四态计数行 */
+.skill-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skill-progress-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-content);
+  overflow: hidden;
+}
+
+.skill-progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--color-primary), #a855f7);
+  transition: width 0.5s ease;
+}
+
+.skill-progress-text {
   font-size: 10px;
   color: var(--text-tertiary);
-  text-align: right;
   line-height: 1.5;
 }
 
@@ -1070,6 +1216,24 @@ onMounted(async () => {
   font-size: 11px;
   color: var(--text-tertiary);
   line-height: 1.6;
+}
+
+/* 学习路径模式：目标行与截断提示 */
+.skill-path-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .skill-path-target {
+    flex: 1;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+}
+
+.skill-path-truncated {
+  color: var(--el-color-warning);
 }
 
 .skill-empty {
@@ -1108,6 +1272,42 @@ onMounted(async () => {
     background: var(--accent-soft);
 
     .skill-go { color: var(--color-primary); }
+  }
+
+  /* 学习路径模式：站序号 / 互为前置环标注 / 进行中标注 */
+  .skill-path-idx {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .skill-path-cycle,
+  .skill-path-learning {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: var(--radius-sm);
+    font-size: 10px;
+    font-style: normal;
+    vertical-align: 1px;
+  }
+
+  .skill-path-cycle {
+    border: 1px solid var(--el-color-warning);
+    color: var(--el-color-warning);
+  }
+
+  .skill-path-learning {
+    border: 1px solid var(--el-color-primary);
+    color: var(--el-color-primary);
   }
 
   .skill-name {

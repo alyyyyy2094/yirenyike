@@ -387,6 +387,10 @@ async function onConfirmIngest() {
     const resp = await ingestQuestions(items)
     const skipped = resp.skipped.length
     ElMessage.success(`已入库 ${resp.ingested} 道题${skipped ? `（${skipped} 道未通过校验被跳过）` : ''}——题库与刷题流即可见`)
+    const warnCount = resp.warnings?.length ?? 0
+    if (warnCount) {
+      ElMessage.warning(`${warnCount} 处选项规范提醒（如答案选项带推导解释），可在题库中复核修改`)
+    }
     qgVisible.value = false
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || e?.message || '入库失败')

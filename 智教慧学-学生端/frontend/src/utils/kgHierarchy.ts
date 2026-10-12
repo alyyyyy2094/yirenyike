@@ -177,6 +177,27 @@ export function tryDrillInto(
 }
 
 /**
+ * 章节子树（含子章递归）的全部知识点 id（防环）。
+ *
+ * 合并链路的"语义挂载"（笔记章挂到基准图已有章下）与笔记内 LLM 抽取的
+ * "笔记章包含已有章"可能同时存在，章树出现环（2026-10-12 实测：
+ * 儿子-兄弟表示法实例 ↔ 儿子-兄弟表示法 互包）——分类题库/做题记录的
+ * 章归组递归在环上失控会卡死渲染。同一章在本次收集内只展开一次。
+ */
+export function collectChapterKpIds(h: HierarchyResult, chapterId: string): Set<string> {
+  const ids = new Set<string>()
+  const visited = new Set<string>()
+  const walk = (id: string) => {
+    if (visited.has(id)) return
+    visited.add(id)
+    for (const kp of h.chapterKnowledgePoints.get(id) || []) ids.add(kp.id)
+    for (const c of h.chapterChildren.get(id) || []) walk(c.id)
+  }
+  walk(chapterId)
+  return ids
+}
+
+/**
  * 全图聚簇确定性布局（图谱可视化第二批）。
  *
  * 按"包含"树把整图分成若干簇（唯一根章时其子章各成一簇，否则顶层章自成一簇），

@@ -9,7 +9,7 @@
  * - 自环边防御性跳过（图数据读接口不过滤自环，极旧数据可能出现）；
  * - 章/节聚合节点不参与四态（章掌握度是聚合值，当门槛会"一章没学完全锁死"）。
  */
-import type { GraphNode, GraphEdge } from '@/api/knowledge'
+import type { GraphData, GraphEdge, GraphNode } from '@/api/knowledge'
 
 export const UNLOCK_BAR = 0.7
 export const PREREQ_RELATIONS = new Set(['依赖', '前提'])
@@ -45,9 +45,14 @@ function findCycleNodes(prereqs: Map<string, string[]>): Set<string> {
 /**
  * 计算全图知识点四态：locked / unlocked（已解锁未学）/ learning（进行中）/ mastered。
  * 返回按节点 id 索引的状态表（不含章节节点）。
+ *
+ * 2026-10-12 拍板修订：**锁定只由跨章前置决定**——前置与节点主章相同（同章）时
+ * 不参与锁定，章内先后由教材顺序保证，避免细术语边（子结点→父结点级）造成碎锁；
+ * 任一端无章归属（未挂接）按跨章处理（保守保留锁定）。环防御不变。
  */
 export function computeSkillStates(nodes: GraphNode[], edges: GraphEdge[]): Map<string, SkillState> {
   const nodeById = new Map(nodes.map((n) => [n.id, n]))
+  const mainChapters = computeMainChapters(nodes, edges)
   const prereqIds = new Map<string, string[]>()
   for (const e of edges) {
     const rel = (e.relationship_name || '').trim()
@@ -71,7 +76,10 @@ export function computeSkillStates(nodes: GraphNode[], edges: GraphEdge[]): Map<
     } else if (m != null) {
       state = 'learning'
     } else {
+      const myChapter = mainChapters.get(node.id)
       for (const pid of prereqIds.get(node.id) || []) {
+        // 同章前置不参与锁定（章内先后由教材顺序保证）
+        if (myChapter && mainChapters.get(pid) === myChapter) continue
         const p = nodeById.get(pid)
         if (!p || p.mastery == null || p.mastery < UNLOCK_BAR) missing.push(p?.name || pid)
       }
@@ -81,6 +89,69 @@ export function computeSkillStates(nodes: GraphNode[], edges: GraphEdge[]): Map<
     states.set(node.id, { state, missing })
   }
   return states
+}
+
+/**
+ * 知识点主章归属（根章的直接子章，即"第N章"级）：优先读节点已注入的 chapterName
+ * （KnowledgeExplore 组装视图数据时注入），否则从"包含"边解析——直接挂接章沿父子链
+ * 上溯、多父（并集归属）取教材序最小者——归入最早可学的章，确定性稳定。
+ * KnowledgeExplore 的章色标注与 computeSkillStates 的同章判定共用此口径。
+ */
+export function computeMainChapters(nodes: GraphNode[], edges: GraphEdge[]): Map<string, string> {
+  const nodeById = new Map(nodes.map(n => [n.id, n]))
+  const parentOf = new Map<string, string>()
+  const directChapter = new Map<string, Set<string>>() // 知识点 → 直接挂接章 id 集（并集语义）
+  for (const e of edges) {
+    if ((e.relationship_name || '').trim() !== '包含') continue
+    const s = nodeById.get(e.source)
+    const t = nodeById.get(e.target)
+    if (!s || !t || s.type !== 'Chapter' || s.id === t.id) continue
+    if (t.type === 'Chapter') {
+      if (!parentOf.has(t.id)) parentOf.set(t.id, s.id)
+    } else {
+      const set = directChapter.get(t.id) || new Set<string>()
+      set.add(s.id)
+      directChapter.set(t.id, set)
+    }
+  }
+  const isChapter = new Set(nodes.filter(n => n.type === 'Chapter').map(n => n.id))
+  const rootCache = new Map<string, string>()
+  const climb = (cid: string): string => {
+    if (rootCache.has(cid)) return rootCache.get(cid)!
+    const chain: string[] = []
+    const seen = new Set<string>([cid])
+    let cur = cid
+    while (!rootCache.has(cur)) {
+      chain.push(cur)
+      const parent = parentOf.get(cur)
+      // 停在顶层章的直接子章（parent 是顶层 / 无 parent），或防环兜底
+      if (!parent || parent === cur || seen.has(parent) || !parentOf.get(parent)) break
+      seen.add(parent)
+      cur = parent
+    }
+    const root = rootCache.get(cur) || nodeById.get(cur)?.name || '未挂接'
+    for (const id of chain) rootCache.set(id, root)
+    return root
+  }
+  const result = new Map<string, string>()
+  for (const n of nodes) {
+    if (n.type === 'Chapter') continue
+    if (n.chapterName) {
+      result.set(n.id, n.chapterName)  // 已注入的字段优先（视图数据组装方注入）
+      continue
+    }
+    const chapters = [...(directChapter.get(n.id) || [])].filter(c => isChapter.has(c))
+    if (!chapters.length) {
+      result.set(n.id, '未挂接')
+      continue
+    }
+    const mains = new Set(chapters.map(climb))
+    // 多父归属（并集语义）取教材序最小者——归入最早可学的章，确定性稳定
+    result.set(n.id, [...mains].sort(
+      (a, b) => chapterOrderOf(a) - chapterOrderOf(b) || a.localeCompare(b, 'zh-CN'),
+    )[0])
+  }
+  return result
 }
 
 /** 可学清单：已解锁未学的知识点（"现在可以学什么"），按中文名序稳定输出 */
@@ -95,4 +166,219 @@ export function skillStateSummary(states: Map<string, SkillState>): Record<Skill
   const summary: Record<SkillNodeState, number> = { locked: 0, unlocked: 0, learning: 0, mastered: 0 }
   for (const s of states.values()) summary[s.state] += 1
   return summary
+}
+
+// ── M2 专属拓扑布局（docs/plans/智教慧学-技能树-依赖解锁闯关地图.md 拍板：依赖分层为底；
+// 2026-10-12 拍板修订：分层改为教材章序锚定，见 STATUS）────
+
+export interface SkillTreeLayout {
+  /** nodeId → 画布坐标（y 随层号向下增大），配合 ECharts graph layout:'none' 渲染 */
+  positions: Map<string, { x: number; y: number }>
+  /** 层数（=章数） */
+  layerCount: number
+  /** 每层标签：章名、节点数、行带首行中心的 y（KG2D 据此画章标签伪节点） */
+  layerLabels: Array<{ y: number; count: number; title: string }>
+}
+
+// 格子 ≥ 最大球径 70 + 球下名字两行；同章一行带内网格排布，层间留依赖边走线空间
+const CELL_W = 116
+const CELL_H = 132
+const MAX_COLS = 8
+const LAYER_GAP_Y = 64
+/** 层标签伪节点相对行带左缘的 x 偏移（KG2D 消费） */
+export const SKILL_LAYER_LABEL_OFFSET_X = 40
+
+/**
+ * 章序：提取「第N章」编号作为教材教学序；数字开头的子章名（"1.1 数据结构的基本概念"→1、
+ * "5.6 哈夫曼树与哈夫曼编码"→5）取首段编号——可学清单按直接挂接章分组时组名是子章级，
+ * 不认子章名会把全部子章组打到无编号章的垫底区（实测"第2章"组跳到"1.1"前）；
+ * 无编号章（笔记/结语等合并章）排在编号章之后（同层内再按名字序稳定排列）。
+ */
+export function chapterOrderOf(name: string): number {
+  const m = name.match(/第(\d+)章/)
+  if (m) return parseInt(m[1] as string, 10)
+  const sub = name.match(/^\s*(\d+)(?:\.\d+)?/)
+  return sub ? parseInt(sub[1] as string, 10) : Number.MAX_SAFE_INTEGER
+}
+
+function pushUniqueList(map: Map<string, GraphNode[]>, key: string, node: GraphNode) {
+  const arr = map.get(key)
+  if (arr) {
+    if (!arr.some(n => n.id === node.id)) arr.push(node)
+  } else {
+    map.set(key, [node])
+  }
+}
+
+/**
+ * 技能树专属布局：按**挂接章的教材序**分层（第1章在上、第8章在下，合并笔记章靠后），
+ * 层内按名字 zh-CN 音序网格排布。章/节节点不参与布局。
+ *
+ * 2026-10-12 拍板修订（原"依赖最长链分层"）：真实图数据体检发现依赖边存在概念粒度
+ * 不一致的链式噪声（细术语逐词互挂，最长链 14+ 层，逐段都"合理"串联却荒谬），撑不起
+ * 精确的拓扑分层——改为章序锚定后视图稳定且与教材对齐。**依赖边保留**：四态解锁判定
+ * （computeSkillStates）与视图连线不受影响，只是不再决定层深。
+ */
+export function computeSkillTreeLayout(data: GraphData): SkillTreeLayout {
+  const nodes = data.nodes.filter(n => n.type !== 'Chapter')
+  const UNGROUPED = '未挂接知识点'
+  const byChapter = new Map<string, GraphNode[]>()
+  for (const n of nodes) {
+    pushUniqueList(byChapter, n.chapterName || UNGROUPED, n)
+  }
+  const chapters = [...byChapter.keys()].sort((a, b) =>
+    chapterOrderOf(a) - chapterOrderOf(b) || a.localeCompare(b, 'zh-CN'))
+
+  const positions = new Map<string, { x: number; y: number }>()
+  const layerLabels: Array<{ y: number; count: number; title: string }> = []
+  let yOffset = 0
+  for (const chapter of chapters) {
+    const members = (byChapter.get(chapter) || [])
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+    members.forEach((n, i) => {
+      positions.set(n.id, {
+        x: (i % MAX_COLS) * CELL_W + CELL_W / 2,
+        y: yOffset + Math.floor(i / MAX_COLS) * CELL_H + CELL_H / 2,
+      })
+    })
+    const rows = Math.max(1, Math.ceil(members.length / MAX_COLS))
+    layerLabels.push({
+      y: yOffset + CELL_H / 2,
+      count: members.length,
+      title: `${chapter} · ${members.length} 点`,
+    })
+    yOffset += rows * CELL_H + LAYER_GAP_Y
+  }
+
+  return { positions, layerCount: chapters.length, layerLabels }
+}
+
+// ── 学习路径生成（docs/plans/智教慧学-学习路径-依赖补齐路径生成.md，2026-10-12 立项）────
+
+/** 补齐路径单站：环上的互为前置节点归并为同一站 */
+export interface PrereqPathStop {
+  node: GraphNode
+  /** 与该站互为前置的环成员（含 node 自身；非环站为 undefined） */
+  cycleMembers?: GraphNode[]
+}
+
+export interface PrereqPath {
+  stops: PrereqPathStop[]
+  /** 闭包超上限被截断的站数 */
+  truncated: number
+  /** 闭包内剔除已掌握前的知识点总数 */
+  totalInClosure: number
+}
+
+export const PREREQ_PATH_CAP = 40
+
+/**
+ * 从目标知识点沿"依赖/前提"边收集传递前置闭包，生成补齐路径（学习路径立项 M1）：
+ * - 闭包而非最短路径（学到一半发现还缺前置是路径产品的经典穿帮）；
+ * - 剔除已掌握（≥UNLOCK_BAR，与染色绿档/解锁线同线）；进行中（0.3~0.7）保留；
+ * - 环成员归并同站（宁解锁勿假锁的路径版），站序 = 主章教材序 → 名字 zh-CN 序
+ *   （与技能树分层、可学清单组序同口径；无编号章靠后由 chapterOrderOf 保证）；
+ * - 目标节点本身是路径的一员（末站语义）；超 PREREQ_PATH_CAP 截断并如实上报。
+ * 纯前端零接口：图数据与掌握度 KnowledgeExplore 已全量持有。
+ */
+export function computePrereqPath(
+  targetId: string,
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+): PrereqPath {
+  const nodeById = new Map(nodes.map((n) => [n.id, n]))
+  const target = nodeById.get(targetId)
+  if (!target || target.type === 'Chapter') {
+    return { stops: [], truncated: 0, totalInClosure: 0 }
+  }
+  // 前置邻接表（target ← source），跳过自环与章节节点
+  const prereqIds = new Map<string, string[]>()
+  for (const e of edges) {
+    const rel = (e.relationship_name || '').trim()
+    if (!PREREQ_RELATIONS.has(rel)) continue
+    if (e.source === e.target) continue
+    const src = nodeById.get(e.source)
+    const dst = nodeById.get(e.target)
+    if (!src || !dst || src.type === 'Chapter' || dst.type === 'Chapter') continue
+    const list = prereqIds.get(e.target) || []
+    list.push(e.source)
+    prereqIds.set(e.target, list)
+  }
+  // 传递闭包（BFS，含目标）
+  const closure = new Set<string>([targetId])
+  const queue = [targetId]
+  while (queue.length) {
+    const cur = queue.shift() as string
+    for (const p of prereqIds.get(cur) || []) {
+      if (!closure.has(p)) {
+        closure.add(p)
+        queue.push(p)
+      }
+    }
+  }
+  // 环归并：闭包内的环成员按环连通分量归并同站（与体检脚本同款归并口径）
+  const cyclic = findCycleNodes(prereqIds)
+  const cycAdj = new Map<string, string[]>()
+  for (const e of edges) {
+    const rel = (e.relationship_name || '').trim()
+    if (!PREREQ_RELATIONS.has(rel)) continue
+    if (cyclic.has(e.source) && cyclic.has(e.target) && closure.has(e.source) && closure.has(e.target)) {
+      if (!cycAdj.has(e.source)) cycAdj.set(e.source, [])
+      cycAdj.get(e.source)!.push(e.target)
+      if (!cycAdj.has(e.target)) cycAdj.set(e.target, [])
+      cycAdj.get(e.target)!.push(e.source)
+    }
+  }
+  const compOf = new Map<string, number>()
+  let comp = 0
+  for (const nid of closure) {
+    if (!cyclic.has(nid) || compOf.has(nid)) continue
+    compOf.set(nid, comp)
+    const stack = [nid]
+    while (stack.length) {
+      const cur = stack.pop() as string
+      for (const nxt of cycAdj.get(cur) || []) {
+        if (!compOf.has(nxt)) {
+          compOf.set(nxt, comp)
+          stack.push(nxt)
+        }
+      }
+    }
+    comp += 1
+  }
+  const mainChapters = computeMainChapters(nodes, edges)
+  // 已掌握剔除（≥UNLOCK_BAR）
+  const kept: PrereqPathStop[] = []
+  for (const nid of closure) {
+    const node = nodeById.get(nid)
+    if (!node) continue
+    if ((node.mastery ?? 0) >= UNLOCK_BAR) continue
+    kept.push({ node })
+  }
+  kept.sort((a, b) => {
+    const ca = mainChapters.get(a.node.id) || ''
+    const cb = mainChapters.get(b.node.id) || ''
+    return chapterOrderOf(ca) - chapterOrderOf(cb)
+      || ca.localeCompare(cb, 'zh-CN')
+      || a.node.name.localeCompare(b.node.name, 'zh-CN')
+  })
+  // 环成员挂到首站（同分量成员不再单独立站）
+  const stops: PrereqPathStop[] = []
+  const seenComp = new Set<number>()
+  for (const stop of kept) {
+    const c = compOf.get(stop.node.id)
+    if (c !== undefined) {
+      if (seenComp.has(c)) continue
+      seenComp.add(c)
+      const members = kept
+        .filter((s) => compOf.get(s.node.id) === c)
+        .map((s) => s.node)
+      stops.push({ node: stop.node, cycleMembers: members })
+    } else {
+      stops.push(stop)
+    }
+  }
+  const truncated = Math.max(0, stops.length - PREREQ_PATH_CAP)
+  return { stops: stops.slice(0, PREREQ_PATH_CAP), truncated, totalInClosure: kept.length }
 }

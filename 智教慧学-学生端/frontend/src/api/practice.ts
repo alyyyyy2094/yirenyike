@@ -16,6 +16,8 @@ export interface QuestionDraft {
 export interface QuestionIngestResult {
   ingested: number
   skipped: { index: number; reason: string }[]
+  /** 选项质量 lint 提醒（卷题清理立项 M2）：已入库，随响应透出供前端明牌 */
+  warnings: { index: number; warning: string }[]
   course_id: number
 }
 
@@ -159,21 +161,31 @@ export const fetchQuestionById = (questionId: number): Promise<Question> => {
   return request.get<Question>(`/practice/questions/${questionId}`)
 }
 
-/** 刷题流抽题：未做过优先 + 做错可重现，排除已做对
+/** 刷题流抽题（2026-10-12 跳过沉底修订）：四档 未做→做错→跳过→排除已做对
  *  @param kgNodeNames 章节下知识点集合；空=不限知识点
  *  @param excludeQuestionId 排除刚做过的题
  *  @param sourcePaperId 来源试卷过滤（试卷模块随机刷）
- *  excludeQuestionIds排除本轮出现题；question为null须区分本轮耗尽和全部做对
+ *  excludeQuestionIds 排除本轮出现题；question 为 null 须区分本轮耗尽和全部做对
+ *  @param excludeIds 会话内已见题 id（短期去重，后端截断上限 20）
+ *  question 为 null = 范围内已刷完；served_tier 明牌本轮命中档（耗尽=exhausted）
  */
 export const fetchNextQuestion = (
   courseId: number,
   kgNodeNames: string[] = [],
   excludeQuestionId?: number,
   sourcePaperId?: number,
-  excludeQuestionIds: number[] = []
+  excludeQuestionIds: number[] = [],
+  excludeIds: number[] = []
 ): Promise<{
   question: Question | null
-  stats: { total: number; untouched: number; wrong: number; done_right: number }
+  stats: {
+    total: number
+    untouched: number
+    wrong: number
+    skipped: number
+    done_right: number
+    served_tier: 'untouched' | 'wrong' | 'skipped' | 'exhausted'
+  }
   reason_code?: 'session_exhausted' | 'completed' | 'empty_scope'
 }> => {
   return request.get('/practice/next-question', {
@@ -183,9 +195,14 @@ export const fetchNextQuestion = (
       exclude_question_id: excludeQuestionId,
       exclude_question_ids: excludeQuestionIds.length ? excludeQuestionIds.join(',') : undefined,
       source_paper_id: sourcePaperId,
+      exclude_ids: excludeIds.join(','),
     }
   })
 }
+
+/** 刷题流跳过落痕（跳过沉底立项 M1）：未判分行记"已见未做"，抽题池据此沉底；不算作答 */
+export const skipQuestion = (questionId: number): Promise<{ skipped: boolean }> =>
+  request.post(`/practice/questions/${questionId}/skip`)
 
 /** 课程全部题目的做题三态：'right' | 'wrong'；无键 = 未做 */
 export const fetchQuestionStatus = (courseId: number): Promise<Record<string, 'right' | 'wrong'>> => {

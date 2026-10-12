@@ -17,10 +17,12 @@ async def check(base_url):
         require(unauthorized.status_code in (401, 403), "卡点列表须登录")
         tokens, emails = [], []
         for _ in range(2):
+            # 一次性验收账号：邮箱与口令均随机生成，不留固定测试凭据
+            password = f"S{uuid4().hex}aA!"
             email = f"verify-stuck-{uuid4().hex[:10]}@chuma.local"
             await request("POST", "/api/auth/register/student", json={"stu_name": "卡点HTTP验收",
-                          "stu_email": email, "stu_pwd": "Demo2026!"})
-            login = await request("POST", "/api/auth/login", json={"email": email, "password": "Demo2026!",
+                          "stu_email": email, "stu_pwd": password})
+            login = await request("POST", "/api/auth/login", json={"email": email, "password": password,
                                   "user_type": "student"})
             tokens.append(login["access_token"])
             emails.append(email)

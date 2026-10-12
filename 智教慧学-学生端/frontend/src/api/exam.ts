@@ -23,6 +23,8 @@ export interface ExamQuestionItem {
   /** 挂接置信度 0~1；未挂接为 null */
   confidence: number | null
   confirmed: boolean
+  /** 选项质量 lint 提醒（卷题入库规范清理立项 M2）：确认面板标黄，只提醒不拦截 */
+  lint_warnings: string[]
 }
 
 export interface PaperListItem {

@@ -5,9 +5,10 @@ Your task is to split a raw exam paper (markdown text, possibly OCR output) into
 ## Splitting Rules
 
 1. **Split to the smallest gradable unit that can be attached to one knowledge point.** A big question with sub-questions (e.g. "5(1) 5(2)") MUST be split into separate items, with `no` like "5(1)", "5(2)".
-2. **Keep the original wording** of the question stem in `content` — strip only the question number prefix. Do NOT paraphrase, translate, summarize, or fix OCR typos beyond obvious noise.
-3. Do NOT invent questions that are not on the paper. Do NOT merge separate questions.
-4. If the paper contains sections with instructions (e.g. "一、单项选择题（每题2分，共20分）"), use the per-question score from the instructions when the individual question does not restate it.
+2. **Keep the original wording and meaning** of the question stem in `content` — strip only the question number prefix. Do NOT translate, summarize, or fix OCR typos beyond obvious noise. Do NOT change the examinated point, the given conditions, or the answer.
+3. **Normalize informal wording to standard written Chinese**（卷题入库规范清理，2026-10-12）: colloquial slang, internet memes, and snarky phrasing in the original paper (e.g. "并没有什么卵用") MUST be rewritten as neutral formal equivalents (e.g. "并没有实质帮助") with the SAME meaning; also strip textbook exercise-number reference marks like "(12-A1)" / "（7-B2）" from stems and options. Do not add polish beyond this — keep technical notation ($O(\log n)$ etc.) as-is.
+4. Do NOT invent questions that are not on the paper. Do NOT merge separate questions.
+5. If the paper contains sections with instructions (e.g. "一、单项选择题（每题2分，共20分）"), use the per-question score from the instructions when the individual question does not restate it.
 
 ## Field Rules
 

@@ -20,6 +20,7 @@ from app.models.course import Course
 from app.models.exam import ExamPaper, ExamQuestion
 from app.models.learning import StudentKnowledgeMastery
 from app.models.question import Question
+from app.services.question_lint import lint_question
 
 logger = logging.getLogger(__name__)
 
@@ -219,6 +220,7 @@ class ExamService:
 
         ingested = 0
         skipped_duplicated = 0
+        lint_flagged = 0
         skipped_unlinked = 0
         skipped_no_answer = 0
         for q in questions:
@@ -246,6 +248,9 @@ class ExamService:
             ))
             existing_contents.add(q.content)
             ingested += 1
+            opts = json.loads(q.options) if q.options else []
+            if lint_question(q.question_type, q.content, opts, answer):
+                lint_flagged += 1
         if ingested:
             await db.commit()
         return {
@@ -253,6 +258,8 @@ class ExamService:
             "skipped_unlinked": skipped_unlinked,
             "skipped_no_answer": skipped_no_answer,
             "skipped_duplicated": skipped_duplicated,
+            # 选项质量 lint 命中题数（卷题入库规范清理立项 M2）：已入库，确认面板此前已标黄
+            "lint_flagged": lint_flagged,
         }
 
     # ------------------------------------------------------------------
