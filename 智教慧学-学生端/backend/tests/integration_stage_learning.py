@@ -8,6 +8,7 @@ import secrets
 import socket
 import subprocess
 import sys
+import tempfile
 from uuid import uuid4
 from datetime import datetime,timezone
 
@@ -93,8 +94,8 @@ async def check(args):
         for label,command in (
             ('age',[sys.executable,str(bridge),'serve','--confirm-stage-database']),
             ('backend',[sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1','--port','8009'])):
-            # output_base 已 resolve 规范化（绝对路径、无 .. 序列）
-            log=open(output_base.with_suffix('.'+label+'.log'),'wb')
+            # 子进程日志是一次性诊断（只写不读、终了即弃），走系统临时文件——用户路径仅用于最终报告写出
+            log=tempfile.TemporaryFile()
             logs.append(log)
             process=subprocess.Popen(command,env=env,cwd=root,stdout=log,stderr=subprocess.STDOUT,
                                      creationflags=subprocess.CREATE_NO_WINDOW)
