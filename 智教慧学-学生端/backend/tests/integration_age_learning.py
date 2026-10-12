@@ -259,6 +259,42 @@ async def check():
                 card_result = await ReviewService().generate_cards(students[0],db,['顺序栈'],graph_names[2])
                 assert card_result['created']==['顺序栈']
             print('真实AGE/业务SQL：生成节点校验、权威掌握度、无效生成保留旧计划、双学生与每日快照通过')
+            # 随机库中的独立多父图；前述验收结束后换绑测试课程，整库最终清理。
+            aggregate_name='b_age_'+uuid4().hex
+            aggregate_data=json.loads(await asyncio.to_thread(run,bridge,'aggregate','--aggregate-graph',aggregate_name))
+            stack_uid=next(n['uid'] for n in aggregate_data['nodes'] if n['name']=='栈')
+            from app.services.mastery_service import MasteryService
+            from app.models.learning import StudentCourseMastery
+            async with async_session() as db:
+                g=KgGraph(graph_name=aggregate_name,original_filename='原创多父聚合',status='completed',scope='material')
+                db.add(g)
+                await db.flush()
+                # 正式PG约束课程名唯一，不创建第二门同名课程。
+                c=await db.get(Course,cids[0])
+                c.kg_id=g.id
+                await db.flush()
+                aggregate_cid=c.course_id
+                row=await db.get(StudentKnowledgeMastery,(students[0],c.course_id,'栈'))
+                if row is None:
+                    row=StudentKnowledgeMastery(stu_id=students[0],course_id=c.course_id,kg_node_name='栈')
+                    db.add(row)
+                row.kg_id,row.kg_node_uid,row.kg_degree=g.id,stack_uid,5
+                row.answered_count,row.correct_count=1,1
+                await db.commit()
+            response=await request('GET','/api/learning/mastery/hierarchy',params={'course_id':aggregate_cid})
+            response.raise_for_status()
+            h=response.json()
+            assert (h['course_degree'],h['course_process'])==(2.5,.5)
+            assert [ch['knowledge_points'][0]['name'] for ch in h['chapters']]==['栈','栈']
+            response=await request('GET','/api/learning/mastery/hierarchy',1,params={'course_id':aggregate_cid})
+            response.raise_for_status()
+            assert (response.json()['course_degree'],response.json()['course_process'])==(0,0)
+            async with async_session() as db:
+                await MasteryService().sync_course_mastery(students[0],aggregate_cid,db)
+                await db.commit()
+                row=await db.get(StudentCourseMastery,(students[0],aggregate_cid))
+                assert (row.course_degree,row.course_process)==(2.5,.5)
+            print('真实AGE/PG/HTTP：多父跨章共享展示保留、唯一单元汇总2.5/50%、双学生与课程缓存一致')
         await engine.dispose()
         print('base→024、真实AGE/JWT/跨图、补题确认、操作题HTTP图UID/入账、闪卡快照、引导SSE显式替身及确认迁移零覆盖通过')
     finally:
