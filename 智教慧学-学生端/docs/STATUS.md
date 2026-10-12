@@ -3,7 +3,13 @@
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
 > 更新日期：2026-10-12
 
-## 2026-10-12 B仓库做题逻辑复核（最新）
+## 2026-10-12 skill-tree-m2 rebase 最新主线并发起 PR #23（最新）
+
+- [x] 应用户确认推送 feature/skill-tree-m2（远端首建分支，原 12 个提交）；发 PR 前按规范 rebase origin/main（PR #21 合入的 B 学习状态 5 提交），12 个提交逐个重放。
+- [x] 冲突解决：文档层（STATUS/CHANGELOG）一律保留双方历史——B 主线 5 节置顶、技能树/立项各节按原时序插入；代码层 6 文件——practice.py 与 practice_service.py 保留双排除通道（exclude_question_ids 1000 上限 422 校验 + exclude_ids 会话 20 上限，后端 seen 集合并集）、planned.ts 契约描述合并并保留 skip 端点、Practice.vue 三套能力并存（flowRound 本轮记录 + skip API 落痕 + sessionStorage 会话去重），loadFlowQuestion 双参数同传。
+- [x] 验证：backend 全量 **339** OK、ai 全量 **310** passed、vitest **88** passed、vue-tsc 0 错误；迁移单 head 024；force-with-lease 重推后 **PR #23 已发起**待 review。
+
+## 2026-10-12 B仓库做题逻辑复核
 
 - [x] fetch后main仍108b657，远端B仍1f13719；远端未包含本地9e09753的填空/本轮刷题修复。按用户要求完整撤销关键词未提交试验稿11处修改并删除试验文档，保留已有B提交，再基于9e09753重做。
 - [x] 概念填空采用完整简短肯定答句，拒绝任意子串/否定/矛盾/疑问；题库支持keyword_answers与match_modes，数值/代码默认精确等价。修排除ID超长整数转换异常、相似题忙碌return误清锁、旧账号/范围异步响应污染状态。
