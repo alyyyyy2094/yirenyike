@@ -3,7 +3,13 @@
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
 > 更新日期：2026-10-13
 
-## 2026-10-13 冗余清理——exclude_ids 死通道 + README 接口表去重（最新）
+## 2026-10-13 修复 agent 模式 NameError 崩溃——orchestrator 漏导入 current_stuck_points（最新）
+
+- [x] 用户报"问答 agent 模式用不了"：ai 日志实锤 `Agent stream error: name 'current_stuck_points' is not defined`（00:27/00:28 两次；backend 侧 200 但 SSE 流内部崩，前端表现为"⚠️ 出错了"）。根因：**cc64685**（10-09 卡点消费注入）在 orchestrator.py 增加 `stuck_prompt(current_stuck_points.get())` 时漏改相邻 import 行（只导入 `current_reader_profile`），缺陷潜伏 4 天——agent 请求只要到达 orchestrator 即必崩；前期被本机代理 TLS 劫持掩盖（请求常到不了 LLM，被误判为网络问题）。
+- [x] 修复：import 行补 `current_stuck_points`；重启 ai 服务（8001）后实测全链路——注册/登录/SSE 200，事件序列 `run.started → 工具调用多步 → knowledge.hit → answer.delta ×15` 无错误；ai 全量 **310** 过。**本地 ai 服务已重启加载修复，agent 模式即已恢复可用**。
+- [ ] 遗留观察：卡点注入的 agent 路径 4 天无真实调用暴露（10-09 冒烟只覆盖 quick/deep）——"三模式注入"类改动须三模式都过冒烟，已记为教训。
+
+## 2026-10-13 冗余清理——exclude_ids 死通道 + README 接口表去重
 
 - [x] ① 删除刷题流 `exclude_ids` 死通道：PR #24 前端收敛后零消费者，路由参数/解析/透传（practice.py）、service 签名与 docstring（practice_service.py）、专属测试（test_practice_next.py）一并清理——沉底语义测试改走 `exclude_question_ids`，capped 测试删除（单数 `exclude_question_id` 与 `exclude_question_ids` 的 service/路由覆盖已在 150/193/68/223 行充分）；seen 并集简化为 `{当前题} ∪ 本轮已见`。backend 全量 **338** OK（原 339 减 1 个删除的测试）。
 - [x] ② README 接口表去重：错题统计 ×3 / 巩固闭环 ×3 / 学习与掌握度 ×2 / 题目练习 ×2 / 图谱 ×2，各组保留最全一行共删 7 行残缺重复条目；"题目练习"描述同步为 `exclude_question_ids` 口径。
