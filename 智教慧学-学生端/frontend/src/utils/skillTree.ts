@@ -189,12 +189,16 @@ const LAYER_GAP_Y = 64
 export const SKILL_LAYER_LABEL_OFFSET_X = 40
 
 /**
- * 章序：提取「第N章」编号作为教材教学序；无编号章（笔记/结语等合并章）排在
- * 编号章之后（同层内再按名字序稳定排列）。
+ * 章序：提取「第N章」编号作为教材教学序；数字开头的子章名（"1.1 数据结构的基本概念"→1、
+ * "5.6 哈夫曼树与哈夫曼编码"→5）取首段编号——可学清单按直接挂接章分组时组名是子章级，
+ * 不认子章名会把全部子章组打到无编号章的垫底区（实测"第2章"组跳到"1.1"前）；
+ * 无编号章（笔记/结语等合并章）排在编号章之后（同层内再按名字序稳定排列）。
  */
 export function chapterOrderOf(name: string): number {
   const m = name.match(/第(\d+)章/)
-  return m ? parseInt(m[1] as string, 10) : Number.MAX_SAFE_INTEGER
+  if (m) return parseInt(m[1] as string, 10)
+  const sub = name.match(/^\s*(\d+)(?:\.\d+)?/)
+  return sub ? parseInt(sub[1] as string, 10) : Number.MAX_SAFE_INTEGER
 }
 
 function pushUniqueList(map: Map<string, GraphNode[]>, key: string, node: GraphNode) {

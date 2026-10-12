@@ -86,7 +86,7 @@
               :plain="!overviewMode"
               @click="toggleOverview"
             >全图总览</el-button>
-            <el-tooltip content="专属闯关视图：知识点按依赖分层排布（上游在上、下游在下），前置全部掌握才解锁后继；名字上色点 = 所属章，左侧可学清单直达刷题">
+            <el-tooltip content="专属闯关视图：知识点按教材章序分层（第1章在上、合并笔记章靠后），解锁由依赖边决定——前置全部掌握才解锁后继；名字上色点 = 所属章，左侧可学清单直达刷题">
               <el-button
                 size="small"
                 :type="skillTreeMode ? 'primary' : 'default'"
@@ -221,7 +221,7 @@
                 已掌握 {{ skillSummary.mastered }} / {{ skillTotal }} · 可解锁 {{ skillSummary.unlocked }} · 🔒{{ skillSummary.locked }} · 进行中 {{ skillSummary.learning }}
               </span>
             </div>
-            <p class="skill-note">按依赖分层排布（上游在上）：前置全部掌握（绿档 ≥70%）才解锁后继；依赖环上的节点不锁</p>
+            <p class="skill-note">视图按教材章序分层（第1章在上）；解锁由依赖边决定：前置全部掌握（绿档 ≥70%）才解锁后继；依赖环上的节点不锁</p>
             <div v-if="!skillGroups.length" class="skill-empty aly-empty">
               <span>暂无可学知识点——全部已掌握或被前置锁定</span>
             </div>
@@ -311,6 +311,11 @@ const skillList = computed(() =>
   skillTreeMode.value ? unlockedUnlearned(skillStates.value, store.graphData?.nodes ?? []) : [],
 )
 
+/** 章级组（"第N章"直接挂接，章头概念）排同序号子章组（"N.x"）前的次级键 */
+function chapterLevelRank(name: string): number {
+  return /第\d+章/.test(name) ? 0 : 1
+}
+
 /** 可学清单按章分组（parseHierarchy 并集语义：跨章共享知识点多章同现不藏） */
 const skillGroups = computed(() => {
   if (!skillTreeMode.value) return []
@@ -324,8 +329,12 @@ const skillGroups = computed(() => {
         nodes: kps.filter((n) => skillStates.value.get(n.id)?.state === 'unlocked'),
       }))
       .filter((g) => g.nodes.length > 0)
-      // 组序与技能树视图分层同口径：教材章序优先（音序会把"11 排在 1.2 前"）
-      .sort((a, b) => chapterOrderOf(a.chapter) - chapterOrderOf(b.chapter) || a.chapter.localeCompare(b.chapter, 'zh-CN'))
+      // 组序与技能树视图分层同口径：教材章序优先（音序会把"11 排在 1.2 前"）；
+      // 同章序号时「第N章」直接挂接组（章头概念）排在 N.x 子章组前
+      .sort((a, b) =>
+        chapterOrderOf(a.chapter) - chapterOrderOf(b.chapter)
+        || chapterLevelRank(a.chapter) - chapterLevelRank(b.chapter)
+        || a.chapter.localeCompare(b.chapter, 'zh-CN'))
     for (const g of byChapter) {
       for (const n of g.nodes) seen.add(n.id)
       groups.push(g)

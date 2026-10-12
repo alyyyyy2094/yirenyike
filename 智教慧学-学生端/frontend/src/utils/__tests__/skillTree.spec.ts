@@ -260,4 +260,13 @@ describe('computeSkillTreeLayout（M2 章序锚定布局，2026-10-12 拍板修�
     expect(chapterOrderOf('结语：数据结构的知识脉络')).toBe(Number.MAX_SAFE_INTEGER)
     expect(chapterOrderOf('哈希冲突处理笔记')).toBe(Number.MAX_SAFE_INTEGER)
   })
+
+  it('chapterOrderOf：数字开头子章名取首段编号（可学清单组名是子章级）', () => {
+    expect(chapterOrderOf('1.1 数据结构的基本概念')).toBe(1)
+    expect(chapterOrderOf('5.6 哈夫曼树与哈夫曼编码')).toBe(5)
+    // 子章组回到所属章的序位：1.1 排在"第2章"前（修前全部子章组垫底）
+    expect(chapterOrderOf('1.1 数据结构的基本概念')).toBeLessThan(chapterOrderOf('第2章 线性表'))
+    // 无编号章仍在编号章之后
+    expect(chapterOrderOf('我的排序笔记')).toBeGreaterThan(chapterOrderOf('第8章 排序'))
+  })
 })
