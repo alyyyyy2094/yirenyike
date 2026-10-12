@@ -6,8 +6,10 @@
 串联却荒谬，撑不起拓扑分层；拍板修订见 STATUS）。依赖边质量仍影响三处解锁语义。
 
 清单口径（环分量同前端旧版收缩逻辑）：
-  A. 无前置枢纽——零前置知识点中全关系度数排名前 15% 者：大章概念理应有前置
-     （如"图"应依赖 树），零前置多为依赖边漏建，解锁入口失真；
+  A. 无前置枢纽——零前置知识点中全关系度数排名前 15% 者：2026-10-12 同章依赖边
+     全量清退后，依赖边只承载**跨章先修时序**（解锁判定同章边不锁、章内先后由教材
+     顺序保证），故零前置=无跨章前置，仅作跨章入口的信息性提示（如跨章枢纽概念
+     "图"确应依赖"树"），不再视为章内失真；
   B. 前置环集群——沿依赖边互指的连通分量（解锁判定宁解锁勿假锁，环=全员解锁）：
      同域概念互指应定单向或删边；
   C. 跨章方向可疑边——前置节点的主章教材序 **晚于** 依赖方主章（如"栈→队列"、
@@ -199,8 +201,8 @@ def audit(graph_name: str | None = None) -> None:
     ranked = sorted(kp_ids, key=lambda nid: degree.get(nid, 0), reverse=True)
     hub_cut = max(1, round(len(kp_ids) * HUB_TOP_FRACTION))
     hub_ids = {nid for nid in ranked[:hub_cut] if not prereq.get(nid)}
-    print(f"[audit] A. 无前置枢纽（度数前 {HUB_TOP_FRACTION:.0%} 且零前置）{len(hub_ids)} 个"
-          "——大章/核心概念理应有前置，漏建让'现在可学'失真：")
+    print(f"[audit] A. 跨章零前置枢纽（度数前 {HUB_TOP_FRACTION:.0%} 且零前置）{len(hub_ids)} 个"
+          "——同章边已清退，零前置=无跨章前置；仅跨章枢纽概念需补边（章内时序由教材顺序保证）：")
     for nid in sorted(hub_ids, key=lambda x: degree.get(x, 0), reverse=True):
         downstream = [name(other) for other, sources in prereq.items() if nid in sources]
         print(f"  {name(nid)}（度 {degree.get(nid, 0)}｜{chap(nid)}｜下游 {len(downstream)} 个："
@@ -244,7 +246,8 @@ def audit(graph_name: str | None = None) -> None:
         print(f"  {name(s)} -> {name(d)}   ｜{c}")
 
     print(
-        "[audit] 裁决提示：A 类补边方向 = 先修概念 → 该枢纽；B 类同域互指定单向（更基础者为 source）；\n"
+        "[audit] 裁决提示：A 类补边方向 = 先修概念 → 该枢纽（仅跨章枢纽需补，章内零前置正常）；"
+        "B 类同域互指定单向（更基础者为 source）；\n"
         "        C1 类核对教材序后翻转或删除；C2 类同章边可删（分层已用章序锚定，删后仅影响解锁判定）。\n"
         "        全部为只读体检，修复请走图谱页节点/边 CRUD 或合并链路，勿直接改库。"
     )
