@@ -32,3 +32,26 @@ class FillEquivalenceTests(unittest.TestCase):
             with self.assertRaises(ValueError): self.score(standard,'')
         self.assertEqual(self.score('A','B',{'accepted_answers':['B']}),0)
         self.assertEqual(self.score('A','',{'accepted_answers':[['']]}),0)
+
+    def test_concept_accepts_short_affirmative_answer_frames(self):
+        for answer in ('后进先出的方式','栈采用后进先出的方式','采用 LIFO 原则','栈的访问顺序是后进先出。'):
+            with self.subTest(answer=answer): self.assertEqual(self.score('后进先出',answer),10)
+        self.assertEqual(self.score('顺序存储','数组使用顺序存储结构'),10)
+
+    def test_keyword_is_not_arbitrary_substring(self):
+        for answer in ('不是后进先出','不要采用后进先出','后进先出或先进先出','not LIFO',
+                       '后进先出错误','可能是后进先出','后进先出？','FIFOLIFO'):
+            with self.subTest(answer=answer): self.assertEqual(self.score('后进先出',answer),0)
+        for expected,answer in (('n','变量名为n'),('O(n)','采用O(n)原则'),('3','有3个')):
+            self.assertEqual(self.score(expected,answer),0)
+
+    def test_explicit_keyword_answers_and_exact_mode(self):
+        rules={'keyword_answers':[['顺序存储','连续内存']]}
+        self.assertEqual(self.score('连续的内存空间','数组采用连续内存',rules),10)
+        self.assertEqual(self.score('栈顶','是栈顶',{'match_modes':['exact']}),0)
+        self.assertEqual(self.score('顺序存储','采用任意答案',{'keyword_answers':[[' ']]}),0)
+
+    def test_correct_negative_term_and_order_are_preserved(self):
+        self.assertEqual(self.score('不稳定','该排序是不稳定排序'),10)
+        self.assertEqual(self.score('不稳定','该排序不是不稳定排序'),0)
+        self.assertEqual(self.score('C,B','先C,再B'),0)

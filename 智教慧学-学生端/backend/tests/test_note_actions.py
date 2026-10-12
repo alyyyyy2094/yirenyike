@@ -216,7 +216,8 @@ class IngestQuestionsTests(unittest.IsolatedAsyncioTestCase):
             await self.svc.ingest_questions(self.db, [self._item()], course_id=99)
 
     async def test_ingest_preserves_fill_rules_but_rejects_dict_choice(self):
-        rules={'accepted_answers':[['头节点']],'case_sensitive':False}
+        rules={'accepted_answers':[['头节点']],'case_sensitive':False,
+               'keyword_answers':[['头结点']], 'match_modes':['keyword']}
         result=await self.svc.ingest_questions(self.db,[self._item(question_type='Fill_blanks',
             question_answer='头结点',question_options=rules),self._item(question_options={'A':'答案','B':'错误'})],course_id=1)
         self.assertEqual(result['ingested'],1)

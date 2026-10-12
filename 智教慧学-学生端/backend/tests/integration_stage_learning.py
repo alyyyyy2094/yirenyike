@@ -187,18 +187,30 @@ async def check(args):
             async with sessions() as db:
                 fill_question=await db.get(Question,qfill)
                 old_options=fill_question.question_options
+                old_answer=fill_question.question_answer
                 fill_question.question_options={'accepted_answers':[['丙'],['乙']]}
                 await db.commit()
             try:
                 assert (await submit(qfill,'丙,Ｂ'))['do_score']==10
                 assert (await submit(qfill,'C,B,额外'))['do_score']==0
                 assert (await submit(qfill,'C,B'))['do_score']==10
+                async with sessions() as db:
+                    fill_question=await db.get(Question,qfill)
+                    fill_question.question_answer='后进先出,栈顶'
+                    fill_question.question_options={'match_modes':['keyword','keyword']}
+                    await db.commit()
+                assert (await submit(qfill,'栈采用后进先出的方式,只在栈顶操作'))['do_score']==10
+                assert (await submit(qfill,'不是后进先出,栈顶'))['do_score']==5
+                assert (await submit(qfill,'先进先出也可能后进先出,栈顶'))['do_score']==5
             finally:
                 async with sessions() as db:
                     fill_question=await db.get(Question,qfill)
                     fill_question.question_options=old_options
+                    fill_question.question_answer=old_answer
                     await db.commit()
+            assert (await submit(qfill,'C,B'))['do_score']==10
             report['checks'].append('真实HTTP填空：题库多答案/全角10分、多余答案0分、规则注入恢复')
+            report['checks'].append('真实HTTP规范概念答句10分/否定矛盾首空不得分，原标准恢复')
             point=await req('POST','/api/stuck-points',json={'confirmed':True,'kg_id':fixture['gids'][0],
                 'node_name':'栈','description':'原创暂存：出栈顺序困惑','source':'manual'})
             assert point['kg_node_uid']==fixture['uids'][0]

@@ -110,7 +110,8 @@ class PracticeService:
                     skipped.append({"index": idx, "reason": "options_answer_mismatch"})
                     continue
             elif qtype in FILL_TYPES and isinstance(options, dict):
-                options = {key: options[key] for key in ('accepted_answers', 'case_sensitive') if key in options}
+                options = {key: options[key] for key in ('accepted_answers', 'case_sensitive',
+                    'keyword_answers', 'match_modes') if key in options}
             else:
                 options = None
             if qtype == "true_false" and answer.casefold() not in ("true", "false"):

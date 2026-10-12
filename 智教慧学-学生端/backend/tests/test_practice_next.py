@@ -208,7 +208,7 @@ class NextQuestionTests(unittest.IsolatedAsyncioTestCase):
             for param in ("source_paper_id", "exclude_question_id"):
                 self.assertEqual((await client.get("/api/practice/next-question",
                     params={"course_id": 1, param: 0})).status_code, 422)
-            for value in ('0','-1','1,','1.5','１','1,' * 1001):
+            for value in ('0','-1','1,','1.5','１','1,' * 1001,'9' * 5000):
                 self.assertEqual((await client.get('/api/practice/next-question',
                     params={'course_id':1,'exclude_question_ids':value})).status_code,422)
             excluded=f'{self.q2.question_id},{self.q3.question_id}'

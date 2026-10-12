@@ -204,7 +204,7 @@ async def get_next_question(
     excluded = []
     if exclude_question_ids:
         values = exclude_question_ids.split(',')
-        if len(values) > 1000 or any(not value.isascii() or not value.isdecimal()
+        if len(values) > 1000 or any(len(value) > 19 or not value.isascii() or not value.isdecimal()
                 or not 0 < int(value) <= 9223372036854775807 for value in values):
             raise HTTPException(status_code=422, detail="本轮排除ID须为正整数，最多1000个")
         excluded = list(dict.fromkeys(map(int, values)))

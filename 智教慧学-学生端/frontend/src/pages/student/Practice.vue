@@ -1061,11 +1061,13 @@ const skipFlowQuestion = async () => {
 }
 
 const restartRound = async () => {
+  if (flowLoading.value) return
   flowRound.value = { seen: [], skipped: [] }
   saveRound()
   await loadFlowQuestion()
 }
 const resumeSkipped = async () => {
+  if (flowLoading.value) return
   flowRound.value = { seen: flowRound.value.seen.filter(id => !flowRound.value.skipped.includes(id)), skipped: [] }
   saveRound()
   await loadFlowQuestion()
@@ -1077,6 +1079,7 @@ const loadFlowQuestion = async (excludeId?: number) => {
   const courseId = Number(route.query.module)
   if (!courseId) return
   restoreRound()
+  const requestRoundKey = activeRoundKey()
   flowLoading.value = true
   try {
     if (flowRound.value.seen.length >= 1000) {
@@ -1086,6 +1089,7 @@ const loadFlowQuestion = async (excludeId?: number) => {
       return
     }
     const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId, flowPaperId.value, flowRound.value.seen)
+    if (requestRoundKey !== activeRoundKey()) return
     flowStats.value = resp.stats
     if (!resp.question) {
       flowExhausted.value = true
@@ -1104,6 +1108,7 @@ const loadFlowQuestion = async (excludeId?: number) => {
     showKnowledge.value = false
   } catch (e) {
     console.error('抽题失败:', e)
+    if (requestRoundKey !== activeRoundKey()) return
     ElMessage.error('抽题失败，请重试')
     questions.value = []
     flowLoadError.value = true
@@ -1114,16 +1119,18 @@ const loadFlowQuestion = async (excludeId?: number) => {
 
 /** 刷题流：找同知识点的相似题（排除当前题；没有则提示） */
 const flowSimilar = async () => {
+  if (flowLoading.value) return
   const node = currentQuestion.value?.kg_node_name
   if (!node) {
     ElMessage.warning('该题未挂接知识点，无法找相似题')
     return
   }
+  const requestRoundKey = activeRoundKey()
   try {
-    if (flowLoading.value) return
     flowLoading.value = true
     const resp = await fetchNextQuestion(Number(route.query.module), [node], currentQuestion.value?.question_id,
       flowPaperId.value, flowRound.value.seen)
+    if (requestRoundKey !== activeRoundKey()) return
     if (!resp.question) {
       ElMessage.info(`「${node}」暂无本轮未看过的待做题`)
       return
@@ -1137,6 +1144,7 @@ const flowSimilar = async () => {
     ElMessage.success(`已切换至「${node}」的另一道题`)
   } catch (e) {
     console.error('找相似题失败:', e)
+    if (requestRoundKey !== activeRoundKey()) return
     ElMessage.error('找相似题失败')
   } finally {
     flowLoading.value = false
