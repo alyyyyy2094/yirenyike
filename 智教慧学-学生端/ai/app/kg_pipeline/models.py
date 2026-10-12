@@ -157,3 +157,7 @@ class PipelineResult(BaseModel):
     pruned_nodes: int = 0              # 剪枝剔除节点总数（孤立点剔除 + 词表兜底 + 规模截断）
     chapter_coverage: float = 0.0      # 章节覆盖率：挂上章节的知识点 / 知识点总数（0~1）
     elapsed_seconds: float = 0.0       # 全流程耗时（秒）
+    # 依赖边体检（2026-10-12 立项：与 audit_dependency_edges.py 脚本同一体检核）——
+    # 结构化报告 dict（A 跨章零前置枢纽 / B 前置环 / C1 方向可疑 / C2 同章计数 / D 分布），
+    # backend 落 kg_graphs.quality_report.audit；体检失败安静降级为 None 不阻断构建
+    dependency_audit: Optional[dict] = None

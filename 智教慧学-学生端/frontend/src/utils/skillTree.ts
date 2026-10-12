@@ -253,3 +253,132 @@ export function computeSkillTreeLayout(data: GraphData): SkillTreeLayout {
 
   return { positions, layerCount: chapters.length, layerLabels }
 }
+
+// ── 学习路径生成（docs/plans/智教慧学-学习路径-依赖补齐路径生成.md，2026-10-12 立项）────
+
+/** 补齐路径单站：环上的互为前置节点归并为同一站 */
+export interface PrereqPathStop {
+  node: GraphNode
+  /** 与该站互为前置的环成员（含 node 自身；非环站为 undefined） */
+  cycleMembers?: GraphNode[]
+}
+
+export interface PrereqPath {
+  stops: PrereqPathStop[]
+  /** 闭包超上限被截断的站数 */
+  truncated: number
+  /** 闭包内剔除已掌握前的知识点总数 */
+  totalInClosure: number
+}
+
+export const PREREQ_PATH_CAP = 40
+
+/**
+ * 从目标知识点沿"依赖/前提"边收集传递前置闭包，生成补齐路径（学习路径立项 M1）：
+ * - 闭包而非最短路径（学到一半发现还缺前置是路径产品的经典穿帮）；
+ * - 剔除已掌握（≥UNLOCK_BAR，与染色绿档/解锁线同线）；进行中（0.3~0.7）保留；
+ * - 环成员归并同站（宁解锁勿假锁的路径版），站序 = 主章教材序 → 名字 zh-CN 序
+ *   （与技能树分层、可学清单组序同口径；无编号章靠后由 chapterOrderOf 保证）；
+ * - 目标节点本身是路径的一员（末站语义）；超 PREREQ_PATH_CAP 截断并如实上报。
+ * 纯前端零接口：图数据与掌握度 KnowledgeExplore 已全量持有。
+ */
+export function computePrereqPath(
+  targetId: string,
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+): PrereqPath {
+  const nodeById = new Map(nodes.map((n) => [n.id, n]))
+  const target = nodeById.get(targetId)
+  if (!target || target.type === 'Chapter') {
+    return { stops: [], truncated: 0, totalInClosure: 0 }
+  }
+  // 前置邻接表（target ← source），跳过自环与章节节点
+  const prereqIds = new Map<string, string[]>()
+  for (const e of edges) {
+    const rel = (e.relationship_name || '').trim()
+    if (!PREREQ_RELATIONS.has(rel)) continue
+    if (e.source === e.target) continue
+    const src = nodeById.get(e.source)
+    const dst = nodeById.get(e.target)
+    if (!src || !dst || src.type === 'Chapter' || dst.type === 'Chapter') continue
+    const list = prereqIds.get(e.target) || []
+    list.push(e.source)
+    prereqIds.set(e.target, list)
+  }
+  // 传递闭包（BFS，含目标）
+  const closure = new Set<string>([targetId])
+  const queue = [targetId]
+  while (queue.length) {
+    const cur = queue.shift() as string
+    for (const p of prereqIds.get(cur) || []) {
+      if (!closure.has(p)) {
+        closure.add(p)
+        queue.push(p)
+      }
+    }
+  }
+  // 环归并：闭包内的环成员按环连通分量归并同站（与体检脚本同款归并口径）
+  const cyclic = findCycleNodes(prereqIds)
+  const cycAdj = new Map<string, string[]>()
+  for (const e of edges) {
+    const rel = (e.relationship_name || '').trim()
+    if (!PREREQ_RELATIONS.has(rel)) continue
+    if (cyclic.has(e.source) && cyclic.has(e.target) && closure.has(e.source) && closure.has(e.target)) {
+      if (!cycAdj.has(e.source)) cycAdj.set(e.source, [])
+      cycAdj.get(e.source)!.push(e.target)
+      if (!cycAdj.has(e.target)) cycAdj.set(e.target, [])
+      cycAdj.get(e.target)!.push(e.source)
+    }
+  }
+  const compOf = new Map<string, number>()
+  let comp = 0
+  for (const nid of closure) {
+    if (!cyclic.has(nid) || compOf.has(nid)) continue
+    compOf.set(nid, comp)
+    const stack = [nid]
+    while (stack.length) {
+      const cur = stack.pop() as string
+      for (const nxt of cycAdj.get(cur) || []) {
+        if (!compOf.has(nxt)) {
+          compOf.set(nxt, comp)
+          stack.push(nxt)
+        }
+      }
+    }
+    comp += 1
+  }
+  const mainChapters = computeMainChapters(nodes, edges)
+  // 已掌握剔除（≥UNLOCK_BAR）
+  const kept: PrereqPathStop[] = []
+  for (const nid of closure) {
+    const node = nodeById.get(nid)
+    if (!node) continue
+    if ((node.mastery ?? 0) >= UNLOCK_BAR) continue
+    kept.push({ node })
+  }
+  kept.sort((a, b) => {
+    const ca = mainChapters.get(a.node.id) || ''
+    const cb = mainChapters.get(b.node.id) || ''
+    return chapterOrderOf(ca) - chapterOrderOf(cb)
+      || ca.localeCompare(cb, 'zh-CN')
+      || a.node.name.localeCompare(b.node.name, 'zh-CN')
+  })
+  // 环成员挂到首站（同分量成员不再单独立站）
+  const stops: PrereqPathStop[] = []
+  const seenComp = new Set<number>()
+  for (const stop of kept) {
+    const c = compOf.get(stop.node.id)
+    if (c !== undefined) {
+      if (seenComp.has(c)) continue
+      seenComp.add(c)
+      const members = kept
+        .filter((s) => compOf.get(s.node.id) === c)
+        .map((s) => s.node)
+      stops.push({ node: stop.node, cycleMembers: members })
+    } else {
+      stops.push(stop)
+    }
+  }
+  const truncated = Math.max(0, stops.length - PREREQ_PATH_CAP)
+  return { stops: stops.slice(0, PREREQ_PATH_CAP), truncated, totalInClosure: kept.length }
+}

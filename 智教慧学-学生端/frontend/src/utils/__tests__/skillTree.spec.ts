@@ -270,3 +270,81 @@ describe('computeSkillTreeLayout（M2 章序锚定布局，2026-10-12 拍板修�
     expect(chapterOrderOf('我的排序笔记')).toBeGreaterThan(chapterOrderOf('第8章 排序'))
   })
 })
+
+// ── 学习路径生成（computePrereqPath）────
+import { computePrereqPath, PREREQ_PATH_CAP } from '../skillTree'
+
+describe('computePrereqPath 补齐路径', () => {
+  // 章树：root→第1章→根概念；root→第2章→链表；root→第3章→树/红黑树
+  // 依赖边：链表→栈→红黑树？——用教材化场景：
+  //   递归(ch1) → 树(ch3)；树 → 红黑树经由 二叉排序树(ch3)
+  //   顺序表(ch2) → 二叉排序树（跨章先修）
+  function pathGraph() {
+    const nodes = [
+      node('root', '数据结构', null, 'Chapter'),
+      node('c1', '第1章 绪论', null, 'Chapter'),
+      node('c2', '第2章 线性表', null, 'Chapter'),
+      node('c3', '第3章 树', null, 'Chapter'),
+      node('rec', '递归', 0.8),            // 已掌握 → 应被剔除
+      node('seq', '顺序表', 0.4),          // 进行中 → 保留
+      node('bst', '二叉排序树', null),     // 未学
+      node('rbt', '红黑树', null),         // 目标
+    ]
+    const edges = [
+      edge('root', 'c1', '包含'), edge('root', 'c2', '包含'), edge('root', 'c3', '包含'),
+      edge('c1', 'rec', '包含'), edge('c2', 'seq', '包含'), edge('c3', 'bst', '包含'), edge('c3', 'rbt', '包含'),
+      edge('rec', 'bst', '依赖'),        // 递归 → 二叉排序树（已掌握前置）
+      edge('seq', 'bst', '依赖'),        // 顺序表 → 二叉排序树（跨章进行中）
+      edge('bst', 'rbt', '依赖'),        // 二叉排序树 → 红黑树（同章）
+    ]
+    return { nodes, edges }
+  }
+
+  it('闭包收集 + 已掌握剔除 + 章序排序，目标在路径中', () => {
+    const { nodes, edges } = pathGraph()
+    const path = computePrereqPath('rbt', nodes, edges)
+    const names = path.stops.map((s) => s.node.name)
+    // 递归(0.8 ≥0.7) 被剔除；顺序表(0.4 进行中)保留；目标在列
+    expect(names).toContain('红黑树')
+    expect(names).toContain('顺序表')
+    expect(names).toContain('二叉排序树')
+    expect(names).not.toContain('递归')
+    // 站序：第2章顺序表 → 第3章二叉排序树 → 红黑树
+    expect(names).toEqual(['顺序表', '二叉排序树', '红黑树'])
+    expect(path.totalInClosure).toBe(3) // 闭包4个（含递归）- 已掌握1
+    expect(path.truncated).toBe(0)
+  })
+
+  it('环成员归并同站', () => {
+    const nodes = [
+      node('t', '目标', null), node('x', '环甲', null), node('y', '环乙', null),
+    ]
+    const edges = [edge('x', 't'), edge('y', 'x'), edge('x', 'y')]
+    const path = computePrereqPath('t', nodes, edges)
+    // x、y 互指成环 → 归并为一站（y 为站节点，x 是环成员）
+    expect(path.stops.length).toBe(2)
+    const cyc = path.stops.find((s) => s.cycleMembers)
+    expect(cyc?.cycleMembers?.map((n) => n.name).sort()).toEqual(['环乙', '环甲'])
+  })
+
+  it('无前置的目标 → 路径只有目标自己', () => {
+    const nodes = [node('solo', '独点', null)]
+    const path = computePrereqPath('solo', nodes, [])
+    expect(path.stops.map((s) => s.node.name)).toEqual(['独点'])
+  })
+
+  it('章节节点目标与未知 id 返回空路径', () => {
+    const nodes = [node('c', '第1章', null, 'Chapter')]
+    expect(computePrereqPath('c', nodes, []).stops).toEqual([])
+    expect(computePrereqPath('ghost', nodes, []).stops).toEqual([])
+  })
+
+  it('超上限截断如实上报', () => {
+    // 链式 50 个前置（i ← i+1）
+    const nodes = Array.from({ length: 51 }, (_, i) => node(`n${i}`, `点${i}`, null))
+    const edges = Array.from({ length: 50 }, (_, i) => edge(`n${i}`, `n${i + 1}`))
+    const path = computePrereqPath('n50', nodes, edges)
+    expect(path.stops.length).toBe(PREREQ_PATH_CAP)
+    expect(path.truncated).toBe(51 - PREREQ_PATH_CAP)
+  })
+})

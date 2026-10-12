@@ -193,12 +193,15 @@ async def get_next_question(
     exclude_question_id: Optional[int] = Query(None, gt=0, description="排除刚做过的题"),
     exclude_question_ids: Optional[str] = Query(None, max_length=12000, description="本轮已出现题ID，逗号分隔，最多1000个"),
     source_paper_id: Optional[int] = Query(None, gt=0, description="来源试卷过滤（试卷模块随机刷）"),
+    exclude_ids: str = Query("", description="会话内已见题 id 集合，逗号分隔（短期去重，上限 20）"),
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """刷题流抽题：未做过优先 + 做错可重现，排除已做对（2026-10-08 练习交互升级）
+    """刷题流抽题（2026-10-12 跳过沉底立项修订）：四档 未做→做错→跳过→排除已做对。
 
-    返回 question（null=范围内已刷完）与 stats 三态计数（total/untouched/wrong/done_right）。
+    跳过有痕（skip 接口落未判分行）后沉底——"见过但不想做"的题不再霸占最高优先池；
+    exclude_ids 提供会话级短期去重。返回 question（null=范围内已刷完）与 stats
+    四态计数（total/untouched/wrong/skipped/done_right + served_tier 命中档明牌）。
     """
     names = [n for n in (kg_node_names or "").split(",") if n.strip()]
     excluded = []
@@ -208,14 +211,35 @@ async def get_next_question(
                 or not 0 < int(value) <= 9223372036854775807 for value in values):
             raise HTTPException(status_code=422, detail="本轮排除ID须为正整数，最多1000个")
         excluded = list(dict.fromkeys(map(int, values)))
+    seen_ids: list[int] = []
+    for part in (exclude_ids or "").split(","):
+        part = part.strip()
+        if part.isdigit():
+            seen_ids.append(int(part))
     result = await PracticeService().get_next_question(
         current_user.get("id"), course_id, db,
         kg_node_names=names or None,
         exclude_question_id=exclude_question_id,
         exclude_question_ids=excluded,
         source_paper_id=source_paper_id,
+        exclude_ids=seen_ids[:20] or None,
     )
     return result
+
+
+@router.post("/questions/{question_id}/skip")
+async def skip_question(
+    question_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """刷题流跳过落痕（跳过沉底立项 M1）：未判分行记"已见未做"，抽题池据此沉底。
+
+    跳过不算作答：不写掌握度、不入错题/复习队列（账本单一来源不变）；
+    同题多次跳过追加行，抽题取最新行语义。
+    """
+    await PracticeService().skip_question(current_user.get("id"), question_id, db)
+    return {"skipped": True, "question_id": question_id}
 
 
 @router.get("/question-status")

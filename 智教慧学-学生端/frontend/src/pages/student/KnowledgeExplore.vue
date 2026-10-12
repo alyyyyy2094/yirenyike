@@ -206,11 +206,12 @@
             @close="store.selectNode(null)"
             @practice="goToNodePractice"
             @split-done="reloadAfterSplit"
+            @plan-path="openPrereqPath"
           />
           <!-- 技能树面板（M2）：闯关进度摘要 + 可学清单（左侧，避让右侧详情面板） -->
           <div v-if="skillTreeMode && skillSummary" class="skill-panel">
             <div class="skill-head">
-              <h3>技能树 · 可学清单</h3>
+              <h3>{{ prereqPath ? '补齐路径' : '技能树 · 可学清单' }}</h3>
               <el-button text size="small" @click="toggleSkillTree">关闭</el-button>
             </div>
             <div class="skill-progress">
@@ -221,6 +222,36 @@
                 已掌握 {{ skillSummary.mastered }} / {{ skillTotal }} · 可解锁 {{ skillSummary.unlocked }} · 🔒{{ skillSummary.locked }} · 进行中 {{ skillSummary.learning }}
               </span>
             </div>
+            <!-- 学习路径模式（学习路径立项 M1）：目标前置闭包清单，返回可学清单按钮切换 -->
+            <template v-if="prereqPath">
+              <div class="skill-path-head">
+                <span class="skill-path-target">目标：{{ pathTargetName }}（{{ prereqPath.stops.length }} 站）</span>
+                <el-button text size="small" @click="prereqPath = null">← 返回可学清单</el-button>
+              </div>
+              <p class="skill-note">
+                沿依赖边反推的前置闭包（已剔除掌握 ≥70% 的站），按教材章序排布；每站去练直达刷题流
+              </p>
+              <div v-if="prereqPath.truncated" class="skill-note skill-path-truncated">
+                路径过长已截断：仅展示前 {{ PREREQ_PATH_CAP }} 站，其余 {{ prereqPath.truncated }} 站建议按章分批补齐
+              </div>
+              <div class="skill-group">
+                <button
+                  v-for="(stop, i) in prereqPath.stops"
+                  :key="stop.node.id"
+                  class="skill-row"
+                  @click="goSkillPractice(stop.node)"
+                >
+                  <span class="skill-path-idx">{{ i + 1 }}</span>
+                  <span class="skill-name" :title="stop.node.name">
+                    {{ stop.node.name }}
+                    <em v-if="stop.cycleMembers" class="skill-path-cycle" :title="(stop.cycleMembers ?? []).map(n => n.name).join('、')">互为前置</em>
+                    <em v-else-if="(stop.node.mastery ?? 0) > 0" class="skill-path-learning">进行中</em>
+                  </span>
+                  <span class="skill-go">去练 →</span>
+                </button>
+              </div>
+            </template>
+            <template v-else>
             <p class="skill-note">视图按教材章序分层（第1章在上）；解锁由依赖边决定：前置全部掌握（绿档 ≥70%）才解锁后继；依赖环上的节点不锁</p>
             <div v-if="!skillGroups.length" class="skill-empty aly-empty">
               <span>暂无可学知识点——全部已掌握或被前置锁定</span>
@@ -232,6 +263,7 @@
                 <span class="skill-go">去练 →</span>
               </button>
             </div>
+            </template>
           </div>
           <!-- 知识点关联子图（双击知识点弹出，1-hop 邻域） -->
           <KnowledgeSubgraphOverlay
@@ -273,7 +305,7 @@ import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 import { useGraph } from '@/composables/useGraph'
 
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
-import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, computeMainChapters } from '@/utils/skillTree'
+import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, computeMainChapters, computePrereqPath, PREREQ_PATH_CAP, type PrereqPath } from '@/utils/skillTree'
 import { chapterColorOf } from '@/constants/knowledgeColors'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 import { fetchNodeNeighbors } from '@/api/knowledge'
@@ -347,6 +379,7 @@ const skillGroups = computed(() => {
 
 function toggleSkillTree() {
   skillTreeMode.value = !skillTreeMode.value
+  prereqPath.value = null
   if (skillTreeMode.value) {
     overviewMode.value = false
     weakUnlearnedOnly.value = false
@@ -354,6 +387,20 @@ function toggleSkillTree() {
     weakOnly.value = false
     store.selectNode(null)
   }
+}
+
+// ── 学习路径模式（学习路径立项 M1）：详情面板「生成补齐路径」→ 面板切换为路径清单 ──
+const prereqPath = ref<PrereqPath | null>(null)
+const pathTargetName = ref('')
+
+function openPrereqPath() {
+  const target = store.selectedNode
+  if (!target || target.type === 'Chapter') return
+  const data = store.graphData
+  if (!data) return
+  if (!skillTreeMode.value) toggleSkillTree()
+  prereqPath.value = computePrereqPath(target.id, data.nodes, data.edges)
+  pathTargetName.value = target.name
 }
 
 /** 可学清单行 → 直达刷题流（有课程走面板同款；无课程回退 kg_node_name 转发通道） */
@@ -1171,6 +1218,24 @@ onMounted(async () => {
   line-height: 1.6;
 }
 
+/* 学习路径模式：目标行与截断提示 */
+.skill-path-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .skill-path-target {
+    flex: 1;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+}
+
+.skill-path-truncated {
+  color: var(--el-color-warning);
+}
+
 .skill-empty {
   padding: 16px;
   font-size: 12px;
@@ -1207,6 +1272,42 @@ onMounted(async () => {
     background: var(--accent-soft);
 
     .skill-go { color: var(--color-primary); }
+  }
+
+  /* 学习路径模式：站序号 / 互为前置环标注 / 进行中标注 */
+  .skill-path-idx {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .skill-path-cycle,
+  .skill-path-learning {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: var(--radius-sm);
+    font-size: 10px;
+    font-style: normal;
+    vertical-align: 1px;
+  }
+
+  .skill-path-cycle {
+    border: 1px solid var(--el-color-warning);
+    color: var(--el-color-warning);
+  }
+
+  .skill-path-learning {
+    border: 1px solid var(--el-color-primary);
+    color: var(--el-color-primary);
   }
 
   .skill-name {

@@ -35,6 +35,15 @@
 - [x] 最新前端vue-tsc及vitest66项通过；现有测试未覆盖下述两个复现边界，不能据通过结果销账。
 - [ ] 本轮实际复现两项既有B问题：掌握度写入先加权旧图/旧UID账本再覆盖新身份；多父知识点重复计权影响章/课程汇总。仅服务/纯函数内存复现，未做真实SQL/HTTP，未修业务代码；证据与优先级见B最新主线核对-2026-10-12.md。
 
+## 2026-10-12 四项立项全量落地
+
+- [x] **①建图依赖边自动体检（质量报告集成）**：体检核抽为 `ai/app/kg_pipeline/dependency_audit.py`（脚本 `audit_dependency_edges.py` 改薄壳调用——脚本与流水线唯一实现，真实库回归数值一致 268 点/67 边/19 枢纽）；pipeline 完成时对内存图体检（失败安静降级 None 不阻断），`PipelineResult.dependency_audit` → backend quality_keys 落 `quality_report.audit`（清单头部截断控体积）；前端 GraphListPanel 质量报告面板新增体检区块（B/C1 橙色警示逐条、A 类信息性、旧图明牌无数据）。ai 新增 `test_dependency_audit.py` 6 项。
+- [x] **②学习路径生成（依赖补齐路径）**：`skillTree.ts` 新增 `computePrereqPath` 纯函数（传递前置闭包→剔除已掌握 ≥0.7→环成员归并同站→主章教材序排序→40 站截断上报，纯前端零接口）；GraphDetailPanel 知识点详情新增「生成补齐路径」（不依赖课程，未掌握即可用）；技能树面板双模式（路径清单带站序/互为前置/进行中标注 + 返回可学清单）。vitest 新增 5 项（闭包/环归并/截断/空边界）。浏览器实测：二叉排序树路径 [二叉树→二叉排序树] 跨章闭包+章序正确；红黑树 1 站为数据现状（其唯一依赖边属同章已在 C2 清退，立项文档边界明牌）。
+- [x] **③卷题入库规范清理**：M1 拆题侧——`paper_extraction.txt` 补措辞规范约束（口语/网络用语改写为规范书面语、剥教材习题号，不改考点条件答案）+ `sanitize_paper_text` 确定性净化（窄模式剥 "(12-A1)" 号型，语义性括号"(7B3)"/纯数字差值天然不命中），题干选项同过净化，ai 新增 4 项（全量 310 过）；M2 入库闸——`question_lint.py` 确定性 lint（习题号残留/答案选项解释性括号/推导等式/纯数量等价重复，存量 4 道脏题场景全命中、复杂度公式题零误报），挂 `GET /exam/papers/{id}`（确认面板 lint_warnings 标黄）+ `POST /practice/questions/ingest`（响应 warnings 透出，两个出题 dialog toast 明牌）+ exam ingest 响应计数；**存量修复**：Q95 题干文明化（卵用→实质帮助）、Q172/198/211 选项去推导改裸值（答案 172/211 C→B、198 不变），库内 UPDATE（条件防误伤已核对）+ 种子文件同步（附清理注释），backend 新增 `test_question_lint.py` 7 项。
+- [x] **④刷题流跳过沉底**：后端——`POST /practice/questions/{id}/skip` 落痕（哨兵 `__skipped__` 未判分行，不写掌握度/不入错题复习队列），`_practice_scope_and_status` 扩 skipped 态（最新交互语义：答错后跳过→沉底、跳过后重做→回正常档），抽题四档 未做→错题→跳过→排除已做对 + `exclude_ids` 会话去重（路由截断上限 20）+ stats 增 skipped/served_tier 明牌；前端——跳过按钮接落痕接口、sessionStorage 按模块记会话已见（上限 20 FIFO，隐私模式安静降级）、落档明牌 toast（"正在重现错题"/"本题是你之前跳过的"）、stats 行加跳过计数；`fetchNextQuestion` 扩参、planned.ts/README 登记。backend `test_practice_next.py` 扩至 16 项（落痕/沉底/重做退出/最新交互/404/去重）。
+- [x] **验证与运维**：backend 全量 **316** 过、ai 全量 **310** 过、vitest **85** 过、vue-tsc 0；backend/ai 服务已重启加载新代码（backend 8006 新端点实测 403 未登录/登录后全链路通）；API 级实测跳过沉底全链路（skip→status skipped→范围内其余排除后从沉底档捞出 served_tier=skipped）；浏览器实测补齐路径与面板双模式。
+- [ ] 已知边界：学习路径粒度=章间顺序（章内教学次序不在依赖边表达能力内，立项文档明牌）；会话去重仅 sessionStorage 生命周期；体检结果仅新构建图有（旧图质量报告无 audit 键前端明牌）；存量 Q95 所在试卷 8 的 exam_questions 行保留原文（历史记录不动）。
+
 ## 2026-10-12 分类题库打不开修复——章树包含环 + 递归防环
 
 - [x] 用户报"分类题库打不开"：实为**卡死在加载骨架**（BrowsePanel/RecordsPanel 均坏，覆盖分析正常——两者共用章子树递归归组）。排查排除后端（接口全 <0.3s）、Vue 版本（3.5.39 未变）、dev server 状态（重启依旧）；页面组件状态正常（loading=false、211 题已加载）但渲染不更新，最终定位**章树"包含"环**：合并管线"语义挂载"（笔记章挂到基准图已有章下，正常）与笔记内 LLM 抽取的"笔记章包含已有章"（收编拦截盲区）同时存在 → `儿子-兄弟表示法实例 ↔ 儿子-兄弟表示法` 互包 → 章归组递归失控（实测递归深度撞穿 50 层上限、843 次重复访问），渲染被卡死。知识图谱页不受影响（按需逐层钻取不做全树递归）。

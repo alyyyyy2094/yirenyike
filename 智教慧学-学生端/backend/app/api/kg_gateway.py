@@ -222,9 +222,10 @@ async def get_build_status(task_id: str, request: Request):
                         db=db,
                     )
                     # 质量报告落库（改善项 5）：失败 chunk/剪枝/孤立点/章节覆盖率/耗时
+                    # + 依赖边体检（2026-10-12 立项，ai 侧共享体检核产出，失败时无此键安静跳过）
                     quality_keys = ("chunks", "failed_chunks", "nodes", "edges",
                                     "pruned_nodes", "isolated_removed", "chapter_coverage",
-                                    "elapsed_seconds")
+                                    "elapsed_seconds", "dependency_audit")
                     quality_report = {k: result_data[k] for k in quality_keys if result_data.get(k) is not None}
                     if quality_report:
                         await kg_service.save_quality_report(kg_graph_id, quality_report, db)

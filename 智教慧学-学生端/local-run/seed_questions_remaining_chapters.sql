@@ -249,8 +249,9 @@ AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.course_id=c.course_id AND q.qu
 
 -- 题 26 [完全二叉树] 难度 3
 INSERT INTO questions (question_description, question_answer, question_options, question_type, question_difficulty, question_explanation, course_id, kg_id, kg_node_name)
-SELECT '含有 100 个结点的完全二叉树的高度为（结点从 1 开始编号，高度为层数）？', 'C',
-'{"A":"6","B":"7","C":"7 层（⌈log₂(100+1)⌉）","D":"8"}'::json, 'single_choice', 3,
+-- 2026-10-12 选项规范清理：推导公式移入解析，选项改裸值（原 C"7 层（⌈log₂(100+1)⌉）"与 B 数值等价泄底）
+SELECT '含有 100 个结点的完全二叉树的高度为（结点从 1 开始编号，高度为层数）？', 'B',
+'{"A":"6","B":"7","C":"8","D":"9"}'::json, 'single_choice', 3,
 '⌈log₂(n+1)⌉ = ⌈log₂101⌉ = 7（2⁶=64 < 100 < 128=2⁷，第 7 层）（教材 5.2 节）。',
 c.course_id, (SELECT id FROM kg_graphs WHERE status='completed' ORDER BY id LIMIT 1), '完全二叉树'
 FROM courses c WHERE c.course_name='数据结构'
@@ -481,8 +482,9 @@ AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.course_id=c.course_id AND q.qu
 
 -- 题 52 [B树] 难度 4
 INSERT INTO questions (question_description, question_answer, question_options, question_type, question_difficulty, question_explanation, course_id, kg_id, kg_node_name)
+-- 2026-10-12 选项规范清理：推导等式移入解析，选项改裸值（原 B"⌈3/2⌉−1 = 1 个"与 A 数值等价泄底）
 SELECT '一棵 3 阶 B 树（2-3 树）中，除根结点外每个非叶结点至少含有多少个关键字？', 'B',
-'{"A":"1","B":"⌈3/2⌉−1 = 1 个","C":"2","D":"3"}'::json, 'single_choice', 4,
+'{"A":"0","B":"1","C":"2","D":"3"}'::json, 'single_choice', 4,
 'm 阶 B 树非根结点至少 ⌈m/2⌉−1 个关键字、至多 m−1 个；3 阶即 1..2 个（教材 7.3 节）。',
 c.course_id, (SELECT id FROM kg_graphs WHERE status='completed' ORDER BY id LIMIT 1), 'B树'
 FROM courses c WHERE c.course_name='数据结构'
@@ -597,8 +599,9 @@ AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.course_id=c.course_id AND q.qu
 
 -- 题 65 [归并排序] 难度 2
 INSERT INTO questions (question_description, question_answer, question_options, question_type, question_difficulty, question_explanation, course_id, kg_id, kg_node_name)
-SELECT '对 8 个元素做二路归并排序，共需进行几趟归并？', 'C',
-'{"A":"2","B":"3","C":"⌈log₂8⌉ = 3","D":"7"}'::json, 'single_choice', 2,
+-- 2026-10-12 选项规范清理：推导等式移入解析，选项改裸值（原 C"⌈log₂8⌉ = 3"与 B 数值等价泄底）
+SELECT '对 8 个元素做二路归并排序，共需进行几趟归并？', 'B',
+'{"A":"2","B":"3","C":"4","D":"7"}'::json, 'single_choice', 2,
 'n 个元素二路归并共 ⌈log₂n⌉ = 3 趟；比较次数与初始序列无关（教材 8.5 节）。',
 c.course_id, (SELECT id FROM kg_graphs WHERE status='completed' ORDER BY id LIMIT 1), '归并排序'
 FROM courses c WHERE c.course_name='数据结构'

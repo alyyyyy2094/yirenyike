@@ -409,6 +409,13 @@ const router = useRouter()
             <template v-else>
               <span class="aly-badge aly-badge-red">未挂接</span>
             </template>
+            <!-- 选项质量 lint（卷题清理立项 M2）：标黄提醒，人工核对后放行 -->
+            <span
+              v-for="w in q.lint_warnings ?? []"
+              :key="w"
+              class="aly-badge aly-badge-orange"
+              :title="w"
+            >⚠ {{ w }}</span>
             <button v-if="detail.status === 'pending_confirm'" class="aly-btn-ghost q-relink" @click="startRelink(q)">改挂</button>
           </div>
         </div>

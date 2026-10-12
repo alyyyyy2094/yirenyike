@@ -47,6 +47,18 @@
           </el-button>
         </div>
 
+        <!-- 学习路径立项（2026-10-12）：知识点详情入口——沿依赖边反推补齐路径；
+             不依赖课程（去练有 kg_node_name 回退通道），只要未掌握就可看 -->
+        <div v-if="canPlanPath" class="practice-section">
+          <el-button
+            class="practice-button"
+            plain
+            @click="$emit('plan-path')"
+          >
+            生成补齐路径
+          </el-button>
+        </div>
+
         <div v-if="canMakeCard" class="practice-section">
           <el-button
             class="card-button"
@@ -131,7 +143,10 @@ const props = defineProps<{
   courseId?: number | null
 }>()
 
-const emit = defineEmits<{ close: []; practice: []; 'split-done': [] }>()
+const emit = defineEmits<{ close: []; practice: []; 'split-done': []; 'plan-path': [] }>()
+
+// 学习路径入口：知识点（非章聚合）且未掌握（≥0.7 无需补齐）——与解锁线/染色绿档同线
+const canPlanPath = computed(() => props.node.type !== 'Chapter' && (props.node.mastery ?? 0) < 0.7)
 
 const store = useKnowledgeStore()
 
