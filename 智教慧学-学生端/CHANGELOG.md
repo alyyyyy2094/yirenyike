@@ -6,6 +6,7 @@
 ## [0.1.0] - 2026-10-04
 
 ### Changed
+- chore（2026-10-13）：冗余清理——① 删除刷题流 exclude_ids 死通道（PR #24 前端收敛后零消费者；路由参数/解析/透传、service 签名、专属测试一并清理，沉底语义测试改走 exclude_question_ids），seen 并集简化为 {当前题}∪本轮已见，backend 全量 338 过；② README 接口表去重（错题统计/巩固闭环/学习与掌握度/题目练习/图谱 5 组重复条目各留最全一行，删 7 行），题目练习描述同步 exclude_question_ids 口径。查证 learningPlan/plans 双封装为不同用途非冗余；ai schemas user_id 默认 1 隐患待核（已记 STATUS）。
 - 刷题流跳过/去重收敛（2026-10-12，fix/practice-flow-dedup-consolidate，PR #23 合并后清理项）：删除与 B 主线功能重叠的 sessionStorage 版会话去重（seenFlowIds/rememberFlowSeen/flowSeenKey），前端统一走 flowRound + exclude_question_ids（服务端 1000 上限/422 校验）；保留 skip API 落痕（四档沉底数据源）、reason_code 与 served_tier 双明牌、restartRound/resumeSkipped 回看；后端 exclude_ids 通道保留不动。vue-tsc 0、vitest 88 过。
 - skill-tree-m2 rebase 最新主线并发起 PR #23（2026-10-12，用户确认推送后按协作规范执行）：rebase origin/main（PR #21 B 学习状态 5 提交）后 12 提交逐个重放；文档冲突保留双方历史（B 主线节置顶 + 技能树/立项各节按原时序），代码 6 文件合并为双排除通道（exclude_question_ids 1000/422 + exclude_ids 会话 20，后端 seen 并集）、planned.ts 契约合并保留 skip 端点、Practice.vue 三套能力并存（flowRound + skip 落痕 + sessionStorage）。验证：backend 339 / ai 310 / vitest 88 全过、vue-tsc 0。
 - 分类题库界面简化（2026-10-12，用户要求）：模块卡与题目列表头的"未做 X · 对 X · 错 X"三态统计删除，只保留"共 N"；随失去消费者的 `triOf`/`TriState` 一并清理（questionStatus 接口保留，题列表三态徽标仍用）。vitest 79 过、vue-tsc 0。

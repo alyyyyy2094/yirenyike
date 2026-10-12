@@ -726,7 +726,6 @@ class PracticeService:
         exclude_question_id: Optional[int] = None,
         source_paper_id: Optional[int] = None,
         exclude_question_ids: Optional[list[int]] = None,
-        exclude_ids: Optional[list[int]] = None,
     ) -> Optional[dict]:
         """刷题流抽题：未做过优先 → 做错可重现 → 跳过沉底，排除已做对
         （2026-10-12 跳过沉底立项修订：跳过有痕后从"未做"档移入独立的沉底档——
@@ -735,9 +734,8 @@ class PracticeService:
         Args:
             kg_node_names: 章节下知识点集合（章节模块刷题传入）；空 = 不限知识点
             exclude_question_id: "下一题"时排除刚做过的题
-            exclude_question_ids: 本轮已出现题 id 集合（"为你推荐"通道排除）
+            exclude_question_ids: 本轮已出现题 id 集合（前端 flowRound 承载）
             source_paper_id: 来源试卷过滤（试卷模块刷题传入）；与 kg_node_names 同时给出时取交集
-            exclude_ids: 会话内已见题 id（短期去重，路由层截断上限 20）
 
         Returns:
             {"question": QuestionResponse|None, "stats": {total/untouched/wrong/skipped/
@@ -762,9 +760,9 @@ class PracticeService:
             if status.get(q.question_id) == "skipped"
         ]
         untouched_questions = [q for q in questions if q.question_id not in status]
-        seen = {exclude_question_id} | set(exclude_ids or []) | set(exclude_question_ids or [])
+        seen = {exclude_question_id} | set(exclude_question_ids or [])
 
-        # 候选池四档：未做 → 做错 → 跳过；各档排除当前题、会话已见与本轮已出现后仍空才落到下一档
+        # 候选池四档：未做 → 做错 → 跳过；各档排除当前题与本轮已见后仍空才落到下一档
         def _pick(pool: list) -> Optional:
             pool = [q for q in pool if q.question_id not in seen]
             return random.choice(pool) if pool else None

@@ -280,9 +280,9 @@ class SkipSinkTests(unittest.IsolatedAsyncioTestCase):
         result = await PracticeService().get_next_question(7, 1, self.db)
         self.assertEqual(result["question"].question_id, self.q3.question_id)
         self.assertEqual(result["stats"]["served_tier"], "untouched")
-        # 未做被会话去重排除 → 落到错题档；错题也排除 → 落到跳过档（沉底语义）
+        # 未做被本轮排除 → 落到错题档；错题也排除 → 落到跳过档（沉底语义）
         result = await PracticeService().get_next_question(
-            7, 1, self.db, exclude_ids=[self.q3.question_id, self.q2.question_id])
+            7, 1, self.db, exclude_question_ids=[self.q3.question_id, self.q2.question_id])
         self.assertEqual(result["question"].question_id, self.q1.question_id)
         self.assertEqual(result["stats"]["served_tier"], "skipped")
 
@@ -301,12 +301,6 @@ class SkipSinkTests(unittest.IsolatedAsyncioTestCase):
         add_record(self.session, self.q1.question_id, False)  # 最新一次交互是答错
         status = await PracticeService().get_question_status(7, 1, self.db)
         self.assertEqual(status[self.q1.question_id], "wrong")
-
-    async def test_exclude_ids_capped_and_current_question_excluded(self):
-        result = await PracticeService().get_next_question(
-            7, 1, self.db, exclude_question_id=self.q1.question_id,
-            exclude_ids=[self.q2.question_id, 999, -1])
-        self.assertEqual(result["question"].question_id, self.q3.question_id)
 
     async def test_skip_missing_question_404(self):
         from fastapi import HTTPException
