@@ -1,9 +1,15 @@
 # STATUS — 项目当前状态
 
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
-> 更新日期：2026-10-12
+> 更新日期：2026-10-13
 
-## 2026-10-12 PR #23 合入 main + 刷题流去重收敛（最新）
+## 2026-10-13 冗余清理——exclude_ids 死通道 + README 接口表去重（最新）
+
+- [x] ① 删除刷题流 `exclude_ids` 死通道：PR #24 前端收敛后零消费者，路由参数/解析/透传（practice.py）、service 签名与 docstring（practice_service.py）、专属测试（test_practice_next.py）一并清理——沉底语义测试改走 `exclude_question_ids`，capped 测试删除（单数 `exclude_question_id` 与 `exclude_question_ids` 的 service/路由覆盖已在 150/193/68/223 行充分）；seen 并集简化为 `{当前题} ∪ 本轮已见`。backend 全量 **338** OK（原 339 减 1 个删除的测试）。
+- [x] ② README 接口表去重：错题统计 ×3 / 巩固闭环 ×3 / 学习与掌握度 ×2 / 题目练习 ×2 / 图谱 ×2，各组保留最全一行共删 7 行残缺重复条目；"题目练习"描述同步为 `exclude_question_ids` 口径。
+- [x] 查证排除的非冗余：learningPlan.ts（AI 生成规划，写）vs plans.ts（读当前计划）不同用途；backend 25 个 service 无双实现。**待核实隐患**：ai schemas.py `user_id: int = 1` TODO 默认值（已知问题 3 已宣布移除 uid=1 回退，此 ai 侧默认值需核所有调用方显式传值后改必填）。
+
+## 2026-10-12 PR #23 合入 main + 刷题流去重收敛
 
 - [x] **PR #23 squash 合并入 main**（2a2f7ec，73 文件 +3388/−187）；远端分支已删，本地同步主线。
 - [x] **收敛项落地**（用户拍板"合并后再 pr"）：删与 B 主线功能重叠的 sessionStorage 版会话去重（`seenFlowIds`/`rememberFlowSeen`/`flowSeenKey`），前端统一走 flowRound + `exclude_question_ids`（服务端 1000 上限 + 422 校验）；**保留** skip API 落痕（四档沉底档数据源）、`reason_code` + `served_tier` 双明牌、restartRound/resumeSkipped 回看；后端 `exclude_ids` 通道保留不动（无害双通道，防后续调用方回归）。planned.ts 契约描述同步。
