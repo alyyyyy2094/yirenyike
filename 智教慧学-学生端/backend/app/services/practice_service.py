@@ -204,7 +204,8 @@ class PracticeService:
 
         # 做题记录中的归属信息一律以题库为准，避免前端传参污染闭环。
         course_id = question.course_id
-        kg_id = question.kg_id or await self._get_course_kg_id(course_id, db)
+        # 未绑定图的历史题保持未知身份；不能把旧作答/掌握度猜挂到课程当前图。
+        kg_id = question.kg_id
         kg_node_name = question.kg_node_name
         kg_node_uid = question.kg_node_uid
         question_type = question.question_type
@@ -240,6 +241,8 @@ class PracticeService:
                 ExerciseRecord.question_id == data.question_id,
                 ExerciseRecord.stu_id == stu_id,
             )
+            .order_by(ExerciseRecord.do_id.desc())
+            .limit(1)
         )
         existing_record = existing_result.scalar_one_or_none()
 
@@ -818,11 +821,22 @@ class PracticeService:
         无掌握度记录的节点（含未挂接题）按中值 0.5 参与排序，冷启动不偏向也不忽略；
         学生零掌握度记录时全部落中值，行为退化为纯随机（冷启动纪律）。
         """
-        # 子查询：该学生已做过的题目 ID
+        # 仅排除本人每题最新且身份有效的判分；未判分或旧身份不堵住当前新题。
+        latest_id = select(func.max(ExerciseRecord.do_id)).where(
+            ExerciseRecord.stu_id == stu_id,
+            ExerciseRecord.question_id == Question.question_id,
+        ).correlate(Question).scalar_subquery()
         subquery = (
             select(ExerciseRecord.question_id)
-            .where(ExerciseRecord.stu_id == stu_id)
-            .subquery()
+            .join(Question, Question.question_id == ExerciseRecord.question_id)
+            .where(
+                ExerciseRecord.stu_id == stu_id,
+                ExerciseRecord.do_id == latest_id,
+                ExerciseRecord.course_id == Question.course_id,
+                ExerciseRecord.kg_id.is_not_distinct_from(Question.kg_id),
+                ExerciseRecord.kg_node_name.is_not_distinct_from(Question.kg_node_name),
+                or_(ExerciseRecord.do_isTrue.is_not(None), ExerciseRecord.do_score.is_not(None)),
+            )
         )
         mastery_norm = StudentKnowledgeMastery.kg_degree / 5.0
         # abs：PostgreSQL random() 恒 [0,1)，SQLite random() 是有符号整数——取绝对值让

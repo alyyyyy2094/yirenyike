@@ -85,7 +85,8 @@ class RecommendQuestionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_done_questions_excluded_and_empty_returns_none(self):
         self.add_question(1, "栈")
-        self.session.add(ExerciseRecord(do_id=1, question_id=1, stu_id=7, do_stu_answer="A", do_isTrue=True))
+        self.session.add(ExerciseRecord(do_id=1, question_id=1, stu_id=7, course_id=9,
+            kg_node_name="栈", do_stu_answer="A", do_isTrue=True))
         self.session.commit()
         q = await self.service.get_random_new_question(7, 9, self.db)
         self.assertIsNone(q)

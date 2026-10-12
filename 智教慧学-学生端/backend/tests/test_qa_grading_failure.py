@@ -109,6 +109,40 @@ class SubmitTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(response.status_code, (401, 403))
         self.db.commit.assert_not_awaited()
 
+    async def test_unbound_question_does_not_inherit_current_course_graph(self):
+        self.session.get(Course, 1).kg_id = 12
+        question = self.session.get(Question, 2)
+        question.kg_node_name = "栈"
+        self.session.commit()
+        with patch.object(PracticeService, "_score_qa", new=AsyncMock(return_value=10)), \
+             patch.object(PracticeService, "_update_mastery", new=AsyncMock()) as mastery, \
+             patch.object(PracticeService, "_enqueue_review", new=AsyncMock()), \
+             patch.object(PracticeService, "_check_plan_items", new=AsyncMock()), \
+             patch.object(PracticeService, "_invalidate_daily_profile", new=AsyncMock()):
+            for _ in range(2):
+                response = await PracticeService().submit_exercise(
+                    7, ExerciseRecordCreate(**self.payload(2)), self.db)
+                self.assertIsNone(response.kg_id)
+                self.assertIsNone(mastery.await_args.kwargs["kg_id"])
+        self.assertIsNone(question.kg_id)
+
+    async def test_duplicate_history_resubmit_updates_latest_and_keeps_old_row(self):
+        self.session.add(ExerciseRecord(do_id=2, stu_id=7, question_id=1, course_id=1,
+            question_type="Q_A", question_difficulty=1, do_stu_answer="最近旧答案",
+            do_score=5, iserror_firstly=True))
+        self.session.commit()
+        with patch.object(PracticeService, "_score_qa", new=AsyncMock(return_value=10)), \
+             patch.object(PracticeService, "_update_mastery", new=AsyncMock()), \
+             patch.object(PracticeService, "_enqueue_review", new=AsyncMock()), \
+             patch.object(PracticeService, "_check_plan_items", new=AsyncMock()), \
+             patch.object(PracticeService, "_invalidate_daily_profile", new=AsyncMock()):
+            response = await PracticeService().submit_exercise(
+                7, ExerciseRecordCreate(**self.payload(1)), self.db)
+        self.assertEqual((response.do_id, response.do_score, response.iserror_firstly), (2, 10, True))
+        old = self.session.get(ExerciseRecord, 1)
+        self.assertEqual((old.do_stu_answer, old.do_score, old.iserror_firstly), ("旧答案", 8, False))
+        self.assertEqual(self.session.scalar(select(func.count()).select_from(ExerciseRecord)), 2)
+
     async def test_valid_score_still_saves(self):
         with patch.object(PracticeService, "_score_qa", new=AsyncMock(return_value=6.5)), \
              patch.object(PracticeService, "_update_mastery", new=AsyncMock()) as mastery, \
