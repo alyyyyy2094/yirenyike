@@ -22,7 +22,7 @@ import {
 } from '@/api/practice'
 import { fetchGraphList, fetchGraphData, type KgGraphInfo } from '@/api/knowledge'
 import { fetchPaperList, type PaperListItem } from '@/api/exam'
-import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
+import { parseHierarchy, collectChapterKpIds, type HierarchyResult } from '@/utils/kgHierarchy'
 
 const router = useRouter()
 
@@ -140,12 +140,14 @@ interface ModuleCard {
   hint?: string
 }
 
-/** 章节归属的全部知识点名（含子章节递归） */
+/** 章节归属的全部知识点名（含子章节递归；防环版共享函数，环上章只展开一次） */
 function collectChapterKpNames(chapterId: string, into: Set<string>) {
   const h = hierarchy.value
   if (!h) return
-  ;(h.chapterKnowledgePoints.get(chapterId) || []).forEach(kp => into.add(kp.name))
-  ;(h.chapterChildren.get(chapterId) || []).forEach(c => collectChapterKpNames(c.id, into))
+  for (const kpId of collectChapterKpIds(h, chapterId)) {
+    const kp = h.nodeMap.get(kpId)
+    if (kp) into.add(kp.name)
+  }
 }
 
 const chapterCards = computed<ModuleCard[]>(() => {
