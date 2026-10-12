@@ -154,7 +154,7 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/ai/chat/deep', desc: '深度解答（需登录；默认按教材检索注入出处；可选 source_document_ids 指定资料——仅基于该资料回答并标注（资料 章节路径））', status: 'live' },
   { method: 'POST', path: '/ai/chat/guided', desc: '引导式问答（需登录；题目问答的引导模式——题目上下文与判分状态服务端判定，题库参考答案仅讲解态注入；参数 level 1~3 / unveil / repeat / student_answer）', status: 'live' },
   { method: 'GET', path: '/practice/questions', desc: '题目列表（方向四将改为按薄弱加权："为你推荐"）', status: 'live' },
-  { method: 'GET', path: '/practice/next-question', desc: '需学生登录；当前课程图刷题四档：未做→错题→跳过沉底（跳过有痕，2026-10-12 立项修订）→排除已做对；支持知识点/来源卷过滤、本轮 exclude_question_ids 与会话已见 exclude_ids 短期去重', status: 'live' },
+  { method: 'GET', path: '/practice/next-question', desc: '需学生登录；当前课程图刷题四档：未做→错题→跳过沉底（跳过有痕，2026-10-12 立项修订）→排除已做对；支持知识点/来源卷过滤与本轮 exclude_question_ids 排除（flowRound 承载，服务端上限 1000）', status: 'live' },
   { method: 'POST', path: '/practice/questions/{id}/skip', desc: '刷题流跳过落痕（未判分行记已见未做，跳过沉底立项 M1；不算作答不写账本，2026-10-12 落地）', status: 'live' },
   { method: 'GET', path: '/practice/question-status', desc: '需学生登录；当前课程图最新有效判分right/wrong（跳过态 skipped 仅刷题流消费，2026-10-12），无有效判分不返回键（分类题库徽标）', status: 'live' },
   { method: 'GET', path: '/practice/coverage', desc: '题库覆盖度全景（红=零题/黄=1~2/绿≥3 题源口径；章节聚合复用掌握度层级口径；priority_gaps 低掌握零题置顶；实时查询，2026-10-11 落地）', status: 'live' },

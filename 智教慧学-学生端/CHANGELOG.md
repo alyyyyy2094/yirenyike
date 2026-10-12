@@ -6,6 +6,7 @@
 ## [0.1.0] - 2026-10-04
 
 ### Changed
+- 刷题流跳过/去重收敛（2026-10-12，fix/practice-flow-dedup-consolidate，PR #23 合并后清理项）：删除与 B 主线功能重叠的 sessionStorage 版会话去重（seenFlowIds/rememberFlowSeen/flowSeenKey），前端统一走 flowRound + exclude_question_ids（服务端 1000 上限/422 校验）；保留 skip API 落痕（四档沉底数据源）、reason_code 与 served_tier 双明牌、restartRound/resumeSkipped 回看；后端 exclude_ids 通道保留不动。vue-tsc 0、vitest 88 过。
 - skill-tree-m2 rebase 最新主线并发起 PR #23（2026-10-12，用户确认推送后按协作规范执行）：rebase origin/main（PR #21 B 学习状态 5 提交）后 12 提交逐个重放；文档冲突保留双方历史（B 主线节置顶 + 技能树/立项各节按原时序），代码 6 文件合并为双排除通道（exclude_question_ids 1000/422 + exclude_ids 会话 20，后端 seen 并集）、planned.ts 契约合并保留 skip 端点、Practice.vue 三套能力并存（flowRound + skip 落痕 + sessionStorage）。验证：backend 339 / ai 310 / vitest 88 全过、vue-tsc 0。
 - 分类题库界面简化（2026-10-12，用户要求）：模块卡与题目列表头的"未做 X · 对 X · 错 X"三态统计删除，只保留"共 N"；随失去消费者的 `triOf`/`TriState` 一并清理（questionStatus 接口保留，题列表三态徽标仍用）。vitest 79 过、vue-tsc 0。
 

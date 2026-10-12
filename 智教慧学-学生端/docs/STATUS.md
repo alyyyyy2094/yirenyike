@@ -3,7 +3,13 @@
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
 > 更新日期：2026-10-12
 
-## 2026-10-12 skill-tree-m2 rebase 最新主线并发起 PR #23（最新）
+## 2026-10-12 PR #23 合入 main + 刷题流去重收敛（最新）
+
+- [x] **PR #23 squash 合并入 main**（2a2f7ec，73 文件 +3388/−187）；远端分支已删，本地同步主线。
+- [x] **收敛项落地**（用户拍板"合并后再 pr"）：删与 B 主线功能重叠的 sessionStorage 版会话去重（`seenFlowIds`/`rememberFlowSeen`/`flowSeenKey`），前端统一走 flowRound + `exclude_question_ids`（服务端 1000 上限 + 422 校验）；**保留** skip API 落痕（四档沉底档数据源）、`reason_code` + `served_tier` 双明牌、restartRound/resumeSkipped 回看；后端 `exclude_ids` 通道保留不动（无害双通道，防后续调用方回归）。planned.ts 契约描述同步。
+- [x] 验证：vue-tsc 0 错误、vitest **88** 过；本轮纯前端收敛，backend/ai 无改动未重跑（收敛不触达两端契约之外逻辑）。
+
+## 2026-10-12 skill-tree-m2 rebase 最新主线并发起 PR #23
 
 - [x] 应用户确认推送 feature/skill-tree-m2（远端首建分支，原 12 个提交）；发 PR 前按规范 rebase origin/main（PR #21 合入的 B 学习状态 5 提交），12 个提交逐个重放。
 - [x] 冲突解决：文档层（STATUS/CHANGELOG）一律保留双方历史——B 主线 5 节置顶、技能树/立项各节按原时序插入；代码层 6 文件——practice.py 与 practice_service.py 保留双排除通道（exclude_question_ids 1000 上限 422 校验 + exclude_ids 会话 20 上限，后端 seen 集合并集）、planned.ts 契约描述合并并保留 skip 端点、Practice.vue 三套能力并存（flowRound 本轮记录 + skip API 落痕 + sessionStorage 会话去重），loadFlowQuestion 双参数同传。
