@@ -163,22 +163,25 @@ export const fetchQuestionById = (questionId: number): Promise<Question> => {
  *  @param kgNodeNames 章节下知识点集合；空=不限知识点
  *  @param excludeQuestionId 排除刚做过的题
  *  @param sourcePaperId 来源试卷过滤（试卷模块随机刷）
- *  question 为 null = 范围内已刷完
+ *  excludeQuestionIds排除本轮出现题；question为null须区分本轮耗尽和全部做对
  */
 export const fetchNextQuestion = (
   courseId: number,
   kgNodeNames: string[] = [],
   excludeQuestionId?: number,
-  sourcePaperId?: number
+  sourcePaperId?: number,
+  excludeQuestionIds: number[] = []
 ): Promise<{
   question: Question | null
   stats: { total: number; untouched: number; wrong: number; done_right: number }
+  reason_code?: 'session_exhausted' | 'completed' | 'empty_scope'
 }> => {
   return request.get('/practice/next-question', {
     params: {
       course_id: courseId,
       kg_node_names: kgNodeNames.join(','),
       exclude_question_id: excludeQuestionId,
+      exclude_question_ids: excludeQuestionIds.length ? excludeQuestionIds.join(',') : undefined,
       source_paper_id: sourcePaperId,
     }
   })

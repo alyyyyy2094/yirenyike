@@ -45,7 +45,8 @@ class GuidedService:
                 score = record.do_score
                 if not isinstance(score, bool) and isinstance(score, (int, float)) and math.isfinite(score) and 0 <= score <= 10:
                     judge = "passed" if score >= 6 else "failed"
-        raw = q.question_options
+        # 填空判分规则含正确答案别名，不能作为选项进入未提交提示。
+        raw = q.question_options if q.question_type in OBJECTIVE_TYPES else None
         options = [f"{key}. {value}" for key, value in raw.items()] if isinstance(raw, dict) else (
             [str(value) for value in raw] if isinstance(raw, list) else []
         )

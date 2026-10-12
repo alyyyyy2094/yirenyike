@@ -30,6 +30,16 @@ class GuidedTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((result["kg_graph_ids"], result["retrieval_scope"]), ([12], "graph"))
         self.assertEqual((await self.prepare(unveil=True))["reference_answer"], "A")
 
+    async def test_fill_alternatives_never_enter_hint_options(self):
+        question=self.session.get(Question,101)
+        question.question_type='Fill_blanks'
+        question.question_options={'accepted_answers':[['秘密等价答案']]}
+        self.session.commit()
+        result=await self.prepare()
+        self.assertEqual(result['question_options'],[])
+        self.assertNotIn('reference_answer',result)
+        self.assertNotIn('秘密等价答案',str(result))
+
     async def test_unbound_disables_retrieval(self):
         self.session.get(Course, 9).kg_id = None
         self.session.get(Question, 101).kg_id = None

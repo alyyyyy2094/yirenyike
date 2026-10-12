@@ -30,6 +30,10 @@ CONTAINS_RELATION_NAMES = {"包含"}
 PASS_DEGREE = 3.0
 
 
+class MasteryIdentityConflictError(ValueError):
+    """同名账本已有另一图或明确不同UID，禁止改挂并混算历史。"""
+
+
 class MasteryService:
     """Student knowledge graph mastery service."""
 
@@ -81,6 +85,12 @@ class MasteryService:
             )
             db.add(mastery)
         else:
+            # 名字仍为主键；身份冲突必须在任何加权、改挂或flush之前拒绝。
+            # 缺UID沿用既有兼容，但无图记录不能猜测属于某张图。
+            if mastery.kg_id != kg_id or (
+                mastery.kg_node_uid and kg_node_uid and mastery.kg_node_uid != kg_node_uid
+            ):
+                raise MasteryIdentityConflictError("mastery_identity_conflict")
             old_count = mastery.answered_count or 0
             new_count = old_count + 1
             mastery.kg_degree = round(
@@ -334,8 +344,10 @@ class MasteryService:
             for chapter in hierarchy["top_level_chapters"]
         ]
 
-        course_degree = self._avg([chapter["degree"] for chapter in chapters])
-        course_process = self._avg([chapter["process"] for chapter in chapters])
+        # 跨章共享知识点仍各章展示，课程汇总只按唯一名字学习单元计一次。
+        units = self._unique_learning_units(chapters)
+        course_degree = self._avg([unit["degree"] for unit in units])
+        course_process = self._avg([1.0 if unit["answered_count"] > 0 else 0.0 for unit in units])
 
         return {
             "course_id": course_id,
@@ -361,7 +373,7 @@ class MasteryService:
 
         # 防环兜底：跳过已在当前递归路径上的章节（数据层自环/循环包含边兜底，
         # 避免建树无限递归爆栈）
-        section_nodes = [s for s in section_nodes if s.get("id") not in on_path]
+        section_nodes = [s for s in section_nodes if s.get("id") not in on_path | {chapter_id}]
         sections = [
             self._build_chapter_node(
                 section,
@@ -380,7 +392,7 @@ class MasteryService:
             for kp in direct_kps
         ]
 
-        if not sections and not kp_nodes:
+        if not chapter_children.get(chapter_id) and not kp_nodes:
             # Product rule: a section without knowledge points is itself a
             # practiceable knowledge unit.
             kp_nodes.append(
@@ -393,12 +405,10 @@ class MasteryService:
                 )
             )
 
-        child_degrees = [section["degree"] for section in sections] + [
-            kp["degree"] for kp in kp_nodes
-        ]
-        child_processes = [section["process"] for section in sections] + [
-            1.0 if kp["answered_count"] > 0 else 0.0 for kp in kp_nodes
-        ]
+        # 不平均已经四舍五入的小节均值，避免布局和多父挂接改变权重。
+        units = self._unique_learning_units(sections, kp_nodes)
+        child_degrees = [unit["degree"] for unit in units]
+        child_processes = [1.0 if unit["answered_count"] > 0 else 0.0 for unit in units]
 
         return {
             "name": chapter.get("name", ""),
@@ -407,6 +417,19 @@ class MasteryService:
             "sections": sections,
             "knowledge_points": kp_nodes,
         }
+
+    @staticmethod
+    def _unique_learning_units(chapters, knowledge_points=()):
+        """按现行名字主键收集唯一叶学习单元，仅汇总，不改变树的展示。"""
+        by_name = {point["name"]: point for point in knowledge_points if point["name"]}
+        pending = list(chapters)
+        while pending:
+            chapter = pending.pop()
+            for point in chapter["knowledge_points"]:
+                if point["name"]:
+                    by_name.setdefault(point["name"], point)
+            pending.extend(chapter["sections"])
+        return list(by_name.values())
 
     @staticmethod
     def _knowledge_point_node(

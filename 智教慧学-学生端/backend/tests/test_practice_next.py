@@ -61,6 +61,20 @@ def add_record(session, question_id, is_true, score=None, student=7, course=1, g
 
 
 class NextQuestionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_round_exclusions_never_fall_back_and_keep_stats(self):
+        service=PracticeService()
+        seen=[]
+        for _ in range(2):
+            result=await service.get_next_question(7,1,self.db,source_paper_id=1,exclude_question_ids=seen)
+            qid=result['question'].question_id
+            self.assertNotIn(qid,seen)
+            seen.append(qid)
+        result=await service.get_next_question(7,1,self.db,source_paper_id=1,exclude_question_ids=seen)
+        self.assertIsNone(result['question'])
+        self.assertEqual(result['reason_code'],'session_exhausted')
+        self.assertEqual(result['stats']['untouched'],2)
+        self.assertEqual(self.session.query(ExerciseRecord).filter(ExerciseRecord.question_id.in_(seen)).count(),0)
+
     async def asyncSetUp(self):
         self.engine = make_engine()
         self.session, self.db = make_db(self.engine)
@@ -194,6 +208,15 @@ class NextQuestionTests(unittest.IsolatedAsyncioTestCase):
             for param in ("source_paper_id", "exclude_question_id"):
                 self.assertEqual((await client.get("/api/practice/next-question",
                     params={"course_id": 1, param: 0})).status_code, 422)
+            for value in ('0','-1','1,','1.5','１','1,' * 1001,'9' * 5000):
+                self.assertEqual((await client.get('/api/practice/next-question',
+                    params={'course_id':1,'exclude_question_ids':value})).status_code,422)
+            excluded=f'{self.q2.question_id},{self.q3.question_id}'
+            result=await client.get('/api/practice/next-question',params={
+                'course_id':1,'source_paper_id':1,'exclude_question_ids':excluded})
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json()['reason_code'],'session_exhausted')
+            self.assertIsNone(result.json()['question'])
 
     async def test_http_score_grade_and_student_context(self):
         async def db_override():
