@@ -215,6 +215,31 @@ async def check(args):
             recommendation=await req('POST','/api/practice/recommendation/next',json={'course_id':cid})
             assert recommendation['question']['question_id']!=qother
             report['checks'].append('简答上游无评分端点503三表零写入/推荐排除另一图同名题')
+            # 仅当前测试学生：注入旧身份账本，真实HTTP作答不得借旧分数改挂。
+            fields=('kg_id','kg_node_uid','kg_degree','answered_count','correct_count')
+            async with sessions() as db:
+                row=await db.scalar(select(StudentKnowledgeMastery).where(
+                    StudentKnowledgeMastery.stu_id==students[0],StudentKnowledgeMastery.course_id==cid,
+                    StudentKnowledgeMastery.kg_node_name=='栈'))
+                original={key:getattr(row,key) for key in fields}
+            try:
+                for gid,uid in ((fixture['gids'][1],fixture['uids'][0]),
+                                (fixture['gids'][0],fixture['uids'][1])):
+                    async with sessions() as db:
+                        row=await db.get(StudentKnowledgeMastery,(students[0],cid,'栈'))
+                        row.kg_id,row.kg_node_uid=gid,uid
+                        await db.commit()
+                        expected={key:getattr(row,key) for key in fields}
+                    assert (await submit(q0,'B'))['do_isTrue'] is False
+                    async with sessions() as db:
+                        row=await db.get(StudentKnowledgeMastery,(students[0],cid,'栈'))
+                        assert {key:getattr(row,key) for key in fields}==expected
+            finally:
+                async with sessions() as db:
+                    row=await db.get(StudentKnowledgeMastery,(students[0],cid,'栈'))
+                    for key,value in original.items(): setattr(row,key,value)
+                    await db.commit()
+            report['checks'].append('真实PG/HTTP：旧图及同图冲突UID账本零加权/零改挂，作答仍有效；测试注入恢复')
             report.update(passed=True,students=students,fixture=fixture)
             print('暂存真实AGE/HTTP学习闭环通过；原创数据保留，无真实模型或浏览器验收。')
     finally:

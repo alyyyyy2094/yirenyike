@@ -30,6 +30,10 @@ CONTAINS_RELATION_NAMES = {"包含"}
 PASS_DEGREE = 3.0
 
 
+class MasteryIdentityConflictError(ValueError):
+    """同名账本已有另一图或明确不同UID，禁止改挂并混算历史。"""
+
+
 class MasteryService:
     """Student knowledge graph mastery service."""
 
@@ -81,6 +85,12 @@ class MasteryService:
             )
             db.add(mastery)
         else:
+            # 名字仍为主键；身份冲突必须在任何加权、改挂或flush之前拒绝。
+            # 缺UID沿用既有兼容，但无图记录不能猜测属于某张图。
+            if mastery.kg_id != kg_id or (
+                mastery.kg_node_uid and kg_node_uid and mastery.kg_node_uid != kg_node_uid
+            ):
+                raise MasteryIdentityConflictError("mastery_identity_conflict")
             old_count = mastery.answered_count or 0
             new_count = old_count + 1
             mastery.kg_degree = round(

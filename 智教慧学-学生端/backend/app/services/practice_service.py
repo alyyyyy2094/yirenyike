@@ -344,7 +344,7 @@ class PracticeService:
         掌握度更新失败不应阻断做题提交，仅记录日志。
         """
         try:
-            from app.services.mastery_service import MasteryService
+            from app.services.mastery_service import MasteryService, MasteryIdentityConflictError
             await MasteryService().update_knowledge_mastery(
                 stu_id=stu_id,
                 course_id=course_id,
@@ -355,6 +355,11 @@ class PracticeService:
                 do_isTrue=do_isTrue,
                 db=db,
                 kg_node_uid=kg_node_uid,
+            )
+        except MasteryIdentityConflictError:
+            logger.warning(
+                "[PracticeService] 跳过掌握度更新：既有账本身份冲突 stu_id=%s course_id=%s node=%s",
+                stu_id, course_id, kg_node_name,
             )
         except Exception as e:
             logger.error(
