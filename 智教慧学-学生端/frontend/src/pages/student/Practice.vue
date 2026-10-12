@@ -1079,22 +1079,7 @@ const resumeSkipped = async () => {
   await loadFlowQuestion()
 }
 
-/** 会话已见题记录（跳过沉底立项：短期去重，sessionStorage 按模块隔离，上限 20 FIFO） */
-const flowSeenKey = computed(() => `flow_seen_${route.query.module ?? 'na'}`)
-const rememberFlowSeen = (qid: number) => {
-  try {
-    const list: number[] = JSON.parse(sessionStorage.getItem(flowSeenKey.value) || '[]')
-    const next = [...list.filter((x) => x !== qid), qid].slice(-20)
-    sessionStorage.setItem(flowSeenKey.value, JSON.stringify(next))
-  } catch { /* 隐私模式等 sessionStorage 不可用时安静降级（仅失去短期去重） */ }
-}
-const seenFlowIds = (): number[] => {
-  try {
-    return JSON.parse(sessionStorage.getItem(flowSeenKey.value) || '[]')
-  } catch { return [] }
-}
-
-/** 刷题流：抽下一题（四档 未做→错题→跳过 + 会话去重，排除当前题）；范围抽完显示汇总 */
+/** 刷题流：抽下一题（四档 未做→错题→跳过 + 本轮已见排除，排除当前题）；范围抽完显示汇总 */
 const loadFlowQuestion = async (excludeId?: number) => {
   if (flowLoading.value) return
   const courseId = Number(route.query.module)
@@ -1109,7 +1094,7 @@ const loadFlowQuestion = async (excludeId?: number) => {
       ElMessage.info('本轮已达到1000题，可主动重新开始本轮')
       return
     }
-    const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId, flowPaperId.value, flowRound.value.seen, seenFlowIds())
+    const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId, flowPaperId.value, flowRound.value.seen)
     if (requestRoundKey !== activeRoundKey()) return
     flowStats.value = resp.stats
     if (!resp.question) {
@@ -1125,7 +1110,6 @@ const loadFlowQuestion = async (excludeId?: number) => {
     flowRound.value = rememberQuestion(flowRound.value, resp.question.question_id)
     saveRound()
     currentIndex.value = 0
-    rememberFlowSeen(resp.question.question_id)
     resetAnswer()
     showKnowledge.value = false
     // 落档明牌（跳过沉底立项：重复是池子大小的诚实结果，不无声发生）
