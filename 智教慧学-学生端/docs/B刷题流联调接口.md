@@ -1,5 +1,7 @@
 # B 刷题流联调接口
 
+2026-10-12补充：GET next-question支持exclude_question_ids（CSV，最多1000个正整数，非法422），与旧exclude_question_id合并排除。没有候选时reason_code区分session_exhausted/completed/empty_scope；不从已排除列表回退，不改变统计或学习账本。页面sessionStorage保存本轮seen/skipped，回看/重开由用户主动触发。新填空与页面边界见B填空与本轮刷题体验验收.md。
+
 2026-10-08：补强主线已有刷题接口；不替换个性化推荐、不写新账本、不接管C页面。
 
 ## 范围与身份

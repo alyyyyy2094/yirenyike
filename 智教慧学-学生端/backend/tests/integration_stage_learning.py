@@ -183,6 +183,22 @@ async def check(args):
             fill=await submit(qfill,'C,X')
             assert fill['do_score']==5
             assert (await submit(qfill,'C,B'))['do_score']==10
+            # 判分规则仅来自题库；临时规则夹具验证别名/全角，多余答案不截断。
+            async with sessions() as db:
+                fill_question=await db.get(Question,qfill)
+                old_options=fill_question.question_options
+                fill_question.question_options={'accepted_answers':[['丙'],['乙']]}
+                await db.commit()
+            try:
+                assert (await submit(qfill,'丙,Ｂ'))['do_score']==10
+                assert (await submit(qfill,'C,B,额外'))['do_score']==0
+                assert (await submit(qfill,'C,B'))['do_score']==10
+            finally:
+                async with sessions() as db:
+                    fill_question=await db.get(Question,qfill)
+                    fill_question.question_options=old_options
+                    await db.commit()
+            report['checks'].append('真实HTTP填空：题库多答案/全角10分、多余答案0分、规则注入恢复')
             point=await req('POST','/api/stuck-points',json={'confirmed':True,'kg_id':fixture['gids'][0],
                 'node_name':'栈','description':'原创暂存：出栈顺序困惑','source':'manual'})
             assert point['kg_node_uid']==fixture['uids'][0]
@@ -240,6 +256,20 @@ async def check(args):
                     for key,value in original.items(): setattr(row,key,value)
                     await db.commit()
             report['checks'].append('真实PG/HTTP：旧图及同图冲突UID账本零加权/零改挂，作答仍有效；测试注入恢复')
+            baseline=await counts()
+            seen=[]
+            for _ in range(len(fixture['qids'])+1):
+                result=await req('GET','/api/practice/next-question',params={
+                    'course_id':cid,'exclude_question_ids':','.join(map(str,seen))})
+                if result['question'] is None:
+                    assert result['reason_code']=='session_exhausted'
+                    break
+                qid=result['question']['question_id']
+                assert qid not in seen and qid!=qother
+                seen.append(qid)
+            else: raise AssertionError('本轮排除失效')
+            assert await counts()==baseline
+            report['checks'].append('真实HTTP本轮排除无重复/耗尽不回退、统计与三张学习表零写入')
             report.update(passed=True,students=students,fixture=fixture)
             print('暂存真实AGE/HTTP学习闭环通过；原创数据保留，无真实模型或浏览器验收。')
     finally:

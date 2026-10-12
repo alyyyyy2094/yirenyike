@@ -102,10 +102,15 @@ class PracticeService:
                 continue
             options = item.question_options
             if qtype in ("single_choice", "multiple_choice"):
+                if not isinstance(options, list):
+                    skipped.append({"index": idx, "reason": "invalid_choice_options"})
+                    continue
                 options = [str(o).strip() for o in (options or []) if str(o).strip()]
                 if len(options) < 2 or not self._letters_in_options(answer, options):
                     skipped.append({"index": idx, "reason": "options_answer_mismatch"})
                     continue
+            elif qtype in FILL_TYPES and isinstance(options, dict):
+                options = {key: options[key] for key in ('accepted_answers', 'case_sensitive') if key in options}
             else:
                 options = None
             if qtype == "true_false" and answer.casefold() not in ("true", "false"):
@@ -214,7 +219,7 @@ class PracticeService:
         elif question_type in FILL_TYPES:
             # 填空题：按空给分，do_score 生效，do_isTrue 置 null
             do_score = self._score_fill_blanks(
-                question.question_answer, data.do_stu_answer
+                question.question_answer, data.do_stu_answer, question.question_options
             )
             do_isTrue = None
         elif question_type in QA_TYPES:
@@ -471,23 +476,15 @@ class PracticeService:
         return tuple(sorted(parts))
 
     @staticmethod
-    def _score_fill_blanks(question_answer: str, stu_answer: str) -> float:
+    def _score_fill_blanks(question_answer: str, stu_answer: str, options=None) -> float:
         """填空题按空给分：得分 =（满分 10 / 填空总数）× 填对数量。
 
         约定：question_answer 与 do_stu_answer 均用英文逗号 "," 分隔多个空，
-        逐空去除首尾空白后比对。
+        逐空保守归一格式、匹配明确术语别名及题库配置的accepted_answers；
+        不自动忽略代码大小写、符号/单位或顺序，空标准答案拒绝判分。
         """
-        full_score = 10.0
-        blanks = [b.strip() for b in question_answer.split(",") if b.strip()]
-        if not blanks:
-            # 无空位可判，视为满分
-            return full_score
-        stu_blanks = [b.strip() for b in stu_answer.split(",")]
-        correct = 0
-        for i, blank in enumerate(blanks):
-            if i < len(stu_blanks) and stu_blanks[i] == blank:
-                correct += 1
-        return round(full_score / len(blanks) * correct, 2)
+        from app.services.fill_grading import score_fill
+        return score_fill(question_answer, stu_answer, options)
 
     async def _score_qa(
         self, question_description: str, question_answer: str, stu_answer: str
@@ -719,6 +716,7 @@ class PracticeService:
         kg_node_names: Optional[list[str]] = None,
         exclude_question_id: Optional[int] = None,
         source_paper_id: Optional[int] = None,
+        exclude_question_ids: Optional[list[int]] = None,
     ) -> Optional[dict]:
         """刷题流抽题：未做过优先 + 做错可重现，排除已做对（2026-10-08 交互升级）
 
@@ -748,7 +746,8 @@ class PracticeService:
 
         # 候选池：未做优先，其次做错；两档各自排除当前题后仍空才落到下一档
         def _pick(pool: list) -> Optional:
-            pool = [q for q in pool if q.question_id != exclude_question_id]
+            excluded = set(exclude_question_ids or []) | {exclude_question_id}
+            pool = [q for q in pool if q.question_id not in excluded]
             return random.choice(pool) if pool else None
 
         question = _pick(untouched_questions) or _pick(wrong_questions)
@@ -759,7 +758,9 @@ class PracticeService:
             "done_right": done_right,
         }
         if question is None:
-            return {"question": None, "stats": stats}
+            reason = 'empty_scope' if not questions else (
+                'session_exhausted' if untouched_questions or wrong_questions else 'completed')
+            return {"question": None, "stats": stats, "reason_code": reason}
         return {"question": QuestionResponse.model_validate(question), "stats": stats}
 
     async def get_question_status(

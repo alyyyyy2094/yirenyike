@@ -37,7 +37,7 @@ class QuestionIngestItem(BaseModel):
     question_description: str = Field(min_length=1, max_length=800)
     question_answer: str = Field(min_length=1, max_length=400)
     question_type: str = Field(max_length=32)
-    question_options: Optional[list[str]] = None
+    question_options: Optional[list[str] | dict] = None
     question_explanation: Optional[str] = None
     kg_node_name: Optional[str] = Field(default=None, max_length=128)
     kg_id: Optional[int] = None
@@ -191,6 +191,7 @@ async def get_next_question(
     course_id: int = Query(..., gt=0),
     kg_node_names: Optional[str] = Query(None, description="章节下知识点集合，逗号分隔；空=不限知识点"),
     exclude_question_id: Optional[int] = Query(None, gt=0, description="排除刚做过的题"),
+    exclude_question_ids: Optional[str] = Query(None, max_length=12000, description="本轮已出现题ID，逗号分隔，最多1000个"),
     source_paper_id: Optional[int] = Query(None, gt=0, description="来源试卷过滤（试卷模块随机刷）"),
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -200,10 +201,18 @@ async def get_next_question(
     返回 question（null=范围内已刷完）与 stats 三态计数（total/untouched/wrong/done_right）。
     """
     names = [n for n in (kg_node_names or "").split(",") if n.strip()]
+    excluded = []
+    if exclude_question_ids:
+        values = exclude_question_ids.split(',')
+        if len(values) > 1000 or any(not value.isascii() or not value.isdecimal()
+                or not 0 < int(value) <= 9223372036854775807 for value in values):
+            raise HTTPException(status_code=422, detail="本轮排除ID须为正整数，最多1000个")
+        excluded = list(dict.fromkeys(map(int, values)))
     result = await PracticeService().get_next_question(
         current_user.get("id"), course_id, db,
         kg_node_names=names or None,
         exclude_question_id=exclude_question_id,
+        exclude_question_ids=excluded,
         source_paper_id=source_paper_id,
     )
     return result

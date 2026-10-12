@@ -74,7 +74,8 @@
               <div class="flex justify-between items-center mb-3">
                 <h4 class="title-red answer-title mb-0">答题区：</h4>
                 <div class="answer-head-actions">
-                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text type="info" @click="skipFlowQuestion">跳过此题</el-button>
+                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text type="info" :disabled="flowLoading" @click="skipFlowQuestion">暂时跳过</el-button>
+                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text @click="guidedOn = true; showKnowledge = true">先看提示</el-button>
                   <el-button
                     type="primary"
                     size="small"
@@ -192,10 +193,12 @@
               错题 <b>{{ flowStats.wrong }}</b> · 未做 <b>{{ flowStats.untouched }}</b>
             </p>
             <p class="flow-done-tip">
-              {{ flowStats.wrong > 0
-                ? '还有错题未攻克——回分类题库进入对应模块定向重练，或换其他模块继续。'
-                : '未做/错题都已清空——回分类题库换其他模块，或等新卷子入库。' }}
+              {{ flowStats.wrong + flowStats.untouched > 0
+                ? `本轮可抽题已看完，尚有未完成题目；本轮跳过 ${flowRound.skipped.length} 题。`
+                : '本范围未做/错题已清空，可换其他范围或到分类题库主动重练。' }}
             </p>
+            <el-button v-if="flowRound.skipped.length" @click="resumeSkipped">回看跳过题</el-button>
+            <el-button v-if="flowStats.wrong + flowStats.untouched > 0" @click="restartRound">重新开始本轮</el-button>
           </div>
         </div>
 
@@ -435,6 +438,7 @@ import { fetchMasteryBatch } from '@/api/learning'
 import StuckCandidateCard from '@/components/practice/StuckCandidateCard.vue'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import { useAuthStore } from '@/stores/auth'
+import { parseRound, rememberQuestion, roundKey, type PracticeRound } from '@/utils/practiceRound'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 import { bumpStreak, isStreakMilestone, crossedMasteryLine } from '@/utils/shaderMilestones'
 
@@ -470,6 +474,18 @@ const flowStats = ref<{ total: number; untouched: number; wrong: number; done_ri
 const flowLoading = ref(false)
 const flowExhausted = ref(false)
 const flowLoadError = ref(false) // 抽题失败（区别于刷完/空范围，可重试）
+const flowRound = ref<PracticeRound>({ seen: [], skipped: [] })
+let loadedRoundKey = ''
+const activeRoundKey = () => roundKey(authStore.user?.id ?? 0, Number(route.query.module), flowNames.value, flowPaperId.value)
+function saveRound() {
+  try { sessionStorage.setItem(activeRoundKey(), JSON.stringify(flowRound.value)) } catch { /* 当前页面仍保留状态 */ }
+}
+function restoreRound() {
+  const key = activeRoundKey()
+  if (key === loadedRoundKey) return
+  loadedRoundKey = key
+  try { flowRound.value = parseRound(sessionStorage.getItem(key)) } catch { flowRound.value = parseRound(null) }
+}
 const showKnowledge = ref(false) // 考点折叠：默认收起，提交判分后自动展开
 
 /** 刷题范围标签（题头统计前展示，防止不知道自己在刷哪个范围） */
@@ -520,7 +536,7 @@ const verdictText = computed(() => {
   if (!lastRecord.value) return ''
   if (lastRecord.value.do_isTrue === true) return '回答正确'
   if (lastRecord.value.do_isTrue === false) return '回答错误'
-  return 'AI 评分完成'
+  return isFillBlank.value ? '填空判分完成' : 'AI 评分完成'
 })
 const verdictSub = computed(() => {
   if (!lastRecord.value) return ''
@@ -575,7 +591,7 @@ watch(
 
 // ---- 填空题按空作答 ----
 const isFillBlank = computed(() =>
-  currentQuestion.value?.question_type === 'fill_blank' || currentQuestion.value?.question_type === 'Fill_blanks'
+  ['fill_blank', 'Fill_blanks', 'fill_Blanks', 'fill_blanks'].includes(currentQuestion.value?.question_type ?? '')
 )
 
 // ---- 简答题拍照 OCR ----
@@ -594,7 +610,8 @@ const askLogEl = ref<HTMLElement | null>(null)
 function askContextPrefix(): string {
   const q = currentQuestion.value
   if (!q) return ''
-  const opts = typeof q.question_options === 'object' && q.question_options
+  const opts = ['single_choice', 'choice', 'multiple_choice'].includes(q.question_type)
+    && typeof q.question_options === 'object' && q.question_options
     ? Object.entries(q.question_options as Record<string, string>).map(([k, v]) => `${k}. ${v}`).join(' ')
     : ''
   const parts = [`【题目】${q.question_description}`]
@@ -1038,27 +1055,50 @@ const submitAnswer = async () => {
 /** 刷题流：跳过当前题（不算作答，直接抽下一题） */
 const skipFlowQuestion = async () => {
   if (!currentQuestion.value || flowLoading.value) return
+  flowRound.value = rememberQuestion(flowRound.value, currentQuestion.value.question_id, true)
+  saveRound()
   await loadFlowQuestion(currentQuestion.value.question_id)
+}
+
+const restartRound = async () => {
+  flowRound.value = { seen: [], skipped: [] }
+  saveRound()
+  await loadFlowQuestion()
+}
+const resumeSkipped = async () => {
+  flowRound.value = { seen: flowRound.value.seen.filter(id => !flowRound.value.skipped.includes(id)), skipped: [] }
+  saveRound()
+  await loadFlowQuestion()
 }
 
 /** 刷题流：抽下一题（未做优先/错题重现，排除当前题）；范围抽完显示汇总 */
 const loadFlowQuestion = async (excludeId?: number) => {
+  if (flowLoading.value) return
   const courseId = Number(route.query.module)
   if (!courseId) return
+  restoreRound()
   flowLoading.value = true
   try {
-    const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId, flowPaperId.value)
+    if (flowRound.value.seen.length >= 1000) {
+      questions.value = []
+      flowExhausted.value = true
+      ElMessage.info('本轮已达到1000题，可主动重新开始本轮')
+      return
+    }
+    const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId, flowPaperId.value, flowRound.value.seen)
     flowStats.value = resp.stats
     if (!resp.question) {
       flowExhausted.value = true
       flowLoadError.value = false
       questions.value = []
-      ElMessage.success('本范围未做/错题已刷完，可回分类题库换模块继续')
+      ElMessage.info(resp.reason_code === 'session_exhausted' ? '本轮题目已看完，跳过题可稍后回看' : '本范围没有可抽题')
       return
     }
     flowExhausted.value = false
     flowLoadError.value = false
     questions.value = [resp.question]
+    flowRound.value = rememberQuestion(flowRound.value, resp.question.question_id)
+    saveRound()
     currentIndex.value = 0
     resetAnswer()
     showKnowledge.value = false
@@ -1080,13 +1120,17 @@ const flowSimilar = async () => {
     return
   }
   try {
-    const all = await fetchQuestions(Number(route.query.module), node)
-    const candidates = all.filter(q => q.question_id !== currentQuestion.value?.question_id)
-    if (!candidates.length) {
-      ElMessage.info(`「${node}」暂无其他题目`)
+    if (flowLoading.value) return
+    flowLoading.value = true
+    const resp = await fetchNextQuestion(Number(route.query.module), [node], currentQuestion.value?.question_id,
+      flowPaperId.value, flowRound.value.seen)
+    if (!resp.question) {
+      ElMessage.info(`「${node}」暂无本轮未看过的待做题`)
       return
     }
-    questions.value = [candidates[Math.floor(Math.random() * candidates.length)]]
+    questions.value = [resp.question]
+    flowRound.value = rememberQuestion(flowRound.value, resp.question.question_id)
+    saveRound()
     currentIndex.value = 0
     resetAnswer()
     showKnowledge.value = true // 相似题场景用户已在看考点，直接展开
@@ -1094,6 +1138,8 @@ const flowSimilar = async () => {
   } catch (e) {
     console.error('找相似题失败:', e)
     ElMessage.error('找相似题失败')
+  } finally {
+    flowLoading.value = false
   }
 }
 
