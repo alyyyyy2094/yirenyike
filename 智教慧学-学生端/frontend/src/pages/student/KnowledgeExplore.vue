@@ -273,7 +273,7 @@ import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 import { useGraph } from '@/composables/useGraph'
 
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
-import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS } from '@/utils/skillTree'
+import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, computeMainChapters } from '@/utils/skillTree'
 import { chapterColorOf } from '@/constants/knowledgeColors'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 import { fetchNodeNeighbors } from '@/api/knowledge'
@@ -324,7 +324,8 @@ const skillGroups = computed(() => {
         nodes: kps.filter((n) => skillStates.value.get(n.id)?.state === 'unlocked'),
       }))
       .filter((g) => g.nodes.length > 0)
-      .sort((a, b) => a.chapter.localeCompare(b.chapter, 'zh-CN'))
+      // 组序与技能树视图分层同口径：教材章序优先（音序会把"11 排在 1.2 前"）
+      .sort((a, b) => chapterOrderOf(a.chapter) - chapterOrderOf(b.chapter) || a.chapter.localeCompare(b.chapter, 'zh-CN'))
     for (const g of byChapter) {
       for (const n of g.nodes) seen.add(n.id)
       groups.push(g)
@@ -385,45 +386,18 @@ const masteryMap = computed<Record<string, number | null>>(() => {
   return map
 })
 
-/** 技能树视图（M2）章归属标注：知识点 → 根章的直接子章（第1章~第8章级，名 + 章色）。
- *  直接挂接章沿"包含"父子链上溯，停在"父章是顶层章"的那一层——唯一根章（如
- *  "数据结构"）下全部知识点同色没有区分度，故不下探到根；多顶层图停在顶层章
- *  （多父取先遇，防环兜底）。章色按章名 zh-CN 序稳定分配（见 constants/knowledgeColors）。 */
+/** 技能树视图（M2）章归属标注：知识点 → 主章（名 + 章色），复用 utils/skillTree 的
+ *  computeMainChapters（与锁定判定的同章口径完全一致）：直接挂接章上溯到根章直接子章、
+ *  多父取教材序最小。章色按章名 zh-CN 序稳定分配（见 constants/knowledgeColors），
+ *  未挂接的知识点不给色点。 */
 const skillChapterAssignments = computed(() => {
   const map = new Map<string, { name: string; color: string }>()
-  const h = hierarchy.value
-  if (!h) return map
-  const parentOf = new Map<string, string>()
-  for (const [parent, children] of h.chapterChildren) {
-    for (const c of children) if (!parentOf.has(c.id)) parentOf.set(c.id, parent)
-  }
-  const rootCache = new Map<string, string>()
-  const rootOf = (chapterId: string): string => {
-    if (rootCache.has(chapterId)) return rootCache.get(chapterId)!
-    const chain: string[] = []
-    const seen = new Set<string>([chapterId])
-    let cur = chapterId
-    while (!rootCache.has(cur)) {
-      chain.push(cur)
-      const parent = parentOf.get(cur)
-      // 停在顶层章的直接子章（parent 是顶层 / 无 parent），或防环兜底
-      if (!parent || parent === cur || seen.has(parent) || !parentOf.get(parent)) break
-      seen.add(parent)
-      cur = parent
-    }
-    const root = rootCache.get(cur) || h.nodeMap.get(cur)?.name || '未挂接'
-    for (const id of chain) rootCache.set(id, root)
-    return root
-  }
-  const chapterNames = new Set<string>()
-  const byNode = new Map<string, string>()
-  for (const [chapterId, kps] of h.chapterKnowledgePoints) {
-    const root = rootOf(chapterId)
-    chapterNames.add(root)
-    for (const kp of kps) if (!byNode.has(kp.id)) byNode.set(kp.id, root)
-  }
-  for (const [nodeId, chapter] of byNode) {
-    map.set(nodeId, { name: chapter, color: chapterColorOf([...chapterNames], chapter) })
+  if (!store.graphData) return map
+  const mainChapters = computeMainChapters(store.graphData.nodes, store.graphData.edges)
+  const names = [...new Set([...mainChapters.values()].filter(c => c !== '未挂接'))]
+  for (const [nodeId, chapter] of mainChapters) {
+    if (chapter === '未挂接') continue
+    map.set(nodeId, { name: chapter, color: chapterColorOf(names, chapter) })
   }
   return map
 })

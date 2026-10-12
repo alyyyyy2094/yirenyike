@@ -45,9 +45,14 @@ function findCycleNodes(prereqs: Map<string, string[]>): Set<string> {
 /**
  * 计算全图知识点四态：locked / unlocked（已解锁未学）/ learning（进行中）/ mastered。
  * 返回按节点 id 索引的状态表（不含章节节点）。
+ *
+ * 2026-10-12 拍板修订：**锁定只由跨章前置决定**——前置与节点主章相同（同章）时
+ * 不参与锁定，章内先后由教材顺序保证，避免细术语边（子结点→父结点级）造成碎锁；
+ * 任一端无章归属（未挂接）按跨章处理（保守保留锁定）。环防御不变。
  */
 export function computeSkillStates(nodes: GraphNode[], edges: GraphEdge[]): Map<string, SkillState> {
   const nodeById = new Map(nodes.map((n) => [n.id, n]))
+  const mainChapters = computeMainChapters(nodes, edges)
   const prereqIds = new Map<string, string[]>()
   for (const e of edges) {
     const rel = (e.relationship_name || '').trim()
@@ -71,7 +76,10 @@ export function computeSkillStates(nodes: GraphNode[], edges: GraphEdge[]): Map<
     } else if (m != null) {
       state = 'learning'
     } else {
+      const myChapter = mainChapters.get(node.id)
       for (const pid of prereqIds.get(node.id) || []) {
+        // 同章前置不参与锁定（章内先后由教材顺序保证）
+        if (myChapter && mainChapters.get(pid) === myChapter) continue
         const p = nodeById.get(pid)
         if (!p || p.mastery == null || p.mastery < UNLOCK_BAR) missing.push(p?.name || pid)
       }
@@ -81,6 +89,69 @@ export function computeSkillStates(nodes: GraphNode[], edges: GraphEdge[]): Map<
     states.set(node.id, { state, missing })
   }
   return states
+}
+
+/**
+ * 知识点主章归属（根章的直接子章，即"第N章"级）：优先读节点已注入的 chapterName
+ * （KnowledgeExplore 组装视图数据时注入），否则从"包含"边解析——直接挂接章沿父子链
+ * 上溯、多父（并集归属）取教材序最小者——归入最早可学的章，确定性稳定。
+ * KnowledgeExplore 的章色标注与 computeSkillStates 的同章判定共用此口径。
+ */
+export function computeMainChapters(nodes: GraphNode[], edges: GraphEdge[]): Map<string, string> {
+  const nodeById = new Map(nodes.map(n => [n.id, n]))
+  const parentOf = new Map<string, string>()
+  const directChapter = new Map<string, Set<string>>() // 知识点 → 直接挂接章 id 集（并集语义）
+  for (const e of edges) {
+    if ((e.relationship_name || '').trim() !== '包含') continue
+    const s = nodeById.get(e.source)
+    const t = nodeById.get(e.target)
+    if (!s || !t || s.type !== 'Chapter' || s.id === t.id) continue
+    if (t.type === 'Chapter') {
+      if (!parentOf.has(t.id)) parentOf.set(t.id, s.id)
+    } else {
+      const set = directChapter.get(t.id) || new Set<string>()
+      set.add(s.id)
+      directChapter.set(t.id, set)
+    }
+  }
+  const isChapter = new Set(nodes.filter(n => n.type === 'Chapter').map(n => n.id))
+  const rootCache = new Map<string, string>()
+  const climb = (cid: string): string => {
+    if (rootCache.has(cid)) return rootCache.get(cid)!
+    const chain: string[] = []
+    const seen = new Set<string>([cid])
+    let cur = cid
+    while (!rootCache.has(cur)) {
+      chain.push(cur)
+      const parent = parentOf.get(cur)
+      // 停在顶层章的直接子章（parent 是顶层 / 无 parent），或防环兜底
+      if (!parent || parent === cur || seen.has(parent) || !parentOf.get(parent)) break
+      seen.add(parent)
+      cur = parent
+    }
+    const root = rootCache.get(cur) || nodeById.get(cur)?.name || '未挂接'
+    for (const id of chain) rootCache.set(id, root)
+    return root
+  }
+  const result = new Map<string, string>()
+  for (const n of nodes) {
+    if (n.type === 'Chapter') continue
+    if (n.chapterName) {
+      result.set(n.id, n.chapterName)  // 已注入的字段优先（视图数据组装方注入）
+      continue
+    }
+    const chapters = [...(directChapter.get(n.id) || [])].filter(c => isChapter.has(c))
+    if (!chapters.length) {
+      result.set(n.id, '未挂接')
+      continue
+    }
+    const mains = new Set(chapters.map(climb))
+    // 多父归属（并集语义）取教材序最小者——归入最早可学的章，确定性稳定
+    result.set(n.id, [...mains].sort(
+      (a, b) => chapterOrderOf(a) - chapterOrderOf(b) || a.localeCompare(b, 'zh-CN'),
+    )[0])
+  }
+  return result
 }
 
 /** 可学清单：已解锁未学的知识点（"现在可以学什么"），按中文名序稳定输出 */

@@ -44,17 +44,51 @@ const stateOf = (states: Map<string, { state: SkillNodeState; missing: string[] 
   states.get(id)!.state
 
 describe('computeSkillStates', () => {
-  it('前置未达标 → 锁定，且 missing 记录前置名', () => {
-    const nodes = [node('a', '数组', 0.9), node('b', '栈', null), node('c', '队列', null)]
-    const edges = [edge('a', 'b'), edge('b', 'c')]
+  // 2026-10-12 拍板修订：锁定只由跨章前置决定——同章前置不参与锁定（章内先后由
+  // 教材顺序保证），任一端未挂接按跨章处理。跨章场景用 chapterName 构造。
+  const ch = (n: GraphNode, chapter: string) => ({ ...n, chapterName: chapter })
+
+  it('跨章前置未达标 → 锁定，且 missing 记录前置名；同章段不锁', () => {
+    const nodes = [
+      ch(node('a', '数组', 0.9), '第1章 绪论'),
+      ch(node('b', '栈', null), '第2章 线性表'),
+      ch(node('c', '队列', null), '第2章 线性表'),
+      ch(node('d', '循环队列', null), '第4章 串、数组和广义表'),
+    ]
+    const edges = [edge('a', 'b'), edge('b', 'c'), edge('c', 'd')]
     const states = computeSkillStates(nodes, edges)
-    expect(stateOf(states, 'b')).toBe('unlocked') // 前置 a 已 0.9 ≥ 0.7
-    expect(stateOf(states, 'c')).toBe('locked') // 前置 b 未学
-    expect(states.get('c')!.missing).toEqual(['栈'])
+    expect(stateOf(states, 'b')).toBe('unlocked') // 前置 a 已 0.9 ≥ 0.7（跨章）
+    expect(stateOf(states, 'c')).toBe('unlocked') // 前置 b 未学但同章（2→2）→ 不锁
+    expect(stateOf(states, 'd')).toBe('locked') // 前置 c 未学且跨章（2→4）→ 锁
+    expect(states.get('d')!.missing).toEqual(['队列'])
+  })
+
+  it('同章前置不参与锁定（章内先后由教材顺序保证）；跨章仍锁', () => {
+    const nodes = [
+      ch(node('a', '栈', null), '第3章 栈和队列'),
+      ch(node('b', '队列', null), '第3章 栈和队列'),
+      ch(node('p', '线性表', null), '第2章 线性表'),
+      ch(node('q', '哈希表', null), '第7章 查找'),
+    ]
+    const edges = [edge('a', 'b'), edge('p', 'q')]
+    const states = computeSkillStates(nodes, edges)
+    expect(stateOf(states, 'b')).toBe('unlocked') // a 未学但同章 → 不锁
+    expect(stateOf(states, 'q')).toBe('locked') // p 未学且跨章（2→7）→ 锁
+    expect(states.get('q')!.missing).toEqual(['线性表'])
+  })
+
+  it('任一端无章归属（未挂接）按跨章处理，保守保留锁定', () => {
+    const nodes = [node('a', '孤儿前置', null), ch(node('b', '后继', null), '第2章 线性表')]
+    const edges = [edge('a', 'b')]
+    const states = computeSkillStates(nodes, edges)
+    expect(stateOf(states, 'b')).toBe('locked')
   })
 
   it('解锁线与绿档同线（0.7）：0.69 锁 / 0.70 解', () => {
-    const nodes = [node('a', '前置', 0.69), node('b', '后继', null), node('a2', '前置2', 0.7), node('b2', '后继2', null)]
+    const nodes = [
+      ch(node('a', '前置', 0.69), '第1章 绪论'), ch(node('b', '后继', null), '第2章 线性表'),
+      ch(node('a2', '前置2', 0.7), '第1章 绪论'), ch(node('b2', '后继2', null), '第2章 线性表'),
+    ]
     const edges = [edge('a', 'b'), edge('a2', 'b2')]
     const states = computeSkillStates(nodes, edges)
     expect(stateOf(states, 'b')).toBe('locked')
@@ -62,7 +96,11 @@ describe('computeSkillStates', () => {
   })
 
   it('进行中/已掌握不被锁（锁定只作用于未学节点）', () => {
-    const nodes = [node('a', '前置', null), node('b', '在学', 0.3), node('c', '已会', 0.8)]
+    const nodes = [
+      ch(node('a', '前置', null), '第1章 绪论'),
+      ch(node('b', '在学', 0.3), '第2章 线性表'),
+      ch(node('c', '已会', 0.8), '第2章 线性表'),
+    ]
     const edges = [edge('a', 'b'), edge('a', 'c')]
     const states = computeSkillStates(nodes, edges)
     expect(stateOf(states, 'b')).toBe('learning')
@@ -70,8 +108,13 @@ describe('computeSkillStates', () => {
   })
 
   it('前置环宁解锁勿假锁（环内未学节点不锁，可先练）', () => {
-    const nodes = [node('x', 'X', null), node('y', 'Y', null), node('z', 'Z', null)]
-    const edges = [edge('x', 'y'), edge('y', 'x'), edge('x', 'z')]
+    const nodes = [
+      ch(node('x', 'X', null), '第2章 线性表'),
+      ch(node('y', 'Y', null), '第2章 线性表'),
+      ch(node('p', 'P', null), '第1章 绪论'),
+      ch(node('z', 'Z', null), '第3章 栈和队列'),
+    ]
+    const edges = [edge('x', 'y'), edge('y', 'x'), edge('p', 'x'), edge('x', 'z')]
     const states = computeSkillStates(nodes, edges)
     expect(stateOf(states, 'x')).toBe('unlocked')
     expect(stateOf(states, 'y')).toBe('unlocked')
@@ -89,8 +132,8 @@ describe('computeSkillStates', () => {
   it('章节节点不参与四态；"前提"边与"依赖"同口径', () => {
     const nodes = [
       node('ch', '第3章', null, 'Chapter'),
-      node('a', '前置点', 0.8),
-      node('b', '后继点', null),
+      ch(node('a', '前置点', 0.8), '第1章 绪论'),
+      ch(node('b', '后继点', null), '第3章 栈和队列'),
     ]
     const edges = [edge('a', 'b', '前提')]
     const states = computeSkillStates(nodes, edges)
@@ -99,7 +142,10 @@ describe('computeSkillStates', () => {
   })
 
   it('关系名两侧空白容忍（与前置链路同款 trim）', () => {
-    const nodes = [node('a', '前置', null), node('b', '后继', null)]
+    const nodes = [
+      ch(node('a', '前置', null), '第1章 绪论'),
+      ch(node('b', '后继', null), '第2章 线性表'),
+    ]
     const edges = [edge('a', 'b', ' 依赖 ')]
     const states = computeSkillStates(nodes, edges)
     expect(stateOf(states, 'b')).toBe('locked')
@@ -108,14 +154,15 @@ describe('computeSkillStates', () => {
 
 describe('unlockedUnlearned / skillStateSummary', () => {
   it('可学清单只含 unlocked，中文名序稳定', () => {
+    const ch = (n: GraphNode, chapter: string) => ({ ...n, chapterName: chapter })
     const nodes = [
-      node('a', '队列', 0.9),
-      node('b', '栈', null),
-      node('c', '二叉树', null),
-      node('d', '哈希表', 0.2),
-      node('e', 'AVL', null),
+      ch(node('a', '队列', 0.9), '第3章 栈和队列'),
+      ch(node('b', '栈', null), '第3章 栈和队列'),
+      ch(node('c', '二叉树', null), '第5章 树和二叉树'),
+      ch(node('d', '哈希表', 0.2), '第7章 查找'),
+      ch(node('e', 'AVL', null), '第7章 查找'),
     ]
-    const edges = [edge('b', 'e')] // AVL 前置"栈"未学 → 锁定
+    const edges = [edge('b', 'e')] // AVL 前置"栈"未学且跨章（3→7）→ 锁定
     const states = computeSkillStates(nodes, edges)
     const list = unlockedUnlearned(states, nodes)
     expect(list.map((n) => n.name)).toEqual(['二叉树', '栈']) // zh-CN 音序：二<栈
