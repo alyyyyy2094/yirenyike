@@ -24,6 +24,8 @@ async def check(args):
     if os.environ.get('REDIS_URL')!='redis://127.0.0.1:16379/1':
         raise RuntimeError('缓存必须使用独立16379/1')
     root=Path(__file__).resolve().parents[1]
+    # 报告输出路径：入口已 resolve 规范化的绝对路径，就地物化后仅用于写日志/报告
+    output_base=Path(args.output).resolve()
     sys.path.insert(0,str(root))
     engine=create_async_engine(url)
     sessions=async_sessionmaker(engine,expire_on_commit=False)
@@ -91,7 +93,8 @@ async def check(args):
         for label,command in (
             ('age',[sys.executable,str(bridge),'serve','--confirm-stage-database']),
             ('backend',[sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1','--port','8009'])):
-            log=open(Path(args.output).with_suffix('.'+label+'.log'),'wb')
+            # output_base 已 resolve 规范化（绝对路径、无 .. 序列）
+            log=open(output_base.with_suffix('.'+label+'.log'),'wb')
             logs.append(log)
             process=subprocess.Popen(command,env=env,cwd=root,stdout=log,stderr=subprocess.STDOUT,
                                      creationflags=subprocess.CREATE_NO_WINDOW)
@@ -123,7 +126,7 @@ async def check(args):
                 r.raise_for_status()
                 students.append(r.json()['id'])
             # 测试登录信息仅写仓库外私有材料，不放进报告或Git。
-            Path(args.output).with_suffix('.accounts.json').write_text(
+            output_base.with_suffix('.accounts.json').write_text(
                 json.dumps(accounts,ensure_ascii=False,indent=2),encoding='utf-8')
             report['students']=students
             async def req(method,path,student=0,**kwargs):
@@ -291,7 +294,20 @@ async def check(args):
                 process.wait(timeout=10)
         for log in logs: log.close()
         await engine.dispose()
-        Path(args.output).write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+        output_base.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
+
+
+def _safe_cli_path(raw: str) -> str:
+    """CLI 传入的读/写路径：显式拒绝含 .. 成分的相对逃逸写法，再 resolve 规范化为绝对路径。
+
+    本工具按设计允许报告输出到仓库外（用户显式指定的任意绝对路径），
+    因此校验口径是"禁止 .. 逃逸成分 + 强制绝对路径"，不限制在仓库内。"""
+    path = Path(raw)
+    if '..' in path.parts:
+        raise SystemExit(f'路径不允许包含 .. 成分: {raw!r}')
+    if not path.is_absolute():
+        raise SystemExit(f'路径必须是绝对路径: {raw!r}')
+    return str(path.resolve())
 
 
 if __name__=='__main__':
@@ -299,4 +315,7 @@ if __name__=='__main__':
     parser.add_argument('--confirm-stage-database',action='store_true',required=True)
     parser.add_argument('--fixture-manifest',required=True)
     parser.add_argument('--output',required=True)
-    asyncio.run(check(parser.parse_args()))
+    args=parser.parse_args()
+    args.fixture_manifest=_safe_cli_path(args.fixture_manifest)
+    args.output=_safe_cli_path(args.output)
+    asyncio.run(check(args))

@@ -50,9 +50,14 @@ A reasonable number of core knowledge points for the text fragment you are proce
 1. Extract only relationships explicitly stated in the text.
 2. Every relationship must connect two extracted entities.
 3. relationship_name MUST be chosen from this fixed vocabulary: 包含、属于、使用、依赖、实现、基于、组成部分、前提、应用. Do NOT invent new relationship names.
-4. Keep relationship directions semantically correct.
-5. Remove duplicate edges and self-loops.
-6. description is optional; if present, keep it to a short phrase.
+4. 「依赖」/「前提」mean a LEARNING-ORDER prerequisite: source = the concept a learner must understand FIRST, target = the concept that builds on it. Strictly:
+   - Do NOT use them for chapter/topic coverage or inclusion — that is 包含/属于 (a section covering several concepts does NOT make them depend on each other);
+   - Do NOT use them between sibling/parallel concepts of the same topic (e.g., 栈 and 队列 are parallel restricted lists — neither depends on the other; 顺序表 and 链表 are parallel implementations);
+   - NEVER create mutual pairs (A依赖B together with B依赖A) — if two concepts interlock, keep only the more fundamental one as source;
+   - When unsure whether a real learning-order prerequisite exists, omit the edge.
+5. Keep relationship directions semantically correct.
+6. Remove duplicate edges and self-loops.
+7. description is optional; if present, keep it to a short phrase.
 
 ## Output Format
 Respond with a valid JSON object containing "nodes" and "edges" arrays:

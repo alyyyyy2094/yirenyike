@@ -10,6 +10,9 @@ export interface GraphNode {
   mastery?: number | null
   /** 技能树模式注入的展示标记（非接口字段）：前置未掌握锁定，前端灰显 + 🔒 */
   locked?: boolean
+  /** 技能树视图（M2）注入的展示标记（非接口字段）：知识点所属顶层章（名字上色点 + hover 章名） */
+  chapterColor?: string
+  chapterName?: string
 }
 
 export interface GraphEdge {

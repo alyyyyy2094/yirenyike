@@ -8,9 +8,10 @@ import {
   computeSkillStates,
   skillStateSummary,
   unlockedUnlearned,
+  computeSkillTreeLayout,
   type SkillNodeState,
 } from '../skillTree'
-import type { GraphEdge, GraphNode } from '@/api/knowledge'
+import type { GraphData, GraphEdge, GraphNode } from '@/api/knowledge'
 
 function node(id: string, name: string, mastery: number | null, type = 'Concept'): GraphNode {
   return { id, name, type, description: '', degree: 1, mastery }
@@ -18,6 +19,24 @@ function node(id: string, name: string, mastery: number | null, type = 'Concept'
 
 function edge(source: string, target: string, rel = '依赖'): GraphEdge {
   return { source, target, relationship_name: rel }
+}
+
+function graph(nodes: GraphNode[], edges: GraphEdge[]): GraphData {
+  return {
+    nodes,
+    edges,
+    stats: {
+      total_nodes: nodes.length,
+      total_edges: edges.length,
+      node_types: {},
+    },
+  }
+}
+
+const layerOf = (layout: ReturnType<typeof computeSkillTreeLayout>, id: string) => {
+  // 同层节点 y 相同：以 y 反推层（布局输出只有坐标）
+  const y = layout.positions.get(id)!.y
+  return [...new Set([...layout.positions.values()].map(p => p.y))].sort((a, b) => a - b).indexOf(y)
 }
 
 const stateOf = (states: Map<string, { state: SkillNodeState; missing: string[] }>, id: string) =>
@@ -101,5 +120,115 @@ describe('unlockedUnlearned / skillStateSummary', () => {
     expect(list.map((n) => n.name)).toEqual(['二叉树', '栈']) // zh-CN 音序：二<栈
     const summary = skillStateSummary(states)
     expect(summary).toEqual({ locked: 1, unlocked: 2, learning: 1, mastered: 1 })
+  })
+})
+
+describe('computeSkillTreeLayout（M2 依赖分层拓扑布局）', () => {
+  it('链式依赖按最长链分层：上游在上（y 更小），层数正确', () => {
+    const data = graph(
+      [node('a', '数组', null), node('b', '栈', null), node('c', '队列', null)],
+      [edge('a', 'b'), edge('b', 'c')],
+    )
+    const layout = computeSkillTreeLayout(data)
+    expect(layout.layerCount).toBe(3)
+    expect(layout.layerLabels.map(l => l.count)).toEqual([1, 1, 1])
+    expect(layerOf(layout, 'a')).toBe(0)
+    expect(layerOf(layout, 'b')).toBe(1)
+    expect(layerOf(layout, 'c')).toBe(2)
+    expect(layout.positions.get('a')!.y).toBeLessThan(layout.positions.get('b')!.y)
+    expect(layout.positions.get('b')!.y).toBeLessThan(layout.positions.get('c')!.y)
+  })
+
+  it('无依赖节点全部第 0 层；菱形依赖取最长链（D 层 = C 层 + 1）', () => {
+    const data = graph(
+      [node('a', 'A', null), node('b', 'B', null), node('c', 'C', null), node('d', 'D', null), node('e', 'E', null)],
+      [edge('a', 'c'), edge('b', 'c'), edge('c', 'd'), edge('a', 'e')],
+    )
+    const layout = computeSkillTreeLayout(data)
+    expect(layerOf(layout, 'a')).toBe(0)
+    expect(layerOf(layout, 'b')).toBe(0)
+    expect(layerOf(layout, 'c')).toBe(1)
+    expect(layerOf(layout, 'd')).toBe(2) // a→c→d 最长链
+    expect(layerOf(layout, 'e')).toBe(1) // a→e 短链不压低也不抬高
+    expect(layout.layerCount).toBe(3)
+  })
+
+  it('前置环不死循环：环内节点由外部前置定层，环外后继正常 +1', () => {
+    const data = graph(
+      [node('x', 'X', null), node('y', 'Y', null), node('p', 'P', null), node('z', 'Z', null)],
+      [edge('x', 'y'), edge('y', 'x'), edge('p', 'x'), edge('x', 'z')],
+    )
+    const layout = computeSkillTreeLayout(data)
+    expect(layout.positions.size).toBe(4)
+    expect(layerOf(layout, 'x')).toBe(1) // p→x
+    expect(layerOf(layout, 'y')).toBe(1) // 环内边 x→y 被打断，与 x 同层
+    expect(layerOf(layout, 'z')).toBe(2) // x→z
+  })
+
+  it('自环跳过；"前提"边同口径；非依赖边（使用/包含）不参与分层', () => {
+    const data = graph(
+      [node('a', 'A', null), node('b', 'B', null), node('c', 'C', null), node('ch', '第1章', null, 'Chapter')],
+      [edge('a', 'a'), edge('a', 'b', '前提'), edge('b', 'c', '使用'), edge('ch', 'a', '包含')],
+    )
+    const layout = computeSkillTreeLayout(data)
+    expect(layout.positions.has('ch')).toBe(false) // 章节不参与
+    expect(layerOf(layout, 'a')).toBe(0)
+    expect(layerOf(layout, 'b')).toBe(1)
+    expect(layerOf(layout, 'c')).toBe(0) // "使用"边不参与分层
+  })
+
+  it('层内按章分组相邻（同章 x 邻近），未挂接排最后；坐标不重叠', () => {
+    const mk = (id: string, name: string, chapter: string | null) => ({
+      ...node(id, name, null),
+      chapterName: chapter ?? undefined,
+    })
+    // 名字取拼音序确定的（阿 ā < 并 bīng < 甲 jiǎ）——zh-CN 组内按音序
+    const data = graph(
+      [mk('a1', '阿一', '第1章'), mk('a2', '并二', '第1章'), mk('b1', '甲一', '第2章'), mk('u', '孤儿', null)],
+      [],
+    )
+    const layout = computeSkillTreeLayout(data)
+    const xs = new Map([...layout.positions].map(([id, p]) => [id, p.x]))
+    // 章名 zh-CN 序：第1章 < 第2章 < 未挂接（\uFFFF 前缀恒最后）
+    expect(xs.get('a1')!).toBeLessThan(xs.get('b1')!)
+    expect(xs.get('b1')!).toBeLessThan(xs.get('u')!)
+    // 同组内按名字音序：阿一 < 并二
+    expect(xs.get('a1')!).toBeLessThan(xs.get('a2')!)
+    // 同层 y 全同；坐标两两不同（无重叠）
+    const ys = new Set([...layout.positions.values()].map(p => p.y))
+    expect(ys.size).toBe(1)
+    expect(new Set([...layout.positions.values()].map(p => `${p.x},${p.y}`)).size).toBe(4)
+    expect(layout.layerCount).toBe(1)
+    expect(layout.layerLabels[0].count).toBe(4)
+  })
+
+  it('同层超上限折行（行带多行），层间距正确累积', () => {
+    const nodes = Array.from({ length: 20 }, (_, i) => node(`n${i}`, `点${i}`, null))
+    const data = graph(nodes, [])
+    const layout = computeSkillTreeLayout(data)
+    expect(layout.layerCount).toBe(1)
+    // 20 点 / 每行 8 → 3 行；行带 y 至少两种（折行生效）
+    const ys = new Set([...layout.positions.values()].map(p => p.y))
+    expect(ys.size).toBe(3)
+    // 每行最多 8 个
+    const perRow = new Map<number, number>()
+    for (const p of layout.positions.values()) perRow.set(p.y, (perRow.get(p.y) || 0) + 1)
+    expect(Math.max(...perRow.values())).toBeLessThanOrEqual(8)
+  })
+
+  it('空图/无知识点图返回零层，不抛错', () => {
+    expect(computeSkillTreeLayout(graph([], [])).layerCount).toBe(0)
+    const onlyChapter = graph([node('ch', '第1章', null, 'Chapter')], [])
+    expect(computeSkillTreeLayout(onlyChapter).positions.size).toBe(0)
+  })
+
+  it('重复依赖边不产生重复前置（最长链分层幂等）', () => {
+    const data = graph(
+      [node('a', 'A', null), node('b', 'B', null), node('c', 'C', null)],
+      [edge('a', 'b'), edge('a', 'b'), edge('b', 'c'), edge('a', 'c')],
+    )
+    const layout = computeSkillTreeLayout(data)
+    expect(layerOf(layout, 'c')).toBe(2)
+    expect(layout.layerCount).toBe(3)
   })
 })
