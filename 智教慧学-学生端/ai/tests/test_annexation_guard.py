@@ -102,6 +102,35 @@ def test_stats_field_in_result():
     assert "annexation_blocked" in stats
 
 
+def test_mount_anchor_excludes_same_batch_chapters():
+    """挂载锚点必须是基准已有章（2026-10-12 互包环修复）：
+    笔记主章 + 同批抽取的子章（主章包含子章）合并时，主章作为浮动章挂载，
+    候选锚点若混入同批子章，BGE 相似度（名字几乎相同）必然挂到子章下——
+    主章↔子章互包成环，前端章归组递归失控。锚点只允许基准章。"""
+    recorder = _RecordingStorage()
+    snapshot = {
+        "node_info": {
+            "第5章 树和二叉树": {"name": "第5章 树和二叉树", "type": "Chapter",
+                       "description": "基准章", "uid": "u-ch5", "aliases": []},
+        },
+        "edge_keys": set(),
+    }
+    g = nx.DiGraph()
+    g.add_node("儿子-兄弟表示法实例", name="儿子-兄弟表示法实例", type="Chapter", description="笔记主章")
+    g.add_node("儿子-兄弟表示法", name="儿子-兄弟表示法", type="Chapter", description="笔记小节")
+    g.add_edge("儿子-兄弟表示法实例", "儿子-兄弟表示法", relationship_name="包含")
+
+    stats = write_append(recorder, g, snapshot)
+
+    edge_writes = [t for t in _statement_texts(recorder) if "RELATION" in t]
+    # 挂载边以描述区分（“自动归位”/“语义挂载”），内存图节点 id 为内部名（note/sub）
+    mounts = [t for t in edge_writes if "自动归位" in t or "语义挂载" in t]
+    assert mounts, "浮动主章应有挂载边（anchor 兜底）"
+    assert all('"第5章 树和二叉树"' in t for t in mounts), (
+        "挂载锚点只能是基准章，不得挂到同批子章（互包环）"
+    )
+
+
 # ---------------------------------------------------------------------------
 # 同名异义节点拆分 confirm 回归（改善项 6 延伸，2026-10-10）
 # 断言说明：写入经 age_client.execute_cypher 参数化——语句为固定模板、外部值全在

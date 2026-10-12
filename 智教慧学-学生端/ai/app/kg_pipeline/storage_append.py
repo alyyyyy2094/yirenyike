@@ -531,6 +531,14 @@ def write_append(
                 chapter_typed = {
                     nid for nid, info in node_info.items() if info.get("type") == "Chapter"
                 }
+                # 挂载锚点必须为**基准已有章**（快照时刻的 Chapter）——node_info 在节点
+                # 写入循环中混入了本次新建章，同批章互挂会造成主章↔子章互包环
+                #（2026-10-12 实测：笔记主章"儿子-兄弟表示法实例"被 BGE 挂到同批
+                # 子章"儿子-兄弟表示法"下，互包环令前端章归组递归失控卡死渲染）。
+                baseline_chapter_typed = {
+                    nid for nid in baseline_node_ids
+                    if node_info.get(nid, {}).get("type") == "Chapter"
+                }
                 floating = [
                     nid for nid in created_chapter_ids
                     if not any(
@@ -539,8 +547,8 @@ def write_append(
                     )
                 ]
                 if floating and anchor:
-                    # 候选父章节 = 全部 Chapter 节点，排除浮动章节自身（不自挂/不互挂）
-                    candidate_ids = sorted(chapter_typed - set(floating))
+                    # 候选父章节 = 基准已有章，排除浮动章节自身（不自挂/不与同批章互挂）
+                    candidate_ids = sorted(baseline_chapter_typed - set(floating))
                     mount_map = {nid: anchor for nid in floating}
                     mount_sims: dict = {}
                     embeddings = _embed_texts([
