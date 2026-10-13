@@ -11,6 +11,8 @@ class QuickChatRequest(BaseModel):
     # 服务端读者画像（backend 网关按登录身份查询后覆盖注入，客户端传入值不可信）
     reader_profile: dict[str, dict[str, dict]] = Field(default_factory=dict)
     stuck_points: list[dict] = Field(default_factory=list, description="服务端注入的历史卡点，客户端传入值被覆盖")
+    # 做题页自由提问的"不剧透"约束（backend 判定本题未提交后置 True；通用对话页恒 False）
+    answer_guard: bool = Field(default=False, description="未提交本题时不直接给出答案，仅做概念解释与引导")
 
 
 class DeepChatRequest(BaseModel):
