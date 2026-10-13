@@ -373,6 +373,35 @@ function updateChart() {
     }
   })
 
+  // 技能树初始视图（2026-10-13 用户要求）：**不做"全图 fit"**——ECharts graph 默认把整图
+  // 等比缩放进视口，227 个知识点会缩成一坨；改为放大到**可读比例**并从**左上角（第1章一带）**
+  // 开始，用户可滚轮缩放 / 拖拽平移。其余视图（章节钻取/总览/子图）仍走默认 fit。
+  let skillView: { zoom: number; center: [number, number] } | null = null
+  if (skillLayout && layoutPositions) {
+    const pts = [...layoutPositions.values()]
+    if (pts.length) {
+      const minX = Math.min(...pts.map(p => p.x))
+      const maxX = Math.max(...pts.map(p => p.x))
+      const minY = Math.min(...pts.map(p => p.y))
+      const maxY = Math.max(...pts.map(p => p.y))
+      const vw = chartInstance.value.getWidth() || 800
+      const vh = chartInstance.value.getHeight() || 500
+      const bw = Math.max(1, maxX - minX)
+      const bh = Math.max(1, maxY - minY)
+      const fit = Math.min(vw / bw, vh / bh) // ECharts 默认 fit 到视口的比例
+      const TARGET = 0.72 // 目标缩放：相邻球间距 ≈ CELL(~132)×0.72 ≈ 95px，可读
+      const zoom = Math.max(1, TARGET / Math.max(1e-6, fit))
+      const scale = fit * zoom // 实际比例
+      const halfW = (vw / 2) / scale
+      const halfH = (vh / 2) / scale
+      // 起点靠左上角，并让出左侧"章名 · N 点"标签的空间
+      skillView = {
+        zoom,
+        center: [minX - SKILL_LAYER_LABEL_OFFSET_X - 24 + halfW, minY + halfH],
+      }
+    }
+  }
+
   chartInstance.value.setOption({
     backgroundColor: 'transparent',
     tooltip: {
@@ -388,6 +417,8 @@ function updateChart() {
         data: nodes,
         links,
         roam: true,
+        // 技能树初始视图（放大到可读比例 + 左上角起点），其余视图不设（默认 fit）
+        ...(skillView ? { zoom: skillView.zoom, center: skillView.center } : {}),
         // 聚簇布局坐标已定（layout:'none'），力导参数仅 force 模式携带
         ...(layoutPositions ? {} : {
           force: {
@@ -797,6 +828,11 @@ defineExpose({
   },
   resetView: () => {
     if (!chartInstance.value) return
+    // 技能树：重置回"可读初始视图"（放大 + 左上角），而非全图 fit
+    if (props.layoutMode === 'skill') {
+      updateChart()
+      return
+    }
     chartInstance.value.setOption({ series: [{ zoom: 1, center: null }] })
     resyncOverlay()
   },
