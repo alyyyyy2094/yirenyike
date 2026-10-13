@@ -55,3 +55,33 @@ class FillEquivalenceTests(unittest.TestCase):
         self.assertEqual(self.score('不稳定','该排序是不稳定排序'),10)
         self.assertEqual(self.score('不稳定','该排序不是不稳定排序'),0)
         self.assertEqual(self.score('C,B','先C,再B'),0)
+
+    def test_symbol_variants_and_whitespace(self):
+        # A 档：空格 / 全角 / 减号变体（− U+2212、– en dash）
+        for answer in ('2^h-1', '2^h - 1', '2^h- 1', '2^h -1', '2 ^ h - 1',
+                       '2^h−1', '2^h–1', ' 2^h-1 '):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.score('2^h-1', answer), 10)
+        self.assertEqual(self.score('O(n)',' Ｏ（ｎ） '), 10)
+
+    def test_natural_language_math_translation(self):
+        # B 档：中文数学表述 -> 符号（次方/次幂/减/中文数字）
+        for answer in ('2的h次方减1', '2的h次方减 1', '2的h次幂减1',
+                       '2^h减1', '2的h次方-1', '二的h次方减一'):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.score('2^h-1', answer), 10)
+        self.assertEqual(self.score('40', '四十'), 10)
+        self.assertEqual(self.score('12', '十二'), 10)
+
+    def test_math_equivalence_does_not_accept_wrong_sign_or_order(self):
+        self.assertEqual(self.score('2^h-1', '2^h+1'), 0)
+        self.assertEqual(self.score('2^h-1', '2的h次方加1'), 0)
+        self.assertEqual(self.score('2^h-1', '2^h'), 0)
+        self.assertEqual(self.score('n+1,n-1', 'n-1,n+1'), 0)
+
+    def test_concept_answers_not_mangled_by_math_normalize(self):
+        # 含词表外汉字的概念答案不做中文数学转写
+        self.assertEqual(self.score('线性结构,链式存储', '线性结构,链式存储'), 10)
+        self.assertEqual(self.score('线性结构,链式存储', '链式存储,线性结构'), 0)
+        self.assertEqual(self.score('开放定址', '开放定址'), 10)
+        self.assertEqual(self.score('开放定址', '开放地址'), 0)
