@@ -625,6 +625,8 @@ function askContextPrefix(): string {
 async function sendAsk() {
   const text = askInput.value.trim()
   if (!text || askRunning.value || !currentQuestion.value) return
+  // 带题目 id 交给后端：本题未提交时加"不剧透"约束（提交后正常直答）
+  const questionId = currentQuestion.value.question_id
   askInput.value = ''
   askRunning.value = true
   askMessages.value.push({ role: 'user', content: text })
@@ -654,6 +656,7 @@ async function sendAsk() {
         if (!reply.content) reply.content = `（AI 暂时不可用：${err.message}）`
         askRunning.value = false
       },
+      { questionId },
     )
   } catch {
     reply.streaming = false

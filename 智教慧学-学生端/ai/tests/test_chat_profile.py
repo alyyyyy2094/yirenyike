@@ -4,6 +4,7 @@ import unittest
 
 from app.api.chat import (
     DEEP_SYSTEM_PROMPT,
+    QUICK_ANSWER_GUARD,
     QUICK_MAX_TOKENS,
     QUICK_SYSTEM_PROMPT,
     deep_chat_stream,
@@ -139,6 +140,28 @@ class ChatProfileTests(unittest.IsolatedAsyncioTestCase):
         await _drain(response)
         messages, _ = captured[0]
         self.assertEqual(messages[0]["content"], QUICK_SYSTEM_PROMPT)
+
+    async def test_answer_guard_appends_no_spoiler_constraint(self):
+        """未提交本题（answer_guard=True）：在直答契约后追加"不剧透"约束。"""
+        captured = []
+        with patch("app.api.chat.LLMClient", return_value=_fake_llm(captured)):
+            response = await quick_chat_stream(QuickChatRequest(message="没思路", answer_guard=True))
+        await _drain(response)
+        messages, _ = captured[0]
+        system = messages[0]["content"]
+        self.assertTrue(system.startswith(QUICK_SYSTEM_PROMPT))
+        self.assertIn(QUICK_ANSWER_GUARD, system)
+        self.assertIn("不剧透", system)
+
+    async def test_answer_guard_off_by_default(self):
+        """通用对话页默认无约束：system prompt 与基线完全一致。"""
+        captured = []
+        with patch("app.api.chat.LLMClient", return_value=_fake_llm(captured)):
+            response = await quick_chat_stream(QuickChatRequest(message="没思路"))
+        await _drain(response)
+        messages, _ = captured[0]
+        self.assertEqual(messages[0]["content"], QUICK_SYSTEM_PROMPT)
+        self.assertFalse(QuickChatRequest(message="x").answer_guard)
 
     async def test_deep_lecture_contract_without_token_cap(self):
         captured = []

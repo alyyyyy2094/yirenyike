@@ -3,7 +3,15 @@
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
 > 更新日期：2026-10-13
 
-## 2026-10-13 修复 agent 模式 NameError 崩溃——orchestrator 漏导入 current_stuck_points（最新）
+## 2026-10-13 做题页自由提问补"未提交不剧透"守卫（最新）
+
+- [x] 用户报：练习页"AI 分析与解惑"自由输入框（未提交时）直接剧透答案，而「提示 1/2/3」不剧透。根因两条**不同链路**——自由提问走 quick（`QUICK_SYSTEM_PROMPT` 是"直答契约：第一句直接给结论"，无任何护答案逻辑），提示走 guided（五册策略书 + 服务端判分态 + 参考答案**物理隔离**）；自由输入框自 2026-10-08 落地起从未接入引导的边界规则。
+- [x] 修复：自由提问带 `question_id` → backend 网关复用引导页同一份判分状态实现（抽共享函数 `latest_judge_status`，防两处漂移）判定本题是否已提交 → 未提交以 `answer_guard` 透传 → ai quick 在直答契约后追加"不剧透约束"（禁选项字母/最终数值表达式结论/解析答案要点，只做概念解释与方法引导、直索答案给固定话术）。已提交正常直答；通用对话页无 `question_id` → 行为零变化。
+- [x] 失败语义：判分状态查不到时保守加约束（宁可不剧透）且不阻断请求；`question_id` 缺失/非法直接跳过不查库。
+- [x] 验证：backend 新增 `test_quick_answer_guard.py` 6 项、全量 **344** 过；ai `test_chat_profile.py` 新增 2 项、全量 **312** 过（3 项 `test_description_fusion` 失败经确认是本 worktree 无 `.env` 的既有环境性失败，带 `KG_MODEL_*` 复跑全过）；vitest **88** 过、vue-tsc 0 错误。
+- [ ] 边界：真实模型措辞效果与浏览器人工验收未做（LLM 概率性仍可能越界，靠明牌与提示阶梯兜底）；守卫与「引导模式」开关相互独立（关掉引导开关自由提问仍受守卫）。
+
+## 2026-10-13 修复 agent 模式 NameError 崩溃——orchestrator 漏导入 current_stuck_points
 
 - [x] 用户报"问答 agent 模式用不了"：ai 日志实锤 `Agent stream error: name 'current_stuck_points' is not defined`（00:27/00:28 两次；backend 侧 200 但 SSE 流内部崩，前端表现为"⚠️ 出错了"）。根因：**cc64685**（10-09 卡点消费注入）在 orchestrator.py 增加 `stuck_prompt(current_stuck_points.get())` 时漏改相邻 import 行（只导入 `current_reader_profile`），缺陷潜伏 4 天——agent 请求只要到达 orchestrator 即必崩；前期被本机代理 TLS 劫持掩盖（请求常到不了 LLM，被误判为网络问题）。
 - [x] 修复：import 行补 `current_stuck_points`；重启 ai 服务（8001）后实测全链路——注册/登录/SSE 200，事件序列 `run.started → 工具调用多步 → knowledge.hit → answer.delta ×15` 无错误；ai 全量 **310** 过。**本地 ai 服务已重启加载修复，agent 模式即已恢复可用**。

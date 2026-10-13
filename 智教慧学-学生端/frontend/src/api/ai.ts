@@ -46,18 +46,21 @@ export async function sendQuickMessage(
   onChunk: (chunk: ChatChunk) => void,
   onDone: () => void,
   onError: (err: Error) => void,
-  signal?: AbortSignal,
+  opts: { signal?: AbortSignal; questionId?: number } = {},
 ): Promise<void> {
   try {
     const token = localStorage.getItem('token')
+    const body: Record<string, unknown> = { message, history }
+    // 做题页自由提问带题目 id：backend 判定本题未提交时约束 AI 不直接剧透答案
+    if (opts.questionId) body.question_id = opts.questionId
     const response = await fetch(`${API_BASE}/ai/chat/quick`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ message, history }),
-      signal,
+      body: JSON.stringify(body),
+      signal: opts.signal,
     })
 
     if (!response.ok) {
