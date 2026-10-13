@@ -259,7 +259,7 @@ AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.course_id=c.course_id AND q.qu
 
 -- 题 27 [二叉树遍历] 难度 3
 INSERT INTO questions (question_description, question_answer, question_options, question_type, question_difficulty, question_explanation, course_id, kg_id, kg_node_name)
-SELECT '某二叉树的先序遍历序列为 ABDECF，中序遍历序列为 DBEAFC，则其后序遍历序列为？', 'D',
+SELECT '某二叉树的先序遍历序列为 ABDECF，中序遍历序列为 DBEAFC，则其后序遍历序列为？', 'A',
 '{"A":"DEBFCA","B":"DEFBCA","C":"EDBFCA","D":"DEBCFA"}'::json, 'single_choice', 3,
 '由先序 A 为根，中序分左 (DBE) 右 (FC)；递归：左子树先序 BDE/中序 DBE → B 为根，D 左 E 右；右子树先序 CF/中序 FC → C 为根，F 为右孩子。后序 = 左右根：D E B F C A（教材 5.3 节）。',
 c.course_id, (SELECT id FROM kg_graphs WHERE status='completed' ORDER BY id LIMIT 1), '二叉树遍历'
