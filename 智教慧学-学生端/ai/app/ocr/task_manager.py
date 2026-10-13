@@ -38,6 +38,8 @@ class OcrTask:
     started_at: Optional[str] = None
     completed_at: Optional[str] = None
     error: Optional[str] = None
+    completed_batches: int = 0
+    total_batches: int = 0
 
     def to_status_payload(self) -> dict[str, Any]:
         return {
@@ -48,6 +50,8 @@ class OcrTask:
             "started_at": self.started_at,
             "completed_at": self.completed_at,
             "error": self.error,
+            "completed_batches": self.completed_batches,
+            "total_batches": self.total_batches,
         }
 
 
@@ -256,11 +260,16 @@ class AsyncTaskManager:
             )
         ]
 
+        async def progress(completed: int, total: int):
+            task.completed_batches = completed
+            task.total_batches = total
+
         await run_ocr_parse(
             output_dir=task.output_dir,
             uploads=uploads,
             params=task.params,
             server_url=task.server_url,
+            progress=progress,
         )
 
         task.status = TASK_COMPLETED
@@ -295,5 +304,7 @@ class AsyncTaskManager:
                 continue
             self.task_events.pop(task_id, None)
             cleanup_file(task.output_dir)
+            for upload in task.uploads:
+                cleanup_file(upload)
             logger.info(f"Cleaned expired OCR task: {task_id}")
         return len(expired_ids)

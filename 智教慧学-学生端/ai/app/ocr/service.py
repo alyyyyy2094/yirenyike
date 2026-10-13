@@ -6,7 +6,8 @@ import shutil
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Optional
+from dataclasses import replace
+from typing import Optional, Callable, Awaitable
 
 from fastapi import UploadFile
 from loguru import logger
@@ -21,6 +22,7 @@ from mineru.cli.common import (
 
 from app.config import settings
 from app.ocr.schemas import StoredUpload, OcrParseParams
+from app.ocr.batching import pdf_ranges, write_pdf_batch, collect_batch
 
 
 # 支持的文件后缀
@@ -61,6 +63,9 @@ async def save_upload_files(
     """保存上传文件到磁盘，返回 StoredUpload 列表"""
     os.makedirs(upload_dir, exist_ok=True)
     uploads: list[StoredUpload] = []
+    if len(files) > settings.OCR_UPLOAD_MAX_FILES:
+        raise ValueError(f"单次最多上传 {settings.OCR_UPLOAD_MAX_FILES} 个文件")
+    total_bytes = 0
 
     for upload in files:
         original_name = upload.filename or f"upload-{os.urandom(4).hex()}"
@@ -75,11 +80,18 @@ async def save_upload_files(
         fd, staged_path = tempfile.mkstemp(dir=upload_dir, prefix="upload_", suffix=f".{file_suffix}")
         destination = Path(staged_path)
         try:
+            file_bytes = 0
             with os.fdopen(fd, "wb") as handle:
                 while True:
                     chunk = await upload.read(1 << 20)
                     if not chunk:
                         break
+                    file_bytes += len(chunk)
+                    total_bytes += len(chunk)
+                    if file_bytes > settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024:
+                        raise ValueError(f"{original_name} 超过单文件 {settings.DOCUMENT_UPLOAD_MAX_MB}MB 上限")
+                    if total_bytes > settings.OCR_UPLOAD_TOTAL_MB * 1024 * 1024:
+                        raise ValueError(f"本次上传总大小超过 {settings.OCR_UPLOAD_TOTAL_MB}MB 上限")
                     handle.write(chunk)
 
             uploads.append(
@@ -130,7 +142,55 @@ async def run_ocr_parse(
     uploads: list[StoredUpload],
     params: OcrParseParams,
     server_url: str,
+    progress: Callable[[int, int], Awaitable[None]] | None = None,
 ) -> list[str]:
+    """逐文件、逐批 OCR；大 PDF 不一次将全部页面送入模型。"""
+    plans = []
+    for upload in uploads:
+        ranges = await asyncio.to_thread(
+            pdf_ranges, upload.path, params.start_page_id, params.end_page_id, settings.OCR_PDF_BATCH_PAGES,
+        ) if Path(upload.path).suffix.lower() == ".pdf" else [(0, 1)]
+        plans.append((upload, ranges))
+    total = sum(len(ranges) for _, ranges in plans)
+    completed = 0
+    if progress:
+        await progress(completed, total)
+    for upload, ranges in plans:
+        if len(ranges) == 1:
+            start, stop = ranges[0]
+            await _parse_once(output_dir, [upload], replace(params, start_page_id=start, end_page_id=stop - 1), server_url)
+            parse_dir = get_output_parse_dir(output_dir, upload.stem)
+            if get_infer_result(".md", upload.stem, parse_dir) is None:
+                raise RuntimeError(f"{upload.original_name} 未生成 OCR 文本")
+            completed += 1
+            if progress:
+                await progress(completed, total)
+            continue
+        destination = os.path.join(output_dir, upload.stem, "auto")
+        os.makedirs(destination, exist_ok=True)
+        sections = []
+        for start, stop in ranges:
+            with tempfile.TemporaryDirectory(prefix="ocr_batch_") as temp_dir:
+                batch_stem = "batch"
+                batch_path = os.path.join(temp_dir, "batch.pdf")
+                await asyncio.to_thread(write_pdf_batch, upload.path, batch_path, start, stop)
+                batch_upload = StoredUpload(upload.original_name, batch_stem, batch_path)
+                batch_output = os.path.join(temp_dir, "output")
+                try:
+                    await _parse_once(batch_output, [batch_upload], replace(params, start_page_id=0, end_page_id=stop - start - 1), server_url)
+                    sections.append(await asyncio.to_thread(
+                        collect_batch, get_output_parse_dir(batch_output, batch_stem), batch_stem, destination, start, stop,
+                    ))
+                except Exception as exc:
+                    raise RuntimeError(f"{upload.original_name} 第 {start + 1}–{stop} 页 OCR 失败：{exc}") from exc
+            completed += 1
+            if progress:
+                await progress(completed, total)
+        Path(destination, f"{upload.stem}.md").write_text("\n\n".join(sections), encoding="utf-8")
+    return [upload.stem for upload in uploads]
+
+
+async def _parse_once(output_dir: str, uploads: list[StoredUpload], params: OcrParseParams, server_url: str) -> list[str]:
     """
     调用 mineru aio_do_parse 完成文档解析，返回解析成功的文件名列表。
 
@@ -212,6 +272,18 @@ def create_result_zip(
             parse_dir = get_output_parse_dir(output_dir, pdf_name)
             if not os.path.exists(parse_dir):
                 logger.warning(f"Parse dir not found: {parse_dir}")
+                continue
+
+            # 分批产物含汇总 Markdown、各批局部 JSON 与独立图片目录。
+            if os.path.isdir(os.path.join(parse_dir, "batches")):
+                summary = Path(parse_dir, f"{pdf_name}.md")
+                if not summary.is_file():
+                    raise RuntimeError(f"{pdf_name} 缺少分批 OCR 汇总文本")
+                zf.write(summary, arcname=f"{pdf_name}/{summary.name}")
+                for path in sorted(Path(parse_dir).rglob("*")):
+                    if path.is_file() and path != summary:
+                        relative = path.relative_to(parse_dir).as_posix()
+                        zf.write(path, arcname=f"{pdf_name}/{relative}")
                 continue
 
             # 添加 .md 文件

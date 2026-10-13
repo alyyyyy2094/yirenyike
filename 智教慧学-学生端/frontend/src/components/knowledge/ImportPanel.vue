@@ -1,15 +1,17 @@
 <script setup lang="ts">
 /**
- * 导入建图面板 —— 资料导入即建图：上传 PDF/MD/TXT（≤50MB×5）、提交构建任务、
+ * 导入建图面板 —— 资料导入即建图：上传 PDF/MD/TXT（服务端配置限制）、提交构建任务、
  * 任务列表轮询（进度/结果统计/失败原因）。原「图谱构建」页的主体。
  * 数据接口：/kg/build、/kg/build/status/{task_id}（经 useKgPipeline）。
  */
 import { ref, onMounted } from 'vue'
+import { useDocumentLimits } from '@/composables/useDocumentLimits'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useKgPipeline, type KgTask } from '@/composables/useKgPipeline'
 import { fetchCourses, type Course } from '@/api/practice'
 
+const { limitsTip, limitsError, loadLimits, fileError } = useDocumentLimits()
 const router = useRouter()
 const { tasks, isSubmitting, submitTask, removeTask } = useKgPipeline()
 const selectedFiles = ref<File[]>([])
@@ -37,10 +39,9 @@ function validateFile(file: File): boolean {
     ElMessage.error('仅支持 PDF、Markdown、TXT 格式')
     return false
   }
-  if (file.size > 50 * 1024 * 1024) {
-    ElMessage.error('单文件大小不能超过 50MB')
-    return false
-  }
+  const error = fileError(file, selectedFiles.value)
+  if (error) { ElMessage.error(error); return false }
+
   return true
 }
 
@@ -48,10 +49,6 @@ function addFiles(list: FileList | null) {
   if (!list) return
   for (const file of Array.from(list)) {
     if (!validateFile(file)) continue
-    if (selectedFiles.value.length >= 5) {
-      ElMessage.error('单次最多 5 个文件')
-      break
-    }
     selectedFiles.value.push(file)
   }
 }
@@ -166,9 +163,10 @@ function elapsed(task: KgTask): string {
         <input ref="fileInput" type="file" multiple hidden accept=".pdf,.md,.txt,.markdown" @change="onPick" />
         <svg viewBox="0 0 24 24" class="up-icon"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
         <span class="up-text">拖拽文件到此处，或点击上传</span>
-        <span class="up-tip">支持 PDF、Markdown、TXT 格式，单文件最大 50MB，单次最多 5 个文件</span>
+        <span class="up-tip">支持 PDF、Markdown、TXT；{{ limitsTip }}</span>
       </div>
 
+      <button v-if="limitsError" class="aly-btn-ghost" @click="loadLimits">重试读取上传配置</button>
       <div v-if="selectedFiles.length" class="file-list">
         <span v-for="(f, idx) in selectedFiles" :key="f.name + idx" class="file-chip mono">
           {{ f.name }}

@@ -37,7 +37,7 @@ export async function submitKgBuild(
     formData.append('course_id', String(courseId))
   }
   formData.append('scope', scope)
-  return request.post('/kg/build', formData) as unknown as TaskSubmitResponse
+  return request.post('/kg/build', formData, { timeout: 310000 }) as unknown as TaskSubmitResponse
 }
 
 export async function getKgBuildStatus(taskId: string): Promise<KgBuildStatusResponse> {

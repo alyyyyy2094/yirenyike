@@ -104,6 +104,13 @@ export const PREFERENCE_ENDPOINTS: EndpointSpec[] = [
 
 /* ---------------- 期末急救（试卷解析与复习路径，docs/plans/智教慧学-期末急救） ---------------- */
 
+export const OCR_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/ocr/limits', desc: 'OCR、建图与试卷共享上传限制；返回单文件/总大小、文件数、PDF 每批页数', status: 'live' },
+  { method: 'POST', path: '/ocr/tasks', desc: '提交 PDF/图片 OCR；大 PDF 自动分批，结束页 -1 表示全文', status: 'live' },
+  { method: 'GET', path: '/ocr/tasks/{task_id}', desc: '真实 OCR 任务状态与 completed_batches/total_batches，不按等待时长冒充失败', status: 'live' },
+  { method: 'GET', path: '/ocr/tasks/{task_id}/result', desc: '下载 OCR ZIP；大 PDF 包含汇总 Markdown、分批 JSON/图片及原页范围说明', status: 'live' },
+]
+
 export const EXAM_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/exam/papers', desc: '上传试卷（PDF/MD/TXT）→ LLM 结构化拆题 → 按 kg_node_name 挂接基准图知识点（置信度分级）', status: 'live' },
   { method: 'GET', path: '/exam/papers/status/{task_id}', desc: '解析进度轮询；pending_confirm 时题目落库，低置信度挂接待人工确认', status: 'live' },

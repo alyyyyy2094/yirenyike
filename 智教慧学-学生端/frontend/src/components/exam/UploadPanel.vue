@@ -6,9 +6,12 @@
  * 单文件线性流程，轮询模式同 MergePanel。
  */
 import { computed, onUnmounted, ref } from 'vue'
+import { useDocumentLimits } from '@/composables/useDocumentLimits'
 import { ElMessage } from 'element-plus'
 import { fetchPaperStatus, submitExamPaper } from '@/api/exam'
 import { fetchGraphList, type KgGraphInfo } from '@/api/knowledge'
+
+const { fileError } = useDocumentLimits()
 
 const emit = defineEmits<{ (e: 'goPapers'): void }>()
 
@@ -58,8 +61,15 @@ function pick() {
 
 function onPick(e: Event) {
   const input = e.target as HTMLInputElement
-  pickedFile.value = input.files?.[0] ?? null
+  const file = input.files?.[0]
+  if (file) selectFile(file)
   input.value = ''
+}
+
+function selectFile(file: File) {
+  const error = fileError(file, [], false)
+  if (error) { ElMessage.warning(error); return }
+  pickedFile.value = file
 }
 
 function onDragLeave() {
@@ -70,7 +80,7 @@ function onDropFile(e: DragEvent) {
   dragging.value = false
   if (phase.value !== 'idle') return
   const file = e.dataTransfer?.files?.[0]
-  if (file) pickedFile.value = file
+  if (file) selectFile(file)
 }
 
 async function startUpload() {

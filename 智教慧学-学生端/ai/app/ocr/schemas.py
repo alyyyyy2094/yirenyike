@@ -32,6 +32,8 @@ class TaskStatusResponse(BaseModel):
     started_at: Optional[str] = None
     completed_at: Optional[str] = None
     error: Optional[str] = None
+    completed_batches: int = 0
+    total_batches: int = 0
 
 
 @dataclass
@@ -41,7 +43,7 @@ class OcrParseParams:
     formula_enable: bool = True
     table_enable: bool = True
     start_page_id: int = 0
-    end_page_id: int = 99999
+    end_page_id: int = -1
 
 
 def utc_now_iso() -> str:

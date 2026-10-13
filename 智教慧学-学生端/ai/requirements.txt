@@ -31,4 +31,5 @@ huggingface_hub<1.0
 
 # === 测试 ===
 pytest>=8.0
+pypdf>=5.0
 pytest-asyncio>=0.24.0

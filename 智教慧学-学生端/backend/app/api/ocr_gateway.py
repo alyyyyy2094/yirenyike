@@ -14,6 +14,26 @@ def _ai_headers() -> dict[str, str]:
     return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
 
 
+@router.get("/limits")
+async def get_ocr_limits():
+    """前端读取同一上传策略，避免硬编码与服务端配置不一致。"""
+    return {
+        "max_file_mb": settings.DOCUMENT_UPLOAD_MAX_MB,
+        "max_files": settings.OCR_UPLOAD_MAX_FILES,
+        "max_total_mb": settings.OCR_UPLOAD_TOTAL_MB,
+        "pdf_batch_pages": settings.OCR_PDF_BATCH_PAGES,
+    }
+
+
+def _check_response(response: httpx.Response):
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("detail", response.text)
+        except ValueError:
+            detail = response.text
+        raise HTTPException(status_code=response.status_code, detail=detail)
+
+
 @router.post("/tasks")
 async def create_ocr_task(
     files: list[UploadFile] = File(..., description="PDF 或图片文件"),
@@ -24,19 +44,35 @@ async def create_ocr_task(
     end_page_id: int = Form(default=-1, description="结束页 (-1 表示全部)"),
 ):
     """提交 OCR 解析任务 — 转发到 AI 引擎"""
-    async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
+    if start_page_id < 0 or end_page_id < -1 or (end_page_id >= 0 and end_page_id < start_page_id):
+        raise HTTPException(status_code=422, detail="页码范围无效")
+    if len(files) > settings.OCR_UPLOAD_MAX_FILES:
+        raise HTTPException(status_code=413, detail=f"单次最多上传 {settings.OCR_UPLOAD_MAX_FILES} 个文件")
+    sizes = []
+    for f in files:
+        if f.size is None:
+            f.file.seek(0, 2)
+            size = f.file.tell()
+        else:
+            size = f.size
+        await f.seek(0)
+        if size > settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024:
+            raise HTTPException(status_code=413, detail=f"单文件超过 {settings.DOCUMENT_UPLOAD_MAX_MB}MB 上限")
+        sizes.append(size)
+    if sum(sizes) > settings.OCR_UPLOAD_TOTAL_MB * 1024 * 1024:
+        raise HTTPException(status_code=413, detail=f"本次上传总大小超过 {settings.OCR_UPLOAD_TOTAL_MB}MB 上限")
+    async with httpx.AsyncClient(trust_env=False, timeout=300.0) as client:
         # 构造 multipart/form-data
         form_data = {
-            "lang": (None, lang),
-            "formula_enable": (None, str(formula_enable)),
-            "table_enable": (None, str(table_enable)),
-            "start_page_id": (None, str(start_page_id)),
-            "end_page_id": (None, str(end_page_id)),
+            "lang": lang,
+            "formula_enable": str(formula_enable),
+            "table_enable": str(table_enable),
+            "start_page_id": str(start_page_id),
+            "end_page_id": str(end_page_id),
         }
         file_parts = []
         for f in files:
-            content = await f.read()
-            file_parts.append(("files", (f.filename, content, f.content_type)))
+            file_parts.append(("files", (f.filename, f.file, f.content_type)))
 
         response = await client.post(
             f"{settings.AI_SERVICE_URL}/ocr/tasks",
@@ -44,7 +80,7 @@ async def create_ocr_task(
             data=form_data,
             files=file_parts,
         )
-        response.raise_for_status()
+        _check_response(response)
         return response.json()
 
 
@@ -56,7 +92,7 @@ async def get_ocr_task_status(task_id: str):
             f"{settings.AI_SERVICE_URL}/ocr/tasks/{task_id}",
             headers=_ai_headers(),
         )
-        response.raise_for_status()
+        _check_response(response)
         return response.json()
 
 

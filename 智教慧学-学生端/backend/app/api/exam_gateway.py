@@ -164,7 +164,9 @@ async def upload_paper(
     if safe_suffix not in EXAM_UPLOAD_ALLOWED_SUFFIXES:
         raise HTTPException(status_code=400, detail=f"不支持的文件类型: {safe_suffix or '(无扩展名)'}，仅支持 PDF/MD/TXT")
 
-    content = await file.read()
+    content = await file.read(settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024 + 1)
+    if len(content) > settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024:
+        raise HTTPException(status_code=413, detail=f"单文件超过 {settings.DOCUMENT_UPLOAD_MAX_MB}MB 上限")
     fd, file_path = tempfile.mkstemp(dir=EXAM_UPLOAD_DIR, prefix="exam_", suffix=safe_suffix)
     try:
         with os.fdopen(fd, "wb") as f:
