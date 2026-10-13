@@ -117,6 +117,10 @@ async function confirmIngest() {
   try {
     const resp = await ingestQuestions(chosen, courseId.value)
     ElMessage.success(`已入库 ${resp.ingested} 道「${gapNode.value}」题目，即刻可练`)
+    const warnCount = resp.warnings?.length ?? 0
+    if (warnCount) {
+      ElMessage.warning(`${warnCount} 处选项规范提醒，可在题库中复核`)
+    }
     dialogVisible.value = false
     await refresh()
   } catch {

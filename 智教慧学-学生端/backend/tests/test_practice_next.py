@@ -139,7 +139,12 @@ class NextQuestionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status[self.q3.question_id], "right")
         self.assertNotIn(self.q5.question_id, status)
         result = await service.get_next_question(7, 1, self.db, source_paper_id=1)
-        self.assertEqual(result["stats"], {"total": 3, "untouched": 0, "wrong": 1, "done_right": 2})
+        self.assertEqual(result["stats"]["total"], 3)
+        self.assertEqual(result["stats"]["untouched"], 0)
+        self.assertEqual(result["stats"]["wrong"], 1)
+        self.assertEqual(result["stats"]["skipped"], 0)
+        self.assertEqual(result["stats"]["done_right"], 2)
+        self.assertEqual(result["stats"]["served_tier"], "wrong")
         self.assertEqual(result["question"].question_id, self.q2.question_id)
         excluded = await service.get_next_question(7, 1, self.db, source_paper_id=1,
                                                    exclude_question_id=self.q2.question_id)
@@ -158,7 +163,9 @@ class NextQuestionTests(unittest.IsolatedAsyncioTestCase):
         add_record(self.session, self.q1.question_id, True, student=8)
         self.assertEqual((await PracticeService().get_question_status(7, 1, self.db))[self.q1.question_id], "wrong")
         result = await PracticeService().get_next_question(8, 1, self.db)
-        self.assertEqual(result["stats"], {"total": 8, "untouched": 7, "wrong": 0, "done_right": 1})
+        self.assertEqual(result["stats"]["total"], 8)
+        self.assertEqual(result["stats"]["untouched"], 7)
+        self.assertEqual(result["stats"]["done_right"], 1)
 
     async def test_latest_identity_mismatch_never_uses_older_grade(self):
         for mismatch in ({"course": 2}, {"graph": 12}, {"node": "另一知识点"}):
@@ -184,7 +191,10 @@ class NextQuestionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await service.get_question_status(7, 1, self.db), {self.q1.question_id: "right"})
         result = await service.get_next_question(7, 1, self.db, kg_node_names=["栈"], source_paper_id=1,
                                                  exclude_question_id=self.q2.question_id)
-        self.assertEqual(result["stats"], {"total": 3, "untouched": 2, "wrong": 0, "done_right": 1})
+        self.assertEqual(result["stats"]["total"], 3)
+        self.assertEqual(result["stats"]["untouched"], 2)
+        self.assertEqual(result["stats"]["done_right"], 1)
+        self.assertEqual(result["stats"]["served_tier"], "untouched")
         self.assertEqual(result["question"].question_id, self.q3.question_id)
         result = await service.get_next_question(7, 1, self.db, source_paper_id=2)
         self.assertEqual(result["stats"]["total"], 0)
@@ -236,6 +246,67 @@ class NextQuestionTests(unittest.IsolatedAsyncioTestCase):
             result = await client.get("/api/practice/next-question", params=params)
             self.assertEqual(result.json()["stats"]["untouched"], 3)
             self.assertEqual((await client.get("/api/practice/question-status", params=params)).json(), {"status": {}})
+
+
+class SkipSinkTests(unittest.IsolatedAsyncioTestCase):
+    """跳过沉底立项（2026-10-12）：跳过落痕 → 独立沉底档 + 会话去重。"""
+
+    async def asyncSetUp(self):
+        self.engine = make_engine()
+        self.session, self.db = make_db(self.engine)
+        self.session.add(Course(course_id=1, course_name="数据结构"))
+        self.session.commit()
+        self.q1 = add_question(self.session)
+        self.q2 = add_question(self.session)
+        self.q3 = add_question(self.session)
+
+    async def asyncTearDown(self):
+        self.session.close()
+        self.engine.dispose()
+
+    async def test_skip_lands_ungraded_row_and_status(self):
+        await PracticeService().skip_question(7, self.q1.question_id, self.db)
+        row = self.session.query(ExerciseRecord).filter_by(stu_id=7).one()
+        self.assertEqual(row.do_stu_answer, "__skipped__")
+        self.assertIsNone(row.do_isTrue)
+        self.assertIsNone(row.do_score)
+        status = await PracticeService().get_question_status(7, 1, self.db)
+        self.assertEqual(status[self.q1.question_id], "skipped")
+
+    async def test_skipped_sinks_below_untouched_and_wrong(self):
+        await PracticeService().skip_question(7, self.q1.question_id, self.db)
+        add_record(self.session, self.q2.question_id, False)  # 做错
+        # 未做（q3）仍在 → 优先于错题与跳过
+        result = await PracticeService().get_next_question(7, 1, self.db)
+        self.assertEqual(result["question"].question_id, self.q3.question_id)
+        self.assertEqual(result["stats"]["served_tier"], "untouched")
+        # 未做被本轮排除 → 落到错题档；错题也排除 → 落到跳过档（沉底语义）
+        result = await PracticeService().get_next_question(
+            7, 1, self.db, exclude_question_ids=[self.q3.question_id, self.q2.question_id])
+        self.assertEqual(result["question"].question_id, self.q1.question_id)
+        self.assertEqual(result["stats"]["served_tier"], "skipped")
+
+    async def test_answer_after_skip_leaves_skip_pool(self):
+        await PracticeService().skip_question(7, self.q1.question_id, self.db)
+        add_record(self.session, self.q1.question_id, True)  # 跳过后重做答对
+        status = await PracticeService().get_question_status(7, 1, self.db)
+        self.assertEqual(status[self.q1.question_id], "right")
+        result = await PracticeService().get_next_question(7, 1, self.db)
+        self.assertNotEqual(result["stats"]["skipped"], 1)
+        self.assertEqual(result["stats"]["untouched"], 2)
+
+    async def test_skip_then_wrong_returns_to_wrong_tier(self):
+        add_record(self.session, self.q1.question_id, True)
+        await PracticeService().skip_question(7, self.q1.question_id, self.db)
+        add_record(self.session, self.q1.question_id, False)  # 最新一次交互是答错
+        status = await PracticeService().get_question_status(7, 1, self.db)
+        self.assertEqual(status[self.q1.question_id], "wrong")
+
+    async def test_skip_missing_question_404(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as ctx:
+            await PracticeService().skip_question(7, 9999, self.db)
+        self.assertEqual(ctx.exception.status_code, 404)
 
 
 if __name__ == "__main__":

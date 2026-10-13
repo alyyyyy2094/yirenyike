@@ -196,9 +196,11 @@ async def get_next_question(
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """刷题流抽题：未做过优先 + 做错可重现，排除已做对（2026-10-08 练习交互升级）
+    """刷题流抽题（2026-10-12 跳过沉底立项修订）：四档 未做→做错→跳过→排除已做对。
 
-    返回 question（null=范围内已刷完）与 stats 三态计数（total/untouched/wrong/done_right）。
+    跳过有痕（skip 接口落未判分行）后沉底——"见过但不想做"的题不再霸占最高优先池；
+    exclude_question_ids 提供本轮已见排除（前端 flowRound 承载）。返回 question（null=范围内已刷完）与 stats
+    四态计数（total/untouched/wrong/skipped/done_right + served_tier 命中档明牌）。
     """
     names = [n for n in (kg_node_names or "").split(",") if n.strip()]
     excluded = []
@@ -216,6 +218,21 @@ async def get_next_question(
         source_paper_id=source_paper_id,
     )
     return result
+
+
+@router.post("/questions/{question_id}/skip")
+async def skip_question(
+    question_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """刷题流跳过落痕（跳过沉底立项 M1）：未判分行记"已见未做"，抽题池据此沉底。
+
+    跳过不算作答：不写掌握度、不入错题/复习队列（账本单一来源不变）；
+    同题多次跳过追加行，抽题取最新行语义。
+    """
+    await PracticeService().skip_question(current_user.get("id"), question_id, db)
+    return {"skipped": True, "question_id": question_id}
 
 
 @router.get("/question-status")

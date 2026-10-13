@@ -34,6 +34,7 @@ from app.schemas.exam import (
 )
 from app.services.exam_service import ExamService
 from app.services.kg_graph_service import KgGraphService
+from app.services.question_lint import lint_question
 
 logger = logging.getLogger(__name__)
 
@@ -312,6 +313,10 @@ async def get_paper_detail(
                 "match_type": q.match_type,
                 "confidence": q.confidence,
                 "confirmed": bool(q.confirmed),
+                # 选项质量 lint（卷题入库规范清理立项 M2）：只标黄不拦截，确认面板明牌
+                "lint_warnings": lint_question(
+                    q.question_type, q.content, _question_options(q.options), q.answer,
+                ),
             }
             for q in questions
         ],

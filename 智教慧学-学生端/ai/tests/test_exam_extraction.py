@@ -95,3 +95,38 @@ def test_parsed_question_defaults():
     assert q.options == []
     assert q.score is None
     assert q.knowledge_hint == ""
+
+
+def test_sanitize_strips_exercise_ref_marks():
+    """教材习题号引用标记剥离（卷题清理立项 M1）：窄模式必须含"数字-字母数字"成分。"""
+    from app.exam_pipeline.extractor import sanitize_paper_text
+    assert sanitize_paper_text(
+        "既然可以在 O(n) 时间内找出中位数，快速排序算法 (12-A1) 即可优化至 O(n log n)。"
+    ) == "既然可以在 O(n) 时间内找出中位数，快速排序算法即可优化至 O(n log n)。"
+    assert sanitize_paper_text("在 BST 中删除两个节点（7-B2），则最终拓扑结构相同。") == \
+        "在 BST 中删除两个节点，则最终拓扑结构相同。"
+
+
+def test_sanitize_keeps_semantic_parens():
+    """语义性括号不命中：纯数字差值 / 键值清单 / LaTeX 记法原样保留。"""
+    from app.exam_pipeline.extractor import sanitize_paper_text
+    assert sanitize_paper_text("共有 (100-1) 种取值") == "共有 (100-1) 种取值"
+    assert sanitize_paper_text("在 BST 中删除两个节点（7B3）") == "在 BST 中删除两个节点（7B3）"
+    assert sanitize_paper_text(r"复杂度为 $O ( \log n )$") == r"复杂度为 $O ( \log n )$"
+
+
+def test_sanitize_collapses_whitespace():
+    from app.exam_pipeline.extractor import sanitize_paper_text
+    assert sanitize_paper_text("高度为  7  层") == "高度为 7 层"
+
+
+def test_extract_applies_sanitize_to_content_and_options():
+    """拆题输出侧：题干与选项同过净化（替身 LLM 注入带习题号标记的原文）。"""
+    raw = ('{"questions": [{"no": "8", "type": "判断", '
+           '"content": "对 BST 做平衡化 (12-A1) 并没有什么用。", '
+           '"options": ["A. 正确 (3-C2)", "B. 错误"], "score": 2, '
+           '"answer": null, "knowledge_hint": "平衡二叉树"}]}')
+    ext = PaperExtractor(llm_client=FakeLLM(raw))
+    questions = asyncio.run(ext.extract("正文"))
+    assert questions[0].content == "对 BST 做平衡化并没有什么用。"
+    assert questions[0].options == ["A. 正确", "B. 错误"]

@@ -10,6 +10,7 @@ from app.models.question import Question
 from app.models.exercise_record import ExerciseRecord
 from app.models.course import Course
 from app.models.learning import StudentKnowledgeMastery
+from app.services.question_lint import lint_question
 from app.schemas.practice import (
     QuestionCreate,
     QuestionResponse,
@@ -24,6 +25,9 @@ OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "T_or_F", "choice", "true
 FILL_TYPES = {"Fill_blanks", "fill_Blanks", "fill_blanks"}
 QA_TYPES = {"Q_A", "q_a"}
 PASS_SCORE = 6.0
+# 跳过落痕哨兵（跳过沉底立项 M1）：未判分行记"已见未做"，抽题池据此沉底；
+# 不是作答——不写掌握度/不入错题与复习队列
+SKIPPED_ANSWER_SENTINEL = "__skipped__"
 
 # AI 出题草稿入库的题型归一（ai 侧 question_gen 已净化的第二道防线——草稿经前端回传可能被改）
 _INGEST_TYPE_ALIASES = {
@@ -81,7 +85,7 @@ class PracticeService:
             raise ValueError("仅支持数据结构课程")
         from app.services.course_scope import load_scope
         course, _, nodes = await load_scope(db, course.course_id, lock=True)
-        ingested, skipped = 0, []
+        ingested, skipped, warnings = 0, [], []
         for idx, item in enumerate(items):
             name = item.kg_node_name
             node = nodes.get(name) if name else None
@@ -134,8 +138,12 @@ class PracticeService:
                 kg_node_uid=node.get("uid") if node else None,
             ))
             ingested += 1
+            # 选项质量 lint（卷题入库规范清理立项 M2）：已入库，提醒随响应透出供前端明牌
+            for w in lint_question(qtype, description, options, answer):
+                warnings.append({"index": idx, "warning": w})
         await db.commit()
-        return {"ingested": ingested, "skipped": skipped, "course_id": course.course_id}
+        return {"ingested": ingested, "skipped": skipped,
+                "warnings": warnings, "course_id": course.course_id}
 
     @staticmethod
     def _letters_in_options(answer: str, options: list[str]) -> bool:
@@ -722,16 +730,20 @@ class PracticeService:
         source_paper_id: Optional[int] = None,
         exclude_question_ids: Optional[list[int]] = None,
     ) -> Optional[dict]:
-        """刷题流抽题：未做过优先 + 做错可重现，排除已做对（2026-10-08 交互升级）
+        """刷题流抽题：未做过优先 → 做错可重现 → 跳过沉底，排除已做对
+        （2026-10-12 跳过沉底立项修订：跳过有痕后从"未做"档移入独立的沉底档——
+        "见过但不想做"的题不再霸占最高优先池；两档之间其余耗尽才落到下一档）。
 
         Args:
             kg_node_names: 章节下知识点集合（章节模块刷题传入）；空 = 不限知识点
             exclude_question_id: "下一题"时排除刚做过的题
+            exclude_question_ids: 本轮已出现题 id 集合（前端 flowRound 承载）
             source_paper_id: 来源试卷过滤（试卷模块刷题传入）；与 kg_node_names 同时给出时取交集
 
         Returns:
-            {"question": QuestionResponse|None, "stats": {total/untouched/wrong/done_right}}
-            question为None表示没有本轮可抽题；仅剩被排除题时不能宣称全部做对。
+            {"question": QuestionResponse|None, "stats": {total/untouched/wrong/skipped/
+            done_right/served_tier}}；question 为 None 表示没有本轮可抽题；
+            served_tier 明牌本轮命中的档（untouched/wrong/skipped），耗尽明牌。
         """
         questions, status = await self._practice_scope_and_status(stu_id, course_id, db)
         if source_paper_id is not None:
@@ -746,26 +758,66 @@ class PracticeService:
             q for q in questions
             if status.get(q.question_id) == "wrong"
         ]
+        skipped_questions = [
+            q for q in questions
+            if status.get(q.question_id) == "skipped"
+        ]
         untouched_questions = [q for q in questions if q.question_id not in status]
+        seen = {exclude_question_id} | set(exclude_question_ids or [])
 
-        # 候选池：未做优先，其次做错；两档各自排除当前题后仍空才落到下一档
+        # 候选池四档：未做 → 做错 → 跳过；各档排除当前题与本轮已见后仍空才落到下一档
         def _pick(pool: list) -> Optional:
-            excluded = set(exclude_question_ids or []) | {exclude_question_id}
-            pool = [q for q in pool if q.question_id not in excluded]
+            pool = [q for q in pool if q.question_id not in seen]
             return random.choice(pool) if pool else None
 
-        question = _pick(untouched_questions) or _pick(wrong_questions)
+        question = None
+        served_tier = "exhausted"
+        for tier, pool in (("untouched", untouched_questions),
+                           ("wrong", wrong_questions),
+                           ("skipped", skipped_questions)):
+            question = _pick(pool)
+            if question is not None:
+                served_tier = tier
+                break
         stats = {
             "total": len(questions),
             "untouched": len(untouched_questions),
             "wrong": len(wrong_questions),
+            "skipped": len(skipped_questions),
             "done_right": done_right,
+            "served_tier": served_tier,
         }
         if question is None:
             reason = 'empty_scope' if not questions else (
                 'session_exhausted' if untouched_questions or wrong_questions else 'completed')
             return {"question": None, "stats": stats, "reason_code": reason}
         return {"question": QuestionResponse.model_validate(question), "stats": stats}
+
+    async def skip_question(self, stu_id: int, question_id: int, db: AsyncSession) -> None:
+        """跳过落痕（跳过沉底立项 M1）：未判分行记"已见未做"。
+
+        哨兵答案 __skipped__ + 判分双空——_practice_scope_and_status 据此给 skipped 态；
+        不写掌握度/不入错题与复习队列（账本单一来源不变，跳过不是作答）。
+        """
+        q = (await db.execute(
+            select(Question).where(Question.question_id == question_id)
+        )).scalar_one_or_none()
+        if q is None:
+            raise HTTPException(404, "题目不存在")
+        db.add(ExerciseRecord(
+            question_id=q.question_id,
+            stu_id=stu_id,
+            kg_id=q.kg_id,
+            course_id=q.course_id,
+            kg_node_name=q.kg_node_name,
+            question_type=q.question_type,
+            question_difficulty=q.question_difficulty,
+            do_stu_answer=SKIPPED_ANSWER_SENTINEL,
+            do_score=None,
+            do_isTrue=None,
+            iserror_firstly=None,
+        ))
+        await db.commit()
 
     async def get_question_status(
         self, stu_id: int, course_id: int, db: AsyncSession
@@ -803,8 +855,11 @@ class PracticeService:
             q = by_id[qid]
             if (r.course_id, r.kg_id, r.kg_node_name) != (q.course_id, q.kg_id, q.kg_node_name):
                 continue
+            # 跳过哨兵优先（最新一次交互是跳过——即使更早做过错题，也沉到跳过档）；
             # 客观判分优先；填空/简答按既有六分线，未判分不伪装成错题。
-            if r.do_isTrue is not None:
+            if r.do_stu_answer == SKIPPED_ANSWER_SENTINEL and r.do_isTrue is None and r.do_score is None:
+                status[qid] = "skipped"
+            elif r.do_isTrue is not None:
                 status[qid] = "right" if r.do_isTrue else "wrong"
             elif r.do_score is not None:
                 status[qid] = "right" if r.do_score >= PASS_SCORE else "wrong"

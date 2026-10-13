@@ -45,7 +45,7 @@
                   : '考点：点击展开' }}
               </el-tag>
               <span v-if="flowStats" class="flow-stats mono">
-                〔{{ flowScopeLabel }}〕未做 {{ flowStats.untouched }} · 错题 {{ flowStats.wrong }} · 已掌握 {{ flowStats.done_right }} / 共 {{ flowStats.total }}
+                〔{{ flowScopeLabel }}〕未做 {{ flowStats.untouched }} · 错题 {{ flowStats.wrong }}<template v-if="flowStats.skipped"> · 跳过 {{ flowStats.skipped }}</template> · 已掌握 {{ flowStats.done_right }} / 共 {{ flowStats.total }}
               </span>
               <div class="question-actions">
                 <template v-if="isAnswerSubmitted">
@@ -429,7 +429,7 @@ import { ref, onMounted, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import katex from 'katex'
-import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, type Question } from '@/api/practice'
+import { fetchQuestions, fetchQuestionById, fetchNextQuestion, submitExerciseRecord, skipQuestion, type Question } from '@/api/practice'
 import { fetchQuestionAnalysis, type QuestionAnalysisResult } from '@/api/questionAnalysis'
 import { sendQuickMessage, sendGuidedHint, type ChatHistoryItem, type GuidedHintMeta } from '@/api/ai'
 import { ocrImageToText } from '@/api/ocr'
@@ -470,7 +470,7 @@ const cachedIndex = ref(0)
 const isFlowMode = computed(() => route.query.mode === 'flow')
 const flowNames = ref<string[]>([])
 const flowPaperId = ref<number | undefined>(undefined) // 试卷模块刷题：按来源卷过滤
-const flowStats = ref<{ total: number; untouched: number; wrong: number; done_right: number } | null>(null)
+const flowStats = ref<{ total: number; untouched: number; wrong: number; skipped: number; done_right: number; served_tier: string } | null>(null)
 const flowLoading = ref(false)
 const flowExhausted = ref(false)
 const flowLoadError = ref(false) // 抽题失败（区别于刷完/空范围，可重试）
@@ -625,6 +625,8 @@ function askContextPrefix(): string {
 async function sendAsk() {
   const text = askInput.value.trim()
   if (!text || askRunning.value || !currentQuestion.value) return
+  // 带题目 id 交给后端：本题未提交时加"不剧透"约束（提交后正常直答）
+  const questionId = currentQuestion.value.question_id
   askInput.value = ''
   askRunning.value = true
   askMessages.value.push({ role: 'user', content: text })
@@ -654,6 +656,7 @@ async function sendAsk() {
         if (!reply.content) reply.content = `（AI 暂时不可用：${err.message}）`
         askRunning.value = false
       },
+      { questionId },
     )
   } catch {
     reply.streaming = false
@@ -1052,12 +1055,18 @@ const submitAnswer = async () => {
   }
 }
 
-/** 刷题流：跳过当前题（不算作答，直接抽下一题） */
+/** 刷题流：跳过当前题（跳过沉底立项：落痕"已见未做"沉底 + 直接抽下一题；不算作答） */
 const skipFlowQuestion = async () => {
   if (!currentQuestion.value || flowLoading.value) return
   flowRound.value = rememberQuestion(flowRound.value, currentQuestion.value.question_id, true)
   saveRound()
-  await loadFlowQuestion(currentQuestion.value.question_id)
+  const skipId = currentQuestion.value.question_id
+  try {
+    await skipQuestion(skipId)
+  } catch (e) {
+    console.error('跳过落痕失败（不影响换题）:', e)
+  }
+  await loadFlowQuestion(skipId)
 }
 
 const restartRound = async () => {
@@ -1073,7 +1082,7 @@ const resumeSkipped = async () => {
   await loadFlowQuestion()
 }
 
-/** 刷题流：抽下一题（未做优先/错题重现，排除当前题）；范围抽完显示汇总 */
+/** 刷题流：抽下一题（四档 未做→错题→跳过 + 本轮已见排除，排除当前题）；范围抽完显示汇总 */
 const loadFlowQuestion = async (excludeId?: number) => {
   if (flowLoading.value) return
   const courseId = Number(route.query.module)
@@ -1106,6 +1115,12 @@ const loadFlowQuestion = async (excludeId?: number) => {
     currentIndex.value = 0
     resetAnswer()
     showKnowledge.value = false
+    // 落档明牌（跳过沉底立项：重复是池子大小的诚实结果，不无声发生）
+    if (resp.stats.served_tier === 'wrong' && resp.stats.untouched === 0) {
+      ElMessage.info('新题已抽完，正在重现错题——重做答对即退出错题池')
+    } else if (resp.stats.served_tier === 'skipped') {
+      ElMessage.info('新题与错题已抽完，本题是你之前跳过的')
+    }
   } catch (e) {
     console.error('抽题失败:', e)
     if (requestRoundKey !== activeRoundKey()) return

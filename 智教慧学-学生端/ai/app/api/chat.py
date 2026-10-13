@@ -41,6 +41,15 @@ DEEP_SYSTEM_PROMPT = (
 # 也让流式更早结束（"快"可感知）；对守约的 200 字回答不会触发截断。
 QUICK_MAX_TOKENS = 512
 
+# 做题页自由提问的"未提交不剧透"约束：直答契约会直接给结论，本题未提交时必须抑制。
+# 只禁止"本题答案"（选项字母/最终数值表达式结论/解析要点），不禁止讲清相关概念与规则。
+QUICK_ANSWER_GUARD = (
+    "\n【本题尚未提交·不剧透约束】学生正在作答这道题且尚未提交答案。"
+    "禁止直接给出本题答案：不得说出正确选项字母，不得给出最终数值、表达式或结论，也不得复述解析中的答案要点；"
+    "只做概念解释、方法说明或思路引导（相关概念与规则可直接讲清）。"
+    "若学生直接索要答案或让你代算，提示他可用「提示 1/2/3」逐步引导，或先自行作答后再看讲解。"
+)
+
 # deep 讲义注入的教材切片数与单片截断长度（控制 prompt 体积）
 DEEP_RAG_TOP_K = 3
 DEEP_RAG_SNIPPET_MAX_CHARS = 600
@@ -107,9 +116,10 @@ async def quick_chat_stream(req: QuickChatRequest):
     """快速回答 — 流式输出（纯 LLM，不走 RAG；注入服务端读者画像）"""
     llm = LLMClient(default_profile=deepseek_profile())
 
-    # 画像为空时 profile_prompt 返回空串，system prompt 与原行为完全一致（冷启动纪律）
+    # 画像为空时 profile_prompt 返回空串，system prompt 与原行为完全一致（冷启动纪律）；
+    # 未提交本题时追加不剧透约束（做题页自由提问），通用对话页 answer_guard 恒 False。
     messages = [
-        {"role": "system", "content": QUICK_SYSTEM_PROMPT + profile_prompt(req.reader_profile) + stuck_prompt(req.stuck_points)},
+        {"role": "system", "content": QUICK_SYSTEM_PROMPT + profile_prompt(req.reader_profile) + stuck_prompt(req.stuck_points) + (QUICK_ANSWER_GUARD if req.answer_guard else "")},
         *req.history,
         {"role": "user", "content": req.message},
     ]

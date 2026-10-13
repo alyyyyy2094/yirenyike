@@ -8,6 +8,7 @@ JSON 容错直接复用 kg_pipeline.extraction 的三级恢复（剥代码块 �
 import json
 import logging
 import os
+import re
 from typing import Optional
 
 from app.config import settings
@@ -52,6 +53,22 @@ _QUESTION_TYPE_MAP = {
     "应用": "Q_A",
     "分析": "Q_A",
 }
+
+# 教材习题号引用标记（如 "(12-A1)"、"（7-B2)"——原卷引用教材题号的痕迹）：
+# 窄模式必须含"数字-字母+数字"成分（纯数字如 "(100-1)" 可能是语义内容，不碰）
+_EXERCISE_REF_PATTERN = re.compile(r"\s*[（(]\s*\d{1,3}\s*[-–—]\s*[A-Za-z]\d{0,2}\s*[)）]\s*")
+
+
+def sanitize_paper_text(text: str) -> str:
+    """题面确定性净化（卷题入库规范清理立项 M1）：剥教材习题号引用标记 + 收拾空白。
+
+    只办正则可判定的项；口语措辞规范化交拆题 prompt 约束（语义级改写不入规则层）。
+    语义性括号（如"(7B3)"删除键值清单）不含连字号码型，天然不命中。
+    标记两侧空格一并吞掉（中文卷面不留空隙），连续空白再收拾。
+    """
+    cleaned = _EXERCISE_REF_PATTERN.sub("", text)
+    return re.sub(r"\s{2,}", " ", cleaned).strip()
+
 
 
 def _load_prompt(filename: str = "paper_extraction.txt") -> str:
@@ -135,7 +152,7 @@ class PaperExtractor:
                 score = None
             options_raw = item.get("options")
             options = (
-                [str(o) for o in options_raw if str(o).strip()]
+                [sanitize_paper_text(str(o)) for o in options_raw if str(o).strip()]
                 if isinstance(options_raw, list)
                 else []
             )
@@ -144,7 +161,7 @@ class PaperExtractor:
                 ParsedQuestion(
                     no=no,
                     type=map_question_type(item.get("type")),
-                    content=content,
+                    content=sanitize_paper_text(content),
                     options=options,
                     score=float(score) if score is not None else None,
                     answer=str(answer).strip() if answer else None,

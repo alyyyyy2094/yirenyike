@@ -285,7 +285,40 @@ class KGPipeline:
             pruned_nodes=getattr(self.graph_builder, "last_pruned_nodes", 0),
             chapter_coverage=self._chapter_coverage(graph),
             elapsed_seconds=round(elapsed, 1),
+            dependency_audit=self._dependency_audit(graph),
         )
+
+    @staticmethod
+    def _dependency_audit(graph: nx.DiGraph) -> Optional[dict]:
+        """依赖边体检（2026-10-12 立项）：对内存图跑共享体检核，报告并入质量报告。
+
+        与 scripts/audit_dependency_edges.py 同一实现（dependency_audit.py）；
+        清单头部截断控制 quality_report 体积；体检失败安静降级为 None 不阻断构建
+        （体检是增值环节不是阻塞环节）。"""
+        try:
+            from app.kg_pipeline.dependency_audit import audit_dependency_graph
+            nodes = {
+                nid: {"name": d.get("name", ""), "type": d.get("type", "")}
+                for nid, d in graph.nodes(data=True)
+            }
+            edges = [
+                (u, v, d.get("relationship_name", ""))
+                for u, v, d in graph.edges(data=True)
+            ]
+            report = audit_dependency_graph(nodes, edges)
+            return {
+                "knowledge_points": report["knowledge_points"],
+                "prereq_edges": report["prereq_edges"],
+                "zero_prereq_count": report["zero_prereq_count"],
+                "hubs_without_prereq": report["hubs_without_prereq"][:8],
+                "cycles": report["cycles"][:3],
+                "cross_chapter_suspicious": report["cross_chapter_suspicious"][:12],
+                "same_chapter_edges_count": len(report["same_chapter_edges"]),
+                "chapter_distribution": report["chapter_distribution"],
+            }
+        except Exception as e:  # 体检失败不阻断构建（报告缺失即降级明牌）
+            logger.warning(f"[KG] dependency audit failed (non-blocking): {e}")
+            return None
 
     @staticmethod
     def _chapter_coverage(graph: nx.DiGraph) -> float:

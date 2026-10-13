@@ -10,6 +10,9 @@ export interface GraphNode {
   mastery?: number | null
   /** 技能树模式注入的展示标记（非接口字段）：前置未掌握锁定，前端灰显 + 🔒 */
   locked?: boolean
+  /** 技能树视图（M2）注入的展示标记（非接口字段）：知识点所属顶层章（名字上色点 + hover 章名） */
+  chapterColor?: string
+  chapterName?: string
 }
 
 export interface GraphEdge {
@@ -51,9 +54,34 @@ export interface KgGraphInfo {
   status: 'pending' | 'completed' | 'failed'
   /** 图谱分级（改善项 3）：base 基准图（合并目标、误删保护）/ material 资料图 */
   scope: 'base' | 'material'
-  /** 构建质量报告（改善项 5）：失败 chunk/剪枝/章节覆盖率/耗时；旧图无此数据为 null */
-  quality_report: Record<string, number> | null
+  /** 构建质量报告（改善项 5 + 依赖边体检）；旧图无此数据为 null */
+  quality_report: GraphQualityReport | null
   created_at: string
+}
+
+/** 依赖边体检报告（2026-10-12 立项：建图完成自动体检，与 ai 侧 dependency_audit.py 同一实现） */
+export interface DependencyAuditReport {
+  knowledge_points: number
+  prereq_edges: number
+  zero_prereq_count: number
+  hubs_without_prereq: Array<{ name: string; chapter: string; degree: number; downstream: string[] }>
+  cycles: Array<{ members: string[]; inner_edges: string[] }>
+  cross_chapter_suspicious: Array<{ source: string; target: string; source_chapter: string; target_chapter: string }>
+  same_chapter_edges_count: number
+  chapter_distribution: Record<string, number>
+}
+
+/** 构建质量报告（改善项 5） */
+export interface GraphQualityReport {
+  chunks?: number
+  failed_chunks?: number
+  nodes?: number
+  edges?: number
+  pruned_nodes?: number
+  isolated_removed?: number
+  chapter_coverage?: number
+  elapsed_seconds?: number
+  dependency_audit?: DependencyAuditReport
 }
 
 /** 构建质量报告（改善项 5） */
@@ -61,7 +89,7 @@ export interface BuildQualityResponse {
   graph_id: number
   graph_name: string
   status: string
-  quality_report: Record<string, number>
+  quality_report: GraphQualityReport
 }
 
 export interface DeleteGraphStats {

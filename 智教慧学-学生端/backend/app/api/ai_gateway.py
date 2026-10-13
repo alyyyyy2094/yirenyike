@@ -77,13 +77,46 @@ async def _build_stuck_context(student_id: int, graph_ids: list[int] | None = No
         return []
 
 
+async def _resolve_answer_guard(student_id: int, question_id) -> bool:
+    """做题页自由提问的"未提交不剧透"约束：本题未提交时为 True。
+
+    question_id 缺失（通用对话页走 quick）或非法 → False（无约束）；
+    判分状态以做题账本为准（复用引导页同一份实现），查不到题目也按无约束。
+    账本查询异常时保守返回 True（无法确认已提交，宁可不剧透），不阻断请求。
+    """
+    if not isinstance(question_id, int) or isinstance(question_id, bool) or question_id <= 0:
+        return False
+    from sqlalchemy import select
+    from app.core.database import async_session
+    from app.models.question import Question
+    from app.services.guided_service import latest_judge_status
+
+    try:
+        async with async_session() as db:
+            q = (await db.execute(select(Question).where(
+                Question.question_id == question_id))).scalar_one_or_none()
+            if q is None:
+                return False
+            judge = await latest_judge_status(db, student_id, q)
+    except Exception:
+        logging.getLogger(__name__).warning("判分状态查询失败，自由提问按未提交加答案约束")
+        return True
+    return judge == "unsubmitted"
+
+
 @router.post("/chat/quick")
 async def chat_quick(request: Request, current_user: dict = Depends(get_current_user)):
-    """快速回答 — SSE 透传到 AI 引擎（注入服务端读者画像）"""
+    """快速回答 — SSE 透传到 AI 引擎（注入服务端读者画像）
+
+    body.question_id 可选：做题页题目问答传入时，服务端按作答账本判定本题是否已提交，
+    未提交即以 answer_guard 约束 AI 不直接剧透答案（提交后正常直答）。
+    """
     body = await request.json()
+    question_id = body.pop("question_id", None)
     # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
     body["reader_profile"] = await _build_reader_profile(current_user["id"])
     body["stuck_points"] = await _build_stuck_context(current_user["id"])
+    body["answer_guard"] = await _resolve_answer_guard(current_user["id"], question_id)
 
     async def proxy_stream():
         try:
