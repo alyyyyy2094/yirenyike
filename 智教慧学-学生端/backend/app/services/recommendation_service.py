@@ -45,13 +45,15 @@ class RecommendationService:
         candidates = []
         wrong_by_node = Counter()
         for q, degree, count, record_id, record_course, record_graph, record_node, correct, score in rows:
-            wrong = (record_id is not None and record_course == course_id and
-                     record_graph == q.kg_id and record_node == q.kg_node_name and
-                     (correct is False or (correct is None and score is not None and score < 6)))
+            # 与刷题流一致：最新行身份有效且已判分才算已做，不能回退旧成绩。
+            graded = (record_id is not None and record_course == course_id and
+                      record_graph == q.kg_id and record_node == q.kg_node_name and
+                      (correct is not None or score is not None))
+            wrong = graded and (correct is False or (correct is None and score < 6))
             if wrong and q.kg_node_name:
                 wrong_by_node[q.kg_node_name] += 1
             candidates.append({"question": q, "mastery": round(float(degree) / 5, 2) if degree is not None else None,
-                               "count": int(count or 0), "seen": record_id is not None, "wrong": wrong})
+                               "count": int(count or 0), "seen": graded, "wrong": wrong})
 
         def empty(status, code, reason):
             return {"course_id": course_id, "status": status, "mode": "none",

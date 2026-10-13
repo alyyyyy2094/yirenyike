@@ -12,6 +12,7 @@
 - 分类题库界面简化（2026-10-12，用户要求）：模块卡与题目列表头的"未做 X · 对 X · 错 X"三态统计删除，只保留"共 N"；随失去消费者的 `triOf`/`TriState` 一并清理（questionStatus 接口保留，题列表三态徽标仍用）。vitest 79 过、vue-tsc 0。
 
 ### Fixed
+- fix（2026-10-12）：B推荐及主页抽题按最新有效身份判分识别已做，旧题NULL图不猜挂当前图，重复历史行重做只更新最新行；隔离复现与backend331项通过，本轮新增修复仅本地提交。
 - fix（2026-10-13）：修正种子题答案键笔误——第 5 章「二叉树遍历」题（先序 ABDECF/中序 DBEAFC 求后序）在 `seed_questions_remaining_chapters.sql` 第 262 行答案键误写 `'D'`（应为 `'A'`：手算与解析文字均为 DEBFCA = 选项 A），导致学生选 A（正确）被判错并计入错题/掌握度；库内 `UPDATE`（条件 `question_id=173 AND question_answer='D' AND description LIKE '%DBEAFC%'` 防误伤，UPDATE 1）+ 种子文件同步。只读体检：无同题干异答、无答案键不在选项的结构性错误，属孤立笔误。
 - fix（2026-10-13）：做题页自由提问补"未提交不剧透"守卫——练习页"AI 分析与解惑"自由输入框（走 quick「直答契约」，无护答案逻辑）此前会直接剧透答案，而「提示 1/2/3」走引导链路不剧透，同一面板两条链路语义不一致（自由框自 2026-10-08 落地起从未接入引导边界规则）。修复：自由提问带 `question_id` → backend 抽共享函数 `latest_judge_status`（与引导页同一份判分状态口径，防两处漂移）判定本题是否已提交 → 未提交以 `answer_guard` 透传 → ai quick 在直答契约后追加"不剧透约束"（禁选项字母/最终数值表达式结论/解析答案要点，只做概念解释与方法引导，直索答案给固定话术）；已提交正常直答、通用对话页零变化、判分状态查不到时保守加约束且不阻断请求。backend 新增 `test_quick_answer_guard.py` 6 项全量 **344** 过、ai 全量 **312** 过、vitest **88** 过、vue-tsc 0 错误。
 - fix（2026-10-13）：修复 agent 模式 NameError 崩溃——orchestrator 构建 system prompt 时使用未导入的 `current_stuck_points`（cc64685 卡点注入 10-09 引入，潜伏 4 天；backend 200 但 SSE 流内出错、前端显示"⚠️ 出错了"；前期被代理 TLS 劫持掩盖误判为网络问题）。import 补齐后重启 ai 服务实测全链路通过（工具调用/knowledge.hit/answer.delta 均正常），ai 全量 310 过。
