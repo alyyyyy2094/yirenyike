@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     # vlm-http-client = 外部 VLM 服务（OCR_VLM_URL，需 6GB+ 显存的 vllm）
     # 默认 pipeline，与 .env.example / 部署指南一致（单人本地部署无需 GPU）
     OCR_BACKEND: str = "pipeline"
+    EXAM_VISUAL_OCR_ENABLED: bool = False  # 试卷按原页视觉转录，复用已有VIDEO_VL配置；失败不静默降级
     OCR_VLM_URL: str = ""
     OCR_OUTPUT_DIR: str = "data/ocr_output"
     OCR_TASK_RETENTION_SECONDS: int = 86400

@@ -48,6 +48,11 @@ router = APIRouter()
 # 答案校验闸题型码对齐（exam 拆题码 → answer_verify 判分白名单口径）
 _VERIFY_TYPE = {"fill_blank": "Fill_blanks", "unknown": "Q_A"}
 
+
+def _decode_paper_text(raw: bytes | str) -> str:
+    """Redis正文按UTF-8解码；无效字节显式失败，不保存字节repr或替换字符。"""
+    return raw.decode("utf-8") if isinstance(raw, bytes) else raw
+
 EXAM_UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "exam_uploads")
 # 临时目录可能被系统清理，使用前确保存在
 os.makedirs(EXAM_UPLOAD_DIR, exist_ok=True)
@@ -287,7 +292,8 @@ async def get_paper_status(
         questions = result.get("questions") or []
         await service.replace_paper_questions(paper_id, questions, db)
         if paper_text_raw:
-            await service.save_paper_text(paper_id, str(paper_text_raw), db)
+            paper_text = _decode_paper_text(paper_text_raw)
+            await service.save_paper_text(paper_id, paper_text, db)
         await service.update_paper_status(paper_id, "pending_confirm", db)
     # 全文已落列，清理中转键
     if paper_text_raw:

@@ -8,6 +8,7 @@
 import logging
 import os
 import tempfile
+from app.config import settings
 
 from app.exam_pipeline.extractor import PaperExtractor
 from app.exam_pipeline.linker import NodeLinker
@@ -42,6 +43,14 @@ class ExamPipeline:
                 with open(file_path, "r", encoding="utf-8") as f:
                     md_text = f.read()
             elif suffix == "pdf":
+                if settings.EXAM_VISUAL_OCR_ENABLED:
+                    from app.exam_pipeline.visual_ocr import read_visual_paper
+                    md_text = await read_visual_paper(file_path)
+                    self.last_markdown = md_text
+                    result = await self.run_from_markdown(md_text)
+                    for question in result.questions:
+                        question.content += "\n\n【扫描原卷自动转录：数字、公式和图关系请对照原卷核验；转录不等于标准答案。】"
+                    return result
                 # 复用 KGPipeline._parse_document：OCR 服务调用、结果目录探测一致
                 from app.kg_pipeline.pipeline import KGPipeline
 
