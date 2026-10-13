@@ -238,7 +238,7 @@ describe('computeSkillTreeLayout（M2 章序锚定布局，2026-10-12 拍板修�
     const layout = computeSkillTreeLayout(data)
     expect(layout.layerCount).toBe(1)
     const ys = new Set([...layout.positions.values()].map(p => p.y))
-    expect(ys.size).toBe(3) // 20 / 8 列 → 3 行
+    expect(ys.size).toBe(2) // 20 / 12 列 → 2 行
   })
 
   it('层标签 y 位于行带首行；章节点不参与布局；空图零层', () => {

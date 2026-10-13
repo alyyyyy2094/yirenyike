@@ -180,11 +180,13 @@ export interface SkillTreeLayout {
   layerLabels: Array<{ y: number; count: number; title: string }>
 }
 
-// 格子 ≥ 最大球径 70 + 球下名字两行；同章一行带内网格排布，层间留依赖边走线空间
-const CELL_W = 116
-const CELL_H = 132
-const MAX_COLS = 8
-const LAYER_GAP_Y = 64
+// 格子 ≥ 最大球径 70 + 球下名字两行；同章一行带内网格排布，层间留依赖边走线空间。
+// 2026-10-13 用户反馈"太密"：ECharts 会把整图 fit 进视口（等比缩放），故单行李放更多列
+// （减少总行数）比单纯放大格子更能拉开屏幕上的实际间距——MAX_COLS 8→12，格子与层间距同步放大。
+const CELL_W = 132
+const CELL_H = 152
+const MAX_COLS = 12
+const LAYER_GAP_Y = 88
 /** 层标签伪节点相对行带左缘的 x 偏移（KG2D 消费） */
 export const SKILL_LAYER_LABEL_OFFSET_X = 40
 
