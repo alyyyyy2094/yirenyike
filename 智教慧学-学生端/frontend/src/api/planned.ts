@@ -110,6 +110,8 @@ export const EXAM_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/exam/papers', desc: '试卷清单（状态：pending/processing/pending_confirm/completed/failed）', status: 'live' },
   { method: 'GET', path: '/exam/papers/{id}', desc: '试卷详情：题目清单 + 挂接结果（确认页数据源）', status: 'live' },
   { method: 'PUT', path: '/exam/questions/{id}', desc: '人工改挂知识点（manual 满置信；名字必须来自图谱节点搜索出口）', status: 'live' },
+  { method: 'PUT', path: '/exam/questions/{id}/answer', desc: '人工改卷题参考答案（入库确认面板；只动 answer 不影响挂接，2026-10-13 答案校验闸接入）', status: 'live' },
+  { method: 'POST', path: '/exam/papers/{id}/answer-preview', desc: '卷题答案预览与校验（入库前人工复核：生成缺失答案 + L0结构/L1复算/L2大模型盲测校验，只报告不拦截，2026-10-13）', status: 'live' },
   { method: 'POST', path: '/exam/papers/{id}/confirm', desc: '确认落定：挂接裁决生效，回写题数与总分（completed 后进入聚合）', status: 'live' },
   { method: 'DELETE', path: '/exam/papers/{id}', desc: '删除试卷及题目（图谱与题库不受影响；试卷不建图）', status: 'live' },
   { method: 'GET', path: '/exam/overview', desc: '多卷聚合+复习路径TopN；可选kg_graph_id，按图/名字统计，掌握度核对当前课程图与兼容UID；返回图ID/UID/冲突标记（B期末急救统计接口.md）', status: 'live' },

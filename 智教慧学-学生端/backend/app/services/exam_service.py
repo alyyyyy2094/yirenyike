@@ -128,6 +128,35 @@ class ExamService:
         await db.refresh(q)
         return q
 
+    async def set_question_answer(self, question_id: int, answer: str, db: AsyncSession) -> ExamQuestion | None:
+        """人工改参考答案（卷题入库确认面板）：只动 answer 列，不影响挂接"""
+        q = await self.get_question(question_id, db)
+        if q is None:
+            return None
+        q.answer = answer
+        await db.commit()
+        await db.refresh(q)
+        return q
+
+    async def store_answers(self, paper_id: int, answers: dict[str, str], db: AsyncSession) -> int:
+        """按卷内题号把生成的参考答案写回 exam_questions.answer（供确认面板复核、ingest 复用）。
+
+        只补空答案的题（不覆盖卷面已有答案与人工已改）；返回写入题数。
+        """
+        if not answers:
+            return 0
+        stored = 0
+        for q in await self.list_questions(paper_id, db):
+            if q.answer:
+                continue
+            answer = answers.get(q.question_no)
+            if answer:
+                q.answer = answer
+                stored += 1
+        if stored:
+            await db.commit()
+        return stored
+
     async def confirm_paper(self, paper_id: int, db: AsyncSession) -> ExamPaper | None:
         """确认落定：pending_confirm → completed，回写统计（含未归类题，分值只计非空）"""
         paper = await self.get_paper(paper_id, db)

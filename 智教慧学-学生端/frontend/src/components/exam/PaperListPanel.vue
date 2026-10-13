@@ -14,7 +14,10 @@ import {
   fetchPaperDetail,
   fetchPaperList,
   ingestPaper,
+  previewPaperAnswers,
   relinkQuestion,
+  updateQuestionAnswer,
+  type AnswerPreviewResponse,
   type ExamQuestionItem,
   type PaperDetail,
   type PaperListItem,
@@ -277,6 +280,7 @@ async function onIngest() {
     if (resp.skipped_unlinked) parts.push(`${resp.skipped_unlinked} 题未挂接跳过`)
     if (resp.skipped_no_answer) parts.push(`${resp.skipped_no_answer} 题无答案跳过`)
     if (resp.skipped_duplicated) parts.push(`${resp.skipped_duplicated} 题重复跳过`)
+    if (resp.verify_flagged) parts.push(`答案自检 ${resp.verify_flagged} 题存疑`)
     if (resp.ingested > 0) {
       ElMessage.success(`已入库：${parts.join('，')}`)
     } else {
@@ -288,6 +292,66 @@ async function onIngest() {
     ElMessage.error(extractError(e, '入库失败'))
   } finally {
     ingesting.value = false
+  }
+}
+
+// ---- 答案校验闸（入库前人工复核，2026-10-13）----
+// 生成参考答案 + L0/L1/L2 校验，只报告不拦截；答案写回 exam_questions，可人工修正后入库
+const preview = ref<AnswerPreviewResponse | null>(null)
+const previewing = ref(false)
+const previewByQid = computed(() => new Map((preview.value?.items ?? []).map(i => [i.id, i])))
+
+async function onPreviewAnswers() {
+  if (!detail.value || previewing.value) return
+  previewing.value = true
+  try {
+    preview.value = await previewPaperAnswers(detail.value.id)
+    // 生成的答案已回写 exam_questions：刷新详情拿到 answer
+    detail.value = await fetchPaperDetail(detail.value.id)
+    const p = preview.value
+    ElMessage.success(`已生成 ${p.generated} 题参考答案；校验 ${p.verified} 题，存疑 ${p.flagged} 题`)
+  } catch (e: any) {
+    ElMessage.error(extractError(e, '答案预览失败'))
+  } finally {
+    previewing.value = false
+  }
+}
+
+function verifyClass(severity: string): string {
+  if (severity === 'error') return 'aly-badge-red'
+  if (severity === 'suspect') return 'aly-badge-orange'
+  return 'aly-badge'
+}
+function verifyLabel(issue: { level: string; severity: string }): string {
+  const kind = issue.severity === 'error' ? '错误' : issue.severity === 'suspect' ? '存疑' : '提示'
+  return `${issue.level} ${kind}`
+}
+
+// 人工改参考答案
+const answerTarget = ref<ExamQuestionItem | null>(null)
+const answerDraft = ref('')
+const savingAnswer = ref(false)
+
+function startEditAnswer(q: ExamQuestionItem) {
+  answerTarget.value = q
+  answerDraft.value = q.answer ?? ''
+}
+
+async function saveAnswer() {
+  if (!answerTarget.value || savingAnswer.value) return
+  savingAnswer.value = true
+  try {
+    const updated = await updateQuestionAnswer(answerTarget.value.id, answerDraft.value)
+    if (detail.value) {
+      const idx = detail.value.questions.findIndex(q => q.id === updated.id)
+      if (idx >= 0) detail.value.questions[idx] = { ...detail.value.questions[idx], answer: updated.answer }
+    }
+    ElMessage.success('参考答案已更新')
+    answerTarget.value = null
+  } catch (e: any) {
+    ElMessage.error(extractError(e, '保存失败'))
+  } finally {
+    savingAnswer.value = false
   }
 }
 
@@ -416,6 +480,18 @@ const router = useRouter()
               class="aly-badge aly-badge-orange"
               :title="w"
             >⚠ {{ w }}</span>
+            <!-- 答案校验闸（入库前复核）：参考答案 + 校验问题（L0/L1/L2），可人工改答案 -->
+            <span class="q-answer" :title="q.answer ?? '（待生成）'">
+              答案：{{ q.answer || '（待生成）' }}
+            </span>
+            <span
+              v-for="iss in previewByQid.get(q.id)?.issues ?? []"
+              :key="iss.message"
+              class="aly-badge"
+              :class="verifyClass(iss.severity)"
+              :title="iss.message"
+            >{{ verifyLabel(iss) }}</span>
+            <button class="aly-btn-ghost q-relink" @click="startEditAnswer(q)">改答案</button>
             <button v-if="detail.status === 'pending_confirm'" class="aly-btn-ghost q-relink" @click="startRelink(q)">改挂</button>
           </div>
         </div>
@@ -433,6 +509,17 @@ const router = useRouter()
         <span class="next-step-text">✓ 已落定进入多卷聚合——去「复习路径」看它排出的优先级</span>
         <button class="aly-btn" @click="emit('goPath')">去复习路径 →</button>
         <button class="aly-btn-ghost" @click="justConfirmed = false">稍后</button>
+      </div>
+
+      <!-- 答案校验闸：入库前生成参考答案并校验（只报告不拦截，可人工改答案） -->
+      <div v-if="detail.status === 'completed'" class="preview-row">
+        <button class="aly-btn-ghost" :disabled="previewing" @click="onPreviewAnswers">
+          {{ previewing ? '生成/校验中…（约 1 分钟）' : '生成参考答案并校验' }}
+        </button>
+        <span v-if="preview" class="ingest-note">
+          已生成 {{ preview.generated }} 题答案 · 校验 {{ preview.verified }} 题 · 存疑 {{ preview.flagged }} 题<template v-if="!preview.llm_ok">（大模型不可用，仅结构/复算校验）</template>
+        </span>
+        <span v-else class="ingest-note">先预览参考答案与校验结果、按需修正，再入库；不预览直接入库会即时生成、看不到答案</span>
       </div>
 
       <!-- M3：卷题入库可练 -->
@@ -476,6 +563,24 @@ const router = useRouter()
         </div>
         <div class="relink-actions">
           <button class="aly-btn-ghost" @click="searchTarget = null">取消</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 改答案弹层（答案校验闸：入库前人工复核参考答案） -->
+    <div v-if="answerTarget" class="relink-mask" @click.self="answerTarget = null">
+      <div class="relink-card">
+        <div class="aly-section-title">修改参考答案 —— {{ answerTarget.question_no }}</div>
+        <p class="relink-q">{{ answerTarget.content }}</p>
+        <textarea
+          v-model="answerDraft"
+          class="answer-input"
+          rows="4"
+          placeholder="判断题填 true/false；填空英文逗号分空；选择只写字母；简答写要点"
+        />
+        <div class="relink-actions">
+          <button class="aly-btn" :disabled="savingAnswer" @click="saveAnswer">{{ savingAnswer ? '保存中…' : '保存' }}</button>
+          <button class="aly-btn-ghost" @click="answerTarget = null">取消</button>
         </div>
       </div>
     </div>
@@ -741,6 +846,43 @@ const router = useRouter()
     font-size: 12px;
     color: var(--text-tertiary);
   }
+}
+
+/* 答案校验闸：入库前生成/校验行 + 题目行内参考答案 + 改答案输入框 */
+.preview-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px dashed var(--bg-divider);
+  padding-top: 12px;
+
+  .ingest-note {
+    flex: 1;
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+}
+
+.q-answer {
+  font-size: 12px;
+  color: var(--text-secondary);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.answer-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--bg-divider);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
 }
 
 .empty-with-action {

@@ -1,6 +1,6 @@
 """期末急救回归：试卷生命周期、确认统计、聚合 ROI 与接口认证。不用本机业务数据。"""
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import test_mastery_batch  # noqa: F401  复用测试环境变量引导
 import httpx
@@ -421,6 +421,9 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                     (client.get, "/api/exam/overview"),
                     (client.post, "/api/exam/papers/1/confirm"),
                     (client.put, "/api/exam/questions/1"),
+                    (client.put, "/api/exam/questions/1/answer"),
+                    (client.post, "/api/exam/papers/1/answer-preview"),
+                    (client.post, "/api/exam/papers/1/ingest"),
                     (client.delete, "/api/exam/papers/1"),
                 ]:
                     resp = await method(url)
@@ -442,3 +445,108 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             app.dependency_overrides.clear()
             session.close()
             engine.dispose()
+
+
+class AnswerPreviewTests(unittest.IsolatedAsyncioTestCase):
+    """答案校验闸接入卷题入库确认面板：生成+校验预览、人工改答案、LLM 降级。"""
+
+    async def asyncSetUp(self):
+        self.engine = make_engine()
+        Question.__table__.create(self.engine)
+        self.session = Session(self.engine)
+        self.db = SimpleNamespace(
+            execute=AsyncMock(side_effect=self.session.execute),
+            add=self.session.add,
+            delete=AsyncMock(side_effect=self.session.delete),
+            commit=AsyncMock(side_effect=self.session.commit),
+            refresh=AsyncMock(side_effect=self.session.refresh),
+        )
+        self.service = ExamService()
+        self.session.add(Course(course_id=9, course_name="数据结构", kg_id=12))
+        self.session.add(ExamPaper(id=1, original_filename="卷A.md", file_path="/tmp/a",
+                                   kg_graph_id=12, status="completed"))
+        self.session.add_all([
+            ExamQuestion(id=11, paper_id=1, question_no="1", question_type="single_choice",
+                         content='模式串 "abaabc"（下标从 1 开始）的 next 数组值是？',
+                         options='["A. 0 1 1 2 2 3","B. 0 1 1 1 2 2"]', answer="B",
+                         kg_node_name="KMP算法", kg_node_uid="u1", match_type="exact",
+                         confidence=0.98, score=2),
+            ExamQuestion(id=12, paper_id=1, question_no="2", question_type="true_false",
+                         content="栈是先进后出的线性表", answer=None,
+                         kg_node_name="栈", kg_node_uid="u2", match_type="exact",
+                         confidence=0.98, score=2),
+            ExamQuestion(id=13, paper_id=1, question_no="3", question_type="single_choice",
+                         content="未挂接的题", options='["A. x","B. y"]', answer="A", score=2),
+        ])
+        self.session.commit()
+
+    async def asyncTearDown(self):
+        app.dependency_overrides.clear()
+        self.session.close()
+        self.engine.dispose()
+
+    def _client(self):
+        async def db_override():
+            yield self.db
+
+        async def user_override():
+            return {"id": 7, "user_type": "student"}
+
+        app.dependency_overrides[get_db] = db_override
+        app.dependency_overrides[get_current_user] = user_override
+        return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+
+    async def test_service_store_answers_only_fills_empty(self):
+        stored = await self.service.store_answers(1, {"1": "A", "2": "true", "3": "Z"}, self.db)
+        self.assertEqual(stored, 1)  # 仅第 2 题（无答案）被写入，不覆盖已有
+        self.assertEqual(self.session.get(ExamQuestion, 11).answer, "B")
+        self.assertEqual(self.session.get(ExamQuestion, 12).answer, "true")
+        self.assertEqual(self.session.get(ExamQuestion, 13).answer, "A")
+
+    async def test_service_set_question_answer(self):
+        updated = await self.service.set_question_answer(11, "A", self.db)
+        self.assertEqual(updated.answer, "A")
+
+    async def test_answer_preview_generates_and_flags(self):
+        async def fake_generate(questions):
+            return {"1": "A", "2": "true"}  # 第1题盲测 A（库内 B），第2题 true
+
+        with patch("app.api.exam_gateway._generate_answers", new=AsyncMock(side_effect=fake_generate)):
+            async with self._client() as client:
+                resp = await client.post("/api/exam/papers/1/answer-preview")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertEqual(body["generated"], 1)   # 第 2 题缺答案被生成
+        self.assertEqual(body["verified"], 2)    # 两题已挂接
+        self.assertTrue(body["llm_ok"])
+        self.assertGreaterEqual(body["flagged"], 1)
+        item1 = next(i for i in body["items"] if i["question_no"] == "1")
+        self.assertIn("L1", {iss["level"] for iss in item1["issues"]})  # next 复算 B→A
+        self.assertEqual(item1["blind_answer"], "A")
+        item2 = next(i for i in body["items"] if i["question_no"] == "2")
+        self.assertEqual(item2["answer"], "true")
+
+    async def test_answer_preview_degrades_without_llm(self):
+        with patch("app.api.exam_gateway._generate_answers",
+                   new=AsyncMock(side_effect=RuntimeError("ai down"))):
+            async with self._client() as client:
+                resp = await client.post("/api/exam/papers/1/answer-preview")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertFalse(body["llm_ok"])  # 降级：仅 L0/L1
+        item1 = next(i for i in body["items"] if i["question_no"] == "1")
+        self.assertTrue(any(iss["level"] == "L1" for iss in item1["issues"]))
+
+    async def test_update_question_answer_endpoint(self):
+        async with self._client() as client:
+            resp = await client.put("/api/exam/questions/11/answer", json={"answer": "A"})
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.json()["answer"], "A")
+            self.assertEqual((await client.put("/api/exam/questions/999/answer",
+                                               json={"answer": "A"})).status_code, 404)
+
+    async def test_answer_preview_status_guard(self):
+        self.session.get(ExamPaper, 1).status = "processing"
+        self.session.commit()
+        async with self._client() as client:
+            self.assertEqual((await client.post("/api/exam/papers/1/answer-preview")).status_code, 409)
