@@ -54,6 +54,38 @@ class QuestionRelinkRequest(BaseModel):
     kg_node_name: str
 
 
+class QuestionAnswerRequest(BaseModel):
+    """人工改参考答案（卷题入库确认面板）：先预览校验、再修正入库"""
+    answer: str
+
+
+class VerifyIssueOut(BaseModel):
+    """答案校验闸单条问题（L0 结构/L1 复算/L2 盲测；severity=error/suspect/info）"""
+    level: str
+    severity: str
+    message: str
+
+
+class AnswerPreviewItem(BaseModel):
+    """单题答案预览：参考答案 + 盲测作答 + 校验问题清单"""
+    id: int
+    question_no: str
+    question_type: str
+    answer: str | None = None
+    blind_answer: str | None = None
+    issues: list[VerifyIssueOut] = []
+
+
+class AnswerPreviewResponse(BaseModel):
+    """卷题答案预览与校验（入库前人工复核）——只报告不拦截，人工可改答案"""
+    paper_id: int
+    generated: int  # 本次新生成的参考答案数
+    verified: int  # 参与校验的已挂接题数
+    llm_ok: bool  # 大模型可用性（False=仅 L0/L1，L2 未跑）
+    flagged: int  # 有 error/suspect 的题数
+    items: list[AnswerPreviewItem] = []
+
+
 class RescuePathItem(BaseModel):
     """复习路径单项——规则引擎算出的硬信号 + 可选 LLM 建议文案"""
     rank: int

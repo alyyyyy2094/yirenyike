@@ -26,12 +26,17 @@ from app.core.database import async_session, get_db
 from app.core.deps import get_current_user
 from app.models.source_document import SourceDocument
 from app.schemas.exam import (
+    AnswerPreviewItem,
+    AnswerPreviewResponse,
     PaperDetail,
     PaperListItem,
     PaperSubmitResponse,
+    QuestionAnswerRequest,
     QuestionRelinkRequest,
     RescueOverviewResponse,
+    VerifyIssueOut,
 )
+from app.services.answer_verify import verify_question
 from app.services.exam_service import ExamService
 from app.services.kg_graph_service import KgGraphService
 from app.services.question_lint import lint_question
@@ -39,6 +44,9 @@ from app.services.question_lint import lint_question
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# 答案校验闸题型码对齐（exam 拆题码 → answer_verify 判分白名单口径）
+_VERIFY_TYPE = {"fill_blank": "Fill_blanks", "unknown": "Q_A"}
 
 EXAM_UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "exam_uploads")
 # 临时目录可能被系统清理，使用前确保存在
@@ -105,6 +113,43 @@ def _question_options(raw: str | None) -> list[str]:
         return data if isinstance(data, list) else []
     except Exception:
         return []
+
+
+def _answer_items(questions) -> list[dict]:
+    """构造 ai /exam/answers 的请求项（盲测——不含库内答案）。"""
+    return [{
+        "no": q.question_no,
+        "type": q.question_type if q.question_type != "unknown" else "Q_A",
+        "content": q.content,
+        "options": _question_options(q.options),
+    } for q in questions]
+
+
+async def _generate_answers(questions) -> dict[str, str]:
+    """批量独立作答（ai /exam/answers）。失败抛异常，由调用方降级为仅 L0/L1。"""
+    items = _answer_items(questions)
+    if not items:
+        return {}
+    async with httpx.AsyncClient(trust_env=False, timeout=180.0) as client:
+        response = await client.post(
+            f"{settings.AI_SERVICE_URL}/exam/answers", headers=_ai_headers(), json={"items": items}
+        )
+        response.raise_for_status()
+        return response.json().get("answers", {})
+
+
+def _verify_exam_question(q, llm_answer: str | None = None, answer_override: str | None = None):
+    """对卷题跑答案校验闸（题型码对齐后）。answer_override 用于校验"尚未落库的生成答案"。"""
+    from types import SimpleNamespace
+
+    qobj = SimpleNamespace(
+        question_id=q.id,
+        question_type=_VERIFY_TYPE.get(q.question_type, q.question_type),
+        question_description=q.content,
+        question_options=_question_options(q.options),
+        question_answer=answer_override if answer_override is not None else q.answer,
+    )
+    return verify_question(qobj, llm_answer=llm_answer)
 
 
 @router.post("/papers", response_model=PaperSubmitResponse)
@@ -488,32 +533,116 @@ async def ingest_paper(
     if course is None:
         raise HTTPException(status_code=400, detail="该试卷挂接的图谱未绑定课程，无法入库练习")
 
-    # 卷面无答案的题：批量生成参考答案（失败降级只入库卷面有答案的题）
-    answers: dict[str, str] = {}
+    # 卷面无答案的题：批量生成参考答案（失败降级只入库卷面有答案的题）；
+    # 若已跑过 answer-preview，答案已存 exam_questions.answer，这里无需再生成。
     questions = await service.list_questions(paper_id, db)
-    need_answer = [
-        {"no": q.question_no, "type": q.question_type if q.question_type != "unknown" else "Q_A",
-         "content": q.content, "options": _question_options(q.options)}
-        for q in questions if q.kg_node_name and not q.answer
-    ]
-    if need_answer:
+    missing = [q for q in questions if q.kg_node_name and not q.answer]
+    answers: dict[str, str] = {}
+    if missing:
         try:
-            async with httpx.AsyncClient(trust_env=False, timeout=180.0) as client:
-                response = await client.post(
-                    f"{settings.AI_SERVICE_URL}/exam/answers",
-                    headers=_ai_headers(), json={"items": need_answer},
-                )
-                if response.status_code < 400:
-                    answers = response.json().get("answers", {})
-                else:
-                    logger.warning(f"参考答案生成失败（{response.status_code}），仅入库卷面有答案的题")
+            answers = await _generate_answers(missing)
         except Exception as exc:
             logger.warning(f"参考答案生成异常（仅入库卷面有答案的题）: {exc}")
 
     result = await service.ingest_paper_questions(paper, course, answers, db)
     result["paper_id"] = paper.id
     result["ingested_total"] = await service.count_ingested(paper_id, db)
+
+    # 入库前答案自检（L0 结构 + L1 可复算，确定性、零 LLM）：只报告不拦截，供前端明牌
+    verify_flagged = 0
+    for q in questions:
+        answer = q.answer or answers.get(q.question_no)
+        if not (q.kg_node_name and answer):
+            continue
+        if _verify_exam_question(q, answer_override=answer).verdict in ("error", "suspect"):
+            verify_flagged += 1
+    result["verify_flagged"] = verify_flagged
     return result
+
+
+@router.post("/papers/{paper_id}/answer-preview", response_model=AnswerPreviewResponse)
+async def preview_paper_answers(
+    paper_id: int,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """卷题答案预览与校验（入库前人工复核，2026-10-13 答案校验闸接入）：
+
+    - 卷面无答案的题：大模型生成参考答案并写回 exam_questions.answer（供人工复核/修改）；
+    - 全部已挂接题跑答案校验闸：L0 结构自洽 + L1 可复算 + L2 大模型盲测（独立作答、不含库内答案）；
+    - **只报告不拦截**：返回每题参考答案/盲测作答/问题清单，人工改答案后走 /ingest 入库。
+    """
+    service = ExamService()
+    paper = await service.get_paper(paper_id, db)
+    if paper is None:
+        raise HTTPException(status_code=404, detail="试卷不存在")
+    if paper.status not in ("pending_confirm", "completed"):
+        raise HTTPException(status_code=409, detail=f"试卷状态为 {paper.status}，请先解析/确认")
+
+    questions = await service.list_questions(paper_id, db)
+    linked = [q for q in questions if q.kg_node_name]
+    llm_ok = True
+    generated = 0
+
+    # 1) 补齐缺失答案（LLM 生成，写回 exam_questions）
+    missing = [q for q in linked if not q.answer]
+    if missing:
+        try:
+            answers = await _generate_answers(missing)
+            generated = await service.store_answers(paper_id, answers, db)
+            linked = [q for q in await service.list_questions(paper_id, db) if q.kg_node_name]
+        except Exception as exc:
+            llm_ok = False
+            logger.warning(f"参考答案生成失败（仅输出 L0/L1）: {exc}")
+
+    # 2) L2 盲测：对已有答案的题独立作答（不含库内答案，防锚定）
+    blind: dict[str, str] = {}
+    if llm_ok:
+        with_answer = [q for q in linked if q.answer]
+        if with_answer:
+            try:
+                blind = await _generate_answers(with_answer)
+            except Exception as exc:
+                llm_ok = False
+                logger.warning(f"L2 盲测失败（仅输出 L0/L1）: {exc}")
+
+    # 3) 校验并汇总
+    items: list[AnswerPreviewItem] = []
+    flagged = 0
+    for q in linked:
+        llm_answer = blind.get(q.question_no) if llm_ok else None
+        result = _verify_exam_question(q, llm_answer=llm_answer)
+        if result.verdict in ("error", "suspect"):
+            flagged += 1
+        items.append(AnswerPreviewItem(
+            id=q.id,
+            question_no=q.question_no,
+            question_type=q.question_type,
+            answer=q.answer,
+            blind_answer=llm_answer,
+            issues=[VerifyIssueOut(level=i.level, severity=i.severity, message=i.message)
+                    for i in result.issues],
+        ))
+    return AnswerPreviewResponse(
+        paper_id=paper_id, generated=generated, verified=len(linked),
+        llm_ok=llm_ok, flagged=flagged, items=items,
+    )
+
+
+@router.put("/questions/{question_id}/answer")
+async def update_question_answer(
+    question_id: int,
+    data: QuestionAnswerRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """人工改参考答案（卷题入库确认面板）：只动 answer 列，不影响挂接"""
+    service = ExamService()
+    question = await service.get_question(question_id, db)
+    if question is None:
+        raise HTTPException(status_code=404, detail="题目不存在")
+    updated = await service.set_question_answer(question_id, data.answer, db)
+    return {"id": updated.id, "answer": updated.answer}
 
 
 @router.get("/overview", response_model=RescueOverviewResponse)

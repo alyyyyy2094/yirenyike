@@ -140,20 +140,20 @@ c.course_id, (SELECT id FROM kg_graphs WHERE status='completed' ORDER BY id LIMI
 FROM courses c WHERE c.course_name='数据结构'
 AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.course_id=c.course_id AND q.question_description='串是一种特殊的线性表，其特殊性体现在？');
 
--- 题 14 [子串] 难度 2
+-- 题 14 [子串] 难度 2（答案键勘误 2026-10-13：串长 13 → 长度4子串 10 个，D→C）
 INSERT INTO questions (question_description, question_answer, question_options, question_type, question_difficulty, question_explanation, course_id, kg_id, kg_node_name)
-SELECT '串 s = "datastructure"，其长度为 4 的不同子串个数至少为（仅统计本质不同的子串）：下列哪个数最接近？（提示：枚举 11 个起点）', 'D',
+SELECT '串 s = "datastructure"，其长度为 4 的不同子串个数至少为（仅统计本质不同的子串）：下列哪个数最接近？（提示：枚举 10 个起点）', 'C',
 '{"A":"8","B":"9","C":"10","D":"11"}'::json, 'single_choice', 2,
-'长度 14 的串起点 0..10 共 11 个长度为 4 的子串，data/ata/tast/astr/stru/truc/ruct/uctu/ctur/ture/ures… 经逐一核对无重复（每个起点字符片段均不同），共 11 个。本题考察子串计数：长度 n 的串长度为 k 的子串至多 n−k+1 个。',
+'串长 13，长度 4 的子串共 13−4+1 = 10 个：data/atas/tast/astr/stru/truc/ruct/uctu/ctur/ture，逐一核对无重复，故为 10（选 C）。长度 n 的串长度为 k 的子串至多 n−k+1 个。',
 c.course_id, (SELECT id FROM kg_graphs WHERE status='completed' ORDER BY id LIMIT 1), '子串'
 FROM courses c WHERE c.course_name='数据结构'
 AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.course_id=c.course_id AND q.question_description LIKE '串 s = "datastructure"，其长度为 4 的不同子串个数至少为%');
 
--- 题 15 [KMP算法] 难度 4
+-- 题 15 [KMP算法] 难度 4（答案键勘误 2026-10-13：next 数组应为 0 1 1 2 2 3，B→A）
 INSERT INTO questions (question_description, question_answer, question_options, question_type, question_difficulty, question_explanation, course_id, kg_id, kg_node_name)
-SELECT '模式串 "abaabc"（下标从 1 开始）的 next 数组值是？', 'B',
+SELECT '模式串 "abaabc"（下标从 1 开始）的 next 数组值是？', 'A',
 '{"A":"0 1 1 2 2 3","B":"0 1 1 1 2 2","C":"0 1 2 1 2 3","D":"0 1 1 2 1 2"}'::json, 'single_choice', 4,
-'next[j] = 最长相等前后缀长度 + 1（严蔚敏教材口径）：a→0，ab→1，aba→1（真前后缀 a 与 b 不等，取 1），abaa→1，abaab→2（ab），abaabc→2（ab）。故 0 1 1 1 2 2。',
+'next[j] = 最长相等前后缀长度 + 1（严蔚敏教材口径）：a→0；ab→1；aba 的最长相等真前后缀为 "a"（长度 1）→ 2；abaa→2；abaab 为 "ab" → 3；abaabc 为 "ab" → 3。故 0 1 1 2 2 3（选 A）。',
 c.course_id, (SELECT id FROM kg_graphs WHERE status='completed' ORDER BY id LIMIT 1), 'KMP算法'
 FROM courses c WHERE c.course_name='数据结构'
 AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.course_id=c.course_id AND q.question_description LIKE '模式串 "abaabc"（下标从 1 开始）的 next 数组值是？');

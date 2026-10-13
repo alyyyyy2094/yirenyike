@@ -287,6 +287,12 @@ function initChart() {
     applyEdgeFocus()
     setWaveNameDisplay(id)
   })
+  // 视图变化的兜底唤醒：滚轮/拖拽走 graphRoam，但工具栏放大/缩小/重置与任何程序化
+  // setOption 只触发图表重绘、不触发 graphRoam——不挂这里，叠加层会停在旧坐标，
+  // 放大后"鼠标悬停/点击命中的是左边的知识点"（坐标已变、水球没动）。
+  chartInstance.value.on('rendered', () => {
+    scheduleOverlayUpdate()
+  })
 
   updateChart()
 }
@@ -704,6 +710,14 @@ function scheduleOverlayUpdate() {
   waveOverlayFrame = requestAnimationFrame(updateOverlayFrame)
 }
 
+/** 视图变化后强制叠加层重算一次（清指纹 + 调度）。
+ *  工具栏放大/缩小/重置走 setOption，不触发 graphRoam，必须显式唤醒。 */
+function resyncOverlay() {
+  overlayLastSignature = ''
+  overlayIdleFrames = 0
+  scheduleOverlayUpdate()
+}
+
 // 坐标指纹（0.5px 精度）：布局静止或亚像素抖动时跳过 DOM 重写，
 // 连续空闲约 0.75s 后彻底停帧（原来是无休止的 60fps 循环，页面常驻卡顿的主因）
 let overlayLastSignature = ''
@@ -769,6 +783,7 @@ defineExpose({
     if (option?.series?.[0]) {
       const currentZoom = option.series[0].zoom || 1
       chartInstance.value.setOption({ series: [{ zoom: currentZoom * 1.2 }] })
+      resyncOverlay()
     }
   },
   zoomOut: () => {
@@ -777,11 +792,13 @@ defineExpose({
     if (option?.series?.[0]) {
       const currentZoom = option.series[0].zoom || 1
       chartInstance.value.setOption({ series: [{ zoom: currentZoom / 1.2 }] })
+      resyncOverlay()
     }
   },
   resetView: () => {
     if (!chartInstance.value) return
     chartInstance.value.setOption({ series: [{ zoom: 1, center: null }] })
+    resyncOverlay()
   },
 })
 </script>

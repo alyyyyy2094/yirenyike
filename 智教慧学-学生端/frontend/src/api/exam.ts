@@ -128,6 +128,45 @@ export const confirmPaper = (
   return request.post(`/exam/papers/${paperId}/confirm`)
 }
 
+/** 答案校验闸问题项（L0 结构 / L1 复算 / L2 盲测；severity=error/suspect/info） */
+export interface VerifyIssue {
+  level: string
+  severity: string
+  message: string
+}
+
+export interface AnswerPreviewItem {
+  id: number
+  question_no: string
+  question_type: string
+  answer: string | null
+  /** 大模型盲测作答（独立作答、不含库内答案） */
+  blind_answer: string | null
+  issues: VerifyIssue[]
+}
+
+export interface AnswerPreviewResponse {
+  paper_id: number
+  generated: number
+  verified: number
+  llm_ok: boolean
+  flagged: number
+  items: AnswerPreviewItem[]
+}
+
+/** 卷题答案预览与校验（入库前人工复核）：生成缺失答案 + L0/L1/L2 校验，只报告不拦截 */
+export const previewPaperAnswers = (paperId: number): Promise<AnswerPreviewResponse> => {
+  return request.post(`/exam/papers/${paperId}/answer-preview`, undefined, { timeout: 300000 })
+}
+
+/** 人工改参考答案（卷题入库确认面板） */
+export const updateQuestionAnswer = (
+  questionId: number,
+  answer: string
+): Promise<{ id: number; answer: string }> => {
+  return request.put(`/exam/questions/${questionId}/answer`, { answer })
+}
+
 /** 卷题入库可练（M3）：卷面无答案的题由 LLM 生成参考答案（约 1 分钟），入库后走现有练习判分闭环 */
 export const ingestPaper = (
   paperId: number
@@ -138,6 +177,8 @@ export const ingestPaper = (
   skipped_no_answer: number
   skipped_duplicated: number
   ingested_total: number
+  /** 入库前答案自检（L0+L1）存疑题数，只报告不拦截 */
+  verify_flagged?: number
 }> => {
   return request.post(`/exam/papers/${paperId}/ingest`)
 }
