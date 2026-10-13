@@ -141,7 +141,10 @@
         </div>
 
         <!-- 图例 -->
-        <div class="kg-legend">
+        <div v-if="overviewMode" class="kg-legend">
+          <span class="legend-label">三维总览 · 球色表示章节，外环表示掌握度；章名常显，选中后查看关系</span>
+        </div>
+        <div v-else class="kg-legend">
           <div class="legend-item" style="cursor: default">
             <span class="legend-label mastery-legend-title">节点按我的掌握度装水染色：</span>
           </div>
@@ -188,7 +191,19 @@
 
         <!-- 图容器 + 详情面板 -->
         <div class="kg-chart-wrapper">
+          <KnowledgeUniverse3D
+            v-if="overviewMode"
+            ref="graphRef3D"
+            :data="currentGraphData!"
+            :overview-data="store.graphData || undefined"
+            :show-labels="showLabels"
+            :focus-node-id="focusNodeId"
+            @view-stats="universeStats = $event"
+            @node-click="handleNodeClick"
+            @node-dbl-click="handleNodeDoubleClick"
+          />
           <KnowledgeGraph2D
+            v-else
             ref="graphRef2D"
             :data="currentGraphData!"
             :show-labels="showLabels"
@@ -299,6 +314,7 @@ import { Search, ZoomIn, ZoomOut, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useKnowledgeStore } from '@/stores/knowledge'
 import KnowledgeGraph2D from '@/components/KnowledgeGraph2D.vue'
+import KnowledgeUniverse3D from '@/components/KnowledgeUniverse3D.vue'
 import KnowledgeSubgraphOverlay from '@/components/KnowledgeSubgraphOverlay.vue'
 import GraphDetailPanel from '@/components/GraphDetailPanel.vue'
 import AlyIllustration from '@/components/aly/AlyIllustration.vue'
@@ -315,6 +331,8 @@ const route = useRoute()
 const $router = useRouter()
 const store = useKnowledgeStore()
 const graphRef2D = ref<InstanceType<typeof KnowledgeGraph2D>>()
+const graphRef3D = ref<InstanceType<typeof KnowledgeUniverse3D>>()
+const universeStats = ref({ shownRelations: 0, scope: '全部章节' })
 const { showLabels, handleSearch } = useGraph()
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
@@ -666,10 +684,11 @@ function toggleOverview() {
   overviewMode.value = !overviewMode.value
   skillTreeMode.value = false
   if (overviewMode.value) {
+    showLabels.value = false
     drillPath.value = []
     weakOnly.value = false
     store.selectNode(null)
-    focusEssentials.value = true
+    focusEssentials.value = false
     weakUnlearnedOnly.value = false
   } else {
     weakUnlearnedOnly.value = false
@@ -705,7 +724,7 @@ const currentScopeSummary = computed(() => {
   }
   if (overviewMode.value) {
     const mode = weakUnlearnedOnly.value ? '薄弱/未学视图' : focusEssentials.value ? '聚焦重点' : '全量'
-    return `全图总览 · ${data.nodes.length} 节点 · ${data.edges.length} 关系 · ${mode}`
+    return `三维 · ${mode} · 载入 ${data.nodes.length} 节点 · 显示 ${universeStats.value.shownRelations}/${data.edges.length} 条关系 · ${universeStats.value.scope}`
   }
   const knowledgeCount = data.nodes.filter(node => node.type !== 'Chapter').length
   if (isKnowledgePointLevel.value) {
@@ -843,14 +862,17 @@ function onSearchSelect(item: { value: string; nodeId: string }) {
 }
 
 function zoomIn() {
+  if (overviewMode.value) { graphRef3D.value?.zoomIn(); return }
   graphRef2D.value?.zoomIn()
 }
 
 function zoomOut() {
+  if (overviewMode.value) { graphRef3D.value?.zoomOut(); return }
   graphRef2D.value?.zoomOut()
 }
 
 function resetView() {
+  if (overviewMode.value) { graphRef3D.value?.resetView(); return }
   graphRef2D.value?.resetView()
 }
 
