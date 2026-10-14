@@ -611,7 +611,7 @@ async def preview_paper_answers(
         raise HTTPException(status_code=409, detail=f"试卷状态为 {paper.status}，请先解析/确认")
 
     questions = await service.list_questions(paper_id, db)
-    linked = [q for q in questions if q.kg_node_name]
+    linked = [q for q in questions if q.kg_node_name and not requires_source_review(q.content, q.options)]
     llm_ok = True
     generated = 0
 
@@ -621,7 +621,8 @@ async def preview_paper_answers(
         try:
             answers = await _generate_answers(missing)
             generated = await service.store_answers(paper_id, answers, db)
-            linked = [q for q in await service.list_questions(paper_id, db) if q.kg_node_name]
+            linked = [q for q in await service.list_questions(paper_id, db)
+                      if q.kg_node_name and not requires_source_review(q.content, q.options)]
         except Exception as exc:
             llm_ok = False
             logger.warning(f"参考答案生成失败（仅输出 L0/L1）: {exc}")

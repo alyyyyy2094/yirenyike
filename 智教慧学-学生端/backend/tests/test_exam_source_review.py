@@ -91,3 +91,16 @@ class SourceReviewTests(unittest.IsolatedAsyncioTestCase):
             result=await exam_gateway.ingest_paper(1,{'id':1},object())
             client.assert_not_called()
             self.assertEqual(result['skipped_source_review'],1)
+
+    async def test_answer_preview_skips_source_review_even_when_answer_exists(self):
+        for answer in (None,'旧答案'):
+            with self.subTest(answer=answer):
+                question=SimpleNamespace(question_no='1',question_type='fill_blank',content='【公式需原图核验】n²',options=None,kg_node_name='复杂度',answer=answer)
+                service=SimpleNamespace(get_paper=AsyncMock(return_value=SimpleNamespace(id=1,status='pending_confirm')),
+                                        list_questions=AsyncMock(return_value=[question]),store_answers=AsyncMock())
+                with patch.object(exam_gateway,'ExamService',return_value=service),patch.object(exam_gateway,'_generate_answers',new_callable=AsyncMock) as generate:
+                    result=await exam_gateway.preview_paper_answers(1,{'id':1},object())
+                    generate.assert_not_called()
+                    service.store_answers.assert_not_called()
+                    self.assertEqual(result.verified,0)
+                    self.assertEqual(result.items,[])
