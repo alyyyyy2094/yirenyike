@@ -174,7 +174,8 @@ async def run_ocr_parse(
             with tempfile.TemporaryDirectory(prefix="ocr_batch_") as temp_dir:
                 batch_stem = "batch"
                 batch_path = os.path.join(temp_dir, "batch.pdf")
-                await asyncio.to_thread(write_pdf_batch, upload.path, batch_path, start, stop)
+                # base_dir=temp_dir：写出路径包含性校验（Mimosa 门禁治理，防御性加固）
+                await asyncio.to_thread(write_pdf_batch, upload.path, batch_path, start, stop, temp_dir)
                 batch_upload = StoredUpload(upload.original_name, batch_stem, batch_path)
                 batch_output = os.path.join(temp_dir, "output")
                 try:

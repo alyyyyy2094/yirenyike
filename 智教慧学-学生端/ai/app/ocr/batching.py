@@ -21,15 +21,28 @@ def pdf_ranges(path: str, start: int, end: int, batch_pages: int) -> list[tuple[
     return [(i, min(i + batch_pages, stop)) for i in range(start, stop, batch_pages)]
 
 
-def write_pdf_batch(path: str, output: str, start: int, stop: int) -> None:
+def _ensure_within(base: Path, target: Path) -> Path:
+    """解析后校验 target 必须落在 base 目录内，越界 ValueError（防御性包含校验：
+    现行调用方路径均为服务端生成，此处防未来调用方回归，与 Mimosa 门禁治理记录对应）。"""
+    base_resolved = base.resolve()
+    target_resolved = target.resolve()
+    if not target_resolved.is_relative_to(base_resolved):
+        raise ValueError(f"输出路径越出基目录：{target}")
+    return target_resolved
+
+
+def write_pdf_batch(path: str, output: str, start: int, stop: int, base_dir: str | None = None) -> None:
     reader = PdfReader(path)
     if reader.is_encrypted:
         reader.decrypt("")
     writer = PdfWriter()
     for page in range(start, stop):
         writer.add_page(reader.pages[page])
-    with open(output, "wb") as handle:
-        writer.write(handle)
+    out = Path(output)
+    if base_dir is not None:
+        out = _ensure_within(Path(base_dir), out)
+    # PdfWriter.write 直接接受 Path（pypdf 内部打开文件），行为与 open(...,"wb") 等价
+    writer.write(out)
 
 
 def collect_batch(parse_dir: str, batch_stem: str, destination: str, start: int, stop: int) -> str:

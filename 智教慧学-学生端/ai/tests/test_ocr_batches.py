@@ -9,7 +9,7 @@ from pypdf import PdfReader, PdfWriter
 from starlette.datastructures import UploadFile
 import io
 
-from app.ocr.batching import pdf_ranges
+from app.ocr.batching import pdf_ranges, write_pdf_batch
 from app.ocr.schemas import OcrParseParams, StoredUpload
 from app.ocr import service
 
@@ -99,3 +99,19 @@ async def test_upload_checks_actual_bytes_and_total(tmp_path, monkeypatch):
             await service.save_upload_files(str(tmp_path), files)
         for f in files:
             await f.close()
+
+
+def test_write_pdf_batch_output_containment(tmp_path):
+    """Mimosa 门禁治理（2026-10-14）：写出路径必须落在 base_dir 内——
+    现行调用方路径均为服务端 mkstemp/join 生成（误报场景），此处钉住防御性契约防回归。"""
+    src = tmp_path / "src.pdf"
+    make_pdf(src, 2)
+    base = tmp_path / "base"
+    base.mkdir()
+    outside = tmp_path / "escape.pdf"
+    with pytest.raises(ValueError, match="越出基目录"):
+        write_pdf_batch(str(src), str(outside), 0, 2, base_dir=str(base))
+    assert not outside.exists()
+    inside = base / "ok.pdf"
+    write_pdf_batch(str(src), str(inside), 0, 2, base_dir=str(base))
+    assert len(PdfReader(str(inside)).pages) == 2
