@@ -74,10 +74,24 @@ def assemble_source_questions(markdown: str, hints: list[ParsedQuestion]):
             if pages:
                 content += '\n【原卷页：' + ','.join(map(str, pages)) + '】'
             no = (f'卷{paper}·' if multiple else '') + heading.group(1) + number.group(1)
-            candidates = [q for q in hints if re.match(r'(?:' + heading.group(1) + r')?[（(]?' + number.group(1) + r'(?:[）)(（]|$)', q.no)]
+            scope = (f'卷{paper}·' if multiple else '') + heading.group(1)
+            suffix = r'[（(]?' + number.group(1) + r'(?:[）)(（]|$)'
+            candidates = [q for q in hints if re.match(re.escape(scope) + suffix, q.no)]
+            if not candidates and not multiple and not any(re.match(r'^[一二三四五六七八九十]', q.no) for q in hints):
+                candidates = [q for q in hints if re.match(suffix, q.no)]
+            if not candidates:
+                normalized = lambda value: re.sub(r'[^\w\u4e00-\u9fff]', '', value).casefold()
+                source_stem = normalized(block)
+                # 模型展平后重编号时，只靠同一大题中的完整题干证据恢复提示。
+                candidates = [q for q in hints if len(source_stem) >= 12
+                              and re.match(re.escape(scope) + r'[（(]?\d', q.no)
+                              and len(normalized(q.content)) >= 12
+                              and (normalized(q.content) in source_stem or source_stem in normalized(q.content))]
+            # 同一原题拆出的几个小问若提示一致，可以保留；冲突时仍不猜单一知识点。
+            values = {q.knowledge_hint.strip() for q in candidates if q.knowledge_hint.strip()}
             result.append(ParsedQuestion(no=no, type=kind, content=content, options=options,
                                          score=value, answer=None,
-                                         knowledge_hint=candidates[0].knowledge_hint if len(candidates) == 1 and not multiple else ''))
+                                         knowledge_hint=next(iter(values)) if len(values) == 1 else ''))
     if len({q.no for q in result}) != len(result):
         raise ValueError('原卷题号重复且无法区分来源，请拆分上传')
     return result

@@ -1,6 +1,7 @@
 from app.exam_pipeline.source_structure import assemble_source_questions
 from app.exam_pipeline.source_fidelity import split_source_options
 import pytest
+from app.exam_pipeline.models import ParsedQuestion
 
 
 def test_parent_score_and_nested_context_are_preserved():
@@ -93,3 +94,27 @@ def test_clipped_choice_conditions_are_marked_without_guessing():
     rows = assemble_source_questions(text, [])
     assert all('题干完整性需原图核验' in q.content for q in rows)
     assert 'rear=3' not in rows[1].content
+
+
+def test_same_number_across_sections_keeps_scoped_hints_and_shared_subquestion_hint():
+    text = '一、选择题\n1.栈的顺序？\nA.甲 B.乙 C.丙 D.丁\n**二、简答题**\n1.描述链表。'
+    hints = [ParsedQuestion(no='一1',type='single_choice',content='栈',knowledge_hint='栈'),
+             ParsedQuestion(no='二1(1)',type='Q_A',content='链表',knowledge_hint='链表'),
+             ParsedQuestion(no='二1(2)',type='Q_A',content='链表',knowledge_hint='链表')]
+    assert [q.knowledge_hint for q in assemble_source_questions(text,hints)] == ['栈','链表']
+    hints[-1].knowledge_hint = '排序'
+    assert assemble_source_questions(text,hints)[1].knowledge_hint == ''
+
+
+def test_renumbered_hint_requires_same_section_complete_stem():
+    body='设有一个带头结点的单链表，请写出删除全部重复元素的算法。'
+    row=assemble_source_questions('三、算法题\n4.'+body,
+        [ParsedQuestion(no='三1',type='Q_A',content=body,knowledge_hint='单链表')])[0]
+    assert row.no == '三4' and row.knowledge_hint == '单链表'
+
+
+def test_multiple_paper_scopes_preserve_hints_without_cross_paper_borrowing():
+    text='一、简答题\n1.说明栈的原理。\n一、简答题\n1.说明链表原理。'
+    hints=[ParsedQuestion(no='卷1·一1',type='Q_A',content='说明栈的原理。',knowledge_hint='栈'),
+           ParsedQuestion(no='卷2·一1',type='Q_A',content='说明链表原理。',knowledge_hint='链表')]
+    assert [q.knowledge_hint for q in assemble_source_questions(text,hints)]==['栈','链表']

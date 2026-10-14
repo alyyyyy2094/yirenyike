@@ -113,16 +113,24 @@ class PaperExtractor:
         """按大题分批，避免整卷JSON被模型输出上限截断。任一批失败则整卷失败。"""
         if len(markdown_text)>MAX_PAPER_TEXT_LENGTH:
             raise PaperExtractionError("试卷文本过长，请拆分上传")
-        headings=list(re.finditer(r"^\s*#{0,6}\s*([一二三四五六七八九十]+)[、.．]\s*\S",markdown_text,re.M))
+        from app.exam_pipeline.source_structure import _TOP_SECTION, _mask_code
+        headings=list(_TOP_SECTION.finditer(_mask_code(markdown_text)))
         if len(headings)<2:
             return await self._extract_section(markdown_text)
         questions=[]
+        multiple=sum(h.group(1)=='一' for h in headings)>1
+        paper=0
         for index,heading in enumerate(headings):
+            if heading.group(1)=='一' or not paper:
+                paper+=1
+            scope=(f'卷{paper}·' if multiple else '')+heading.group(1)
             chunk=markdown_text[heading.start():headings[index+1].start() if index+1<len(headings) else len(markdown_text)]
             batch=await self._extract_section(chunk)
             for question in batch:
-                if index and re.match(r"^\d",question.no):
-                    question.no=heading.group(1)+question.no
+                if re.match(r"^\d",question.no):
+                    question.no=scope+question.no
+                elif multiple and question.no.startswith(heading.group(1)):
+                    question.no=f'卷{paper}·'+question.no
             questions.extend(batch)
         return questions
 
