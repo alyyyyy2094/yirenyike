@@ -1,5 +1,6 @@
 """期末急救 Pydantic Schemas — 试卷域接口契约"""
-from pydantic import BaseModel, ConfigDict
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 
 class PaperSubmitResponse(BaseModel):
@@ -25,6 +26,9 @@ class ExamQuestionItem(BaseModel):
     match_type: str | None = None
     confidence: float | None = None
     confirmed: bool = False
+    source_reviewed: bool = False
+    requires_source_review: bool = False
+    source_fingerprint: str = ''
     # 选项质量 lint 提醒（卷题入库规范清理立项 M2）：确认面板标黄数据源，只提醒不拦截
     lint_warnings: list[str] = []
 
@@ -57,6 +61,16 @@ class QuestionRelinkRequest(BaseModel):
 class QuestionAnswerRequest(BaseModel):
     """人工改参考答案（卷题入库确认面板）：先预览校验、再修正入库"""
     answer: str
+
+
+class QuestionSourceReviewRequest(BaseModel):
+    """完整题面保存；勾选核验意味着用户已逐项对照原卷。"""
+    model_config = ConfigDict(extra='forbid')
+    content: str = Field(min_length=1, max_length=50000)
+    options: list[str] = Field(max_length=30)
+    question_type: Literal['single_choice', 'multiple_choice', 'true_false', 'fill_blank', 'Q_A']
+    expected_fingerprint: str = Field(pattern=r'^[a-f0-9]{64}$')
+    reviewed: StrictBool = False
 
 
 class VerifyIssueOut(BaseModel):

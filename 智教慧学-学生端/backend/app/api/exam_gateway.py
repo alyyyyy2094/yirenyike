@@ -13,11 +13,15 @@
 import logging
 import os
 import tempfile
+import json
+from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Query
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,6 +37,7 @@ from app.schemas.exam import (
     PaperSubmitResponse,
     QuestionAnswerRequest,
     QuestionRelinkRequest,
+    QuestionSourceReviewRequest,
     RescueOverviewResponse,
     VerifyIssueOut,
 )
@@ -40,6 +45,7 @@ from app.services.answer_verify import verify_question
 from app.services.exam_service import ExamService
 from app.services.kg_graph_service import KgGraphService
 from app.services.question_lint import lint_question
+from app.services.exam_source_review import question_requires_review, source_fingerprint, source_reviewed
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +54,60 @@ router = APIRouter()
 # 答案校验闸题型码对齐（exam 拆题码 → answer_verify 判分白名单口径）
 _VERIFY_TYPE = {"fill_blank": "Fill_blanks", "unknown": "Q_A"}
 
-EXAM_UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "exam_uploads")
+
+@router.put('/questions/{question_id}/source-review')
+async def review_question_source(
+    question_id: int,
+    data: QuestionSourceReviewRequest,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """人工校对原卷；已入库卷拒绝改题，避免与已有练习记录分叉。"""
+    service = ExamService()
+    question = await service.get_question(question_id, db)
+    if question is None:
+        raise HTTPException(404, detail='题目不存在')
+    paper = await service.get_paper(question.paper_id, db, lock=True)
+    if paper is None:
+        raise HTTPException(404, detail='试卷不存在')
+    if paper.status not in ('pending_confirm', 'completed'):
+        raise HTTPException(409, detail='试卷尚未解析完成')
+    question = await service.get_question(question_id, db, lock=True)
+    if question is None:
+        raise HTTPException(404, detail='题目不存在')
+    if await service.count_ingested(paper.id, db):
+        raise HTTPException(409, detail='该卷已有题目入库，请重新上传后校对，避免影响已有练习记录')
+    if source_fingerprint(question) != data.expected_fingerprint:
+        raise HTTPException(409, detail='题面已更新，请刷新后重新核对')
+    if not data.content.strip() or any(not item.strip() for item in data.options):
+        raise HTTPException(422, detail='题干和选项不能留空')
+    if data.question_type in ('single_choice', 'multiple_choice') and len(data.options) < 2:
+        raise HTTPException(422, detail='选择题至少需要两个完整选项')
+    if data.reviewed:
+        await get_paper_source(paper.id, current_user, db)
+        import re
+        if re.search(r'待核对|需原图核验|自动图关系未确认', data.content + '\n' + '\n'.join(data.options)):
+            raise HTTPException(422, detail='请先补齐或纠正待核验内容并移除占位说明；图题需写清全部解题条件')
+    options = json.dumps(data.options, ensure_ascii=False) if data.options else None
+    changed = (question.content, question.options, question.question_type) != (data.content, options, data.question_type)
+    question.content, question.options, question.question_type = data.content, options, data.question_type
+    if changed:
+        # 旧答案与挂接可能基于错误条件，由既有改挂及答案校验流程重建。
+        question.answer = None
+        question.kg_node_name = question.kg_node_uid = question.match_type = question.confidence = None
+        question.confirmed = False
+    question.source_review_hash = source_fingerprint(question) if data.reviewed else ''
+    question.source_reviewed_by = current_user['id'] if data.reviewed else None
+    question.source_reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None) if data.reviewed else None
+    await db.commit()
+    return {'id': question.id, 'source_reviewed': source_reviewed(question), 'changed': changed}
+
+
+def _decode_paper_text(raw: bytes | str) -> str:
+    """Redis正文按UTF-8解码；无效字节显式失败，不保存字节repr或替换字符。"""
+    return raw.decode("utf-8") if isinstance(raw, bytes) else raw
+
+EXAM_UPLOAD_DIR = settings.EXAM_UPLOAD_DIR or os.path.join(tempfile.gettempdir(), "exam_uploads")
 # 临时目录可能被系统清理，使用前确保存在
 os.makedirs(EXAM_UPLOAD_DIR, exist_ok=True)
 
@@ -287,7 +346,8 @@ async def get_paper_status(
         questions = result.get("questions") or []
         await service.replace_paper_questions(paper_id, questions, db)
         if paper_text_raw:
-            await service.save_paper_text(paper_id, str(paper_text_raw), db)
+            paper_text = _decode_paper_text(paper_text_raw)
+            await service.save_paper_text(paper_id, paper_text, db)
         await service.update_paper_status(paper_id, "pending_confirm", db)
     # 全文已落列，清理中转键
     if paper_text_raw:
@@ -322,6 +382,25 @@ async def list_papers(
         )
         for p in papers
     ]
+
+
+@router.get("/papers/{paper_id}/source")
+async def get_paper_source(paper_id: int, current_user: dict = Depends(get_current_user),
+                           db: AsyncSession = Depends(get_db)):
+    """认证读取原卷，仅允许服务端上传目录内的现存文件。"""
+    paper=await ExamService().get_paper(paper_id,db)
+    if paper is None:raise HTTPException(404,detail="试卷不存在")
+    try:
+        path=Path(paper.file_path).resolve()
+    except (OSError, ValueError, TypeError):
+        raise HTTPException(404, detail="原卷文件不可用")
+    if (not path.is_relative_to(Path(EXAM_UPLOAD_DIR).resolve()) or not path.is_file()
+            or path.suffix.lower() not in {'.pdf', '.md', '.txt'}):
+        raise HTTPException(404,detail="原卷文件已不存在，请重新上传")
+    return FileResponse(path,filename=paper.original_filename,
+                        media_type='application/pdf' if path.suffix.lower()=='.pdf' else 'text/plain',
+                        content_disposition_type='inline',
+                        headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 @router.get("/papers/{paper_id}", response_model=PaperDetail)
@@ -360,10 +439,14 @@ async def get_paper_detail(
                 "match_type": q.match_type,
                 "confidence": q.confidence,
                 "confirmed": bool(q.confirmed),
+                "source_reviewed": source_reviewed(q),
+                "requires_source_review": question_requires_review(q),
+                "source_fingerprint": source_fingerprint(q),
                 # 选项质量 lint（卷题入库规范清理立项 M2）：只标黄不拦截，确认面板明牌
                 "lint_warnings": lint_question(
                     q.question_type, q.content, _question_options(q.options), q.answer,
-                ),
+                ) + (["原卷内容待核验，禁止自动生成答案及入库"]
+                     if question_requires_review(q) else []),
             }
             for q in questions
         ],
@@ -428,8 +511,9 @@ async def relink_question(
     if paper.status not in ("pending_confirm", "completed"):
         raise HTTPException(status_code=409, detail="试卷尚未解析完成，无法改挂")
 
-    # 从 ai 图搜索精确匹配拿 uid（拿不到留空：uid 是影子列，渐进补齐）
+    # 服务端验证目标确在此卷绑定图中，不能仅信任客户端传来的名字。
     kg_node_uid = None
+    target_name = None
     try:
         graph_name = (await KgGraphService().get_graph_by_id(paper.kg_graph_id, db)).graph_name
         search = await _ai_get(
@@ -438,11 +522,15 @@ async def relink_question(
         for node in search.get("results", []):
             if str(node.get("name", "")).casefold() == data.kg_node_name.casefold():
                 kg_node_uid = node.get("uid")
+                target_name = node['name']
                 break
     except Exception as exc:
-        logger.warning(f"改挂时补 uid 失败（不影响挂接落库）: {exc}")
+        logger.warning(f"改挂目标核验失败: {type(exc).__name__}")
+        raise HTTPException(503, detail="暂时无法核验图谱节点，请稍后重试") from exc
+    if target_name is None:
+        raise HTTPException(422, detail="目标知识点不在该卷绑定图中，请重新搜索选择")
 
-    updated = await service.relink_question(question_id, data.kg_node_name, kg_node_uid, db)
+    updated = await service.relink_question(question_id, target_name, kg_node_uid, db)
     return {
         "id": updated.id,
         "kg_node_name": updated.kg_node_name,
@@ -525,7 +613,7 @@ async def ingest_paper(
     填空按空给分、简答复用 qa_score——完全复用现有做题闭环。
     """
     service = ExamService()
-    paper = await service.get_paper(paper_id, db)
+    paper = await service.get_paper(paper_id, db, lock=True)
     if paper is None:
         raise HTTPException(status_code=404, detail="试卷不存在")
     if paper.status != "completed":
@@ -538,7 +626,7 @@ async def ingest_paper(
     # 卷面无答案的题：批量生成参考答案（失败降级只入库卷面有答案的题）；
     # 若已跑过 answer-preview，答案已存 exam_questions.answer，这里无需再生成。
     questions = await service.list_questions(paper_id, db)
-    missing = [q for q in questions if q.kg_node_name and not q.answer]
+    missing = [q for q in questions if q.kg_node_name and not q.answer and not question_requires_review(q)]
     answers: dict[str, str] = {}
     if missing:
         try:
@@ -575,14 +663,14 @@ async def preview_paper_answers(
     - **只报告不拦截**：返回每题参考答案/盲测作答/问题清单，人工改答案后走 /ingest 入库。
     """
     service = ExamService()
-    paper = await service.get_paper(paper_id, db)
+    paper = await service.get_paper(paper_id, db, lock=True)
     if paper is None:
         raise HTTPException(status_code=404, detail="试卷不存在")
     if paper.status not in ("pending_confirm", "completed"):
         raise HTTPException(status_code=409, detail=f"试卷状态为 {paper.status}，请先解析/确认")
 
     questions = await service.list_questions(paper_id, db)
-    linked = [q for q in questions if q.kg_node_name]
+    linked = [q for q in questions if q.kg_node_name and not question_requires_review(q)]
     llm_ok = True
     generated = 0
 
@@ -592,7 +680,8 @@ async def preview_paper_answers(
         try:
             answers = await _generate_answers(missing)
             generated = await service.store_answers(paper_id, answers, db)
-            linked = [q for q in await service.list_questions(paper_id, db) if q.kg_node_name]
+            linked = [q for q in await service.list_questions(paper_id, db)
+                      if q.kg_node_name and not question_requires_review(q)]
         except Exception as exc:
             llm_ok = False
             logger.warning(f"参考答案生成失败（仅输出 L0/L1）: {exc}")

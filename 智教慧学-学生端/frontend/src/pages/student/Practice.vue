@@ -241,6 +241,7 @@
                   <span v-if="m.meta" class="guided-meta-tag">
                     {{ m.meta.strategy_name }} · {{ m.meta.lecture ? '讲解' : `提示 ${m.meta.level ?? '?'}/3` }}
                   </span>
+                  <span v-if="m.streaming && !m.content" class="ask-waiting" role="status">正在生成回复…</span>
                   {{ m.content }}<span v-if="m.streaming" class="ask-cursor">▌</span>
                 </span>
               </div>
@@ -425,7 +426,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, nextTick } from 'vue'
+import { ref, reactive, onMounted, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import katex from 'katex'
@@ -630,7 +631,7 @@ async function sendAsk() {
   askInput.value = ''
   askRunning.value = true
   askMessages.value.push({ role: 'user', content: text })
-  const reply: AskMsg = { role: 'assistant', content: '', streaming: true }
+  const reply = reactive<AskMsg>({ role: 'assistant', content: '', streaming: true })
   askMessages.value.push(reply)
   await nextTick()
   scrollAskLog()
@@ -665,7 +666,15 @@ async function sendAsk() {
 }
 
 function scrollAskLog() {
-  if (askLogEl.value) askLogEl.value.scrollTop = askLogEl.value.scrollHeight
+  // 实际滚动的是父面板，不是消息列表；渲染后把最新回复滚入可视区。
+  void nextTick(() => {
+    const log = askLogEl.value
+    const panel = log?.parentElement
+    const last = log?.lastElementChild
+    if (panel && last) {
+      panel.scrollTop += last.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 12
+    }
+  })
 }
 
 // ---- 题面数学公式渲染：卷题原文含 LaTeX（$O(\log n)$ 等），纯文本插值会露出标记。
@@ -704,7 +713,7 @@ async function requestGuided(level: number, unveil = false) {
   askRunning.value = true
   const label = unveil ? '看讲解' : `提示 ${level}/3${repeat ? '（换个角度）' : ''}`
   askMessages.value.push({ role: 'user', content: `【${label}】` })
-  const reply: AskMsg = { role: 'assistant', content: '', streaming: true }
+  const reply = reactive<AskMsg>({ role: 'assistant', content: '', streaming: true })
   askMessages.value.push(reply)
   await nextTick()
   scrollAskLog()
@@ -723,7 +732,7 @@ async function requestGuided(level: number, unveil = false) {
       },
       (err) => {
         reply.streaming = false
-        if (!reply.content) reply.content = `（${err.message}）`
+        reply.content += `${reply.content ? '\n' : ''}（${err.message}）`
         askRunning.value = false
       },
     )

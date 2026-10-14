@@ -24,6 +24,8 @@ class Settings(BaseSettings):
 
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
+    # 原卷需长期对照时指定持久目录；空值兼容既有临时上传目录。
+    EXAM_UPLOAD_DIR: str = ""
 
     # JWT
     JWT_SECRET_KEY: str = "change-me-in-production"

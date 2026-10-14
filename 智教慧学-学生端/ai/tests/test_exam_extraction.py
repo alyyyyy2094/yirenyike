@@ -22,6 +22,20 @@ class FakeLLM:
         return ChatResponse(content=self.content, tool_calls=None)
 
 
+def test_bold_sections_scope_identical_numbers_including_first_section():
+    import json
+    from app.exam_pipeline.source_structure import assemble_source_questions
+    class ScopedFake:
+        async def chat(self,messages,**kwargs):
+            is_stack='一、' in messages[-1]['content']
+            hint='栈' if is_stack else '链表'
+            return ChatResponse(content=json.dumps({'questions':[{'no':'1','type':'简答','content':hint+'结构请说明操作过程。','knowledge_hint':hint}]}))
+    text='一、简答题\n1.栈结构请说明操作过程。\n**二、简答题**\n1.链表结构请说明操作过程。'
+    hints=asyncio.run(PaperExtractor(llm_client=ScopedFake()).extract(text))
+    assert [q.no for q in hints]==['一1','二1']
+    assert [q.knowledge_hint for q in assemble_source_questions(text,hints)]==['栈','链表']
+
+
 VALID_RESPONSE = '''```json
 {"questions": [
   {"no": "1", "type": "单选", "content": "栈的插入删除发生在（　）。", "options": ["A. 栈底", "B. 栈顶"], "score": 2, "answer": null, "knowledge_hint": "栈"},

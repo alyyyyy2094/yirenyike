@@ -21,6 +21,7 @@ from app.models.exam import ExamPaper, ExamQuestion
 from app.models.learning import StudentKnowledgeMastery
 from app.models.question import Question
 from app.services.question_lint import lint_question
+from app.services.exam_source_review import question_requires_review
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +50,11 @@ class ExamService:
         await db.refresh(paper)
         return paper
 
-    async def get_paper(self, paper_id: int, db: AsyncSession) -> ExamPaper | None:
-        return (await db.execute(
-            select(ExamPaper).filter_by(id=paper_id)
-        )).scalar_one_or_none()
+    async def get_paper(self, paper_id: int, db: AsyncSession, *, lock: bool = False) -> ExamPaper | None:
+        query = select(ExamPaper).filter_by(id=paper_id)
+        if lock:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        return (await db.execute(query)).scalar_one_or_none()
 
     async def list_papers(self, db: AsyncSession) -> list[ExamPaper]:
         return list((await db.execute(select(ExamPaper).order_by(ExamPaper.id.desc()))).scalars())
@@ -107,10 +109,11 @@ class ExamService:
             .order_by(ExamQuestion.id.asc())
         )).scalars())
 
-    async def get_question(self, question_id: int, db: AsyncSession) -> ExamQuestion | None:
-        return (await db.execute(
-            select(ExamQuestion).filter_by(id=question_id)
-        )).scalar_one_or_none()
+    async def get_question(self, question_id: int, db: AsyncSession, *, lock: bool = False) -> ExamQuestion | None:
+        query = select(ExamQuestion).filter_by(id=question_id)
+        if lock:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        return (await db.execute(query)).scalar_one_or_none()
 
     async def relink_question(
         self, question_id: int, kg_node_name: str, kg_node_uid: str | None, db: AsyncSession
@@ -252,7 +255,11 @@ class ExamService:
         lint_flagged = 0
         skipped_unlinked = 0
         skipped_no_answer = 0
+        skipped_source_review = 0
         for q in questions:
+            if question_requires_review(q):
+                skipped_source_review += 1
+                continue
             if not q.kg_node_name:
                 skipped_unlinked += 1
                 continue
@@ -286,6 +293,7 @@ class ExamService:
             "ingested": ingested,
             "skipped_unlinked": skipped_unlinked,
             "skipped_no_answer": skipped_no_answer,
+            "skipped_source_review": skipped_source_review,
             "skipped_duplicated": skipped_duplicated,
             # 选项质量 lint 命中题数（卷题入库规范清理立项 M2）：已入库，确认面板此前已标黄
             "lint_flagged": lint_flagged,

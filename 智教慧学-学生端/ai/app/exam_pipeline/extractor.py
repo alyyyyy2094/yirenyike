@@ -110,6 +110,32 @@ class PaperExtractor:
         self.system_prompt = custom_prompt or _load_prompt()
 
     async def extract(self, markdown_text: str) -> list[ParsedQuestion]:
+        """按大题分批，避免整卷JSON被模型输出上限截断。任一批失败则整卷失败。"""
+        if len(markdown_text)>MAX_PAPER_TEXT_LENGTH:
+            raise PaperExtractionError("试卷文本过长，请拆分上传")
+        from app.exam_pipeline.source_structure import _TOP_SECTION, _mask_code, normalize_source_layout
+        markdown_text=normalize_source_layout(markdown_text)
+        headings=list(_TOP_SECTION.finditer(_mask_code(markdown_text)))
+        if len(headings)<2:
+            return await self._extract_section(markdown_text)
+        questions=[]
+        multiple=sum(h.group(1)=='一' for h in headings)>1
+        paper=0
+        for index,heading in enumerate(headings):
+            if heading.group(1)=='一' or not paper:
+                paper+=1
+            scope=(f'卷{paper}·' if multiple else '')+heading.group(1)
+            chunk=markdown_text[heading.start():headings[index+1].start() if index+1<len(headings) else len(markdown_text)]
+            batch=await self._extract_section(chunk)
+            for question in batch:
+                if re.match(r"^\d",question.no):
+                    question.no=scope+question.no
+                elif multiple and question.no.startswith(heading.group(1)):
+                    question.no=f'卷{paper}·'+question.no
+            questions.extend(batch)
+        return questions
+
+    async def _extract_section(self, markdown_text: str) -> list[ParsedQuestion]:
         """整卷单次调用拆题；输出无法修复时抛 PaperExtractionError"""
         text = markdown_text.strip()
         if not text:
@@ -124,14 +150,25 @@ class PaperExtractor:
             {"role": "user", "content": text},
         ]
         try:
-            resp = await self.llm.chat(messages, temperature=0.1, profile=self.profile)
+            resp = await self.llm.chat(messages, temperature=0.1, profile=self.profile,
+                                       response_format={"type": "json_object"})
         except Exception as e:
             raise PaperExtractionError(f"LLM call failed: {e}") from e
 
         raw = resp.content or ""
+        # 模型可能把LaTeX的\log等直接放入JSON字符串；只补JSON非法转义，仍复用统一解析器。
+        raw = re.sub(r'(?<!\\)\\(?!["\\/bfnrtu])', r'\\\\', raw)
         try:
-            data = _parse_llm_json_response(raw)
+            try:
+                data = json.loads(raw)
+            except (json.JSONDecodeError, ValueError):
+                data = _parse_llm_json_response(raw)
         except (json.JSONDecodeError, ValueError) as e:
+            from pathlib import Path
+            import uuid
+            output=Path(settings.OCR_OUTPUT_DIR)
+            output.mkdir(parents=True,exist_ok=True)
+            (output/('exam-invalid-'+uuid.uuid4().hex+'.txt')).write_text(raw,encoding='utf-8')
             logger.error(f"[Exam] Failed to parse extraction response: {raw[:200]}")
             raise PaperExtractionError(f"JSON parse failed: {e}") from e
 
@@ -171,4 +208,5 @@ class PaperExtractor:
         if not questions:
             raise PaperExtractionError("拆题结果无有效题目（全部缺题号或题干）")
         logger.info(f"[Exam] Extracted {len(questions)} questions from paper")
-        return questions
+        from app.exam_pipeline.source_fidelity import preserve_source
+        return preserve_source(questions, text)

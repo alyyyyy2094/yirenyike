@@ -131,7 +131,8 @@ export async function sendGuidedHint(
     const token = localStorage.getItem('token')
     const body: Record<string, unknown> = {
       question_id: questionId,
-      level: opts.level ?? 1,
+      // 页面用0表示“看讲解”，接口级别仍须1~3；讲解态由unveil独立控制。
+      level: opts.unveil ? 1 : (opts.level ?? 1),
       unveil: opts.unveil ?? false,
       repeat: opts.repeat ?? false,
     }
@@ -147,12 +148,15 @@ export async function sendGuidedHint(
     })
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+      const error = await response.json().catch(() => null)
+      const message = typeof error?.detail === 'string' ? error.detail : `HTTP ${response.status}: ${response.statusText}`
+      throw new Error(message)
     }
 
     const reader = response.body!.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
+    let hasVisibleContent = false
 
     while (true) {
       const { done, value } = await reader.read()
@@ -168,7 +172,8 @@ export async function sendGuidedHint(
 
         const data = trimmed.slice(6)
         if (data === '[DONE]') {
-          onDone()
+          if (hasVisibleContent) onDone()
+          else onError(new Error('AI 未返回提示内容，请重试'))
           return
         }
 
@@ -181,6 +186,7 @@ export async function sendGuidedHint(
             onError(new Error(parsed.error))
             return
           } else if (parsed.content || parsed.reasoning) {
+            if (parsed.content?.trim()) hasVisibleContent = true
             onChunk(parsed)
           }
         } catch {
@@ -189,7 +195,7 @@ export async function sendGuidedHint(
       }
     }
 
-    onDone()
+    onError(new Error('引导回复未完整返回，请重试'))
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') return
     onError(err instanceof Error ? err : new Error(String(err)))

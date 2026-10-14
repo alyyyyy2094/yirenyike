@@ -1,7 +1,13 @@
 # 智教慧学 · 学生端（单人自用学习平台）
 
+2026-10-14来源核验闭环：`PUT /api/exam/questions/{id}/source-review`可人工校对题干/选项/题型并显式核验。先升级迁移025，再重启后端；草稿及过期题面核验不能放行。改题清旧答案/挂接，须重新改挂及校验答案；已入库卷拒绝改题。改挂必须核对绑定图真实节点。PDF文字层唯一旁证只修特定代码括号/跨页误标；图与公式不保证自动准确，详见OCR验收文档。
+
 2026-10-14 OCR修复：单文件上限默认200MB，可通过`DOCUMENT_UPLOAD_MAX_MB`调整；独立OCR最多5文件/总大小500MB。大PDF默认20页一批（`OCR_PDF_BATCH_PAGES`），结束页`-1`表示全文；任务页面持续查询真实状态，不以等待10分钟判断失败。下载ZIP保留全文Markdown与分批JSON、图片及源页映射。当前共享分支基于`main@ce6d8f8`，不包含本地整合分支的建议持久化、原题准备及其它未提交修复；无需增加数据库迁移。
 
+
+2026-10-14试卷OCR本地补修：可选 `EXAM_VISUAL_OCR_ENABLED=true`，复用现有 `VIDEO_VL_*` 做原页转录；缺配置/调用失败明确失败，不静默降级。数字、公式和图仍需原卷核验，不自动更新旧试卷。见 [试卷OCR保真验收](docs/试卷OCR保真验收.md)。
+
+第二轮新增鉴权`GET /api/exam/papers/{paper_id}/source`与“对照原卷”，展开完整题干选项；原文件缺失明确404。长期保留原卷应配置后端`EXAM_UPLOAD_DIR`为持久目录（默认空值兼容临时目录）。需原卷核验的图/公式跳过自动答案生成及题库入库；保护不等于OCR已全部准确。
 
 填空与本轮刷题修复5d0fdf6已推送并创建[PR21](https://github.com/alyyyyy2094/zhihuijiaoxue/pull/21)，未合并或部署。概念填空支持完整短肯定答句，数值/代码/公式默认精确。后续有效作答身份/主页抽题/重复历史行修复仅本地提交，backend331项通过，见[有效作答复核](docs/B有效作答逻辑复核-2026-10-12.md)。
 
@@ -185,6 +191,7 @@ npm run dev
 | 模块 | 典型接口 |
 | --- | --- |
 | 认证 | `POST /api/auth/register/student`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/profile` |
+| 试卷来源核验 | `PUT /api/exam/questions/{id}/source-review`（校对题干/选项/题型及显式核验；需登录及025迁移，草稿不放行，旧指纹/已入库卷409） |
 | AI 个性化 | `POST /api/ai/agent/chat`、`POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（需学生登录；服务端注入学习画像，客户端不得指定他人身份或自填画像；真实模型双账号验收已通过 2026-10-07） |
 | 下一题推荐 | `POST /api/practice/recommendation/next`（严格登录；非LLM规则推荐、排除本轮已展示题、返回理由与无答案题干；页面待接，见 docs/B下一题推荐接口.md） |
 | 学习计划 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md）、`GET /api/learning/plans/current`（当前学习计划：结构化计划项+进度+live 掌握度）、`DELETE /api/learning/plans/items/{id}`（移除计划项；均需登录） |
@@ -202,6 +209,8 @@ npm run dev
 | 图谱版本迁移 | `POST /api/kg/migration/plan`（三级配对预览：同名/别名/向量）、`POST /api/kg/migration/confirm/{task_id}`（确认映射名字/UID双写；账本主键或课程冲突409，预览不一致400；均需登录） |
 | 我的资料 | `GET /api/materials`、`GET /api/materials/{id}`（原版全文）、`DELETE /api/materials/{id}`（删存档+检索切片，图谱知识保留） |
 | 期末急救 | `POST /api/exam/papers`（上传试卷解析）、`GET /api/exam/papers/status/{task_id}`、`GET /api/exam/papers/{id}`、`PUT /api/exam/questions/{id}`（人工改挂）、`PUT /api/exam/questions/{id}/answer`（人工改参考答案）、`POST /api/exam/papers/{id}/confirm`、`POST /api/exam/papers/{id}/answer-preview`（入库前生成参考答案 + 答案校验闸 L0/L1/L2，只报告不拦截）、`POST /api/exam/papers/{id}/ingest`（卷题入库可练，M3；响应含 verify_flagged 答案自检计数）、`DELETE /api/exam/papers/{id}`、`GET /api/exam/overview`（聚合+ROI 复习路径）、`POST /api/exam/advice`（LLM 建议文案）、`POST /api/exam/answers`（服务间，批量生成卷题答案；均需登录） |
+
+| 期末急救 | `POST /api/exam/papers`（上传试卷解析）、`GET /api/exam/papers/status/{task_id}`、`GET /api/exam/papers/{id}`、`GET /api/exam/papers/{paper_id}/source`（鉴权原卷对照，文件缺失404）、`PUT /api/exam/questions/{id}`（人工改挂）、`POST /api/exam/papers/{id}/confirm`、`POST /api/exam/papers/{id}/ingest`（卷题入库可练，待来源核验题跳过）、`DELETE /api/exam/papers/{id}`、`GET /api/exam/overview`（聚合+ROI 复习路径）、`POST /api/exam/advice`（LLM 建议文案）、`POST /api/exam/answers`（服务间，批量生成卷题答案；均需登录） |
 | 视频导入 | `POST /api/video/notes`（提交 B 站/YouTube 视频转笔记任务，参数 style 三档/screenshot/video_understanding）、`POST /api/video/notes/upload`（上传本地视频）、`GET /api/video/notes/status/{task_id}`（轮询，笔记含目录锚点/时间戳跳转/截图内嵌）、`GET /api/video/notes`（清单）、`DELETE /api/video/notes/{id}`、`POST /api/video/notes/{id}/merge`（一键合并进图谱：转交既有 merge 管线，确认制在合并预览承载）、`POST /api/video/notes/{id}/archive`（原文存入「我的资料」，不并图；切片进默认检索域，deep 指定可问答）、`POST /api/video/notes/{id}/questions/generate`（AI 从笔记出题草稿，不入库）、`GET /api/video/capabilities`（能力探测）、`GET /api/video/notes/shot/{task_id}/{file}`（截图转发；均需登录。转写兜底需 faster-whisper，首跑自动下载模型） |
 | AI 对话 | `POST /api/ai/chat/quick`（做题页自由提问可带 `question_id`：服务端判定本题未提交时约束不直接剧透答案，2026-10-13）、`POST /api/ai/chat/deep`（可选 `source_document_ids` 指定资料问答）、`POST /api/ai/chat/guided`（引导式问答：题目上下文与判分状态服务端判定，参考答案仅讲解态注入，level 1~3/unveil/repeat）、`POST /api/ai/agent/chat`（SSE） |
 | AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question`、`POST /api/ai/analysis/stuck_extract`（卡点提炼）、`POST /api/ai/analysis/stuck_distill`（卡点归并）、`POST /api/ai/analysis/mistake_insight`（错题误区归纳） |

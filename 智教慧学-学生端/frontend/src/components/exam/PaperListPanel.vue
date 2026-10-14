@@ -5,25 +5,26 @@
  *   pending_confirm：逐题核对挂接（低置信度橙色标，可节点搜索改挂）→ 确认落定；
  *   completed：只读题目表 + 知识点×分值×题数单卷统计（CSS 条形）。
  */
-import { computed, onActivated, onMounted, ref } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   confirmPaper,
   deleteExamPaper,
   fetchPaperDetail,
+  fetchPaperSource,
   fetchPaperList,
   ingestPaper,
   previewPaperAnswers,
   relinkQuestion,
-  updateQuestionAnswer,
+  saveQuestionSource,
   type AnswerPreviewResponse,
   type ExamQuestionItem,
   type PaperDetail,
   type PaperListItem,
 } from '@/api/exam'
 import { fetchGraphList, fetchGraphData, searchNodes, type KgGraphInfo } from '@/api/knowledge'
-import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
+import { parseHierarchy, collectChapterKpIds, type HierarchyResult } from '@/utils/kgHierarchy'
 import { formatUtcDate } from '@/utils/datetime'
 
 const emit = defineEmits<{ (e: 'goUpload'): void; (e: 'goPath'): void }>()
@@ -72,8 +73,64 @@ function extractError(e: any, fallback: string): string {
 // ---- 单卷详情 ----
 const detail = ref<PaperDetail | null>(null)
 const detailLoading = ref(false)
+const originalUrl = ref('')
+const originalPage = ref(1)
+const originalMode = ref<'dialog' | 'inline'>('dialog')
+const originalKind = ref<'pdf' | 'text'>('pdf')
+const originalText = ref('')
+const originalError = ref('')
+function sourcePage(content: string): number | undefined {
+  const page = /【原卷页：(\d+)/.exec(content)
+  return page ? Number(page[1]) : undefined
+}
+const originalLoading = ref(false)
+let originalSeq = 0
+function clearOriginal() {
+  originalSeq++
+  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
+  originalUrl.value = ''
+  originalText.value = ''
+  originalError.value = ''
+  originalLoading.value = false
+}
+onBeforeUnmount(clearOriginal)
+onDeactivated(() => { editTarget.value = null; clearOriginal() })
+async function showOriginal(page = 1, mode: 'dialog' | 'inline' = 'dialog') {
+  if (!detail.value || originalLoading.value) return
+  const id = detail.value.id
+  const token = localStorage.getItem('token')
+  const seq = ++originalSeq
+  originalMode.value = mode
+  originalError.value = ''
+  originalLoading.value = true
+  try {
+    const blob = await fetchPaperSource(id)
+    const text = detail.value?.original_filename.toLowerCase().endsWith('.pdf') ? '' : await blob.text()
+    if (seq !== originalSeq || detail.value?.id !== id || localStorage.getItem('token') !== token) return
+    if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
+    originalUrl.value = URL.createObjectURL(blob)
+    originalKind.value = detail.value.original_filename.toLowerCase().endsWith('.pdf') ? 'pdf' : 'text'
+    originalText.value = text
+    originalPage.value = page
+  } catch (e: any) {
+    if (seq === originalSeq && detail.value?.id === id && localStorage.getItem('token') === token) {
+      originalError.value = extractError(e, '原卷读取失败，请重新上传')
+      if (mode === 'dialog') ElMessage.error(originalError.value)
+    }
+  } finally {
+    if (seq === originalSeq) originalLoading.value = false
+  }
+}
+
+function closeSourceEditor() {
+  editTarget.value = null
+  if (originalMode.value === 'inline') clearOriginal()
+}
 
 async function openPaper(p: PaperListItem) {
+  clearOriginal()
+  editTarget.value = null
+  preview.value = null
   detailLoading.value = true
   detail.value = null
   try {
@@ -87,6 +144,8 @@ async function openPaper(p: PaperListItem) {
 }
 
 function closeDetail() {
+  clearOriginal()
+  editTarget.value = null
   detail.value = null
 }
 
@@ -118,8 +177,10 @@ async function ensureHierarchy(kgGraphId: number) {
 function collectChapterKpNames(chapterId: string, into: Set<string>) {
   const h = hierarchy.value
   if (!h) return
-  ;(h.chapterKnowledgePoints.get(chapterId) || []).forEach(kp => into.add(kp.name))
-  ;(h.chapterChildren.get(chapterId) || []).forEach(c => collectChapterKpNames(c.id, into))
+  const ids = collectChapterKpIds(h, chapterId)
+  for (const points of h.chapterKnowledgePoints.values()) {
+    points.forEach(kp => { if (ids.has(kp.id)) into.add(kp.name) })
+  }
 }
 
 interface StatRow { name: string; questions: number; score: number; pct: number }
@@ -279,6 +340,7 @@ async function onIngest() {
     const parts = [`入库 ${resp.ingested} 题可练`]
     if (resp.skipped_unlinked) parts.push(`${resp.skipped_unlinked} 题未挂接跳过`)
     if (resp.skipped_no_answer) parts.push(`${resp.skipped_no_answer} 题无答案跳过`)
+    if (resp.skipped_source_review) parts.push(`${resp.skipped_source_review} 题需核对原卷，未自动入库`)
     if (resp.skipped_duplicated) parts.push(`${resp.skipped_duplicated} 题重复跳过`)
     if (resp.verify_flagged) parts.push(`答案自检 ${resp.verify_flagged} 题存疑`)
     if (resp.ingested > 0) {
@@ -327,34 +389,6 @@ function verifyLabel(issue: { level: string; severity: string }): string {
   return `${issue.level} ${kind}`
 }
 
-// 人工改参考答案
-const answerTarget = ref<ExamQuestionItem | null>(null)
-const answerDraft = ref('')
-const savingAnswer = ref(false)
-
-function startEditAnswer(q: ExamQuestionItem) {
-  answerTarget.value = q
-  answerDraft.value = q.answer ?? ''
-}
-
-async function saveAnswer() {
-  if (!answerTarget.value || savingAnswer.value) return
-  savingAnswer.value = true
-  try {
-    const updated = await updateQuestionAnswer(answerTarget.value.id, answerDraft.value)
-    if (detail.value) {
-      const idx = detail.value.questions.findIndex(q => q.id === updated.id)
-      if (idx >= 0) detail.value.questions[idx] = { ...detail.value.questions[idx], answer: updated.answer }
-    }
-    ElMessage.success('参考答案已更新')
-    answerTarget.value = null
-  } catch (e: any) {
-    ElMessage.error(extractError(e, '保存失败'))
-  } finally {
-    savingAnswer.value = false
-  }
-}
-
 function confidenceLabel(q: ExamQuestionItem): string {
   if (!q.kg_node_name) return '未挂接'
   const kind: Record<string, string> = { exact: '精确', substring: '子串', semantic: '语义', manual: '人工' }
@@ -376,6 +410,54 @@ const TYPE_LABEL: Record<string, string> = {
 }
 
 const router = useRouter()
+
+// 对照原卷编辑；保存后清掉旧答案预览，避免展示已失效的校验结果。
+const editTarget = ref<ExamQuestionItem | null>(null)
+const editContent = ref('')
+const editOptions = ref<string[]>([])
+const editType = ref('Q_A')
+const editReviewed = ref(false)
+const savingSource = ref(false)
+// 页码与扫描来源是系统定位信息，学生只编辑题干；保存时仍保留定位信息。
+const sourceMetaLine = /^(?:【原卷页：[\d,， ]+】|【扫描原卷自动转录：数字、公式和图关系请对照原卷核验；转录不等于标准答案。】)$/
+function editorBody(content: string) {
+  return content.split('\n').filter(line => !sourceMetaLine.test(line.trim())).join('\n').trim()
+}
+function editSource(q: ExamQuestionItem) {
+  clearOriginal()
+  editTarget.value = q
+  editContent.value = editorBody(q.content)
+  editOptions.value = [...q.options]
+  editType.value = q.question_type === 'unknown' ? 'Q_A' : q.question_type
+  editReviewed.value = false
+  void showOriginal(sourcePage(q.content), 'inline')
+}
+async function saveSource() {
+  if (!editTarget.value || !detail.value || savingSource.value) return
+  const target = editTarget.value
+  const paperId = detail.value.id
+  const token = localStorage.getItem('token')
+  savingSource.value = true
+  try {
+    const content = editContent.value === editorBody(target.content) ? target.content : [
+      editContent.value,
+      ...target.content.split('\n').filter(line => sourceMetaLine.test(line.trim())),
+    ].join('\n')
+    const result = await saveQuestionSource(target.id, {
+      content, options: editOptions.value, question_type: editType.value,
+      expected_fingerprint: target.source_fingerprint, reviewed: editReviewed.value,
+    })
+    if (detail.value?.id !== paperId || localStorage.getItem('token') !== token) return
+    const fresh = await fetchPaperDetail(paperId)
+    if (detail.value?.id !== paperId || localStorage.getItem('token') !== token) return
+    detail.value = fresh
+    preview.value = null
+    closeSourceEditor()
+    ElMessage.success(result.changed ? '题面已保存，请重新确认知识点' : '核验状态已保存')
+  } catch (e: any) {
+    if (detail.value?.id === paperId && localStorage.getItem('token') === token) ElMessage.error(extractError(e, '题面保存失败'))
+  } finally { savingSource.value = false }
+}
 </script>
 
 <template>
@@ -431,7 +513,13 @@ const router = useRouter()
           {{ STATUS_LABEL[detail.status] ?? detail.status }}
         </span>
         <button class="aly-btn-ghost d-close" @click="closeDetail">收起</button>
+        <button class="aly-btn-ghost" :disabled="originalLoading" @click="showOriginal()">{{ originalLoading ? '读取中…' : '对照原卷' }}</button>
       </header>
+
+      <el-dialog :model-value="originalMode === 'dialog' && !!originalUrl" title="原卷对照" width="85%" @close="originalMode === 'dialog' && clearOriginal()">
+        <iframe v-if="originalUrl && originalKind === 'pdf'" :src="`${originalUrl}#page=${originalPage}`" title="原始试卷" style="width:100%;height:70vh;border:0" />
+        <pre v-else class="source-text">{{ originalText }}</pre>
+      </el-dialog>
 
       <p v-if="detail.status === 'pending_confirm'" class="confirm-hint">
         {{ unlinkedCount > 0
@@ -480,20 +568,16 @@ const router = useRouter()
               class="aly-badge aly-badge-orange"
               :title="w"
             >⚠ {{ w }}</span>
-            <!-- 答案校验闸（入库前复核）：参考答案 + 校验问题（L0/L1/L2），可人工改答案 -->
-            <span class="q-answer" :title="q.answer ?? '（待生成）'">
-              答案：{{ q.answer || '（待生成）' }}
-            </span>
-            <span
-              v-for="iss in previewByQid.get(q.id)?.issues ?? []"
-              :key="iss.message"
-              class="aly-badge"
-              :class="verifyClass(iss.severity)"
-              :title="iss.message"
-            >{{ verifyLabel(iss) }}</span>
-            <button class="aly-btn-ghost q-relink" @click="startEditAnswer(q)">改答案</button>
-            <button v-if="detail.status === 'pending_confirm'" class="aly-btn-ghost q-relink" @click="startRelink(q)">改挂</button>
+            <span v-if="q.source_reviewed" class="aly-badge aly-badge-green">原卷已人工核验</span>
+            <button class="aly-btn-ghost" :disabled="detail.ingested_count > 0 || previewing || ingesting" @click="editSource(q)">校对题面</button>
+            <button v-if="!detail.ingested_count" class="aly-btn-ghost q-relink" @click="startRelink(q)">改挂</button>
           </div>
+          <details class="q-review">
+            <summary>展开题干与选项</summary>
+            <p>{{ q.content }}</p>
+            <button v-if="sourcePage(q.content)" class="aly-btn-ghost" :disabled="originalLoading" @click="showOriginal(sourcePage(q.content))">查看原卷第{{ sourcePage(q.content) }}页</button>
+            <p v-for="(option, index) in q.options ?? []" :key="index">{{ option }}</p>
+          </details>
         </div>
       </div>
 
@@ -511,16 +595,23 @@ const router = useRouter()
         <button class="aly-btn-ghost" @click="justConfirmed = false">稍后</button>
       </div>
 
-      <!-- 答案校验闸：入库前生成参考答案并校验（只报告不拦截，可人工改答案） -->
-      <div v-if="detail.status === 'completed'" class="preview-row">
+      <!-- 系统参考答案校验单独折叠展示，学生校对题面时不显示答案编辑。 -->
+      <details v-if="detail.status === 'completed'" class="answer-check">
+        <summary>系统参考答案校验（入库前）</summary>
+        <div class="preview-row">
         <button class="aly-btn-ghost" :disabled="previewing" @click="onPreviewAnswers">
           {{ previewing ? '生成/校验中…（约 1 分钟）' : '生成参考答案并校验' }}
         </button>
         <span v-if="preview" class="ingest-note">
           已生成 {{ preview.generated }} 题答案 · 校验 {{ preview.verified }} 题 · 存疑 {{ preview.flagged }} 题<template v-if="!preview.llm_ok">（大模型不可用，仅结构/复算校验）</template>
         </span>
-        <span v-else class="ingest-note">先预览参考答案与校验结果、按需修正，再入库；不预览直接入库会即时生成、看不到答案</span>
-      </div>
+        <span v-else class="ingest-note">由系统生成并校验参考答案，结果仅供核查</span>
+        </div>
+        <div v-for="q in detail.questions.filter(item => previewByQid.has(item.id))" :key="q.id" class="answer-check-row">
+          <span>{{ q.question_no }} · {{ q.answer || '尚未生成' }}</span>
+          <span v-for="iss in previewByQid.get(q.id)?.issues ?? []" :key="iss.message" class="aly-badge" :class="verifyClass(iss.severity)" :title="iss.message">{{ verifyLabel(iss) }} · {{ iss.message }}</span>
+        </div>
+      </details>
 
       <!-- M3：卷题入库可练 -->
       <div v-if="detail.status === 'completed'" class="ingest-row">
@@ -537,6 +628,38 @@ const router = useRouter()
         </template>
       </div>
     </section>
+
+    <el-dialog :model-value="!!editTarget" title="对照原题校对识别结果" width="94%" top="3vh" :close-on-click-modal="false" @close="closeSourceEditor">
+      <template v-if="editTarget">
+        <div class="source-compare">
+        <section class="source-original" aria-label="原卷原题">
+          <div class="source-toolbar"><strong>原卷原题</strong><label v-if="originalKind === 'pdf'">第 <input v-model.number="originalPage" type="number" min="1" aria-label="原卷页码" /> 页</label></div>
+          <p v-if="originalLoading" class="aly-empty">正在读取原卷…</p>
+          <div v-else-if="originalError" class="error-box"><span>原卷读取失败，请重试或重新上传。</span><button class="aly-btn-ghost" @click="showOriginal(originalPage, 'inline')">重试</button></div>
+          <iframe v-else-if="originalUrl && originalKind === 'pdf'" :key="originalPage" :src="`${originalUrl}#page=${Math.max(1, originalPage || 1)}`" title="原卷原题" class="source-pdf" />
+          <pre v-else-if="originalUrl" class="source-text">{{ originalText }}</pre>
+        </section>
+        <section class="source-editor" aria-label="识别结果">
+        <h3>识别结果 · {{ editTarget.question_no }}</h3>
+        <p>请对照左侧原题，只修正题干和选项中的识别错误。</p>
+        <div class="source-editor-fields">
+        <label>题型 <select v-model="editType"><option v-for="(label, type) in TYPE_LABEL" :key="type" :value="type" :disabled="type === 'unknown'">{{ label }}</option></select></label>
+        <textarea v-model="editContent" class="source-input" rows="12" aria-label="完整题干" />
+        <div v-for="(_, index) in editOptions" :key="index">
+          <textarea v-model="editOptions[index]" class="source-input" rows="2" :aria-label="`选项${index + 1}`" />
+          <button class="aly-btn-ghost" @click="editOptions.splice(index, 1)">删除选项</button>
+        </div>
+        <button class="aly-btn-ghost" @click="editOptions.push('')">增加选项</button>
+        </div>
+        <div class="source-editor-actions">
+        <p><label><input v-model="editReviewed" type="checkbox" :disabled="originalLoading || !originalUrl" />已对照原题，确认题干、代码、公式及选项完整准确。</label></p>
+        <p>原图关系或公式仍有待核对内容时，可以先保存，核验完成后再入库。</p>
+        <button class="aly-btn" :disabled="savingSource" @click="saveSource">{{ savingSource ? '保存中…' : '保存校对结果' }}</button>
+        </div>
+        </section>
+        </div>
+      </template>
+    </el-dialog>
 
     <!-- 改挂弹层 -->
     <div v-if="searchTarget" class="relink-mask" @click.self="searchTarget = null">
@@ -567,27 +690,24 @@ const router = useRouter()
       </div>
     </div>
 
-    <!-- 改答案弹层（答案校验闸：入库前人工复核参考答案） -->
-    <div v-if="answerTarget" class="relink-mask" @click.self="answerTarget = null">
-      <div class="relink-card">
-        <div class="aly-section-title">修改参考答案 —— {{ answerTarget.question_no }}</div>
-        <p class="relink-q">{{ answerTarget.content }}</p>
-        <textarea
-          v-model="answerDraft"
-          class="answer-input"
-          rows="4"
-          placeholder="判断题填 true/false；填空英文逗号分空；选择只写字母；简答写要点"
-        />
-        <div class="relink-actions">
-          <button class="aly-btn" :disabled="savingAnswer" @click="saveAnswer">{{ savingAnswer ? '保存中…' : '保存' }}</button>
-          <button class="aly-btn-ghost" @click="answerTarget = null">取消</button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
 <style scoped lang="scss">
+.source-compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.source-original, .source-editor { min-width: 0; height: 74vh; overflow: auto; }
+.source-original { display: flex; flex-direction: column; border: 1px solid var(--bg-divider); border-radius: var(--radius-md); }
+.source-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; gap: 10px; }
+.source-toolbar input { width: 60px; }
+.source-pdf { width: 100%; flex: 1; min-height: 400px; border: 0; background: white; }
+.source-text { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; margin: 0; }
+.source-editor p { color: var(--text-secondary); font-size: 13px; }
+.source-editor { display: flex; flex-direction: column; overflow: hidden; }
+.source-editor h3 { margin: 0; font-size: 15px; }
+.source-editor-fields { flex: 1; min-height: 0; overflow: auto; }
+.source-editor-actions { border-top: 1px solid var(--bg-divider); padding-top: 8px; }
+.answer-check-row { display: flex; gap: 10px; flex-wrap: wrap; padding: 8px 0; white-space: pre-wrap; }
+@media (max-width: 900px) { .source-compare { grid-template-columns: 1fr; } .source-original { height: 50vh; } .source-editor { height: auto; max-height: 65vh; } }
 .panel-body {
   display: flex;
   flex-direction: column;
@@ -774,6 +894,14 @@ const router = useRouter()
   flex-direction: column;
   gap: 6px;
 
+  .q-review {
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.7;
+    summary { cursor: pointer; }
+    p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  }
+
   &.low {
     background: color-mix(in srgb, var(--orange) 6%, transparent);
   }
@@ -848,7 +976,7 @@ const router = useRouter()
   }
 }
 
-/* 答案校验闸：入库前生成/校验行 + 题目行内参考答案 + 改答案输入框 */
+/* 系统参考答案校验与题面编辑各自展示。 */
 .preview-row {
   display: flex;
   align-items: center;
@@ -863,16 +991,7 @@ const router = useRouter()
   }
 }
 
-.q-answer {
-  font-size: 12px;
-  color: var(--text-secondary);
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.answer-input {
+.source-input {
   width: 100%;
   box-sizing: border-box;
   padding: 10px 12px;
