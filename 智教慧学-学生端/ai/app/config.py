@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     # Redis（任务队列 + 缓存）
     REDIS_URL: str = ""
 
+    # 后台任务 worker 是否随 API 进程内嵌启动（默认内嵌，向后兼容）。
+    # 置 false 时 API 进程不再消费队列，须另起独立进程消费：
+    #   python -m app.tasks.worker
+    # 进程隔离后，OCR/建图等重任务与在线问答各在独立事件循环，互不阻塞。
+    EMBED_WORKER: bool = True
+
     # 后端服务地址
     BACKEND_URL: str = ""
 
@@ -50,7 +56,8 @@ class Settings(BaseSettings):
     # OCR 文档解析
     # 解析后端：pipeline = 本地 CPU 模型（无需独立服务，慢但零显存要求）；
     # vlm-http-client = 外部 VLM 服务（OCR_VLM_URL，需 6GB+ 显存的 vllm）
-    OCR_BACKEND: str = "vlm-http-client"
+    # 默认 pipeline，与 .env.example / 部署指南一致（单人本地部署无需 GPU）
+    OCR_BACKEND: str = "pipeline"
     OCR_VLM_URL: str = ""
     OCR_OUTPUT_DIR: str = "data/ocr_output"
     OCR_TASK_RETENTION_SECONDS: int = 86400

@@ -3,6 +3,15 @@
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
 > 更新日期：2026-10-14
 
+## 2026-10-14 AI 重任务并发修复（A 阻塞调用丢线程 + B worker 独立进程）
+
+- [x] 用户实测"PDF 解析进行中，AI 问答不可用"。定位根因：ai 是**单进程单事件循环**（API + worker + OCR 管理器同 loop），MinerU 的 `aio_do_parse` 对 `pipeline` 后端**同步直调 `_process_pipeline`**（CPU 推理，几十秒~几分钟），独占事件循环 → OCR 期间全部 HTTP 接口（quick/deep/agent SSE、健康检查）挂起。另核对：视频笔记链路**无此问题**（whisper/ffmpeg/yt-dlp 等重活均 `to_thread`）。
+- [x] **A 解阻塞**：`ocr/service.py::_parse_once` 对 `pipeline` 后端改走同步入口 `do_parse` + `asyncio.to_thread`（vlm 后端保持 `aio_do_parse` 异步）；`kg_pipeline` 主线 AGE 写入抽 `_write_to_age` 放 `run_in_executor`，追加预览 `_plan_append` 改 async 且快照/差集计算放线程池。
+- [x] **B 进程隔离**：新增 `EMBED_WORKER`（默认 true 向后兼容）控制 API 进程是否内嵌 worker；置 false 时用 `python -m app.tasks.worker` 独立消费队列，重任务与在线问答各在独立事件循环，互不阻塞。
+- [x] 顺修配置一致性（红线 5）：`ai/app/config.py` 的 `OCR_BACKEND` 默认由 `vlm-http-client` 改为 `pipeline`（与 `.env.example`/部署指南一致）。
+- [x] 验证：新增 `test_ai_task_concurrency.py` 5 项（pipeline 走线程且事件循环不被独占 / vlm 仍走异步 / AGE 写入与合并快照在线程池 / worker 入口与开关）；ai 全量 318 过（3 项 `test_description_fusion` 为无 `.env` 的既有环境性失败，带 `KG_MODEL_*` 复跑 8/8 全过）、`import app.main` 冒烟通过。
+- [ ] 边界：worker 仍串行（后台任务之间不并行，方案 D 未做）；A 的线程收益受 GIL 与 CPU 核数影响（问答为网络等待型，理论不受影响）；**真实 PDF "解析中问答可用" 仍需浏览器人工验收**。
+
 ## 2026-10-14 OCR共享分支（Codex）
 
 - [x] 从`origin/main@ce6d8f8`提取本次OCR修复：统一可配置上传上限，PDF分批与汇总、批次进度、页范围校验、网关错误透传；前端不按10分钟假判失败。

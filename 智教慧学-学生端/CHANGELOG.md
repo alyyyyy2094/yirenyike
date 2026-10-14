@@ -3,6 +3,8 @@
 格式参照 Keep a Changelog；每条对应一次功能/修复合并，同一版本内追加。
 类型：Added（新增）/ Changed（变更）/ Fixed（修复）/ Removed（移除）。
 
+- **AI 重任务并发修复（2026-10-14）**：PDF 解析期间 AI 问答被卡死的根因是 MinerU 的 `aio_do_parse` 对 `pipeline` 后端同步直调 `_process_pipeline`，独占 ai 单进程事件循环——现改为同步入口 `do_parse` + `asyncio.to_thread`（vlm 后端维持异步），并把 KG 建图/合并预览的同步 AGE 读写一起放线程池；新增 `EMBED_WORKER` 开关让 worker 可独立进程运行（`python -m app.tasks.worker`），重任务与在线问答彻底隔离。
+
 - **OCR上传与长文档修复（2026-10-14）**：单文件默认200MB可配置，大PDF自动分批与汇总，页面显示真实批次进度，移除10分钟假失败。
 
 ## [0.1.0] - 2026-10-04

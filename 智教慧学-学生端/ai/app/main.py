@@ -61,16 +61,17 @@ async def lifespan(app: FastAPI):
     await ocr_manager.start()
     set_task_manager(ocr_manager)
 
-    worker_task = asyncio.create_task(start_worker())
+    worker_task = asyncio.create_task(start_worker()) if settings.EMBED_WORKER else None
 
     async with mcp_client:
         yield
 
-    worker_task.cancel()
-    try:
-        await worker_task
-    except asyncio.CancelledError:
-        pass
+    if worker_task is not None:
+        worker_task.cancel()
+        try:
+            await worker_task
+        except asyncio.CancelledError:
+            pass
 
     await ocr_manager.shutdown()
     stop_scheduler()

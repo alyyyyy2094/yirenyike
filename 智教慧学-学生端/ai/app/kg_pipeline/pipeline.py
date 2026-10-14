@@ -238,7 +238,7 @@ class KGPipeline:
             logger.info("[KG] Phase 5: Cross-chapter extraction disabled, skipping")
         # Step 6: AGE Storage
         if append_target:
-            return self._plan_append(graph, chunks, failed_chunks, kg_graph_id=kg_graph_id)
+            return await self._plan_append(graph, chunks, failed_chunks, kg_graph_id=kg_graph_id)
         logger.info("[KG] Phase 6: AGE Storage")
         # 自环边（LLM 抽取或跨章节同名依赖在同名合并后的副产物）对图谱无意义，
         # 且会破坏前端章节层级解析（顶层章判定），写入前统一剔除
@@ -246,8 +246,7 @@ class KGPipeline:
         if self_loops:
             graph.remove_edges_from(self_loops)
             logger.info(f"[KG] Removed {len(self_loops)} self-loop edges before storage")
-        self.storage.initialize_graph()
-        edge_count = self.storage.write_graph(graph)
+        edge_count = await self._write_to_age(graph)
         logger.info(f"[KG] Written {edge_count} edges to AGE")
         # Step 7: pgvector Ingestion（失败不中断构建）
         logger.info("[KG] Phase 7: pgvector ingestion")
@@ -374,8 +373,14 @@ class KGPipeline:
             logger.warning(f"[KG] 内容门禁调用失败，放行: {e}")
             return True
 
-    def _plan_append(self, graph: nx.DiGraph, chunks: list[DocumentChunk], failed_chunks: int,
-                     kg_graph_id: int | None = None) -> PipelineResult:
+    async def _write_to_age(self, graph: nx.DiGraph) -> int:
+        """AGE 写入（同步 psycopg3 调用）——放线程池，避免图大时阻塞事件循环。"""
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(None, self.storage.initialize_graph)
+        return await loop.run_in_executor(None, self.storage.write_graph, graph)
+
+    async def _plan_append(self, graph: nx.DiGraph, chunks: list[DocumentChunk], failed_chunks: int,
+                           kg_graph_id: int | None = None) -> PipelineResult:
         """追加模式 Step 6：与目标基准图做差集，产出合并预览（不落库）
 
         内存图缓存在 self._pending_graph 上，由任务层序列化进 Redis，
@@ -389,8 +394,10 @@ class KGPipeline:
         self._pending_graph = graph
         self._pending_chunks = chunks
         self._pending_kg_graph_id = kg_graph_id
-        snapshot = storage_append.snapshot_existing(self.storage)
-        plan = storage_append.compute_append_plan(graph, snapshot)
+        # 快照读取（AGE）与差集计算（图遍历）均为同步阻塞，放线程池避免占用事件循环
+        loop = asyncio.get_running_loop()
+        snapshot = await loop.run_in_executor(None, storage_append.snapshot_existing, self.storage)
+        plan = await loop.run_in_executor(None, storage_append.compute_append_plan, graph, snapshot)
 
         all_failed = failed_chunks > 0 and failed_chunks == len(chunks)
         if all_failed:

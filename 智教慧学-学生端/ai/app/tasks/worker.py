@@ -1,5 +1,6 @@
 """Redis 队列消费者 — 从 registry 获取任务处理器"""
 
+import asyncio
 import json
 import logging
 
@@ -32,3 +33,20 @@ async def start_worker():
             continue
 
         await entry.handler(task_data)
+
+
+def main() -> None:
+    """独立 worker 进程入口：`python -m app.tasks.worker`
+
+    API 进程设 EMBED_WORKER=false 时用它单独消费 chuma:tasks 队列——
+    OCR/建图等重任务与在线问答分处各自的事件循环，互不阻塞
+    （API 进程只服务 HTTP，不再背后台任务）。调度器仍只在 API 进程启动。
+    """
+    try:
+        asyncio.run(start_worker())
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
