@@ -74,6 +74,11 @@ function extractError(e: any, fallback: string): string {
 const detail = ref<PaperDetail | null>(null)
 const detailLoading = ref(false)
 const originalUrl = ref('')
+const originalPage = ref(1)
+function sourcePage(content: string): number | undefined {
+  const page = /【原卷页：(\d+)/.exec(content)
+  return page ? Number(page[1]) : undefined
+}
 const originalLoading = ref(false)
 let originalSeq = 0
 function clearOriginal() {
@@ -84,7 +89,7 @@ function clearOriginal() {
 }
 onBeforeUnmount(clearOriginal)
 onDeactivated(clearOriginal)
-async function showOriginal() {
+async function showOriginal(page = 1) {
   if (!detail.value || originalLoading.value) return
   const id = detail.value.id
   const token = localStorage.getItem('token')
@@ -95,6 +100,7 @@ async function showOriginal() {
     if (seq !== originalSeq || detail.value?.id !== id || localStorage.getItem('token') !== token) return
     if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
     originalUrl.value = URL.createObjectURL(blob)
+    originalPage.value = page
   } catch (e: any) {
     if (seq === originalSeq && detail.value?.id === id && localStorage.getItem('token') === token) {
       ElMessage.error(extractError(e, '原卷读取失败，请重新上传'))
@@ -465,11 +471,11 @@ const router = useRouter()
           {{ STATUS_LABEL[detail.status] ?? detail.status }}
         </span>
         <button class="aly-btn-ghost d-close" @click="closeDetail">收起</button>
-        <button class="aly-btn-ghost" :disabled="originalLoading" @click="showOriginal">{{ originalLoading ? '读取中…' : '对照原卷' }}</button>
+        <button class="aly-btn-ghost" :disabled="originalLoading" @click="showOriginal()">{{ originalLoading ? '读取中…' : '对照原卷' }}</button>
       </header>
 
       <el-dialog :model-value="!!originalUrl" title="原卷对照" width="85%" @close="clearOriginal">
-        <iframe v-if="originalUrl" :src="originalUrl" title="原始试卷" style="width:100%;height:70vh;border:0" />
+        <iframe v-if="originalUrl" :src="`${originalUrl}#page=${originalPage}`" title="原始试卷" style="width:100%;height:70vh;border:0" />
       </el-dialog>
 
       <p v-if="detail.status === 'pending_confirm'" class="confirm-hint">
@@ -536,6 +542,7 @@ const router = useRouter()
           <details class="q-review">
             <summary>展开题干与选项</summary>
             <p>{{ q.content }}</p>
+            <button v-if="sourcePage(q.content)" class="aly-btn-ghost" :disabled="originalLoading" @click="showOriginal(sourcePage(q.content))">查看原卷第{{ sourcePage(q.content) }}页</button>
             <p v-for="(option, index) in q.options ?? []" :key="index">{{ option }}</p>
           </details>
         </div>

@@ -3,7 +3,23 @@ import re
 
 _SECTION = re.compile(r"^\s*#{0,6}\s*([一二三四五六七八九十]+)[、.．]\s*\S", re.M)
 _NUMBER = re.compile(r"^\s*(\d{1,3})[、.．]\s*(?!\d)", re.M)
-_OPTION = re.compile(r"(?:^|(?<=\s))([A-D])[.．]\s*|^[ \t]*([A-D])、\s*",re.M)
+_OPTION = re.compile(r"(?:^|(?<=\s))([A-D])(?:[ \t]*[.．][ \t]*|[ \t]+)|^[ \t]*([A-D])、[ \t]*",re.M)
+
+
+def split_source_options(block: str):
+    """共同矩阵、表格等不属于最后一个选项；不匹配行中顶点 D、。"""
+    matches = list(_OPTION.finditer(block))
+    if [m.group(1) or m.group(2) for m in matches] != list('ABCD'):
+        return block, []
+    tail_start = matches[-1].end()
+    tail = re.search(r'\n\s*\n|\n(?=\s*(?:\$\$|```|\||【图))', block[tail_start:])
+    end = tail_start + tail.start() if tail else len(block)
+    options = [block[m.start():matches[i + 1].start() if i < 3 else end].strip()
+               for i, m in enumerate(matches)]
+    content = block[:matches[0].start()].strip()
+    if block[end:].strip():
+        content += '\n\n' + block[end:].strip()
+    return content, options
 
 
 def source_blocks(markdown: str) -> dict[tuple[str, str], str]:
@@ -51,11 +67,10 @@ def preserve_source(questions, markdown: str):
             block = blocks.get((first_section,number))
         if not block:
             continue
-        options = list(_OPTION.finditer(block))
-        if [m.group(1) or m.group(2) for m in options] == list("ABCD") and question.type in ("single_choice", "multiple_choice"):
-            question.content = block[:options[0].start()].strip()
-            question.options = [block[m.start():options[i+1].start() if i+1<len(options) else len(block)].strip()
-                                for i,m in enumerate(options)]
+        content, options = split_source_options(block)
+        if options and question.type in ("single_choice", "multiple_choice"):
+            question.content = content
+            question.options = options
         else:
             # 子问保留整道原题条件，包含共同矩阵/频率/图关系；不由规则猜拆其语义。
             question.content = block

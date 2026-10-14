@@ -4,6 +4,7 @@ import base64
 import io
 import uuid
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -127,7 +128,16 @@ async def read_visual_paper(path: str) -> str:
             first=await asyncio.to_thread(numeric_text,settings.EXAM_NUMERIC_OCR_COMMAND,image_bytes,6)
             second=await asyncio.to_thread(numeric_text,settings.EXAM_NUMERIC_OCR_COMMAND,image_bytes,3)
             page_text=reconcile_lists(page_text,first,second)
-        texts.append(mark_formula_review(remove_unverified_graphs(page_text)))
+            if re.search(r'字母\s*[A-Za-z][A-Za-z\s,，、]+组成', page_text):
+                from app.exam_pipeline.alphabet_ocr import alphabet_text,mark_alphabet_disagreement
+                try:
+                    letters_first=await asyncio.to_thread(alphabet_text,settings.EXAM_NUMERIC_OCR_COMMAND,image_bytes,6)
+                    letters_second=await asyncio.to_thread(alphabet_text,settings.EXAM_NUMERIC_OCR_COMMAND,image_bytes,3)
+                    page_text=mark_alphabet_disagreement(page_text,letters_first,letters_second)
+                except (OSError,TimeoutError,subprocess.SubprocessError):
+                    page_text=re.sub(r'(字母\s*[A-Za-z][A-Za-z\s,，、]+组成)',
+                                     r'\1【字母序列需原图核验：本地独立核对不可用，不据视觉转录自动解题】',page_text)
+        texts.append(f'【原卷页：{index}】\n' + mark_formula_review(remove_unverified_graphs(page_text)))
     markdown='\n\n'.join(texts)
     output=Path(settings.OCR_OUTPUT_DIR)
     output.mkdir(parents=True,exist_ok=True)

@@ -58,6 +58,9 @@ class SourceReviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(requires_source_review('【图2：V7→V5】'))
 
     def test_formula_and_option_review_markers_block_ingestion(self):
+        self.assertTrue(requires_source_review('【原题内容冲突，需原图核验】8个字母但有9项'))
+        self.assertTrue(requires_source_review('【原题分值冲突，需原图核验】'))
+        self.assertTrue(requires_source_review('【字符图需原图核验】'))
         self.assertTrue(requires_source_review('【公式需原图核验】n²'))
         self.assertTrue(requires_source_review('复杂度为？', '["A. n²【待核对】"]'))
         self.assertTrue(requires_source_review('求如下图遍历'))

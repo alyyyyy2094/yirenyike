@@ -47,7 +47,7 @@ class ExamPipeline:
                     from app.exam_pipeline.visual_ocr import read_visual_paper
                     md_text = await read_visual_paper(file_path)
                     self.last_markdown = md_text
-                    result = await self.run_from_markdown(md_text)
+                    result = await self.run_from_markdown(md_text, preserve_parents=True)
                     for question in result.questions:
                         question.content += "\n\n【扫描原卷自动转录：数字、公式和图关系请对照原卷核验；转录不等于标准答案。】"
                     return result
@@ -66,9 +66,12 @@ class ExamPipeline:
         self.last_markdown = md_text
         return await self.run_from_markdown(md_text)
 
-    async def run_from_markdown(self, markdown_text: str) -> PaperParseResult:
+    async def run_from_markdown(self, markdown_text: str, preserve_parents: bool = False) -> PaperParseResult:
         try:
             questions = await self.extractor.extract(markdown_text)
+            if preserve_parents:
+                from app.exam_pipeline.source_structure import assemble_source_questions
+                questions = assemble_source_questions(markdown_text, questions)
         except Exception as e:
             logger.error(f"[Exam] Extraction failed: {e}", exc_info=True)
             return PaperParseResult(status="failed", error=f"拆题失败: {e}")
