@@ -2,6 +2,36 @@ from app.exam_pipeline.source_structure import assemble_source_questions
 from app.exam_pipeline.source_fidelity import split_source_options
 import pytest
 from app.exam_pipeline.models import ParsedQuestion
+from app.exam_pipeline.source_structure import normalize_source_layout
+
+
+def test_fenced_program_questions_are_not_lost_but_numbered_steps_stay_code():
+    text='三、求下列程序段的时间复杂度。\n```c\n1. x=0;\nfor(i=0;i<n;i++) x++;\n```\n```c\n2. int i;\nx++;\n```\n3. x=n;'
+    rows=assemble_source_questions(text,[])
+    assert [q.no for q in rows]==['三1','三2','三3']
+    assert 'for(i=0;i<n;i++)' in rows[0].content
+    assert all(q.content.startswith('求下列程序段的时间复杂度。') for q in rows)
+    nested='三、程序段\n1.解释算法：\n```c\n2. x=0;\n```'
+    assert len(assemble_source_questions(nested,[]))==1
+
+
+def test_cross_page_assignment_stays_inside_code_with_page_provenance():
+    text='二、填空题\n8.复杂度？\n```c\nfor(i=0;i<n;i++)\nfor(j=0;j<n;j++)\n```\n-4-\n【原卷页：5】\nA[i][j]=0;\n9.下一题。'
+    row=assemble_source_questions(text,[])[0]
+    assert row.content.index('A[i][j]=0;') < row.content.index('```',row.content.index('```')+3)
+    assert '-4-' not in row.content and '【原卷页：5】' in row.content
+
+
+def test_two_choice_groups_keep_original_labels_and_do_not_share_single_answer():
+    text='一、选择题\n5.回答（1）和（2）。\n（1）A.甲 B.乙 C.丙 D.丁\n（2）A.戊 B.己 C.庚 D.辛'
+    row=assemble_source_questions(text,[])[0]
+    assert row.type=='Q_A' and not row.options
+    assert 'D.丁' in row.content and 'D.辛' in row.content and '复合选择题' in row.content
+
+
+def test_complete_choice_with_code_is_not_marked_as_clipped():
+    row=assemble_source_questions('一、选择题\n4.复杂度为（）。\n```c\nx++;\n```\nA.1 B.2 C.3 D.4',[])[0]
+    assert '题干完整性需原图核验' not in row.content
 
 
 def test_parent_score_and_nested_context_are_preserved():

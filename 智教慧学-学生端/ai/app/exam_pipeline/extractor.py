@@ -113,7 +113,8 @@ class PaperExtractor:
         """按大题分批，避免整卷JSON被模型输出上限截断。任一批失败则整卷失败。"""
         if len(markdown_text)>MAX_PAPER_TEXT_LENGTH:
             raise PaperExtractionError("试卷文本过长，请拆分上传")
-        from app.exam_pipeline.source_structure import _TOP_SECTION, _mask_code
+        from app.exam_pipeline.source_structure import _TOP_SECTION, _mask_code, normalize_source_layout
+        markdown_text=normalize_source_layout(markdown_text)
         headings=list(_TOP_SECTION.finditer(_mask_code(markdown_text)))
         if len(headings)<2:
             return await self._extract_section(markdown_text)

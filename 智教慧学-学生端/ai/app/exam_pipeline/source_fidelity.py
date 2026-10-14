@@ -3,7 +3,7 @@ import re
 
 _SECTION = re.compile(r"^\s*#{0,6}\s*([一二三四五六七八九十]+)[、.．]\s*\S", re.M)
 _NUMBER = re.compile(r"^\s*(\d{1,3})[、.．]\s*(?!\d)", re.M)
-_OPTION = re.compile(r"(?:^|(?<=\s))([A-D])(?:[ \t]*[.．][ \t]*|[ \t]+)|^[ \t]*([A-D])、[ \t]*",re.M)
+_OPTION = re.compile(r"(?:^|(?<=\s)|(?<=[）)]))([A-D])(?:[ \t]*[.．][ \t]*|[ \t]+)|^[ \t]*([A-D])、[ \t]*",re.M)
 
 
 def split_source_options(block: str):

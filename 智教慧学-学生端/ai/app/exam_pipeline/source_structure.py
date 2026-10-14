@@ -13,7 +13,43 @@ def _mask_code(text: str) -> str:
     return re.sub(r'```.*?```', lambda match: re.sub(r'[^\r\n]', ' ', match.group()), text, flags=re.S)
 
 
+def normalize_source_layout(markdown: str) -> str:
+    """修复模型包装，不改代码：章节开头连续编号的独立代码题移出围栏。"""
+    headings=list(_TOP_SECTION.finditer(_mask_code(markdown)))
+    edits=[]
+    for index,heading in enumerate(headings):
+        end=headings[index+1].start() if index+1<len(headings) else len(markdown)
+        chunk=markdown[heading.start():end]
+        if not re.search(r'程序段|代码题',chunk.splitlines()[0]):
+            continue
+        outside=list(_TOP_NUMBER.finditer(_mask_code(chunk)))
+        boundary=outside[0].start() if outside else len(chunk)
+        candidates=[]
+        for fence in re.finditer(r'```([^\n]*)\n(.*?)```',chunk[:boundary],re.S):
+            body=fence.group(2)
+            numbers=list(_TOP_NUMBER.finditer(body))
+            if len(numbers)!=1 or body[:numbers[0].start()].strip():
+                continue
+            number=numbers[0]
+            code=body[number.end():]
+            if re.match(r'(?:[A-Za-z_]\w*\s*=|(?:int|float|double|void)\b|[A-Za-z_]\w*\s*\()',code):
+                candidates.append((fence,number,code))
+        count=int(outside[0].group(1))-1 if outside else len(candidates)
+        if not candidates or [int(n.group(1)) for _,n,_ in candidates]!=list(range(1,count+1)):
+            continue
+        for fence,number,code in candidates:
+            edits.append((heading.start()+fence.start(),heading.start()+fence.end(),
+                          number.group(1)+'.\n```'+fence.group(1)+'\n'+code+'```'))
+    for start,end,replacement in reversed(edits):
+        markdown=markdown[:start]+replacement+markdown[end:]
+    markdown=re.sub(r'(?m)^[ \t]*-\d{1,3}-[ \t]*\n?', '', markdown)
+    # 后页明确赋值语句接回此前代码块，页号保留用于来源定位。
+    pattern=r'(```[^\n]*\n(?:(?!```).)*?)```(\s*【原卷页：\d+】\s*)([A-Za-z_]\w*(?:\[[^\]\n]+\])*\s*=\s*[^;\n]+;)'
+    return re.sub(pattern,lambda m:m.group(1)+m.group(2)+m.group(3)+'\n```',markdown,flags=re.S)
+
+
 def assemble_source_questions(markdown: str, hints: list[ParsedQuestion]):
+    markdown=normalize_source_layout(markdown)
     sections = list(_TOP_SECTION.finditer(_mask_code(markdown)))
     if not sections:
         # 不能确定题目边界时沿用既有抽取，不猜编号。
@@ -52,6 +88,16 @@ def assemble_source_questions(markdown: str, hints: list[ParsedQuestion]):
             kind = ('multiple_choice' if re.search(r'多项选择|多选', title) else 'single_choice' if '选择' in title else 'fill_blank' if '填空' in title
                     else 'true_false' if '判断' in title else 'Q_A')
             content, options = split_source_options(block) if kind in ('single_choice', 'multiple_choice') else (block, [])
+            if kind=='Q_A' and re.search(r'求下列程序段|分析下列程序段',title):
+                instruction=re.sub(r'^[ \t]*#{0,6}[ \t]*(?:\*\*|__)?[一二三四五六七八九十]+[、.．][ \t]*','',title).strip('*_ ')
+                content=instruction+'\n\n'+content
+            from app.exam_pipeline.source_fidelity import _OPTION
+            labels_found=[m.group(1) or m.group(2) for m in _OPTION.finditer(block)]
+            if kind=='single_choice' and labels_found==list('ABCDABCD') and re.search(r'[（(]1[）)]',block) and re.search(r'[（(]2[）)]',block):
+                # 两组选项不能共用一个单选答案；沿用问答整题作答，原标签不改编号。
+                kind='Q_A'
+                content=block+'\n【复合选择题：两组原选项均保留，请按（1）、（2）分别作答】'
+                options=[]
             declared = re.search(r'(?<!\d)' + number.group(1) + r'题\s*(\d+(?:\.\d+)?)\s*分', title)
             if score and declared and value != float(declared.group(1)):
                 content += '\n【原题分值冲突，需原图核验：章节标题与题内分值不同；当前仅记录题内分值】'
@@ -59,6 +105,7 @@ def assemble_source_questions(markdown: str, hints: list[ParsedQuestion]):
                 content += '\n【选项结构需原图核验：无法可靠分离全部选项】'
             if kind in ('single_choice', 'multiple_choice'):
                 stem = split_source_options(block)[0]
+                stem=re.sub(r'```.*?```','',stem,flags=re.S).strip()
                 incomplete = (not re.search(r'[?？。．.:：）)]\s*$', stem) or
                               re.search(r'当前\s*rear\s*和\s*front\s*的值\s*\n\s*当|则\s*(?:占\s*)?为\s*[（(]', stem, re.I))
                 if incomplete:
