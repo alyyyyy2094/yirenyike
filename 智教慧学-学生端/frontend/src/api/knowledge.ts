@@ -2,6 +2,7 @@ import request from '@/utils/request'
 
 export interface GraphNode {
   id: string
+  uid?: string | null
   name: string
   type: string
   description: string

@@ -32,6 +32,7 @@ const router = createRouter({
         { path: 'plan', component: () => import('@/pages/student/LearningPlan.vue') },
         // 知识：知识库负责导入（图谱随导入形成），知识图谱负责查看
         { path: 'library', component: () => import('@/pages/student/KnowledgeLibrary.vue') },
+        // view=skill + graphId/skillTarget 只保存目标身份；从练习返回时重新读取掌握度。
         { path: 'knowledge', component: () => import('@/pages/student/KnowledgeExplore.vue') },
         // 练习：题目练习（含做题记录标签）+ 结构操作（过程性知识载体）
         { path: 'practice', component: () => import('@/pages/student/PracticeHome.vue') },

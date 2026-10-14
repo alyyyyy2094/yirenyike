@@ -1,5 +1,7 @@
 <template>
   <div class="aly-page dotgrid practice-page">
+    <SkillPathProgress :revision="skillRevision" :busy="submitting || flowLoading" :can-continue="isAnswerSubmitted || (flowExhausted && (flowStats?.total ?? 0) > 0)"
+      @continue="continueSkillPractice" />
     <div class="practice-layout">
       <!-- 左侧面板：题目与答案 (同一个大框，内部独立滚动；未提交答题区为主，提交后答案区为主) -->
       <div class="left-panel glass-card">
@@ -53,7 +55,7 @@
                   <el-button size="small" type="primary" :loading="flowLoading" @click="loadFlowQuestion(currentQuestion.question_id)">下一题</el-button>
                   <el-button size="small" type="success" plain @click="flowSimilar">相似题</el-button>
                 </template>
-                <el-button size="small" type="info" plain @click="goBack">退出刷题</el-button>
+                <el-button size="small" type="info" plain @click="goBack">{{ skillGoal ? '返回技能树' : '退出刷题' }}</el-button>
               </div>
             </template>
             <template v-else>
@@ -74,13 +76,14 @@
               <div class="flex justify-between items-center mb-3">
                 <h4 class="title-red answer-title mb-0">答题区：</h4>
                 <div class="answer-head-actions">
-                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text type="info" :disabled="flowLoading" @click="skipFlowQuestion">暂时跳过</el-button>
+                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text type="info" :disabled="flowLoading || submitting" @click="skipFlowQuestion">暂时跳过</el-button>
                   <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text @click="guidedOn = true; showKnowledge = true">先看提示</el-button>
                   <el-button
                     type="primary"
                     size="small"
                     @click="submitAnswer"
-                    :disabled="isAnswerSubmitted || (!userAnswer && userAnswerArray.length === 0 && !isFillAnswerReady)"
+                    :loading="submitting"
+                    :disabled="submitting || isAnswerSubmitted || (!userAnswer && userAnswerArray.length === 0 && !isFillAnswerReady)"
                   >
                     {{ isAnswerSubmitted ? '已提交' : '提交答案' }}
                   </el-button>
@@ -182,17 +185,21 @@
         <!-- 暂无题目 -->
         <div class="section-container" v-else>
            <div class="question-header">
-            <h3 class="title-red">{{ flowExhausted ? '本模块已刷完' : emptyQuestionMessage }}</h3>
+            <h3 class="title-red">{{ skillGoal && flowExhausted ? '当前站暂无可抽题，尚不代表掌握度达标' : flowExhausted ? '本模块已刷完' : emptyQuestionMessage }}</h3>
             <div class="question-actions">
-              <el-button size="small" type="info" plain @click="goBack">返回上一级</el-button>
+              <el-button size="small" type="info" plain @click="goBack">{{ skillGoal ? '返回技能树' : '返回上一级' }}</el-button>
             </div>
           </div>
           <div v-if="isFlowMode && flowStats" class="flow-exhausted">
+            <p v-if="skillGoal && flowStats.total === 0" class="flow-done-tip">
+              当前站尚无对应题目，可以先查看覆盖分析补题；补题后返回本页重试，目标会保留。
+              <el-button size="small" @click="router.push({ path: '/student/practice', query: { tab: 'coverage' } })">查看覆盖分析</el-button>
+            </p>
             <p class="flow-done-line">
               本范围共 <b>{{ flowStats.total }}</b> 题：已掌握 <b>{{ flowStats.done_right }}</b> ·
               错题 <b>{{ flowStats.wrong }}</b> · 未做 <b>{{ flowStats.untouched }}</b>
             </p>
-            <p class="flow-done-tip">
+            <p v-if="!skillGoal || flowStats.total > 0" class="flow-done-tip">
               {{ flowStats.wrong + flowStats.untouched > 0
                 ? `本轮可抽题已看完，尚有未完成题目；本轮跳过 ${flowRound.skipped.length} 题。`
                 : '本范围未做/错题已清空，可换其他范围或到分类题库主动重练。' }}
@@ -436,6 +443,9 @@ import { sendQuickMessage, sendGuidedHint, type ChatHistoryItem, type GuidedHint
 import { ocrImageToText } from '@/api/ocr'
 import { extractStuckCandidates, fetchPreferences, type StuckCandidate } from '@/api/consolidation'
 import { fetchMasteryBatch } from '@/api/learning'
+import { fetchCurrentUser } from '@/api/auth'
+import { readSkillPathGoal, skillReturnRoute } from '@/utils/skillPath'
+import SkillPathProgress from '@/components/practice/SkillPathProgress.vue'
 import StuckCandidateCard from '@/components/practice/StuckCandidateCard.vue'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -449,6 +459,9 @@ useStudyTimer('practice')
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const skillGoal = computed(() => readSkillPathGoal(route.query))
+const skillRevision = ref(0)
+const submitting = ref(false)
 
 const questions = ref<Question[]>([])
 const currentIndex = ref(0)
@@ -856,6 +869,19 @@ const retryLoad = () => {
 
 // 拉题主体（onMounted 与失败重试共用；路由参数不变）
 async function loadAll() {
+  // 刷新只恢复 token 时先恢复账号，重试也执行，避免把本轮写到匿名 0 的范围。
+  if (skillGoal.value && !authStore.user) {
+    try {
+      const token = authStore.token
+      const user = await fetchCurrentUser()
+      if (token !== authStore.token) return
+      authStore.setUser({ ...user, role: 'student' })
+    } catch {
+      loadError.value = true
+      loading.value = false
+      return
+    }
+  }
   const courseIdStr = route.query.module as string
   const questionIdStr = route.query.questionId as string
   const idListStr = route.query.idList as string
@@ -943,6 +969,7 @@ async function loadAll() {
 
 // 题目切换逻辑
 const prevQuestion = async () => {
+  if (submitting.value) return
   captureAskForStuck()
   if (cachedIdList.value.length > 0) {
     // 全量 ID 缓存模式：通过索引切换
@@ -962,6 +989,7 @@ const prevQuestion = async () => {
 }
 
 const nextQuestion = async () => {
+  if (submitting.value) return
   captureAskForStuck()
   if (cachedIdList.value.length > 0) {
     // 全量 ID 缓存模式：通过索引切换
@@ -1002,7 +1030,8 @@ const loadQuestionByCachedIndex = async () => {
 }
 
 const submitAnswer = async () => {
-  if (!currentQuestion.value) return
+  if (!currentQuestion.value || submitting.value) return
+  submitting.value = true
 
   // 构造学生答案字符串（填空 = 按空逗号拼接，与判分口径一致）
   const answerStr = isFillBlank.value
@@ -1025,6 +1054,7 @@ const submitAnswer = async () => {
     })
     isAnswerSubmitted.value = true
     lastRecord.value = record ?? null
+    skillRevision.value++
     // 判定结论由常驻横幅展示（verdict-banner），不再叠加重复 toast
     // 高光时刻：连对里程碑扫光 / 掌握度破 0.7 星芒（判对才可能向上破档）
     const isCorrect = verdictClass.value === 'correct'
@@ -1061,12 +1091,14 @@ const submitAnswer = async () => {
     } else {
       ElMessage.error('提交答案失败，请重试')
     }
+  } finally {
+    submitting.value = false
   }
 }
 
 /** 刷题流：跳过当前题（跳过沉底立项：落痕"已见未做"沉底 + 直接抽下一题；不算作答） */
 const skipFlowQuestion = async () => {
-  if (!currentQuestion.value || flowLoading.value) return
+  if (!currentQuestion.value || flowLoading.value || submitting.value) return
   flowRound.value = rememberQuestion(flowRound.value, currentQuestion.value.question_id, true)
   saveRound()
   const skipId = currentQuestion.value.question_id
@@ -1093,7 +1125,7 @@ const resumeSkipped = async () => {
 
 /** 刷题流：抽下一题（四档 未做→错题→跳过 + 本轮已见排除，排除当前题）；范围抽完显示汇总 */
 const loadFlowQuestion = async (excludeId?: number) => {
-  if (flowLoading.value) return
+  if (flowLoading.value || submitting.value) return
   const courseId = Number(route.query.module)
   if (!courseId) return
   restoreRound()
@@ -1143,7 +1175,7 @@ const loadFlowQuestion = async (excludeId?: number) => {
 
 /** 刷题流：找同知识点的相似题（排除当前题；没有则提示） */
 const flowSimilar = async () => {
-  if (flowLoading.value) return
+  if (flowLoading.value || submitting.value) return
   const node = currentQuestion.value?.kg_node_name
   if (!node) {
     ElMessage.warning('该题未挂接知识点，无法找相似题')
@@ -1234,7 +1266,14 @@ const resetAnswer = () => {
 }
 
 const goBack = () => {
-  router.back()
+  if (skillGoal.value) router.push(skillReturnRoute(skillGoal.value))
+  else router.back()
+}
+
+const continueSkillPractice = () => {
+  if (submitting.value || flowLoading.value) return
+  if (flowExhausted.value) restartRound()
+  else if (isAnswerSubmitted.value) loadFlowQuestion(currentQuestion.value?.question_id)
 }
 
 // 解析选项
