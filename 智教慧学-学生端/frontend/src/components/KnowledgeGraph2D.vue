@@ -262,6 +262,31 @@ function buildChartNode(node: GraphNode, tier: Set<string>): ChartNodePayload {
 function initChart() {
   if (!chartRef.value) return
 
+  /** 水球层收到的滚轮/按下原样克隆转发给 zrender 监听面（viewport root，容器子元素——
+   *  dispatchEvent 只在目标及其祖先触发监听，转发到容器收不到），并阻断冒泡避免双份。 */
+  function forwardRoamToChart(e: Event) {
+    if (!chartInstance.value) return
+    e.stopPropagation()
+    e.preventDefault()
+    const zr = chartInstance.value.getZr() as any
+    const dom: HTMLElement | undefined = zr?.painter?.getViewportRoot?.() ?? chartInstance.value.getDom()
+    if (!dom) return
+    if (e instanceof WheelEvent) {
+      dom.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: false, cancelable: true,
+        clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY,
+        deltaX: e.deltaX, deltaY: e.deltaY, deltaZ: e.deltaZ, deltaMode: e.deltaMode,
+      }))
+    } else if (e instanceof MouseEvent) {
+      dom.dispatchEvent(new MouseEvent(e.type, {
+        bubbles: false, cancelable: true,
+        clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY,
+        button: e.button, buttons: e.buttons, detail: e.detail,
+        altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey,
+      }))
+    }
+  }
+
   // 显式 2x 渲染：Windows 125%/150% 显示缩放下 1:1 画布会被拉伸发糊
   const dpr = Math.max(window.devicePixelRatio || 1, 2)
   chartInstance.value = echarts.init(chartRef.value, undefined, { devicePixelRatio: dpr })
@@ -270,32 +295,15 @@ function initChart() {
     overlayLastSignature = ''
     scheduleOverlayUpdate()
   })
-  chartInstance.value.on('click', (params: any) => {
-    // 即时响应（2026-10-14 定位延迟治理）：不再为区分双击延迟 220ms——详情打开幂等，
-    // 双击随后触发 nodeDblClick（钻取/子图）覆盖在上层，交互无损、点击零等待
-    if (params.dataType === 'node' && params.data.rawNode) {
-      emit('nodeClick', params.data.rawNode)
-    }
-  })
-  chartInstance.value.on('dblclick', (params: any) => {
-    if (params.dataType === 'node' && params.data.rawNode) {
-      emit('nodeDblClick', params.data.rawNode)
-    }
-  })
-  // hover 聚焦（focus+context）：点亮邻接边、其余边进一步压暗；水球名字临时显示
-  chartInstance.value.on('mouseover', (params: any) => {
-    if (params.dataType !== 'node') return
-    hoveredNodeId = params.data?.id != null ? String(params.data.id) : null
-    applyEdgeFocus()
-    setWaveNameDisplay(hoveredNodeId)
-  })
-  chartInstance.value.on('mouseout', (params: any) => {
-    if (params.dataType !== 'node') return
-    const id = params.data?.id != null ? String(params.data.id) : null
-    if (hoveredNodeId === id) hoveredNodeId = null
-    applyEdgeFocus()
-    setWaveNameDisplay(id)
-  })
+  // 水球层拦截了球区域的原始事件——滚轮缩放/拖拽平移原样转发给 ECharts 容器，
+  // 漫游手感与直点 canvas 一致（球不挡漫游）
+  if (waveOverlayRef.value) {
+    waveOverlayRef.value.addEventListener('wheel', forwardRoamToChart, { passive: false })
+    waveOverlayRef.value.addEventListener('mousedown', forwardRoamToChart)
+  }
+  // 节点的点击/双击/悬停改由水球 DOM 层承接（球即视觉本体，见 createWaveOverlayNode）
+  // ——canvas 命中测试与 DOM 叠加层是两套坐标，roam 后存在错位窗口（点 A 开 B）；
+  //   DOM 交互从机制上消灭该类错位。滚轮/拖拽经 forwardRoamToChart 转发回 ECharts。
   // 视图变化的兜底唤醒：滚轮/拖拽走 graphRoam，但工具栏放大/缩小/重置与任何程序化
   // setOption 只触发图表重绘、不触发 graphRoam——不挂这里，叠加层会停在旧坐标，
   // 放大后"鼠标悬停/点击命中的是左边的知识点"（坐标已变、水球没动）。
@@ -502,6 +510,27 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
   // 缩放时只改球的尺寸与文字的 top 偏移（updateWaveOverlayPositions），名字保持可读字号
   svg.style.left = `${-symbolSize / 2}px`
   svg.style.top = `${-symbolSize / 2}px`
+  // DOM 交互层：球即视觉本体——点击/双击/悬停以球自身为准，从机制上消灭
+  // canvas 命中与叠加层的坐标错位（roam 后"点 A 开 B"）；转发见 forwardRoamToChart
+  svg.style.pointerEvents = 'auto'
+  svg.addEventListener('click', (e) => {
+    e.stopPropagation()
+    emit('nodeClick', node)
+  })
+  svg.addEventListener('dblclick', (e) => {
+    e.stopPropagation()
+    emit('nodeDblClick', node)
+  })
+  svg.addEventListener('mouseenter', () => {
+    hoveredNodeId = node.id
+    applyEdgeFocus()
+    setWaveNameDisplay(node.id)
+  })
+  svg.addEventListener('mouseleave', () => {
+    if (hoveredNodeId === node.id) hoveredNodeId = null
+    applyEdgeFocus()
+    setWaveNameDisplay(node.id)
+  })
   wrapper.appendChild(svg)
 
   const name = document.createElement('div')
@@ -554,24 +583,28 @@ function collectGraphPositions(): { positions: Map<string, [number, number]>; zo
   const data = seriesModel?.getData?.()
   if (!data) return { positions, zoom }
 
-  // 全局缩放因子：任取一个图形元素把单位向量映射到屏幕坐标，距离即当前 roam 缩放——
-  // 滚轮/工具栏/程序化 setOption 三种路径统一成立。DOM 叠加层据此同步球的显示尺寸，
-  // 使可见球与 ECharts 命中区（随 zoom 缩放的隐形节点）始终重合——缩放后"点球边缘
-  // 没反应"的命中错位由此根治。
-  const probe = data.getItemGraphicEl(0) as any
-  if (probe?.transformCoordToGlobal) {
-    const a = probe.transformCoordToGlobal(0, 0)
-    const b = probe.transformCoordToGlobal(1, 0)
-    const dist = Math.hypot(b[0] - a[0], b[1] - a[1])
-    if (Number.isFinite(dist) && dist > 1e-6) zoom = dist
-  }
-
+  // 全局缩放因子 = 两节点「布局坐标间距 / 全局像素间距」之比。注意不能用图形元素
+  // 自身的 transform 量测（局部 1 单位 ≈ 半个球径，scale 含 symbolSize 语义而非视图
+  // 缩放——首版误用把球放大 symbolSize/2 倍，整屏巨球重叠，2026-10-14 用户截图打回）。
+  // 先收集完全部坐标，再取头两个布局可分辨的节点算比例（不能在收集循环里提前 break）。
+  let refLayout: [number, number] | null = null
+  let refGlobal: [number, number] | null = null
   for (let index = 0; index < data.count(); index += 1) {
     const graphic = data.getItemGraphicEl(index) as any
     const layout = data.getItemLayout(index) as [number, number] | undefined
     const point = graphic?.transformCoordToGlobal?.(0, 0) || layout
     if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) continue
     positions.set(String(data.getId(index)), [point[0], point[1]])
+    if (layout && Number.isFinite(layout[0]) && Number.isFinite(layout[1])) {
+      if (!refLayout || !refGlobal) {
+        refLayout = [layout[0], layout[1]]
+        refGlobal = [point[0], point[1]]
+      } else if (Math.hypot(layout[0] - refLayout[0], layout[1] - refLayout[1]) > 1e-6) {
+        const dLayout = Math.hypot(layout[0] - refLayout[0], layout[1] - refLayout[1])
+        const dGlobal = Math.hypot(point[0] - refGlobal[0], point[1] - refGlobal[1])
+        if (Number.isFinite(dGlobal) && dGlobal > 1e-6) zoom = dGlobal / dLayout
+      }
+    }
   }
   return { positions, zoom }
 }
@@ -891,29 +924,19 @@ function resyncOverlay() {
 // 连续空闲十余帧后停帧（原来是无休止的 60fps 循环，页面常驻卡顿的主因）
 let overlayLastSignature = ''
 let overlayIdleFrames = 0
-let overlayLastSyncTs = 0
 /** 当前缩放因子（applyEdgeFocus 线宽缩放用；每次同步时刷新） */
 let overlayCurrentZoom = 1
 
-/** rendered 兜底同步（2026-10-14 同帧化）：ECharts 每次重绘后直接同步一次叠加层，
- *  滚轮/拖拽/工具栏缩放/程序化 setOption 全部覆盖且与画布同帧落位；距上次同步不足
- *  一帧时并入下一 rAF，重绘风暴（力导向迭代）下不会重复计算。 */
+/** rendered 兜底同步（2026-10-14）：ECharts 每次重绘后同步一次叠加层，滚轮/拖拽/
+ *  工具栏缩放/程序化 setOption 全部覆盖。一律并入 rAF 下一帧执行——rendered 回调
+ *  处于 ECharts flush 周期内，同步读元素 transform 可能拿到未收敛的中间值（曾致
+ *  叠加层整体错位一列），rAF 时点渲染已落定、坐标必然终值。 */
 function onChartRendered() {
-  const now = performance.now()
-  if (now - overlayLastSyncTs >= 14) {
-    if (waveOverlayFrame !== null) {
-      cancelAnimationFrame(waveOverlayFrame)
-      waveOverlayFrame = null
-    }
-    updateOverlayFrame()
-  } else {
-    scheduleOverlayUpdate()
-  }
+  scheduleOverlayUpdate()
 }
 
 function updateOverlayFrame() {
   waveOverlayFrame = null
-  overlayLastSyncTs = performance.now()
   const { positions, zoom } = collectGraphPositions()
   const zoomQ = Math.round(zoom * 100) / 100
   overlayCurrentZoom = zoomQ
@@ -1185,7 +1208,9 @@ defineExpose({
 }
 :deep(.kg-wave-name) {
   position: absolute;
-  max-width: 150px;
+  /* 定宽 + translateX(-50%) 居中：锚点容器是 0×0，绝对定位子元素按可用宽度收缩
+     （可用宽=0），不定宽会逐字换行竖排 */
+  width: 150px;
   /* 球下方名字直接浮在画布上，跟主题字色走（球内白字有深色衬底不受影响）；
      定位 = 锚点下方（top 由 JS 按"球半径×zoom + 间距"设置），不随 zoom 缩字保持可读 */
   color: var(--text-primary);
