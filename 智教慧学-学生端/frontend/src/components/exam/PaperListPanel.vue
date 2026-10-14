@@ -18,13 +18,14 @@ import {
   previewPaperAnswers,
   relinkQuestion,
   updateQuestionAnswer,
+  saveQuestionSource,
   type AnswerPreviewResponse,
   type ExamQuestionItem,
   type PaperDetail,
   type PaperListItem,
 } from '@/api/exam'
 import { fetchGraphList, fetchGraphData, searchNodes, type KgGraphInfo } from '@/api/knowledge'
-import { parseHierarchy, type HierarchyResult } from '@/utils/kgHierarchy'
+import { parseHierarchy, collectChapterKpIds, type HierarchyResult } from '@/utils/kgHierarchy'
 import { formatUtcDate } from '@/utils/datetime'
 
 const emit = defineEmits<{ (e: 'goUpload'): void; (e: 'goPath'): void }>()
@@ -112,6 +113,8 @@ async function showOriginal(page = 1) {
 
 async function openPaper(p: PaperListItem) {
   clearOriginal()
+  editTarget.value = null
+  preview.value = null
   detailLoading.value = true
   detail.value = null
   try {
@@ -126,6 +129,7 @@ async function openPaper(p: PaperListItem) {
 
 function closeDetail() {
   clearOriginal()
+  editTarget.value = null
   detail.value = null
 }
 
@@ -157,8 +161,10 @@ async function ensureHierarchy(kgGraphId: number) {
 function collectChapterKpNames(chapterId: string, into: Set<string>) {
   const h = hierarchy.value
   if (!h) return
-  ;(h.chapterKnowledgePoints.get(chapterId) || []).forEach(kp => into.add(kp.name))
-  ;(h.chapterChildren.get(chapterId) || []).forEach(c => collectChapterKpNames(c.id, into))
+  const ids = collectChapterKpIds(h, chapterId)
+  for (const points of h.chapterKnowledgePoints.values()) {
+    points.forEach(kp => { if (ids.has(kp.id)) into.add(kp.name) })
+  }
 }
 
 interface StatRow { name: string; questions: number; score: number; pct: number }
@@ -416,6 +422,43 @@ const TYPE_LABEL: Record<string, string> = {
 }
 
 const router = useRouter()
+
+// 对照原卷编辑；保存后清掉旧答案预览，避免展示已失效的校验结果。
+const editTarget = ref<ExamQuestionItem | null>(null)
+const editContent = ref('')
+const editOptions = ref<string[]>([])
+const editType = ref('Q_A')
+const editReviewed = ref(false)
+const savingSource = ref(false)
+function editSource(q: ExamQuestionItem) {
+  editTarget.value = q
+  editContent.value = q.content
+  editOptions.value = [...q.options]
+  editType.value = q.question_type === 'unknown' ? 'Q_A' : q.question_type
+  editReviewed.value = false
+}
+async function saveSource() {
+  if (!editTarget.value || !detail.value || savingSource.value) return
+  const target = editTarget.value
+  const paperId = detail.value.id
+  const token = localStorage.getItem('token')
+  savingSource.value = true
+  try {
+    const result = await saveQuestionSource(target.id, {
+      content: editContent.value, options: editOptions.value, question_type: editType.value,
+      expected_fingerprint: target.source_fingerprint, reviewed: editReviewed.value,
+    })
+    if (detail.value?.id !== paperId || localStorage.getItem('token') !== token) return
+    const fresh = await fetchPaperDetail(paperId)
+    if (detail.value?.id !== paperId || localStorage.getItem('token') !== token) return
+    detail.value = fresh
+    preview.value = null
+    editTarget.value = null
+    ElMessage.success(result.changed ? '题面已保存，请重新挂接知识点并校验答案' : '核验状态已保存')
+  } catch (e: any) {
+    if (detail.value?.id === paperId && localStorage.getItem('token') === token) ElMessage.error(extractError(e, '题面保存失败'))
+  } finally { savingSource.value = false }
+}
 </script>
 
 <template>
@@ -529,6 +572,8 @@ const router = useRouter()
             <span class="q-answer" :title="q.answer ?? '（待生成）'">
               答案：{{ q.answer || '（待生成）' }}
             </span>
+            <span v-if="q.source_reviewed" class="aly-badge aly-badge-green">原卷已人工核验</span>
+            <button class="aly-btn-ghost" :disabled="detail.ingested_count > 0" @click="editSource(q)">校对题面</button>
             <span
               v-for="iss in previewByQid.get(q.id)?.issues ?? []"
               :key="iss.message"
@@ -537,7 +582,7 @@ const router = useRouter()
               :title="iss.message"
             >{{ verifyLabel(iss) }}</span>
             <button class="aly-btn-ghost q-relink" @click="startEditAnswer(q)">改答案</button>
-            <button v-if="detail.status === 'pending_confirm'" class="aly-btn-ghost q-relink" @click="startRelink(q)">改挂</button>
+            <button v-if="!detail.ingested_count" class="aly-btn-ghost q-relink" @click="startRelink(q)">改挂</button>
           </div>
           <details class="q-review">
             <summary>展开题干与选项</summary>
@@ -588,6 +633,23 @@ const router = useRouter()
         </template>
       </div>
     </section>
+
+    <el-dialog :model-value="!!editTarget" title="对照原卷校对题面" width="75%" :close-on-click-modal="false" @close="editTarget = null">
+      <template v-if="editTarget">
+        <button class="aly-btn-ghost" @click="showOriginal(sourcePage(editTarget.content))">打开原卷对照</button>
+        <p>更改题面会清除本题旧答案和挂接，请保存后重新选择知识点。已入库的卷不能在此改题。</p>
+        <label>题型 <select v-model="editType"><option v-for="(label, type) in TYPE_LABEL" :key="type" :value="type" :disabled="type === 'unknown'">{{ label }}</option></select></label>
+        <textarea v-model="editContent" class="answer-input" rows="12" aria-label="完整题干" />
+        <div v-for="(_, index) in editOptions" :key="index">
+          <textarea v-model="editOptions[index]" class="answer-input" rows="2" :aria-label="`选项${index + 1}`" />
+          <button class="aly-btn-ghost" @click="editOptions.splice(index, 1)">删除选项</button>
+        </div>
+        <button class="aly-btn-ghost" @click="editOptions.push('')">增加选项</button>
+        <p><label><input v-model="editReviewed" type="checkbox" />我已逐项对照原卷，核对题干、代码、公式及全部选项；图题已补全解题条件。</label></p>
+        <p>标记待核对或缺失图关系的题，须先补齐内容并移除占位说明，才能确认核验完成。</p>
+        <button class="aly-btn" :disabled="savingSource" @click="saveSource">{{ savingSource ? '保存中…' : '保存题面与核验状态' }}</button>
+      </template>
+    </el-dialog>
 
     <!-- 改挂弹层 -->
     <div v-if="searchTarget" class="relink-mask" @click.self="searchTarget = null">

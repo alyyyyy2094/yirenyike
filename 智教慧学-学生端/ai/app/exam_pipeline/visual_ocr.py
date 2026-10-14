@@ -52,7 +52,7 @@ def mark_formula_review(markdown: str) -> str:
     """扫描公式尚未可靠核准：保留转录候选和原页，逐题明牌而不猜指数/底数。"""
     parts = re.split(r'(^\s*\d{1,3}[、.．]\s*(?!\d))', markdown, flags=re.M)
     for index in range(2, len(parts), 2):
-        if re.search(r'\$|\\(?:log|frac|sum|sqrt)|[\^⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉]|\blog\b|对数|时间复杂度', parts[index]):
+        if re.search(r'\$|\\(?:log|frac|sum|sqrt)|[\^⁰¹²³⁴⁵⁶⁷⁸⁹₀-₉]|\blog\b', parts[index]):
             parts[index] = '【公式需原图核验：指数、下标和对数底数未经确认】\n' + parts[index]
     return ''.join(parts)
 
@@ -61,6 +61,7 @@ def mark_formula_review(markdown: str) -> str:
 class RenderedPage:
     pictures: list[str]
     numeric_png: bytes
+    native_text: str = ''
 
 
 def render_pages(path: str) -> list[RenderedPage]:
@@ -90,7 +91,12 @@ def render_pages(path: str) -> list[RenderedPage]:
                     buf=io.BytesIO(); view.convert('RGB').save(buf,format='JPEG',quality=95)
                     encoded.append(base64.b64encode(buf.getvalue()).decode('ascii'))
                     view.close()
-                pages.append(RenderedPage(encoded,numeric_png))
+                textpage = page.get_textpage()
+                try:
+                    native_text = textpage.get_text_range()
+                finally:
+                    textpage.close()
+                pages.append(RenderedPage(encoded,numeric_png,native_text))
             finally:
                 bitmap.close(); page.close()
     return pages
@@ -122,6 +128,12 @@ async def read_visual_paper(path: str) -> str:
             raise ValueError(f"第{index}页视觉核验为空，请重试")
         validate_visual_response(review.content)
         page_text=clean_page_markdown(review.content)
+        from app.exam_pipeline.native_evidence import reconcile_code, reconcile_split_word, read_split_continuation
+        page_text = reconcile_code(page_text, page.native_text)
+        next_native = pages[index].native_text if index < len(pages) else ''
+        if index < len(pages) and not next_native.strip() and '下【待核对】' in page_text and settings.EXAM_NUMERIC_OCR_COMMAND:
+            next_native = await asyncio.to_thread(read_split_continuation, settings.EXAM_NUMERIC_OCR_COMMAND, pages[index].numeric_png)
+        page_text = reconcile_split_word(page_text, page.native_text, next_native)
         if settings.EXAM_NUMERIC_OCR_COMMAND:
             from app.exam_pipeline.numeric_ocr import numeric_text,reconcile_lists
             image_bytes=page.numeric_png

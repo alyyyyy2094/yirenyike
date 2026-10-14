@@ -23,6 +23,9 @@ export interface ExamQuestionItem {
   /** 挂接置信度 0~1；未挂接为 null */
   confidence: number | null
   confirmed: boolean
+  source_reviewed: boolean
+  requires_source_review: boolean
+  source_fingerprint: string
   /** 选项质量 lint 提醒（卷题入库规范清理立项 M2）：确认面板标黄，只提醒不拦截 */
   lint_warnings: string[]
 }
@@ -108,6 +111,18 @@ export const fetchPaperDetail = (paperId: number): Promise<PaperDetail> => {
 
 export const fetchPaperSource = (paperId: number): Promise<Blob> => {
   return request.get(`/exam/papers/${paperId}/source`, { responseType: 'blob' })
+}
+
+export interface SourceReviewDraft {
+  content: string
+  options: string[]
+  question_type: string
+  expected_fingerprint: string
+  reviewed: boolean
+}
+
+export const saveQuestionSource = (questionId: number, draft: SourceReviewDraft): Promise<{id: number; changed: boolean; source_reviewed: boolean}> => {
+  return request.put(`/exam/questions/${questionId}/source-review`, draft)
 }
 
 /** 人工改挂：节点名来自图谱节点搜索结果（不做前端自定义归一化） */

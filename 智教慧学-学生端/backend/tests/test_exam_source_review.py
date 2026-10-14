@@ -67,6 +67,7 @@ class SourceReviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(requires_source_review('由邻接矩阵求图G的最短路径'))
         self.assertTrue(requires_source_review('n²【扫描原卷自动转录：请核验】'))
         self.assertFalse(requires_source_review('人工文本卷的时间复杂度为O(n²)'))
+        self.assertFalse(requires_source_review('求时间复杂度。【扫描原卷自动转录：请核验】'))
 
     async def test_formula_question_is_not_written_even_with_generated_answer(self):
         fixture=test_exam.IngestTests()

@@ -1,5 +1,7 @@
 # 智教慧学 · 学生端（单人自用学习平台）
 
+2026-10-14来源核验闭环：`PUT /api/exam/questions/{id}/source-review`可人工校对题干/选项/题型并显式核验。先升级迁移025，再重启后端；草稿及过期题面核验不能放行。改题清旧答案/挂接，须重新改挂及校验答案；已入库卷拒绝改题。改挂必须核对绑定图真实节点。PDF文字层唯一旁证只修特定代码括号/跨页误标；图与公式不保证自动准确，详见OCR验收文档。
+
 2026-10-14 OCR修复：单文件上限默认200MB，可通过`DOCUMENT_UPLOAD_MAX_MB`调整；独立OCR最多5文件/总大小500MB。大PDF默认20页一批（`OCR_PDF_BATCH_PAGES`），结束页`-1`表示全文；任务页面持续查询真实状态，不以等待10分钟判断失败。下载ZIP保留全文Markdown与分批JSON、图片及源页映射。当前共享分支基于`main@ce6d8f8`，不包含本地整合分支的建议持久化、原题准备及其它未提交修复；无需增加数据库迁移。
 
 
@@ -189,6 +191,7 @@ npm run dev
 | 模块 | 典型接口 |
 | --- | --- |
 | 认证 | `POST /api/auth/register/student`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/profile` |
+| 试卷来源核验 | `PUT /api/exam/questions/{id}/source-review`（校对题干/选项/题型及显式核验；需登录及025迁移，草稿不放行，旧指纹/已入库卷409） |
 | AI 个性化 | `POST /api/ai/agent/chat`、`POST /api/ai/chat/quick`、`POST /api/ai/chat/deep`（需学生登录；服务端注入学习画像，客户端不得指定他人身份或自填画像；真实模型双账号验收已通过 2026-10-07） |
 | 下一题推荐 | `POST /api/practice/recommendation/next`（严格登录；非LLM规则推荐、排除本轮已展示题、返回理由与无答案题干；页面待接，见 docs/B下一题推荐接口.md） |
 | 学习计划 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/B掌握度接口.md）、`GET /api/learning/plans/current`（当前学习计划：结构化计划项+进度+live 掌握度）、`DELETE /api/learning/plans/items/{id}`（移除计划项；均需登录） |

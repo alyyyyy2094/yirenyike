@@ -62,4 +62,8 @@ class ExamQuestion(Base):
     confidence = Column(Float, nullable=True)
     # 人工已裁决过（改挂或显式确认保留）——聚合只看卷子状态，此列供确认页回显
     confirmed = Column(Boolean, default=False, nullable=False)
+    # 核验绑定题面指纹；题面变动后不得沿用旧核验。
+    source_review_hash = Column(String(64), nullable=True)
+    source_reviewed_by = Column(BigInteger, nullable=True)
+    source_reviewed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now())

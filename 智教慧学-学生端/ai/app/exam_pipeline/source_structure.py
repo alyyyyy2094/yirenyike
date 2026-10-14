@@ -45,7 +45,10 @@ def normalize_source_layout(markdown: str) -> str:
     markdown=re.sub(r'(?m)^[ \t]*-\d{1,3}-[ \t]*\n?', '', markdown)
     # 后页明确赋值语句接回此前代码块，页号保留用于来源定位。
     pattern=r'(```[^\n]*\n(?:(?!```).)*?)```(\s*【原卷页：\d+】\s*)([A-Za-z_]\w*(?:\[[^\]\n]+\])*\s*=\s*[^;\n]+;)'
-    return re.sub(pattern,lambda m:m.group(1)+m.group(2)+m.group(3)+'\n```',markdown,flags=re.S)
+    markdown = re.sub(pattern,lambda m:m.group(1)+m.group(2)+m.group(3)+'\n```',markdown,flags=re.S)
+    # 只接回后页实际出现的连续闭括号，不按平衡规则增删任何括号。
+    pattern = r'(```[^\n]*\n(?:(?!```).)*?)```(\s*【原卷页：\d+】\s*)((?:}[ \t]*\n)+)'
+    return re.sub(pattern, lambda m: m.group(1)+m.group(2)+m.group(3)+'```\n', markdown, flags=re.S)
 
 
 def assemble_source_questions(markdown: str, hints: list[ParsedQuestion]):
