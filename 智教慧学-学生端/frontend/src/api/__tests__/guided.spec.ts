@@ -42,4 +42,26 @@ describe('引导请求与后端级别契约', () => {
     await sendGuidedHint(130, { level: 1 }, vi.fn(), vi.fn(), vi.fn(), error)
     expect(error.mock.calls[0]![0].message).toBe('引导参数无效，请检查级别')
   })
+
+  it('只有元数据或思考过程而没有可见正文时不冒充回复完成', async () => {
+    for (const stream of [
+      'data: {"meta":{"lecture":false,"level":1}}\n\ndata: [DONE]\n\n',
+      'data: {"reasoning":"隐藏思考"}\n\ndata: {"content":"  "}\n\ndata: [DONE]\n\n',
+    ]) {
+      setup(new Response(stream))
+      const done = vi.fn(), error = vi.fn()
+      await sendGuidedHint(130, { level: 1 }, vi.fn(), vi.fn(), done, error)
+      expect(done).not.toHaveBeenCalled()
+      expect(error.mock.calls[0]![0].message).toBe('AI 未返回提示内容，请重试')
+    }
+  })
+
+  it('没有DONE的断流显式失败，保留已收到正文供用户查看', async () => {
+    setup(new Response('data: {"content":"收到一段提示"}\n\n'))
+    const chunk = vi.fn(), done = vi.fn(), error = vi.fn()
+    await sendGuidedHint(130, { level: 1 }, vi.fn(), chunk, done, error)
+    expect(chunk).toHaveBeenCalledWith(expect.objectContaining({ content: '收到一段提示' }))
+    expect(done).not.toHaveBeenCalled()
+    expect(error.mock.calls[0]![0].message).toBe('引导回复未完整返回，请重试')
+  })
 })

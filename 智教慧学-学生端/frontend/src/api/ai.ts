@@ -156,6 +156,7 @@ export async function sendGuidedHint(
     const reader = response.body!.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
+    let hasVisibleContent = false
 
     while (true) {
       const { done, value } = await reader.read()
@@ -171,7 +172,8 @@ export async function sendGuidedHint(
 
         const data = trimmed.slice(6)
         if (data === '[DONE]') {
-          onDone()
+          if (hasVisibleContent) onDone()
+          else onError(new Error('AI 未返回提示内容，请重试'))
           return
         }
 
@@ -184,6 +186,7 @@ export async function sendGuidedHint(
             onError(new Error(parsed.error))
             return
           } else if (parsed.content || parsed.reasoning) {
+            if (parsed.content?.trim()) hasVisibleContent = true
             onChunk(parsed)
           }
         } catch {
@@ -192,7 +195,7 @@ export async function sendGuidedHint(
       }
     }
 
-    onDone()
+    onError(new Error('引导回复未完整返回，请重试'))
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') return
     onError(err instanceof Error ? err : new Error(String(err)))
