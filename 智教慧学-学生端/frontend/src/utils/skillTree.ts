@@ -176,8 +176,8 @@ export interface SkillTreeLayout {
   positions: Map<string, { x: number; y: number }>
   /** 层数（=章数） */
   layerCount: number
-  /** 每层标签：章名、节点数、行带首行中心的 y（KG2D 据此画章标签伪节点） */
-  layerLabels: Array<{ y: number; count: number; title: string }>
+  /** 每层标签：章名、节点数、已掌握数、行带首行中心的 y（KG2D 据此画章标签伪节点与行带进度条） */
+  layerLabels: Array<{ y: number; count: number; mastered: number; title: string }>
 }
 
 // 格子 ≥ 最大球径 70 + 球下名字两行；同章一行带内网格排布，层间留依赖边走线空间。
@@ -213,8 +213,32 @@ function pushUniqueList(map: Map<string, GraphNode[]>, key: string, node: GraphN
 }
 
 /**
+ * 章内小节组的排序键（层内分组排序，2026-10-13 用户反馈"看着乱"的治理之一）：
+ * '' = 章头直挂组（主章本身直接挂接，如"树的定义"级章头概念）排最前；
+ * "N.x" 编号小节按编号升序；无编号小节（笔记合并产生的节名）随编号组之后按名字序。
+ * 同组内仍按名字 zh-CN 音序——相关概念（同小节）聚拢成段，替代纯音序把
+ * "二叉树/二叉排序树/线索二叉树"打散到行首行尾的无结构排布。
+ */
+function sectionRank(section: string | undefined): [number, number, number, string] {
+  if (!section) return [0, 0, 0, '']
+  const m = section.match(/^(\d+)(?:\.(\d+))?/)
+  if (m) return [1, parseInt(m[1] as string, 10), m[2] ? parseInt(m[2], 10) : -1, section]
+  return [1, Number.MAX_SAFE_INTEGER, 0, section]
+}
+
+function compareSectionRank(a: string | undefined, b: string | undefined): number {
+  const ra = sectionRank(a)
+  const rb = sectionRank(b)
+  for (let i = 0; i < ra.length; i += 1) {
+    if (ra[i] !== rb[i]) return (ra[i] as number) - (rb[i] as number)
+  }
+  return 0
+}
+
+/**
  * 技能树专属布局：按**挂接章的教材序**分层（第1章在上、第8章在下，合并笔记章靠后），
- * 层内按名字 zh-CN 音序网格排布。章/节节点不参与布局。
+ * 层内按小节组排序（skillSection 注入，''=章头直挂组最前；无注入时退化为纯名字音序），
+ * 组内名字 zh-CN 音序。章/节节点不参与布局。
  *
  * 2026-10-12 拍板修订（原"依赖最长链分层"）：真实图数据体检发现依赖边存在概念粒度
  * 不一致的链式噪声（细术语逐词互挂，最长链 14+ 层，逐段都"合理"串联却荒谬），撑不起
@@ -232,12 +256,14 @@ export function computeSkillTreeLayout(data: GraphData): SkillTreeLayout {
     chapterOrderOf(a) - chapterOrderOf(b) || a.localeCompare(b, 'zh-CN'))
 
   const positions = new Map<string, { x: number; y: number }>()
-  const layerLabels: Array<{ y: number; count: number; title: string }> = []
+  const layerLabels: Array<{ y: number; count: number; mastered: number; title: string }> = []
   let yOffset = 0
   for (const chapter of chapters) {
     const members = (byChapter.get(chapter) || [])
       .slice()
-      .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+      .sort((a, b) =>
+        compareSectionRank(a.skillSection, b.skillSection)
+        || a.name.localeCompare(b.name, 'zh-CN'))
     members.forEach((n, i) => {
       positions.set(n.id, {
         x: (i % MAX_COLS) * CELL_W + CELL_W / 2,
@@ -248,12 +274,65 @@ export function computeSkillTreeLayout(data: GraphData): SkillTreeLayout {
     layerLabels.push({
       y: yOffset + CELL_H / 2,
       count: members.length,
+      mastered: members.filter(n => (n.mastery ?? 0) >= UNLOCK_BAR).length,
       title: `${chapter} · ${members.length} 点`,
     })
     yOffset += rows * CELL_H + LAYER_GAP_Y
   }
 
   return { positions, layerCount: chapters.length, layerLabels }
+}
+
+/**
+ * 每个 Chapter 节点 → 所属"根章直接子章"的名字与深度（根章自身 → 自身名字、深度 0）。
+ * 供 KnowledgeExplore 做技能树小节组注入：知识点的直接挂接章里，根与主章一致、
+ * 深度最大（最具体）的那个小节即其层内分组。与 computeMainChapters 的上溯口径一致。
+ */
+export function computeChapterRootNames(
+  nodes: GraphNode[],
+  edges: GraphEdge[],
+): Map<string, { root: string; depth: number }> {
+  const nodeById = new Map(nodes.map(n => [n.id, n]))
+  const parentOf = new Map<string, string>()
+  for (const e of edges) {
+    if ((e.relationship_name || '').trim() !== '包含') continue
+    const s = nodeById.get(e.source)
+    const t = nodeById.get(e.target)
+    if (!s || !t || s.type !== 'Chapter' || t.type !== 'Chapter' || s.id === t.id) continue
+    if (!parentOf.has(t.id)) parentOf.set(t.id, s.id)
+  }
+  const cache = new Map<string, { root: string; depth: number }>()
+  const resolve = (cid: string): { root: string; depth: number } => {
+    const hit = cache.get(cid)
+    if (hit) return hit
+    const chain: string[] = []
+    const seen = new Set<string>([cid])
+    let cur = cid
+    while (!cache.has(cur)) {
+      chain.push(cur)
+      const parent = parentOf.get(cur)
+      // 停在顶层章的直接子章（parent 是顶层 / 无 parent，与 computeMainChapters 同口径），或防环兜底
+      if (!parent || parent === cur || seen.has(parent) || !parentOf.get(parent)) break
+      seen.add(parent)
+      cur = parent
+    }
+    // 命中缓存提前停：chain 里存的是爬过的每一步（cached cur 未入 chain），步数=chain.length；
+    // 正常断点停（cur 即根章直接子章）：步数=chain.length-1
+    const cached = cache.get(cur)
+    const steps = cached ? chain.length : Math.max(0, chain.length - 1)
+    const result = {
+      root: cached ? cached.root : (nodeById.get(cur)?.name || '未挂接'),
+      depth: (cached?.depth ?? 0) + steps,
+    }
+    for (const id of chain) cache.set(id, result)
+    return result
+  }
+  const result = new Map<string, { root: string; depth: number }>()
+  for (const n of nodes) {
+    if (n.type !== 'Chapter') continue
+    result.set(n.id, resolve(n.id))
+  }
+  return result
 }
 
 // ── 学习路径生成（docs/plans/智教慧学-学习路径-依赖补齐路径生成.md，2026-10-12 立项）────

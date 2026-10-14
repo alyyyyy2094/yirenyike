@@ -3,8 +3,11 @@
 格式参照 Keep a Changelog；每条对应一次功能/修复合并，同一版本内追加。
 类型：Added（新增）/ Changed（变更）/ Fixed（修复）/ Removed（移除）。
 
+- **fix（2026-10-14）：技能树浏览器自验打回三连修 + 定位错位根治**——①缩放因子测量误用（`transformCoordToGlobal` 单位向量含 symbolSize 语义，球被放大 symbolSize/2 倍整屏巨球）改为「两节点布局间距/像素间距」之比；②zoom 采样 break 写在坐标收集循环内（只剩 2 球）移出；③DOM 名字在 0×0 锚点容器下逐字竖排，改定宽 150px；④**定位错位根治**：实测确认 canvas 命中与 DOM 叠加层 roam 后有约一列错位窗口（点「树的判定」开「统一结点结构」）——节点点击/双击/悬停改由水球 DOM 层承接（球即视觉本体，机制上不可能错位），滚轮/拖拽克隆转发 zrender viewport root，rendered 同步一律并入 rAF（flush 周期内同步读 transform 可能拿中间值）。浏览器实测：点「顺序表」开顺序表、放大态点「删除」开删除、球上滚轮缩放/拖拽转发正常。
+- **fix（2026-10-14）：OCR 批次 PDF 写出补基目录包含性校验**——commit 门禁（Mimosa）将 `batching.py write_pdf_batch` 的变量路径写入标为「路径穿越」high 拦截提交；沿调用链核实为误报（`upload.path` 服务端 mkstemp、`batch_path` 服务端 temp_dir 拼接，无用户可控来源），经拍板仍做防御性加固：`write_pdf_batch` 增可选 `base_dir` 参数（`_ensure_within` 解析后越界 ValueError），调用方传 `temp_dir`，行为零变化；`test_ocr_batches.py` 新增越界拒绝/目录内正常写出断言，专项 5 项全过。low 项（抽题 random.choice）维持既有拍板接受。
+- **fix（2026-10-14）：技能树浏览器自验打回三连修 + 定位错位根治**——①缩放因子测量误用（`transformCoordToGlobal` 单位向量含 symbolSize 语义，球被放大 symbolSize/2 倍整屏巨球）改为「两节点布局间距/像素间距」之比；②zoom 采样 break 写在坐标收集循环内（只剩 2 球）移出；③DOM 名字在 0×0 锚点容器下逐字竖排，改定宽 150px；④**定位错位根治**：实测确认 canvas 命中与 DOM 叠加层 roam 后有约一列错位窗口（点「树的判定」开「统一结点结构」）——节点点击/双击/悬停改由水球 DOM 层承接（球即视觉本体，机制上不可能错位），滚轮/拖拽克隆转发 zrender viewport root，rendered 同步一律并入 rAF（flush 周期内同步读 transform 可能拿中间值）。浏览器实测：点「顺序表」开顺序表、放大态点「删除」开删除、球上滚轮缩放/拖拽转发正常。
+- **技能树视觉降噪与交互定位治理（2026-10-14，feature/kg-skill-view-ux，纯前端）**：回应用户"图看着乱、交互有定位延迟/不正确"。**P0 定位**——DOM 水球叠加层引入缩放因子（球尺寸/文字偏移/边裁切/线宽箭头随 zoom，可见球与命中区重合，治"点球边缘没反应、缩小后叠成一片"）、单击即时响应（删 220ms 双击区分延迟）、水波/脉冲动画分级（仅进行中/薄弱球，未学/已掌握静态）、ResizeObserver 挂容器（侧栏开合不再裁剪）；**P1 降噪**——技能树依赖边默认按需点亮（悬停邻接+前置链路，其余近隐，新增「全部依赖边」开关）、指向锁定知识点的边灰虚线语义化、层内按小节分组排序（`skillSection` 注入 + `computeChapterRootNames`，同小节概念聚拢替代纯音序打散）、DOM 名字碰撞剔除（贪心，链路/焦点优先，hover 恒显）、跨行带长边改"竖出—横穿行间—竖入"贝塞尔走线；**P2 结构**——水球迁 canvas 方案评估后不采用（连续动画+富样式下 DOM 更优，目标已由缩放因子达成）、行带"已掌握 X/N"进度条（`layerLabels.mastered`）、zoom<0.5 compact 态（文字退场+动画暂停）。验证：vue-tsc 0、vitest **97** 过（92 旧+5 新）、生产构建通过。
 - **AI 重任务并发修复（2026-10-14）**：PDF 解析期间 AI 问答被卡死的根因是 MinerU 的 `aio_do_parse` 对 `pipeline` 后端同步直调 `_process_pipeline`，独占 ai 单进程事件循环——现改为同步入口 `do_parse` + `asyncio.to_thread`（vlm 后端维持异步），并把 KG 建图/合并预览的同步 AGE 读写一起放线程池；新增 `EMBED_WORKER` 开关让 worker 可独立进程运行（`python -m app.tasks.worker`），重任务与在线问答彻底隔离。
-
 - **OCR上传与长文档修复（2026-10-14）**：单文件默认200MB可配置，大PDF自动分批与汇总，页面显示真实批次进度，移除10分钟假失败。
 
 ## [0.1.0] - 2026-10-04

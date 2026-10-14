@@ -40,6 +40,9 @@ const props = defineProps<{
   layoutMode?: 'force' | 'cluster' | 'skill'
   /** 搜索命中等焦点节点：名字常显（标签分级的一部分） */
   focusNodeId?: string | null
+  /** 技能树模式：默认只点亮悬停/焦点前置链路相关的依赖边（其余压到近隐、锁定目标灰虚线），
+   *  打开后全部按常规强度显示 */
+  skillEdgesAll?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -51,11 +54,18 @@ const chartRef = ref<HTMLElement>()
 const edgeOverlayRef = ref<SVGSVGElement>()
 const waveOverlayRef = ref<HTMLElement>()
 const chartInstance = shallowRef<echarts.ECharts>()
-let clickTimer: ReturnType<typeof setTimeout> | null = null
 let waveOverlayFrame: number | null = null
 const waveOverlayNodes = new Map<string, HTMLElement>()
 const edgeOverlayGroups = new Map<string, SVGGElement>()
 let edgeOverlayMode: boolean | null = null
+/** 行带掌握进度条（技能树模式）：章名标签下方的"已掌握 X/N"比例条 */
+const LAYER_BAR_WIDTH = 120
+let skillLayerStats: Array<{ title: string; count: number; mastered: number }> = []
+const layerProgressEls = new Map<string, HTMLElement>()
+/** 名字/百分比文字的可读缩放下限：低于此值叠加层进入 compact（隐藏文字，靠 hover/tooltip 兜底） */
+const ZOOM_TEXT_MIN = 0.5
+/** 名字碰撞剔除结果（P1 降噪）：本帧被挤掉的节点 id */
+const culledWaveNames = new Set<string>()
 const DEPENDENCY_RELATIONS = new Set(['依赖', '前提'])
 const RELATION_COLORS: Record<string, string> = {
   使用: '#A78BFA',
@@ -158,12 +168,17 @@ function waveNameVisible(nodeId: string): boolean {
   return props.showLabels || currentLabelTier.has(nodeId) || hoveredNodeId === nodeId
 }
 
-/** hover 态直接切换单个水球名字（布局静止停帧后帧循环不会刷新 DOM） */
+/** hover 态直接切换单个水球名字（布局静止停帧后帧循环不会刷新 DOM）。
+ *  被碰撞剔除挤掉的名字只有 hover 自己才回来。 */
 function setWaveNameDisplay(nodeId: string | null) {
   if (!nodeId) return
   const overlayNode = waveOverlayNodes.get(nodeId)
   const name = overlayNode?.querySelector('.kg-wave-name') as HTMLElement | null
-  if (name) name.style.display = waveNameVisible(nodeId) ? '' : 'none'
+  if (name) {
+    name.style.display = nodeId === hoveredNodeId
+      || (waveNameVisible(nodeId) && !culledWaveNames.has(nodeId))
+      ? '' : 'none'
+  }
 }
 
 /** 水球模式下球体近乎透明，文字浮在画布上——浅色主题下白色不可读。
@@ -247,6 +262,31 @@ function buildChartNode(node: GraphNode, tier: Set<string>): ChartNodePayload {
 function initChart() {
   if (!chartRef.value) return
 
+  /** 水球层收到的滚轮/按下原样克隆转发给 zrender 监听面（viewport root，容器子元素——
+   *  dispatchEvent 只在目标及其祖先触发监听，转发到容器收不到），并阻断冒泡避免双份。 */
+  function forwardRoamToChart(e: Event) {
+    if (!chartInstance.value) return
+    e.stopPropagation()
+    e.preventDefault()
+    const zr = chartInstance.value.getZr() as any
+    const dom: HTMLElement | undefined = zr?.painter?.getViewportRoot?.() ?? chartInstance.value.getDom()
+    if (!dom) return
+    if (e instanceof WheelEvent) {
+      dom.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: false, cancelable: true,
+        clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY,
+        deltaX: e.deltaX, deltaY: e.deltaY, deltaZ: e.deltaZ, deltaMode: e.deltaMode,
+      }))
+    } else if (e instanceof MouseEvent) {
+      dom.dispatchEvent(new MouseEvent(e.type, {
+        bubbles: false, cancelable: true,
+        clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY,
+        button: e.button, buttons: e.buttons, detail: e.detail,
+        altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey,
+      }))
+    }
+  }
+
   // 显式 2x 渲染：Windows 125%/150% 显示缩放下 1:1 画布会被拉伸发糊
   const dpr = Math.max(window.devicePixelRatio || 1, 2)
   chartInstance.value = echarts.init(chartRef.value, undefined, { devicePixelRatio: dpr })
@@ -255,44 +295,20 @@ function initChart() {
     overlayLastSignature = ''
     scheduleOverlayUpdate()
   })
-  chartInstance.value.on('click', (params: any) => {
-    if (params.dataType === 'node' && params.data.rawNode) {
-      if (clickTimer) clearTimeout(clickTimer)
-      clickTimer = setTimeout(() => {
-        clickTimer = null
-        emit('nodeClick', params.data.rawNode)
-      }, 220)
-    }
-  })
-  chartInstance.value.on('dblclick', (params: any) => {
-    if (params.dataType === 'node' && params.data.rawNode) {
-      if (clickTimer) {
-        clearTimeout(clickTimer)
-        clickTimer = null
-      }
-      emit('nodeDblClick', params.data.rawNode)
-    }
-  })
-  // hover 聚焦（focus+context）：点亮邻接边、其余边进一步压暗；水球名字临时显示
-  chartInstance.value.on('mouseover', (params: any) => {
-    if (params.dataType !== 'node') return
-    hoveredNodeId = params.data?.id != null ? String(params.data.id) : null
-    applyEdgeFocus()
-    setWaveNameDisplay(hoveredNodeId)
-  })
-  chartInstance.value.on('mouseout', (params: any) => {
-    if (params.dataType !== 'node') return
-    const id = params.data?.id != null ? String(params.data.id) : null
-    if (hoveredNodeId === id) hoveredNodeId = null
-    applyEdgeFocus()
-    setWaveNameDisplay(id)
-  })
+  // 水球层拦截了球区域的原始事件——滚轮缩放/拖拽平移原样转发给 ECharts 容器，
+  // 漫游手感与直点 canvas 一致（球不挡漫游）
+  if (waveOverlayRef.value) {
+    waveOverlayRef.value.addEventListener('wheel', forwardRoamToChart, { passive: false })
+    waveOverlayRef.value.addEventListener('mousedown', forwardRoamToChart)
+  }
+  // 节点的点击/双击/悬停改由水球 DOM 层承接（球即视觉本体，见 createWaveOverlayNode）
+  // ——canvas 命中测试与 DOM 叠加层是两套坐标，roam 后存在错位窗口（点 A 开 B）；
+  //   DOM 交互从机制上消灭该类错位。滚轮/拖拽经 forwardRoamToChart 转发回 ECharts。
   // 视图变化的兜底唤醒：滚轮/拖拽走 graphRoam，但工具栏放大/缩小/重置与任何程序化
   // setOption 只触发图表重绘、不触发 graphRoam——不挂这里，叠加层会停在旧坐标，
   // 放大后"鼠标悬停/点击命中的是左边的知识点"（坐标已变、水球没动）。
-  chartInstance.value.on('rendered', () => {
-    scheduleOverlayUpdate()
-  })
+  // 同帧优先（2026-10-14）：渲染完成回调里直接同步，交互期间叠加层与画布同一帧落位。
+  chartInstance.value.on('rendered', onChartRendered)
 
   updateChart()
 }
@@ -319,6 +335,10 @@ function updateChart() {
   const skillLayout = useDeterministic && props.layoutMode === 'skill'
     ? computeSkillTreeLayout(props.data)
     : null
+  // 行带掌握进度条数据源（updateLayerProgress 消费；离开技能树模式置空即自动清除）
+  skillLayerStats = skillLayout
+    ? skillLayout.layerLabels.map(l => ({ title: l.title, count: l.count, mastered: l.mastered }))
+    : []
   const layoutPositions = useDeterministic
     ? (skillLayout ? skillLayout.positions
       : computeClusterLayout({ nodes: filteredNodes, edges: filteredEdges, stats: props.data.stats }))
@@ -464,8 +484,9 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
   // 签名含 locked 与 chapterColor：技能树开关切换 / 章色注入时叠加层缓存失效重建
   // （重建即触发入场动画——解锁瞬间与切换视图都有可见过渡）
   wrapper.dataset.signature = `${node.mastery ?? 'na'}:${node.degree ?? 0}:${node.locked ? 1 : 0}:${node.chapterColor ?? ''}`
-  wrapper.style.width = `${symbolSize}px`
-  wrapper.style.height = `${symbolSize + 36}px`
+  wrapper.dataset.base = String(symbolSize)
+  // 水球动画分级（降噪）：仅进行中/薄弱（<0.7 档）的球带水波/脉冲动画，未学与已掌握静态
+  if (hasMastery && mastery < 0.7) wrapper.classList.add('kg-wave-live')
 
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('viewBox', '0 0 100 100')
@@ -481,15 +502,41 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
       <path class="kg-wave-motion" d="M0 ${waveTop + 2} Q25 ${waveTop - 6} 50 ${waveTop + 2} T100 ${waveTop + 2} V100 H0 Z" fill="${bandColor}" opacity="0.82" />
       <path d="M0 ${waveTop + 8} Q25 ${waveTop} 50 ${waveTop + 8} T100 ${waveTop + 8}" fill="none" stroke="#fff" stroke-opacity="0.42" stroke-width="2" />
     </g>
-    <circle cx="50" cy="50" r="44" fill="none" stroke="${ringColor}" stroke-opacity="0.8" stroke-width="2" />
+    <circle cx="50" cy="50" r="44" fill="none" stroke="${ringColor}" stroke-opacity="0.8" stroke-width="2" ${node.locked ? 'stroke-dasharray="5 4"' : ''} />
     <circle class="kg-wave-pulse" cx="50" cy="50" r="48" fill="none" stroke="${bandColor}" stroke-opacity="0.32" stroke-width="2" />
     <text x="50" y="57" text-anchor="middle" class="kg-wave-percent">${percentText}</text>
   `
+  // wrapper 是 0×0 锚点（transform 定位到节点圆心），球与文字均为锚点的绝对定位子元素——
+  // 缩放时只改球的尺寸与文字的 top 偏移（updateWaveOverlayPositions），名字保持可读字号
+  svg.style.left = `${-symbolSize / 2}px`
+  svg.style.top = `${-symbolSize / 2}px`
+  // DOM 交互层：球即视觉本体——点击/双击/悬停以球自身为准，从机制上消灭
+  // canvas 命中与叠加层的坐标错位（roam 后"点 A 开 B"）；转发见 forwardRoamToChart
+  svg.style.pointerEvents = 'auto'
+  svg.addEventListener('click', (e) => {
+    e.stopPropagation()
+    emit('nodeClick', node)
+  })
+  svg.addEventListener('dblclick', (e) => {
+    e.stopPropagation()
+    emit('nodeDblClick', node)
+  })
+  svg.addEventListener('mouseenter', () => {
+    hoveredNodeId = node.id
+    applyEdgeFocus()
+    setWaveNameDisplay(node.id)
+  })
+  svg.addEventListener('mouseleave', () => {
+    if (hoveredNodeId === node.id) hoveredNodeId = null
+    applyEdgeFocus()
+    setWaveNameDisplay(node.id)
+  })
   wrapper.appendChild(svg)
 
   const name = document.createElement('div')
   name.className = 'kg-wave-name'
   name.textContent = node.locked ? `🔒 ${node.name}` : node.name
+  name.style.top = `${symbolSize / 2 + 12}px`
   name.style.display = waveNameVisible(node.id) ? '' : 'none'
   wrapper.appendChild(name)
 
@@ -498,6 +545,7 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
     const dot = document.createElement('span')
     dot.className = 'kg-wave-chapter-dot'
     dot.style.background = node.chapterColor
+    dot.style.top = `${symbolSize / 2 + 3}px`
     if (node.chapterName) dot.title = node.chapterName
     wrapper.insertBefore(dot, name)
   }
@@ -522,30 +570,56 @@ function clearOverlays() {
   }
   clearWaveOverlayNodes()
   clearEdgeOverlay()
+  for (const el of layerProgressEls.values()) el.remove()
+  layerProgressEls.clear()
+  culledWaveNames.clear()
 }
 
-function collectGraphPositions(): Map<string, [number, number]> {
+function collectGraphPositions(): { positions: Map<string, [number, number]>; zoom: number } {
   const positions = new Map<string, [number, number]>()
-  if (!chartInstance.value) return positions
+  let zoom = 1
+  if (!chartInstance.value) return { positions, zoom }
   const seriesModel = (chartInstance.value as any).getModel?.().getSeriesByIndex(0) as any
   const data = seriesModel?.getData?.()
-  if (!data) return positions
+  if (!data) return { positions, zoom }
 
+  // 全局缩放因子 = 两节点「布局坐标间距 / 全局像素间距」之比。注意不能用图形元素
+  // 自身的 transform 量测（局部 1 单位 ≈ 半个球径，scale 含 symbolSize 语义而非视图
+  // 缩放——首版误用把球放大 symbolSize/2 倍，整屏巨球重叠，2026-10-14 用户截图打回）。
+  // 先收集完全部坐标，再取头两个布局可分辨的节点算比例（不能在收集循环里提前 break）。
+  let refLayout: [number, number] | null = null
+  let refGlobal: [number, number] | null = null
   for (let index = 0; index < data.count(); index += 1) {
     const graphic = data.getItemGraphicEl(index) as any
     const layout = data.getItemLayout(index) as [number, number] | undefined
     const point = graphic?.transformCoordToGlobal?.(0, 0) || layout
     if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) continue
     positions.set(String(data.getId(index)), [point[0], point[1]])
+    if (layout && Number.isFinite(layout[0]) && Number.isFinite(layout[1])) {
+      if (!refLayout || !refGlobal) {
+        refLayout = [layout[0], layout[1]]
+        refGlobal = [point[0], point[1]]
+      } else if (Math.hypot(layout[0] - refLayout[0], layout[1] - refLayout[1]) > 1e-6) {
+        const dLayout = Math.hypot(layout[0] - refLayout[0], layout[1] - refLayout[1])
+        const dGlobal = Math.hypot(point[0] - refGlobal[0], point[1] - refGlobal[1])
+        if (Number.isFinite(dGlobal) && dGlobal > 1e-6) zoom = dGlobal / dLayout
+      }
+    }
   }
-  return positions
+  return { positions, zoom }
 }
 
-function updateWaveOverlayPositions(positions: Map<string, [number, number]>) {
-  if (!props.showMasteryWave || !waveOverlayRef.value) return
+function updateWaveOverlayPositions(positions: Map<string, [number, number]>, zoom: number) {
+  if (!waveOverlayRef.value) return
+
+  const compact = zoom < ZOOM_TEXT_MIN
+  waveOverlayRef.value.dataset.compact = compact ? '1' : '0'
+  const zq = Math.round(zoom * 100) / 100
 
   const nodeMap = new Map(props.data.nodes.map(node => [node.id, node]))
   const activeIds = new Set<string>()
+  interface NameCandidate { id: string; x: number; y: number; width: number; priority: number }
+  const nameCandidates: NameCandidate[] = []
   for (const [nodeId, point] of positions) {
     const node = nodeMap.get(nodeId)
     // 章/知识点统一水球化（buildChartNode 已将节点设为透明），漏画任何一类都会隐身
@@ -561,13 +635,40 @@ function updateWaveOverlayPositions(positions: Map<string, [number, number]>) {
       waveOverlayNodes.set(nodeId, overlayNode)
       waveOverlayRef.value.appendChild(overlayNode)
     }
-    const name = overlayNode.querySelector('.kg-wave-name') as HTMLElement | null
-    if (name) name.style.display = waveNameVisible(nodeId) ? '' : 'none'
-    // 定位的是水波纹圆本身，而不是包含下方名称的整个容器，保证边的中心线
-    // 与节点视觉圆心重合。
-    const symbolSize = Math.max(30, Math.min(70, 20 + (node.degree || 0) * 3))
-    overlayNode.style.transform = `translate(${point[0] - symbolSize / 2}px, ${point[1] - symbolSize / 2}px)`
+    // 动画分级随掌握度实时翻转（0.7 跨线瞬间球从静态切水波）
+    overlayNode.classList.toggle('kg-wave-live', node.mastery != null && (node.mastery as number) < 0.7)
+    // 锚点定位：wrapper 平移到节点圆心，球尺寸与文字 top 偏移按缩放因子更新
+    overlayNode.style.transform = `translate(${point[0]}px, ${point[1]}px)`
+    const baseSize = Number(overlayNode.dataset.base || 0)
+    if (baseSize && overlayNode.dataset.z !== String(zq)) {
+      overlayNode.dataset.z = String(zq)
+      const scaled = baseSize * zq
+      const svgEl = overlayNode.querySelector('svg') as SVGSVGElement | null
+      if (svgEl) {
+        svgEl.setAttribute('width', String(scaled))
+        svgEl.setAttribute('height', String(scaled))
+        svgEl.style.left = `${-scaled / 2}px`
+        svgEl.style.top = `${-scaled / 2}px`
+      }
+      const dot = overlayNode.querySelector('.kg-wave-chapter-dot') as HTMLElement | null
+      if (dot) dot.style.top = `${scaled / 2 + 3}px`
+      const name = overlayNode.querySelector('.kg-wave-name') as HTMLElement | null
+      if (name) name.style.top = `${scaled / 2 + 12}px`
+    }
+    // 名字碰撞剔除候选（compact 态名字全隐无需候选；hover 名字不进候选恒显示）
+    if (!compact && waveNameVisible(nodeId) && nodeId !== hoveredNodeId) {
+      const textLen = node.locked ? node.name.length + 2 : node.name.length
+      nameCandidates.push({
+        id: nodeId,
+        x: point[0],
+        y: point[1] + (baseSize * zq) / 2 + 14,
+        width: Math.min(150, textLen * 12 + 8),
+        priority: dependencyChainNodes.has(nodeId) || props.focusNodeId === nodeId ? 1 : 2,
+      })
+    }
   }
+
+  cullWaveNames(nameCandidates)
 
   for (const [nodeId, overlayNode] of waveOverlayNodes) {
     if (!activeIds.has(nodeId)) {
@@ -577,8 +678,40 @@ function updateWaveOverlayPositions(positions: Map<string, [number, number]>) {
   }
 }
 
-function createEdgeOverlayGroup(edge: { source: string; target: string; relationship_name: string }): SVGGElement {
-  const relationColor = getRelationColor(edge)
+/** 名字碰撞剔除（贪心，2026-10-14 降噪）：DOM 名字不参与 ECharts labelLayout 的碰撞
+ *  处理，大图常显名字（枢纽/薄弱/链路）互相压盖只能在这里治。同一水平带内按
+ *  优先级（链路/焦点 > 其余分级常显）→ y → x 排序，区间重叠的后者隐藏。 */
+function cullWaveNames(candidates: Array<{ id: string; x: number; y: number; width: number; priority: number }>) {
+  culledWaveNames.clear()
+  candidates.sort((a, b) => a.priority - b.priority || a.y - b.y || a.x - b.x)
+  const occupied = new Map<number, Array<[number, number]>>() // 水平带 → 已占名字区间
+  for (const c of candidates) {
+    const band = Math.round(c.y / 34)
+    const intervals = occupied.get(band) || []
+    const left = c.x - c.width / 2 - 4
+    const right = c.x + c.width / 2 + 4
+    if (intervals.some(([il, ir]) => left < ir && il < right)) {
+      culledWaveNames.add(c.id)
+      continue
+    }
+    intervals.push([left, right])
+    occupied.set(band, intervals)
+  }
+  for (const [nodeId, overlayNode] of waveOverlayNodes) {
+    const name = overlayNode.querySelector('.kg-wave-name') as HTMLElement | null
+    if (!name) continue
+    if (nodeId === hoveredNodeId) {
+      name.style.display = ''
+      continue
+    }
+    name.style.display = waveNameVisible(nodeId) && !culledWaveNames.has(nodeId) ? '' : 'none'
+  }
+}
+
+function createEdgeOverlayGroup(
+  edge: { source: string; target: string; relationship_name: string },
+  meta: { skill: boolean; lockedTarget: boolean; allEdges: boolean },
+): SVGGElement {
   const relationName = edge.relationship_name.trim()
   const isDependency = DEPENDENCY_RELATIONS.has(relationName)
   const isStructural = relationName === '包含'
@@ -586,8 +719,23 @@ function createEdgeOverlayGroup(edge: { source: string; target: string; relation
   // 边分级降噪（可视化第一批）："包含"=章节树骨架，灰细线几乎隐入背景；
   // 依赖/前提=语义边稍强；其余引用边次之。全局发光撤除——glow 仅在
   // hover 邻域（applyEdgeFocus）点亮，763 条 blur 光晕叠加的"发糊"由此消除。
-  const baseWidth = isStructural ? 1.2 : isDependency ? 2.0 : 1.5
-  const baseOpacity = isStructural ? 0.14 : isDependency ? 0.34 : 0.22
+  // 技能树语义化（2026-10-14）：指向锁定知识点的依赖边 = 灰虚线（"这条路还锁着"），
+  // 可学目标 = 蓝实线；非焦点依赖边默认压到近隐（悬停/前置链路点亮），"全部依赖边"
+  // 开关恢复常规强度——67 条跨章长边全部常显是技能树"看着乱"的主要来源。
+  let baseWidth = isStructural ? 1.2 : isDependency ? 2.0 : 1.5
+  let baseOpacity = isStructural ? 0.14 : isDependency ? 0.34 : 0.22
+  let color = getRelationColor(edge)
+  let dashed = ''
+  if (meta.skill && isDependency) {
+    if (meta.lockedTarget) {
+      color = '#94A3B8'
+      baseWidth = 1.4
+      baseOpacity = meta.allEdges ? 0.2 : 0.1
+      dashed = '6 5'
+    } else {
+      baseOpacity = meta.allEdges ? 0.34 : 0.15
+    }
+  }
 
   const group = document.createElementNS('http://www.w3.org/2000/svg', 'g')
   group.classList.add('kg-edge-group')
@@ -596,24 +744,29 @@ function createEdgeOverlayGroup(edge: { source: string; target: string; relation
   group.dataset.relation = relationName
   group.dataset.baseWidth = String(baseWidth)
   group.dataset.baseOpacity = String(baseOpacity)
+  group.dataset.skill = meta.skill ? '1' : '0'
+  // 样式签名：锁定态 / 全显开关变化时重建（虚线与基础透明度烘焙在元素上）
+  group.dataset.key = `${meta.allEdges ? 1 : 0}:${meta.lockedTarget ? 1 : 0}`
 
-  const glow = document.createElementNS('http://www.w3.org/2000/svg', 'line')
+  const glow = document.createElementNS('http://www.w3.org/2000/svg', 'path')
   glow.classList.add('kg-edge-glow')
-  glow.setAttribute('stroke', relationColor)
+  glow.setAttribute('stroke', color)
   glow.setAttribute('stroke-width', '9')
   glow.setAttribute('stroke-linecap', 'round')
   glow.setAttribute('opacity', '0')
 
-  const line = document.createElementNS('http://www.w3.org/2000/svg', 'line')
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'path')
   line.classList.add('kg-edge-core')
-  line.setAttribute('stroke', relationColor)
+  line.setAttribute('stroke', color)
   line.setAttribute('stroke-width', String(baseWidth))
   line.setAttribute('stroke-linecap', 'round')
+  line.setAttribute('stroke-linejoin', 'round')
+  if (dashed) line.setAttribute('stroke-dasharray', dashed)
   line.setAttribute('opacity', String(baseOpacity))
 
   const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'polygon')
   arrow.classList.add('kg-edge-arrow')
-  arrow.setAttribute('fill', relationColor)
+  arrow.setAttribute('fill', color)
   arrow.setAttribute('opacity', '0.6')
   if (isStructural) arrow.setAttribute('display', 'none')
 
@@ -622,11 +775,13 @@ function createEdgeOverlayGroup(edge: { source: string; target: string; relation
 }
 
 /** hover 聚焦 + 前置链路：hover 邻接边最强（glow+加粗提亮），焦点节点的
- *  前置链路边次强（回答"要先经过什么"），hover 时其余边压暗到基础态四成 */
+ *  前置链路边次强（回答"要先经过什么"），hover 时其余边压暗到基础态四成。
+ *  线宽统一乘当前缩放因子（限制区间防过细/过粗），与随 zoom 缩放的球保持比例。 */
 function applyEdgeFocus() {
+  const zoomK = Math.max(0.75, Math.min(1.5, overlayCurrentZoom))
   for (const group of edgeOverlayGroups.values()) {
-    const glow = group.children[0] as SVGLineElement
-    const line = group.children[1] as SVGLineElement
+    const glow = group.children[0] as SVGPathElement
+    const line = group.children[1] as SVGPathElement
     const arrow = group.children[2] as SVGPolygonElement
     if (!glow || !line || !arrow) continue
     const baseWidth = Number(group.dataset.baseWidth || 1.5)
@@ -638,17 +793,17 @@ function applyEdgeFocus() {
     const inChain = dependencyChainEdges.has(`${source}->${target}:${group.dataset.relation}`)
     if (active) {
       glow.setAttribute('opacity', '0.3')
-      line.setAttribute('stroke-width', String(baseWidth * 1.5 + 0.6))
+      line.setAttribute('stroke-width', String((baseWidth * 1.5 + 0.6) * zoomK))
       line.setAttribute('opacity', String(Math.min(0.95, baseOpacity * 3 + 0.25)))
       if (arrow.getAttribute('display') !== 'none') arrow.setAttribute('opacity', '1')
     } else if (inChain && !dimmed) {
       glow.setAttribute('opacity', '0.2')
-      line.setAttribute('stroke-width', String(baseWidth * 1.2 + 0.3))
+      line.setAttribute('stroke-width', String((baseWidth * 1.2 + 0.3) * zoomK))
       line.setAttribute('opacity', String(Math.min(0.8, baseOpacity * 2.5 + 0.2)))
       if (arrow.getAttribute('display') !== 'none') arrow.setAttribute('opacity', '0.9')
     } else {
       glow.setAttribute('opacity', '0')
-      line.setAttribute('stroke-width', String(baseWidth))
+      line.setAttribute('stroke-width', String(baseWidth * zoomK))
       line.setAttribute('opacity', String(baseOpacity * (dimmed ? (inChain ? 0.7 : 0.45) : 1)))
       if (arrow.getAttribute('display') !== 'none') {
         arrow.setAttribute('opacity', dimmed ? (inChain ? '0.6' : '0.28') : '0.6')
@@ -663,15 +818,20 @@ function getNodeRadius(node: GraphNode): number {
   return symbolSize * (props.showMasteryWave ? 0.48 : 0.5)
 }
 
-function updateEdgeOverlayPositions(positions: Map<string, [number, number]>) {
+function updateEdgeOverlayPositions(positions: Map<string, [number, number]>, zoom: number) {
   if (!edgeOverlayRef.value) return
 
+  const skillMode = props.layoutMode === 'skill'
+  const allEdges = Boolean(props.skillEdgesAll)
   const currentMode = Boolean(props.showMasteryWave)
   if (edgeOverlayMode !== null && edgeOverlayMode !== currentMode) clearEdgeOverlay()
   edgeOverlayMode = currentMode
 
   const activeEdgeIds = new Set<string>()
   const nodeMap = new Map(props.data.nodes.map(node => [node.id, node]))
+  // 箭头随缩放微缩（线宽统一在 applyEdgeFocus 里按缩放因子设置）
+  const arrowSize = Math.max(5, 9 * Math.min(1.4, zoom))
+  const side = arrowSize / 2
   for (const edge of props.data.edges) {
     const source = positions.get(edge.source)
     const target = positions.get(edge.target)
@@ -687,8 +847,9 @@ function updateEdgeOverlayPositions(positions: Map<string, [number, number]>) {
     if (length <= 1) continue
     const ux = dx / length
     const uy = dy / length
-    const sourceRadius = getNodeRadius(sourceNode)
-    const targetRadius = getNodeRadius(targetNode)
+    // 裁切半径随缩放（DOM 球已按 zoom 缩放，裁切与视觉圆对齐）
+    const sourceRadius = Math.max(4, getNodeRadius(sourceNode) * zoom)
+    const targetRadius = Math.max(4, getNodeRadius(targetNode) * zoom)
     if (length <= sourceRadius + targetRadius) continue
 
     // 按中心连线与两个节点圆的交点裁切，避免箭头尖端落到节点内部。
@@ -696,33 +857,43 @@ function updateEdgeOverlayPositions(positions: Map<string, [number, number]>) {
     const startY = y1 + uy * sourceRadius
     const endX = x2 - ux * targetRadius
     const endY = y2 - uy * targetRadius
+    const lockedTarget = skillMode && nodeMap.get(edge.target)?.locked === true
     const edgeId = `${edge.source}->${edge.target}:${edge.relationship_name}`
     activeEdgeIds.add(edgeId)
+    const groupKey = `${allEdges ? 1 : 0}:${lockedTarget ? 1 : 0}`
     let group = edgeOverlayGroups.get(edgeId)
-    if (!group) {
-      group = createEdgeOverlayGroup(edge)
+    if (!group || group.dataset.skill !== (skillMode ? '1' : '0') || group.dataset.key !== groupKey) {
+      group?.remove()
+      group = createEdgeOverlayGroup(edge, { skill: skillMode, lockedTarget, allEdges })
       edgeOverlayGroups.set(edgeId, group)
       edgeOverlayRef.value.appendChild(group)
     }
 
-    const arrowSize = 9
-    const side = 4.5
-    const bx = endX - ux * arrowSize
-    const by = endY - uy * arrowSize
-    const p1 = `${endX},${endY}`
-    const p2 = `${bx - uy * side},${by + ux * side}`
-    const p3 = `${bx + uy * side},${by - ux * side}`
-
-    const glow = group.children[0] as SVGLineElement
-    const line = group.children[1] as SVGLineElement
-    const arrow = group.children[2] as SVGPolygonElement
-    for (const element of [glow, line]) {
-      element.setAttribute('x1', String(startX))
-      element.setAttribute('y1', String(startY))
-      element.setAttribute('x2', String(endX))
-      element.setAttribute('y2', String(endY))
+    // 技能树走线（2026-10-14 降噪）：跨行带长边走"竖出—横穿行间—竖入"三次贝塞尔
+    // （控制点在两节点行高中点），起讫垂直离开/进入节点，避免直线横穿中间行带的球；
+    // 短边与其他视图保持直线。箭头按末段切线（竖直）定向。
+    let d: string
+    let arrowPoints: string
+    if (skillMode && Math.abs(dy) > 24) {
+      const ym = (y1 + y2) / 2
+      d = `M ${startX} ${startY} C ${startX} ${ym}, ${endX} ${ym}, ${endX} ${endY}`
+      const dir = Math.sign(endY - ym) || 1
+      const bx = endX
+      const by = endY - dir * arrowSize
+      arrowPoints = `${endX},${endY} ${bx - side},${by} ${bx + side},${by}`
+    } else {
+      d = `M ${startX} ${startY} L ${endX} ${endY}`
+      const bx = endX - ux * arrowSize
+      const by = endY - uy * arrowSize
+      arrowPoints = `${endX},${endY} ${bx - uy * side},${by + ux * side} ${bx + uy * side},${by - ux * side}`
     }
-    arrow.setAttribute('points', `${p1} ${p2} ${p3}`)
+
+    const glow = group.children[0] as SVGPathElement
+    const line = group.children[1] as SVGPathElement
+    const arrow = group.children[2] as SVGPolygonElement
+    glow.setAttribute('d', d)
+    line.setAttribute('d', d)
+    arrow.setAttribute('points', arrowPoints)
   }
 
   for (const [edgeId, group] of edgeOverlayGroups) {
@@ -749,41 +920,90 @@ function resyncOverlay() {
   scheduleOverlayUpdate()
 }
 
-// 坐标指纹（0.5px 精度）：布局静止或亚像素抖动时跳过 DOM 重写，
-// 连续空闲约 0.75s 后彻底停帧（原来是无休止的 60fps 循环，页面常驻卡顿的主因）
+// 坐标指纹（0.5px 精度 + 缩放因子）：布局静止或亚像素抖动时跳过 DOM 重写，
+// 连续空闲十余帧后停帧（原来是无休止的 60fps 循环，页面常驻卡顿的主因）
 let overlayLastSignature = ''
 let overlayIdleFrames = 0
+/** 当前缩放因子（applyEdgeFocus 线宽缩放用；每次同步时刷新） */
+let overlayCurrentZoom = 1
+
+/** rendered 兜底同步（2026-10-14）：ECharts 每次重绘后同步一次叠加层，滚轮/拖拽/
+ *  工具栏缩放/程序化 setOption 全部覆盖。一律并入 rAF 下一帧执行——rendered 回调
+ *  处于 ECharts flush 周期内，同步读元素 transform 可能拿到未收敛的中间值（曾致
+ *  叠加层整体错位一列），rAF 时点渲染已落定、坐标必然终值。 */
+function onChartRendered() {
+  scheduleOverlayUpdate()
+}
 
 function updateOverlayFrame() {
   waveOverlayFrame = null
-  const positions = collectGraphPositions()
+  const { positions, zoom } = collectGraphPositions()
+  const zoomQ = Math.round(zoom * 100) / 100
+  overlayCurrentZoom = zoomQ
 
   let signature = ''
   for (const [nodeId, point] of positions) {
     signature += `${nodeId}:${Math.round(point[0] * 2)},${Math.round(point[1] * 2)};`
   }
+  signature += `@${zoomQ}` // 缩放变化也要触发 DOM 尺寸重写（球随 zoom 缩放）
   if (signature === overlayLastSignature) {
     overlayIdleFrames += 1
-    if (overlayIdleFrames < 45) scheduleOverlayUpdate()
+    if (overlayIdleFrames < 12) scheduleOverlayUpdate()
     return
   }
   overlayLastSignature = signature
   overlayIdleFrames = 0
 
-  if (props.showMasteryWave) updateWaveOverlayPositions(positions)
+  if (props.showMasteryWave) updateWaveOverlayPositions(positions, zoomQ)
   else clearWaveOverlayNodes()
-  updateEdgeOverlayPositions(positions)
+  updateEdgeOverlayPositions(positions, zoomQ)
+  updateLayerProgress(positions, zoomQ)
   scheduleOverlayUpdate()
 }
 
-function handleResize() {
-  chartInstance.value?.resize()
-  overlayLastSignature = ''  // 尺寸变化后坐标全部失效，强制重写叠加层
-  scheduleOverlayUpdate()
+/** 行带掌握进度条（技能树模式，2026-10-14）：行带"章名 · N 点"标签下方的
+ *  已掌握比例条，锚点=标签伪节点（`__skill_layer_N`）坐标，尺寸随缩放；
+ *  数据来自 computeSkillTreeLayout 的 layerLabels.mastered（updateChart 时刷新）。 */
+function updateLayerProgress(positions: Map<string, [number, number]>, zoom: number) {
+  if (!waveOverlayRef.value) return
+  const active = props.layoutMode === 'skill' && skillLayerStats.length > 0 && zoom >= ZOOM_TEXT_MIN
+  const seen = new Set<string>()
+  if (active) {
+    skillLayerStats.forEach((stat, i) => {
+      const anchor = positions.get(`__skill_layer_${i}`)
+      if (!anchor) return
+      const id = `bar_${i}`
+      seen.add(id)
+      let el = layerProgressEls.get(id)
+      if (!el) {
+        el = document.createElement('div')
+        el.className = 'kg-layer-progress'
+        waveOverlayRef.value!.appendChild(el)
+        layerProgressEls.set(id, el)
+      }
+      const w = LAYER_BAR_WIDTH * zoom
+      const frac = stat.count ? stat.mastered / stat.count : 0
+      el.style.width = `${w}px`
+      el.style.transform = `translate(${anchor[0] - w}px, ${anchor[1] + 12 * zoom}px)`
+      el.style.setProperty('--kg-layer-frac', `${Math.round(frac * 100)}%`)
+      el.dataset.done = frac >= 1 ? '1' : '0'
+    })
+  }
+  for (const [id, el] of layerProgressEls) {
+    if (!seen.has(id)) {
+      el.remove()
+      layerProgressEls.delete(id)
+    }
+  }
 }
+
+// 容器尺寸观察（2026-10-14）：窗口缩放之外，侧栏面板开合只改容器宽度、不触发
+// window resize——不监听容器，画布不 resize、叠加层与画布一起被裁剪错位
+let resizeObserver: ResizeObserver | null = null
+let resizeRaf: number | null = null
 
 watch(
-  () => [props.data, props.showLabels, props.activeTypes, props.showMasteryWave, props.layoutMode, props.focusNodeId],
+  () => [props.data, props.showLabels, props.activeTypes, props.showMasteryWave, props.layoutMode, props.focusNodeId, props.skillEdgesAll],
   () => {
     updateChart()
     overlayLastSignature = ''  // 数据/标签开关变化后强制重写一次叠加层
@@ -795,16 +1015,28 @@ watch(
 onMounted(() => {
   initChart()
   scheduleOverlayUpdate()
-  window.addEventListener('resize', handleResize)
+  if (chartRef.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = null
+        chartInstance.value?.resize()
+        overlayLastSignature = ''  // 尺寸变化后坐标全部失效，强制重写叠加层
+        scheduleOverlayUpdate()
+      })
+    })
+    resizeObserver.observe(chartRef.value)
+  }
 })
 
 onUnmounted(() => {
-  if (clickTimer) clearTimeout(clickTimer)
+  if (resizeRaf !== null) cancelAnimationFrame(resizeRaf)
+  resizeObserver?.disconnect()
+  resizeObserver = null
   clearOverlays()
   if (chartInstance.value) {
     chartInstance.value.dispose()
   }
-  window.removeEventListener('resize', handleResize)
 })
 
 defineExpose({
@@ -886,26 +1118,26 @@ defineExpose({
 }
 :deep(.kg-wave-node) {
   position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  width: 0;
+  height: 0;
   pointer-events: none;
   will-change: transform;
-  /* wrapper 的 transform 被 JS 内联 translate 定位占用，入场动画拆两处：
-     容器只淡入，缩放放内层 svg（不碰定位） */
+  /* wrapper 是 0×0 锚点（transform 被定位占用），入场动画拆两处：
+     锚点只淡入，缩放放内层 svg（不碰定位） */
   animation: kg-wave-fade 0.45s ease;
 }
 :deep(.kg-wave-svg) {
+  position: absolute;
   display: block;
   overflow: visible;
-  flex: none;
   animation: kg-wave-in 0.45s ease;
-  transform-origin: center 42%;
+  transform-origin: center center;
 }
 :deep(.kg-wave-chapter-dot) {
+  position: absolute;
   width: 7px;
   height: 7px;
-  margin-bottom: 2px;
+  transform: translateX(-50%);
   border-radius: 50%;
   box-shadow: 0 0 4px rgba(15, 23, 42, 0.45);
 }
@@ -921,6 +1153,50 @@ defineExpose({
   :deep(.kg-wave-node),
   :deep(.kg-wave-svg) { animation: none; }
 }
+/* 动画分级：仅进行中/薄弱（.kg-wave-live）的球带水波/脉冲，未学与已掌握静态——
+   268 球 × 2 个无限动画是低配机掉帧主因之一 */
+:deep(.kg-wave-node:not(.kg-wave-live) .kg-wave-motion),
+:deep(.kg-wave-node:not(.kg-wave-live) .kg-wave-pulse) {
+  animation: none;
+}
+/* compact 态（zoom < 0.5）：文字整体退场（缩到可读下限以下硬显只会糊成噪声），
+   信息靠 hover tooltip 与放大后恢复 */
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-name),
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-percent),
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-chapter-dot) {
+  display: none !important;
+}
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-motion),
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-pulse) {
+  animation: none;
+}
+/* 行带掌握进度条（技能树模式）：章名标签下方的"已掌握 X/N"比例条 */
+:deep(.kg-layer-progress) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+}
+:deep(.kg-layer-progress)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--kg-layer-frac, 0%);
+  border-radius: 2px;
+  background: #10b981;
+  transition: width 0.4s ease;
+}
+:deep(.kg-layer-progress[data-done='1'])::after {
+  background: #34d399;
+}
+@media (prefers-reduced-motion: reduce) {
+  :deep(.kg-layer-progress)::after { transition: none; }
+}
 :deep(.kg-wave-percent) {
   fill: #fff;
   font-size: 25px;
@@ -931,15 +1207,19 @@ defineExpose({
   stroke-width: 1.5px;
 }
 :deep(.kg-wave-name) {
-  max-width: 150px;
-  margin-top: 2px;
-  /* 球下方名字直接浮在画布上，跟主题字色走（球内白字有深色衬底不受影响） */
+  position: absolute;
+  /* 定宽 + translateX(-50%) 居中：锚点容器是 0×0，绝对定位子元素按可用宽度收缩
+     （可用宽=0），不定宽会逐字换行竖排 */
+  width: 150px;
+  /* 球下方名字直接浮在画布上，跟主题字色走（球内白字有深色衬底不受影响）；
+     定位 = 锚点下方（top 由 JS 按"球半径×zoom + 间距"设置），不随 zoom 缩字保持可读 */
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 700;
   line-height: 15px;
   text-align: center;
   white-space: normal;
+  transform: translateX(-50%);
   text-shadow: 0 0 2px rgba(255, 255, 255, 0.92);
 }
 :deep(.kg-wave-motion) {
