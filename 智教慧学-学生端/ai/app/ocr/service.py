@@ -14,6 +14,7 @@ from loguru import logger
 
 from mineru.cli.common import (
     aio_do_parse,
+    do_parse,
     normalize_upload_filename,
     normalize_task_stem,
     read_fn,
@@ -224,7 +225,15 @@ async def _parse_once(output_dir: str, uploads: list[StoredUpload], params: OcrP
     )
     if backend == "vlm-http-client":
         parse_kwargs["server_url"] = server_url
-    await aio_do_parse(**parse_kwargs)
+    if backend == "pipeline":
+        # MinerU 的 aio_do_parse 对 pipeline 后端内部仍是同步 CPU 推理
+        # （mineru/cli/common.py："pipeline模式暂不支持异步，使用同步处理方式"，
+        # 直接调用 _process_pipeline），会独占整个事件循环——OCR 期间 ai 服务
+        # 的所有 HTTP 接口（问答/健康检查/任务轮询）全部挂起。改用同步入口
+        # do_parse 并放进线程池，让在线请求与 OCR 在各自时间片并存。
+        await asyncio.to_thread(do_parse, **parse_kwargs)
+    else:
+        await aio_do_parse(**parse_kwargs)
     return file_names
 
 

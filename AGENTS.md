@@ -53,6 +53,9 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m uvicorn app.mai
 cd 智教慧学-学生端/ai && .venv/Scripts/python.exe -m uvicorn app.main:app --port 8001
 # ③ 前端 :8008（strictPort，被占用会直接报错）
 cd 智教慧学-学生端/frontend && npm run dev
+# ④ 后台 worker（可选）：.env 设 EMBED_WORKER=false 时单独消费任务队列（chuma:tasks），
+#    使 OCR/建图等重任务与在线问答分处独立进程、互不阻塞（默认内嵌在 ② 里，无需单独起）
+cd 智教慧学-学生端/ai && .venv/Scripts/python.exe -m app.tasks.worker
 ```
 
 验证类：
