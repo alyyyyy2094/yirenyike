@@ -57,7 +57,7 @@ class ExamQuestion(Base):
     # 挂接基准图知识点；confidence 低于阈值时为 NULL，进人工确认
     kg_node_name = Column(String(128), nullable=True)
     kg_node_uid = Column(String(36), nullable=True)
-    # exact / substring / semantic / manual
+    # exact / substring / semantic / context / manual；context不伪造数值置信度
     match_type = Column(String(20), nullable=True)
     confidence = Column(Float, nullable=True)
     # 人工已裁决过（改挂或显式确认保留）——聚合只看卷子状态，此列供确认页回显

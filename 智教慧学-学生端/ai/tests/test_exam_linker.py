@@ -29,6 +29,10 @@ class FakeLinker(NodeLinker):
             raise GraphQueryError("AGE down")
         return self._search_results
 
+    async def _review_links(self, results):
+        # 本文件仅覆盖召回层；语境复核及故障保护由test_exam_link_context覆盖。
+        return results
+
     async def _link_one(self, q: ParsedQuestion):
         import app.exam_pipeline.linker as linker_mod
 
