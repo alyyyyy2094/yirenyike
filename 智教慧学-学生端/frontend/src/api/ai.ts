@@ -131,7 +131,8 @@ export async function sendGuidedHint(
     const token = localStorage.getItem('token')
     const body: Record<string, unknown> = {
       question_id: questionId,
-      level: opts.level ?? 1,
+      // 页面用0表示“看讲解”，接口级别仍须1~3；讲解态由unveil独立控制。
+      level: opts.unveil ? 1 : (opts.level ?? 1),
       unveil: opts.unveil ?? false,
       repeat: opts.repeat ?? false,
     }
@@ -147,7 +148,9 @@ export async function sendGuidedHint(
     })
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+      const error = await response.json().catch(() => null)
+      const message = typeof error?.detail === 'string' ? error.detail : `HTTP ${response.status}: ${response.statusText}`
+      throw new Error(message)
     }
 
     const reader = response.body!.getReader()
