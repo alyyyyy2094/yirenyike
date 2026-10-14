@@ -95,6 +95,12 @@
               >技能树</el-button>
             </el-tooltip>
             <el-switch
+              v-if="skillTreeMode"
+              v-model="skillEdgesAll"
+              active-text="全部依赖边"
+              size="small"
+            />
+            <el-switch
               v-if="overviewMode"
               v-model="focusEssentials"
               active-text="聚焦重点"
@@ -165,7 +171,10 @@
             <span class="legend-label">未学过</span>
           </div>
           <div v-if="skillTreeMode" class="legend-item" style="cursor: default">
-            <span class="legend-label">🔒 前置未掌握（锁定，可点节点强行去练）· 名字上色点 = 所属章 · 本视图只画依赖/前提边</span>
+            <span class="legend-label">🔒 前置未掌握（锁定，可点节点强行去练）· 名字上色点 = 所属章</span>
+          </div>
+          <div v-if="skillTreeMode" class="legend-item" style="cursor: default">
+            <span class="legend-label">只画依赖/前提边：默认点亮悬停与前置链路，灰虚线 = 指向锁定知识点；「全部依赖边」开关看全量</span>
           </div>
           <template v-if="isKnowledgePointLevel">
             <div class="legend-item legend-divider" style="cursor: default" />
@@ -210,6 +219,7 @@
             :show-mastery-wave="true"
             :layout-mode="skillTreeMode ? 'skill' : overviewMode ? 'cluster' : 'force'"
             :focus-node-id="focusNodeId"
+            :skill-edges-all="skillEdgesAll"
             @node-click="handleNodeClick"
             @node-dbl-click="handleNodeDoubleClick"
           />
@@ -267,7 +277,7 @@
               </div>
             </template>
             <template v-else>
-            <p class="skill-note">视图按教材章序分层（第1章在上）；解锁由依赖边决定：前置全部掌握（绿档 ≥70%）才解锁后继；依赖环上的节点不锁</p>
+            <p class="skill-note">视图按教材章序分层（第1章在上），层内按小节聚拢，行带下彩条 = 章内已掌握比例；解锁由依赖边决定：前置全部掌握（绿档 ≥70%）才解锁后继；依赖环上的节点不锁</p>
             <div v-if="!skillGroups.length" class="skill-empty aly-empty">
               <span>暂无可学知识点——全部已掌握或被前置锁定</span>
             </div>
@@ -321,7 +331,7 @@ import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 import { useGraph } from '@/composables/useGraph'
 
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
-import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, computeMainChapters, computePrereqPath, PREREQ_PATH_CAP, type PrereqPath } from '@/utils/skillTree'
+import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, computeMainChapters, computeChapterRootNames, computePrereqPath, PREREQ_PATH_CAP, type PrereqPath } from '@/utils/skillTree'
 import { chapterColorOf } from '@/constants/knowledgeColors'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 import { fetchNodeNeighbors } from '@/api/knowledge'
@@ -351,6 +361,9 @@ const weakUnlearnedOnly = ref(false)
 // 口径：解锁线 0.7 与染色绿档同线；"依赖/前提"边 source=前置→target=依赖方；
 // 前置环宁解锁勿假锁；锁定只作用于未学节点（见 utils/skillTree.ts）
 const skillTreeMode = ref(false)
+// 技能树依赖边显示（2026-10-14 降噪）：默认只点亮悬停/前置链路相关边，
+// "全部依赖边"开关恢复常规强度全显
+const skillEdgesAll = ref(false)
 const skillStates = computed(() =>
   computeSkillStates(store.graphData?.nodes ?? [], store.graphData?.edges ?? []),
 )
@@ -476,6 +489,41 @@ const skillChapterAssignments = computed(() => {
   return map
 })
 
+/** 技能树层内小节组（2026-10-14 降噪，P1）：主章内直接挂接小节名——在知识点的直接
+ *  挂接章里，取根章与主章一致、深度最大（最具体）者；直接挂主章本身 → ''（章头直挂组，
+ *  布局排序最前）。上溯口径与 computeMainChapters 一致（computeChapterRootNames）。
+ *  布局按小节组聚拢排序后，同小节的相关概念不再被纯音序打散到行首行尾。 */
+const skillSectionAssignments = computed(() => {
+  const map = new Map<string, string>()
+  if (!store.graphData) return map
+  const rootNames = computeChapterRootNames(store.graphData.nodes, store.graphData.edges)
+  const nodeById = new Map(store.graphData.nodes.map(n => [n.id, n]))
+  const directParents = new Map<string, string[]>()
+  for (const e of store.graphData.edges) {
+    if ((e.relationship_name || '').trim() !== '包含') continue
+    const s = nodeById.get(e.source)
+    const t = nodeById.get(e.target)
+    if (!s || !t || s.type !== 'Chapter' || s.id === t.id || t.type === 'Chapter') continue
+    const arr = directParents.get(t.id) || []
+    arr.push(s.id)
+    directParents.set(t.id, arr)
+  }
+  for (const [nodeId, main] of skillChapterAssignments.value) {
+    const candidates = (directParents.get(nodeId) || [])
+      .map(id => ({ id, info: rootNames.get(id) }))
+      .filter(c => c.info && c.info.root === main.name)
+    if (!candidates.length) {
+      map.set(nodeId, '')
+      continue
+    }
+    candidates.sort((a, b) => (b.info!.depth - a.info!.depth) || a.id.localeCompare(b.id))
+    const best = candidates[0]!
+    const name = nodeById.get(best.id)?.name || ''
+    map.set(nodeId, name === main.name ? '' : name)
+  }
+  return map
+})
+
 /** 技能树闯关进度（M2 进度摘要）：已掌握 / 全部知识点 · 可解锁强调 */
 const skillTotal = computed(() => {
   const s = skillSummary.value
@@ -573,6 +621,7 @@ const currentGraphData = computed<GraphData | null>(() => {
           locked: skillStates.value.get(node.id)?.state === 'locked',
           chapterColor: chapter?.color,
           chapterName: chapter?.name,
+          skillSection: skillSectionAssignments.value.get(node.id) || '',
         }
       })
     const nodeIds = new Set(nodes.map(node => node.id))

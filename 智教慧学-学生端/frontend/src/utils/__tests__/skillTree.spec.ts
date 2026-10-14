@@ -9,6 +9,7 @@ import {
   skillStateSummary,
   unlockedUnlearned,
   computeSkillTreeLayout,
+  computeChapterRootNames,
   chapterOrderOf,
   type SkillNodeState,
 } from '../skillTree'
@@ -268,6 +269,96 @@ describe('computeSkillTreeLayout（M2 章序锚定布局，2026-10-12 拍板修�
     expect(chapterOrderOf('1.1 数据结构的基本概念')).toBeLessThan(chapterOrderOf('第2章 线性表'))
     // 无编号章仍在编号章之后
     expect(chapterOrderOf('我的排序笔记')).toBeGreaterThan(chapterOrderOf('第8章 排序'))
+  })
+})
+
+describe('computeSkillTreeLayout 层内小节分组（2026-10-14 降噪）', () => {
+  const secNode = (id: string, name: string, chapter: string, section: string | undefined, mastery: number | null = null) => ({
+    ...node(id, name, mastery),
+    chapterName: chapter,
+    ...(section !== undefined ? { skillSection: section } : {}),
+  })
+
+  it('章头直挂组（空节名）最前，编号小节按编号升序，组内保持音序', () => {
+    const data = graph(
+      [
+        secNode('s2a', '丙', '第5章 树', '5.2 哈夫曼树'),
+        secNode('head', '甲', '第5章 树', ''),
+        secNode('s1b', '乙', '第5章 树', '5.1 树的定义'),
+        secNode('s1a', '丁', '第5章 树', '5.1 树的定义'),
+      ],
+      [],
+    )
+    const layout = computeSkillTreeLayout(data)
+    const order = [...layout.positions.entries()]
+      .sort((p1, p2) => p1[1].y - p2[1].y || p1[1].x - p2[1].x)
+      .map(([id]) => id)
+    expect(order).toEqual(['head', 's1a', 's1b', 's2a'])
+  })
+
+  it('同小节相关概念聚拢成段（同组相邻，不再被音序打散）', () => {
+    const data = graph(
+      [
+        secNode('bst', '二叉排序树', '第5章 树', '5.4 二叉排序树'),
+        secNode('x', '线索二叉树', '第5章 树', '5.5 线索二叉树'),
+        secNode('bt', '二叉树', '第5章 树', '5.1 二叉树的定义'),
+        secNode('bst2', 'BST删除', '第5章 树', '5.4 二叉排序树'),
+      ],
+      [],
+    )
+    const layout = computeSkillTreeLayout(data)
+    const order = [...layout.positions.entries()]
+      .sort((p1, p2) => p1[1].y - p2[1].y || p1[1].x - p2[1].x)
+      .map(([id]) => id)
+    // 5.1 二叉树 → 5.4 两点相邻 → 5.5（音序只在组内生效）
+    expect(order).toEqual(['bt', 'bst', 'bst2', 'x'])
+  })
+
+  it('层标签带已掌握数（≥0.7 与解锁线同线），未学与进行中不计入', () => {
+    const data = graph(
+      [
+        secNode('a', '阿一', '第1章 绪论', undefined, 0.8),
+        secNode('b', '波二', '第1章 绪论', undefined, 0.7),
+        secNode('c', '次三', '第1章 绪论', undefined, 0.5),
+        secNode('d', '第四', '第1章 绪论', undefined, null),
+      ],
+      [],
+    )
+    const layout = computeSkillTreeLayout(data)
+    expect(layout.layerLabels[0].count).toBe(4)
+    expect(layout.layerLabels[0].mastered).toBe(2)
+  })
+})
+
+describe('computeChapterRootNames（小节组注入的章树上溯）', () => {
+  it('小节归到根章直接子章；主章深度 0、小节随层级加深；根章自身 root=自身', () => {
+    const nodes = [
+      node('root', '数据结构', null, 'Chapter'),
+      node('c5', '第5章 树', null, 'Chapter'),
+      node('s51', '5.1 树的定义', null, 'Chapter'),
+      node('s56', '5.6 哈夫曼树', null, 'Chapter'),
+    ]
+    const edges = [
+      edge('root', 'c5', '包含'),
+      edge('c5', 's51', '包含'),
+      edge('c5', 's56', '包含'),
+    ]
+    const roots = computeChapterRootNames(nodes, edges)
+    expect(roots.get('root')).toEqual({ root: '数据结构', depth: 0 })
+    expect(roots.get('c5')).toEqual({ root: '第5章 树', depth: 0 })
+    expect(roots.get('s51')).toEqual({ root: '第5章 树', depth: 1 })
+    expect(roots.get('s56')).toEqual({ root: '第5章 树', depth: 1 })
+  })
+
+  it('章树防环：环上章归入环内碰到的首个根，不无限上溯', () => {
+    const nodes = [
+      node('a', '章甲', null, 'Chapter'),
+      node('b', '章乙', null, 'Chapter'),
+    ]
+    const edges = [edge('a', 'b', '包含'), edge('b', 'a', '包含')]
+    const roots = computeChapterRootNames(nodes, edges)
+    expect(roots.get('a')).toBeDefined()
+    expect(roots.get('b')).toBeDefined()
   })
 })
 

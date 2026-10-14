@@ -13,6 +13,8 @@ export interface GraphNode {
   /** 技能树视图（M2）注入的展示标记（非接口字段）：知识点所属顶层章（名字上色点 + hover 章名） */
   chapterColor?: string
   chapterName?: string
+  /** 技能树视图注入的展示标记（非接口字段）：主章内直接挂接小节名（层内分组排序，''=章头直挂组） */
+  skillSection?: string
 }
 
 export interface GraphEdge {
