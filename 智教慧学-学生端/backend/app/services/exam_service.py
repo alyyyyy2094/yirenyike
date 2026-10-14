@@ -21,6 +21,7 @@ from app.models.exam import ExamPaper, ExamQuestion
 from app.models.learning import StudentKnowledgeMastery
 from app.models.question import Question
 from app.services.question_lint import lint_question
+from app.services.exam_source_review import requires_source_review
 
 logger = logging.getLogger(__name__)
 
@@ -252,7 +253,11 @@ class ExamService:
         lint_flagged = 0
         skipped_unlinked = 0
         skipped_no_answer = 0
+        skipped_source_review = 0
         for q in questions:
+            if requires_source_review(q.content, q.options):
+                skipped_source_review += 1
+                continue
             if not q.kg_node_name:
                 skipped_unlinked += 1
                 continue
@@ -286,6 +291,7 @@ class ExamService:
             "ingested": ingested,
             "skipped_unlinked": skipped_unlinked,
             "skipped_no_answer": skipped_no_answer,
+            "skipped_source_review": skipped_source_review,
             "skipped_duplicated": skipped_duplicated,
             # 选项质量 lint 命中题数（卷题入库规范清理立项 M2）：已入库，确认面板此前已标黄
             "lint_flagged": lint_flagged,

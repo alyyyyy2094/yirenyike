@@ -106,6 +106,10 @@ export const fetchPaperDetail = (paperId: number): Promise<PaperDetail> => {
   return request.get(`/exam/papers/${paperId}`)
 }
 
+export const fetchPaperSource = (paperId: number): Promise<Blob> => {
+  return request.get(`/exam/papers/${paperId}/source`, { responseType: 'blob' })
+}
+
 /** 人工改挂：节点名来自图谱节点搜索结果（不做前端自定义归一化） */
 export const relinkQuestion = (
   questionId: number,
@@ -175,6 +179,7 @@ export const ingestPaper = (
   ingested: number
   skipped_unlinked: number
   skipped_no_answer: number
+  skipped_source_review?: number
   skipped_duplicated: number
   ingested_total: number
   /** 入库前答案自检（L0+L1）存疑题数，只报告不拦截 */

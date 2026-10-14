@@ -62,3 +62,10 @@ def test_paraphrased_flattened_subquestion_uses_unique_source_hint():
     q=ParsedQuestion(no='四(2)',content='请给出字母对应的编码。',knowledge_hint='哈夫曼编码')
     preserve_source([q],'四、综合题\n1. 字母P、Q频率0.1、0.2。(1)画树(2)给出每个字母的哈夫曼编码（4分）。\n2. 邻接矩阵，求最短路径')
     assert '频率' in q.content and '邻接矩阵' not in q.content
+
+
+def test_vertex_letters_inside_options_not_taken_as_option_labels():
+    q=ParsedQuestion(no='9',type='single_choice')
+    preserve_source([q],'一、选择题\n9. 遍历顺序？\nA. D、A、C  B. F、E、D  C. D、C、B  D. F、A、C')
+    assert q.content=='遍历顺序？'
+    assert q.options==['A. D、A、C','B. F、E、D','C. D、C、B','D. F、A、C']

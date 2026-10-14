@@ -13,11 +13,13 @@
 import logging
 import os
 import tempfile
+from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Query
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,6 +42,7 @@ from app.services.answer_verify import verify_question
 from app.services.exam_service import ExamService
 from app.services.kg_graph_service import KgGraphService
 from app.services.question_lint import lint_question
+from app.services.exam_source_review import requires_source_review
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +56,7 @@ def _decode_paper_text(raw: bytes | str) -> str:
     """Redis正文按UTF-8解码；无效字节显式失败，不保存字节repr或替换字符。"""
     return raw.decode("utf-8") if isinstance(raw, bytes) else raw
 
-EXAM_UPLOAD_DIR = os.path.join(tempfile.gettempdir(), "exam_uploads")
+EXAM_UPLOAD_DIR = settings.EXAM_UPLOAD_DIR or os.path.join(tempfile.gettempdir(), "exam_uploads")
 # 临时目录可能被系统清理，使用前确保存在
 os.makedirs(EXAM_UPLOAD_DIR, exist_ok=True)
 
@@ -330,6 +333,25 @@ async def list_papers(
     ]
 
 
+@router.get("/papers/{paper_id}/source")
+async def get_paper_source(paper_id: int, current_user: dict = Depends(get_current_user),
+                           db: AsyncSession = Depends(get_db)):
+    """认证读取原卷，仅允许服务端上传目录内的现存文件。"""
+    paper=await ExamService().get_paper(paper_id,db)
+    if paper is None:raise HTTPException(404,detail="试卷不存在")
+    try:
+        path=Path(paper.file_path).resolve()
+    except (OSError, ValueError, TypeError):
+        raise HTTPException(404, detail="原卷文件不可用")
+    if (not path.is_relative_to(Path(EXAM_UPLOAD_DIR).resolve()) or not path.is_file()
+            or path.suffix.lower() not in {'.pdf', '.md', '.txt'}):
+        raise HTTPException(404,detail="原卷文件已不存在，请重新上传")
+    return FileResponse(path,filename=paper.original_filename,
+                        media_type='application/pdf' if path.suffix.lower()=='.pdf' else 'text/plain',
+                        content_disposition_type='inline',
+                        headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
+
+
 @router.get("/papers/{paper_id}", response_model=PaperDetail)
 async def get_paper_detail(
     paper_id: int,
@@ -369,7 +391,8 @@ async def get_paper_detail(
                 # 选项质量 lint（卷题入库规范清理立项 M2）：只标黄不拦截，确认面板明牌
                 "lint_warnings": lint_question(
                     q.question_type, q.content, _question_options(q.options), q.answer,
-                ),
+                ) + (["原卷内容待核验，禁止自动生成答案及入库"]
+                     if requires_source_review(q.content, q.options) else []),
             }
             for q in questions
         ],
@@ -544,7 +567,7 @@ async def ingest_paper(
     # 卷面无答案的题：批量生成参考答案（失败降级只入库卷面有答案的题）；
     # 若已跑过 answer-preview，答案已存 exam_questions.answer，这里无需再生成。
     questions = await service.list_questions(paper_id, db)
-    missing = [q for q in questions if q.kg_node_name and not q.answer]
+    missing = [q for q in questions if q.kg_node_name and not q.answer and not requires_source_review(q.content, q.options)]
     answers: dict[str, str] = {}
     if missing:
         try:

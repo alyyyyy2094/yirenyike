@@ -3,7 +3,7 @@ import re
 
 _SECTION = re.compile(r"^\s*#{0,6}\s*([一二三四五六七八九十]+)[、.．]\s*\S", re.M)
 _NUMBER = re.compile(r"^\s*(\d{1,3})[、.．]\s*(?!\d)", re.M)
-_OPTION = re.compile(r"(?<![A-Za-z])([A-D])[.．、]\s*")
+_OPTION = re.compile(r"(?:^|(?<=\s))([A-D])[.．]\s*|^[ \t]*([A-D])、\s*",re.M)
 
 
 def source_blocks(markdown: str) -> dict[tuple[str, str], str]:
@@ -52,7 +52,7 @@ def preserve_source(questions, markdown: str):
         if not block:
             continue
         options = list(_OPTION.finditer(block))
-        if [m.group(1) for m in options] == list("ABCD") and question.type in ("single_choice", "multiple_choice"):
+        if [m.group(1) or m.group(2) for m in options] == list("ABCD") and question.type in ("single_choice", "multiple_choice"):
             question.content = block[:options[0].start()].strip()
             question.options = [block[m.start():options[i+1].start() if i+1<len(options) else len(block)].strip()
                                 for i,m in enumerate(options)]

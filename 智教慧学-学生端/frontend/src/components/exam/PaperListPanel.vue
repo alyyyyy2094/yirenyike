@@ -5,13 +5,14 @@
  *   pending_confirm：逐题核对挂接（低置信度橙色标，可节点搜索改挂）→ 确认落定；
  *   completed：只读题目表 + 知识点×分值×题数单卷统计（CSS 条形）。
  */
-import { computed, onActivated, onMounted, ref } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   confirmPaper,
   deleteExamPaper,
   fetchPaperDetail,
+  fetchPaperSource,
   fetchPaperList,
   ingestPaper,
   previewPaperAnswers,
@@ -72,8 +73,39 @@ function extractError(e: any, fallback: string): string {
 // ---- 单卷详情 ----
 const detail = ref<PaperDetail | null>(null)
 const detailLoading = ref(false)
+const originalUrl = ref('')
+const originalLoading = ref(false)
+let originalSeq = 0
+function clearOriginal() {
+  originalSeq++
+  if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
+  originalUrl.value = ''
+  originalLoading.value = false
+}
+onBeforeUnmount(clearOriginal)
+onDeactivated(clearOriginal)
+async function showOriginal() {
+  if (!detail.value || originalLoading.value) return
+  const id = detail.value.id
+  const token = localStorage.getItem('token')
+  const seq = ++originalSeq
+  originalLoading.value = true
+  try {
+    const blob = await fetchPaperSource(id)
+    if (seq !== originalSeq || detail.value?.id !== id || localStorage.getItem('token') !== token) return
+    if (originalUrl.value) URL.revokeObjectURL(originalUrl.value)
+    originalUrl.value = URL.createObjectURL(blob)
+  } catch (e: any) {
+    if (seq === originalSeq && detail.value?.id === id && localStorage.getItem('token') === token) {
+      ElMessage.error(extractError(e, '原卷读取失败，请重新上传'))
+    }
+  } finally {
+    if (seq === originalSeq) originalLoading.value = false
+  }
+}
 
 async function openPaper(p: PaperListItem) {
+  clearOriginal()
   detailLoading.value = true
   detail.value = null
   try {
@@ -87,6 +119,7 @@ async function openPaper(p: PaperListItem) {
 }
 
 function closeDetail() {
+  clearOriginal()
   detail.value = null
 }
 
@@ -279,6 +312,7 @@ async function onIngest() {
     const parts = [`入库 ${resp.ingested} 题可练`]
     if (resp.skipped_unlinked) parts.push(`${resp.skipped_unlinked} 题未挂接跳过`)
     if (resp.skipped_no_answer) parts.push(`${resp.skipped_no_answer} 题无答案跳过`)
+    if (resp.skipped_source_review) parts.push(`${resp.skipped_source_review} 题需核对原卷，未自动入库`)
     if (resp.skipped_duplicated) parts.push(`${resp.skipped_duplicated} 题重复跳过`)
     if (resp.verify_flagged) parts.push(`答案自检 ${resp.verify_flagged} 题存疑`)
     if (resp.ingested > 0) {
@@ -431,7 +465,12 @@ const router = useRouter()
           {{ STATUS_LABEL[detail.status] ?? detail.status }}
         </span>
         <button class="aly-btn-ghost d-close" @click="closeDetail">收起</button>
+        <button class="aly-btn-ghost" :disabled="originalLoading" @click="showOriginal">{{ originalLoading ? '读取中…' : '对照原卷' }}</button>
       </header>
+
+      <el-dialog :model-value="!!originalUrl" title="原卷对照" width="85%" @close="clearOriginal">
+        <iframe v-if="originalUrl" :src="originalUrl" title="原始试卷" style="width:100%;height:70vh;border:0" />
+      </el-dialog>
 
       <p v-if="detail.status === 'pending_confirm'" class="confirm-hint">
         {{ unlinkedCount > 0
@@ -494,6 +533,11 @@ const router = useRouter()
             <button class="aly-btn-ghost q-relink" @click="startEditAnswer(q)">改答案</button>
             <button v-if="detail.status === 'pending_confirm'" class="aly-btn-ghost q-relink" @click="startRelink(q)">改挂</button>
           </div>
+          <details class="q-review">
+            <summary>展开题干与选项</summary>
+            <p>{{ q.content }}</p>
+            <p v-for="(option, index) in q.options ?? []" :key="index">{{ option }}</p>
+          </details>
         </div>
       </div>
 
@@ -773,6 +817,14 @@ const router = useRouter()
   display: flex;
   flex-direction: column;
   gap: 6px;
+
+  .q-review {
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.7;
+    summary { cursor: pointer; }
+    p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  }
 
   &.low {
     background: color-mix(in srgb, var(--orange) 6%, transparent);
