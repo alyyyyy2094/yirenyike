@@ -38,7 +38,10 @@ export interface LearningPlanResult {
   error: string | null
   error_message?: string
   /** 方向五：backend 落库结果明牌（saved=false 表示本次仅返回文本规划） */
-  plan_persisted?: { saved: boolean; plans: number; items: number }
+  plan_persisted?: {
+    saved: boolean; plans: number; items: number
+    reason?: 'not_generated' | 'validation_failed' | 'storage_error' | null
+  }
 }
 
 /** 发起学习规划（按学科分别制定） */

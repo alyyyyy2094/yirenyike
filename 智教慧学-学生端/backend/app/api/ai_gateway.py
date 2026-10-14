@@ -442,8 +442,12 @@ async def learning_plan(request: Request):
         result = resp.json()
 
     # 结构化计划落库（方向五）：失败明牌 persisted=false，不影响规划文本返回
-    persisted = {"saved": False, "plans": 0, "items": 0}
-    if isinstance(result, dict) and not result.get("error"):
+    persisted = {"saved": False, "plans": 0, "items": 0, "reason": "not_generated"}
+    generated = isinstance(result, dict) and not result.get("error") and any(
+        isinstance(subject, dict) and subject.get("status") == "ok" and isinstance(subject.get("plan"), dict)
+        for subject in (result.get("subjects") or [])
+    )
+    if generated:
         try:
             from app.core.database import async_session
             from app.services.plan_service import PlanService
@@ -451,8 +455,10 @@ async def learning_plan(request: Request):
                 saved = await PlanService().save_generated(int(stu_id), result.get("subjects") or [], db,
                                                           expected_graph_ids=expected_graph_ids,
                                                           expected_node_uids=expected_node_uids)
-            persisted = {"saved": saved["plans_saved"] > 0, "plans": saved["plans_saved"], "items": saved["items_saved"]}
+            persisted = {"saved": saved["plans_saved"] > 0, "plans": saved["plans_saved"], "items": saved["items_saved"],
+                         "reason": None if saved["plans_saved"] > 0 else "validation_failed"}
         except Exception:
+            persisted["reason"] = "storage_error"
             logging.getLogger(__name__).warning(
                 "学习计划落库失败，本次仅返回文本规划", exc_info=True,
             )

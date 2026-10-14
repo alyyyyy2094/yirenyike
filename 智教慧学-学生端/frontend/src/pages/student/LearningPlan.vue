@@ -6,11 +6,12 @@
  * 生成入口：POST /ai/analysis/learning_plan（ai 网关成功后落库，本页重新拉取）。
  * 无计划时自动生成一次；"重新生成"仅在已有结果后出现。
  */
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
-import { fetchLearningPlan } from '@/api/learningPlan'
+import { fetchCurrentUser } from '@/api/auth'
+import { fetchLearningPlan, type LearningPlanResult } from '@/api/learningPlan'
 import { fetchCurrentPlans, deletePlanItem, type CurrentPlan, type PlanItemOut } from '@/api/plans'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import { pickFreshlyDone, readSeenDoneIds, writeSeenDoneIds } from '@/utils/shaderMilestones'
@@ -23,17 +24,58 @@ const plans = ref<CurrentPlan[] | null>(null)
 const plansLoading = ref(false)
 const generating = ref(false)
 const globalError = ref('')
+const plansError = ref('')
+const generationResult = ref<LearningPlanResult | null>(null)
+const restoringUser = ref(false)
+let generationRequest = 0
+let pageActive = true
+
+async function restoreUser(): Promise<boolean> {
+  if (authStore.user?.id) return true
+  const token = authStore.token
+  if (!token) return false
+  restoringUser.value = true
+  try {
+    const user = await fetchCurrentUser()
+    if (!pageActive || authStore.token !== token) return false
+    authStore.setUser({ ...user, role: 'student' })
+    return true
+  } catch {
+    if (pageActive && authStore.token === token) globalError.value = '登录信息加载失败，请重试。'
+    return false
+  } finally {
+    restoringUser.value = false
+  }
+}
+
+const subjectIssues = computed(() => generationResult.value?.subjects.filter(s => s.status !== 'ok' || s.error) ?? [])
+const visiblePlans = computed(() => {
+  const saved = (plans.value ?? []).map(plan => ({ ...plan, isDraft: false }))
+  const result = generationResult.value
+  if (!result || result.error || result.plan_persisted?.saved !== false) return saved
+  const drafts = result.subjects.filter(s => s.status === 'ok' && !s.error && s.plan).map(s => ({
+    plan_id: -s.course_id, course_id: s.course_id, course_name: s.course_name,
+    week_label: '本次生成 · 未保存', overall_goal: s.plan!.overall_goal,
+    plan_detail: s.plan, progress: { total: 0, done: 0 }, items: [] as PlanItemOut[],
+    created_at: null, isDraft: true,
+  }))
+  return [...drafts, ...saved]
+})
 
 const loadCurrent = async () => {
+  if (!pageActive) return
+  const userId = authStore.user?.id
   plansLoading.value = true
+  plansError.value = ''
   try {
     const result = await fetchCurrentPlans()
+    if (!pageActive || authStore.user?.id !== userId) return
     plans.value = result.plans || []
     markFreshlyDone(plans.value)
   } catch {
-    plans.value = null
+    if (authStore.user?.id === userId) plansError.value = '学习计划加载失败，请重试。'
   } finally {
-    plansLoading.value = false
+    if (authStore.user?.id === userId) plansLoading.value = false
   }
 }
 
@@ -63,24 +105,27 @@ function markFreshlyDone(list: CurrentPlan[]) {
 
 /** 生成新规划（ai 网关成功后已落库，成功后重新拉取当前计划） */
 const generate = async () => {
+  if (generating.value || restoringUser.value || !pageActive) return
+  if (!(await restoreUser())) return
   const userId = authStore.user?.id
   if (!userId) {
     ElMessage.warning('无法获取用户信息，请重新登录')
     return
   }
   generating.value = true
+  const requestId = ++generationRequest
   globalError.value = ''
   try {
     const result = await fetchLearningPlan(userId)
+    if (authStore.user?.id !== userId || requestId !== generationRequest) return
+    generationResult.value = result
     if (result.error) {
       globalError.value = result.error_message || '学习规划生成失败，请稍后重试'
     } else {
       await loadCurrent()
-      if (result.plan_persisted && !result.plan_persisted.saved) {
-        ElMessage.warning('计划已生成但落库失败，本次仅展示文本内容')
-      }
     }
   } catch (err: any) {
+    if (authStore.user?.id !== userId || requestId !== generationRequest) return
     console.error('学习规划请求失败:', err)
     let msg = '学习规划请求失败，请稍后重试'
     const detail = err?.response?.data?.detail
@@ -91,7 +136,7 @@ const generate = async () => {
     }
     globalError.value = msg
   } finally {
-    generating.value = false
+    if (authStore.user?.id === userId && requestId === generationRequest) generating.value = false
   }
 }
 
@@ -129,12 +174,28 @@ const removeItem = async (item: PlanItemOut) => {
 }
 
 onMounted(async () => {
+  if (!(await restoreUser())) return
   await loadCurrent()
   // 冷启动：请求成功但无任何计划时自动生成一次（与旧版"进页生成"行为一致；
   // 请求失败时 plans 为 null，不自动重试生成，交由用户手动）
-  if (Array.isArray(plans.value) && plans.value.length === 0) {
+  if (pageActive && !plansError.value && Array.isArray(plans.value) && plans.value.length === 0) {
     await generate()
   }
+})
+
+watch(() => authStore.user?.id, () => {
+  generationRequest++
+  generationResult.value = null
+  plans.value = null
+  globalError.value = ''
+  generating.value = false
+  if (!restoringUser.value) void loadCurrent()
+}, { flush: 'sync' })
+
+onUnmounted(() => {
+  pageActive = false
+  generationRequest++
+  if (freshDoneTimer !== null) window.clearTimeout(freshDoneTimer)
 })
 </script>
 
@@ -146,17 +207,34 @@ onMounted(async () => {
         <div>
           <h1 class="page-title">学习计划</h1>
         </div>
-        <button v-if="plans && plans.length > 0 && !generating" class="aly-btn-ghost" @click="generate">
+        <button v-if="(visiblePlans.length > 0 || generationResult) && !generating" class="aly-btn-ghost" @click="generate">
           <svg viewBox="0 0 24 24" class="btn-ico"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
           重新生成
         </button>
       </header>
 
+      <section v-if="!generating && subjectIssues.length" class="aly-panel generation-notice" aria-label="学习规划所需资料">
+        <div v-for="subject in subjectIssues" :key="subject.course_id">
+          <h3>{{ subject.course_name }}：{{ subject.status === 'insufficient' ? '暂不能生成学习计划' : '学习规划暂不可用' }}</h3>
+          <p>{{ subject.error_message || (subject.status === 'insufficient' ? '学习资料不足，请补齐后重试。' : '获取学习数据失败，请稍后重试。') }}</p>
+          <p v-if="subject.missing_dimensions.length">缺少：{{ subject.missing_dimensions.join('、') }}</p>
+          <button v-if="subject.status === 'insufficient' && subject.missing_dimensions.includes('学生端 AI 分析内容')"
+            class="aly-btn-ghost" @click="router.push('/student/home')">去首页生成学习分析</button>
+          <button v-if="subject.status === 'insufficient' && subject.missing_dimensions.some(d => d !== '学生端 AI 分析内容')"
+            class="aly-btn-ghost" @click="router.push('/student/practice')">去做题积累学习数据</button>
+          <p v-if="subject.status === 'insufficient'">补齐后回到这里重新生成，已有学习计划会保留。</p>
+        </div>
+      </section>
+
+      <section v-if="!generating && plansError" class="aly-panel generation-notice" role="alert">
+        <p>{{ plansError }}</p><button class="aly-btn-ghost" @click="loadCurrent">重新加载</button>
+      </section>
+
       <!-- 生成中 -->
-      <section v-if="generating" class="plan-state aly-panel">
+      <section v-if="generating || restoringUser" class="plan-state aly-panel">
         <span class="spinner" />
-        <p class="state-text">AI 正在为各学科制定学习规划...</p>
-        <p class="state-sub">正在综合 AI 分析、知识图谱与习题情况</p>
+        <p class="state-text">{{ restoringUser ? '正在恢复登录信息...' : 'AI 正在制定数据结构学习规划...' }}</p>
+        <p v-if="!restoringUser" class="state-sub">正在综合 AI 分析、知识图谱与习题情况</p>
       </section>
 
       <!-- 全局错误 -->
@@ -172,13 +250,14 @@ onMounted(async () => {
       </section>
 
       <!-- 计划列表 -->
-      <template v-else-if="plans && plans.length > 0">
-        <section v-for="plan in plans" :key="plan.plan_id" class="aly-panel subject-plan">
+      <template v-else-if="visiblePlans.length > 0">
+        <section v-for="plan in visiblePlans" :key="plan.plan_id" class="aly-panel subject-plan">
           <!-- 计划头：学科 + 周期 + 进度 -->
           <div class="subject-head">
             <h3 class="subject-name">{{ plan.course_name }}</h3>
             <span class="aly-badge week-badge">{{ plan.week_label }}</span>
             <span
+              v-if="!plan.isDraft"
               class="aly-badge"
               :class="plan.progress.total > 0 && plan.progress.done >= plan.progress.total ? 'aly-badge-green' : 'aly-badge-accent'"
             >
@@ -194,6 +273,11 @@ onMounted(async () => {
           </div>
 
           <p v-if="plan.overall_goal" class="goal-text">{{ plan.overall_goal }}</p>
+          <p v-if="plan.isDraft" class="draft-notice" role="alert">
+            {{ generationResult?.plan_persisted?.reason === 'validation_failed'
+              ? '本次规划尚未通过保存校验，下面是生成内容；已有计划仍保留。'
+              : '本次规划已生成，但未能保存。下面的内容可供参考，暂不能跟踪完成进度；请稍后重新生成。' }}
+          </p>
 
           <!-- 结构化计划项 -->
           <ul v-if="plan.items.length > 0" class="item-list">
@@ -239,7 +323,7 @@ onMounted(async () => {
               </div>
             </li>
           </ul>
-          <p v-else class="state-sub">本期规划为讲义文字版，暂无结构化计划项。</p>
+          <p v-else-if="!plan.isDraft" class="state-sub">本期规划为讲义文字版，暂无结构化计划项。</p>
 
           <!-- 讲义文字部分 -->
           <div v-if="plan.plan_detail" class="plan-detail">
@@ -277,8 +361,8 @@ onMounted(async () => {
       </template>
 
       <!-- 未加载 -->
-      <section v-else class="plan-state aly-panel">
-        <p class="state-text">点击"生成学习规划"，AI 将为你的各门学科制定个性化学习规划。</p>
+      <section v-else-if="!subjectIssues.length && !plansError" class="plan-state aly-panel">
+        <p class="state-text">点击“生成学习规划”，AI 将根据你的学习分析、掌握度和做题记录制定数据结构学习计划。</p>
         <button class="aly-btn" @click="generate">生成学习规划</button>
       </section>
     </div>
@@ -286,6 +370,13 @@ onMounted(async () => {
 </template>
 
 <style scoped lang="scss">
+.generation-notice {
+  padding: 20px 24px;
+  margin-bottom: 16px;
+  h3 { margin: 0 0 10px; font-size: 15px; }
+  p { color: var(--text-secondary); line-height: 1.7; font-size: 13px; }
+}
+.draft-notice { color: var(--orange); font-size: 13px; line-height: 1.7; }
 .page-head {
   display: flex;
   align-items: flex-start;
