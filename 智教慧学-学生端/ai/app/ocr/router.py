@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.ocr.schemas import OcrParseParams, TaskStatusResponse, TaskSubmitResponse
-from app.ocr.service import save_upload_files
+from app.ocr.service import save_upload_files, cleanup_file
 
 router = APIRouter()
 
@@ -37,13 +37,19 @@ async def submit_task(
 ):
     """提交 OCR 解析任务"""
     task_manager = get_task_manager()
+    if start_page_id < 0 or end_page_id < -1 or (end_page_id >= 0 and end_page_id < start_page_id):
+        raise HTTPException(status_code=422, detail="页码范围无效：起始页须非负，结束页须不小于起始页或为 -1")
 
     # 保存上传文件
     upload_dir = f"{task_manager._get_output_root()}/uploads/{os.urandom(8).hex()}"
     try:
         uploads = await save_upload_files(upload_dir, files)
     except ValueError as exc:
+        cleanup_file(upload_dir)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception:
+        cleanup_file(upload_dir)
+        raise
 
     if not uploads:
         raise HTTPException(status_code=400, detail="No valid files uploaded")
@@ -53,7 +59,7 @@ async def submit_task(
         formula_enable=formula_enable,
         table_enable=table_enable,
         start_page_id=start_page_id,
-        end_page_id=end_page_id if end_page_id >= 0 else 99999,
+        end_page_id=end_page_id,
     )
 
     task = await task_manager.submit(

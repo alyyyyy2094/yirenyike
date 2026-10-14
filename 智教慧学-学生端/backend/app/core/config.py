@@ -3,7 +3,7 @@
 from pathlib import Path
 
 # 支持从环境变量或.env文件读取字符串形式的DEBUG配置，兼容多种常用真假标识格式并自动转换为布尔值
-from pydantic import field_validator
+from pydantic import field_validator, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 项目根目录（本文件位于 backend/app/core/，向上三级到根目录）
@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     # 应用
     APP_NAME: str = "ChuMa Backend"
     DEBUG: bool = False
+    DOCUMENT_UPLOAD_MAX_MB: int = Field(default=200, ge=1)
+    OCR_UPLOAD_MAX_FILES: int = Field(default=5, ge=1)
+    OCR_UPLOAD_TOTAL_MB: int = Field(default=500, ge=1)
+    OCR_PDF_BATCH_PAGES: int = Field(default=20, ge=1, le=100)
 
     # 数据库
     DATABASE_URL: str = "postgresql+asyncpg://chuma:chuma@localhost:5432/chuma"

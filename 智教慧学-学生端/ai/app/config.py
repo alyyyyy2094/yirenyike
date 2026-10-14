@@ -5,6 +5,7 @@
 """
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 项目根目录（本文件位于 ai/app/，向上两级到根目录）
@@ -54,6 +55,10 @@ class Settings(BaseSettings):
     OCR_OUTPUT_DIR: str = "data/ocr_output"
     OCR_TASK_RETENTION_SECONDS: int = 86400
     OCR_MAX_CONCURRENT: int = 2
+    DOCUMENT_UPLOAD_MAX_MB: int = Field(default=200, ge=1)
+    OCR_UPLOAD_MAX_FILES: int = Field(default=5, ge=1)
+    OCR_UPLOAD_TOTAL_MB: int = Field(default=500, ge=1)
+    OCR_PDF_BATCH_PAGES: int = Field(default=20, ge=1, le=100)
 
     # Apache AGE
     AGE_HOST: str = ""

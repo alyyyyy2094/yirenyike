@@ -113,9 +113,10 @@ class ScopeApiTests(unittest.IsolatedAsyncioTestCase):
         data = {"scope": "material"}
         with patch("app.api.kg_gateway.KG_UPLOAD_MAX_BYTES", 10):
             resp = await self.client.post("/api/kg/build", files=files, data=data)
-        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.status_code, 413)
         self.assertIn("文件过大", resp.json()["detail"])
-        self.assertEqual(KG_UPLOAD_MAX_BYTES, 50 * 1024 * 1024)
+        from app.core.config import settings
+        self.assertEqual(KG_UPLOAD_MAX_BYTES, settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024)
 
 
 class MagicMockSession:

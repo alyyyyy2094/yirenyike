@@ -1,17 +1,20 @@
 <script setup lang="ts">
 /**
  * OCR 解析面板 —— PDF/图片转 Markdown 的导入前置工具。
- * 上传 PDF/JPG/PNG（≤50MB×5）、解析参数（语言/公式/表格/页码）、
+ * 上传 PDF/JPG/PNG（读取服务端大小策略）、解析参数（语言/公式/表格/页码）、
  * 任务列表（进度/耗时/下载 ZIP）。原「OCR 文档解析」页的主体。
  * 数据接口：/ocr/tasks、/ocr/tasks/{task_id}、结果下载（经 useOcr）。
  */
 import { ref } from 'vue'
+import { useDocumentLimits } from '@/composables/useDocumentLimits'
 import { getOcrTaskResultDownloadUrl } from '@/api/ocr'
 import { ElMessage } from 'element-plus'
 import { useOcr, type OcrTask } from '@/composables/useOcr'
 import type { OcrParams } from '@/api/ocr'
 
 const { tasks, isSubmitting, submitTask, removeTask } = useOcr()
+
+const { limits, limitsError, limitsTip, loadLimits, fileError } = useDocumentLimits()
 
 const selectedFiles = ref<File[]>([])
 const dragging = ref(false)
@@ -38,13 +41,9 @@ function validateFile(file: File): boolean {
     return false
   }
 
-  if (file.size > 50 * 1024 * 1024) {
-    ElMessage.error('单文件大小不能超过 50MB')
-    return false
-  }
-
-  if (selectedFiles.value.length >= 5) {
-    ElMessage.error('单次最多上传 5 个文件')
+  const error = fileError(file, selectedFiles.value)
+  if (error) {
+    ElMessage.error(error)
     return false
   }
 
@@ -79,14 +78,18 @@ async function handleSubmit(): Promise<void> {
     return
   }
 
+  if (params.value.start_page_id < 0 || params.value.end_page_id < -1 || (params.value.end_page_id >= 0 && params.value.end_page_id < params.value.start_page_id)) {
+    ElMessage.error('页码范围无效：起始页从 0 开始，结束页不能小于起始页')
+    return
+  }
   const files = selectedFiles.value
 
   try {
     await submitTask(files, params.value)
     ElMessage.success('任务已提交')
     selectedFiles.value = [] // 清空文件列表
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '提交失败')
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.detail || error?.message || '提交失败')
   }
 }
 
@@ -127,9 +130,10 @@ function getStatusLabel(status: string): string {
 }
 
 function getProgress(task: OcrTask): number {
-  // 简化的进度计算
+  if (task.totalBatches) return Math.round((task.completedBatches ?? 0) / task.totalBatches * 100)
+  // 尚未读出批次总数时显示等待状态
   if (task.status === 'pending') return 10
-  if (task.status === 'processing') return 50
+  if (task.status === 'processing') return 0
   return 0
 }
 
@@ -172,7 +176,7 @@ function getProcessingTime(task: OcrTask): string {
         <input ref="fileInput" type="file" multiple hidden accept=".pdf,.jpg,.jpeg,.png" @change="onPick" />
         <svg viewBox="0 0 24 24" class="up-icon"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
         <span class="up-text">拖拽文件到此处，或点击上传</span>
-        <span class="up-tip">支持 PDF、JPG、PNG 格式，单文件最大 50MB，单次最多 5 个文件</span>
+        <span class="up-tip">支持 PDF、JPG、PNG；{{ limitsTip }}</span>
       </div>
       <div v-if="selectedFiles.length" class="file-list">
         <span v-for="(f, idx) in selectedFiles" :key="f.name + idx" class="file-chip mono">
@@ -220,9 +224,10 @@ function getProcessingTime(task: OcrTask): string {
       </div>
     </section>
 
+    <button v-if="limitsError" class="aly-btn-ghost" @click="loadLimits">重试读取上传配置</button>
     <!-- 提交 -->
     <div class="submit-row">
-      <button class="aly-btn" :disabled="isSubmitting || selectedFiles.length === 0" @click="handleSubmit">
+      <button class="aly-btn" :disabled="!limits || isSubmitting || selectedFiles.length === 0" @click="handleSubmit">
         {{ isSubmitting ? '提交中…' : '开始解析' }}
       </button>
     </div>
@@ -241,6 +246,7 @@ function getProcessingTime(task: OcrTask): string {
           <div v-if="task.status === 'pending' || task.status === 'processing'" class="task-progress">
             <div class="track"><div class="track-fill" :style="{ width: getProgress(task) + '%' }" /></div>
             <div class="progress-meta">
+              <span v-if="task.totalBatches">已完成 {{ task.completedBatches ?? 0 }}/{{ task.totalBatches }} 批</span>
               <span class="task-time mono">已耗时 {{ getElapsedTime(task) }}</span>
             </div>
           </div>

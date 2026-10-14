@@ -27,6 +27,8 @@ export interface TaskStatusResponse {
   started_at?: string
   completed_at?: string
   error?: string
+  completed_batches?: number
+  total_batches?: number
 }
 
 /**
@@ -48,7 +50,7 @@ export async function submitOcrTask(
   formData.append('start_page_id', String(params.start_page_id))
   formData.append('end_page_id', String(params.end_page_id))
 
-  const response = await request.post('/ocr/tasks', formData)
+  const response = await request.post('/ocr/tasks', formData, { timeout: 310000 })
 
   return response as unknown as TaskSubmitResponse
 }

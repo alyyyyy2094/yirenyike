@@ -90,7 +90,7 @@ export const submitExamPaper = (file: File, kgGraphId?: number): Promise<PaperSu
   const formData = new FormData()
   formData.append('file', file)
   if (kgGraphId != null) formData.append('kg_graph_id', String(kgGraphId))
-  return request.post('/exam/papers', formData) as unknown as Promise<PaperSubmitResponse>
+  return request.post('/exam/papers', formData, { timeout: 310000 }) as unknown as Promise<PaperSubmitResponse>
 }
 
 /** 轮询解析状态（terminal 时后端已把题目落库） */

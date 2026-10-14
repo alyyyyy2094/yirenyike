@@ -41,8 +41,8 @@ os.makedirs(KG_UPLOAD_DIR, exist_ok=True)
 
 # KG 构建支持的输入类型（与 AI 引擎 kg_pipeline 的格式白名单保持一致）
 KG_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt", ".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".tif", ".webp"}
-# 上传大小上限（改善项 5，与前端 ImportPanel 50MB 限制对齐）
-KG_UPLOAD_MAX_BYTES = 50 * 1024 * 1024
+# 上传策略与 OCR、试卷入口共用配置。
+KG_UPLOAD_MAX_BYTES = settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024
 
 
 def _ai_headers() -> dict[str, str]:
@@ -114,10 +114,10 @@ async def start_kg_build(
     safe_suffix = os.path.splitext(original_name)[1].lower()
     if safe_suffix not in KG_UPLOAD_ALLOWED_SUFFIXES:
         raise HTTPException(status_code=400, detail=f"不支持的文件类型: {safe_suffix or '(无扩展名)'}")
-    # 大小预检（改善项 5，与前端 50MB 限制对齐）：绕过前端直传也可拦截
-    content = await file.read()
+    # 有界读取：超限只多读取 1 字节，不在拒绝前将任意大文件全读入内存。
+    content = await file.read(KG_UPLOAD_MAX_BYTES + 1)
     if len(content) > KG_UPLOAD_MAX_BYTES:
-        raise HTTPException(status_code=400, detail="文件过大（上限 50MB），请拆分后再上传")
+        raise HTTPException(status_code=413, detail=f"文件过大（上限 {settings.DOCUMENT_UPLOAD_MAX_MB}MB），可调整 DOCUMENT_UPLOAD_MAX_MB 后重启服务")
     scope_normalized = scope if scope in ("base", "material") else "material"
     fd, file_path = tempfile.mkstemp(dir=KG_UPLOAD_DIR, prefix="kg_", suffix=safe_suffix)
     try:

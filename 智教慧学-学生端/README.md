@@ -1,5 +1,8 @@
 # 智教慧学 · 学生端（单人自用学习平台）
 
+2026-10-14 OCR修复：单文件上限默认200MB，可通过`DOCUMENT_UPLOAD_MAX_MB`调整；独立OCR最多5文件/总大小500MB。大PDF默认20页一批（`OCR_PDF_BATCH_PAGES`），结束页`-1`表示全文；任务页面持续查询真实状态，不以等待10分钟判断失败。下载ZIP保留全文Markdown与分批JSON、图片及源页映射。当前共享分支基于`main@ce6d8f8`，不包含本地整合分支的建议持久化、原题准备及其它未提交修复；无需增加数据库迁移。
+
+
 填空与本轮刷题修复5d0fdf6已推送并创建[PR21](https://github.com/alyyyyy2094/zhihuijiaoxue/pull/21)，未合并或部署。概念填空支持完整短肯定答句，数值/代码/公式默认精确。后续有效作答身份/主页抽题/重复历史行修复仅本地提交，backend331项通过，见[有效作答复核](docs/B有效作答逻辑复核-2026-10-12.md)。
 
 2026-10-12填空/刷题体验：填空支持全角ASCII/空白格式容错、LIFO/FIFO明确术语别名及题库逐空accepted_answers，代码/符号/顺序默认严格；刷题流按账号/范围保存本轮排除和暂时跳过，支持回看/重开，耗尽不重复回退。契约及边界见 [填空与刷题验收](docs/B填空与本轮刷题体验验收.md)。
@@ -202,7 +205,7 @@ npm run dev
 | 视频导入 | `POST /api/video/notes`（提交 B 站/YouTube 视频转笔记任务，参数 style 三档/screenshot/video_understanding）、`POST /api/video/notes/upload`（上传本地视频）、`GET /api/video/notes/status/{task_id}`（轮询，笔记含目录锚点/时间戳跳转/截图内嵌）、`GET /api/video/notes`（清单）、`DELETE /api/video/notes/{id}`、`POST /api/video/notes/{id}/merge`（一键合并进图谱：转交既有 merge 管线，确认制在合并预览承载）、`POST /api/video/notes/{id}/archive`（原文存入「我的资料」，不并图；切片进默认检索域，deep 指定可问答）、`POST /api/video/notes/{id}/questions/generate`（AI 从笔记出题草稿，不入库）、`GET /api/video/capabilities`（能力探测）、`GET /api/video/notes/shot/{task_id}/{file}`（截图转发；均需登录。转写兜底需 faster-whisper，首跑自动下载模型） |
 | AI 对话 | `POST /api/ai/chat/quick`（做题页自由提问可带 `question_id`：服务端判定本题未提交时约束不直接剧透答案，2026-10-13）、`POST /api/ai/chat/deep`（可选 `source_document_ids` 指定资料问答）、`POST /api/ai/chat/guided`（引导式问答：题目上下文与判分状态服务端判定，参考答案仅讲解态注入，level 1~3/unveil/repeat）、`POST /api/ai/agent/chat`（SSE） |
 | AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`、`POST /api/ai/analysis/question`、`POST /api/ai/analysis/stuck_extract`（卡点提炼）、`POST /api/ai/analysis/stuck_distill`（卡点归并）、`POST /api/ai/analysis/mistake_insight`（错题误区归纳） |
-| OCR | `POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |
+| OCR | `GET /api/ocr/limits`、`POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |
 
 ## 当前限制与未完成项
 

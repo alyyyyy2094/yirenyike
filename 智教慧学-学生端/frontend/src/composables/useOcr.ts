@@ -1,5 +1,5 @@
 // frontend/src/composables/useOcr.ts
-import { ref, onUnmounted, computed } from 'vue'
+import { ref, onUnmounted, computed, watch } from 'vue'
 import { submitOcrTask, getOcrTaskStatus, type OcrParams, type TaskStatusResponse } from '@/api/ocr'
 
 export interface OcrTask {
@@ -10,13 +10,22 @@ export interface OcrTask {
   startedAt?: string
   completedAt?: string
   error?: string
+  completedBatches?: number
+  totalBatches?: number
 }
 
 const POLL_INTERVAL = 3000 // 3 秒
-const MAX_POLL_TIME = 10 * 60 * 1000 // 10 分钟
+const STORAGE_KEY = 'ocr-tasks'
 
 export function useOcr() {
   const tasks = ref<OcrTask[]>([])
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
+    if (Array.isArray(saved)) tasks.value = saved.filter(t => typeof t?.taskId === 'string').slice(0, 50)
+  } catch { /* 本地存储不可用时继续本次会话 */ }
+  watch(tasks, value => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value.slice(0, 50))) } catch { /* 不影响轮询 */ }
+  }, { deep: true })
   const submitCount = ref(0)
   const isSubmitting = computed(() => submitCount.value > 0)
   const pollingTimers = ref<Map<string, number>>(new Map())
@@ -50,7 +59,6 @@ export function useOcr() {
    * 开始轮询任务状态
    */
   function startPolling(taskId: string): void {
-    const startTime = Date.now()
     let failCount = 0
 
     activePolling.add(taskId)
@@ -58,13 +66,6 @@ export function useOcr() {
     const poll = async () => {
       // 检查是否还在活跃轮询列表中
       if (!activePolling.has(taskId)) {
-        return
-      }
-
-      // 检查是否超时
-      if (Date.now() - startTime > MAX_POLL_TIME) {
-        updateTaskStatus(taskId, 'failed', '处理超时，请稍后刷新页面查看结果')
-        activePolling.delete(taskId)
         return
       }
 
@@ -84,7 +85,12 @@ export function useOcr() {
           // 任务完成，从活跃轮询列表中移除
           activePolling.delete(taskId)
         }
-      } catch (error) {
+      } catch (error: any) {
+        if (error?.response?.status === 404) {
+          updateTaskStatus(taskId, 'failed', '任务记录已过期或 AI 服务已重启，请重新上传文件')
+          activePolling.delete(taskId)
+          return
+        }
         failCount++
 
         // 连续失败 3 次后延长轮询间隔
@@ -124,6 +130,8 @@ export function useOcr() {
     task.startedAt = status.started_at
     task.completedAt = status.completed_at
     task.error = status.error
+    task.completedBatches = status.completed_batches
+    task.totalBatches = status.total_batches
   }
 
   /**
@@ -145,6 +153,10 @@ export function useOcr() {
     if (index > -1) {
       tasks.value.splice(index, 1)
     }
+  }
+
+  for (const task of tasks.value) {
+    if (task.status === 'pending' || task.status === 'processing') startPolling(task.taskId)
   }
 
   // 组件卸载时清理所有定时器
