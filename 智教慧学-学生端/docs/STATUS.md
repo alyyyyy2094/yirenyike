@@ -496,7 +496,7 @@
 
 ## 进行中 / 待办
 
-- [ ] **多账号隔离：底图与资料边界（待办，2026-10-15）**：产品定位已改为**多学习者（一人一账号）**。**现状审计见 `docs/多账号隔离现状审计-2026-10-15.md`**——24 张表中 **9 张无 `stu_id`**（`source_documents`/`document_chunks`/`exam_papers`/`exam_questions` 为**个人产出却未隔离**）；116 条路由中 **26 条无登录校验**，其中 **`/api/materials` 三条全部无鉴权且无归属（P0）**、`exam_papers` 有登录但无归属（P0）、`/kg/merge/confirm|discard|preview` 无鉴权且能改公共图（P1）、`/practice/questions` 无鉴权可拉全题库含答案（P1）。设计判断：**底图共享 + 资料私有 + 状态私有**，不做"每人 fork 一张图"。设计见 `docs/plans/一人一课-多账号隔离-底图与资料边界.md`。**产品化前必做**。
+- [x] **多账号隔离：底图与资料边界（2026-10-15 已由 PR #40 完成）**：产品定位为**多学习者（一人一账号）**。实际实现采用**中央所有权模型**（`backend/app/core/ownership.py` 的 `OwnedResource`：`owner_id` + `is_public`，覆盖 Course/SourceDocument/Question/ExamPaper/KgGraph/DocumentChunkRow/OperationQuestion；`account_scope` + `install_account_filters()` 全局查询过滤；迁移 030），结论为**底图/题库公共只读、私人资源与状态私有**。实施前的现状快照与问题清单见 `docs/多账号隔离现状审计-2026-10-15.md`，设计判断见 `docs/plans/一人一课-多账号隔离-底图与资料边界.md`，验收见 `docs/账号隔离验收-2026-10-15.md`。
 
 - [ ] **错题共性入账（待办，2026-10-15）**：把"错题共性"从展示层（软证据、不落库）升级为**落库学习状态**（与卡点构成"误区记忆双入口"），并接入提示词注入；设计见 `docs/plans/一人一课-错题共性入账.md`。
 
