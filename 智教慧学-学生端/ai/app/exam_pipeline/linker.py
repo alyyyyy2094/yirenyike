@@ -58,7 +58,12 @@ class NodeLinker:
                 results.append(LinkedQuestion(**q.model_dump()))
         linked_count = sum(1 for r in results if r.kg_node_name)
         logger.info(f"[Exam] Linked {linked_count}/{len(results)} questions to knowledge nodes")
-        return results
+        return await self._review_links(results)
+
+    async def _review_links(self, results: list[LinkedQuestion]) -> list[LinkedQuestion]:
+        # 名字命中只是召回；同名跨章节或不同存储实现必须再核对题干语境。
+        from app.exam_pipeline.link_context import LinkContextReviewer
+        return await LinkContextReviewer().review(results, self.graph_name)
 
     async def _link_one(self, q: ParsedQuestion) -> LinkedQuestion:
         hint = normalize_name(q.knowledge_hint or "")

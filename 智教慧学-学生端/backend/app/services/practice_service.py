@@ -729,6 +729,7 @@ class PracticeService:
         exclude_question_id: Optional[int] = None,
         source_paper_id: Optional[int] = None,
         exclude_question_ids: Optional[list[int]] = None,
+        prefer_easy: bool = False,
     ) -> Optional[dict]:
         """刷题流抽题：未做过优先 → 做错可重现 → 跳过沉底，排除已做对
         （2026-10-12 跳过沉底立项修订：跳过有痕后从"未做"档移入独立的沉底档——
@@ -768,6 +769,10 @@ class PracticeService:
         # 候选池四档：未做 → 做错 → 跳过；各档排除当前题与本轮已见后仍空才落到下一档
         def _pick(pool: list) -> Optional:
             pool = [q for q in pool if q.question_id not in seen]
+            if prefer_easy and pool:
+                # 目标补基础时只调整同档内次序，不跨过未做/错题/跳过档，也不藏题。
+                easiest = min(q.question_difficulty for q in pool)
+                pool = [q for q in pool if q.question_difficulty == easiest]
             return random.choice(pool) if pool else None
 
         question = None

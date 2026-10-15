@@ -366,6 +366,37 @@ describe('computeChapterRootNames（小节组注入的章树上溯）', () => {
 import { computePrereqPath, PREREQ_PATH_CAP } from '../skillTree'
 
 describe('computePrereqPath 补齐路径', () => {
+  it('前置排在后继前，不能用章节序或名字覆盖实际依赖方向', () => {
+    const nodes = [
+      { ...node('a', '阿目标', null), chapterName: '第1章' },
+      { ...node('z', '最后置的前置', null), chapterName: '第8章' },
+      { ...node('m', '已掌握中间点', 0.9), chapterName: '第3章' },
+    ]
+    const path = computePrereqPath('a', nodes, [edge('z', 'm'), edge('m', 'a')])
+    expect(path.stops.map(s => s.node.id)).toEqual(['z', 'a'])
+    expect(path.total).toBe(3)
+    expect(path.totalInClosure).toBe(2)
+  })
+
+  it('单向连接的两个环分两站，先修环先练，不把所有环节点合并', () => {
+    const nodes = ['a', 'b', 'c', 'd', 't'].map(id => node(id, id, null))
+    const path = computePrereqPath('t', nodes, [edge('a', 'b'), edge('b', 'a'), edge('b', 'c'), edge('c', 'd'), edge('d', 'c'), edge('d', 't')])
+    expect(path.stops.map(s => (s.cycleMembers ?? [s.node]).map(n => n.id))).toEqual([['a', 'b'], ['c', 'd'], ['t']])
+    nodes[0].mastery = 0.7
+    const after = computePrereqPath('t', nodes, [edge('a', 'b'), edge('b', 'a'), edge('b', 'c'), edge('c', 'd'), edge('d', 'c'), edge('d', 't')])
+    expect(after.stops[0].node.id).toBe('b')
+    expect(after.totalInClosure).toBe(4)
+  })
+
+  it('菱形的全部分支必须完成，0.69不跳站，0.7才进入目标', () => {
+    const nodes = [node('a', '基础', 0.7), node('b', '分支一', 0.7), node('c', '分支二', 0.69), node('t', '目标', null)]
+    const edges = [edge('a', 'b'), edge('a', 'c'), edge('b', 't'), edge('c', 't'), edge('c', 't')]
+    expect(computePrereqPath('t', nodes, edges).stops.map(s => s.node.id)).toEqual(['c', 't'])
+    nodes[2].mastery = 0.7
+    expect(computePrereqPath('t', nodes, edges).stops.map(s => s.node.id)).toEqual(['t'])
+    nodes[3].mastery = 0.7
+    expect(computePrereqPath('t', nodes, edges).stops).toEqual([])
+  })
   // 章树：root→第1章→根概念；root→第2章→链表；root→第3章→树/红黑树
   // 依赖边：链表→栈→红黑树？——用教材化场景：
   //   递归(ch1) → 树(ch3)；树 → 红黑树经由 二叉排序树(ch3)

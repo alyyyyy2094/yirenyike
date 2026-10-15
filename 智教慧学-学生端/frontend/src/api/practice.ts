@@ -166,6 +166,7 @@ export const fetchQuestionById = (questionId: number): Promise<Question> => {
  *  @param excludeQuestionId 排除刚做过的题
  *  @param sourcePaperId 来源试卷过滤（试卷模块随机刷）
  *  excludeQuestionIds 排除本轮已见题（flowRound 承载，服务端上限 1000 并 422 校验）
+ *  preferEasy 目标学习同档内先易后难；自由练习默认随机
  *  question 为 null = 范围内已刷完；served_tier 明牌本轮命中档（耗尽=exhausted）
  */
 export const fetchNextQuestion = (
@@ -173,7 +174,8 @@ export const fetchNextQuestion = (
   kgNodeNames: string[] = [],
   excludeQuestionId?: number,
   sourcePaperId?: number,
-  excludeQuestionIds: number[] = []
+  excludeQuestionIds: number[] = [],
+  preferEasy = false,
 ): Promise<{
   question: Question | null
   stats: {
@@ -193,6 +195,7 @@ export const fetchNextQuestion = (
       exclude_question_id: excludeQuestionId,
       exclude_question_ids: excludeQuestionIds.length ? excludeQuestionIds.join(',') : undefined,
       source_paper_id: sourcePaperId,
+      prefer_easy: preferEasy || undefined,
     }
   })
 }

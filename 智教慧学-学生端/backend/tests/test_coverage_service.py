@@ -162,6 +162,34 @@ class CoverageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["summary"]["total_nodes"], 0)
         self.assertEqual(result["chapters"], [])
 
+    async def test_unreachable_nodes_keep_real_question_counts(self):
+        """无章节点及纯章节环内知识点都不能从分母消失。"""
+        graph = {"nodes": [*GRAPH_DATA["nodes"],
+                           {"id": "orphan", "name": "连通分量", "type": "Concept"},
+                           {"id": "ca", "name": "环章甲", "type": "Chapter"},
+                           {"id": "cb", "name": "环章乙", "type": "Chapter"},
+                           {"id": "hidden", "name": "子树", "type": "Concept"}],
+                 "edges": [*GRAPH_DATA["edges"],
+                           {"source": "ca", "target": "cb", "relationship_name": "包含"},
+                           {"source": "cb", "target": "ca", "relationship_name": "包含"},
+                           {"source": "cb", "target": "hidden", "relationship_name": "包含"}]}
+        self.session.add(_question(500, "连通分量"))
+        self.session.commit()
+        with mock.patch.object(MasteryService, "_fetch_graph_data", AsyncMock(return_value=graph)):
+            result = await self.svc.coverage(stu_id=7, course_id=1, db=self.db)
+        self.assertEqual(result["summary"]["total_nodes"], 7)
+        group = next(c for c in result["chapters"] if c["name"] == "未挂接章节")
+        self.assertEqual({n["kg_node_name"]: n["question_count"] for n in group["nodes"]},
+                         {"连通分量": 1, "子树": 0})
+
+    def test_reachable_chapter_cycle_terminates_without_duplicate_nodes(self):
+        a, b = {"id": "a"}, {"id": "b"}
+        hierarchy = {"chapter_children": {"a": [b], "b": [a]},
+                     "chapter_knowledge_points": {"a": [{"name": "甲"}], "b": [{"name": "乙"}]}}
+        out = []
+        self.svc._collect_knowledge_points(a, hierarchy, out, set())
+        self.assertEqual(out, ["甲", "乙"])
+
 
 class GapGenerateTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

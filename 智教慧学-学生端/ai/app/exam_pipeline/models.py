@@ -23,7 +23,7 @@ class LinkedQuestion(ParsedQuestion):
 
     kg_node_name: str | None = None  # 基准图知识点名；None=未挂接（进人工确认）
     kg_node_uid: str | None = None  # 稳定锚点（红线 6 双写纪律）
-    match_type: str | None = None  # exact / substring / semantic / manual
+    match_type: str | None = None  # exact / substring / semantic / context / manual
     confidence: float | None = None  # 挂接置信度 0~1
 
 

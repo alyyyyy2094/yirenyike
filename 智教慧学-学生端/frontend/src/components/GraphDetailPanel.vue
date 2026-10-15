@@ -48,7 +48,7 @@
         </div>
 
         <!-- 学习路径立项（2026-10-12）：知识点详情入口——沿依赖边反推补齐路径；
-             不依赖课程（去练有 kg_node_name 回退通道），只要未掌握就可看 -->
+             查看路径不依赖课程；目标练习必须核对课程的 kg_id 绑定，不猜默认课程 -->
         <div v-if="canPlanPath" class="practice-section">
           <el-button
             class="practice-button"

@@ -250,12 +250,20 @@
             <!-- 学习路径模式（学习路径立项 M1）：目标前置闭包清单，返回可学清单按钮切换 -->
             <template v-if="prereqPath">
               <div class="skill-path-head">
-                <span class="skill-path-target">目标：{{ pathTargetName }}（{{ prereqPath.stops.length }} 站）</span>
-                <el-button text size="small" @click="prereqPath = null">← 返回可学清单</el-button>
+                <span class="skill-path-target">目标：{{ pathTargetName }}</span>
+                <el-button text size="small" @click="clearPathGoal()">← 返回可学清单</el-button>
               </div>
               <p class="skill-note">
-                沿依赖边反推的前置闭包（已剔除掌握 ≥70% 的站），按教材章序排布；每站去练直达刷题流
+                已达标 {{ prereqPath.total - prereqPath.totalInClosure }} / {{ prereqPath.total }} 个知识点 · 达到 70% 后推荐下一站
               </p>
+              <div class="skill-path-recommend">
+                <template v-if="prereqPath.stops.length">
+                  <strong>{{ prereqPath.stops[0].node.id === pathGoal?.targetId ? '前置已补齐，接下来练目标' : '下一步建议' }}：{{ prereqPath.stops[0].node.name }}</strong>
+                  <el-button type="primary" size="small" :disabled="currentCourseId == null" @click="goSkillPractice(prereqPath.stops[0].node)">开始练习 →</el-button>
+                </template>
+                <strong v-else>目标及前置知识均已达标，路径已完成 ✓</strong>
+                <span v-if="currentCourseId == null" class="skill-note">此图尚未绑定课程，暂不能进入对应练习</span>
+              </div>
               <div v-if="prereqPath.truncated" class="skill-note skill-path-truncated">
                 路径过长已截断：仅展示前 {{ PREREQ_PATH_CAP }} 站，其余 {{ prereqPath.truncated }} 站建议按章分批补齐
               </div>
@@ -264,19 +272,21 @@
                   v-for="(stop, i) in prereqPath.stops"
                   :key="stop.node.id"
                   class="skill-row"
+                  :disabled="i > 0 || currentCourseId == null"
                   @click="goSkillPractice(stop.node)"
                 >
                   <span class="skill-path-idx">{{ i + 1 }}</span>
                   <span class="skill-name" :title="stop.node.name">
-                    {{ stop.node.name }}
+                    {{ stop.cycleMembers?.map(n => n.name).join('、') || stop.node.name }}
                     <em v-if="stop.cycleMembers" class="skill-path-cycle" :title="(stop.cycleMembers ?? []).map(n => n.name).join('、')">互为前置</em>
                     <em v-else-if="(stop.node.mastery ?? 0) > 0" class="skill-path-learning">进行中</em>
                   </span>
-                  <span class="skill-go">去练 →</span>
+                  <span class="skill-go">{{ i === 0 ? '当前站 →' : '待前置' }}</span>
                 </button>
               </div>
             </template>
             <template v-else>
+            <p v-if="pathError" class="skill-note" role="alert">{{ pathError }}</p>
             <p class="skill-note">视图按教材章序分层（第1章在上），层内按小节聚拢，行带下彩条 = 章内已掌握比例；解锁由依赖边决定：前置全部掌握（绿档 ≥70%）才解锁后继；依赖环上的节点不锁</p>
             <div v-if="!skillGroups.length" class="skill-empty aly-empty">
               <span>暂无可学知识点——全部已掌握或被前置锁定</span>
@@ -331,10 +341,12 @@ import AlyIllustration from '@/components/aly/AlyIllustration.vue'
 import { useGraph } from '@/composables/useGraph'
 
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
-import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, computeMainChapters, computeChapterRootNames, computePrereqPath, PREREQ_PATH_CAP, type PrereqPath } from '@/utils/skillTree'
+import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, computeMainChapters, computeChapterRootNames, PREREQ_PATH_CAP, type PrereqPath } from '@/utils/skillTree'
 import { chapterColorOf } from '@/constants/knowledgeColors'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 import { fetchNodeNeighbors } from '@/api/knowledge'
+import { fetchCourses, type Course } from '@/api/practice'
+import { readSkillPathGoal, resolveSkillPath, skillGoalQuery, skillPracticeRoute } from '@/utils/skillPath'
 import type { GraphNode, GraphData, NeighborsGraph } from '@/api/knowledge'
 
 const route = useRoute()
@@ -348,6 +360,7 @@ const { showLabels, handleSearch } = useGraph()
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
 useStudyTimer('knowledge')
 const selectedGraphId = ref<number | null>(null)
+const courses = ref<Course[]>([])
 // "只看薄弱"过滤器（知识点层视图生效）：仅显示有记录且掌握度 <0.3 的知识点
 const weakOnly = ref(false)
 // 全图总览（可视化第二批）：整图按章节聚簇布局一次看全课程结构
@@ -411,6 +424,7 @@ const skillGroups = computed(() => {
 function toggleSkillTree() {
   skillTreeMode.value = !skillTreeMode.value
   prereqPath.value = null
+  if (route.query.skillTarget || route.query.view === 'skill') clearPathGoal(!skillTreeMode.value)
   if (skillTreeMode.value) {
     overviewMode.value = false
     weakUnlearnedOnly.value = false
@@ -423,20 +437,58 @@ function toggleSkillTree() {
 // ── 学习路径模式（学习路径立项 M1）：详情面板「生成补齐路径」→ 面板切换为路径清单 ──
 const prereqPath = ref<PrereqPath | null>(null)
 const pathTargetName = ref('')
+const pathGoal = computed(() => readSkillPathGoal(route.query))
+const pathError = ref('')
+
+function clearPathGoal(exit = false) {
+  const { skillTarget: _target, skillTargetUid: _uid, view: _view, ...query } = route.query
+  prereqPath.value = null
+  pathError.value = ''
+  $router.replace({ path: route.path, query: { ...query, ...(exit ? {} : { view: 'skill' }) } })
+}
+
+// 返回或刷新时只恢复目标身份，进度必须用当前登录学生的新图数据计算。
+watch(() => [store.graphData, route.query.skillTarget, route.query.skillTargetUid, route.query.view], () => {
+  prereqPath.value = null
+  pathError.value = ''
+  if (route.query.view === 'skill' || pathGoal.value) {
+    skillTreeMode.value = true
+    overviewMode.value = false
+    weakUnlearnedOnly.value = false
+    drillPath.value = []
+  }
+  const goal = pathGoal.value, data = store.graphData
+  if (!goal || !data || selectedGraphId.value !== goal.graphId) return
+  try {
+    const resolved = resolveSkillPath(goal, data)
+    prereqPath.value = resolved.path
+    pathTargetName.value = resolved.target.name
+  } catch (e) { pathError.value = e instanceof Error ? e.message : '路径读取失败' }
+})
 
 function openPrereqPath() {
   const target = store.selectedNode
   if (!target || target.type === 'Chapter') return
   const data = store.graphData
   if (!data) return
-  if (!skillTreeMode.value) toggleSkillTree()
-  prereqPath.value = computePrereqPath(target.id, data.nodes, data.edges)
-  pathTargetName.value = target.name
+  if (!selectedGraphId.value) return
+  $router.replace({ path: route.path, query: { view: 'skill', ...skillGoalQuery({ graphId: selectedGraphId.value, targetId: target.id, targetUid: target.uid || undefined }) } })
 }
 
 /** 可学清单行 → 直达刷题流（有课程走面板同款；无课程回退 kg_node_name 转发通道） */
 function goSkillPractice(node: GraphNode) {
   const courseId = currentCourseId.value
+  if (skillTreeMode.value && selectedGraphId.value) {
+    if (courseId == null) { ElMessage.warning('此图尚未绑定课程，暂不能进入对应练习'); return }
+    const goal = pathGoal.value ?? { graphId: selectedGraphId.value, targetId: node.id, targetUid: node.uid || undefined }
+    try {
+      const resolved = resolveSkillPath(goal, store.graphData!)
+      const first = resolved.path.stops[0]?.node
+      if (!first) return
+      $router.push(skillPracticeRoute(goal, courseId, first))
+    } catch (e) { ElMessage.warning(e instanceof Error ? e.message : '路径暂不可用') }
+    return
+  }
   if (courseId == null) {
     $router.push({ path: '/student/practice', query: { kg_node_name: node.name } })
     return
@@ -459,7 +511,8 @@ const weakUnlearnedStats = computed(() => {
   return { weak, unlearned }
 })
 const currentCourseId = computed(() => (
-  store.graphList.find(graph => graph.id === selectedGraphId.value)?.course_id ?? null
+  courses.value.filter(c => c.kg_id === selectedGraphId.value).length === 1
+    ? courses.value.find(c => c.kg_id === selectedGraphId.value)!.course_id : null
 ))
 
 // 掌握度映射：节点名 → 掌握度(0~1 | null=未学过)，用于节点球"装水"染色。
@@ -880,6 +933,14 @@ function goToNodePractice() {
     return
   }
 
+  // 技能树中直接查看当前节点题目也带回程身份；原有直练入口保留，面板会提示缺少的前置。
+  if (skillTreeMode.value && selectedGraphId.value && node.type !== 'Chapter') {
+    const goal = pathGoal.value && prereqPath.value?.nodeIds.includes(node.id)
+      ? pathGoal.value : { graphId: selectedGraphId.value, targetId: node.id, targetUid: node.uid || undefined }
+    $router.push(skillPracticeRoute(goal, courseId, node))
+    return
+  }
+
   $router.push({
     path: '/student/practice/panel',
     query: {
@@ -969,7 +1030,7 @@ async function loadGraphByRoute() {
     selectedGraphId.value = graphId
     const graph = store.graphList.find(g => g.id === graphId)
     if (graph && graph.status === 'completed') {
-      await store.loadGraphData(graph.graph_name)
+      await store.loadGraphData(graph.graph_name, Boolean(route.query.skillTarget))
     } else if (graph && graph.status === 'failed') {
       store.error = { type: 'not_found', message: '该图谱构建失败，请重新上传文档' }
     } else {
@@ -1001,7 +1062,8 @@ async function loadGraphByRoute() {
  * 通过 kg_graphs.course_id 建立 学科 → 图谱 的映射关系。
  */
 async function selectGraphByCourse(courseId: number) {
-  const graph = store.graphList.find(g => g.course_id === courseId)
+  const course = courses.value.find(c => c.course_id === courseId)
+  const graph = store.graphList.find(g => g.id === course?.kg_id)
   if (!graph) {
     store.error = { type: 'not_found', message: '该学科还没有绑定知识图谱，请先上传文档构建' }
     return
@@ -1024,13 +1086,16 @@ watch(() => [route.query.graphId, route.query.module], () => {
 })
 
 onMounted(async () => {
-  await store.loadGraphList()
+  await Promise.all([store.loadGraphList(), fetchCourses().then(data => { courses.value = data }).catch(() => { courses.value = [] })])
   drillPath.value = []
   await loadGraphByRoute()
 })
 </script>
 
 <style scoped lang="scss">
+.skill-path-recommend { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin: 10px 0; border: 1px solid var(--bg-divider); border-radius: 10px; font-size: 13px; }
+.skill-path-recommend .el-button { align-self: flex-start; }
+.skill-row:disabled { opacity: .55; cursor: default; }
 .kg-shell {
   display: flex;
   flex-direction: column;

@@ -348,8 +348,11 @@ export interface PrereqPath {
   stops: PrereqPathStop[]
   /** 闭包超上限被截断的站数 */
   truncated: number
-  /** 闭包内剔除已掌握前的知识点总数 */
+  /** 闭包内尚未掌握的知识点总数（截断前，环成员分别计数） */
   totalInClosure: number
+  /** 闭包内全部知识点数，供当前目标进度展示 */
+  total: number
+  nodeIds: string[]
 }
 
 export const PREREQ_PATH_CAP = 40
@@ -358,8 +361,7 @@ export const PREREQ_PATH_CAP = 40
  * 从目标知识点沿"依赖/前提"边收集传递前置闭包，生成补齐路径（学习路径立项 M1）：
  * - 闭包而非最短路径（学到一半发现还缺前置是路径产品的经典穿帮）；
  * - 剔除已掌握（≥UNLOCK_BAR，与染色绿档/解锁线同线）；进行中（0.3~0.7）保留；
- * - 环成员归并同站（宁解锁勿假锁的路径版），站序 = 主章教材序 → 名字 zh-CN 序
- *   （与技能树分层、可学清单组序同口径；无编号章靠后由 chapterOrderOf 保证）；
+ * - 强连通分量归并同站后拓扑排序；可同时学习的站按主章教材序、名字排序；
  * - 目标节点本身是路径的一员（末站语义）；超 PREREQ_PATH_CAP 截断并如实上报。
  * 纯前端零接口：图数据与掌握度 KnowledgeExplore 已全量持有。
  */
@@ -371,7 +373,7 @@ export function computePrereqPath(
   const nodeById = new Map(nodes.map((n) => [n.id, n]))
   const target = nodeById.get(targetId)
   if (!target || target.type === 'Chapter') {
-    return { stops: [], truncated: 0, totalInClosure: 0 }
+    return { stops: [], truncated: 0, totalInClosure: 0, total: 0, nodeIds: [] }
   }
   // 前置邻接表（target ← source），跳过自环与章节节点
   const prereqIds = new Map<string, string[]>()
@@ -398,68 +400,63 @@ export function computePrereqPath(
       }
     }
   }
-  // 环归并：闭包内的环成员按环连通分量归并同站（与体检脚本同款归并口径）
-  const cyclic = findCycleNodes(prereqIds)
-  const cycAdj = new Map<string, string[]>()
-  for (const e of edges) {
-    const rel = (e.relationship_name || '').trim()
-    if (!PREREQ_RELATIONS.has(rel)) continue
-    if (cyclic.has(e.source) && cyclic.has(e.target) && closure.has(e.source) && closure.has(e.target)) {
-      if (!cycAdj.has(e.source)) cycAdj.set(e.source, [])
-      cycAdj.get(e.source)!.push(e.target)
-      if (!cycAdj.has(e.target)) cycAdj.set(e.target, [])
-      cycAdj.get(e.target)!.push(e.source)
-    }
-  }
-  const compOf = new Map<string, number>()
-  let comp = 0
-  for (const nid of closure) {
-    if (!cyclic.has(nid) || compOf.has(nid)) continue
-    compOf.set(nid, comp)
-    const stack = [nid]
-    while (stack.length) {
-      const cur = stack.pop() as string
-      for (const nxt of cycAdj.get(cur) || []) {
-        if (!compOf.has(nxt)) {
-          compOf.set(nxt, comp)
-          stack.push(nxt)
-        }
-      }
-    }
-    comp += 1
-  }
   const mainChapters = computeMainChapters(nodes, edges)
-  // 已掌握剔除（≥UNLOCK_BAR）
-  const kept: PrereqPathStop[] = []
-  for (const nid of closure) {
-    const node = nodeById.get(nid)
-    if (!node) continue
-    if ((node.mastery ?? 0) >= UNLOCK_BAR) continue
-    kept.push({ node })
-  }
-  kept.sort((a, b) => {
-    const ca = mainChapters.get(a.node.id) || ''
-    const cb = mainChapters.get(b.node.id) || ''
+  const compare = (a: GraphNode, b: GraphNode) => {
+    const ca = mainChapters.get(a.id) || ''
+    const cb = mainChapters.get(b.id) || ''
     return chapterOrderOf(ca) - chapterOrderOf(cb)
       || ca.localeCompare(cb, 'zh-CN')
-      || a.node.name.localeCompare(b.node.name, 'zh-CN')
-  })
-  // 环成员挂到首站（同分量成员不再单独立站）
-  const stops: PrereqPathStop[] = []
-  const seenComp = new Set<number>()
-  for (const stop of kept) {
-    const c = compOf.get(stop.node.id)
-    if (c !== undefined) {
-      if (seenComp.has(c)) continue
-      seenComp.add(c)
-      const members = kept
-        .filter((s) => compOf.get(s.node.id) === c)
-        .map((s) => s.node)
-      stops.push({ node: stop.node, cycleMembers: members })
-    } else {
-      stops.push(stop)
+      || a.name.localeCompare(b.name, 'zh-CN') || a.id.localeCompare(b.id)
+  }
+  // Tarjan：两个环之间有单向依赖时仍须保留先后，不能按无向连通分量混并。
+  const indices = new Map<string, number>()
+  const low = new Map<string, number>()
+  const stack: string[] = []
+  const onStack = new Set<string>()
+  const components: GraphNode[][] = []
+  const compOf = new Map<string, number>()
+  function visit(id: string) {
+    indices.set(id, indices.size)
+    low.set(id, indices.get(id)!)
+    stack.push(id)
+    onStack.add(id)
+    for (const p of prereqIds.get(id) || []) {
+      if (!indices.has(p)) {
+        visit(p)
+        low.set(id, Math.min(low.get(id)!, low.get(p)!))
+      } else if (onStack.has(p)) low.set(id, Math.min(low.get(id)!, indices.get(p)!))
     }
+    if (low.get(id) !== indices.get(id)) return
+    const members: GraphNode[] = []
+    let member: string
+    do {
+      member = stack.pop()!
+      onStack.delete(member)
+      compOf.set(member, components.length)
+      members.push(nodeById.get(member)!)
+    } while (member !== id)
+    components.push(members.sort(compare))
+  }
+  for (const id of closure) if (!indices.has(id)) visit(id)
+  const dependencies = components.map(() => new Set<number>())
+  for (const id of closure) for (const p of prereqIds.get(id) || []) {
+    const dst = compOf.get(id)!, src = compOf.get(p)!
+    if (dst !== src) dependencies[dst].add(src)
+  }
+  // 在完整闭包上排序后再过滤已掌握点，防止跨过已掌握中间点丢失更早的前置。
+  const stops: PrereqPathStop[] = []
+  const remaining = new Set(components.map((_, i) => i))
+  let pending = 0
+  while (remaining.size) {
+    const ready = [...remaining].filter(i => dependencies[i].size === 0)
+      .sort((a, b) => compare(components[a][0], components[b][0]))
+    const c = ready[0]
+    remaining.delete(c)
+    for (const deps of dependencies) deps.delete(c)
+    const members = components[c].filter(n => !Number.isFinite(n.mastery) || (n.mastery ?? 0) < UNLOCK_BAR)
+    pending += members.length
+    if (members.length) stops.push({ node: members[0], ...(components[c].length > 1 ? { cycleMembers: members } : {}) })
   }
   const truncated = Math.max(0, stops.length - PREREQ_PATH_CAP)
-  return { stops: stops.slice(0, PREREQ_PATH_CAP), truncated, totalInClosure: kept.length }
+  return { stops: stops.slice(0, PREREQ_PATH_CAP), truncated, totalInClosure: pending, total: closure.size, nodeIds: [...closure] }
 }

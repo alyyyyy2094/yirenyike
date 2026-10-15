@@ -18,7 +18,7 @@ export interface ExamQuestionItem {
   answer: string | null
   kg_node_name: string | null
   kg_node_uid: string | null
-  /** exact / substring / semantic / manual */
+  /** exact / substring / semantic / context / manual */
   match_type: string | null
   /** 挂接置信度 0~1；未挂接为 null */
   confidence: number | null

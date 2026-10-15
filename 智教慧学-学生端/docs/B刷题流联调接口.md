@@ -1,5 +1,7 @@
 # B 刷题流联调接口
 
+2026-10-15补充：GET next-question新增可选布尔`prefer_easy`（缺省false）。目标学习的取题/相似题传true；先排除本轮已见，再在当前命中档中选最低难度，同难度随机。仍保持未做→错题→跳过→排除已做对，不跨档、不隐藏较难题、不改stats分母。自由练习不启用，非法布尔422。难度标签本身仍须内容校核，不能据参数宣称基础内容全部正确。
+
 2026-10-12补充：GET next-question支持exclude_question_ids（CSV，最多1000个正整数，非法422），与旧exclude_question_id合并排除。没有候选时reason_code区分session_exhausted/completed/empty_scope；不从已排除列表回退，不改变统计或学习账本。页面sessionStorage保存本轮seen/skipped，回看/重开由用户主动触发。新填空与页面边界见B填空与本轮刷题体验验收.md。
 
 2026-10-08：补强主线已有刷题接口；不替换个性化推荐、不写新账本、不接管C页面。

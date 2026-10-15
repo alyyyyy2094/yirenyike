@@ -15,15 +15,21 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { theme, toggleTheme } from '@/theme'
 import { useAuthStore } from '@/stores/auth'
+import { readSkillPathGoal, skillReturnRoute } from '@/utils/skillPath'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const practiceGoal = computed(() => route.path === '/student/practice/panel' ? readSkillPathGoal(route.query) : null)
+function returnToSource() {
+  if (practiceGoal.value) router.push(skillReturnRoute(practiceGoal.value))
+  else router.back()
+}
 
 /** 是否存在应用内上一页（vue-router 在 history.state.back 记录应用内来源；随路由切换重算） */
 const canGoBack = computed(() => {
   void route.fullPath
-  return Boolean(router.options.history.state.back)
+  return Boolean(practiceGoal.value || router.options.history.state.back)
 })
 
 /** 展开状态（点击底部按钮切换，不随悬停变化） */
@@ -118,7 +124,7 @@ function handleLogout() {
     <!-- 折叠占位：宽度随展开状态变化（点击切换，不随悬停浮出） -->
     <div class="sidenav-slot" :class="{ pinned: expanded }">
       <aside class="sidenav" :class="{ expanded }">
-        <button class="nav_item back-btn" :disabled="!canGoBack" title="返回上一页" @click="router.back()">
+        <button class="nav_item back-btn" :disabled="!canGoBack" :title="practiceGoal ? '返回技能树' : '返回上一页'" @click="returnToSource">
           <svg viewBox="0 0 24 24" class="nav_icon" aria-hidden="true">
             <path d="M19 12H5M12 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
@@ -185,7 +191,8 @@ function handleLogout() {
         <!-- duration 显式给定：prefers-reduced-motion 下 transition:none 不触发 transitionend，
              mode="out-in" 的离开回调会永久挂起，导致"URL 已变、页面不切换" -->
         <Transition name="page" mode="out-in" :duration="{ enter: 260, leave: 140 }">
-          <component :is="Component" />
+          <!-- 目标练习切站重新挂载，旧题目/问答响应仅留在旧实例，不能覆盖新站。 -->
+          <component :is="Component" :key="practiceGoal ? route.fullPath : route.path" />
         </Transition>
       </RouterView>
     </main>

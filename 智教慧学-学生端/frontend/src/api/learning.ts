@@ -31,6 +31,8 @@ export interface MasteryHierarchy {
   course_degree: number
   course_process: number
   chapters: MasteryChapter[]
+  /** 未进入章树的真实知识点，复用原账本，不构造额外章节 */
+  unassigned_knowledge_points?: MasteryKnowledgePoint[]
 }
 
 // 获取某学科下学生的掌握度层级树

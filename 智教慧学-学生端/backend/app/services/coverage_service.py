@@ -98,9 +98,17 @@ class CoverageService:
         # （挂接/题库/掌握度全部按名字聚合，"这个知识点有没有题"天然按名字唯一）
         seen: set[str] = set()
 
+        groups = []
         for chapter in hierarchy["top_level_chapters"]:
             kps: list[str] = []
             self._collect_knowledge_points(chapter, hierarchy, kps, seen)
+            groups.append((chapter.get("name", ""), kps))
+        # 章节树不可达的真实知识点也必须明牌计数，不伪造章节归属。
+        unassigned = [name for name, node in nodes.items()
+                      if node.get("type") != "Chapter" and name not in seen]
+        if unassigned:
+            groups.append(("未挂接章节", unassigned))
+        for chapter_name, kps in groups:
             node_rows = []
             for name in kps:
                 if not name:
@@ -119,7 +127,7 @@ class CoverageService:
                 if tier == TIER_UNCOVERED:
                     all_uncovered.append({
                         "kg_node_name": name,
-                        "chapter": chapter.get("name", ""),
+                        "chapter": chapter_name,
                         "mastery": mastery,
                     })
             # 章内排序：缺口前置（红→黄→绿），同档按掌握度低在前（无掌握度排后）
@@ -129,7 +137,7 @@ class CoverageService:
                                           r["mastery"] if r["mastery"] is not None else 1.0))
             uncovered_cnt = sum(1 for r in node_rows if r["tier"] == TIER_UNCOVERED)
             chapters.append({
-                "name": chapter.get("name", ""),
+                "name": chapter_name,
                 "total_nodes": len(node_rows),
                 "uncovered": uncovered_cnt,
                 "nodes": node_rows,
@@ -275,17 +283,24 @@ class CoverageService:
         return [q for q in (questions or []) if isinstance(q, dict)]
 
     @staticmethod
-    def _collect_knowledge_points(chapter: dict, hierarchy: dict, out: list, seen: set) -> None:
+    def _collect_knowledge_points(chapter: dict, hierarchy: dict, out: list, seen: set,
+                                  visited: Optional[set] = None) -> None:
         """子树知识点并集（顶级章直属 + 子章节递归，与掌握度层级聚合同口径）。
 
         seen 按名字全局去重：多父知识点（同一名被多个章节"包含"，KG 构建产物
         中约占 1/3）只在首次遇到的章节下产出一行——重复行对覆盖视图无意义
         （同名知识点挂接/题库/掌握度完全相同）。
         """
-        for kp in hierarchy["chapter_knowledge_points"].get(chapter.get("id"), []):
+        if visited is None:
+            visited = set()
+        chapter_id = chapter.get("id")
+        if chapter_id in visited:
+            return
+        visited.add(chapter_id)
+        for kp in hierarchy["chapter_knowledge_points"].get(chapter_id, []):
             name = kp.get("name")
             if name and name not in seen:
                 seen.add(name)
                 out.append(name)
         for child in hierarchy["chapter_children"].get(chapter.get("id"), []):
-            CoverageService._collect_knowledge_points(child, hierarchy, out, seen)
+            CoverageService._collect_knowledge_points(child, hierarchy, out, seen, visited)

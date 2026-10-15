@@ -391,7 +391,7 @@ function verifyLabel(issue: { level: string; severity: string }): string {
 
 function confidenceLabel(q: ExamQuestionItem): string {
   if (!q.kg_node_name) return '未挂接'
-  const kind: Record<string, string> = { exact: '精确', substring: '子串', semantic: '语义', manual: '人工' }
+  const kind: Record<string, string> = { exact: '精确', substring: '子串', semantic: '语义', context: '语境', manual: '人工' }
   const pct = q.confidence != null ? ` ${(q.confidence * 100).toFixed(0)}%` : ''
   return `${kind[q.match_type ?? ''] ?? '挂接'}${pct}`
 }
