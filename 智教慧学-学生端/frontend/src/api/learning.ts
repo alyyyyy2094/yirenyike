@@ -50,11 +50,27 @@ export function fetchDashboardProgress(): Promise<Record<number, number>> {
 
 /** 批量掌握度轻量通道（P0）：仅返回**有做题记录**的节点，名字 → 掌握度 0~1。
  *  shader 高光时刻消费：对比提交前后该知识点是否向上跨越 0.7 已掌握线。
+ *  node_states 另含 answered_count/correct_count 与证据量分档 confidence（掌握度增强 P1）。
  */
+export interface MasteryNodeState {
+  kg_id: number | null
+  kg_node_uid: string | null
+  mastery: number
+  mastery_status: 'weak' | 'learning' | 'mastered'
+  answered_count: number
+  correct_count: number
+  confidence: 'none' | 'low' | 'medium' | 'high'
+  updated_at: string | null
+}
+
 export function fetchMasteryBatch(
   courseId: number,
   nodeNames: string[],
-): Promise<{ course_id: number; masteries: Record<string, number> }> {
+): Promise<{
+  course_id: number
+  masteries: Record<string, number>
+  node_states: Record<string, MasteryNodeState>
+}> {
   return request.post('/learning/mastery/batch', {
     course_id: courseId,
     node_names: nodeNames,

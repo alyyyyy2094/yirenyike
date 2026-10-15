@@ -385,7 +385,7 @@ class OperationServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["stuck_candidates"], [])
         mastery = self.session.get(StudentKnowledgeMastery, (7, 1, "栈"))
         self.assertIsNotNone(mastery)
-        self.assertGreaterEqual(float(mastery.kg_degree), 5.0)  # 客观题口径：判对满账
+        self.assertAlmostEqual(float(mastery.kg_degree), 4.0)  # 客观题口径：难度1 → 做对 4.00
 
     async def test_submit_wrong_step_emits_stuck_candidate(self):
         self.session.add(Course(course_id=1, course_name="数据结构", kg_id=7))
@@ -403,6 +403,8 @@ class OperationServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cand["source"], "operation")
         self.assertEqual(cand["kg_node_name"], "栈")
         self.assertIn("第 1 步出错", cand["description"])
+        mastery = self.session.get(StudentKnowledgeMastery, (7, 1, "栈"))
+        self.assertAlmostEqual(float(mastery.kg_degree), 3.0)  # 难度1 一次通过=4.0；错步后通过 −1.0
 
     async def test_submit_without_node_skips_ledger(self):
         _seed_question(self.session, 1)  # 无 kg_node_name

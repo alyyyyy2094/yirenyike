@@ -56,7 +56,10 @@ class PlanService:
             StudentKnowledgeMastery.kg_id == course.kg_id,
             StudentKnowledgeMastery.answered_count > 0,
         ))).scalars().all()
-        return {m.kg_node_name: m.kg_degree / 5.0 for m in rows
+        from app.services.mastery_service import _apply_decay
+        now = _utcnow()
+        return {m.kg_node_name: _apply_decay(float(m.kg_degree or 0.0),
+                                            getattr(m, "last_answered_at", None), now) / 5.0 for m in rows
                 if len(nodes.get(m.kg_node_name, [])) == 1
                 and (not anchors or not anchors.get(m.kg_node_name)
                      or anchors[m.kg_node_name] == nodes[m.kg_node_name][0].get("uid"))

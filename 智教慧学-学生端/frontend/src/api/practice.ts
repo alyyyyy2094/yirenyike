@@ -115,6 +115,9 @@ export interface ExerciseRecordCreate {
   question_type: string;
   question_difficulty: number;
   do_stu_answer: string;
+  /** P3 过程信号：本题用过的最高提示级别 / 是否看过讲解（仅标注） */
+  hint_level?: number;
+  used_lecture?: boolean;
 }
 
 export interface ExerciseRecord {
@@ -129,6 +132,7 @@ export interface ExerciseRecord {
   do_score?: number | null;
   do_isTrue?: boolean | null;
   iserror_firstly?: boolean | null;
+  assisted?: boolean | null;
   created_at: string;
 }
 
@@ -140,6 +144,7 @@ export interface ExerciseRecordListItem {
   question_type?: string;
   question_difficulty?: number;
   do_stu_answer: string;
+  assisted?: boolean | null;
   do_score?: number | null;
   do_isTrue?: boolean | null;
   kg_node_name?: string;

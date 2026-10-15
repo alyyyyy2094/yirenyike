@@ -204,6 +204,24 @@ class IngestTests(unittest.IsolatedAsyncioTestCase):
         row = self.session.query(Question).filter_by(question_description="链表删除结点的语句是____").one()
         self.assertEqual(row.question_type, "Fill_blanks")
 
+    async def test_ingest_prefers_llm_difficulty_over_type_default(self):
+        # 拆题 LLM 按内容给的难度优先于题型默认（判断题默认 1，这里应为 4）
+        paper = ExamPaper(id=4, original_filename="卷D.md", file_path="/tmp/d", kg_graph_id=12, status="completed")
+        self.session.add(paper)
+        self.session.add_all([
+            ExamQuestion(id=41, paper_id=4, question_no="1", question_type="true_false",
+                         content="左式堆合并右侧链题", answer="true", kg_node_name="堆", kg_node_uid="u1",
+                         match_type="exact", confidence=0.9, score=2, question_difficulty=4),
+            ExamQuestion(id=42, paper_id=4, question_no="2", question_type="true_false",
+                         content="越界难度回退题", answer="true", kg_node_name="堆", kg_node_uid="u1",
+                         match_type="exact", confidence=0.9, score=2, question_difficulty=9),
+        ])
+        self.session.commit()
+        await self.service.ingest_paper_questions(paper, self.session.get(Course, 9), {}, self.db)
+        rows = {r.question_description: r for r in self.session.query(Question).all()}
+        self.assertEqual(rows["左式堆合并右侧链题"].question_difficulty, 4)  # 用 LLM 估值
+        self.assertEqual(rows["越界难度回退题"].question_difficulty, 1)      # 越界 → 判断题默认档
+
 
 class OverviewTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

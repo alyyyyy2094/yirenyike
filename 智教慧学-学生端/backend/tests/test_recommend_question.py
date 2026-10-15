@@ -1,7 +1,7 @@
 """仪表盘"为你推荐"加权抽题回归：真实内存 SQL（薄弱优先/冷启动中值降级/未做过滤）。"""
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 import test_mastery_batch  # noqa: F401  复用测试环境占位配置
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -13,7 +13,8 @@ from app.services.practice_service import PracticeService
 
 
 def _make_service_db(session: Session):
-    return SimpleNamespace(scalars=AsyncMock(side_effect=session.scalars))
+    return SimpleNamespace(execute=AsyncMock(side_effect=session.execute),
+                           scalars=AsyncMock(side_effect=session.scalars))
 
 
 class RecommendQuestionTests(unittest.IsolatedAsyncioTestCase):
@@ -117,10 +118,9 @@ class RecommendQuestionTests(unittest.IsolatedAsyncioTestCase):
         rows["栈"].kg_node_uid = "old"
         rows["队列"].answered_count = 0
         self.session.commit()
-        # 固定随机数为1：两个无可靠掌握度的题均为0.5，按题号打破同权。
-        raw = self.session.connection().connection.driver_connection
-        raw.create_function("random", 0, lambda: 1)
-        q = await self.service.get_random_new_question(7, 9, self.db)
+        # 权重改在 Python 侧计算：固定 random.random()=1 → 两个中值 0.5 同权，按题号打破同权
+        with patch("app.services.practice_service.random.random", return_value=1.0):
+            q = await self.service.get_random_new_question(7, 9, self.db)
         self.assertEqual(q.question_id, 1)
 
 

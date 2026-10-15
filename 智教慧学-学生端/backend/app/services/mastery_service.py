@@ -10,6 +10,7 @@ the product rule that "a section without knowledge points is itself the
 knowledge point".
 """
 import logging
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 import httpx
@@ -28,6 +29,51 @@ logger = logging.getLogger(__name__)
 OBJECTIVE_TYPES = {"single_choice", "multiple_choice", "T_or_F", "choice", "true_false", "operation"}
 CONTAINS_RELATION_NAMES = {"包含"}
 PASS_DEGREE = 3.0
+
+# 难度加权（掌握度增强 P1，决策记录 2026-10-15）：仅客观题生效——
+# 做对按难度给 4.00~5.00（难题更值钱），做错恒 0；主观题仍按得分映射，不叠加。
+# 难度缺失/越界回退 d=3（= 4.50）。主观题与存量历史口径不变。
+DIFFICULTY_CORRECT_DEGREE = {1: 4.0, 2: 4.25, 3: 4.5, 4: 4.75, 5: 5.0}
+DEFAULT_DIFFICULTY = 3
+
+
+def confidence_of(answered_count: int | None) -> str:
+    """证据量分档（纯函数，仅展示/提示，不改分值）：样本越多越可信。
+
+    ≥5 高 / 3~4 中 / 1~2 低 / 0 无。与"答 1 次 = 已掌握"的观感问题对齐。
+    """
+    n = int(answered_count or 0)
+    if n >= 5:
+        return "high"
+    if n >= 3:
+        return "medium"
+    if n >= 1:
+        return "low"
+    return "none"
+
+
+def _utcnow() -> datetime:
+    """UTC 裸值（与全库时钟纪律一致，见技术文档「时钟约定」）。"""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _apply_decay(degree: float, last_answered_at: datetime | None, now: datetime) -> float:
+    """时间衰减（P2）：以半衰期向地板渐近，不归零。
+
+    R = 0.5 ** (Δt_days / HL)；degree<=地板 或 无锚点 → 原值不衰减。
+    读取层实时展示、写入层先衰减再加权——两处同公式，以"原值 + 时间戳"为锚，不重复计衰减。
+    """
+    x = float(degree or 0.0)
+    if last_answered_at is None:
+        return x
+    floor = float(settings.MASTERY_DECAY_FLOOR)
+    if x <= floor:
+        return x
+    delta_days = (now - last_answered_at).total_seconds() / 86400.0
+    if delta_days <= 0:
+        return x
+    r = 0.5 ** (delta_days / float(settings.MASTERY_DECAY_HALF_LIFE_DAYS))
+    return round(floor + (x - floor) * r, 4)
 
 
 class MasteryIdentityConflictError(ValueError):
@@ -48,6 +94,8 @@ class MasteryService:
         db: AsyncSession,
         kg_id: int | None = None,
         kg_node_uid: str | None = None,
+        difficulty: int | None = None,
+        retried: bool = False,
         commit: bool = True,
     ) -> None:
         """Update one knowledge unit after an exercise submission.
@@ -58,11 +106,13 @@ class MasteryService:
 
         kg_node_uid（AGE n.uid）随题库双写：有值即落库/补齐，缺值保留旧值——
         名字仍是现行挂接主键，uid 供将来基准图重建/别名迁移时锚定身份。
+
+        difficulty：题目难度 1~5（掌握度增强 P1），仅客观题用于加权；缺省回退 d=3。
         """
         if not kg_node_name:
             return
 
-        this_degree = self._calc_degree(question_type, do_score, do_isTrue)
+        this_degree = self._calc_degree(question_type, do_score, do_isTrue, difficulty, retried)
         result = await db.execute(
             select(StudentKnowledgeMastery).where(
                 StudentKnowledgeMastery.stu_id == stu_id,
@@ -72,6 +122,7 @@ class MasteryService:
         )
         mastery = result.scalar_one_or_none()
 
+        now = _utcnow()
         if mastery is None:
             mastery = StudentKnowledgeMastery(
                 stu_id=stu_id,
@@ -82,6 +133,7 @@ class MasteryService:
                 kg_degree=this_degree,
                 answered_count=1,
                 correct_count=1 if this_degree >= PASS_DEGREE else 0,
+                last_answered_at=now,
             )
             db.add(mastery)
         else:
@@ -93,11 +145,12 @@ class MasteryService:
                 raise MasteryIdentityConflictError("mastery_identity_conflict")
             old_count = mastery.answered_count or 0
             new_count = old_count + 1
-            mastery.kg_degree = round(
-                (float(mastery.kg_degree or 0.0) * old_count + this_degree) / new_count,
-                2,
-            )
+            # P2 时间衰减：先把旧值按"距上次作答时长"衰减，再与本次加权（Δt≈0 时与旧公式一致）。
+            base = _apply_decay(float(mastery.kg_degree or 0.0),
+                                getattr(mastery, "last_answered_at", None), now)
+            mastery.kg_degree = round((base * old_count + this_degree) / new_count, 2)
             mastery.answered_count = new_count
+            mastery.last_answered_at = now
             mastery.kg_id = kg_id or mastery.kg_id
             mastery.kg_node_uid = kg_node_uid or mastery.kg_node_uid
             if this_degree >= PASS_DEGREE:
@@ -119,15 +172,58 @@ class MasteryService:
         if commit:
             await db.commit()
 
+    async def apply_review_feedback(self, stu_id: int, kg_node_name: str | None, rating: str,
+                                    db: AsyncSession) -> int:
+        """SM-2 复习自评回流掌握度（P4；决策记录豁免"入账源唯一＝做题判分"）。
+
+        只调整**已存在**的账本行（不为从未做过的知识点凭空造账本），不动 `answered_count`，
+        仅累加 `review_count`。基准取**时间衰减后的有效值**（与读取层同口径）：
+        good → min(5, x+0.3)；hard → max(0, x−0.5)；forget → max(地板, x×0.8)。
+        返回受影响行数；由调用方在同一事务内提交（失败不阻断评分主链路）。
+        """
+        if not kg_node_name:
+            return 0
+        rows = (await db.scalars(select(StudentKnowledgeMastery).where(
+            StudentKnowledgeMastery.stu_id == stu_id,
+            StudentKnowledgeMastery.kg_node_name == kg_node_name,
+        ))).all()
+        if not rows:
+            return 0
+        now = _utcnow()
+        floor = float(settings.MASTERY_DECAY_FLOOR)
+        for row in rows:
+            x = _apply_decay(float(row.kg_degree or 0.0), getattr(row, "last_answered_at", None), now)
+            if rating == "good":
+                x = min(5.0, x + 0.3)
+            elif rating == "hard":
+                x = max(0.0, x - 0.5)
+            else:  # forget / 其它
+                x = max(floor, x * 0.8)
+            row.kg_degree = round(x, 2)
+            row.review_count = int(row.review_count or 0) + 1
+            row.last_answered_at = now
+        await db.flush()
+        return len(rows)
+
     @staticmethod
     def _calc_degree(
         question_type: str,
         do_score: Optional[float],
         do_isTrue: Optional[bool],
+        difficulty: int | None = None,
+        retried: bool = False,
     ) -> float:
-        """Convert one answer into a 0-5 mastery score."""
+        """Convert one answer into a 0-5 mastery score.
+
+        客观题按难度加权（做对 4.00~5.00、做错 0）；操作题错步后通过（retried）在
+        难度加权值上再 −1.0（钳 ≥0，P3 过程信号）；主观题按得分映射，不叠加难度。
+        """
         if question_type in OBJECTIVE_TYPES:
-            return 5.0 if do_isTrue else 0.0
+            if not do_isTrue:
+                return 0.0
+            d = difficulty if isinstance(difficulty, int) and 1 <= difficulty <= 5 else DEFAULT_DIFFICULTY
+            base = DIFFICULTY_CORRECT_DEGREE[d]
+            return round(max(0.0, base - 1.0) if retried else base, 2)
         if do_score is None:
             return 0.0
         return round(max(0.0, min(5.0, do_score / 10 * 5)), 2)
@@ -159,8 +255,10 @@ class MasteryService:
             query = query.where(StudentKnowledgeMastery.kg_node_name.in_(node_names))
         result = await db.execute(query)
         rows = result.scalars().all()
+        now = _utcnow()
         masteries = {
-            row.kg_node_name: round(float(row.kg_degree or 0.0) / 5, 2)
+            row.kg_node_name: round(_apply_decay(float(row.kg_degree or 0.0),
+                                                 getattr(row, "last_answered_at", None), now) / 5, 2)
             for row in rows
         }
         answered_counts = {row.kg_node_name: int(row.answered_count or 0) for row in rows}
@@ -172,6 +270,7 @@ class MasteryService:
                 "mastery_status": self._mastery_status(masteries[row.kg_node_name]),
                 "answered_count": answered_counts[row.kg_node_name],
                 "correct_count": int(row.correct_count or 0),
+                "confidence": confidence_of(answered_counts[row.kg_node_name]),
                 "updated_at": row.updated_at,
             }
             for row in rows
@@ -327,7 +426,10 @@ class MasteryService:
         mastery_rows = [m for m in mastery_rows if len(nodes_by_name.get(m.kg_node_name, [])) == 1
             and (not m.kg_node_uid or not nodes_by_name[m.kg_node_name][0].get("uid")
                  or m.kg_node_uid == nodes_by_name[m.kg_node_name][0]["uid"])]
-        degree_map = {m.kg_node_name: float(m.kg_degree or 0.0) for m in mastery_rows}
+        now = _utcnow()
+        degree_map = {m.kg_node_name: _apply_decay(float(m.kg_degree or 0.0),
+                                                   getattr(m, "last_answered_at", None), now)
+                      for m in mastery_rows}
         answered_map = {m.kg_node_name: int(m.answered_count or 0) for m in mastery_rows}
         correct_map = {m.kg_node_name: int(m.correct_count or 0) for m in mastery_rows}
 

@@ -229,6 +229,8 @@ class InsightsService:
         )).all()
         best: dict[str, float] = {}
         scopes = {}
+        from app.services.mastery_service import _apply_decay
+        now = _utcnow()
         for row in rows:
             key = (row.course_id, row.kg_id, row.kg_node_name)
             if key not in names:
@@ -241,7 +243,7 @@ class InsightsService:
             scope = scopes[row.course_id]
             if scope is None or not matches(row, scope[0], scope[2]):
                 continue
-            degree = float(row.kg_degree or 0)
+            degree = _apply_decay(float(row.kg_degree or 0), getattr(row, "last_answered_at", None), now)
             best[key] = degree
         return best
 

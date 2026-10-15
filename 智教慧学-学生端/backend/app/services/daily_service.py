@@ -95,15 +95,17 @@ class DailyService:
                 nodes.setdefault(node.get("name"), []).append(node)
             nodes_by_course[cid] = nodes
 
-        # 分课程掌握与薄弱 Top5（只算有作答记录的节点，与画像注入口径一致）
+        # 分课程掌握与薄弱 Top5（只算有作答记录的节点；P2：先过时间衰减，按衰减值取最弱）
+        from app.services.mastery_service import _apply_decay
+        now = _utcnow()
         mastery_rows = (await db.scalars(
             select(StudentKnowledgeMastery).where(
                 StudentKnowledgeMastery.stu_id == student_id,
                 StudentKnowledgeMastery.answered_count > 0,
-            ).order_by(StudentKnowledgeMastery.kg_degree.asc())
+            )
         )).all()
         sum_by_course: dict[int, list[float]] = {}
-        weak_by_course: dict[int, list[dict]] = {}
+        collected: dict[int, list[tuple[float, str]]] = {}
         for row in mastery_rows:
             course = by_course.get(row.course_id)
             nodes = nodes_by_course.get(row.course_id, {}).get(row.kg_node_name, [])
@@ -111,11 +113,14 @@ class DailyService:
                 continue
             if row.kg_node_uid and nodes[0].get("uid") and row.kg_node_uid != nodes[0]["uid"]:
                 continue
-            degree = float(row.kg_degree or 0)
+            degree = _apply_decay(float(row.kg_degree or 0), getattr(row, "last_answered_at", None), now)
             sum_by_course.setdefault(row.course_id, []).append(degree)
-            nodes = weak_by_course.setdefault(row.course_id, [])
-            if len(nodes) < WEAK_TOP_LIMIT:
-                nodes.append({"node": row.kg_node_name, "mastery": round(degree / 5, 2)})
+            collected.setdefault(row.course_id, []).append((degree, row.kg_node_name))
+        weak_by_course: dict[int, list[dict]] = {}
+        for cid, items in collected.items():
+            items.sort(key=lambda t: t[0])
+            weak_by_course[cid] = [{"node": n, "mastery": round(d / 5, 2)}
+                                   for d, n in items[:WEAK_TOP_LIMIT]]
 
         # 课程进度（掌握度聚合链路维护的 course_process）
         process_by_course = {}

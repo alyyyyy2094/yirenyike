@@ -22,6 +22,7 @@ import {
 } from '@/api/practice'
 import { fetchGraphList, fetchGraphData, type KgGraphInfo } from '@/api/knowledge'
 import { fetchPaperList, type PaperListItem } from '@/api/exam'
+import { fetchMasteryBatch, type MasteryNodeState } from '@/api/learning'
 import { parseHierarchy, collectChapterKpIds, type HierarchyResult } from '@/utils/kgHierarchy'
 
 const router = useRouter()
@@ -38,6 +39,9 @@ const hierarchy = ref<HierarchyResult | null>(null)
 
 // 做题三态徽标：right/wrong；无键=未做
 const questionStatus = ref<Record<string, 'right' | 'wrong'>>({})
+
+// 题目所属知识点的账本证据（掌握度增强 P1）：名字 → {answered_count, correct_count, confidence}
+const nodeStates = ref<Record<string, MasteryNodeState>>({})
 
 const TYPE_LABEL: Record<string, string> = {
   single_choice: '单选',
@@ -94,9 +98,27 @@ async function refreshData() {
     questions.value = qs || []
     papers.value = ps.filter(p => p.status === 'completed')
     questionStatus.value = st
+    // 逐题透出该知识点的"依据 N 次作答（对 M）"——命名与后端账本出口一致，不新增账本
+    const names = [...new Set((qs || []).map(q => q.kg_node_name).filter((n): n is string => !!n))]
+    nodeStates.value = names.length
+      ? (await fetchMasteryBatch(course.value.course_id, names).catch(() => null))?.node_states || {}
+      : {}
   } catch {
     // 静默失败，保留旧数据
   }
+}
+
+/** 题目所属知识点的证据文案；无作答记录返回空串（不显示） */
+function evidenceText(q: Question): string {
+  const st = q.kg_node_name ? nodeStates.value[q.kg_node_name] : null
+  if (!st || !st.answered_count) return ''
+  return `依据 ${st.answered_count} 次作答（对 ${st.correct_count}）`
+}
+
+/** 证据量分档，供样式弱化"样本少"的提示 */
+function evidenceConfidence(q: Question): string {
+  const st = q.kg_node_name ? nodeStates.value[q.kg_node_name] : null
+  return st?.confidence || 'none'
 }
 
 // KeepAlive：切走再切回（做完题回来）时计数与徽标要跟手
@@ -308,6 +330,12 @@ function statusLabel(q: Question): { text: string; cls: string } {
           <span class="q-diff" :title="`难度 ${q.question_difficulty}`">{{ DIFFICULTY_LABEL[q.question_difficulty] ?? q.question_difficulty }}</span>
           <span class="q-content" :title="q.question_description">{{ q.question_description }}</span>
           <span v-if="q.kg_node_name" class="q-node mono">{{ q.kg_node_name }}</span>
+          <span
+            v-if="evidenceText(q)"
+            class="q-evidence"
+            :class="`lv-${evidenceConfidence(q)}`"
+            :title="evidenceConfidence(q) === 'low' ? '作答样本较少，仅供参考' : ''"
+          >{{ evidenceText(q) }}</span>
           <span class="aly-badge" :class="statusLabel(q).cls">{{ statusLabel(q).text }}</span>
           <span class="q-go">去做题 →</span>
         </div>
@@ -618,6 +646,15 @@ function statusLabel(q: Question): { text: string; cls: string } {
     text-overflow: ellipsis;
     white-space: nowrap;
     flex-shrink: 0;
+  }
+
+  .q-evidence {
+    flex-shrink: 0;
+    font-size: 11px;
+    color: var(--text-tertiary);
+
+    /* 样本少（低置信）弱化显示，避免"答 1 次=已掌握"的观感 */
+    &.lv-low { opacity: 0.6; }
   }
 
   .q-go {

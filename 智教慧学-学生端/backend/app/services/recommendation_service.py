@@ -32,7 +32,7 @@ class RecommendationService:
                              Mastery.kg_node_uid == Question.kg_node_uid)
         graph_filter = Question.kg_id == course.kg_id if course.kg_id is not None else Question.kg_id.is_(None)
         rows = (await db.execute(select(
-            Question, Mastery.kg_degree, Mastery.answered_count,
+            Question, Mastery.kg_degree, Mastery.answered_count, Mastery.last_answered_at,
             latest.c.do_id, latest.c.course_id, latest.c.kg_id, latest.c.kg_node_name,
             latest.c.is_correct, latest.c.do_score,
         ).outerjoin(Mastery, and_(
@@ -42,9 +42,11 @@ class RecommendationService:
         )).outerjoin(latest, latest.c.question_id == Question.question_id).where(
             Question.course_id == course_id, graph_filter,
         ))).all()
+        from app.services.mastery_service import _apply_decay, _utcnow
+        now = _utcnow()
         candidates = []
         wrong_by_node = Counter()
-        for q, degree, count, record_id, record_course, record_graph, record_node, correct, score in rows:
+        for q, degree, count, last, record_id, record_course, record_graph, record_node, correct, score in rows:
             # 与刷题流一致：最新行身份有效且已判分才算已做，不能回退旧成绩。
             graded = (record_id is not None and record_course == course_id and
                       record_graph == q.kg_id and record_node == q.kg_node_name and
@@ -52,7 +54,8 @@ class RecommendationService:
             wrong = graded and (correct is False or (correct is None and score < 6))
             if wrong and q.kg_node_name:
                 wrong_by_node[q.kg_node_name] += 1
-            candidates.append({"question": q, "mastery": round(float(degree) / 5, 2) if degree is not None else None,
+            candidates.append({"question": q,
+                               "mastery": round(_apply_decay(float(degree), last, now) / 5, 2) if degree is not None else None,
                                "count": int(count or 0), "seen": graded, "wrong": wrong})
 
         def empty(status, code, reason):

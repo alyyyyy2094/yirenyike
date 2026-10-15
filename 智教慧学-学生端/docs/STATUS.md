@@ -11,6 +11,45 @@
 - [x] backend422项/98子用例、AI396项（视频缓存1项缺依赖排除）、frontend113项、vue-tsc/构建通过。真实Edge六项页面验收及四档quick、分析→新规划保存通过，两轮临时账号共4次验收作答，清理后17/18与题库指纹一致。详见`偏好档位接线验收-2026-10-15.md`。
 - [ ] 模型讲法仍为软建议，真实样本不代表模型正确率；日期按周窗口限制，题量建议/目标措辞仍需判断。本轮未改每日一题/推荐算法、旧计划或题库覆盖；未推送或新建PR。
 
+## 2026-10-15 掌握度 SM-2 反哺（P4）
+
+- [x] `ReviewService.grade` 后回流掌握度：good `min(5,x+0.3)` / hard `x−0.5` / forget `max(地板,x×0.8)`，基准取**衰减后有效值**、回流后刷新 `last_answered_at`；只调**已存在**账本行（不凭空造），**不动 `answered_count`**，新增独立计数 **`review_count`**（迁移 **029**）。
+- [x] **红线豁免**：入账源由「做题判分」修订为「**做题判分 + 复习自评**」——以新增决策记录 `docs/plans/智教慧学-掌握度评价体系增强-SM2反哺决策.md` 为准（`docs/plans` 只新增不改写）。
+- [x] 节点归属：`node/card` 直取 `kg_node_name`；`question` 经 `questions.kg_node_name` 解析；回流异常仅告警、评分照常。
+- [x] 验证：backend 全量 **442 项**通过（新增 `test_review_mastery_feedback.py`）；迁移 029 已应用，单 head。
+- [ ] 边界：自评为**主观**信号、权重为经验值；同名多课程未做歧义治理（按 `stu+名字` 命中该学生所有账本行）；与时间衰减叠加。
+
+## 2026-10-15 掌握度过程信号（P3）
+
+- [x] 操作题：`_calc_degree(..., retried)` —— 一次通过按难度加权（4.00~5.00）、**错步后通过再 −1.0**（钳 ≥0）；`operation_service` 传 `retried = first_wrong_idx is not None`。
+- [x] 提示/讲解：`POST /practice/submit` 增可选 `hint_level` / `used_lecture` → 落 `exercise_records.assisted`（迁移 **028**，仅标注**不进 `kg_degree`**）；`ExerciseRecord`/List 响应与前端类型同步。
+- [x] 前端：`Practice.vue` 记录本题请求过的最高提示级别与是否看讲解，换题重置，提交时随 `hint_level`/`used_lecture` 发出。
+- [x] 验证：backend 全量 **439 项**通过（新增 `test_practice_assisted.py`；`test_mastery_difficulty` 增 retried；操作题测试加"错步后通过=3.0"断言）；`vue-tsc` 0、vitest **113**；迁移 028 已应用，单 head。
+- [ ] 边界：`assisted` 仅落库标注，**尚未在任何界面展示**（题库/记录可后续加"用过提示"徽标）；客户端可伪造提示标记（单人自用可接受）；错步 −1.0 为经验值。
+
+## 2026-10-15 掌握度时间衰减（P2）
+
+- [x] `student_knowledge_mastery` 加 `last_answered_at`（迁移 **027**，存量回填 `updated_at`，84 行全部有锚点）。`mastery_service._apply_decay`：`R = 0.5**(Δt_days/HL)`；`decayed = x`（`x≤地板`）否则 `地板 + (x−地板)×R`——**地板不归零**。
+- [x] **读取层实时衰减**：`mastery/batch` 与 `get_mastery_hierarchy`（图谱染色/课程汇总随之）；**写入层惰性**：先衰减旧值再加权并刷新时间戳（`Δt≈0` 时与旧公式完全一致）。配置 `MASTERY_DECAY_HALF_LIFE_DAYS=30`、`MASTERY_DECAY_FLOOR=1.5`（`.env.example` + `config.py` 同步，红线 5）。
+- [x] 验证：backend 全量 **434 项**通过（新增 `test_mastery_decay.py`：无锚点不衰减/Δt=0 等价/半衰期/地板/渐近/写入先衰减/读取展示）；迁移已应用本地库，单 head 027。
+- [x] **全部消费方接入衰减**：AI 读者画像、推荐加权（`recommendation_service.next_question` / `practice_service.get_random_new_question`）、覆盖 `coverage_service`、每日画像 `daily_service`、周报 `insights_service`、急救 overview `exam_service`、计划 live `plan_service` 均过同一 `_apply_decay`。推荐加权由"SQL 侧算权重"改为"取数后在 Python 侧算"（跨 SQLite/PostgreSQL 语义一致）。
+- [ ] 边界：半衰期与地板为经验参数；存量 `kg_degree` 不回算；衰减在**读取时**实时计算，写入只在下次作答时重算落库。
+
+## 2026-10-15 掌握度难度加权（P1）
+
+- [x] 客观题做对按难度给 `4.00~5.00`（`mastery_service._calc_degree` 增 `difficulty`）、做错恒 0；主观题不叠加；难度缺失/越界回退 d=3（4.50）。`practice_service._update_mastery` / `operation_service` 传入 `question_difficulty` / `q.difficulty`。
+- [x] 证据量分档 `confidence_of`（≥5 高/3~4 中/1~2 低/0 无）进 `mastery/batch` 的 `node_states.confidence`（schema 与前端类型同步）。
+- [x] 验证：backend 全量 **425 项**通过（新增 `test_mastery_difficulty.py`；更新受影响期望值——缺省难度→4.5、操作题难度1→4.0、BST 审核包改加权序列、迁移 head 026）；`vue-tsc` 0 错误。
+- [x] 证据量展示落点：分类题库 `BrowsePanel` 题目行按知识点显示「依据 N 次作答（对 M）」（做题后 KeepAlive 刷新；无作答不显示；样本少低置信弱化）。
+- [ ] 边界：增量口径，存量 `kg_degree` 不回算；难度1的题在"已有一次做错"后需约 7 次做对才到 0.70 线（加权后均值上升更慢）。
+
+## 2026-10-15 拆题难度评估（试卷入库携带难度）
+
+- [x] 根因：试卷拆题的 `question_difficulty` 按**题型**硬编码（判断1/单选·多选·填空2/简答3），不看内容——库内 94 题来自试卷、判断+单选占多数，故原始难度 55% 落 1~2；掌握度增强 P0 已后期修订 53 题。
+- [x] 小改：拆题 prompt 增 `difficulty`（1~5，按内容、不按题型、拿不准 null）→ `ParsedQuestion.difficulty` → 迁移 **026** `exam_questions.question_difficulty` → 入库优先用 LLM 估值、越界/缺失回退题型默认（`_coerce_difficulty`）。难度随 LinkedQuestion 全链路透传，结构组装路径无值回退。
+- [x] 验证：ai 16 项、backend `test_exam` 25 项、`import app.main` 冒烟通过；`alembic heads` 单 head 026，迁移已应用本地库（原库此前停 021，补齐 022→026）。
+- [ ] 边界：LLM 估值仍不稳；确认面板未显示/可改难度；存量卷不回溯；答对率反向校准与难度抽检未做。见 `docs/plans/智教慧学-试卷拆题难度评估.md`。
+
 ## 2026-10-15 已确认题入库与全量241目标验收
 
 - [x] 用户明确确认18题，经原ingest实际入独立55433课程1/图6，Q221～238，skipped/warnings均0；逐字段与UID读回一致。旧题/图/八张学习表指纹未变，题包状态更新为approved_by_user；未修改原5432。
@@ -443,6 +482,8 @@
 ## 进行中 / 待办
 
 - [ ] **错题共性入账（待办，2026-10-15）**：把"错题共性"从展示层（软证据、不落库）升级为**落库学习状态**（与卡点构成"误区记忆双入口"），并接入提示词注入；设计见 `docs/plans/智教慧学-错题共性入账.md`。
+
+- [x] **掌握度评价体系增强（已完成，2026-10-15）**：参数已定案——难度加权仅客观题 `[4.0,5.0]`（d1~d5）/ 主观题不叠加 / 时间衰减 `HL=30` 天·地板 `F=1.5`·读取层实时 / 辅助对仅标注 / 0.7·0.3 阈值与存量均不动 / SM-2 反哺记 `review_count` 并豁免"入账源唯一"。**P0 难度标签治理已完成**（两批共 53 题：22 + 31，见 `local-run/fix_question_difficulty_2026-10-15.sql`、`local-run/fix_question_difficulty_batch2_2026-10-15.sql`）；**P1 难度加权+证据量已完成**；**P2 时间衰减已完成**（迁移 027）；**P3 过程信号已完成**（迁移 028）；**P4 SM-2 反哺已完成**（迁移 029，含红线豁免）。**掌握度评价体系增强 P0~P4 全部完成**。见 `docs/plans/智教慧学-掌握度评价体系增强-决策记录.md`。
 
 - [x] 2026-10-09 B同步main ecb6221：保留主线012教师遗留清理/013学习计划，B卡点与主键迁移顺延014→015；保留严格提交/推荐/卡点实现与主线UTC调度。真实独立空库base→015、主键升降级/数据隔离与卡点014专项、132项backend及vue-tsc通过。原库未改，旧B012/013已应用库须另对账。本地提交，不推送。
 - [x] B真实AGE验收（2026-10-09）：用户授权安装Ubuntu24.04，独立PG16.15/AGE1.5.0/vector0.8.7，随机空库base→015、真实UID、双JWT/跨图隔离、卡点/推荐及Redis确认改名通过；修复个人染色认证/当前图过滤和迁移名字漏写，主键冲突409零覆盖。141项backend及vue-tsc通过，随机资源清理、验收服务停止，原库未改。本地提交不推送；边界见B真实AGE联调验收.md，浏览器/模型及其他业务挂接仍待核对。

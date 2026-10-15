@@ -79,6 +79,8 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload["node_states"]["栈"]["mastery_status"], "weak")
         self.assertEqual(payload["node_states"]["队列"]["kg_node_uid"], "stable-uid")
         self.assertEqual(payload["node_states"]["队列"]["correct_count"], 2)
+        self.assertEqual(payload["node_states"]["队列"]["confidence"], "medium")  # 3 次作答 → 中
+        self.assertEqual(payload["node_states"]["栈"]["confidence"], "low")       # 1 次作答 → 低
         db.commit.assert_not_awaited()
 
     async def test_query_scopes_student_course_and_assessed(self):
@@ -173,7 +175,7 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
                                                kg_id=12, kg_node_uid="queue-uid")
         created = db.add.call_args.args[0]
         self.assertEqual(created.kg_node_uid, "queue-uid")
-        self.assertEqual(created.kg_degree, 5)
+        self.assertEqual(created.kg_degree, 4.5)  # 缺省难度 d=3 → 4.50（掌握度增强 P1 难度加权）
         self.assertEqual(created.answered_count, 1)
         self.assertEqual(created.correct_count, 1)
 

@@ -2,6 +2,28 @@
 
 - fix（2026-10-15）：接通五项学习偏好：四类AI对话的风格/回答方式、AI个性化开关、新规划日期/目标；修复日期目标不能清空与晚到偏好覆盖手选，规划仅认登录学生。backend422/AI396/frontend113及构建通过，独立账号真实页面/模型/规划保存验证完成；讲法为软建议，不改账本、评分、推荐算法或旧计划。
 
+- feat（2026-10-15）**掌握度 SM-2 反哺（P4，决策记录 2026-10-15）**：复习自评回流掌握度——good `min(5,x+0.3)` / hard `x−0.5` / forget `max(地板,x×0.8)`，基准取衰减后有效值；只调已存在账本、**不动 answered_count**，新增 `review_count`（迁移 **029**）；**红线豁免**：入账源＝做题判分 + 复习自评（新增决策记录）。backend **442 项**通过。
+
+- feat（2026-10-15）**掌握度过程信号（P3，决策记录 2026-10-15）**：操作题 `_calc_degree(..., retried)`——一次通过按难度加权、**错步后通过 −1.0**（钳 ≥0）；`POST /practice/submit` 增 `hint_level`/`used_lecture` → 落 `exercise_records.assisted`（迁移 **028**，**仅标注不进 kg_degree**），前端 `Practice.vue` 随提交发出、换题重置。backend **439 项**、`vue-tsc` 0、vitest 113 通过。
+
+- feat（2026-10-15）：掌握度时间衰减接入**全部账本消费方**——AI 读者画像、推荐加权、覆盖、每日画像、周报、急救 overview、计划 live 均过 `_apply_decay`；推荐加权改在 Python 侧算权重（跨库一致）。backend 全量 **435 项**通过。
+
+- feat（2026-10-15）：AI 读者画像（`reader_profile_service.build`）接入 P2 时间衰减，与图谱染色/掌握度层级同一读口径（`_apply_decay`）；backend 全量 **435 项**通过。
+
+- feat（2026-10-15）**掌握度时间衰减（P2，决策记录 2026-10-15）**：`student_knowledge_mastery` 加 `last_answered_at`（迁移 **027**，存量回填 `updated_at`）；`_apply_decay` 以半衰期 `HL=30` 天向地板 `F=1.5` 渐近不归零；**读取层实时展示**（`mastery/batch`、`get_mastery_hierarchy`）、**写入层先衰减再加权**（Δt≈0 与旧公式一致）；配置 `MASTERY_DECAY_HALF_LIFE_DAYS`/`MASTERY_DECAY_FLOOR`。backend 全量 **434 项**通过。
+
+- feat（2026-10-15）：分类题库 `BrowsePanel` 题目行按知识点显示「依据 N 次作答（对 M）」证据量（消费 `mastery/batch` 的 `confidence`，做题后刷新，样本少弱化）；`vue-tsc` 0、vitest **113** 通过。
+
+- feat（2026-10-15）**掌握度难度加权（P1，决策记录 2026-10-15）**：`mastery_service._calc_degree` 增 `difficulty`——客观题做对按难度给 `4.00/4.25/4.50/4.75/5.00`、做错恒 0，主观题不叠加，难度缺失/越界回退 d=3（4.50）；`practice_service`/`operation_service` 传入题目难度；`mastery/batch` 的 `node_states` 增证据量分档 `confidence`（≥5 高/3~4 中/1~2 低）。零迁移、不新增写入方；backend 全量 **425 项**、`vue-tsc` 0 通过。
+
+- feat（2026-10-15）**试卷拆题难度评估**：拆题阶段由 LLM 按**内容**输出题目难度（prompt 增 `difficulty` 1~5、不按题型 → `ParsedQuestion.difficulty` → 迁移 **026** `exam_questions.question_difficulty` → 入库优先用估值、越界/缺失回退题型默认档 `_coerce_difficulty`）。此前试卷路径难度按题型硬编码（判断1/客观填空2/简答3），是 P0 所修偏差的根因。ai 16 项、backend `test_exam` 25 项通过，单 head 026；设计记录 `docs/plans/智教慧学-试卷拆题难度评估.md`。
+
+- fix（2026-10-15）：难度标签治理**第二批**——全库 `difficulty≤2` 系统复核后再修订 31 道（A*算法/KMP/二叉搜索树/快速排序/DFS/BFS/散列/希尔/外部排序等），两批共 53 题；难度分布 1:45→22、3:73→98。仅改 `questions.question_difficulty`，脚本 `local-run/fix_question_difficulty_batch2_2026-10-15.sql`。
+
+- fix（2026-10-15）：难度标签治理（掌握度增强 P0）——修正 22 道高级考点被误标低难度（树/堆/红黑树/AVL/B 树/查找表，均来自试卷拆题入库批）；条件 UPDATE 防误伤、dry-run 22/22 命中，仅改 `questions.question_difficulty`，历史作答难度不回填，无 schema 变更。脚本 `local-run/fix_question_difficulty_2026-10-15.sql`。
+
+- docs（2026-10-15）：新增《掌握度评价体系增强·决策记录》（docs/plans，只新增）——锁定难度加权 `[4.0,5.0]`（仅客观题）、时间衰减（HL=30 天 / 地板 1.5 / 读取层实时）、辅助对仅标注、SM-2 反哺（新增 `review_count`、豁免"入账源唯一"）、阈值与存量不动；给出 P0 难度标签治理 → P1~P4 分期与改动清单。未实施。
+
 - fix（2026-10-15）：经用户确认将18道BST基础题入独立预览，真实九站与全部241目标验收；修复章树外知识点作答后图仍显示未学的掌握度遗漏，backend418/frontend113和构建通过。59个有题闭包实际站点达标后完成，182个仍零题阻塞；临时账号清理，既有历史保留，仅本地提交。
 
 - fix（2026-10-15）：目标学习同状态档内先易后难，保留自由练习与完整题池；整理BST九站18道教材锚定待审草稿及旧题歧义清单。backend416/frontend113和构建通过，真实只读/交互夹具复验通过；草稿未自动入库，真实4个零题前置仍保留。
