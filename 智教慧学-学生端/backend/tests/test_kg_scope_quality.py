@@ -89,7 +89,7 @@ class ScopeApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_put_scope_contract(self):
         graph = self._graph("material")
-        with patch.object(KgGraphService, "set_scope", new=AsyncMock(return_value=graph)) as set_scope:
+        with patch('app.api.knowledge.require_graph', AsyncMock(return_value=graph)), patch.object(KgGraphService, "set_scope", new=AsyncMock(return_value=graph)) as set_scope:
             resp = await self.client.put("/api/knowledge/graphs/5/scope", json={"scope": "base"})
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(resp.json()["scope"], "material")
@@ -101,7 +101,7 @@ class ScopeApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(set_scope.call_count, 1)
 
     async def test_base_graph_delete_protected(self):
-        with async_session_patch(self._graph(scope="base")):
+        with patch('app.api.knowledge.require_graph', AsyncMock(return_value=self._graph(scope='base'))), async_session_patch(self._graph(scope="base")):
             resp = await self.client.delete("/api/knowledge/graphs/5")
         self.assertEqual(resp.status_code, 400)
         self.assertIn("基准图谱受保护", resp.json()["detail"])

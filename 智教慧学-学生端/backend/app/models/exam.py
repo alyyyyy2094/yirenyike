@@ -7,12 +7,13 @@
 from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, Integer, SmallInteger, String, Text, func
 
 from app.core.database import Base
+from app.core.ownership import OwnedResource
 
 # SQLite（测试内存库）不支持 BIGINT 主键自增，方言级回退 INTEGER；PostgreSQL 生产不受影响
 _PK_BIGINT = BigInteger().with_variant(Integer(), "sqlite")
 
 
-class ExamPaper(Base):
+class ExamPaper(OwnedResource, Base):
     """上传的试卷（一次解析任务一张卷）"""
 
     __tablename__ = "exam_papers"

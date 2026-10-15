@@ -11,7 +11,8 @@ router = APIRouter()
 
 def _ai_headers() -> dict[str, str]:
     """构造转发到 AI 引擎的请求头（含服务间认证 token）"""
-    return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
+    from app.core.account_scope import service_headers
+    return service_headers()
 
 
 @router.get("/limits")
@@ -81,12 +82,17 @@ async def create_ocr_task(
             files=file_parts,
         )
         _check_response(response)
-        return response.json()
+        result = response.json()
+        from app.services.account_access import remember_task
+        await remember_task('ocr', result.get('task_id'))
+        return result
 
 
 @router.get("/tasks/{task_id}")
 async def get_ocr_task_status(task_id: str):
     """查询 OCR 任务状态 — 转发到 AI 引擎"""
+    from app.services.account_access import require_task
+    await require_task('ocr', task_id)
     async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
         response = await client.get(
             f"{settings.AI_SERVICE_URL}/ocr/tasks/{task_id}",
@@ -99,6 +105,8 @@ async def get_ocr_task_status(task_id: str):
 @router.get("/tasks/{task_id}/result")
 async def get_ocr_task_result(task_id: str):
     """获取 OCR 解析结果 ZIP — 转发到 AI 引擎"""
+    from app.services.account_access import require_task
+    await require_task('ocr', task_id)
     async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
         response = await client.get(
             f"{settings.AI_SERVICE_URL}/ocr/tasks/{task_id}/result",

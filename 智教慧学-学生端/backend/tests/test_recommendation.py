@@ -20,8 +20,8 @@ class RecommendationTests(unittest.IsolatedAsyncioTestCase):
         for model in (Course, Question, ExerciseRecord, StudentKnowledgeMastery):
             model.__table__.create(self.engine)
         self.session = Session(self.engine)
-        self.session.add_all([Course(course_id=9, course_name="数据结构", kg_id=12),
-                              Course(course_id=10, course_name="非目标课程", kg_id=14)])
+        self.session.add_all([Course(is_public=True, course_id=9, course_name="数据结构", kg_id=12),
+                              Course(is_public=True, course_id=10, course_name="非目标课程", kg_id=14)])
         self.session.add_all([self.question(101, "栈", 3), self.question(102, "栈", 1),
                               self.question(103, "队列", 1), self.question(201, "栈", 1, 10, 14),
                               self.question(202, "栈", 1, 9, 14)])
@@ -36,7 +36,7 @@ class RecommendationTests(unittest.IsolatedAsyncioTestCase):
 
     @staticmethod
     def question(qid, node, difficulty, course_id=9, kg_id=12, uid="uid"):
-        return Question(question_id=qid, course_id=course_id, kg_id=kg_id, kg_node_name=node,
+        return Question(is_public=True, question_id=qid, course_id=course_id, kg_id=kg_id, kg_node_name=node,
                         kg_node_uid=uid, question_type="single_choice", question_difficulty=difficulty,
                         question_description=f"原创测试题{qid}", question_answer="A",
                         question_options={"A": "甲", "B": "乙"}, question_explanation="测试解析")

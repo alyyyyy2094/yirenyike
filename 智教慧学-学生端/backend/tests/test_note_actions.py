@@ -56,6 +56,9 @@ def _seed_note(session: Session, **overrides):
 
 class MergeNoteTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        task_registration = patch('app.services.account_access.remember_task', AsyncMock())
+        task_registration.start()
+        self.addCleanup(task_registration.stop)
         self.engine = make_engine()
         self.session = Session(self.engine)
         self.db = make_db(self.session)

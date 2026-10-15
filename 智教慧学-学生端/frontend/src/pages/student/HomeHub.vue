@@ -19,6 +19,7 @@ import { fetchCurrentUser, updateProfile } from '@/api/auth'
 import { fetchStuAnalysis, type StuAnalysisResult } from '@/api/analysis'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import request from '@/utils/request'
+import { accountSnapshot, accountStorageKey, isCurrentAccount } from '@/utils/accountSession'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -120,8 +121,9 @@ const userGender = ref<string | null>(null)
 const stuLevel = ref<string | null>(null)
 
 // 座右铭仅存前端 localStorage，不从数据库获取
-const MOTTO_KEY = 'chuma_user_motto'
-const motto = ref(localStorage.getItem(MOTTO_KEY) || '')
+const profileAccount = accountSnapshot()
+const MOTTO_KEY = accountStorageKey('chuma_user_motto')
+const motto = ref((MOTTO_KEY && localStorage.getItem(MOTTO_KEY)) || '')
 
 // 头像：姓名首字符的品牌色圆徽（替换原 emoji 头像）
 const avatarInitial = computed(() => {
@@ -253,6 +255,7 @@ const openEditDialog = () => {
 }
 
 const handleSaveProfile = async () => {
+  if (!isCurrentAccount(profileAccount)) return
   saving.value = true
   try {
     // 1. 保存数据库字段（姓名、邮箱、性别、密码）到后端
@@ -267,7 +270,7 @@ const handleSaveProfile = async () => {
     }
 
     // 2. 保存座右铭到 localStorage（仅前端）
-    localStorage.setItem(MOTTO_KEY, editForm.value.motto)
+    if (MOTTO_KEY && isCurrentAccount(profileAccount)) localStorage.setItem(MOTTO_KEY, editForm.value.motto)
     motto.value = editForm.value.motto
 
     // 3. 更新页面显示和 Store

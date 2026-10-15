@@ -38,7 +38,7 @@ async def search_kg(user_id: int, query: str, top_k: int = 10) -> str:
             from app.kg_pipeline.graph_registry import list_graph_names
             graph_names = list_graph_names(status=None)
         if not graph_names:
-            nodes = []
+            return f"未在知识图谱中找到与 '{query}' 相关的概念。当前账号没有可用图谱。"
         else:
             all_nodes: list[dict] = []
             seen: set[tuple[str, str]] = set()

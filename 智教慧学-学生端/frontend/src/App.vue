@@ -1,7 +1,8 @@
 <template>
-  <router-view />
+  <router-view :key="auth.sessionVersion" />
 </template>
 
 <script setup lang="ts">
-// 根组件
+import { useAuthStore } from '@/stores/auth'
+const auth = useAuthStore()
 </script>

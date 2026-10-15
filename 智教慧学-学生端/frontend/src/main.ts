@@ -25,3 +25,8 @@ app.use(createPinia())
 app.use(router)
 app.use(ElementPlus)
 app.mount('#app')
+
+// localStorage跨标签页共享；其他标签页切号时销毁整个旧页面及其异步工作。
+window.addEventListener('storage', event => {
+  if (event.key === 'token' || event.key === null) window.location.replace(localStorage.getItem('token') ? '/student/home' : '/login')
+})

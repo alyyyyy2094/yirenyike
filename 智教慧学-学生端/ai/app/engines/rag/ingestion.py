@@ -7,6 +7,7 @@ from typing import Any
 import asyncpg
 
 from app.config import get_pgvector_dsn
+from app.account_scope import current_student
 from app.engines.rag.embedding import EmbeddingClient
 
 logger = logging.getLogger(__name__)
@@ -141,8 +142,9 @@ class DocIngestion:
         try:
             count = await conn.fetchval(
                 "SELECT count(*) FROM document_chunks "
-                "WHERE kg_graph_id = $1 AND metadata->>'source' = $2",
-                kg_graph_id, source,
+                "WHERE kg_graph_id = $1 AND metadata->>'source' = $2 "
+                "AND (owner_id = $3 OR ($3::bigint IS NULL AND is_public=true))",
+                kg_graph_id, source, current_student.get(),
             )
             return int(count or 0) > 0
         finally:
@@ -182,14 +184,15 @@ class DocIngestion:
                         course_id,
                         sub["sub_index"],
                         sub["parent_index"],
+                        current_student.get(),
                     ))
 
                 await conn.executemany(
                     """
                     INSERT INTO document_chunks
                         (chunk_text, embedding, metadata, kg_graph_id,
-                         course_id, chunk_index, parent_chunk_index)
-                    VALUES ($1, $2::vector, $3::jsonb, $4, $5, $6, $7)
+                         course_id, chunk_index, parent_chunk_index, owner_id, is_public)
+                    VALUES ($1, $2::vector, $3::jsonb, $4, $5, $6, $7, $8, false)
                     """,
                     records,
                 )

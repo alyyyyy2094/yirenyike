@@ -11,6 +11,7 @@ from typing import Optional
 import psycopg2
 
 from app.config import settings
+from app.account_scope import current_student
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +41,11 @@ def list_graph_names(status: Optional[str] = "completed") -> list[str]:
         conn.set_session(autocommit=True)
         try:
             with conn.cursor() as cur:
-                if status:
+                uid = current_student.get()
+                if uid is not None:
+                    cur.execute('SELECT graph_name FROM kg_graphs WHERE (is_public=true OR owner_id=%s) '
+                                'AND (%s::text IS NULL OR status=%s) ORDER BY created_at ASC', (uid, status, status))
+                elif status:
                     cur.execute(
                         "SELECT graph_name FROM kg_graphs "
                         "WHERE status = %s ORDER BY created_at ASC",

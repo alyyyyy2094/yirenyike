@@ -71,7 +71,7 @@
           <p class="split-hint">用图谱描述生成正反面概念卡，次日进入复习队列（SM-2 调度）</p>
         </div>
 
-        <div class="practice-section">
+        <div v-if="!readOnly" class="practice-section">
           <el-button
             class="split-button"
             plain
@@ -141,6 +141,7 @@ const props = defineProps<{
   node: GraphNode
   relationNodeIds?: Set<string>
   courseId?: number | null
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{ close: []; practice: []; 'split-done': []; 'plan-path': [] }>()

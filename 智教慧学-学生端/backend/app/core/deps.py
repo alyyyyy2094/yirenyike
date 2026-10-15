@@ -22,7 +22,12 @@ async def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="无效的认证凭据")
 
     auth_service = AuthService()
-    user_id_int = int(user_id)
+    try:
+        user_id_int = int(user_id)
+        if not 0 < user_id_int < 2**63:
+            raise ValueError()
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='无效的认证身份')
 
     if user_type == "student":
         user = await auth_service.get_student_by_id(user_id_int, db)

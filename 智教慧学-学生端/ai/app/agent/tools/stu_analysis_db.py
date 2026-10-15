@@ -116,7 +116,7 @@ def query_wrong_exercises(stu_id: int, limit: int = 50) -> list[dict[str, Any]]:
                     er.created_at,
                     q.question_description
                 FROM exercise_records er
-                LEFT JOIN questions q ON er.question_id = q.question_id
+                LEFT JOIN questions q ON er.question_id = q.question_id AND (q.is_public=true OR q.owner_id=er.stu_id)
                 WHERE er.stu_id = %s
                   AND (er.do_istrue IS NULL OR er.do_istrue = FALSE)
                 ORDER BY er.created_at DESC
@@ -145,7 +145,7 @@ def query_wrong_knowledge_summary(stu_id: int) -> list[dict[str, Any]]:
                     COUNT(*) AS wrong_count,
                     AVG(er.do_score) AS avg_score
                 FROM exercise_records er
-                LEFT JOIN questions q ON er.question_id = q.question_id
+                LEFT JOIN questions q ON er.question_id = q.question_id AND (q.is_public=true OR q.owner_id=er.stu_id)
                 WHERE er.stu_id = %s
                   AND (er.do_istrue IS NULL OR er.do_istrue = FALSE)
                 GROUP BY COALESCE(er.kg_node_name, q.kg_node_name)

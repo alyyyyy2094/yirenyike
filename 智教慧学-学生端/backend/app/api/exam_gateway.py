@@ -10,6 +10,8 @@
   6. POST /advice            — 转发 ai 复习建议（LLM 文案，调用方可降级）
 """
 
+from app.core.account_scope import service_headers
+
 import logging
 import os
 import tempfile
@@ -116,7 +118,7 @@ EXAM_UPLOAD_ALLOWED_SUFFIXES = {".pdf", ".md", ".txt"}
 
 
 def _ai_headers() -> dict[str, str]:
-    return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
+    return service_headers()
 
 
 async def _ai_post(path: str, payload: dict) -> dict:
@@ -291,6 +293,8 @@ async def upload_paper(
         "kg_graph_id": kg_graph_id,
     })
     task_id = result.get("task_id", "")
+    from app.services.account_access import remember_task
+    await remember_task('exam', task_id)
 
     # task_id → paper_id 映射（状态轮询时回写用，24h 过期对齐结果 TTL）
     if task_id:
@@ -314,6 +318,8 @@ async def get_paper_status(
     current_user: dict = Depends(get_current_user),
 ):
     """轮询解析状态；terminal（pending_confirm/failed）时幂等回写 PostgreSQL"""
+    from app.services.account_access import require_task
+    await require_task('exam', task_id)
     result = await _ai_get(f"/exam/parse/status/{task_id}")
     status = result.get("status")
 

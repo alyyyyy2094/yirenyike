@@ -28,6 +28,8 @@ from app.core.deps import get_current_user
 from app.models.source_document import SourceDocument
 from app.services.kg_graph_service import KgGraphService
 from app.services.mastery_service import MasteryService
+from app.core.account_scope import require_graph
+from app.services.account_access import remember_task, require_task
 
 import logging
 
@@ -46,7 +48,8 @@ KG_UPLOAD_MAX_BYTES = settings.DOCUMENT_UPLOAD_MAX_MB * 1024 * 1024
 
 
 def _ai_headers() -> dict[str, str]:
-    return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
+    from app.core.account_scope import service_headers
+    return service_headers()
 
 
 async def _proxy(
@@ -58,6 +61,22 @@ async def _proxy(
 ):
     """通用代理转发（exclude_params：仅 backend 本地消费、不透传给 ai 的参数）"""
     params = dict(request.query_params)
+    graph_body = None
+    if path.startswith('/kg/graph/'):
+        requested_name = params.get('graph_name')
+        if method in ('POST', 'PUT'):
+            try:
+                graph_body = await request.json()
+            except ValueError:
+                raise HTTPException(422, '图谱编辑请求必须是JSON对象')
+            if not isinstance(graph_body, dict):
+                raise HTTPException(422, '图谱编辑请求必须是JSON对象')
+            requested_name = graph_body.get('graph_name') or requested_name
+        async with async_session() as db:
+            graph = await require_graph(db, graph_name=requested_name, write=method != 'GET')
+            params['graph_name'] = graph.graph_name
+            if graph_body is not None:
+                graph_body['graph_name'] = graph.graph_name
     if exclude_params:
         for key in exclude_params:
             params.pop(key, None)
@@ -75,6 +94,9 @@ async def _proxy(
                 headers["Content-Type"] = content_type
             kwargs["headers"] = headers
             kwargs["content"] = raw_body
+        if graph_body is not None:
+            kwargs.pop('content', None)
+            kwargs['json'] = graph_body
 
     async with httpx.AsyncClient(trust_env=False, ) as client:
         response = await client.request(method, f"{settings.AI_SERVICE_URL}{path}", **kwargs)
@@ -164,6 +186,7 @@ async def start_kg_build(
     task_id = result.get("task_id", "")
 
     # 将 task_id -> kg_graph_id 映射存入 Redis（供轮询时使用，24h 过期）
+    await remember_task('kg_build', task_id, kg_record.id)
     if task_id:
         r = aioredis.from_url(settings.REDIS_URL)
         try:
@@ -190,6 +213,7 @@ async def get_build_status(task_id: str, request: Request):
       2. 如果状态为 completed/failed，从 Redis 取 kg_graph_id
       3. 更新 KgGraph 的 node_count / edge_count / chunk_count / status
     """
+    await require_task('kg_build', task_id)
     result = await _proxy(request, "GET", f"/kg/build/status/{task_id}")
 
     # 如果任务已完成或失败，更新 PostgreSQL 统计
@@ -273,6 +297,7 @@ async def get_build_quality(kg_graph_id: int):
 @router.get("/build/result/{task_id}")
 async def get_build_result(task_id: str, request: Request):
     """获取构建结果"""
+    await require_task('kg_build', task_id)
     return await _proxy(request, "GET", f"/kg/build/result/{task_id}")
 
 
@@ -460,6 +485,9 @@ async def start_kg_merge(
             graphs = await kg_service.list_graphs(db)
             completed = [g for g in graphs if g.status == "completed"]
             target = completed[0] if completed else None
+        if target is None:
+            raise HTTPException(404, '没有可写的个人图谱，请先构建个人图谱')
+        target = await require_graph(db, graph_id=target.id, write=True)
         target_id = target.id
         target_name = target.graph_name
         target_chunks = target.chunk_count
@@ -512,6 +540,7 @@ async def start_kg_merge(
 
     task_id = result.get("task_id", "")
     if task_id:
+        await remember_task('kg_merge', task_id, target_id)
         r = aioredis.from_url(settings.REDIS_URL)
         try:
             await r.set(f"kg:task_map:{task_id}", str(target_id), ex=86400)
@@ -527,12 +556,14 @@ async def start_kg_merge(
 @router.get("/merge/preview/{task_id}")
 async def get_merge_preview(task_id: str, request: Request):
     """合并预览/进度查询 — 代理到 AI 引擎"""
+    await require_task('kg_merge', task_id)
     return await _proxy(request, "GET", f"/kg/merge/preview/{task_id}")
 
 
 @router.post("/merge/confirm/{task_id}")
 async def confirm_kg_merge(task_id: str, request: Request):
     """确认合并落库，并把合并后的全图总数回写 kg_graphs 行"""
+    await require_task('kg_merge', task_id)
     result = await _proxy(request, "POST", f"/kg/merge/confirm/{task_id}")
 
     r = aioredis.from_url(settings.REDIS_URL)
@@ -560,6 +591,7 @@ async def confirm_kg_merge(task_id: str, request: Request):
 @router.post("/merge/discard/{task_id}")
 async def discard_kg_merge(task_id: str, request: Request):
     """放弃合并（不落库任何内容）"""
+    await require_task('kg_merge', task_id)
     return await _proxy(request, "POST", f"/kg/merge/discard/{task_id}")
 
 
@@ -570,10 +602,16 @@ async def discard_kg_merge(task_id: str, request: Request):
 @router.post("/split/analyze")
 async def analyze_node_split(request: Request, current_user: dict = Depends(get_current_user)):
     """同名异义分析：节点关联边按对端顶层章聚成语境簇（规则可复算），产出拆分计划待人工裁决"""
-    return await _proxy(request, "POST", "/kg/split/analyze")
+    body = await request.json()
+    async with async_session() as db:
+        graph = await require_graph(db, graph_name=body.get('graph_name'), write=True)
+    result = await _proxy(request, "POST", "/kg/split/analyze")
+    await remember_task('kg_split', result.get('task_id'), graph.id)
+    return result
 
 
 @router.post("/split/confirm/{task_id}")
 async def confirm_node_split(task_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     """确认拆分：单事务新建拆分节点并重定向裁决簇的边（题目/掌握度按名保留在原名节点）"""
+    await require_task('kg_split', task_id)
     return await _proxy(request, "POST", f"/kg/split/confirm/{task_id}")

@@ -2,7 +2,8 @@
 import json
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from app.account_scope import current_student
 from fastapi.responses import StreamingResponse
 
 from app.agent.orchestrator import AgentOrchestrator
@@ -25,10 +26,13 @@ async def agent_chat_stream(req: AgentChatRequest):
     支持多步推理和工具调用。Agent 会在必要时自动查询知识图谱、
     检索文档或联网搜索，然后整合信息给出回答。
     """
+    if current_student.get() is not None and current_student.get() != req.user_id:
+        raise HTTPException(403, '学生身份与服务上下文不一致')
     llm = LLMClient(default_profile=deepseek_profile())
     agent = AgentOrchestrator(user_id=req.user_id, llm_client=llm)
 
     async def event_stream():
+        student_token = current_student.set(req.user_id)
         profile_token = current_reader_profile.set(req.reader_profile)
         stuck_token = current_stuck_points.set(req.stuck_points)
         preference_token = current_preferences.set(req.preferences)
@@ -54,6 +58,7 @@ async def agent_chat_stream(req: AgentChatRequest):
             current_reader_profile.reset(profile_token)
             current_stuck_points.reset(stuck_token)
             current_preferences.reset(preference_token)
+            current_student.reset(student_token)
             yield "data: [DONE]\n\n"
 
     return StreamingResponse(

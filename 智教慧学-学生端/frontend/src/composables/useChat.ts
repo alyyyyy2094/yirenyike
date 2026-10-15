@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { onScopeDispose, ref } from 'vue'
 import {
   sendQuickMessage,
   sendDeepMessage,
@@ -404,6 +404,7 @@ export function useChat() {
     loading.value = false
     suggesting.value = false
   }
+  onScopeDispose(cancelCurrentRun)
 
   function closeSubgraphPanel() {
     subgraphPanelVisible.value = false

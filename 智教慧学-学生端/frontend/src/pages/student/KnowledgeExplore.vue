@@ -20,7 +20,8 @@
           <span v-else-if="g.status === 'pending'" class="graph-status-tag pending">构建中</span>
         </el-option>
       </el-select>
-      <button v-if="selectedGraphId" class="aly-btn-ghost danger" @click="handleDelete">
+      <span v-if="sharedGraph" class="graph-status-tag">共享教材 · 只读</span>
+      <button v-if="selectedGraphId && !sharedGraph" class="aly-btn-ghost danger" @click="handleDelete">
         <svg viewBox="0 0 24 24" class="btn-ico"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
         删除图谱
       </button>
@@ -226,6 +227,7 @@
           <GraphDetailPanel
             v-if="store.selectedNode"
             :node="store.selectedNode"
+            :read-only="sharedGraph"
             :relation-node-ids="visibleRelationNodeIds"
             :course-id="currentCourseId"
             @close="store.selectNode(null)"
@@ -360,6 +362,7 @@ const { showLabels, handleSearch } = useGraph()
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
 useStudyTimer('knowledge')
 const selectedGraphId = ref<number | null>(null)
+const sharedGraph = computed(() => Boolean(store.graphList.find(g => g.id === selectedGraphId.value)?.is_public))
 const courses = ref<Course[]>([])
 // "只看薄弱"过滤器（知识点层视图生效）：仅显示有记录且掌握度 <0.3 的知识点
 const weakOnly = ref(false)

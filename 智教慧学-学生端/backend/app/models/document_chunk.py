@@ -9,9 +9,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import Base
+from app.core.ownership import OwnedResource
 
 
-class DocumentChunkRow(Base):
+class DocumentChunkRow(OwnedResource, Base):
     __tablename__ = "document_chunks"
 
     id = Column(BigInteger, primary_key=True)

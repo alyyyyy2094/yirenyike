@@ -1,6 +1,7 @@
 // frontend/src/composables/useOcr.ts
 import { ref, onUnmounted, computed, watch } from 'vue'
 import { submitOcrTask, getOcrTaskStatus, type OcrParams, type TaskStatusResponse } from '@/api/ocr'
+import { accountSnapshot, accountStorageKey, isCurrentAccount } from '@/utils/accountSession'
 
 export interface OcrTask {
   taskId: string
@@ -15,16 +16,16 @@ export interface OcrTask {
 }
 
 const POLL_INTERVAL = 3000 // 3 秒
-const STORAGE_KEY = 'ocr-tasks'
-
 export function useOcr() {
+  const account = accountSnapshot()
+  const storageKey = accountStorageKey('ocr-tasks')
   const tasks = ref<OcrTask[]>([])
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
+    const saved = JSON.parse((storageKey && localStorage.getItem(storageKey)) || '[]')
     if (Array.isArray(saved)) tasks.value = saved.filter(t => typeof t?.taskId === 'string').slice(0, 50)
   } catch { /* 本地存储不可用时继续本次会话 */ }
   watch(tasks, value => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value.slice(0, 50))) } catch { /* 不影响轮询 */ }
+    try { if (storageKey && isCurrentAccount(account)) localStorage.setItem(storageKey, JSON.stringify(value.slice(0, 50))) } catch { /* 不影响轮询 */ }
   }, { deep: true })
   const submitCount = ref(0)
   const isSubmitting = computed(() => submitCount.value > 0)

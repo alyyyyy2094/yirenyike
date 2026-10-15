@@ -15,6 +15,7 @@ from fastapi import APIRouter, Body, HTTPException
 from pydantic import BaseModel
 
 from app.config import settings
+from app.account_scope import current_student
 from app.engines.llm.client import LLMClient
 from app.engines.llm.profiles import remote_profile
 from app.kg_pipeline.extraction import _kg_extraction_profile as _kg_profile
@@ -36,6 +37,7 @@ async def start_paper_parse(
     r = aioredis.from_url(settings.REDIS_URL)
     await r.lpush("chuma:tasks", json.dumps({
         "type": "paper_parse",
+        "student_id": current_student.get(),
         "task_id": task_id,
         "file_path": file_path,
         "output_key": f"exam:result:{task_id}",
@@ -204,18 +206,19 @@ async def delete_paper_chunks(
     """删除指定来源（试卷）的检索切片——删试卷时的存档/切片清理配套"""
     import asyncpg
 
-    from app.config import settings as _settings
+    from app.config import get_pgvector_dsn
 
-    dsn = _settings.get_pgvector_dsn()
+    dsn = get_pgvector_dsn()
     conn = await asyncpg.connect(dsn)
     try:
         deleted = await conn.fetchval(
             "WITH del AS ("
             "  DELETE FROM document_chunks "
             "  WHERE kg_graph_id = $1 AND metadata->>'source' = $2 "
+            "    AND owner_id = $3 AND is_public=false "
             "  RETURNING 1"
             ") SELECT count(*) FROM del",
-            kg_graph_id, source,
+            kg_graph_id, source, current_student.get(),
         )
         return {"chunks_deleted": int(deleted or 0)}
     finally:

@@ -81,7 +81,8 @@ class ToolRegistry:
     @classmethod
     def get_definitions(cls) -> list[dict]:
         """返回所有工具的 OpenAI function-calling 格式定义"""
-        return [tool.to_openai_format() for tool in cls._tools.values()]
+        return [tool.to_openai_format() for tool in cls._tools.values()
+                if not tool.is_mcp or tool.name == 'search_web']
 
     @classmethod
     async def execute(cls, name: str, arguments: dict, user_id: int) -> ToolExecutionResult:
@@ -96,6 +97,9 @@ class ToolRegistry:
             工具执行结果文本（截断后）
         """
         tool = cls._tools.get(name)
+        # 通用数据库MCP无法保证行级隔离；学生智能体只开放明确的公开联网工具。
+        if tool is not None and tool.is_mcp and name != 'search_web':
+            tool = None
         if tool is None:
             return ToolExecutionResult(
                 raw=f"未知工具: {name}",

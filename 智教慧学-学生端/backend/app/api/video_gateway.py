@@ -6,6 +6,8 @@ backend 只做浅校验（B 站域名/BV 形态合法性）与持久化；URL �
 产出物是一篇 Markdown 笔记，下游（笔记合并进基准图）走既有链路，本网关不碰。
 """
 
+from app.core.account_scope import service_headers
+
 import logging
 import os
 import re
@@ -36,7 +38,7 @@ _YT_HOST_RE = re.compile(r"(?:^|//)(?:www\.|m\.)?(?:youtube\.com|youtu\.be)/", r
 
 
 def _ai_headers() -> dict[str, str]:
-    return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
+    return service_headers()
 
 
 async def _ai_post(path: str, payload: dict, timeout: float = 30.0) -> dict:
@@ -259,10 +261,15 @@ _TASK_ID_RE = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 
 
 @router.get("/notes/shot/{task_id}/{filename}")
-async def video_note_shot(task_id: str, filename: str):
+async def video_note_shot(task_id: str, filename: str,
+                          current_user: dict = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """截图文件转发（markdown 内相对路径 /api/video/notes/shot/... 同域可达；白名单防穿越）"""
     if not (_TASK_ID_RE.match(task_id) and _SHOT_NAME_RE.match(filename)):
         raise HTTPException(status_code=404, detail="截图不存在")
+    note = (await db.scalars(select(VideoNote).where(VideoNote.task_id == task_id,
+        VideoNote.stu_id == current_user['id']))).first()
+    if note is None:
+        raise HTTPException(404, '截图不存在')
     async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
         upstream = await client.get(
             f"{settings.AI_SERVICE_URL}/video/shots/{task_id}/{filename}",
@@ -272,7 +279,7 @@ async def video_note_shot(task_id: str, filename: str):
         raise HTTPException(status_code=404, detail="截图不存在")
     return StreamingResponse(
         iter([upstream.content]), media_type="image/jpeg",
-        headers={"Cache-Control": "public, max-age=86400"},
+        headers={"Cache-Control": "private, no-store"},
     )
 
 
@@ -305,20 +312,9 @@ async def _get_owned_completed_note(note_id: int, stu_id: int, db: AsyncSession)
     return note
 
 
-async def _resolve_merge_target(db: AsyncSession, target_graph_id: int | None):
-    if target_graph_id is not None:
-        graph = (await db.execute(
-            select(KgGraph).where(KgGraph.id == target_graph_id)
-        )).scalar_one_or_none()
-        if graph is None:
-            raise HTTPException(status_code=404, detail="目标图谱不存在")
-        return graph
-    graph = (await db.scalars(
-        select(KgGraph).where(KgGraph.status == "completed").order_by(KgGraph.id)
-    )).first()
-    if graph is None:
-        raise HTTPException(status_code=404, detail="没有可用的基准图")
-    return graph
+async def _resolve_merge_target(db: AsyncSession, target_graph_id: int | None, *, write=False):
+    from app.core.account_scope import require_graph
+    return await require_graph(db, graph_id=target_graph_id, write=write)
 
 
 @router.post("/notes/{note_id}/merge")
@@ -332,7 +328,7 @@ async def merge_note_to_graph(note_id: int, data: MergeNoteRequest,
     收编拦截/切片补灌全部既有防线继承，本网关零新合并逻辑。
     """
     note = await _get_owned_completed_note(note_id, current_user["id"], db)
-    graph = await _resolve_merge_target(db, data.target_graph_id)
+    graph = await _resolve_merge_target(db, data.target_graph_id, write=True)
     safe_title = re.sub(r'[\\/:*?"<>|]', "_", note.title or f"note-{note.id}")[:80]
     source_name = f"视频笔记-{safe_title}.md"
     fd, file_path = tempfile.mkstemp(prefix="vnote_", suffix=".md")
@@ -347,6 +343,8 @@ async def merge_note_to_graph(note_id: int, data: MergeNoteRequest,
         })
     except HTTPException:
         raise
+    from app.services.account_access import remember_task
+    await remember_task('kg_merge', result.get('task_id'), graph.id)
     return {
         "task_id": result.get("task_id"),
         "status": result.get("status"),

@@ -65,9 +65,9 @@ class SubmitTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.engine = make_engine()
         self.session, self.db = make_db(self.engine)
-        self.session.add(Course(course_id=1, course_name="数据结构"))
+        self.session.add(Course(is_public=True, course_id=1, course_name="数据结构"))
         for qid in (1, 2):
-            self.session.add(Question(question_id=qid, course_id=1, question_type="Q_A",
+            self.session.add(Question(is_public=True, question_id=qid, course_id=1, question_type="Q_A",
                 question_difficulty=1, question_description="解释栈", question_answer="后进先出"))
         self.session.add(ExerciseRecord(do_id=1, stu_id=7, question_id=1, course_id=1,
             question_type="Q_A", question_difficulty=1, do_stu_answer="旧答案", do_score=8,

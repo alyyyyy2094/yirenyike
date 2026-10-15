@@ -105,8 +105,8 @@ app.include_router(mistake_insight.router, prefix="/analysis", tags=["AI 错题�
 # 卡点归并路由（同点多条卡点 → 归并建议，确认制不落库）
 app.include_router(stuck_distill.router, prefix="/analysis", tags=["AI 卡点归并"], dependencies=auth_dep)
 
-# OCR 路由 — 无需认证
-app.include_router(ocr_router, prefix="/ocr", tags=["OCR 文档解析"])
+# OCR与其它内部接口一样必须校验服务令牌，不能绕过业务网关下载结果。
+app.include_router(ocr_router, prefix="/ocr", tags=["OCR 文档解析"], dependencies=auth_dep)
 
 # Agent 智能体模式路由
 app.include_router(agent_router, prefix="/agent", tags=["Agent"], dependencies=auth_dep)

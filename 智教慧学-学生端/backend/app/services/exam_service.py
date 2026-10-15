@@ -93,6 +93,8 @@ class ExamService:
         questions 为 ai PaperParseResult.questions 的 dict 列表。
         """
         # 绑定参数占位符删除旧题（轮询重放时全量替换，保持幂等）
+        if await self.get_paper(paper_id, db) is None:
+            raise ValueError('试卷不存在或不属于当前账号')
         await db.execute(
             text("DELETE FROM exam_questions WHERE paper_id = :pid"), {"pid": paper_id}
         )

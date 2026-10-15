@@ -11,6 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.config import settings
+from app.account_scope import current_student
 from app.kg_pipeline.markdown_hygiene import sanitize_markdown_for_merge
 from app.kg_pipeline.models import PipelineResult
 from app.kg_pipeline.neighbors import extract_neighborhood
@@ -46,6 +47,7 @@ async def start_kg_build(
     r = aioredis.from_url(settings.REDIS_URL)
     await r.lpush("chuma:tasks", json.dumps({
         "type": "kg_build",
+        "student_id": current_student.get(),
         "task_id": task_id,
         "file_path": file_path,
         "output_key": f"kg:result:{task_id}",
@@ -371,6 +373,7 @@ async def start_kg_merge(
     r = aioredis.from_url(settings.REDIS_URL)
     await r.lpush("chuma:tasks", json.dumps({
         "type": "kg_build",
+        "student_id": current_student.get(),
         "task_id": task_id,
         "file_path": file_path,
         "output_key": f"kg:result:{task_id}",

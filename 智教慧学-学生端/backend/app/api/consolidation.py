@@ -3,6 +3,8 @@
 全部严格学生认证（get_current_user），身份来自登录、不接受指定其他学生。
 对应 docs/plans/智教慧学-个性化落地方案.md 方向三 3.1 / 方向四 4.2 与 planned.ts 契约。
 """
+
+from app.core.account_scope import service_headers
 import httpx
 from fastapi import APIRouter, Depends, Query, Path
 from pydantic import BaseModel, ConfigDict, Field
@@ -75,7 +77,7 @@ async def stuck_distill_preview(user: dict = Depends(get_current_user),
     async def preview_group(client, g):
         # 上游契约只返回名字；逐组请求保持图身份，禁止按名字把不同图的结果混合。
         resp = await client.post(f"{settings.AI_SERVICE_URL}/analysis/stuck_distill",
-            headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+            headers=service_headers(),
             json={"groups": [{"kg_node_name": g["kg_node_name"], "cards": g["cards"]}]})
         resp.raise_for_status()
         result = resp.json()

@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.config import settings
+from app.account_scope import current_student
 from app.video_pipeline import downloaders, screenshots, transcriber
 from app.video_pipeline.bilibili import BiliUrlError, resolve_video_url
 
@@ -68,6 +69,7 @@ async def start_video_note(
     r = aioredis.from_url(settings.REDIS_URL)
     await r.lpush("chuma:tasks", json.dumps({
         "type": "video_note",
+        "student_id": current_student.get(),
         "task_id": task_id,
         "url": url,
         "platform": plat,

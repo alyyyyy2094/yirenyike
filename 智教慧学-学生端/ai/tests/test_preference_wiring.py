@@ -55,7 +55,7 @@ class PreferencePromptTests(unittest.IsolatedAsyncioTestCase):
                     raise RuntimeError('仅用于验收')
                 yield {'event': 'message', 'content': 'ok'}
         async def run(message, style):
-            response = await agent_chat_stream(AgentChatRequest(message=message,
+            response = await agent_chat_stream(AgentChatRequest(user_id=7, message=message,
                 preferences=ChatPreferences(explanation_style=style)))
             await drain(response)
             self.assertIsNone(current_preferences.get())

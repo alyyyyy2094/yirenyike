@@ -10,6 +10,7 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(na
 
 from app.config import settings
 from app.tasks.registry import registry
+from app.account_scope import current_student
 
 
 async def start_worker():
@@ -32,7 +33,19 @@ async def start_worker():
             # TODO: 日志记录未知任务类型
             continue
 
-        await entry.handler(task_data)
+        uid = task_data.get('student_id')
+        if type(uid) is not int or not 0 < uid < 2**63:
+            # 升级前无归属的遗留任务不得按全库权限继续执行。
+            output_key = task_data.get('output_key')
+            if output_key and output_key.startswith(('kg:result:', 'exam:result:', 'video:result:')):
+                await r.set(output_key, json.dumps({'status': 'failed', 'error': '旧任务缺少账号归属，请重新提交'}), ex=86400)
+            continue
+
+        token = current_student.set(uid)
+        try:
+            await entry.handler(task_data)
+        finally:
+            current_student.reset(token)
 
 
 def main() -> None:

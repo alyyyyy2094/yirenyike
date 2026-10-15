@@ -28,8 +28,9 @@ async function loadGraphs() {
   targetLoading.value = true
   try {
     // 合并目标是基准图（改善项 3 分级）：无 base 图时回退全量清单，避免入口死路
-    const baseGraphs = await fetchGraphList('base')
-    graphs.value = baseGraphs.length ? baseGraphs : await fetchGraphList()
+    const personal = (await fetchGraphList()).filter(g => !g.is_public)
+    const baseGraphs = personal.filter(g => g.scope === 'base')
+    graphs.value = baseGraphs.length ? baseGraphs : personal
     const completed = graphs.value.filter(g => g.status === 'completed')
     if (completed.length && targetGraphId.value == null) {
       targetGraphId.value = completed[0].id
@@ -266,7 +267,7 @@ onUnmounted(stopPoll)
             {{ g.original_filename }}（{{ g.node_count }} 节点 / {{ g.edge_count }} 边）
           </option>
         </select>
-        <span v-if="!completedGraphs.length && !targetLoading" class="target-empty">还没有已完成的基准图</span>
+        <span v-if="!completedGraphs.length && !targetLoading" class="target-empty">请先构建个人图谱；共享教材不能合并修改</span>
       </div>
 
       <div

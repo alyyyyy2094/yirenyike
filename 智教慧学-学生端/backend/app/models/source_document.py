@@ -6,9 +6,10 @@ deep 问答可指定资料范围（检索按 filename 对齐 document_chunks.met
 """
 from sqlalchemy import BigInteger, Column, DateTime, String, Text, UniqueConstraint, func
 from app.core.database import Base
+from app.core.ownership import OwnedResource
 
 
-class SourceDocument(Base):
+class SourceDocument(OwnedResource, Base):
     __tablename__ = "source_documents"
 
     id = Column(BigInteger, primary_key=True, autoincrement=True)
@@ -22,5 +23,5 @@ class SourceDocument(Base):
 
     __table_args__ = (
         # 同图同文件名视为同一份资料：重传刷新存档而非新增（与切片同源幂等对齐）
-        UniqueConstraint("kg_graph_id", "filename", name="uq_source_doc_graph_filename"),
+        UniqueConstraint("kg_graph_id", "filename", "owner_id", name="uq_source_doc_graph_filename_owner"),
     )
