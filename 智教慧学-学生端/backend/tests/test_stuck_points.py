@@ -117,7 +117,7 @@ class ApiSqlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(req.url.params["graph_name"], "g")
             return httpx.Response(200, json={"nodes": [{"name": "栈", "uid": "00000000-0000-0000-0000-000000000001"}]})
         fake_client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
-        with patch("app.services.stuck_point_service.httpx.AsyncClient", return_value=fake_client):
+        with patch("app.services.kg_node.httpx.AsyncClient", return_value=fake_client):
             response = await self.create(kg_id=12, node_name="栈")
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["kg_node_uid"], "00000000-0000-0000-0000-000000000001")
@@ -136,12 +136,12 @@ class ApiSqlTests(unittest.IsolatedAsyncioTestCase):
         for body, expected in [({"nodes": [{"name": "队列"}]}, 422),
                                ({"nodes": [{"name": "栈"}, {"name": "栈"}]}, 409), ({}, 503)]:
             fake = httpx.AsyncClient(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=body)))
-            with patch("app.services.stuck_point_service.httpx.AsyncClient", return_value=fake):
+            with patch("app.services.kg_node.httpx.AsyncClient", return_value=fake):
                 self.assertEqual((await self.create(kg_id=12, node_name="栈")).status_code, expected)
         def unavailable(req):
             raise httpx.ConnectError("内部连接细节", request=req)
         fake = httpx.AsyncClient(transport=httpx.MockTransport(unavailable))
-        with patch("app.services.stuck_point_service.httpx.AsyncClient", return_value=fake):
+        with patch("app.services.kg_node.httpx.AsyncClient", return_value=fake):
             response = await self.create(kg_id=12, node_name="栈")
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("内部连接细节", response.text)
@@ -166,7 +166,8 @@ class MigrationTests(unittest.TestCase):
         config = Config()
         config.set_main_option("script_location", str(migrations))
         scripts = ScriptDirectory.from_config(config)
-        self.assertEqual(scripts.get_heads(), ["030"])
+        self.assertEqual(scripts.get_heads(), ["031"])
+        self.assertEqual(scripts.get_revision("031").down_revision, "030")
         self.assertEqual(scripts.get_revision("030").down_revision, "029")
         self.assertEqual(scripts.get_revision("029").down_revision, "028")
         self.assertEqual(scripts.get_revision("013").down_revision, "012")

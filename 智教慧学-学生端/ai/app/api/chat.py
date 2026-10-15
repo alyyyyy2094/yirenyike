@@ -15,7 +15,7 @@ from app.agent.guided_playbooks import (
     build_guided_task_message,
     classify_strategy,
 )
-from app.agent.reader_profile import profile_prompt, stuck_prompt
+from app.agent.reader_profile import profile_prompt, stuck_prompt, mistake_prompt
 from app.agent.preference_prompt import chat_preference_prompt
 from app.engines.llm.client import LLMClient
 from app.engines.llm.profiles import deepseek_profile
@@ -120,7 +120,7 @@ async def quick_chat_stream(req: QuickChatRequest):
     # 画像为空时 profile_prompt 返回空串，system prompt 与原行为完全一致（冷启动纪律）；
     # 未提交本题时追加不剧透约束（做题页自由提问），通用对话页 answer_guard 恒 False。
     messages = [
-        {"role": "system", "content": QUICK_SYSTEM_PROMPT + profile_prompt(req.reader_profile) + stuck_prompt(req.stuck_points) + chat_preference_prompt(req.preferences, mode='quick') + (QUICK_ANSWER_GUARD if req.answer_guard else "")},
+        {"role": "system", "content": QUICK_SYSTEM_PROMPT + profile_prompt(req.reader_profile) + stuck_prompt(req.stuck_points) + mistake_prompt(req.mistake_patterns) + chat_preference_prompt(req.preferences, mode='quick') + (QUICK_ANSWER_GUARD if req.answer_guard else "")},
         *req.history,
         {"role": "user", "content": req.message},
     ]
@@ -166,6 +166,7 @@ async def guided_chat_stream(req: GuidedChatRequest):
         + (GUIDED_LECTURE_SUFFIX if lecture_mode else "")
         + profile_prompt(req.reader_profile)
         + stuck_prompt(req.stuck_points)
+        + mistake_prompt(req.mistake_patterns)
         + chat_preference_prompt(req.preferences)
         + textbook_context
     )
@@ -236,7 +237,7 @@ async def deep_chat_stream(req: DeepChatRequest):
     messages = [
         {
             "role": "system",
-            "content": DEEP_SYSTEM_PROMPT + profile_prompt(req.reader_profile) + stuck_prompt(req.stuck_points) + chat_preference_prompt(req.preferences) + textbook_context,
+            "content": DEEP_SYSTEM_PROMPT + profile_prompt(req.reader_profile) + stuck_prompt(req.stuck_points) + mistake_prompt(req.mistake_patterns) + chat_preference_prompt(req.preferences) + textbook_context,
         },
         *req.history,
         {"role": "user", "content": req.question},

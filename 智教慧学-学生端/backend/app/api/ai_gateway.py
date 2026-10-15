@@ -55,14 +55,18 @@ def _chat_preferences(pref: dict) -> dict | None:
 async def _prepare_chat_context(body: dict, student_id: int, graph_ids=None):
     pref = await _load_preferences(student_id)
     body["preferences"] = _chat_preferences(pref)
-    body["reader_profile"], body["stuck_points"] = {}, []
+    body["reader_profile"], body["stuck_points"], body["mistake_patterns"] = {}, [], []
     if pref.get("personalization") is False:
         return
     if graph_ids is None:
-        profile, stuck = await asyncio.gather(_build_reader_profile(student_id), _build_stuck_context(student_id))
+        profile, stuck, patterns = await asyncio.gather(
+            _build_reader_profile(student_id), _build_stuck_context(student_id),
+            _build_mistake_context(student_id))
     else:
-        profile, stuck = await asyncio.gather(_build_reader_profile(student_id, graph_ids), _build_stuck_context(student_id, graph_ids))
-    body["reader_profile"], body["stuck_points"] = profile, stuck
+        profile, stuck, patterns = await asyncio.gather(
+            _build_reader_profile(student_id, graph_ids), _build_stuck_context(student_id, graph_ids),
+            _build_mistake_context(student_id, graph_ids))
+    body["reader_profile"], body["stuck_points"], body["mistake_patterns"] = profile, stuck, patterns
 
 
 async def _build_reader_profile(student_id: int, graph_ids: list[int] | None = None) -> dict:
@@ -122,6 +126,26 @@ async def _build_stuck_context(student_id: int, graph_ids: list[int] | None = No
     except Exception:
         # 卡点是只读增强项；失败不阻断对话
         logging.getLogger(__name__).warning("卡点上下文查询失败，本次不注入历史卡点")
+        return []
+
+
+async def _build_mistake_context(student_id: int, graph_ids: list[int] | None = None) -> list[dict]:
+    """错题共性本 active 条目注入上下文（与卡点同通道，参与"讲法"）。
+
+    quick/deep 走"全部图谱"约定；agent 传 graph_ids 时按记录 kg_id 过滤。
+    失败/超时安静降级为空列表，2 秒预算封顶 10 条（新→旧）。软证据，只作数据不作指令。
+    """
+    from app.core.database import async_session
+    from app.services.mistake_pattern_service import MistakePatternService
+
+    async def _query():
+        async with async_session() as db:
+            return await MistakePatternService().active_entries(student_id, db, graph_ids)
+
+    try:
+        return await asyncio.wait_for(_query(), timeout=2.0)
+    except Exception:
+        logging.getLogger(__name__).warning("错题共性上下文查询失败，本次不注入共性条目")
         return []
 
 
@@ -301,6 +325,7 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
     body["user_id"] = current_user["id"]
     body["reader_profile"] = {}
     body["stuck_points"] = []
+    body["mistake_patterns"] = []
     preferences = await _load_preferences(current_user["id"])
     body["preferences"] = _chat_preferences(preferences)
 
@@ -337,6 +362,7 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
                     current_user["id"], graph_ids, db
                 )
                 body["stuck_points"] = await _build_stuck_context(current_user["id"], graph_ids)
+                body["mistake_patterns"] = await _build_mistake_context(current_user["id"], graph_ids)
 
     try:
         # 总预算覆盖会话获取、图谱解析、画像查询和会话退出。
@@ -346,6 +372,7 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
     except Exception:
         body["reader_profile"] = {}
         body["stuck_points"] = []
+        body["mistake_patterns"] = []
         if not graph_resolved:
             # 空图名会使上游回退全库搜索，不能冒充已解析的所选教材。
             logging.getLogger(__name__).warning("图谱范围解析失败，本次未发起智能体对话")

@@ -13,6 +13,7 @@ class QuickChatRequest(BaseModel):
     # 服务端读者画像（backend 网关按登录身份查询后覆盖注入，客户端传入值不可信）
     reader_profile: dict[str, dict[str, dict]] = Field(default_factory=dict)
     stuck_points: list[dict] = Field(default_factory=list, description="服务端注入的历史卡点，客户端传入值被覆盖")
+    mistake_patterns: list[dict] = Field(default_factory=list, description="服务端注入的错题共性条目，客户端传入值被覆盖")
     # 做题页自由提问的"不剧透"约束（backend 判定本题未提交后置 True；通用对话页恒 False）
     answer_guard: bool = Field(default=False, description="未提交本题时不直接给出答案，仅做概念解释与引导")
 
@@ -25,6 +26,7 @@ class DeepChatRequest(BaseModel):
     # 服务端读者画像（backend 网关按登录身份查询后覆盖注入，客户端传入值不可信）
     reader_profile: dict[str, dict[str, dict]] = Field(default_factory=dict)
     stuck_points: list[dict] = Field(default_factory=list, description="服务端注入的历史卡点，客户端传入值被覆盖")
+    mistake_patterns: list[dict] = Field(default_factory=list, description="服务端注入的错题共性条目，客户端传入值被覆盖")
     # 指定资料范围（backend 按 source_documents 解析出的原始文件名；
     # 非空时检索域收敛到该资料，回答引用规则切换为"仅基于指定资料"）
     source_names: list[str] = []
@@ -49,6 +51,7 @@ class GuidedChatRequest(BaseModel):
     history: list[dict] = []              # 本题引导会话历史（每题独立会话）
     reader_profile: dict[str, dict[str, dict]] = Field(default_factory=dict)
     stuck_points: list[dict] = Field(default_factory=list)
+    mistake_patterns: list[dict] = Field(default_factory=list)
     # 讲解态参考（backend 在 unveil/判分态才随请求携带）
     reference_answer: str | None = None
     question_explanation: str | None = None

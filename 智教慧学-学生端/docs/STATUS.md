@@ -3,6 +3,13 @@
 > 每次任务收尾必须更新本文件。保持 ≤100 行，长了说明该把完成的内容沉到其他文档里。
 > 更新日期：2026-10-15
 
+## 2026-10-15 错题共性入账
+
+- [x] 把"错题共性"从展示层升级为落库学习状态：新增 `mistake_patterns`（迁移 **031**，唯一 head），与卡点构成"误区记忆双入口"（卡点=对话里为何理解偏；共性=作答里总在哪类错）。**确认制**（与卡点同款）：AI 只出候选，学生在归纳结果点「记入共性本」才落库；同 `(学生, 图, 知识点, 题型)` 的 active 条目**幂等 upsert**。粒度＝知识点 × 题型；锚点走既有 `services/kg_node.resolve_graph_node`（红线 6 不复刻归一化——卡点 `resolve_node` 已改为共用该实现）。
+- [x] 新路由 `POST/GET /api/mistake-patterns`、`PATCH|PUT/DELETE /api/mistake-patterns/{id}`（严格认证，`mistake_patterns` 含 `stu_id` 自动纳入 account_scope 读写过滤）；消费口 `ai_gateway._build_mistake_context` 注入 quick/deep/guided/agent 的 `mistake_patterns`，ai `reader_profile.mistake_prompt` 追加"错题共性"提示段——**软证据只改讲法**，不改判分/掌握度/排序。前端错题共性页新增「记入共性本」与共性本清单（移除/标记解决/重新打开）。
+- [x] 验证：backend **466 项**通过（新增 `test_mistake_patterns.py` 11 项：CRUD/幂等/账号隔离/ORM 防线/注入与图过滤/未登录拒绝）；AI **410 项**（缺 faster_whisper 视频缓存 1 项排除；新增 `test_mistake_prompt.py` 3 项）；frontend **121 项**、vue-tsc/生产构建通过。本轮为单元/ASGI/内存 SQLite 与静态核对，**未做真实浏览器与真实模型验收**。
+- [ ] 边界：AI 归纳有误判率，落库≠硬结论；未做重归纳/时效淘汰与条目合并；"再练一组"沿用既有通道未新增；`docs/plans` 四个待拍板项按草案取舍（确认制 / 知识点×题型 / 与卡点分表 / 不改再练一组）。未推送、未新建 PR。
+
 ## 2026-10-15 账号隔离PR同步
 
 - [x] 用户授权推送后初版9ff536d已推送；创建PR前按规范同步main@1d4f6dc，保留掌握度P0～P4及拆题难度。账号迁移由旧026顺延030接029，修复两处导入/迁移测试冲突，唯一head030。
@@ -498,7 +505,7 @@
 
 - [x] **多账号隔离：底图与资料边界（2026-10-15 已由 PR #40 完成）**：产品定位为**多学习者（一人一账号）**。实际实现采用**中央所有权模型**（`backend/app/core/ownership.py` 的 `OwnedResource`：`owner_id` + `is_public`，覆盖 Course/SourceDocument/Question/ExamPaper/KgGraph/DocumentChunkRow/OperationQuestion；`account_scope` + `install_account_filters()` 全局查询过滤；迁移 030），结论为**底图/题库公共只读、私人资源与状态私有**。实施前的现状快照与问题清单见 `docs/多账号隔离现状审计-2026-10-15.md`，设计判断见 `docs/plans/一人一课-多账号隔离-底图与资料边界.md`，验收见 `docs/账号隔离验收-2026-10-15.md`。
 
-- [ ] **错题共性入账（待办，2026-10-15）**：把"错题共性"从展示层（软证据、不落库）升级为**落库学习状态**（与卡点构成"误区记忆双入口"），并接入提示词注入；设计见 `docs/plans/一人一课-错题共性入账.md`。
+- [x] **错题共性入账（已完成，2026-10-15）**：把"错题共性"从展示层（软证据、不落库）升级为**落库学习状态**（与卡点构成"误区记忆双入口"），并接入提示词注入；迁移 **031** `mistake_patterns`，确认制、按账号隔离。见本文件顶部「错题共性入账」节与 `docs/plans/一人一课-错题共性入账.md`。
 
 - [x] **掌握度评价体系增强（已完成，2026-10-15）**：参数已定案——难度加权仅客观题 `[4.0,5.0]`（d1~d5）/ 主观题不叠加 / 时间衰减 `HL=30` 天·地板 `F=1.5`·读取层实时 / 辅助对仅标注 / 0.7·0.3 阈值与存量均不动 / SM-2 反哺记 `review_count` 并豁免"入账源唯一"。**P0 难度标签治理已完成**（两批共 53 题：22 + 31，见 `local-run/fix_question_difficulty_2026-10-15.sql`、`local-run/fix_question_difficulty_batch2_2026-10-15.sql`）；**P1 难度加权+证据量已完成**；**P2 时间衰减已完成**（迁移 027）；**P3 过程信号已完成**（迁移 028）；**P4 SM-2 反哺已完成**（迁移 029，含红线豁免）。**掌握度评价体系增强 P0~P4 全部完成**。见 `docs/plans/一人一课-掌握度评价体系增强-决策记录.md`。
 
