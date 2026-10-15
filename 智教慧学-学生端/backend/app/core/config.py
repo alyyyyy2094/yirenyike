@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     OCR_UPLOAD_TOTAL_MB: int = Field(default=500, ge=1)
     OCR_PDF_BATCH_PAGES: int = Field(default=20, ge=1, le=100)
 
+    # 掌握度（P2 时间衰减；经验参数，可调）
+    MASTERY_DECAY_HALF_LIFE_DAYS: float = Field(default=30.0, gt=0)
+    MASTERY_DECAY_FLOOR: float = Field(default=1.5, ge=0, le=5)
+
     # 数据库
     DATABASE_URL: str = "postgresql+asyncpg://chuma:chuma@localhost:5432/chuma"
 

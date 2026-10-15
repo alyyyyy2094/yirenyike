@@ -4,7 +4,7 @@
 知识点（同 questions 的弱挂接 + kg_node_uid 双写锚点），绝不写入 AGE——
 防止基准图被试卷内容污染（docs/plans/智教慧学-期末急救-试卷解析与复习路径.md）。
 """
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, Integer, String, Text, func
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, Integer, SmallInteger, String, Text, func
 
 from app.core.database import Base
 
@@ -54,6 +54,8 @@ class ExamQuestion(Base):
     score = Column(Float, nullable=True)
     # 参考答案（卷面带答案时存；M3 卷题入库可练的预留列）
     answer = Column(Text, nullable=True)
+    # 拆题 LLM 按内容估的难度 1~5（不按题型）；空=未给，入库时回退题型默认档
+    question_difficulty = Column(SmallInteger, nullable=True)
     # 挂接基准图知识点；confidence 低于阈值时为 NULL，进人工确认
     kg_node_name = Column(String(128), nullable=True)
     kg_node_uid = Column(String(36), nullable=True)

@@ -218,6 +218,8 @@ class PracticeService:
         kg_node_uid = question.kg_node_uid
         question_type = question.question_type
         question_difficulty = question.question_difficulty
+        # P3 过程信号：本次作答是否用了提示/讲解（仅标注，不进 kg_degree）
+        assisted = bool((data.hint_level or 0) > 0 or data.used_lecture)
 
         do_isTrue = None
         do_score = None
@@ -264,6 +266,7 @@ class PracticeService:
             existing_record.course_id = course_id
             existing_record.question_type = question_type
             existing_record.question_difficulty = question_difficulty
+            existing_record.assisted = assisted
             await db.commit()
             await db.refresh(existing_record)
             # 更新知识点掌握度（做题闭环）
@@ -277,6 +280,7 @@ class PracticeService:
                 do_isTrue=do_isTrue,
                 db=db,
                 kg_node_uid=kg_node_uid,
+                difficulty=question_difficulty,
             )
             # 入 SM-2 复习队列（P1 巩固闭环）——放在响应序列化之后：
             # enqueue 的唯一约束冲突回滚会使 session 内实例过期，若先入队再序列化
@@ -308,6 +312,7 @@ class PracticeService:
                 kg_node_name=kg_node_name,
                 question_type=question_type,
                 question_difficulty=question_difficulty,
+                assisted=assisted,
                 do_stu_answer=data.do_stu_answer,
                 do_score=do_score,
                 do_isTrue=do_isTrue,
@@ -327,6 +332,7 @@ class PracticeService:
                 do_isTrue=do_isTrue,
                 db=db,
                 kg_node_uid=kg_node_uid,
+                difficulty=question_difficulty,
             )
             # 入 SM-2 复习队列（P1 巩固闭环）——同上，先序列化响应再入队
             response = ExerciseRecordResponse.model_validate(record)
@@ -355,6 +361,7 @@ class PracticeService:
         do_isTrue: bool | None,
         db: AsyncSession,
         kg_node_uid: str | None = None,
+        difficulty: int | None = None,
     ) -> None:
         """做题提交后更新学生知识点掌握度（闭环：做题→知识点→小节→章节→学科）。
 
@@ -372,6 +379,7 @@ class PracticeService:
                 do_isTrue=do_isTrue,
                 db=db,
                 kg_node_uid=kg_node_uid,
+                difficulty=difficulty,
             )
         except MasteryIdentityConflictError:
             logger.warning(
@@ -898,14 +906,13 @@ class PracticeService:
                 or_(ExerciseRecord.do_isTrue.is_not(None), ExerciseRecord.do_score.is_not(None)),
             )
         )
-        mastery_norm = StudentKnowledgeMastery.kg_degree / 5.0
-        # abs：PostgreSQL random() 恒 [0,1)，SQLite random() 是有符号整数——取绝对值让
-        # "权重×随机取最大"的排序在两库语义一致（权重 0 的已满掌握节点恒排最后）
-        weight = (1.0 - func.coalesce(mastery_norm, 0.5)) * func.abs(func.random())
-        query = select(Question)
+        # P2：掌握度先过时间衰减；SQL 侧只取数据、Python 侧按"薄弱权重×随机"取最大
+        # （纯 Python 加权跨 SQLite/PostgreSQL 语义一致，不依赖各库随机/数学函数）
+        from app.services.mastery_service import _apply_decay, _utcnow
+        query = select(Question, StudentKnowledgeMastery.kg_degree, StudentKnowledgeMastery.last_answered_at)
         if allowed_question_ids is not None:
             query = query.where(Question.question_id.in_(allowed_question_ids))
-        result = await db.scalars(
+        rows = (await db.execute(
             query
             .join(Course, Course.course_id == Question.course_id)
             .outerjoin(
@@ -929,13 +936,18 @@ class PracticeService:
                         and_(Question.kg_id.is_(None), Course.kg_id.is_(None))),
                 )
             )
-            .order_by(weight.desc())
-            .limit(1)
-        )
-        question = result.first()
-        if question is None:
-            return None
-        return QuestionResponse.model_validate(question)
+            # 同权（含冷启动中值）按题号升序确定性打破，避免依赖数据库返回顺序
+            .order_by(Question.question_id)
+        )).all()
+        now = _utcnow()
+        question, best_weight = None, -1.0
+        for row, degree, last in rows:
+            # 无记录按中值 0.5 参与，冷启动退化随机；权重×随机取最大，薄弱节点关联题优先
+            norm = _apply_decay(float(degree), last, now) / 5.0 if degree is not None else 0.5
+            weight = (1.0 - norm) * random.random()
+            if weight > best_weight:
+                question, best_weight = row, weight
+        return QuestionResponse.model_validate(question) if question is not None else None
 
     async def get_random_record_question(
         self, stu_id: int, course_id: int, db: AsyncSession

@@ -99,7 +99,9 @@ class FoundationDraftTests(unittest.IsolatedAsyncioTestCase):
         first = questions[0]
         self.assertFalse((await answer(first, 'A')).do_isTrue)  # 首题正确答案B
         plan_item = self.session.query(PlanItem).filter_by(kg_node_name=first.kg_node_name).one()
-        for expected in (.5, .67, .75):
+        # 首题难度 1 → 做对给 4.00（掌握度增强 P1 难度加权）；叠加此前一次做错，
+        # 需 7 次做对才把均值推到 0.70 线（旧口径正确=5.0 时只需 3 次）。
+        for expected in (.4, .53, .6, .64, .67, .69, .7):
             self.assertTrue((await answer(first, first.question_answer)).do_isTrue)
             latest = await MasteryService().get_mastery_batch(1, 1, [first.kg_node_name], self.db)
             self.assertEqual(latest['masteries'][first.kg_node_name], expected)

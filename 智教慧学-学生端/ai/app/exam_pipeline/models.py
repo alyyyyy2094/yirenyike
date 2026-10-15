@@ -16,6 +16,8 @@ class ParsedQuestion(BaseModel):
     score: float | None = None  # 卷面分值；未标注为 None（不计入分值统计）
     answer: str | None = None  # 卷面参考答案；无答案卷为 None（M1/M2 不依赖）
     knowledge_hint: str = ""  # LLM 猜测的考查知识点名（教材标准叫法；拿不准留空）
+    # LLM 按内容估的难度 1~5（不按题型）；拿不准为 None，入库时回退题型默认档
+    difficulty: int | None = None
 
 
 class LinkedQuestion(ParsedQuestion):

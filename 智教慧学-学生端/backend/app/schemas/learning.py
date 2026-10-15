@@ -40,6 +40,8 @@ class MasteryNodeState(BaseModel):
     mastery_status: Literal["weak", "learning", "mastered"]
     answered_count: int
     correct_count: int
+    # 证据量分档（掌握度增强 P1）：仅提示"依据多少作答"，不改分值/档位
+    confidence: Literal["none", "low", "medium", "high"] = "none"
     updated_at: datetime | None = None
 
 

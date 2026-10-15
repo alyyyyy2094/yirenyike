@@ -723,11 +723,13 @@ function setGuidedMode(value: boolean) {
   guidedOn.value = value
 }
 const guidedLevel = ref(0) // 已请求过的最高提示级别（同级再点 = 换角度重述）
+const usedLecture = ref(false) // P3：本题是否看过讲解（换题重置）
 
 async function requestGuided(level: number, unveil = false) {
   if (!currentQuestion.value || askRunning.value) return
   const repeat = !unveil && guidedLevel.value >= level
   guidedLevel.value = unveil ? guidedLevel.value : Math.max(guidedLevel.value, level)
+  if (unveil) usedLecture.value = true // P3：看过讲解 → 本题 submit 标注 assisted
   askRunning.value = true
   const label = unveil ? '看讲解' : `提示 ${level}/3${repeat ? '（换个角度）' : ''}`
   askMessages.value.push({ role: 'user', content: `【${label}】` })
@@ -1061,6 +1063,9 @@ const submitAnswer = async () => {
       question_type: currentQuestion.value.question_type,
       question_difficulty: currentQuestion.value.question_difficulty,
       do_stu_answer: answerStr,
+      // P3 过程信号：本题用过的最高提示级别 / 是否看过讲解（仅标注，不进掌握度）
+      hint_level: guidedLevel.value,
+      used_lecture: usedLecture.value,
     })
     isAnswerSubmitted.value = true
     lastRecord.value = record ?? null
@@ -1273,6 +1278,7 @@ const resetAnswer = () => {
   askInput.value = ''
   askRunning.value = false
   guidedLevel.value = 0
+  usedLecture.value = false
 }
 
 const goBack = () => {

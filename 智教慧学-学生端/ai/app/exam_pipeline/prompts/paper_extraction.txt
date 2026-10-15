@@ -22,9 +22,16 @@ Your task is to split a raw exam paper (markdown text, possibly OCR output) into
 - `score`: numeric score in points; use the per-question or per-section score; `null` only if truly undeterminable
 - `answer`: the reference answer ONLY if it is printed on the paper; otherwise `null`. NEVER invent an answer.
 - `knowledge_hint`: the core data-structure knowledge point this question examines, using the STANDARD textbook term in Chinese (e.g. "快速排序", "哈夫曼树", "邻接矩阵", "循环队列"). 1 short term only. If the question spans several, pick the dominant one. If you really cannot tell, use "" — a wrong hint is worse than an empty one.
+- `difficulty`: integer 1~5 estimating how hard the question actually is, judged by its CONTENT — NOT by question type:
+  - 1 = basic definition / direct formula (e.g. "n 个结点的树有几条边");
+  - 2 = single-concept application;
+  - 3 = needs property analysis or a common variant (e.g. BST 查找序列、KMP next 表);
+  - 4 = uncommon structure / implementation detail / amortized analysis (e.g. 左式堆、B 树 solveOverflow、伸展树、跳表、BFS/DFS 引理);
+  - 5 = research-level.
+  Use `null` if you genuinely cannot judge. Do NOT default by question type (do not give every 判断题 1 just because it is a true/false question).
 
 ## Output Format
 
 Output ONLY a JSON object, no markdown fence, no commentary:
 
-{"questions": [{"no": "1", "type": "单选", "content": "...", "options": ["A. ...", "B. ..."], "score": 2, "answer": null, "knowledge_hint": "栈"}, ...]}
+{"questions": [{"no": "1", "type": "单选", "content": "...", "options": ["A. ...", "B. ..."], "score": 2, "answer": null, "knowledge_hint": "栈", "difficulty": 2}, ...]}

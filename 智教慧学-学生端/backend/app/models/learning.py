@@ -36,6 +36,10 @@ class StudentKnowledgeMastery(Base):
     kg_degree = Column(Float, nullable=False)
     answered_count = Column(Integer, default=0)
     correct_count = Column(Integer, default=0)
+    # SM-2 复习自评回流次数（P4），与"做题次数" answered_count 分离
+    review_count = Column(Integer, nullable=False, default=0, server_default="0")
+    # 最近一次作答时间（UTC 裸值，P2 时间衰减锚点）；NULL=不衰减
+    last_answered_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (

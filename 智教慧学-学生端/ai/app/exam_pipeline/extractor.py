@@ -194,6 +194,17 @@ class PaperExtractor:
                 else []
             )
             answer = item.get("answer")
+            # 难度由拆题 LLM 按内容给出（1~5）；非整数或越界一律丢弃→入库回退题型默认档
+            diff_raw = item.get("difficulty")
+            difficulty = None
+            if isinstance(diff_raw, bool):
+                difficulty = None
+            elif isinstance(diff_raw, (int, float)):
+                difficulty = int(diff_raw)
+            elif isinstance(diff_raw, str) and diff_raw.strip().isdigit():
+                difficulty = int(diff_raw.strip())
+            if difficulty is not None and not 1 <= difficulty <= 5:
+                difficulty = None
             questions.append(
                 ParsedQuestion(
                     no=no,
@@ -203,6 +214,7 @@ class PaperExtractor:
                     score=float(score) if score is not None else None,
                     answer=str(answer).strip() if answer else None,
                     knowledge_hint=str(item.get("knowledge_hint", "") or "").strip(),
+                    difficulty=difficulty,
                 )
             )
         if not questions:

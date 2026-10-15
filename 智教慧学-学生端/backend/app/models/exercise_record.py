@@ -16,6 +16,8 @@ class ExerciseRecord(Base):
     kg_node_name = Column(String(128), nullable=True, index=True)
     question_type = Column(String(32), nullable=True)
     question_difficulty = Column(SmallInteger, nullable=True)
+    # 本次作答是否用了提示/讲解（P3 过程信号，仅标注不进 kg_degree）
+    assisted = Column(Boolean, nullable=True)
     do_stu_answer = Column(Text, nullable=False)
     do_score = Column(Float, nullable=True)
     do_isTrue = Column("do_istrue", Boolean, nullable=True)

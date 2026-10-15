@@ -12,6 +12,7 @@ server_default=func.now() 同时钟（PG 服务器时区 Etc/UTC，SQLite CURREN
 同为 UTC）；前端按 UTC 解释转本地展示（utils/datetime.ts）。自此不存在
 "created_at 存 UTC、due_date 取本地"的混用。
 """
+import logging
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -37,6 +38,8 @@ EASE_MAX = 2.8
 # 概念闪卡（知识点闪卡立项）：target_type 扩展值与批量上限（拍板：单次 ≤10 提示分批）
 CARD_TARGET = "card"
 CARD_BATCH_LIMIT = 10
+
+logger = logging.getLogger(__name__)
 
 
 from app.services.stuck_point_service import StuckPointService  # 共用卡点校验与持久化
@@ -148,6 +151,17 @@ class ReviewService:
         item.last_result = data.rating
         next_days = 1 if data.rating == "forget" else max(item.interval_days, 1)
         item.due_date = now + timedelta(days=next_days)
+        # P4 复习自评回流掌握度：只调整已存在账本、不动做题次数；失败不阻断评分主链路
+        node_name = item.kg_node_name
+        if node_name is None and item.target_type == "question" and item.question_id:
+            node_name = await db.scalar(
+                select(Question.kg_node_name).where(Question.question_id == item.question_id))
+        try:
+            from app.services.mastery_service import MasteryService
+            await MasteryService().apply_review_feedback(stu_id, node_name, data.rating, db)
+        except Exception:
+            logger.warning("[Review] 复习自评回流掌握度失败，评分照常 stu_id=%s node=%s",
+                           stu_id, node_name, exc_info=True)
         # 评分流水（学习周报"复习完成数"数据源）：与评分同一事务，原子落库
         db.add(ReviewGradeLog(
             stu_id=stu_id,

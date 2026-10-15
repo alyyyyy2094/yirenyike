@@ -81,6 +81,27 @@ class ProfileSqlTests(unittest.IsolatedAsyncioTestCase):
         finally:
             engine.dispose()
 
+    async def test_stale_mastery_is_decayed(self):
+        engine = create_engine("sqlite:///:memory:")
+        try:
+            for model in [KgGraph, Course, StudentKnowledgeMastery]:
+                model.__table__.create(engine)
+            with Session(engine) as session:
+                from datetime import timedelta
+                from app.services.mastery_service import _utcnow
+                session.add_all([KgGraph(id=12, graph_name="g", original_filename="test"),
+                    Course(course_id=9, course_name="数据结构", kg_id=12)])
+                # 30 天前答对（难度无关，直接给 5.0）→ P2 衰减到 3.25 → 归一 0.65
+                session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="栈", kg_id=12,
+                    kg_degree=5, answered_count=1, correct_count=1,
+                    last_answered_at=_utcnow() - timedelta(days=30)))
+                session.commit()
+                db = SimpleNamespace(execute=AsyncMock(side_effect=session.execute))
+                profile = await ReaderProfileService().build(7, [12], db)
+                self.assertEqual(profile["g"]["栈"]["mastery"], round(3.25 / 5, 2))
+        finally:
+            engine.dispose()
+
 
 class GatewayTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

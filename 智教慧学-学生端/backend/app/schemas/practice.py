@@ -43,6 +43,9 @@ class ExerciseRecordCreate(BaseModel):
     question_type: str
     question_difficulty: int
     do_stu_answer: str
+    # P3 过程信号：本题作答时用过的最高提示级别 / 是否看过讲解；仅标注不进 kg_degree
+    hint_level: Optional[int] = None
+    used_lecture: Optional[bool] = None
 
 
 class ExerciseRecordResponse(BaseModel):
@@ -58,6 +61,7 @@ class ExerciseRecordResponse(BaseModel):
     do_score: Optional[float] = None
     do_isTrue: Optional[bool] = None
     iserror_firstly: Optional[bool] = None
+    assisted: Optional[bool] = None
     created_at: datetime
     class Config:
         from_attributes = True
@@ -75,6 +79,7 @@ class ExerciseRecordListResponse(BaseModel):
     do_score: Optional[float] = None
     do_isTrue: Optional[bool] = None
     kg_node_name: Optional[str] = None
+    assisted: Optional[bool] = None
     created_at: datetime
     class Config:
         from_attributes = True

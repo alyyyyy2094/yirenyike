@@ -31,6 +31,17 @@ SAMPLE_WARNING_PAPERS = 3
 PATH_TOP_N = 15
 
 
+def _coerce_difficulty(value) -> int | None:
+    """拆题 LLM 给的难度归一：仅接受 1~5 整数；None/越界/非数 → None（入库回退题型默认档）。"""
+    if isinstance(value, bool):
+        return None
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if 1 <= n <= 5 else None
+
+
 class ExamService:
     # ------------------------------------------------------------------
     # 试卷生命周期
@@ -94,6 +105,7 @@ class ExamService:
                 options=json.dumps(q.get("options") or [], ensure_ascii=False) if q.get("options") else None,
                 score=float(q["score"]) if q.get("score") is not None else None,
                 answer=q.get("answer"),
+                question_difficulty=_coerce_difficulty(q.get("difficulty")),
                 kg_node_name=q.get("kg_node_name"),
                 kg_node_uid=q.get("kg_node_uid"),
                 match_type=q.get("match_type"),
@@ -243,7 +255,7 @@ class ExamService:
         )).scalars()
         existing_contents = set(existing)
 
-        # 难度按题型给默认档：判断轻、客观/填空居中、简答/综合重（1~5）
+        # 难度优先用拆题 LLM 按内容的估值；未给/越界则回退题型默认档（1~5）
         DIFFICULTY = {"true_false": 1, "single_choice": 2, "multiple_choice": 2,
                       "fill_blank": 2, "Q_A": 3}
         # 题型码对齐判分服务的白名单（practice_service.OBJECTIVE/FILL/QA_TYPES）：
@@ -275,7 +287,8 @@ class ExamService:
                 question_answer=answer,
                 question_options=json.loads(q.options) if q.options else None,
                 question_type=TYPECODE.get(q.question_type, q.question_type if q.question_type != "unknown" else "Q_A"),
-                question_difficulty=DIFFICULTY.get(q.question_type, 3),
+                question_difficulty=(q.question_difficulty if _coerce_difficulty(q.question_difficulty) is not None
+                                     else DIFFICULTY.get(q.question_type, 3)),
                 course_id=course.course_id,
                 kg_id=paper.kg_graph_id,
                 kg_node_name=q.kg_node_name,
@@ -350,6 +363,8 @@ class ExamService:
         )
 
         # 名字仍是关联主键，图与UID只核对身份，不跨图/课程挑较高掌握度。
+        from app.services.mastery_service import _apply_decay, _utcnow
+        now = _utcnow()
         mastery_map = {}
         for gid in sorted({p.kg_graph_id for p in papers}):
             courses = list((await db.execute(select(Course).filter_by(kg_id=gid))).scalars())
@@ -361,7 +376,8 @@ class ExamService:
             ).where(StudentKnowledgeMastery.answered_count > 0))).scalars()
             for row in rows:
                 mastery_map[(gid, row.kg_node_name)] = (
-                    round(float(row.kg_degree) / 5, 2), row.kg_node_uid)
+                    round(_apply_decay(float(row.kg_degree), getattr(row, "last_answered_at", None), now) / 5, 2),
+                    row.kg_node_uid)
 
         items = []
         for (gid, name), s in stats.items():

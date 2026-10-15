@@ -507,7 +507,8 @@ class OperationService:
                         stu_id=stu_id, course_id=course_id, kg_node_name=q.kg_node_name,
                         question_type="operation", do_score=None, do_isTrue=result["is_correct"],
                         db=db, kg_id=kg_id,
-                        kg_node_uid=identity.get("uid"), commit=False,
+                        kg_node_uid=identity.get("uid"), difficulty=q.difficulty,
+                        retried=result["first_wrong_idx"] is not None, commit=False,
                     )
                     mastery_recorded = True
             except Exception:
