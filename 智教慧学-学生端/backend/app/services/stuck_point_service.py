@@ -1,4 +1,6 @@
 """卡点只读写学生自己的条目，关联采用既有图谱接口的规范名字出口。"""
+
+from app.core.account_scope import service_headers
 from datetime import datetime, timezone
 import httpx
 from fastapi import HTTPException
@@ -21,7 +23,7 @@ class StuckPointService:
             async with httpx.AsyncClient(trust_env=False, timeout=5.0) as client:
                 response = await client.get(f"{settings.AI_SERVICE_URL}/kg/graph/data",
                     params={"graph_name": graph.graph_name},
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN})
+                    headers=service_headers())
                 response.raise_for_status()
                 nodes = response.json()["nodes"]
                 # name来自图谱normalize_name出口；不对客户端名字另造归一化规则。

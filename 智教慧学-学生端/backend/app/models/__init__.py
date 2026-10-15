@@ -23,3 +23,4 @@ from app.models.plan import LearningPlan, PlanItem  # noqa: F401
 from app.models.daily import DailyProfile, DailyQuestion  # noqa: F401
 from app.models.video_note import VideoNote  # noqa: F401
 from app.models.study_time import StudyTimeLog  # noqa: F401
+from app.models.account_task import AccountTask  # noqa: F401

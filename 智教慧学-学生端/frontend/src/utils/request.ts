@@ -1,4 +1,7 @@
 import axios, { type AxiosRequestConfig } from 'axios'
+import { accountSnapshot, isCurrentAccount } from './accountSession'
+
+const sessions = new WeakMap<object, ReturnType<typeof accountSnapshot>>()
 
 const instance = axios.create({
   baseURL: '/api',
@@ -7,6 +10,7 @@ const instance = axios.create({
 
 // 请求拦截器：注入 JWT token
 instance.interceptors.request.use((config) => {
+  sessions.set(config, accountSnapshot())
   const token = localStorage.getItem('token')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
@@ -16,8 +20,14 @@ instance.interceptors.request.use((config) => {
 
 // 响应拦截器：统一错误处理 + 自动解包 response.data
 instance.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    const session = sessions.get(response.config)
+    if (session && !isCurrentAccount(session)) throw new axios.CanceledError('账号已切换，丢弃旧响应')
+    return response.data
+  },
   (error) => {
+    const session = error.config && sessions.get(error.config)
+    if (session && !isCurrentAccount(session)) return Promise.reject(new axios.CanceledError('账号已切换，丢弃旧错误'))
     if (error.response?.status === 401) {
       // 只在非登录页面时清除 token 并跳转
       if (!window.location.pathname.includes('/login')) {

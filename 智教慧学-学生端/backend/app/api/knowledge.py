@@ -6,6 +6,7 @@ from app.core.database import async_session
 from app.core.deps import get_current_user
 from app.schemas.kg_graph import KgGraphResponse, KgGraphScopeUpdate
 from app.services.kg_graph_service import KgGraphService
+from app.core.account_scope import require_graph, service_headers
 
 router = APIRouter()
 
@@ -30,6 +31,7 @@ async def set_graph_scope(graph_id: int, data: KgGraphScopeUpdate,
         raise HTTPException(status_code=400, detail="scope 只能为 base 或 material")
     kg_service = KgGraphService()
     async with async_session() as db:
+        await require_graph(db, graph_id=graph_id, write=True)
         graph = await kg_service.set_scope(graph_id, data.scope, db)
         if graph is None:
             raise HTTPException(status_code=404, detail="图谱不存在")
@@ -39,17 +41,17 @@ async def set_graph_scope(graph_id: int, data: KgGraphScopeUpdate,
 @router.get("/graphs/{graph_id}/stats")
 async def get_graph_stats(graph_id: int):
     """获取图谱资源统计（供删除确认用）"""
-    from sqlalchemy import text
+    from sqlalchemy import select, func
+    from app.models.document_chunk import DocumentChunkRow
 
     kg_service = KgGraphService()
     async with async_session() as db:
-        kg_record = await kg_service.get_graph_by_id(graph_id, db)
+        kg_record = await require_graph(db, graph_id=graph_id)
         if kg_record is None:
             raise HTTPException(status_code=404, detail="图谱不存在")
 
         result = await db.execute(
-            text("SELECT COUNT(*) FROM document_chunks WHERE kg_graph_id = :gid"),
-            {"gid": graph_id},
+            select(func.count()).select_from(DocumentChunkRow).where(DocumentChunkRow.kg_graph_id == graph_id),
         )
         chunk_count = result.scalar() or 0
 
@@ -82,7 +84,7 @@ async def delete_graph(
 
     # Step 1: Verify graph exists and get graph_name (without deleting yet)
     async with async_session() as db:
-        kg_record = await kg_service.get_graph_by_id(graph_id, db)
+        kg_record = await require_graph(db, graph_id=graph_id, write=True)
         if kg_record is None:
             raise HTTPException(status_code=404, detail="图谱不存在")
         if kg_record.status == "pending":
@@ -105,7 +107,7 @@ async def delete_graph(
             async with httpx.AsyncClient(trust_env=False, timeout=30.0) as client:
                 resp = await client.post(
                     f"{settings.AI_SERVICE_URL}/kg/graph/delete",
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                    headers=service_headers(),
                     params={"graph_name": graph_name},
                 )
                 resp.raise_for_status()
@@ -121,12 +123,12 @@ async def delete_graph(
         )
 
     # Step 3: AGE 清理成功后才删检索切片与 PostgreSQL 记录（失败时零副作用，可重试）
-    from sqlalchemy import text
+    from sqlalchemy import delete
+    from app.models.document_chunk import DocumentChunkRow
 
     async with async_session() as db:
         await db.execute(
-            text("DELETE FROM document_chunks WHERE kg_graph_id = :gid"),
-            {"gid": graph_id},
+            delete(DocumentChunkRow).where(DocumentChunkRow.kg_graph_id == graph_id),
         )
         await db.commit()
 

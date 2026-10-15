@@ -12,9 +12,13 @@ from app.core.deps import get_current_user
 router = APIRouter()
 
 
-def _ai_headers() -> dict[str, str]:
+def _ai_headers(student_id: int | None = None) -> dict[str, str]:
     """构造转发到 AI 引擎的请求头（含服务间认证 token）"""
-    return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
+    from app.core.account_scope import service_headers
+    headers = service_headers()
+    if student_id is not None:
+        headers['X-Student-ID'] = str(student_id)
+    return headers
 
 
 async def _load_preferences(student_id: int) -> dict:
@@ -167,7 +171,7 @@ async def chat_quick(request: Request, current_user: dict = Depends(get_current_
                 async with client.stream(
                     "POST",
                     f"{settings.AI_SERVICE_URL}/rag/query/stream",
-                    headers=_ai_headers(),
+                    headers=_ai_headers(current_user["id"]),
                     json=body,
                 ) as resp:
                     async for chunk in resp.aiter_bytes():
@@ -187,7 +191,7 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
     """深度解答 — SSE 透传到 AI 引擎（调用 DeepSeek，注入服务端读者画像）
 
     body.source_document_ids（可选）：指定资料问答的资料 id 列表——服务端解析为
-    原始文件名后以 source_names 转发（ai 按该名过滤检索切片）；非法 id 安静忽略，
+    原始文件名后以 source_names 转发（ai按本人/共享切片过滤）；无权或失效资料明确404，
     回退默认全量教材检索。
     """
     body = await request.json()
@@ -195,7 +199,10 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
     await _prepare_chat_context(body, current_user["id"])
 
     source_ids = body.pop("source_document_ids", None) or []
+    body.pop('source_names', None)
     if source_ids:
+        if not isinstance(source_ids, list) or len(source_ids) > 50 or any(type(i) is not int or not 0 < i < 2**63 for i in source_ids):
+            raise HTTPException(422, '资料范围必须是最多50个有效资料ID')
         from sqlalchemy import select
 
         from app.core.database import async_session
@@ -203,8 +210,10 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
 
         async with async_session() as db:
             names = (await db.execute(
-                select(SourceDocument.filename).where(SourceDocument.id.in_(source_ids))
+                select(SourceDocument.filename).where(SourceDocument.id.in_(set(source_ids)))
             )).scalars().all()
+        if len(names) != len(set(source_ids)):
+            raise HTTPException(404, '所选资料不存在或不属于当前账号')
         if names:
             body["source_names"] = list(names)
 
@@ -214,7 +223,7 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
                 async with client.stream(
                     "POST",
                     f"{settings.AI_SERVICE_URL}/rag/chat/deep/stream",
-                    headers=_ai_headers(),
+                    headers=_ai_headers(current_user["id"]),
                     json=body,
                 ) as resp:
                     async for chunk in resp.aiter_bytes():
@@ -257,7 +266,7 @@ async def guided_chat(request: Request, current_user: dict = Depends(get_current
         try:
             async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
                 async with client.stream("POST", f"{settings.AI_SERVICE_URL}/rag/chat/guided",
-                                         headers=_ai_headers(), json=payload) as resp:
+                                         headers=_ai_headers(current_user["id"]), json=payload) as resp:
                     resp.raise_for_status()
                     async for line in resp.aiter_lines():
                         if not line.startswith("data:"):
@@ -349,7 +358,7 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
                 async with client.stream(
                     "POST",
                     f"{settings.AI_SERVICE_URL}/agent/chat/stream",
-                    headers=_ai_headers(),
+                    headers=_ai_headers(current_user["id"]),
                     json=body,
                 ) as resp:
                     async for chunk in resp.aiter_bytes():
@@ -365,14 +374,12 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
 
 
 @router.post("/analysis/stu_analysis")
-async def stu_analysis(request: Request):
+async def stu_analysis(request: Request, current_user: dict = Depends(get_current_user)):
     """学生 AI 学习分析 — 转发到 ai/ 服务，并将分析结果写入评价分析表"""
     body = await request.json()
-    user = getattr(request.state, "user", None)
-    stu_id = body.get("stu_id") or (user.get("id") if user else None)
-    if not stu_id:
-        from fastapi.responses import JSONResponse
-        return JSONResponse({"error": "缺少 stu_id 参数"}, status_code=400)
+    stu_id = current_user['id']
+    if body.get('stu_id') is not None and body['stu_id'] != stu_id:
+        raise HTTPException(403, '只能为当前登录学生生成学习分析')
 
     async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
         resp = await client.post(
@@ -515,7 +522,7 @@ async def learning_plan(request: Request, current_user: dict = Depends(get_curre
 
 
 @router.post("/analysis/question")
-async def question_analysis(request: Request):
+async def question_analysis(request: Request, current_user: dict = Depends(get_current_user)):
     """AI 题目分析与解惑 — 转发到 ai/ 服务（双维度：题目答案深度剖析 + 知识图谱局部网络视角 + 个性化作答剖析）"""
     body = await request.json()
     question_id = body.get("question_id")
@@ -525,7 +532,14 @@ async def question_analysis(request: Request):
 
     # 学生提交的答案（do_stu_answer）与学生 ID（stu_id），用于个性化作答剖析
     do_stu_answer = body.get("do_stu_answer")
-    stu_id = body.get("stu_id")
+    stu_id = current_user['id']
+    if body.get('stu_id') is not None and body['stu_id'] != stu_id:
+        raise HTTPException(403, '只能读取本人的作答剖析')
+    from app.core.database import async_session
+    from app.services.practice_service import PracticeService
+    async with async_session() as db:
+        if await PracticeService().get_question_by_id(question_id, db) is None:
+            raise HTTPException(404, '题目不存在')
 
     # 仅当 stu_id 有值时传入，避免 None 被序列化为空字符串导致 AI 服务 422
     params = {"question_id": question_id}

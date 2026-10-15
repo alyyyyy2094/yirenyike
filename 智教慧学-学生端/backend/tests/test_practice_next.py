@@ -39,7 +39,7 @@ def make_db(engine):
 
 
 def add_question(session, source_paper_id=None):
-    q = Question(
+    q = Question(is_public=True,
         question_description="题干",
         question_answer="A",
         question_type="single_choice",
@@ -121,7 +121,7 @@ class NextQuestionTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.engine = make_engine()
         self.session, self.db = make_db(self.engine)
-        self.session.add(Course(course_id=1, course_name="数据结构"))
+        self.session.add(Course(is_public=True, course_id=1, course_name="数据结构"))
         self.session.commit()
         # 卷A 3 题（q1 已做对）、卷B 2 题（q4 做错过）、卷C 1 题（已做对）、题库散题 2 题
         self.q1 = add_question(self.session, source_paper_id=1)
@@ -297,7 +297,7 @@ class SkipSinkTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.engine = make_engine()
         self.session, self.db = make_db(self.engine)
-        self.session.add(Course(course_id=1, course_name="数据结构"))
+        self.session.add(Course(is_public=True, course_id=1, course_name="数据结构"))
         self.session.commit()
         self.q1 = add_question(self.session)
         self.q2 = add_question(self.session)

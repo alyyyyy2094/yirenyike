@@ -31,23 +31,40 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
   const currentGraphName = ref<string | null>(null)
   // 最近一次请求加载的图名（失败时 currentGraphName 会被清空，重试要回到用户选的图而不是默认图）
   let lastRequestedGraphName: string | undefined = undefined
+  let generation = 0
+  function clearAccountState() {
+    generation += 1
+    graphData.value = null
+    graphList.value = []
+    selectedNode.value = null
+    currentGraphId.value = null
+    currentGraphName.value = null
+    lastRequestedGraphName = undefined
+    searchQuery.value = ''
+    activeTypes.value = new Set()
+    loading.value = graphListLoading.value = false
+    error.value = null
+  }
 
   const isEmpty = computed(() => !loading.value && !error.value && !graphData.value)
   const nodeCount = computed(() => graphData.value?.stats.total_nodes ?? 0)
   const edgeCount = computed(() => graphData.value?.stats.total_edges ?? 0)
 
   async function loadGraphList() {
+    const requestGeneration = generation
     graphListLoading.value = true
     try {
-      graphList.value = await fetchGraphList()
+      const list = await fetchGraphList()
+      if (generation === requestGeneration) graphList.value = list
     } catch {
-      graphList.value = []
+      if (generation === requestGeneration) graphList.value = []
     } finally {
-      graphListLoading.value = false
+      if (generation === requestGeneration) graphListLoading.value = false
     }
   }
 
   async function loadGraphData(graphName?: string, force = false) {
+    const requestGeneration = generation
     // Cache guard: skip re-fetch if the same graph is already loaded（force 用于图内容变更后的强制刷新）
     if (!force && graphName === currentGraphName.value && graphData.value && !error.value) {
       return
@@ -60,6 +77,7 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
     selectedNode.value = null
     try {
       const data = await fetchGraphData(graphName)
+      if (generation !== requestGeneration) return
       if (!data.nodes || data.nodes.length === 0) {
         graphData.value = null
         error.value = { type: 'not_found', message: '该图谱还没有图谱数据' }
@@ -68,6 +86,7 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
       }
       currentGraphName.value = graphName || null
     } catch (e: any) {
+      if (generation !== requestGeneration) return
       currentGraphName.value = null
       if (e.message?.includes?.('Network') || e.code === 'ERR_NETWORK') {
         error.value = { type: 'network', message: '无法连接服务器' }
@@ -75,7 +94,7 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
         error.value = { type: 'server', message: e?.message || '服务端错误' }
       }
     } finally {
-      loading.value = false
+      if (generation === requestGeneration) loading.value = false
     }
   }
 
@@ -132,6 +151,7 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
 
   return {
     graphData, loading, error, selectedNode, searchQuery, activeTypes,
+    clearAccountState,
     graphList, graphListLoading, currentGraphId, currentGraphName,
     isEmpty, nodeCount, edgeCount,
     loadGraphList, loadGraphData, retryLoadGraphData, searchNodesByQuery, deleteKgGraph, selectNode, toggleType,

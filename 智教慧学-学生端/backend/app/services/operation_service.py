@@ -17,6 +17,8 @@ is_correct = 期望序列最终全部走通，first_wrong_idx 记录首个出错
 卡点候选（source='operation'，确认制在前端——学生点「记入」才落 stuck_points）。
 AI 只做题源：/operations/generate 出草稿，本服务校验器把关 + ingest 确认制落库。
 """
+
+from app.core.account_scope import service_headers
 import logging
 from copy import deepcopy
 from typing import Any
@@ -548,7 +550,7 @@ class OperationService:
             async with httpx.AsyncClient(trust_env=False, timeout=180.0) as client:
                 resp = await client.post(
                     f"{settings.AI_SERVICE_URL}/operations/generate",
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                    headers=service_headers(),
                     json={"structure_type": structure_type, "count": count},
                 )
                 result = resp.json()

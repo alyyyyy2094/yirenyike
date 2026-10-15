@@ -2,12 +2,13 @@
 from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, Integer, SmallInteger, String, Text, func, Index, CheckConstraint
 from sqlalchemy.dialects.postgresql import JSON
 from app.core.database import Base
+from app.core.ownership import OwnedResource
 
 # SQLite（测试内存库）不支持 BIGINT 主键自增，方言级回退 INTEGER；PostgreSQL 生产不受影响
 _PK_BIGINT = BigInteger().with_variant(Integer(), "sqlite")
 
 
-class Question(Base):
+class Question(OwnedResource, Base):
     __tablename__ = "questions"
 
     question_id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)

@@ -1,6 +1,7 @@
 """智教慧学 — FastAPI 后端应用入口"""
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from app.core.account_scope import account_scope, install_account_filters
 from app.api import mistakes
 from app.api import stuck_points
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,8 +10,21 @@ from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway
 from app.core.config import settings
 
 app = FastAPI(title="ChuMa Backend", version="0.1.0")
-app.include_router(mistakes.router, prefix="/api/mistakes", tags=["错题统计"])
-app.include_router(stuck_points.router, prefix="/api/stuck-points", tags=["卡点记录"])
+
+
+@app.middleware('http')
+async def private_response_cache(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith('/api/'):
+        response.headers['Cache-Control'] = 'private, no-store'
+        response.headers['Vary'] = ', '.join(filter(None, [response.headers.get('Vary'), 'Authorization']))
+    return response
+
+
+protected = [Depends(account_scope)]
+install_account_filters()
+app.include_router(mistakes.router, prefix="/api/mistakes", tags=["错题统计"], dependencies=protected)
+app.include_router(stuck_points.router, prefix="/api/stuck-points", tags=["卡点记录"], dependencies=protected)
 
 app.add_middleware(
     CORSMiddleware,
@@ -21,21 +35,21 @@ app.add_middleware(
 )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["认证"])
-app.include_router(knowledge.router, prefix="/api/knowledge", tags=["知识图谱"])
-app.include_router(learning.router, prefix="/api/learning", tags=["学习管理"])
-app.include_router(plan.router, prefix="/api/learning", tags=["学习计划"])
-app.include_router(practice.router, prefix="/api/practice", tags=["题目练习"])
-app.include_router(ai_gateway.router, prefix="/api/ai", tags=["AI 网关"])
-app.include_router(ocr_gateway.router, prefix="/api/ocr", tags=["OCR 网关"])
-app.include_router(kg_gateway.router, prefix="/api/kg", tags=["知识图谱网关"])
-app.include_router(kg_migration.router, prefix="/api/kg", tags=["图谱版本迁移"])
-app.include_router(materials.router, prefix="/api/materials", tags=["个人资料"])
-app.include_router(exam_gateway.router, prefix="/api/exam", tags=["期末急救"])
-app.include_router(video_gateway.router, prefix="/api/video", tags=["视频导入"])
-app.include_router(consolidation.router, prefix="/api", tags=["巩固闭环"])
-app.include_router(daily.router, prefix="/api", tags=["每日触达"])
-app.include_router(insights.router, prefix="/api", tags=["学习洞察"])
-app.include_router(operation.router, prefix="/api/operation", tags=["结构操作"])
+app.include_router(knowledge.router, prefix="/api/knowledge", tags=["知识图谱"], dependencies=protected)
+app.include_router(learning.router, prefix="/api/learning", tags=["学习管理"], dependencies=protected)
+app.include_router(plan.router, prefix="/api/learning", tags=["学习计划"], dependencies=protected)
+app.include_router(practice.router, prefix="/api/practice", tags=["题目练习"], dependencies=protected)
+app.include_router(ai_gateway.router, prefix="/api/ai", tags=["AI 网关"], dependencies=protected)
+app.include_router(ocr_gateway.router, prefix="/api/ocr", tags=["OCR 网关"], dependencies=protected)
+app.include_router(kg_gateway.router, prefix="/api/kg", tags=["知识图谱网关"], dependencies=protected)
+app.include_router(kg_migration.router, prefix="/api/kg", tags=["图谱版本迁移"], dependencies=protected)
+app.include_router(materials.router, prefix="/api/materials", tags=["个人资料"], dependencies=protected)
+app.include_router(exam_gateway.router, prefix="/api/exam", tags=["期末急救"], dependencies=protected)
+app.include_router(video_gateway.router, prefix="/api/video", tags=["视频导入"], dependencies=protected)
+app.include_router(consolidation.router, prefix="/api", tags=["巩固闭环"], dependencies=protected)
+app.include_router(daily.router, prefix="/api", tags=["每日触达"], dependencies=protected)
+app.include_router(insights.router, prefix="/api", tags=["学习洞察"], dependencies=protected)
+app.include_router(operation.router, prefix="/api/operation", tags=["结构操作"], dependencies=protected)
 
 
 @app.get("/health")

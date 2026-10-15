@@ -1,9 +1,10 @@
 """Course SQLAlchemy ORM 模型"""
 from sqlalchemy import BigInteger, Column, DateTime, ForeignKey, String, Text, func
 from app.core.database import Base
+from app.core.ownership import OwnedResource
 
 
-class Course(Base):
+class Course(OwnedResource, Base):
     __tablename__ = "courses"
 
     course_id = Column(BigInteger, primary_key=True, autoincrement=True)

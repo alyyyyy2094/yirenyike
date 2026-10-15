@@ -2,7 +2,7 @@
 
 import io
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi import HTTPException
@@ -47,7 +47,7 @@ class OcrGatewayTests(unittest.IsolatedAsyncioTestCase):
         def fake_client(**kwargs):
             return client_class(transport=httpx.MockTransport(respond))
         file = UploadFile(io.BytesIO(b"OCR file content"), filename="a.pdf")
-        with patch('app.api.ocr_gateway.httpx.AsyncClient', fake_client):
+        with patch('app.services.account_access.remember_task', AsyncMock()), patch('app.api.ocr_gateway.httpx.AsyncClient', fake_client):
             result = await create_ocr_task([file], lang="ch", formula_enable=True, table_enable=True, start_page_id=0, end_page_id=-1)
         self.assertEqual(result["task_id"], "test-task")
         self.assertEqual(calls, ["/ocr/tasks"])

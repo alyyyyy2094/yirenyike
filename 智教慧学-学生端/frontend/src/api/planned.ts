@@ -1,5 +1,8 @@
 /**
  * 接口注册表 —— 全部功能模块的 API 契约清单（单一事实来源）。
+ * 账号契约：除登录/注册及健康检查，业务请求须带JWT；私人资源/任务仅本人可读写，
+ * 共享教材与公共题库只读。图谱返回is_public；猜他人ID/无归属旧任务返回404，
+ * 分析接口指定其他学生返回403；检索、统计和课程回退均限制本人或公共内容。
  *
  * status 含义：
  *   live    已接通：前端已实现调用，后端接口存在
@@ -23,7 +26,7 @@ export interface EndpointSpec {
 /* ---------------- 概览 / 主页 ---------------- */
 
 export const HOME_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/knowledge/graphs', desc: '知识图谱列表（统计卡：图谱数）', status: 'live' },
+  { method: 'GET', path: '/knowledge/graphs', desc: '本人及共享只读图谱列表，含is_public（统计卡：图谱数）', status: 'live' },
   { method: 'GET', path: '/learning/dashboard-progress', desc: '学科学习进度（统计卡：平均进度）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records', desc: '做题记录（统计卡：累计做题）', status: 'live' },
   // /review/due 与 /stuck-points?status=open 见 REVIEW/STUCK 清单（2026-10-10 契约测试去重）
@@ -69,7 +72,7 @@ export const BASELIB_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/kg/build', desc: '建库入口——上传规范教材构建基准图（可勾选"设为基准图"，默认资料图）', status: 'live' },
   { method: 'GET', path: '/kg/build/status/{task_id}', desc: '构建状态轮询（2026-10-09 起 processing 附 chunk 级进度 progress）', status: 'live' },
   { method: 'GET', path: '/kg/build/quality/{kg_graph_id}', desc: '构建质量报告：失败 chunk / 剪枝剔除 / 章节覆盖率 / 耗时（构建完成回写；旧图未采集 404 明牌）', status: 'live' },
-  { method: 'PUT', path: '/knowledge/graphs/{id}/scope', desc: '设置图谱 scope；base 图删除受保护（先改回 material 才能删）', status: 'live' },
+  { method: 'PUT', path: '/knowledge/graphs/{id}/scope', desc: '仅本人私人图可改scope；共享图只读，私人base图仍受删除保护', status: 'live' },
 ]
 
 /* ---------------- 个人资料（个人层内容增益，改善项 1/4） ---------------- */
@@ -81,7 +84,7 @@ export const MATERIALS_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/kg/merge/discard/{task_id}', desc: '放弃合并——清理预览缓存，不落库任何内容', status: 'live' },
   { method: 'POST', path: '/kg/split/analyze', desc: '同名异义分析：节点关联边按对端顶层章聚成语境簇（规则可复算），产出拆分计划（确认制不落库；图谱页节点详情入口）', status: 'live' },
   { method: 'POST', path: '/kg/split/confirm/{task_id}', desc: '确认拆分：单事务新建拆分节点（挂来源簇顶层章）并重定向所选簇的边；题目/掌握度按名保留在原名节点', status: 'live' },
-  { method: 'GET', path: '/materials', desc: '我的资料清单（合并笔记原文存档；可按 kg_graph_id 过滤）', status: 'live' },
+  { method: 'GET', path: '/materials', desc: '本人及共享资料清单（原文存档；可按 kg_graph_id 过滤；同名按账号区分）', status: 'live' },
   { method: 'GET', path: '/materials/{id}', desc: '查看资料原版全文（content 为 null 表示二进制资料不可预览）', status: 'live' },
   { method: 'DELETE', path: '/materials/{id}', desc: '删除资料：删原文存档 + 删该资料的检索切片；已并入图谱的知识保留', status: 'live' },
   { method: 'GET', path: '/knowledge/annotations', desc: '节点级个人标注（笔记/理解/复盘）清单', status: 'planned' },
@@ -107,7 +110,7 @@ export const PREFERENCE_ENDPOINTS: EndpointSpec[] = [
 export const OCR_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/ocr/limits', desc: 'OCR、建图与试卷共享上传限制；返回单文件/总大小、文件数、PDF 每批页数', status: 'live' },
   { method: 'POST', path: '/ocr/tasks', desc: '提交 PDF/图片 OCR；大 PDF 自动分批，结束页 -1 表示全文', status: 'live' },
-  { method: 'GET', path: '/ocr/tasks/{task_id}', desc: '真实 OCR 任务状态与 completed_batches/total_batches，不按等待时长冒充失败', status: 'live' },
+  { method: 'GET', path: '/ocr/tasks/{task_id}', desc: '仅本人任务状态与completed_batches/total_batches；旧无归属或他人任务404', status: 'live' },
   { method: 'GET', path: '/ocr/tasks/{task_id}/result', desc: '下载 OCR ZIP；大 PDF 包含汇总 Markdown、分批 JSON/图片及原页范围说明', status: 'live' },
 ]
 

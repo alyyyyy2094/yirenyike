@@ -64,8 +64,6 @@ const handleLogin = async () => {
       user_type: 'student',
     })
 
-    console.log('Login response:', res)
-
     // 保存 token 和用户完整信息（包括从后端返回的姓名和邮箱）
     authStore.setToken(res.access_token)
     authStore.setUser({

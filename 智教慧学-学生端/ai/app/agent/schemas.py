@@ -10,7 +10,7 @@ from app.schemas.preferences import ChatPreferences
 
 class AgentChatRequest(BaseModel):
     """Agent 对话请求"""
-    user_id: int = 1  # TODO 暂时默认 1，登录实现后改为必填
+    user_id: int = Field(gt=0)  # 必须由已认证业务网关显式注入，不回退到账号1。
     message: str
     preferences: ChatPreferences | None = None
     history: list[dict] = Field(default_factory=list)

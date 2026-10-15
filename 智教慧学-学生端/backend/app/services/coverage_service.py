@@ -12,6 +12,8 @@
   LLM 挑名），入库走 practice/questions/ingest 确认制（与视频笔记出题同一落库口）。
 - 视图每次实时查询不缓存（缺口随图谱治理/卷题入库动态变化，诚实边界）。
 """
+
+from app.core.account_scope import service_headers
 import logging
 from typing import Optional
 
@@ -275,7 +277,7 @@ class CoverageService:
             async with httpx.AsyncClient(trust_env=False, timeout=AI_TIMEOUT) as client:
                 resp = await client.post(
                     f"{settings.AI_SERVICE_URL}/questions/generate",
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                    headers=service_headers(),
                     json={"content": content, "count": count},
                 )
                 resp.raise_for_status()

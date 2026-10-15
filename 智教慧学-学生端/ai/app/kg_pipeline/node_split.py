@@ -155,13 +155,14 @@ def _chapter_ancestry(full_graph: dict) -> tuple[dict[str, list[str]], dict[str,
 
 def _fetch_questions(node_name: str) -> dict[str, Any]:
     """按名挂接的题目清单与掌握度记录数（默认全部留在保留原名的簇，仅列给人工裁决）"""
+    from app.account_scope import current_student
     conn = connect_age()
     try:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT question_id, question_type, question_description "
-                "FROM questions WHERE kg_node_name = %s ORDER BY question_id",
-                (node_name,),
+                "FROM questions WHERE kg_node_name = %s AND (is_public=true OR owner_id=%s) ORDER BY question_id",
+                (node_name, current_student.get()),
             )
             questions = [
                 {"id": r["question_id"], "type": r["question_type"],
@@ -169,8 +170,8 @@ def _fetch_questions(node_name: str) -> dict[str, Any]:
                 for r in cur.fetchall()
             ]
             cur.execute(
-                "SELECT COUNT(*) AS n FROM student_knowledge_mastery WHERE kg_node_name = %s",
-                (node_name,),
+                "SELECT COUNT(*) AS n FROM student_knowledge_mastery WHERE kg_node_name = %s AND stu_id=%s",
+                (node_name, current_student.get()),
             )
             mastery_count = cur.fetchone()["n"]
         return {"questions": questions, "mastery_count": mastery_count}

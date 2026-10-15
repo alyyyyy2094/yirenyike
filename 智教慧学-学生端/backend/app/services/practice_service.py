@@ -1,4 +1,6 @@
 """Practice 业务逻辑层 — 题库与做题记录"""
+
+from app.core.account_scope import service_headers
 import logging
 import random
 import re
@@ -524,7 +526,7 @@ class PracticeService:
                 async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
                     resp = await client.post(
                         f"{settings.AI_SERVICE_URL}/analysis/qa_score",
-                        headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                        headers=service_headers(),
                         json={
                             "question_description": question_description,
                             "question_answer": question_answer,

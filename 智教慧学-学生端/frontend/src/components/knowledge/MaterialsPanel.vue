@@ -7,6 +7,7 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { marked } from 'marked'
+import { privateImageHtml } from '@/utils/accountSession'
 import {
   deleteMaterial,
   fetchMaterials,
@@ -46,7 +47,7 @@ async function onView(item: MaterialItem) {
   try {
     const detail = await getMaterial(item.id)
     const html = marked.parse(detail.content || '', { breaks: true, gfm: true })
-    viewing.value = { filename: detail.filename, html: String(html) }
+    viewing.value = { filename: detail.filename, html: await privateImageHtml(String(html)) }
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || e?.message || '读取资料失败')
   } finally {

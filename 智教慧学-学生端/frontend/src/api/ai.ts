@@ -1,4 +1,5 @@
 import type { AgentEventV2 } from '@/types/agent'
+import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
 
 const API_BASE = '/api'
 
@@ -48,8 +49,10 @@ export async function sendQuickMessage(
   onError: (err: Error) => void,
   opts: { signal?: AbortSignal; questionId?: number } = {},
 ): Promise<void> {
+  let session: ReturnType<typeof accountSnapshot> | undefined
   try {
-    const token = localStorage.getItem('token')
+    session = accountSnapshot()
+    const token = session.token
     const body: Record<string, unknown> = { message, history }
     // 做题页自由提问带题目 id：backend 判定本题未提交时约束 AI 不直接剧透答案
     if (opts.questionId) body.question_id = opts.questionId
@@ -63,6 +66,7 @@ export async function sendQuickMessage(
       signal: opts.signal,
     })
 
+    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`)
     }
@@ -73,6 +77,7 @@ export async function sendQuickMessage(
 
     while (true) {
       const { done, value } = await reader.read()
+      if (!isCurrentAccount(session)) { await reader.cancel(); return }
       if (done) break
 
       buffer += decoder.decode(value, { stream: true })
@@ -102,6 +107,7 @@ export async function sendQuickMessage(
 
     onDone()
   } catch (err) {
+    if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return
     onError(err instanceof Error ? err : new Error(String(err)))
   }
@@ -127,8 +133,10 @@ export async function sendGuidedHint(
   onError: (err: Error) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  let session: ReturnType<typeof accountSnapshot> | undefined
   try {
-    const token = localStorage.getItem('token')
+    session = accountSnapshot()
+    const token = session.token
     const body: Record<string, unknown> = {
       question_id: questionId,
       // 页面用0表示“看讲解”，接口级别仍须1~3；讲解态由unveil独立控制。
@@ -147,6 +155,7 @@ export async function sendGuidedHint(
       signal,
     })
 
+    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
     if (!response.ok) {
       const error = await response.json().catch(() => null)
       const message = typeof error?.detail === 'string' ? error.detail : `HTTP ${response.status}: ${response.statusText}`
@@ -160,6 +169,7 @@ export async function sendGuidedHint(
 
     while (true) {
       const { done, value } = await reader.read()
+      if (!isCurrentAccount(session)) { await reader.cancel(); return }
       if (done) break
 
       buffer += decoder.decode(value, { stream: true })
@@ -197,6 +207,7 @@ export async function sendGuidedHint(
 
     onError(new Error('引导回复未完整返回，请重试'))
   } catch (err) {
+    if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return
     onError(err instanceof Error ? err : new Error(String(err)))
   }
@@ -214,8 +225,10 @@ export async function sendDeepMessage(
   sourceDocumentIds: number[] = [],
   signal?: AbortSignal,
 ): Promise<void> {
+  let session: ReturnType<typeof accountSnapshot> | undefined
   try {
-    const token = localStorage.getItem('token')
+    session = accountSnapshot()
+    const token = session.token
     // source_document_ids 非空 = 指定资料问答（backend 解析文件名后收敛 deep 检索域）
     const body: Record<string, unknown> = { question, history }
     if (sourceDocumentIds.length) body.source_document_ids = sourceDocumentIds
@@ -229,6 +242,7 @@ export async function sendDeepMessage(
       signal,
     })
 
+    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`)
     }
@@ -239,6 +253,7 @@ export async function sendDeepMessage(
 
     while (true) {
       const { done, value } = await reader.read()
+      if (!isCurrentAccount(session)) { await reader.cancel(); return }
       if (done) break
 
       buffer += decoder.decode(value, { stream: true })
@@ -268,6 +283,7 @@ export async function sendDeepMessage(
 
     onDone()
   } catch (err) {
+    if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return
     onError(err instanceof Error ? err : new Error(String(err)))
   }
@@ -286,8 +302,10 @@ export async function sendAgentMessage(
   onError: (err: Error) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  let session: ReturnType<typeof accountSnapshot> | undefined
   try {
-    const token = localStorage.getItem('token')
+    session = accountSnapshot()
+    const token = session.token
     const response = await fetch(`${API_BASE}/ai/agent/chat`, {
       method: 'POST',
       headers: {
@@ -298,6 +316,7 @@ export async function sendAgentMessage(
       signal,
     })
 
+    if (!isCurrentAccount(session)) { await response.body?.cancel(); return }
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`)
     }
@@ -329,6 +348,7 @@ export async function sendAgentMessage(
 
     while (true) {
       const { done, value } = await reader.read()
+      if (!isCurrentAccount(session)) { await reader.cancel(); return }
       if (done) break
 
       buffer += decoder.decode(value, { stream: true })
@@ -345,6 +365,7 @@ export async function sendAgentMessage(
 
     onDone()
   } catch (err) {
+    if (session && !isCurrentAccount(session)) return
     if (err instanceof DOMException && err.name === 'AbortError') return
     onError(err instanceof Error ? err : new Error(String(err)))
   }

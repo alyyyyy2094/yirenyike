@@ -9,6 +9,8 @@ no knowledge point children is treated as a virtual knowledge point, matching
 the product rule that "a section without knowledge points is itself the
 knowledge point".
 """
+
+from app.core.account_scope import service_headers
 import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -336,7 +338,7 @@ class MasteryService:
                 resp = await client.get(
                     f"{settings.AI_SERVICE_URL}/kg/graph/data",
                     params={"graph_name": graph_name},
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                    headers=service_headers(),
                 )
                 resp.raise_for_status()
                 return resp.json()

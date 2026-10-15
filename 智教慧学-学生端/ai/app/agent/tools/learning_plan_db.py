@@ -37,6 +37,7 @@ import psycopg2
 import psycopg2.extras
 
 from app.config import settings
+from app.account_scope import current_student
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,8 @@ def query_subjects() -> list[dict[str, Any]]:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
                 "SELECT course_id, course_name, kg_id "
-                "FROM courses ORDER BY course_id"
+                "FROM courses WHERE is_public=true OR owner_id=%s ORDER BY course_id",
+                (current_student.get(),),
             )
             rows = cur.fetchall()
             return [dict(r) for r in rows]
@@ -147,17 +149,18 @@ def query_exercise_progress(stu_id: int, course_id: int) -> dict[str, Any]:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             # 该学科题库题目总数
             cur.execute(
-                "SELECT COUNT(*) AS total_questions FROM questions WHERE course_id = %s",
-                (course_id,),
+                "SELECT COUNT(*) AS total_questions FROM questions WHERE course_id = %s "
+                "AND (is_public=true OR owner_id=%s)",
+                (course_id, current_student.get()),
             )
             total_row = cur.fetchone()
             total_questions = total_row["total_questions"] if total_row else 0
 
             # 该学生已做的题目数（按题目去重，避免重复做题重复计数）
             cur.execute(
-                "SELECT COUNT(DISTINCT question_id) AS done_count "
-                "FROM exercise_records "
-                "WHERE stu_id = %s AND course_id = %s",
+                "SELECT COUNT(DISTINCT er.question_id) AS done_count "
+                "FROM exercise_records er JOIN questions q ON q.question_id=er.question_id "
+                "WHERE er.stu_id = %s AND er.course_id = %s AND (q.is_public=true OR q.owner_id=er.stu_id)",
                 (stu_id, course_id),
             )
             done_row = cur.fetchone()

@@ -3,12 +3,13 @@
 from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, Integer, JSON, String, func
 
 from app.core.database import Base
+from app.core.ownership import OwnedResource
 
 # SQLite（测试内存库）不支持 BIGINT 主键自增，方言级回退 INTEGER；PostgreSQL 生产不受影响
 _PK_BIGINT = BigInteger().with_variant(Integer(), "sqlite")
 
 
-class KgGraph(Base):
+class KgGraph(OwnedResource, Base):
     """知识图谱元数据表"""
 
     __tablename__ = "kg_graphs"

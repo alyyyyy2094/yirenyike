@@ -87,6 +87,7 @@ class DeleteGraphGuardTests(unittest.IsolatedAsyncioTestCase):
         db.commit = AsyncMock(return_value=None)
         delete_mock = AsyncMock()
         patches = [
+            patch('app.api.knowledge.require_graph', AsyncMock(return_value=_graph_record())),
             patch("app.api.knowledge.async_session", _fake_db_session(db)),
             patch.object(KgGraphService, "get_graph_by_id",
                          AsyncMock(return_value=_graph_record())),

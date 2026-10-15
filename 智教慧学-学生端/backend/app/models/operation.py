@@ -9,6 +9,7 @@ from sqlalchemy import (BigInteger, Boolean, Column, DateTime, ForeignKey, Integ
                         JSON, SmallInteger, String, Text, CheckConstraint, Index, func)
 from sqlalchemy.dialects.postgresql import JSONB
 from app.core.database import Base
+from app.core.ownership import OwnedResource
 
 # SQLite（测试内存库）不支持 BIGINT 主键自增，方言级回退 INTEGER；与 consolidation 模型同款处理
 _PK_BIGINT = BigInteger().with_variant(Integer(), "sqlite")
@@ -17,7 +18,7 @@ _PK_BIGINT = BigInteger().with_variant(Integer(), "sqlite")
 _JSONB = JSONB().with_variant(JSON(), "sqlite")
 
 
-class OperationQuestion(Base):
+class OperationQuestion(OwnedResource, Base):
     """平台级操作题（不挂 stu_id，同 questions 惯例）。
 
     course_id 可空：NULL = 通用结构操作题（不限课程）——迁移内置种子题

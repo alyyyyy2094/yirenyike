@@ -26,9 +26,9 @@ class ApiSqlTests(unittest.IsolatedAsyncioTestCase):
         db = self.session
         db.add_all([Student(stu_id=7, stu_name="甲", stu_email="a@test", stu_pwd="unused"),
                     Student(stu_id=8, stu_name="乙", stu_email="b@test", stu_pwd="unused"),
-                    KgGraph(id=12, graph_name="g", original_filename="test", status="completed"),
-                    KgGraph(id=13, graph_name="other", original_filename="test", status="completed"),
-                    KgGraph(id=14, graph_name="pending", original_filename="test", status="pending")])
+                    KgGraph(is_public=True, id=12, graph_name="g", original_filename="test", status="completed"),
+                    KgGraph(is_public=True, id=13, graph_name="other", original_filename="test", status="completed"),
+                    KgGraph(is_public=True, id=14, graph_name="pending", original_filename="test", status="pending")])
         db.commit()
         self.student = 7
         async def user_override():
@@ -166,7 +166,8 @@ class MigrationTests(unittest.TestCase):
         config = Config()
         config.set_main_option("script_location", str(migrations))
         scripts = ScriptDirectory.from_config(config)
-        self.assertEqual(scripts.get_heads(), ["029"])
+        self.assertEqual(scripts.get_heads(), ["030"])
+        self.assertEqual(scripts.get_revision("030").down_revision, "029")
         self.assertEqual(scripts.get_revision("029").down_revision, "028")
         self.assertEqual(scripts.get_revision("013").down_revision, "012")
         self.assertEqual(scripts.get_revision("023").down_revision, "022")

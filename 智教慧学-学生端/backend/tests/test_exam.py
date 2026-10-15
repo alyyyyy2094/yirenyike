@@ -120,7 +120,7 @@ class IngestTests(unittest.IsolatedAsyncioTestCase):
             refresh=AsyncMock(side_effect=self.session.refresh),
         )
         self.service = ExamService()
-        self.session.add(Course(course_id=9, course_name="数据结构", kg_id=12))
+        self.session.add(Course(is_public=True, course_id=9, course_name="数据结构", kg_id=12))
         self.session.commit()
 
     async def asyncTearDown(self):
@@ -128,7 +128,7 @@ class IngestTests(unittest.IsolatedAsyncioTestCase):
         self.engine.dispose()
 
     def seed_paper(self, status="completed", with_answers=True):
-        paper = ExamPaper(id=1, original_filename="卷A.md", file_path="/tmp/a", kg_graph_id=12, status=status)
+        paper = ExamPaper(owner_id=7, id=1, original_filename="卷A.md", file_path="/tmp/a", kg_graph_id=12, status=status)
         self.session.add(paper)
         answer = "true" if with_answers else None
         self.session.add_all([
@@ -180,7 +180,7 @@ class IngestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.service.count_ingested(1, self.db), 2)
 
     async def test_unknown_type_falls_back_to_qa(self):
-        paper = ExamPaper(id=2, original_filename="卷B.md", file_path="/tmp/b", kg_graph_id=12, status="completed")
+        paper = ExamPaper(owner_id=7, id=2, original_filename="卷B.md", file_path="/tmp/b", kg_graph_id=12, status="completed")
         self.session.add(paper)
         self.session.add(ExamQuestion(id=21, paper_id=2, question_no="1", question_type="unknown",
                                       content="未知题型题", answer="参考答案",
@@ -193,7 +193,7 @@ class IngestTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_fill_blank_typecode_matches_grading_whitelist(self):
         # 拆题映射的 fill_blank 入库须转为 Fill_blanks（判分服务白名单），否则提交直接 ValueError
-        paper = ExamPaper(id=3, original_filename="卷C.md", file_path="/tmp/c", kg_graph_id=12, status="completed")
+        paper = ExamPaper(owner_id=7, id=3, original_filename="卷C.md", file_path="/tmp/c", kg_graph_id=12, status="completed")
         self.session.add(paper)
         self.session.add(ExamQuestion(id=31, paper_id=3, question_no="1", question_type="fill_blank",
                                       content="链表删除结点的语句是____", answer="p->next",
@@ -242,11 +242,11 @@ class OverviewTests(unittest.IsolatedAsyncioTestCase):
 
     def seed(self):
         # 课程绑定基准图 12
-        self.session.add(Course(course_id=9, course_name="数据结构", kg_id=12))
-        paper_a = ExamPaper(id=1, original_filename="A.pdf", file_path="/tmp/a", kg_graph_id=12, status="completed")
-        paper_b = ExamPaper(id=2, original_filename="B.pdf", file_path="/tmp/b", kg_graph_id=12, status="completed")
+        self.session.add(Course(is_public=True, course_id=9, course_name="数据结构", kg_id=12))
+        paper_a = ExamPaper(owner_id=7, id=1, original_filename="A.pdf", file_path="/tmp/a", kg_graph_id=12, status="completed")
+        paper_b = ExamPaper(owner_id=7, id=2, original_filename="B.pdf", file_path="/tmp/b", kg_graph_id=12, status="completed")
         # pending 卷不参与聚合
-        paper_c = ExamPaper(id=3, original_filename="C.pdf", file_path="/tmp/c", kg_graph_id=12, status="pending")
+        paper_c = ExamPaper(owner_id=7, id=3, original_filename="C.pdf", file_path="/tmp/c", kg_graph_id=12, status="pending")
         self.session.add_all([paper_a, paper_b, paper_c])
         rows = [
             # 卷A：栈 2 分×1 题、树遍历 10 分×1 题；1 题未归类
@@ -306,8 +306,8 @@ class OverviewTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_same_name_in_other_graph_never_merges_statistics_or_mastery(self):
         self.seed()
-        self.session.add(Course(course_id=10, course_name="另一课程", kg_id=13))
-        self.session.add(ExamPaper(id=4, original_filename="另一图卷", file_path="unused", kg_graph_id=13, status="completed"))
+        self.session.add(Course(is_public=True, course_id=10, course_name="另一课程", kg_id=13))
+        self.session.add(ExamPaper(owner_id=7, id=4, original_filename="另一图卷", file_path="unused", kg_graph_id=13, status="completed"))
         self.session.add(ExamQuestion(id=41, paper_id=4, question_no="1", content="另图栈", kg_node_name="栈",
             kg_node_uid="other-stack", score=20))
         self.session.add(StudentKnowledgeMastery(stu_id=7, course_id=10, kg_id=13,
@@ -369,7 +369,7 @@ class OverviewTests(unittest.IsolatedAsyncioTestCase):
     async def test_course_rebinding_never_borrows_old_graph_or_uid(self):
         self.seed()
         self.session.get(Course, 9).kg_id = 13
-        self.session.add(ExamPaper(id=4, original_filename="新图卷", file_path="unused", kg_graph_id=13, status="completed"))
+        self.session.add(ExamPaper(owner_id=7, id=4, original_filename="新图卷", file_path="unused", kg_graph_id=13, status="completed"))
         self.session.add(ExamQuestion(id=41, paper_id=4, question_no="1", content="新图栈", kg_node_name="栈", kg_node_uid="new-stack", score=2))
         row = self.session.get(StudentKnowledgeMastery, (7, 9, "栈"))
         row.kg_node_uid = "u1"
@@ -385,7 +385,7 @@ class OverviewTests(unittest.IsolatedAsyncioTestCase):
     async def test_same_graph_cannot_bind_multiple_courses(self):
         from sqlalchemy.exc import IntegrityError
         self.seed()
-        self.session.add(Course(course_id=10, course_name="同图另一课程", kg_id=12))
+        self.session.add(Course(is_public=True, course_id=10, course_name="同图另一课程", kg_id=12))
         with self.assertRaises(IntegrityError):
             self.session.commit()
         self.session.rollback()
@@ -480,8 +480,8 @@ class AnswerPreviewTests(unittest.IsolatedAsyncioTestCase):
             refresh=AsyncMock(side_effect=self.session.refresh),
         )
         self.service = ExamService()
-        self.session.add(Course(course_id=9, course_name="数据结构", kg_id=12))
-        self.session.add(ExamPaper(id=1, original_filename="卷A.md", file_path="/tmp/a",
+        self.session.add(Course(is_public=True, course_id=9, course_name="数据结构", kg_id=12))
+        self.session.add(ExamPaper(owner_id=7, id=1, original_filename="卷A.md", file_path="/tmp/a",
                                    kg_graph_id=12, status="completed"))
         self.session.add_all([
             ExamQuestion(id=11, paper_id=1, question_no="1", question_type="single_choice",

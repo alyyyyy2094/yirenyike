@@ -26,6 +26,7 @@ import psycopg2
 import psycopg2.extras
 
 from app.config import settings
+from app.account_scope import current_student
 from app.kg_pipeline.age_client import execute_cypher
 from app.kg_pipeline.queries import GraphQueryError, search_nodes
 from app.kg_pipeline.storage import AgeStorage
@@ -72,8 +73,8 @@ def query_question(question_id: int) -> dict[str, Any] | None:
                 "SELECT question_id, course_id, question_description, "
                 "question_options, question_answer, question_explanation, "
                 "question_type, question_difficulty, kg_node_name "
-                "FROM questions WHERE question_id = %s",
-                (question_id,),
+                "FROM questions WHERE question_id = %s AND (is_public=true OR owner_id=%s)",
+                (question_id, current_student.get()),
             )
             row = cur.fetchone()
             return dict(row) if row else None
@@ -93,8 +94,9 @@ def query_course_graph_name(course_id: int) -> str | None:
                 "SELECT c.course_name, g.graph_name "
                 "FROM courses c "
                 "LEFT JOIN kg_graphs g ON g.id = c.kg_id "
-                "WHERE c.course_id = %s",
-                (course_id,),
+                "WHERE c.course_id = %s AND (c.is_public=true OR c.owner_id=%s) "
+                "AND (g.is_public=true OR g.owner_id=%s)",
+                (course_id, current_student.get(), current_student.get()),
             )
             row = cur.fetchone()
             if not row:
@@ -113,8 +115,8 @@ def query_course_name(course_id: int) -> str | None:
         conn = _get_conn()
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
-                "SELECT course_name FROM courses WHERE course_id = %s",
-                (course_id,),
+                "SELECT course_name FROM courses WHERE course_id = %s AND (is_public=true OR owner_id=%s)",
+                (course_id, current_student.get()),
             )
             row = cur.fetchone()
             return row.get("course_name") if row else None

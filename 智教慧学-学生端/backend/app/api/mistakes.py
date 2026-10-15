@@ -1,4 +1,6 @@
 """只读错题汇总：身份来自登录，不接受指定其他学生。"""
+
+from app.core.account_scope import service_headers
 import logging
 
 import httpx
@@ -52,7 +54,7 @@ async def mistake_insight(body: dict | None = None,
         async with httpx.AsyncClient(trust_env=False, timeout=60.0) as client:
             resp = await client.post(
                 f"{settings.AI_SERVICE_URL}/analysis/mistake_insight",
-                headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                headers=service_headers(),
                 json={"wrong_questions": details},
             )
             result = resp.json()

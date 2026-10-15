@@ -47,6 +47,7 @@ async function load() {
 onMounted(load)
 
 async function toggleScope(g: KgGraphInfo) {
+  if (g.is_public) { ElMessage.info('共享教材只读，个人图谱可修改分级'); return }
   const target = g.scope === 'base' ? 'material' : 'base'
   try {
     const updated = await setGraphScope(g.id, target)
@@ -76,8 +77,8 @@ const migChecks = ref<Record<string, boolean>>({})
 const migConfirming = ref(false)
 const migResult = ref('')
 
-const baseGraph = computed(() => graphs.value.find(g => g.scope === 'base'))
-const migCandidates = computed(() => graphs.value.filter(g => g.status === 'completed' && g.id !== baseGraph.value?.id))
+const baseGraph = computed(() => graphs.value.find(g => !g.is_public && g.scope === 'base'))
+const migCandidates = computed(() => graphs.value.filter(g => !g.is_public && g.status === 'completed' && g.id !== baseGraph.value?.id))
 
 function openMigration() {
   if (!baseGraph.value) {
@@ -176,7 +177,7 @@ const STATUS_LABEL: Record<string, string> = { completed: '已完成', pending: 
             :title="g.scope === 'base' ? '基准图：笔记合并的目标，删除受保护' : '资料图：可自由删除重建'"
             @click.stop="toggleScope(g)"
           >
-            {{ scopeLabel[g.scope] }}
+            {{ g.is_public ? '共享教材 · 只读' : scopeLabel[g.scope] }}
           </span>
           <span class="graph-name">{{ g.original_filename || g.graph_name }}</span>
           <span class="graph-src">{{ g.graph_name }}</span>

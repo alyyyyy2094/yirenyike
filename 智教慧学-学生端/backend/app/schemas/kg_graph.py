@@ -31,6 +31,7 @@ class KgGraphResponse(BaseModel):
     chunk_count: int
     status: str
     scope: str = "material"
+    is_public: bool = False
     quality_report: Optional[dict[str, Any]] = None
     created_at: datetime
 

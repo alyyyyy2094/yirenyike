@@ -11,6 +11,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { marked } from 'marked'
 import { renderKatex } from '@/utils/mathRender'
+import { privateImageHtml } from '@/utils/accountSession'
 import {
   archiveVideoNote,
   deleteVideoNote,
@@ -236,7 +237,7 @@ async function onView(item: VideoNoteItem) {
     const note = await fetchVideoNoteStatus(item.task_id)
     viewing.value = {
       title: note.title || '视频笔记',
-      html: renderNoteHtml(note.markdown || ''),
+      html: await privateImageHtml(renderNoteHtml(note.markdown || '')),
       markdown: note.markdown || '',
     }
     // 目录锚点平滑滚动（SPA 里原生 hash 导航不可靠， preventDefault 后手动滚）

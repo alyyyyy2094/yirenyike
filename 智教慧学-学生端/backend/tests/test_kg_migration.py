@@ -42,17 +42,17 @@ def _prepare(engine):
     for t in TABLES:
         t.create(engine)
     session = Session(engine)
-    session.add(KgGraph(id=1, graph_name="kg_old", original_filename="a.md", scope="base", status="completed"))
-    session.add(KgGraph(id=2, graph_name="kg_new", original_filename="b.md", scope="material", status="completed"))
-    session.add(Course(course_id=9, course_name="数据结构", kg_id=1))
+    session.add(KgGraph(owner_id=7, id=1, graph_name="kg_old", original_filename="a.md", scope="base", status="completed"))
+    session.add(KgGraph(owner_id=7, id=2, graph_name="kg_new", original_filename="b.md", scope="material", status="completed"))
+    session.add(Course(owner_id=7, course_id=9, course_name="数据结构", kg_id=1))
     session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="链表", kg_degree=3.0, kg_node_uid="u-old-list", kg_id=1))
     session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="队列", kg_degree=1.0, kg_id=1))
     session.add(StudentKnowledgeMastery(stu_id=7, course_id=9, kg_node_name="二叉排序树", kg_degree=4.0, answered_count=2, kg_id=1))
-    session.add(Question(question_id=102, course_id=9, question_type="single_choice", question_difficulty=2,
+    session.add(Question(owner_id=7, question_id=102, course_id=9, question_type="single_choice", question_difficulty=2,
                          question_description="改名题", question_answer="A", kg_node_name="二叉排序树", kg_id=1))
     session.add(ExerciseRecord(do_id=2, question_id=102, stu_id=7, course_id=9, kg_id=1, kg_node_name="二叉排序树",
                                do_stu_answer="B", do_isTrue=False))
-    session.add(Question(question_id=101, course_id=9, question_type="single_choice", question_difficulty=2,
+    session.add(Question(owner_id=7, question_id=101, course_id=9, question_type="single_choice", question_difficulty=2,
                          question_description="题", question_answer="A", kg_node_name="链表", kg_node_uid="u-old-list", kg_id=1))
     session.add(ExerciseRecord(do_id=1, question_id=101, stu_id=7, course_id=9, kg_id=1, kg_node_name="链表",
                                do_stu_answer="B", do_isTrue=False, created_at=datetime(2026, 10, 9)))
@@ -65,8 +65,14 @@ def _prepare(engine):
 
 class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        # 本组只验证迁移事务，任务归属另由真实SQL账号专项覆盖。
+        task_guard = patch('app.services.account_access.require_task', AsyncMock())
+        task_guard.start()
+        self.addCleanup(task_guard.stop)
         self.engine = create_engine("sqlite:///:memory:")
         self.session = _prepare(self.engine)
+        from app.core.account_scope import actor_id
+        self.actor_token = actor_id.set(7)
         self.db = SimpleNamespace(
             execute=AsyncMock(side_effect=self.session.execute),
             scalars=AsyncMock(side_effect=self.session.scalars),
@@ -76,6 +82,8 @@ class MigrationConfirmTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def asyncTearDown(self):
+        from app.core.account_scope import actor_id
+        actor_id.reset(self.actor_token)
         self.session.close()
         self.engine.dispose()
 
@@ -184,7 +192,7 @@ class MigrationPlanApiTests(unittest.IsolatedAsyncioTestCase):
         client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         try:
             from app.services.kg_graph_service import KgGraphService
-            with patch.object(KgGraphService, "get_graph_by_id", new=AsyncMock(side_effect=lambda gid, db: graphs.get(gid))):
+            with patch('app.core.account_scope.require_graph', AsyncMock(side_effect=lambda db, graph_id=None, **kw: graphs.get(graph_id))):
                 resp = await client.post("/api/kg/migration/plan", json={"old_graph_id": 1, "new_graph_id": 2})
                 self.assertEqual(resp.status_code, 400)
                 self.assertIn("基准图", resp.json()["detail"])

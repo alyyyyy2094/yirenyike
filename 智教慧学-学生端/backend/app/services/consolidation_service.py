@@ -13,6 +13,7 @@ server_default=func.now() 同时钟（PG 服务器时区 Etc/UTC，SQLite CURREN
 "created_at 存 UTC、due_date 取本地"的混用。
 """
 import logging
+from app.core.account_scope import service_headers
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -271,7 +272,7 @@ class ReviewService:
                 resp = await client.get(
                     f"{settings.AI_SERVICE_URL}/kg/graph/data",
                     params=params,
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+                    headers=service_headers(),
                 )
                 resp.raise_for_status()
                 data = resp.json()

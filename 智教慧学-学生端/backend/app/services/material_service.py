@@ -21,12 +21,12 @@ async def list_materials(db: AsyncSession, kg_graph_id: int | None = None) -> li
 
 async def get_material(db: AsyncSession, material_id: int) -> SourceDocument | None:
     """按主键取资料行；不存在返回 None"""
-    return await db.get(SourceDocument, material_id)
+    return (await db.execute(sqa_select(SourceDocument).where(SourceDocument.id == material_id))).scalar_one_or_none()
 
 
 async def delete_material(db: AsyncSession, material_id: int) -> dict | None:
     """删除资料：删原文存档 + 删检索切片。资料不存在返回 None。"""
-    row = await db.get(SourceDocument, material_id)
+    row = await get_material(db, material_id)
     if row is None:
         return None
     deleted_chunks = await delete_chunks_for_source(db, row.kg_graph_id, row.filename)

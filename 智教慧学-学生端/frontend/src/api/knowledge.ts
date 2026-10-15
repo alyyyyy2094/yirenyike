@@ -57,6 +57,8 @@ export interface KgGraphInfo {
   status: 'pending' | 'completed' | 'failed'
   /** 图谱分级（改善项 3）：base 基准图（合并目标、误删保护）/ material 资料图 */
   scope: 'base' | 'material'
+  /** 公共教材只读；个人创建的图谱可修改。 */
+  is_public?: boolean
   /** 构建质量报告（改善项 5 + 依赖边体检）；旧图无此数据为 null */
   quality_report: GraphQualityReport | null
   created_at: string

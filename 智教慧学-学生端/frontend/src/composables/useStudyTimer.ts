@@ -12,17 +12,20 @@
  */
 import { onMounted, onUnmounted } from 'vue'
 import { buildTimeLog, type TimeLogPayload } from '@/utils/studyTime'
+import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
 
 const HEARTBEAT_MS = 60_000
 
 // 模块级合批队列：同页多实例/快速切换时尾段并入下一批上报
-const pending: TimeLogPayload[] = []
+const pending: { log: TimeLogPayload; account: ReturnType<typeof accountSnapshot> }[] = []
 
 async function sendPending() {
   if (!pending.length) return
-  const batch = pending.splice(0, pending.length)
+  const entries = pending.splice(0, pending.length).filter(item => isCurrentAccount(item.account))
+  if (!entries.length) return
+  const batch = entries.map(item => item.log)
   try {
-    const token = localStorage.getItem('token')
+    const token = entries[0].account.token
     await fetch('/api/learning/time-log', {
       method: 'POST',
       headers: {
@@ -38,15 +41,17 @@ async function sendPending() {
 }
 
 export function useStudyTimer(scene: TimeLogPayload['scene']) {
+  const account = accountSnapshot()
   let visibleSince: number | null = null
   let heartbeat: number | null = null
 
   /** 结算当前可见段入队；满一段就尝试发送 */
   function settle() {
+    if (!isCurrentAccount(account)) { visibleSince = null; return }
     if (visibleSince === null) return
     const log = buildTimeLog(scene, visibleSince, Date.now())
     visibleSince = Date.now()
-    if (log) pending.push(log)
+    if (log) pending.push({ log, account })
     if (pending.length >= 3) sendPending()
   }
 

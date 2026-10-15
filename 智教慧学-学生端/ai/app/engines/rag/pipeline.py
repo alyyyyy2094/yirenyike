@@ -7,6 +7,7 @@ from enum import Enum
 import asyncpg
 
 from app.config import settings, get_pgvector_dsn
+from app.account_scope import current_student
 from app.engines.rag.embedding import EmbeddingClient
 from app.engines.rag.reranker import RerankerClient
 
@@ -201,6 +202,7 @@ class RagPipeline:
                            embedding <=> $1::vector AS distance
                     FROM document_chunks
                     WHERE embedding IS NOT NULL
+                      AND (is_public=true OR owner_id=$7)
                       AND ($2::bigint IS NULL OR course_id = $2)
                       AND ($4::bigint[] IS NULL OR kg_graph_id = ANY($4))
                       AND ($5::text[] IS NULL OR metadata->>'source' = ANY($5))
@@ -214,6 +216,7 @@ class RagPipeline:
                     kg_graph_ids if kg_graph_ids else None,
                     source_names if source_names else None,
                     exclude_exam,
+                    current_student.get(),
                 )
                 # Fallback: if course_id filter yields nothing but kg_graph_ids
                 # has data, retry without course_id (course_id may be NULL in DB)
@@ -224,6 +227,7 @@ class RagPipeline:
                                embedding <=> $1::vector AS distance
                         FROM document_chunks
                         WHERE embedding IS NOT NULL
+                          AND (is_public=true OR owner_id=$6)
                           AND kg_graph_id = ANY($3)
                           AND ($4::text[] IS NULL OR metadata->>'source' = ANY($4))
                           AND ($5::bool = false OR COALESCE(metadata->>'source_type','') <> 'exam')
@@ -235,6 +239,7 @@ class RagPipeline:
                         kg_graph_ids,
                         source_names if source_names else None,
                         exclude_exam,
+                        current_student.get(),
                     )
                 results = []
                 for row in rows:

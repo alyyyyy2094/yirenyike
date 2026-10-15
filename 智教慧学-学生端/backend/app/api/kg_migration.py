@@ -8,6 +8,8 @@ confirm：用户裁决后单事务改写业务表——掌握度/题目的名字
 无字符串拼接）；Mimosa 静态扫描对 update() 表达式存在已知误报（同 mistake_service
 db.scalars 案例）。
 """
+
+from app.core.account_scope import service_headers
 import logging
 
 import httpx
@@ -66,8 +68,9 @@ async def migration_plan(req: MigrationPlanRequest,
                          db: AsyncSession = Depends(get_db)):
     """生成版本迁移配对预览（确认制，不落库）"""
     kg_service = KgGraphService()
-    old_graph = await kg_service.get_graph_by_id(req.old_graph_id, db)
-    new_graph = await kg_service.get_graph_by_id(req.new_graph_id, db)
+    from app.core.account_scope import require_graph
+    old_graph = await require_graph(db, graph_id=req.old_graph_id, write=True)
+    new_graph = await require_graph(db, graph_id=req.new_graph_id, write=True)
     if not old_graph or not new_graph:
         raise HTTPException(status_code=404, detail="源图或目标图不存在")
     if req.old_graph_id == req.new_graph_id:
@@ -80,7 +83,7 @@ async def migration_plan(req: MigrationPlanRequest,
     async with httpx.AsyncClient(trust_env=False, timeout=120.0) as client:
         resp = await client.post(
             f"{settings.AI_SERVICE_URL}/kg/migration/plan",
-            headers={"X-Service-Token": settings.AI_SERVICE_TOKEN},
+            headers=service_headers(),
             json={"old_graph_name": old_graph.graph_name, "new_graph_name": new_graph.graph_name},
         )
         if resp.status_code >= 400:
@@ -90,7 +93,10 @@ async def migration_plan(req: MigrationPlanRequest,
             except Exception:
                 pass
             raise HTTPException(status_code=resp.status_code, detail=detail)
-        return resp.json()
+        result = resp.json()
+        from app.services.account_access import remember_task
+        await remember_task('kg_migration', result.get('task_id'), old_graph.id)
+        return result
 
 
 @router.post("/migration/confirm/{task_id}")
@@ -98,6 +104,8 @@ async def migration_confirm(task_id: str, req: MigrationConfirmRequest,
                             user: dict = Depends(get_current_user),
                             db: AsyncSession = Depends(get_db)):
     """执行版本迁移：按用户裁决的映射对改写学习记录，并把基准图角色交给新图"""
+    from app.services.account_access import require_task
+    await require_task('kg_migration', task_id)
     plan = await _load_cached_plan(task_id)
     mapping_by_old = {m["old_name"]: m for m in plan.get("mappings", [])}
     confirmed = []
@@ -121,6 +129,9 @@ async def migration_confirm(task_id: str, req: MigrationConfirmRequest,
     if not old_graph or not new_graph:
         raise HTTPException(status_code=404, detail="源图或目标图不存在")
     old_id, new_id = old_graph.id, new_graph.id
+    from app.core.account_scope import require_graph
+    await require_graph(db, graph_id=old_id, write=True)
+    await require_graph(db, graph_id=new_id, write=True)
     if old_id == new_id or old_graph.scope != "base" or any(g.status != "completed" for g in (old_graph, new_graph)):
         raise HTTPException(status_code=409, detail="图谱状态已变化，请重新生成迁移预览")
 
