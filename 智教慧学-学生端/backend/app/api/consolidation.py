@@ -1,7 +1,7 @@
 """P1 巩固闭环路由 — 卡点本 / SM-2 复习队列 / 偏好设置。
 
 全部严格学生认证（get_current_user），身份来自登录、不接受指定其他学生。
-对应 docs/plans/智教慧学-个性化落地方案.md 方向三 3.1 / 方向四 4.2 与 planned.ts 契约。
+对应 docs/plans/一人一课-个性化落地方案.md 方向三 3.1 / 方向四 4.2 与 planned.ts 契约。
 """
 
 from app.core.account_scope import service_headers

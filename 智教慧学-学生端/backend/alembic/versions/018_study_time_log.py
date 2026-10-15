@@ -1,6 +1,6 @@
 """学习时长流水表 study_time_log — time-on-task 埋点
 
-前置：017。docs/plans/智教慧学-学习时长埋点-time-on-task.md：
+前置：017。docs/plans/一人一课-学习时长埋点-time-on-task.md：
 口径为"页面可见时长"近似（visibilitychange 时钟）；客户端单段 ≤30min 封顶、
 服务端 clamp ≤3600s 双闸防虚增；上报失败安静丢弃，数据为下界非精确值。
 自上线起积累，不回溯。

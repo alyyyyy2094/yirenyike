@@ -1,4 +1,4 @@
-"""ChuMa AI Engine"""
+"""一人一课 AI Engine"""
 
 import asyncio
 import json
@@ -77,7 +77,7 @@ async def lifespan(app: FastAPI):
     stop_scheduler()
 
 
-app = FastAPI(title="ChuMa AI Engine", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="一人一课 AI Engine", version="0.1.0", lifespan=lifespan)
 
 auth_dep = [Depends(verify_service_token)]
 

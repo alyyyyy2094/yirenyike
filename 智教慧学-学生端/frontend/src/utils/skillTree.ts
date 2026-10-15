@@ -1,5 +1,5 @@
 /**
- * 技能树闯关地图状态机（纯函数零副作用）—— docs/plans/智教慧学-技能树-依赖解锁闯关地图.md
+ * 技能树闯关地图状态机（纯函数零副作用）—— docs/plans/一人一课-技能树-依赖解锁闯关地图.md
  *
  * 口径（立项拍板 2026-10-11）：
  * - 解锁线与掌握度染色绿档同线（≥0.7），不发明第二套阈值；
@@ -168,7 +168,7 @@ export function skillStateSummary(states: Map<string, SkillState>): Record<Skill
   return summary
 }
 
-// ── M2 专属拓扑布局（docs/plans/智教慧学-技能树-依赖解锁闯关地图.md 拍板：依赖分层为底；
+// ── M2 专属拓扑布局（docs/plans/一人一课-技能树-依赖解锁闯关地图.md 拍板：依赖分层为底；
 // 2026-10-12 拍板修订：分层改为教材章序锚定，见 STATUS）────
 
 export interface SkillTreeLayout {
@@ -335,7 +335,7 @@ export function computeChapterRootNames(
   return result
 }
 
-// ── 学习路径生成（docs/plans/智教慧学-学习路径-依赖补齐路径生成.md，2026-10-12 立项）────
+// ── 学习路径生成（docs/plans/一人一课-学习路径-依赖补齐路径生成.md，2026-10-12 立项）────
 
 /** 补齐路径单站：环上的互为前置节点归并为同一站 */
 export interface PrereqPathStop {

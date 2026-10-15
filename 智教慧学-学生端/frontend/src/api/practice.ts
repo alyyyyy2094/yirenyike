@@ -26,7 +26,7 @@ export const ingestQuestions = (items: QuestionDraft[], courseId?: number): Prom
   return request.post('/practice/questions/ingest', { course_id: courseId ?? null, items })
 }
 
-// ==================== 题库覆盖缺口分析（M1 只读全景 + M2 缺口补题，docs/plans/智教慧学-题库覆盖缺口分析） ====================
+// ==================== 题库覆盖缺口分析（M1 只读全景 + M2 缺口补题，docs/plans/一人一课-题库覆盖缺口分析） ====================
 
 export type CoverageTier = 'uncovered' | 'thin' | 'covered'
 

@@ -12,7 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 class Settings(BaseSettings):
     # 应用
-    APP_NAME: str = "ChuMa Backend"
+    APP_NAME: str = "一人一课 Backend"
     DEBUG: bool = False
     DOCUMENT_UPLOAD_MAX_MB: int = Field(default=200, ge=1)
     OCR_UPLOAD_MAX_FILES: int = Field(default=5, ge=1)

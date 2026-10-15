@@ -1,6 +1,6 @@
 """P1 巩固闭环三表 — 卡点本 / SM-2 复习队列 / 用户偏好
 
-落地方案（docs/plans/智教慧学-个性化落地方案.md）方向三 3.1 与方向四 4.2：
+落地方案（docs/plans/一人一课-个性化落地方案.md）方向三 3.1 与方向四 4.2：
 - stuck_points：对话/点评中暴露的困惑结构化沉淀（open/resolved），按节点名弱挂接；
 - review_items：SM-2 间隔重复队列（question/node 两类目标，ease/interval/due）；
 - user_preferences：偏好档位（备考日期/目标/解释风格/严格度/个性化总开关），

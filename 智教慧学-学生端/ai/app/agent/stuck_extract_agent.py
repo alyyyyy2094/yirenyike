@@ -2,7 +2,7 @@
 
 按确认制设计：只产出候选卡点（description/evidence），不落库——
 候选经前端展示、用户确认后走 POST /api/stuck-points 入库（source='chat'）。
-来源与提炼规则的对齐记录见 docs/plans/智教慧学-卡点提炼-题目对话确认制.md。
+来源与提炼规则的对齐记录见 docs/plans/一人一课-卡点提炼-题目对话确认制.md。
 
 ===== 输出格式 =====
 
