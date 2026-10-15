@@ -17,6 +17,50 @@ def _ai_headers() -> dict[str, str]:
     return {"X-Service-Token": settings.AI_SERVICE_TOKEN}
 
 
+async def _load_preferences(student_id: int) -> dict:
+    """只读登录学生已保存的偏好；缺行/读取失败不增加默认提示词或写入记录。"""
+    from app.core.database import async_session
+    from app.models.consolidation import UserPreference
+
+    async def query():
+        async with async_session() as db:
+            pref = await db.get(UserPreference, student_id)
+            if pref is None:
+                return {}
+            return {"explanation_style": pref.explanation_style, "strictness": pref.strictness,
+                    "personalization": pref.personalization,
+                    "exam_date": pref.exam_date.date().isoformat() if pref.exam_date else None,
+                    "goal": (pref.goal or "").strip()[:255] or None}
+    try:
+        return await asyncio.wait_for(query(), timeout=2.0)
+    except Exception:
+        logging.getLogger(__name__).warning("偏好查询失败，本次沿用普通模式")
+        return {}
+
+
+def _chat_preferences(pref: dict) -> dict | None:
+    if not pref or pref.get("personalization") is False:
+        return None
+    # 对话只传固定枚举；日期/自由目标仅供规划，不扩散到所有问答上下文。
+    return {"explanation_style": pref.get("explanation_style")
+            if pref.get("explanation_style") in ("neutral", "example", "exam") else "neutral",
+            "strictness": pref.get("strictness")
+            if pref.get("strictness") in ("direct", "socratic") else "direct"}
+
+
+async def _prepare_chat_context(body: dict, student_id: int, graph_ids=None):
+    pref = await _load_preferences(student_id)
+    body["preferences"] = _chat_preferences(pref)
+    body["reader_profile"], body["stuck_points"] = {}, []
+    if pref.get("personalization") is False:
+        return
+    if graph_ids is None:
+        profile, stuck = await asyncio.gather(_build_reader_profile(student_id), _build_stuck_context(student_id))
+    else:
+        profile, stuck = await asyncio.gather(_build_reader_profile(student_id, graph_ids), _build_stuck_context(student_id, graph_ids))
+    body["reader_profile"], body["stuck_points"] = profile, stuck
+
+
 async def _build_reader_profile(student_id: int, graph_ids: list[int] | None = None) -> dict:
     """快速/深度对话的只读画像：无图谱范围转发，超时或失败安静降级为普通回答"""
     from app.core.database import async_session
@@ -114,8 +158,7 @@ async def chat_quick(request: Request, current_user: dict = Depends(get_current_
     body = await request.json()
     question_id = body.pop("question_id", None)
     # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
-    body["reader_profile"] = await _build_reader_profile(current_user["id"])
-    body["stuck_points"] = await _build_stuck_context(current_user["id"])
+    await _prepare_chat_context(body, current_user["id"])
     body["answer_guard"] = await _resolve_answer_guard(current_user["id"], question_id)
 
     async def proxy_stream():
@@ -149,8 +192,7 @@ async def deep_chat(request: Request, current_user: dict = Depends(get_current_u
     """
     body = await request.json()
     # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
-    body["reader_profile"] = await _build_reader_profile(current_user["id"])
-    body["stuck_points"] = await _build_stuck_context(current_user["id"])
+    await _prepare_chat_context(body, current_user["id"])
 
     source_ids = body.pop("source_document_ids", None) or []
     if source_ids:
@@ -208,8 +250,7 @@ async def guided_chat(request: Request, current_user: dict = Depends(get_current
     async with async_session() as db:
         payload = await GuidedService().prepare(req, current_user["id"], db)
     graph_ids = payload["kg_graph_ids"]
-    payload["reader_profile"] = await _build_reader_profile(current_user["id"], graph_ids)
-    payload["stuck_points"] = await _build_stuck_context(current_user["id"], graph_ids)
+    await _prepare_chat_context(payload, current_user["id"], graph_ids)
 
     async def proxy_stream():
         completed = False
@@ -250,6 +291,9 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
     # 学习身份与画像只认服务端；浏览器传入的值一律覆盖。
     body["user_id"] = current_user["id"]
     body["reader_profile"] = {}
+    body["stuck_points"] = []
+    preferences = await _load_preferences(current_user["id"])
+    body["preferences"] = _chat_preferences(preferences)
 
     from app.core.database import async_session
     from app.services.kg_graph_service import KgGraphService
@@ -279,10 +323,11 @@ async def agent_chat(request: Request, current_user: dict = Depends(get_current_
             body["kg_graph_ids"] = graph_ids
             body["graph_names"] = graph_names
             graph_resolved = True
-            body["reader_profile"] = await ReaderProfileService().build(
-                current_user["id"], graph_ids, db
-            )
-            body["stuck_points"] = await _build_stuck_context(current_user["id"], graph_ids)
+            if preferences.get("personalization") is not False:
+                body["reader_profile"] = await ReaderProfileService().build(
+                    current_user["id"], graph_ids, db
+                )
+                body["stuck_points"] = await _build_stuck_context(current_user["id"], graph_ids)
 
     try:
         # 总预算覆盖会话获取、图谱解析、画像查询和会话退出。
@@ -391,18 +436,19 @@ async def stu_analysis(request: Request):
 
 
 @router.post("/analysis/learning_plan")
-async def learning_plan(request: Request):
+async def learning_plan(request: Request, current_user: dict = Depends(get_current_user)):
     """学习规划 — 转发到 ai/ 服务（按学科分别制定）
 
     方向五结构化核销：转发前注入上期未完成知识点（下期规划输入带"上周未完成"），
     ai 成功后把结构化计划落库（失败明牌 persisted=false，不影响文本规划展示）。
     """
     body = await request.json()
-    user = getattr(request.state, "user", None)
-    stu_id = body.get("stu_id") or (user.get("id") if user else None)
-    if not stu_id:
-        from fastapi.responses import JSONResponse
-        return JSONResponse({"error": "缺少 stu_id 参数"}, status_code=400)
+    stu_id = current_user["id"]
+    if body.get("stu_id") is not None and body["stu_id"] != stu_id:
+        raise HTTPException(403, "只能为当前登录学生生成学习规划")
+    preferences = await _load_preferences(stu_id)
+    plan_preferences = ({key: preferences[key] for key in ("exam_date", "goal") if preferences.get(key)}
+                        if preferences.get("personalization") is not False else {})
 
     # 上期未完成知识点 → 注入 ai 规划输入（连续性：到期未动下期优先考虑）
     pending_nodes: list[str] = []
@@ -438,6 +484,7 @@ async def learning_plan(request: Request):
             f"{settings.AI_SERVICE_URL}/analysis/learning_plan",
             headers=_ai_headers(),
             params=params,
+            json=plan_preferences or None,
         )
         result = resp.json()
 

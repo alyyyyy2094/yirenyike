@@ -60,6 +60,8 @@ from app.agent.tools.learning_plan_db import (
 )
 from app.engines.llm.client import LLMClient
 from app.engines.llm.profiles import deepseek_profile
+from app.schemas.preferences import PlanPreferences
+from app.agent.preference_prompt import PLAN_PREFERENCE_GUARD, plan_preference_data, planning_days
 
 logger = logging.getLogger(__name__)
 
@@ -154,7 +156,8 @@ class LearningPlanAgent:
 
     # ── 公开接口 ─────────────────────────────────────────────
 
-    async def generate(self, stu_id: int, pending_nodes: list[str] | None = None) -> dict[str, Any]:
+    async def generate(self, stu_id: int, pending_nodes: list[str] | None = None,
+                       preferences: PlanPreferences | None = None) -> dict[str, Any]:
         """为某学生生成各学科学习规划（ReAct Agent 循环）
 
         Args:
@@ -193,7 +196,7 @@ class LearningPlanAgent:
         # ── Phase 2: 对每门学科分别处理 ──
         subject_plans: list[dict[str, Any]] = []
         for subject in subjects:
-            plan = await self._process_subject(stu_id, subject, pending_nodes)
+            plan = await self._process_subject(stu_id, subject, pending_nodes, preferences=preferences)
             subject_plans.append(plan)
 
         return {
@@ -209,6 +212,7 @@ class LearningPlanAgent:
         stu_id: int,
         subject: dict[str, Any],
         pending_nodes: list[str] | None = None,
+        preferences: PlanPreferences | None = None,
     ) -> dict[str, Any]:
         """处理单门学科：收集数据 → 计算权重 → 兜底判定 → 生成规划"""
         course_id = subject.get("course_id")
@@ -283,6 +287,7 @@ class LearningPlanAgent:
         plan = await self._generate_plan(
             stu_id, subject, dimensions_detail, weights, available_count,
             kg_nodes=kg_nodes, pending_nodes=pending_nodes,
+            preferences=preferences,
         )
 
         return {
@@ -485,6 +490,7 @@ class LearningPlanAgent:
         available_count: int,
         kg_nodes: dict[str, float] | None = None,
         pending_nodes: list[str] | None = None,
+        preferences: PlanPreferences | None = None,
     ) -> dict[str, Any] | None:
         """用权重约束提示词生成某学科的细粒度学习规划（含结构化计划项）"""
         course_id = subject.get("course_id")
@@ -518,9 +524,10 @@ class LearningPlanAgent:
 {self._plan_candidates_text(kg_nodes)}{self._pending_text(pending_nodes)}
 请基于以上数据，为「{course_name}」制定具体、细粒度、可执行的学习规划。"""
 
+        preference_data = plan_preference_data(preferences)
         messages: list[dict] = [
-            {"role": "system", "content": build_plan_system_prompt()},
-            {"role": "user", "content": user_prompt},
+            {"role": "system", "content": build_plan_system_prompt() + (PLAN_PREFERENCE_GUARD if preference_data else '')},
+            {"role": "user", "content": user_prompt + preference_data},
         ]
 
         try:
@@ -532,6 +539,13 @@ class LearningPlanAgent:
             if response.content:
                 plan = self._parse_plan_json(response.content)
                 if isinstance(plan, dict):
+                    # 考期是日历边界，不能只靠模型软提示：按剩余窗口保留周计划。
+                    # 仅校正展示周期，不动结构化掌握度目标与入账规则。
+                    days = planning_days(preferences)
+                    if days is not None and isinstance(plan.get('weekly_plan'), list):
+                        weeks = (days + 6) // 7
+                        plan['weekly_plan'] = [{**week, 'week': i + 1}
+                            for i, week in enumerate(plan['weekly_plan'][:weeks]) if isinstance(week, dict)]
                     # 结构化计划项服务端校验（防臆造节点、current 以账本实际值覆盖）
                     plan["plan_items"] = self._normalize_plan_items(
                         plan.get("plan_items"), kg_nodes or {},
@@ -702,6 +716,7 @@ class LearningPlanAgent:
 # 便捷函数（保持与 stu_analysis_agent 一致的调用方式）
 async def generate_learning_plan(
     stu_id: int, pending_nodes: list[str] | None = None,
+    preferences: PlanPreferences | None = None,
 ) -> dict[str, Any]:
     """为某学生生成各学科学习规划（便捷函数）
 
@@ -714,4 +729,4 @@ async def generate_learning_plan(
     """
     llm = LLMClient(default_profile=deepseek_profile())
     agent = LearningPlanAgent(llm_client=llm)
-    return await agent.generate(stu_id, pending_nodes=pending_nodes)
+    return await agent.generate(stu_id, pending_nodes=pending_nodes, preferences=preferences)

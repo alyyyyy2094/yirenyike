@@ -2,11 +2,13 @@
 
 from typing import Literal
 from pydantic import BaseModel, Field, PositiveInt, model_validator
+from app.schemas.preferences import ChatPreferences
 
 
 class QuickChatRequest(BaseModel):
     """快速回答请求"""
     message: str
+    preferences: ChatPreferences | None = None
     history: list[dict] = []  # 多轮对话历史
     # 服务端读者画像（backend 网关按登录身份查询后覆盖注入，客户端传入值不可信）
     reader_profile: dict[str, dict[str, dict]] = Field(default_factory=dict)
@@ -18,6 +20,7 @@ class QuickChatRequest(BaseModel):
 class DeepChatRequest(BaseModel):
     """深度解答请求"""
     question: str
+    preferences: ChatPreferences | None = None
     history: list[dict] = []  # 多轮对话历史
     # 服务端读者画像（backend 网关按登录身份查询后覆盖注入，客户端传入值不可信）
     reader_profile: dict[str, dict[str, dict]] = Field(default_factory=dict)
@@ -34,6 +37,7 @@ class GuidedChatRequest(BaseModel):
     level 提示请求即使误传这两个字段也不会进入上下文（物理隔离答案）。
     """
     question_description: str
+    preferences: ChatPreferences | None = None
     question_type: str = "single_choice"  # 题库五码：single_choice/multiple_choice/true_false/Fill_blanks/Q_A
     question_options: list[str] = []      # 客观题选项
     kg_node_name: str | None = None       # 挂接知识点（L1 定位与 L2 取材用）
