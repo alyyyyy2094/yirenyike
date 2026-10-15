@@ -346,6 +346,14 @@ class MasteryService:
 
         # 跨章共享知识点仍各章展示，课程汇总只按唯一名字学习单元计一次。
         units = self._unique_learning_units(chapters)
+        assigned_names = {unit["name"] for unit in units}
+        # 无章、知识点下的包含边或纯章节环都可能使真实知识点不在章树中。
+        # 仍读取原账本并计入课程，不伪造章/包含边，不给同名或UID冲突借掌握度。
+        unassigned = [self._knowledge_point_node(name, degree_map, answered_map, correct_map)
+            for name, nodes in nodes_by_name.items()
+            if name and len(nodes) == 1 and nodes[0].get("type") != "Chapter"
+            and name not in assigned_names]
+        units = self._unique_learning_units(chapters, unassigned)
         course_degree = self._avg([unit["degree"] for unit in units])
         course_process = self._avg([1.0 if unit["answered_count"] > 0 else 0.0 for unit in units])
 
@@ -355,6 +363,7 @@ class MasteryService:
             "course_degree": course_degree,
             "course_process": course_process,
             "chapters": chapters,
+            "unassigned_knowledge_points": unassigned,
         }
 
     def _build_chapter_node(
@@ -461,4 +470,5 @@ class MasteryService:
             "course_degree": 0.0,
             "course_process": 0.0,
             "chapters": [],
+            "unassigned_knowledge_points": [],
         }

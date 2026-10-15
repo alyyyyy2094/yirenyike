@@ -1,8 +1,9 @@
 {
-  "status": "pending_human_review",
+  "status": "approved_by_user",
+  "approval": "2026-10-15用户明确确认18题入库；已通过现有接口入库55433独立预览，不代表教师签核",
   "course_id": 1,
   "kg_id": 6,
-  "purpose": "二叉排序树九站基础题审核草稿；未写入共享题库，不代表学习效果或内容质量验收",
+  "purpose": "二叉排序树九站基础题确认包；已入独立预览题库，不代表学习效果或内容质量验收",
   "source": "corpus/数据结构教材.md",
   "items": [
     {

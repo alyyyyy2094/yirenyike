@@ -55,7 +55,7 @@ class FoundationDraftTests(unittest.IsolatedAsyncioTestCase):
         self.engine.dispose()
 
     async def test_pack_ingests_at_exact_identities_and_is_drawable_at_every_station(self):
-        self.assertEqual(self.pack['status'], 'pending_human_review')
+        self.assertIn(self.pack['status'], ('pending_human_review', 'approved_by_user'))
         items = self.pack['items']
         self.assertEqual(len(items), 18)
         self.assertEqual(len({q['draft_id'] for q in items}), 18)

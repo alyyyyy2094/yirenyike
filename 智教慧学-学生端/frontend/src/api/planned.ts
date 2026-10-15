@@ -157,7 +157,7 @@ export const OPERATION_ENDPOINTS: EndpointSpec[] = [
 export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/practice/recommendation/next', desc: '下一题推荐（后端已实现，页面待接；需登录，按薄弱/当前错题优先新题，附理由、支持本轮排除，无模型调用）', status: 'live' },
   // 旧 /learning/mastery/course 与 /knowledge 手工覆盖接口已移除；掌握度由做题记账。
-  { method: 'GET', path: '/kg/graph/data', desc: '图数据（with_mastery=true需严格学生登录：当前图/兼容UID/有效作答合入 mastery 0~1，null=未学过）；技能树目标路径与练后下一站共用，缺掌握度不判通关', status: 'live' },
+  { method: 'GET', path: '/kg/graph/data', desc: '图数据（with_mastery=true需严格学生登录：当前图/兼容UID/有效作答合入 mastery，含未进入章树的知识点，null=未学过）；目标路径共用，缺掌握度不判通关', status: 'live' },
   { method: 'POST', path: '/kg/migration/confirm/{task_id}', desc: '登录确认缓存映射，名字/UID双写；账本改名冲突或图状态变化409，预览不一致400', status: 'live' },
   { method: 'GET', path: '/kg/graph/neighbors', desc: '节点 1-hop 关联子图（双击知识点弹出，含邻居间内部边）', status: 'live' },
   { method: 'POST', path: '/learning/mastery/batch', desc: '批量掌握度（需登录；仅已作答节点；附 UID/统计/档位，空名单返回空）', status: 'live' },

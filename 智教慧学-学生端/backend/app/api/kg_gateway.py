@@ -299,6 +299,7 @@ def _flatten_hierarchy_mastery(hierarchy: dict) -> dict[str, float | None]:
 
     - 知识点：answered_count > 0 才有值（区分"未学"与"学过得 0 分"）；
     - 章节/小节：process（子级已做比例）> 0 视为已接触，值为子级平均度。
+    - 未进入章树的真实知识点：复用层级服务的unassigned_knowledge_points。
     """
     flat: dict[str, float | None] = {}
 
@@ -316,6 +317,9 @@ def _flatten_hierarchy_mastery(hierarchy: dict) -> dict[str, float | None]:
 
     for chapter in hierarchy.get("chapters", []):
         _walk(chapter)
+    for point in hierarchy.get("unassigned_knowledge_points", []):
+        flat[point.get("name", "")] = (round(float(point.get("degree") or 0.0) / 5, 2)
+            if int(point.get("answered_count") or 0) > 0 else None)
     return flat
 
 
