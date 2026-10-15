@@ -1138,7 +1138,7 @@ const loadFlowQuestion = async (excludeId?: number) => {
       ElMessage.info('本轮已达到1000题，可主动重新开始本轮')
       return
     }
-    const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId, flowPaperId.value, flowRound.value.seen)
+    const resp = await fetchNextQuestion(courseId, flowNames.value, excludeId, flowPaperId.value, flowRound.value.seen, Boolean(skillGoal.value))
     if (requestRoundKey !== activeRoundKey()) return
     flowStats.value = resp.stats
     if (!resp.question) {
@@ -1185,7 +1185,7 @@ const flowSimilar = async () => {
   try {
     flowLoading.value = true
     const resp = await fetchNextQuestion(Number(route.query.module), [node], currentQuestion.value?.question_id,
-      flowPaperId.value, flowRound.value.seen)
+      flowPaperId.value, flowRound.value.seen, Boolean(skillGoal.value))
     if (requestRoundKey !== activeRoundKey()) return
     if (!resp.question) {
       ElMessage.info(`「${node}」暂无本轮未看过的待做题`)

@@ -193,6 +193,7 @@ async def get_next_question(
     exclude_question_id: Optional[int] = Query(None, gt=0, description="排除刚做过的题"),
     exclude_question_ids: Optional[str] = Query(None, max_length=12000, description="本轮已出现题ID，逗号分隔，最多1000个"),
     source_paper_id: Optional[int] = Query(None, gt=0, description="来源试卷过滤（试卷模块随机刷）"),
+    prefer_easy: bool = Query(False, description="目标学习同档内优先低难度；不改变题目范围和四档状态"),
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -216,6 +217,7 @@ async def get_next_question(
         exclude_question_id=exclude_question_id,
         exclude_question_ids=excluded,
         source_paper_id=source_paper_id,
+        prefer_easy=prefer_easy,
     )
     return result
 

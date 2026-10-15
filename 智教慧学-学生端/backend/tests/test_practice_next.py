@@ -1,7 +1,7 @@
 """刷题流抽题（get_next_question）回归：未做优先/错题重现/按来源试卷过滤。不用本机业务数据。"""
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 import httpx
 
 import test_mastery_batch  # noqa: F401  复用测试环境变量引导
@@ -61,6 +61,49 @@ def add_record(session, question_id, is_true, score=None, student=7, course=1, g
 
 
 class NextQuestionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_goal_prefers_easy_after_round_exclusion_without_hiding_hard(self):
+        self.q2.question_difficulty = 1
+        self.q3.question_difficulty = 4
+        self.session.commit()
+        service = PracticeService()
+        result = await service.get_next_question(7, 1, self.db, source_paper_id=1, prefer_easy=True)
+        self.assertEqual(result['question'].question_id, self.q2.question_id)
+        self.assertEqual(result['stats']['total'], 3)
+        result = await service.get_next_question(7, 1, self.db, source_paper_id=1, prefer_easy=True,
+                                                 exclude_question_ids=[self.q2.question_id])
+        self.assertEqual(result['question'].question_id, self.q3.question_id)
+
+    async def test_easy_preference_keeps_four_tiers_and_free_practice_random_pool(self):
+        self.q2.question_difficulty = 5
+        self.q3.question_difficulty = 1
+        self.session.commit()
+        add_record(self.session, self.q3.question_id, False)
+        service = PracticeService()
+        result = await service.get_next_question(7, 1, self.db, source_paper_id=1, prefer_easy=True)
+        self.assertEqual(result['question'].question_id, self.q2.question_id)
+        self.assertEqual(result['stats']['served_tier'], 'untouched')
+        # 自由练习仍把同档全部候选交给随机选择，不隐式变成低难度模式。
+        with patch('app.services.practice_service.random.choice', side_effect=lambda pool: pool[-1]) as choose:
+            await service.get_next_question(8, 1, self.db, source_paper_id=1)
+            self.assertEqual({q.question_id for q in choose.call_args.args[0]},
+                             {self.q1.question_id, self.q2.question_id, self.q3.question_id})
+
+    async def test_http_easy_preference_is_opt_in(self):
+        async def db_override():
+            yield self.db
+        app.dependency_overrides[get_db] = db_override
+        app.dependency_overrides[get_current_user] = lambda: {'id': 7, 'user_type': 'student'}
+        self.q2.question_difficulty = 4
+        self.q3.question_difficulty = 1
+        self.session.commit()
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            response = await client.get('/api/practice/next-question', params={
+                'course_id': 1, 'source_paper_id': 1, 'prefer_easy': True})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()['question']['question_id'], self.q3.question_id)
+            self.assertEqual((await client.get('/api/practice/next-question', params={
+                'course_id': 1, 'prefer_easy': 'invalid'})).status_code, 422)
+
     async def test_round_exclusions_never_fall_back_and_keep_stats(self):
         service=PracticeService()
         seen=[]
