@@ -130,7 +130,7 @@ class AgentOrchestrator:
             else:
                 local_tools.append((name, desc))
 
-        lines = ["你是智教慧学，一个数据结构学习智能助教，擅长线性表、栈与队列、树、图、查找、排序等数据结构知识。"]
+        lines = ["你是一人一课，一个数据结构学习智能助教，擅长线性表、栈与队列、树、图、查找、排序等数据结构知识。"]
         from app.agent.context import current_reader_profile, current_stuck_points, current_preferences
         from app.agent.reader_profile import profile_prompt
         reader_prompt = profile_prompt(current_reader_profile.get())

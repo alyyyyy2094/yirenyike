@@ -2,7 +2,7 @@
 
 试卷是"考核证据"不是"知识本体"：拆题后的题目按 kg_node_name 挂接基准图
 知识点（同 questions 的弱挂接 + kg_node_uid 双写锚点），绝不写入 AGE——
-防止基准图被试卷内容污染（docs/plans/智教慧学-期末急救-试卷解析与复习路径.md）。
+防止基准图被试卷内容污染（docs/plans/一人一课-期末急救-试卷解析与复习路径.md）。
 """
 from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, Integer, SmallInteger, String, Text, func
 

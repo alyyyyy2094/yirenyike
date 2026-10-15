@@ -135,7 +135,7 @@ function handleLogout() {
           <svg viewBox="0 0 24 24" class="logo_svg" aria-hidden="true">
             <path d="M12 2L3 7v10l9 5 9-5V7l-9-5zm0 2.3L18.6 8 12 11.7 5.4 8 12 4.3zM5 9.7l6 3.4v6.6l-6-3.4V9.7zm8 10V13.1l6-3.4v6.6l-6 3.4z" fill="currentColor" />
           </svg>
-          <span v-if="expanded" class="logo_text">智教慧学 <em>学生端</em></span>
+          <span v-if="expanded" class="logo_text">一人一课 <em>学生端</em></span>
         </RouterLink>
 
         <nav class="nav">

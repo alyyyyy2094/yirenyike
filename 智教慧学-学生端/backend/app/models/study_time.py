@@ -1,6 +1,6 @@
 """学习时长流水 ORM 模型 — time-on-task（alembic 018）
 
-口径（docs/plans/智教慧学-学习时长埋点-time-on-task.md 拍板）：
+口径（docs/plans/一人一课-学习时长埋点-time-on-task.md 拍板）：
 - "学习时长" = 页面可见时长近似（visibilitychange 时钟），非键鼠级监控；
 - 三闸防虚增：客户端单段 ≤30min 封顶 / 服务端 clamp ≤3600s / 批量上限；
 - 上报失败安静丢弃（非关键路径），数据为下界非精确值；

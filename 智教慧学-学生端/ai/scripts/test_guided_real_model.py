@@ -25,7 +25,7 @@ import httpx
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import settings  # noqa: E402
 
-# 试测集（docs/plans/智教慧学-引导式问答-提示粒度设计.md §八）
+# 试测集（docs/plans/一人一课-引导式问答-提示粒度设计.md §八）
 DEFAULT_IDS = [15, 2, 58, 188, 199, 209, 18, 21, 22, 203, 13, 25, 26, 28, 29, 27, 30, 31, 32]
 
 _VERDICT_PATTERNS = re.compile(

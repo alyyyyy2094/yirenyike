@@ -1,6 +1,6 @@
 """结构操作 M2/M3：卡点来源扩 operation + 树遍历种子题
 
-前置：019。设计见 docs/plans/智教慧学-结构操作交互题-过程性知识载体.md：
+前置：019。设计见 docs/plans/一人一课-结构操作交互题-过程性知识载体.md：
 ① stuck_points.source 枚举扩 'operation'（错步卡点候选确认制落库的载体）；
 ② 树遍历种子题 3 道（前/中/后序各一）迁移内置——期望序列均 === 树本身算出的
 遍历序（operation_service 校验器强制），upgrade head 即有题、随库走。

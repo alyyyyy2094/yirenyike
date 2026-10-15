@@ -78,7 +78,7 @@ async def ingest_questions(data: QuestionIngestRequest,
 async def coverage(course_id: int = Query(..., ge=1),
                    current_user: dict = Depends(get_current_user),
                    db: AsyncSession = Depends(get_db)):
-    """题库覆盖度全景（M1 只读，docs/plans/智教慧学-题库覆盖缺口分析）。
+    """题库覆盖度全景（M1 只读，docs/plans/一人一课-题库覆盖缺口分析）。
 
     三档口径 = "有题"：uncovered 零题 / thin 1~2 题 / covered ≥3 题——题源口径
     非掌握度口径（前端图例明牌）；章节聚合复用掌握度层级"包含"边并集口径；

@@ -1,6 +1,6 @@
 """复习项支持概念闪卡 — review_items.target_type 扩展 'card' + card_meta 快照列
 
-前置：015。知识点闪卡（docs/plans/智教慧学-知识点闪卡-SM2概念检索练习.md）：
+前置：015。知识点闪卡（docs/plans/一人一课-知识点闪卡-SM2概念检索练习.md）：
 - 不新增 kind 列：target_type 即判别符，枚举从 ('question','node') 扩展为
   ('question','node','card')——'node' 已有"去练知识点"语义（练习入队），闪卡
   独立为 'card' 避免语义混载；唯一约束 uq_review_target 天然保证每生每知识点一张卡；

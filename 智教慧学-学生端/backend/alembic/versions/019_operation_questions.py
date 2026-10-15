@@ -1,6 +1,6 @@
 """结构操作交互题表 operation_questions / operation_records — 过程性知识载体 M1
 
-前置：018。设计见 docs/plans/智教慧学-结构操作交互题-过程性知识载体.md（拍板记录见文档五·二节）：
+前置：018。设计见 docs/plans/一人一课-结构操作交互题-过程性知识载体.md（拍板记录见文档五·二节）：
 独立小表不并入五题型判分口径；种子题 6 道（栈 3 / 队列 3）迁移内置 bulk_insert，
 upgrade head 即有题、随库走；course_id 可空 = 通用题（不依赖任何课程存在）。
 种子题的期望序列均已通过 operation_service.validate_question_payload 状态机走通验证。

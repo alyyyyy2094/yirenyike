@@ -105,7 +105,7 @@ export const PREFERENCE_ENDPOINTS: EndpointSpec[] = [
   { method: 'PUT', path: '/preferences', desc: '保存偏好；日期/目标null清除，省略保留；开启后用于后续对话与新规划，不改变账本或旧计划', status: 'live' },
 ]
 
-/* ---------------- 期末急救（试卷解析与复习路径，docs/plans/智教慧学-期末急救） ---------------- */
+/* ---------------- 期末急救（试卷解析与复习路径，docs/plans/一人一课-期末急救） ---------------- */
 
 export const OCR_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/ocr/limits', desc: 'OCR、建图与试卷共享上传限制；返回单文件/总大小、文件数、PDF 每批页数', status: 'live' },
@@ -130,7 +130,7 @@ export const EXAM_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/exam/advice', desc: 'LLM 复习建议文案（规则算优先级、LLM 只管说法；失败回退规则文案）', status: 'live' },
 ]
 
-/* ---------------- 视频导入（B 站链接 → 学习笔记，docs/plans/智教慧学-视频导入-视频转笔记） ---------------- */
+/* ---------------- 视频导入（B 站链接 → 学习笔记，docs/plans/一人一课-视频导入-视频转笔记） ---------------- */
 
 export const VIDEO_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/video/notes', desc: '提交视频转笔记任务（B 站 / YouTube；异步；字幕优先转写兜底；参数 style 三档 / screenshot / video_understanding）', status: 'live' },
@@ -145,7 +145,7 @@ export const VIDEO_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/video/notes/shot/{task_id}/{file}', desc: '原片截图文件转发（笔记内嵌图片同域可达）', status: 'live' },
 ]
 
-/* ---------------- 结构操作（过程性知识载体 M1 栈队/M2 链表/M3 树遍历+账本，docs/plans/智教慧学-结构操作交互题） ---------------- */
+/* ---------------- 结构操作（过程性知识载体 M1 栈队/M2 链表/M3 树遍历+账本，docs/plans/一人一课-结构操作交互题） ---------------- */
 
 export const OPERATION_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/operation/questions', desc: '结构操作题单（四类结构：栈/队列/链表/树遍历；expected_ops 随题下发供前端即时反馈；2026-10-11 落地）', status: 'live' },

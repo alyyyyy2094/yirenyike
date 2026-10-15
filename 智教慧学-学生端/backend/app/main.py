@@ -1,4 +1,4 @@
-"""智教慧学 — FastAPI 后端应用入口"""
+"""一人一课 — FastAPI 后端应用入口"""
 
 from fastapi import Depends, FastAPI
 from app.core.account_scope import account_scope, install_account_filters
@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway, kg_gateway, kg_migration, materials, exam_gateway, consolidation, plan, daily, insights, video_gateway, operation
 from app.core.config import settings
 
-app = FastAPI(title="ChuMa Backend", version="0.1.0")
+app = FastAPI(title="一人一课 Backend", version="0.1.0")
 
 
 @app.middleware('http')

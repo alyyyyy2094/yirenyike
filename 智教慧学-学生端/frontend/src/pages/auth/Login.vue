@@ -6,7 +6,7 @@
     <!-- Login Form -->
     <div class="form-container">
       <form class="form" @submit.prevent="handleLogin">
-        <h2 class="title">智教慧学 · 学生端</h2>
+        <h2 class="title">一人一课 · 学生端</h2>
 
         <span class="input-span">
           <label for="email" class="label">邮箱</label>

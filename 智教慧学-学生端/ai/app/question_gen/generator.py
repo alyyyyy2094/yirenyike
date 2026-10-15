@@ -1,6 +1,6 @@
 """AI 出题生成器 — LLM 产草稿 + 服务端确定性净化（防幻觉纪律）
 
-设计要点（docs/plans/智教慧学-题库覆盖缺口分析.md 与 视频笔记消费深化 共用组件）：
+设计要点（docs/plans/一人一课-题库覆盖缺口分析.md 与 视频笔记消费深化 共用组件）：
 - 复用 KG 抽取 flash 档（_kg_extraction_profile，不新增配置组——与试卷拆题同先例）；
 - 题型五码 + 答案格式对齐判分口径（与 /exam/answers 的 _ANSWER_TYPE_HINT 同源），
   否则入库后 /practice/submit 直接 ValueError；
