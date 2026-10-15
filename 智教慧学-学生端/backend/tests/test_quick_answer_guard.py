@@ -76,6 +76,7 @@ class QuickAnswerGuardTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.core.database.async_session", return_value=db_ctx), \
              patch("app.api.ai_gateway._build_reader_profile", new=AsyncMock(return_value={})), \
              patch("app.api.ai_gateway._build_stuck_context", new=AsyncMock(return_value=[])), \
+             patch("app.api.ai_gateway._build_mistake_context", new=AsyncMock(return_value=[])), \
              patch("app.api.ai_gateway.httpx.AsyncClient", return_value=_capture_stream(captured)):
             response = await self.client.post("/api/ai/chat/quick", json=payload)
         return response, captured
@@ -124,6 +125,7 @@ class QuickAnswerGuardTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.core.database.async_session", return_value=db_ctx), \
              patch("app.api.ai_gateway._build_reader_profile", new=AsyncMock(return_value={})), \
              patch("app.api.ai_gateway._build_stuck_context", new=AsyncMock(return_value=[])), \
+             patch("app.api.ai_gateway._build_mistake_context", new=AsyncMock(return_value=[])), \
              patch("app.api.ai_gateway.httpx.AsyncClient", return_value=_capture_stream(captured)):
             response = await self.client.post("/api/ai/chat/quick", json={"message": "x", "question_id": 15})
         self.assertEqual(response.status_code, 200)

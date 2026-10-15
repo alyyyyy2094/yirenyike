@@ -1,12 +1,9 @@
 """卡点只读写学生自己的条目，关联采用既有图谱接口的规范名字出口。"""
 
-from app.core.account_scope import service_headers
 from datetime import datetime, timezone
-import httpx
 from fastapi import HTTPException
 from sqlalchemy import select, func
-from app.core.config import settings
-from app.models.kg_graph import KgGraph
+from app.services.kg_node import resolve_graph_node
 from app.models.stuck_point import StuckPoint
 from app.models.question import Question
 from app.models.course import Course
@@ -14,33 +11,8 @@ from app.models.course import Course
 
 class StuckPointService:
     async def resolve_node(self, kg_id, node_name, db):
-        graph = await db.scalar(select(KgGraph).where(KgGraph.id == kg_id))
-        if graph is None:
-            raise HTTPException(404, "图谱不存在")
-        if graph.status != "completed":
-            raise HTTPException(409, "图谱尚未构建完成")
-        try:
-            async with httpx.AsyncClient(trust_env=False, timeout=5.0) as client:
-                response = await client.get(f"{settings.AI_SERVICE_URL}/kg/graph/data",
-                    params={"graph_name": graph.graph_name},
-                    headers=service_headers())
-                response.raise_for_status()
-                nodes = response.json()["nodes"]
-                # name来自图谱normalize_name出口；不对客户端名字另造归一化规则。
-                matches = [node for node in nodes if node.get("name") == node_name]
-                if not matches:
-                    raise HTTPException(422, "知识点不在所选图谱中，请从图谱重新选择")
-                if len(matches) != 1:
-                    raise HTTPException(409, "知识点身份不唯一，暂不能关联")
-                node = matches[0]
-                uid = node.get("uid") or None
-                if uid is not None and (not isinstance(uid, str) or len(uid) > 36):
-                    raise ValueError("图谱UID格式异常")
-                return node["name"], uid
-        except HTTPException:
-            raise
-        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
-            raise HTTPException(503, "图谱节点核对暂时不可用，可稍后重试或先保存未关联卡点") from None
+        # 单一实现见 kg_node.resolve_graph_node；subject 仅用于 503 提示语。
+        return await resolve_graph_node(kg_id, node_name, db, subject="卡点")
 
     async def create(self, student_id, data, db):
         name, uid = None, None

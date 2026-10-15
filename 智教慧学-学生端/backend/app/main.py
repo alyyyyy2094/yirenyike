@@ -3,6 +3,7 @@
 from fastapi import Depends, FastAPI
 from app.core.account_scope import account_scope, install_account_filters
 from app.api import mistakes
+from app.api import mistake_patterns
 from app.api import stuck_points
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -24,6 +25,7 @@ async def private_response_cache(request, call_next):
 protected = [Depends(account_scope)]
 install_account_filters()
 app.include_router(mistakes.router, prefix="/api/mistakes", tags=["错题统计"], dependencies=protected)
+app.include_router(mistake_patterns.router, prefix="/api/mistake-patterns", tags=["错题共性"], dependencies=protected)
 app.include_router(stuck_points.router, prefix="/api/stuck-points", tags=["卡点记录"], dependencies=protected)
 
 app.add_middleware(

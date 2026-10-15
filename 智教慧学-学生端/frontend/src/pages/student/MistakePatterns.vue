@@ -8,7 +8,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { fetchMistakePatterns, fetchMistakeInsight, type MistakePattern, type MistakeInsightItem } from '@/api/mistakes'
+import { fetchMistakePatterns, fetchMistakeInsight, fetchMistakePatternBook, confirmMistakePattern, patchMistakePattern, removeMistakePattern, type MistakePattern, type MistakeInsightItem, type MistakePatternEntry } from '@/api/mistakes'
 import { formatUtcDate } from '@/utils/datetime'
 
 const router = useRouter()
@@ -25,8 +25,92 @@ const insightLoading = ref(false)
 const insightMap = ref<Map<string, MistakeInsightItem>>(new Map())
 const insightNote = ref('')
 
+// ---- 共性本（确认制落库；与卡点同纪律，按账号隔离） ----
+const bookLoading = ref(false)
+const bookItems = ref<MistakePatternEntry[]>([])
+const savingKey = ref('')
+
 const insightFor = (p: MistakePattern): MistakeInsightItem | undefined =>
   (p.node_name ? insightMap.value.get(p.node_name) : undefined)
+
+/** 条目主粒度＝知识点×题型；题型取该知识点当前错题里最多的那类 */
+function dominantType(p: MistakePattern): string | null {
+  const entries = Object.entries(p.question_type_counts)
+  if (entries.length === 0) return null
+  return entries.sort((a, b) => b[1] - a[1])[0][0]
+}
+
+/** 与后端 active_entries 的幂等键一致的展示键（图+知识点+题型） */
+function entryKey(kgId: number | null, nodeName: string | null, qtype: string | null): string {
+  return `${kgId ?? ''}:${nodeName ?? ''}:${qtype ?? ''}`
+}
+
+function patternKey(p: MistakePattern): string {
+  return entryKey(p.kg_id, p.node_name, dominantType(p))
+}
+
+function bookHas(p: MistakePattern): boolean {
+  return bookItems.value.some(b => b.status === 'active' && entryKey(b.kg_id, b.kg_node_name, b.question_type) === patternKey(p))
+}
+
+async function confirmInsight(p: MistakePattern) {
+  const insight = insightFor(p)
+  if (!insight) return
+  const key = patternKey(p)
+  if (savingKey.value) return
+  savingKey.value = key
+  // kg_id 与 node_name 必须成对（后端校验）；缺一即作为"未关联"共性保存（不参与对话注入）。
+  const paired = p.kg_id != null && p.node_name != null
+  try {
+    await confirmMistakePattern({
+      confirmed: true,
+      description: insight.mistake,
+      suggestion: insight.suggestion,
+      evidence: p.summary,
+      question_type: dominantType(p),
+      kg_id: paired ? p.kg_id : null,
+      node_name: paired ? p.node_name : null,
+      course_id: p.course_id ?? null,
+    })
+    ElMessage.success('已记入共性本')
+    await loadBook()
+  } catch (err: any) {
+    ElMessage.error(extractError(err, '记入共性本失败，请稍后重试'))
+  } finally {
+    savingKey.value = ''
+  }
+}
+
+async function loadBook() {
+  bookLoading.value = true
+  try {
+    const data = await fetchMistakePatternBook()
+    bookItems.value = data.items
+  } catch (err) {
+    // 共性本是增强项：读取失败安静降级，不阻断错题统计主体
+    console.error('读取共性本失败:', err)
+  } finally {
+    bookLoading.value = false
+  }
+}
+
+async function toggleEntry(b: MistakePatternEntry) {
+  try {
+    await patchMistakePattern(b.id, { status: b.status === 'resolved' ? 'active' : 'resolved' })
+    await loadBook()
+  } catch (err: any) {
+    ElMessage.error(extractError(err, '更新共性条目失败'))
+  }
+}
+
+async function removeEntry(b: MistakePatternEntry) {
+  try {
+    await removeMistakePattern(b.id)
+    await loadBook()
+  } catch (err: any) {
+    ElMessage.error(extractError(err, '移除共性条目失败'))
+  }
+}
 
 async function requestInsight() {
   if (insightLoading.value || items.value.length === 0) return
@@ -107,7 +191,10 @@ const load = async () => {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadBook()
+})
 </script>
 
 <template>
@@ -197,12 +284,61 @@ onMounted(load)
                 <p v-if="insightFor(p)!.suggestion" class="insight-line">
                   <span class="insight-label">建议</span>{{ insightFor(p)!.suggestion }}
                 </p>
+                <div class="insight-actions">
+                  <button
+                    class="aly-btn-ghost act"
+                    :disabled="savingKey === patternKey(p)"
+                    title="把这条共性记入共性本，之后对话会针对性纠正（软证据，不计入掌握度）"
+                    @click="confirmInsight(p)"
+                  >
+                    {{ savingKey === patternKey(p) ? '记入中…' : (bookHas(p) ? '更新共性本' : '记入共性本') }}
+                  </button>
+                </div>
               </div>
             </li>
           </ul>
           <p class="hint-line">
             原始错题可在「题目练习 → 做题记录」中按章查看；AI 归纳仅供参考，不计入掌握度。
           </p>
+        </section>
+
+        <!-- 共性本（确认制落库；随对话注入影响讲法，软证据不进掌握度） -->
+        <section class="section">
+          <div class="section-head">
+            <div class="aly-section-title">共性本（已记录）</div>
+            <span class="hint-line">确认后落库，对话会针对性纠正；不计入掌握度</span>
+          </div>
+          <div v-if="bookLoading" class="aly-empty"><span>正在读取共性本…</span></div>
+          <div v-else-if="bookItems.length === 0" class="aly-empty">
+            <span>还没有记录的共性条目——在上方「AI 归纳误区」的结果里点「记入共性本」。</span>
+          </div>
+          <ul v-else class="pattern-list">
+            <li
+              v-for="b in bookItems"
+              :key="b.id"
+              class="pattern-row"
+              :class="{ 'is-resolved': b.status === 'resolved' }"
+            >
+              <div class="row-line">
+                <span class="p-node">{{ b.kg_node_name ?? '未关联知识点' }}</span>
+                <span v-if="b.question_type" class="aly-badge aly-badge-accent">{{ typeLabel(b.question_type) }}</span>
+                <span class="p-count" :class="{ 'is-resolved': b.status === 'resolved' }">
+                  {{ b.status === 'resolved' ? '已解决' : '进行中' }}
+                </span>
+                <span class="p-recorded">记于 {{ formatRecordedAt(b.created_at) }}</span>
+                <button class="aly-btn-ghost act" @click="toggleEntry(b)">
+                  {{ b.status === 'resolved' ? '重新打开' : '标记解决' }}
+                </button>
+                <button class="aly-btn-ghost act" @click="removeEntry(b)">移除</button>
+              </div>
+              <div class="insight-box">
+                <p class="insight-line"><span class="insight-label">误区</span>{{ b.description }}</p>
+                <p v-if="b.suggestion" class="insight-line">
+                  <span class="insight-label">建议</span>{{ b.suggestion }}
+                </p>
+              </div>
+            </li>
+          </ul>
         </section>
       </template>
 
@@ -381,6 +517,21 @@ onMounted(load)
       line-height: 1.5;
     }
   }
+}
+
+.insight-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pattern-row.is-resolved {
+  opacity: 0.62;
+}
+
+.p-count.is-resolved {
+  color: var(--green, #45d09e);
 }
 
 .hint-line {

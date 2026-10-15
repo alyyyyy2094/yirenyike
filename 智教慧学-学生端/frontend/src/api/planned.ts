@@ -96,6 +96,10 @@ export const MISTAKE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/mistakes/patterns', desc: '当前错题按知识点/题型只读汇总（已接通，错题共性页；不诊断具体误区）', status: 'live' },
   { method: 'POST', path: '/mistakes/insight', desc: 'AI 误区归纳：按知识点归纳当前错题的共性理解偏差与补救建议（手动触发，软证据仅供参考不落库；失败降级空归纳）', status: 'live' },
   { method: 'GET', path: '/practice/exercise-records?wrong=true', desc: '原始错题记录（已接通，共性的数据源）', status: 'live' },
+  { method: 'GET', path: '/mistake-patterns', desc: '共性本清单：确认制落库的知识点×题型共性误区（按登录学生隔离；软证据不进掌握度）', status: 'live' },
+  { method: 'POST', path: '/mistake-patterns', desc: '确认落库一条共性条目（同知识点×题型 active 幂等刷新描述；图谱锚点服务端核对）', status: 'live' },
+  { method: 'PATCH', path: '/mistake-patterns/{id}', desc: '修改共性条目（改描述/建议/证据，或标记解决/重新打开）', status: 'live' },
+  { method: 'DELETE', path: '/mistake-patterns/{id}', desc: '移除共性条目（仅本人）', status: 'live' },
 ]
 
 /* ---------------- 偏好设置（状态类输入的档位，落地方案·user_preferences） ---------------- */
