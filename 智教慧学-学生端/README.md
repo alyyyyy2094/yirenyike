@@ -40,7 +40,7 @@
 - 做题记录和错题记录（按章分组、可搜索、"重练本章"直进刷题流）。
 - 题目问答与卡点提炼：练习页 AI 面板可对当前题提问（提交前后都可用，quick 流式）；换题时自动从问答会话提炼候选卡点，用户「记入」才落库。
 - 今日复习（SM-2）：错题与低分主观题判分后自动入队，到期清单附题干，"忘了/费劲/顺利"三档自评驱动 1→6→×EF 间隔阶梯，附 7 天到期量前瞻。
-- 偏好设置：解释风格 / 严格度 / 个性化总开关；未设置走默认档（冷启动降级）。
+- 偏好设置：解释风格/回答方式用于AI对话，AI个性化开关控制画像/历史卡点与档位注入；日期/目标用于新规划。缺失/读取失败沿用原行为，讲法为软建议，不改变评分、掌握度或旧计划。
 - AI 助学：快速回答、深度回答、Agent 智能体三种模式，支持流式输出、工具调用过程和知识图谱命中结果展示；检索排序按读者画像薄弱加权（薄弱相关素材前移、已掌握让位，无学习记录不加权）。
 - 我的资料：合并上传的笔记与试卷原文自动存档，可查看原版 markdown、删除（联动清检索切片，图谱知识保留）；deep 模式可指定某一篇资料或某张试卷作答，资料未覆盖时明牌"未涉及"。
 - 学习计划：按学科生成结构化计划——计划项挂知识点坐标（目标掌握度 + 建议动作），做题把掌握度推过目标后**自动核销**，支持移除计划项与"去练一组"；讲义文字部分（每周计划/优先突破点）一并保留；上期未完成项自动进入下期规划；对数据不足提供兜底状态。
@@ -213,7 +213,7 @@ npm run dev
 | 期末急救 | `POST /api/exam/papers`（上传试卷解析）、`GET /api/exam/papers/status/{task_id}`、`GET /api/exam/papers/{id}`、`GET /api/exam/papers/{paper_id}/source`（鉴权原卷对照，文件缺失404）、`PUT /api/exam/questions/{id}`（人工改挂）、`POST /api/exam/papers/{id}/confirm`、`POST /api/exam/papers/{id}/ingest`（卷题入库可练，待来源核验题跳过）、`DELETE /api/exam/papers/{id}`、`GET /api/exam/overview`（聚合+ROI 复习路径）、`POST /api/exam/advice`（LLM 建议文案）、`POST /api/exam/answers`（服务间，批量生成卷题答案；均需登录） |
 | 视频导入 | `POST /api/video/notes`（提交 B 站/YouTube 视频转笔记任务，参数 style 三档/screenshot/video_understanding）、`POST /api/video/notes/upload`（上传本地视频）、`GET /api/video/notes/status/{task_id}`（轮询，笔记含目录锚点/时间戳跳转/截图内嵌）、`GET /api/video/notes`（清单）、`DELETE /api/video/notes/{id}`、`POST /api/video/notes/{id}/merge`（一键合并进图谱：转交既有 merge 管线，确认制在合并预览承载）、`POST /api/video/notes/{id}/archive`（原文存入「我的资料」，不并图；切片进默认检索域，deep 指定可问答）、`POST /api/video/notes/{id}/questions/generate`（AI 从笔记出题草稿，不入库）、`GET /api/video/capabilities`（能力探测）、`GET /api/video/notes/shot/{task_id}/{file}`（截图转发；均需登录。转写兜底需 faster-whisper，首跑自动下载模型） |
 | AI 对话 | `POST /api/ai/chat/quick`（做题页自由提问可带 `question_id`：服务端判定本题未提交时约束不直接剧透答案，2026-10-13）、`POST /api/ai/chat/deep`（可选 `source_document_ids` 指定资料问答）、`POST /api/ai/chat/guided`（引导式问答：题目上下文与判分状态服务端判定，参考答案仅讲解态注入，level 1~3/unveil/repeat）、`POST /api/ai/agent/chat`（SSE） |
-| AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`（学科状态说明缺失维度；plan_persisted.reason区分未生成/校验未保存/存储异常）、`POST /api/ai/analysis/question`、`POST /api/ai/analysis/stuck_extract`（卡点提炼）、`POST /api/ai/analysis/stuck_distill`（卡点归并）、`POST /api/ai/analysis/mistake_insight`（错题误区归纳） |
+| AI 分析 | `POST /api/ai/analysis/stu_analysis`、`POST /api/ai/analysis/learning_plan`（须登录，stu_id可省略/仅允许本人；日期目标由服务端读取，不采信客户端偏好；学科状态说明缺失维度；plan_persisted.reason区分未生成/校验未保存/存储异常）、`POST /api/ai/analysis/question`、`POST /api/ai/analysis/stuck_extract`（卡点提炼）、`POST /api/ai/analysis/stuck_distill`（卡点归并）、`POST /api/ai/analysis/mistake_insight`（错题误区归纳） |
 | OCR | `GET /api/ocr/limits`、`POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |
 
 ## 当前限制与未完成项

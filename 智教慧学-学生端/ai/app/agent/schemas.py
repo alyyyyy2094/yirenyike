@@ -5,12 +5,14 @@ from typing import Any
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
+from app.schemas.preferences import ChatPreferences
 
 
 class AgentChatRequest(BaseModel):
     """Agent 对话请求"""
     user_id: int = 1  # TODO 暂时默认 1，登录实现后改为必填
     message: str
+    preferences: ChatPreferences | None = None
     history: list[dict] = Field(default_factory=list)
     kg_graph_ids: list[int] = Field(default_factory=list)
     graph_names: list[str] = Field(default_factory=list)

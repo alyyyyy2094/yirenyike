@@ -18,10 +18,11 @@
 import json
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from app.agent.learning_plan_agent import generate_learning_plan
 from app.dependencies import verify_service_token
+from app.schemas.preferences import PlanPreferences
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ auth_dep = [Depends(verify_service_token)]
 async def learning_plan(
     stu_id: int = Query(..., description="学生 ID", ge=1),
     pending_nodes: str | None = Query(default=None, description="上期计划未完成知识点（JSON 数组字符串）"),
+    preferences: PlanPreferences | None = Body(default=None),
 ):
     """为某学生生成各学科学习规划（ReAct Agent）
 
@@ -56,7 +58,7 @@ async def learning_plan(
         f"[LearningPlan API] 收到学习规划请求: stu_id={stu_id}, pending={len(pending)}"
     )
     try:
-        result = await generate_learning_plan(stu_id, pending_nodes=pending or None)
+        result = await generate_learning_plan(stu_id, pending_nodes=pending or None, preferences=preferences)
         logger.info(
             f"[LearningPlan API] 学习规划完成: stu_id={stu_id}, "
             f"subjects={len(result.get('subjects', []))}"

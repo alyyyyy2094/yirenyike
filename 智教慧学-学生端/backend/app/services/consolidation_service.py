@@ -64,9 +64,11 @@ class PreferenceService:
         if pref is None:
             pref = self._blank(stu_id)
             db.add(pref)
-        payload = data.model_dump(exclude_none=True)
+        payload = data.model_dump(exclude_unset=True)
         for key, value in payload.items():
-            setattr(pref, key, value)
+            # 可空字段显式传null表示清除；省略字段保留原值，非空档位不写null。
+            if value is not None or key in ("exam_date", "goal"):
+                setattr(pref, key, value)
         await db.commit()
         await db.refresh(pref)
         return pref

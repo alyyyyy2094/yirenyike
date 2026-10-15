@@ -33,7 +33,7 @@ class PlanGenerationStateTests(unittest.IsolatedAsyncioTestCase):
              patch('app.services.plan_service.PlanService.pending_nodes', AsyncMock(return_value=[])), \
              patch('app.services.plan_service.PlanService.save_generated', saver), \
              patch('app.api.ai_gateway.httpx.AsyncClient', return_value=Client()):
-            response = await learning_plan(request)
+            response = await learning_plan(request, current_user={'id': 1})
         return response, saver
 
     async def test_missing_dimension_is_not_generation_or_storage_failure(self):

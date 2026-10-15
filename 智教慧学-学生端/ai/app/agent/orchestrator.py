@@ -131,7 +131,7 @@ class AgentOrchestrator:
                 local_tools.append((name, desc))
 
         lines = ["你是智教慧学，一个数据结构学习智能助教，擅长线性表、栈与队列、树、图、查找、排序等数据结构知识。"]
-        from app.agent.context import current_reader_profile, current_stuck_points
+        from app.agent.context import current_reader_profile, current_stuck_points, current_preferences
         from app.agent.reader_profile import profile_prompt
         reader_prompt = profile_prompt(current_reader_profile.get())
         if reader_prompt:
@@ -140,6 +140,10 @@ class AgentOrchestrator:
         stuck = stuck_prompt(current_stuck_points.get())
         if stuck:
             lines.append(stuck)
+        from app.agent.preference_prompt import chat_preference_prompt
+        preference_text = chat_preference_prompt(current_preferences.get())
+        if preference_text:
+            lines.append(preference_text)
         lines.append("")
 
         # 注入教材上下文

@@ -77,7 +77,7 @@
                 <h4 class="title-red answer-title mb-0">答题区：</h4>
                 <div class="answer-head-actions">
                   <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text type="info" :disabled="flowLoading || submitting" @click="skipFlowQuestion">暂时跳过</el-button>
-                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text @click="guidedOn = true; showKnowledge = true">先看提示</el-button>
+                  <el-button v-if="isFlowMode && !isAnswerSubmitted" size="small" text @click="setGuidedMode(true); showKnowledge = true">先看提示</el-button>
                   <el-button
                     type="primary"
                     size="small"
@@ -386,7 +386,7 @@
               class="guided-toggle"
               :class="{ on: guidedOn }"
               title="引导模式不直接给答案，按提示阶梯引导你自己得出结论"
-              @click="guidedOn = !guidedOn"
+              @click="setGuidedMode(!guidedOn)"
             >
               {{ guidedOn ? '✓ 引导模式' : '引导模式' }}
             </button>
@@ -717,6 +717,11 @@ function renderMathText(text: string | null | undefined): string {
 // ---- 引导式问答（阶段 4）：开关默认读偏好严格度（socratic=开，direct/未设置=关）；
 // 题目上下文/判分状态/答案注入全部由后端服务端判定，前端只带 question_id 与交互参数 ----
 const guidedOn = ref(false)
+let guidedManuallySet = false
+function setGuidedMode(value: boolean) {
+  guidedManuallySet = true
+  guidedOn.value = value
+}
 const guidedLevel = ref(0) // 已请求过的最高提示级别（同级再点 = 换角度重述）
 
 async function requestGuided(level: number, unveil = false) {
@@ -852,9 +857,14 @@ watch(() => currentQuestion.value?.question_id, () => {
 
 onMounted(() => {
   // 引导开关默认态：偏好严格度 socratic 时开启（direct/未设置安静保持关闭，冷启动纪律）
+  const preferenceToken = authStore.token
   fetchPreferences()
-    .then(pref => { guidedOn.value = pref.strictness === 'socratic' })
-    .catch(() => { guidedOn.value = false })
+    .then(pref => {
+      if (!guidedManuallySet && preferenceToken === authStore.token) {
+        guidedOn.value = pref.personalization && pref.strictness === 'socratic'
+      }
+    })
+    .catch(() => { /* 读取失败保留普通初值或学生手动选择 */ })
   // 刷题流范围参数解析放 loadAll 内，保证重试路径口径一致
   loadAll()
 })

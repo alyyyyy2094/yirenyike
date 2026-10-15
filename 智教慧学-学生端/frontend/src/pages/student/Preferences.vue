@@ -56,7 +56,9 @@ async function save() {
     })
     form.examDate = pref.exam_date ? pref.exam_date.slice(0, 10) : ''
     form.goal = pref.goal || ''
-    ElMessage.success('偏好已保存——AI 回答与个性化通道将按新档位生效')
+    ElMessage.success(pref.personalization
+      ? '偏好已保存，后续对话和新生成的规划会参考设置'
+      : '偏好已保存，AI个性化已关闭')
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.detail || '保存失败')
   } finally {
@@ -90,15 +92,15 @@ const capabilityNotes: { name: string; note: string }[] = [
             <label class="form-label">备考日期</label>
             <div class="form-body">
               <input v-model="form.examDate" type="date" class="form-input" />
-              <span class="form-hint">用于倒计时与节奏提示（暂缓项，先存不用）</span>
+              <span class="form-hint">开启AI个性化后，新规划按剩余备考时间安排周期；日期已过时按普通周计划处理</span>
             </div>
           </div>
 
           <div class="form-row">
             <label class="form-label">目标</label>
             <div class="form-body">
-              <input v-model="form.goal" type="text" class="form-input" placeholder="如：期末数据结构 90 分以上 / 吃透第 1-8 章核心考点" />
-              <span class="form-hint">生成学习规划时会把这里的目标纳入考量</span>
+              <input v-model="form.goal" type="text" maxlength="255" class="form-input" placeholder="如：期末数据结构 90 分以上 / 吃透第 1-8 章核心考点" />
+              <span class="form-hint">开启AI个性化后，新规划会参考目标，不改写已有计划</span>
             </div>
           </div>
 
@@ -113,27 +115,29 @@ const capabilityNotes: { name: string; note: string }[] = [
           </div>
 
           <div class="form-row">
-            <label class="form-label">回答严格度</label>
+            <label class="form-label">回答方式</label>
             <div class="form-body option-list">
               <button v-for="o in strictnessOptions" :key="o.value" class="option" :class="{ on: form.strictness === o.value }" @click="form.strictness = o.value">
                 <span class="opt-label">{{ o.label }}</span>
                 <span class="opt-desc">{{ o.desc }}</span>
               </button>
-              <span class="form-hint">目前为手动选择档位，暂不支持按掌握度自动切换</span>
+              <span class="form-hint">用于后续对话和练习页引导默认态；题目提示级别、讲解及不剧透规则优先</span>
             </div>
           </div>
 
           <div class="form-row">
-            <label class="form-label">个性化总开关</label>
+            <label class="form-label">AI个性化开关</label>
             <div class="form-body">
               <button class="switch" :class="{ on: form.personalization }" @click="form.personalization = !form.personalization">
                 <span class="switch-knob" />
               </button>
-              <span class="form-hint">关闭后所有个性化通道停用，行为与原始版本一致</span>
+              <span class="form-hint">关闭后，AI对话使用普通讲法，不注入掌握度与历史卡点；备考日期和目标也不用于新规划</span>
             </div>
           </div>
         </div>
       </section>
+
+      <p class="form-hint">解释风格与直答/引导是讲法建议，模型表达可能有偏差。设置不改变评分、掌握度或路径达标条件，也不改写已有规划。</p>
 
       <section class="section">
         <div class="aly-section-title">功能依赖说明</div>
