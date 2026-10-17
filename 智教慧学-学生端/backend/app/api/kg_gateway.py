@@ -422,6 +422,84 @@ def _apply_state_counts(nodes: list[dict], counts: dict[str, dict[str, int]]) ->
                 node[field] = value
 
 
+# 单个知识点一次展开的条目上限（明细列表用；数量仍以 with_states 的计数为准）
+STATE_LIST_LIMIT = 50
+
+
+async def _personal_state_details(stu_id: int, kg_id: int | None, node_name: str, db) -> dict:
+    """按节点名取本人三类学习状态的**条目明细**（图谱节点详情展开用）。
+
+    与 `_personal_state_counts` 同口径：卡点 open / 共性 active / 复习到期；
+    卡点·共性按图过滤（本图或未标图），复习项表无图列按名统计。
+    复习项额外联表取题干供展示（概念卡带 card_meta）。只读，不改账本。
+    """
+    from datetime import datetime, timezone
+
+    from sqlalchemy import or_
+
+    from app.models.consolidation import ReviewItem
+    from app.models.mistake_pattern import MistakePattern
+    from app.models.question import Question
+    from app.models.stuck_point import StuckPoint
+
+    def graph_scope(model):
+        if kg_id is None:
+            return []
+        return [or_(model.kg_id.is_(None), model.kg_id == kg_id)]
+
+    stuck_rows = (await db.execute(
+        select(StuckPoint).where(
+            StuckPoint.stu_id == stu_id, StuckPoint.status == "open",
+            StuckPoint.kg_node_name == node_name, *graph_scope(StuckPoint))
+        .order_by(StuckPoint.created_at.desc(), StuckPoint.id.desc())
+        .limit(STATE_LIST_LIMIT)
+    )).scalars().all()
+    mistake_rows = (await db.execute(
+        select(MistakePattern).where(
+            MistakePattern.stu_id == stu_id, MistakePattern.status == "active",
+            MistakePattern.kg_node_name == node_name, *graph_scope(MistakePattern))
+        .order_by(MistakePattern.created_at.desc(), MistakePattern.id.desc())
+        .limit(STATE_LIST_LIMIT)
+    )).scalars().all()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    review_rows = (await db.execute(
+        select(ReviewItem).where(
+            ReviewItem.stu_id == stu_id, ReviewItem.due_date <= now,
+            ReviewItem.kg_node_name == node_name)
+        .order_by(ReviewItem.due_date.asc(), ReviewItem.id.asc())
+        .limit(STATE_LIST_LIMIT)
+    )).scalars().all()
+
+    qids = [r.question_id for r in review_rows if r.target_type == "question" and r.question_id]
+    stems: dict[int, str] = {}
+    if qids:
+        for qid, desc in (await db.execute(
+                select(Question.question_id, Question.question_description)
+                .where(Question.question_id.in_(qids)))).all():
+            stems[qid] = desc
+
+    return {
+        "node_name": node_name,
+        "stuck_points": [
+            {"id": r.id, "description": r.description, "evidence": r.evidence or "",
+             "source": r.source, "created_at": r.created_at}
+            for r in stuck_rows
+        ],
+        "mistake_patterns": [
+            {"id": r.id, "description": r.description, "suggestion": r.suggestion or "",
+             "question_type": r.question_type, "source": r.source}
+            for r in mistake_rows
+        ],
+        "review_items": [
+            {"id": r.id, "target_type": r.target_type, "question_id": r.question_id,
+             "question_stem": stems.get(r.question_id) if r.target_type == "question" else None,
+             "card_meta": r.card_meta if r.target_type == "card" else None,
+             "due_date": r.due_date, "overdue_days": max(0, (now - r.due_date).days)}
+            for r in review_rows
+        ],
+    }
+
+
 @router.get("/graph/data")
 async def get_graph_data(
     request: Request,
@@ -474,6 +552,26 @@ async def get_graph_data(
     for node in data.get("nodes", []):
         node["mastery"] = mastery_map.get(node.get("name", ""))
     return data
+
+
+# ---------------------------------------------------------------------------
+# GET /graph/node-states — 单个知识点的学习状态明细（个人，非代理）
+# ---------------------------------------------------------------------------
+
+@router.get("/graph/node-states")
+async def get_graph_node_states(
+    node_name: str = Query(..., min_length=1, description="知识点名（图谱节点规范名）"),
+    graph_name: str | None = Query(None, min_length=1, description="图谱名（用于按图过滤同名条目，可省）"),
+    current_user: dict = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """节点学习状态明细：未解决卡点（描述/证据）、活跃错题共性（误区/补救）、到期复习（题干/概念卡）。
+
+    与 `with_states` 同口径、严格学生登录；只读聚合，不进账本、不影响判分与排序。
+    节点名不在图中时返回空列表（不做图谱核对，避免读操作触发上游 503）。
+    """
+    kg_id = await _get_kg_id_by_graph_name(graph_name, db) if graph_name else None
+    return await _personal_state_details(current_user.get("id"), kg_id, node_name, db)
 
 
 # ---------------------------------------------------------------------------

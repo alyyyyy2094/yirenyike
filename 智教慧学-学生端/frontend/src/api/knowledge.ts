@@ -143,9 +143,7 @@ export async function fetchGraphData(graphName?: string, withStates = false): Pr
 export interface NeighborsGraph extends GraphData {
   center_id: string
   total_neighbors: number
-}
-
-export async function fetchNodeNeighbors(
+}export async function fetchNodeNeighbors(
   graphName: string | undefined,
   nodeId: string,
   maxNeighbors = 40,
@@ -153,6 +151,51 @@ export async function fetchNodeNeighbors(
   const params: Record<string, string | number> = { node_id: nodeId, max_neighbors: maxNeighbors }
   if (graphName) params.graph_name = graphName
   return request.get('/kg/graph/neighbors', { params })
+}
+
+// ── 节点学习状态明细（图谱节点角标点开后的列表）──
+
+export interface StuckStateItem {
+  id: number
+  description: string
+  evidence: string
+  source: string
+  created_at?: string | null
+}
+
+export interface MistakeStateItem {
+  id: number
+  description: string
+  suggestion: string
+  question_type?: string | null
+  source: string
+}
+
+export interface ReviewStateItem {
+  id: number
+  target_type: 'question' | 'node' | 'card'
+  question_id?: number | null
+  question_stem?: string | null
+  card_meta?: Record<string, unknown> | null
+  due_date: string
+  overdue_days: number
+}
+
+export interface NodeStateDetails {
+  node_name: string
+  stuck_points: StuckStateItem[]
+  mistake_patterns: MistakeStateItem[]
+  review_items: ReviewStateItem[]
+}
+
+/** 单个知识点的学习状态明细（卡点描述 / 共性内容 / 到期复习的具体题目）；只读 */
+export async function fetchNodeStateDetails(
+  graphName: string | undefined,
+  nodeName: string,
+): Promise<NodeStateDetails> {
+  const params: Record<string, string> = { node_name: nodeName }
+  if (graphName) params.graph_name = graphName
+  return request.get('/kg/graph/node-states', { params })
 }
 
 export async function searchNodes(query: string, graphName?: string): Promise<SearchResult> {

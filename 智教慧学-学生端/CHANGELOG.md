@@ -1,6 +1,8 @@
 # 更新日志
 
-- feat（2026-10-17）：**图谱节点学习状态角标（卡点/共性/到期复习）**——`GET /api/kg/graph/data?with_states=true`（严格学生登录）按节点名合入本人未解决卡点 `stuck_open`、活跃错题共性 `mistake_active`、到期复习 `review_due` 计数（**仅 >0 挂字段**；卡点·共性按 `kg_id` 本图或未标图过滤，复习项无图列按名统计），三条只读聚合、异常只告警；软展示**不进掌握度账本、不影响判分/排序**。前端新增 `utils/nodeBadges.ts` 单一映射，`KnowledgeGraph2D` 球顶外沿角标（随缩放缩放、compact 只留图标，计数进叠加层签名）+ `GraphDetailPanel` 同源列出可跳转 + 图例明牌，颜色避开掌握度档位色。backend **474** 项、frontend **126** 项、vue-tsc/生产构建通过；未做真实浏览器登录态 E2E（边界见 STATUS/技术文档）。
+- feat（2026-10-17）：**图谱节点学习状态角标（卡点/共性/到期复习）**——`GET /api/kg/graph/data?with_states=true`（严格学生登录）按节点名合入本人未解决卡点 `stuck_open`、活跃错题共性 `mistake_active`、到期复习 `review_due` 计数（**仅 >0 挂字段**；卡点·共性按 `kg_id` 本图或未标图过滤，复习项无图列按名统计），三条只读聚合、异常只告警；软展示**不进掌握度账本、不影响判分/排序**。前端新增 `utils/nodeBadges.ts` 单一映射，`KnowledgeGraph2D` 球顶外沿角标（随缩放缩放、compact 只留图标，计数进叠加层签名）+ `GraphDetailPanel` 同源列出可跳转 + 图例明牌，颜色避开掌握度档位色。backend **478** 项、frontend **130** 项、vue-tsc/生产构建通过；未做真实浏览器登录态 E2E（边界见 STATUS/技术文档）。
+
+- feat（2026-10-17）：**节点学习状态明细（点开看具体条目）**——新增 `GET /api/kg/graph/node-states?node_name=&graph_name=`（严格学生登录）：返回单知识点的未解决卡点（描述/证据/来源）、活跃错题共性（误区/补救/题型）、**到期复习的具体题目**（题干与 `questions` 联表取，概念卡带内容快照，含逾期天数）；与角标计数同口径过滤、单类上限 50、只读。前端 `GraphDetailPanel` 打开面板按需拉取并分块展示，每块可「去查看 →」跳对应页面；`utils/stateDetails.ts` 提供题型/来源中文标签与复习条目标题、到期文案的纯映射（含单测）。真实库只读实跑：学生 18「快速排序」1 条到期复习带题干、学生 14「循环队列」2 条卡点描述。
 
 - docs（2026-10-15）：校正文档与代码不一致 7 处——`docs/技术文档.md`：读者画像衰减自相矛盾（"未接入"→已接入）、拆题难度回退的归属函数（`_coerce_difficulty` 返回 None、回退在 `ingest_paper_questions`）、`source_documents` 唯一键改为 030 三列、2.4 模型表补齐 `last_answered_at`/`review_count`/`assisted`/`question_difficulty`/`source_review_*`/`account_tasks`；`README.md` 接口表三处把 ai 内部端点误标为 backend 路由（`stuck_distill`/`mistake_insight`/`exam answers`）已更正，并去掉两处重复行（学习计划、期末急救）。纯文档，未改代码。
 
