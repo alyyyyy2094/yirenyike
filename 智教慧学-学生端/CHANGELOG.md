@@ -1,5 +1,7 @@
 # 更新日志
 
+- fix（2026-10-17）：**全图总览（三维知识总览）背景跟随主题**——`KnowledgeUniverse3D` 此前把三维场景与外壳背景写死近黑（`#080c16` + `#141b2c` 渐变），浅色主题下整站白底唯独这张图是黑的。改为**跟随主题**：新增 `palette`（浅色主题白底 + 深色节点标签/外环/关系线；深色主题维持原深底浅字），场景底色、球体外环贴图、标签色、关系线色统一取色；浅色主题下同步浅色化面板/悬浮标签/操作提示（`html[data-theme='light']` 作用域覆盖）；主题切换时丢弃旧外环贴图并重建。纯前端，无接口/迁移。
+
 - fix（2026-10-17）：**刷题流换题不触发卡点提炼（候选卡点卡从不出现）**——刷题流的「下一题」按钮直接调 `loadFlowQuestion`（「相似题」调 `flowSimilar`），并未走 `nextQuestion`；而 `captureAskForStuck()` 只在 `prevQuestion`/`nextQuestion` 里调用，两处 `resetAnswer()` 会把 `askMessages` 清空且从不提炼。刷题流是主要练习入口，故候选卡点卡几乎不可能出现。修复：两处在**改写当前题之前**补 `captureAskForStuck()`（顺序关键——快照须用旧题的身份与题干，否则"旧会话配新题身份"），并在 `resetAnswer` 加防回归注释。真实模型直连 `/analysis/stuck_extract` 冒烟：真困惑会话返回 1 条候选（描述+证据）。frontend 130 项、vue-tsc、生产构建通过。
 
 - fix（2026-10-17）：**节点详情面板可用性修复 + 明细直达练习**——① 面板 `max-height` 由视口口径 `calc(100vh - 200px)` 改为容器口径 `calc(100% - 32px)`（外层 `.kg-chart-wrapper` 是 `overflow:hidden` 的定位祖先，视口口径会超出容器被裁且不产生内部滚动，导致「加入复习（概念闪卡）」等底部按钮够不到、无法下滑），并加 `overscroll-behavior: contain`；② **概念闪卡翻面失效修复**：模板把 `flipped` 类挂在外层 `.flash-card`，CSS 却写 `.flash-inner.flipped`（永不匹配），改为 `.flash-card.flipped`；③ 明细条目支持**直接去练**——到期复习里的具体题目「去练这道题 →」直达练习面板该题，卡点/共性等「去练一组 →」进该知识点刷题（复用父级 practice 处理器，保留课程回退与技能树回程身份）。frontend **130** 项、vue-tsc、生产构建通过。

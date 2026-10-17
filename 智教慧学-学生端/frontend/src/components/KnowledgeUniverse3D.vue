@@ -33,10 +33,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import ForceGraph3D, { type ForceGraph3DInstance, type NodeObject, type LinkObject } from '3d-force-graph'
-import { Group, Mesh, SphereGeometry, MeshBasicMaterial, MeshPhongMaterial, Sprite, SpriteMaterial, CanvasTexture, AdditiveBlending } from 'three'
+import { Group, Mesh, SphereGeometry, MeshBasicMaterial, MeshPhongMaterial, Sprite, SpriteMaterial, CanvasTexture, AdditiveBlending, NormalBlending } from 'three'
 import SpriteText from 'three-spritetext'
 import type { GraphData, GraphNode } from '@/api/knowledge'
 import { buildKnowledgeUniverse, universeChapters, UNIVERSE_COLORS } from '@/utils/kg3DLayout'
+import { theme } from '@/theme'
 
 const props = defineProps<{ data: GraphData; overviewData?: GraphData; showLabels: boolean; focusNodeId?: string | null }>()
 const emit = defineEmits<{ nodeClick: [node: GraphNode]; nodeDblClick: [node: GraphNode]; viewStats: [stats: { shownRelations: number; scope: string }] }>()
@@ -45,6 +46,21 @@ type Connection = LinkObject<Star>
 const canvas = ref<HTMLElement>()
 const hovered = ref<GraphNode | null>(null)
 const error = ref('')
+/**
+ * 全图总览配色跟随主题：浅色主题白底深字，深色主题维持原深底浅字。
+ * 三维场景背景（Three.js）、球体外环/标签贴图、关系线颜色都在这里统一取色。
+ */
+const palette = computed(() => theme.value === 'light'
+  ? { bg: '#ffffff', label: '#334155',
+      ringBase: 'rgba(100,116,139,.35)', ringProgress: '#475569',
+      linkActive: 'rgba(37,99,235,.85)', linkSame: 'rgba(59,130,246,.40)',
+      linkDim: 'rgba(100,116,139,.14)', linkDimFaint: 'rgba(100,116,139,.06)',
+      haloBlend: NormalBlending, haloOpacity: .20, haloMuted: .06 }
+  : { bg: '#080c16', label: '#e5eaf6',
+      ringBase: 'rgba(173,191,220,.3)', ringProgress: '#e7f1ff',
+      linkActive: 'rgba(226,239,255,.85)', linkSame: 'rgba(173,201,241,.35)',
+      linkDim: 'rgba(145,162,195,.07)', linkDimFaint: 'rgba(145,162,195,.025)',
+      haloBlend: AdditiveBlending, haloOpacity: .48, haloMuted: .16 })
 const colorMode = ref<'chapter' | 'mastery'>('chapter')
 const selectedGroup = ref<number | null>(null)
 const showAllRelations = ref(false)
@@ -82,14 +98,15 @@ const nodeObjects = new Map<string, Group>()
 const visibleNodeById = computed(() => new Map(displayGraph.value.nodes.map(n => [n.id, n])))
 const rings = new Map<string, CanvasTexture>()
 function progressRing(mastery: number | null | undefined) {
-  const key = mastery == null ? 'unlearned' : String(Math.round(Math.max(0, Math.min(1, mastery)) * 100))
+  const key = `${theme.value}:${mastery == null ? 'unlearned' : String(Math.round(Math.max(0, Math.min(1, mastery)) * 100))}`
   if (rings.has(key)) return rings.get(key)!
+  const p = palette.value
   const c = document.createElement('canvas'); c.width = c.height = 96
-  const ctx = c.getContext('2d')!; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(173,191,220,.3)'
+  const ctx = c.getContext('2d')!; ctx.lineWidth = 3; ctx.strokeStyle = p.ringBase
   if (mastery == null) ctx.setLineDash([5, 5])
   ctx.beginPath(); ctx.arc(48, 48, 38, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([])
   if (mastery != null && mastery > 0) {
-    ctx.strokeStyle = '#e7f1ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(48, 48, 38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, mastery))); ctx.stroke()
+    ctx.strokeStyle = p.ringProgress; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(48, 48, 38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, mastery))); ctx.stroke()
   }
   const texture = new CanvasTexture(c); rings.set(key, texture); textures.push(texture); return texture
 }
@@ -121,14 +138,14 @@ function star(n: Star) {
   if (group) {
     let label = group.userData.label as SpriteText | undefined
     if (!label && wantsLabel) {
-      label = new SpriteText(n.raw.name); label.color = '#e5eaf6'; label.textHeight = chapterAnchor ? 9 : 4.5; label.position.y = size + (chapterAnchor ? 12 : 5)
+      label = new SpriteText(n.raw.name); label.color = palette.value.label; label.textHeight = chapterAnchor ? 9 : 4.5; label.position.y = size + (chapterAnchor ? 12 : 5)
       group.add(label); group.userData.label = label
     }
     if (label) label.visible = wantsLabel
     const muted = selectedGroup.value !== null && selectedGroup.value !== n.group
     for (const child of group.children) {
       if (child instanceof Mesh && (child.material instanceof MeshBasicMaterial || child.material instanceof MeshPhongMaterial)) { child.material.color.set(nodeColor(n)); if (child.material instanceof MeshPhongMaterial) child.material.emissive.set(nodeColor(n)); child.material.opacity = muted ? .12 : 1 }
-      if (child instanceof Sprite && child.material instanceof SpriteMaterial && child !== label) { child.material.opacity = muted ? .025 : child.userData.halo ? .16 : .6; if (child.userData.halo) child.material.color.set(nodeColor(n)) }
+      if (child instanceof Sprite && child.material instanceof SpriteMaterial && child !== label) { child.material.opacity = muted ? .025 : child.userData.halo ? palette.value.haloMuted : .6; if (child.userData.halo) child.material.color.set(nodeColor(n)) }
     }
     if (label) label.material.opacity = muted ? .15 : 1
     return group
@@ -137,12 +154,12 @@ function star(n: Star) {
   nodeObjects.set(n.id, group)
   const coreMaterial = chapterAnchor ? new MeshPhongMaterial({ color: nodeColor(n), emissive: nodeColor(n), emissiveIntensity: .22, transparent: true, shininess: 28, specular: '#435064' }) : new MeshBasicMaterial({ color: nodeColor(n), transparent: true }); materials.push(coreMaterial)
   const core = new Mesh(geometry, coreMaterial); core.scale.setScalar(size); group.add(core)
-  const haloMaterial = new SpriteMaterial({ map: glow(), color: nodeColor(n), transparent: true, opacity: .48, blending: AdditiveBlending, depthWrite: false }); materials.push(haloMaterial)
+  const haloMaterial = new SpriteMaterial({ map: glow(), color: nodeColor(n), transparent: true, opacity: palette.value.haloOpacity, blending: palette.value.haloBlend, depthWrite: false }); materials.push(haloMaterial)
   const halo = new Sprite(haloMaterial); halo.userData.halo = true; halo.scale.setScalar(size * 4); group.add(halo)
   const ringMaterial = new SpriteMaterial({ map: progressRing(n.raw.mastery), transparent: true, opacity: .45, depthWrite: false }); materials.push(ringMaterial)
   const ring = new Sprite(ringMaterial); ring.scale.setScalar(size * 4.5); group.add(ring)
   if (wantsLabel) {
-    const label = new SpriteText(n.raw.name); label.color = '#e5eaf6'; label.textHeight = chapterAnchor ? 9 : 4.5; label.position.y = size + (chapterAnchor ? 12 : 5)
+    const label = new SpriteText(n.raw.name); label.color = palette.value.label; label.textHeight = chapterAnchor ? 9 : 4.5; label.position.y = size + (chapterAnchor ? 12 : 5)
     group.add(label)
     group.userData.label = label
   }
@@ -157,13 +174,13 @@ function highlight() {
   emit('viewStats', { shownRelations: shownRelationCount.value, scope: selectedChapter.value?.name || '全部章节' })
   graph.linkVisibility(relationVisible)
   graph.linkColor(link => {
-    if (activeId.value && (endpoint(link.source) === activeId.value || endpoint(link.target) === activeId.value)) return 'rgba(226,239,255,.85)'
+    if (activeId.value && (endpoint(link.source) === activeId.value || endpoint(link.target) === activeId.value)) return palette.value.linkActive
     if (selectedGroup.value !== null) {
       const a = visibleNodeById.value.get(endpoint(link.source))
       const b = visibleNodeById.value.get(endpoint(link.target))
-      return a?.group === selectedGroup.value && b?.group === selectedGroup.value ? 'rgba(173,201,241,.35)' : 'rgba(145,162,195,.025)'
+      return a?.group === selectedGroup.value && b?.group === selectedGroup.value ? palette.value.linkSame : palette.value.linkDimFaint
     }
-    return activeId.value ? 'rgba(145,162,195,.025)' : 'rgba(145,162,195,.07)'
+    return activeId.value ? palette.value.linkDimFaint : palette.value.linkDim
   })
     .linkWidth(link => activeId.value && (endpoint(link.source) === activeId.value || endpoint(link.target) === activeId.value) ? .75 : .16)
     .nodeThreeObject(n => star(n))
@@ -221,7 +238,7 @@ onMounted(() => {
     const instance = new ForceGraph3D(canvas.value!, { controlType: 'orbit', rendererConfig: { antialias: true, alpha: true } }) as unknown as ForceGraph3DInstance<Star, Connection>
     graph = instance
     instance
-      .backgroundColor('#080c16').showNavInfo(false).enableNodeDrag(false).cooldownTicks(0)
+      .backgroundColor(palette.value.bg).showNavInfo(false).enableNodeDrag(false).cooldownTicks(0)
       .nodeThreeObject(star).nodeLabel(() => '').linkOpacity(.6)
       .onNodeHover(n => { hovered.value = n?.raw || null; activeId.value = n?.id || pinnedId || props.focusNodeId || null; highlight() })
       .onBackgroundClick(() => { pinnedId = null; activeId.value = props.focusNodeId || null; highlight() })
@@ -252,6 +269,13 @@ watch(() => props.overviewData, rebuild)
 watch(() => [props.showLabels, props.focusNodeId], () => { activeId.value = props.focusNodeId || pinnedId; highlight() })
 watch(colorMode, highlight)
 watch(showAllRelations, highlight)
+// 主题切换：换场景底色、丢弃旧主题的外环贴图并重建（标签/线色随之刷新）
+watch(theme, () => {
+  for (const texture of rings.values()) texture.dispose()
+  rings.clear()
+  graph?.backgroundColor(palette.value.bg)
+  rebuild()
+})
 onUnmounted(() => {
   if (clickTimer) clearTimeout(clickTimer)
   observer?.disconnect(); document.removeEventListener('visibilitychange', visibility)
@@ -296,4 +320,20 @@ defineExpose({ zoomIn: () => zoom(.8), zoomOut: () => zoom(1.25), resetView })
 .universe-label { left: 258px; }
 @media (min-width: 900px) { .universe-canvas { margin-left: 250px; width: calc(100% - 250px); } }
 @media (max-width: 700px) { .universe-panel { width: 160px; padding: 10px; } .universe-label { left: auto; right: 12px; top: 12px; max-width: 180px; font-size: 12px; } .universe-guide { font-size: 10px; } }
+/* 浅色主题：白底深字（与 aly 浅色令牌一致），避免三维总览仍是黑底 */
+html[data-theme='light'] .universe-shell { background: radial-gradient(ellipse at 50% 45%, #ffffff, #eef2f7 70%); }
+html[data-theme='light'] .universe-panel { color: #334155; background: #ffffffe6; border-color: #e2e8f0; }
+html[data-theme='light'] .universe-panel header small { color: #64748b; }
+html[data-theme='light'] .universe-panel button { color: #475569; }
+html[data-theme='light'] .universe-panel button.active { border-color: #cbd5e1; color: #0f172a; background: #f1f5f9; }
+html[data-theme='light'] .relation-toggle { border-color: #e2e8f0 !important; }
+html[data-theme='light'] .chapter-option small { color: #64748b; }
+html[data-theme='light'] .universe-panel footer { border-color: #e2e8f0; color: #64748b; }
+html[data-theme='light'] .chapter-summary { border-color: #e2e8f0; }
+html[data-theme='light'] .chapter-summary p { color: #475569; }
+html[data-theme='light'] .chapter-summary small { color: #64748b; }
+html[data-theme='light'] .universe-guide { color: #475569; background: #ffffffe6; border-color: #e2e8f0; }
+html[data-theme='light'] .universe-label { color: #0f172a; background: #fffffff0; border-color: #e2e8f0; }
+html[data-theme='light'] .universe-label small { color: #64748b; }
+html[data-theme='light'] .universe-error { color: #334155; }
 </style>
