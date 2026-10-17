@@ -8,6 +8,8 @@
 
 - feat（2026-10-17）：**节点学习状态明细（点开看具体条目）**——新增 `GET /api/kg/graph/node-states?node_name=&graph_name=`（严格学生登录）：返回单知识点的未解决卡点（描述/证据/来源）、活跃错题共性（误区/补救/题型）、**到期复习的具体题目**（题干与 `questions` 联表取，概念卡带内容快照，含逾期天数）；与角标计数同口径过滤、单类上限 50、只读。前端 `GraphDetailPanel` 打开面板按需拉取并分块展示，每块可「去查看 →」跳对应页面；`utils/stateDetails.ts` 提供题型/来源中文标签与复习条目标题、到期文案的纯映射（含单测）。真实库只读实跑：学生 18「快速排序」1 条到期复习带题干、学生 14「循环队列」2 条卡点描述。
 
+- docs（2026-10-17）：产品名去掉「学生端」后缀——本平台无教师端，「一人一课 · 学生端」的「学生端」已无意义 → 统一改为 **一人一课**。改动面：`AGENTS.md`、根 `README.md`、`智教慧学-学生端/README.md`、`docs/{技术,需求,测试}文档.md` 标题、前端登录页标题（`Login.vue`）与侧栏 logo（`WorkbenchLayout.vue`）。**目录名 `智教慧学-学生端/` 保持不变**；`LearningPlan.vue` 的「学生端 AI 分析内容」是后端字段值不动。纯文案，无接口/迁移。
+
 - docs（2026-10-15）：校正文档与代码不一致 7 处——`docs/技术文档.md`：读者画像衰减自相矛盾（"未接入"→已接入）、拆题难度回退的归属函数（`_coerce_difficulty` 返回 None、回退在 `ingest_paper_questions`）、`source_documents` 唯一键改为 030 三列、2.4 模型表补齐 `last_answered_at`/`review_count`/`assisted`/`question_difficulty`/`source_review_*`/`account_tasks`；`README.md` 接口表三处把 ai 内部端点误标为 backend 路由（`stuck_distill`/`mistake_insight`/`exam answers`）已更正，并去掉两处重复行（学习计划、期末急救）。纯文档，未改代码。
 
 - feat（2026-10-15）：**错题共性入账**——新增 `mistake_patterns` 表（迁移 **031**，唯一 head），把"错题共性"从展示层升级为落库学习状态，与卡点构成"误区记忆双入口"。**确认制**落库（AI 只出候选，学生点「记入共性本」）、粒度＝知识点×题型、同 `(学生,图,知识点,题型)` active 条目幂等 upsert；锚点复用 `kg_node.resolve_graph_node`（卡点 `resolve_node` 改为委托，单一实现，红线 6）；新路由 `POST/GET/PATCH|PUT/DELETE /api/mistake-patterns`（严格认证 + account_scope 读写过滤）；`_build_mistake_context` 把 active 条目注入 quick/deep/guided/agent 的 `mistake_patterns`，ai `mistake_prompt` 追加提示段（**软证据只改讲法**，不改判分/掌握度/排序）。backend **466** 项、AI **410** 项（缺 faster_whisper 1 项排除）、frontend **121** 项与 vue-tsc/构建通过；未做真实浏览器/模型验收。
