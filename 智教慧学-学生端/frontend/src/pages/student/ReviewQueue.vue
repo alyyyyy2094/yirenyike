@@ -373,14 +373,15 @@ function goPractice(it: ReviewItem) {
   background: var(--bg-content);
 }
 
-.flash-inner.flipped .flash-front {
+/* 翻面：flipped 类挂在外层 .flash-card（模板），故选择器必须从 .flash-card 起——
+   原写成 .flash-inner.flipped 永不匹配，卡片点不开背面（2026-10-17 修复） */
+.flash-card.flipped .flash-front {
   transform: rotateY(180deg);
 }
 
-.flash-inner.flipped .flash-back {
+.flash-card.flipped .flash-back {
   transform: rotateY(0deg);
 }
-
 .flash-name {
   font-size: 15px;
   font-weight: 700;

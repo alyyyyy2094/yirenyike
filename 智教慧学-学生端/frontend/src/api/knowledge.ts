@@ -16,6 +16,10 @@ export interface GraphNode {
   chapterName?: string
   /** 技能树视图注入的展示标记（非接口字段）：主章内直接挂接小节名（层内分组排序，''=章头直挂组） */
   skillSection?: string
+  /** 学习状态角标（with_states=true 合入；本人按节点名计数，仅 >0 才挂字段） */
+  stuck_open?: number
+  mistake_active?: number
+  review_due?: number
 }
 
 export interface GraphEdge {
@@ -125,11 +129,13 @@ export async function fetchBuildQuality(graphId: number): Promise<BuildQualityRe
   return request.get(`/kg/build/quality/${graphId}`)
 }
 
-export async function fetchGraphData(graphName?: string): Promise<GraphData> {
+export async function fetchGraphData(graphName?: string, withStates = false): Promise<GraphData> {
   const params: Record<string, string> = {}
   if (graphName) params.graph_name = graphName
   // with_mastery：后端按当前学生合入节点掌握度（0~1；null=未学过），图未绑课程时安静降级
   params.with_mastery = 'true'
+  // with_states：合入本人学习状态角标计数（未解决卡点/活跃共性/到期复习）；仅图谱页需要
+  if (withStates) params.with_states = 'true'
   return request.get('/kg/graph/data', { params })
 }
 
@@ -137,9 +143,7 @@ export async function fetchGraphData(graphName?: string): Promise<GraphData> {
 export interface NeighborsGraph extends GraphData {
   center_id: string
   total_neighbors: number
-}
-
-export async function fetchNodeNeighbors(
+}export async function fetchNodeNeighbors(
   graphName: string | undefined,
   nodeId: string,
   maxNeighbors = 40,
@@ -147,6 +151,51 @@ export async function fetchNodeNeighbors(
   const params: Record<string, string | number> = { node_id: nodeId, max_neighbors: maxNeighbors }
   if (graphName) params.graph_name = graphName
   return request.get('/kg/graph/neighbors', { params })
+}
+
+// ── 节点学习状态明细（图谱节点角标点开后的列表）──
+
+export interface StuckStateItem {
+  id: number
+  description: string
+  evidence: string
+  source: string
+  created_at?: string | null
+}
+
+export interface MistakeStateItem {
+  id: number
+  description: string
+  suggestion: string
+  question_type?: string | null
+  source: string
+}
+
+export interface ReviewStateItem {
+  id: number
+  target_type: 'question' | 'node' | 'card'
+  question_id?: number | null
+  question_stem?: string | null
+  card_meta?: Record<string, unknown> | null
+  due_date: string
+  overdue_days: number
+}
+
+export interface NodeStateDetails {
+  node_name: string
+  stuck_points: StuckStateItem[]
+  mistake_patterns: MistakeStateItem[]
+  review_items: ReviewStateItem[]
+}
+
+/** 单个知识点的学习状态明细（卡点描述 / 共性内容 / 到期复习的具体题目）；只读 */
+export async function fetchNodeStateDetails(
+  graphName: string | undefined,
+  nodeName: string,
+): Promise<NodeStateDetails> {
+  const params: Record<string, string> = { node_name: nodeName }
+  if (graphName) params.graph_name = graphName
+  return request.get('/kg/graph/node-states', { params })
 }
 
 export async function searchNodes(query: string, graphName?: string): Promise<SearchResult> {
