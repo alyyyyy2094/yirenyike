@@ -1165,6 +1165,10 @@ const loadFlowQuestion = async (excludeId?: number) => {
     }
     flowExhausted.value = false
     flowLoadError.value = false
+    // 换题前提炼卡点候选：刷题流的"下一题"走本函数而非 nextQuestion，且必须
+    // 在改写 currentQuestion 之前抓快照——快照用当前题的身份与题干（旧题），
+    // 会话归旧题、resetAnswer 随后清空；顺序错了会"旧会话配新题身份"
+    captureAskForStuck()
     questions.value = [resp.question]
     flowRound.value = rememberQuestion(flowRound.value, resp.question.question_id)
     saveRound()
@@ -1206,6 +1210,8 @@ const flowSimilar = async () => {
       ElMessage.info(`「${node}」暂无本轮未看过的待做题`)
       return
     }
+    // 相似题也是换题：先按旧题身份抓卡点快照，再改写当前题
+    captureAskForStuck()
     questions.value = [resp.question]
     flowRound.value = rememberQuestion(flowRound.value, resp.question.question_id)
     saveRound()
@@ -1263,6 +1269,10 @@ const triggerAiAnalysis = async () => {
   }
 }
 
+/** 换题时清空作答与题目问答会话。
+ *  ⚠ 调用方必须在**改写 currentQuestion 之前**先 `captureAskForStuck()`——
+ *  本函数会清空 askMessages（会话），漏抓即丢失该题问答的卡点提炼
+ *  （2026-10-17 修复刷题流漏抓：loadFlowQuestion / flowSimilar 换题未提炼）。 */
 const resetAnswer = () => {
   userAnswer.value = ''
   userAnswerArray.value = []

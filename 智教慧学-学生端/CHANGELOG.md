@@ -1,5 +1,7 @@
 # 更新日志
 
+- fix（2026-10-17）：**刷题流换题不触发卡点提炼（候选卡点卡从不出现）**——刷题流的「下一题」按钮直接调 `loadFlowQuestion`（「相似题」调 `flowSimilar`），并未走 `nextQuestion`；而 `captureAskForStuck()` 只在 `prevQuestion`/`nextQuestion` 里调用，两处 `resetAnswer()` 会把 `askMessages` 清空且从不提炼。刷题流是主要练习入口，故候选卡点卡几乎不可能出现。修复：两处在**改写当前题之前**补 `captureAskForStuck()`（顺序关键——快照须用旧题的身份与题干，否则"旧会话配新题身份"），并在 `resetAnswer` 加防回归注释。真实模型直连 `/analysis/stuck_extract` 冒烟：真困惑会话返回 1 条候选（描述+证据）。frontend 130 项、vue-tsc、生产构建通过。
+
 - fix（2026-10-17）：**节点详情面板可用性修复 + 明细直达练习**——① 面板 `max-height` 由视口口径 `calc(100vh - 200px)` 改为容器口径 `calc(100% - 32px)`（外层 `.kg-chart-wrapper` 是 `overflow:hidden` 的定位祖先，视口口径会超出容器被裁且不产生内部滚动，导致「加入复习（概念闪卡）」等底部按钮够不到、无法下滑），并加 `overscroll-behavior: contain`；② **概念闪卡翻面失效修复**：模板把 `flipped` 类挂在外层 `.flash-card`，CSS 却写 `.flash-inner.flipped`（永不匹配），改为 `.flash-card.flipped`；③ 明细条目支持**直接去练**——到期复习里的具体题目「去练这道题 →」直达练习面板该题，卡点/共性等「去练一组 →」进该知识点刷题（复用父级 practice 处理器，保留课程回退与技能树回程身份）。frontend **130** 项、vue-tsc、生产构建通过。
 
 - feat（2026-10-17）：**图谱节点学习状态角标（卡点/共性/到期复习）**——`GET /api/kg/graph/data?with_states=true`（严格学生登录）按节点名合入本人未解决卡点 `stuck_open`、活跃错题共性 `mistake_active`、到期复习 `review_due` 计数（**仅 >0 挂字段**；卡点·共性按 `kg_id` 本图或未标图过滤，复习项无图列按名统计），三条只读聚合、异常只告警；软展示**不进掌握度账本、不影响判分/排序**。前端新增 `utils/nodeBadges.ts` 单一映射，`KnowledgeGraph2D` 球顶外沿角标（随缩放缩放、compact 只留图标，计数进叠加层签名）+ `GraphDetailPanel` 同源列出可跳转 + 图例明牌，颜色避开掌握度档位色。backend **478** 项、frontend **130** 项、vue-tsc/生产构建通过；未做真实浏览器登录态 E2E（边界见 STATUS/技术文档）。
