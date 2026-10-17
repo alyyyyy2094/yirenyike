@@ -254,6 +254,7 @@
             :course-id="currentCourseId"
             @close="store.selectNode(null)"
             @practice="goToNodePractice"
+            @practice-question="goPracticeQuestion"
             @split-done="reloadAfterSplit"
             @plan-path="openPrereqPath"
           />
@@ -973,6 +974,14 @@ function goToNodePractice() {
       module: String(courseId),
       kgNodeName: node.name,
     },
+  })
+}
+
+/** 到期复习条目里的具体题目：直接进练习面板做这一道 */
+function goPracticeQuestion(questionId: number) {
+  $router.push({
+    path: '/student/practice/panel',
+    query: { questionId: String(questionId), idList: String(questionId), randomIndex: '0' },
   })
 }
 

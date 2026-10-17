@@ -46,7 +46,12 @@
               <li v-for="line in sec.lines" :key="line.id" class="state-item">
                 <p class="si-main" :title="line.main">{{ line.main }}</p>
                 <p v-if="line.sub" class="si-sub" :title="line.sub">{{ line.sub }}</p>
-                <span v-if="line.tag" class="si-tag">{{ line.tag }}</span>
+                <div class="si-foot">
+                  <span v-if="line.tag" class="si-tag">{{ line.tag }}</span>
+                  <button class="si-go" @click="practiceLine(line)">
+                    {{ line.questionId ? '去练这道题 →' : '去练一组 →' }}
+                  </button>
+                </div>
               </li>
               <li v-if="!sec.lines.length" class="state-item-empty">
                 {{ stateLoading ? '读取中…' : '暂无明细' }}
@@ -179,7 +184,14 @@ const props = defineProps<{
   readOnly?: boolean
 }>()
 
-const emit = defineEmits<{ close: []; practice: []; 'split-done': []; 'plan-path': [] }>()
+const emit = defineEmits<{
+  close: []
+  practice: []
+  'split-done': []
+  'plan-path': []
+  /** 单题练习：到期复习里的具体题目，直接进练习面板做这一道 */
+  'practice-question': [questionId: number]
+}>()
 
 // 学习路径入口：知识点（非章聚合）且未掌握（≥0.7 无需补齐）——与解锁线/染色绿档同线
 const canPlanPath = computed(() => props.node.type !== 'Chapter' && (props.node.mastery ?? 0) < 0.7)
@@ -226,7 +238,21 @@ function goState(key: string) {
   if (path) router.push(path)
 }
 
-interface StateLine { id: string; main: string; sub: string; tag: string }
+/** 条目「去练」：到期复习里的具体题直达该题；卡点/共性等走该知识点的刷题
+ *  （复用父级 practice 处理器——带课程回退与技能树回程身份） */
+function practiceLine(line: StateLine) {
+  if (line.questionId) emit('practice-question', line.questionId)
+  else emit('practice')
+}
+
+interface StateLine {
+  id: string
+  main: string
+  sub: string
+  tag: string
+  /** 到期复习且目标是题目时带题目 id——可「去练这道题」直达练习面板 */
+  questionId?: number
+}
 interface StateSection {
   key: string
   label: string
@@ -259,6 +285,7 @@ const stateSections = computed<StateSection[]>(() => {
       lines = (data?.review_items ?? []).map((r) => ({
         id: `review-${r.id}`, main: reviewItemTitle(r, props.node.name),
         sub: '', tag: overdueText(r.overdue_days),
+        questionId: r.target_type === 'question' && r.question_id ? r.question_id : undefined,
       }))
     }
     return { key: badge.key, label: badge.label, color: badge.color, icon: badge.icon,
@@ -416,11 +443,14 @@ const doConfirmSplit = async () => {
   right: 16px;
   top: 16px;
   width: 320px;
-  max-height: calc(100vh - 200px);
+  /* 容器口径（外层 .kg-chart-wrapper overflow:hidden）：用 100vh 会超出容器被裁掉、
+     又不产生内部滚动，导致底部按钮（加入复习等）够不到——改为相对高并允许自身滚动 */
+  max-height: calc(100% - 32px);
   background: var(--bg-secondary);
   border: 1px solid var(--bg-divider);
   border-radius: 12px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 20;
 }
 .panel-header {
@@ -473,10 +503,16 @@ const doConfirmSplit = async () => {
   margin: 2px 0 0; font-size: 11px; color: var(--text-secondary); line-height: 1.45;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+.si-foot { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
 .si-tag {
-  display: inline-block; margin-top: 4px; padding: 1px 7px; font-size: 10px;
+  display: inline-block; padding: 1px 7px; font-size: 10px;
   color: var(--text-tertiary); border: 1px solid var(--bg-divider); border-radius: 999px;
 }
+.si-go {
+  margin-left: auto; background: none; border: none; padding: 0; cursor: pointer;
+  font: inherit; font-size: 11px; color: #f472b6;
+}
+.si-go:hover { text-decoration: underline; }
 .state-item-empty { padding: 6px 0; font-size: 11px; color: var(--text-tertiary); }
 .relation-item { display: flex; align-items: center; gap: 6px; padding: 6px 0; font-size: 13px; }
 .rel-direction { color: var(--blue, #3B82F6); font-weight: bold; }
