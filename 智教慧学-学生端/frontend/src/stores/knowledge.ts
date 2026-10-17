@@ -76,7 +76,7 @@ export const useKnowledgeStore = defineStore('knowledge', () => {
     graphData.value = null
     selectedNode.value = null
     try {
-      const data = await fetchGraphData(graphName)
+      const data = await fetchGraphData(graphName, true)
       if (generation !== requestGeneration) return
       if (!data.nodes || data.nodes.length === 0) {
         graphData.value = null

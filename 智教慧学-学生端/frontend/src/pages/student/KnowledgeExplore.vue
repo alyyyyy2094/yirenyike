@@ -177,6 +177,28 @@
           <div v-if="skillTreeMode" class="legend-item" style="cursor: default">
             <span class="legend-label">只画依赖/前提边：默认点亮悬停与前置链路，灰虚线 = 指向锁定知识点；「全部依赖边」开关看全量</span>
           </div>
+          <!-- 学习状态角标图例（2026-10-17）：与掌握度染色并列的第二信息层 -->
+          <div class="legend-item legend-divider" style="cursor: default" />
+          <div class="legend-item" style="cursor: default">
+            <span class="legend-label mastery-legend-title">节点角标 = 我的待处理项：</span>
+          </div>
+          <div
+            v-for="def in NODE_BADGE_DEFS"
+            :key="def.key"
+            class="legend-item"
+            style="cursor: default"
+          >
+            <span class="legend-badge" :style="{ '--badge-color': def.color }">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path :d="def.icon" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <span class="legend-label">{{ def.label }}</span>
+          </div>
+          <div class="legend-item" style="cursor: default">
+            <span class="legend-label legend-note">数字 = 条数；缩小到文字退场时角标只留图标</span>
+          </div>
           <template v-if="isKnowledgePointLevel">
             <div class="legend-item legend-divider" style="cursor: default" />
             <div
@@ -345,6 +367,7 @@ import { useGraph } from '@/composables/useGraph'
 import { parseHierarchy, getVisibleData, tryDrillInto } from '@/utils/kgHierarchy'
 import { computeSkillStates, skillStateSummary, unlockedUnlearned, PREREQ_RELATIONS, chapterOrderOf, computeMainChapters, computeChapterRootNames, PREREQ_PATH_CAP, type PrereqPath } from '@/utils/skillTree'
 import { chapterColorOf } from '@/constants/knowledgeColors'
+import { NODE_BADGE_DEFS } from '@/utils/nodeBadges'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 import { fetchNodeNeighbors } from '@/api/knowledge'
 import { fetchCourses, type Course } from '@/api/practice'
@@ -1258,6 +1281,29 @@ onMounted(async () => {
 .legend-dot-hollow {
   background: transparent !important;
   border: 2px solid currentColor;
+}
+
+/* 学习状态角标图例：小圆底 + 类型色图标，与图谱节点角标同色 */
+.legend-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  color: var(--badge-color, #e2e8f0);
+  background: color-mix(in srgb, var(--badge-color, #64748b) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--badge-color, #64748b) 72%, transparent);
+
+  svg {
+    width: 10px;
+    height: 10px;
+  }
+}
+
+.legend-note {
+  color: var(--text-tertiary);
+  font-size: 10px;
 }
 
 .legend-divider {

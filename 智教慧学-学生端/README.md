@@ -206,7 +206,7 @@ npm run dev
 | 巩固闭环 | `GET/POST /api/stuck-points`、`PUT/DELETE /api/stuck-points/{id}`（卡点本）、`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`POST /api/ai/analysis/stuck_extract`（卡点提炼：做题问答会话→候选卡点，确认制不落库）、`GET /api/review/due`（题+知识点+概念闪卡三类）、`POST /api/review/cards/generate`（知识点闪卡批量生成，单次≤10，节点存在性以 ai 图数据为准）、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评，同事务写评分流水）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
 | 学习洞察 | `GET /api/learning/calendar?weeks=26`（学习日历：UTC 日聚合做题数+连续作答天数+每日学习时长分钟）、`GET /api/learning/weekly?offset=0`（周报：本周 vs 上周七指标含时长）、`POST /api/learning/time-log`（学习时长批量上报：页面可见时长近似，单段 clamp ≤3600s，非法项安静跳过；均需登录，2026-10-11 落地） |
 | 每日触达 | `GET /api/daily/today`（当日画像快照+每日一题，需登录；当日行缺失惰性生成）、`POST /api/internal/daily/refresh`（ai 定时任务预热回调，X-Service-Token 认证，幂等；2026-10-10 落地） |
-| 图谱 | `GET /api/knowledge/graphs`（可 `?scope=base|material` 分级过滤）、`PUT /api/knowledge/graphs/{id}/scope`（改分级；base 图删除受保护）、`POST /api/kg/build`（可传 scope）、`GET /api/kg/build/status/{task_id}`（processing 附 chunk 级进度）、`GET /api/kg/build/quality/{kg_graph_id}`（构建质量报告）、`GET /api/kg/graph/data`、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
+| 图谱 | `GET /api/knowledge/graphs`（可 `?scope=base|material` 分级过滤）、`PUT /api/knowledge/graphs/{id}/scope`（改分级；base 图删除受保护）、`POST /api/kg/build`（可传 scope）、`GET /api/kg/build/status/{task_id}`（processing 附 chunk 级进度）、`GET /api/kg/build/quality/{kg_graph_id}`（构建质量报告）、`GET /api/kg/graph/data`（`with_mastery=true` 合入本人掌握度、`with_states=true` 合入本人学习状态角标计数：未解决卡点/活跃共性/到期复习）、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |
 | 图谱版本迁移 | `POST /api/kg/migration/plan`（三级配对预览：同名/别名/向量）、`POST /api/kg/migration/confirm/{task_id}`（确认映射名字/UID双写；账本主键或课程冲突409，预览不一致400；均需登录） |
 | 我的资料 | `GET /api/materials`、`GET /api/materials/{id}`（原版全文）、`DELETE /api/materials/{id}`（删存档+检索切片，图谱知识保留） |
@@ -218,7 +218,7 @@ npm run dev
 
 ## 当前限制与未完成项
 
-`GET /api/kg/graph/data?with_mastery=true` 必须学生登录；个人染色核对当前课程图、兼容UID与有效作答。独立真实AGE验收范围见 [B真实AGE联调验收](docs/B真实AGE联调验收.md)。
+`GET /api/kg/graph/data?with_mastery=true` 必须学生登录；个人染色核对当前课程图、兼容UID与有效作答。`with_states=true`（同样严格登录）另按节点名合入本人学习状态角标计数（未解决卡点/活跃错题共性/到期复习，仅 >0 挂字段；卡点·共性按本图或未标图过滤，复习项表无图列故按名统计）；软展示不进掌握度账本、不影响判分与排序。独立真实AGE验收范围见 [B真实AGE联调验收](docs/B真实AGE联调验收.md)。
 
 1. `frontend/Dockerfile` 不存在；中间件请用 `local-run/` 编排。
 2. 历史遗留的 teachers/classes/interaction 等教师端表与 `students.class_id` 死列已在 alembic 012 drop——`alembic upgrade head` 后的库不再包含；中间历史迁移文件不追溯修改。

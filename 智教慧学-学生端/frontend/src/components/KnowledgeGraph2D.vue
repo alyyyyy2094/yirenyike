@@ -13,6 +13,7 @@ import type { GraphData, GraphEdge, GraphNode } from '@/api/knowledge'
 import { TYPE_COLORS } from '@/constants/knowledgeColors'
 import { computeClusterLayout } from '@/utils/kgHierarchy'
 import { computeSkillTreeLayout, SKILL_LAYER_LABEL_OFFSET_X } from '@/utils/skillTree'
+import { buildNodeBadges } from '@/utils/nodeBadges'
 
 interface ChartNodePayload {
   id: string
@@ -95,6 +96,26 @@ function masteryBandColor(mastery: number | null | undefined): string {
   if (mastery < 0.3) return MASTERY_BAND.weak
   if (mastery < 0.7) return MASTERY_BAND.mid
   return MASTERY_BAND.good
+}
+
+// 学习状态角标（2026-10-17）：卡点/共性/到期复习计数。球体本身表达掌握度，
+// 角标是并列的第二信息层——颜色避开档位色，形状（书签/层叠/刷新）区分语义。
+// 角标随缩放一起缩放，但设最小 0.7 保证可读；缩得很小（compact）时只留图标去掉数字。
+const ZOOM_BADGE_MIN = 0.7
+const ZOOM_BADGE_MAX = 1.4
+
+/** 叠加层缓存签名：掌握度/度数/锁定/章色/三类状态计数任一变化即重建（含角标）。
+ *  抽出单一实现——历史上创建侧与检查侧签名格式不一致曾致整帧重建（2026-10-12）。 */
+function waveSignature(node: GraphNode): string {
+  return [
+    node.mastery ?? 'na',
+    node.degree ?? 0,
+    node.locked ? 1 : 0,
+    node.chapterColor ?? '',
+    node.stuck_open ?? 0,
+    node.mistake_active ?? 0,
+    node.review_due ?? 0,
+  ].join(':')
 }
 
 // ── 标签分级（可视化降噪第一批）────────────────────────────────
@@ -470,6 +491,27 @@ function updateChart() {
   scheduleOverlayUpdate()
 }
 
+function createWaveBadges(node: GraphNode): HTMLElement | null {
+  const badges = buildNodeBadges(node)
+  if (!badges.length) return null
+  const box = document.createElement('div')
+  box.className = 'kg-wave-badges'
+  for (const badge of badges) {
+    const chip = document.createElement('span')
+    chip.className = 'kg-wave-badge'
+    chip.style.setProperty('--badge-color', badge.color)
+    chip.title = `${badge.label} ${badge.count}`
+    chip.innerHTML = `<svg viewBox="0 0 24 24" class="kg-wave-badge-ico" aria-hidden="true"><path d="${badge.icon}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="kg-wave-badge-count">${badge.count}</span>`
+    // 点角标等同于点该节点（打开详情，详情里可跳对应页面）；不吞冒泡以免影响球自身交互链路
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation()
+      emit('nodeClick', node)
+    })
+    box.appendChild(chip)
+  }
+  return box
+}
+
 function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement {
   const hasMastery = typeof node.mastery === 'number'
   const mastery = hasMastery ? Math.max(0, Math.min(1, node.mastery as number)) : 0
@@ -481,9 +523,9 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
   const wrapper = document.createElement('div')
   wrapper.className = 'kg-wave-node'
   wrapper.dataset.nodeId = node.id
-  // 签名含 locked 与 chapterColor：技能树开关切换 / 章色注入时叠加层缓存失效重建
+  // 签名含 locked / chapterColor / 三类状态计数：技能树开关、章色或角标变化时叠加层缓存失效重建
   // （重建即触发入场动画——解锁瞬间与切换视图都有可见过渡）
-  wrapper.dataset.signature = `${node.mastery ?? 'na'}:${node.degree ?? 0}:${node.locked ? 1 : 0}:${node.chapterColor ?? ''}`
+  wrapper.dataset.signature = waveSignature(node)
   wrapper.dataset.base = String(symbolSize)
   // 水球动画分级（降噪）：仅进行中/薄弱（<0.7 档）的球带水波/脉冲动画，未学与已掌握静态
   if (hasMastery && mastery < 0.7) wrapper.classList.add('kg-wave-live')
@@ -532,6 +574,10 @@ function createWaveOverlayNode(node: GraphNode, symbolSize: number): HTMLElement
     setWaveNameDisplay(node.id)
   })
   wrapper.appendChild(svg)
+
+  // 学习状态角标：挂在球右上外沿，随缩放缩放（见 updateWaveOverlayPositions）
+  const badges = createWaveBadges(node)
+  if (badges) wrapper.appendChild(badges)
 
   const name = document.createElement('div')
   name.className = 'kg-wave-name'
@@ -626,7 +672,7 @@ function updateWaveOverlayPositions(positions: Map<string, [number, number]>, zo
     if (!node) continue
     activeIds.add(nodeId)
 
-    const signature = `${node.mastery ?? 'na'}:${node.degree ?? 0}:${node.locked ? 1 : 0}:${node.chapterColor ?? ''}`
+    const signature = waveSignature(node)
     let overlayNode = waveOverlayNodes.get(nodeId)
     if (!overlayNode || overlayNode.dataset.signature !== signature) {
       overlayNode?.remove()
@@ -654,6 +700,13 @@ function updateWaveOverlayPositions(positions: Map<string, [number, number]>, zo
       if (dot) dot.style.top = `${scaled / 2 + 3}px`
       const name = overlayNode.querySelector('.kg-wave-name') as HTMLElement | null
       if (name) name.style.top = `${scaled / 2 + 12}px`
+      // 角标：锚在球顶外沿（translate(-50%,-100%) 使底边贴球顶），按缩放比缩放但设上下限保证可读
+      const badges = overlayNode.querySelector('.kg-wave-badges') as HTMLElement | null
+      if (badges) {
+        const badgeScale = Math.min(ZOOM_BADGE_MAX, Math.max(ZOOM_BADGE_MIN, zq))
+        badges.style.top = `${-(scaled / 2 + 6)}px`
+        badges.style.transform = `translate(-50%, -100%) scale(${badgeScale})`
+      }
     }
     // 名字碰撞剔除候选（compact 态名字全隐无需候选；hover 名字不进候选恒显示）
     if (!compact && waveNameVisible(nodeId) && nodeId !== hoveredNodeId) {
@@ -1141,6 +1194,64 @@ defineExpose({
   border-radius: 50%;
   box-shadow: 0 0 4px rgba(15, 23, 42, 0.45);
 }
+/* 学习状态角标（2026-10-17）：球顶外沿一排小胶囊（图标 + 计数）。
+   颜色走 --badge-color（JS 按类型注入），底色/描边同色系极淡——
+   与球体的掌握度色分工：球说"学到什么程度"，角标说"还有什么待处理"。 */
+:deep(.kg-wave-badges) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  /* 默认居中于球顶上方（JS 每帧按缩放覆盖 top/transform） */
+  transform: translate(-50%, -100%);
+  transform-origin: bottom center;
+  pointer-events: none;
+}
+:deep(.kg-wave-badge) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  color: var(--badge-color, #e2e8f0);
+  background: rgba(15, 23, 42, 0.85);
+  background: color-mix(in srgb, var(--badge-color, #64748b) 20%, rgba(15, 23, 42, 0.85));
+  border: 1px solid var(--badge-color, #64748b);
+  border-color: color-mix(in srgb, var(--badge-color, #64748b) 72%, transparent);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.5);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+:deep(.kg-wave-badge:hover) {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.62);
+}
+:deep(.kg-wave-badge-ico) {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+:deep(.kg-wave-badge-count) {
+  font-variant-numeric: tabular-nums;
+}
+/* compact 态：角标只留圆形图标、去掉数字，省横向空间避免糊成噪声 */
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-badges) { gap: 2px; }
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-badge) {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+:deep(.kg-wave-overlay[data-compact='1'] .kg-wave-badge-count) { display: none; }
 @keyframes kg-wave-fade {
   from { opacity: 0; }
   to { opacity: 1; }

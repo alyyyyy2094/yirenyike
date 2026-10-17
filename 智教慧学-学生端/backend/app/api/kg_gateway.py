@@ -348,10 +348,85 @@ def _flatten_hierarchy_mastery(hierarchy: dict) -> dict[str, float | None]:
     return flat
 
 
+async def _get_kg_id_by_graph_name(graph_name: str, db) -> int | None:
+    """图名 → kg_graphs.id（个人学习状态按图归属过滤，防同名跨图混算）"""
+    from app.models.kg_graph import KgGraph
+
+    result = await db.execute(select(KgGraph.id).where(KgGraph.graph_name == graph_name))
+    return result.scalar()
+
+
+def _grouped_name_counts(rows) -> dict[str, int]:
+    """(节点名, 计数) 行 → {节点名: 计数}；空名丢弃（未挂知识点的条目不上图）"""
+    out: dict[str, int] = {}
+    for name, count in rows:
+        if name:
+            out[name] = int(count)
+    return out
+
+
+async def _personal_state_counts(stu_id: int, kg_id: int | None, db) -> dict[str, dict[str, int]]:
+    """按节点名汇总本人"学习状态"计数（图谱节点多状态角标的数据源）。
+
+    - 卡点：未解决（status=open）；错题共性：active；到期复习：due_date ≤ 现在。
+    - 同名跨图不混算：卡点/共性带 kg_id 时只统计本图或未标图（旧数据）的条目；
+      复习项表无图列，只能按名字统计（边界见技术文档）。
+    - 只读聚合，不改账本、不影响判分/排序/掌握度；无记录返回空字典。
+    """
+    from datetime import datetime, timezone
+
+    from sqlalchemy import func, or_
+
+    from app.models.consolidation import ReviewItem
+    from app.models.mistake_pattern import MistakePattern
+    from app.models.stuck_point import StuckPoint
+
+    def graph_scope(model):
+        if kg_id is None:
+            return []
+        return [or_(model.kg_id.is_(None), model.kg_id == kg_id)]
+
+    stuck_rows = (await db.execute(
+        select(StuckPoint.kg_node_name, func.count())
+        .where(StuckPoint.stu_id == stu_id, StuckPoint.status == "open",
+               StuckPoint.kg_node_name.isnot(None), *graph_scope(StuckPoint))
+        .group_by(StuckPoint.kg_node_name)
+    )).all()
+    mistake_rows = (await db.execute(
+        select(MistakePattern.kg_node_name, func.count())
+        .where(MistakePattern.stu_id == stu_id, MistakePattern.status == "active",
+               MistakePattern.kg_node_name.isnot(None), *graph_scope(MistakePattern))
+        .group_by(MistakePattern.kg_node_name)
+    )).all()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    due_rows = (await db.execute(
+        select(ReviewItem.kg_node_name, func.count())
+        .where(ReviewItem.stu_id == stu_id, ReviewItem.due_date <= now,
+               ReviewItem.kg_node_name.isnot(None))
+        .group_by(ReviewItem.kg_node_name)
+    )).all()
+    return {
+        "stuck_open": _grouped_name_counts(stuck_rows),
+        "mistake_active": _grouped_name_counts(mistake_rows),
+        "review_due": _grouped_name_counts(due_rows),
+    }
+
+
+def _apply_state_counts(nodes: list[dict], counts: dict[str, dict[str, int]]) -> None:
+    """把状态计数按节点名合入图数据；只挂 >0 的字段（字段在=有该状态）。"""
+    for node in nodes:
+        name = node.get("name", "")
+        for field, mapping in counts.items():
+            value = mapping.get(name, 0)
+            if value:
+                node[field] = value
+
+
 @router.get("/graph/data")
 async def get_graph_data(
     request: Request,
     with_mastery: bool = Query(False, description="按当前学生合入节点掌握度（0~1；null=未学过）"),
+    with_states: bool = Query(False, description="按当前学生合入学习状态角标计数（未解决卡点/活跃共性/到期复习）"),
     current_user: dict = Depends(get_current_user),
     db=Depends(get_db),
 ):
@@ -360,14 +435,31 @@ async def get_graph_data(
     with_mastery=true（方向一：图谱按掌握度染色）时，在代理返回的基础上按节点名
     合入当前学生的掌握度：复用 MasteryService 层级聚合（知识点=直查值，
     章/节=子级平均），图未绑定课程或层级构建失败时安静降级为原样返回（冷启动纪律）。
+
+    with_states=true（图谱节点多状态角标）时合入本人未解决卡点数 stuck_open、
+    活跃错题共性数 mistake_active、到期复习数 review_due（仅 >0 才挂，只读聚合）。
+    两项都为 false 时直接原样返回，不多查库。
     """
-    data = await _proxy(request, "GET", "/kg/graph/data", exclude_params={"with_mastery"})
-    if not with_mastery:
+    data = await _proxy(request, "GET", "/kg/graph/data",
+                        exclude_params={"with_mastery", "with_states"})
+    if not (with_mastery or with_states):
         return data
 
     graph_name = request.query_params.get("graph_name")
     if not graph_name:
         return data
+
+    if with_states:
+        try:
+            kg_id = await _get_kg_id_by_graph_name(graph_name, db)
+            counts = await _personal_state_counts(current_user.get("id"), kg_id, db)
+            _apply_state_counts(data.get("nodes", []), counts)
+        except Exception:
+            logger.warning("graph personal state counts failed graph_name=%s", graph_name, exc_info=True)
+
+    if not with_mastery:
+        return data
+
     course_id = await _get_course_id_by_graph_name(graph_name, db)
     if course_id is None:
         return data

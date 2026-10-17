@@ -23,6 +23,28 @@
           <p v-if="!masteryKnown" class="mastery-hint">未做过该知识点的题——染色按未学计</p>
         </div>
 
+        <!-- 学习状态（图谱节点角标同源）：只列本人挂在该知识点上的待处理项 -->
+        <div v-if="stateBadges.length" class="state-section">
+          <h4>学习状态</h4>
+          <div class="state-list">
+            <button
+              v-for="badge in stateBadges"
+              :key="badge.key"
+              class="state-chip"
+              :style="{ '--chip-color': badge.color }"
+              :title="`前往${badge.label}`"
+              @click="goState(badge.key)"
+            >
+              <svg viewBox="0 0 24 24" class="state-ico" aria-hidden="true">
+                <path :d="badge.icon" fill="none" stroke="currentColor" stroke-width="2"
+                      stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span class="state-label">{{ badge.label }}</span>
+              <b class="state-count">{{ badge.count }}</b>
+            </button>
+          </div>
+        </div>
+
         <div class="section">
           <h4>关系</h4>
           <div v-if="relations.length" class="relation-list">
@@ -130,11 +152,13 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { Close } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { GraphNode, GraphEdge } from '@/api/knowledge'
 import { analyzeNodeSplit, confirmNodeSplit, type SplitAnalyzeResponse } from '@/api/knowledge'
 import { generateReviewCards } from '@/api/consolidation'
+import { buildNodeBadges } from '@/utils/nodeBadges'
 import { useKnowledgeStore } from '@/stores/knowledge'
 
 const props = defineProps<{
@@ -176,6 +200,20 @@ const masteryColor = computed(() => {
 })
 const masteryText = computed(() => (masteryKnown.value ? `${masteryPercentage.value}%` : '未学'))
 const canPractice = computed(() => props.courseId != null)
+
+// ── 学习状态角标（与图谱节点角标同源）：把挂在知识点上的卡点/共性/到期复习
+//    在本面板列出并可一键跳对应页面；数据随节点对象来自 graph/data?with_states ──
+const router = useRouter()
+const stateBadges = computed(() => buildNodeBadges(props.node))
+const STATE_ROUTES: Record<string, string> = {
+  stuck: '/student/stuck',
+  mistake: '/student/mistakes',
+  due: '/student/review',
+}
+function goState(key: string) {
+  const path = STATE_ROUTES[key]
+  if (path) router.push(path)
+}
 
 // ── 概念闪卡（知识点闪卡立项）：章/节聚合节点不参与，只有知识点可生成 ──
 const canMakeCard = computed(() => props.node.type !== 'Chapter')
@@ -329,6 +367,32 @@ const doConfirmSplit = async () => {
 .mastery-hint { margin: 6px 0 0; font-size: 11px; color: var(--text-tertiary); }
 .section { margin-bottom: 16px; }
 .section h4 { font-size: 12px; color: var(--text-tertiary); margin: 0 0 8px; letter-spacing: 0.05em; }
+/* 学习状态（与图谱角标同源，可点跳转） */
+.state-section { margin: 0 0 18px; }
+.state-section h4 { font-size: 12px; color: var(--text-tertiary); margin: 0 0 8px; letter-spacing: 0.05em; }
+.state-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.state-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--chip-color, #64748b);
+  color: var(--chip-color, #e2e8f0);
+  background: transparent;
+  background: color-mix(in srgb, var(--chip-color, #64748b) 14%, transparent);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.state-chip:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--chip-color, #64748b) 24%, transparent);
+}
+.state-ico { width: 14px; height: 14px; flex: none; }
+.state-label { color: var(--text-primary); }
+.state-count { font-weight: 800; font-variant-numeric: tabular-nums; }
 .relation-item { display: flex; align-items: center; gap: 6px; padding: 6px 0; font-size: 13px; }
 .rel-direction { color: var(--blue, #3B82F6); font-weight: bold; }
 .rel-node { color: var(--text-primary); }

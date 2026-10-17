@@ -16,6 +16,10 @@ export interface GraphNode {
   chapterName?: string
   /** 技能树视图注入的展示标记（非接口字段）：主章内直接挂接小节名（层内分组排序，''=章头直挂组） */
   skillSection?: string
+  /** 学习状态角标（with_states=true 合入；本人按节点名计数，仅 >0 才挂字段） */
+  stuck_open?: number
+  mistake_active?: number
+  review_due?: number
 }
 
 export interface GraphEdge {
@@ -125,11 +129,13 @@ export async function fetchBuildQuality(graphId: number): Promise<BuildQualityRe
   return request.get(`/kg/build/quality/${graphId}`)
 }
 
-export async function fetchGraphData(graphName?: string): Promise<GraphData> {
+export async function fetchGraphData(graphName?: string, withStates = false): Promise<GraphData> {
   const params: Record<string, string> = {}
   if (graphName) params.graph_name = graphName
   // with_mastery：后端按当前学生合入节点掌握度（0~1；null=未学过），图未绑课程时安静降级
   params.with_mastery = 'true'
+  // with_states：合入本人学习状态角标计数（未解决卡点/活跃共性/到期复习）；仅图谱页需要
+  if (withStates) params.with_states = 'true'
   return request.get('/kg/graph/data', { params })
 }
 
