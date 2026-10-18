@@ -129,10 +129,23 @@ class TaskMessageTests(unittest.TestCase):
         self.assertIn("换一个角度重新表述", msg)
         self.assertIn("不得给出更高级别", msg)
 
-    def test_level3_carries_cumulative_rule(self):
+    def test_s2_level3_asks_student_for_rule_instead_of_quoting_it(self):
+        """S2（判断题/概念辨析）：L3 也不复述规则原文，先请学生给出取自教材的规则。"""
         msg = build_guided_task_message(level=3, **self.BASE)
+        self.assertIn("写出他从教材取到的判定规则", msg)
+        self.assertIn("结论留给他", msg)
+        self.assertNotIn("关键规则", msg)
+
+    def test_non_s2_level3_keeps_cumulative_rule_line(self):
+        msg = build_guided_task_message(level=3, **dict(self.BASE, strategy="S3"))
         self.assertIn("关键规则", msg)
         self.assertIn("停笔", msg)
+
+    def test_s2_playbook_forbids_rule_text(self):
+        """判断题二级提示不给判定规则原文——给出原文＝直接报答案。"""
+        self.assertIn("不给规则的具体取值", GUIDED_SYSTEM_PROMPT)
+        self.assertIn("禁：写出本题判定所依据的规则原文", GUIDED_SYSTEM_PROMPT)
+
 
 
 TEXTBOOK_CHUNK = ChunkResult(
