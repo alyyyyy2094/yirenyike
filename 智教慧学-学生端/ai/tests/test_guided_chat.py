@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.agent.guided_playbooks import (
+    GUIDED_LECTURE_SUFFIX,
     GUIDED_LEVEL_MAX_TOKENS,
     GUIDED_SYSTEM_PROMPT,
     classify_strategy,
@@ -102,7 +103,22 @@ class TaskMessageTests(unittest.TestCase):
     def test_unveil_includes_reference_answer(self):
         msg = build_guided_task_message(unveil=True, reference_answer="false", **self.BASE)
         self.assertIn("直接看讲解", msg)
-        self.assertIn("【题库参考答案】false", msg)
+        # 判断题参考答案在讲解态中文化：消除英文布尔与"题干命题真假"的歧义（防反向陈述）
+        self.assertIn("【题库参考答案】该命题为假（错误）", msg)
+
+    def test_true_false_reference_answer_true_is_localized(self):
+        msg = build_guided_task_message(unveil=True, reference_answer="TRUE", **self.BASE)
+        self.assertIn("【题库参考答案】该命题为真（正确）", msg)
+
+    def test_non_true_false_reference_answer_kept_as_is(self):
+        base = dict(self.BASE, question_type="single_choice")
+        msg = build_guided_task_message(unveil=True, reference_answer="B", **base)
+        self.assertIn("【题库参考答案】B", msg)
+
+    def test_lecture_suffix_pins_reference_answer(self):
+        """讲解态必须以题库参考答案为准，不得反向陈述命题/选项。"""
+        self.assertIn("以【题库参考答案】为准", GUIDED_LECTURE_SUFFIX)
+        self.assertIn("严禁反向陈述命题或选项", GUIDED_LECTURE_SUFFIX)
 
     def test_judged_status_switches_to_lecture(self):
         msg = build_guided_task_message(judge_status="failed", level=1, **self.BASE)
@@ -113,10 +129,23 @@ class TaskMessageTests(unittest.TestCase):
         self.assertIn("换一个角度重新表述", msg)
         self.assertIn("不得给出更高级别", msg)
 
-    def test_level3_carries_cumulative_rule(self):
+    def test_s2_level3_asks_student_for_rule_instead_of_quoting_it(self):
+        """S2（判断题/概念辨析）：L3 也不复述规则原文，先请学生给出取自教材的规则。"""
         msg = build_guided_task_message(level=3, **self.BASE)
+        self.assertIn("写出他从教材取到的判定规则", msg)
+        self.assertIn("结论留给他", msg)
+        self.assertNotIn("关键规则", msg)
+
+    def test_non_s2_level3_keeps_cumulative_rule_line(self):
+        msg = build_guided_task_message(level=3, **dict(self.BASE, strategy="S3"))
         self.assertIn("关键规则", msg)
         self.assertIn("停笔", msg)
+
+    def test_s2_playbook_forbids_rule_text(self):
+        """判断题二级提示不给判定规则原文——给出原文＝直接报答案。"""
+        self.assertIn("不给规则的具体取值", GUIDED_SYSTEM_PROMPT)
+        self.assertIn("禁：写出本题判定所依据的规则原文", GUIDED_SYSTEM_PROMPT)
+
 
 
 TEXTBOOK_CHUNK = ChunkResult(
@@ -189,7 +218,7 @@ class GuidedEndpointTests(unittest.IsolatedAsyncioTestCase):
         body = await _drain(resp)
         (messages, kwargs), = captured
         self.assertTrue(messages[0]["content"].endswith("## 讲解态") or "## 讲解态" in messages[0]["content"])
-        self.assertIn("【题库参考答案】false", messages[-1]["content"])
+        self.assertIn("【题库参考答案】该命题为假（错误）", messages[-1]["content"])
         self.assertIn("【题库解析】", messages[-1]["content"])
         self.assertIsNone(kwargs.get("max_tokens"))
         meta = json.loads([l for l in body.split("\n\n") if l.startswith("data: ")][0][6:])
