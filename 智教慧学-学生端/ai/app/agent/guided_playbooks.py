@@ -122,7 +122,25 @@ GUIDED_SYSTEM_PROMPT = """你是一人一课的引导式助教（数据结构单
 GUIDED_LECTURE_SUFFIX = """
 
 ## 讲解态
-学生已请求完整讲解（或该题已判分，无剧透问题）。给出完整讲解：解题过程 → 答案 → 易混点提醒。若下方提供了题库参考答案/解析，以它为准作答并适当展开。"""
+学生已请求完整讲解（或该题已判分，无剧透问题）。给出完整讲解：解题过程 → 答案 → 易混点提醒。若下方提供了题库参考答案/解析，以它为准作答并适当展开。
+**命题真伪与选项正误一律以【题库参考答案】为准**：你的推理与它冲突时一律改按参考答案陈述，严禁反向陈述命题或选项（如把"命题为假"讲成"命题为真"、"答案选 B"讲成"答案选 A"）；若真发现解析与参考答案不一致，只如实并列二者，不替学生下相反结论。"""
+
+
+_TRUE_FALSE_LABELS = {"true": "该命题为真（正确）", "false": "该命题为假（错误）"}
+
+
+def _render_reference_answer(question_type: str, reference_answer: str) -> str:
+    """判断题参考答案中文化。
+
+    题库把判断题答案存成英文 true/false（与 practice_service 判分口径一致：true = 命题为真）。
+    直接丢给模型时，英文布尔与"题干命题本身的真假"容易混淆，是"讲解反向陈述命题"的隐患来源；
+    故在讲解态先把它渲染成中文断言，再交给模型。
+    """
+    if question_type in ("true_false", "T_or_F"):
+        key = reference_answer.strip().casefold()
+        if key in _TRUE_FALSE_LABELS:
+            return _TRUE_FALSE_LABELS[key]
+    return reference_answer
 
 
 def build_guided_task_message(
@@ -160,7 +178,7 @@ def build_guided_task_message(
     if unveil or judge_status in ("passed", "failed"):
         lines.append("【学生请求】直接看讲解（完整解题过程 + 答案 + 易混点）")
         if reference_answer:
-            lines.append("【题库参考答案】" + reference_answer)
+            lines.append("【题库参考答案】" + _render_reference_answer(question_type, reference_answer))
         if question_explanation:
             lines.append("【题库解析】" + question_explanation)
         return "\n".join(lines)
