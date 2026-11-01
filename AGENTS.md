@@ -1,7 +1,7 @@
 # AGENTS.md — AI 会话须知
 
 > 本文件是每个 AI 会话的入口，**每次会话开始必读**；其余文档按"文档索引"按需读取，勿全量读取。
-> 最后更新：2026-10-15
+> 最后更新：2026-11-01（补充文档分类导航）
 
 ## 项目一句话
 
@@ -29,6 +29,7 @@ frontend (Vue3 :8008) ──/api──► backend (FastAPI :8006) ──X-Servic
 
 | 文档 | 何时读 |
 | --- | --- |
+| `智教慧学-学生端/docs/README.md` | 按主题找文档——接口、验收、审计、工程记录与当前 Agent 建设的统一导航 |
 | `智教慧学-学生端/docs/STATUS.md` | **每次会话开始**——当前进展、进行中任务、已知问题、下一步 |
 | `智教慧学-学生端/docs/技术文档.md` | 改 backend / ai 代码前，读对应模块章节 |
 | `智教慧学-学生端/docs/需求文档.md` | 决定"做什么/不做什么"之前 |
@@ -38,6 +39,8 @@ frontend (Vue3 :8008) ──/api──► backend (FastAPI :8006) ──X-Servic
 | `智教慧学-学生端/README.md` | 面向人的项目入口（接口总表在这里） |
 | `智教慧学-学生端/部署指南.md` | 环境搭建问题 |
 | `智教慧学-学生端/docs/plans/*.md` | 需要设计背景或历史决策时（**决策记录，只读不改写**） |
+
+分类约定：接口说明放 `docs/interfaces/`，验收/试测放 `docs/verification/`，只读审计/复核放 `docs/audits/`，工程/交付记录放 `docs/engineering/`；外部研究沿用 `docs/refs/`。计划按 `docs/plans/README.md` 的主题索引查找，历史路径迁移见 `docs/engineering/文档目录整理记录-2026-11-01.md`。
 
 ## 常用命令（Windows，Git Bash）
 
