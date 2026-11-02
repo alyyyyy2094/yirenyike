@@ -11,6 +11,10 @@
  *
  * 每个功能页面通过 <ApiPanel :endpoints="..."> 把清单展示在界面上，
  * 便于后续添加与维护；新增接口时先在这里登记，再写调用。
+ *
+ * /student/plan 默认学习目标试用区，?view=plans 挂载原计划并沿用其真实接口。
+ * 目标试用区及 /preview/learning 仅固定示例与分区缓存，不调用任务业务 API；
+ * LearningRun 接口尚未定稿，因此不登记虚构的 live/planned 路径。
  */
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'

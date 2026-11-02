@@ -207,10 +207,12 @@ onUnmounted(() => {
         <div>
           <h1 class="page-title">学习计划</h1>
         </div>
+        <div class="page-actions">
         <button v-if="(visiblePlans.length > 0 || generationResult) && !generating" class="aly-btn-ghost" @click="generate">
           <svg viewBox="0 0 24 24" class="btn-ico"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
           重新生成
         </button>
+        </div>
       </header>
 
       <section v-if="!generating && subjectIssues.length" class="aly-panel generation-notice" aria-label="学习规划所需资料">
@@ -389,6 +391,7 @@ onUnmounted(() => {
     color: var(--text-primary);
   }
 }
+.page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 
 .btn-ico {
   width: 14px;
