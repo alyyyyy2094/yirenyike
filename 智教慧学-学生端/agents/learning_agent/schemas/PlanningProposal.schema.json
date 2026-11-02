@@ -1,0 +1,269 @@
+{
+  "$defs": {
+    "ActivitySuggestion": {
+      "additionalProperties": false,
+      "description": "仅是活动草案，suggestion_id 不是后端 activity_id。",
+      "properties": {
+        "suggestion_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Suggestion Id",
+          "type": "string"
+        },
+        "candidate_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "resource_version": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Version",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "learn",
+            "practice",
+            "independent_check"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "suggestion_id",
+        "candidate_id",
+        "resource_version",
+        "mode"
+      ],
+      "title": "ActivitySuggestion",
+      "type": "object"
+    },
+    "CompletionPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "required_distinct_new_trees": {
+          "default": 2,
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Required Distinct New Trees",
+          "type": "integer"
+        },
+        "require_unassisted": {
+          "const": true,
+          "default": true,
+          "title": "Require Unassisted",
+          "type": "boolean"
+        }
+      },
+      "title": "CompletionPolicy",
+      "type": "object"
+    },
+    "ProposalBasis": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "command_request_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Command Request Id",
+          "type": "string"
+        },
+        "learning_run_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Learning Run Id"
+        },
+        "task_version": {
+          "minimum": 0,
+          "title": "Task Version",
+          "type": "integer"
+        },
+        "goal_version": {
+          "minimum": 1,
+          "title": "Goal Version",
+          "type": "integer"
+        },
+        "snapshot_version": {
+          "minimum": 0,
+          "title": "Snapshot Version",
+          "type": "integer"
+        },
+        "evidence_version": {
+          "minimum": 0,
+          "title": "Evidence Version",
+          "type": "integer"
+        },
+        "catalog_version": {
+          "minimum": 0,
+          "title": "Catalog Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "student_id",
+        "course_id",
+        "command_request_id",
+        "learning_run_id",
+        "task_version",
+        "goal_version",
+        "snapshot_version",
+        "evidence_version",
+        "catalog_version"
+      ],
+      "title": "ProposalBasis",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "model_requests": {
+          "const": 0,
+          "default": 0,
+          "title": "Model Requests",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "const": 0,
+          "default": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "enum": [
+        "proposed",
+        "needs_clarification",
+        "needs_resources"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "goal_summary": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Goal Summary",
+      "type": "string"
+    },
+    "scope": {
+      "anyOf": [
+        {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Scope"
+    },
+    "activities": {
+      "items": {
+        "$ref": "#/$defs/ActivitySuggestion"
+      },
+      "maxItems": 30,
+      "title": "Activities",
+      "type": "array"
+    },
+    "reasons": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Reasons",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "learning-planning.v0.1",
+      "default": "learning-planning.v0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "engine": {
+      "const": "local_fixture_rules",
+      "default": "local_fixture_rules",
+      "title": "Engine",
+      "type": "string"
+    },
+    "decision_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "trace_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "based_on": {
+      "$ref": "#/$defs/ProposalBasis"
+    },
+    "completion_policy": {
+      "$ref": "#/$defs/CompletionPolicy"
+    },
+    "usage": {
+      "$ref": "#/$defs/Usage"
+    },
+    "notices": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Notices",
+      "type": "array"
+    }
+  },
+  "required": [
+    "status",
+    "goal_summary",
+    "scope",
+    "decision_id",
+    "trace_id",
+    "based_on",
+    "completion_policy"
+  ],
+  "title": "PlanningProposal",
+  "type": "object"
+}
