@@ -149,7 +149,7 @@ const masteryPercent = (v: number): string => `${Math.round(v * 100)}%`
 /** 去练：带知识点进刷题流（未做优先+错题重现） */
 const goPractice = (plan: CurrentPlan, item: PlanItemOut) => {
   router.push({
-    path: '/student/practice',
+    path: '/student/practice/panel',
     query: { mode: 'flow', module: String(plan.course_id), names: item.kg_node_name },
   })
 }

@@ -53,6 +53,7 @@ docs/
 
 ### 接口说明：interfaces
 
+- [C 线首链接线清单](interfaces/C线首链接线清单-2026-11-02.md)（C 已认领；A/B 待确认字段、状态和样例，非冻结接口）
 - [刷题流联调接口](interfaces/B刷题流联调接口.md)
 - [下一题推荐接口](interfaces/B下一题推荐接口.md)
 - [学习与掌握度接口](interfaces/B掌握度接口.md)

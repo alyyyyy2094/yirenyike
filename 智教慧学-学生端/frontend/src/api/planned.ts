@@ -15,6 +15,7 @@
  * /student/plan 默认学习目标试用区，?view=plans 挂载原计划并沿用其真实接口。
  * 目标试用区及 /preview/learning 仅固定示例与分区缓存，不调用任务业务 API；
  * LearningRun 接口尚未定稿，因此不登记虚构的 live/planned 路径。
+ * C 线接线需求见 docs/interfaces/C线首链接线清单-2026-11-02.md，待 A/B 共同确认。
  */
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
