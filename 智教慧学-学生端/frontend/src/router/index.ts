@@ -20,6 +20,16 @@ const router = createRouter({
       meta: { public: true },
     },
 
+    // 独立交互预览：公开演示数据，无业务请求，不放宽正式学习页的登录校验。
+    {
+      path: '/preview',
+      component: () => import('@/layouts/WorkbenchLayout.vue'),
+      meta: { public: true },
+      children: [
+        { path: 'learning', component: () => import('@/pages/student/LearningTaskPreview.vue') },
+      ],
+    },
+
     // ==================== 学习端（单人自用） ====================
     {
       path: '/student',

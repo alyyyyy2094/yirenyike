@@ -11,6 +11,9 @@
  *
  * 每个功能页面通过 <ApiPanel :endpoints="..."> 把清单展示在界面上，
  * 便于后续添加与维护；新增接口时先在这里登记，再写调用。
+ *
+ * /preview/learning 为持续学习 UI 独立预览，仅本地固定内容与演示缓存，
+ * 不调用业务 API。LearningRun 接口尚未定稿，因此不登记虚构的 live/planned 路径。
  */
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
