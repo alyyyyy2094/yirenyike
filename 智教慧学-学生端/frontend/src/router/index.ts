@@ -39,7 +39,8 @@ const router = createRouter({
         // 概览（主页已合并原学习仪表盘，旧路径重定向防书签失效）
         { path: 'home', component: () => import('@/pages/student/HomeHub.vue') },
         { path: 'dashboard', redirect: '/student/home' },
-        { path: 'plan', component: () => import('@/pages/student/LearningPlan.vue') },
+        // 默认目标视图；?view=plans 保留原结构化计划，业务认证沿用学生端守卫。
+        { path: 'plan', component: () => import('@/pages/student/LearningPlanWorkspace.vue') },
         // 知识：知识库负责导入（图谱随导入形成），知识图谱负责查看
         { path: 'library', component: () => import('@/pages/student/KnowledgeLibrary.vue') },
         // view=skill + graphId/skillTarget 只保存目标身份；从练习返回时重新读取掌握度。

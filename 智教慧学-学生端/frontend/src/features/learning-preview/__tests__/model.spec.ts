@@ -3,7 +3,7 @@ import {
   acknowledgeConcept, confirmPreviewPlan, continuePreview, createPreviewRun, gradePreviewCard, markHelp,
   progressOf, questionOf, restorePreviewRuns, REVIEW_CARDS, seedPreviewRuns,
   stageOf, submitPreviewAnswer,
-} from './model'
+} from '../model'
 
 function verificationRun() {
   const run = seedPreviewRuns()[0]!

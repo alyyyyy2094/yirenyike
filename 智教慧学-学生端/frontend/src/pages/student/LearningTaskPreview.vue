@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Check, CheckCircle2, ChevronRight,
   Clock3, FlaskConical, GitBranch, Lightbulb, ListChecks, MessageCircle,
@@ -12,7 +13,9 @@ import {
   SOURCE_LABELS, stageOf, type PreviewRun, type PreviewSource,
 } from '@/features/learning-preview/model'
 
-const preview = useLearningPreview()
+const props = defineProps<{ integrated?: boolean }>()
+const router = useRouter()
+const preview = useLearningPreview({ integrated: props.integrated })
 const { runs, currentRun, missingTask, storageNotice } = preview
 const goal = ref('')
 const source = ref<PreviewSource>('free')
@@ -80,7 +83,7 @@ async function fillGoal(text: string, from: PreviewSource = 'free') {
 }
 function startGoal() {
   if (!preview.create(goal.value, source.value, minutes.value)) {
-    notice.value = runs.value.length >= 20 ? '这次演示最多保留 20 个目标，可以重置演示后重新体验。' : '先写下一个想学的目标。'
+    notice.value = runs.value.length >= 20 ? '本标签页最多保留 20 个试用目标。' : '先写下一个想学的目标。'
     return
   }
   goal.value = ''
@@ -116,9 +119,23 @@ function confirmEnd() {
   endDialog.value = false
 }
 function openFreePractice() {
+  if (props.integrated) {
+    void router.push('/student/practice')
+    return
+  }
   freeChoice.value = null
   freeSubmitted.value = false
   freeDialog.value = true
+}
+function openSource(from: Exclude<PreviewSource, 'free'>) {
+  if (props.integrated) {
+    const target = from === 'skill' ? { path: '/student/knowledge', query: { view: 'skill' } }
+      : { path: from === 'review' ? '/student/review' : '/student/stuck' }
+    void router.push(target)
+    return
+  }
+  void fillGoal(from === 'skill' ? '独立完成二叉树的中序遍历'
+    : from === 'review' ? '处理今天选定的 3 项复习' : '弄清左右子树的中序遍历顺序', from)
 }
 function statusText(run: PreviewRun) {
   return { active: '进行中', paused: '已暂停', completed: '已完成', ended: '已结束' }[run.status]
@@ -133,27 +150,20 @@ function nextButtonText(run: PreviewRun) {
   <div class="learning-preview">
     <div ref="workspaceElement" class="workspace">
       <div class="preview-bar">
-        <span class="preview-label"><FlaskConical :size="14" />交互预览</span>
-        <span>演示内容 · 不写入真实学习记录</span>
-        <button class="text-button reset-link" @click="resetDialog = true"><RotateCcw :size="13" />重置演示</button>
+        <span class="preview-label"><FlaskConical :size="14" />{{ integrated ? '交互试用' : '交互预览' }}</span>
+        <span>示例内容 · 不计入学习记录</span>
+        <button class="text-button reset-link" @click="resetDialog = true"><RotateCcw :size="13" />{{ integrated ? '清空试用记录' : '重置示例' }}</button>
       </div>
       <p v-if="storageNotice" class="inline-notice" role="alert">{{ storageNotice }}</p>
 
       <template v-if="!currentRun">
-        <header class="workspace-heading">
-          <div>
-            <div class="eyebrow"><span class="eyebrow-dot" />数据结构 · 持续学习</div>
-            <h1>每个目标，都有下一步<span>。</span></h1>
-            <p>想了解一个概念，还是独立解决一道题？从你的目标开始。</p>
-          </div>
-          <div class="heading-note"><Target :size="21" /><span>按自己的节奏<br><strong>开始，也可以继续</strong></span></div>
-        </header>
+        <header class="workspace-heading"><h1>学习目标</h1><button class="secondary-button" @click="openFreePractice">去练习<ArrowUpRight :size="14" /></button></header>
 
         <section class="goal-composer" aria-labelledby="goal-label">
-          <label id="goal-label" for="learning-goal"><Sparkles :size="17" />这次，想学会什么？</label>
+          <label id="goal-label" for="learning-goal"><Target :size="17" />学习目标</label>
           <div class="goal-input-wrap">
             <textarea id="learning-goal" ref="goalInput" v-model="goal" maxlength="400" rows="2"
-              placeholder="比如：我想独立完成二叉树的中序遍历，今天先学 20 分钟。"
+              placeholder="输入学习目标，例如：独立完成二叉树的中序遍历"
               aria-describedby="goal-hint" @keydown.ctrl.enter.prevent="startGoal" />
             <span v-if="source !== 'free'" class="source-chip">来自{{ SOURCE_LABELS[source] }}<button aria-label="改为自由目标" @click="source = 'free'"><X :size="11" /></button></span>
           </div>
@@ -166,29 +176,30 @@ function nextButtonText(run: PreviewRun) {
             <button class="primary-button" :disabled="!goal.trim()" @click="startGoal">安排这次学习<ArrowRight :size="16" /></button>
           </div>
           <div id="goal-hint" class="goal-examples">
-            <span>试试</span>
+            <span>示例</span>
             <button @click="fillGoal('了解二叉树的基本概念')">了解二叉树<ArrowUpRight :size="12" /></button>
             <button @click="fillGoal('独立完成二叉树的中序遍历')">独立做遍历题<ArrowUpRight :size="12" /></button>
             <button @click="fillGoal('处理今天选定的 3 项复习', 'review')">处理今天的复习<ArrowUpRight :size="12" /></button>
           </div>
         </section>
 
-        <div class="source-entries" aria-label="从已有内容开始一个目标">
-          <button @click="fillGoal('独立完成二叉树的中序遍历', 'skill')"><span class="entry-icon"><GitBranch :size="18" /></span><span><strong>从技能树出发</strong><small>选一个知识点，接着学</small></span><ChevronRight :size="15" /></button>
-          <button @click="fillGoal('处理今天选定的 3 项复习', 'review')"><span class="entry-icon"><ListChecks :size="18" /></span><span><strong>处理今日复习</strong><small>围绕这次选定的内容</small></span><ChevronRight :size="15" /></button>
-          <button @click="fillGoal('弄清左右子树的中序遍历顺序', 'stuck')"><span class="entry-icon"><Lightbulb :size="18" /></span><span><strong>解决一个卡点</strong><small>把具体困难，一步步拆开</small></span><ChevronRight :size="15" /></button>
+        <div class="source-entries" aria-label="学习入口">
+          <button @click="openSource('skill')"><span class="entry-icon"><GitBranch :size="18" /></span><span><strong>技能树</strong></span><ChevronRight :size="15" /></button>
+          <button @click="openSource('review')"><span class="entry-icon"><ListChecks :size="18" /></span><span><strong>今日复习</strong></span><ChevronRight :size="15" /></button>
+          <button @click="openSource('stuck')"><span class="entry-icon"><Lightbulb :size="18" /></span><span><strong>卡点本</strong></span><ChevronRight :size="15" /></button>
         </div>
 
-        <p v-if="notice || missingTask" class="inline-notice" role="status">{{ notice || '这个演示任务不在当前标签页或当前账号中。你可以继续下面的目标，或创建一个新的。' }}</p>
+        <p v-if="notice || missingTask" class="inline-notice" role="status">{{ notice || '未找到此试用目标，请选择列表中的目标。' }}</p>
 
         <div class="overview-grid">
           <section class="task-section" aria-labelledby="tasks-heading">
-            <div class="section-heading"><h2 id="tasks-heading">你的学习目标<span>{{ unfinished.length }} 个待继续</span></h2><span class="quiet-label">进度随时保留</span></div>
+            <div class="section-heading"><h2 id="tasks-heading">目标列表<span>{{ unfinished.length }} 个待继续</span></h2></div>
             <div class="task-tabs" role="tablist" aria-label="目标状态">
               <button role="tab" :aria-selected="filter === 'ongoing'" :class="{ active: filter === 'ongoing' }" @click="filter = 'ongoing'">待继续<span>{{ unfinished.length }}</span></button>
               <button role="tab" :aria-selected="filter === 'finished'" :class="{ active: filter === 'finished' }" @click="filter = 'finished'">已结束<span>{{ finished.length }}</span></button>
             </div>
-            <div v-if="!visibleRuns.length" class="empty-state"><Target :size="28" /><h3>{{ filter === 'ongoing' ? '从一个小目标开始' : '还没有结束的目标' }}</h3><p>{{ filter === 'ongoing' ? '写下想学的内容，不必一次安排整个学期。' : '完成或主动结束的目标，会保留在这里。' }}</p></div>
+            <div v-if="!visibleRuns.length" class="empty-state"><Target :size="28" /><h3>{{ filter === 'ongoing' ? '暂无待继续的目标' : '暂无已结束的目标' }}</h3></div>
+            <div v-if="visibleRuns.length" class="task-list">
             <article v-for="run in visibleRuns" :key="run.id" class="task-card" :class="{ 'is-paused': run.status === 'paused' }">
               <div class="task-topline"><span class="task-source"><component :is="run.kind === 'review' ? ListChecks : GitBranch" :size="13" />{{ SOURCE_LABELS[run.source] }}</span><span class="status-pill" :class="run.status"><span />{{ statusText(run) }}</span></div>
               <h3>{{ run.goal }}</h3>
@@ -196,13 +207,8 @@ function nextButtonText(run: PreviewRun) {
               <div class="task-progress" :aria-label="`${progressOf(run).done}/${progressOf(run).total} 项活动已处理`"><span v-for="index in progressOf(run).total" :key="index" :class="{ done: index <= progressOf(run).done }" /></div>
               <div class="task-bottom"><span><Clock3 :size="12" />约 {{ run.minutes }} 分钟<span class="meta-divider">·</span>{{ progressOf(run).done }}/{{ progressOf(run).total }} 项活动已处理</span><div><button v-if="run.status === 'active'" class="icon-button" aria-label="暂停这个目标" @click="preview.pause(run)"><Pause :size="15" /></button><button class="continue-button" @click="preview.open(run)">{{ ['completed', 'ended'].includes(run.status) ? '查看回顾' : '继续学习' }}<ArrowRight :size="14" /></button></div></div>
             </article>
-            <div class="independent-practice"><span>只是想随手做几道？也可以。</span><button class="text-button" @click="openFreePractice">去自由练习<ArrowUpRight :size="13" /></button></div>
+            </div>
           </section>
-
-          <aside class="overview-aside">
-            <section class="how-card"><div class="eyebrow">让每次学习接得上</div><h3>有目标，<br>也有清楚的下一步。</h3><div class="how-step"><span><Target :size="15" /></span><div><strong>先说想做到什么</strong><p>目标可大可小，安排跟着你走。</p></div></div><div class="how-step"><span><BookOpen :size="15" /></span><div><strong>一次专注一个活动</strong><p>需要帮助时，留在当前题里解决。</p></div></div><div class="how-step"><span><CheckCircle2 :size="15" /></span><div><strong>用合适的证据确认</strong><p>看懂了、练过了、独立做对了，分别记录。</p></div></div><div class="how-footer"><RotateCcw :size="14" />离开一会儿，也能从这里继续。</div></section>
-            <div class="preview-footnote"><FlaskConical :size="15" /><p>这版可体验目标创建、切换、辅导与恢复。演示进度只保留在当前浏览器标签页。</p></div>
-          </aside>
         </div>
       </template>
 
@@ -218,57 +224,55 @@ function nextButtonText(run: PreviewRun) {
 
             <section v-if="isFinished" class="learning-card result-card">
               <div class="result-icon" :class="{ ended: currentRun.status === 'ended' }"><CheckCircle2 v-if="currentRun.status === 'completed'" :size="33" /><Pause v-else :size="30" /></div>
-              <div class="eyebrow">这一次的学习回顾</div><h2>{{ resultTitle(currentRun) }}</h2>
+              <div class="eyebrow">学习回顾</div><h2>{{ resultTitle(currentRun) }}</h2>
               <p v-if="currentRun.status === 'ended'">已保留本次 {{ progressOf(currentRun).done }} 项活动的进度。未达到的要求仍会列在回顾中。</p>
-              <p v-else-if="currentRun.kind === 'traversal'">你在两棵不同的新树上完成了独立验证。这个小目标，有了清楚的完成依据。</p>
+              <p v-else-if="currentRun.kind === 'traversal'">两棵不同的新树独立验证通过。</p>
               <p v-else-if="currentRun.kind === 'understand'">你已确认初步了解二叉树。这里记录的是本次理解，不等同于独立解题验证。</p>
-              <p v-else>本次选定的复习内容已处理。回忆困难的部分，可以留给下一次巩固。</p>
+              <p v-else>选定的复习项已处理。</p>
               <div class="evidence-grid"><div><span>本次完成依据</span><strong v-if="currentRun.kind === 'traversal'">{{ currentRun.independentIds.length }}/2 棵新树独立通过</strong><strong v-else-if="currentRun.kind === 'review'">{{ Object.keys(currentRun.reviewGrades).length }}/3 项有效自评</strong><strong v-else>{{ currentRun.conceptDone ? '本人确认初步了解' : '尚未确认' }}</strong></div><div><span>{{ currentRun.kind === 'review' ? '仍可巩固' : '学习过程' }}</span><strong v-if="currentRun.kind === 'review'">{{ weakCards.length }} 项回忆仍有困难</strong><strong v-else>{{ currentRun.attempts.length }} 次尝试 · {{ currentRun.attempts.filter(a => a.assisted).length }} 次使用帮助</strong></div></div>
               <ul v-if="weakCards.length" class="weak-list"><li v-for="card in weakCards" :key="card.id"><Lightbulb :size="14" />{{ card.title }}</li></ul>
-              <p class="result-note">{{ currentRun.status === 'ended' ? '主动结束不等于目标达成，已发生的进度仍然保留。' : currentRun.kind === 'traversal' ? '这是本次范围的验证结果，之后仍可以通过复习保持熟练。' : '过程完成与能力验证分别记录，按你的目标来判断。' }}</p>
+              <p v-if="currentRun.status === 'ended'" class="result-note">主动结束不计作目标通过。</p>
               <button class="primary-button" @click="returnToOverview">返回目标列表<ArrowRight :size="16" /></button>
             </section>
 
-            <section v-else-if="stage === 'missing'" class="learning-card resource-gap"><Target :size="35" /><h2>目标已经保留，内容还需要匹配</h2><p>这个交互预览提供二叉树与复习示例。你输入的目标会按原文保留，暂时不会用不相关的题目替代。</p><div class="scope-note"><span>你的目标</span><strong>{{ currentRun.goal }}</strong></div><button class="primary-button" @click="fillGoal('独立完成二叉树的中序遍历')">用遍历示例体验完整流程<ArrowRight :size="15" /></button><button class="text-button" @click="returnToOverview">先保留这个目标</button></section>
+            <section v-else-if="stage === 'missing'" class="learning-card resource-gap"><Target :size="35" /><h2>暂无匹配内容</h2><p>当前仅提供二叉树与复习示例，已保留你的目标。</p><div class="scope-note"><span>你的目标</span><strong>{{ currentRun.goal }}</strong></div><button class="primary-button" @click="fillGoal('独立完成二叉树的中序遍历')">查看遍历示例<ArrowRight :size="15" /></button><button class="text-button" @click="returnToOverview">先保留这个目标</button></section>
 
             <section v-else-if="stage === 'plan'" class="learning-card arrangement-card">
-              <span class="content-kicker"><ListChecks :size="14" />开始前，先看清安排</span>
-              <h2>这次，我们这样学。</h2>
-              <p>先确认范围和完成依据，合适就开始。也可以先保留安排，稍后再继续。</p>
+              <span class="content-kicker"><ListChecks :size="14" />确认安排</span>
+              <h2>学习安排</h2>
               <ol class="proposed-activities"><li v-for="(activity, index) in proposedActivities" :key="activity.title"><span>{{ index + 1 }}</span><div><strong>{{ activity.title }}</strong><p>{{ activity.detail }}</p></div></li></ol>
               <div class="memory-note"><Target :size="17" /><p><strong>本次完成依据</strong><br>{{ completionRule(currentRun) }}</p></div>
-              <p class="quiet-note">这是固定内容的交互示例。所选 {{ currentRun.minutes }} 分钟作为本次时间偏好，不代表已做个性化排程。</p>
+              <p class="quiet-note">本次时间偏好：{{ currentRun.minutes }} 分钟</p>
               <div class="card-actions"><button class="text-button" @click="returnToOverview">先保留安排</button><button class="primary-button" @click="preview.confirm(currentRun)">按这个安排开始<ArrowRight :size="15" /></button></div>
             </section>
 
             <section v-else-if="stage === 'concept'" class="learning-card concept-card"><span class="content-kicker"><BookOpen :size="14" />先回顾一个要点</span><h2>{{ currentRun.kind === 'understand' ? '先认识二叉树' : '每到一个节点，都重复同一个顺序。' }}</h2><p v-if="currentRun.kind === 'understand'">二叉树中，每个节点最多有两个子节点，分别叫左孩子和右孩子。左右子树的位置有区别，不能随意交换。</p><p v-else>中序遍历并不是只看一遍“左、根、右”。每一棵子树，都要按这个顺序走完。</p><div class="concept-illustration"><PreviewTree :nodes="QUESTIONS[0]!.nodes" /></div><div class="order-cards"><template v-for="(point, index) in conceptPoints" :key="point.title"><ChevronRight v-if="index" :size="15" /><div><span>0{{ index + 1 }}</span><strong>{{ point.title }}</strong><small>{{ point.detail }}</small></div></template></div><div class="memory-note"><Lightbulb :size="16" /><p>{{ currentRun.kind === 'understand' ? '空树也是二叉树；没有孩子的节点叫叶节点。接下来可以自己复述一下。' : '每到一个节点，先问自己：“它的左子树走完了吗？”空子树直接返回，不输出节点。' }}</p></div><div class="card-actions"><span>{{ currentRun.kind === 'understand' ? '由你确认这次是否初步了解' : '接下来试做一道，提示随时可用' }}</span><button class="primary-button" @click="preview.acknowledge(currentRun)">{{ currentRun.kind === 'understand' ? '我已初步了解' : '开始试一道' }}<ArrowRight :size="15" /></button></div></section>
 
-            <section v-else-if="stage === 'review' && reviewCard" class="learning-card review-card"><span class="content-kicker"><ListChecks :size="14" />选定范围 · {{ Object.keys(currentRun.reviewGrades).length + 1 }}/3</span><h2>{{ reviewCard.title }}</h2><p>先回忆，再翻卡核对。按这一次的真实感受选择就好。</p><button class="flash-card" :class="{ flipped }" :aria-pressed="flipped" @click="flipped = !flipped"><span class="flash-label">{{ flipped ? '参考内容' : '想一想' }}</span><strong>{{ flipped ? reviewCard.answer : reviewCard.prompt }}</strong><span class="flip-prompt"><RotateCcw :size="13" />{{ flipped ? '点击回到问题' : '点击翻卡核对' }}</span></button><div class="review-grades"><button :disabled="!flipped" @click="preview.grade(currentRun, reviewCard.id, 'forgot')"><span>忘了</span><small>这次没回忆起来</small></button><button :disabled="!flipped" @click="preview.grade(currentRun, reviewCard.id, 'hard')"><span>有些费劲</span><small>需要一点帮助</small></button><button :disabled="!flipped" @click="preview.grade(currentRun, reviewCard.id, 'good')"><span>回忆顺利</span><small>能自己说清楚</small></button></div><p class="quiet-note">处理复习项与独立解题验证是两种证据。这次选择不会更新真实复习排期。</p></section>
+            <section v-else-if="stage === 'review' && reviewCard" class="learning-card review-card"><span class="content-kicker"><ListChecks :size="14" />选定范围 · {{ Object.keys(currentRun.reviewGrades).length + 1 }}/3</span><h2>{{ reviewCard.title }}</h2><p>先回忆，再翻卡核对并自评。</p><button class="flash-card" :class="{ flipped }" :aria-pressed="flipped" @click="flipped = !flipped"><span class="flash-label">{{ flipped ? '参考内容' : '想一想' }}</span><strong>{{ flipped ? reviewCard.answer : reviewCard.prompt }}</strong><span class="flip-prompt"><RotateCcw :size="13" />{{ flipped ? '点击回到问题' : '点击翻卡核对' }}</span></button><div class="review-grades"><button :disabled="!flipped" @click="preview.grade(currentRun, reviewCard.id, 'forgot')"><span>忘了</span><small>这次没回忆起来</small></button><button :disabled="!flipped" @click="preview.grade(currentRun, reviewCard.id, 'hard')"><span>有些费劲</span><small>需要一点帮助</small></button><button :disabled="!flipped" @click="preview.grade(currentRun, reviewCard.id, 'good')"><span>回忆顺利</span><small>能自己说清楚</small></button></div><p class="quiet-note">处理复习项与独立解题验证是两种证据。这次选择不会更新真实复习排期。</p></section>
 
             <section v-else-if="question" class="learning-card question-card">
               <div class="question-topline"><span class="content-kicker"><span class="question-type">单选</span>{{ stage === 'verify' ? `独立验证 · ${currentRun.independentIds.length}/2` : '尝试练习' }}</span><span class="quiet-label">演示题</span></div>
-              <h2>这棵树的中序遍历序列是？</h2><p>先在心里走一遍，再选择你认为正确的序列。</p>
+              <h2>这棵树的中序遍历序列是？</h2>
               <div class="question-tree"><PreviewTree :nodes="question.nodes" /></div>
               <fieldset class="answer-options"><legend class="sr-only">选择中序遍历序列</legend><label v-for="(choice, index) in question.choices" :key="`${question.id}-${index}`" class="answer-option" :class="{ selected: selectedChoice === index, wrong: currentRun.pending?.choice === index && !currentRun.pending.correct, right: showExplanation && question.correct === index }"><input v-model="selectedChoice" type="radio" :name="question.id" :value="index" :disabled="!!currentRun.pending" /><span class="option-letter">{{ String.fromCharCode(65 + index) }}</span><span class="option-sequence">{{ choice }}</span><Check v-if="showExplanation && question.correct === index" :size="15" /></label></fieldset>
               <div v-if="!currentRun.pending && currentRun.helpedIds.includes(question.id)" class="assisted-note"><Lightbulb :size="14" />本题使用了帮助，会记为辅助练习；接下来换一道新题独立验证。</div>
-              <div v-if="currentRun.pending" class="answer-feedback" :class="{ correct: currentRun.pending.correct }" role="status"><CheckCircle2 v-if="currentRun.pending.correct" :size="19" /><Lightbulb v-else :size="19" /><div><strong>{{ !currentRun.pending.correct ? '这次还没走对，可以换个角度再想想。' : stage === 'verify' && currentRun.pending.assisted ? '辅助练习完成，独立验证还需要新题。' : stage === 'verify' ? '这一棵树，已独立通过。' : '答对了，接下来试试独立完成。' }}</strong><p>{{ !currentRun.pending.correct ? '你可以先看讲解，弄清每一步访问的时机。' : currentRun.pending.assisted ? '已保留使用帮助的记录，不把它计作独立验证。' : '结果已保留在这次演示任务中。' }}</p></div></div>
+              <div v-if="currentRun.pending" class="answer-feedback" :class="{ correct: currentRun.pending.correct }" role="status"><CheckCircle2 v-if="currentRun.pending.correct" :size="19" /><Lightbulb v-else :size="19" /><div><strong>{{ !currentRun.pending.correct ? '本次答案有误。' : stage === 'verify' && currentRun.pending.assisted ? '辅助练习完成，独立验证还需要新题。' : stage === 'verify' ? '本题独立验证通过。' : '回答正确。' }}</strong><p>{{ !currentRun.pending.correct ? '你可以先看讲解，弄清每一步访问的时机。' : currentRun.pending.assisted ? '已保留使用帮助的记录，不把它计作独立验证。' : '本次结果已记录。' }}</p></div></div>
               <div class="card-actions"><button class="text-button" @click="currentRun.pending ? showExplanation = !showExplanation : askForHelp()"><component :is="currentRun.pending ? BookOpen : MessageCircle" :size="15" />{{ currentRun.pending ? '看看讲解' : '给我一点提示' }}</button><button v-if="!currentRun.pending" class="primary-button" :disabled="selectedChoice === null" @click="submitAnswer">提交答案<ArrowRight :size="15" /></button><button v-else class="primary-button" @click="nextQuestion">{{ nextButtonText(currentRun) }}<ArrowRight :size="15" /></button></div>
             </section>
 
-            <section v-else class="learning-card resource-gap"><BookOpen :size="32" /><h2>这组演示题已经用完</h2><p>独立验证还未满足，已保留真实的演示进度。可以返回目标列表，或重置演示重新体验。</p><button class="secondary-button" @click="returnToOverview">保留目标，稍后继续</button></section>
-            <p v-if="!isFinished" class="session-bottom-note"><RotateCcw :size="13" />返回列表或离开页面，目标仍然保留。只有主动暂停或结束，才会改变状态。</p>
+            <section v-else class="learning-card resource-gap"><BookOpen :size="32" /><h2>示例题已用完</h2><p>独立验证尚未通过，已保留本标签页的试用进度。</p><button class="secondary-button" @click="returnToOverview">保留目标，稍后继续</button></section>
+            <p v-if="!isFinished" class="session-bottom-note"><RotateCcw :size="13" />返回列表不暂停目标。</p>
           </div>
 
           <aside class="session-aside">
-            <section class="contract-card"><div class="contract-icon"><Target :size="19" /></div><h3>这次，怎样算完成？</h3><p>{{ completionRule(currentRun) }}</p><div class="contract-progress"><span>活动进度</span><strong>{{ progressOf(currentRun).done }}<small> / {{ progressOf(currentRun).total }}</small></strong></div><div class="single-progress"><span :style="{ width: `${progressOf(currentRun).done / progressOf(currentRun).total * 100}%` }" /></div><div class="contract-footer">{{ currentRun.kind === 'review' ? '处理范围，不等于全部掌握' : currentRun.kind === 'understand' ? '初步理解，由你确认' : currentRun.kind === 'custom' ? '先匹配内容，再安排活动' : '辅助完成与独立验证分别记录' }}</div></section>
-            <section v-if="question && !isFinished && ['practice', 'verify'].includes(stage || '')" class="help-card"><div class="help-heading"><MessageCircle :size="17" /><h3>卡住了，也没关系</h3></div><p class="help-intro">先给一点方向，解题过程留给你。</p><div class="help-tabs"><button :class="{ active: !showExplanation }" @click="showExplanation = false">提示</button><button :disabled="!currentRun.pending" :class="{ active: showExplanation }" :title="!currentRun.pending ? '提交后可以查看讲解' : '查看本题讲解'" @click="showExplanation = true">讲解</button></div><template v-if="showExplanation && currentRun.pending"><div class="tutor-message"><span class="tutor-label"><BookOpen :size="12" />本题讲解</span><p>{{ question.explanation }}</p></div></template><template v-else-if="helpLevel"><div class="tutor-message"><span class="tutor-label"><Sparkles :size="12" />提示 {{ helpLevel }}</span><p>{{ helpLevel === 1 ? '先把整棵树分成左子树、根、右子树。只看左子树，你会从哪里开始？' : '遇到一个节点时，先递归处理它的左边。直到左边没有节点了，才访问当前节点，然后处理它的右边。' }}</p></div><button v-if="helpLevel < 2 && !currentRun.pending" class="secondary-button help-next" @click="askForHelp">再给一点方向<ChevronRight :size="13" /></button></template><template v-else><div class="help-empty"><Lightbulb :size="24" /><p>不确定从哪里开始？<br>可以先想清一个小步骤。</p></div><button class="secondary-button help-next" @click="askForHelp">{{ currentRun.pending ? '回顾解题思路' : '给我一点提示' }}<ChevronRight :size="13" /></button></template><p class="help-footnote">{{ stage === 'verify' && !currentRun.pending ? '这里也可以求助；使用帮助后，会另换新题验证。' : '讲解只在提交之后开放。' }}</p></section>
-            <div v-else class="session-reminder"><BookOpen :size="17" /><p>{{ isFinished ? '完成依据和学习过程分别保留，下一次可以从新的目标出发。' : '先完成眼前这个小活动，不用急着学完整章。' }}</p></div>
+            <section class="contract-card"><div class="contract-icon"><Target :size="19" /></div><h3>完成依据</h3><p>{{ completionRule(currentRun) }}</p><div class="contract-progress"><span>活动进度</span><strong>{{ progressOf(currentRun).done }}<small> / {{ progressOf(currentRun).total }}</small></strong></div><div class="single-progress"><span :style="{ width: `${progressOf(currentRun).done / progressOf(currentRun).total * 100}%` }" /></div><div class="contract-footer">{{ currentRun.kind === 'review' ? '处理范围，不等于全部掌握' : currentRun.kind === 'understand' ? '初步理解，由你确认' : currentRun.kind === 'custom' ? '先匹配内容，再安排活动' : '辅助完成与独立验证分别记录' }}</div></section>
+            <section v-if="question && !isFinished && ['practice', 'verify'].includes(stage || '')" class="help-card"><div class="help-heading"><MessageCircle :size="17" /><h3>题内帮助</h3></div><div class="help-tabs"><button :class="{ active: !showExplanation }" @click="showExplanation = false">提示</button><button :disabled="!currentRun.pending" :class="{ active: showExplanation }" :title="!currentRun.pending ? '提交后可以查看讲解' : '查看本题讲解'" @click="showExplanation = true">讲解</button></div><template v-if="showExplanation && currentRun.pending"><div class="tutor-message"><span class="tutor-label"><BookOpen :size="12" />本题讲解</span><p>{{ question.explanation }}</p></div></template><template v-else-if="helpLevel"><div class="tutor-message"><span class="tutor-label"><Sparkles :size="12" />提示 {{ helpLevel }}</span><p>{{ helpLevel === 1 ? '先把整棵树分成左子树、根、右子树。只看左子树，你会从哪里开始？' : '遇到一个节点时，先递归处理它的左边。直到左边没有节点了，才访问当前节点，然后处理它的右边。' }}</p></div><button v-if="helpLevel < 2 && !currentRun.pending" class="secondary-button help-next" @click="askForHelp">再给一点方向<ChevronRight :size="13" /></button></template><template v-else><button class="secondary-button help-next" @click="askForHelp">{{ currentRun.pending ? '回顾解题思路' : '给我一点提示' }}<ChevronRight :size="13" /></button></template><p class="help-footnote">{{ stage === 'verify' && !currentRun.pending ? '这里也可以求助；使用帮助后，会另换新题验证。' : '讲解只在提交之后开放。' }}</p></section>
           </aside>
         </div>
       </template>
     </div>
 
-    <el-dialog v-model="resetDialog" title="重新体验这版交互？" width="420px" align-center><p class="dialog-copy">将清空当前标签页内的演示目标，并恢复两个初始示例。真实学习记录不受影响。</p><template #footer><button class="secondary-button" @click="resetDialog = false">继续当前演示</button><button class="primary-button" @click="preview.reset(); resetDialog = false; filter = 'ongoing'">重置演示</button></template></el-dialog>
+    <el-dialog v-model="resetDialog" :title="integrated ? '清空试用记录？' : '重置示例？'" width="420px" align-center><p class="dialog-copy">{{ integrated ? '清除本标签页的试用目标和进度。' : '清除本标签页的试用目标，并恢复两个初始示例。' }}</p><template #footer><button class="secondary-button" @click="resetDialog = false">取消</button><button class="primary-button" @click="preview.reset(); resetDialog = false; filter = 'ongoing'">确认</button></template></el-dialog>
     <el-dialog v-model="endDialog" title="结束这次学习" width="440px" align-center><p class="dialog-copy">“{{ endTarget?.goal }}” 的已有进度会保留。尚未达到的要求会显示为未完成，不会因为结束就算作学会。</p><template #footer><button class="secondary-button" @click="endDialog = false">继续学习</button><button class="primary-button" @click="confirmEnd">结束并保留进度</button></template></el-dialog>
     <el-dialog v-model="freeDialog" title="自由练习" width="min(640px, 92vw)" align-center><div class="free-practice"><div class="free-note"><ArrowUpRight :size="15" />这是独立的演示练习，不附着到任何持续目标。</div><h3>这棵树的中序遍历序列是？</h3><PreviewTree :nodes="QUESTIONS[0]!.nodes" /><fieldset class="answer-options"><legend class="sr-only">选择自由练习的答案</legend><label v-for="(choice, index) in QUESTIONS[0]!.choices" :key="index" class="answer-option" :class="{ selected: freeChoice === index }"><input v-model="freeChoice" type="radio" name="free-practice" :value="index" :disabled="freeSubmitted" /><span class="option-letter">{{ String.fromCharCode(65 + index) }}</span><span class="option-sequence">{{ choice }}</span></label></fieldset><p v-if="freeSubmitted" class="free-result" role="status">{{ freeChoice === QUESTIONS[0]!.correct ? '答对了。' : '再回顾一下：先左子树，再根节点，再右子树。' }}这次独立练习已结束，原目标的进度保持不变。</p></div><template #footer><button class="secondary-button" @click="freeDialog = false">{{ currentRun ? '返回原目标' : '返回目标列表' }}</button><button v-if="!freeSubmitted" class="primary-button" :disabled="freeChoice === null" @click="freeSubmitted = true">提交演示答案</button></template></el-dialog>
   </div>
@@ -288,15 +292,9 @@ button { -webkit-tap-highlight-color: transparent; }
 .reset-link { margin-left: auto; }
 .text-button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--text-secondary); padding: 4px 0; font-size: 12px; }
 .text-button:hover, .back-link:hover { color: var(--color-primary); }
-.workspace-heading { display: flex; justify-content: space-between; gap: 24px; align-items: center; padding: 34px 0 25px; }
+.workspace-heading { display: flex; justify-content: space-between; gap: 24px; align-items: center; padding: 24px 0; }
 .eyebrow { display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 600; letter-spacing: 1.6px; color: var(--text-tertiary); }
-.eyebrow-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--color-primary); }
-.workspace-heading h1 { margin: 12px 0 10px; font-size: clamp(23px, 2.6vw, 32px); line-height: 1.4; font-weight: 650; letter-spacing: -.8px; }
-.workspace-heading h1 > span { color: var(--color-primary); }
-.workspace-heading p { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.8; }
-.heading-note { display: flex; gap: 12px; align-items: center; color: var(--text-tertiary); font-size: 11px; line-height: 1.9; }
-.heading-note > svg { color: var(--color-primary); }
-.heading-note strong { color: var(--text-secondary); font-weight: 500; }
+.workspace-heading h1 { margin: 0; font-size: 22px; line-height: 1.4; font-weight: 600; }
 .goal-composer { border: 1px solid var(--accent-border); border-radius: 17px; background: var(--bg-secondary); overflow: hidden; box-shadow: 0 6px 28px color-mix(in srgb, var(--accent-soft) 35%, transparent); }
 .goal-composer > label { display: flex; gap: 8px; align-items: center; padding: 22px 25px 0; font-size: 13px; font-weight: 600; }
 .goal-composer > label svg { color: var(--color-primary); }
@@ -327,7 +325,7 @@ textarea::placeholder { color: var(--text-tertiary); opacity: .8; }
 .source-entries strong { display: block; font-size: 11px; font-weight: 600; }
 .source-entries small { display: block; font-size: 10px; color: var(--text-tertiary); margin-top: 5px; }
 .source-entries > button > svg { margin-left: auto; color: var(--text-tertiary); flex-shrink: 0; }
-.overview-grid, .session-grid { display: grid; grid-template-columns: minmax(0, 1fr) 278px; gap: 24px; align-items: start; }
+.session-grid { display: grid; grid-template-columns: minmax(0, 1fr) 278px; gap: 24px; align-items: start; }
 .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
 .section-heading h2 { font-size: 14px; font-weight: 600; margin: 0; }
 .section-heading h2 > span { font-size: 10px; font-weight: 400; color: var(--text-tertiary); margin-left: 10px; }
@@ -336,7 +334,8 @@ textarea::placeholder { color: var(--text-tertiary); opacity: .8; }
 .task-tabs button { display: flex; align-items: center; gap: 6px; padding: 0 0 11px; border: none; border-bottom: 2px solid transparent; color: var(--text-tertiary); font-size: 11px; background: none; }
 .task-tabs button.active { color: var(--text-primary); border-bottom-color: var(--color-primary); }
 .task-tabs button > span { font-size: 9px; background: var(--bg-container); padding: 1px 5px; border-radius: 4px; }
-.task-card { background: var(--bg-secondary); border: 1px solid var(--bg-divider); border-radius: 12px; padding: 19px 20px 15px; margin-bottom: 12px; transition: border-color .15s; }
+.task-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.task-card { background: var(--bg-secondary); border: 1px solid var(--bg-divider); border-radius: 12px; padding: 19px 20px 15px; transition: border-color .15s; }
 .task-card:hover { border-color: var(--accent-border); }
 .task-topline, .task-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .task-source { display: inline-flex; align-items: center; gap: 6px; color: var(--text-tertiary); font-size: 10px; }
@@ -357,18 +356,6 @@ textarea::placeholder { color: var(--text-tertiary); opacity: .8; }
 .icon-button { display: inline-flex; justify-content: center; align-items: center; width: 31px; height: 31px; border: 1px solid var(--bg-divider); border-radius: 7px; background: var(--bg-secondary); color: var(--text-tertiary); flex-shrink: 0; }
 .icon-button:hover { color: var(--color-primary); border-color: var(--accent-border); }
 .continue-button { display: flex; align-items: center; justify-content: center; gap: 9px; color: var(--color-primary); border: none; border-radius: 6px; padding: 7px 9px; background: var(--accent-soft); font-size: 10px; }
-.independent-practice { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 17px; padding: 0 2px; color: var(--text-tertiary); font-size: 10px; }
-.independent-practice .text-button { font-size: 10px; }
-.how-card { padding: 23px 21px 0; background: var(--bg-secondary); border: 1px solid var(--bg-divider); border-radius: 12px; }
-.how-card h3 { font-size: 19px; font-weight: 500; line-height: 1.7; letter-spacing: -.4px; margin: 11px 0 23px; }
-.how-step { display: flex; gap: 10px; margin-bottom: 23px; }
-.how-step > span { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: var(--text-secondary); border: 1px solid var(--bg-divider); flex-shrink: 0; }
-.how-step strong { display: block; margin: 3px 0 5px; font-size: 11px; font-weight: 600; }
-.how-step p { margin: 0; color: var(--text-tertiary); font-size: 10px; line-height: 1.8; }
-.how-footer { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--bg-divider); padding: 15px 0; font-size: 10px; color: var(--text-secondary); }
-.preview-footnote { display: flex; align-items: flex-start; gap: 8px; color: var(--text-tertiary); padding: 17px 5px; }
-.preview-footnote svg { flex-shrink: 0; margin-top: 2px; }
-.preview-footnote p { margin: 0; font-size: 10px; line-height: 1.9; }
 .empty-state { padding: 42px 16px; text-align: center; background: var(--bg-secondary); border: 1px dashed var(--bg-divider); border-radius: 12px; }
 .empty-state > svg { color: var(--text-tertiary); }
 .empty-state h3 { font-size: 13px; margin: 14px 0 8px; }
@@ -432,21 +419,15 @@ textarea::placeholder { color: var(--text-tertiary); opacity: .8; }
 .help-heading { display: flex; align-items: center; gap: 7px; }
 .help-heading > svg { color: var(--text-secondary); }
 .help-heading h3 { margin: 0; }
-.help-intro { font-size: 10px; color: var(--text-tertiary); margin: 10px 0 16px; }
 .help-tabs { display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--bg-divider); }
 .help-tabs button { padding: 0 0 8px; border: none; border-bottom: 2px solid transparent; color: var(--text-tertiary); background: none; font-size: 10px; }
 .help-tabs button.active { color: var(--color-primary); border-bottom-color: var(--color-primary); }
-.help-empty { text-align: center; padding: 24px 0 15px; color: var(--text-tertiary); }
-.help-empty > p { font-size: 10px; line-height: 1.9; margin: 9px 0 0; }
 .help-next { width: 100%; font-size: 10px; padding: 8px; }
 .tutor-message { background: var(--bg-container); border-radius: 7px; margin: 15px 0 11px; padding: 12px; }
 .tutor-label { display: inline-flex; align-items: center; gap: 5px; font-size: 9px; color: var(--color-primary); }
 .tutor-message p { color: var(--text-secondary); font-size: 11px; line-height: 1.9; margin: 8px 0 0; }
 .help-footnote { color: var(--text-tertiary); font-size: 9px; line-height: 1.8; margin: 13px 0 0; }
-.session-reminder, .session-bottom-note { display: flex; gap: 7px; color: var(--text-tertiary); font-size: 10px; line-height: 1.9; }
-.session-reminder { padding: 2px 5px; }
-.session-reminder svg { flex-shrink: 0; margin-top: 3px; }
-.session-reminder p { margin: 0; }
+.session-bottom-note { display: flex; gap: 7px; color: var(--text-tertiary); font-size: 10px; line-height: 1.9; }
 .session-bottom-note { padding: 0 4px; margin-top: 13px; align-items: flex-start; }
 .session-bottom-note svg { flex-shrink: 0; margin-top: 3px; }
 .order-cards { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-top: 24px; }
@@ -505,8 +486,7 @@ textarea::placeholder { color: var(--text-tertiary); opacity: .8; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (max-width: 1120px) {
   .workspace { padding: 22px 27px 45px; }
-  .overview-grid, .session-grid { grid-template-columns: minmax(0, 1fr) 248px; gap: 17px; }
-  .heading-note { display: none; }
+  .session-grid { grid-template-columns: minmax(0, 1fr) 248px; gap: 17px; }
   .task-bottom > span { font-size: 8px; }
   .source-entries > button { padding: 13px 11px; gap: 8px; }
   .source-entries small { font-size: 9px; }
@@ -514,8 +494,7 @@ textarea::placeholder { color: var(--text-tertiary); opacity: .8; }
   .option-sequence { letter-spacing: .4px; font-size: 12px; }
 }
 @media (max-width: 900px) {
-  .overview-grid, .session-grid { grid-template-columns: minmax(0, 1fr); }
-  .overview-aside { display: none; }
+  .session-grid { grid-template-columns: minmax(0, 1fr); }
   .session-aside { display: grid; grid-template-columns: 1fr 1fr; }
   .session-title-row { align-items: flex-start; }
   .session-title-row h1 { font-size: 20px; }
@@ -523,12 +502,12 @@ textarea::placeholder { color: var(--text-tertiary); opacity: .8; }
   .source-entries { gap: 8px; }
 }
 @media (max-width: 620px) {
+  .task-list { grid-template-columns: 1fr; }
   .workspace { padding: 17px 15px 35px; }
   .preview-bar { font-size: 9px; gap: 8px; flex-wrap: wrap; }
   .preview-bar > span:nth-child(2) { font-size: 9px; }
   .workspace-heading { padding: 25px 0 20px; }
   .workspace-heading h1 { font-size: 23px; }
-  .workspace-heading p { font-size: 11px; }
   .goal-composer > label { padding: 18px 17px 0; }
   .goal-input-wrap { padding: 12px 17px 0; }
   textarea { font-size: 13px; min-height: 90px; }

@@ -9,22 +9,25 @@ import {
 } from './model'
 
 /** 独立演示缓存：匿名按标签页、登录后按账号分区；不使用正式任务/作答服务。 */
-export function useLearningPreview() {
+export function useLearningPreview(options: { integrated?: boolean } = {}) {
   const route = useRoute()
   const router = useRouter()
   const auth = useAuthStore()
+  // 正式站点的试用区与公开预览分开，既不导入访客示例，也不冒充正式任务账本。
+  const prefix = options.integrated ? 'learning-goal-trial:v1' : 'learning-ui-preview:v1'
+  const initialRuns = () => options.integrated ? [] : seedPreviewRuns()
   const storageKey = computed(() => {
     void auth.token
-    if (!auth.token) return 'learning-ui-preview:v1:guest'
-    try { return accountStorageKey('learning-ui-preview:v1') } catch { return null }
+    if (!auth.token) return `${prefix}:guest`
+    try { return accountStorageKey(prefix) } catch { return null }
   })
   const runs = ref<PreviewRun[]>([])
   const storageNotice = ref('')
 
   function load() {
     try {
-      runs.value = (storageKey.value && restorePreviewRuns(sessionStorage.getItem(storageKey.value))) || seedPreviewRuns()
-    } catch { runs.value = seedPreviewRuns() }
+      runs.value = (storageKey.value && restorePreviewRuns(sessionStorage.getItem(storageKey.value))) || initialRuns()
+    } catch { runs.value = initialRuns() }
   }
   load()
   watch(storageKey, load)
@@ -32,7 +35,7 @@ export function useLearningPreview() {
     if (!storageKey.value) return
     try {
       sessionStorage.setItem(storageKey.value, JSON.stringify({ version: 1, runs: value }))
-    } catch { storageNotice.value = '此浏览器未能保存演示进度，刷新后会回到示例。' }
+    } catch { storageNotice.value = '未能保存本标签页的试用进度。' }
   }, { deep: true, immediate: true, flush: 'sync' })
 
   const currentRun = computed(() => typeof route.query.task === 'string'
@@ -61,7 +64,7 @@ export function useLearningPreview() {
     run.status = 'ended'
   }
   function reset() {
-    runs.value = seedPreviewRuns()
+    runs.value = initialRuns()
     storageNotice.value = ''
     overview()
   }
