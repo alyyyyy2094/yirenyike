@@ -275,7 +275,8 @@ function nextButtonText(run: PreviewRun) {
 </template>
 
 <style scoped lang="scss">
-.learning-preview { min-height: 100%; color: var(--text-primary); background: var(--bg-primary); }
+/* 工作台主区固定高度且裁切溢出，页面自身必须承接滚动。 */
+.learning-preview { height: 100%; overflow-y: auto; color: var(--text-primary); background: var(--bg-primary); }
 .workspace { max-width: 1216px; margin: 0 auto; padding: 26px 42px 60px; }
 button, textarea { font: inherit; }
 button { cursor: pointer; }
