@@ -109,6 +109,49 @@ it('切换任务立即清空旧题、提示和错误，不等待新任务返回'
   expect(state.error.value).toBe('')
 })
 
+it('辅导刷新只读持久结果，疑问和权限不混入普通提交', async () => {
+  context.route.query.task = run.id
+  const saved = { ...run, tutorings: [{ id: 'saved', status: 'completed', result: { text: '保存的提示' } }] } as unknown as LearningRun
+  context.api.read.mockResolvedValue(saved)
+  const state = start()
+  await state.load()
+  expect(state.currentRun.value?.tutorings?.[0]?.result?.text).toBe('保存的提示')
+  expect(context.api.mutate).not.toHaveBeenCalled()
+  context.api.mutate.mockResolvedValue({ run: saved })
+  await state.tutor(run.id, 'attempts', 'hint', '  这一步如何思考？  ')
+  expect(context.api.mutate.mock.calls[0][0]).toBe(`/learning/attempts/${run.id}/tutor`)
+  expect(context.api.mutate.mock.calls[0][1]).toMatchObject({ request_kind: 'hint', student_question: '这一步如何思考？', expected_version: 7 })
+})
+
+it('辅导响应丢失沿用同一请求重试，不增加新交互', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  context.api.mutate.mockRejectedValueOnce(new Error('响应丢失')).mockResolvedValueOnce({ run })
+  await state.tutor(run.id, 'activities', 'explanation', '解释规则')
+  const original = context.api.mutate.mock.calls[0]
+  await state.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(original)
+  expect(state.pending.value).toBeNull()
+})
+
+it('辅导迟到结果在切任务后不覆盖新活动', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  let resolve!: (value: unknown) => void
+  context.api.mutate.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const operation = state.tutor(run.id, 'attempts', 'hint', '给一个方向')
+  const other = { ...run, id: '87654321-1234-1234-1234-123456789012' }
+  context.api.read.mockResolvedValue(other)
+  context.route.query.task = other.id
+  await nextTick()
+  await state.readCurrent()
+  resolve({ run })
+  await operation
+  expect(state.currentRun.value?.id).toBe(other.id)
+})
+
 it('刷新仅读取状态，不进入活动、不重放提交', async () => {
   context.route.query.task = run.id
   const state = start()

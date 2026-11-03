@@ -1,0 +1,37 @@
+"""辅导请求与受限内容；身份、权限及调用次数由后端提供。"""
+import re
+from typing import Annotated, Literal
+from pydantic import Field, field_validator
+from app.schemas.learning_run import RunBody, RunCommand
+
+
+class RequestTutoring(RunCommand):
+    request_kind: Literal['hint', 'explanation']
+    student_question: Annotated[str, Field(min_length=1, max_length=1000)]
+
+    @field_validator('student_question')
+    @classmethod
+    def question(cls, value):
+        if not value.strip():
+            raise ValueError('请填写具体疑问')
+        return value.strip()
+
+
+class TutoringContent(RunBody):
+    text: Annotated[str, Field(min_length=1, max_length=3000)]
+    reference_answer_included: bool
+    citation_resource_ids: list[str] = Field(max_length=3)
+
+
+def check_hint(text, options):
+    """只拦截明显泄题；语义边界仍需真实输出抽检。"""
+    compact = re.sub(r'\W+', '', text).lower()
+    if len(text) > 350 or re.search(r'(?<![a-zA-Z])[A-D](?![a-zA-Z])|[甲乙丙丁]选项|正确答案|答案是|应选|选第', text,re.IGNORECASE):
+        raise ValueError('提示不能给出选项或完整答案')
+    if re.search(r'(?:[A-Za-z0-9]+\s*[,，、→\-]\s*){2,}[A-Za-z0-9]+', text):
+        raise ValueError('提示不能输出完整操作或遍历序列')
+    for option in options:
+        answer_text = re.sub(r'^[A-Da-d][.、:：)）]\s*', '', option)
+        candidate = re.sub(r'\W+', '', answer_text).lower()
+        if len(candidate) >= 3 and candidate in compact:
+            raise ValueError('提示不能复述候选答案')

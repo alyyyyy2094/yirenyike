@@ -1,5 +1,5 @@
 """持续学习任务、受控资源和真实执行证据；原学习账本继续由既有服务更新。"""
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func
 from app.core.database import Base
 
 
@@ -142,3 +142,26 @@ class LearningDiagnosis(Base):
     error_code = Column(String(80), nullable=True)
     started_at = Column(DateTime, nullable=False)
     finished_at = Column(DateTime, nullable=True)
+
+
+class LearningTutoring(Base):
+    __tablename__ = 'learning_tutorings'
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey('students.stu_id'), nullable=False, index=True)
+    run_id = Column(String(64), ForeignKey('learning_runs.id'), nullable=False, index=True)
+    activity_id = Column(String(64), ForeignKey('learning_activities.id'), nullable=False, index=True)
+    attempt_id = Column(String(64), ForeignKey('learning_attempts.id'), nullable=True)
+    target_kind = Column(String(24), nullable=False)
+    request_kind = Column(String(24), nullable=False)
+    student_question = Column(Text, nullable=False)
+    answer_permission = Column(String(24), nullable=False)
+    evidence_digest = Column(String(64), nullable=False)
+    status = Column(String(24), nullable=False)
+    model_reserved = Column(Boolean, nullable=False, default=False)
+    model_input = Column(JSON, nullable=True)
+    result = Column(JSON, nullable=True)
+    call_record = Column(JSON, nullable=True)
+    error_code = Column(String(80), nullable=True)
+    started_at = Column(DateTime, nullable=False)
+    finished_at = Column(DateTime, nullable=True)
+    __table_args__ = (CheckConstraint("target_kind IN ('current_activity','submitted_attempt') AND request_kind IN ('hint','explanation') AND (target_kind != 'submitted_attempt' OR (attempt_id IS NOT NULL AND request_kind = 'explanation'))", name='ck_tutoring_target'),)

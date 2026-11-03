@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LearningTutoringHistory from '@/features/learning-runs/LearningTutoringHistory.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
@@ -30,6 +31,7 @@ const disabled = computed(() => busy.value || reading.value || (!currentRun.valu
 const busyText = computed(() => {
   const path = pending.value?.path ?? ''
   if (path.endsWith('/diagnose')) return '正在分析已提交作答，完成后会保存结果。'
+  if (path.endsWith('/tutor')) return '正在生成辅导，帮助记录已保存。完成后可刷新查看。'
   if (path.endsWith('/submit')) return '正在提交作答，结果返回前请勿重复操作。'
   if (path.endsWith('/recover')) return '正在恢复已保存结果的同步状态。'
   if (path.endsWith('/help')) return '正在读取提示并记录帮助使用。'
@@ -37,6 +39,18 @@ const busyText = computed(() => {
   if (path === '/learning/runs') return '正在生成学习安排，请等待服务端返回结果。'
   return '正在更新任务状态，请稍候。'
 })
+const questions = ref<Record<string, string>>({})
+function tutorsFor(activityId: string, submitted = false) { return (currentRun.value?.tutorings ?? []).filter(t => t.activity_id === activityId && (t.target_kind === 'submitted_attempt') === submitted) }
+function tutorDisabled(activityId: string) { return disabled.value || !['active', 'completed', 'blocked'].includes(currentRun.value?.status ?? '') || (currentRun.value?.tutoring_budget?.remaining ?? 1) <= 0 || (currentRun.value?.tutoring_budget?.remaining_by_activity[activityId] ?? 1) <= 0 }
+function askCurrent() {
+  const activity = currentActivity.value
+  if (!activity) return
+  const question = questions.value[activity.id]?.trim() || (activity.attempt ? '这一步应该关注什么？请给一个思考方向。' : '请解释这段资料的核心规则和容易混淆之处。')
+  return tasks.tutor(activity.attempt?.id ?? activity.id, activity.attempt ? 'attempts' : 'activities', activity.attempt ? 'hint' : 'explanation', question)
+}
+function explainAttempt(activityId: string, attemptId: string) {
+  return tasks.tutor(attemptId, 'attempts', 'explanation', questions.value['submitted:' + activityId]?.trim() || '请结合这一次作答解释解题过程和易错点。')
+}
 function diagnosesFor(attemptId: string) { return (currentRun.value?.diagnoses ?? []).filter(d => d.attempt_id === attemptId) }
 const diagnosisLabels: Record<string, string> = { pending: '分析中，稍后刷新读取', completed: '分析已保存', deferred: '先处理记录或资源问题', failed: '分析暂未完成，可主动重试', stale: '证据已变化，可重新分析' }
 watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
@@ -46,7 +60,7 @@ watch(lastResult, async value => {
   await nextTick()
   resultElement.value?.scrollIntoView({ block: 'nearest' })
 })
-watch(() => currentRun.value?.id, () => { endConfirm.value = false; choice.value = '' })
+watch(() => currentRun.value?.id, () => { endConfirm.value = false; choice.value = ''; questions.value = {} })
 watch(() => auth.token, () => {
   goal.value = ''
   choice.value = ''
@@ -119,6 +133,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <p>{{ currentRun.explanation.arrangement }}</p><p>{{ currentRun.explanation.completion }}</p>
         <small>{{ currentRun.explanation.basis_status }}</small>
       </section>
+      <p v-if="currentRun.tutoring_budget" class="muted">本任务 AI 辅导剩余 {{ currentRun.tutoring_budget.remaining }} 次，每个活动最多2次；失败请求也占次数。</p>
       <section v-if="currentRun.status === 'awaiting_confirmation' && currentRun.proposal" class="card">
         <h2>本次安排</h2><p>{{ currentRun.proposal.goal_summary }}</p>
         <ol class="activity-list"><li v-for="(activity, index) in currentRun.proposal.activities" :key="index"><span>{{ modeLabels[activity.mode] }}</span>{{ activity.title }}</li></ol>
@@ -141,9 +156,14 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           <template v-else><p class="question">{{ view.content.question_description }}</p>
             <label v-for="(option, index) in view.content.question_options" :key="option" class="option" :class="{ checked: choice === 'ABCD'[index] }"><input v-model="choice" type="radio" name="learning-answer" :value="'ABCD'[index]" :disabled="disabled" />{{ option }}</label>
             <p v-if="hint" class="message hint"><Lightbulb :size="16" />{{ hint }}</p>
-            <div class="actions"><button :disabled="disabled || !choice" class="primary" @click="tasks.submit(choice)">提交答案</button><button :disabled="disabled" @click="tasks.help">需要提示</button></div>
+            <div class="actions"><button :disabled="disabled || !choice" class="primary" @click="tasks.submit(choice)">提交答案</button><button :disabled="disabled" @click="tasks.help">通用提示</button></div>
+            <p v-if="currentActivity.attempt?.assisted" class="muted">已请求过本题帮助，本题记为辅助练习。</p>
             <p v-if="currentActivity.mode === 'independent_check'" class="muted">使用提示后，本题会作为辅助练习，系统将另选新题验证。</p>
           </template>
+          <div class="tutor-form"><label :for="'tutor-' + currentActivity.id">对当前内容的疑问（选填）</label>
+            <textarea :id="'tutor-' + currentActivity.id" v-model="questions[currentActivity.id]" rows="2" maxlength="1000" placeholder="描述你卡住的一步，也可以直接使用默认提问" :disabled="disabled" />
+            <button :disabled="tutorDisabled(currentActivity.id)" @click="askCurrent">{{ currentActivity.attempt ? 'AI提示' : '解释这段内容' }}</button>
+          </div>
           <button v-if="view.content.body" class="primary" :disabled="disabled" @click="tasks.acknowledge">已阅读，进入练习</button>
         </template>
         <button v-else class="primary" :disabled="disabled" @click="tasks.enter">{{ currentActivity.status === 'in_progress' ? '继续当前活动' : '进入活动' }}</button>
@@ -154,6 +174,14 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       <section v-if="currentRun.activities.length" class="card"><h2>任务进度</h2><ol class="activity-list"><li v-for="activity in currentRun.activities" :key="activity.id">
           <span>{{ activity.status === 'completed' ? '已完成' : activity.status === 'replaced' ? '已换题' : activity.status === 'in_progress' ? '当前活动' : '待完成' }}</span>{{ activity.title }}
           <small v-if="activity.attempt?.answer_saved">{{ activity.attempt.assisted ? '使用过帮助' : '未使用本题帮助' }} · {{ activity.attempt.correct ? '正确' : '需练习' }}</small>
+          <LearningTutoringHistory :records="tutorsFor(activity.id)" />
+          <div v-if="activity.attempt?.status === 'synced'" class="tutor-form">
+            <label :for="'explain-' + activity.id">对这次作答的疑问（选填）</label>
+            <textarea :id="'explain-' + activity.id" v-model="questions['submitted:' + activity.id]" maxlength="1000" rows="2" placeholder="例如：我为什么会选错？" :disabled="disabled" />
+            <button :disabled="tutorDisabled(activity.id)" @click="explainAttempt(activity.id, activity.attempt.id)">讲解这次作答</button>
+            <p class="muted">讲解依据这次已提交作答，不修改原判分和验证结果。</p>
+          </div>
+          <LearningTutoringHistory :records="tutorsFor(activity.id, true)" />
           <div v-if="activity.attempt?.answer_saved" class="diagnosis">
             <button :disabled="busy || reading || resultLoading" @click="tasks.readResult(activity.attempt!.id)">{{ resultLoading ? '正在读取作答…' : '查看作答结果与解析' }}</button>
             <button :disabled="disabled" @click="tasks.diagnose(activity.attempt!.id)">{{ diagnosesFor(activity.attempt.id).length ? '再次请求分析（成功结果会复用）' : '分析这次作答' }}</button>
@@ -180,6 +208,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
 
 <style scoped>
 .learning-tasks { height: 100%; overflow-y: auto; padding: 28px 40px 64px; color: var(--text-primary); }
+.tutor-form { margin: 16px 0; display: grid; gap: 10px; font-size: 13px; } .tutor-form button { justify-self: start; }
 .diagnosis { margin: 14px 0 0 84px; } .diagnosis h3 { font-size: 14px; font-weight: 500; }
 .learning-tasks > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
 .page-heading, .list-heading, .form-row, .task-card > div, .task-header { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
