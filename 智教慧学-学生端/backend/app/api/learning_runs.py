@@ -1,0 +1,105 @@
+"""登录学生的真实持续学习任务接口；资源和结论均由服务端核验。"""
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.account_scope import visible
+from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.models.course import Course
+from app.models.kg_graph import KgGraph
+from app.models.learning_run import LearningTopic
+from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal
+from app.services.learning_topics import TOPICS, topic, resolve_goal
+from app.services.learning_catalog import verify_catalog
+from app.services.learning_run_service import LearningRunService
+
+router = APIRouter()
+
+
+@router.get('/attempts/{attempt_id}/diagnosis')
+async def read_diagnosis(attempt_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.learning_diagnosis_service import LearningDiagnosisService
+    return await LearningDiagnosisService().read(db, user['id'], attempt_id)
+
+
+@router.post('/attempts/{attempt_id}/diagnose')
+async def request_diagnosis(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.learning_diagnosis_service import LearningDiagnosisService
+    return await LearningDiagnosisService().request(db, user['id'], attempt_id, data)
+
+
+@router.get("/catalogs")
+async def catalogs(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(Course.course_id, Course.course_name, LearningTopic.revision, LearningTopic.scope)
+        .join(LearningTopic, LearningTopic.course_id == Course.course_id)
+        .join(KgGraph, KgGraph.id == Course.kg_id)
+        .where(visible(Course, user["id"]), visible(KgGraph, user["id"]), KgGraph.status == "completed",
+               Course.course_name == "数据结构", LearningTopic.kg_id == Course.kg_id))).all()
+    return [dict(course_id=r.course_id, course_name=r.course_name, catalog_version=r.revision,
+                 scope=r.scope, scope_label=topic(r.scope)["label"], completion_policy=topic(r.scope)["policy"]) for r in rows if r.scope in TOPICS]
+
+
+@router.post("/goals/resolve")
+async def resolve(data: ResolveGoal, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await LearningRunService()._course(db, user["id"], data.course_id)
+    available = []
+    for row in await catalogs(user, db):
+        if row["course_id"] == data.course_id:
+            await verify_catalog(db, row["course_id"], row["scope"])
+            available.append(row)
+    # 有限目录匹配只读、不调用模型，不需要模型幂等预留或扩大预算。
+    return resolve_goal(data.goal, available)
+
+
+@router.get("/runs")
+async def runs(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().list_runs(db, user["id"])
+
+
+@router.post("/runs")
+async def create_run(data: CreateRun, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().create(db, user["id"], data)
+
+
+@router.get("/runs/{run_id}")
+async def read_run(run_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().read(db, user["id"], run_id)
+
+
+@router.post("/runs/{run_id}/commands")
+async def control_run(run_id: str, data: ControlRun, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().control(db, user["id"], run_id, data)
+
+
+@router.post("/activities/{activity_id}/enter")
+async def enter(activity_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().enter(db, user["id"], activity_id, data)
+
+
+@router.post("/activities/{activity_id}/acknowledge")
+async def acknowledge(activity_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().acknowledge(db, user["id"], activity_id, data)
+
+
+@router.post("/attempts/{attempt_id}/help")
+async def help_attempt(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().help(db, user["id"], attempt_id, data)
+
+
+@router.post("/attempts/{attempt_id}/submit")
+async def submit_attempt(attempt_id: str, data: SubmitAttempt, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().submit(db, user["id"], attempt_id, data)
+
+
+@router.get("/attempts/{attempt_id}/result")
+async def attempt_result(attempt_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().attempt_result(db, user["id"], attempt_id)
+
+
+@router.post("/attempts/{attempt_id}/recover")
+async def recover_attempt(attempt_id: str, data: RunBody, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    service = LearningRunService()
+    # 回补针对已保存的不可变尝试，不重放客户端答案，也不覆盖其他活动进度。
+    await service.recover(db, user["id"], attempt_id)
+    return await service.attempt_result(db, user["id"], attempt_id)

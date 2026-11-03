@@ -1,0 +1,137 @@
+{
+  "$defs": {
+    "CallBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "model_requests": {
+          "default": 4,
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Model Requests",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "default": 6,
+          "maximum": 6,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        }
+      },
+      "title": "CallBudget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "student_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Student Id",
+      "type": "string"
+    },
+    "course_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Course Id",
+      "type": "string"
+    },
+    "command_request_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Command Request Id",
+      "type": "string"
+    },
+    "learning_run_id": {
+      "anyOf": [
+        {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Learning Run Id"
+    },
+    "task_version": {
+      "minimum": 0,
+      "title": "Task Version",
+      "type": "integer"
+    },
+    "goal_version": {
+      "minimum": 1,
+      "title": "Goal Version",
+      "type": "integer"
+    },
+    "snapshot_version": {
+      "minimum": 0,
+      "title": "Snapshot Version",
+      "type": "integer"
+    },
+    "evidence_version": {
+      "minimum": 0,
+      "title": "Evidence Version",
+      "type": "integer"
+    },
+    "catalog_version": {
+      "minimum": 0,
+      "title": "Catalog Version",
+      "type": "integer"
+    },
+    "trace_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "focus_evidence_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Focus Evidence Id",
+      "type": "string"
+    },
+    "evidence_digest": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Evidence Digest",
+      "type": "string"
+    },
+    "capability_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Capability Id",
+      "type": "string"
+    },
+    "budget": {
+      "$ref": "#/$defs/CallBudget"
+    }
+  },
+  "required": [
+    "student_id",
+    "course_id",
+    "command_request_id",
+    "learning_run_id",
+    "task_version",
+    "goal_version",
+    "snapshot_version",
+    "evidence_version",
+    "catalog_version",
+    "trace_id",
+    "focus_evidence_id",
+    "evidence_digest",
+    "capability_id",
+    "budget"
+  ],
+  "title": "DiagnosisContext",
+  "type": "object"
+}

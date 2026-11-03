@@ -1,0 +1,137 @@
+{
+  "synthetic": true,
+  "trusted_context": {
+    "student_id": "fixture:student-a",
+    "course_id": "fixture:data-structures",
+    "command_request_id": "fixture:command-normal",
+    "learning_run_id": "fixture:run-inorder",
+    "task_version": 1,
+    "goal_version": 1,
+    "snapshot_version": 1,
+    "evidence_version": 1,
+    "catalog_version": 1,
+    "trace_id": "fixture:trace-normal",
+    "completion_policy": {
+      "required_distinct_new_trees": 2,
+      "require_unassisted": true
+    }
+  },
+  "input": {
+    "schema_version": "learning-planning.v0.1",
+    "command_request_id": "fixture:command-normal",
+    "goal": {
+      "text": "我想在三十分钟内独立完成二叉树的中序遍历",
+      "scope": "binary_tree.inorder",
+      "scope_confirmed": true,
+      "time_budget_minutes": 30
+    },
+    "task": {
+      "learning_run_id": "fixture:run-inorder",
+      "task_version": 1,
+      "goal_version": 1
+    },
+    "learner_snapshot": {
+      "student_id": "fixture:student-a",
+      "course_id": "fixture:data-structures",
+      "snapshot_version": 1,
+      "evidence_version": 1,
+      "history_available": true,
+      "personalization_enabled": true,
+      "seen_resource_ids": [
+        "fixture:resource-practice-01"
+      ],
+      "assisted_resource_ids": []
+    },
+    "catalog_version": 1,
+    "candidates": [
+      {
+        "candidate_id": "fixture:material-01",
+        "resource_id": "fixture:resource-material-01",
+        "resource_version": "fixture:revision-1",
+        "course_id": "fixture:data-structures",
+        "scope": "binary_tree.inorder",
+        "kind": "material",
+        "visibility": "shared",
+        "owner_id": null,
+        "reviewed": true,
+        "allowed_modes": [
+          "learn"
+        ],
+        "novelty": "unseen",
+        "tree_shape_id": null,
+        "estimated_minutes": 4
+      },
+      {
+        "candidate_id": "fixture:practice-01",
+        "resource_id": "fixture:resource-practice-01",
+        "resource_version": "fixture:revision-1",
+        "course_id": "fixture:data-structures",
+        "scope": "binary_tree.inorder",
+        "kind": "question",
+        "visibility": "shared",
+        "owner_id": null,
+        "reviewed": true,
+        "allowed_modes": [
+          "practice"
+        ],
+        "novelty": "seen",
+        "tree_shape_id": "fixture:tree-practice",
+        "estimated_minutes": 3
+      },
+      {
+        "candidate_id": "fixture:verify-01",
+        "resource_id": "fixture:resource-verify-01",
+        "resource_version": "fixture:revision-1",
+        "course_id": "fixture:data-structures",
+        "scope": "binary_tree.inorder",
+        "kind": "question",
+        "visibility": "shared",
+        "owner_id": null,
+        "reviewed": true,
+        "allowed_modes": [
+          "independent_check"
+        ],
+        "novelty": "unseen",
+        "tree_shape_id": "fixture:tree-left-heavy",
+        "estimated_minutes": 4
+      },
+      {
+        "candidate_id": "fixture:verify-02",
+        "resource_id": "fixture:resource-verify-02",
+        "resource_version": "fixture:revision-1",
+        "course_id": "fixture:data-structures",
+        "scope": "binary_tree.inorder",
+        "kind": "question",
+        "visibility": "shared",
+        "owner_id": null,
+        "reviewed": true,
+        "allowed_modes": [
+          "independent_check"
+        ],
+        "novelty": "unseen",
+        "tree_shape_id": "fixture:tree-right-heavy",
+        "estimated_minutes": 4
+      },
+      {
+        "candidate_id": "fixture:verify-03",
+        "resource_id": "fixture:resource-verify-03",
+        "resource_version": "fixture:revision-1",
+        "course_id": "fixture:data-structures",
+        "scope": "binary_tree.inorder",
+        "kind": "question",
+        "visibility": "shared",
+        "owner_id": null,
+        "reviewed": true,
+        "allowed_modes": [
+          "independent_check"
+        ],
+        "novelty": "unseen",
+        "tree_shape_id": "fixture:tree-mixed",
+        "estimated_minutes": 4
+      }
+    ]
+  },
+  "expected": {
+    "status": "proposed"
+  }
+}

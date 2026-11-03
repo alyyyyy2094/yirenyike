@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     # AI 服务
     AI_SERVICE_URL: str
     AI_SERVICE_TOKEN: str  # 必须与 ai/app/config.py 中的 SERVICE_TOKEN 一致
+    PLANNING_AGENT_URL: str = "http://127.0.0.1:8081"
 
     # 本地模型（vLLM）
     LOCAL_MODEL_URL: str

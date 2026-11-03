@@ -1,0 +1,113 @@
+{
+  "synthetic": true,
+  "contract_only": true,
+  "trusted_context": {
+    "student_id": "fixture:student-a",
+    "course_id": "fixture:data-structures",
+    "command_request_id": "fixture:command-business_issue",
+    "learning_run_id": "fixture:run-inorder",
+    "task_version": 1,
+    "goal_version": 1,
+    "snapshot_version": 1,
+    "evidence_version": 1,
+    "catalog_version": 1,
+    "trace_id": "fixture:trace-business_issue",
+    "completion_policy": {
+      "required_distinct_new_trees": 2,
+      "require_unassisted": true
+    }
+  },
+  "input": {
+    "schema_version": "learning-diagnosis.v0.1",
+    "command_request_id": "fixture:command-business_issue",
+    "goal": {
+      "text": "我想在三十分钟内独立完成二叉树的中序遍历",
+      "scope": "binary_tree.inorder",
+      "scope_confirmed": true,
+      "time_budget_minutes": 30
+    },
+    "task": {
+      "learning_run_id": "fixture:run-inorder",
+      "task_version": 1,
+      "goal_version": 1
+    },
+    "learner_snapshot": {
+      "student_id": "fixture:student-a",
+      "course_id": "fixture:data-structures",
+      "snapshot_version": 1,
+      "evidence_version": 1,
+      "history_available": true,
+      "personalization_enabled": true,
+      "seen_resource_ids": [
+        "fixture:resource-practice-01"
+      ],
+      "assisted_resource_ids": []
+    },
+    "catalog_version": 1,
+    "focus_capability_id": "binary_tree.inorder",
+    "allowed_capability_ids": [
+      "binary_tree.inorder"
+    ],
+    "trigger": "automatic_stuck",
+    "standard_help_unresolved": true,
+    "already_diagnosed_for_evidence": false,
+    "evidence": [
+      {
+        "evidence_id": "fixture:evidence-1",
+        "attempt_id": "fixture:attempt-1",
+        "resource_id": "fixture:question-1",
+        "resource_version": "fixture:revision-1",
+        "student_id": "fixture:student-a",
+        "course_id": "fixture:data-structures",
+        "capability_id": "binary_tree.inorder",
+        "sequence": 1,
+        "outcome": "fail",
+        "validity": "valid",
+        "help_used": true
+      },
+      {
+        "evidence_id": "fixture:evidence-2",
+        "attempt_id": "fixture:attempt-2",
+        "resource_id": "fixture:question-2",
+        "resource_version": "fixture:revision-1",
+        "student_id": "fixture:student-a",
+        "course_id": "fixture:data-structures",
+        "capability_id": "binary_tree.inorder",
+        "sequence": 2,
+        "outcome": "fail",
+        "validity": "writeback_issue",
+        "help_used": true
+      }
+    ]
+  },
+  "example_result": {
+    "schema_version": "learning-diagnosis.v0.1",
+    "engine": "contract_example",
+    "decision_id": "fixture:decision-business_issue",
+    "trace_id": "fixture:trace-business_issue",
+    "based_on": {
+      "student_id": "fixture:student-a",
+      "course_id": "fixture:data-structures",
+      "command_request_id": "fixture:command-business_issue",
+      "learning_run_id": "fixture:run-inorder",
+      "task_version": 1,
+      "goal_version": 1,
+      "snapshot_version": 1,
+      "evidence_version": 1,
+      "catalog_version": 1
+    },
+    "usage": {
+      "model_requests": 0,
+      "tool_calls": 0
+    },
+    "status": "deferred_business_issue",
+    "summary": "先核对写回回执，现有故障不能归因为能力不足",
+    "hypotheses": [],
+    "verification_needs": [],
+    "planning_review_requested": false
+  },
+  "expected": {
+    "trigger_code": "business_issue",
+    "status": "deferred_business_issue"
+  }
+}

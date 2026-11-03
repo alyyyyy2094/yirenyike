@@ -1,0 +1,423 @@
+{
+  "$defs": {
+    "ActivitySuggestion": {
+      "additionalProperties": false,
+      "description": "仅是活动草案，suggestion_id 不是后端 activity_id。",
+      "properties": {
+        "suggestion_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Suggestion Id",
+          "type": "string"
+        },
+        "candidate_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "resource_version": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Version",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "learn",
+            "practice",
+            "independent_check"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "suggestion_id",
+        "candidate_id",
+        "resource_version",
+        "mode"
+      ],
+      "title": "ActivitySuggestion",
+      "type": "object"
+    },
+    "CallUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "model_requests": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Model Requests",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        }
+      },
+      "title": "CallUsage",
+      "type": "object"
+    },
+    "CompletionPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "required_distinct_new_trees": {
+          "default": 2,
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Required Distinct New Trees",
+          "type": "integer"
+        },
+        "require_unassisted": {
+          "const": true,
+          "default": true,
+          "title": "Require Unassisted",
+          "type": "boolean"
+        }
+      },
+      "title": "CompletionPolicy",
+      "type": "object"
+    },
+    "ModelCallRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "const": "planning",
+          "default": "planning",
+          "title": "Role",
+          "type": "string"
+        },
+        "engine": {
+          "const": "llm",
+          "default": "llm",
+          "title": "Engine",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Model",
+          "type": "string"
+        },
+        "decision_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "trace_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Trace Id",
+          "type": "string"
+        },
+        "based_on": {
+          "$ref": "#/$defs/ProposalBasis"
+        },
+        "outcome": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Outcome",
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/CallUsage"
+        },
+        "cumulative_usage": {
+          "$ref": "#/$defs/CallUsage"
+        },
+        "prompt_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Tokens"
+        },
+        "completion_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completion Tokens"
+        }
+      },
+      "required": [
+        "model",
+        "decision_id",
+        "trace_id",
+        "based_on",
+        "outcome",
+        "usage",
+        "cumulative_usage"
+      ],
+      "title": "ModelCallRecord",
+      "type": "object"
+    },
+    "ModelPlanningProposal": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "proposed",
+            "needs_clarification",
+            "needs_resources"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "goal_summary": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Goal Summary",
+          "type": "string"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scope"
+        },
+        "activities": {
+          "items": {
+            "$ref": "#/$defs/ActivitySuggestion"
+          },
+          "maxItems": 30,
+          "title": "Activities",
+          "type": "array"
+        },
+        "reasons": {
+          "items": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Reasons",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "learning-planning-model.v0.1",
+          "default": "learning-planning-model.v0.1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "engine": {
+          "const": "llm",
+          "default": "llm",
+          "title": "Engine",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Model",
+          "type": "string"
+        },
+        "decision_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "trace_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Trace Id",
+          "type": "string"
+        },
+        "based_on": {
+          "$ref": "#/$defs/ProposalBasis"
+        },
+        "completion_policy": {
+          "$ref": "#/$defs/CompletionPolicy"
+        },
+        "usage": {
+          "$ref": "#/$defs/CallUsage"
+        }
+      },
+      "required": [
+        "status",
+        "goal_summary",
+        "scope",
+        "model",
+        "decision_id",
+        "trace_id",
+        "based_on",
+        "completion_policy",
+        "usage"
+      ],
+      "title": "ModelPlanningProposal",
+      "type": "object"
+    },
+    "ModelRunError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ModelRunError",
+      "type": "object"
+    },
+    "ProposalBasis": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "command_request_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Command Request Id",
+          "type": "string"
+        },
+        "learning_run_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Learning Run Id"
+        },
+        "task_version": {
+          "minimum": 0,
+          "title": "Task Version",
+          "type": "integer"
+        },
+        "goal_version": {
+          "minimum": 1,
+          "title": "Goal Version",
+          "type": "integer"
+        },
+        "snapshot_version": {
+          "minimum": 0,
+          "title": "Snapshot Version",
+          "type": "integer"
+        },
+        "evidence_version": {
+          "minimum": 0,
+          "title": "Evidence Version",
+          "type": "integer"
+        },
+        "catalog_version": {
+          "minimum": 0,
+          "title": "Catalog Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "student_id",
+        "course_id",
+        "command_request_id",
+        "learning_run_id",
+        "task_version",
+        "goal_version",
+        "snapshot_version",
+        "evidence_version",
+        "catalog_version"
+      ],
+      "title": "ProposalBasis",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "success": {
+      "title": "Success",
+      "type": "boolean"
+    },
+    "proposal": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelPlanningProposal"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelRunError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "call_record": {
+      "$ref": "#/$defs/ModelCallRecord"
+    }
+  },
+  "required": [
+    "success",
+    "call_record"
+  ],
+  "title": "ModelPlanningRun",
+  "type": "object"
+}

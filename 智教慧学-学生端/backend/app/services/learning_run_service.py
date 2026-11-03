@@ -1,0 +1,592 @@
+"""确定性任务控制器：可信规划、事务采纳、首次曝光和可恢复的原账本写回。"""
+from datetime import datetime, timedelta, timezone
+from copy import deepcopy
+from uuid import uuid4
+
+from fastapi import HTTPException
+from sqlalchemy import select
+
+from app.core.account_scope import visible
+from app.models.course import Course
+from app.models.kg_graph import KgGraph
+from app.models.learning_run import (LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
+                                     LearningActivity, LearningExposure, LearningAttempt, LearningCommand)
+from app.models.question import Question
+from app.models.user import Student
+from app.schemas.practice import ExerciseRecordCreate
+from app.services.consolidation_service import PreferenceService, ReviewService
+from app.services.daily_service import DailyService
+from app.services.learning_catalog import SCOPE, digest, resource_version, verify_catalog
+from app.services.learning_topics import topic, policy_for, required_checks, variant
+from app.services.learning_evidence import planning_facts
+from app.services.mastery_service import MasteryService
+from app.services.plan_service import PlanService
+from app.services.planning_client import PlanningClient
+from app.services.practice_service import PracticeService
+
+EFFECTS = ("mastery", "review", "plan", "profile", "task_progress")
+
+
+def now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def uid():
+    return str(uuid4())
+
+
+class DeferredCommitSession:
+    """既有服务的 commit 在当前任务事务内只 flush，最终由控制器原子提交。"""
+    def __init__(self, session):
+        self.session = session
+
+    def __getattr__(self, name):
+        return getattr(self.session, name)
+
+    async def commit(self):
+        await self.session.flush()
+
+
+class LearningRunService:
+    def __init__(self, planner=None):
+        self.planner = planner or PlanningClient()
+
+    async def _lock_student(self, db, student):
+        row = (await db.execute(select(Student.stu_id).where(Student.stu_id == student).with_for_update())).first()
+        if row is None:
+            raise HTTPException(401, "学生不存在")
+
+    async def _course(self, db, student, course_id):
+        course = (await db.execute(select(Course).where(Course.course_id == course_id, visible(Course, student)))).scalars().first()
+        if course is None or course.course_name != "数据结构":
+            raise HTTPException(404, "课程不存在或不可访问")
+        graph = (await db.execute(select(KgGraph).where(KgGraph.id == course.kg_id, visible(KgGraph, student)))).scalars().first()
+        if graph is None:
+            raise HTTPException(404, "课程图谱不存在或不可访问")
+        if graph.status != "completed":
+            raise HTTPException(409, "课程图谱尚未就绪")
+        return course
+
+    async def _run(self, db, student, run_id, lock=False):
+        query = select(LearningRun).where(LearningRun.id == run_id, LearningRun.stu_id == student).execution_options(populate_existing=True)
+        row = (await db.execute(query.with_for_update() if lock else query)).scalars().first()
+        if row is None:
+            raise HTTPException(404, "学习任务不存在")
+        await self._course(db, student, row.course_id)
+        return row
+
+    async def _state(self, db, student, course_id):
+        state = await db.get(LearnerCourseState, (student, course_id), populate_existing=True)
+        preference = await PreferenceService().get(student, db)
+        if state is None:
+            state = LearnerCourseState(stu_id=student, course_id=course_id, evidence_version=0,
+                                       snapshot_version=0, personalization=preference.personalization)
+            db.add(state)
+            await db.flush()
+        elif state.personalization != preference.personalization:
+            state.personalization = preference.personalization
+            state.snapshot_version += 1
+        return state
+
+    async def _catalog(self, db, run):
+        catalog = await verify_catalog(db, run.course_id, run.scope)
+        if (run.kg_id, run.node_uid, run.node_name) != (catalog.kg_id, catalog.node_uid, catalog.node_name):
+            raise HTTPException(409, "任务绑定的课程图身份已变化")
+        return catalog
+
+    async def _resources(self, db, course_id, scope=SCOPE):
+        rows = list((await db.execute(select(LearningResource).where(LearningResource.course_id == course_id, LearningResource.scope == scope).order_by(LearningResource.code).execution_options(populate_existing=True))).scalars().all())
+        if not rows or len(rows) > 100:
+            raise HTTPException(409, "本专题审核资源数量不符合接入要求")
+        for row in rows:
+            if not row.reviewed or row.scope != scope or resource_version(row) != row.version:
+                raise HTTPException(409, "资源内容或审核版本已变化，需要重新审核")
+        return rows
+
+    async def _resource(self, db, run, activity):
+        row = await db.get(LearningResource, activity.resource_id, populate_existing=True)
+        if row is None or row.course_id != run.course_id or row.scope != run.scope or not row.reviewed:
+            raise HTTPException(409, "活动资源已不可用")
+        if row.version != activity.resource_version or row.version != resource_version(row):
+            raise HTTPException(409, "活动资源版本已变化，请重新规划")
+        return row
+
+    async def _activities(self, db, run):
+        return list((await db.execute(select(LearningActivity).where(LearningActivity.run_id == run.id,
+                    LearningActivity.stu_id == run.stu_id).order_by(LearningActivity.position).execution_options(populate_existing=True))).scalars().all())
+
+    async def _current(self, db, run):
+        return next((a for a in await self._activities(db, run) if a.status in ("pending", "in_progress")), None)
+
+    async def _command(self, db, student, run_id, kind, body):
+        fingerprint = digest(dict(run_id=run_id, kind=kind, body=body.model_dump()))
+        existing = await db.get(LearningCommand, (student, body.request_id))
+        if existing and (existing.payload_hash != fingerprint or existing.kind != kind):
+            raise HTTPException(409, "请求标识已用于其他操作，请勿改写重试内容")
+        return existing, fingerprint
+
+    def _save_command(self, db, student, run, kind, body, fingerprint, **result):
+        db.add(LearningCommand(stu_id=student, request_id=body.request_id, run_id=run.id,
+                               kind=kind, payload_hash=fingerprint, result=result))
+
+    def _version(self, run, expected):
+        if run.version != expected:
+            raise HTTPException(409, "任务已有更新，请读取最新状态再操作")
+
+    async def read(self, db, student, run_id):
+        run = await self._run(db, student, run_id)
+        activities = await self._activities(db, run)
+        attempts = {r.activity_id: r for r in (await db.execute(select(LearningAttempt).where(
+            LearningAttempt.run_id == run.id, LearningAttempt.stu_id == student).execution_options(populate_existing=True))).scalars().all()}
+        resource_ids = [a.resource_id for a in activities]
+        if run.proposal:
+            resource_ids += [a["candidate_id"] for a in run.proposal["activities"]]
+        resources = {r.id: r for r in (await db.execute(select(LearningResource).where(
+            LearningResource.id.in_(resource_ids)))).scalars().all()}
+        current = next((a.id for a in activities if a.status in ("pending", "in_progress")), None)
+        from app.services.learning_diagnosis_service import public_diagnosis
+        diagnoses = (await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student,
+            LearningDiagnosis.run_id == run.id).order_by(LearningDiagnosis.started_at).execution_options(populate_existing=True))).scalars().all()
+        return dict(id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
+                    version=run.version, status=run.status, phase=run.phase, gaps=run.gaps,
+                    created_at=run.created_at.isoformat(), updated_at=run.updated_at.isoformat(),
+                    proposal=dict(decision_id=run.proposal["decision_id"], goal_summary=run.proposal["goal_summary"],
+                                  activities=[dict(mode=a["mode"], title=next((r.title for r in resources.values() if r.id == a["candidate_id"]), "已审核资源"))
+                                              for a in run.proposal["activities"]]) if run.proposal and run.status == "awaiting_confirmation" else None,
+                    planning_requests=run.planning_requests, completion_policy=policy_for(run), current_activity_id=current,
+                    explanation=self._explanation(run), diagnoses=[public_diagnosis(d) for d in diagnoses],
+                    independent_passed=sum(a.mode == "independent_check" and a.status == "completed" for a in activities),
+                    activities=[dict(id=a.id, position=a.position, mode=a.mode, status=a.status,
+                                     title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",
+                                     resource_version=a.resource_version,
+                                     attempt=self._receipt(attempts[a.id]) if a.id in attempts else None) for a in activities])
+
+    def _explanation(self, run):
+        model_input = (run.planning_input or {}).get("model_input", {})
+        if model_input.get("schema_version") != "learning-planning-model.v0.2":
+            return None
+        refs = set((run.proposal or {}).get("evidence_ids", []))
+        return dict(analysis=[f["text"] for f in model_input["facts"]],
+                    cited_evidence=[f["id"] for f in model_input["facts"] if f["id"] in refs],
+                    arrangement="本次按“" + " → ".join({"learn":"学习规则", "practice":"练习检查", "independent_check":"新题独立验证"}[mode]
+                        for mode in policy_for(run)["prefix_modes"] + ["independent_check"]) + "”推进。这些记录用于安排活动，能否独立完成以本次验证为准。",
+                    completion=policy_for(run)["completion_description"],
+                    basis_status="生成时快照，采纳前重新核对；执行后的新记录不改写这份历史依据")
+
+    def _receipt(self, attempt):
+        return dict(id=attempt.id, activity_id=attempt.activity_id, status=attempt.status,
+                    answer_saved=attempt.status in ("graded", "synced"), correct=attempt.correct,
+                    assisted=attempt.assisted, effects=attempt.effects)
+
+    async def list_runs(self, db, student):
+        rows = (await db.execute(select(LearningRun).where(LearningRun.stu_id == student)
+                                .order_by(LearningRun.created_at.desc()).limit(100))).scalars().all()
+        result = []
+        for row in rows:
+            try:
+                result.append(await self.read(db, student, row.id))
+            except HTTPException as error:
+                if error.status_code not in (404, 409):
+                    raise
+        return result
+
+    async def create(self, db, student, body):
+        await self._lock_student(db, student)
+        prior, fingerprint = await self._command(db, student, None, "create", body)
+        if prior:
+            return await self.read(db, student, prior.run_id)
+        await self._course(db, student, body.course_id)
+        topic(body.scope)
+        catalog = await verify_catalog(db, body.course_id, body.scope)
+        await self._resources(db, body.course_id, body.scope)
+        run = LearningRun(id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal, scope=body.scope,
+                          minutes=body.minutes, kg_id=catalog.kg_id, node_name=catalog.node_name, node_uid=catalog.node_uid,
+                          version=1, goal_version=1, planning_requests=0, status="planning", phase="planning", gaps=[])
+        db.add(run)
+        await db.flush()
+        self._save_command(db, student, run, "create", body, fingerprint)
+        payload = await self._prepare(db, run, body.request_id)
+        await db.commit()
+        await self._call_planner(db, student, run.id, payload)
+        return await self.read(db, student, run.id)
+
+    async def _prepare(self, db, run, request_id):
+        if run.planning_requests >= 4:
+            raise HTTPException(409, "本任务规划请求预算已用完")
+        catalog = await self._catalog(db, run)
+        state = await self._state(db, run.stu_id, run.course_id)
+        resources = await self._resources(db, run.course_id, run.scope)
+        ids = [r.id for r in resources]
+        exposures = {e.resource_id: e for e in (await db.execute(select(LearningExposure).where(
+            LearningExposure.stu_id == run.stu_id, LearningExposure.resource_id.in_(ids)))).scalars().all()}
+        snapshot = dict(student_id=str(run.stu_id), course_id=str(run.course_id), snapshot_version=state.snapshot_version,
+                        evidence_version=state.evidence_version, history_available=bool(exposures), personalization_enabled=state.personalization,
+                        seen_resource_ids=list(exposures), assisted_resource_ids=[key for key, e in exposures.items() if e.helped])
+        candidates = [dict(candidate_id=r.id, resource_id=r.id, resource_version=r.version, course_id=str(run.course_id),
+                           scope=run.scope, kind=r.kind, visibility="shared", owner_id=None, reviewed=True, allowed_modes=r.modes,
+                           novelty="seen" if r.id in exposures else "unseen", tree_shape_id=r.tree_shape_id,
+                           estimated_minutes=r.estimated_minutes) for r in resources]
+        course = await self._course(db, run.stu_id, run.course_id)
+        if not course.is_public:
+            for candidate in candidates:
+                candidate.update(visibility="private", owner_id=str(course.owner_id))
+        basis = dict(student_id=str(run.stu_id), course_id=str(run.course_id), command_request_id=request_id,
+                     learning_run_id=run.id, task_version=run.version, goal_version=run.goal_version,
+                     snapshot_version=state.snapshot_version, evidence_version=state.evidence_version, catalog_version=catalog.revision)
+        facts, facts_digest = await planning_facts(db, run, state.personalization)
+        snapshot["history_available"] = bool(exposures) or any(f["id"] == "personal:records" for f in facts)
+        policy = deepcopy(topic(run.scope)["policy"])
+        for candidate, resource in zip(candidates, resources):
+            candidate["variant_id"] = variant(resource)
+        payload = dict(model_input=dict(schema_version="learning-planning-model.v0.2", planning_input=dict(
+            schema_version="learning-planning.v0.2", command_request_id=request_id,
+            goal=dict(text=run.goal, scope=run.scope, scope_confirmed=True, time_budget_minutes=run.minutes),
+            task=dict(learning_run_id=run.id, task_version=run.version, goal_version=run.goal_version),
+            learner_snapshot=snapshot, catalog_version=catalog.revision, candidates=candidates),
+            candidate_briefs=[dict(candidate_id=r.id, resource_version=r.version,
+                                   summary=r.title + "；" + topic(run.scope)["focus"], difficulty=r.difficulty) for r in resources],
+            facts=facts, facts_digest=facts_digest, policy=policy),
+            context=dict(**basis, trace_id="learning:" + uid(), completion_policy=policy, budget=dict(model_requests=1, tool_calls=0)))
+        run.planning_requests += 1
+        run.planning_input = payload
+        run.planning_started_at = now()
+        run.status, run.phase, run.proposal, run.gaps = "planning", "planning", None, []
+        return payload
+
+    async def _call_planner(self, db, student, run_id, payload):
+        try:
+            result = await self.planner.plan(payload)
+        except HTTPException:
+            result = {"success": False, "error": {"code": "MODEL_SERVICE_UNAVAILABLE"}}
+        await self._lock_student(db, student)
+        run = await self._run(db, student, run_id, True)
+        if run.status != "planning" or run.planning_input != payload:
+            await db.commit()
+            return
+        record = result.get("call_record") or {}
+        expected = {k: v for k, v in payload["context"].items() if k not in ("trace_id", "completion_policy", "budget")}
+        if record.get("based_on") == expected:
+            run.call_record = record
+        else:
+            run.call_record = {"outcome": "MODEL_SERVICE_UNAVAILABLE", "based_on": expected}
+        try:
+            if not result.get("success"):
+                raise HTTPException(503, (result.get("error") or {}).get("code", "MODEL_FAILED"))
+            await self._validate_proposal(db, run, result.get("proposal"))
+            if record.get("based_on") != result["proposal"]["based_on"] or record.get("usage", {}).get("model_requests") != 1:
+                raise HTTPException(409, "MODEL_RECORD_INVALID")
+            run.proposal, run.call_record = result["proposal"], record
+            if run.proposal["status"] == "proposed":
+                run.status, run.phase, run.gaps = "awaiting_confirmation", "ready", []
+            else:
+                run.status, run.phase, run.gaps = "blocked", run.proposal["status"], run.proposal["reasons"]
+        except (HTTPException, KeyError, TypeError, ValueError):
+            run.status, run.phase = "blocked", "planning_failed"
+            run.gaps = ["规划未通过校验或来源已有变化；请重新读取并手动重新规划"]
+        run.version += 1
+        await db.commit()
+
+    async def _validate_proposal(self, db, run, proposal):
+        if not isinstance(proposal, dict) or proposal.get("status") not in ("proposed", "needs_resources", "needs_clarification") or proposal.get("engine") != "llm":
+            raise HTTPException(409, "MODEL_PLAN_INVALID")
+        payload = run.planning_input
+        expected = {k: v for k, v in payload["context"].items() if k not in ("trace_id", "completion_policy", "budget")}
+        if (proposal.get("based_on") != expected or proposal.get("trace_id") != payload["context"]["trace_id"]
+                or proposal.get("scope") != run.scope or proposal.get("completion_policy") != policy_for(run)):
+            raise HTTPException(409, "MODEL_BASIS_INVALID")
+        catalog = await self._catalog(db, run)
+        state = await self._state(db, run.stu_id, run.course_id)
+        if (state.snapshot_version, state.evidence_version, catalog.revision) != (expected["snapshot_version"], expected["evidence_version"], expected["catalog_version"]):
+            raise HTTPException(409, "建议生成后来源状态已变化")
+        generic = payload["model_input"]["schema_version"] == "learning-planning-model.v0.2"
+        if generic:
+            if policy_for(run) != topic(run.scope)["policy"]:
+                raise HTTPException(409, "专题策略已有更新，待采纳建议需要重新规划")
+            facts, current_digest = await planning_facts(db, run, state.personalization)
+            evidence_ids = proposal.get("evidence_ids")
+            if (proposal.get("schema_version") != "learning-planning-model.v0.2" or
+                    proposal.get("facts_digest") != current_digest or current_digest != payload["model_input"]["facts_digest"] or
+                    proposal.get("strategy") != "follow_topic_policy" or not isinstance(evidence_ids, list) or not evidence_ids or
+                    any(not isinstance(item, str) for item in evidence_ids) or len(set(evidence_ids)) != len(evidence_ids) or
+                    not set(evidence_ids) <= {f["id"] for f in facts}):
+                raise HTTPException(409, "个人事实已变化或规划引用了不存在的证据，请重新规划")
+        if proposal["status"] != "proposed":
+            reasons = proposal.get("reasons")
+            if proposal.get("activities") != [] or not isinstance(reasons, list) or not 1 <= len(reasons) <= 10 or any(not isinstance(r, str) or not r.strip() or len(r) > 500 for r in reasons):
+                raise HTTPException(409, "缺口结果格式不符合要求")
+            return
+        if proposal.get("reasons") != []:
+            raise HTTPException(409, "有效安排不能包含未解决缺口")
+        resources = {r.id: r for r in await self._resources(db, run.course_id, run.scope)}
+        steps = proposal.get("activities", [])
+        modes = policy_for(run).get("prefix_modes", ["learn", "practice"]) + ["independent_check"] * required_checks(run)
+        if [a.get("mode") for a in steps] != modes:
+            raise HTTPException(409, "活动组成不符合本专题的学习和独立验证策略")
+        used, suggestions, shapes, total = set(), set(), set(), 0
+        for step in steps:
+            resource = resources.get(step.get("candidate_id"))
+            if (resource is None or step.get("resource_version") != resource.version or step["mode"] not in resource.modes
+                    or resource.id in used or step.get("suggestion_id") in suggestions or not step.get("suggestion_id")):
+                raise HTTPException(409, "候选身份、用途或版本不符合要求")
+            used.add(resource.id)
+            suggestions.add(step["suggestion_id"])
+            total += resource.estimated_minutes
+            if step["mode"] == "independent_check":
+                exposure = await db.get(LearningExposure, (run.stu_id, resource.id))
+                if exposure or not variant(resource) or variant(resource) in shapes:
+                    raise HTTPException(409, "独立验证题已见、用过帮助或变式重复")
+                shapes.add(variant(resource))
+        if total > run.minutes:
+            raise HTTPException(409, "安排超出约定时间")
+
+    async def control(self, db, student, run_id, body):
+        await self._lock_student(db, student)
+        run = await self._run(db, student, run_id, True)
+        prior, fingerprint = await self._command(db, student, run_id, body.action, body)
+        if prior:
+            return await self.read(db, student, run_id)
+        self._version(run, body.expected_version)
+        payload = None
+        if body.action == "confirm":
+            if run.status != "awaiting_confirmation" or not run.proposal or body.decision_id != run.proposal.get("decision_id"):
+                raise HTTPException(409, "没有可确认的当前建议")
+            await self._validate_proposal(db, run, run.proposal)
+            for index, step in enumerate(run.proposal["activities"]):
+                db.add(LearningActivity(id=uid(), stu_id=student, run_id=run.id, position=index,
+                    resource_id=step["candidate_id"], resource_version=step["resource_version"], mode=step["mode"], status="pending"))
+            run.status, run.phase = "active", "activities"
+        elif body.action == "pause" and run.status == "active":
+            run.status = "paused"
+        elif body.action == "resume" and run.status == "paused":
+            await self._catalog(db, run)
+            run.status = "active"
+            await self._advance(db, run)
+        elif body.action == "end" and run.status not in ("completed", "ended"):
+            run.status, run.phase = "ended", "ended_by_student"
+        elif body.action == "replan" and run.status in ("blocked", "awaiting_confirmation", "planning"):
+            if run.status == "planning" and run.planning_started_at and now() - run.planning_started_at < timedelta(seconds=90):
+                raise HTTPException(409, "规划仍在进行，请稍后读取结果")
+            if await self._activities(db, run):
+                raise HTTPException(409, "此任务保留已执行证据；请结束后新建目标或补齐资源")
+            run.version += 1
+            payload = await self._prepare(db, run, body.request_id)
+        else:
+            raise HTTPException(409, "当前任务状态不允许此操作")
+        if payload is None:
+            run.version += 1
+        self._save_command(db, student, run, body.action, body, fingerprint)
+        await db.commit()
+        if payload:
+            await self._call_planner(db, student, run_id, payload)
+        return await self.read(db, student, run_id)
+
+    async def _activity_command(self, db, student, activity_id, kind, body):
+        await self._lock_student(db, student)
+        activity = (await db.execute(select(LearningActivity).where(LearningActivity.id == activity_id,
+                     LearningActivity.stu_id == student))).scalars().first()
+        if activity is None:
+            raise HTTPException(404, "活动不存在")
+        run = await self._run(db, student, activity.run_id, True)
+        prior, fingerprint = await self._command(db, student, run.id, kind + ":" + activity_id, body)
+        if prior:
+            return run, activity, prior, fingerprint
+        self._version(run, body.expected_version)
+        current = await self._current(db, run)
+        if run.status != "active" or current is None or current.id != activity.id:
+            raise HTTPException(409, "当前不是此活动的执行时点")
+        await self._catalog(db, run)
+        return run, activity, prior, fingerprint
+
+    async def enter(self, db, student, activity_id, body):
+        run, activity, prior, fingerprint = await self._activity_command(db, student, activity_id, "enter", body)
+        resource = await self._resource(db, run, activity)
+        if not prior:
+            exposure = await db.get(LearningExposure, (student, resource.id))
+            if activity.mode == "independent_check" and exposure and exposure.activity_id != activity.id:
+                activity.status = "replaced"
+                await self._replacement(db, run, activity)
+                await self._advance(db, run)
+                run.version += 1
+                self._save_command(db, student, run, "enter:" + activity_id, body, fingerprint, replaced=True)
+                await db.commit()
+                return {"run": await self.read(db, student, run.id), "content": None, "notice": "该题已在其他活动中看过，已重新选择验证题"}
+            if exposure is None:
+                db.add(LearningExposure(stu_id=student, resource_id=resource.id, activity_id=activity.id, helped=False))
+                state = await self._state(db, student, run.course_id)
+                state.evidence_version += 1
+                state.snapshot_version += 1
+            if resource.kind == "question":
+                attempt = (await db.execute(select(LearningAttempt).where(LearningAttempt.activity_id == activity.id,
+                           LearningAttempt.stu_id == student))).scalars().first()
+                if attempt is None:
+                    db.add(LearningAttempt(id=uid(), stu_id=student, run_id=run.id, activity_id=activity.id,
+                           resource_id=resource.id, resource_version=resource.version, status="open", assisted=False, effects={}))
+            activity.status = "in_progress"
+            run.version += 1
+            self._save_command(db, student, run, "enter:" + activity_id, body, fingerprint)
+            await db.commit()
+        elif prior.result.get("replaced"):
+            return {"run": await self.read(db, student, run.id), "content": None, "notice": "该活动已换为新题"}
+        # 任何内容发出前，首次曝光事务已经提交；独立题绝不附答案、解析或提示。
+        content = {"body": resource.content["body"]} if resource.kind == "material" else {
+            "question_description": resource.content["question_description"], "question_options": resource.content["question_options"]}
+        return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
+
+    async def acknowledge(self, db, student, activity_id, body):
+        run, activity, prior, fingerprint = await self._activity_command(db, student, activity_id, "acknowledge", body)
+        if not prior:
+            if activity.mode != "learn" or activity.status != "in_progress":
+                raise HTTPException(409, "请先阅读当前学习资料")
+            await self._resource(db, run, activity)
+            activity.status = "completed"
+            run.version += 1
+            await self._advance(db, run)
+            self._save_command(db, student, run, "acknowledge:" + activity_id, body, fingerprint)
+            await db.commit()
+        return await self.read(db, student, run.id)
+
+    async def _attempt(self, db, student, attempt_id, lock=False):
+        # 分阶段提交释放行锁后，其他请求可能已完成回补；必须覆盖本会话旧的 graded 缓存。
+        query = select(LearningAttempt).where(LearningAttempt.id == attempt_id, LearningAttempt.stu_id == student).execution_options(populate_existing=True)
+        attempt = (await db.execute(query.with_for_update() if lock else query)).scalars().first()
+        if attempt is None:
+            raise HTTPException(404, "作答尝试不存在")
+        run = await self._run(db, student, attempt.run_id, lock)
+        activity = await db.get(LearningActivity, attempt.activity_id)
+        return attempt, run, activity
+
+    async def help(self, db, student, attempt_id, body):
+        await self._lock_student(db, student)
+        attempt, run, activity = await self._attempt(db, student, attempt_id, True)
+        prior, fingerprint = await self._command(db, student, run.id, "help:" + attempt_id, body)
+        resource = await self._resource(db, run, activity)
+        if not prior:
+            self._version(run, body.expected_version)
+            current = await self._current(db, run)
+            if run.status != "active" or attempt.status != "open" or current is None or current.id != activity.id:
+                raise HTTPException(409, "此尝试当前不能请求提示")
+            exposure = await db.get(LearningExposure, (student, resource.id))
+            if exposure is None:
+                raise HTTPException(409, "请先进入此活动")
+            attempt.assisted, exposure.helped = True, True
+            state = await self._state(db, student, run.course_id)
+            state.evidence_version += 1
+            state.snapshot_version += 1
+            run.version += 1
+            self._save_command(db, student, run, "help:" + attempt_id, body, fingerprint)
+            await db.commit()
+        return {"run": await self.read(db, student, run.id), "hint": resource.content["hint"]}
+
+    async def submit(self, db, student, attempt_id, body):
+        await self._lock_student(db, student)
+        attempt, run, activity = await self._attempt(db, student, attempt_id, True)
+        prior, fingerprint = await self._command(db, student, run.id, "submit:" + attempt_id, body)
+        if not prior:
+            self._version(run, body.expected_version)
+            current = await self._current(db, run)
+            if run.status != "active" or attempt.status != "open" or current is None or current.id != activity.id:
+                raise HTTPException(409, "当前尝试不能重复提交或越过活动顺序")
+            await self._catalog(db, run)
+            resource = await self._resource(db, run, activity)
+            answer = body.answer.strip().upper()
+            if answer not in ("A", "B", "C", "D"):
+                raise HTTPException(422, "请选择一个有效选项")
+            prior_question = (await db.execute(select(LearningAttempt.question_id).where(LearningAttempt.stu_id == student,
+                LearningAttempt.resource_id == resource.id, LearningAttempt.question_id.is_not(None)).limit(1))).scalar_one_or_none()
+            question = await db.get(Question, prior_question) if prior_question else None
+            if question is None:
+                question = Question(**{key: resource.content[key] for key in ("question_description", "question_options", "question_answer", "question_type", "question_explanation")},
+                    question_difficulty=resource.difficulty, course_id=run.course_id, kg_id=run.kg_id, kg_node_name=run.node_name,
+                    kg_node_uid=run.node_uid, owner_id=student, is_public=False)
+                db.add(question)
+                await db.flush()
+            elif any(getattr(question, key) != resource.content[key] for key in ("question_description", "question_options", "question_answer", "question_type", "question_explanation")) or (question.kg_id, question.kg_node_uid) != (run.kg_id, run.node_uid):
+                raise HTTPException(409, "原题身份或内容已变化，不能使用过期题目判分")
+            # 题目只在首次提交时进入本人题库；此前所有展示都经受控资源口并已记录曝光。
+            exposure = await db.get(LearningExposure, (student, resource.id))
+            assisted = attempt.assisted or exposure.helped
+            data = ExerciseRecordCreate(question_id=question.question_id, course_id=run.course_id, question_type=question.question_type,
+                question_difficulty=question.question_difficulty, do_stu_answer=answer, hint_level=1 if assisted else 0, used_lecture=False)
+            record = await PracticeService().submit_exercise(student, data, db, commit=False, apply_effects=False)
+            attempt.question_id, attempt.exercise_record_id = question.question_id, record.do_id
+            attempt.answer, attempt.correct, attempt.score, attempt.assisted = answer, record.do_isTrue, record.do_score, assisted
+            attempt.status, attempt.submitted_at = "graded", now()
+            attempt.effects = {"answer_saved": "success", "grading": "success", **{name: "pending" for name in EFFECTS}}
+            run.version += 1
+            run.phase = "sync_pending"
+            state = await self._state(db, student, run.course_id)
+            state.evidence_version += 1
+            state.snapshot_version += 1
+            self._save_command(db, student, run, "submit:" + attempt_id, body, fingerprint, attempt_id=attempt.id)
+            await db.commit()
+        await self.recover(db, student, attempt_id)
+        return await self.attempt_result(db, student, attempt_id)
+
+    async def attempt_result(self, db, student, attempt_id):
+        attempt, run, activity = await self._attempt(db, student, attempt_id)
+        result = {"run": await self.read(db, student, run.id), "receipt": self._receipt(attempt)}
+        if attempt.status in ("graded", "synced"):
+            resource = await db.get(LearningResource, activity.resource_id)
+            result["explanation"] = resource.content["question_explanation"] if resource and resource.version == attempt.resource_version else "原资源已更新，保留当次判分回执"
+        return result
+
+    async def recover(self, db, student, attempt_id):
+        try:
+            await self._lock_student(db, student)
+            attempt, run, activity = await self._attempt(db, student, attempt_id, True)
+            if attempt.status != "graded":
+                return
+            await self._catalog(db, run)
+            resource = await self._resource(db, run, activity)
+            await MasteryService().update_knowledge_mastery(student, run.course_id, run.node_name, "single_choice",
+                attempt.score, attempt.correct, db, kg_id=run.kg_id, kg_node_uid=run.node_uid,
+                difficulty=resource.difficulty, commit=False, strict=True)
+            await ReviewService().enqueue(student, db, question_id=attempt.question_id, kg_node_name=run.node_name,
+                                          wrong=not attempt.correct, transactional=True)
+            deferred = DeferredCommitSession(db)
+            await PlanService().check_and_complete(student, run.course_id, run.node_name, deferred)
+            await DailyService().invalidate_today(student, deferred)
+            attempt.effects = {name: "success" for name in ("answer_saved", "grading", *EFFECTS)}
+            attempt.status = "synced"
+            if activity.mode == "independent_check" and (not attempt.correct or attempt.assisted):
+                activity.status = "replaced"
+                if run.status not in ("ended", "completed"):
+                    await self._replacement(db, run, activity)
+            else:
+                activity.status = "completed"
+            run.version += 1
+            run.phase = "activities"
+            await self._advance(db, run)
+            await db.commit()
+        except Exception:
+            # 答案/判分已在前一事务保存；本事务所有效果一起回滚，恢复不重新判分。
+            await db.rollback()
+
+    async def _replacement(self, db, run, failed):
+        activities = await self._activities(db, run)
+        used = {a.resource_id for a in activities}
+        resources = await self._resources(db, run.course_id, run.scope)
+        used_shapes = {variant(r) for r in resources if r.id in used}
+        exposed = set((await db.execute(select(LearningExposure.resource_id).where(LearningExposure.stu_id == run.stu_id,
+                    LearningExposure.resource_id.in_([r.id for r in resources])))).scalars().all())
+        replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed and variant(r) and variant(r) not in used_shapes), None)
+        if replacement:
+            db.add(LearningActivity(id=uid(), stu_id=run.stu_id, run_id=run.id, position=max(a.position for a in activities) + 1,
+                resource_id=replacement.id, resource_version=replacement.version, mode="independent_check", status="pending"))
+            await db.flush()
+        else:
+            run.gaps = [f"没有足够的未见且变式不同的新题，独立验证要求保持{required_checks(run)}题"]
+
+    async def _advance(self, db, run):
+        await db.flush()
+        if run.status in ("ended", "completed", "paused"):
+            return
+        activities = await self._activities(db, run)
+        if any(a.status in ("pending", "in_progress") for a in activities):
+            return
+        passed = sum(a.mode == "independent_check" and a.status == "completed" for a in activities)
+        if passed >= required_checks(run) and activities:
+            run.status, run.phase, run.gaps = "completed", "verified", []
+        else:
+            run.status, run.phase = "blocked", "needs_resources"
+            run.gaps = ["独立验证证据不足，请补齐新题；当前不判定任务完成"]

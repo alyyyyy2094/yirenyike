@@ -6,16 +6,14 @@
  *
  * status 含义：
  *   live    已接通：前端已实现调用，后端接口存在
- *   planned 待接入：按 docs/plans/ 设计预留，后端接口待实现；
+ *   planned 待接入：前端未调用；后端是否可用见该项说明；
  *           实现时在对应 api/*.ts 补充请求函数，并把此处的 status 改为 live
  *
  * 每个功能页面通过 <ApiPanel :endpoints="..."> 把清单展示在界面上，
  * 便于后续添加与维护；新增接口时先在这里登记，再写调用。
  *
- * /student/plan 默认学习目标试用区，?view=plans 挂载原计划并沿用其真实接口。
- * 目标试用区及 /preview/learning 仅固定示例与分区缓存，不调用任务业务 API；
- * LearningRun 接口尚未定稿，因此不登记虚构的 live/planned 路径。
- * C 线接线需求见 docs/interfaces/C线首链接线清单-2026-11-02.md，待 A/B 共同确认。
+ * /student/plan 默认真实中序遍历任务，?view=plans 保留原计划。
+ * /preview/learning 继续使用独立演示数据；真实进度只从后端读取。
  */
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -27,6 +25,29 @@ export interface EndpointSpec {
   desc: string
   status: 'live' | 'planned'
 }
+
+/* ---------------- 新学习 Agent 准备（后端已实现，正式前端尚未接线） ---------------- */
+
+export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/learning/agent-facts', desc: '后端已实现：JWT 本人及共享范围的课程事实，course_id 必填；只读且 adoption_ready=false，缺业务版本和资源准入，不生成或采纳任务；前端待接入', status: 'planned' },
+]
+
+export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
+  { method: 'POST', path: '/learning/goals/resolve', desc: '本人课程内有限目录的目标范围识别/澄清；只读，不调用模型', status: 'live' },
+  { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
+  { method: 'GET', path: '/learning/runs', desc: '本人任务列表及已提交诊断；无未提交题目正文或答案', status: 'live' },
+  { method: 'POST', path: '/learning/runs', desc: '确认已接入专题范围后创建任务，调用真实规划；相同请求幂等', status: 'live' },
+  { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取服务端进度、安排或结果回执，不重放学习行为', status: 'live' },
+  { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；校验当前版本', status: 'live' },
+  { method: 'POST', path: '/learning/activities/{activity_id}/enter', desc: '先保存曝光再返回学习正文或无答案题干', status: 'live' },
+  { method: 'POST', path: '/learning/activities/{activity_id}/acknowledge', desc: '确认读完当前资料，不增加作答分数', status: 'live' },
+  { method: 'POST', path: '/learning/attempts/{attempt_id}/help', desc: '记录帮助后返回通用提示；本次不能作为独立通过', status: 'live' },
+  { method: 'POST', path: '/learning/attempts/{attempt_id}/submit', desc: '原服务判分并保存答案，返回各账本同步回执', status: 'live' },
+  { method: 'POST', path: '/learning/attempts/{attempt_id}/recover', desc: '对已保存尝试补齐同步效果，不重复判分计分', status: 'live' },
+  { method: 'POST', path: '/learning/attempts/{attempt_id}/diagnose', desc: '本人已提交证据的按需真实诊断；持久幂等、独立预算，不写学习账本', status: 'live' },
+  { method: 'GET', path: '/learning/attempts/{attempt_id}/diagnosis', desc: '后端已实现只读本人诊断；页面从任务读口恢复，此独立读口未直接接入', status: 'planned' },
+  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '后端可读作答回执，正式页通过任务状态恢复；独立结果读口尚未直接调用', status: 'planned' },
+]
 
 /* ---------------- 概览 / 主页 ---------------- */
 

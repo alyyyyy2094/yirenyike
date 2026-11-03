@@ -3,6 +3,8 @@
 from fastapi import Depends, FastAPI
 from app.core.account_scope import account_scope, install_account_filters
 from app.api import mistakes
+from app.api import agent_facts
+from app.api import learning_runs
 from app.api import mistake_patterns
 from app.api import stuck_points
 from fastapi.middleware.cors import CORSMiddleware
@@ -39,6 +41,8 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api/auth", tags=["认证"])
 app.include_router(knowledge.router, prefix="/api/knowledge", tags=["知识图谱"], dependencies=protected)
 app.include_router(learning.router, prefix="/api/learning", tags=["学习管理"], dependencies=protected)
+app.include_router(agent_facts.router, prefix="/api/learning", tags=["Agent 规划准备"], dependencies=protected)
+app.include_router(learning_runs.router, prefix="/api/learning", tags=["持续学习任务"], dependencies=protected)
 app.include_router(plan.router, prefix="/api/learning", tags=["学习计划"], dependencies=protected)
 app.include_router(practice.router, prefix="/api/practice", tags=["题目练习"], dependencies=protected)
 app.include_router(ai_gateway.router, prefix="/api/ai", tags=["AI 网关"], dependencies=protected)

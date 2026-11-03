@@ -1,0 +1,81 @@
+import request from '@/utils/request'
+
+export interface LearningDiagnosis {
+  id: string
+  attempt_id: string
+  status: 'pending' | 'completed' | 'deferred' | 'failed' | 'stale'
+  error_code: string | null
+  created_at: string
+  finished_at: string | null
+  result: null | { status: string; summary: string; engine?: string; model?: string;
+    hypotheses?: { statement: string; supporting_evidence_ids: string[]; uncertainty: string; confidence: string }[];
+    verification_needs?: string[]; suggestion?: string; next_action?: string;
+    observations?: { evidence_id: string; correct: boolean; assisted: boolean; answer: string; reference_answer: string }[] }
+}
+
+export interface LearningReceipt {
+  id: string
+  activity_id: string
+  status: 'open' | 'graded' | 'synced'
+  answer_saved: boolean
+  correct: boolean | null
+  assisted: boolean
+  effects: Record<string, 'success' | 'pending'>
+}
+export interface LearningActivity {
+  id: string
+  position: number
+  mode: 'learn' | 'practice' | 'independent_check'
+  status: 'pending' | 'in_progress' | 'completed' | 'replaced'
+  title: string
+  resource_version: string
+  attempt: LearningReceipt | null
+}
+export interface LearningRun {
+  id: string
+  course_id: number
+  goal: string
+  scope: string
+  minutes: number
+  version: number
+  status: 'planning' | 'awaiting_confirmation' | 'active' | 'paused' | 'completed' | 'ended' | 'blocked'
+  phase: string
+  gaps: string[]
+  created_at: string
+  updated_at: string
+  planning_requests: number
+  completion_policy: { required_distinct_new_trees?: number; required_distinct_new_variants?: number; completion_description?: string; require_unassisted: true }
+  current_activity_id: string | null
+  independent_passed: number
+  proposal: { decision_id: string; goal_summary: string; activities: { mode: string; title: string }[] } | null
+  explanation?: { analysis: string[]; arrangement: string; completion: string; basis_status: string; cited_evidence: string[] } | null
+  activities: LearningActivity[]
+  diagnoses?: LearningDiagnosis[]
+}
+export interface LearningCatalog {
+  course_id: number
+  course_name: string
+  catalog_version: number
+  scope: string
+  completion_policy?: LearningRun['completion_policy']
+  scope_label: string
+}
+export interface ActivityContent { body?: string; question_description?: string; question_options?: string[] }
+export interface LearningMutationResult {
+  run: LearningRun
+  content?: ActivityContent | null
+  notice?: string
+  hint?: string
+  receipt?: LearningReceipt
+  explanation?: string
+}
+
+export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
+export const learningRunsApi = {
+  resolve: (goal: string, courseId: number) => request.post<GoalResolution>('/learning/goals/resolve', { goal, course_id: courseId }),
+  catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
+  list: () => request.get<LearningRun[]>('/learning/runs'),
+  read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
+  // 同一次操作的 request_id 与请求体由调用方保留；网络重试不能生成新标识。
+  mutate: (path: string, body: Record<string, unknown>) => request.post<LearningRun | LearningMutationResult>(path, body, { timeout: 65000 }),
+}

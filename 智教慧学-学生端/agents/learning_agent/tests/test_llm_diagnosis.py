@@ -1,0 +1,121 @@
+"""真实诊断契约/权限/证据和请求预算；外部模型用显式替身。"""
+import json
+import unittest
+from unittest.mock import AsyncMock
+from pydantic import SecretStr, ValidationError
+import httpx
+
+from learning_agent.llm_diagnosis import DiagnosisModelInput, DiagnosisContext, LlmDiagnosisAgent
+from learning_agent.llm_planning import Completion
+from learning_agent.settings import ModelSettings
+from learning_agent.service import create_app
+
+
+class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.basis = dict(student_id='101', course_id='10', command_request_id='fixture:request', learning_run_id='fixture:run',
+            task_version=4, goal_version=1, snapshot_version=1, evidence_version=1, catalog_version=1)
+        self.raw = dict(based_on=self.basis, evidence_digest='fixture:digest', goal='学习栈的入栈出栈顺序', scope='stack.lifo',
+            focus_evidence_id='fixture:attempt', capability_id='fixture:stack', evidence=[dict(evidence_id='fixture:attempt',
+                resource_id='fixture:resource', resource_version='fixture:v1', capability_id='fixture:stack', body='合成栈题',
+                options=['A.1','B.2','C.3','D.4'], answer='A', reference_answer='B', reference_explanation='合成参考',
+                correct=False, score=0.0, assisted=True)])
+        self.context = DiagnosisContext(**self.basis, trace_id='fixture:trace', focus_evidence_id='fixture:attempt',
+            evidence_digest='fixture:digest', capability_id='fixture:stack', budget=dict(model_requests=1, tool_calls=0))
+        self.draft = dict(status='hypotheses', summary='一次受助错答，不能断言原因', hypotheses=[dict(statement='可能未逐步跟踪栈顶',
+            supporting_evidence_ids=['证据1'], uncertainty='也可能是选项误读，需要分步说明', confidence='low')],
+            verification_needs=['请口述每次出栈前的栈顶'], next_action='review_rule', suggestion='先回顾后进先出规则')
+        self.transport = AsyncMock()
+        self.transport.complete.return_value = Completion(json.dumps(self.draft,ensure_ascii=False), 100, 70)
+        self.settings = ModelSettings(api_key=SecretStr('fixture-test-key'))
+        self.agent = LlmDiagnosisAgent(self.settings, self.transport)
+
+    async def invoke(self):
+        return await self.agent.diagnose(DiagnosisModelInput.model_validate(self.raw), self.context)
+
+    async def test_real_projection_one_request_and_token_record(self):
+        result = await self.invoke()
+        self.assertTrue(result.success, result)
+        self.assertEqual(result.call_record.role,'diagnosis')
+        self.assertEqual(result.call_record.usage.model_requests,1)
+        self.assertEqual(result.call_record.prompt_tokens,100)
+        messages = self.transport.complete.call_args.args[0]
+        payload = json.loads(messages[1]['content'])
+        self.assertNotIn('based_on',payload)
+        self.assertNotIn('student_id',messages[1]['content'])
+        self.assertEqual(len(payload['evidence']),1)
+        self.assertEqual(payload['eligible_failure_evidence_ids'], ['证据1'])
+        self.assertEqual(result.proposal.hypotheses[0].supporting_evidence_ids, ['fixture:attempt'])
+        self.assertNotIn('fixture:attempt', messages[1]['content'])
+
+    async def test_correct_reference_excluded_from_dynamic_schema(self):
+        self.raw['evidence'].insert(0,{**self.raw['evidence'][0], 'evidence_id':'fixture:correct', 'answer':'B', 'correct':True})
+        self.draft['hypotheses'][0]['supporting_evidence_ids']=['证据2']
+        self.transport.complete.return_value=Completion(json.dumps(self.draft),1,1)
+        result=await self.invoke()
+        self.assertTrue(result.success,result)
+        payload=json.loads(self.transport.complete.call_args.args[0][1]['content'])
+        self.assertEqual(payload['eligible_failure_evidence_ids'],['证据2'])
+        self.assertEqual(payload['output_schema']['$defs']['DiagnosticHypothesis']['properties']['supporting_evidence_ids']['items']['enum'],['证据2'])
+
+    async def test_cross_identity_context_rejected_before_network(self):
+        self.context = self.context.model_copy(update={'student_id':'102'})
+        self.assertFalse((await self.invoke()).success)
+        self.transport.complete.assert_not_called()
+
+    async def test_digest_mismatch_rejected_before_network(self):
+        self.context = self.context.model_copy(update={'evidence_digest':'fixture:other'})
+        self.assertFalse((await self.invoke()).success)
+        self.transport.complete.assert_not_called()
+
+    async def test_no_key_no_network(self):
+        self.agent = LlmDiagnosisAgent(ModelSettings(),self.transport)
+        self.assertFalse((await self.invoke()).success)
+        self.transport.complete.assert_not_called()
+
+    async def test_unknown_evidence_rejected_without_retry(self):
+        self.draft['hypotheses'][0]['supporting_evidence_ids']=['fixture:future']
+        self.transport.complete.return_value=Completion(json.dumps(self.draft),1,1)
+        result=await self.invoke()
+        self.assertFalse(result.success)
+        self.assertEqual(self.transport.complete.call_count,1)
+
+    async def test_correct_answer_cannot_support_difficulty(self):
+        self.raw['evidence'][0].update(answer='B',correct=True,score=10.0)
+        self.assertFalse((await self.invoke()).success)
+
+    async def test_correct_answer_insufficient_is_valid(self):
+        self.raw['evidence'][0].update(answer='B',correct=True,score=10.0)
+        self.draft.update(status='insufficient_evidence',hypotheses=[])
+        self.transport.complete.return_value=Completion(json.dumps(self.draft),1,1)
+        self.assertTrue((await self.invoke()).success)
+
+    async def test_duplicate_json_and_forbidden_writes_rejected(self):
+        for output in ('{"status":"hypotheses","status":"insufficient_evidence"}',json.dumps({**self.draft,'mastery':1})):
+            self.transport.complete.return_value=Completion(output,1,1)
+            self.assertFalse((await self.invoke()).success)
+
+    async def test_budget_cannot_enable_tools_or_extra_model_calls(self):
+        self.context=self.context.model_copy(update={'budget':self.context.budget.model_copy(update={'model_requests':2})})
+        self.assertFalse((await self.invoke()).success)
+        self.transport.complete.assert_not_called()
+
+    def test_window_focus_capability_and_grade_are_strict(self):
+        for key,value in (('focus_evidence_id','fixture:future'),('capability_id','fixture:other')):
+            with self.assertRaises(ValidationError):
+                DiagnosisModelInput.model_validate({**self.raw,key:value})
+        self.raw['evidence'][0]['correct']=True
+        with self.assertRaises(ValidationError):
+            DiagnosisModelInput.model_validate(self.raw)
+
+    async def test_http_requires_service_token_and_matching_actor(self):
+        app=create_app(self.settings,SecretStr('fixture-service-token'),diagnosis_agent=self.agent)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
+            payload=dict(model_input=self.raw,context=self.context.model_dump())
+            self.assertEqual((await client.post('/diagnose',json=payload)).status_code,401)
+            headers={'X-Service-Token':'fixture-service-token','X-Student-ID':'102'}
+            self.assertEqual((await client.post('/diagnose',json=payload,headers=headers)).status_code,403)
+            headers['X-Student-ID']='101'
+            response=await client.post('/diagnose',json=payload,headers=headers)
+            self.assertEqual(response.status_code,200,response.text)
+            self.assertTrue(response.json()['success'])

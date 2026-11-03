@@ -314,13 +314,26 @@ class ReviewService:
         return sources
 
     async def enqueue(self, stu_id: int, db: AsyncSession, question_id: int | None = None,
-                      kg_node_name: str | None = None, wrong: bool = True) -> None:
+                      kg_node_name: str | None = None, wrong: bool = True, *, transactional: bool = False) -> None:
         """判分后入队（upsert：同目标已有项只把到期时间提前到今天）。
 
         实现走数据库唯一约束（uq_review_target）：直接插入，冲突回退后
         经 _get_by_target 取回已有行更新到期时间。
         失败安静降级：入队异常不阻断做题主流程（与掌握度记账同纪律）。
         """
+        if transactional:
+            # 任务回执持有学生行锁并在外层统一提交，失败传播；不能回滚后假报成功。
+            target = "question" if question_id is not None else "node"
+            if question_id is None and not kg_node_name:
+                return
+            existing = await self._get_by_target(stu_id, target, question_id, kg_node_name, db)
+            if existing is None:
+                existing = ReviewItem(stu_id=stu_id, target_type=target, question_id=question_id, kg_node_name=kg_node_name)
+                db.add(existing)
+            if wrong:
+                existing.due_date = _utcnow()
+            await db.flush()
+            return
         target_type = None
         qid = None
         node = None

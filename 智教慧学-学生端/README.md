@@ -1,6 +1,10 @@
 # 一人一课（个人学习与账号隔离）
 
-2026-11-02 学习目标已接入正式前端：登录后进入 `/student/plan`，默认“学习目标”；“已有计划”（`?view=plans`）按需加载原真实计划，首页计划指标直达此视图。已删除首页标语和说明卡；“去练习”、技能树、复习、卡点进入现有页面。目标流程目前仍是交互试用，首次为空，固定示例和进度仅存当前标签页的账号分区，不更新真实学习状态。免登录查看同一精简界面可运行 `npm run dev -- --host 127.0.0.1 --port 8018 --strictPort`，打开[公开预览](http://127.0.0.1:8018/preview/learning)。业务接线顺序和验证边界见[实施计划](docs/plans/一人一课-统一学习任务服务-实施计划-2026-11-01.md)、[预览验收](docs/verification/持续学习UI预览验收-2026-11-02.md)。
+2026-11-03：中序遍历与栈顺序已完成真实规划、执行与按需诊断。登录后进入 `/student/plan`，确认目标范围和安排，提交作答后可主动分析，查看证据、暂定解释、不确定性及下一步建议，刷新恢复。两专题共用原判分/账本，诊断不写学习结论。辅导模型、自动诊断调度与局部重规划待续，未部署AgentArts云端。见[诊断接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[新对话交接](docs/engineering/Agent开发交接-2026-11-03.md)。
+
+同日完成[后端字段盘点与输入适配](docs/interfaces/B线数据映射与输入适配-2026-11-03.md)：最小行投影可转换为规划输入并返回缺口，未知曝光历史不能冒充独立新题。只读 SQL/HTTP 已实现；来源版本、资源审核及完整曝光/帮助仍需 A 提供，真实事实口因此始终返回 `adoption_ready=false`。
+
+“已有计划”（`?view=plans`）按需加载原计划，首页计划指标仍直达此视图；普通练习、技能树、复习和卡点保留原入口。2026-11-02 的交互试用保留在 `/preview/learning`，与正式任务数据分离。当前真实任务仅支持中序遍历与栈顺序，其他专题和来源入口继续按[实施计划](docs/plans/一人一课-统一学习任务服务-实施计划-2026-11-01.md)推进。
 
 2026-10-15账号隔离：所有业务API须携带登录JWT；列表、详情、统计、检索、原文/截图、任务结果及写操作按本人身份校验。私人资源仅本人可见和修改，共享教材/公共题库供各账号只读学习；图谱响应新增`is_public`。学习分析/规划/题目分析拒绝指定其他学生；异步任务ID无归属时返回404。部署须先升级迁移030（保留主线026～029）；装过旧账号026的库须按部署指南专门修复版本，不能直接stamp。旧私人数据需显式认领，详见[账号隔离验收](docs/verification/账号隔离验收-2026-10-15.md)和[部署指南](部署指南.md)。
 
@@ -207,6 +211,9 @@ npm run dev
 | 错题共性本 | `GET/POST /api/mistake-patterns`、`PATCH/PUT/DELETE /api/mistake-patterns/{id}`（需登录；**确认制**落库知识点×题型的共性误区，同 active 条目幂等 upsert，按账号隔离；软证据仅注入对话"讲法"，不改判分/掌握度） |
 | 巩固闭环 | `GET/POST /api/stuck-points`、`PUT/DELETE /api/stuck-points/{id}`（卡点本）、`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`POST /api/ai/analysis/stuck_extract`（卡点提炼：做题问答会话→候选卡点，确认制不落库）、`GET /api/review/due`（题+知识点+概念闪卡三类）、`POST /api/review/cards/generate`（知识点闪卡批量生成，单次≤10，节点存在性以 ai 图数据为准）、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评，同事务写评分流水）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
 | 学习洞察 | `GET /api/learning/calendar?weeks=26`（学习日历：UTC 日聚合做题数+连续作答天数+每日学习时长分钟）、`GET /api/learning/weekly?offset=0`（周报：本周 vs 上周七指标含时长）、`POST /api/learning/time-log`（学习时长批量上报：页面可见时长近似，单段 clamp ≤3600s，非法项安静跳过；均需登录，2026-10-11 落地） |
+| Agent 准备 | `GET /api/learning/agent-facts?course_id=...`（JWT 本人及共享可见课程/图/题目/资料与本人作答/偏好；只读，始终 `adoption_ready=false`，缺版本/审核/完整曝光，不调用模型或创建任务；正式前端待接） |
+| 持续学习任务 | `GET /api/learning/catalogs`、`POST /api/learning/goals/resolve`、`GET/POST /api/learning/runs`、`GET /api/learning/runs/{id}`、`POST /api/learning/runs/{id}/commands`、`POST /api/learning/activities/{id}/enter`、`POST /api/learning/activities/{id}/acknowledge`、`POST /api/learning/attempts/{id}/help`、`POST /api/learning/attempts/{id}/submit`、`GET /api/learning/attempts/{id}/result`、`POST /api/learning/attempts/{id}/recover`（JWT 本人、资源/任务版本与请求幂等；当前需迁移034、双专题审核池和受保护 Agent 8081；任务读口含本人已提交诊断，未提交答案不返回） |
+| 作答诊断 | `POST /api/learning/attempts/{id}/diagnose`（request_id/expected_version；已提交本人证据→真实模型→暂定解释/核验与建议，持久幂等、每尝试2次/每任务4次诊断预算）；`GET /api/learning/attempts/{id}/diagnosis`（只读）；前端 `/student/plan` 任务进度可主动分析，刷新从任务读口恢复；见[接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[开发交接](docs/engineering/Agent开发交接-2026-11-03.md) |
 | 每日触达 | `GET /api/daily/today`（当日画像快照+每日一题，需登录；当日行缺失惰性生成）、`POST /api/internal/daily/refresh`（ai 定时任务预热回调，X-Service-Token 认证，幂等；2026-10-10 落地） |
 | 图谱 | `GET /api/knowledge/graphs`（可 `?scope=base|material` 分级过滤）、`PUT /api/knowledge/graphs/{id}/scope`（改分级；base 图删除受保护）、`POST /api/kg/build`（可传 scope）、`GET /api/kg/build/status/{task_id}`（processing 附 chunk 级进度）、`GET /api/kg/build/quality/{kg_graph_id}`（构建质量报告）、`GET /api/kg/graph/data`（`with_mastery=true` 合入本人掌握度、`with_states=true` 合入本人学习状态角标计数：未解决卡点/活跃共性/到期复习）、`GET /api/kg/graph/node-states`（单知识点状态明细：卡点描述/共性内容/到期复习的具体题目）、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |

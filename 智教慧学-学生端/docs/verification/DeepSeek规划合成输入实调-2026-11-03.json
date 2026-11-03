@@ -1,0 +1,147 @@
+{
+  "verified_at": "2026-11-03T07:12:40.763917+00:00",
+  "kind": "synthetic_input_live_model_smoke",
+  "provider": "DeepSeek",
+  "api_model": "deepseek-flash",
+  "elapsed_seconds": 1.51,
+  "result": {
+    "success": true,
+    "proposal": {
+      "status": "proposed",
+      "goal_summary": "在三十分钟内理解二叉树中序遍历的基本顺序，并通过两道结构不同的未见过新题进行独立核验，全程不借助提示。",
+      "scope": "binary_tree.inorder",
+      "activities": [
+        {
+          "suggestion_id": "learn-material-01",
+          "candidate_id": "fixture:material-01",
+          "resource_version": "fixture:revision-1",
+          "mode": "learn"
+        },
+        {
+          "suggestion_id": "practice-01",
+          "candidate_id": "fixture:practice-01",
+          "resource_version": "fixture:revision-1",
+          "mode": "practice"
+        },
+        {
+          "suggestion_id": "independent-check-01",
+          "candidate_id": "fixture:verify-01",
+          "resource_version": "fixture:revision-1",
+          "mode": "independent_check"
+        },
+        {
+          "suggestion_id": "independent-check-02",
+          "candidate_id": "fixture:verify-02",
+          "resource_version": "fixture:revision-1",
+          "mode": "independent_check"
+        }
+      ],
+      "reasons": [],
+      "schema_version": "learning-planning-model.v0.1",
+      "engine": "llm",
+      "model": "deepseek-flash",
+      "decision_id": "decision-84bac39d-66a9-43e7-ae63-e2cc7d49e231",
+      "trace_id": "fixture:trace-normal",
+      "based_on": {
+        "student_id": "fixture:student-a",
+        "course_id": "fixture:data-structures",
+        "command_request_id": "fixture:command-normal",
+        "learning_run_id": "fixture:run-inorder",
+        "task_version": 1,
+        "goal_version": 1,
+        "snapshot_version": 1,
+        "evidence_version": 1,
+        "catalog_version": 1
+      },
+      "completion_policy": {
+        "required_distinct_new_trees": 2,
+        "require_unassisted": true
+      },
+      "usage": {
+        "model_requests": 1,
+        "tool_calls": 0
+      }
+    },
+    "error": null,
+    "call_record": {
+      "role": "planning",
+      "engine": "llm",
+      "model": "deepseek-flash",
+      "decision_id": "decision-84bac39d-66a9-43e7-ae63-e2cc7d49e231",
+      "trace_id": "fixture:trace-normal",
+      "based_on": {
+        "student_id": "fixture:student-a",
+        "course_id": "fixture:data-structures",
+        "command_request_id": "fixture:command-normal",
+        "learning_run_id": "fixture:run-inorder",
+        "task_version": 1,
+        "goal_version": 1,
+        "snapshot_version": 1,
+        "evidence_version": 1,
+        "catalog_version": 1
+      },
+      "outcome": "proposed",
+      "usage": {
+        "model_requests": 1,
+        "tool_calls": 0
+      },
+      "cumulative_usage": {
+        "model_requests": 1,
+        "tool_calls": 0
+      },
+      "prompt_tokens": 1544,
+      "completion_tokens": 199
+    }
+  },
+  "development_requests_total": 3,
+  "earlier_attempt": {
+    "verified_at": "2026-11-03T07:10:24.961710+00:00",
+    "kind": "synthetic_input_live_model_smoke",
+    "provider": "DeepSeek",
+    "api_model": "deepseek-flash",
+    "elapsed_seconds": 2.03,
+    "result": {
+      "success": false,
+      "proposal": null,
+      "error": {
+        "code": "MODEL_PLAN_INVALID",
+        "message": "模型结果不符合规划 JSON 契约"
+      },
+      "call_record": {
+        "role": "planning",
+        "engine": "llm",
+        "model": "deepseek-flash",
+        "decision_id": "decision-3fe9ddd0-5ab7-4c41-8b23-5f5a71e5dd43",
+        "trace_id": "fixture:trace-normal",
+        "based_on": {
+          "student_id": "fixture:student-a",
+          "course_id": "fixture:data-structures",
+          "command_request_id": "fixture:command-normal",
+          "learning_run_id": "fixture:run-inorder",
+          "task_version": 1,
+          "goal_version": 1,
+          "snapshot_version": 1,
+          "evidence_version": 1,
+          "catalog_version": 1
+        },
+        "outcome": "MODEL_PLAN_INVALID",
+        "usage": {
+          "model_requests": 1,
+          "tool_calls": 0
+        },
+        "cumulative_usage": {
+          "model_requests": 1,
+          "tool_calls": 0
+        },
+        "prompt_tokens": 1464,
+        "completion_tokens": 301
+      }
+    }
+  },
+  "diagnostic_attempt": {
+    "outcome": "MODEL_PLAN_INVALID",
+    "cause": "proposed result included explanatory reasons; reasons is reserved for unresolved gaps",
+    "model_requests": 1,
+    "tokens": null
+  }
+}

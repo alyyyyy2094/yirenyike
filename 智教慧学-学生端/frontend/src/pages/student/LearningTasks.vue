@@ -1,0 +1,165 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
+import { type LearningRun } from '@/api/learningRuns'
+import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
+import { useLearningRuns } from '@/features/learning-runs/useLearningRuns'
+
+const router = useRouter()
+const tasks = useLearningRuns()
+const { runs, catalogs, currentRun, currentActivity, view, busy, loading, pending, pendingEffects, error, notice, hint, lastResult } = tasks
+const goal = ref('独立完成二叉树的中序遍历')
+const courseId = ref<number | null>(null)
+const minutes = ref(20)
+const choice = ref('')
+const { resolution, selectedScope, resolving, selectedTopic, confirmedScope, resolve } = useLearningGoal(goal, courseId, error)
+const courses = computed(() => catalogs.value.filter((c, i, all) => all.findIndex(other => other.course_id === c.course_id) === i))
+function checkCount(run: LearningRun) { return run.completion_policy.required_distinct_new_variants ?? run.completion_policy.required_distinct_new_trees ?? 2 }
+const endConfirm = ref(false)
+const finished = ref(false)
+const visibleRuns = computed(() => runs.value.filter(r => finished.value === ['completed', 'ended'].includes(r.status)))
+const labels: Record<string, string> = { planning: '正在生成安排', awaiting_confirmation: '待确认安排', active: '进行中', paused: '已暂停', completed: '本次验证通过', ended: '已主动结束', blocked: '需要处理' }
+const modeLabels: Record<string, string> = { learn: '学习', practice: '练习', independent_check: '独立验证' }
+const effectLabels: Record<string, string> = { answer_saved: '答案保存', grading: '判分', mastery: '掌握度', review: '复习队列', plan: '已有计划核对', profile: '学习画像刷新', task_progress: '任务推进' }
+const disabled = computed(() => busy.value || !!pending.value)
+function diagnosesFor(attemptId: string) { return (currentRun.value?.diagnoses ?? []).filter(d => d.attempt_id === attemptId) }
+const diagnosisLabels: Record<string, string> = { pending: '分析中，稍后刷新读取', completed: '分析已保存', deferred: '先处理记录或资源问题', failed: '分析暂未完成，可主动重试', stale: '证据已变化，可重新分析' }
+watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
+watch(view, () => { choice.value = '' })
+onMounted(() => { void tasks.load() })
+function start() { if (courseId.value && selectedTopic.value) void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value) }
+function overview() { void router.push('/student/plan') }
+async function end() { await tasks.control('end'); endConfirm.value = false }
+</script>
+
+<template>
+  <div class="learning-tasks">
+    <header class="page-heading">
+      <h1>学习目标</h1>
+      <div class="actions"><button @click="tasks.load" :disabled="busy || loading"><RefreshCw :size="14" />刷新</button>
+        <button @click="router.push('/student/practice')">去练习<ArrowUpRight :size="14" /></button></div>
+    </header>
+    <p v-if="error" class="message error" role="alert">{{ error }}</p>
+    <p v-if="notice" class="message" role="status">{{ notice }}</p>
+    <p v-if="busy && pending?.path.endsWith('/diagnose')" class="message" role="status">正在分析已提交作答，完成后会保存结果。</p>
+    <div v-if="pending && !busy" class="message pending" role="alert"><span>上一次操作尚未确认，重试会沿用同一个请求。</span>
+      <button :disabled="busy" @click="tasks.retry">{{ busy ? '正在处理…' : '重试未确认操作' }}</button></div>
+    <p v-if="loading" class="muted">正在读取服务端学习任务…</p>
+
+    <template v-if="!currentRun">
+      <section class="card composer">
+        <label for="real-learning-goal" class="section-title"><Target :size="17" />学习目标</label>
+        <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：我想学会栈的入栈出栈顺序，或独立完成中序遍历" />
+        <div class="form-row"><label>课程 <select v-model="courseId"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
+          <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
+        <div class="form-row"><button :disabled="disabled || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在识别…' : '识别目标范围' }}</button></div>
+        <div v-if="resolution" class="message"><p>{{ resolution.message }}</p>
+          <label v-if="resolution.choices.length > 1 || resolution.status !== 'resolved'">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in resolution.choices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
+          <label v-if="selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
+          <p v-if="selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
+        </div>
+        <div class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
+          <button class="primary" :disabled="disabled || !courseId || !confirmedScope || !selectedTopic || !goal.trim()" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
+        <p v-if="!catalogs.length && !loading" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
+      </section>
+      <section class="task-list"><div class="list-heading"><h2>我的任务</h2><div class="actions"><button :class="{ selected: !finished }" @click="finished = false">进行中</button><button :class="{ selected: finished }" @click="finished = true">已完成 / 已结束</button></div></div>
+        <p v-if="!visibleRuns.length" class="muted">这里还没有任务。</p>
+        <button v-for="run in visibleRuns" :key="run.id" class="card task-card" @click="tasks.open(run)"><div><strong>{{ run.goal }}</strong><span>{{ labels[run.status] }}</span></div>
+          <small>独立验证 {{ run.independent_passed }} / {{ checkCount(run) }} · {{ run.minutes }} 分钟</small></button>
+      </section>
+    </template>
+
+    <template v-else>
+      <button class="back" @click="overview"><ArrowLeft :size="15" />返回任务列表</button>
+      <section class="card task-header"><div><span class="muted">{{ labels[currentRun.status] }}</span><h2>{{ currentRun.goal }}</h2>
+          <p>完成依据：{{ currentRun.completion_policy.completion_description ?? '两棵不同结构的新树，在平台记录范围内未使用本题帮助。' }}</p></div>
+        <div class="actions"><button v-if="currentRun.status === 'active'" :disabled="disabled" @click="tasks.control('pause')">暂停</button>
+          <button v-if="currentRun.status === 'paused'" :disabled="disabled" @click="tasks.control('resume')">继续任务</button>
+          <button v-if="!['completed', 'ended'].includes(currentRun.status)" :disabled="disabled" @click="endConfirm = true">结束本次任务</button></div>
+      </section>
+      <div v-if="endConfirm" class="message"><p>结束后保留已完成的学习与作答，未验证部分仍显示未完成。</p><div class="actions"><button class="primary" :disabled="disabled" @click="end">确认结束</button><button @click="endConfirm = false">继续学习</button></div></div>
+      <section v-if="currentRun.explanation" class="card planning-explanation"><h2>规划依据与安排</h2>
+        <p v-for="line in currentRun.explanation.analysis" :key="line">{{ line }}</p>
+        <p>{{ currentRun.explanation.arrangement }}</p><p>{{ currentRun.explanation.completion }}</p>
+        <small>{{ currentRun.explanation.basis_status }}</small>
+      </section>
+      <section v-if="currentRun.status === 'awaiting_confirmation' && currentRun.proposal" class="card">
+        <h2>本次安排</h2><p>{{ currentRun.proposal.goal_summary }}</p>
+        <ol class="activity-list"><li v-for="(activity, index) in currentRun.proposal.activities" :key="index"><span>{{ modeLabels[activity.mode] }}</span>{{ activity.title }}</li></ol>
+        <button class="primary" :disabled="disabled" @click="tasks.control('confirm')">确认并开始</button>
+      </section>
+      <section v-if="currentRun.status === 'planning'" class="card"><h2>正在生成安排</h2><p>任务已保存，稍后刷新可读取结果。</p><button :disabled="busy" @click="tasks.readCurrent">读取最新结果</button>
+        <button v-if="currentRun.planning_requests < 4" :disabled="disabled" @click="tasks.control('replan')">超时后重新规划</button></section>
+      <section v-if="currentRun.gaps.length" class="card"><h2>需要处理</h2><p v-for="gap in currentRun.gaps" :key="gap">{{ gap }}</p>
+        <button v-if="!currentRun.activities.length && currentRun.planning_requests < 4" :disabled="disabled" @click="tasks.control('replan')">重新规划</button></section>
+      <section v-if="pendingEffects.length" class="card"><h2>答案已保存，部分结果待同步</h2><p>恢复只补齐缺失的学习记录与进度。</p>
+        <button v-for="activity in pendingEffects" :key="activity.id" :disabled="disabled" @click="tasks.recover(activity.attempt!.id)">恢复「{{ activity.title }}」结果</button></section>
+      <section v-if="lastResult" class="card result" aria-live="polite"><h2>{{ lastResult.receipt.correct ? '本次作答正确' : '本次作答还需练习' }}</h2>
+        <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p><p>{{ lastResult.explanation }}</p>
+        <div class="effects"><span v-for="(state, effect) in lastResult.receipt.effects" :key="effect">{{ effectLabels[effect] ?? effect }}：{{ state === 'success' ? '已同步' : '待同步' }}</span></div></section>
+      <section v-if="currentRun.status === 'active' && currentActivity && !pendingEffects.length" class="card execution">
+        <div class="section-title"><BookOpen :size="18" /><h2>{{ currentActivity.title }}</h2><span>{{ modeLabels[currentActivity.mode] }}</span></div>
+        <template v-if="view && view.activityId === currentActivity.id">
+          <div v-if="view.content.body" class="lesson">{{ view.content.body }}</div>
+          <template v-else><p class="question">{{ view.content.question_description }}</p>
+            <label v-for="(option, index) in view.content.question_options" :key="option" class="option" :class="{ checked: choice === 'ABCD'[index] }"><input v-model="choice" type="radio" name="learning-answer" :value="'ABCD'[index]" :disabled="disabled" />{{ option }}</label>
+            <p v-if="hint" class="message hint"><Lightbulb :size="16" />{{ hint }}</p>
+            <div class="actions"><button :disabled="disabled || !choice" class="primary" @click="tasks.submit(choice)">提交答案</button><button :disabled="disabled" @click="tasks.help">需要提示</button></div>
+            <p v-if="currentActivity.mode === 'independent_check'" class="muted">使用提示后，本题会作为辅助练习，系统将另选新题验证。</p>
+          </template>
+          <button v-if="view.content.body" class="primary" :disabled="disabled" @click="tasks.acknowledge">已阅读，进入练习</button>
+        </template>
+        <button v-else class="primary" :disabled="disabled" @click="tasks.enter">{{ currentActivity.status === 'in_progress' ? '继续当前活动' : '进入活动' }}</button>
+      </section>
+      <section v-if="['completed', 'ended'].includes(currentRun.status)" class="card result"><CheckCircle2 v-if="currentRun.status === 'completed'" :size="32" />
+        <h2>{{ currentRun.status === 'completed' ? '本次范围独立验证通过' : '本次任务已结束' }}</h2><p>独立验证：{{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</p>
+        <p class="muted">此结论保留本次学习证据，长期掌握仍需后续复习。</p></section>
+      <section v-if="currentRun.activities.length" class="card"><h2>任务进度</h2><ol class="activity-list"><li v-for="activity in currentRun.activities" :key="activity.id">
+          <span>{{ activity.status === 'completed' ? '已完成' : activity.status === 'replaced' ? '已换题' : activity.status === 'in_progress' ? '当前活动' : '待完成' }}</span>{{ activity.title }}
+          <small v-if="activity.attempt?.answer_saved">{{ activity.attempt.assisted ? '使用过帮助' : '未使用本题帮助' }} · {{ activity.attempt.correct ? '正确' : '需练习' }}</small>
+          <div v-if="activity.attempt?.answer_saved" class="diagnosis">
+            <button :disabled="disabled" @click="tasks.diagnose(activity.attempt!.id)">{{ diagnosesFor(activity.attempt.id).length ? '再次请求分析（成功结果会复用）' : '分析这次作答' }}</button>
+            <p class="muted">只分析已提交作答；困难解释是暂定假设，建议不会自动修改任务。</p>
+            <article v-for="diagnosis in diagnosesFor(activity.attempt.id)" :key="diagnosis.id" class="message" aria-live="polite">
+              <h3>作答诊断 · {{ diagnosisLabels[diagnosis.status] }}</h3>
+              <p>{{ diagnosis.result?.summary }}</p>
+              <template v-if="diagnosis.status === 'completed' && diagnosis.result">
+                <p v-for="(observation, i) in diagnosis.result.observations" :key="observation.evidence_id">证据 {{ i + 1 }}：选择 {{ observation.answer }}，参考 {{ observation.reference_answer }}；{{ observation.correct ? '正确' : '错误' }}，{{ observation.assisted ? '使用过本题帮助' : '未使用本题帮助' }}。</p>
+                <div v-for="(hypothesis, i) in diagnosis.result.hypotheses" :key="i"><p><strong>暂定解释 {{ i + 1 }}：</strong>{{ hypothesis.statement }}</p>
+                  <p>依据：{{ hypothesis.supporting_evidence_ids.map(id => '证据 ' + ((diagnosis.result?.observations?.findIndex(o => o.evidence_id === id) ?? -1) + 1)).join('、') }}</p>
+                  <p>仍不确定：{{ hypothesis.uncertainty }}（{{ hypothesis.confidence === 'low' ? '低' : '中等' }}置信度）</p></div>
+                <p v-for="need in diagnosis.result.verification_needs" :key="need">还需核验：{{ need }}</p>
+                <p><strong>下一步建议：</strong>{{ diagnosis.result.suggestion }}</p>
+                <small>基于本次请求时的已提交记录 · {{ diagnosis.result.model }} · 刷新只读取已保存结果</small>
+              </template>
+              <p v-if="diagnosis.status === 'pending'">无需重复发起；可刷新读取。超过90秒仍未完成时可主动再次请求。</p>
+              <p v-if="['failed', 'stale'].includes(diagnosis.status)">本次未形成可用结论；需要时主动再请求，失败也占用诊断预算。</p>
+            </article>
+          </div></li></ol></section>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.learning-tasks { height: 100%; overflow-y: auto; padding: 28px 40px 64px; color: var(--text-primary); }
+.diagnosis { margin: 14px 0 0 84px; } .diagnosis h3 { font-size: 14px; font-weight: 500; }
+.learning-tasks > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
+.page-heading, .list-heading, .form-row, .task-card > div, .task-header { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.page-heading { margin-bottom: 26px; } h1 { font-size: 23px; font-weight: 500; } h2 { font-size: 17px; font-weight: 500; margin: 0 0 14px; }
+p { font-size: 13px; line-height: 1.85; } button, select { font: inherit; font-size: 12px; }
+button { border: 1px solid var(--bg-divider); background: var(--bg-secondary); color: var(--text-primary); border-radius: 7px; padding: 9px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+button:hover:not(:disabled) { border-color: var(--color-primary); } button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--color-primary); color: var(--bg-primary); border-color: var(--color-primary); }
+.actions, .section-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .section-title { margin-bottom: 16px; } .section-title h2 { margin: 0; }
+.section-title > span, .muted, small { color: var(--text-tertiary); font-size: 12px; } .card { display: block; width: 100%; border: 1px solid var(--bg-divider); border-radius: 12px; background: var(--bg-secondary); padding: 25px; margin-bottom: 19px; text-align: left; }
+textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 14px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--bg-divider); border-radius: 8px; font: inherit; line-height: 1.8; }
+.form-row { margin-top: 15px; flex-wrap: wrap; } .form-row label { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; } select { padding: 6px; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-divider); border-radius: 5px; }
+.scope-check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 18px; } input { accent-color: var(--color-primary); }
+.message { padding: 13px 17px; background: var(--bg-container); border: 1px solid var(--bg-divider); border-radius: 8px; line-height: 1.8; font-size: 13px; margin-bottom: 18px; } .error { color: var(--color-danger, #ef8888); } .pending { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
+.task-list { margin-top: 30px; } .task-card strong { font-weight: 500; font-size: 15px; } .task-card span { color: var(--color-primary); font-size: 12px; } .task-card small { display: block; margin-top: 13px; } .list-heading { margin-bottom: 15px; }
+.selected { border-color: var(--color-primary); } .back { display: flex; margin: 0 0 18px; border: 0; padding-left: 0; background: none; } .task-header { align-items: flex-start; } .task-header h2 { margin-top: 8px; } .task-header p { margin-bottom: 0; }
+.activity-list { padding: 0; list-style: none; margin: 20px 0; } .activity-list li { padding: 12px 0; border-bottom: 1px solid var(--bg-divider); font-size: 13px; line-height: 1.8; } .activity-list li > span { display: inline-block; min-width: 84px; color: var(--color-primary); font-size: 12px; } .activity-list small { display: block; margin-left: 84px; }
+.lesson, .question { white-space: pre-wrap; line-height: 1.95; font-size: 14px; margin-bottom: 24px; } .option { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--bg-divider); border-radius: 8px; padding: 14px; margin-bottom: 10px; cursor: pointer; font-size: 13px; } .checked { border-color: var(--color-primary); } .execution .actions { margin-top: 22px; } .hint { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; } .effects { display: flex; flex-wrap: wrap; gap: 10px 20px; color: var(--text-tertiary); font-size: 11px; } .result > svg { color: var(--color-primary); margin-bottom: 14px; }
+@media (max-width: 680px) { .learning-tasks { padding: 20px 16px 40px; } .card { padding: 18px; } .task-header { flex-direction: column; } .page-heading { align-items: flex-start; } .list-heading { flex-wrap: wrap; } .pending { align-items: flex-start; flex-direction: column; } }
+</style>

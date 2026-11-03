@@ -1,0 +1,144 @@
+"""持续学习任务、受控资源和真实执行证据；原学习账本继续由既有服务更新。"""
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func
+from app.core.database import Base
+
+
+class LearningCatalog(Base):
+    __tablename__ = "learning_catalogs"
+    course_id = Column(BigInteger, ForeignKey("courses.course_id"), primary_key=True)
+    kg_id = Column(BigInteger, nullable=False)
+    node_name = Column(String(128), nullable=False)
+    node_uid = Column(String(160), nullable=False)
+    revision = Column(Integer, nullable=False, default=1)
+
+
+class LearningResource(Base):
+    __tablename__ = "learning_resources"
+    id = Column(String(64), primary_key=True)
+    course_id = Column(BigInteger, ForeignKey("learning_catalogs.course_id"), nullable=False, index=True)
+    code = Column(String(80), nullable=False)
+    title = Column(String(255), nullable=False)
+    kind = Column(String(24), nullable=False)
+    scope = Column(String(80), nullable=False)
+    version = Column(String(80), nullable=False)
+    content = Column(JSON, nullable=False)
+    modes = Column(JSON, nullable=False)
+    tree_shape_id = Column(String(160), nullable=True)
+    difficulty = Column(Integer, nullable=True)
+    estimated_minutes = Column(Integer, nullable=False)
+    reviewed = Column(Boolean, nullable=False, default=False)
+    review_source = Column(String(160), nullable=False)
+    __table_args__ = (UniqueConstraint("course_id", "code", name="uq_learning_resource_code"),)
+
+
+class LearningTopic(Base):
+    __tablename__ = "learning_topics"
+    course_id = Column(BigInteger, ForeignKey("learning_catalogs.course_id"), primary_key=True)
+    scope = Column(String(80), primary_key=True)
+    kg_id = Column(BigInteger, nullable=False)
+    node_name = Column(String(128), nullable=False)
+    node_uid = Column(String(160), nullable=False)
+    revision = Column(Integer, nullable=False, default=1)
+
+
+class LearnerCourseState(Base):
+    __tablename__ = "learner_course_states"
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id"), primary_key=True)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id"), primary_key=True)
+    evidence_version = Column(Integer, nullable=False, default=0)
+    snapshot_version = Column(Integer, nullable=False, default=0)
+    personalization = Column(Boolean, nullable=False, default=True)
+
+
+class LearningRun(Base):
+    __tablename__ = "learning_runs"
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id"), nullable=False, index=True)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id"), nullable=False)
+    goal = Column(Text, nullable=False)
+    scope = Column(String(80), nullable=False)
+    minutes = Column(Integer, nullable=False)
+    version = Column(Integer, nullable=False, default=1)
+    goal_version = Column(Integer, nullable=False, default=1)
+    status = Column(String(32), nullable=False, default="planning")
+    phase = Column(String(40), nullable=False, default="planning")
+    kg_id = Column(BigInteger, nullable=False)
+    node_name = Column(String(128), nullable=False)
+    node_uid = Column(String(160), nullable=False)
+    planning_requests = Column(Integer, nullable=False, default=0)
+    planning_started_at = Column(DateTime, nullable=True)
+    planning_input = Column(JSON, nullable=True)
+    proposal = Column(JSON, nullable=True)
+    call_record = Column(JSON, nullable=True)
+    gaps = Column(JSON, nullable=False, default=list)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class LearningActivity(Base):
+    __tablename__ = "learning_activities"
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id"), nullable=False, index=True)
+    run_id = Column(String(64), ForeignKey("learning_runs.id"), nullable=False, index=True)
+    position = Column(Integer, nullable=False)
+    resource_id = Column(String(64), ForeignKey("learning_resources.id"), nullable=False)
+    resource_version = Column(String(80), nullable=False)
+    mode = Column(String(32), nullable=False)
+    status = Column(String(24), nullable=False, default="pending")
+    __table_args__ = (UniqueConstraint("run_id", "position", name="uq_learning_activity_position"),)
+
+
+class LearningExposure(Base):
+    __tablename__ = "learning_exposures"
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id"), primary_key=True)
+    resource_id = Column(String(64), ForeignKey("learning_resources.id"), primary_key=True)
+    activity_id = Column(String(64), ForeignKey("learning_activities.id"), nullable=False)
+    helped = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+
+
+class LearningAttempt(Base):
+    __tablename__ = "learning_attempts"
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id"), nullable=False, index=True)
+    run_id = Column(String(64), ForeignKey("learning_runs.id"), nullable=False, index=True)
+    activity_id = Column(String(64), ForeignKey("learning_activities.id"), nullable=False, unique=True)
+    resource_id = Column(String(64), ForeignKey("learning_resources.id"), nullable=False)
+    resource_version = Column(String(80), nullable=False)
+    question_id = Column(BigInteger, ForeignKey("questions.question_id"), nullable=True)
+    exercise_record_id = Column(BigInteger, ForeignKey("exercise_records.do_id"), nullable=True)
+    answer = Column(Text, nullable=True)
+    correct = Column(Boolean, nullable=True)
+    score = Column(Float, nullable=True)
+    assisted = Column(Boolean, nullable=False, default=False)
+    status = Column(String(24), nullable=False, default="open")
+    effects = Column(JSON, nullable=False, default=dict)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    submitted_at = Column(DateTime, nullable=True)
+
+
+class LearningCommand(Base):
+    __tablename__ = "learning_commands"
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id"), primary_key=True)
+    request_id = Column(String(100), primary_key=True)
+    run_id = Column(String(64), ForeignKey("learning_runs.id"), nullable=False)
+    kind = Column(String(100), nullable=False)
+    payload_hash = Column(String(64), nullable=False)
+    result = Column(JSON, nullable=False, default=dict)
+
+
+class LearningDiagnosis(Base):
+    __tablename__ = 'learning_diagnoses'
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey('students.stu_id'), nullable=False, index=True)
+    run_id = Column(String(64), ForeignKey('learning_runs.id'), nullable=False, index=True)
+    attempt_id = Column(String(64), ForeignKey('learning_attempts.id'), nullable=False, index=True)
+    status = Column(String(24), nullable=False)
+    evidence_digest = Column(String(64), nullable=False)
+    model_reserved = Column(Boolean, nullable=False, default=False)
+    model_input = Column(JSON, nullable=True)
+    result = Column(JSON, nullable=True)
+    call_record = Column(JSON, nullable=True)
+    error_code = Column(String(80), nullable=True)
+    started_at = Column(DateTime, nullable=False)
+    finished_at = Column(DateTime, nullable=True)

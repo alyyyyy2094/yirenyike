@@ -99,6 +99,7 @@ class MasteryService:
         difficulty: int | None = None,
         retried: bool = False,
         commit: bool = True,
+        strict: bool = False,
     ) -> None:
         """Update one knowledge unit after an exercise submission.
 
@@ -163,6 +164,8 @@ class MasteryService:
         try:
             await self.sync_course_mastery(stu_id, course_id, db)
         except Exception as exc:
+            if strict:
+                raise
             logger.error(
                 "[MasteryService] failed to sync course mastery stu_id=%s course_id=%s: %s",
                 stu_id,
