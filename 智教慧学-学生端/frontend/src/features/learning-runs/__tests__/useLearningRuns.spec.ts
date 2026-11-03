@@ -118,6 +118,43 @@ it('刷新仅读取状态，不进入活动、不重放提交', async () => {
   expect(state.view.value).toBeNull()
 })
 
+it('专题目录失败不阻断读取本人已有任务和列表', async () => {
+  context.route.query.task = run.id
+  context.api.catalogs.mockRejectedValueOnce(new Error('目录故障'))
+  context.api.list.mockResolvedValueOnce([run])
+  const state = start()
+  await state.load()
+  expect(state.currentRun.value?.id).toBe(run.id)
+  expect(state.runs.value).toEqual([run])
+  expect(state.catalogError.value).not.toBe('')
+  expect(state.error.value).toBe('')
+})
+
+it('列表失败不阻断目录和指定任务，也不伪装为空列表成功', async () => {
+  context.route.query.task = run.id
+  context.api.list.mockRejectedValueOnce(new Error('列表故障'))
+  const state = start()
+  await state.load()
+  expect(state.currentRun.value?.id).toBe(run.id)
+  expect(state.listError.value).not.toBe('')
+  expect(state.catalogError.value).toBe('')
+})
+
+it('目录仍在加载时已经读到的任务可以继续操作', async () => {
+  context.route.query.task = run.id
+  let resolve!: (value: unknown[]) => void
+  context.api.catalogs.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  context.api.mutate.mockResolvedValueOnce({ ...run, version: 8, status: 'paused' })
+  const state = start()
+  const loading = state.load()
+  await state.readCurrent()
+  await state.control('pause')
+  expect(context.api.mutate).toHaveBeenCalledTimes(1)
+  resolve([])
+  await loading
+  expect(state.currentRun.value?.version).toBe(8)
+})
+
 it('刷新后可以只读查看已保存作答和解析，不进入活动或重新判分', async () => {
   context.route.query.task = run.id
   const saved = { ...run, activities: [{ id: run.id, attempt: { id: run.id, answer_saved: true } }] } as LearningRun

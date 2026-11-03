@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist
 const port = Number(process.env.QA_PORT || 18086)
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const clone = value => JSON.parse(JSON.stringify(value))
-const flags = { failRead: false, dropSubmit: false, partialSubmit: false, conflict: false, delayEnter: false }
+const flags = { failRead: false, failCatalogs: false, failList: false, dropSubmit: false, partialSubmit: false, conflict: false, delayEnter: false }
 const audit = []
 const commands = new Map()
 let sequence = 100
@@ -54,9 +54,15 @@ const server = http.createServer(async (req, res) => {
     const who = owner(req), pathname = url.pathname.slice(4), runs = accounts[who]
     audit.push({ method: req.method, path: pathname, who, request_id: body.request_id, expected_version: body.expected_version })
     if (pathname === '/auth/me') return send(res, 200, { id: who === 'A' ? 900001 : 900002, name: `隔离验收${who}`, email: null, gender: null, stu_level: null, user_type: 'student' })
-    if (pathname === '/learning/catalogs') return send(res, 200, [catalog])
+    if (pathname === '/learning/catalogs') {
+      if (flags.failCatalogs) { flags.failCatalogs = false; return send(res, 503, { detail: '夹具：专题目录暂时不可用' }) }
+      return send(res, 200, [catalog])
+    }
     if (pathname === '/learning/goals/resolve') return send(res, 200, { status: 'resolved', choices: [catalog], message: '已识别中序遍历范围（夹具）' })
-    if (pathname === '/learning/runs' && req.method === 'GET') return send(res, 200, clone(runs))
+    if (pathname === '/learning/runs' && req.method === 'GET') {
+      if (flags.failList) { flags.failList = false; return send(res, 503, { detail: '夹具：任务列表暂时不可用' }) }
+      return send(res, 200, clone(runs))
+    }
     const commandKey = body.request_id ? `${who}:${body.request_id}` : null
     if (commandKey && commands.has(commandKey)) return send(res, 200, commands.get(commandKey))
     if (pathname === '/learning/runs' && req.method === 'POST') {

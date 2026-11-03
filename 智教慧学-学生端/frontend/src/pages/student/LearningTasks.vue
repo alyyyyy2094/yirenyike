@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 const router = useRouter()
 const auth = useAuthStore()
 const tasks = useLearningRuns()
-const { runs, catalogs, currentRun, currentActivity, view, busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects, error, notice, hint, lastResult } = tasks
+const { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects, error, notice, hint, lastResult } = tasks
 const goal = ref('独立完成二叉树的中序遍历')
 const courseId = ref<number | null>(null)
 const minutes = ref(20)
@@ -26,7 +26,17 @@ const visibleRuns = computed(() => runs.value.filter(r => finished.value === ['c
 const labels: Record<string, string> = { planning: '正在生成安排', awaiting_confirmation: '待确认安排', active: '进行中', paused: '已暂停', completed: '本次验证通过', ended: '已主动结束', blocked: '需要处理' }
 const modeLabels: Record<string, string> = { learn: '学习', practice: '练习', independent_check: '独立验证' }
 const effectLabels: Record<string, string> = { answer_saved: '答案保存', grading: '判分', mastery: '掌握度', review: '复习队列', plan: '已有计划核对', profile: '学习画像刷新', task_progress: '任务推进' }
-const disabled = computed(() => busy.value || loading.value || reading.value || !!pending.value)
+const disabled = computed(() => busy.value || reading.value || (!currentRun.value && loading.value) || !!pending.value)
+const busyText = computed(() => {
+  const path = pending.value?.path ?? ''
+  if (path.endsWith('/diagnose')) return '正在分析已提交作答，完成后会保存结果。'
+  if (path.endsWith('/submit')) return '正在提交作答，结果返回前请勿重复操作。'
+  if (path.endsWith('/recover')) return '正在恢复已保存结果的同步状态。'
+  if (path.endsWith('/help')) return '正在读取提示并记录帮助使用。'
+  if (path.endsWith('/enter')) return '正在读取当前学习活动。'
+  if (path === '/learning/runs') return '正在生成学习安排，请等待服务端返回结果。'
+  return '正在更新任务状态，请稍候。'
+})
 function diagnosesFor(attemptId: string) { return (currentRun.value?.diagnoses ?? []).filter(d => d.attempt_id === attemptId) }
 const diagnosisLabels: Record<string, string> = { pending: '分析中，稍后刷新读取', completed: '分析已保存', deferred: '先处理记录或资源问题', failed: '分析暂未完成，可主动重试', stale: '证据已变化，可重新分析' }
 watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
@@ -58,8 +68,12 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <button @click="router.push('/student/practice')">去练习<ArrowUpRight :size="14" /></button></div>
     </header>
     <p v-if="error" class="message error" role="alert">{{ error }}</p>
+    <div v-if="catalogError || listError" class="message" role="alert">
+      <p v-if="catalogError">{{ catalogError }}</p><p v-if="listError">{{ listError }}</p>
+      <button :disabled="busy || loading || reading" @click="tasks.load">重新读取目录和列表</button>
+    </div>
     <p v-if="notice" class="message" role="status">{{ notice }}</p>
-    <p v-if="busy && pending?.path.endsWith('/diagnose')" class="message" role="status">正在分析已提交作答，完成后会保存结果。</p>
+    <p v-if="busy" class="message" role="status">{{ busyText }}</p>
     <div v-if="pending && !busy" class="message pending" role="alert"><span>上一次操作尚未确认，重试会沿用同一个请求。</span>
       <button :disabled="busy" @click="tasks.retry">{{ busy ? '正在处理…' : '重试未确认操作' }}</button></div>
     <p v-if="loading || reading" class="muted" role="status">正在读取服务端学习任务…</p>
@@ -82,10 +96,10 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         </div>
         <div class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
           <button class="primary" :disabled="disabled || !courseId || !confirmedScope || !selectedTopic || !goal.trim()" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
-        <p v-if="!catalogs.length && !loading" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
+        <p v-if="!catalogs.length && !loading && !catalogError" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
       </section>
       <section class="task-list"><div class="list-heading"><h2>我的任务</h2><div class="actions"><button :class="{ selected: !finished }" @click="finished = false">进行中</button><button :class="{ selected: finished }" @click="finished = true">已完成 / 已结束</button></div></div>
-        <p v-if="!visibleRuns.length" class="muted">这里还没有任务。</p>
+        <p v-if="!visibleRuns.length && !loading && !listError" class="muted">这里还没有任务。</p>
         <button v-for="run in visibleRuns" :key="run.id" class="card task-card" @click="tasks.open(run)"><div><strong>{{ run.goal }}</strong><span>{{ labels[run.status] }}</span></div>
           <small>独立验证 {{ run.independent_passed }} / {{ checkCount(run) }} · {{ run.minutes }} 分钟</small></button>
       </section>
