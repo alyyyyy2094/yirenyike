@@ -17,6 +17,18 @@ from app.services.learning_run_service import LearningRunService
 router = APIRouter()
 
 
+@router.get('/attempts/{attempt_id}/diagnosis')
+async def read_diagnosis(attempt_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.learning_diagnosis_service import LearningDiagnosisService
+    return await LearningDiagnosisService().read(db, user['id'], attempt_id)
+
+
+@router.post('/attempts/{attempt_id}/diagnose')
+async def request_diagnosis(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.learning_diagnosis_service import LearningDiagnosisService
+    return await LearningDiagnosisService().request(db, user['id'], attempt_id, data)
+
+
 @router.get("/catalogs")
 async def catalogs(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(Course.course_id, Course.course_name, LearningTopic.revision, LearningTopic.scope)

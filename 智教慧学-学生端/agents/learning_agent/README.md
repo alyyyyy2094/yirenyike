@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+当前增量：真实诊断已接通，8081提供受保护 `/diagnose`，`llm_diagnosis.py`只消费后端已提交回执窗口。输出暂定原因、错答证据、不确定性及下一步核验/建议，无工具或业务写入权限；一次委托1次模型调用。诊断持久幂等和每尝试2次/每任务4次预留由后端承担，跨角色总预算待续。新增4份Diagnosis模型Schema，原15份保持兼容；旧 `diagnosis-sample` 仍只是手写契约，不是真实推理入口。详见[诊断接口](../../docs/interfaces/诊断Agent真实闭环-2026-11-03.md)和[新对话交接](../../docs/engineering/Agent开发交接-2026-11-03.md)。
+
 2026-11-03 最新增量：8081 新增受保护 `/v2/plan`，后端提供专题策略及最小本人事实，中序遍历与栈的入栈出栈顺序已共用真实模型/采纳/执行服务。新增四份 Generic Schema，旧 11 份与 SDK 8080 样例兼容。详见[通用框架接口](../../docs/interfaces/Agent通用框架与双专题-2026-11-03.md)和[验收](../../docs/verification/Agent通用框架与双专题验收-2026-11-03.md)。模型 HTTPS 始终保持证书校验。
 
 真实服务在本目录运行 `python -B -m learning_agent.service --env-file E:\agentarts\config\planning.env --port 8081`。配置中的 `PLANNING_SERVICE_TOKEN` 必须与后端 `AI_SERVICE_TOKEN` 一致；它与 DeepSeek Key 均只留工程外。`GET /health` 仅返回配置存在与否；`POST /plan` 校验 `X-Service-Token` 与可信委托的 `X-Student-ID`，禁止浏览器直连。
@@ -8,7 +10,7 @@
 
 当前独立环境已经安装好，无需重复安装。新建同类 Windows 环境时可先创建 Python 3.12 虚拟环境，再用 `python -m pip install -r requirements.local.lock.txt` 重建本次固定依赖；`requirements.txt` 声明固定 SDK、httpx 和 python-dotenv，均已在锁定清单中，无需更新本机依赖。完整锁定清单是本机验证记录，后续 Linux/ARM64 容器需单独验证。
 
-已完成首轮骨架、三角色结构、事实读取与规划模型实现。规划有固定规则样例和独立的真实模型入口，真实入口支持已确认的中序遍历与栈顺序两专题；诊断与辅导只有契约、校验和调度边界预留。目标识别是后端有限目录短语匹配，不代表任意目标语义理解；真实候选采纳和本机业务闭环已通过。
+已完成首轮骨架、三角色结构、事实读取、规划和按需诊断模型实现。规划有固定规则样例和独立的真实模型入口，真实入口支持已确认的中序遍历与栈顺序两专题；辅导仍只有契约，自动诊断调度待续。目标识别是后端有限目录短语匹配，不代表任意目标语义理解；真实候选采纳和本机业务闭环已通过。
 
 ## 路径与版本管理
 

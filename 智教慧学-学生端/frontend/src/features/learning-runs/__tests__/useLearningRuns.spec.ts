@@ -96,3 +96,57 @@ it('篡改本机重试地址不能触发外部请求', async () => {
   expect(state.pending.value).toBeNull()
   expect(context.api.mutate).not.toHaveBeenCalled()
 })
+
+it('诊断回执丢失沿用同一请求，刷新只读保存结果', async () => {
+  context.route.query.task = run.id
+  const saved = { ...run, diagnoses: [{ id: 'diagnosis', attempt_id: run.id, status: 'completed' }] }
+  context.api.read.mockResolvedValue(saved)
+  context.api.mutate.mockRejectedValueOnce(new Error('回执丢失')).mockResolvedValueOnce({ run: saved })
+  const state = start()
+  await state.load()
+  expect(state.currentRun.value?.diagnoses).toEqual(saved.diagnoses)
+  expect(context.api.mutate).not.toHaveBeenCalled()
+  await state.diagnose(run.id)
+  const first = context.api.mutate.mock.calls[0]
+  const restored = start()
+  await restored.load()
+  expect(context.api.mutate).toHaveBeenCalledTimes(1)
+  await restored.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(first)
+  expect(restored.currentRun.value?.diagnoses).toEqual(saved.diagnoses)
+})
+
+it('诊断过程中切换任务不回跳旧任务', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  let resolve!: (value: { run: LearningRun }) => void
+  context.api.mutate.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const request = state.diagnose(run.id)
+  const other = { ...run, id: '22345678-1234-1234-1234-123456789012' }
+  context.api.read.mockResolvedValue(other)
+  context.route.query.task = other.id
+  await nextTick()
+  resolve({ run })
+  await request
+  expect(state.currentRun.value?.id).toBe(other.id)
+  expect(context.push).not.toHaveBeenCalled()
+})
+
+it('旧任务诊断的延迟错误不覆盖新任务', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  let reject!: (error: unknown) => void
+  context.api.mutate.mockImplementationOnce(() => new Promise((_done, fail) => { reject = fail }))
+  const request = state.diagnose(run.id)
+  const other = { ...run, id: '22345678-1234-1234-1234-123456789012' }
+  context.api.read.mockResolvedValue(other)
+  context.route.query.task = other.id
+  await nextTick()
+  reject({ response: { status: 409, data: { detail: '旧任务诊断证据已变化' } } })
+  await request
+  expect(state.error.value).toBe('')
+  expect(state.pending.value).toBeNull()
+  expect(state.currentRun.value?.id).toBe(other.id)
+})

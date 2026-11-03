@@ -35,7 +35,7 @@ export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
 export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/goals/resolve', desc: '本人课程内有限目录的目标范围识别/澄清；只读，不调用模型', status: 'live' },
   { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
-  { method: 'GET', path: '/learning/runs', desc: '本人学习任务列表，不返回题干或答案', status: 'live' },
+  { method: 'GET', path: '/learning/runs', desc: '本人任务列表及已提交诊断；无未提交题目正文或答案', status: 'live' },
   { method: 'POST', path: '/learning/runs', desc: '确认已接入专题范围后创建任务，调用真实规划；相同请求幂等', status: 'live' },
   { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取服务端进度、安排或结果回执，不重放学习行为', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；校验当前版本', status: 'live' },
@@ -44,6 +44,8 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/attempts/{attempt_id}/help', desc: '记录帮助后返回通用提示；本次不能作为独立通过', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/submit', desc: '原服务判分并保存答案，返回各账本同步回执', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/recover', desc: '对已保存尝试补齐同步效果，不重复判分计分', status: 'live' },
+  { method: 'POST', path: '/learning/attempts/{attempt_id}/diagnose', desc: '本人已提交证据的按需真实诊断；持久幂等、独立预算，不写学习账本', status: 'live' },
+  { method: 'GET', path: '/learning/attempts/{attempt_id}/diagnosis', desc: '后端已实现只读本人诊断；页面从任务读口恢复，此独立读口未直接接入', status: 'planned' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '后端可读作答回执，正式页通过任务状态恢复；独立结果读口尚未直接调用', status: 'planned' },
 ]
 

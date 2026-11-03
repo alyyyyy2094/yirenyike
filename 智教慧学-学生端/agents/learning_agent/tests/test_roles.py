@@ -152,7 +152,8 @@ class RoleContractTests(unittest.TestCase):
         roles = {item["role"]: item for item in describe_roles()}
         self.assertEqual(set(roles), {"planning", "diagnosis", "tutoring"})
         self.assertEqual(roles["planning"]["status"], "local_fixture_ready")
-        self.assertTrue(all(roles[name]["status"] == "contract_only" for name in ("diagnosis", "tutoring")))
+        self.assertEqual(roles['diagnosis']['status'], 'model_ready')
+        self.assertEqual(roles['tutoring']['status'], 'contract_only')
         self.assertTrue(all(item["tool_ports_status"] == "declared_only" for item in roles.values()))
 
     def test_all_new_schemas_match_exported_models(self):

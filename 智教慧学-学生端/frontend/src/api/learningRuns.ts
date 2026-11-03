@@ -1,5 +1,18 @@
 import request from '@/utils/request'
 
+export interface LearningDiagnosis {
+  id: string
+  attempt_id: string
+  status: 'pending' | 'completed' | 'deferred' | 'failed' | 'stale'
+  error_code: string | null
+  created_at: string
+  finished_at: string | null
+  result: null | { status: string; summary: string; engine?: string; model?: string;
+    hypotheses?: { statement: string; supporting_evidence_ids: string[]; uncertainty: string; confidence: string }[];
+    verification_needs?: string[]; suggestion?: string; next_action?: string;
+    observations?: { evidence_id: string; correct: boolean; assisted: boolean; answer: string; reference_answer: string }[] }
+}
+
 export interface LearningReceipt {
   id: string
   activity_id: string
@@ -37,6 +50,7 @@ export interface LearningRun {
   proposal: { decision_id: string; goal_summary: string; activities: { mode: string; title: string }[] } | null
   explanation?: { analysis: string[]; arrangement: string; completion: string; basis_status: string; cited_evidence: string[] } | null
   activities: LearningActivity[]
+  diagnoses?: LearningDiagnosis[]
 }
 export interface LearningCatalog {
   course_id: number

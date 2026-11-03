@@ -23,6 +23,8 @@ const labels: Record<string, string> = { planning: '正在生成安排', awaitin
 const modeLabels: Record<string, string> = { learn: '学习', practice: '练习', independent_check: '独立验证' }
 const effectLabels: Record<string, string> = { answer_saved: '答案保存', grading: '判分', mastery: '掌握度', review: '复习队列', plan: '已有计划核对', profile: '学习画像刷新', task_progress: '任务推进' }
 const disabled = computed(() => busy.value || !!pending.value)
+function diagnosesFor(attemptId: string) { return (currentRun.value?.diagnoses ?? []).filter(d => d.attempt_id === attemptId) }
+const diagnosisLabels: Record<string, string> = { pending: '分析中，稍后刷新读取', completed: '分析已保存', deferred: '先处理记录或资源问题', failed: '分析暂未完成，可主动重试', stale: '证据已变化，可重新分析' }
 watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
 watch(view, () => { choice.value = '' })
 onMounted(() => { void tasks.load() })
@@ -40,6 +42,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
     </header>
     <p v-if="error" class="message error" role="alert">{{ error }}</p>
     <p v-if="notice" class="message" role="status">{{ notice }}</p>
+    <p v-if="busy && pending?.path.endsWith('/diagnose')" class="message" role="status">正在分析已提交作答，完成后会保存结果。</p>
     <div v-if="pending && !busy" class="message pending" role="alert"><span>上一次操作尚未确认，重试会沿用同一个请求。</span>
       <button :disabled="busy" @click="tasks.retry">{{ busy ? '正在处理…' : '重试未确认操作' }}</button></div>
     <p v-if="loading" class="muted">正在读取服务端学习任务…</p>
@@ -114,13 +117,33 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <p class="muted">此结论保留本次学习证据，长期掌握仍需后续复习。</p></section>
       <section v-if="currentRun.activities.length" class="card"><h2>任务进度</h2><ol class="activity-list"><li v-for="activity in currentRun.activities" :key="activity.id">
           <span>{{ activity.status === 'completed' ? '已完成' : activity.status === 'replaced' ? '已换题' : activity.status === 'in_progress' ? '当前活动' : '待完成' }}</span>{{ activity.title }}
-          <small v-if="activity.attempt?.answer_saved">{{ activity.attempt.assisted ? '使用过帮助' : '未使用本题帮助' }} · {{ activity.attempt.correct ? '正确' : '需练习' }}</small></li></ol></section>
+          <small v-if="activity.attempt?.answer_saved">{{ activity.attempt.assisted ? '使用过帮助' : '未使用本题帮助' }} · {{ activity.attempt.correct ? '正确' : '需练习' }}</small>
+          <div v-if="activity.attempt?.answer_saved" class="diagnosis">
+            <button :disabled="disabled" @click="tasks.diagnose(activity.attempt!.id)">{{ diagnosesFor(activity.attempt.id).length ? '再次请求分析（成功结果会复用）' : '分析这次作答' }}</button>
+            <p class="muted">只分析已提交作答；困难解释是暂定假设，建议不会自动修改任务。</p>
+            <article v-for="diagnosis in diagnosesFor(activity.attempt.id)" :key="diagnosis.id" class="message" aria-live="polite">
+              <h3>作答诊断 · {{ diagnosisLabels[diagnosis.status] }}</h3>
+              <p>{{ diagnosis.result?.summary }}</p>
+              <template v-if="diagnosis.status === 'completed' && diagnosis.result">
+                <p v-for="(observation, i) in diagnosis.result.observations" :key="observation.evidence_id">证据 {{ i + 1 }}：选择 {{ observation.answer }}，参考 {{ observation.reference_answer }}；{{ observation.correct ? '正确' : '错误' }}，{{ observation.assisted ? '使用过本题帮助' : '未使用本题帮助' }}。</p>
+                <div v-for="(hypothesis, i) in diagnosis.result.hypotheses" :key="i"><p><strong>暂定解释 {{ i + 1 }}：</strong>{{ hypothesis.statement }}</p>
+                  <p>依据：{{ hypothesis.supporting_evidence_ids.map(id => '证据 ' + ((diagnosis.result?.observations?.findIndex(o => o.evidence_id === id) ?? -1) + 1)).join('、') }}</p>
+                  <p>仍不确定：{{ hypothesis.uncertainty }}（{{ hypothesis.confidence === 'low' ? '低' : '中等' }}置信度）</p></div>
+                <p v-for="need in diagnosis.result.verification_needs" :key="need">还需核验：{{ need }}</p>
+                <p><strong>下一步建议：</strong>{{ diagnosis.result.suggestion }}</p>
+                <small>基于本次请求时的已提交记录 · {{ diagnosis.result.model }} · 刷新只读取已保存结果</small>
+              </template>
+              <p v-if="diagnosis.status === 'pending'">无需重复发起；可刷新读取。超过90秒仍未完成时可主动再次请求。</p>
+              <p v-if="['failed', 'stale'].includes(diagnosis.status)">本次未形成可用结论；需要时主动再请求，失败也占用诊断预算。</p>
+            </article>
+          </div></li></ol></section>
     </template>
   </div>
 </template>
 
 <style scoped>
 .learning-tasks { height: 100%; overflow-y: auto; padding: 28px 40px 64px; color: var(--text-primary); }
+.diagnosis { margin: 14px 0 0 84px; } .diagnosis h3 { font-size: 14px; font-weight: 500; }
 .learning-tasks > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
 .page-heading, .list-heading, .form-row, .task-card > div, .task-header { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .page-heading { margin-bottom: 26px; } h1 { font-size: 23px; font-weight: 500; } h2 { font-size: 17px; font-weight: 500; margin: 0 0 14px; }

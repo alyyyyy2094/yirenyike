@@ -125,3 +125,20 @@ class LearningCommand(Base):
     kind = Column(String(100), nullable=False)
     payload_hash = Column(String(64), nullable=False)
     result = Column(JSON, nullable=False, default=dict)
+
+
+class LearningDiagnosis(Base):
+    __tablename__ = 'learning_diagnoses'
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey('students.stu_id'), nullable=False, index=True)
+    run_id = Column(String(64), ForeignKey('learning_runs.id'), nullable=False, index=True)
+    attempt_id = Column(String(64), ForeignKey('learning_attempts.id'), nullable=False, index=True)
+    status = Column(String(24), nullable=False)
+    evidence_digest = Column(String(64), nullable=False)
+    model_reserved = Column(Boolean, nullable=False, default=False)
+    model_input = Column(JSON, nullable=True)
+    result = Column(JSON, nullable=True)
+    call_record = Column(JSON, nullable=True)
+    error_code = Column(String(80), nullable=True)
+    started_at = Column(DateTime, nullable=False)
+    finished_at = Column(DateTime, nullable=True)

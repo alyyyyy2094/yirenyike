@@ -8,7 +8,7 @@ from .shared import RoleName
 @dataclass(frozen=True)
 class RoleDefinition:
     role: RoleName
-    status: Literal["local_fixture_ready", "contract_only"]
+    status: Literal["local_fixture_ready", "model_ready", "contract_only"]
     input_schema: str
     output_schema: str
     declared_tool_ports: tuple[str, ...]
@@ -16,11 +16,11 @@ class RoleDefinition:
 
 ROLE_DEFINITIONS = (
     RoleDefinition("planning", "local_fixture_ready", "PlanningInput", "PlanningProposal", ("read_learner_snapshot", "list_legal_activities")),
-    RoleDefinition("diagnosis", "contract_only", "DiagnosisInput", "DiagnosisResult", ("read_attempt_evidence", "read_resource_metadata")),
+    RoleDefinition("diagnosis", "model_ready", "DiagnosisModelInput", "DiagnosisProposal", ("read_attempt_evidence", "read_resource_metadata")),
     RoleDefinition("tutoring", "contract_only", "TutoringInput", "TutoringResult", ("read_current_activity", "read_authorized_material")),
 )
 
 
 def describe_roles() -> list[dict]:
     return [dict(asdict(item), tool_ports_status="declared_only",
-                 model_status="implemented_requires_config" if item.role == "planning" else "contract_only") for item in ROLE_DEFINITIONS]
+                 model_status="implemented_requires_config" if item.role in ("planning", "diagnosis") else "contract_only") for item in ROLE_DEFINITIONS]

@@ -5,7 +5,7 @@ import { learningRunsApi, type ActivityContent, type LearningCatalog, type Learn
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
-const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/commands)?|activities\/[a-f0-9-]{36}\/(enter|acknowledge)|attempts\/[a-f0-9-]{36}\/(submit|help|recover))$/
+const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/commands)?|activities\/[a-f0-9-]{36}\/(enter|acknowledge)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose))$/
 
 /** 服务端是进度来源；本机只暂存未确认请求，刷新与切号不会重放学习行为。 */
 export function useLearningRuns() {
@@ -80,6 +80,7 @@ export function useLearningRuns() {
   async function mutate(operation: PendingMutation) {
     if (busy.value || !allowedPath.test(operation.path)) return
     const started = epoch
+    const startedTask = route.query.task
     busy.value = true
     error.value = ''
     pending.value = operation
@@ -89,6 +90,7 @@ export function useLearningRuns() {
       if (started !== epoch) return
       pending.value = null
       storePending()
+      if (operation.path.endsWith('/diagnose') && route.query.task !== startedTask) return
       const wrapped = 'run' in result ? result as LearningMutationResult : null
       const run = wrapped ? wrapped.run : result as LearningRun
       adopt(run)
@@ -107,6 +109,7 @@ export function useLearningRuns() {
         pending.value = null
         storePending()
       }
+      if (operation.path.endsWith('/diagnose') && route.query.task !== startedTask) return
       error.value = typeof failure.response?.data?.detail === 'string' ? failure.response.data.detail
         : '未收到操作结果。请重试同一次请求，或刷新读取已保存状态。'
       if (status === 409) { view.value = null; await readCurrent() }
@@ -150,6 +153,9 @@ export function useLearningRuns() {
     if (pending.value) return
     return mutate({ path: `/learning/attempts/${attemptId}/recover`, body: {} })
   }
+  function diagnose(attemptId: string) {
+    return command(`/learning/attempts/${attemptId}/diagnose`)
+  }
   watch(() => route.query.task, () => { view.value = null; lastResult.value = null; void readCurrent() })
   watch(() => auth.token, () => {
     epoch += 1
@@ -169,6 +175,6 @@ export function useLearningRuns() {
   }, { flush: 'sync' })
   restorePending()
   return { runs, catalogs, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, error, notice, hint, lastResult,
-    load, readCurrent, create, open, control, enter, acknowledge, help, submit, recover,
+    load, readCurrent, create, open, control, enter, acknowledge, help, submit, recover, diagnose,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }
