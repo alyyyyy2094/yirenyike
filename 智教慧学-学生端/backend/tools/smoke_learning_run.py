@@ -25,6 +25,22 @@ def command(run, **extra):
 
 def solve(content):
     description = content["question_description"]
+    if "初始栈为空" in description:
+        stack, output = [], []
+        for value, pop in re.findall(r"入栈 (\d+)|(出栈)", description.split("依次执行：",1)[1].split("。请选择",1)[0]):
+            if value: stack.append(int(value))
+            else: output.append(stack.pop())
+        answer=" ".join(map(str,output))
+        return next(option[0] for option in content["question_options"] if option.split(". ",1)[1]==answer)
+    if "不可能" in description:
+        def possible(output):
+            stack, cursor = [], 0
+            for n in range(1,len(output)+1):
+                stack.append(n)
+                while stack and cursor<len(output) and stack[-1]==output[cursor]:
+                    stack.pop();cursor+=1
+            return cursor==len(output)
+        return next(option[0] for option in content["question_options"] if not possible([int(v) for v in re.findall(r"\d+",option.split(". ",1)[1])]))
     root = re.search(r"根节点为 (\w+)", description)[1]
     edges = {name: (left, right) for name, left, right in re.findall(r"(\w+)：左孩子 (\w+)，右孩子 (\w+)", description)}
     def visit(node):
@@ -47,7 +63,11 @@ async def cleanup(ids):
     print("验收账号与本人测试记录已清理；共享资源保留")
 
 
-async def main(keep):
+async def main(keep, scope="binary_tree.inorder"):
+    stack_topic = scope == "stack.lifo"
+    goal = "独立推演栈的入栈出栈顺序" if stack_topic else "独立完成二叉树中序遍历"
+    checks = 3 if stack_topic else 2
+    node_name = "栈" if stack_topic else "中序遍历"
     ids = []
     passed = False
     async with httpx.AsyncClient(base_url="http://127.0.0.1:8006/api", trust_env=False, timeout=65) as client:
@@ -67,18 +87,21 @@ async def main(keep):
                 accounts.append((email, {"Authorization": "Bearer " + login["access_token"]}))
             email, headers = accounts[0]
             assert (await call("GET", "/learning/catalogs", headers=headers))[0]["course_id"] == 1
-            create = dict(request_id=str(uuid4()), course_id=1, goal="独立完成二叉树中序遍历", scope="binary_tree.inorder", scope_confirmed=True, minutes=20)
+            resolved = await call("POST", "/learning/goals/resolve", headers=headers, data=dict(goal=goal,course_id=1))
+            assert resolved["status"] == "resolved" and resolved["choices"][0]["scope"] == scope
+            create = dict(request_id=str(uuid4()), course_id=1, goal=goal, scope=scope, scope_confirmed=True, minutes=20)
             # 相同命令并发只能预留一次模型请求；后到者可以先读到 planning。
             created = await asyncio.gather(*(call("POST", "/learning/runs", headers=headers, data=create) for _ in range(2)))
             assert created[0]["id"] == created[1]["id"]
             run = await call("GET", "/learning/runs/" + created[0]["id"], headers=headers)
             assert run["status"] == "awaiting_confirmation", run["gaps"]
             assert run["planning_requests"] == 1
+            assert run["explanation"] and any("冷启动" in text for text in run["explanation"]["analysis"])
             denied = await client.get("/learning/runs/"+run["id"], headers=accounts[1][1])
             assert denied.status_code == 404
             run = await call("POST", f'/learning/runs/{run["id"]}/commands', headers=headers,
                 data=command(run, action="confirm", decision_id=run["proposal"]["decision_id"]))
-            for _ in range(4):
+            for _ in range(2+checks):
                 activity_id = run["current_activity_id"]
                 body = command(run)
                 entries = await asyncio.gather(*(call("POST", f"/learning/activities/{activity_id}/enter", headers=headers, data=body) for _ in range(2)))
@@ -97,19 +120,19 @@ async def main(keep):
                     assert result["receipt"]["correct"] and result["receipt"]["status"] == "synced", result["receipt"]
                     assert all(value == "success" for value in result["receipt"]["effects"].values())
                     run = result["run"]
-            assert (run["status"], run["independent_passed"]) == ("completed", 2)
+            assert (run["status"], run["independent_passed"]) == ("completed", checks)
             async with async_session() as db:
-                assert await db.scalar(select(func.count()).select_from(ExerciseRecord).where(ExerciseRecord.stu_id == ids[0])) == 3
+                assert await db.scalar(select(func.count()).select_from(ExerciseRecord).where(ExerciseRecord.stu_id == ids[0])) == 1+checks
                 mastery = (await db.execute(select(StudentKnowledgeMastery).where(StudentKnowledgeMastery.stu_id == ids[0]))).scalars().all()
-                assert sum(m.answered_count for m in mastery if m.kg_node_name == "中序遍历") == 3
+                assert sum(m.answered_count for m in mastery if m.kg_node_name == node_name) == 1+checks
                 persisted = await db.get(LearningRun, run["id"])
                 assert persisted.call_record["model"] == "deepseek-flash"
-            print(json.dumps(dict(result="passed", real_model="deepseek-flash", model_requests=1, independent_passed=2,
-                                  graded_records=3, duplicate_commands="no duplicate effects", cross_student="404"), ensure_ascii=False))
+            print(json.dumps(dict(result="passed", real_model="deepseek-flash", topic=scope, model_requests=1, independent_passed=checks,
+                                  graded_records=1+checks, duplicate_commands="no duplicate effects", cross_student="404"), ensure_ascii=False))
             passed = True
             if keep:
                 output = Path(r"G:\数媒\_dbbackup\learning-smoke-state.json")
-                output.write_text(json.dumps(dict(student_ids=ids, email=email, run_id=run["id"])), encoding="utf-8")
+                output.write_text(json.dumps(dict(student_ids=ids, email=email, run_id=run["id"], scope=scope)), encoding="utf-8")
                 print("界面验收临时邮箱：", email)
                 print("临时账号定位信息：", str(output))
         finally:
@@ -121,5 +144,6 @@ async def main(keep):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep-for-ui", action="store_true", help="暂留验收账号，界面验收后用状态文件中的 ID 调用 cleanup")
+    parser.add_argument("--topic", choices=["binary_tree.inorder","stack.lifo"],default="binary_tree.inorder")
     args = parser.parse_args()
-    asyncio.run(main(args.keep_for_ui))
+    asyncio.run(main(args.keep_for_ui,args.topic))

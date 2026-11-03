@@ -25,5 +25,5 @@ from app.models.video_note import VideoNote  # noqa: F401
 from app.models.study_time import StudyTimeLog  # noqa: F401
 from app.models.account_task import AccountTask  # noqa: F401
 from app.models.mistake_pattern import MistakePattern  # noqa: F401
-from app.models.learning_run import (LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
+from app.models.learning_run import (LearningTopic, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand)  # noqa: F401

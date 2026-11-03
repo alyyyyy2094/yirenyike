@@ -8,8 +8,10 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
-from app.models.learning_run import LearningCatalog
-from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt
+from app.models.learning_run import LearningTopic
+from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal
+from app.services.learning_topics import TOPICS, topic, resolve_goal
+from app.services.learning_catalog import verify_catalog
 from app.services.learning_run_service import LearningRunService
 
 router = APIRouter()
@@ -17,13 +19,25 @@ router = APIRouter()
 
 @router.get("/catalogs")
 async def catalogs(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(select(Course.course_id, Course.course_name, LearningCatalog.revision)
-        .join(LearningCatalog, LearningCatalog.course_id == Course.course_id)
+    rows = (await db.execute(select(Course.course_id, Course.course_name, LearningTopic.revision, LearningTopic.scope)
+        .join(LearningTopic, LearningTopic.course_id == Course.course_id)
         .join(KgGraph, KgGraph.id == Course.kg_id)
         .where(visible(Course, user["id"]), visible(KgGraph, user["id"]), KgGraph.status == "completed",
-               Course.course_name == "数据结构", LearningCatalog.kg_id == Course.kg_id))).all()
+               Course.course_name == "数据结构", LearningTopic.kg_id == Course.kg_id))).all()
     return [dict(course_id=r.course_id, course_name=r.course_name, catalog_version=r.revision,
-                 scope="binary_tree.inorder", scope_label="独立完成二叉树中序遍历") for r in rows]
+                 scope=r.scope, scope_label=topic(r.scope)["label"], completion_policy=topic(r.scope)["policy"]) for r in rows if r.scope in TOPICS]
+
+
+@router.post("/goals/resolve")
+async def resolve(data: ResolveGoal, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await LearningRunService()._course(db, user["id"], data.course_id)
+    available = []
+    for row in await catalogs(user, db):
+        if row["course_id"] == data.course_id:
+            await verify_catalog(db, row["course_id"], row["scope"])
+            available.append(row)
+    # 有限目录匹配只读、不调用模型，不需要模型幂等预留或扩大预算。
+    return resolve_goal(data.goal, available)
 
 
 @router.get("/runs")

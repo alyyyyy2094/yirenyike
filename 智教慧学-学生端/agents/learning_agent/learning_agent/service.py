@@ -10,6 +10,7 @@ from pydantic import SecretStr
 
 from .llm_planning import LlmPlanningAgent, ModelPlanningInput, ModelPlanningRun
 from .settings import ModelSettings
+from .generic_planning import GenericContext, GenericModelInput, GenericPlanningAgent, GenericRun
 from .shared import CallBudget, CompletionPolicy, Contract, Identifier, ProposalBasis, TrustedContext
 
 
@@ -28,9 +29,23 @@ class PlanningServiceRequest(Contract):
     context: ServiceContext
 
 
+class GenericServiceRequest(Contract):
+    model_input: GenericModelInput
+    context: GenericContext
+
+
 def create_app(settings: ModelSettings, token: SecretStr, agent=None):
     app = FastAPI(title="学习规划 Agent 服务")
     planner = agent or LlmPlanningAgent(settings)
+    generic_planner = GenericPlanningAgent(settings)
+
+    @app.post("/v2/plan", response_model=GenericRun)
+    async def generic_plan(payload: GenericServiceRequest, x_service_token: str = Header(default=""), x_student_id: str = Header(default="")):
+        if not token.get_secret_value() or not hmac.compare_digest(x_service_token, token.get_secret_value()):
+            raise HTTPException(401, "服务认证失败")
+        if x_student_id != payload.context.student_id:
+            raise HTTPException(403, "可信委托与调用账号不一致")
+        return await generic_planner.plan(payload.model_input, payload.context)
 
     @app.get("/health")
     async def health():

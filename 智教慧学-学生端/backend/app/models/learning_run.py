@@ -31,6 +31,16 @@ class LearningResource(Base):
     __table_args__ = (UniqueConstraint("course_id", "code", name="uq_learning_resource_code"),)
 
 
+class LearningTopic(Base):
+    __tablename__ = "learning_topics"
+    course_id = Column(BigInteger, ForeignKey("learning_catalogs.course_id"), primary_key=True)
+    scope = Column(String(80), primary_key=True)
+    kg_id = Column(BigInteger, nullable=False)
+    node_name = Column(String(128), nullable=False)
+    node_uid = Column(String(160), nullable=False)
+    revision = Column(Integer, nullable=False, default=1)
+
+
 class LearnerCourseState(Base):
     __tablename__ = "learner_course_states"
     stu_id = Column(BigInteger, ForeignKey("students.stu_id"), primary_key=True)

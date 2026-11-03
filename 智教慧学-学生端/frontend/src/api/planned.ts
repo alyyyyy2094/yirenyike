@@ -33,9 +33,10 @@ export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
 ]
 
 export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
+  { method: 'POST', path: '/learning/goals/resolve', desc: '本人课程内有限目录的目标范围识别/澄清；只读，不调用模型', status: 'live' },
   { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
   { method: 'GET', path: '/learning/runs', desc: '本人学习任务列表，不返回题干或答案', status: 'live' },
-  { method: 'POST', path: '/learning/runs', desc: '确认中序范围后创建任务，调用真实规划；相同请求幂等', status: 'live' },
+  { method: 'POST', path: '/learning/runs', desc: '确认已接入专题范围后创建任务，调用真实规划；相同请求幂等', status: 'live' },
   { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取服务端进度、安排或结果回执，不重放学习行为', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；校验当前版本', status: 'live' },
   { method: 'POST', path: '/learning/activities/{activity_id}/enter', desc: '先保存曝光再返回学习正文或无答案题干', status: 'live' },

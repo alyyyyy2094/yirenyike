@@ -1,6 +1,6 @@
 # 一人一课（个人学习与账号隔离）
 
-2026-11-03：首条真实中序遍历任务已接通资源版本/审核、DeepSeek `deepseek-flash` 规划、确认采纳及执行页面。登录后进入 `/student/plan`，确认本次范围，生成并确认安排后学习、作答和独立验证；进度由数据库保存，原判分/掌握度/复习账本提供可恢复回执。见[接口与边界](docs/interfaces/首条真实学习任务闭环-2026-11-03.md)。诊断/辅导仍只有契约，未部署 AgentArts 云端。
+2026-11-03：通用框架已用中序遍历和栈的入栈出栈顺序验证。登录后进入 `/student/plan`，识别并确认目标范围，再生成、确认安排并执行；页面展示真实个人记录摘要、安排说明和独立验证要求。两专题共用原判分/账本与可恢复回执，诊断/辅导仍仅契约，未部署 AgentArts 云端。见[通用框架接口与边界](docs/interfaces/Agent通用框架与双专题-2026-11-03.md)。
 
 同日完成[后端字段盘点与输入适配](docs/interfaces/B线数据映射与输入适配-2026-11-03.md)：最小行投影可转换为规划输入并返回缺口，未知曝光历史不能冒充独立新题。只读 SQL/HTTP 已实现；来源版本、资源审核及完整曝光/帮助仍需 A 提供，真实事实口因此始终返回 `adoption_ready=false`。
 
@@ -212,7 +212,7 @@ npm run dev
 | 巩固闭环 | `GET/POST /api/stuck-points`、`PUT/DELETE /api/stuck-points/{id}`（卡点本）、`POST /api/stuck-points/{id}/redo`（该知识点题目 idList）、`POST /api/ai/analysis/stuck_extract`（卡点提炼：做题问答会话→候选卡点，确认制不落库）、`GET /api/review/due`（题+知识点+概念闪卡三类）、`POST /api/review/cards/generate`（知识点闪卡批量生成，单次≤10，节点存在性以 ai 图数据为准）、`GET /api/review/forecast`、`POST /api/review/{id}/grade`（SM-2 三档自评，同事务写评分流水）、`DELETE /api/review/{id}`、`GET/PUT /api/preferences`（偏好档位；均需登录，2026-10-08 落地） |
 | 学习洞察 | `GET /api/learning/calendar?weeks=26`（学习日历：UTC 日聚合做题数+连续作答天数+每日学习时长分钟）、`GET /api/learning/weekly?offset=0`（周报：本周 vs 上周七指标含时长）、`POST /api/learning/time-log`（学习时长批量上报：页面可见时长近似，单段 clamp ≤3600s，非法项安静跳过；均需登录，2026-10-11 落地） |
 | Agent 准备 | `GET /api/learning/agent-facts?course_id=...`（JWT 本人及共享可见课程/图/题目/资料与本人作答/偏好；只读，始终 `adoption_ready=false`，缺版本/审核/完整曝光，不调用模型或创建任务；正式前端待接） |
-| 持续学习任务 | `GET /api/learning/catalogs`、`GET/POST /api/learning/runs`、`GET /api/learning/runs/{id}`、`POST /api/learning/runs/{id}/commands`、`POST /api/learning/activities/{id}/enter`、`POST /api/learning/activities/{id}/acknowledge`、`POST /api/learning/attempts/{id}/help`、`POST /api/learning/attempts/{id}/submit`、`GET /api/learning/attempts/{id}/result`、`POST /api/learning/attempts/{id}/recover`（JWT 本人、资源/任务版本与请求幂等；需迁移 032、审核池和受保护 Agent 8081，详见首链接口） |
+| 持续学习任务 | `GET /api/learning/catalogs`、`POST /api/learning/goals/resolve`、`GET/POST /api/learning/runs`、`GET /api/learning/runs/{id}`、`POST /api/learning/runs/{id}/commands`、`POST /api/learning/activities/{id}/enter`、`POST /api/learning/activities/{id}/acknowledge`、`POST /api/learning/attempts/{id}/help`、`POST /api/learning/attempts/{id}/submit`、`GET /api/learning/attempts/{id}/result`、`POST /api/learning/attempts/{id}/recover`（JWT 本人、资源/任务版本与请求幂等；需迁移 033、按专题审核池和受保护 Agent 8081，详见通用框架接口） |
 | 每日触达 | `GET /api/daily/today`（当日画像快照+每日一题，需登录；当日行缺失惰性生成）、`POST /api/internal/daily/refresh`（ai 定时任务预热回调，X-Service-Token 认证，幂等；2026-10-10 落地） |
 | 图谱 | `GET /api/knowledge/graphs`（可 `?scope=base|material` 分级过滤）、`PUT /api/knowledge/graphs/{id}/scope`（改分级；base 图删除受保护）、`POST /api/kg/build`（可传 scope）、`GET /api/kg/build/status/{task_id}`（processing 附 chunk 级进度）、`GET /api/kg/build/quality/{kg_graph_id}`（构建质量报告）、`GET /api/kg/graph/data`（`with_mastery=true` 合入本人掌握度、`with_states=true` 合入本人学习状态角标计数：未解决卡点/活跃共性/到期复习）、`GET /api/kg/graph/node-states`（单知识点状态明细：卡点描述/共性内容/到期复习的具体题目）、`GET /api/kg/graph/neighbors`（节点 1-hop 关联子图） |
 | 图谱追加合并 | `POST /api/kg/merge/upload`、`GET /api/kg/merge/preview/{task_id}`、`POST /api/kg/merge/confirm/{task_id}`、`POST /api/kg/merge/discard/{task_id}` |

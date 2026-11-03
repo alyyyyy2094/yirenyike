@@ -39,7 +39,7 @@ const router = createRouter({
         // 概览（主页已合并原学习仪表盘，旧路径重定向防书签失效）
         { path: 'home', component: () => import('@/pages/student/HomeHub.vue') },
         { path: 'dashboard', redirect: '/student/home' },
-        // 默认读取服务端真实持续任务；?view=plans 保留原计划，公开预览仍独立。
+        // 默认进入通用目标识别与双专题真实任务；?view=plans 保留原计划，公开预览仍独立。
         { path: 'plan', component: () => import('@/pages/student/LearningPlanWorkspace.vue') },
         // 知识：知识库负责导入（图谱随导入形成），知识图谱负责查看
         { path: 'library', component: () => import('@/pages/student/KnowledgeLibrary.vue') },

@@ -14,7 +14,7 @@ class CreateRun(RunBody):
     request_id: RequestId
     course_id: PositiveId
     goal: Annotated[str, Field(min_length=1, max_length=400)]
-    scope: Literal["binary_tree.inorder"]
+    scope: Annotated[str, Field(min_length=1, max_length=80, pattern=r"^\S+$")]
     scope_confirmed: Literal[True]
     minutes: Annotated[int, Field(ge=10, le=120)] = 20
 
@@ -38,3 +38,8 @@ class ControlRun(RunCommand):
 
 class SubmitAttempt(RunCommand):
     answer: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class ResolveGoal(RunBody):
+    course_id: PositiveId
+    goal: Annotated[str, Field(min_length=1, max_length=400)]

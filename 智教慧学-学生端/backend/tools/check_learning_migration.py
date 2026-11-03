@@ -15,7 +15,7 @@ from alembic.operations import Operations
 from sqlalchemy import create_engine, inspect, text
 from app.models import Student, KgGraph, Course, Question, ExerciseRecord
 from app.models.learning_run import (LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
-    LearningActivity, LearningExposure, LearningAttempt, LearningCommand)
+    LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
 
 MODELS = (LearningCatalog, LearningResource, LearnerCourseState, LearningRun, LearningActivity,
           LearningExposure, LearningAttempt, LearningCommand)
@@ -37,6 +37,20 @@ def check(connection):
         migration.downgrade()
         assert not set(m.__tablename__ for m in MODELS) & set(inspect(connection).get_table_names())
         migration.upgrade()
+        connection.execute(Course.__table__.insert().values(course_id=999, course_name="迁移合成课程", is_public=True))
+        connection.execute(LearningCatalog.__table__.insert().values(course_id=999,kg_id=123,node_name="合成节点",node_uid="fixture:uid",revision=7))
+        next_path = path.with_name("033_learning_topics.py")
+        spec = importlib.util.spec_from_file_location("topic_migration", next_path)
+        topic_migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(topic_migration)
+        topic_migration.upgrade()
+        row = connection.execute(text("SELECT scope,node_uid,revision FROM learning_topics WHERE course_id=999")).one()
+        assert tuple(row) == ("binary_tree.inorder", "fixture:uid", 7)
+        columns = inspect(connection).get_columns("learning_topics")
+        assert {c["name"]: c["nullable"] for c in columns} == {c.name:c.nullable for c in LearningTopic.__table__.columns}
+        topic_migration.downgrade()
+        topic_migration.upgrade()
+        assert connection.execute(text("SELECT count(*) FROM learning_topics")).scalar() == 1
 
 
 async def postgres():
@@ -49,7 +63,7 @@ async def postgres():
         # 名称仅由随机 UUID 组成；所有测试对象都限制在新建 schema。
         await connection.execute(text(f'DROP SCHEMA "{name}" CASCADE'))
     await engine.dispose()
-    print("PostgreSQL：032 升级、8 表列/索引、降级和重建通过；临时 schema 已删除")
+    print("PostgreSQL：032/033 升级、9 表结构与旧锚点复制、降级和重建通过；临时 schema 已删除")
 
 
 if __name__ == "__main__":
@@ -61,4 +75,4 @@ if __name__ == "__main__":
     else:
         with create_engine("sqlite:///:memory:").begin() as connection:
             check(connection)
-        print("SQLite：032 升级、8 表列/索引、降级和重建通过")
+        print("SQLite：032/033 升级、9 表结构与旧锚点复制、降级和重建通过")

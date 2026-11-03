@@ -17,7 +17,7 @@ from app.models.consolidation import ReviewItem, UserPreference
 from app.models.daily import DailyProfile
 from app.models.plan import LearningPlan, PlanItem
 from app.models.learning_run import (LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
-                                     LearningActivity, LearningExposure, LearningAttempt, LearningCommand)
+                                     LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
 from app.schemas.learning_run import CreateRun, ControlRun, RunCommand, SubmitAttempt
 from app.services.learning_catalog import install_catalog, reviewed_pack, resource_version
 from app.services.learning_run_service import LearningRunService
@@ -34,12 +34,25 @@ class ModelStub:
 
     async def plan(self, payload):
         self.calls.append(payload)
-        request = ModelPlanningInput.model_validate(payload["model_input"])
-        context = ServiceContext.model_validate(payload["context"]).trusted()
-        proposal = PlanningAgent().plan(request.planning_input, context).model_dump(mode="json")
-        proposal.update(schema_version="learning-planning-model.v0.1", engine="llm", model="deepseek-flash",
-                        usage={"model_requests": 1, "tool_calls": 0})
-        proposal.pop("notices")
+        from learning_agent.generic_planning import GenericModelInput, GenericContext, GenericDraft, GenericProposal, validate_draft
+        request = GenericModelInput.model_validate(payload["model_input"])
+        context = GenericContext.model_validate(payload["context"])
+        activities, used = [], set()
+        modes = request.policy.prefix_modes + ["independent_check"] * request.policy.required_distinct_new_variants
+        for mode in modes:
+            candidate = next((c for c in request.planning_input.candidates if mode in c.allowed_modes and c.candidate_id not in used and (mode != "independent_check" or c.novelty == "unseen")), None)
+            if candidate is None:
+                break
+            used.add(candidate.candidate_id)
+            activities.append(dict(suggestion_id=str(uuid4()), candidate_id=candidate.candidate_id, resource_version=candidate.resource_version, mode=mode))
+        draft = GenericDraft(status="proposed" if len(activities) == len(modes) else "needs_resources",
+            goal_summary="合成模型替身", scope=request.planning_input.goal.scope,
+            activities=activities if len(activities) == len(modes) else [], reasons=[] if len(activities) == len(modes) else ["缺少新题"],
+            evidence_ids=[f.id for f in request.facts], strategy="follow_topic_policy")
+        validate_draft(request, context, draft)
+        proposal = GenericProposal(**draft.model_dump(), model="test-stub", decision_id=str(uuid4()), trace_id=context.trace_id,
+            based_on={k:getattr(context,k) for k in context.__class__.__bases__[0].model_fields},
+            completion_policy=request.policy, facts_digest=request.facts_digest, usage={"model_requests":1,"tool_calls":0}).model_dump(mode="json")
         return dict(success=True, proposal=proposal, error=None, call_record=dict(
             based_on=proposal["based_on"], usage={"model_requests": 1, "tool_calls": 0}))
 
@@ -49,7 +62,7 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_engine("sqlite:///:memory:")
         models = (Student, Course, KgGraph, Question, ExerciseRecord, UserPreference, StudentKnowledgeMastery,
                   StudentCourseMastery, ReviewItem, LearningPlan, PlanItem, DailyProfile, LearningCatalog,
-                  LearningResource, LearnerCourseState, LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand)
+                  LearningResource, LearnerCourseState, LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
         for model in models:
             model.__table__.create(self.engine)
         self.session = Session(self.engine, expire_on_commit=False)

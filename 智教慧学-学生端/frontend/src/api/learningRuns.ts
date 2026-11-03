@@ -31,17 +31,19 @@ export interface LearningRun {
   created_at: string
   updated_at: string
   planning_requests: number
-  completion_policy: { required_distinct_new_trees: number; require_unassisted: true }
+  completion_policy: { required_distinct_new_trees?: number; required_distinct_new_variants?: number; completion_description?: string; require_unassisted: true }
   current_activity_id: string | null
   independent_passed: number
   proposal: { decision_id: string; goal_summary: string; activities: { mode: string; title: string }[] } | null
+  explanation?: { analysis: string[]; arrangement: string; completion: string; basis_status: string; cited_evidence: string[] } | null
   activities: LearningActivity[]
 }
 export interface LearningCatalog {
   course_id: number
   course_name: string
   catalog_version: number
-  scope: 'binary_tree.inorder'
+  scope: string
+  completion_policy?: LearningRun['completion_policy']
   scope_label: string
 }
 export interface ActivityContent { body?: string; question_description?: string; question_options?: string[] }
@@ -54,7 +56,9 @@ export interface LearningMutationResult {
   explanation?: string
 }
 
+export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
 export const learningRunsApi = {
+  resolve: (goal: string, courseId: number) => request.post<GoalResolution>('/learning/goals/resolve', { goal, course_id: courseId }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: () => request.get<LearningRun[]>('/learning/runs'),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),

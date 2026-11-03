@@ -10,7 +10,7 @@ class PlanningClient:
             raise HTTPException(503, "规划 Agent 尚未配置")
         try:
             async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=45) as client:
-                response = await client.post(settings.PLANNING_AGENT_URL.rstrip("/") + "/plan", json=payload,
+                response = await client.post(settings.PLANNING_AGENT_URL.rstrip("/") + ("/v2/plan" if payload["model_input"]["schema_version"] == "learning-planning-model.v0.2" else "/plan"), json=payload,
                     headers={"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": payload["context"]["student_id"]})
                 if response.status_code != 200 or len(response.content) > 2_000_000:
                     raise ValueError("规划响应不可用")

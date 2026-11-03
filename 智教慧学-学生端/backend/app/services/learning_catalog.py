@@ -6,7 +6,7 @@ from uuid import NAMESPACE_URL, uuid5
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.models.learning_run import LearningCatalog, LearningResource
+from app.models.learning_run import LearningCatalog, LearningResource, LearningTopic, LearningRun
 from app.services.course_scope import load_scope
 
 SCOPE = "binary_tree.inorder"
@@ -98,14 +98,16 @@ def resource_version(resource):
     return "sha256:" + digest({name: getattr(resource, name) for name in fields})
 
 
-async def verify_catalog(db, course_id):
+async def verify_catalog(db, course_id, scope=SCOPE):
     try:
         course, data, nodes = await load_scope(db, course_id)
     except (ValueError, RuntimeError, TimeoutError):
         raise HTTPException(503, "课程图事实暂不可读") from None
-    catalog = await db.get(LearningCatalog, course_id)
+    catalog = await db.get(LearningTopic, (course_id, scope), populate_existing=True)
+    if catalog is None and scope == SCOPE:
+        catalog = await db.get(LearningCatalog, course_id, populate_existing=True)
     if catalog is None:
-        raise HTTPException(409, "此课程尚未准备已审核的中序遍历资源")
+        raise HTTPException(409, "此课程尚未准备该专题的已审核资源")
     node = nodes.get(catalog.node_name)
     uid_count = sum(n.get("uid") == catalog.node_uid for n in data.get("nodes", []))
     if course.kg_id != catalog.kg_id or not node or node.get("uid") != catalog.node_uid or uid_count != 1:
@@ -121,8 +123,16 @@ async def install_catalog(db, course_id, node_uid):
     name, _ = choices[0]
     # 名字已由既有图谱出口归一化；CLI 明确指定 UID，不能凭题名猜挂节点。
     catalog = await db.get(LearningCatalog, course_id)
-    if catalog and (catalog.kg_id != course.kg_id or catalog.node_uid != node_uid):
-        raise ValueError("已有资源身份不允许隐式改挂；请先处理旧任务")
+    if catalog and catalog.kg_id != course.kg_id:
+        raise ValueError("课程资源容器不允许隐式更换图谱")
+    if catalog and catalog.node_uid != node_uid:
+        bound = await db.get(LearningTopic, (course_id, SCOPE))
+        old_resource = (await db.execute(select(LearningResource.id).where(LearningResource.course_id == course_id, LearningResource.scope == SCOPE).limit(1))).first()
+        old_run = (await db.execute(select(LearningRun.id).where(LearningRun.course_id == course_id, LearningRun.scope == SCOPE).limit(1))).first()
+        if bound or old_resource or old_run:
+            raise ValueError("已有中序资源身份不允许隐式改挂；请先处理旧任务")
+        # 允许先装其他专题再首次安装中序；只有旧兼容锚点改变，其他专题身份保留。
+        catalog.node_name, catalog.node_uid = name, node_uid
     if catalog is None:
         catalog = LearningCatalog(course_id=course_id, kg_id=course.kg_id, node_name=name, node_uid=node_uid, revision=1)
         db.add(catalog)
@@ -148,5 +158,11 @@ async def install_catalog(db, course_id, node_uid):
                 changed += 1
     if changed:
         catalog.revision += 1
+    topic_row = await db.get(LearningTopic, (course_id, SCOPE))
+    if topic_row is None:
+        db.add(LearningTopic(course_id=course_id, scope=SCOPE, kg_id=catalog.kg_id,
+                            node_name=catalog.node_name, node_uid=catalog.node_uid, revision=catalog.revision))
+    else:
+        topic_row.revision = catalog.revision
     await db.commit()
     return dict(course_id=course_id, node_uid=node_uid, catalog_version=catalog.revision, resources=13, changed=changed)

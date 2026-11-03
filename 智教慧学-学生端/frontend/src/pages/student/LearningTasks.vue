@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
+import { type LearningRun } from '@/api/learningRuns'
+import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
 import { useLearningRuns } from '@/features/learning-runs/useLearningRuns'
 
 const router = useRouter()
@@ -10,8 +12,10 @@ const { runs, catalogs, currentRun, currentActivity, view, busy, loading, pendin
 const goal = ref('独立完成二叉树的中序遍历')
 const courseId = ref<number | null>(null)
 const minutes = ref(20)
-const confirmedScope = ref(false)
 const choice = ref('')
+const { resolution, selectedScope, resolving, selectedTopic, confirmedScope, resolve } = useLearningGoal(goal, courseId, error)
+const courses = computed(() => catalogs.value.filter((c, i, all) => all.findIndex(other => other.course_id === c.course_id) === i))
+function checkCount(run: LearningRun) { return run.completion_policy.required_distinct_new_variants ?? run.completion_policy.required_distinct_new_trees ?? 2 }
 const endConfirm = ref(false)
 const finished = ref(false)
 const visibleRuns = computed(() => runs.value.filter(r => finished.value === ['completed', 'ended'].includes(r.status)))
@@ -22,7 +26,7 @@ const disabled = computed(() => busy.value || !!pending.value)
 watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
 watch(view, () => { choice.value = '' })
 onMounted(() => { void tasks.load() })
-function start() { if (courseId.value) void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value) }
+function start() { if (courseId.value && selectedTopic.value) void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value) }
 function overview() { void router.push('/student/plan') }
 async function end() { await tasks.control('end'); endConfirm.value = false }
 </script>
@@ -43,30 +47,40 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
     <template v-if="!currentRun">
       <section class="card composer">
         <label for="real-learning-goal" class="section-title"><Target :size="17" />学习目标</label>
-        <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="输入本次中序遍历学习目标" />
-        <div class="form-row"><label>课程 <select v-model="courseId"><option v-for="catalog in catalogs" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
+        <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：我想学会栈的入栈出栈顺序，或独立完成中序遍历" />
+        <div class="form-row"><label>课程 <select v-model="courseId"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
-        <label class="scope-check"><input v-model="confirmedScope" type="checkbox" />本次范围：独立完成二叉树中序遍历</label>
-        <div class="form-row"><p class="muted">学习、练习后，用两棵不同的新树独立验证。</p>
-          <button class="primary" :disabled="disabled || !courseId || !confirmedScope || !goal.trim()" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
+        <div class="form-row"><button :disabled="disabled || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在识别…' : '识别目标范围' }}</button></div>
+        <div v-if="resolution" class="message"><p>{{ resolution.message }}</p>
+          <label v-if="resolution.choices.length > 1 || resolution.status !== 'resolved'">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in resolution.choices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
+          <label v-if="selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
+          <p v-if="selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
+        </div>
+        <div class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
+          <button class="primary" :disabled="disabled || !courseId || !confirmedScope || !selectedTopic || !goal.trim()" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
         <p v-if="!catalogs.length && !loading" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
       </section>
       <section class="task-list"><div class="list-heading"><h2>我的任务</h2><div class="actions"><button :class="{ selected: !finished }" @click="finished = false">进行中</button><button :class="{ selected: finished }" @click="finished = true">已完成 / 已结束</button></div></div>
         <p v-if="!visibleRuns.length" class="muted">这里还没有任务。</p>
         <button v-for="run in visibleRuns" :key="run.id" class="card task-card" @click="tasks.open(run)"><div><strong>{{ run.goal }}</strong><span>{{ labels[run.status] }}</span></div>
-          <small>独立验证 {{ run.independent_passed }} / {{ run.completion_policy.required_distinct_new_trees }} · {{ run.minutes }} 分钟</small></button>
+          <small>独立验证 {{ run.independent_passed }} / {{ checkCount(run) }} · {{ run.minutes }} 分钟</small></button>
       </section>
     </template>
 
     <template v-else>
       <button class="back" @click="overview"><ArrowLeft :size="15" />返回任务列表</button>
       <section class="card task-header"><div><span class="muted">{{ labels[currentRun.status] }}</span><h2>{{ currentRun.goal }}</h2>
-          <p>完成依据：{{ currentRun.completion_policy.required_distinct_new_trees }} 棵不同结构的新树，在平台记录范围内未使用本题帮助。</p></div>
+          <p>完成依据：{{ currentRun.completion_policy.completion_description ?? '两棵不同结构的新树，在平台记录范围内未使用本题帮助。' }}</p></div>
         <div class="actions"><button v-if="currentRun.status === 'active'" :disabled="disabled" @click="tasks.control('pause')">暂停</button>
           <button v-if="currentRun.status === 'paused'" :disabled="disabled" @click="tasks.control('resume')">继续任务</button>
           <button v-if="!['completed', 'ended'].includes(currentRun.status)" :disabled="disabled" @click="endConfirm = true">结束本次任务</button></div>
       </section>
       <div v-if="endConfirm" class="message"><p>结束后保留已完成的学习与作答，未验证部分仍显示未完成。</p><div class="actions"><button class="primary" :disabled="disabled" @click="end">确认结束</button><button @click="endConfirm = false">继续学习</button></div></div>
+      <section v-if="currentRun.explanation" class="card planning-explanation"><h2>规划依据与安排</h2>
+        <p v-for="line in currentRun.explanation.analysis" :key="line">{{ line }}</p>
+        <p>{{ currentRun.explanation.arrangement }}</p><p>{{ currentRun.explanation.completion }}</p>
+        <small>{{ currentRun.explanation.basis_status }}</small>
+      </section>
       <section v-if="currentRun.status === 'awaiting_confirmation' && currentRun.proposal" class="card">
         <h2>本次安排</h2><p>{{ currentRun.proposal.goal_summary }}</p>
         <ol class="activity-list"><li v-for="(activity, index) in currentRun.proposal.activities" :key="index"><span>{{ modeLabels[activity.mode] }}</span>{{ activity.title }}</li></ol>
@@ -96,7 +110,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <button v-else class="primary" :disabled="disabled" @click="tasks.enter">{{ currentActivity.status === 'in_progress' ? '继续当前活动' : '进入活动' }}</button>
       </section>
       <section v-if="['completed', 'ended'].includes(currentRun.status)" class="card result"><CheckCircle2 v-if="currentRun.status === 'completed'" :size="32" />
-        <h2>{{ currentRun.status === 'completed' ? '本次范围独立验证通过' : '本次任务已结束' }}</h2><p>独立验证：{{ currentRun.independent_passed }} / {{ currentRun.completion_policy.required_distinct_new_trees }}</p>
+        <h2>{{ currentRun.status === 'completed' ? '本次范围独立验证通过' : '本次任务已结束' }}</h2><p>独立验证：{{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</p>
         <p class="muted">此结论保留本次学习证据，长期掌握仍需后续复习。</p></section>
       <section v-if="currentRun.activities.length" class="card"><h2>任务进度</h2><ol class="activity-list"><li v-for="activity in currentRun.activities" :key="activity.id">
           <span>{{ activity.status === 'completed' ? '已完成' : activity.status === 'replaced' ? '已换题' : activity.status === 'in_progress' ? '当前活动' : '待完成' }}</span>{{ activity.title }}

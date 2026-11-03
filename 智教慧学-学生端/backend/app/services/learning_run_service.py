@@ -1,5 +1,6 @@
 """确定性任务控制器：可信规划、事务采纳、首次曝光和可恢复的原账本写回。"""
 from datetime import datetime, timedelta, timezone
+from copy import deepcopy
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -16,12 +17,13 @@ from app.schemas.practice import ExerciseRecordCreate
 from app.services.consolidation_service import PreferenceService, ReviewService
 from app.services.daily_service import DailyService
 from app.services.learning_catalog import SCOPE, digest, resource_version, verify_catalog
+from app.services.learning_topics import topic, policy_for, required_checks, variant
+from app.services.learning_evidence import planning_facts
 from app.services.mastery_service import MasteryService
 from app.services.plan_service import PlanService
 from app.services.planning_client import PlanningClient
 from app.services.practice_service import PracticeService
 
-POLICY = {"required_distinct_new_trees": 2, "require_unassisted": True}
 EFFECTS = ("mastery", "review", "plan", "profile", "task_progress")
 
 
@@ -87,17 +89,17 @@ class LearningRunService:
         return state
 
     async def _catalog(self, db, run):
-        catalog = await verify_catalog(db, run.course_id)
+        catalog = await verify_catalog(db, run.course_id, run.scope)
         if (run.kg_id, run.node_uid, run.node_name) != (catalog.kg_id, catalog.node_uid, catalog.node_name):
             raise HTTPException(409, "任务绑定的课程图身份已变化")
         return catalog
 
-    async def _resources(self, db, course_id):
-        rows = list((await db.execute(select(LearningResource).where(LearningResource.course_id == course_id).order_by(LearningResource.code).execution_options(populate_existing=True))).scalars().all())
+    async def _resources(self, db, course_id, scope=SCOPE):
+        rows = list((await db.execute(select(LearningResource).where(LearningResource.course_id == course_id, LearningResource.scope == scope).order_by(LearningResource.code).execution_options(populate_existing=True))).scalars().all())
         if not rows or len(rows) > 100:
-            raise HTTPException(409, "审核资源数量不符合首链接入要求")
+            raise HTTPException(409, "本专题审核资源数量不符合接入要求")
         for row in rows:
-            if not row.reviewed or row.scope != SCOPE or resource_version(row) != row.version:
+            if not row.reviewed or row.scope != scope or resource_version(row) != row.version:
                 raise HTTPException(409, "资源内容或审核版本已变化，需要重新审核")
         return rows
 
@@ -148,12 +150,25 @@ class LearningRunService:
                     proposal=dict(decision_id=run.proposal["decision_id"], goal_summary=run.proposal["goal_summary"],
                                   activities=[dict(mode=a["mode"], title=next((r.title for r in resources.values() if r.id == a["candidate_id"]), "已审核资源"))
                                               for a in run.proposal["activities"]]) if run.proposal and run.status == "awaiting_confirmation" else None,
-                    planning_requests=run.planning_requests, completion_policy=POLICY, current_activity_id=current,
+                    planning_requests=run.planning_requests, completion_policy=policy_for(run), current_activity_id=current,
+                    explanation=self._explanation(run),
                     independent_passed=sum(a.mode == "independent_check" and a.status == "completed" for a in activities),
                     activities=[dict(id=a.id, position=a.position, mode=a.mode, status=a.status,
                                      title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",
                                      resource_version=a.resource_version,
                                      attempt=self._receipt(attempts[a.id]) if a.id in attempts else None) for a in activities])
+
+    def _explanation(self, run):
+        model_input = (run.planning_input or {}).get("model_input", {})
+        if model_input.get("schema_version") != "learning-planning-model.v0.2":
+            return None
+        refs = set((run.proposal or {}).get("evidence_ids", []))
+        return dict(analysis=[f["text"] for f in model_input["facts"]],
+                    cited_evidence=[f["id"] for f in model_input["facts"] if f["id"] in refs],
+                    arrangement="本次按“" + " → ".join({"learn":"学习规则", "practice":"练习检查", "independent_check":"新题独立验证"}[mode]
+                        for mode in policy_for(run)["prefix_modes"] + ["independent_check"]) + "”推进。这些记录用于安排活动，能否独立完成以本次验证为准。",
+                    completion=policy_for(run)["completion_description"],
+                    basis_status="生成时快照，采纳前重新核对；执行后的新记录不改写这份历史依据")
 
     def _receipt(self, attempt):
         return dict(id=attempt.id, activity_id=attempt.activity_id, status=attempt.status,
@@ -178,8 +193,9 @@ class LearningRunService:
         if prior:
             return await self.read(db, student, prior.run_id)
         await self._course(db, student, body.course_id)
-        catalog = await verify_catalog(db, body.course_id)
-        await self._resources(db, body.course_id)
+        topic(body.scope)
+        catalog = await verify_catalog(db, body.course_id, body.scope)
+        await self._resources(db, body.course_id, body.scope)
         run = LearningRun(id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal, scope=body.scope,
                           minutes=body.minutes, kg_id=catalog.kg_id, node_name=catalog.node_name, node_uid=catalog.node_uid,
                           version=1, goal_version=1, planning_requests=0, status="planning", phase="planning", gaps=[])
@@ -196,7 +212,7 @@ class LearningRunService:
             raise HTTPException(409, "本任务规划请求预算已用完")
         catalog = await self._catalog(db, run)
         state = await self._state(db, run.stu_id, run.course_id)
-        resources = await self._resources(db, run.course_id)
+        resources = await self._resources(db, run.course_id, run.scope)
         ids = [r.id for r in resources]
         exposures = {e.resource_id: e for e in (await db.execute(select(LearningExposure).where(
             LearningExposure.stu_id == run.stu_id, LearningExposure.resource_id.in_(ids)))).scalars().all()}
@@ -214,15 +230,20 @@ class LearningRunService:
         basis = dict(student_id=str(run.stu_id), course_id=str(run.course_id), command_request_id=request_id,
                      learning_run_id=run.id, task_version=run.version, goal_version=run.goal_version,
                      snapshot_version=state.snapshot_version, evidence_version=state.evidence_version, catalog_version=catalog.revision)
-        payload = dict(model_input=dict(schema_version="learning-planning-model.v0.1", planning_input=dict(
-            schema_version="learning-planning.v0.1", command_request_id=request_id,
+        facts, facts_digest = await planning_facts(db, run, state.personalization)
+        snapshot["history_available"] = bool(exposures) or any(f["id"] == "personal:records" for f in facts)
+        policy = deepcopy(topic(run.scope)["policy"])
+        for candidate, resource in zip(candidates, resources):
+            candidate["variant_id"] = variant(resource)
+        payload = dict(model_input=dict(schema_version="learning-planning-model.v0.2", planning_input=dict(
+            schema_version="learning-planning.v0.2", command_request_id=request_id,
             goal=dict(text=run.goal, scope=run.scope, scope_confirmed=True, time_budget_minutes=run.minutes),
             task=dict(learning_run_id=run.id, task_version=run.version, goal_version=run.goal_version),
             learner_snapshot=snapshot, catalog_version=catalog.revision, candidates=candidates),
             candidate_briefs=[dict(candidate_id=r.id, resource_version=r.version,
-                                   summary=r.title + ("；理解递归访问顺序与空子树返回" if r.kind == "material" else "；依据给定树结构选择中序遍历序列"),
-                                   difficulty=r.difficulty) for r in resources], learner_summary=None),
-            context=dict(**basis, trace_id="learning:" + uid(), completion_policy=POLICY, budget=dict(model_requests=1, tool_calls=0)))
+                                   summary=r.title + "；" + topic(run.scope)["focus"], difficulty=r.difficulty) for r in resources],
+            facts=facts, facts_digest=facts_digest, policy=policy),
+            context=dict(**basis, trace_id="learning:" + uid(), completion_policy=policy, budget=dict(model_requests=1, tool_calls=0)))
         run.planning_requests += 1
         run.planning_input = payload
         run.planning_started_at = now()
@@ -268,12 +289,24 @@ class LearningRunService:
         payload = run.planning_input
         expected = {k: v for k, v in payload["context"].items() if k not in ("trace_id", "completion_policy", "budget")}
         if (proposal.get("based_on") != expected or proposal.get("trace_id") != payload["context"]["trace_id"]
-                or proposal.get("scope") != run.scope or proposal.get("completion_policy") != POLICY):
+                or proposal.get("scope") != run.scope or proposal.get("completion_policy") != policy_for(run)):
             raise HTTPException(409, "MODEL_BASIS_INVALID")
         catalog = await self._catalog(db, run)
         state = await self._state(db, run.stu_id, run.course_id)
         if (state.snapshot_version, state.evidence_version, catalog.revision) != (expected["snapshot_version"], expected["evidence_version"], expected["catalog_version"]):
             raise HTTPException(409, "建议生成后来源状态已变化")
+        generic = payload["model_input"]["schema_version"] == "learning-planning-model.v0.2"
+        if generic:
+            if policy_for(run) != topic(run.scope)["policy"]:
+                raise HTTPException(409, "专题策略已有更新，待采纳建议需要重新规划")
+            facts, current_digest = await planning_facts(db, run, state.personalization)
+            evidence_ids = proposal.get("evidence_ids")
+            if (proposal.get("schema_version") != "learning-planning-model.v0.2" or
+                    proposal.get("facts_digest") != current_digest or current_digest != payload["model_input"]["facts_digest"] or
+                    proposal.get("strategy") != "follow_topic_policy" or not isinstance(evidence_ids, list) or not evidence_ids or
+                    any(not isinstance(item, str) for item in evidence_ids) or len(set(evidence_ids)) != len(evidence_ids) or
+                    not set(evidence_ids) <= {f["id"] for f in facts}):
+                raise HTTPException(409, "个人事实已变化或规划引用了不存在的证据，请重新规划")
         if proposal["status"] != "proposed":
             reasons = proposal.get("reasons")
             if proposal.get("activities") != [] or not isinstance(reasons, list) or not 1 <= len(reasons) <= 10 or any(not isinstance(r, str) or not r.strip() or len(r) > 500 for r in reasons):
@@ -281,10 +314,11 @@ class LearningRunService:
             return
         if proposal.get("reasons") != []:
             raise HTTPException(409, "有效安排不能包含未解决缺口")
-        resources = {r.id: r for r in await self._resources(db, run.course_id)}
+        resources = {r.id: r for r in await self._resources(db, run.course_id, run.scope)}
         steps = proposal.get("activities", [])
-        if [a.get("mode") for a in steps] != ["learn", "practice", "independent_check", "independent_check"]:
-            raise HTTPException(409, "首链必须包含学习、练习及两棵新树验证")
+        modes = policy_for(run).get("prefix_modes", ["learn", "practice"]) + ["independent_check"] * required_checks(run)
+        if [a.get("mode") for a in steps] != modes:
+            raise HTTPException(409, "活动组成不符合本专题的学习和独立验证策略")
         used, suggestions, shapes, total = set(), set(), set(), 0
         for step in steps:
             resource = resources.get(step.get("candidate_id"))
@@ -296,9 +330,9 @@ class LearningRunService:
             total += resource.estimated_minutes
             if step["mode"] == "independent_check":
                 exposure = await db.get(LearningExposure, (run.stu_id, resource.id))
-                if exposure or not resource.tree_shape_id or resource.tree_shape_id in shapes:
-                    raise HTTPException(409, "独立验证题已见、用过帮助或树结构重复")
-                shapes.add(resource.tree_shape_id)
+                if exposure or not variant(resource) or variant(resource) in shapes:
+                    raise HTTPException(409, "独立验证题已见、用过帮助或变式重复")
+                shapes.add(variant(resource))
         if total > run.minutes:
             raise HTTPException(409, "安排超出约定时间")
 
@@ -528,17 +562,17 @@ class LearningRunService:
     async def _replacement(self, db, run, failed):
         activities = await self._activities(db, run)
         used = {a.resource_id for a in activities}
-        resources = await self._resources(db, run.course_id)
-        used_shapes = {r.tree_shape_id for r in resources if r.id in used}
+        resources = await self._resources(db, run.course_id, run.scope)
+        used_shapes = {variant(r) for r in resources if r.id in used}
         exposed = set((await db.execute(select(LearningExposure.resource_id).where(LearningExposure.stu_id == run.stu_id,
                     LearningExposure.resource_id.in_([r.id for r in resources])))).scalars().all())
-        replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed and r.tree_shape_id not in used_shapes), None)
+        replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed and variant(r) and variant(r) not in used_shapes), None)
         if replacement:
             db.add(LearningActivity(id=uid(), stu_id=run.stu_id, run_id=run.id, position=max(a.position for a in activities) + 1,
                 resource_id=replacement.id, resource_version=replacement.version, mode="independent_check", status="pending"))
             await db.flush()
         else:
-            run.gaps = ["没有足够的未见过且结构不同的新题，独立验证要求保持两棵"]
+            run.gaps = [f"没有足够的未见且变式不同的新题，独立验证要求保持{required_checks(run)}题"]
 
     async def _advance(self, db, run):
         await db.flush()
@@ -548,7 +582,7 @@ class LearningRunService:
         if any(a.status in ("pending", "in_progress") for a in activities):
             return
         passed = sum(a.mode == "independent_check" and a.status == "completed" for a in activities)
-        if passed >= POLICY["required_distinct_new_trees"] and activities:
+        if passed >= required_checks(run) and activities:
             run.status, run.phase, run.gaps = "completed", "verified", []
         else:
             run.status, run.phase = "blocked", "needs_resources"

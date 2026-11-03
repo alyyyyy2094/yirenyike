@@ -17,9 +17,11 @@ from .shared import CallRecord
 
 def export_schemas(destination: Path) -> None:
     from .llm_planning import ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun
+    from .generic_planning import GenericModelInput, GenericProposal, GenericRun, GenericContext
     destination.mkdir(parents=True, exist_ok=True)
     for model in (PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord,
-                  ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun):
+                  ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun,
+                  GenericModelInput, GenericProposal, GenericRun, GenericContext):
         (destination / f"{model.__name__}.schema.json").write_text(
             json.dumps(model.model_json_schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )

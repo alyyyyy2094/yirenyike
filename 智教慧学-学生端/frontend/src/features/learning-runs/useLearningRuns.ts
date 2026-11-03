@@ -116,10 +116,10 @@ export function useLearningRuns() {
     if (!currentRun.value || pending.value) return
     return mutate({ path, body: { request_id: crypto.randomUUID(), expected_version: currentRun.value.version, ...extra } })
   }
-  function create(goal: string, courseId: number, minutes: number, scopeConfirmed: boolean) {
+  function create(goal: string, courseId: number, minutes: number, scopeConfirmed: boolean, scope = 'binary_tree.inorder') {
     if (pending.value || !goal.trim() || !scopeConfirmed) return
     return mutate({ path: '/learning/runs', body: { request_id: crypto.randomUUID(), course_id: courseId, goal: goal.trim(),
-      scope: 'binary_tree.inorder', scope_confirmed: true, minutes } })
+      scope, scope_confirmed: true, minutes } })
   }
   async function open(run: LearningRun) {
     view.value = null
