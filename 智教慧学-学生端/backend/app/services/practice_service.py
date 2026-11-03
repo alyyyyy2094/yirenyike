@@ -187,7 +187,7 @@ class PracticeService:
         return QuestionResponse.model_validate(question)
 
     async def submit_exercise(
-        self, stu_id: int, data: ExerciseRecordCreate, db: AsyncSession
+        self, stu_id: int, data: ExerciseRecordCreate, db: AsyncSession, *, commit: bool = True, apply_effects: bool = True
     ) -> ExerciseRecordResponse:
         """提交答案并存入 exercise_records，根据题目类型处理 do_score / do_isTrue / iserror_firstly。
 
@@ -269,8 +269,10 @@ class PracticeService:
             existing_record.question_type = question_type
             existing_record.question_difficulty = question_difficulty
             existing_record.assisted = assisted
-            await db.commit()
+            await db.commit() if commit else await db.flush()
             await db.refresh(existing_record)
+            if not apply_effects:
+                return ExerciseRecordResponse.model_validate(existing_record)
             # 更新知识点掌握度（做题闭环）
             await self._update_mastery(
                 stu_id=stu_id,
@@ -321,8 +323,10 @@ class PracticeService:
                 iserror_firstly=iserror_firstly,
             )
             db.add(record)
-            await db.commit()
+            await db.commit() if commit else await db.flush()
             await db.refresh(record)
+            if not apply_effects:
+                return ExerciseRecordResponse.model_validate(record)
             # 更新知识点掌握度（做题闭环）
             await self._update_mastery(
                 stu_id=stu_id,

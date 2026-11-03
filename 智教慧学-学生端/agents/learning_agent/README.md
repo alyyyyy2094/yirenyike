@@ -1,5 +1,9 @@
 # 学习 Agent 本地运行包
 
+2026-11-03 最新增量：新增 `learning_agent.service`，用服务令牌保护的 8081 接受后端可信委托，真实规划已接通中序遍历任务采纳和执行页。旧 SDK 8080 入口及离线样例保留；以下早期“待采纳”边界以[首链契约](../../docs/interfaces/首条真实学习任务闭环-2026-11-03.md)为准。模型 HTTPS 使用 Python/系统受信任证书且保持校验。
+
+真实服务在本目录运行 `python -B -m learning_agent.service --env-file E:\agentarts\config\planning.env --port 8081`。配置中的 `PLANNING_SERVICE_TOKEN` 必须与后端 `AI_SERVICE_TOKEN` 一致；它与 DeepSeek Key 均只留工程外。`GET /health` 仅返回配置存在与否；`POST /plan` 校验 `X-Service-Token` 与可信委托的 `X-Student-ID`，禁止浏览器直连。
+
 本地样例与契约检查不需要 API Key、华为云 AK/SK、数据库或 Redis；显式 `llm-sample` 命令可调用 DeepSeek，需模型 Key。使用 `agentarts-sdk==0.1.10`，开发解释器位于 `E:\agentarts\.venv\Scripts\python.exe`。
 
 当前独立环境已经安装好，无需重复安装。新建同类 Windows 环境时可先创建 Python 3.12 虚拟环境，再用 `python -m pip install -r requirements.local.lock.txt` 重建本次固定依赖；`requirements.txt` 声明固定 SDK、httpx 和 python-dotenv，均已在锁定清单中，无需更新本机依赖。完整锁定清单是本机验证记录，后续 Linux/ARM64 容器需单独验证。

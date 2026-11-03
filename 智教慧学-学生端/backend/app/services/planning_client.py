@@ -1,0 +1,22 @@
+"""向受服务令牌保护的独立 Agent 发可信委托；模型凭据留在 Agent 环境。"""
+import httpx
+from fastapi import HTTPException
+from app.core.config import settings
+
+
+class PlanningClient:
+    async def plan(self, payload):
+        if not settings.PLANNING_AGENT_URL:
+            raise HTTPException(503, "规划 Agent 尚未配置")
+        try:
+            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=45) as client:
+                response = await client.post(settings.PLANNING_AGENT_URL.rstrip("/") + "/plan", json=payload,
+                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": payload["context"]["student_id"]})
+                if response.status_code != 200 or len(response.content) > 2_000_000:
+                    raise ValueError("规划响应不可用")
+                result = response.json()
+                if not isinstance(result, dict) or type(result.get("success")) is not bool:
+                    raise ValueError("规划响应格式错误")
+                return result
+        except (httpx.HTTPError, ValueError, TypeError):
+            raise HTTPException(503, "规划服务暂不可用，任务已保存，可稍后重新规划") from None

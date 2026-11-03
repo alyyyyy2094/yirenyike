@@ -1,0 +1,292 @@
+"""真实内存 SQL 验证资源、任务与原学习账本；规划/图服务为明确替身。"""
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import test_mastery_batch
+from fastapi import HTTPException
+from sqlalchemy import create_engine, select, func
+from sqlalchemy.orm import Session
+
+from app.models import Student, Course, KgGraph, Question, ExerciseRecord, StudentKnowledgeMastery, StudentCourseMastery
+from app.models.consolidation import ReviewItem, UserPreference
+from app.models.daily import DailyProfile
+from app.models.plan import LearningPlan, PlanItem
+from app.models.learning_run import (LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
+                                     LearningActivity, LearningExposure, LearningAttempt, LearningCommand)
+from app.schemas.learning_run import CreateRun, ControlRun, RunCommand, SubmitAttempt
+from app.services.learning_catalog import install_catalog, reviewed_pack, resource_version
+from app.services.learning_run_service import LearningRunService
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "agents/learning_agent"))
+from learning_agent.llm_planning import ModelPlanningInput
+from learning_agent.planner import PlanningAgent
+from learning_agent.service import ServiceContext
+
+
+class ModelStub:
+    def __init__(self):
+        self.calls = []
+
+    async def plan(self, payload):
+        self.calls.append(payload)
+        request = ModelPlanningInput.model_validate(payload["model_input"])
+        context = ServiceContext.model_validate(payload["context"]).trusted()
+        proposal = PlanningAgent().plan(request.planning_input, context).model_dump(mode="json")
+        proposal.update(schema_version="learning-planning-model.v0.1", engine="llm", model="deepseek-flash",
+                        usage={"model_requests": 1, "tool_calls": 0})
+        proposal.pop("notices")
+        return dict(success=True, proposal=proposal, error=None, call_record=dict(
+            based_on=proposal["based_on"], usage={"model_requests": 1, "tool_calls": 0}))
+
+
+class LearningRunTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.engine = create_engine("sqlite:///:memory:")
+        models = (Student, Course, KgGraph, Question, ExerciseRecord, UserPreference, StudentKnowledgeMastery,
+                  StudentCourseMastery, ReviewItem, LearningPlan, PlanItem, DailyProfile, LearningCatalog,
+                  LearningResource, LearnerCourseState, LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand)
+        for model in models:
+            model.__table__.create(self.engine)
+        self.session = Session(self.engine, expire_on_commit=False)
+        self.session.add_all([Student(stu_id=101, stu_name="合成甲"), Student(stu_id=102, stu_name="合成乙"),
+            Course(course_id=10, course_name="数据结构", kg_id=20, is_public=True),
+            KgGraph(id=20, graph_name="fixture:graph", original_filename="fixture.txt", status="completed", is_public=True)])
+        self.session.commit()
+        self.db = SimpleNamespace(execute=AsyncMock(side_effect=self.session.execute), scalars=AsyncMock(side_effect=self.session.scalars),
+            scalar=AsyncMock(side_effect=self.session.scalar), get=AsyncMock(side_effect=self.session.get),
+            add=self.session.add, delete=AsyncMock(side_effect=self.session.delete), flush=AsyncMock(side_effect=self.session.flush),
+            commit=AsyncMock(side_effect=self.session.commit), rollback=AsyncMock(side_effect=self.session.rollback), refresh=AsyncMock(side_effect=self.session.refresh))
+        self.graph_data = {"nodes": [{"id": "n", "name": "中序遍历", "uid": "fixture:node"}], "edges": []}
+        graph = patch("app.services.mastery_service.MasteryService._fetch_graph_data", new=AsyncMock(return_value=self.graph_data))
+        graph.start()
+        self.addCleanup(graph.stop)
+        self.addCleanup(self.engine.dispose)
+        self.addCleanup(self.session.close)
+        self.model = ModelStub()
+        self.service = LearningRunService(self.model)
+
+    async def asyncSetUp(self):
+        await install_catalog(self.db, 10, "fixture:node")
+
+    def key(self):
+        return str(uuid4())
+
+    def body(self, run):
+        return RunCommand(request_id=self.key(), expected_version=run["version"])
+
+    async def create(self, student=101, **changes):
+        return await self.service.create(self.db, student, CreateRun(**dict(request_id=self.key(), course_id=10,
+            goal="独立完成中序遍历", scope="binary_tree.inorder", scope_confirmed=True, minutes=20, **changes)))
+
+    async def active(self, student=101):
+        run = await self.create(student)
+        self.assertEqual(run["status"], "awaiting_confirmation", run)
+        return await self.service.control(self.db, student, run["id"], ControlRun(**self.body(run).model_dump(),
+            action="confirm", decision_id=run["proposal"]["decision_id"]))
+
+    async def current(self, run, student=101):
+        return await self.service.enter(self.db, student, run["current_activity_id"], self.body(run))
+
+    async def finish_current(self, run, *, student=101, wrong=False, help_used=False):
+        entered = await self.current(run, student)
+        run = entered["run"]
+        activity = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
+        if activity["mode"] == "learn":
+            return await self.service.acknowledge(self.db, student, activity["id"], self.body(run))
+        attempt = activity["attempt"]
+        if help_used:
+            run = (await self.service.help(self.db, student, attempt["id"], self.body(run)))["run"]
+        persisted = self.session.get(LearningAttempt, attempt["id"])
+        resource = self.session.get(LearningResource, persisted.resource_id)
+        answer = resource.content["question_answer"]
+        if wrong:
+            answer = next(c for c in "ABCD" if c != answer)
+        result = await self.service.submit(self.db, student, attempt["id"], SubmitAttempt(**self.body(run).model_dump(), answer=answer))
+        return result["run"]
+
+    async def test_failed_model_reserves_budget_and_manual_retries_are_bounded(self):
+        self.model.plan = AsyncMock(side_effect=HTTPException(503, "隔离故障"))
+        run = await self.create()
+        self.assertEqual(run["status"], "blocked")
+        for _ in range(3):
+            run = await self.service.control(self.db, 101, run["id"], ControlRun(**self.body(run).model_dump(), action="replan"))
+        self.assertEqual(run["planning_requests"], 4)
+        with self.assertRaises(HTTPException) as raised:
+            await self.service.control(self.db, 101, run["id"], ControlRun(**self.body(run).model_dump(), action="replan"))
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertEqual(self.model.plan.await_count, 4)
+
+    async def test_resource_exhaustion_keeps_verification_requirement(self):
+        run = await self.active()
+        run = await self.finish_current(await self.finish_current(run))
+        for _ in range(10):
+            run = await self.finish_current(run, wrong=True)
+        self.assertEqual((run["status"], run["phase"], run["independent_passed"]), ("blocked", "needs_resources", 0))
+        self.assertTrue(run["gaps"])
+
+    async def test_another_session_recovers_before_original_session_without_double_count(self):
+        run = await self.finish_current(await self.active())
+        entered = await self.current(run)
+        run = entered["run"]
+        attempt_id = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])["attempt"]["id"]
+        attempt = self.session.get(LearningAttempt, attempt_id)
+        answer = self.session.get(LearningResource, attempt.resource_id).content["question_answer"]
+        with patch.object(self.service, "recover", new=AsyncMock()):
+            await self.service.submit(self.db, 101, attempt_id, SubmitAttempt(**self.body(run).model_dump(), answer=answer))
+        self.assertEqual(attempt.status, "graded")
+        other = Session(self.engine, expire_on_commit=False)
+        self.addCleanup(other.close)
+        other_db = SimpleNamespace(add=other.add, **{name: AsyncMock(side_effect=getattr(other, name)) for name in
+            ("execute", "scalars", "scalar", "get", "delete", "flush", "commit", "rollback", "refresh")})
+        await LearningRunService(self.model).recover(other_db, 101, attempt_id)
+        self.assertEqual(other.get(LearningAttempt, attempt_id).status, "synced")
+        await self.service.recover(self.db, 101, attempt_id)
+        mastery = self.session.get(StudentKnowledgeMastery, (101, 10, "中序遍历"), populate_existing=True)
+        self.assertEqual(mastery.answered_count, 1)
+
+    async def test_happy_path_reuses_actual_grading_mastery_review_and_task_state(self):
+        run = await self.active()
+        for _ in range(4):
+            run = await self.finish_current(run)
+        self.assertEqual((run["status"], run["independent_passed"]), ("completed", 2))
+        mastery = self.session.get(StudentKnowledgeMastery, (101, 10, "中序遍历"))
+        self.assertEqual((mastery.answered_count, mastery.correct_count), (3, 3))
+        self.assertEqual(self.session.scalar(select(func.count()).select_from(ExerciseRecord)), 3)
+        self.assertEqual(self.session.scalar(select(func.count()).select_from(ReviewItem)), 3)
+        self.assertTrue(all(a["attempt"]["status"] == "synced" for a in run["activities"] if a["attempt"]))
+        self.assertEqual(len(self.model.calls), 1)
+        restored = await LearningRunService(self.model).read(self.db, 101, run["id"])
+        self.assertEqual(restored["status"], "completed")
+        self.assertEqual(len(self.model.calls), 1)
+
+    async def test_no_resource_body_or_answer_before_enter_and_no_answer_at_enter(self):
+        run = await self.active()
+        dumped = json.dumps(run)
+        self.assertNotIn("question_answer", dumped)
+        self.assertEqual(self.session.scalar(select(func.count()).select_from(LearningExposure)), 0)
+        run = await self.finish_current(run)
+        entered = await self.current(run)
+        self.assertNotIn("question_answer", json.dumps(entered))
+        self.assertNotIn("question_explanation", json.dumps(entered))
+        self.assertNotIn("hint", entered["content"])
+        self.assertEqual(self.session.scalar(select(func.count()).select_from(Question)), 0)
+
+    async def test_helped_verification_replaced_then_two_fresh_trees_required(self):
+        run = await self.active()
+        run = await self.finish_current(await self.finish_current(run))
+        run = await self.finish_current(run, help_used=True)
+        self.assertEqual(run["independent_passed"], 0)
+        self.assertEqual(sum(a["status"] == "replaced" for a in run["activities"]), 1)
+        run = await self.finish_current(await self.finish_current(run))
+        self.assertEqual((run["status"], run["independent_passed"]), ("completed", 2))
+        self.assertEqual(self.session.get(StudentKnowledgeMastery, (101, 10, "中序遍历")).answered_count, 4)
+
+    async def test_wrong_verification_does_not_complete(self):
+        run = await self.active()
+        run = await self.finish_current(await self.finish_current(run))
+        run = await self.finish_current(run, wrong=True)
+        self.assertEqual(run["independent_passed"], 0)
+        self.assertEqual(run["status"], "active")
+
+    async def test_submit_response_loss_replays_saved_receipt_without_duplicate_effect(self):
+        run = await self.finish_current(await self.active())
+        entered = await self.current(run)
+        run = entered["run"]
+        activity = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
+        attempt = self.session.get(LearningAttempt, activity["attempt"]["id"])
+        resource = self.session.get(LearningResource, attempt.resource_id)
+        body = SubmitAttempt(**self.body(run).model_dump(), answer=resource.content["question_answer"])
+        first = await self.service.submit(self.db, 101, attempt.id, body)
+        second = await self.service.submit(self.db, 101, attempt.id, body)
+        self.assertEqual(first["receipt"], second["receipt"])
+        self.assertEqual(self.session.get(StudentKnowledgeMastery, (101, 10, "中序遍历")).answered_count, 1)
+        with self.assertRaises(HTTPException) as caught:
+            await self.service.submit(self.db, 101, attempt.id, body.model_copy(update={"answer": "D" if body.answer != "D" else "C"}))
+        self.assertEqual(caught.exception.status_code, 409)
+
+    async def test_effect_failure_preserves_answer_and_recovery_is_atomic_once(self):
+        run = await self.finish_current(await self.active())
+        with patch("app.services.learning_run_service.ReviewService.enqueue", new=AsyncMock(side_effect=RuntimeError("test failure"))):
+            run = await self.finish_current(run)
+        attempt = (self.session.execute(select(LearningAttempt).where(LearningAttempt.status == "graded"))).scalars().one()
+        attempt_id = attempt.id
+        self.assertIsNotNone(attempt.exercise_record_id)
+        self.assertIsNone(self.session.get(StudentKnowledgeMastery, (101, 10, "中序遍历")))
+        self.assertEqual(attempt.effects["mastery"], "pending")
+        await self.service.recover(self.db, 101, attempt_id)
+        await self.service.recover(self.db, 101, attempt_id)
+        self.assertEqual(self.session.get(LearningAttempt, attempt_id).status, "synced")
+        self.assertEqual(self.session.get(StudentKnowledgeMastery, (101, 10, "中序遍历")).answered_count, 1)
+        self.assertEqual(self.session.scalar(select(func.count()).select_from(ReviewItem)), 1)
+
+    async def test_cross_student_run_and_attempt_reads_denied(self):
+        run = await self.finish_current(await self.active())
+        entered = await self.current(run)
+        attempt_id = next(a["attempt"]["id"] for a in entered["run"]["activities"] if a["attempt"])
+        for call in (self.service.read(self.db, 102, run["id"]), self.service.attempt_result(self.db, 102, attempt_id)):
+            with self.assertRaises(HTTPException) as caught:
+                await call
+            self.assertEqual(caught.exception.status_code, 404)
+        self.assertEqual(await self.service.list_runs(self.db, 102), [])
+
+    async def test_stale_version_and_pause_resume_end(self):
+        run = await self.active()
+        stale = self.body(run)
+        paused = await self.service.control(self.db, 101, run["id"], ControlRun(**stale.model_dump(), action="pause"))
+        with self.assertRaises(HTTPException) as caught:
+            await self.service.enter(self.db, 101, run["current_activity_id"], RunCommand(request_id=self.key(), expected_version=stale.expected_version))
+        self.assertEqual(caught.exception.status_code, 409)
+        resumed = await self.service.control(self.db, 101, run["id"], ControlRun(**self.body(paused).model_dump(), action="resume"))
+        ended = await self.service.control(self.db, 101, run["id"], ControlRun(**self.body(resumed).model_dump(), action="end"))
+        self.assertEqual(ended["status"], "ended")
+        self.assertEqual(ended["independent_passed"], 0)
+
+    async def test_create_retry_does_not_call_model_twice_and_changed_payload_denied(self):
+        body = CreateRun(request_id=self.key(), course_id=10, goal="中序遍历", scope="binary_tree.inorder", scope_confirmed=True)
+        first = await self.service.create(self.db, 101, body)
+        second = await self.service.create(self.db, 101, body)
+        self.assertEqual(first["id"], second["id"])
+        self.assertEqual(len(self.model.calls), 1)
+        with self.assertRaises(HTTPException):
+            await self.service.create(self.db, 101, body.model_copy(update={"goal": "修改后的目标"}))
+
+    async def test_source_content_or_review_change_blocks_adoption(self):
+        for field, value in (("reviewed", False), ("title", "未审核修改")):
+            run = await self.create()
+            resource = self.session.execute(select(LearningResource)).scalars().first()
+            old = getattr(resource, field)
+            setattr(resource, field, value)
+            self.session.commit()
+            with self.assertRaises(HTTPException) as caught:
+                await self.service.control(self.db, 101, run["id"], ControlRun(**self.body(run).model_dump(), action="confirm", decision_id=run["proposal"]["decision_id"]))
+            self.assertEqual(caught.exception.status_code, 409)
+            setattr(resource, field, old)
+            self.session.commit()
+
+    async def test_catalog_install_is_idempotent_and_versions_hash_actual_content(self):
+        before = self.session.get(LearningCatalog, 10).revision
+        result = await install_catalog(self.db, 10, "fixture:node")
+        self.assertEqual(result["changed"], 0)
+        self.assertEqual(result["catalog_version"], before)
+        self.assertEqual(len(reviewed_pack()), 13)
+        for resource in self.session.execute(select(LearningResource)).scalars():
+            self.assertEqual(resource.version, resource_version(resource))
+
+    async def test_graph_identity_or_private_course_denies_start(self):
+        self.graph_data["nodes"][0]["uid"] = "changed"
+        with self.assertRaises(HTTPException):
+            await self.create()
+        self.graph_data["nodes"][0]["uid"] = "fixture:node"
+        course = self.session.get(Course, 10)
+        course.owner_id, course.is_public = 101, False
+        self.session.commit()
+        with self.assertRaises(HTTPException) as caught:
+            await self.create(102)
+        self.assertEqual(caught.exception.status_code, 404)
+        await self.create()
+        self.assertTrue(all(c["owner_id"] == "101" for c in self.model.calls[-1]["model_input"]["planning_input"]["candidates"]))

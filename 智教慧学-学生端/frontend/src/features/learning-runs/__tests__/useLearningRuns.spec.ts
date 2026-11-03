@@ -1,0 +1,98 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { effectScope, nextTick, reactive, type EffectScope } from 'vue'
+import { useLearningRuns } from '../useLearningRuns'
+import type { LearningRun } from '@/api/learningRuns'
+
+const context = vi.hoisted(() => ({
+  auth: { token: 'A' }, route: { query: {} as Record<string, string> }, push: vi.fn(),
+  api: { catalogs: vi.fn(), list: vi.fn(), read: vi.fn(), mutate: vi.fn() },
+}))
+vi.mock('vue-router', () => ({ useRoute: () => context.route, useRouter: () => ({ push: context.push }) }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => context.auth }))
+vi.mock('@/api/learningRuns', () => ({ learningRunsApi: context.api }))
+vi.mock('@/utils/accountSession', () => ({ accountStorageKey: (prefix: string) => `${prefix}:${context.auth.token}` }))
+let scopes: EffectScope[]
+let data: Map<string, string>
+const run = { id: '12345678-1234-1234-1234-123456789012', version: 7, status: 'active', activities: [], current_activity_id: null } as unknown as LearningRun
+function start() {
+  const scope = effectScope()
+  scopes.push(scope)
+  return scope.run(() => useLearningRuns())!
+}
+beforeEach(() => {
+  scopes = []
+  data = new Map()
+  context.auth = reactive({ token: 'A' })
+  context.route = reactive({ query: {} })
+  Object.values(context.api).forEach(mock => mock.mockReset())
+  context.api.catalogs.mockResolvedValue([])
+  context.api.list.mockResolvedValue([])
+  context.api.read.mockResolvedValue(run)
+  context.push.mockReset().mockResolvedValue(undefined)
+  vi.stubGlobal('localStorage', { getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value), removeItem: (key: string) => data.delete(key) })
+})
+afterEach(() => { scopes.forEach(s => s.stop()); vi.unstubAllGlobals() })
+
+it('刷新仅读取状态，不进入活动、不重放提交', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  expect(state.currentRun.value?.version).toBe(7)
+  expect(context.api.mutate).not.toHaveBeenCalled()
+  expect(state.view.value).toBeNull()
+})
+
+it('丢失回执后保留同一请求，刷新需手动重试', async () => {
+  context.api.mutate.mockRejectedValueOnce(new Error('网络中断')).mockResolvedValueOnce(run)
+  const state = start()
+  await state.create('中序遍历', 1, 20, true)
+  const original = context.api.mutate.mock.calls[0]
+  expect(state.pending.value).not.toBeNull()
+  const restored = start()
+  await restored.load()
+  expect(context.api.mutate).toHaveBeenCalledTimes(1)
+  await restored.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(original)
+  expect(restored.pending.value).toBeNull()
+})
+
+it('版本冲突丢弃未执行请求并读回服务端', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  context.api.mutate.mockRejectedValueOnce({ response: { status: 409, data: { detail: '任务已有更新' } } })
+  await state.control('pause')
+  expect(state.pending.value).toBeNull()
+  expect(state.currentRun.value?.version).toBe(7)
+  expect(context.api.read).toHaveBeenCalledTimes(2)
+})
+
+it('切号后旧请求即使返回也不能覆盖新账号', async () => {
+  let resolve!: (value: LearningRun) => void
+  context.api.mutate.mockImplementationOnce(() => new Promise<LearningRun>(done => { resolve = done }))
+  const state = start()
+  const pending = state.create('中序遍历', 1, 20, true)
+  context.auth.token = 'B'
+  await nextTick()
+  resolve(run)
+  await pending
+  expect(state.currentRun.value).toBeNull()
+  expect(state.runs.value).toEqual([])
+  expect(state.pending.value).toBeNull()
+})
+
+it('恢复仅请求已保存尝试的效果，不提交答案', async () => {
+  const state = start()
+  context.api.mutate.mockResolvedValue({ run, receipt: { status: 'synced', effects: {} } })
+  await state.recover(run.id)
+  expect(context.api.mutate).toHaveBeenCalledWith(`/learning/attempts/${run.id}/recover`, {})
+})
+
+it('篡改本机重试地址不能触发外部请求', async () => {
+  data.set('learning-pending:v1:A', JSON.stringify({ path: 'https://other.invalid/learning/runs', body: {} }))
+  const state = start()
+  await state.retry()
+  expect(state.pending.value).toBeNull()
+  expect(context.api.mutate).not.toHaveBeenCalled()
+})

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import ssl
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -99,7 +100,8 @@ class DeepSeekTransport:
 
     async def complete(self, messages: list[dict]) -> Completion:
         owned = self.client is None
-        client = self.client or httpx.AsyncClient(trust_env=False, follow_redirects=False)
+        # 使用 Python/系统受信任证书链，兼容本机已安装根证书；始终启用 HTTPS 校验。
+        client = self.client or httpx.AsyncClient(trust_env=False, follow_redirects=False, verify=ssl.create_default_context())
         try:
             response = await client.post(
                 self.settings.base_url.rstrip("/") + "/chat/completions",
@@ -138,6 +140,8 @@ SYSTEM_PROMPT = """你是数据结构学习规划助手。只输出一份符合�
 当前首链仅支持已确认的 binary_tree.inorder；范围未确认时返回 needs_clarification，不自行扩大范围。
 只选给定候选及其允许用途，原样使用 candidate_id/resource_version，不生成题目、答案或业务 ID。
 有效安排顺序为学习资料 learn、练习题 practice、再按 completion_policy 指定数量选择 independent_check。
+每种用途不是全选：learn 只选 1 项，practice 只选 1 项，其余练习候选不选；验证数量必须恰好等于 required_distinct_new_trees。
+required_distinct_new_trees=2 时 activities 必须恰好 4 项，mode 依次严格为 learn、practice、independent_check、independent_check。
 独立验证题必须已审核、unseen、未出现在已见/帮助集合，且树结构互不相同；全部活动不得重复资源。
 预计耗时必须符合时间约束，不能降低完成要求；信息不清需澄清，资源不足返回 needs_resources 并说明缺口。
 没有历史时不能推断学生能力，不能用活动完成宣称掌握；你只给安排建议，不写任务状态或掌握度。

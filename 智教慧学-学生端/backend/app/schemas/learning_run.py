@@ -1,0 +1,40 @@
+"""首条真实任务 API；客户端不能提交身份、评分、候选权限或完成结论。"""
+from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+PositiveId = Annotated[int, Field(gt=0, lt=2**63)]
+RequestId = Annotated[str, Field(min_length=8, max_length=100, pattern=r"^\S+$")]
+
+
+class RunBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class CreateRun(RunBody):
+    request_id: RequestId
+    course_id: PositiveId
+    goal: Annotated[str, Field(min_length=1, max_length=400)]
+    scope: Literal["binary_tree.inorder"]
+    scope_confirmed: Literal[True]
+    minutes: Annotated[int, Field(ge=10, le=120)] = 20
+
+    @field_validator("goal")
+    @classmethod
+    def goal_not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("目标不能为空白")
+        return value.strip()
+
+
+class RunCommand(RunBody):
+    request_id: RequestId
+    expected_version: Annotated[int, Field(ge=1)]
+
+
+class ControlRun(RunCommand):
+    action: Literal["confirm", "pause", "resume", "end", "replan"]
+    decision_id: str | None = None
+
+
+class SubmitAttempt(RunCommand):
+    answer: Annotated[str, Field(min_length=1, max_length=2000)]
