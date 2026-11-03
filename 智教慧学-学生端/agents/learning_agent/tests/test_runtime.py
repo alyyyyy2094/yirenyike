@@ -23,6 +23,7 @@ class RuntimeTests(unittest.TestCase):
             {"sample_id": "normal", "student_id": "fixture:student-b"},
             {"sample_id": "normal", "trusted_context": {"student_id": "fixture:student-b"}},
             {"sample_id": "normal", "candidates": []},
+            {"sample_id": "normal", "role": "diagnosis"},
         ):
             with self.subTest(payload=payload), self.client as client:
                 result = client.post("/invocations", json=payload).json()

@@ -1,0 +1,133 @@
+{
+  "synthetic": true,
+  "contract_only": true,
+  "trusted_context": {
+    "student_id": "fixture:student-a",
+    "course_id": "fixture:data-structures",
+    "command_request_id": "fixture:command-stuck_after_help",
+    "learning_run_id": "fixture:run-inorder",
+    "task_version": 1,
+    "goal_version": 1,
+    "snapshot_version": 1,
+    "evidence_version": 1,
+    "catalog_version": 1,
+    "trace_id": "fixture:trace-stuck_after_help",
+    "completion_policy": {
+      "required_distinct_new_trees": 2,
+      "require_unassisted": true
+    }
+  },
+  "input": {
+    "schema_version": "learning-diagnosis.v0.1",
+    "command_request_id": "fixture:command-stuck_after_help",
+    "goal": {
+      "text": "我想在三十分钟内独立完成二叉树的中序遍历",
+      "scope": "binary_tree.inorder",
+      "scope_confirmed": true,
+      "time_budget_minutes": 30
+    },
+    "task": {
+      "learning_run_id": "fixture:run-inorder",
+      "task_version": 1,
+      "goal_version": 1
+    },
+    "learner_snapshot": {
+      "student_id": "fixture:student-a",
+      "course_id": "fixture:data-structures",
+      "snapshot_version": 1,
+      "evidence_version": 1,
+      "history_available": true,
+      "personalization_enabled": true,
+      "seen_resource_ids": [
+        "fixture:resource-practice-01"
+      ],
+      "assisted_resource_ids": []
+    },
+    "catalog_version": 1,
+    "focus_capability_id": "binary_tree.inorder",
+    "allowed_capability_ids": [
+      "binary_tree.inorder"
+    ],
+    "trigger": "automatic_stuck",
+    "standard_help_unresolved": true,
+    "already_diagnosed_for_evidence": false,
+    "evidence": [
+      {
+        "evidence_id": "fixture:evidence-1",
+        "attempt_id": "fixture:attempt-1",
+        "resource_id": "fixture:question-1",
+        "resource_version": "fixture:revision-1",
+        "student_id": "fixture:student-a",
+        "course_id": "fixture:data-structures",
+        "capability_id": "binary_tree.inorder",
+        "sequence": 1,
+        "outcome": "fail",
+        "validity": "valid",
+        "help_used": true
+      },
+      {
+        "evidence_id": "fixture:evidence-2",
+        "attempt_id": "fixture:attempt-2",
+        "resource_id": "fixture:question-2",
+        "resource_version": "fixture:revision-1",
+        "student_id": "fixture:student-a",
+        "course_id": "fixture:data-structures",
+        "capability_id": "binary_tree.inorder",
+        "sequence": 2,
+        "outcome": "fail",
+        "validity": "valid",
+        "help_used": true
+      }
+    ]
+  },
+  "example_result": {
+    "schema_version": "learning-diagnosis.v0.1",
+    "engine": "contract_example",
+    "decision_id": "fixture:decision-stuck_after_help",
+    "trace_id": "fixture:trace-stuck_after_help",
+    "based_on": {
+      "student_id": "fixture:student-a",
+      "course_id": "fixture:data-structures",
+      "command_request_id": "fixture:command-stuck_after_help",
+      "learning_run_id": "fixture:run-inorder",
+      "task_version": 1,
+      "goal_version": 1,
+      "snapshot_version": 1,
+      "evidence_version": 1,
+      "catalog_version": 1
+    },
+    "usage": {
+      "model_requests": 0,
+      "tool_calls": 0
+    },
+    "status": "hypotheses",
+    "summary": "可能存在访问次序理解上的卡点，需进一步核验",
+    "hypotheses": [
+      {
+        "hypothesis_id": "fixture:hypothesis-order",
+        "capability_id": "binary_tree.inorder",
+        "assessment": "tentative",
+        "statement": "可能尚未稳定区分左子树、根和右子树的访问顺序",
+        "supporting_evidence_ids": [
+          "fixture:evidence-1",
+          "fixture:evidence-2"
+        ],
+        "uncertainty": "两次失败不足以确认原因，还需结合具体作答或短核验活动"
+      }
+    ],
+    "verification_needs": [
+      {
+        "capability_id": "binary_tree.inorder",
+        "reason": "核对学生如何确定根与左右子树的访问次序",
+        "related_hypothesis_ids": [
+          "fixture:hypothesis-order"
+        ]
+      }
+    ],
+    "planning_review_requested": true
+  },
+  "expected": {
+    "trigger_code": "eligible_automatic",
+    "status": "hypotheses"
+  }
+}

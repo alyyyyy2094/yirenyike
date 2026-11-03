@@ -1,0 +1,345 @@
+{
+  "$defs": {
+    "AttemptEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "attempt_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Attempt Id",
+          "type": "string"
+        },
+        "resource_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "resource_version": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Version",
+          "type": "string"
+        },
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "capability_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Capability Id",
+          "type": "string"
+        },
+        "sequence": {
+          "minimum": 0,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "outcome": {
+          "enum": [
+            "pass",
+            "fail",
+            "ungraded"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "validity": {
+          "enum": [
+            "valid",
+            "question_issue",
+            "grading_issue",
+            "writeback_issue",
+            "pending_receipt"
+          ],
+          "title": "Validity",
+          "type": "string"
+        },
+        "help_used": {
+          "title": "Help Used",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "attempt_id",
+        "resource_id",
+        "resource_version",
+        "student_id",
+        "course_id",
+        "capability_id",
+        "sequence",
+        "outcome",
+        "validity",
+        "help_used"
+      ],
+      "title": "AttemptEvidence",
+      "type": "object"
+    },
+    "Goal": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "scope_confirmed": {
+          "default": false,
+          "title": "Scope Confirmed",
+          "type": "boolean"
+        },
+        "time_budget_minutes": {
+          "anyOf": [
+            {
+              "maximum": 1440,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time Budget Minutes"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Goal",
+      "type": "object"
+    },
+    "LearnerSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "snapshot_version": {
+          "minimum": 0,
+          "title": "Snapshot Version",
+          "type": "integer"
+        },
+        "evidence_version": {
+          "minimum": 0,
+          "title": "Evidence Version",
+          "type": "integer"
+        },
+        "history_available": {
+          "title": "History Available",
+          "type": "boolean"
+        },
+        "personalization_enabled": {
+          "title": "Personalization Enabled",
+          "type": "boolean"
+        },
+        "seen_resource_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Seen Resource Ids",
+          "type": "array"
+        },
+        "assisted_resource_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Assisted Resource Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "student_id",
+        "course_id",
+        "snapshot_version",
+        "evidence_version",
+        "history_available",
+        "personalization_enabled"
+      ],
+      "title": "LearnerSnapshot",
+      "type": "object"
+    },
+    "TaskReference": {
+      "additionalProperties": false,
+      "properties": {
+        "learning_run_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Learning Run Id"
+        },
+        "task_version": {
+          "minimum": 0,
+          "title": "Task Version",
+          "type": "integer"
+        },
+        "goal_version": {
+          "minimum": 1,
+          "title": "Goal Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_version",
+        "goal_version"
+      ],
+      "title": "TaskReference",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "learning-diagnosis.v0.1",
+      "default": "learning-diagnosis.v0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "command_request_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Command Request Id",
+      "type": "string"
+    },
+    "goal": {
+      "$ref": "#/$defs/Goal"
+    },
+    "task": {
+      "$ref": "#/$defs/TaskReference"
+    },
+    "learner_snapshot": {
+      "$ref": "#/$defs/LearnerSnapshot"
+    },
+    "catalog_version": {
+      "minimum": 0,
+      "title": "Catalog Version",
+      "type": "integer"
+    },
+    "focus_capability_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Focus Capability Id",
+      "type": "string"
+    },
+    "allowed_capability_ids": {
+      "items": {
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "title": "Allowed Capability Ids",
+      "type": "array"
+    },
+    "trigger": {
+      "enum": [
+        "automatic_stuck",
+        "student_request"
+      ],
+      "title": "Trigger",
+      "type": "string"
+    },
+    "standard_help_unresolved": {
+      "title": "Standard Help Unresolved",
+      "type": "boolean"
+    },
+    "already_diagnosed_for_evidence": {
+      "default": false,
+      "title": "Already Diagnosed For Evidence",
+      "type": "boolean"
+    },
+    "evidence": {
+      "items": {
+        "$ref": "#/$defs/AttemptEvidence"
+      },
+      "maxItems": 50,
+      "title": "Evidence",
+      "type": "array"
+    }
+  },
+  "required": [
+    "command_request_id",
+    "goal",
+    "task",
+    "learner_snapshot",
+    "catalog_version",
+    "focus_capability_id",
+    "allowed_capability_ids",
+    "trigger",
+    "standard_help_unresolved",
+    "evidence"
+  ],
+  "title": "DiagnosisInput",
+  "type": "object"
+}

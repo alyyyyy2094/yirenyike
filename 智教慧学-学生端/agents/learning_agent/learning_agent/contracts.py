@@ -1,76 +1,20 @@
-"""B 线规划契约；可信上下文只能由后端适配器或本地夹具构造。"""
+"""规划 v0.1 契约；共用类型仍在此重导出以兼容第一轮调用。"""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
-Identifier = Annotated[str, Field(min_length=1, max_length=160, pattern=r"^\S+$")]
-Version = Annotated[int, Field(ge=0)]
-Mode = Literal["learn", "practice", "independent_check"]
+from .shared import (
+    CallUsage, CompletionPolicy, Contract, Goal, Identifier, LearnerSnapshot, Mode,
+    ProposalBasis, ResourceCandidate, TaskReference, TrustedContext, Version,
+)
+
+
 SCHEMA_VERSION = "learning-planning.v0.1"
+
+
 INORDER_SCOPE = "binary_tree.inorder"
-
-
-class Contract(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-
-class Goal(Contract):
-    text: Annotated[str, Field(min_length=1, max_length=2000)]
-    scope: Identifier | None = None
-    scope_confirmed: bool = False
-    time_budget_minutes: Annotated[int, Field(ge=1, le=1440)] | None = None
-
-    @model_validator(mode="after")
-    def check_text(self) -> Goal:
-        if not self.text.strip():
-            raise ValueError("目标文本不能为空白")
-        return self
-
-
-class TaskReference(Contract):
-    learning_run_id: Identifier | None = None
-    task_version: Version
-    goal_version: Annotated[int, Field(ge=1)]
-
-
-class LearnerSnapshot(Contract):
-    student_id: Identifier
-    course_id: Identifier
-    snapshot_version: Version
-    evidence_version: Version
-    history_available: bool
-    personalization_enabled: bool
-    seen_resource_ids: list[Identifier] = Field(default_factory=list, max_length=1000)
-    assisted_resource_ids: list[Identifier] = Field(default_factory=list, max_length=1000)
-
-
-class ResourceCandidate(Contract):
-    candidate_id: Identifier
-    resource_id: Identifier
-    resource_version: Identifier
-    course_id: Identifier
-    scope: Identifier
-    kind: Literal["material", "worked_example", "question"]
-    visibility: Literal["shared", "private"]
-    owner_id: Identifier | None = None
-    reviewed: bool
-    allowed_modes: list[Mode] = Field(min_length=1, max_length=3)
-    novelty: Literal["unseen", "seen", "unknown"]
-    tree_shape_id: Identifier | None = None
-    estimated_minutes: Annotated[int, Field(ge=1, le=120)]
-
-    @model_validator(mode="after")
-    def check_visibility_and_modes(self) -> ResourceCandidate:
-        if (self.visibility == "private") != (self.owner_id is not None):
-            raise ValueError("私人资源必须给出所有者；共享资源不声明私人所有者")
-        if len(set(self.allowed_modes)) != len(self.allowed_modes):
-            raise ValueError("活动权限不得重复")
-        if self.kind != "question" and any(mode != "learn" for mode in self.allowed_modes):
-            raise ValueError("资料和例题仅用于学习，不能冒充独立验证题")
-        return self
 
 
 class PlanningInput(Contract):
@@ -91,40 +35,6 @@ class PlanningInput(Contract):
         if len(set(resources)) != len(resources):
             raise ValueError("同一资源应合并活动权限，不得用多个候选别名重复提供")
         return self
-
-
-class CompletionPolicy(Contract):
-    required_distinct_new_trees: Annotated[int, Field(ge=1, le=6)] = 2
-    require_unassisted: Literal[True] = True
-
-
-@dataclass(frozen=True)
-class TrustedContext:
-    """来自登录态及当前服务端状态，不能从客户端 JSON 自行取得。"""
-
-    student_id: str
-    course_id: str
-    command_request_id: str
-    learning_run_id: str | None
-    task_version: int
-    goal_version: int
-    snapshot_version: int
-    evidence_version: int
-    catalog_version: int
-    trace_id: str
-    completion_policy: CompletionPolicy = field(default_factory=CompletionPolicy)
-
-
-class ProposalBasis(Contract):
-    student_id: Identifier
-    course_id: Identifier
-    command_request_id: Identifier
-    learning_run_id: Identifier | None
-    task_version: Version
-    goal_version: Annotated[int, Field(ge=1)]
-    snapshot_version: Version
-    evidence_version: Version
-    catalog_version: Version
 
 
 class ActivitySuggestion(Contract):
@@ -154,7 +64,7 @@ class PlanDraft(Contract):
         return self
 
 
-class Usage(Contract):
+class Usage(CallUsage):
     model_requests: Literal[0] = 0
     tool_calls: Literal[0] = 0
 
