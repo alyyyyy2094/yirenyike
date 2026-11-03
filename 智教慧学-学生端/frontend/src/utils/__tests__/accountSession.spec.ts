@@ -13,6 +13,17 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('账号切换边界', () => {
+  it('当前账号401跳登录时保留任务和页内位置', async () => {
+    vi.stubGlobal('window', { location: { pathname: '/student/plan', search: '?task=123', hash: '#progress', href: '' } })
+    const { default: request } = await import('../request')
+    const { AxiosError } = await import('axios')
+    await request.get('/private', { adapter: async config => {
+      throw new AxiosError('expired', 'ERR_BAD_REQUEST', config, {}, { data: {}, status: 401, statusText: 'Unauthorized', headers: {}, config })
+    } }).catch(() => {})
+    expect(localStorage.getItem('token')).toBeNull()
+    expect(new URL(window.location.href, 'https://local.invalid').searchParams.get('redirect')).toBe('/student/plan?task=123#progress')
+  })
+
   it('旧成功响应晚到时拒绝交给新账号页面', async () => {
     const session = await import('../accountSession')
     const { default: request } = await import('../request')

@@ -5,7 +5,7 @@
         <span class="brand">一人一课</span>
         <h1>登录</h1>
       </header>
-      <form class="form" @submit.prevent="handleLogin">
+      <form class="form" :aria-busy="loading" @submit.prevent="handleLogin">
         <span class="input-span">
           <label for="email" class="label">邮箱</label>
           <input
@@ -29,6 +29,7 @@
             required
           />
         </span>
+        <p v-if="loginError" class="login-error" role="alert">{{ loginError }}</p>
         <button class="submit" type="submit" :disabled="loading">{{ loading ? '登录中…' : '登录' }}</button>
         <span class="span">还没有账号？<router-link to="/register">注册</router-link></span>
       </form>
@@ -37,32 +38,44 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onScopeDispose, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
+import { safeReturnPath } from '@/utils/authRedirect'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
 
 const email = ref('')
 const password = ref('')
 const loading = ref(false)
+const loginError = ref('')
+let disposed = false
+onScopeDispose(() => { disposed = true })
+watch([email, password], () => { loginError.value = '' })
 
 const handleLogin = async () => {
+  if (loading.value) return
   if (!email.value || !password.value) {
     ElMessage.warning('请填写邮箱和密码')
     return
   }
 
   loading.value = true
+  loginError.value = ''
+  const previousToken = authStore.token
+  const destination = safeReturnPath(route.query.redirect)
   try {
     const res: any = await request.post('/auth/login', {
-      email: email.value,
+      email: email.value.trim(),
       password: password.value,
       user_type: 'student',
     })
+
+    if (disposed || authStore.token !== previousToken) return
 
     // 保存 token 和用户完整信息（包括从后端返回的姓名和邮箱）
     authStore.setToken(res.access_token)
@@ -76,10 +89,14 @@ const handleLogin = async () => {
     })
 
     ElMessage.success('登录成功')
-    await router.push('/student/home')
+    await router.replace(destination)
   } catch (err: any) {
-    const msg = err?.response?.data?.detail || '邮箱或密码错误'
-    ElMessage.error(msg)
+    if (disposed || authStore.token !== previousToken) return
+    const status = err?.response?.status
+    const detail = err?.response?.data?.detail
+    loginError.value = !err?.response ? '无法连接登录服务，请检查网络后重试。'
+      : status >= 500 ? '登录服务暂时不可用，请稍后重试。'
+      : typeof detail === 'string' ? detail : '邮箱或密码错误，请检查后重试。'
   } finally {
     loading.value = false
   }
@@ -145,6 +162,7 @@ h1 { margin: 14px 0 0; color: #342d31; font-size: 26px; line-height: 1.4; font-w
 .submit:hover:not(:disabled) { background: #ad3564; border-color: #ad3564; }
 .submit:focus-visible, .span a:focus-visible { outline: 2px solid #a33460; outline-offset: 3px; }
 .submit:disabled { opacity: .6; cursor: wait; }
+.login-error { margin: 0; color: #a32949; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .span { margin-top: 2px; text-align: center; color: #766770; font-size: 13px; line-height: 1.7; }
 .span a { margin-left: 6px; color: #a33460; text-underline-offset: 3px; }
 .span a:hover { text-decoration: underline; }

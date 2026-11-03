@@ -1,5 +1,6 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 import { accountSnapshot, isCurrentAccount } from './accountSession'
+import { loginUrl } from './authRedirect'
 
 const sessions = new WeakMap<object, ReturnType<typeof accountSnapshot>>()
 
@@ -32,7 +33,7 @@ instance.interceptors.response.use(
       // 只在非登录页面时清除 token 并跳转
       if (!window.location.pathname.includes('/login')) {
         localStorage.removeItem('token')
-        window.location.href = '/login'
+        window.location.href = loginUrl(window.location.pathname + (window.location.search || '') + (window.location.hash || ''))
       }
     }
     return Promise.reject(error)
