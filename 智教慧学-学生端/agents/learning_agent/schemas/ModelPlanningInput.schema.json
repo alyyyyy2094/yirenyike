@@ -1,0 +1,431 @@
+{
+  "$defs": {
+    "CandidateBrief": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "resource_version": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Version",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 800,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Summary",
+          "type": "string"
+        },
+        "difficulty": {
+          "anyOf": [
+            {
+              "maximum": 5,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Difficulty"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "resource_version",
+        "summary"
+      ],
+      "title": "CandidateBrief",
+      "type": "object"
+    },
+    "Goal": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
+        },
+        "scope_confirmed": {
+          "default": false,
+          "title": "Scope Confirmed",
+          "type": "boolean"
+        },
+        "time_budget_minutes": {
+          "anyOf": [
+            {
+              "maximum": 1440,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time Budget Minutes"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Goal",
+      "type": "object"
+    },
+    "LearnerSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "snapshot_version": {
+          "minimum": 0,
+          "title": "Snapshot Version",
+          "type": "integer"
+        },
+        "evidence_version": {
+          "minimum": 0,
+          "title": "Evidence Version",
+          "type": "integer"
+        },
+        "history_available": {
+          "title": "History Available",
+          "type": "boolean"
+        },
+        "personalization_enabled": {
+          "title": "Personalization Enabled",
+          "type": "boolean"
+        },
+        "seen_resource_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Seen Resource Ids",
+          "type": "array"
+        },
+        "assisted_resource_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "title": "Assisted Resource Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "student_id",
+        "course_id",
+        "snapshot_version",
+        "evidence_version",
+        "history_available",
+        "personalization_enabled"
+      ],
+      "title": "LearnerSnapshot",
+      "type": "object"
+    },
+    "PlanningInput": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "learning-planning.v0.1",
+          "default": "learning-planning.v0.1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "command_request_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Command Request Id",
+          "type": "string"
+        },
+        "goal": {
+          "$ref": "#/$defs/Goal"
+        },
+        "task": {
+          "$ref": "#/$defs/TaskReference"
+        },
+        "learner_snapshot": {
+          "$ref": "#/$defs/LearnerSnapshot"
+        },
+        "catalog_version": {
+          "minimum": 0,
+          "title": "Catalog Version",
+          "type": "integer"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/ResourceCandidate"
+          },
+          "maxItems": 100,
+          "title": "Candidates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "command_request_id",
+        "goal",
+        "task",
+        "learner_snapshot",
+        "catalog_version",
+        "candidates"
+      ],
+      "title": "PlanningInput",
+      "type": "object"
+    },
+    "ResourceCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "resource_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "resource_version": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Version",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "scope": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Scope",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "material",
+            "worked_example",
+            "question"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "visibility": {
+          "enum": [
+            "shared",
+            "private"
+          ],
+          "title": "Visibility",
+          "type": "string"
+        },
+        "owner_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner Id"
+        },
+        "reviewed": {
+          "title": "Reviewed",
+          "type": "boolean"
+        },
+        "allowed_modes": {
+          "items": {
+            "enum": [
+              "learn",
+              "practice",
+              "independent_check"
+            ],
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Allowed Modes",
+          "type": "array"
+        },
+        "novelty": {
+          "enum": [
+            "unseen",
+            "seen",
+            "unknown"
+          ],
+          "title": "Novelty",
+          "type": "string"
+        },
+        "tree_shape_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tree Shape Id"
+        },
+        "estimated_minutes": {
+          "maximum": 120,
+          "minimum": 1,
+          "title": "Estimated Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "resource_id",
+        "resource_version",
+        "course_id",
+        "scope",
+        "kind",
+        "visibility",
+        "reviewed",
+        "allowed_modes",
+        "novelty",
+        "estimated_minutes"
+      ],
+      "title": "ResourceCandidate",
+      "type": "object"
+    },
+    "TaskReference": {
+      "additionalProperties": false,
+      "properties": {
+        "learning_run_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Learning Run Id"
+        },
+        "task_version": {
+          "minimum": 0,
+          "title": "Task Version",
+          "type": "integer"
+        },
+        "goal_version": {
+          "minimum": 1,
+          "title": "Goal Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_version",
+        "goal_version"
+      ],
+      "title": "TaskReference",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "learning-planning-model.v0.1",
+      "default": "learning-planning-model.v0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "planning_input": {
+      "$ref": "#/$defs/PlanningInput"
+    },
+    "candidate_briefs": {
+      "items": {
+        "$ref": "#/$defs/CandidateBrief"
+      },
+      "maxItems": 100,
+      "title": "Candidate Briefs",
+      "type": "array"
+    },
+    "learner_summary": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Learner Summary"
+    }
+  },
+  "required": [
+    "planning_input",
+    "candidate_briefs"
+  ],
+  "title": "ModelPlanningInput",
+  "type": "object"
+}

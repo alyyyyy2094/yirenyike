@@ -6,7 +6,7 @@
  *
  * status 含义：
  *   live    已接通：前端已实现调用，后端接口存在
- *   planned 待接入：按 docs/plans/ 设计预留，后端接口待实现；
+ *   planned 待接入：前端未调用；后端是否可用见该项说明；
  *           实现时在对应 api/*.ts 补充请求函数，并把此处的 status 改为 live
  *
  * 每个功能页面通过 <ApiPanel :endpoints="..."> 把清单展示在界面上，
@@ -27,6 +27,12 @@ export interface EndpointSpec {
   desc: string
   status: 'live' | 'planned'
 }
+
+/* ---------------- 新学习 Agent 准备（后端已实现，正式前端尚未接线） ---------------- */
+
+export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/learning/agent-facts', desc: '后端已实现：JWT 本人及共享范围的课程事实，course_id 必填；只读且 adoption_ready=false，缺业务版本和资源准入，不生成或采纳任务；前端待接入', status: 'planned' },
+]
 
 /* ---------------- 概览 / 主页 ---------------- */
 

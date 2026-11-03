@@ -1,7 +1,8 @@
-"""本地样例运行和 JSON Schema 导出，不加载任何模型或云端凭据。"""
+"""样例与契约检查；只有显式 llm-sample 命令读取模型配置并调用外部服务。"""
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 from pathlib import Path
 
@@ -15,15 +16,17 @@ from .shared import CallRecord
 
 
 def export_schemas(destination: Path) -> None:
+    from .llm_planning import ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun
     destination.mkdir(parents=True, exist_ok=True)
-    for model in (PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord):
+    for model in (PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord,
+                  ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun):
         (destination / f"{model.__name__}.schema.json").write_text(
             json.dumps(model.model_json_schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="第一轮本地规划骨架，无需模型 Key")
+    parser = argparse.ArgumentParser(description="学习 Agent：离线样例与显式模型试调用")
     commands = parser.add_subparsers(dest="command", required=True)
     sample = commands.add_parser("sample", help="运行一个合成样例")
     sample.add_argument("name", choices=SAMPLE_NAMES)
@@ -32,6 +35,10 @@ def main() -> int:
     commands.add_parser("describe-roles", help="查看三个角色当前实现状态")
     diagnosis = commands.add_parser("diagnosis-sample", help="查看诊断契约示例，不执行诊断")
     diagnosis.add_argument("name", choices=DIAGNOSIS_SAMPLE_NAMES)
+    model_sample = commands.add_parser("llm-sample", help="显式调用配置的真实模型，输入仍为合成样例")
+    model_sample.add_argument("name", choices=SAMPLE_NAMES)
+    model_sample.add_argument("--env-file", type=Path)
+    model_sample.add_argument("--model", help="覆盖本次调用的模型名")
     args = parser.parse_args()
     if args.command == "sample":
         result = run_sample(args.name)
@@ -45,6 +52,23 @@ def main() -> int:
     if args.command == "diagnosis-sample":
         print(json.dumps(inspect_diagnosis_sample(args.name), ensure_ascii=False, indent=2))
         return 0
+    if args.command == "llm-sample":
+        from .llm_planning import LlmPlanningAgent
+        from .llm_samples import load_model_sample
+        from .settings import ModelSettings
+        try:
+            if args.env_file is not None and not args.env_file.is_file():
+                raise ValueError("配置文件不存在")
+            settings = ModelSettings.from_environment(args.env_file)
+            if args.model is not None:
+                settings = ModelSettings.model_validate({**settings.model_dump(), "model": args.model})
+        except (ValueError, OSError):
+            print(json.dumps({"success": False, "error": {"code": "MODEL_CONFIG_INVALID", "message": "本地模型配置无效，请按工程说明核对"}}, ensure_ascii=False))
+            return 2
+        model_input, context = load_model_sample(args.name)
+        result = asyncio.run(LlmPlanningAgent(settings).plan(model_input, context))
+        print(result.model_dump_json(indent=2))
+        return 0 if result.success else 2
     export_schemas(ROOT / "schemas")
     print("已导出三个角色和调用记录的 JSON Schema")
     return 0

@@ -22,4 +22,5 @@ ROLE_DEFINITIONS = (
 
 
 def describe_roles() -> list[dict]:
-    return [dict(asdict(item), tool_ports_status="declared_only") for item in ROLE_DEFINITIONS]
+    return [dict(asdict(item), tool_ports_status="declared_only",
+                 model_status="implemented_requires_config" if item.role == "planning" else "contract_only") for item in ROLE_DEFINITIONS]

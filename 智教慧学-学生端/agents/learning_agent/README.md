@@ -1,16 +1,16 @@
 # 学习 Agent 本地运行包
 
-本轮按用户选择不接真实 LLM，不需要任何 API Key、华为云 AK/SK、数据库或 Redis。使用 `agentarts-sdk==0.1.10`，开发解释器位于 `E:\agentarts\.venv\Scripts\python.exe`。
+本地样例与契约检查不需要 API Key、华为云 AK/SK、数据库或 Redis；显式 `llm-sample` 命令可调用 DeepSeek，需模型 Key。使用 `agentarts-sdk==0.1.10`，开发解释器位于 `E:\agentarts\.venv\Scripts\python.exe`。
 
-当前独立环境已经安装好，无需重复安装。新建同类 Windows 环境时可先创建 Python 3.12 虚拟环境，再用 `python -m pip install -r requirements.local.lock.txt` 重建本次固定依赖；`requirements.txt` 只声明 SDK 的固定版本。完整锁定清单是本机验证记录，后续 Linux/ARM64 容器需单独验证，不能据此宣称云端镜像可用。
+当前独立环境已经安装好，无需重复安装。新建同类 Windows 环境时可先创建 Python 3.12 虚拟环境，再用 `python -m pip install -r requirements.local.lock.txt` 重建本次固定依赖；`requirements.txt` 声明固定 SDK、httpx 和 python-dotenv，均已在锁定清单中，无需更新本机依赖。完整锁定清单是本机验证记录，后续 Linux/ARM64 容器需单独验证。
 
-已完成 B 线首轮规划骨架及“时点 1”的三角色结构整理。规划可运行固定规则样例；诊断与辅导目前只有契约、校验和接口预留。**没有自由文本理解或真实诊断推理能力**；A 的真实候选工具、任务事务和 C 的页面接线仍按实施计划推进。
+已完成首轮骨架、三角色结构、事实读取与规划模型实现。规划有固定规则样例和独立的真实模型入口，当前仍只支持已确认的中序遍历首链；诊断与辅导只有契约、校验和接口预留。真实模型已用合成输入验证，不代表自由目标解释、真实候选采纳或业务学习闭环已完成。
 
 ## 路径与版本管理
 
 - 仓库版本：`G:\数媒\智教慧学-学生端\agents\learning_agent\`，与契约/验收文档一同提交到本轮分支。
 - E 盘运行工程：`E:\agentarts\agents\learning_agent\`，交付时复制相同源码并逐文件核对 SHA-256。两处均可独立运行，E 盘工程不引用 G 盘 Python 或业务服务。
-- Python、虚拟环境、SDK、缓存仍在 `E:\agentarts\`；源码工程不另建虚拟环境，也不复制凭据。后续修改先提交仓库版本，检查 E 盘是否有本地改动后再同步。
+- Python、虚拟环境、SDK、缓存仍在 `E:\agentarts\`；源码工程不另建虚拟环境。模型配置独立放 `E:\agentarts\config\planning.env`，不进入源码同步清单或 Git。后续修改先更新仓库版本，检查 E 盘是否有本地改动后再同步。
 
 ## 直接运行
 
@@ -43,6 +43,29 @@ Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8080/invocations' -Content
 
 诊断契约命令展示人工编写的输入/输出示例及触发条件，显式返回 `diagnosis_performed=false`，没有调用诊断模型。HTTP 入口仍只处理原规划样例，不接受 `role=diagnosis` 或客户端自选角色。
 
+## 显式调用 DeepSeek
+
+本机已将既有 DeepSeek 凭据配置到工程之外的 `E:\agentarts\config\planning.env`。不要在聊天发送、在命令参数填写或提交 Key。普通测试不会读取此文件，只有以下命令会发送合成任务并产生模型用量：
+
+```powershell
+Set-Location 'E:\agentarts\agents\learning_agent'
+& 'E:\agentarts\.venv\Scripts\python.exe' -B -m learning_agent.cli llm-sample normal --env-file 'E:\agentarts\config\planning.env' --model deepseek-flash
+```
+
+| 本地配置名 | 含义 / 默认值 |
+| --- | --- |
+| DEEPSEEK_API_KEY | 仅本地保存的模型凭据，必需 |
+| DEEPSEEK_BASE_URL | `https://api.deepseek.com` |
+| DEEPSEEK_MODEL | `deepseek-flash` |
+| PLANNING_TIMEOUT_SECONDS | 30，允许 1～60 秒 |
+| PLANNING_MAX_OUTPUT_TOKENS | 2048，允许 256～8192 |
+
+配置由 `settings.py` 管理，进程环境变量优先于显式文件；不自动搜索业务 `.env`。2026-11-03 核对[官方模型表](https://api-docs.deepseek.com/)，用户指定 V4.1 Flash 对应 API 标识 `deepseek-flash`。使用 [JSON 模式](https://api-docs.deepseek.com/guides/json_mode/)并[关闭思考模式](https://api-docs.deepseek.com/guides/thinking_mode/)；超时、非成功状态、截断、空内容、格式/规则不符都会失败，不自动重试或退回固定样例。
+
+`LlmPlanningAgent.plan(model_input, context, budget)` 返回 `ModelPlanningRun`，只有 `success=true` 且 `proposal.status=proposed` 才得到候选安排；仍需 A 再鉴权/查版本并事务采纳。输入简介必须与所有合法候选逐一对应且版本相同；模型不接收 JWT、学生 ID、原作答、邮箱或正文。简介/目标按不可信数据处理，不能提升候选权限。
+
+`ExecutionBudget` 在请求前累计实际尝试次数，失败也占预算，可在同一可信委托的 HTTP 读取与多次模型调用间复用。调用记录同时含本次与累计次数、服务端报告的 token 数（未知为 null），不落业务库；跨进程持久预算和跨角色编排尚未实现。
+
 ## 三个角色与共用层
 
 ```text
@@ -51,13 +74,17 @@ learning_agent/
 ├── contracts.py             规划 v0.1 格式及原共用类型的兼容导出
 ├── planner.py               原规划导入的兼容入口
 ├── roles/planning.py        规划的固定规则实现和建议校验
+├── llm_planning.py          DeepSeek 协议、独立模型契约及共用规则校验
+├── execution.py             可信委托内共用的实际请求预算
+├── settings.py              显式模型配置，凭据隐藏
+├── adapters/backend_http.py JWT 只读事实 HTTP 客户端
 ├── roles/diagnosis.py       诊断输入输出、触发/证据校验及 Protocol
 ├── roles/tutoring.py        辅导输入输出、答案权限边界及 Protocol
 ├── role_registry.py         三角色实现状态及待接工具口声明
 └── diagnosis_samples.py     两组人工编写的诊断契约示例
 ```
 
-三者共用一个运行包，不新增三个服务或 LLM 监督器。后端确定性控制器掌握角色调用和业务推进；注册表中的工具口只是待接声明，并非已连接工具。`PlanningAgent.plan_with_record` 可以在不改变原 `plan` 返回值的前提下生成共用调用记录；当前记录不落库，预算字段/记录校验也不能替代后续真实请求计数与跨角色预算累计。
+三者共用一个运行包，不新增三个服务或 LLM 监督器。后端确定性控制器掌握角色调用和业务推进；注册表中的角色工具口仍只是声明，没有让模型自动调用 MCP。`PlanningAgent.plan_with_record` 保持离线零调用语义；新模型路径使用独立 `ModelCallRecord` 与实际计数，二者记录均不落库。
 
 ## 后端数据输入适配
 
@@ -65,7 +92,7 @@ learning_agent/
 
 普通作答记录只能证明曾接触该题，不能据“无作答”或最近 assisted=false 证明新颖性和从未用帮助。只有 A 可靠声明曝光与帮助历史均完整后，无记录的题才能作为 unseen；缺少树结构证明也不能保留独立验证权限。投影不复制答案、邮箱、资料正文，不猜图谱名字或制造业务版本。
 
-`BackendReadPort` 是待 A 实现的异步接口，本包没有默认数据库连接，也未新增可让客户端传身份/业务 JSON 的 HTTP 入口。当前可用合成对象和既有 ORM 实例检验字段转换，真实读取与跨服务接线仍待后续完成。字段来源、用法与缺口见仓库 `docs/interfaces/B线数据映射与输入适配-2026-11-03.md`。
+`HttpBackendReadPort(base_url, SecretStr(jwt), shared_budget)` 已实现异步 `BackendReadPort`，调用 backend 的 `GET /api/learning/agent-facts?course_id=...`。身份只能来自服务端 JWT，与可信上下文不符则拒绝。此准备接口提供未版本化的真实事实，始终 `adoption_ready=false`；适配器会因缺版本返回 blocked，不自动送入模型或编造准入。读取失败不转换成空历史。本包没有默认数据库连接或可让客户端传身份的业务 HTTP 入口。
 
 ## 样例及结果
 
@@ -84,7 +111,7 @@ learning_agent/
 
 ## 契约与后续接入
 
-`schemas/` 含规划、诊断、辅导的输入/输出以及 `CallRecord` 共七份 Schema；修改模型后用 `python -m learning_agent.cli export-schemas` 重新生成。原规划 v0.1 的两份 Schema 保持不变，原 `contracts` 和 `planner` 导入仍可使用。后续规划模型适配点在 `roles/planning.py` 的 `PlanGenerator`；真实模型接入必须增加实际计数和预算累计。
+`schemas/` 共十一份：原规划/诊断/辅导/调用记录七份不变，新增 `ModelPlanningInput`、`ModelPlanningProposal`、`ModelCallRecord`、`ModelPlanningRun`。用 `python -m learning_agent.cli export-schemas` 重新生成。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
 
 `PlanningAgent.plan(request, context)` 只产生建议。`TrustedContext` 必须由后端从当前登录态、任务和版本构造；`validate_proposal` 可供后端适配前复用，仍不能代替真实资源重查、鉴权、数据库事务、请求幂等或写回回执。两棵新树是首链可校准默认值，由可信完成策略控制，不是所有学习目标的通用达标线。
 

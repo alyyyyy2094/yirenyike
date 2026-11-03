@@ -103,6 +103,11 @@ def validate_proposal(request: PlanningInput, context: TrustedContext, proposal:
         raise PlanningRejected("STALE_PROPOSAL", "建议的身份、依据版本或追踪身份不一致")
     if proposal.completion_policy != context.completion_policy:
         raise PlanningRejected("COMPLETION_CHANGED", "建议不得修改可信完成要求")
+    validate_draft(request, context, proposal)
+
+
+def validate_draft(request: PlanningInput, context: TrustedContext, proposal: PlanDraft) -> None:
+    """固定规则和模型共用活动约束；身份、版本及可信完成策略由外层验证。"""
     if proposal.scope != request.goal.scope:
         raise PlanningRejected("GOAL_CHANGED", "建议不得静默修改学习范围")
     if proposal.status != "proposed":
