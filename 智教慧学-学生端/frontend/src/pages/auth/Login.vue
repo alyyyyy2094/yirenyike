@@ -1,13 +1,11 @@
 <template>
-  <div class="login-wrapper">
-    <!-- Letter Glitch Background -->
-    <LetterGlitch class="background-glitch" />
-
-    <!-- Login Form -->
+  <main class="login-wrapper">
     <div class="form-container">
+      <header class="login-heading">
+        <span class="brand">一人一课</span>
+        <h1>登录</h1>
+      </header>
       <form class="form" @submit.prevent="handleLogin">
-        <h2 class="title">一人一课</h2>
-
         <span class="input-span">
           <label for="email" class="label">邮箱</label>
           <input
@@ -15,6 +13,8 @@
             name="email"
             id="email"
             v-model="email"
+            autocomplete="username"
+            inputmode="email"
             required
           />
         </span>
@@ -25,14 +25,15 @@
             name="password"
             id="password"
             v-model="password"
+            autocomplete="current-password"
             required
           />
         </span>
-        <input class="submit" type="submit" value="登 录" :disabled="loading" />
+        <button class="submit" type="submit" :disabled="loading">{{ loading ? '登录中…' : '登录' }}</button>
         <span class="span">还没有账号？<router-link to="/register">注册</router-link></span>
       </form>
     </div>
-  </div>
+  </main>
 </template>
 
 <script setup lang="ts">
@@ -40,7 +41,6 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { ElMessage } from 'element-plus'
-import LetterGlitch from '@/components/LetterGlitch.vue'
 import request from '@/utils/request'
 
 const router = useRouter()
@@ -87,6 +87,69 @@ const handleLogin = async () => {
 </script>
 
 <style scoped>
-/* 样式与注册页共享，见 auth-form.css（@import 相对于本文件解析） */
-@import './auth-form.css';
+/* 登录页独立样式，避免影响仍使用共享样式的注册页。 */
+.login-wrapper {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  box-sizing: border-box;
+  background: #fcf8fa;
+  color: #342d31;
+  font-family: 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+.form-container {
+  width: 100%;
+  max-width: 400px;
+  padding: 36px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #eee5e9;
+  border-radius: 10px;
+}
+.login-heading { margin-bottom: 30px; }
+.brand { color: #a54368; font-size: 15px; font-weight: 600; letter-spacing: .06em; }
+h1 { margin: 14px 0 0; color: #342d31; font-size: 26px; line-height: 1.4; font-weight: 600; }
+.form { display: flex; flex-direction: column; gap: 22px; }
+.input-span { display: flex; flex-direction: column; gap: 9px; }
+.label { color: #52474d; font-size: 13px; font-weight: 500; }
+.form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 12px;
+  box-sizing: border-box;
+  border: 1px solid #dfd7dc;
+  border-radius: 6px;
+  background: #fff;
+  color: #342d31;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.form input:focus-visible { outline: 2px solid #cc4a7c; outline-offset: 2px; }
+.submit {
+  min-height: 44px;
+  margin-top: 2px;
+  padding: 11px 16px;
+  border: 1px solid #c74477;
+  border-radius: 6px;
+  background: #c74477;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.submit:hover:not(:disabled) { background: #ad3564; border-color: #ad3564; }
+.submit:focus-visible, .span a:focus-visible { outline: 2px solid #a33460; outline-offset: 3px; }
+.submit:disabled { opacity: .6; cursor: wait; }
+.span { margin-top: 2px; text-align: center; color: #766770; font-size: 13px; line-height: 1.7; }
+.span a { margin-left: 6px; color: #a33460; text-underline-offset: 3px; }
+.span a:hover { text-decoration: underline; }
+@media (max-width: 480px) {
+  .login-wrapper { padding: 24px 16px; }
+  .form-container { padding: 28px 24px; }
+}
 </style>
