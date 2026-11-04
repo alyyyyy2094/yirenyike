@@ -1,8 +1,8 @@
 # 一人一课（个人学习与账号隔离）
 
-2026-11-04辅导增量：当前资料解释、未提交题AI提示和本人提交后讲解已实现，帮助先保存、结果可恢复，已完成双专题2次规划/13次真实辅导、页面/刷新及人工抽检，已补观察到的归因/回溯错误防线；原Docker盘与服务恢复，临时账号已清理。结构成功不代表所有教学内容正确。见[辅导接口](docs/interfaces/辅导Agent真实链路-2026-11-03.md)和[本轮验收](docs/verification/辅导Agent真实链路验收-2026-11-03.md)。以下保留早先进度。
+2026-11-04辅导增量：当前资料解释、未提交题AI提示和本人提交后讲解已实现，帮助先保存、结果可恢复，已完成双专题2次规划/13次真实辅导、页面/刷新及人工抽检，已补观察到的归因/回溯错误防线；原Docker盘与服务恢复，临时账号已清理。结构成功不代表所有教学内容正确。同日已制定自动受阻诊断调度、局部重规划与跨角色累计预算[实施计划](docs/plans/一人一课-Agent自动受阻调度与局部重规划实施计划-2026-11-04.md)，尚未实施。见[辅导接口](docs/interfaces/辅导Agent真实链路-2026-11-03.md)和[本轮验收](docs/verification/辅导Agent真实链路验收-2026-11-03.md)。以下保留早先进度。
 
-2026-11-03：中序遍历与栈顺序已完成真实规划、执行与按需诊断。登录后进入 `/student/plan`，确认目标范围和安排，提交作答后可主动分析，查看证据、暂定解释、不确定性及下一步建议，刷新恢复。两专题共用原判分/账本，诊断不写学习结论。辅导模型、自动诊断调度与局部重规划待续，未部署AgentArts云端。见[诊断接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[新对话交接](docs/engineering/Agent开发交接-2026-11-03.md)。
+2026-11-03：中序遍历与栈顺序已完成真实规划、执行与按需诊断。登录后进入 `/student/plan`，确认目标范围和安排，提交作答后可主动分析，查看证据、暂定解释、不确定性及下一步建议，刷新恢复。两专题共用原判分/账本，诊断不写学习结论。辅导已见上；自动诊断调度与局部重规划待续，未部署AgentArts云端。见[诊断接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[新对话交接](docs/engineering/Agent开发交接-2026-11-03.md)。
 
 同日完成[后端字段盘点与输入适配](docs/interfaces/B线数据映射与输入适配-2026-11-03.md)：最小行投影可转换为规划输入并返回缺口，未知曝光历史不能冒充独立新题。只读 SQL/HTTP 已实现；来源版本、资源审核及完整曝光/帮助仍需 A 提供，真实事实口因此始终返回 `adoption_ready=false`。
 
@@ -65,7 +65,8 @@
    │  /api/*
    ▼
 backend（FastAPI：认证、业务数据、网关）
-   ├── HTTP + X-Service-Token ──► ai（FastAPI：LLM、Agent、OCR、KG Pipeline）
+   ├── HTTP + X-Service-Token ──► ai（FastAPI：LLM、OCR、KG Pipeline）
+   ├── HTTP + X-Service-Token ──► agents（FastAPI：规划/诊断/辅导，:8081）
    ├── PostgreSQL（业务表、AGE 图、pgvector 文档切片）
    └── Redis（KG 异步队列、任务结果缓存）
                                       │
@@ -74,6 +75,8 @@ backend（FastAPI：认证、业务数据、网关）
                                       ├── BGE embedding 服务（bge-small-zh-v1.5，:8010 自建容器）
                                       └── 可选 MCP Server
 ```
+
+`agents/learning_agent` 是独立服务：由后端服务令牌委托，不直连浏览器；模型与服务令牌配置在工程外，启动和契约见 [Agent README](agents/learning_agent/README.md)。
 
 ### 知识图谱构建流程
 

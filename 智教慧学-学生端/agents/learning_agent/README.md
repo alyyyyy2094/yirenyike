@@ -1,10 +1,12 @@
 # 学习 Agent 本地运行包
 
-当前辅导增量：8081新增受保护 `/tutor`，使用独立模型契约处理当前资料解释、未提交题提示及本人提交后讲解；一次委托最多1次模型调用、无工具。后端负责帮助先持久化、权限/版本/引用复核和每活动2次/任务8次预留。新增4份Tutoring模型Schema，既有19份Schema保持兼容；不接自动诊断或局部重规划。源码及离线检查完成，双专题2次规划/13次辅导、页面及临时账号清理完成；已补归因/已知回溯矛盾双端守卫，语义仍需人工复核；另1条图事实未就绪暂缓没有模型调用，准确结果见[辅导验收](../../docs/verification/辅导Agent真实链路验收-2026-11-03.md)。以下保留历史增量说明。
+**当前状态（2026-11-04）**：8081新增受保护 `/tutor`，使用独立模型契约处理当前资料解释、未提交题提示及本人提交后讲解；一次委托最多1次模型调用、无工具。后端负责帮助先持久化、权限/版本/引用复核和每活动2次/任务8次预留。新增4份Tutoring模型Schema，既有19份Schema保持兼容；不接自动诊断或局部重规划。源码及离线检查完成，双专题2次规划/13次辅导、页面及临时账号清理完成；已补归因/已知回溯矛盾双端守卫，语义仍需人工复核；另1条图事实未就绪暂缓没有模型调用，准确结果见[辅导验收](../../docs/verification/辅导Agent真实链路验收-2026-11-03.md)。
 
-当前增量：真实诊断已接通，8081提供受保护 `/diagnose`，`llm_diagnosis.py`只消费后端已提交回执窗口。输出暂定原因、错答证据、不确定性及下一步核验/建议，无工具或业务写入权限；一次委托1次模型调用。诊断持久幂等和每尝试2次/每任务4次预留由后端承担，跨角色总预算待续。新增4份Diagnosis模型Schema，原15份保持兼容；旧 `diagnosis-sample` 仍只是手写契约，不是真实推理入口。详见[诊断接口](../../docs/interfaces/诊断Agent真实闭环-2026-11-03.md)和[新对话交接](../../docs/engineering/Agent开发交接-2026-11-03.md)。
+以下按日期倒序保留历史增量，不代表当前新增：
 
-2026-11-03 最新增量：8081 新增受保护 `/v2/plan`，后端提供专题策略及最小本人事实，中序遍历与栈的入栈出栈顺序已共用真实模型/采纳/执行服务。新增四份 Generic Schema，旧 11 份与 SDK 8080 样例兼容。详见[通用框架接口](../../docs/interfaces/Agent通用框架与双专题-2026-11-03.md)和[验收](../../docs/verification/Agent通用框架与双专题验收-2026-11-03.md)。模型 HTTPS 始终保持证书校验。
+**2026-11-03 诊断增量**：真实诊断已接通，8081提供受保护 `/diagnose`，`llm_diagnosis.py`只消费后端已提交回执窗口。输出暂定原因、错答证据、不确定性及下一步核验/建议，无工具或业务写入权限；一次委托1次模型调用。诊断持久幂等和每尝试2次/每任务4次预留由后端承担，跨角色总预算待续。新增4份Diagnosis模型Schema，原15份保持兼容；旧 `diagnosis-sample` 仍只是手写契约，不是真实推理入口。详见[诊断接口](../../docs/interfaces/诊断Agent真实闭环-2026-11-03.md)和[新对话交接](../../docs/engineering/Agent开发交接-2026-11-03.md)。
+
+**2026-11-03 通用框架增量**：8081 新增受保护 `/v2/plan`，后端提供专题策略及最小本人事实，中序遍历与栈的入栈出栈顺序已共用真实模型/采纳/执行服务。新增四份 Generic Schema，旧 11 份与 SDK 8080 样例兼容。详见[通用框架接口](../../docs/interfaces/Agent通用框架与双专题-2026-11-03.md)和[验收](../../docs/verification/Agent通用框架与双专题验收-2026-11-03.md)。模型 HTTPS 始终保持证书校验。
 
 真实服务在本目录运行 `python -B -m learning_agent.service --env-file E:\agentarts\config\planning.env --port 8081`。配置中的 `PLANNING_SERVICE_TOKEN` 必须与后端 `AI_SERVICE_TOKEN` 一致；它与 DeepSeek Key 均只留工程外。`GET /health` 仅返回配置存在与否；`POST /plan` 校验 `X-Service-Token` 与可信委托的 `X-Student-ID`，禁止浏览器直连。
 
@@ -119,7 +121,7 @@ learning_agent/
 
 ## 契约与后续接入
 
-`schemas/` 共十一份：原规划/诊断/辅导/调用记录七份不变，新增 `ModelPlanningInput`、`ModelPlanningProposal`、`ModelCallRecord`、`ModelPlanningRun`。用 `python -m learning_agent.cli export-schemas` 重新生成。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
+`schemas/` 当前共 23 份，覆盖规划 v0.1、通用规划 v0.2、诊断模型 v0.1、辅导模型 v0.1 及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
 
 `PlanningAgent.plan(request, context)` 只产生建议。`TrustedContext` 必须由后端从当前登录态、任务和版本构造；`validate_proposal` 可供后端适配前复用，仍不能代替真实资源重查、鉴权、数据库事务、请求幂等或写回回执。两棵新树是首链可校准默认值，由可信完成策略控制，不是所有学习目标的通用达标线。
 
