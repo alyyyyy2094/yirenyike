@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.core.account_scope import visible
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
-from app.models.learning_run import (LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
+from app.models.learning_run import (LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand)
 from app.models.question import Question
 from app.models.user import Student
@@ -145,6 +145,9 @@ class LearningRunService:
             LearningResource.id.in_(resource_ids)))).scalars().all()}
         current = next((a.id for a in activities if a.status in ("pending", "in_progress")), None)
         from app.services.learning_diagnosis_service import public_diagnosis
+        from app.services.learning_tutoring_service import public_tutoring
+        tutorings = (await db.execute(select(LearningTutoring).where(LearningTutoring.stu_id == student,
+            LearningTutoring.run_id == run.id).order_by(LearningTutoring.started_at).execution_options(populate_existing=True))).scalars().all()
         diagnoses = (await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student,
             LearningDiagnosis.run_id == run.id).order_by(LearningDiagnosis.started_at).execution_options(populate_existing=True))).scalars().all()
         return dict(id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
@@ -155,6 +158,9 @@ class LearningRunService:
                                               for a in run.proposal["activities"]]) if run.proposal and run.status == "awaiting_confirmation" else None,
                     planning_requests=run.planning_requests, completion_policy=policy_for(run), current_activity_id=current,
                     explanation=self._explanation(run), diagnoses=[public_diagnosis(d) for d in diagnoses],
+                    tutorings=[public_tutoring(t) for t in tutorings],
+                    tutoring_budget=dict(remaining=max(0,8-sum(t.model_reserved for t in tutorings)),
+                        remaining_by_activity={a.id:max(0,2-sum(t.model_reserved and t.activity_id==a.id for t in tutorings)) for a in activities}),
                     independent_passed=sum(a.mode == "independent_check" and a.status == "completed" for a in activities),
                     activities=[dict(id=a.id, position=a.position, mode=a.mode, status=a.status,
                                      title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",

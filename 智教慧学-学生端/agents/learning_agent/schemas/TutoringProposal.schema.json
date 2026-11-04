@@ -1,0 +1,228 @@
+{
+  "$defs": {
+    "CallUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "model_requests": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Model Requests",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        }
+      },
+      "title": "CallUsage",
+      "type": "object"
+    },
+    "ProposalBasis": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "command_request_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Command Request Id",
+          "type": "string"
+        },
+        "learning_run_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Learning Run Id"
+        },
+        "task_version": {
+          "minimum": 0,
+          "title": "Task Version",
+          "type": "integer"
+        },
+        "goal_version": {
+          "minimum": 1,
+          "title": "Goal Version",
+          "type": "integer"
+        },
+        "snapshot_version": {
+          "minimum": 0,
+          "title": "Snapshot Version",
+          "type": "integer"
+        },
+        "evidence_version": {
+          "minimum": 0,
+          "title": "Evidence Version",
+          "type": "integer"
+        },
+        "catalog_version": {
+          "minimum": 0,
+          "title": "Catalog Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "student_id",
+        "course_id",
+        "command_request_id",
+        "learning_run_id",
+        "task_version",
+        "goal_version",
+        "snapshot_version",
+        "evidence_version",
+        "catalog_version"
+      ],
+      "title": "ProposalBasis",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "text": {
+      "maxLength": 3000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    },
+    "reference_answer_included": {
+      "title": "Reference Answer Included",
+      "type": "boolean"
+    },
+    "citation_resource_ids": {
+      "items": {
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Citation Resource Ids",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "learning-tutoring-model.v0.1",
+      "default": "learning-tutoring-model.v0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "engine": {
+      "const": "llm",
+      "default": "llm",
+      "title": "Engine",
+      "type": "string"
+    },
+    "based_on": {
+      "$ref": "#/$defs/ProposalBasis"
+    },
+    "activity_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Activity Id",
+      "type": "string"
+    },
+    "target_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Target Id",
+      "type": "string"
+    },
+    "target_kind": {
+      "enum": [
+        "current_activity",
+        "submitted_attempt"
+      ],
+      "title": "Target Kind",
+      "type": "string"
+    },
+    "answer_permission": {
+      "enum": [
+        "hints_only",
+        "material_only",
+        "reference_allowed"
+      ],
+      "title": "Answer Permission",
+      "type": "string"
+    },
+    "evidence_digest": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Evidence Digest",
+      "type": "string"
+    },
+    "request_kind": {
+      "enum": [
+        "hint",
+        "explanation"
+      ],
+      "title": "Request Kind",
+      "type": "string"
+    },
+    "trace_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "decision_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "model": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Model",
+      "type": "string"
+    },
+    "usage": {
+      "$ref": "#/$defs/CallUsage"
+    }
+  },
+  "required": [
+    "text",
+    "reference_answer_included",
+    "citation_resource_ids",
+    "based_on",
+    "activity_id",
+    "target_id",
+    "target_kind",
+    "answer_permission",
+    "evidence_digest",
+    "request_kind",
+    "trace_id",
+    "decision_id",
+    "model",
+    "usage"
+  ],
+  "title": "TutoringProposal",
+  "type": "object"
+}

@@ -1,7 +1,7 @@
 # AGENTS.md — AI 会话须知
 
 > 本文件是每个 AI 会话的入口，**每次会话开始必读**；其余文档按"文档索引"按需读取，勿全量读取。
-> 最后更新：2026-11-03（补充Agent新对话交接入口）
+> 最后更新：2026-11-04（补充 Agent 服务入口、文档规范与收尾同步项）
 
 ## 项目一句话
 
@@ -10,17 +10,22 @@
 ## 架构速览
 
 ```
-frontend (Vue3 :8008) ──/api──► backend (FastAPI :8006) ──X-Service-Token──► ai (FastAPI :8001)
-                                     │                                          │
-                                     ▼                                          ▼
-                          PostgreSQL :5432 (业务表 + AGE 图 + pgvector) ←── Redis :6379 (KG 构建队列)
+frontend (Vue3 :8008) ──/api──► backend (FastAPI :8006)
+                                     ├──X-Service-Token──► ai (FastAPI :8001)
+                                     ├──X-Service-Token──► agents (FastAPI :8081) ──► DeepSeek API
+                                     ▼
+                          PostgreSQL :5432 (业务表 + AGE 图 + pgvector)
+                          Redis :6379 (KG 构建队列)
 ```
+
+`agents/learning_agent` 只经后端服务令牌委托，不直连浏览器；Agent 与 AI 服务职责不同，不要混用端口或配置。
 
 | 目录 | 职责 |
 | --- | --- |
 | `智教慧学-学生端/frontend/` | Vue3 + TS + Vite，aly 深色工作台；接口契约注册表在 `src/api/planned.ts` |
 | `智教慧学-学生端/backend/` | 业务后端：认证、练习、掌握度聚合、AI/OCR/KG 网关（纯转发） |
-| `智教慧学-学生端/ai/` | AI 引擎：Agent 编排、KG 七步构建流水线、三阶段 RAG、OCR、Redis worker |
+| `智教慧学-学生端/ai/` | AI 引擎：KG 七步构建流水线、三阶段 RAG、OCR、Redis worker |
+| `智教慧学-学生端/agents/learning_agent/` | 独立 Agent 服务：规划/诊断/辅导三角色、受保护 :8081、模型 Schema 与离线测试 |
 | `智教慧学-学生端/local-run/` | docker-compose（chuma-db / chuma-redis）+ 数据导出 db_dump.sql |
 | `智教慧学-学生端/docs/` | 本项目全部文档（索引见下） |
 | `docker-images/` | 离线数据库镜像 tar 包（不入库） |
@@ -31,8 +36,10 @@ frontend (Vue3 :8008) ──/api──► backend (FastAPI :8006) ──X-Servic
 | --- | --- |
 | `智教慧学-学生端/docs/README.md` | 按主题找文档——接口、验收、审计、工程记录与当前 Agent 建设的统一导航 |
 | `智教慧学-学生端/docs/STATUS.md` | **每次会话开始**——当前进展、进行中任务、已知问题、下一步 |
-| `智教慧学-学生端/docs/engineering/Agent开发交接-2026-11-03.md` | 接续 Agent 开发前——分支/PR交付状态、环境、诊断边界和下一轮 |
-| `智教慧学-学生端/docs/技术文档.md` | 改 backend / ai 代码前，读对应模块章节 |
+| `智教慧学-学生端/docs/engineering/Agent开发交接-2026-11-03.md` | 接续 Agent 开发前——当前分支、环境、接口、验证边界和下一轮 |
+| `智教慧学-学生端/agents/learning_agent/README.md` | 改 Agent 代码或契约前——启动、配置、Schema 版本与服务边界 |
+| `智教慧学-学生端/docs/文档规范.md` | 新增/移动文档前——命名、元信息、索引与单一事实源规则 |
+| `智教慧学-学生端/docs/技术文档.md` | 改 backend / ai / agents 代码前，读对应模块章节 |
 | `智教慧学-学生端/docs/需求文档.md` | 决定"做什么/不做什么"之前 |
 | `智教慧学-学生端/docs/测试文档.md` | 声称"完成"之前，照它验证 |
 | `智教慧学-学生端/docs/协作流程图.md` | 不熟悉分支/PR 流程时——日常拉取、推送与合并的全流程图 |
@@ -60,6 +67,10 @@ cd 智教慧学-学生端/frontend && npm run dev
 # ④ 后台 worker（可选）：.env 设 EMBED_WORKER=false 时单独消费任务队列（chuma:tasks），
 #    使 OCR/建图等重任务与在线问答分处独立进程、互不阻塞（默认内嵌在 ② 里，无需单独起）
 cd 智教慧学-学生端/ai && .venv/Scripts/python.exe -m app.tasks.worker
+# ⑤ Agent :8081（解释器/配置在工程外；本机示例，按 Agent README 或交接页替换路径）
+cd 智教慧学-学生端/agents/learning_agent && \
+  "E:/agentarts/.venv/Scripts/python.exe" -B -m learning_agent.service \
+  --env-file "E:/agentarts/config/planning.env" --port 8081
 ```
 
 验证类：
@@ -71,6 +82,9 @@ cd 智教慧学-学生端/ai && .venv/Scripts/python.exe -m pytest tests/ -q
 cd 智教慧学-学生端/frontend && npx vue-tsc --noEmit
 # backend 导入冒烟
 cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -c "import app.main"
+# Agent 单元测试（仓库版无需模型 Key；解释器按环境替换）
+cd 智教慧学-学生端/agents/learning_agent && \
+  "E:/agentarts/.venv/Scripts/python.exe" -m unittest discover -s tests -v
 # 数据库迁移（空库时）
 cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade head
 ```
@@ -82,8 +96,8 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade
 1. **永不提交**：`.env`（含 API Key）、`node_modules/`、`.venv/`、`.python-runtime/`、`*.tar.gz`、`.mimosa/`；
 2. **只 commit 不 push**：push 远端、合并入 main 必须用户明确确认后执行；
 3. `docs/plans/` 是决策记录：**只新增，不改写不删除**；
-4. 注释、文档、commit message 一律中文；代码遵循各服务现有风格（backend 的 service 层模式、ai 的 dataclass + 降级路径模式）；
-5. 改 `.env.example` 新增配置时，必须同步 `backend/app/core/config.py` 或 `ai/app/config.py`，反之亦然；
+4. 注释、文档、commit message 一律中文；代码遵循各服务现有风格（backend 的 service 层模式、ai 的 dataclass + 降级路径模式、agents 的 dataclass + Protocol + 严格 JSON Schema 模式）；
+5. 改 `.env.example` 新增配置时，必须同步 `backend/app/core/config.py` 或 `ai/app/config.py`，反之亦然；agents 的模型/服务令牌配置在工程外，新增配置须同步 `agents/learning_agent/README.md`，只写配置名，不写实际值；
 6. **图谱名字挂接纪律**：任何新的图谱节点名字挂接代码，归一化必须走 `normalize_name`、关系词必须走既有词表常量，禁止出现第二套归一化逻辑（详见 docs/plans/一人一课-图谱决策-节点稳定UID与名字挂接纪律.md）。
 
 ## Git 规范（多人协作）
@@ -110,9 +124,11 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade
    | 本次改动 | 需同步 |
    | --- | --- |
    | API 接口增删改 | `README.md` 接口表 + `frontend/src/api/planned.ts` 状态标记 |
+   | Agent 契约 / 模型 Schema 变更 | `docs/interfaces/` + `agents/learning_agent/README.md` + 对应验收 |
    | 数据模型 / 迁移 | `docs/技术文档.md` 数据模型节 + alembic 迁移文件 |
    | 前端页面 / 路由 | `frontend/src/router/index.ts` + `api/planned.ts` |
    | 构建流程 / 部署 / 依赖 | `部署指南.md` / `docs/测试文档.md` |
+   | 文档新增 / 移动 | `docs/文档规范.md` + `docs/README.md`（计划另补 `docs/plans/README.md`） |
    | 功能完成或放弃 | `docs/STATUS.md` + `CHANGELOG.md` |
 
 4. **验证后再 commit**：按 `docs/测试文档.md` 的验证清单执行对应检查；

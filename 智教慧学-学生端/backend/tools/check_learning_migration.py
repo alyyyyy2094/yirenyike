@@ -14,7 +14,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import create_engine, inspect, text
 from app.models import Student, KgGraph, Course, Question, ExerciseRecord
-from app.models.learning_run import (LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
+from app.models.learning_run import (LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
     LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
 
 MODELS = (LearningCatalog, LearningResource, LearnerCourseState, LearningRun, LearningActivity,
@@ -61,6 +61,17 @@ def check(connection):
         diagnosis_migration.downgrade()
         assert 'learning_diagnoses' not in inspect(connection).get_table_names()
         diagnosis_migration.upgrade()
+        spec = importlib.util.spec_from_file_location('tutoring_migration', path.with_name('035_learning_tutorings.py'))
+        tutoring_migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tutoring_migration)
+        tutoring_migration.upgrade()
+        columns = inspect(connection).get_columns('learning_tutorings')
+        assert {c['name']:c['nullable'] for c in columns} == {c.name:c.nullable for c in LearningTutoring.__table__.columns}
+        assert {i['name'] for i in inspect(connection).get_indexes('learning_tutorings')} == {i.name for i in LearningTutoring.__table__.indexes}
+        assert {c['name'] for c in inspect(connection).get_check_constraints('learning_tutorings')} == {'ck_tutoring_target'}
+        tutoring_migration.downgrade()
+        assert 'learning_tutorings' not in inspect(connection).get_table_names()
+        tutoring_migration.upgrade()
 
 
 async def postgres():
@@ -73,7 +84,7 @@ async def postgres():
         # 名称仅由随机 UUID 组成；所有测试对象都限制在新建 schema。
         await connection.execute(text(f'DROP SCHEMA "{name}" CASCADE'))
     await engine.dispose()
-    print("PostgreSQL：032/033/034 升级、10 表结构与旧锚点复制、降级和重建通过；临时 schema 已删除")
+    print("PostgreSQL：032/033/034/035 升级、11 表结构与旧锚点复制、降级和重建通过；临时 schema 已删除")
 
 
 if __name__ == "__main__":
@@ -85,4 +96,4 @@ if __name__ == "__main__":
     else:
         with create_engine("sqlite:///:memory:").begin() as connection:
             check(connection)
-        print("SQLite：032/033/034 升级、10 表结构与旧锚点复制、降级和重建通过")
+        print("SQLite：032/033/034/035 升级、11 表结构与旧锚点复制、降级和重建通过")

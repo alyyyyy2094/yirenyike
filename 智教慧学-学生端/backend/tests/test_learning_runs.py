@@ -16,7 +16,7 @@ from app.models import Student, Course, KgGraph, Question, ExerciseRecord, Stude
 from app.models.consolidation import ReviewItem, UserPreference
 from app.models.daily import DailyProfile
 from app.models.plan import LearningPlan, PlanItem
-from app.models.learning_run import (LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
+from app.models.learning_run import (LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
 from app.schemas.learning_run import CreateRun, ControlRun, RunCommand, SubmitAttempt
 from app.services.learning_catalog import install_catalog, reviewed_pack, resource_version
@@ -60,7 +60,7 @@ class ModelStub:
 class LearningRunTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.engine = create_engine("sqlite:///:memory:")
-        models = (LearningDiagnosis, Student, Course, KgGraph, Question, ExerciseRecord, UserPreference, StudentKnowledgeMastery,
+        models = (LearningTutoring, LearningDiagnosis, Student, Course, KgGraph, Question, ExerciseRecord, UserPreference, StudentKnowledgeMastery,
                   StudentCourseMastery, ReviewItem, LearningPlan, PlanItem, DailyProfile, LearningCatalog,
                   LearningResource, LearnerCourseState, LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
         for model in models:

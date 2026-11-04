@@ -5,7 +5,7 @@ import { learningRunsApi, type ActivityContent, type LearningCatalog, type Learn
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
-const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/commands)?|activities\/[a-f0-9-]{36}\/(enter|acknowledge)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose))$/
+const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/commands)?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor))$/
 
 /** 服务端是进度来源；本机只暂存未确认请求，刷新与切号不会重放学习行为。 */
 export function useLearningRuns() {
@@ -139,6 +139,7 @@ export function useLearningRuns() {
     if (busy.value || !allowedPath.test(operation.path)) return
     const started = epoch
     const startedNavigation = navigation
+    const startedTask = route.query.task
     // 写操作开始前的读请求不能在写回后覆盖新状态。
     readRequest += 1
     reading.value = false
@@ -154,6 +155,7 @@ export function useLearningRuns() {
       pending.value = null
       storePending()
       if (navigation !== startedNavigation) return
+      if (/\/(diagnose|tutor)$/.test(operation.path) && route.query.task !== startedTask) return
       readRequest += 1
       reading.value = false
       const wrapped = 'run' in result ? result as LearningMutationResult : null
@@ -176,6 +178,7 @@ export function useLearningRuns() {
         storePending()
       }
       if (navigation !== startedNavigation) return
+      if (/\/(diagnose|tutor)$/.test(operation.path) && route.query.task !== startedTask) return
       error.value = typeof failure.response?.data?.detail === 'string' ? failure.response.data.detail
         : '未收到操作结果。请重试同一次请求，或刷新读取已保存状态。'
       if (status === 409) {
@@ -229,6 +232,10 @@ export function useLearningRuns() {
   function diagnose(attemptId: string) {
     return command(`/learning/attempts/${attemptId}/diagnose`)
   }
+  function tutor(target: string, targetKind: 'activities' | 'attempts', requestKind: 'hint' | 'explanation', question: string) {
+    if (!question.trim()) return
+    return command(`/learning/${targetKind}/${target}/tutor`, { request_kind: requestKind, student_question: question.trim() })
+  }
   watch(() => route.query.task, () => {
     navigation += 1
     resultRequest += 1
@@ -263,6 +270,6 @@ export function useLearningRuns() {
   }, { flush: 'sync' })
   restorePending()
   return { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
-    load, readCurrent, readResult, create, open, control, enter, acknowledge, help, submit, recover, diagnose,
+    load, readCurrent, readResult, create, open, control, enter, acknowledge, help, submit, recover, diagnose, tutor,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

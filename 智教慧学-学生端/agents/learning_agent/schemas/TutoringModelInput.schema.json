@@ -1,0 +1,285 @@
+{
+  "$defs": {
+    "ProposalBasis": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "command_request_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Command Request Id",
+          "type": "string"
+        },
+        "learning_run_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Learning Run Id"
+        },
+        "task_version": {
+          "minimum": 0,
+          "title": "Task Version",
+          "type": "integer"
+        },
+        "goal_version": {
+          "minimum": 1,
+          "title": "Goal Version",
+          "type": "integer"
+        },
+        "snapshot_version": {
+          "minimum": 0,
+          "title": "Snapshot Version",
+          "type": "integer"
+        },
+        "evidence_version": {
+          "minimum": 0,
+          "title": "Evidence Version",
+          "type": "integer"
+        },
+        "catalog_version": {
+          "minimum": 0,
+          "title": "Catalog Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "student_id",
+        "course_id",
+        "command_request_id",
+        "learning_run_id",
+        "task_version",
+        "goal_version",
+        "snapshot_version",
+        "evidence_version",
+        "catalog_version"
+      ],
+      "title": "ProposalBasis",
+      "type": "object"
+    },
+    "TutoringReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "title": "Answer",
+          "type": "string"
+        },
+        "reference_answer": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "title": "Reference Answer",
+          "type": "string"
+        },
+        "reference_explanation": {
+          "maxLength": 3000,
+          "title": "Reference Explanation",
+          "type": "string"
+        },
+        "correct": {
+          "title": "Correct",
+          "type": "boolean"
+        },
+        "assisted": {
+          "title": "Assisted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "answer",
+        "reference_answer",
+        "reference_explanation",
+        "correct",
+        "assisted"
+      ],
+      "title": "TutoringReceipt",
+      "type": "object"
+    },
+    "TutoringResource": {
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "resource_version": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Version",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "body": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Body",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "maxLength": 1500,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Options",
+          "type": "array"
+        }
+      },
+      "required": [
+        "resource_id",
+        "resource_version",
+        "title",
+        "body"
+      ],
+      "title": "TutoringResource",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "learning-tutoring-model.v0.1",
+      "default": "learning-tutoring-model.v0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "based_on": {
+      "$ref": "#/$defs/ProposalBasis"
+    },
+    "activity_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Activity Id",
+      "type": "string"
+    },
+    "target_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Target Id",
+      "type": "string"
+    },
+    "target_kind": {
+      "enum": [
+        "current_activity",
+        "submitted_attempt"
+      ],
+      "title": "Target Kind",
+      "type": "string"
+    },
+    "answer_permission": {
+      "enum": [
+        "hints_only",
+        "material_only",
+        "reference_allowed"
+      ],
+      "title": "Answer Permission",
+      "type": "string"
+    },
+    "evidence_digest": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Evidence Digest",
+      "type": "string"
+    },
+    "scope": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Scope",
+      "type": "string"
+    },
+    "student_question": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Student Question",
+      "type": "string"
+    },
+    "request_kind": {
+      "enum": [
+        "hint",
+        "explanation"
+      ],
+      "title": "Request Kind",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/TutoringResource"
+    },
+    "materials": {
+      "items": {
+        "$ref": "#/$defs/TutoringResource"
+      },
+      "maxItems": 2,
+      "title": "Materials",
+      "type": "array"
+    },
+    "receipt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TutoringReceipt"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "based_on",
+    "activity_id",
+    "target_id",
+    "target_kind",
+    "answer_permission",
+    "evidence_digest",
+    "scope",
+    "student_question",
+    "request_kind",
+    "source",
+    "materials"
+  ],
+  "title": "TutoringModelInput",
+  "type": "object"
+}

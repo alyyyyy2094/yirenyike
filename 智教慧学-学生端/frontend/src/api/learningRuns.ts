@@ -1,5 +1,18 @@
 import request from '@/utils/request'
 
+export interface LearningTutoring {
+  id: string
+  activity_id: string
+  attempt_id: string | null
+  target_kind: 'current_activity' | 'submitted_attempt'
+  request_kind: 'hint' | 'explanation'
+  student_question: string
+  status: 'pending' | 'completed' | 'deferred' | 'failed' | 'stale'
+  result: null | { text: string; model?: string; citations?: { resource_id: string; title: string; resource_version: string }[] }
+  created_at: string
+  finished_at: string | null
+}
+
 export interface LearningDiagnosis {
   id: string
   attempt_id: string
@@ -51,6 +64,8 @@ export interface LearningRun {
   explanation?: { analysis: string[]; arrangement: string; completion: string; basis_status: string; cited_evidence: string[] } | null
   activities: LearningActivity[]
   diagnoses?: LearningDiagnosis[]
+  tutorings?: LearningTutoring[]
+  tutoring_budget?: { remaining: number; remaining_by_activity: Record<string, number> }
 }
 export interface LearningCatalog {
   course_id: number
