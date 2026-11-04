@@ -5,7 +5,7 @@ import type { LearningRun } from '@/api/learningRuns'
 
 const context = vi.hoisted(() => ({
   auth: { token: 'A' }, route: { query: {} as Record<string, string> }, push: vi.fn(),
-  api: { catalogs: vi.fn(), list: vi.fn(), read: vi.fn(), mutate: vi.fn() },
+  api: { catalogs: vi.fn(), list: vi.fn(), read: vi.fn(), mutate: vi.fn(), result: vi.fn() },
 }))
 vi.mock('vue-router', () => ({ useRoute: () => context.route, useRouter: () => ({ push: context.push }) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => context.auth }))
@@ -34,6 +34,81 @@ beforeEach(() => {
 })
 afterEach(() => { scopes.forEach(s => s.stop()); vi.unstubAllGlobals() })
 
+it('普通活动的迟到回执不会把已返回列表的页面拉回旧任务', async () => {
+  context.route.query.task = run.id
+  const active = { ...run, current_activity_id: run.id, activities: [{ id: run.id, status: 'pending', attempt: null }] } as LearningRun
+  context.api.read.mockResolvedValue(active)
+  const state = start()
+  await state.load()
+  let resolve!: (value: unknown) => void
+  context.api.mutate.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const request = state.enter()
+  delete context.route.query.task
+  await nextTick()
+  resolve({ run: active, content: { question_description: '旧题' }, hint: '旧提示' })
+  await request
+  expect(state.currentRun.value).toBeNull()
+  expect(state.view.value).toBeNull()
+  expect(state.hint.value).toBe('')
+  expect(context.push).not.toHaveBeenCalled()
+  expect(state.pending.value).toBeNull()
+})
+
+it('旧任务读取失败不会清空已经打开的新任务', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  let reject!: (error: unknown) => void
+  context.api.read.mockImplementationOnce(() => new Promise((_done, fail) => { reject = fail }))
+  const first = state.readCurrent()
+  const other = { ...run, id: '22345678-1234-1234-1234-123456789012' }
+  context.api.read.mockResolvedValue(other)
+  context.route.query.task = other.id
+  await nextTick()
+  reject(new Error('旧请求失败'))
+  await first
+  expect(state.currentRun.value?.id).toBe(other.id)
+  expect(state.error.value).toBe('')
+})
+
+it('同一任务的旧读取不能覆盖后返回的新版本', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  let resolve!: (value: LearningRun) => void
+  context.api.read.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const first = state.readCurrent()
+  context.api.read.mockResolvedValueOnce({ ...run, version: 9 })
+  await state.readCurrent()
+  resolve(run)
+  await first
+  expect(state.currentRun.value?.version).toBe(9)
+})
+
+it('组件卸载后迟到的创建结果不能触发导航，未确认请求仍可恢复', async () => {
+  const state = start()
+  let resolve!: (value: LearningRun) => void
+  context.api.mutate.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const request = state.create('中序遍历', 1, 20, true)
+  scopes[0]!.stop()
+  resolve(run)
+  await request
+  expect(context.push).not.toHaveBeenCalled()
+  expect(state.currentRun.value).toBeNull()
+  expect(data.has('learning-pending:v1:A')).toBe(true)
+})
+
+it('切换任务立即清空旧题、提示和错误，不等待新任务返回', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  state.hint.value = '旧题提示'
+  state.error.value = '旧题错误'
+  context.api.read.mockImplementationOnce(() => new Promise(() => {}))
+  context.route.query.task = '22345678-1234-1234-1234-123456789012'
+  expect(state.currentRun.value).toBeNull()
+  expect(state.hint.value).toBe('')
+  expect(state.error.value).toBe('')
+})
+
 it('刷新仅读取状态，不进入活动、不重放提交', async () => {
   context.route.query.task = run.id
   const state = start()
@@ -41,6 +116,83 @@ it('刷新仅读取状态，不进入活动、不重放提交', async () => {
   expect(state.currentRun.value?.version).toBe(7)
   expect(context.api.mutate).not.toHaveBeenCalled()
   expect(state.view.value).toBeNull()
+})
+
+it('专题目录失败不阻断读取本人已有任务和列表', async () => {
+  context.route.query.task = run.id
+  context.api.catalogs.mockRejectedValueOnce(new Error('目录故障'))
+  context.api.list.mockResolvedValueOnce([run])
+  const state = start()
+  await state.load()
+  expect(state.currentRun.value?.id).toBe(run.id)
+  expect(state.runs.value).toEqual([run])
+  expect(state.catalogError.value).not.toBe('')
+  expect(state.error.value).toBe('')
+})
+
+it('列表失败不阻断目录和指定任务，也不伪装为空列表成功', async () => {
+  context.route.query.task = run.id
+  context.api.list.mockRejectedValueOnce(new Error('列表故障'))
+  const state = start()
+  await state.load()
+  expect(state.currentRun.value?.id).toBe(run.id)
+  expect(state.listError.value).not.toBe('')
+  expect(state.catalogError.value).toBe('')
+})
+
+it('目录仍在加载时已经读到的任务可以继续操作', async () => {
+  context.route.query.task = run.id
+  let resolve!: (value: unknown[]) => void
+  context.api.catalogs.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  context.api.mutate.mockResolvedValueOnce({ ...run, version: 8, status: 'paused' })
+  const state = start()
+  const loading = state.load()
+  await state.readCurrent()
+  await state.control('pause')
+  expect(context.api.mutate).toHaveBeenCalledTimes(1)
+  resolve([])
+  await loading
+  expect(state.currentRun.value?.version).toBe(8)
+})
+
+it('刷新后可以只读查看已保存作答和解析，不进入活动或重新判分', async () => {
+  context.route.query.task = run.id
+  const saved = { ...run, activities: [{ id: run.id, attempt: { id: run.id, answer_saved: true } }] } as LearningRun
+  context.api.read.mockResolvedValue(saved)
+  const receipt = { id: run.id, answer_saved: true, correct: false, effects: { mastery: 'pending' } }
+  context.api.result.mockResolvedValue({ run: saved, receipt, explanation: '已保存的解析' })
+  const state = start()
+  await state.load()
+  await state.readResult(run.id)
+  expect(context.api.result).toHaveBeenCalledWith(run.id)
+  expect(context.api.mutate).not.toHaveBeenCalled()
+  expect(state.lastResult.value).toEqual({ receipt, explanation: '已保存的解析' })
+})
+
+it('查看解析期间切换任务，旧解析不能出现在新任务中', async () => {
+  context.route.query.task = run.id
+  const saved = { ...run, activities: [{ id: run.id, attempt: { id: run.id, answer_saved: true } }] } as LearningRun
+  context.api.read.mockResolvedValue(saved)
+  const state = start()
+  await state.load()
+  let resolve!: (value: unknown) => void
+  context.api.result.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const request = state.readResult(run.id)
+  context.api.read.mockResolvedValue({ ...run, id: '22345678-1234-1234-1234-123456789012' })
+  context.route.query.task = '22345678-1234-1234-1234-123456789012'
+  expect(state.resultLoading.value).toBe(false)
+  resolve({ run: saved, receipt: { id: run.id }, explanation: '旧任务解析' })
+  await request
+  expect(state.lastResult.value).toBeNull()
+  expect(context.push).not.toHaveBeenCalled()
+})
+
+it('未提交或不属于当前任务的尝试不请求解析', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  await state.readResult(run.id)
+  expect(context.api.result).not.toHaveBeenCalled()
 })
 
 it('丢失回执后保留同一请求，刷新需手动重试', async () => {

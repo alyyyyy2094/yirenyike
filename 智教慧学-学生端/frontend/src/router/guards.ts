@@ -1,4 +1,5 @@
 import type { Router } from 'vue-router'
+import { safeReturnPath } from '@/utils/authRedirect'
 
 /**
  * 路由守卫——单人自用平台，仅做登录态检查，无角色区分。
@@ -15,7 +16,7 @@ export function setupGuards(router: Router) {
 
     // Not logged in → redirect to login
     if (!token) {
-      next('/login')
+      next({ path: '/login', query: { redirect: safeReturnPath(to.fullPath) } })
       return
     }
 

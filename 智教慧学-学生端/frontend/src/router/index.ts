@@ -8,6 +8,7 @@ import { setupGuards } from './guards'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    // 登录回程由守卫保留完整学生页地址，登录页校验后返回；无有效地址时进入首页。
     // ==================== Auth ====================
     {
       path: '/login',

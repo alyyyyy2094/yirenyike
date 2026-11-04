@@ -3,6 +3,7 @@
  * 账号契约：除登录/注册及健康检查，业务请求须带JWT；私人资源/任务仅本人可读写，
  * 共享教材与公共题库只读。图谱返回is_public；猜他人ID/无归属旧任务返回404，
  * 分析接口指定其他学生返回403；检索、统计和课程回退均限制本人或公共内容。
+ * 当前会话401清理认证后保留本站学生页地址供登录回程；登录接口故障在表单内反馈。
  *
  * status 含义：
  *   live    已接通：前端已实现调用，后端接口存在
@@ -46,7 +47,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/attempts/{attempt_id}/recover', desc: '对已保存尝试补齐同步效果，不重复判分计分', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/diagnose', desc: '本人已提交证据的按需真实诊断；持久幂等、独立预算，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/diagnosis', desc: '后端已实现只读本人诊断；页面从任务读口恢复，此独立读口未直接接入', status: 'planned' },
-  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '后端可读作答回执，正式页通过任务状态恢复；独立结果读口尚未直接调用', status: 'planned' },
+  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答回执与解析；刷新后可按需只读获取，不重放作答', status: 'live' },
 ]
 
 /* ---------------- 概览 / 主页 ---------------- */

@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
 import { learningRunsApi, type ActivityContent, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun } from '@/api/learningRuns'
@@ -14,11 +14,15 @@ export function useLearningRuns() {
   const router = useRouter()
   const runs = ref<LearningRun[]>([])
   const catalogs = ref<LearningCatalog[]>([])
+  const catalogError = ref('')
+  const listError = ref('')
   const currentRun = ref<LearningRun | null>(null)
   const view = ref<{ activityId: string; content: ActivityContent } | null>(null)
   const pending = ref<PendingMutation | null>(null)
   const busy = ref(false)
   const loading = ref(false)
+  const reading = ref(false)
+  const resultLoading = ref(false)
   const error = ref('')
   const notice = ref('')
   const hint = ref('')
@@ -26,6 +30,13 @@ export function useLearningRuns() {
   const currentActivity = computed(() => currentRun.value?.activities.find(a => a.id === currentRun.value?.current_activity_id) ?? null)
   const pendingEffects = computed(() => currentRun.value?.activities.filter(a => a.attempt?.status === 'graded') ?? [])
   let epoch = 0
+  let navigation = 0
+  let readRequest = 0
+  let loadRequest = 0
+  let resultRequest = 0
+  const requestedTask = computed(() => typeof route.query.task === 'string' ? route.query.task : null)
+  // 离页后只保留已存的未确认命令，迟到结果不得再导航或更新界面。
+  onScopeDispose(() => { epoch += 1 })
 
   function storageKey() {
     try { return accountStorageKey('learning-pending:v1') } catch { return null }
@@ -46,6 +57,7 @@ export function useLearningRuns() {
     } catch { pending.value = null }
   }
   function adopt(run: LearningRun) {
+    if (currentRun.value?.id === run.id && currentRun.value.version > run.version) return
     currentRun.value = run
     const index = runs.value.findIndex(r => r.id === run.id)
     if (index < 0) runs.value.unshift(run)
@@ -53,34 +65,85 @@ export function useLearningRuns() {
     if (view.value && (view.value.activityId !== run.current_activity_id || currentActivity.value?.attempt?.answer_saved)) view.value = null
   }
   async function readCurrent() {
+    const request = ++readRequest
     const id = typeof route.query.task === 'string' ? route.query.task : null
-    if (!id) { currentRun.value = null; view.value = null; return }
+    if (!id) { currentRun.value = null; view.value = null; reading.value = false; return }
     const started = epoch
+    reading.value = true
+    error.value = ''
     try {
       const run = await learningRunsApi.read(id)
-      if (started === epoch && route.query.task === id) adopt(run)
+      if (started === epoch && request === readRequest && route.query.task === id) adopt(run)
     } catch (failure: any) {
-      if (started === epoch) { currentRun.value = null; error.value = failure.response?.data?.detail ?? '任务读取失败，请重试。' }
-    }
+      if (started === epoch && request === readRequest && route.query.task === id) {
+        currentRun.value = null
+        view.value = null
+        error.value = typeof failure.response?.data?.detail === 'string' ? failure.response.data.detail : '任务读取失败，请重试。'
+      }
+    } finally { if (started === epoch && request === readRequest) reading.value = false }
   }
   async function load() {
+    const request = ++loadRequest
     const started = epoch
     loading.value = true
     error.value = ''
+    catalogError.value = ''
+    listError.value = ''
+    const current = () => started === epoch && request === loadRequest
     try {
-      const [catalogResult, runResult] = await Promise.all([learningRunsApi.catalogs(), learningRunsApi.list()])
-      if (started !== epoch) return
-      catalogs.value = catalogResult
-      runs.value = runResult
-      await readCurrent()
+      // 各读口独立完成；新建目录或列表故障不能阻断指定任务恢复。
+      await Promise.all([
+        learningRunsApi.catalogs().then(value => {
+          if (current()) catalogs.value = value
+        }, () => {
+          if (!current()) return
+          catalogs.value = []
+          catalogError.value = '专题目录读取失败，暂不能新建目标；已有任务仍可继续。'
+        }),
+        learningRunsApi.list().then(value => {
+          if (!current()) return
+          const known = new Map(runs.value.map(run => [run.id, run]))
+          runs.value = value.map(run => {
+            const previous = known.get(run.id)
+            return previous && previous.version > run.version ? previous : run
+          })
+        }, () => {
+          if (current()) listError.value = '任务列表读取失败，请刷新重试；已打开的任务仍可继续。'
+        }),
+        readCurrent(),
+      ])
+    } finally { if (current()) loading.value = false }
+  }
+  async function readResult(attemptId: string) {
+    const taskId = currentRun.value?.id
+    if (!taskId || busy.value || !currentRun.value?.activities.some(a => a.attempt?.id === attemptId && a.attempt.answer_saved)) return
+    const started = epoch
+    const startedNavigation = navigation
+    const request = ++resultRequest
+    resultLoading.value = true
+    error.value = ''
+    try {
+      const result = await learningRunsApi.result(attemptId)
+      if (started !== epoch || startedNavigation !== navigation || request !== resultRequest || currentRun.value?.id !== taskId) return
+      // 查看历史回执不回写任务版本、不改变当前活动或重放学习行为。
+      if (result.run.id === taskId && result.receipt?.id === attemptId) {
+        lastResult.value = { receipt: result.receipt, explanation: result.explanation ?? '' }
+      }
     } catch (failure: any) {
-      if (started === epoch) error.value = failure.response?.data?.detail ?? '学习任务暂不可用，请检查服务后重试。'
-    } finally { if (started === epoch) loading.value = false }
+      if (started === epoch && startedNavigation === navigation && request === resultRequest) {
+        error.value = typeof failure.response?.data?.detail === 'string' ? failure.response.data.detail : '作答结果读取失败，请重试查看。'
+      }
+    } finally { if (started === epoch && request === resultRequest) resultLoading.value = false }
   }
   async function mutate(operation: PendingMutation) {
     if (busy.value || !allowedPath.test(operation.path)) return
     const started = epoch
-    const startedTask = route.query.task
+    const startedNavigation = navigation
+    // 写操作开始前的读请求不能在写回后覆盖新状态。
+    readRequest += 1
+    reading.value = false
+    resultRequest += 1
+    resultLoading.value = false
     busy.value = true
     error.value = ''
     pending.value = operation
@@ -90,9 +153,12 @@ export function useLearningRuns() {
       if (started !== epoch) return
       pending.value = null
       storePending()
-      if (operation.path.endsWith('/diagnose') && route.query.task !== startedTask) return
+      if (navigation !== startedNavigation) return
+      readRequest += 1
+      reading.value = false
       const wrapped = 'run' in result ? result as LearningMutationResult : null
       const run = wrapped ? wrapped.run : result as LearningRun
+      if (currentRun.value?.id === run.id && currentRun.value.version > run.version) return
       adopt(run)
       if (wrapped && 'content' in wrapped) {
         view.value = wrapped.content && run.current_activity_id ? { activityId: run.current_activity_id, content: wrapped.content } : null
@@ -109,18 +175,23 @@ export function useLearningRuns() {
         pending.value = null
         storePending()
       }
-      if (operation.path.endsWith('/diagnose') && route.query.task !== startedTask) return
+      if (navigation !== startedNavigation) return
       error.value = typeof failure.response?.data?.detail === 'string' ? failure.response.data.detail
         : '未收到操作结果。请重试同一次请求，或刷新读取已保存状态。'
-      if (status === 409) { view.value = null; await readCurrent() }
+      if (status === 409) {
+        view.value = null
+        const conflict = error.value
+        await readCurrent()
+        if (started === epoch && navigation === startedNavigation && !error.value) error.value = conflict
+      }
     } finally { if (started === epoch) busy.value = false }
   }
   function command(path: string, extra: Record<string, unknown> = {}) {
-    if (!currentRun.value || pending.value) return
+    if (!currentRun.value || pending.value || reading.value) return
     return mutate({ path, body: { request_id: crypto.randomUUID(), expected_version: currentRun.value.version, ...extra } })
   }
   function create(goal: string, courseId: number, minutes: number, scopeConfirmed: boolean, scope = 'binary_tree.inorder') {
-    if (pending.value || !goal.trim() || !scopeConfirmed) return
+    if (pending.value || loading.value || catalogError.value || !goal.trim() || !scopeConfirmed) return
     return mutate({ path: '/learning/runs', body: { request_id: crypto.randomUUID(), course_id: courseId, goal: goal.trim(),
       scope, scope_confirmed: true, minutes } })
   }
@@ -128,6 +199,8 @@ export function useLearningRuns() {
     view.value = null
     hint.value = ''
     lastResult.value = null
+    resultRequest += 1
+    resultLoading.value = false
     await router.push({ path: '/student/plan', query: { task: run.id } })
     await readCurrent()
   }
@@ -156,11 +229,24 @@ export function useLearningRuns() {
   function diagnose(attemptId: string) {
     return command(`/learning/attempts/${attemptId}/diagnose`)
   }
-  watch(() => route.query.task, () => { view.value = null; lastResult.value = null; void readCurrent() })
+  watch(() => route.query.task, () => {
+    navigation += 1
+    resultRequest += 1
+    resultLoading.value = false
+    currentRun.value = null
+    view.value = null
+    lastResult.value = null
+    hint.value = ''
+    error.value = ''
+    notice.value = ''
+    void readCurrent()
+  }, { flush: 'sync' })
   watch(() => auth.token, () => {
     epoch += 1
     runs.value = []
     catalogs.value = []
+    catalogError.value = ''
+    listError.value = ''
     currentRun.value = null
     view.value = null
     hint.value = ''
@@ -168,13 +254,15 @@ export function useLearningRuns() {
     pending.value = null
     busy.value = false
     loading.value = false
+    reading.value = false
+    resultLoading.value = false
     error.value = ''
     notice.value = ''
     restorePending()
     if (auth.token) void load()
   }, { flush: 'sync' })
   restorePending()
-  return { runs, catalogs, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, error, notice, hint, lastResult,
-    load, readCurrent, create, open, control, enter, acknowledge, help, submit, recover, diagnose,
+  return { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
+    load, readCurrent, readResult, create, open, control, enter, acknowledge, help, submit, recover, diagnose,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }
