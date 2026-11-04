@@ -97,6 +97,10 @@ docs/
 - [B 线数据盘点与输入适配验收](verification/B线数据盘点与输入适配验收-2026-11-03.md)
 - [三角色结构与诊断契约验收](verification/三角色结构与诊断契约验收-2026-11-03.md)
 - [B 线第一轮规划骨架验收](verification/B线第一轮规划骨架验收-2026-11-03.md)
+- [C 线登录回程与故障反馈](verification/C线登录回程与故障反馈-2026-11-03.md)
+- [C 线本机真实环境验收](verification/C线本机真实环境验收-2026-11-03.md)
+- [C 线整体走查与独立恢复](verification/C线整体走查与独立恢复-2026-11-03.md)
+- [C 线任务恢复与回执验收](verification/C线任务恢复与回执验收-2026-11-03.md)
 - [C 线首批交付验收](verification/C线首批交付验收-2026-11-02.md)
 - [持续学习 UI 预览验收](verification/持续学习UI预览验收-2026-11-02.md)
 - [账号隔离验收](verification/账号隔离验收-2026-10-15.md)
@@ -130,6 +134,7 @@ docs/
 - [Agent 开发交接](engineering/Agent开发交接-2026-11-03.md)（当前轮入口）
 - [Agent 开发交接历史](engineering/Agent开发交接历史-截至2026-11-03.md)（已过期的轮次事实）
 - [STATUS 历史快照](engineering/STATUS历史快照-截至2026-11-03.md)
+- [本机运行环境诊断](engineering/本机运行环境诊断-2026-11-03.md)
 - [数据库升级对账准备](engineering/B数据库升级对账准备.md)
 - [主线核对：2026-10-11](engineering/B最新主线核对-2026-10-11.md)
 - [主线核对：2026-10-12](engineering/B最新主线核对-2026-10-12.md)

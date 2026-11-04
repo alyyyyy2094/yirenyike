@@ -139,6 +139,7 @@ export function useLearningRuns() {
     if (busy.value || !allowedPath.test(operation.path)) return
     const started = epoch
     const startedNavigation = navigation
+    const startedTask = route.query.task
     // 写操作开始前的读请求不能在写回后覆盖新状态。
     readRequest += 1
     reading.value = false
