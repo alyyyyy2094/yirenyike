@@ -85,7 +85,7 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -c "import app.mai
 # Agent 单元测试（仓库版无需模型 Key；解释器按环境替换）
 cd 智教慧学-学生端/agents/learning_agent && \
   "E:/agentarts/.venv/Scripts/python.exe" -m unittest discover -s tests -v
-# 文档自检（链接/索引/核心文档结构/过期措辞）
+# 文档自检（链接/索引/元信息/轮次索引/验收边界/过期措辞）
 cd 智教慧学-学生端 && python tools/check_docs.py
 # 数据库迁移（空库时）
 cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade head
