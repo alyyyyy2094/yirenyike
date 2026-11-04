@@ -110,6 +110,14 @@ class TutoringRun(Contract):
     call_record: TutoringCallRecord
 
 
+def check_tutoring_text(text):
+    """回执仅证明一次选择，不证明理解程度或个人思考过程。"""
+    if re.search(r'(说明|表明|证明)你.{0,12}(掌握|理解|学会|抓住|懂得)|你(?:已经|已|现在)(?:掌握|理解|学会|懂得)|你(?:选|选择)\s*[A-Da-d].{0,10}(原因|理由)', text):
+        raise ValueError('不能从选择结果推断本人理解或思考原因')
+    if re.search(r'(?:完成|处理完)左子树.{0,16}左子树(?:尚)?未处理|(?:各次|所有|每次)回溯(?:返回)?(?:只|都|均)回到已访问', text):
+        raise ValueError('回溯规则存在明确矛盾')
+
+
 def check_hint(text, options):
     """只拦截明显泄题；与业务端独立复核，语义质量仍须抽检。"""
     compact = re.sub(r'\W+', '', text).lower()
@@ -129,7 +137,12 @@ SYSTEM = '''你是数据结构学习辅导助手，只输出符合output_schema�
 hints_only：只给一个关注点和一两个引导问题，最多180字。不能给选项字母、排除选项、完整遍历/操作序列或最终结论。
 即使学生要求报答案，也只给这个粒度的提示，不用拒绝长篇说教。不要复述选项正文。
 material_only：结合当前资料解释概念或一个步骤；不替学生完成其他题目。
-reference_allowed：基于receipt的当次学生答案、判分、参考答案及解析讲解原因，以参考答案为准，不能反向讲解。
+reference_allowed：先客观核对当次选择与判分，再按本题实际节点或操作逐步解释参考答案；结合receipt参考解析，不要只重述通用规则。
+参考解析是校验基准：逐步解释必须导出解析中的同一序列或结论。中序遍历中，完成左子树后返回尚未访问的父节点，应访问父节点；完成右子树后返回已访问的父节点，不重复访问。不能笼统说所有回溯的父节点都已访问。
+如果无法确定某一步，只解释参考解析明确提供的内容，不补造过程。正文用真实资料标题或“本题/学习资料”引用，不写内容1等内部映射编号。
+解释限于本题可核验的具体步骤，不扩写泛化总结；无法可靠解释的回溯细节应省略，不猜测。
+判分只证明一次选择。无论正确或使用过帮助，都不能断言学生已理解、抓住规则或掌握；不能把参考解法说成学生的思考原因。
+用“本题参考答案的判断依据是……”描述解法，禁止“你选某项的关键原因是”“选对说明你理解”等归因或能力结论。
 引用只从内容编号选，citation_resource_ids使用编号。不得编造出处，不在正文暴露内部字段或ID。
 reference_answer_included在前两种权限下必须false。正文不要声称学生已经掌握、不生成新计划、不改判分或宣布任务完成。
 解释应回应具体疑问，资料不足如实说明，不声称有未提供的作答或思维过程。'''
@@ -172,6 +185,7 @@ class LlmTutoringAgent:
                     raise ValueError('引用不在允许范围')
                 if draft.reference_answer_included and request.answer_permission != 'reference_allowed':
                     raise ValueError('不能升级答案权限')
+                check_tutoring_text(draft.text)
                 if request.request_kind == 'hint':
                     check_hint(draft.text, request.source.options)
                 if not draft.text.strip():

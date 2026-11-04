@@ -23,6 +23,14 @@ class TutoringContent(RunBody):
     citation_resource_ids: list[str] = Field(max_length=3)
 
 
+def check_tutoring_text(text):
+    """拒绝把选择回执冒充理解程度或本人思考过程。"""
+    if re.search(r'(说明|表明|证明)你.{0,12}(掌握|理解|学会|抓住|懂得)|你(?:已经|已|现在)(?:掌握|理解|学会|懂得)|你(?:选|选择)\s*[A-Da-d].{0,10}(原因|理由)', text):
+        raise ValueError('不能从选择结果推断本人理解或思考原因')
+    if re.search(r'(?:完成|处理完)左子树.{0,16}左子树(?:尚)?未处理|(?:各次|所有|每次)回溯(?:返回)?(?:只|都|均)回到已访问', text):
+        raise ValueError('回溯规则存在明确矛盾')
+
+
 def check_hint(text, options):
     """只拦截明显泄题；语义边界仍需真实输出抽检。"""
     compact = re.sub(r'\W+', '', text).lower()

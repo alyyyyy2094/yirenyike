@@ -5,7 +5,7 @@ import re
 from fastapi import HTTPException
 from sqlalchemy import select
 from app.models.learning_run import LearningTutoring, LearningActivity, LearningAttempt, LearningExposure, LearnerCourseState
-from app.schemas.learning_tutoring import TutoringContent, check_hint
+from app.schemas.learning_tutoring import TutoringContent, check_hint, check_tutoring_text
 from app.services.learning_catalog import digest
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.planning_client import PlanningClient
@@ -209,6 +209,7 @@ class LearningTutoringService:
         content = TutoringContent.model_validate({k:proposal[k] for k in TutoringContent.model_fields}).model_dump()
         if not content['text'].strip() or content['reference_answer_included'] and source['answer_permission']!='reference_allowed':
             raise ValueError('辅导升级答案权限')
+        check_tutoring_text(content['text'])
         if source['request_kind']=='hint':
             check_hint(content['text'],source['source']['options'])
         allowed = {r['resource_id']:r for r in [source['source'],*source['materials']]}

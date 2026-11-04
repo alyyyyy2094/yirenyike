@@ -52,6 +52,17 @@ class ModelTutoringTests(unittest.IsolatedAsyncioTestCase):
         self.draft['citation_resource_ids']=[];self.draft['reference_answer_included']=True
         self.assertFalse((await self.invoke()).success)
 
+    async def test_explanation_rejects_invented_understanding_or_student_reason(self):
+        self.raw.update(target_kind='submitted_attempt',answer_permission='reference_allowed',request_kind='explanation',
+            receipt=dict(answer='B',reference_answer='B',reference_explanation='合成解释',correct=True,assisted=True))
+        self.context=self.context.model_copy(update={'target_kind':'submitted_attempt','answer_permission':'reference_allowed'})
+        for text in ('这题能选对，说明你抓住了递归顺序。','你选 B 的关键原因是正确理解了规则。'):
+            self.draft.update(text=text,reference_answer_included=True)
+            result=await self.invoke()
+            self.assertFalse(result.success)
+            self.assertEqual(result.call_record.usage.model_requests,1)
+        self.assertEqual(self.transport.complete.call_count,2)
+
     async def test_context_mismatch_and_wrong_budget_prevent_calls(self):
         self.context=self.context.model_copy(update={'target_id':'other'})
         self.assertFalse((await self.invoke()).success)
@@ -93,3 +104,14 @@ class ModelTutoringTests(unittest.IsolatedAsyncioTestCase):
             self.transport.complete.return_value=Completion(json.dumps(self.draft,ensure_ascii=False),100,40)
             response=await client.post('/tutor',json=body,headers={'X-Service-Token':'fixture:token','X-Student-ID':'101'})
             self.assertTrue(response.json()['success'])
+
+    async def test_observed_backtracking_contradictions_rejected_without_retry(self):
+        self.raw.update(target_kind='submitted_attempt',answer_permission='reference_allowed',request_kind='explanation',
+            receipt=dict(answer='B',reference_answer='B',reference_explanation='合成解释',correct=True,assisted=False))
+        self.context=self.context.model_copy(update={'target_kind':'submitted_attempt','answer_permission':'reference_allowed'})
+        for text in ('完成左子树后返回父节点：左子树未处理过，父节点尚未访问。','各次回溯返回只回到已访问父节点，不重复访问。'):
+            self.draft.update(text=text,reference_answer_included=True)
+            result=await self.invoke()
+            self.assertFalse(result.success)
+            self.assertEqual(result.call_record.usage.model_requests,1)
+        self.assertEqual(self.transport.complete.call_count,2)

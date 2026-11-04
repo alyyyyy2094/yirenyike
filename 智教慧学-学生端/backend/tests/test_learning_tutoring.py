@@ -249,8 +249,28 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
             run=await self.ask(run,attempt)
             self.assertEqual(run['tutorings'][-1]['status'],'failed')
 
+    async def test_explanation_rejects_invented_understanding_and_student_reason(self):
+        run,attempt=await self.open_question()
+        resource=self.session.get(LearningResource,self.session.get(LearningAttempt,attempt).resource_id)
+        run=(await self.service.submit(self.db,101,attempt,SubmitAttempt(**self.body(run).model_dump(),answer=resource.content['question_answer'])))['run']
+        original=self.tutor_model.tutor
+        for text in ('这题能选对，说明你抓住了递归顺序。','你选 B 的关键原因是正确理解了规则。'):
+            async def invented(payload):
+                response=await original(payload);response['proposal']['text']=text;return response
+            self.tutor_model.tutor=invented
+            run=(await self.tutor.request(self.db,101,attempt,'attempt',self.request(run,'explanation')))['run']
+            self.assertEqual(run['tutorings'][-1]['status'],'failed')
+            self.assertIsNone(run['tutorings'][-1]['result'])
+            self.assertFalse(self.session.get(LearningAttempt,attempt).assisted)
+
     def test_client_cannot_supply_identity_permission_or_blank_question(self):
         from pydantic import ValidationError
         for extra in ({'student_id':'102'},{'answer_permission':'reference_allowed'},{'student_question':'   '}):
             with self.assertRaises(ValidationError):
                 RequestTutoring.model_validate(dict(request_id='fixture:req',expected_version=1,request_kind='hint',student_question='疑问') | extra)
+
+    def test_observed_backtracking_contradictions_rejected(self):
+        from app.schemas.learning_tutoring import check_tutoring_text
+        for text in ('完成左子树后返回父节点：左子树未处理过，父节点尚未访问。','各次回溯返回只回到已访问父节点，不重复访问。'):
+            with self.assertRaises(ValueError):check_tutoring_text(text)
+        check_tutoring_text('左子树完成后返回尚未访问的父节点并访问；右子树完成后返回时不再重复访问父节点。')
