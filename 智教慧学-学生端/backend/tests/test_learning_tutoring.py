@@ -26,6 +26,9 @@ class TutorStub:
         proposal.update(engine='llm',trace_id=context['trace_id'],decision_id='fixture:tutor',model='explicit-test-stub',
             usage=dict(model_requests=1,tool_calls=0),text='先关注每一步开始前的位置：你准备如何记录它的变化？',
             reference_answer_included=source['answer_permission']=='reference_allowed',citation_resource_ids=[source['source']['resource_id']])
+        if source.get('guidance_choices'):
+            choice = source['guidance_choices'][0]
+            proposal.update(text=choice['text'], citation_resource_ids=choice['citation_resource_ids'])
         return dict(success=True,error=None,proposal=proposal,call_record=dict(role='tutoring',model=proposal['model'],
             trace_id=context['trace_id'],decision_id=proposal['decision_id'],based_on=source['based_on'],usage=proposal['usage']))
 
@@ -191,6 +194,46 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
         result=await self.ask(run,attempt)
         self.assertEqual(result['tutorings'][0]['status'],'failed')
         self.assertIsNone(result['tutorings'][0]['result'])
+
+    async def test_approved_hint_cannot_be_rewritten_even_without_leak_keywords(self):
+        run,attempt=await self.open_question();original=self.tutor_model.tutor
+        async def changed(payload):
+            response=await original(payload)
+            self.assertEqual(len(payload['model_input']['guidance_choices']),3)
+            response['proposal']['text']='这是模型自行改写的一段提示。'
+            return response
+        self.tutor_model.tutor=changed
+        run=await self.ask(run,attempt)
+        self.assertEqual(run['tutorings'][-1]['status'],'failed')
+        self.assertIsNone(run['tutorings'][-1]['result'])
+        self.assertTrue(self.session.get(LearningAttempt,attempt).assisted)
+
+    async def test_stack_state_rewrite_rejected_independently_by_backend(self):
+        from app.services.learning_tutoring_guidance import guidance_choices
+        from test_learning_tutoring_guidance import BODY,OPTIONS
+        run,attempt=await self.open_question();await self.ask(run,attempt)
+        payload=deepcopy(self.tutor_model.payloads[0]);source=payload['model_input']
+        source.update(scope='stack.lifo',answer_permission='reference_allowed',target_kind='submitted_attempt',request_kind='explanation',
+            receipt=dict(answer='A',reference_answer='B',correct=False))
+        source['source'].update(body=BODY,options=OPTIONS)
+        source['guidance_choices']=guidance_choices('stack.lifo','reference_allowed',source['source'],[],source['receipt'])
+        response=await TutorStub().tutor(payload)
+        self.tutor._validate(response,payload)
+        response['proposal']['text']='依序进栈到3后，栈中自底向顶有1、2；此时要按目标序列先弹出3，则可以做到。'
+        with self.assertRaises(ValueError):self.tutor._validate(response,payload)
+
+    async def test_unverified_stack_grammar_deferred_without_model_reservation(self):
+        from test_learning_framework import FrameworkTests
+        run=await FrameworkTests.stack(self)
+        run=await self.service.control(self.db,101,run['id'],ControlRun(**self.body(run).model_dump(),
+            action='confirm',decision_id=run['proposal']['decision_id']))
+        run=await self.finish_current(await self.finish_current(run))
+        attempt=next(a['attempt']['id'] for a in run['activities'] if a['attempt'])
+        service=LearningTutoringService(TutorStub())
+        result=await service.request(self.db,101,attempt,'attempt',self.request(run,'explanation'))
+        self.assertEqual(result['run']['tutorings'][0]['status'],'deferred')
+        self.assertFalse(self.session.scalar(select(LearningTutoring)).model_reserved)
+        self.assertEqual(service.client.payloads,[])
 
     async def test_forged_citation_or_permission_is_rejected(self):
         run,attempt=await self.open_question();original=self.tutor_model.tutor

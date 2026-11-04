@@ -121,6 +121,8 @@ learning_agent/
 
 ## 契约与后续接入
 
+辅导模型 v0.1 增加可选 `guidance_choices`（最多4项；`choice_id/title/text/citation_resource_ids`）。当前后端为两个专题的提交前提示准备3个审核方向，为栈提交后讲解准备程序复算的完整步骤/关键步骤；选择模式只让模型返回严格的 `{choice_id}`，实际文字与引用取自可信方向，不接受模型改写。模型投影不含原题选项、节点、原始资料或回执；栈方向文字仅在已提交权限下包含复算结果。输入/输出均保留原双端泄题与语义守卫，后端再逐字匹配授权方向。未知栈格式、空栈出栈或参考答案复算不符时在委托前暂缓，不猜测步骤。未提供方向时兼容原自由讲解路径，当前资料解释和中序提交后讲解仍需人工抽检。每次仍最多1次模型请求、0工具、无自动重试；旧失败记录与占额保留。完整内部契约和验证见本轮036接口/验收。
+
 `schemas/` 当前共 27 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1 及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
 
 `local_replanning.py` 的 `LlmLocalReplanner` 只消费后端提供的已提交证据摘要、冻结策略、原活动锚点和合法候选，输出 `LocalDraft`（proposed/no_change/needs_resources）。最多选择两个 learn/practice，不生成试题或独立验证，不降低通过要求；校验总时间、版本和身份。`/replan-local` 与其他真实接口使用相同服务令牌/学生委托检查，缺 Key 零调用，非法输出不修补重发。完整 JSON 外壳与字段见关联接口。

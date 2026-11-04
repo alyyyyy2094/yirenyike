@@ -1,5 +1,49 @@
 {
   "$defs": {
+    "GuidanceChoice": {
+      "additionalProperties": false,
+      "properties": {
+        "choice_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Choice Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 3000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "citation_resource_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Citation Resource Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "choice_id",
+        "title",
+        "text",
+        "citation_resource_ids"
+      ],
+      "title": "GuidanceChoice",
+      "type": "object"
+    },
     "ProposalBasis": {
       "additionalProperties": false,
       "properties": {
@@ -265,6 +309,14 @@
         }
       ],
       "default": null
+    },
+    "guidance_choices": {
+      "items": {
+        "$ref": "#/$defs/GuidanceChoice"
+      },
+      "maxItems": 4,
+      "title": "Guidance Choices",
+      "type": "array"
     }
   },
   "required": [

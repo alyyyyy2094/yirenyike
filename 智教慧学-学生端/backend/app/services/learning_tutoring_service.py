@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.models.learning_run import LearningTutoring, LearningActivity, LearningAttempt, LearningExposure, LearnerCourseState
 from app.schemas.learning_tutoring import TutoringContent, check_hint, check_tutoring_text
 from app.services.learning_catalog import digest
+from app.services.learning_tutoring_guidance import guidance_choices
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.planning_client import PlanningClient
 
@@ -98,6 +99,10 @@ class LearningTutoringService:
         values = dict(schema_version='learning-tutoring-model.v0.1',activity_id=activity.id,
             target_id=attempt.id if attempt else activity.id,target_kind=target_kind,answer_permission=permission,
             scope=run.scope,student_question=question,request_kind=request_kind,source=source,materials=materials,receipt=receipt)
+        try:
+            values['guidance_choices'] = guidance_choices(run.scope, permission, source, materials, receipt)
+        except ValueError:
+            raise HTTPException(409,'本题尚不能可靠复算讲解，请先核对审核资源和参考答案') from None
         signature = digest(dict(basis=basis,content=values,assisted=attempt.assisted if attempt else None,helped=exposure.helped))
         return values,basis,signature
 
@@ -217,6 +222,10 @@ class LearningTutoringService:
         if proposal['engine']!='llm' or proposal['trace_id']!=context['trace_id'] or proposal['usage']!=usage or record['usage']!=usage or record['role']!='tutoring' or record['based_on']!=source['based_on'] or any(record[k]!=proposal[k] for k in ('trace_id','decision_id','model')):
             raise ValueError('调用记录不匹配')
         content = TutoringContent.model_validate({k:proposal[k] for k in TutoringContent.model_fields}).model_dump()
+        choices = source.get('guidance_choices', [])
+        if choices and not any(content == dict(text=c['text'], citation_resource_ids=c['citation_resource_ids'],
+                reference_answer_included=source['answer_permission']=='reference_allowed') for c in choices):
+            raise ValueError('辅导改写了已核对的提示或操作状态')
         if not content['text'].strip() or content['reference_answer_included'] and source['answer_permission']!='reference_allowed':
             raise ValueError('辅导升级答案权限')
         check_tutoring_text(content['text'])

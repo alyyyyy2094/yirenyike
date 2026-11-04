@@ -115,3 +115,51 @@ class ModelTutoringTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(result.success)
             self.assertEqual(result.call_record.usage.model_requests,1)
         self.assertEqual(self.transport.complete.call_count,3)
+
+    def choices(self):
+        self.raw['guidance_choices']=[dict(choice_id='top',title='检查当前栈顶',text='先检查当前栈顶，能否跳过它取出下方的元素？',citation_resource_ids=['fixture:resource'])]
+
+    async def test_guidance_selection_hides_original_question_and_renders_bound_text(self):
+        self.choices();self.draft=dict(choice_id='top')
+        result=await self.invoke()
+        self.assertTrue(result.success,result)
+        self.assertEqual(result.proposal.text,self.raw['guidance_choices'][0]['text'])
+        self.assertEqual(result.proposal.citation_resource_ids,['fixture:resource'])
+        self.assertFalse(result.proposal.reference_answer_included)
+        self.assertEqual(result.call_record.usage.model_requests,1)
+        payload=json.loads(self.transport.complete.call_args.args[0][1]['content'])
+        for key in ('contents','source','options','receipt'):
+            self.assertNotIn(key,payload)
+        self.assertNotIn('合成操作',json.dumps(payload,ensure_ascii=False))
+
+    async def test_selection_cannot_supply_new_text_unknown_choice_or_duplicate_field(self):
+        self.choices()
+        for draft in (dict(choice_id='other'),dict(choice_id='top',text='正确答案是 A'),dict(text='正文',reference_answer_included=False,citation_resource_ids=[])):
+            self.draft=draft
+            result=await self.invoke();self.assertFalse(result.success)
+            self.assertEqual(result.call_record.usage.model_requests,1)
+        self.transport.complete.return_value=Completion('{"choice_id":"top","choice_id":"other"}',3,4)
+        result=await self.agent.assist(TutoringModelInput.model_validate(self.raw),self.context)
+        self.assertFalse(result.success)
+        self.assertEqual(self.transport.complete.call_count,4)
+
+    def test_guidance_rejects_unsafe_text_unknown_citation_and_duplicate_ids_before_model(self):
+        for change in ('text','citation','duplicate'):
+            self.choices()
+            if change=='text':self.raw['guidance_choices'][0]['text']='应选 A'
+            elif change=='citation':self.raw['guidance_choices'][0]['citation_resource_ids']=['unknown']
+            else:self.raw['guidance_choices']*=2
+            with self.subTest(change=change),self.assertRaises(ValidationError):TutoringModelInput.model_validate(self.raw)
+        self.assertEqual(self.transport.complete.call_count,0)
+
+    async def test_reference_selection_preserves_verified_pre_and_post_states(self):
+        self.choices()
+        self.raw.update(target_kind='submitted_attempt',answer_permission='reference_allowed',request_kind='explanation',
+            receipt=dict(answer='A',reference_answer='B',reference_explanation='合成参考',correct=False,assisted=True))
+        text='操作前：［1，2］；执行入栈 3；操作后：［1，2，3］。操作前：［1，2，3］；执行出栈 3；操作后：［1，2］。'
+        self.raw['guidance_choices'][0]['text']=text
+        self.context=self.context.model_copy(update={'target_kind':'submitted_attempt','answer_permission':'reference_allowed'})
+        self.draft=dict(choice_id='top');result=await self.invoke()
+        self.assertTrue(result.success,result)
+        self.assertEqual(result.proposal.text,text)
+        self.assertTrue(result.proposal.reference_answer_included)
