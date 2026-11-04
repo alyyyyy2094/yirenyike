@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""文档自检：链接、索引、核心文档结构、过期措辞。
+"""文档自检：链接、索引、核心文档结构、过期措辞、元信息与轮次索引。
 
 用法（在 智教慧学-学生端 目录）：
     python tools/check_docs.py
 
-只检查 git 已跟踪的 Markdown，避免把 docs/local/ 或未追踪草案算进来。
+只检查 git 已跟踪的 Markdown，另对 AGENTS.md 与 Agent README 做链接检查，
+避免把 docs/local/ 或未追踪草案算进来。
 仅使用标准库，退出码 0 表示通过，1 表示存在错误。
 """
 from __future__ import annotations
@@ -39,6 +40,16 @@ STALE_PATTERNS = [
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 HEADING_RE = re.compile(r"^##\s+(.+?)\s*$", re.M)
 DATED_HEADING_RE = re.compile(r"^##\s+20\d{2}-\d{2}-\d{2}", re.M)
+
+# 规范里已写明、此前未被脚本覆盖的规则。
+# 新规则只对生效日之后的文档强制执行，历史债务按《文档规范》第 7 节保留例外。
+LINK_EXTRA_FILES = ["AGENTS.md", "agents/learning_agent/README.md"]
+METADATA_SINCE = "2026-11-03"
+BOUNDARY_SINCE = "2026-11-03"
+FILENAME_TYPES = ("计划", "决策", "接口", "验收", "审计", "交接", "调研", "规范")
+DATED_NAME_RE = re.compile(r"-(\d{4}-\d{2}-\d{2})\.md$")
+BOUNDARY_HEADING_RE = re.compile(r"^##\s+.*(?:未覆盖|边界|限制|未验证)", re.M)
+ROUND_INDEX_DOC = "engineering/Agent开发交接-2026-11-03.md"
 
 
 def tracked_markdown() -> list[Path]:
@@ -82,8 +93,15 @@ def main() -> int:
     errors: list[str] = []
     warnings: list[str] = []
 
-    # 1. 相对链接
-    for path in files:
+    # 1. 相对链接（含 AGENTS.md 与 Agent README，二者同样受文档规范约束）
+    link_targets = list(files)
+    known = {p.resolve() for p in link_targets}
+    for extra in LINK_EXTRA_FILES:
+        candidate = PROJECT / extra
+        if candidate.exists() and candidate.resolve() not in known:
+            link_targets.append(candidate)
+
+    for path in link_targets:
         text = strip_code(path.read_text(encoding="utf-8"))
         for match in LINK_RE.finditer(text):
             target = match.group(1).strip()
@@ -159,7 +177,54 @@ def main() -> int:
         if fences % 2:
             errors.append(f"未闭合代码块：{rel(path)}")
 
-    print(f"文档自检：{len(files)} 篇（git 已跟踪）")
+    # 9. 新增文档元信息与文件名类型（2026-11-04 起生效）
+    for path in files:
+        match = DATED_NAME_RE.search(path.name)
+        if not match or match.group(1) < METADATA_SINCE or "截至" in path.name:
+            continue
+        if not any(kind in path.name for kind in FILENAME_TYPES) and not any(
+            category in path.parent.parts for category in CATEGORY_DIRS
+        ):
+            errors.append(f"文件名缺类型：{rel(path)}（分类目录已表达类型，仅根目录文档必须带类型词）")
+        head = "\n".join(path.read_text(encoding="utf-8").splitlines()[:15])
+        for field in ("类型", "创建", "更新", "负责人"):
+            if f"{field}：" not in head and f"{field}:" not in head:
+                errors.append(f"缺元信息 {field}：{rel(path)}")
+
+    # 10. 交接页轮次索引：必须有“状态”列且每行列数一致
+    round_index = DOCS / ROUND_INDEX_DOC
+    if round_index.exists():
+        text = round_index.read_text(encoding="utf-8")
+        section = re.search(r"^##\s+Agent 文档轮次索引\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
+        if not section:
+            errors.append("交接页缺少“Agent 文档轮次索引”章节")
+        else:
+            rows = [line.strip() for line in section.group(1).splitlines() if line.strip().startswith("|")]
+            if not rows:
+                errors.append("轮次索引为空")
+            else:
+                columns = [cell.strip() for cell in rows[0].strip("|").split("|")]
+                if "状态" not in columns:
+                    errors.append("轮次索引缺“状态”列")
+                for row in rows[2:]:
+                    cells = row.strip("|").split("|")
+                    if len(cells) != len(columns):
+                        errors.append(
+                            f"轮次索引行列数不一致（{len(cells)} != {len(columns)}）：{row[:40]}"
+                        )
+
+    # 11. 验收记录必须有明确的未覆盖/边界章节（2026-11-03 起生效）
+    for path in sorted((DOCS / "verification").glob("*.md")):
+        match = DATED_NAME_RE.search(path.name)
+        if not match or match.group(1) < BOUNDARY_SINCE:
+            continue
+        if path.resolve() not in tracked:
+            continue
+        text = strip_code(path.read_text(encoding="utf-8"))
+        if not BOUNDARY_HEADING_RE.search(text):
+            errors.append(f"验收缺边界章节：{rel(path)}")
+
+    print(f"文档自检：{len(files)} 篇（git 已跟踪）；另检查 AGENTS.md 与 Agent README 链接")
     if warnings:
         print(f"\n警告 {len(warnings)} 条：")
         for item in warnings:
@@ -169,7 +234,7 @@ def main() -> int:
         for item in errors:
             print("  [ERROR]", item)
         return 1
-    print("通过：链接、索引、核心文档结构、过期措辞、代码块均正常。")
+    print("通过：链接、索引、核心文档结构、过期措辞、元信息、轮次索引、验收边界、代码块均正常。")
     return 0
 
 
