@@ -134,6 +134,8 @@ docs/
 - [Agent 开发交接](engineering/Agent开发交接-2026-11-03.md)（当前轮入口）
 - [Agent 开发交接历史](engineering/Agent开发交接历史-截至2026-11-03.md)（已过期的轮次事实）
 - [STATUS 历史快照](engineering/STATUS历史快照-截至2026-11-03.md)
+- [技术文档历史增量](engineering/技术文档历史增量-截至2026-11-04.md)
+- [测试文档历史记录](engineering/测试文档历史记录-截至2026-11-04.md)
 - [本机运行环境诊断](engineering/本机运行环境诊断-2026-11-03.md)
 - [数据库升级对账准备](engineering/B数据库升级对账准备.md)
 - [主线核对：2026-10-11](engineering/B最新主线核对-2026-10-11.md)
