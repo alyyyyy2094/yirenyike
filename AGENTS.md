@@ -85,6 +85,8 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -c "import app.mai
 # Agent 单元测试（仓库版无需模型 Key；解释器按环境替换）
 cd 智教慧学-学生端/agents/learning_agent && \
   "E:/agentarts/.venv/Scripts/python.exe" -m unittest discover -s tests -v
+# 文档自检（链接/索引/核心文档结构/过期措辞）
+cd 智教慧学-学生端 && python tools/check_docs.py
 # 数据库迁移（空库时）
 cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade head
 ```
@@ -131,5 +133,5 @@ cd 智教慧学-学生端/backend && .venv/Scripts/python.exe -m alembic upgrade
    | 文档新增 / 移动 | `docs/文档规范.md` + `docs/README.md`（计划另补 `docs/plans/README.md`） |
    | 功能完成或放弃 | `docs/STATUS.md` + `CHANGELOG.md` |
 
-4. **验证后再 commit**：按 `docs/测试文档.md` 的验证清单执行对应检查；
+4. **验证后再 commit**：按 `docs/测试文档.md` 的验证清单执行对应检查；改文档先运行 `python tools/check_docs.py`；
 5. **commit**：格式见上方 Git 规范。
