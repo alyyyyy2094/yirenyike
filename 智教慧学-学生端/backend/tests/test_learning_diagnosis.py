@@ -14,6 +14,19 @@ from app.services.learning_diagnosis_service import LearningDiagnosisService
 from app.services.learning_run_service import now
 
 
+class GroundedContentTests(unittest.TestCase):
+    def test_observed_unsupported_claims_rejected_in_diagnosis_and_patch(self):
+        from app.schemas.learning_diagnosis import DiagnosisContent
+        from app.schemas.learning_adjustment import LocalDraft
+        from pydantic import ValidationError
+        for claim in ('独立作答出现后序式倒序', '题干答案标记不一致', '本次错误提示学生尚未稳定掌握'):
+            with self.assertRaises(ValidationError):
+                DiagnosisContent(status='insufficient_evidence', summary=claim, hypotheses=[],
+                    verification_needs=['请逐步说明'], next_action='collect_evidence', suggestion='继续核验')
+            with self.assertRaises(ValidationError):
+                LocalDraft(status='no_change', reason=claim, activities=[])
+
+
 class DiagnosisStub:
     def __init__(self):
         self.payloads=[]

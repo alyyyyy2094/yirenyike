@@ -12,7 +12,23 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import auth, knowledge, learning, practice, ai_gateway, ocr_gateway, kg_gateway, kg_migration, materials, exam_gateway, consolidation, plan, daily, insights, video_gateway, operation
 from app.core.config import settings
 
-app = FastAPI(title="一人一课 Backend", version="0.1.0")
+from contextlib import asynccontextmanager, suppress
+import asyncio
+
+
+@asynccontextmanager
+async def lifespan(app):
+    from app.services.learning_agent_worker import consume_forever
+    task = asyncio.create_task(consume_forever())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(lifespan=lifespan, title="一人一课 Backend", version="0.1.0")
 
 
 @app.middleware('http')

@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "CallBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "model_requests": {
+          "default": 4,
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Model Requests",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "default": 6,
+          "maximum": 6,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        }
+      },
+      "title": "CallBudget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "student_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Student Id",
+      "type": "string"
+    },
+    "learning_run_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Learning Run Id",
+      "type": "string"
+    },
+    "basis_digest": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Basis Digest",
+      "type": "string"
+    },
+    "decision_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "budget": {
+      "$ref": "#/$defs/CallBudget"
+    }
+  },
+  "required": [
+    "student_id",
+    "learning_run_id",
+    "basis_digest",
+    "decision_id",
+    "budget"
+  ],
+  "title": "LocalReplanContext",
+  "type": "object"
+}

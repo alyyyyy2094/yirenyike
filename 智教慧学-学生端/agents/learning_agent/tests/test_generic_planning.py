@@ -103,4 +103,4 @@ class GenericTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(RoleRejected):route_event("help_requested",context,activity_id="other")
         active=replace(context,activity_id="activity:current")
         self.assertEqual(route_event("help_requested",active,activity_id="activity:current").status,"ready")
-        self.assertEqual(route_event("verification_failed",active,activity_id="activity:current").status,"contract_only")
+        self.assertEqual(route_event("verification_failed",active,activity_id="activity:current").status,"ready")

@@ -1,9 +1,17 @@
 """业务侧独立校验模型内容；身份、证据引用及版本另外核对。"""
 from typing import Annotated, Literal
+import json
+import re
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Text = Annotated[str, Field(min_length=1, max_length=1200)]
 Identifier = Annotated[str, Field(min_length=1, max_length=160, pattern=r'^\S+$')]
+
+
+def check_grounded_diagnosis_text(text):
+    # 与 Agent 双端拒绝实调中观察到的未经核验事实，不能代替完整语义审核。
+    if re.search(r'后序.{0,12}倒序|题干答案标记不一致|参考答案.{0,8}(?:有误|错误)|提示学生尚未|说明学生尚未', text):
+        raise ValueError('诊断包含未经核验的事实或能力结论')
 
 
 class Hypothesis(BaseModel):
@@ -27,4 +35,5 @@ class DiagnosisContent(BaseModel):
     def status_matches(self):
         if (self.status == 'hypotheses') != bool(self.hypotheses):
             raise ValueError('假设状态不一致')
+        check_grounded_diagnosis_text(json.dumps(self.model_dump(), ensure_ascii=False))
         return self

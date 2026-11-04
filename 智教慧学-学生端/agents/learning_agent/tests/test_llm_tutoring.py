@@ -109,9 +109,9 @@ class ModelTutoringTests(unittest.IsolatedAsyncioTestCase):
         self.raw.update(target_kind='submitted_attempt',answer_permission='reference_allowed',request_kind='explanation',
             receipt=dict(answer='B',reference_answer='B',reference_explanation='合成解释',correct=True,assisted=False))
         self.context=self.context.model_copy(update={'target_kind':'submitted_attempt','answer_permission':'reference_allowed'})
-        for text in ('完成左子树后返回父节点：左子树未处理过，父节点尚未访问。','各次回溯返回只回到已访问父节点，不重复访问。'):
+        for text in ('完成左子树后返回父节点：左子树未处理过，父节点尚未访问。','各次回溯返回只回到已访问父节点，不重复访问。','F的左孩子E为空子树，先访问E。'):
             self.draft.update(text=text,reference_answer_included=True)
             result=await self.invoke()
             self.assertFalse(result.success)
             self.assertEqual(result.call_record.usage.model_requests,1)
-        self.assertEqual(self.transport.complete.call_count,2)
+        self.assertEqual(self.transport.complete.call_count,3)

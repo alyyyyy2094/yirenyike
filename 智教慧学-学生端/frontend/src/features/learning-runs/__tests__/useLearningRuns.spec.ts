@@ -363,3 +363,52 @@ it.each(['diagnose', 'tutor'] as const)('%s旧任务延迟错误不覆盖新任�
   expect(state.pending.value).toBeNull()
   expect(state.currentRun.value?.id).toBe(other.id)
 })
+
+
+it('补习确认的响应丢失后沿用同一个请求重试', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  context.api.mutate.mockRejectedValueOnce(new Error('响应丢失')).mockResolvedValueOnce(run)
+  await state.adjust(run.id, 'fixture:proposal', 'confirm')
+  const operation = state.pending.value
+  expect(operation?.path).toContain('/adjustments/')
+  await state.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(context.api.mutate.mock.calls[0])
+  expect(state.pending.value).toBeNull()
+})
+
+it('只读轮询已保存的受阻待办，终态后停止', async () => {
+  vi.useFakeTimers()
+  try {
+    context.route.query.task = run.id
+    context.api.read.mockResolvedValue({ ...run, decisions: [{ id: run.id, status: 'queued' }] })
+    const state = start()
+    await state.load()
+    context.api.read.mockResolvedValue({ ...run, decisions: [{ id: run.id, status: 'completed' }] })
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(context.api.read).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(context.api.read).toHaveBeenCalledTimes(2)
+    expect(context.api.mutate).not.toHaveBeenCalled()
+  } finally { vi.useRealTimers() }
+})
+
+it('离页时等待中的轮询读取不能复活定时器', async () => {
+  vi.useFakeTimers()
+  try {
+    context.route.query.task = run.id
+    const queued = { ...run, decisions: [{ id: run.id, status: 'queued' }] }
+    context.api.read.mockResolvedValue(queued)
+    const state = start()
+    await state.load()
+    let resolve!: (value: unknown) => void
+    context.api.read.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    await vi.advanceTimersByTimeAsync(2500)
+    scopes[0].stop()
+    resolve(queued)
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(context.api.read).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { vi.useRealTimers() }
+})

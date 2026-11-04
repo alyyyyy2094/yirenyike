@@ -79,7 +79,7 @@ class LearningDiagnosisService:
             .execution_options(populate_existing=True))).scalars().all())
         return [public_diagnosis(row) for row in rows]
 
-    async def request(self, db, student, attempt_id, body):
+    async def request(self, db, student, attempt_id, body, *, source="manual"):
         await self.control._lock_student(db, student)
         run, focus = await self._focus(db, student, attempt_id)
         kind = 'diagnose:' + attempt_id
@@ -103,7 +103,11 @@ class LearningDiagnosisService:
             # 已过期的预留需持久显示失败，即使此次没有剩余额度。
             await db.commit()
             raise HTTPException(409, '诊断请求预算已用完：每次作答最多2次、每个任务最多4次；失败请求也计入')
-        row = LearningDiagnosis(id=uid(), stu_id=student, run_id=run.id, attempt_id=focus.id,
+        row_id = uid()
+        if not problem:
+            from app.services.learning_agent_budget import reserve
+            await reserve(db, run, "diagnosis", "diagnosis:" + row_id, source)
+        row = LearningDiagnosis(id=row_id, stu_id=student, run_id=run.id, attempt_id=focus.id,
             status='deferred' if problem else 'pending', evidence_digest=signature, model_reserved=not bool(problem), started_at=now())
         db.add(row)
         self.control._save_command(db, student, run, kind, body, fingerprint, diagnosis_id=row.id)
@@ -157,6 +161,8 @@ class LearningDiagnosisService:
                         value = record.get(key)
                         row.call_record[key] = value if type(value) is int and value >= 0 else None
         row.finished_at = now()
+        from app.services.learning_agent_budget import finish
+        await finish(db, run, "diagnosis:" + row.id, row.status, row.call_record)
         await db.commit()
         return dict(run=await self.control.read(db, student, run_id))
 

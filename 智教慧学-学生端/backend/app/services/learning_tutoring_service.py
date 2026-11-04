@@ -78,12 +78,16 @@ class LearningTutoringService:
                 receipt = dict(answer=attempt.answer,correct=attempt.correct,assisted=attempt.assisted,
                     reference_answer=reference,reference_explanation=content['question_explanation'])
         materials = []
+        seen_resources = {resource.id}
         for previous in await self.control._activities(db,run):
             if previous.position >= activity.position or previous.mode != 'learn' or previous.status != 'completed':
                 continue
             item = await self.control._resource(db,run,previous)
             if item.kind != 'material':
                 raise HTTPException(409,'学习资料类型不一致')
+            if item.id in seen_resources:
+                continue
+            seen_resources.add(item.id)
             materials.append(dict(resource_id=item.id,resource_version=item.version,title=item.title,body=item.content['body'],options=[]))
             if len(materials) == 2:
                 break
@@ -130,6 +134,10 @@ class LearningTutoringService:
         if not problem and (sum(r.model_reserved for r in rows)>=8 or sum(r.model_reserved and r.activity_id==activity.id for r in rows)>=2):
             await db.commit()
             raise HTTPException(409,'辅导额度已用完：每个活动最多2次、每任务8次，失败也占额；仍可继续原活动。')
+        row_id = uid()
+        if not problem:
+            from app.services.learning_agent_budget import reserve
+            await reserve(db, run, 'tutoring', 'tutoring:' + row_id)
         if not problem and attempt is not None and target_kind=='current_activity' and not attempt.assisted:
             exposure = await db.get(LearningExposure,(student,attempt.resource_id),populate_existing=True)
             attempt.assisted,exposure.helped = True,True
@@ -139,7 +147,7 @@ class LearningTutoringService:
             run.version += 1
             await db.flush()
             values,basis,signature = await self._snapshot(db,run,activity,attempt,body.request_kind,body.student_question)
-        row = LearningTutoring(id=uid(),stu_id=student,run_id=run.id,activity_id=activity.id,
+        row = LearningTutoring(id=row_id,stu_id=student,run_id=run.id,activity_id=activity.id,
             attempt_id=attempt.id if attempt else None,target_kind=target_kind,request_kind=body.request_kind,
             student_question=body.student_question,answer_permission=permission,evidence_digest=signature,
             status='deferred' if problem else 'pending',model_reserved=not bool(problem),started_at=now())
@@ -190,6 +198,8 @@ class LearningTutoringService:
                 value = record.get(key)
                 row.call_record[key] = value if type(value) is int and value>=0 else None
         row.finished_at = now()
+        from app.services.learning_agent_budget import finish
+        await finish(db, run, "tutoring:" + row.id, row.status, row.call_record)
         await db.commit()
         return dict(run=await self.control.read(db,student,run_id))
 

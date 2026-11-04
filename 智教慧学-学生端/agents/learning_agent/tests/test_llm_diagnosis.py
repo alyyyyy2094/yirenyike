@@ -12,6 +12,15 @@ from learning_agent.service import create_app
 
 
 class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
+    async def test_observed_unsupported_claims_rejected_without_retry(self):
+        for claim in ('独立作答出现后序式倒序', '题干答案标记不一致', '本次错误提示学生尚未稳定掌握'):
+            self.draft['summary'] = claim
+            self.transport.complete.return_value = Completion(json.dumps(self.draft, ensure_ascii=False), 100, 70)
+            result = await self.agent.diagnose(DiagnosisModelInput.model_validate(self.raw), self.context)
+            self.assertFalse(result.success)
+            self.assertEqual(result.call_record.usage.model_requests, 1)
+        self.assertEqual(self.transport.complete.call_count, 3)
+
     def setUp(self):
         self.basis = dict(student_id='101', course_id='10', command_request_id='fixture:request', learning_run_id='fixture:run',
             task_version=4, goal_version=1, snapshot_version=1, evidence_version=1, catalog_version=1)

@@ -271,6 +271,7 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
 
     def test_observed_backtracking_contradictions_rejected(self):
         from app.schemas.learning_tutoring import check_tutoring_text
-        for text in ('完成左子树后返回父节点：左子树未处理过，父节点尚未访问。','各次回溯返回只回到已访问父节点，不重复访问。'):
+        for text in ('完成左子树后返回父节点：左子树未处理过，父节点尚未访问。','各次回溯返回只回到已访问父节点，不重复访问。','F的左孩子E为空子树，先访问E。'):
             with self.assertRaises(ValueError):check_tutoring_text(text)
         check_tutoring_text('左子树完成后返回尚未访问的父节点并访问；右子树完成后返回时不再重复访问父节点。')
+        check_tutoring_text('F的左孩子E的左右子树为空，应访问E。')

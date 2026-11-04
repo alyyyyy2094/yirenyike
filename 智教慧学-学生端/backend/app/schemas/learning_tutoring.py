@@ -29,6 +29,8 @@ def check_tutoring_text(text):
         raise ValueError('不能从选择结果推断本人理解或思考原因')
     if re.search(r'(?:完成|处理完)左子树.{0,16}左子树(?:尚)?未处理|(?:各次|所有|每次)回溯(?:返回)?(?:只|都|均)回到已访问', text):
         raise ValueError('回溯规则存在明确矛盾')
+    if re.search(r'[左右]孩子\s*[A-Za-z0-9]+\s*(?:是|为)(?:一棵)?空子树', text):
+        raise ValueError('实际孩子节点不能同时称为空子树')
 
 
 def check_hint(text, options):

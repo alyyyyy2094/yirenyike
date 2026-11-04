@@ -5,6 +5,19 @@ from app.core.config import settings
 
 
 class PlanningClient:
+    async def replan_local(self, payload):
+        if not settings.PLANNING_AGENT_URL:
+            raise HTTPException(503, '局部规划未配置')
+        try:
+            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=45) as client:
+                response = await client.post(settings.PLANNING_AGENT_URL.rstrip('/')+'/replan-local', json=payload,
+                    headers={'X-Service-Token': settings.AI_SERVICE_TOKEN, 'X-Student-ID': payload['context']['student_id']})
+                if response.status_code != 200 or len(response.content) > 100_000:
+                    raise ValueError('局部规划响应不可用')
+                return response.json()
+        except (httpx.HTTPError, ValueError, TypeError):
+            raise HTTPException(503, '局部规划暂不可用') from None
+
     async def tutor(self, payload):
         if not settings.PLANNING_AGENT_URL:
             raise HTTPException(503,'辅导 Agent 尚未配置')

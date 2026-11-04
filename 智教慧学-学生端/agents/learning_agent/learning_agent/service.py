@@ -1,4 +1,5 @@
 """后端专用的规划服务；独立于旧 SDK 样例入口，仅接受服务端可信委托。"""
+from .local_replanning import LocalReplanInput, LocalReplanContext, LocalReplanRun, LlmLocalReplanner
 import argparse
 import hmac
 import os
@@ -46,12 +47,25 @@ class TutoringServiceRequest(Contract):
     context: TutoringContext
 
 
+class LocalServiceRequest(Contract):
+    model_input: LocalReplanInput
+    context: LocalReplanContext
+
+
 def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_agent=None, tutoring_agent=None):
     app = FastAPI(title="学习规划 Agent 服务")
     planner = agent or LlmPlanningAgent(settings)
     generic_planner = GenericPlanningAgent(settings)
     diagnostician = diagnosis_agent or LlmDiagnosisAgent(settings)
     tutor = tutoring_agent or LlmTutoringAgent(settings)
+
+    @app.post('/replan-local', response_model=LocalReplanRun)
+    async def local_plan(payload: LocalServiceRequest, x_service_token: str=Header(default=''), x_student_id: str=Header(default='')):
+        if not token.get_secret_value() or not hmac.compare_digest(x_service_token, token.get_secret_value()):
+            raise HTTPException(401, '服务认证失败')
+        if x_student_id != payload.context.student_id:
+            raise HTTPException(403, '可信委托与调用账号不一致')
+        return await LlmLocalReplanner(settings).plan(payload.model_input, payload.context)
 
     @app.post('/tutor', response_model=TutoringRun)
     async def assist(payload: TutoringServiceRequest, x_service_token: str=Header(default=''), x_student_id: str=Header(default='')):

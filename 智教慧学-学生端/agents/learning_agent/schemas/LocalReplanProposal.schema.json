@@ -1,0 +1,170 @@
+{
+  "$defs": {
+    "CallBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "model_requests": {
+          "default": 4,
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Model Requests",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "default": 6,
+          "maximum": 6,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        }
+      },
+      "title": "CallBudget",
+      "type": "object"
+    },
+    "LocalDraft": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "proposed",
+            "no_change",
+            "needs_resources"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "activities": {
+          "items": {
+            "$ref": "#/$defs/LocalStep"
+          },
+          "maxItems": 2,
+          "title": "Activities",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "reason",
+        "activities"
+      ],
+      "title": "LocalDraft",
+      "type": "object"
+    },
+    "LocalReplanContext": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "learning_run_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Learning Run Id",
+          "type": "string"
+        },
+        "basis_digest": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Basis Digest",
+          "type": "string"
+        },
+        "decision_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "budget": {
+          "$ref": "#/$defs/CallBudget"
+        }
+      },
+      "required": [
+        "student_id",
+        "learning_run_id",
+        "basis_digest",
+        "decision_id",
+        "budget"
+      ],
+      "title": "LocalReplanContext",
+      "type": "object"
+    },
+    "LocalStep": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "resource_version": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Version",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "learn",
+            "practice"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "resource_version",
+        "mode"
+      ],
+      "title": "LocalStep",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "context": {
+      "$ref": "#/$defs/LocalReplanContext"
+    },
+    "basis_digest": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Basis Digest",
+      "type": "string"
+    },
+    "proposal_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Proposal Id",
+      "type": "string"
+    },
+    "draft": {
+      "$ref": "#/$defs/LocalDraft"
+    }
+  },
+  "required": [
+    "context",
+    "basis_digest",
+    "proposal_id",
+    "draft"
+  ],
+  "title": "LocalReplanProposal",
+  "type": "object"
+}

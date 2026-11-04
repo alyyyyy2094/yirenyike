@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LearningDecisionHistory from '@/features/learning-runs/LearningDecisionHistory.vue'
 import LearningTutoringHistory from '@/features/learning-runs/LearningTutoringHistory.vue'
 import { tutoringAvailability, tutoringUnavailable } from '@/features/learning-runs/tutoringFeedback'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -143,6 +144,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <p>{{ currentRun.explanation.arrangement }}</p><p>{{ currentRun.explanation.completion }}</p>
         <small>{{ currentRun.explanation.basis_status }}</small>
       </section>
+      <LearningDecisionHistory :run="currentRun" :disabled="disabled" @adjust="tasks.adjust" />
       <p v-if="currentRun.tutoring_budget" class="muted">本任务 AI 辅导剩余 {{ currentRun.tutoring_budget.remaining }} 次，每个活动最多2次；失败请求也占次数。</p>
       <section v-if="currentRun.status === 'awaiting_confirmation' && currentRun.proposal" class="card">
         <h2>本次安排</h2><p>{{ currentRun.proposal.goal_summary }}</p>

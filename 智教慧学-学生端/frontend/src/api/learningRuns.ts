@@ -44,6 +44,15 @@ export interface LearningActivity {
   resource_version: string
   attempt: LearningReceipt | null
 }
+export interface LearningDecision {
+  id: string
+  status: string
+  evidence_ids: string[]
+  diagnosis_id: string | null
+  return_activity_id: string | null
+  error_code: string | null
+  proposal: null | { proposal_id: string; reason: string; status: string; activities: { mode: string; title: string }[] }
+}
 export interface LearningRun {
   id: string
   course_id: number
@@ -65,6 +74,8 @@ export interface LearningRun {
   activities: LearningActivity[]
   diagnoses?: LearningDiagnosis[]
   tutorings?: LearningTutoring[]
+  decisions?: LearningDecision[]
+  agent_budget?: { limit: number; reserved: number; remaining: number; roles: Record<string, number> }
   tutoring_budget?: { remaining: number; remaining_by_activity: Record<string, number> }
 }
 export interface LearningCatalog {

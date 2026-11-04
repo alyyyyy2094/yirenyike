@@ -1,0 +1,53 @@
+"""数据库持久待办消费者；模型预留后未知结果不自动重发。"""
+import asyncio
+import logging
+from sqlalchemy import select, or_, case
+from datetime import timedelta
+from app.core.account_scope import actor_id
+from app.core.database import async_session
+from app.models.learning_run import LearningAgentDecision, LearningRun
+from app.services.learning_agent_decision_service import LearningAgentDecisionService
+from app.services.learning_run_service import now
+
+logger = logging.getLogger(__name__)
+
+
+async def consume_once():
+    async with async_session() as db:
+        rows = (await db.execute(select(LearningAgentDecision.id, LearningAgentDecision.stu_id)
+            .join(LearningRun, LearningRun.id == LearningAgentDecision.run_id).where(
+                LearningRun.status != 'paused', or_(LearningAgentDecision.status.in_(('queued', 'waiting_diagnosis')),
+                LearningAgentDecision.status.in_(('diagnosing', 'awaiting_patch')) &
+                (LearningAgentDecision.started_at < now()-timedelta(seconds=90))))
+            .order_by(case((LearningAgentDecision.status == 'queued', 0), else_=1),
+                LearningAgentDecision.started_at).limit(20))).all()
+    for decision_id, student in rows:
+        token = actor_id.set(student)
+        try:
+            async with async_session() as db:
+                try:
+                    await LearningAgentDecisionService().process(db, student, decision_id)
+                except Exception:
+                    await db.rollback()
+                    # 不记录模型正文、答案或异常参数；不因失败重发本决策。
+                    service = LearningAgentDecisionService()
+                    await service.control._lock_student(db, student)
+                    row = await service._row(db, student, decision_id)
+                    if row.status in ('queued', 'diagnosing', 'waiting_diagnosis', 'awaiting_patch'):
+                        row.status, row.error_code = 'failed', 'DECISION_UNAVAILABLE'
+                        row.finished_at = now()
+                        from app.services.learning_agent_budget import finish
+                        run = await service.control._run(db, student, row.run_id)
+                        await finish(db, run, 'local:' + row.id, 'failed')
+                        await db.commit()
+        finally:
+            actor_id.reset(token)
+
+
+async def consume_forever():
+    while True:
+        try:
+            await consume_once()
+        except Exception:
+            logger.warning('学习决策待办暂不可读；请核对迁移及数据库连接')
+        await asyncio.sleep(2)
