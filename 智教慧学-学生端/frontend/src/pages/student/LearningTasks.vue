@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import LearningTutoringHistory from '@/features/learning-runs/LearningTutoringHistory.vue'
+import { tutoringAvailability, tutoringUnavailable } from '@/features/learning-runs/tutoringFeedback'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
 import { type LearningRun } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
+import { useStuckGoal } from '@/features/learning-runs/useStuckGoal'
 import { useLearningRuns } from '@/features/learning-runs/useLearningRuns'
 import { useAuthStore } from '@/stores/auth'
 
@@ -13,6 +15,7 @@ const auth = useAuthStore()
 const tasks = useLearningRuns()
 const { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects, error, notice, hint, lastResult } = tasks
 const goal = ref('独立完成二叉树的中序遍历')
+const { sourceLoading, sourceError, sourceReady, readSource } = useStuckGoal(goal)
 const courseId = ref<number | null>(null)
 const minutes = ref(20)
 const choice = ref('')
@@ -41,7 +44,7 @@ const busyText = computed(() => {
 })
 const questions = ref<Record<string, string>>({})
 function tutorsFor(activityId: string, submitted = false) { return (currentRun.value?.tutorings ?? []).filter(t => t.activity_id === activityId && (t.target_kind === 'submitted_attempt') === submitted) }
-function tutorDisabled(activityId: string) { return disabled.value || !['active', 'completed', 'blocked'].includes(currentRun.value?.status ?? '') || (currentRun.value?.tutoring_budget?.remaining ?? 1) <= 0 || (currentRun.value?.tutoring_budget?.remaining_by_activity[activityId] ?? 1) <= 0 }
+function tutorDisabled(activityId: string) { return disabled.value || tutoringUnavailable(currentRun.value, activityId) }
 function askCurrent() {
   const activity = currentActivity.value
   if (!activity) return
@@ -69,7 +72,7 @@ watch(() => auth.token, () => {
   endConfirm.value = false
 }, { flush: 'sync' })
 onMounted(() => { void tasks.load() })
-function start() { if (courseId.value && selectedTopic.value) void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value) }
+function start() { if (!sourceLoading.value && courseId.value && selectedTopic.value) void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value) }
 function overview() { void router.push('/student/plan') }
 async function end() { await tasks.control('end'); endConfirm.value = false }
 </script>
@@ -87,6 +90,13 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       <button :disabled="busy || loading || reading" @click="tasks.load">重新读取目录和列表</button>
     </div>
     <p v-if="notice" class="message" role="status">{{ notice }}</p>
+    <section v-if="sourceLoading || sourceError || sourceReady" class="message" aria-label="卡点目标草稿">
+      <p v-if="sourceLoading" role="status">正在读取本人卡点…</p>
+      <p v-else-if="sourceError" role="alert">{{ sourceError }}</p>
+      <p v-else>已带入卡点目标草稿。请核对课程和目标，识别并确认现有专题范围后再生成安排；任务完成后，卡点仍需在卡点本核对处理。</p>
+      <button v-if="sourceError" :disabled="sourceLoading" @click="readSource">重读卡点</button>
+      <button @click="router.push('/student/stuck')">返回卡点本</button>
+    </section>
     <p v-if="busy" class="message" role="status">{{ busyText }}</p>
     <div v-if="pending && !busy" class="message pending" role="alert"><span>上一次操作尚未确认，重试会沿用同一个请求。</span>
       <button :disabled="busy" @click="tasks.retry">{{ busy ? '正在处理…' : '重试未确认操作' }}</button></div>
@@ -102,7 +112,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：我想学会栈的入栈出栈顺序，或独立完成中序遍历" />
         <div class="form-row"><label>课程 <select v-model="courseId"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
-        <div class="form-row"><button :disabled="disabled || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在识别…' : '识别目标范围' }}</button></div>
+        <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在识别…' : '识别目标范围' }}</button></div>
         <div v-if="resolution" class="message"><p>{{ resolution.message }}</p>
           <label v-if="resolution.choices.length > 1 || resolution.status !== 'resolved'">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in resolution.choices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
           <label v-if="selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
@@ -163,6 +173,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           <div class="tutor-form"><label :for="'tutor-' + currentActivity.id">对当前内容的疑问（选填）</label>
             <textarea :id="'tutor-' + currentActivity.id" v-model="questions[currentActivity.id]" rows="2" maxlength="1000" placeholder="描述你卡住的一步，也可以直接使用默认提问" :disabled="disabled" />
             <button :disabled="tutorDisabled(currentActivity.id)" @click="askCurrent">{{ currentActivity.attempt ? 'AI提示' : '解释这段内容' }}</button>
+            <p :id="'tutor-status-' + currentActivity.id" class="muted" role="status">{{ tutoringAvailability(currentRun, currentActivity.id) }}</p>
           </div>
           <button v-if="view.content.body" class="primary" :disabled="disabled" @click="tasks.acknowledge">已阅读，进入练习</button>
         </template>
@@ -179,6 +190,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <label :for="'explain-' + activity.id">对这次作答的疑问（选填）</label>
             <textarea :id="'explain-' + activity.id" v-model="questions['submitted:' + activity.id]" maxlength="1000" rows="2" placeholder="例如：我为什么会选错？" :disabled="disabled" />
             <button :disabled="tutorDisabled(activity.id)" @click="explainAttempt(activity.id, activity.attempt.id)">讲解这次作答</button>
+            <p class="muted" role="status">{{ tutoringAvailability(currentRun, activity.id) }}</p>
             <p class="muted">讲解依据这次已提交作答，不修改原判分和验证结果。</p>
           </div>
           <LearningTutoringHistory :records="tutorsFor(activity.id, true)" />

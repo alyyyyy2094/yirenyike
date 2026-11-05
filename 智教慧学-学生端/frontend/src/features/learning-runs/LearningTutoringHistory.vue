@@ -11,6 +11,7 @@ const labels: Record<string, string> = { pending: '辅导正在生成', complete
     <p v-if="record.result" class="content">{{ record.result.text }}</p>
     <p v-if="record.result?.citations?.length" class="muted">依据：{{ record.result.citations.map(c => c.title).join('、') }}</p>
     <p v-if="record.status === 'pending'">可刷新读取已保存状态。超过90秒仍未完成时，可主动重新请求。</p>
+    <p v-if="record.status === 'deferred'">本次暂未调用辅导模型。请按上面的原因处理记录或资源问题，再读取任务状态；仍可查看已有记录。</p>
     <p v-if="['failed', 'stale'].includes(record.status)">需要时请主动再次请求，失败也占用辅导次数；仍可继续原活动。</p>
     <small v-if="record.status === 'completed'">{{ record.result?.model }} · 刷新可再次查看</small>
   </article>
