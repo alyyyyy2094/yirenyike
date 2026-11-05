@@ -122,6 +122,76 @@
       "title": "ProposalBasis",
       "type": "object"
     },
+    "SupplementarySource": {
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Id",
+          "type": "string"
+        },
+        "resource_version": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Version",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "body": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Body",
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "maxLength": 1500,
+            "type": "string"
+          },
+          "maxItems": 4,
+          "title": "Options",
+          "type": "array"
+        },
+        "source_kind": {
+          "enum": [
+            "document",
+            "public"
+          ],
+          "title": "Source Kind",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "resource_id",
+        "resource_version",
+        "title",
+        "body",
+        "source_kind"
+      ],
+      "title": "SupplementarySource",
+      "type": "object"
+    },
     "TutoringReceipt": {
       "additionalProperties": false,
       "properties": {
@@ -316,6 +386,32 @@
       },
       "maxItems": 4,
       "title": "Guidance Choices",
+      "type": "array"
+    },
+    "supplementary_sources": {
+      "items": {
+        "$ref": "#/$defs/SupplementarySource"
+      },
+      "maxItems": 3,
+      "title": "Supplementary Sources",
+      "type": "array"
+    },
+    "knowledge_status": {
+      "default": "not_requested",
+      "enum": [
+        "not_requested",
+        "retrieved",
+        "unavailable"
+      ],
+      "title": "Knowledge Status",
+      "type": "string"
+    },
+    "supplementary_choices": {
+      "items": {
+        "$ref": "#/$defs/GuidanceChoice"
+      },
+      "maxItems": 3,
+      "title": "Supplementary Choices",
       "type": "array"
     }
   },

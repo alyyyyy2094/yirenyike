@@ -426,6 +426,17 @@ it('只读轮询已保存的受阻待办，终态后停止', async () => {
   } finally { vi.useRealTimers() }
 })
 
+it('补充来源只随讲解请求启用，提示保持原权限', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  context.api.mutate.mockResolvedValue(run)
+  await state.tutor(run.id, 'activities', 'explanation', '还有其他判据吗？', true)
+  expect(context.api.mutate.mock.calls[0]?.[1]).toMatchObject({ knowledge_scope: 'related_sources' })
+  await state.tutor(run.id, 'attempts', 'hint', '请提示', true)
+  expect(context.api.mutate.mock.calls[1]?.[1]).toMatchObject({ knowledge_scope: 'current_material' })
+})
+
 it('离页时等待中的轮询读取不能复活定时器', async () => {
   vi.useFakeTimers()
   try {

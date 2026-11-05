@@ -15,6 +15,17 @@ SKILLS = {
 }
 
 
+def teaching_summary(context):
+    """事实摘要只来自已核对观察和核验，受助状态不参与错因判断。"""
+    text = context['observation']
+    assessment = context.get('assessment')
+    if assessment:
+        titles = {s['skill_id']: s['title'] for s in context['skills']}
+        text += ' 本次小核验：' + '；'.join(titles[s['skill_id']] + ('答对' if s['correct'] else '答错')
+                                          for s in assessment['skills']) + '。'
+    return text + ' 这些结果仅用于确定下一步核验重点，不能确定本题错因或长期掌握程度。'
+
+
 def _probe(skill, question, options, expected, seed):
     offset = seed % len(options)
     options = options[offset:] + options[:offset]

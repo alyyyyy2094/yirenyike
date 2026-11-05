@@ -229,6 +229,10 @@ class LearningDiagnosisService:
             if len(set(ids)) != len(ids) or not set(ids) <= failed:
                 raise ValueError('诊断引用了无效或非错答证据')
         teaching = source.get('teaching_context')
+        if teaching:
+            from app.services.learning_stack_diagnosis import teaching_summary
+            if content['summary'] != teaching_summary(teaching):
+                raise ValueError('教学事实摘要与已核对观察不一致')
         skills = {s['skill_id'] for s in teaching['skills']} if teaching else set()
         gaps = [s['skill_id'] for s in content['skill_gaps']]
         if len(set(gaps)) != len(gaps) or not set(gaps) <= skills or (content['status']=='insufficient_evidence' and gaps):

@@ -12,6 +12,64 @@ from learning_agent.service import create_app
 
 
 class ModelTutoringTests(unittest.IsolatedAsyncioTestCase):
+    def expansion(self):
+        self.raw.update(answer_permission='material_only',target_kind='current_activity',request_kind='explanation',receipt=None)
+        self.raw['source']['options']=[]
+        self.raw['supplementary_sources']=[dict(resource_id='public:princeton-stacks',resource_version='fixture:v2',
+            title='公开栈教材',body='A linear-time algorithm checks stack generability.',options=[],source_kind='public',url='https://algs4.cs.princeton.edu/13stacks/')]
+        self.raw['knowledge_status']='retrieved'
+        self.context=self.context.model_copy(update={k:self.raw[k] for k in ('answer_permission','target_kind')})
+        self.draft.update(supplementary_text='补充教材支持线性时间模拟，每个元素最多进栈和出栈一次。',supplementary_citation_ids=['补充1'])
+        self.transport.complete.return_value=Completion(json.dumps(self.draft,ensure_ascii=False),100,70)
+
+    async def test_expansion_sources_are_aliased_and_links_not_sent_to_model(self):
+        self.expansion()
+        result=await self.agent.assist(TutoringModelInput.model_validate(self.raw),self.context)
+        self.assertTrue(result.success,result)
+        self.assertEqual(result.proposal.supplementary_citation_ids,['public:princeton-stacks'])
+        messages=self.transport.complete.call_args.args[0]
+        payload=json.loads(messages[1]['content'])
+        self.assertEqual(payload['supplementary_sources'][0]['content_id'],'补充1')
+        self.assertNotIn('https://',messages[1]['content'])
+        self.assertNotIn('student_id',messages[1]['content'])
+        self.assertIn('不能泛化到任意二叉树',messages[0]['content'])
+
+    async def test_supplementary_selection_keeps_reviewed_base_explanation(self):
+        self.expansion()
+        self.raw['guidance_choices']=[dict(choice_id='trace',title='已核对步骤',text='这是已核对的当前资料说明。',citation_resource_ids=[self.raw['source']['resource_id']])]
+        self.transport.complete.return_value=Completion(json.dumps(dict(choice_id='trace',supplementary_text=self.draft['supplementary_text'],supplementary_citation_ids=['补充1'])),100,70)
+        result=await self.agent.assist(TutoringModelInput.model_validate(self.raw),self.context)
+        self.assertTrue(result.success,result)
+        self.assertEqual(result.proposal.text,'这是已核对的当前资料说明。')
+        self.assertIn('线性',result.proposal.supplementary_text)
+
+    async def test_reviewed_supplementary_math_can_only_be_selected_not_rewritten(self):
+        self.expansion()
+        self.raw['guidance_choices']=[dict(choice_id='material',title='当前资料',text='结合补充教材理解。',citation_resource_ids=[self.raw['source']['resource_id']])]
+        self.raw['supplementary_choices']=[dict(choice_id='alternative',title='另一个判据',text='合法当且仅当不存在先c再a最后b且a<b<c的三元组。',citation_resource_ids=['public:princeton-stacks'])]
+        for raw,success in ((dict(choice_id='material',supplementary_choice_id='alternative'),True),
+                (dict(choice_id='material',supplementary_choice_id='other'),False),
+                (dict(choice_id='material',supplementary_choice_id='alternative',supplementary_text='把充要条件说反'),False)):
+            self.transport.complete.return_value=Completion(json.dumps(raw),100,70)
+            result=await self.agent.assist(TutoringModelInput.model_validate(self.raw),self.context)
+            self.assertEqual(result.success,success,result)
+            if success:self.assertEqual(result.proposal.supplementary_text,self.raw['supplementary_choices'][0]['text'])
+
+    async def test_unknown_missing_citations_and_invented_link_fail_once(self):
+        self.expansion()
+        for changes in (dict(supplementary_citation_ids=['其他']),dict(supplementary_citation_ids=[]),
+                        dict(supplementary_text='请参考 https://invented.invalid/')):
+            self.transport.complete.reset_mock()
+            self.transport.complete.return_value=Completion(json.dumps(dict(self.draft,**changes)),100,70)
+            result=await self.agent.assist(TutoringModelInput.model_validate(self.raw),self.context)
+            self.assertFalse(result.success,result)
+            self.transport.complete.assert_awaited_once()
+
+    def test_expansion_cannot_enter_unsubmitted_hint_or_spoof_read_status(self):
+        self.expansion()
+        for changes in (dict(knowledge_status='not_requested'),dict(answer_permission='hints_only',request_kind='hint')):
+            with self.assertRaises(ValidationError):TutoringModelInput.model_validate(dict(self.raw,**changes))
+
     def setUp(self):
         basis=dict(student_id='101',course_id='10',command_request_id='fixture:req',learning_run_id='fixture:run',
             task_version=3,goal_version=1,snapshot_version=2,evidence_version=2,catalog_version=1)

@@ -13,6 +13,8 @@ def check_grounded_diagnosis_text(text):
     # 与 Agent 双端拒绝实调中观察到的未经核验事实，不能代替完整语义审核。
     if re.search(r'后序.{0,12}倒序|题干答案标记不一致|参考答案.{0,8}(?:有误|错误)|提示学生尚未|说明学生尚未', text):
         raise ValueError('诊断包含未经核验的事实或能力结论')
+    if re.search(r'(?:未受助|没有.{0,8}帮助|未显示.{0,8}帮助).{0,40}(?:因此|所以|说明|更可能)|(?:因此|所以).{0,20}(?:不是|而非).{0,8}(?:审题|粗心)', text):
+        raise ValueError('受助状态不能用于推断错因或排除其他原因')
 
 
 class Hypothesis(BaseModel):

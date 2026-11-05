@@ -8,6 +8,7 @@ from app.schemas.learning_run import RunBody, RunCommand
 class RequestTutoring(RunCommand):
     request_kind: Literal['hint', 'explanation']
     student_question: Annotated[str, Field(min_length=1, max_length=1000)]
+    knowledge_scope: Literal['current_material', 'related_sources'] = 'current_material'
 
     @field_validator('student_question')
     @classmethod
@@ -21,6 +22,8 @@ class TutoringContent(RunBody):
     text: Annotated[str, Field(min_length=1, max_length=3000)]
     reference_answer_included: bool
     citation_resource_ids: list[str] = Field(max_length=3)
+    supplementary_text: Annotated[str, Field(max_length=3000)] = ''
+    supplementary_citation_ids: list[str] = Field(default_factory=list, max_length=3)
 
 
 def check_tutoring_text(text):

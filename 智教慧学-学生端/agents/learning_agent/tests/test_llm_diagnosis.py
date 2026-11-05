@@ -44,6 +44,7 @@ class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
         return await self.agent.diagnose(DiagnosisModelInput.model_validate(self.raw), self.context)
 
     def teaching(self,assessed=False):
+        self.draft.pop('summary', None)
         self.raw['teaching_context']=dict(schema_version='stack-teaching.v1',observation='本次选择与参考首个出栈元素不同，不能确认原因。',
             skills=[dict(skill_id=k,title=title,prerequisite=pre) for k,title,pre in (
                 ('stack_top','栈顶识别','先区分序列两端'),('state_tracking','状态追踪','先识别栈顶，再更新操作后的栈'))],
@@ -68,6 +69,19 @@ class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('skill_gaps',payload['output_schema']['required'])
             self.assertEqual(payload['output_schema']['$defs']['SkillGap']['properties']['supporting_evidence_ids']['items']['enum'],['证据1'])
             self.assertNotIn('fixture:attempt',str(payload))
+            self.assertNotIn('summary',payload['output_schema']['properties'])
+            self.assertNotIn('assisted',payload['evidence'][0])
+            self.assertIn('不能确定本题错因',result.proposal.summary)
+
+    async def test_teaching_summary_injection_and_assistance_cause_rejected(self):
+        self.teaching(True)
+        valid=deepcopy(self.draft)
+        for change in ('summary','hypothesis'):
+            draft=deepcopy(valid)
+            if change=='summary':draft['summary']='未显示得到帮助，因此更可能是状态问题而非审题。'
+            else:draft['hypotheses'][0]['statement']='未受助，因此更可能不是审题问题。'
+            self.transport.complete.return_value=Completion(json.dumps(draft,ensure_ascii=False),100,70)
+            self.assertFalse((await self.invoke()).success)
 
     async def test_all_passed_teaching_schema_only_allows_collecting_more_evidence(self):
         self.teaching(True)

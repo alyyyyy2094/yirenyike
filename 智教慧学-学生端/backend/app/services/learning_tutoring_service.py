@@ -10,6 +10,7 @@ from app.services.learning_catalog import digest
 from app.services.learning_tutoring_guidance import guidance_choices
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.planning_client import PlanningClient
+from app.services.learning_knowledge import LearningKnowledgeService, verified_supplementary_choices
 
 
 def public_tutoring(row):
@@ -19,9 +20,10 @@ def public_tutoring(row):
 
 
 class LearningTutoringService:
-    def __init__(self, client=None):
+    def __init__(self, client=None, knowledge=None):
         self.control = LearningRunService()
         self.client = client or PlanningClient()
+        self.knowledge = knowledge or LearningKnowledgeService()
 
     async def _target(self, db, student, target, kind):
         if kind == 'attempt':
@@ -51,7 +53,8 @@ class LearningTutoringService:
             raise HTTPException(409,'资料活动仅支持解释')
         return 'current_activity', 'hints_only' if attempt is not None else 'material_only'
 
-    async def _snapshot(self, db, run, activity, attempt, request_kind, question):
+    async def _snapshot(self, db, run, activity, attempt, request_kind, question,
+                        knowledge_scope='current_material', knowledge_snapshot=None):
         target_kind,permission = self._policy(run,activity,attempt,request_kind)
         if target_kind == 'current_activity':
             current = await self.control._current(db,run)
@@ -103,6 +106,23 @@ class LearningTutoringService:
             values['guidance_choices'] = guidance_choices(run.scope, permission, source, materials, receipt)
         except ValueError:
             raise HTTPException(409,'本题尚不能可靠复算讲解，请先核对审核资源和参考答案') from None
+        if knowledge_scope == 'related_sources' and permission != 'hints_only':
+            if knowledge_snapshot is None:
+                knowledge_snapshot = await self.knowledge.collect(db, run, question)
+            else:
+                try:
+                    await self.knowledge.validate(db, run, knowledge_snapshot)
+                except ValueError:
+                    raise HTTPException(409, '补充资料内容或权限已变化') from None
+            values['supplementary_sources'] = deepcopy(knowledge_snapshot['sources'])
+            values['knowledge_status'] = 'retrieved' if knowledge_snapshot['sources'] else 'unavailable'
+            supplemental_choices = verified_supplementary_choices(run.scope, knowledge_snapshot['sources'])
+            if supplemental_choices:
+                values['supplementary_choices'] = supplemental_choices
+                if permission == 'material_only':
+                    values['guidance_choices'] = [dict(choice_id='material',title='结合补充教材理解',
+                        text='下面结合补充教材说明相关规则、前置概念和适用条件，可与本活动的学习资料对照。',
+                        citation_resource_ids=[source['resource_id']])]
         signature = digest(dict(basis=basis,content=values,assisted=attempt.assisted if attempt else None,helped=exposure.helped))
         return values,basis,signature
 
@@ -119,14 +139,28 @@ class LearningTutoringService:
         current = await self.control._current(db,run)
         if target_kind == 'current_activity' and (current is None or current.id != activity.id):
             raise HTTPException(409,'只能请求当前活动的辅导')
+        rows = list((await db.execute(select(LearningTutoring).where(LearningTutoring.stu_id==student,
+            LearningTutoring.run_id==run.id).order_by(LearningTutoring.started_at).execution_options(populate_existing=True))).scalars().all())
+        # 同目标/疑问优先复核已冻结检索；命令重放在此前返回，不重复读公网。
+        knowledge_snapshot = None
+        if body.knowledge_scope == 'related_sources' and permission != 'hints_only':
+            saved = next((r for r in reversed(rows) if r.activity_id==activity.id and r.student_question==body.student_question
+                          and r.model_input and r.model_input.get('knowledge_snapshot') is not None), None)
+            if saved:
+                try:
+                    await self.knowledge.validate(db, run, saved.model_input['knowledge_snapshot'])
+                    knowledge_snapshot = deepcopy(saved.model_input['knowledge_snapshot'])
+                except ValueError:
+                    pass
+            if knowledge_snapshot is None:
+                knowledge_snapshot = await self.knowledge.collect(db, run, body.student_question)
         problem = None
         try:
-            values,basis,signature = await self._snapshot(db,run,activity,attempt,body.request_kind,body.student_question)
+            values,basis,signature = await self._snapshot(db,run,activity,attempt,body.request_kind,body.student_question,
+                                                        body.knowledge_scope, knowledge_snapshot)
         except (HTTPException,KeyError,TypeError):
             problem = '资源或学习记录尚未就绪，请先恢复记录或核对资料；本次未调用辅导模型。'
             signature = digest(dict(target=target,version=run.version,question=body.student_question,problem=problem))
-        rows = list((await db.execute(select(LearningTutoring).where(LearningTutoring.stu_id==student,
-            LearningTutoring.run_id==run.id).order_by(LearningTutoring.started_at).execution_options(populate_existing=True))).scalars().all())
         for row in rows:
             if row.status=='pending' and row.started_at < now()-timedelta(seconds=90):
                 row.status,row.error_code,row.finished_at = 'failed','RESERVATION_EXPIRED',now()
@@ -168,6 +202,8 @@ class LearningTutoringService:
         keys = ('activity_id','target_id','target_kind','answer_permission','evidence_digest')
         payload = dict(model_input=values,context=dict(**basis,**{k:values[k] for k in keys},trace_id=uid(),budget=dict(model_requests=1,tool_calls=0)))
         row.model_input = deepcopy(payload)
+        if knowledge_snapshot is not None:
+            row.model_input['knowledge_snapshot'] = deepcopy(knowledge_snapshot)
         row_id,run_id = row.id,run.id
         await db.commit()
         # 此处进程退出只留下pending，GET或同命令重放绝不自动重发模型请求。
@@ -181,7 +217,8 @@ class LearningTutoringService:
         if row.status != 'pending':
             return dict(run=await self.control.read(db,student,run_id))
         try:
-            _,_,current_signature = await self._snapshot(db,run,activity,attempt,body.request_kind,body.student_question)
+            _,_,current_signature = await self._snapshot(db,run,activity,attempt,body.request_kind,body.student_question,
+                                                        body.knowledge_scope, knowledge_snapshot)
         except (HTTPException,KeyError,TypeError):
             current_signature = None
         if current_signature != signature:
@@ -189,6 +226,9 @@ class LearningTutoringService:
         else:
             try:
                 row.result,row.call_record = self._validate(response,payload)
+                if knowledge_snapshot is not None:
+                    row.result['retrieval'] = {k: knowledge_snapshot[k] for k in ('public_status', 'retrieved_at')}
+                    row.result['retrieval']['status'] = values.get('knowledge_status', 'not_requested')
                 row.status = 'completed'
             except (ValueError,TypeError,KeyError):
                 row.status,row.error_code = 'failed','TUTORING_UNAVAILABLE'
@@ -216,14 +256,16 @@ class LearningTutoringService:
         keys = ('schema_version','based_on','activity_id','target_id','target_kind','answer_permission','evidence_digest','request_kind')
         if any(proposal[k]!=source[k] for k in keys):
             raise ValueError('辅导目标或权限不一致')
-        if set(proposal) != set(keys)|set(TutoringContent.model_fields)|{'engine','trace_id','decision_id','model','usage'}:
+        required_content = {'text','reference_answer_included','citation_resource_ids'}
+        if (not (set(keys)|required_content|{'engine','trace_id','decision_id','model','usage'}) <= set(proposal) or
+            not set(proposal) <= set(keys)|set(TutoringContent.model_fields)|{'engine','trace_id','decision_id','model','usage'}):
             raise ValueError('辅导包含越界字段')
         usage = dict(model_requests=1,tool_calls=0)
         if proposal['engine']!='llm' or proposal['trace_id']!=context['trace_id'] or proposal['usage']!=usage or record['usage']!=usage or record['role']!='tutoring' or record['based_on']!=source['based_on'] or any(record[k]!=proposal[k] for k in ('trace_id','decision_id','model')):
             raise ValueError('调用记录不匹配')
-        content = TutoringContent.model_validate({k:proposal[k] for k in TutoringContent.model_fields}).model_dump()
+        content = TutoringContent.model_validate({k:proposal[k] for k in TutoringContent.model_fields if k in proposal}).model_dump()
         choices = source.get('guidance_choices', [])
-        if choices and not any(content == dict(text=c['text'], citation_resource_ids=c['citation_resource_ids'],
+        if choices and not any({k:content[k] for k in required_content} == dict(text=c['text'], citation_resource_ids=c['citation_resource_ids'],
                 reference_answer_included=source['answer_permission']=='reference_allowed') for c in choices):
             raise ValueError('辅导改写了已核对的提示或操作状态')
         if not content['text'].strip() or content['reference_answer_included'] and source['answer_permission']!='reference_allowed':
@@ -235,7 +277,23 @@ class LearningTutoringService:
         citations = content['citation_resource_ids']
         if len(set(citations))!=len(citations) or not set(citations)<=allowed.keys():
             raise ValueError('引用不在授权范围')
+        extra = {r['resource_id']: r for r in source.get('supplementary_sources', [])}
+        extra_citations = content['supplementary_citation_ids']
+        if (len(set(extra_citations)) != len(extra_citations) or not set(extra_citations) <= extra.keys() or
+            bool(content['supplementary_text'].strip()) != bool(extra_citations) or bool(extra) != bool(extra_citations)):
+            raise ValueError('补充解释必须引用本次授权来源')
+        if source['answer_permission']=='hints_only' and (extra or extra_citations):
+            raise ValueError('未提交题不能开放补充知识')
+        check_tutoring_text(content['supplementary_text'])
+        if source.get('supplementary_choices') and not any(
+            content['supplementary_text']==c['text'] and extra_citations==c['citation_resource_ids']
+            for c in source['supplementary_choices']):
+            raise ValueError('补充讲解改写了已核对的关键结论')
+        if re.search(r'https?://|www\.|\]\(', content['supplementary_text'], re.I):
+            raise ValueError('不能自行编造补充出处链接')
         if not isinstance(proposal['model'],str) or not re.fullmatch(r'[\w.:-]{1,160}',proposal['model']):
             raise ValueError('模型标识不合法')
         safe_record = {k:record[k] for k in ('role','model','decision_id','based_on','trace_id','usage')}
-        return dict(**content,engine='llm',model=proposal['model'],citations=[dict(resource_id=k,title=allowed[k]['title'],resource_version=allowed[k]['resource_version']) for k in citations]),safe_record
+        return dict(**content,engine='llm',model=proposal['model'],citations=[dict(resource_id=k,title=allowed[k]['title'],resource_version=allowed[k]['resource_version']) for k in citations],
+                    supplementary_verified=bool(source.get('supplementary_choices')),
+                    supplementary_citations=[{key:extra[k][key] for key in ('resource_id','title','resource_version','source_kind','url')} for k in extra_citations]),safe_record

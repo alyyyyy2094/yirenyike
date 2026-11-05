@@ -251,9 +251,9 @@ export function useLearningRuns() {
   function checkSkills(diagnosisId: string, answers: Record<string, string>) {
     return command(`/learning/diagnoses/${diagnosisId}/checks`, { answers })
   }
-  function tutor(target: string, targetKind: 'activities' | 'attempts', requestKind: 'hint' | 'explanation', question: string) {
+  function tutor(target: string, targetKind: 'activities' | 'attempts', requestKind: 'hint' | 'explanation', question: string, relatedSources = false) {
     if (!question.trim()) return
-    return command(`/learning/${targetKind}/${target}/tutor`, { request_kind: requestKind, student_question: question.trim() })
+    return command(`/learning/${targetKind}/${target}/tutor`, { request_kind: requestKind, student_question: question.trim(), knowledge_scope: relatedSources && requestKind === 'explanation' ? 'related_sources' : 'current_material' })
   }
   watch(() => route.query.task, () => {
     stopPolling()

@@ -23,11 +23,11 @@
 
 ## 当前 Agent 建设：阅读顺序
 
-本轮接续见[有来源拓展与诊断语义计划](plans/一人一课-Agent有来源拓展与诊断语义计划-2026-11-05.md)；当前状态以STATUS为准。
+有来源拓展与诊断语义见[计划](plans/一人一课-Agent有来源拓展与诊断语义计划-2026-11-05.md)、[接口](interfaces/Agent有来源拓展与诊断语义-2026-11-05.md)和[验收](verification/Agent有来源拓展与诊断语义验收-2026-11-05.md)；来源边界、公开审核讲解及原始语义缺陷分别记录，当前状态以STATUS为准。
 
 用户反馈后的教学能力路线见[教学诊断与核验闭环计划](plans/一人一课-Agent教学诊断与核验闭环计划-2026-11-05.md)，分阶段实施状态只看STATUS。
 
-阶段A字段与验证边界见[教学核验接口](interfaces/Agent教学诊断与核验闭环-2026-11-05.md)和[教学核验验收](verification/Agent教学诊断与核验闭环验收-2026-11-05.md)；B检索与C追问额度另行排期。
+阶段A字段与验证边界见[教学核验接口](interfaces/Agent教学诊断与核验闭环-2026-11-05.md)和[教学核验验收](verification/Agent教学诊断与核验闭环验收-2026-11-05.md)；阶段B字段及验证见上方来源接口/验收，阶段C追问额度安排见STATUS。
 
 补习衔接轮见[计划](plans/一人一课-Agent补习选择依据与动作衔接计划-2026-11-05.md)、[接口](interfaces/Agent补习选择依据与动作衔接-2026-11-05.md)与[验收](verification/Agent补习选择依据与动作衔接验收-2026-11-05.md)，当前进度只看STATUS。
 
@@ -87,6 +87,8 @@ docs/
 
 ### 接口说明：interfaces
 
+- [Agent 有来源拓展与诊断语义](interfaces/Agent有来源拓展与诊断语义-2026-11-05.md)
+
 - [Agent 教学诊断与核验闭环](interfaces/Agent教学诊断与核验闭环-2026-11-05.md)
 
 - [Agent 补习选择依据与动作衔接](interfaces/Agent补习选择依据与动作衔接-2026-11-05.md)
@@ -117,6 +119,8 @@ docs/
 这些文件保留原交接名称和当时边界。实际接口状态需结合项目 README、`frontend/src/api/planned.ts` 及当前实现核对。
 
 ### 验收与试测：verification
+
+- [Agent 有来源拓展与诊断语义验收](verification/Agent有来源拓展与诊断语义验收-2026-11-05.md)
 
 - [Agent 教学诊断与核验闭环验收](verification/Agent教学诊断与核验闭环验收-2026-11-05.md)
 

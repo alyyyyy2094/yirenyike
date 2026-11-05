@@ -68,6 +68,8 @@ class TeachingStub(DiagnosisStub):
         result=await super().diagnose(payload)
         context=payload['model_input'].get('teaching_context')
         if context:
+            from app.services.learning_stack_diagnosis import teaching_summary
+            result['proposal']['summary']=teaching_summary(context)
             available=[s['skill_id'] for s in context['skills']]
             if context['assessment']:
                 available=[s['skill_id'] for s in context['assessment']['skills'] if not s['correct']]
@@ -79,6 +81,13 @@ class TeachingStub(DiagnosisStub):
 
 
 class StackDiagnosisTests(unittest.IsolatedAsyncioTestCase):
+    async def test_raw_api_rejects_free_causal_summary_even_when_skill_ids_are_valid(self):
+        run,focus,row=await self.diagnosed()
+        payload=row.model_input
+        response=await self.diagnostic_model.diagnose(payload)
+        self.assertIn('不能确定本题错因',response['proposal']['summary'])
+        response['proposal']['summary']='未显示受过帮助，因此更可能是状态问题而非审题。'
+        with self.assertRaises(ValueError):self.diagnostic._validate(response,payload)
     asyncSetUp=baseline.LearningRunTests.asyncSetUp
     key=baseline.LearningRunTests.key
     body=baseline.LearningRunTests.body

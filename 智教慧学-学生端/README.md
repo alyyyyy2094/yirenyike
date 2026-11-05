@@ -1,5 +1,7 @@
 # 一人一课（个人学习与账号隔离）
 
+双专题辅导解释可选择补充同图本人可见文档及固定公开教材，单独显示出处并保存，刷新不重复检索；公开关键条件使用有限审核讲解。栈诊断总结改为程序事实，具体卡点仍需小题核验。字段、来源范围和语义抽检见[来源接口](docs/interfaces/Agent有来源拓展与诊断语义-2026-11-05.md)与[验收](docs/verification/Agent有来源拓展与诊断语义验收-2026-11-05.md)；连续追问与额度调整另行交付。
+
 当前双专题任务已接通资料解释、提交前提示、提交后讲解，以及有限自动受阻诊断与学生确认的局部补习。规划、诊断、辅导共用每任务12次预留，补习保留原独立验证要求；读取和刷新不重发模型。需迁移036，接口与验收见[自动调度接口](docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)、[本轮验收](docs/verification/Agent自动受阻调度与局部重规划验收-2026-11-05.md)；当前交付与限制以[STATUS](docs/STATUS.md)为准。
 
 中序遍历与栈顺序共用真实规划、执行和按需诊断。登录后进入 `/student/plan`，确认目标范围和安排，提交作答后可主动分析，查看证据、暂定解释、不确定性及下一步建议，刷新恢复。两专题共用原判分/账本，诊断不写学习结论；未部署AgentArts云端。见[诊断接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[新对话交接](docs/engineering/Agent开发交接-2026-11-03.md)。
@@ -219,7 +221,7 @@ npm run dev
 | Agent 准备 | `GET /api/learning/agent-facts?course_id=...`（JWT 本人及共享可见课程/图/题目/资料与本人作答/偏好；只读，始终 `adoption_ready=false`，缺版本/审核/完整曝光，不调用模型或创建任务；正式前端待接） |
 | 持续学习任务 | `GET /api/learning/catalogs`、`POST /api/learning/goals/resolve`、`GET/POST /api/learning/runs`、`GET /api/learning/runs/{id}`、`POST /api/learning/runs/{id}/commands`、`POST /api/learning/activities/{id}/enter`、`POST /api/learning/activities/{id}/acknowledge`、`POST /api/learning/attempts/{id}/help`、`POST /api/learning/attempts/{id}/submit`、`GET /api/learning/attempts/{id}/result`、`POST /api/learning/attempts/{id}/recover`（JWT 本人、资源/任务版本与请求幂等；需迁移036、双专题审核池和受保护 Agent 8081；任务读口含本人诊断/自动决策/累计预算，未提交答案不返回） |
 | 局部补习 | `POST /api/learning/runs/{id}/adjustments/{decision_id}/confirm`、`POST /api/learning/runs/{id}/adjustments/{decision_id}/dismiss`（request_id/expected_version/proposal_id；重新核验依据，确认只插未开始后缀，拒绝保留原安排） |
-| 活动辅导 | `POST /api/learning/activities/{id}/tutor`、`POST /api/learning/attempts/{id}/tutor`（JWT/request_id/expected_version/request_kind/student_question；先记帮助、分阶段答案权限、版本复核和持久结果；任务GET含tutorings与tutoring_budget） |
+| 活动辅导 | `POST /api/learning/activities/{id}/tutor`、`POST /api/learning/attempts/{id}/tutor`（JWT/request_id/expected_version/request_kind/student_question，可选knowledge_scope=current_material或related_sources；提示仍零补充检索，解释分开展示来源；先记帮助、分阶段答案权限、版本复核和持久结果；任务GET含tutorings与tutoring_budget，见[来源接口](docs/interfaces/Agent有来源拓展与诊断语义-2026-11-05.md)） |
 | 作答诊断 | `POST /api/learning/attempts/{id}/diagnose`（request_id/expected_version；已提交本人证据→真实模型→暂定解释/核验与建议，持久幂等、每尝试2次/每任务4次诊断预算）；`GET /api/learning/attempts/{id}/diagnosis`（只读）；前端 `/student/plan` 任务进度可主动分析，刷新从任务读口恢复；见[接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[开发交接](docs/engineering/Agent开发交接-2026-11-03.md) |
 | 栈能力核验 | `POST /api/learning/diagnoses/{id}/checks`（request_id/expected_version/answers；本人锁、幂等及资源复核；2～3个小题不调模型、不计分或独立通过）；保存后主动更新诊断，旧结果保留、仍计原诊断预算；见[教学核验接口](docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md) |
 | 每日触达 | `GET /api/daily/today`（当日画像快照+每日一题，需登录；当日行缺失惰性生成）、`POST /api/internal/daily/refresh`（ai 定时任务预热回调，X-Service-Token 认证，幂等；2026-10-10 落地） |

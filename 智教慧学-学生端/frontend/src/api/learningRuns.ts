@@ -8,7 +8,11 @@ export interface LearningTutoring {
   request_kind: 'hint' | 'explanation'
   student_question: string
   status: 'pending' | 'completed' | 'deferred' | 'failed' | 'stale'
-  result: null | { text: string; model?: string; citations?: { resource_id: string; title: string; resource_version: string }[] }
+  result: null | { text: string; model?: string; citations?: { resource_id: string; title: string; resource_version: string }[];
+    supplementary_text?: string;
+    supplementary_verified?: boolean;
+    supplementary_citations?: { resource_id: string; title: string; resource_version: string; source_kind: 'document' | 'public'; url: string | null }[];
+    retrieval?: { status: string; public_status: string; retrieved_at: string } }
   created_at: string
   finished_at: string | null
 }
