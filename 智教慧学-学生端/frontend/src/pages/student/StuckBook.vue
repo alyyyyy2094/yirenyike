@@ -205,6 +205,7 @@ async function doDistillConfirm() {
             <div class="row-desc">{{ it.description }}</div>
             <div v-if="it.evidence" class="row-evidence">{{ it.evidence }}</div>
             <div class="row-actions">
+              <button v-if="it.status === 'open'" class="aly-btn-ghost act" @click="router.push({ path: '/student/plan', query: { from_stuck: String(it.id) } })">带入学习目标</button>
               <button v-if="it.status === 'open'" class="aly-btn-ghost act" @click="resolve(it)">标记解决</button>
               <button class="aly-btn-ghost act" @click="redo(it)">去重做</button>
               <button class="aly-btn-ghost act act-danger" @click="remove(it)">删除</button>

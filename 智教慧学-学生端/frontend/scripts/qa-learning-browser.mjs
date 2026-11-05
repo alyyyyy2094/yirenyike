@@ -54,6 +54,7 @@ const server = http.createServer(async (req, res) => {
     const who = owner(req), pathname = url.pathname.slice(4), runs = accounts[who]
     audit.push({ method: req.method, path: pathname, who, request_id: body.request_id, expected_version: body.expected_version })
     if (pathname === '/auth/me') return send(res, 200, { id: who === 'A' ? 900001 : 900002, name: `隔离验收${who}`, email: null, gender: null, stu_level: null, user_type: 'student' })
+    if (pathname === '/stuck-points' && req.method === 'GET') return send(res, 200, { items: who === 'A' ? [{ id: 12, kg_node_name: '中序遍历', kg_id: 6, description: '根节点应该什么时候访问？（隔离夹具）', evidence: null, status: 'open', source: 'manual', created_at: '2026-11-05T00:00:00Z' }] : [] })
     if (pathname === '/learning/catalogs') {
       if (flags.failCatalogs) { flags.failCatalogs = false; return send(res, 503, { detail: '夹具：专题目录暂时不可用' }) }
       return send(res, 200, [catalog])

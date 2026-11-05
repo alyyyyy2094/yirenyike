@@ -6,6 +6,7 @@ import { setupGuards } from './guards'
  * EP 组件经 Element Plus 暗色变量（html.dark + aly.scss 令牌映射）融入主题。
  */
 const router = createRouter({
+  // 学习目标页from_stuck只用于读取本人卡点并带入草稿，不作为任务来源或课程身份。
   history: createWebHistory(),
   routes: [
     // 登录回程由守卫保留完整学生页地址，登录页校验后返回；无有效地址时进入首页。
