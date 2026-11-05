@@ -13,6 +13,7 @@ from app.services.learning_run_service import LearningRunService, now, uid, EFFE
 from app.services.planning_client import PlanningClient
 from app.services.learning_diagnosis_guidance import diagnosis_choices
 from app.services.learning_blockage import remediation_context
+from app.services.learning_stack_diagnosis import stack_context, personal_background, public_checks, assess_checks
 
 
 def public_diagnosis(row):
@@ -51,6 +52,7 @@ class LearningDiagnosisService:
                     correct=a.correct, score=a.score, assisted=a.assisted, status=a.status, effects=a.effects) for a in rows]
         stamps = dict(goal=run.goal, goal_version=run.goal_version, scope=run.scope, uid=run.node_uid, receipts=raw)
         evidence, choices, resources, support, problem, catalog = [], [], [], None, None, None
+        teaching, checks = None, []
         try:
             catalog = await self.control._catalog(db, run)
             stamps['catalog_version'] = catalog.revision
@@ -73,13 +75,26 @@ class LearningDiagnosisService:
             if run.scope == 'binary_tree.inorder':
                 support = remediation_context(rows[-2:], resources[-2:], EFFECTS)
             choices = diagnosis_choices(run.scope, evidence, focus.id, support)
+            if run.scope == 'stack.lifo':
+                teaching, checks = stack_context(evidence)
+                await self.control._state(db,run.stu_id,run.course_id)
+                teaching['background'] = await personal_background(db,run)
+                previous = (await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id==run.stu_id,
+                    LearningDiagnosis.run_id==run.id,LearningDiagnosis.attempt_id==focus.id,
+                    LearningDiagnosis.status=='completed').order_by(LearningDiagnosis.started_at.desc()).limit(10))).scalars().all()
+                assessed = next((r for r in previous if (r.result or {}).get('assessment') and
+                    (r.model_input or {}).get('skill_checks')==checks),None)
+                if assessed:
+                    teaching['assessment'] = deepcopy(assessed.result['assessment'])
         except (HTTPException, KeyError, StopIteration, TypeError, ValueError):
             problem = '资源、判分或学习记录尚未就绪，请先恢复记录或核对资源；本次不做学习困难判断。'
         stamps.update(evidence=evidence, problem=problem)
         if run.scope == 'binary_tree.inorder':
             stamps['diagnosis_choices'] = choices
             stamps['remediation_context'] = support
-        return evidence, digest(stamps), catalog, problem, choices, support
+        if run.scope == 'stack.lifo':
+            stamps['teaching_context'] = teaching
+        return evidence, digest(stamps), catalog, problem, choices, support, teaching, checks
 
     async def read(self, db, student, attempt_id):
         await self._focus(db, student, attempt_id)
@@ -96,7 +111,7 @@ class LearningDiagnosisService:
         if prior:
             return dict(run=await self.control.read(db, student, run.id))
         self.control._version(run, body.expected_version)
-        evidence, signature, catalog, problem, choices, support = await self._snapshot(db, run, focus)
+        evidence, signature, catalog, problem, choices, support, teaching, checks = await self._snapshot(db, run, focus)
         rows = list((await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student,
             LearningDiagnosis.run_id == run.id).execution_options(populate_existing=True))).scalars().all())
         for row in rows:
@@ -139,7 +154,11 @@ class LearningDiagnosisService:
             payload['model_input']['diagnosis_choices'] = choices
         if support:
             payload['model_input']['remediation_context'] = support
+        if teaching:
+            payload['model_input']['teaching_context'] = teaching
         row.model_input = deepcopy(payload)
+        if checks:
+            row.model_input = dict(**row.model_input,skill_checks=deepcopy(checks))
         diagnosis_id, run_id, task_version = row.id, run.id, run.version
         await db.commit()
         # 预留已经提交，进程退出/请求超时不会默默重放模型调用。
@@ -152,12 +171,17 @@ class LearningDiagnosisService:
         row = await db.get(LearningDiagnosis, diagnosis_id, populate_existing=True)
         if row.status != 'pending':
             return dict(run=await self.control.read(db, student, run_id))
-        _, current_signature, _, current_problem, _, _ = await self._snapshot(db, run, focus)
+        _, current_signature, _, current_problem, _, _, _, _ = await self._snapshot(db, run, focus)
         if current_signature != signature or current_problem or run.version != task_version:
             row.status, row.error_code = 'stale', 'EVIDENCE_CHANGED'
         else:
             try:
                 content, record = self._validate(response, payload)
+                if checks:
+                    content.update(teaching=deepcopy(teaching),skill_checks=public_checks(checks),
+                        analysis_after_checks=bool(teaching.get('assessment')))
+                    if teaching.get('assessment'):
+                        content['assessment']=deepcopy(teaching['assessment'])
                 row.status, row.result, row.call_record = 'completed', content, record
             except (ValueError, TypeError, KeyError):
                 row.status, row.error_code = 'failed', 'DIAGNOSIS_UNAVAILABLE'
@@ -195,14 +219,56 @@ class LearningDiagnosisService:
             or record['decision_id'] != proposal['decision_id'] or record['model'] != proposal['model']
             or record['role'] != 'diagnosis' or record['usage'] != expected_usage):
             raise ValueError('诊断调用记录不一致')
-        content = DiagnosisContent.model_validate({k:proposal[k] for k in DiagnosisContent.model_fields}).model_dump()
+        content = DiagnosisContent.model_validate({k:proposal[k] for k in DiagnosisContent.model_fields if k in proposal}).model_dump()
         choices = source.get('diagnosis_choices', [])
-        if choices and not any(content == {key:choice[key] for key in DiagnosisContent.model_fields} for choice in choices):
+        if choices and not any(content == DiagnosisContent.model_validate({k:v for k,v in choice.items() if k!='choice_id'}).model_dump() for choice in choices):
             raise ValueError('中序诊断改写了审核事实或核验方向')
         failed = {e['evidence_id'] for e in source['evidence'] if not e['correct']}
-        for hypothesis in content['hypotheses']:
+        for hypothesis in [*content['hypotheses'],*content['skill_gaps']]:
             ids = hypothesis['supporting_evidence_ids']
             if len(set(ids)) != len(ids) or not set(ids) <= failed:
                 raise ValueError('诊断引用了无效或非错答证据')
+        teaching = source.get('teaching_context')
+        skills = {s['skill_id'] for s in teaching['skills']} if teaching else set()
+        gaps = [s['skill_id'] for s in content['skill_gaps']]
+        if len(set(gaps)) != len(gaps) or not set(gaps) <= skills or (content['status']=='insufficient_evidence' and gaps):
+            raise ValueError('能力假设不属于本次核验范围')
+        if teaching and ((content['status']=='hypotheses' and not gaps) or
+            (source['evidence'][-1]['correct'] and content['status']!='insufficient_evidence')):
+            raise ValueError('教学诊断缺少具体核验能力或错误归因')
+        if teaching and teaching.get('assessment') and set(gaps) & {
+            r['skill_id'] for r in teaching['assessment']['skills'] if r['correct']}:
+            raise ValueError('已通过的本次核验不能继续列为能力缺口')
         return dict(**content, engine='llm', model=proposal['model'], observations=[dict(evidence_id=e['evidence_id'],
             correct=e['correct'], assisted=e['assisted'], answer=e['answer'], reference_answer=e['reference_answer']) for e in source['evidence']]), record
+
+    async def check(self, db, student, diagnosis_id, body):
+        await self.control._lock_student(db,student)
+        row=(await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.id==diagnosis_id,
+            LearningDiagnosis.stu_id==student).execution_options(populate_existing=True))).scalars().first()
+        if not row:
+            raise HTTPException(404,'诊断不存在')
+        run,focus=await self._focus(db,student,row.attempt_id)
+        kind='skill-check:'+row.id
+        prior,fingerprint=await self.control._command(db,student,run.id,kind,body)
+        if prior:
+            return dict(run=await self.control.read(db,student,run.id))
+        self.control._version(run,body.expected_version)
+        if run.status not in ('active','blocked','completed') or row.status!='completed':
+            raise HTTPException(409,'请恢复任务并等待诊断完成后再核验')
+        checks=(row.model_input or {}).get('skill_checks')
+        if run.scope!='stack.lifo' or not checks or (row.result or {}).get('assessment'):
+            raise HTTPException(409,'本次诊断无可提交核验，或已保存回答')
+        _,_,_,problem,_,_,_,current_checks=await self._snapshot(db,run,focus)
+        if problem or current_checks!=checks or set(body.answers)!={c['id'] for c in checks}:
+            raise HTTPException(409,'核验内容或资源已变化，请重新读取诊断')
+        result=deepcopy(row.result)
+        result['assessment']=assess_checks(checks,body.answers)
+        row.result=result
+        run.version+=1
+        state=await self.control._state(db,student,run.course_id)
+        state.evidence_version+=1
+        state.snapshot_version+=1
+        self.control._save_command(db,student,run,kind,body,fingerprint,diagnosis_id=row.id)
+        await db.commit()
+        return dict(run=await self.control.read(db,student,run.id),notice='核验已保存，不计分；可根据核验结果更新分析。')

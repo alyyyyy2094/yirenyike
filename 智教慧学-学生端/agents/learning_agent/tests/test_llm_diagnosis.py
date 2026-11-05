@@ -43,6 +43,70 @@ class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
     async def invoke(self):
         return await self.agent.diagnose(DiagnosisModelInput.model_validate(self.raw), self.context)
 
+    def teaching(self,assessed=False):
+        self.raw['teaching_context']=dict(schema_version='stack-teaching.v1',observation='本次选择与参考首个出栈元素不同，不能确认原因。',
+            skills=[dict(skill_id=k,title=title,prerequisite=pre) for k,title,pre in (
+                ('stack_top','栈顶识别','先区分序列两端'),('state_tracking','状态追踪','先识别栈顶，再更新操作后的栈'))],
+            background=['没有其他本人记录，前置能力未知。'],assessment=None)
+        if assessed:
+            self.raw['teaching_context']['assessment']=dict(summary='栈顶通过，状态题未通过',suggestion='先核验操作后的状态',
+                skills=[dict(skill_id=k,correct=correct,answer='A',feedback='合成核验结果') for k,correct in
+                    (('stack_top',True),('state_tracking',False))])
+        self.draft['skill_gaps']=[dict(**self.draft['hypotheses'][0],skill_id='state_tracking' if assessed else 'stack_top')]
+        self.transport.complete.return_value=Completion(json.dumps(self.draft,ensure_ascii=False),100,70)
+
+    async def test_teaching_prerequisites_and_updated_assessment_are_forwarded_with_aliases(self):
+        for assessed in (False,True):
+            self.teaching(assessed)
+            result=await self.invoke()
+            self.assertTrue(result.success,result)
+            self.assertEqual(result.proposal.skill_gaps[0].supporting_evidence_ids,['fixture:attempt'])
+            payload=json.loads(self.transport.complete.call_args.args[0][1]['content'])
+            self.assertEqual(payload['teaching_context'],self.raw['teaching_context'])
+            self.assertEqual(payload['eligible_skill_gap_ids'],['state_tracking'] if assessed else ['stack_top','state_tracking'])
+            self.assertEqual(payload['output_schema']['$defs']['SkillGap']['properties']['skill_id']['enum'],payload['eligible_skill_gap_ids'])
+            self.assertIn('skill_gaps',payload['output_schema']['required'])
+            self.assertEqual(payload['output_schema']['$defs']['SkillGap']['properties']['supporting_evidence_ids']['items']['enum'],['证据1'])
+            self.assertNotIn('fixture:attempt',str(payload))
+
+    async def test_all_passed_teaching_schema_only_allows_collecting_more_evidence(self):
+        self.teaching(True)
+        for skill in self.raw['teaching_context']['assessment']['skills']:skill['correct']=True
+        self.draft.update(status='insufficient_evidence',hypotheses=[],skill_gaps=[],next_action='collect_evidence')
+        self.transport.complete.return_value=Completion(json.dumps(self.draft,ensure_ascii=False),100,70)
+        self.assertTrue((await self.invoke()).success)
+        payload=json.loads(self.transport.complete.call_args.args[0][1]['content'])
+        self.assertEqual(payload['eligible_skill_gap_ids'],[])
+        self.assertEqual(payload['output_schema']['properties']['skill_gaps']['maxItems'],0)
+        self.assertEqual(payload['output_schema']['properties']['status']['enum'],['insufficient_evidence'])
+
+    async def test_teaching_rejects_unknown_duplicate_passed_or_hard_claim_gap_once(self):
+        self.teaching(True)
+        valid=deepcopy(self.draft)
+        changes=[{'skill_id':'unknown'},{'skill_id':'stack_top'},{'supporting_evidence_ids':['future']},
+            {'statement':'你不会识别栈顶'}]
+        for change in changes:
+            draft=deepcopy(valid);draft['skill_gaps'][0].update(change)
+            self.transport.complete.reset_mock()
+            self.transport.complete.return_value=Completion(json.dumps(draft,ensure_ascii=False),100,70)
+            result=await self.invoke()
+            self.assertFalse(result.success,result)
+            self.assertEqual(result.call_record.usage.model_requests,1)
+            self.transport.complete.assert_awaited_once()
+        draft=deepcopy(valid);draft['skill_gaps']*=2
+        self.transport.complete.return_value=Completion(json.dumps(draft,ensure_ascii=False),100,70)
+        self.assertFalse((await self.invoke()).success)
+
+    def test_teaching_context_cannot_cross_scope_or_forge_result_skill(self):
+        self.teaching(True)
+        for change in ('scope','order','duplicate'):
+            raw=deepcopy(self.raw)
+            if change=='scope':raw['scope']='binary_tree.inorder'
+            elif change=='order':raw['teaching_context']['assessment']['skills'].reverse()
+            else:raw['teaching_context']['skills'][1]['skill_id']='stack_top'
+            with self.assertRaises(ValidationError):DiagnosisModelInput.model_validate(raw)
+        self.transport.complete.assert_not_awaited()
+
     async def test_real_projection_one_request_and_token_record(self):
         result = await self.invoke()
         self.assertTrue(result.success, result)

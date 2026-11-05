@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 import json
 import re
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from app.schemas.learning_run import RunCommand
 
 Text = Annotated[str, Field(min_length=1, max_length=1200)]
 Identifier = Annotated[str, Field(min_length=1, max_length=160, pattern=r'^\S+$')]
@@ -22,11 +23,26 @@ class Hypothesis(BaseModel):
     confidence: Literal['low', 'moderate']
 
 
+class SkillGap(Hypothesis):
+    skill_id: Literal['stack_top', 'state_tracking', 'sequence_feasibility']
+
+    @model_validator(mode='after')
+    def tentative_skill(self):
+        if re.search(r'(?:你|学生)(?:不会|不懂|未掌握|没有掌握)|确定.{0,8}(?:不会|不懂|未掌握)', self.statement):
+            raise ValueError('能力缺口只能是待核验假设')
+        return self
+
+
+class SubmitSkillChecks(RunCommand):
+    answers: dict[str, Literal['A','B','C','D']] = Field(min_length=2, max_length=3)
+
+
 class DiagnosisContent(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     status: Literal['hypotheses', 'insufficient_evidence']
     summary: Text
     hypotheses: list[Hypothesis] = Field(max_length=3)
+    skill_gaps: list[SkillGap] = Field(default_factory=list, max_length=3)
     verification_needs: list[Text] = Field(min_length=1, max_length=3)
     next_action: Literal['review_rule', 'practice_with_help', 'independent_verification', 'collect_evidence']
     suggestion: Text

@@ -34,6 +34,38 @@ beforeEach(() => {
 })
 afterEach(() => { scopes.forEach(s => s.stop()); vi.unstubAllGlobals() })
 
+it('能力核验独立提交且响应丢失时沿用同一请求，不改成普通作答', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  context.api.mutate.mockRejectedValueOnce(new Error('响应丢失')).mockResolvedValueOnce({ run: { ...run, version: 8 } })
+  await state.checkSkills(run.id, { stack_top: 'A', state_tracking: 'C' })
+  const original = context.api.mutate.mock.calls[0]
+  expect(original[0]).toBe(`/learning/diagnoses/${run.id}/checks`)
+  expect(original[1]).toMatchObject({ expected_version: 7, answers: { stack_top: 'A', state_tracking: 'C' } })
+  await state.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(original)
+  expect(state.currentRun.value?.version).toBe(8)
+  expect(state.pending.value).toBeNull()
+})
+
+it('能力核验迟到时不覆盖已打开的另一个任务', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  let resolve!: (value: unknown) => void
+  context.api.mutate.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const operation = state.checkSkills(run.id, { stack_top: 'A', state_tracking: 'C' })
+  const other = { ...run, id: '87654321-1234-1234-1234-123456789012' }
+  context.api.read.mockResolvedValue(other)
+  context.route.query.task = other.id
+  await nextTick()
+  resolve({ run: { ...run, version: 8 } })
+  await operation
+  expect(state.currentRun.value?.id).toBe(other.id)
+  expect(context.push).not.toHaveBeenCalled()
+})
+
 it('普通活动的迟到回执不会把已返回列表的页面拉回旧任务', async () => {
   context.route.query.task = run.id
   const active = { ...run, current_activity_id: run.id, activities: [{ id: run.id, status: 'pending', attempt: null }] } as LearningRun

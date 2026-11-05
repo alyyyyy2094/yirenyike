@@ -25,6 +25,8 @@
 
 用户反馈后的教学能力路线见[教学诊断与核验闭环计划](plans/一人一课-Agent教学诊断与核验闭环计划-2026-11-05.md)，分阶段实施状态只看STATUS。
 
+阶段A字段与验证边界见[教学核验接口](interfaces/Agent教学诊断与核验闭环-2026-11-05.md)和[教学核验验收](verification/Agent教学诊断与核验闭环验收-2026-11-05.md)；B检索与C追问额度另行排期。
+
 补习衔接轮见[计划](plans/一人一课-Agent补习选择依据与动作衔接计划-2026-11-05.md)、[接口](interfaces/Agent补习选择依据与动作衔接-2026-11-05.md)与[验收](verification/Agent补习选择依据与动作衔接验收-2026-11-05.md)，当前进度只看STATUS。
 
 本轮[诊断事实约束与补习返回计划](plans/一人一课-Agent诊断事实约束与补习返回计划-2026-11-05.md)接续中序诊断事实及页面补习范围；对应[接口](interfaces/Agent诊断事实选择与补习返回-2026-11-05.md)与[验收](verification/Agent诊断事实选择与补习返回验收-2026-11-05.md)，实施状态见STATUS。
@@ -83,6 +85,8 @@ docs/
 
 ### 接口说明：interfaces
 
+- [Agent 教学诊断与核验闭环](interfaces/Agent教学诊断与核验闭环-2026-11-05.md)
+
 - [Agent 补习选择依据与动作衔接](interfaces/Agent补习选择依据与动作衔接-2026-11-05.md)
 
 - [Agent 诊断事实选择与补习返回](interfaces/Agent诊断事实选择与补习返回-2026-11-05.md)
@@ -111,6 +115,8 @@ docs/
 这些文件保留原交接名称和当时边界。实际接口状态需结合项目 README、`frontend/src/api/planned.ts` 及当前实现核对。
 
 ### 验收与试测：verification
+
+- [Agent 教学诊断与核验闭环验收](verification/Agent教学诊断与核验闭环验收-2026-11-05.md)
 
 - [Agent 补习选择依据与动作衔接验收](verification/Agent补习选择依据与动作衔接验收-2026-11-05.md)
 

@@ -1,5 +1,47 @@
 {
   "$defs": {
+    "CheckResult": {
+      "additionalProperties": false,
+      "properties": {
+        "skill_id": {
+          "enum": [
+            "stack_top",
+            "state_tracking",
+            "sequence_feasibility"
+          ],
+          "title": "Skill Id",
+          "type": "string"
+        },
+        "correct": {
+          "title": "Correct",
+          "type": "boolean"
+        },
+        "answer": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "title": "Answer",
+          "type": "string"
+        },
+        "feedback": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Feedback",
+          "type": "string"
+        }
+      },
+      "required": [
+        "skill_id",
+        "correct",
+        "answer",
+        "feedback"
+      ],
+      "title": "CheckResult",
+      "type": "object"
+    },
     "DiagnosisChoice": {
       "additionalProperties": false,
       "properties": {
@@ -23,6 +65,14 @@
           },
           "maxItems": 3,
           "title": "Hypotheses",
+          "type": "array"
+        },
+        "skill_gaps": {
+          "items": {
+            "$ref": "#/$defs/SkillGap"
+          },
+          "maxItems": 3,
+          "title": "Skill Gaps",
           "type": "array"
         },
         "verification_needs": {
@@ -236,6 +286,61 @@
       "title": "RemediationContext",
       "type": "object"
     },
+    "SkillGap": {
+      "additionalProperties": false,
+      "properties": {
+        "statement": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "supporting_evidence_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Supporting Evidence Ids",
+          "type": "array"
+        },
+        "uncertainty": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Uncertainty",
+          "type": "string"
+        },
+        "confidence": {
+          "enum": [
+            "low",
+            "moderate"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "skill_id": {
+          "enum": [
+            "stack_top",
+            "state_tracking",
+            "sequence_feasibility"
+          ],
+          "title": "Skill Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement",
+        "supporting_evidence_ids",
+        "uncertainty",
+        "confidence",
+        "skill_id"
+      ],
+      "title": "SkillGap",
+      "type": "object"
+    },
     "SubmittedEvidence": {
       "additionalProperties": false,
       "properties": {
@@ -346,6 +451,127 @@
       ],
       "title": "SubmittedEvidence",
       "type": "object"
+    },
+    "TeachingAssessment": {
+      "additionalProperties": false,
+      "properties": {
+        "summary": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "suggestion": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Suggestion",
+          "type": "string"
+        },
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/CheckResult"
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "title": "Skills",
+          "type": "array"
+        }
+      },
+      "required": [
+        "summary",
+        "suggestion",
+        "skills"
+      ],
+      "title": "TeachingAssessment",
+      "type": "object"
+    },
+    "TeachingContext": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "stack-teaching.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "observation": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Observation",
+          "type": "string"
+        },
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/TeachingSkill"
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "title": "Skills",
+          "type": "array"
+        },
+        "background": {
+          "items": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Background",
+          "type": "array"
+        },
+        "assessment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TeachingAssessment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "schema_version",
+        "observation",
+        "skills",
+        "background"
+      ],
+      "title": "TeachingContext",
+      "type": "object"
+    },
+    "TeachingSkill": {
+      "additionalProperties": false,
+      "properties": {
+        "skill_id": {
+          "enum": [
+            "stack_top",
+            "state_tracking",
+            "sequence_feasibility"
+          ],
+          "title": "Skill Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "prerequisite": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Prerequisite",
+          "type": "string"
+        }
+      },
+      "required": [
+        "skill_id",
+        "title",
+        "prerequisite"
+      ],
+      "title": "TeachingSkill",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -414,6 +640,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/RemediationContext"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "teaching_context": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TeachingContext"
         },
         {
           "type": "null"

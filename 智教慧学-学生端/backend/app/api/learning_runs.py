@@ -12,12 +12,19 @@ from app.models.learning_run import LearningTopic
 from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
+from app.schemas.learning_diagnosis import SubmitSkillChecks
 from app.services.learning_tutoring_service import LearningTutoringService
 from app.services.learning_topics import TOPICS, topic, resolve_goal
 from app.services.learning_catalog import verify_catalog
 from app.services.learning_run_service import LearningRunService
 
 router = APIRouter()
+
+
+@router.post('/diagnoses/{diagnosis_id}/checks')
+async def submit_checks(diagnosis_id: str, data: SubmitSkillChecks, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    from app.services.learning_diagnosis_service import LearningDiagnosisService
+    return await LearningDiagnosisService().check(db,user['id'],diagnosis_id,data)
 
 
 @router.post('/activities/{activity_id}/tutor')

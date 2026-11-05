@@ -39,5 +39,5 @@ def diagnosis_choices(scope, evidence, focus_id, remediation_context=None):
         dict(choice_id='demonstrate', **common, status='hypotheses', hypotheses=hypotheses,
         next_action='practice_with_help', suggestion='先逐步演示左子树完成后访问父节点、右子树完成后不重复访问的过程；补习练习不计独立通过，之后返回原活动继续验证。'), collect]
     for choice in choices:
-        DiagnosisContent.model_validate({key:choice[key] for key in DiagnosisContent.model_fields})
+        DiagnosisContent.model_validate({key:choice[key] for key in DiagnosisContent.model_fields if key in choice})
     return choices

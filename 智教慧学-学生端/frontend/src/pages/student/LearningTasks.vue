@@ -3,6 +3,7 @@ import LearningDecisionHistory from '@/features/learning-runs/LearningDecisionHi
 import LearningTutoringHistory from '@/features/learning-runs/LearningTutoringHistory.vue'
 import { tutoringAvailability, tutoringUnavailable } from '@/features/learning-runs/tutoringFeedback'
 import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
+import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosisTeaching.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
@@ -144,6 +145,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <p v-for="line in currentRun.explanation.analysis" :key="line">{{ line }}</p>
         <p>{{ currentRun.explanation.arrangement }}</p><p>{{ currentRun.explanation.completion }}</p>
         <small>{{ currentRun.explanation.basis_status }}</small>
+        <p v-if="currentRun.scope === 'stack.lifo'" class="muted">这份安排不能确定具体卡点；作答后可在下方的作答诊断中核验相关前置能力，再查看针对性建议。</p>
       </section>
       <LearningDecisionHistory :run="currentRun" :disabled="disabled" @adjust="tasks.adjust" />
       <p v-if="currentRun.tutoring_budget" class="muted">本任务 AI 辅导剩余 {{ currentRun.tutoring_budget.remaining }} 次，每个活动最多2次；失败请求也占次数。</p>
@@ -203,14 +205,15 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <p class="muted">只分析已提交作答；困难解释是暂定假设，建议不会自动修改任务。</p>
             <article v-for="diagnosis in diagnosesFor(activity.attempt.id)" :key="diagnosis.id" class="message" aria-live="polite">
               <h3>作答诊断 · {{ diagnosisLabels[diagnosis.status] }}</h3>
-              <p>{{ diagnosis.result?.summary }}</p>
+              <p v-if="!diagnosis.result?.teaching">{{ diagnosis.result?.summary }}</p>
               <template v-if="diagnosis.status === 'completed' && diagnosis.result">
+                <LearningDiagnosisTeaching :record="diagnosis" :disabled="disabled || !['active','blocked','completed'].includes(currentRun.status)" @check="tasks.checkSkills(diagnosis.id, $event)" @update="tasks.diagnose(diagnosis.attempt_id)" />
                 <p v-for="(observation, i) in diagnosis.result.observations" :key="observation.evidence_id">证据 {{ i + 1 }}：选择 {{ observation.answer }}，参考 {{ observation.reference_answer }}；{{ observation.correct ? '正确' : '错误' }}，{{ observation.assisted ? '使用过本题帮助' : '未使用本题帮助' }}。</p>
-                <div v-for="(hypothesis, i) in diagnosis.result.hypotheses" :key="i"><p><strong>暂定解释 {{ i + 1 }}：</strong>{{ hypothesis.statement }}</p>
+                <div v-for="(hypothesis, i) in (diagnosis.result.teaching ? [] : diagnosis.result.hypotheses)" :key="i"><p><strong>暂定解释 {{ i + 1 }}：</strong>{{ hypothesis.statement }}</p>
                   <p>依据：{{ hypothesis.supporting_evidence_ids.map(id => '证据 ' + ((diagnosis.result?.observations?.findIndex(o => o.evidence_id === id) ?? -1) + 1)).join('、') }}</p>
                   <p>仍不确定：{{ hypothesis.uncertainty }}（{{ hypothesis.confidence === 'low' ? '低' : '中等' }}置信度）</p></div>
-                <p v-for="need in diagnosis.result.verification_needs" :key="need">还需核验：{{ need }}</p>
-                <p><strong>下一步建议：</strong>{{ diagnosis.result.suggestion }}</p>
+                <p v-for="need in (diagnosis.result.assessment && !diagnosis.result.analysis_after_checks ? [] : diagnosis.result.verification_needs)" :key="need">还需核验：{{ need }}</p>
+                <p v-if="!diagnosis.result.assessment || diagnosis.result.analysis_after_checks"><strong>下一步建议：</strong>{{ diagnosis.result.suggestion }}</p>
                 <small>基于本次请求时的已提交记录 · {{ diagnosis.result.model }} · 刷新只读取已保存结果</small>
               </template>
               <p v-if="diagnosis.status === 'pending'">无需重复发起；可刷新读取。超过90秒仍未完成时可主动再次请求。</p>

@@ -21,6 +21,11 @@ export interface LearningDiagnosis {
   created_at: string
   finished_at: string | null
   result: null | { status: string; summary: string; engine?: string; model?: string;
+    teaching?: { observation: string; background: string[]; skills: { skill_id: string; title: string; prerequisite: string }[] };
+    skill_gaps?: { skill_id: string; statement: string; supporting_evidence_ids: string[]; uncertainty: string; confidence: string }[];
+    analysis_after_checks?: boolean;
+    skill_checks?: { id: string; skill_id: string; question: string; options: { value: string; text: string }[] }[];
+    assessment?: { summary: string; suggestion: string; skills: { skill_id: string; correct: boolean; answer: string; feedback: string }[] };
     hypotheses?: { statement: string; supporting_evidence_ids: string[]; uncertainty: string; confidence: string }[];
     verification_needs?: string[]; suggestion?: string; next_action?: string;
     observations?: { evidence_id: string; correct: boolean; assisted: boolean; answer: string; reference_answer: string }[] }

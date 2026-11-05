@@ -5,7 +5,7 @@ import { learningRunsApi, type ActivityContent, type LearningCatalog, type Learn
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
-const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor))$/
+const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor)|diagnoses\/[a-f0-9-]{36}\/checks)$/
 
 /** 服务端是进度来源；本机只暂存未确认请求，刷新与切号不会重放学习行为。 */
 export function useLearningRuns() {
@@ -168,7 +168,7 @@ export function useLearningRuns() {
       pending.value = null
       storePending()
       if (navigation !== startedNavigation) return
-      if (/\/(diagnose|tutor)$/.test(operation.path) && route.query.task !== startedTask) return
+      if (/\/(diagnose|tutor|checks)$/.test(operation.path) && route.query.task !== startedTask) return
       readRequest += 1
       reading.value = false
       const wrapped = 'run' in result ? result as LearningMutationResult : null
@@ -248,6 +248,9 @@ export function useLearningRuns() {
   function diagnose(attemptId: string) {
     return command(`/learning/attempts/${attemptId}/diagnose`)
   }
+  function checkSkills(diagnosisId: string, answers: Record<string, string>) {
+    return command(`/learning/diagnoses/${diagnosisId}/checks`, { answers })
+  }
   function tutor(target: string, targetKind: 'activities' | 'attempts', requestKind: 'hint' | 'explanation', question: string) {
     if (!question.trim()) return
     return command(`/learning/${targetKind}/${target}/tutor`, { request_kind: requestKind, student_question: question.trim() })
@@ -288,6 +291,6 @@ export function useLearningRuns() {
   }, { flush: 'sync' })
   restorePending()
   return { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
-    load, readCurrent, readResult, create, open, control, enter, acknowledge, help, submit, recover, diagnose, tutor, adjust,
+    load, readCurrent, readResult, create, open, control, enter, acknowledge, help, submit, recover, diagnose, checkSkills, tutor, adjust,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }
