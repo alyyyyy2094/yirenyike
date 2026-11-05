@@ -2,6 +2,7 @@
 import LearningDecisionHistory from '@/features/learning-runs/LearningDecisionHistory.vue'
 import LearningTutoringHistory from '@/features/learning-runs/LearningTutoringHistory.vue'
 import { tutoringAvailability, tutoringUnavailable } from '@/features/learning-runs/tutoringFeedback'
+import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
@@ -159,12 +160,12 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <button v-for="activity in pendingEffects" :key="activity.id" :disabled="disabled" @click="tasks.recover(activity.attempt!.id)">恢复「{{ activity.title }}」结果</button></section>
       <section v-if="lastResult" ref="resultElement" class="card result" aria-live="polite"><h2>{{ lastResult.receipt.correct ? '本次作答正确' : '本次作答还需练习' }}</h2>
         <p v-if="resultActivity" class="muted">对应活动：{{ resultActivity.title }}</p>
-        <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p><p>{{ lastResult.explanation }}</p>
+        <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p><LearningMarkdown :content="lastResult.explanation" />
         <div class="effects"><span v-for="(state, effect) in lastResult.receipt.effects" :key="effect">{{ effectLabels[effect] ?? effect }}：{{ state === 'success' ? '已同步' : '待同步' }}</span></div></section>
       <section v-if="currentRun.status === 'active' && currentActivity && !pendingEffects.length" class="card execution">
         <div class="section-title"><BookOpen :size="18" /><h2>{{ currentActivity.title }}</h2><span>{{ modeLabels[currentActivity.mode] }}</span></div>
         <template v-if="view && view.activityId === currentActivity.id">
-          <div v-if="view.content.body" class="lesson">{{ view.content.body }}</div>
+          <LearningMarkdown v-if="view.content.body" class="lesson" :content="view.content.body" />
           <template v-else><p class="question">{{ view.content.question_description }}</p>
             <label v-for="(option, index) in view.content.question_options" :key="option" class="option" :class="{ checked: choice === 'ABCD'[index] }"><input v-model="choice" type="radio" name="learning-answer" :value="'ABCD'[index]" :disabled="disabled" />{{ option }}</label>
             <p v-if="hint" class="message hint"><Lightbulb :size="16" />{{ hint }}</p>
@@ -240,6 +241,6 @@ textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 14px;
 .task-list { margin-top: 30px; } .task-card strong { font-weight: 500; font-size: 15px; } .task-card span { color: var(--color-primary); font-size: 12px; } .task-card small { display: block; margin-top: 13px; } .list-heading { margin-bottom: 15px; }
 .selected { border-color: var(--color-primary); } .back { display: flex; margin: 0 0 18px; border: 0; padding-left: 0; background: none; } .task-header { align-items: flex-start; } .task-header h2 { margin-top: 8px; } .task-header p { margin-bottom: 0; }
 .activity-list { padding: 0; list-style: none; margin: 20px 0; } .activity-list li { padding: 12px 0; border-bottom: 1px solid var(--bg-divider); font-size: 13px; line-height: 1.8; } .activity-list li > span { display: inline-block; min-width: 84px; color: var(--color-primary); font-size: 12px; } .activity-list small { display: block; margin-left: 84px; }
-.lesson, .question { white-space: pre-wrap; line-height: 1.95; font-size: 14px; margin-bottom: 24px; } .option { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--bg-divider); border-radius: 8px; padding: 14px; margin-bottom: 10px; cursor: pointer; font-size: 13px; } .checked { border-color: var(--color-primary); } .execution .actions { margin-top: 22px; } .hint { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; } .effects { display: flex; flex-wrap: wrap; gap: 10px 20px; color: var(--text-tertiary); font-size: 11px; } .result > svg { color: var(--color-primary); margin-bottom: 14px; }
+.question { white-space: pre-wrap; } .lesson, .question { line-height: 1.95; font-size: 14px; margin-bottom: 24px; } .option { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--bg-divider); border-radius: 8px; padding: 14px; margin-bottom: 10px; cursor: pointer; font-size: 13px; } .checked { border-color: var(--color-primary); } .execution .actions { margin-top: 22px; } .hint { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; } .effects { display: flex; flex-wrap: wrap; gap: 10px 20px; color: var(--text-tertiary); font-size: 11px; } .result > svg { color: var(--color-primary); margin-bottom: 14px; }
 @media (max-width: 680px) { .learning-tasks { padding: 20px 16px 40px; } .card { padding: 18px; } .task-header { flex-direction: column; } .page-heading { align-items: flex-start; } .list-heading { flex-wrap: wrap; } .pending { align-items: flex-start; flex-direction: column; } }
 </style>
