@@ -99,6 +99,22 @@
       "title": "Diagnosis",
       "type": "string"
     },
+    "diagnosis_next_action": {
+      "anyOf": [
+        {
+          "enum": [
+            "review_rule",
+            "practice_with_help"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Diagnosis Next Action"
+    },
     "completion_policy": {
       "additionalProperties": true,
       "title": "Completion Policy",

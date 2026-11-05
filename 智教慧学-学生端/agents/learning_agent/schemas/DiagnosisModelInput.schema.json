@@ -195,6 +195,47 @@
       "title": "ProposalBasis",
       "type": "object"
     },
+    "RemediationContext": {
+      "additionalProperties": false,
+      "properties": {
+        "rule_version": {
+          "const": "repeated-errors-after-help.v1",
+          "title": "Rule Version",
+          "type": "string"
+        },
+        "evidence_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "assisted_evidence_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "title": "Assisted Evidence Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rule_version",
+        "evidence_ids",
+        "assisted_evidence_ids"
+      ],
+      "title": "RemediationContext",
+      "type": "object"
+    },
     "SubmittedEvidence": {
       "additionalProperties": false,
       "properties": {
@@ -368,6 +409,17 @@
       "maxItems": 3,
       "title": "Diagnosis Choices",
       "type": "array"
+    },
+    "remediation_context": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RemediationContext"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

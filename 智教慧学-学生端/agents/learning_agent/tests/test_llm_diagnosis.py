@@ -93,6 +93,36 @@ class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result.call_record.usage.model_requests,1)
             self.transport.complete.assert_awaited_once()
 
+    def support(self):
+        self.choices()
+        self.raw['evidence'].insert(0,{**self.raw['evidence'][0],'evidence_id':'fixture:previous','assisted':False})
+        self.raw['remediation_context']=dict(rule_version='repeated-errors-after-help.v1',
+            evidence_ids=['fixture:previous','fixture:attempt'],assisted_evidence_ids=['fixture:attempt'])
+
+    async def test_support_uses_aliases_and_still_allows_collect(self):
+        self.support()
+        self.transport.complete.return_value=Completion('{"choice_id":"collect"}',10,5)
+        result=await self.invoke()
+        self.assertTrue(result.success)
+        self.assertEqual(result.proposal.next_action,'collect_evidence')
+        payload=json.loads(self.transport.complete.call_args.args[0][1]['content'])
+        self.assertEqual(payload['remediation_context']['evidence_ids'],['证据1','证据2'])
+        self.assertEqual(payload['remediation_context']['assisted_evidence_ids'],['证据2'])
+        self.assertNotIn('fixture:',str(payload))
+
+    def test_forged_support_or_help_fails_before_network(self):
+        self.support()
+        for issue in ('future','correct','help','order','version','no_choices'):
+            raw=deepcopy(self.raw)
+            if issue=='future':raw['remediation_context']['evidence_ids'][0]='future'
+            elif issue=='correct':raw['evidence'][0].update(answer='B',correct=True)
+            elif issue=='help':raw['remediation_context']['assisted_evidence_ids']=['fixture:previous']
+            elif issue=='order':raw['remediation_context']['evidence_ids'].reverse()
+            elif issue=='version':raw['remediation_context']['rule_version']='unreviewed'
+            else:raw['diagnosis_choices']=[]
+            with self.subTest(issue=issue),self.assertRaises(ValidationError):DiagnosisModelInput.model_validate(raw)
+        self.transport.complete.assert_not_called()
+
     def test_choice_scope_duplicate_and_wrong_evidence_rejected_before_network(self):
         self.choices()
         for issue in ('scope','duplicate','evidence','correct'):

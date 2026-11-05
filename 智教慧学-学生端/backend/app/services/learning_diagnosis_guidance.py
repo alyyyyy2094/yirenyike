@@ -3,7 +3,7 @@ from app.schemas.learning_diagnosis import DiagnosisContent
 from app.services.learning_inorder_guidance import inorder_problem
 
 
-def diagnosis_choices(scope, evidence, focus_id):
+def diagnosis_choices(scope, evidence, focus_id, remediation_context=None):
     if scope != 'binary_tree.inorder':
         return []
     facts = []
@@ -23,6 +23,8 @@ def diagnosis_choices(scope, evidence, focus_id):
     focus = facts[-1][0]
     summary = f'本窗口共{len(facts)}次已提交作答，{sum(not e["correct"] for e in evidence)}次错误。' + facts[-1][1]
     summary += '选项结果不足以确认思考过程或长期掌握程度。'
+    if remediation_context:
+        summary += '最近两道不同结构的已同步作答均错误，且至少一次已使用帮助；可考虑先做短程补习核验，困难原因仍不确定。'
     common = dict(summary=summary, verification_needs=['请口述每棵子树“左子树、根、右子树”的递归顺序，并逐步演示自己的排序依据。'])
     collect = dict(choice_id='collect', **common, status='insufficient_evidence', hypotheses=[],
         next_action='collect_evidence', suggestion='先说明自己的分步过程，再核验与参考不同的位置；本次不确定困难原因。')

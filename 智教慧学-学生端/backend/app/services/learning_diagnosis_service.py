@@ -9,9 +9,10 @@ from sqlalchemy import select
 from app.models.learning_run import LearningDiagnosis, LearningAttempt, LearningActivity, LearnerCourseState
 from app.schemas.learning_diagnosis import DiagnosisContent
 from app.services.learning_catalog import digest
-from app.services.learning_run_service import LearningRunService, now, uid
+from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.planning_client import PlanningClient
 from app.services.learning_diagnosis_guidance import diagnosis_choices
+from app.services.learning_blockage import remediation_context
 
 
 def public_diagnosis(row):
@@ -49,7 +50,7 @@ class LearningDiagnosisService:
         raw = [dict(id=a.id, resource_id=a.resource_id, version=a.resource_version, answer=a.answer,
                     correct=a.correct, score=a.score, assisted=a.assisted, status=a.status, effects=a.effects) for a in rows]
         stamps = dict(goal=run.goal, goal_version=run.goal_version, scope=run.scope, uid=run.node_uid, receipts=raw)
-        evidence, choices, problem, catalog = [], [], None, None
+        evidence, choices, resources, support, problem, catalog = [], [], [], None, None, None
         try:
             catalog = await self.control._catalog(db, run)
             stamps['catalog_version'] = catalog.revision
@@ -58,6 +59,7 @@ class LearningDiagnosisService:
                     raise HTTPException(409, '判分或学习记录同步未完成')
                 source = next(a for a in activities if a.id == attempt.activity_id)
                 resource = await self.control._resource(db, run, source)
+                resources.append(resource)
                 content = resource.content
                 if (attempt.resource_id, attempt.resource_version) != (resource.id, resource.version):
                     raise HTTPException(409, '作答资源版本不一致')
@@ -68,13 +70,16 @@ class LearningDiagnosisService:
                     capability_id=run.node_uid, body=content['question_description'], options=content['question_options'],
                     answer=attempt.answer, reference_answer=answer, reference_explanation=content['question_explanation'],
                     correct=attempt.correct, score=float(attempt.score) if attempt.score is not None else None, assisted=attempt.assisted))
-            choices = diagnosis_choices(run.scope, evidence, focus.id)
+            if run.scope == 'binary_tree.inorder':
+                support = remediation_context(rows[-2:], resources[-2:], EFFECTS)
+            choices = diagnosis_choices(run.scope, evidence, focus.id, support)
         except (HTTPException, KeyError, StopIteration, TypeError, ValueError):
             problem = '资源、判分或学习记录尚未就绪，请先恢复记录或核对资源；本次不做学习困难判断。'
         stamps.update(evidence=evidence, problem=problem)
         if run.scope == 'binary_tree.inorder':
             stamps['diagnosis_choices'] = choices
-        return evidence, digest(stamps), catalog, problem, choices
+            stamps['remediation_context'] = support
+        return evidence, digest(stamps), catalog, problem, choices, support
 
     async def read(self, db, student, attempt_id):
         await self._focus(db, student, attempt_id)
@@ -91,7 +96,7 @@ class LearningDiagnosisService:
         if prior:
             return dict(run=await self.control.read(db, student, run.id))
         self.control._version(run, body.expected_version)
-        evidence, signature, catalog, problem, choices = await self._snapshot(db, run, focus)
+        evidence, signature, catalog, problem, choices, support = await self._snapshot(db, run, focus)
         rows = list((await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student,
             LearningDiagnosis.run_id == run.id).execution_options(populate_existing=True))).scalars().all())
         for row in rows:
@@ -132,6 +137,8 @@ class LearningDiagnosisService:
             capability_id=run.node_uid, evidence=evidence), context=context)
         if choices:
             payload['model_input']['diagnosis_choices'] = choices
+        if support:
+            payload['model_input']['remediation_context'] = support
         row.model_input = deepcopy(payload)
         diagnosis_id, run_id, task_version = row.id, run.id, run.version
         await db.commit()
@@ -145,7 +152,7 @@ class LearningDiagnosisService:
         row = await db.get(LearningDiagnosis, diagnosis_id, populate_existing=True)
         if row.status != 'pending':
             return dict(run=await self.control.read(db, student, run_id))
-        _, current_signature, _, current_problem, _ = await self._snapshot(db, run, focus)
+        _, current_signature, _, current_problem, _, _ = await self._snapshot(db, run, focus)
         if current_signature != signature or current_problem or run.version != task_version:
             row.status, row.error_code = 'stale', 'EVIDENCE_CHANGED'
         else:

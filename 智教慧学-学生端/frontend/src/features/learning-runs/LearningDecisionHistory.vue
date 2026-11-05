@@ -9,6 +9,10 @@ const labels: Record<string, string> = {
   failed: '本次分析未能完成，仍可继续原活动', deferred: '暂时不能提供调整，仍可继续原活动',
   stale: '学习进度已有变化，本次建议不再适用', cancelled: '本次分析已取消',
 }
+const actionLabels: Record<string, string> = { review_rule: '规则回顾', practice_with_help: '分步练习' }
+function readableReason(reason: string) {
+  return reason.replace(/\b(?:review_rule|practice_with_help)\b/g, value => actionLabels[value]!)
+}
 </script>
 
 <template>
@@ -18,7 +22,7 @@ const labels: Record<string, string> = {
       <h3>{{ labels[decision.status] ?? '分析记录已保存' }}</h3>
       <p v-if="decision.evidence_ids.length">依据本任务内 {{ decision.evidence_ids.length }} 次已提交作答；原因仍需核验。</p>
       <template v-if="decision.proposal">
-        <p>{{ decision.proposal.reason }}</p>
+        <p>{{ readableReason(decision.proposal.reason) }}</p>
         <ol><li v-for="(activity, index) in decision.proposal.activities" :key="index">{{ activity.mode === 'learn' ? '阅读' : '练习' }}：{{ activity.title }}</li></ol>
         <p v-if="decision.proposal.activities.length">补习后返回原活动，独立验证要求保持不变。</p>
         <div v-if="decision.status === 'awaiting_confirmation' && run.status === 'active'">

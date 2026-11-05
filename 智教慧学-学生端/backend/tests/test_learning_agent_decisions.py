@@ -63,6 +63,53 @@ class DecisionTests(unittest.IsolatedAsyncioTestCase):
             run = await self.finish_current(run)
         self.assertEqual(self.session.scalar(select(func.count()).select_from(LearningAgentDecision)), 0)
 
+    async def test_support_context_and_diagnosis_action_are_forwarded(self):
+        run,row=await self.trouble()
+        model=ModelStub()
+        await LearningAgentDecisionService(model).process(self.db,101,row.id)
+        source=model.payloads[0]['model_input']
+        context=source['remediation_context']
+        self.assertEqual(context['evidence_ids'],row.evidence_ids)
+        self.assertEqual(context['assisted_evidence_ids'],[row.evidence_ids[0]])
+        self.assertIn('不同结构',source['diagnosis_choices'][0]['summary'])
+        self.assertEqual(model.local[0]['model_input']['diagnosis_next_action'],'review_rule')
+
+    async def test_practice_action_rejects_reading_only_and_preserves_ledger(self):
+        run,row=await self.trouble()
+        model=ModelStub()
+        model.choice='demonstrate'
+        async def diagnose(payload):
+            return await DiagnosisStub.diagnose(model,payload)
+        model.diagnose=diagnose
+        await LearningAgentDecisionService(model).process(self.db,101,row.id)
+        self.assertEqual(model.local[0]['model_input']['diagnosis_next_action'],'practice_with_help')
+        self.assertEqual(row.status,'failed')
+        self.assertEqual(self.session.scalar(select(func.count()).select_from(ExerciseRecord)),2)
+
+    async def test_practice_patch_returns_without_independent_credit(self):
+        run,row=await self.trouble()
+        model=ModelStub()
+        model.choice='demonstrate'
+        async def diagnose(payload):
+            return await DiagnosisStub.diagnose(model,payload)
+        original=model.replan_local
+        async def practice(payload):
+            result=await original(payload)
+            c=next(c for c in payload['model_input']['candidates'] if 'practice' in c['modes'])
+            result['proposal']['draft']['activities']=[dict(candidate_id=c['candidate_id'],resource_version=c['resource_version'],mode='practice')]
+            return result
+        model.diagnose,model.replan_local=diagnose,practice
+        service=LearningAgentDecisionService(model)
+        await service.process(self.db,101,row.id)
+        self.assertEqual(row.status,'awaiting_confirmation')
+        adjusted=await service.adjust(self.db,101,run['id'],row.id,
+            AdjustmentCommand(**self.body(run).model_dump(),proposal_id=row.proposal['proposal_id']),'confirm')
+        returned=await self.finish_current(adjusted)
+        self.assertEqual(returned['current_activity_id'],row.return_activity_id)
+        self.assertEqual(returned['independent_passed'],0)
+        self.assertEqual(returned['completion_policy'],run['completion_policy'])
+        self.assertEqual(returned['agent_budget']['reserved'],adjusted['agent_budget']['reserved'])
+
     async def test_wrong_without_help_never_queues(self):
         run = await self.finish_current(await self.active())
         for _ in range(2):

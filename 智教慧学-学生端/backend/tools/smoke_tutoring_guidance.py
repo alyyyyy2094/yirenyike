@@ -8,7 +8,7 @@ import httpx
 from sqlalchemy import select, func
 from smoke_learning_run import PASSWORD, command, solve, cleanup, async_session, engine
 from app.models import ExerciseRecord
-from app.models.learning_run import LearningAgentCall, LearningTutoring, LearningAttempt, LearningResource, LearningDiagnosis
+from app.models.learning_run import LearningAgentCall, LearningTutoring, LearningAttempt, LearningResource, LearningDiagnosis, LearningAgentDecision
 from app.schemas.learning_tutoring import check_hint
 
 
@@ -20,8 +20,11 @@ async def save_audit(ids, path):
             calls = (await db.execute(select(LearningAgentCall).where(LearningAgentCall.stu_id == student))).scalars().all()
             tutorings = (await db.execute(select(LearningTutoring).where(LearningTutoring.stu_id == student))).scalars().all()
             diagnoses = (await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student))).scalars().all()
+            decisions = (await db.execute(select(LearningAgentDecision).where(LearningAgentDecision.stu_id == student))).scalars().all()
             audit.append(dict(student_id=student,calls=[dict(role=r.role,status=r.status,usage=r.usage) for r in calls],
                 diagnoses=[dict(status=r.status,error_code=r.error_code,model_input=r.model_input,result=r.result) for r in diagnoses],
+                decisions=[dict(id=r.id,status=r.status,error_code=r.error_code,evidence_ids=r.evidence_ids,
+                    diagnosis_id=r.diagnosis_id,proposal=r.proposal,return_activity_id=r.return_activity_id) for r in decisions],
                 tutorings=[dict(status=r.status,error_code=r.error_code,call_record=r.call_record) for r in tutorings]))
     path.write_text(json.dumps(audit,ensure_ascii=False,indent=2),encoding='utf-8')
 

@@ -38,11 +38,15 @@ async def main(args):
                             student=account['stu_id']
                             login=await call('POST','/auth/login',body=dict(email=email,password=PASSWORD))
                             headers={'Authorization':'Bearer '+login['access_token']}
+                            # 发出首次模型请求前持久记录尝试，失败/中断也不能重置两个任务上限。
+                            trial_record=dict(scope=scope,scenario=scenario,trial=trial,status='started',stage='planning',student_id=student)
+                            attempts.append(trial_record)
+                            attempt_file.write_text(json.dumps(attempts,ensure_ascii=False,indent=2),encoding='utf-8')
                             run=await call('POST','/learning/runs',headers,dict(request_id=str(uuid4()),course_id=1,
                                 goal='独立完成中序遍历' if scope=='binary_tree.inorder' else '独立推演栈的入栈出栈顺序',
                                 scope=scope,scope_confirmed=True,minutes=120))
                             if run['status']!='awaiting_confirmation':
-                                attempts.append(dict(scope=scope,scenario=scenario,trial=trial,status=run['status'],stage='planning'))
+                                trial_record.update(status=run['status'],stage='planning')
                                 continue
                             run=await call('POST',f"/learning/runs/{run['id']}/commands",headers,command(run,action='confirm',decision_id=run['proposal']['decision_id']))
                             for index in range(3 if scope=='stack.lifo' else 2):
@@ -70,7 +74,7 @@ async def main(args):
                                 if run['decisions'] and run['decisions'][-1]['status'] not in ('queued','diagnosing','waiting_diagnosis','awaiting_patch'):break
                                 await asyncio.sleep(.5)
                             decision=run['decisions'][-1]
-                            attempts.append(dict(scope=scope,scenario=scenario,trial=trial,status=decision['status'],stage='decision'))
+                            trial_record.update(status=decision['status'],stage='decision')
                             if decision['status']=='awaiting_confirmation':
                                 async with async_session() as db:
                                     persisted=await db.get(LearningAgentDecision,decision['id'])

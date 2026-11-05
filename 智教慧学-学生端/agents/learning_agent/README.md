@@ -6,6 +6,8 @@
 
 本增量的字段/历史兼容见[诊断事实接口](../../docs/interfaces/Agent诊断事实选择与补习返回-2026-11-05.md)，真实采证与隔离补习页面边界见[验收](../../docs/verification/Agent诊断事实选择与补习返回验收-2026-11-05.md)。需与本轮后端配套部署；旧客户端不传方向的自由生成不具备本轮中序事实保障。
 
+补习选择增量：诊断可选 `remediation_context` 包含规则版本及最近两项错答/受助证据ID，后端与受阻调度共用不同变式、全同步及至少一次受助条件；Agent核对窗口、错答与帮助，模型只见短别名。该事实仅支持考虑短程核验，原因仍不确定，collect仍允许。局部规划可选 `diagnosis_next_action` 保留review_rule/practice_with_help；后一动作的proposed安排必须含practice，双端拒绝只阅读，允许no_change/needs_resources。公开API与预算不变，需配套更新DiagnosisModelInput及LocalReplanInput两份Schema；字段见[补习衔接接口](../../docs/interfaces/Agent补习选择依据与动作衔接-2026-11-05.md)，真实模型与页面边界见[验收](../../docs/verification/Agent补习选择依据与动作衔接验收-2026-11-05.md)。
+
 以下按日期倒序保留历史增量，不代表当前新增：
 
 **2026-11-03 诊断增量**：真实诊断已接通，8081提供受保护 `/diagnose`，`llm_diagnosis.py`只消费后端已提交回执窗口。输出暂定原因、错答证据、不确定性及下一步核验/建议，无工具或业务写入权限；一次委托1次模型调用。诊断持久幂等和每尝试2次/每任务4次预留由后端承担，当时未含跨角色总预算，现行预算见页首。新增4份Diagnosis模型Schema，原15份保持兼容；旧 `diagnosis-sample` 仍只是手写契约，不是真实推理入口。详见[诊断接口](../../docs/interfaces/诊断Agent真实闭环-2026-11-03.md)和[新对话交接](../../docs/engineering/Agent开发交接-2026-11-03.md)。

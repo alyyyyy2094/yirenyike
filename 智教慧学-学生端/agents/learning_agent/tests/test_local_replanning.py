@@ -35,6 +35,26 @@ class LocalReplanTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.call_record.prompt_tokens, 100)
         self.assertEqual(self.transport.complete.await_count, 1)
 
+    async def test_practice_action_cannot_be_replaced_by_reading(self):
+        self.request=self.request.model_copy(update={'diagnosis_next_action':'practice_with_help'})
+        result=await self.invoke()
+        self.assertFalse(result.success)
+        self.assertEqual(result.error.code,'LOCAL_ACTION_MISMATCH')
+        self.assertEqual(result.call_record.usage['model_requests'],1)
+        for status in ('no_change','needs_resources'):
+            self.draft.update(status=status,activities=[])
+            self.assertTrue((await self.invoke()).success)
+
+    async def test_practice_action_accepts_practice_and_reaches_payload(self):
+        raw=self.request.model_dump()
+        raw['diagnosis_next_action']='practice_with_help'
+        raw['candidates'][0]['modes']=['practice']
+        self.request=LocalReplanInput.model_validate(raw)
+        self.draft['activities'][0]['mode']='practice'
+        self.assertTrue((await self.invoke()).success)
+        payload=json.loads(self.transport.complete.call_args.args[0][1]['content'])
+        self.assertEqual(payload['input']['diagnosis_next_action'],'practice_with_help')
+
     async def test_candidate_injection_rejected_without_repair_call(self):
         self.draft['activities'][0]['candidate_id'] = 'other:account'
         result = await self.invoke()

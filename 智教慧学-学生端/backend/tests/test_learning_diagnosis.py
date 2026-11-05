@@ -87,6 +87,7 @@ class LearningDiagnosisTests(unittest.IsolatedAsyncioTestCase):
         await self.diagnostic.request(self.db,101,focus,self.body(run))
         payload=self.diagnostic_model.payloads[0]
         self.assertEqual([e['evidence_id'] for e in payload['model_input']['evidence']],[focus])
+        self.assertNotIn('remediation_context',payload['model_input'])
         for activity in run['activities']:
             if activity['attempt'] is None:
                 resource=self.session.get(LearningResource,self.session.get(LearningActivity,activity['id']).resource_id)
@@ -170,6 +171,7 @@ class LearningDiagnosisTests(unittest.IsolatedAsyncioTestCase):
         content=result['run']['diagnoses'][-1]['result']
         self.assertEqual(content['status'],'insufficient_evidence')
         self.assertEqual(content['hypotheses'],[])
+        self.assertNotIn('remediation_context',self.diagnostic_model.payloads[-1]['model_input'])
 
     async def test_failure_budget_two_per_attempt_and_same_command_no_retry(self):
         run,focus=await self.submitted()

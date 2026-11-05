@@ -7,7 +7,8 @@ from app.models.learning_run import (LearningAgentDecision, LearningActivity, Le
 from app.schemas.learning_run import RunCommand
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.learning_catalog import digest
-from app.services.learning_topics import variant, policy_for
+from app.services.learning_topics import policy_for
+from app.services.learning_blockage import synced_wrong_pair, remediation_context
 from app.services import learning_agent_budget as budget
 
 
@@ -26,16 +27,12 @@ async def enqueue(db, run):
         LearningAttempt.stu_id == run.stu_id, LearningAttempt.submitted_at.is_not(None))
         .order_by(LearningAttempt.submitted_at.desc(), LearningAttempt.id.desc()).limit(2)
         .execution_options(populate_existing=True))).scalars().all())[::-1]
-    if len(rows) != 2 or any(a.status != 'synced' or a.correct is not False or
-        any(a.effects.get(k) != 'success' for k in ('grading', *EFFECTS)) for a in rows) or not any(a.assisted for a in rows):
+    if not synced_wrong_pair(rows, EFFECTS):
         return
     control = LearningRunService()
     activities = {a.id: a for a in await control._activities(db, run)}
     resources = [await control._resource(db, run, activities[a.activity_id]) for a in rows]
-    if resources[0].id == resources[1].id or not all(variant(r) for r in resources) or variant(resources[0]) == variant(resources[1]):
-        return
-    if any(a.answer not in ('A', 'B', 'C', 'D') or a.answer == r.content['question_answer']
-        for a, r in zip(rows, resources)):
+    if not remediation_context(rows, resources, EFFECTS):
         return
     existing = (await db.execute(select(LearningAgentDecision).where(LearningAgentDecision.run_id == run.id,
         LearningAgentDecision.stu_id == run.stu_id))).scalars().all()
@@ -89,6 +86,7 @@ class LearningAgentDecisionService:
             diagnosis=diagnosis.result, candidates=candidates, remaining=remaining)
         return dict(schema_version='learning-local-replan.v0.1', decision_id=row.id, scope=run.scope,
             goal=run.goal, evidence_ids=row.evidence_ids, diagnosis=diagnosis.result['summary'],
+            diagnosis_next_action=diagnosis.result['next_action'],
             completion_policy=policy_for(run), return_activity_id=anchor.id, candidates=candidates,
             remaining_minutes=remaining, basis_digest=digest(basis))
 
@@ -191,6 +189,8 @@ class LearningAgentDecisionService:
         if set(proposal) != {'context', 'basis_digest', 'proposal_id', 'draft'} or not isinstance(record.get('model'), str):
             raise HTTPException(409, '局部建议包含越界字段')
         draft = LocalDraft.model_validate(proposal['draft']).model_dump()
+        if source.get('diagnosis_next_action') == 'practice_with_help' and draft['status'] == 'proposed' and not any(s['mode'] == 'practice' for s in draft['activities']):
+            raise HTTPException(409, '逐步练习建议缺少补习练习')
         allowed = {c['candidate_id']: c for c in source['candidates']}
         used, minutes = set(), 0
         for step in draft['activities']:
