@@ -141,6 +141,61 @@
       ],
       "title": "ProposalBasis",
       "type": "object"
+    },
+    "SkillGap": {
+      "additionalProperties": false,
+      "properties": {
+        "statement": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "supporting_evidence_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Supporting Evidence Ids",
+          "type": "array"
+        },
+        "uncertainty": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Uncertainty",
+          "type": "string"
+        },
+        "confidence": {
+          "enum": [
+            "low",
+            "moderate"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "skill_id": {
+          "enum": [
+            "stack_top",
+            "state_tracking",
+            "sequence_feasibility"
+          ],
+          "title": "Skill Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement",
+        "supporting_evidence_ids",
+        "uncertainty",
+        "confidence",
+        "skill_id"
+      ],
+      "title": "SkillGap",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -165,6 +220,14 @@
       },
       "maxItems": 3,
       "title": "Hypotheses",
+      "type": "array"
+    },
+    "skill_gaps": {
+      "items": {
+        "$ref": "#/$defs/SkillGap"
+      },
+      "maxItems": 3,
+      "title": "Skill Gaps",
       "type": "array"
     },
     "verification_needs": {

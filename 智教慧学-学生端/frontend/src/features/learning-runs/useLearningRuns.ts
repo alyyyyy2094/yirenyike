@@ -5,7 +5,7 @@ import { learningRunsApi, type ActivityContent, type LearningCatalog, type Learn
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
-const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/commands)?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor))$/
+const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor)|diagnoses\/[a-f0-9-]{36}\/checks)$/
 
 /** 服务端是进度来源；本机只暂存未确认请求，刷新与切号不会重放学习行为。 */
 export function useLearningRuns() {
@@ -29,6 +29,18 @@ export function useLearningRuns() {
   const lastResult = ref<{ receipt: LearningReceipt; explanation: string } | null>(null)
   const currentActivity = computed(() => currentRun.value?.activities.find(a => a.id === currentRun.value?.current_activity_id) ?? null)
   const pendingEffects = computed(() => currentRun.value?.activities.filter(a => a.attempt?.status === 'graded') ?? [])
+  let disposed = false
+  let polling: ReturnType<typeof setTimeout> | undefined
+  function stopPolling() { if (polling) clearTimeout(polling); polling = undefined }
+  function schedulePolling() {
+    stopPolling()
+    if (disposed) return
+    if (!currentRun.value?.decisions?.some(d => ['queued', 'diagnosing', 'waiting_diagnosis', 'awaiting_patch'].includes(d.status)) || currentRun.value.status !== 'active') return
+    polling = setTimeout(async () => {
+      if (!busy.value && !reading.value) await readCurrent()
+      schedulePolling()
+    }, 2500)
+  }
   let epoch = 0
   let navigation = 0
   let readRequest = 0
@@ -36,7 +48,7 @@ export function useLearningRuns() {
   let resultRequest = 0
   const requestedTask = computed(() => typeof route.query.task === 'string' ? route.query.task : null)
   // 离页后只保留已存的未确认命令，迟到结果不得再导航或更新界面。
-  onScopeDispose(() => { epoch += 1 })
+  onScopeDispose(() => { epoch += 1; disposed = true; stopPolling() })
 
   function storageKey() {
     try { return accountStorageKey('learning-pending:v1') } catch { return null }
@@ -59,6 +71,7 @@ export function useLearningRuns() {
   function adopt(run: LearningRun) {
     if (currentRun.value?.id === run.id && currentRun.value.version > run.version) return
     currentRun.value = run
+    schedulePolling()
     const index = runs.value.findIndex(r => r.id === run.id)
     if (index < 0) runs.value.unshift(run)
     else runs.value[index] = run
@@ -155,7 +168,7 @@ export function useLearningRuns() {
       pending.value = null
       storePending()
       if (navigation !== startedNavigation) return
-      if (/\/(diagnose|tutor)$/.test(operation.path) && route.query.task !== startedTask) return
+      if (/\/(diagnose|tutor|checks)$/.test(operation.path) && route.query.task !== startedTask) return
       readRequest += 1
       reading.value = false
       const wrapped = 'run' in result ? result as LearningMutationResult : null
@@ -229,14 +242,21 @@ export function useLearningRuns() {
     if (pending.value) return
     return mutate({ path: `/learning/attempts/${attemptId}/recover`, body: {} })
   }
+  function adjust(decisionId: string, proposalId: string, action: 'confirm' | 'dismiss') {
+    if (currentRun.value) return command(`/learning/runs/${currentRun.value.id}/adjustments/${decisionId}/${action}`, { proposal_id: proposalId })
+  }
   function diagnose(attemptId: string) {
     return command(`/learning/attempts/${attemptId}/diagnose`)
   }
-  function tutor(target: string, targetKind: 'activities' | 'attempts', requestKind: 'hint' | 'explanation', question: string) {
+  function checkSkills(diagnosisId: string, answers: Record<string, string>) {
+    return command(`/learning/diagnoses/${diagnosisId}/checks`, { answers })
+  }
+  function tutor(target: string, targetKind: 'activities' | 'attempts', requestKind: 'hint' | 'explanation', question: string, relatedSources = false) {
     if (!question.trim()) return
-    return command(`/learning/${targetKind}/${target}/tutor`, { request_kind: requestKind, student_question: question.trim() })
+    return command(`/learning/${targetKind}/${target}/tutor`, { request_kind: requestKind, student_question: question.trim(), knowledge_scope: relatedSources && requestKind === 'explanation' ? 'related_sources' : 'current_material' })
   }
   watch(() => route.query.task, () => {
+    stopPolling()
     navigation += 1
     resultRequest += 1
     resultLoading.value = false
@@ -249,6 +269,7 @@ export function useLearningRuns() {
     void readCurrent()
   }, { flush: 'sync' })
   watch(() => auth.token, () => {
+    stopPolling()
     epoch += 1
     runs.value = []
     catalogs.value = []
@@ -270,6 +291,6 @@ export function useLearningRuns() {
   }, { flush: 'sync' })
   restorePending()
   return { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
-    load, readCurrent, readResult, create, open, control, enter, acknowledge, help, submit, recover, diagnose, tutor,
+    load, readCurrent, readResult, create, open, control, enter, acknowledge, help, submit, recover, diagnose, checkSkills, tutor, adjust,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

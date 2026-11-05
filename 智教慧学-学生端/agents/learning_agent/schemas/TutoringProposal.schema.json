@@ -121,6 +121,23 @@
       "title": "Citation Resource Ids",
       "type": "array"
     },
+    "supplementary_text": {
+      "default": "",
+      "maxLength": 3000,
+      "title": "Supplementary Text",
+      "type": "string"
+    },
+    "supplementary_citation_ids": {
+      "items": {
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Supplementary Citation Ids",
+      "type": "array"
+    },
     "schema_version": {
       "const": "learning-tutoring-model.v0.1",
       "default": "learning-tutoring-model.v0.1",

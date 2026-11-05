@@ -1,0 +1,167 @@
+{
+  "$defs": {
+    "LocalCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "resource_version": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Resource Version",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "modes": {
+          "items": {
+            "enum": [
+              "learn",
+              "practice"
+            ],
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "title": "Modes",
+          "type": "array"
+        },
+        "minutes": {
+          "maximum": 120,
+          "minimum": 1,
+          "title": "Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "resource_version",
+        "title",
+        "modes",
+        "minutes"
+      ],
+      "title": "LocalCandidate",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "learning-local-replan.v0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "decision_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "scope": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Scope",
+      "type": "string"
+    },
+    "goal": {
+      "maxLength": 400,
+      "minLength": 1,
+      "title": "Goal",
+      "type": "string"
+    },
+    "evidence_ids": {
+      "items": {
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "title": "Evidence Ids",
+      "type": "array"
+    },
+    "diagnosis": {
+      "maxLength": 1200,
+      "minLength": 1,
+      "title": "Diagnosis",
+      "type": "string"
+    },
+    "diagnosis_next_action": {
+      "anyOf": [
+        {
+          "enum": [
+            "review_rule",
+            "practice_with_help"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Diagnosis Next Action"
+    },
+    "completion_policy": {
+      "additionalProperties": true,
+      "title": "Completion Policy",
+      "type": "object"
+    },
+    "return_activity_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Return Activity Id",
+      "type": "string"
+    },
+    "candidates": {
+      "items": {
+        "$ref": "#/$defs/LocalCandidate"
+      },
+      "maxItems": 100,
+      "title": "Candidates",
+      "type": "array"
+    },
+    "remaining_minutes": {
+      "maximum": 120,
+      "minimum": 0,
+      "title": "Remaining Minutes",
+      "type": "integer"
+    },
+    "basis_digest": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Basis Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "decision_id",
+    "scope",
+    "goal",
+    "evidence_ids",
+    "diagnosis",
+    "completion_policy",
+    "return_activity_id",
+    "candidates",
+    "remaining_minutes",
+    "basis_digest"
+  ],
+  "title": "LocalReplanInput",
+  "type": "object"
+}

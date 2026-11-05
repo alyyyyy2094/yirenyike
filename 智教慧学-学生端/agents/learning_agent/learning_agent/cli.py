@@ -20,8 +20,9 @@ def export_schemas(destination: Path) -> None:
     from .generic_planning import GenericModelInput, GenericProposal, GenericRun, GenericContext
     from .llm_diagnosis import DiagnosisModelInput, DiagnosisProposal, DiagnosisRun, DiagnosisContext
     from .llm_tutoring import TutoringModelInput, TutoringProposal, TutoringRun, TutoringContext
+    from .local_replanning import LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun
     destination.mkdir(parents=True, exist_ok=True)
-    for model in (PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord,
+    for model in (LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun, PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord,
                   ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun,
                   GenericModelInput, GenericProposal, GenericRun, GenericContext,
                   DiagnosisModelInput, DiagnosisProposal, DiagnosisRun, DiagnosisContext,

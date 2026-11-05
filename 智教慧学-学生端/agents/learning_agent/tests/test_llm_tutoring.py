@@ -12,6 +12,64 @@ from learning_agent.service import create_app
 
 
 class ModelTutoringTests(unittest.IsolatedAsyncioTestCase):
+    def expansion(self):
+        self.raw.update(answer_permission='material_only',target_kind='current_activity',request_kind='explanation',receipt=None)
+        self.raw['source']['options']=[]
+        self.raw['supplementary_sources']=[dict(resource_id='public:princeton-stacks',resource_version='fixture:v2',
+            title='公开栈教材',body='A linear-time algorithm checks stack generability.',options=[],source_kind='public',url='https://algs4.cs.princeton.edu/13stacks/')]
+        self.raw['knowledge_status']='retrieved'
+        self.context=self.context.model_copy(update={k:self.raw[k] for k in ('answer_permission','target_kind')})
+        self.draft.update(supplementary_text='补充教材支持线性时间模拟，每个元素最多进栈和出栈一次。',supplementary_citation_ids=['补充1'])
+        self.transport.complete.return_value=Completion(json.dumps(self.draft,ensure_ascii=False),100,70)
+
+    async def test_expansion_sources_are_aliased_and_links_not_sent_to_model(self):
+        self.expansion()
+        result=await self.agent.assist(TutoringModelInput.model_validate(self.raw),self.context)
+        self.assertTrue(result.success,result)
+        self.assertEqual(result.proposal.supplementary_citation_ids,['public:princeton-stacks'])
+        messages=self.transport.complete.call_args.args[0]
+        payload=json.loads(messages[1]['content'])
+        self.assertEqual(payload['supplementary_sources'][0]['content_id'],'补充1')
+        self.assertNotIn('https://',messages[1]['content'])
+        self.assertNotIn('student_id',messages[1]['content'])
+        self.assertIn('不能泛化到任意二叉树',messages[0]['content'])
+
+    async def test_supplementary_selection_keeps_reviewed_base_explanation(self):
+        self.expansion()
+        self.raw['guidance_choices']=[dict(choice_id='trace',title='已核对步骤',text='这是已核对的当前资料说明。',citation_resource_ids=[self.raw['source']['resource_id']])]
+        self.transport.complete.return_value=Completion(json.dumps(dict(choice_id='trace',supplementary_text=self.draft['supplementary_text'],supplementary_citation_ids=['补充1'])),100,70)
+        result=await self.agent.assist(TutoringModelInput.model_validate(self.raw),self.context)
+        self.assertTrue(result.success,result)
+        self.assertEqual(result.proposal.text,'这是已核对的当前资料说明。')
+        self.assertIn('线性',result.proposal.supplementary_text)
+
+    async def test_reviewed_supplementary_math_can_only_be_selected_not_rewritten(self):
+        self.expansion()
+        self.raw['guidance_choices']=[dict(choice_id='material',title='当前资料',text='结合补充教材理解。',citation_resource_ids=[self.raw['source']['resource_id']])]
+        self.raw['supplementary_choices']=[dict(choice_id='alternative',title='另一个判据',text='合法当且仅当不存在先c再a最后b且a<b<c的三元组。',citation_resource_ids=['public:princeton-stacks'])]
+        for raw,success in ((dict(choice_id='material',supplementary_choice_id='alternative'),True),
+                (dict(choice_id='material',supplementary_choice_id='other'),False),
+                (dict(choice_id='material',supplementary_choice_id='alternative',supplementary_text='把充要条件说反'),False)):
+            self.transport.complete.return_value=Completion(json.dumps(raw),100,70)
+            result=await self.agent.assist(TutoringModelInput.model_validate(self.raw),self.context)
+            self.assertEqual(result.success,success,result)
+            if success:self.assertEqual(result.proposal.supplementary_text,self.raw['supplementary_choices'][0]['text'])
+
+    async def test_unknown_missing_citations_and_invented_link_fail_once(self):
+        self.expansion()
+        for changes in (dict(supplementary_citation_ids=['其他']),dict(supplementary_citation_ids=[]),
+                        dict(supplementary_text='请参考 https://invented.invalid/')):
+            self.transport.complete.reset_mock()
+            self.transport.complete.return_value=Completion(json.dumps(dict(self.draft,**changes)),100,70)
+            result=await self.agent.assist(TutoringModelInput.model_validate(self.raw),self.context)
+            self.assertFalse(result.success,result)
+            self.transport.complete.assert_awaited_once()
+
+    def test_expansion_cannot_enter_unsubmitted_hint_or_spoof_read_status(self):
+        self.expansion()
+        for changes in (dict(knowledge_status='not_requested'),dict(answer_permission='hints_only',request_kind='hint')):
+            with self.assertRaises(ValidationError):TutoringModelInput.model_validate(dict(self.raw,**changes))
+
     def setUp(self):
         basis=dict(student_id='101',course_id='10',command_request_id='fixture:req',learning_run_id='fixture:run',
             task_version=3,goal_version=1,snapshot_version=2,evidence_version=2,catalog_version=1)
@@ -109,9 +167,57 @@ class ModelTutoringTests(unittest.IsolatedAsyncioTestCase):
         self.raw.update(target_kind='submitted_attempt',answer_permission='reference_allowed',request_kind='explanation',
             receipt=dict(answer='B',reference_answer='B',reference_explanation='合成解释',correct=True,assisted=False))
         self.context=self.context.model_copy(update={'target_kind':'submitted_attempt','answer_permission':'reference_allowed'})
-        for text in ('完成左子树后返回父节点：左子树未处理过，父节点尚未访问。','各次回溯返回只回到已访问父节点，不重复访问。'):
+        for text in ('完成左子树后返回父节点：左子树未处理过，父节点尚未访问。','各次回溯返回只回到已访问父节点，不重复访问。','F的左孩子E为空子树，先访问E。'):
             self.draft.update(text=text,reference_answer_included=True)
             result=await self.invoke()
             self.assertFalse(result.success)
             self.assertEqual(result.call_record.usage.model_requests,1)
-        self.assertEqual(self.transport.complete.call_count,2)
+        self.assertEqual(self.transport.complete.call_count,3)
+
+    def choices(self):
+        self.raw['guidance_choices']=[dict(choice_id='top',title='检查当前栈顶',text='先检查当前栈顶，能否跳过它取出下方的元素？',citation_resource_ids=['fixture:resource'])]
+
+    async def test_guidance_selection_hides_original_question_and_renders_bound_text(self):
+        self.choices();self.draft=dict(choice_id='top')
+        result=await self.invoke()
+        self.assertTrue(result.success,result)
+        self.assertEqual(result.proposal.text,self.raw['guidance_choices'][0]['text'])
+        self.assertEqual(result.proposal.citation_resource_ids,['fixture:resource'])
+        self.assertFalse(result.proposal.reference_answer_included)
+        self.assertEqual(result.call_record.usage.model_requests,1)
+        payload=json.loads(self.transport.complete.call_args.args[0][1]['content'])
+        for key in ('contents','source','options','receipt'):
+            self.assertNotIn(key,payload)
+        self.assertNotIn('合成操作',json.dumps(payload,ensure_ascii=False))
+
+    async def test_selection_cannot_supply_new_text_unknown_choice_or_duplicate_field(self):
+        self.choices()
+        for draft in (dict(choice_id='other'),dict(choice_id='top',text='正确答案是 A'),dict(text='正文',reference_answer_included=False,citation_resource_ids=[])):
+            self.draft=draft
+            result=await self.invoke();self.assertFalse(result.success)
+            self.assertEqual(result.call_record.usage.model_requests,1)
+        self.transport.complete.return_value=Completion('{"choice_id":"top","choice_id":"other"}',3,4)
+        result=await self.agent.assist(TutoringModelInput.model_validate(self.raw),self.context)
+        self.assertFalse(result.success)
+        self.assertEqual(self.transport.complete.call_count,4)
+
+    def test_guidance_rejects_unsafe_text_unknown_citation_and_duplicate_ids_before_model(self):
+        for change in ('text','citation','duplicate'):
+            self.choices()
+            if change=='text':self.raw['guidance_choices'][0]['text']='应选 A'
+            elif change=='citation':self.raw['guidance_choices'][0]['citation_resource_ids']=['unknown']
+            else:self.raw['guidance_choices']*=2
+            with self.subTest(change=change),self.assertRaises(ValidationError):TutoringModelInput.model_validate(self.raw)
+        self.assertEqual(self.transport.complete.call_count,0)
+
+    async def test_reference_selection_preserves_verified_pre_and_post_states(self):
+        self.choices()
+        self.raw.update(target_kind='submitted_attempt',answer_permission='reference_allowed',request_kind='explanation',
+            receipt=dict(answer='A',reference_answer='B',reference_explanation='合成参考',correct=False,assisted=True))
+        text='操作前：［1，2］；执行入栈 3；操作后：［1，2，3］。操作前：［1，2，3］；执行出栈 3；操作后：［1，2］。'
+        self.raw['guidance_choices'][0]['text']=text
+        self.context=self.context.model_copy(update={'target_kind':'submitted_attempt','answer_permission':'reference_allowed'})
+        self.draft=dict(choice_id='top');result=await self.invoke()
+        self.assertTrue(result.success,result)
+        self.assertEqual(result.proposal.text,text)
+        self.assertTrue(result.proposal.reference_answer_included)

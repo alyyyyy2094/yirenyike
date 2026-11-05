@@ -150,7 +150,11 @@ class LearningRunService:
             LearningTutoring.run_id == run.id).order_by(LearningTutoring.started_at).execution_options(populate_existing=True))).scalars().all()
         diagnoses = (await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student,
             LearningDiagnosis.run_id == run.id).order_by(LearningDiagnosis.started_at).execution_options(populate_existing=True))).scalars().all()
-        return dict(id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
+        from app.services.learning_agent_budget import usage
+        from app.services.learning_agent_decision_service import public_decisions
+        budget, _ = await usage(db, run)
+        decisions = await public_decisions(db, run)
+        return dict(agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
                     version=run.version, status=run.status, phase=run.phase, gaps=run.gaps,
                     created_at=run.created_at.isoformat(), updated_at=run.updated_at.isoformat(),
                     proposal=dict(decision_id=run.proposal["decision_id"], goal_summary=run.proposal["goal_summary"],
@@ -253,6 +257,8 @@ class LearningRunService:
                                    summary=r.title + "；" + topic(run.scope)["focus"], difficulty=r.difficulty) for r in resources],
             facts=facts, facts_digest=facts_digest, policy=policy),
             context=dict(**basis, trace_id="learning:" + uid(), completion_policy=policy, budget=dict(model_requests=1, tool_calls=0)))
+        from app.services.learning_agent_budget import reserve
+        await reserve(db, run, "planning", "plan:" + request_id)
         run.planning_requests += 1
         run.planning_input = payload
         run.planning_started_at = now()
@@ -289,6 +295,8 @@ class LearningRunService:
         except (HTTPException, KeyError, TypeError, ValueError):
             run.status, run.phase = "blocked", "planning_failed"
             run.gaps = ["规划未通过校验或来源已有变化；请重新读取并手动重新规划"]
+        from app.services.learning_agent_budget import finish
+        await finish(db, run, "plan:" + payload["context"]["command_request_id"], run.status, run.call_record)
         run.version += 1
         await db.commit()
 
@@ -563,6 +571,8 @@ class LearningRunService:
             run.version += 1
             run.phase = "activities"
             await self._advance(db, run)
+            from app.services.learning_agent_decision_service import enqueue
+            await enqueue(db, run)
             await db.commit()
         except Exception:
             # 答案/判分已在前一事务保存；本事务所有效果一起回滚，恢复不重新判分。

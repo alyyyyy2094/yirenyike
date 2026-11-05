@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import LearningDecisionHistory from '@/features/learning-runs/LearningDecisionHistory.vue'
 import LearningTutoringHistory from '@/features/learning-runs/LearningTutoringHistory.vue'
 import { tutoringAvailability, tutoringUnavailable } from '@/features/learning-runs/tutoringFeedback'
+import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
+import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosisTeaching.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
@@ -43,16 +46,17 @@ const busyText = computed(() => {
   return '正在更新任务状态，请稍候。'
 })
 const questions = ref<Record<string, string>>({})
+const relatedSources = ref(true)
 function tutorsFor(activityId: string, submitted = false) { return (currentRun.value?.tutorings ?? []).filter(t => t.activity_id === activityId && (t.target_kind === 'submitted_attempt') === submitted) }
 function tutorDisabled(activityId: string) { return disabled.value || tutoringUnavailable(currentRun.value, activityId) }
 function askCurrent() {
   const activity = currentActivity.value
   if (!activity) return
   const question = questions.value[activity.id]?.trim() || (activity.attempt ? '这一步应该关注什么？请给一个思考方向。' : '请解释这段资料的核心规则和容易混淆之处。')
-  return tasks.tutor(activity.attempt?.id ?? activity.id, activity.attempt ? 'attempts' : 'activities', activity.attempt ? 'hint' : 'explanation', question)
+  return tasks.tutor(activity.attempt?.id ?? activity.id, activity.attempt ? 'attempts' : 'activities', activity.attempt ? 'hint' : 'explanation', question, relatedSources.value)
 }
 function explainAttempt(activityId: string, attemptId: string) {
-  return tasks.tutor(attemptId, 'attempts', 'explanation', questions.value['submitted:' + activityId]?.trim() || '请结合这一次作答解释解题过程和易错点。')
+  return tasks.tutor(attemptId, 'attempts', 'explanation', questions.value['submitted:' + activityId]?.trim() || '请结合这一次作答解释解题过程和易错点。', relatedSources.value)
 }
 function diagnosesFor(attemptId: string) { return (currentRun.value?.diagnoses ?? []).filter(d => d.attempt_id === attemptId) }
 const diagnosisLabels: Record<string, string> = { pending: '分析中，稍后刷新读取', completed: '分析已保存', deferred: '先处理记录或资源问题', failed: '分析暂未完成，可主动重试', stale: '证据已变化，可重新分析' }
@@ -142,8 +146,11 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <p v-for="line in currentRun.explanation.analysis" :key="line">{{ line }}</p>
         <p>{{ currentRun.explanation.arrangement }}</p><p>{{ currentRun.explanation.completion }}</p>
         <small>{{ currentRun.explanation.basis_status }}</small>
+        <p v-if="currentRun.scope === 'stack.lifo'" class="muted">这份安排不能确定具体卡点；作答后可在下方的作答诊断中核验相关前置能力，再查看针对性建议。</p>
       </section>
+      <LearningDecisionHistory :run="currentRun" :disabled="disabled" @adjust="tasks.adjust" />
       <p v-if="currentRun.tutoring_budget" class="muted">本任务 AI 辅导剩余 {{ currentRun.tutoring_budget.remaining }} 次，每个活动最多2次；失败请求也占次数。</p>
+      <label class="muted"><input v-model="relatedSources" type="checkbox" :disabled="disabled" /> 解释时补充相关资料并显示出处；未提交题仍只给提示</label>
       <section v-if="currentRun.status === 'awaiting_confirmation' && currentRun.proposal" class="card">
         <h2>本次安排</h2><p>{{ currentRun.proposal.goal_summary }}</p>
         <ol class="activity-list"><li v-for="(activity, index) in currentRun.proposal.activities" :key="index"><span>{{ modeLabels[activity.mode] }}</span>{{ activity.title }}</li></ol>
@@ -157,12 +164,12 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <button v-for="activity in pendingEffects" :key="activity.id" :disabled="disabled" @click="tasks.recover(activity.attempt!.id)">恢复「{{ activity.title }}」结果</button></section>
       <section v-if="lastResult" ref="resultElement" class="card result" aria-live="polite"><h2>{{ lastResult.receipt.correct ? '本次作答正确' : '本次作答还需练习' }}</h2>
         <p v-if="resultActivity" class="muted">对应活动：{{ resultActivity.title }}</p>
-        <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p><p>{{ lastResult.explanation }}</p>
+        <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p><LearningMarkdown :content="lastResult.explanation" />
         <div class="effects"><span v-for="(state, effect) in lastResult.receipt.effects" :key="effect">{{ effectLabels[effect] ?? effect }}：{{ state === 'success' ? '已同步' : '待同步' }}</span></div></section>
       <section v-if="currentRun.status === 'active' && currentActivity && !pendingEffects.length" class="card execution">
         <div class="section-title"><BookOpen :size="18" /><h2>{{ currentActivity.title }}</h2><span>{{ modeLabels[currentActivity.mode] }}</span></div>
         <template v-if="view && view.activityId === currentActivity.id">
-          <div v-if="view.content.body" class="lesson">{{ view.content.body }}</div>
+          <LearningMarkdown v-if="view.content.body" class="lesson" :content="view.content.body" />
           <template v-else><p class="question">{{ view.content.question_description }}</p>
             <label v-for="(option, index) in view.content.question_options" :key="option" class="option" :class="{ checked: choice === 'ABCD'[index] }"><input v-model="choice" type="radio" name="learning-answer" :value="'ABCD'[index]" :disabled="disabled" />{{ option }}</label>
             <p v-if="hint" class="message hint"><Lightbulb :size="16" />{{ hint }}</p>
@@ -200,14 +207,15 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <p class="muted">只分析已提交作答；困难解释是暂定假设，建议不会自动修改任务。</p>
             <article v-for="diagnosis in diagnosesFor(activity.attempt.id)" :key="diagnosis.id" class="message" aria-live="polite">
               <h3>作答诊断 · {{ diagnosisLabels[diagnosis.status] }}</h3>
-              <p>{{ diagnosis.result?.summary }}</p>
+              <p v-if="!diagnosis.result?.teaching">{{ diagnosis.result?.summary }}</p>
               <template v-if="diagnosis.status === 'completed' && diagnosis.result">
+                <LearningDiagnosisTeaching :record="diagnosis" :disabled="disabled || !['active','blocked','completed'].includes(currentRun.status)" @check="tasks.checkSkills(diagnosis.id, $event)" @update="tasks.diagnose(diagnosis.attempt_id)" />
                 <p v-for="(observation, i) in diagnosis.result.observations" :key="observation.evidence_id">证据 {{ i + 1 }}：选择 {{ observation.answer }}，参考 {{ observation.reference_answer }}；{{ observation.correct ? '正确' : '错误' }}，{{ observation.assisted ? '使用过本题帮助' : '未使用本题帮助' }}。</p>
-                <div v-for="(hypothesis, i) in diagnosis.result.hypotheses" :key="i"><p><strong>暂定解释 {{ i + 1 }}：</strong>{{ hypothesis.statement }}</p>
+                <div v-for="(hypothesis, i) in (diagnosis.result.teaching ? [] : diagnosis.result.hypotheses)" :key="i"><p><strong>暂定解释 {{ i + 1 }}：</strong>{{ hypothesis.statement }}</p>
                   <p>依据：{{ hypothesis.supporting_evidence_ids.map(id => '证据 ' + ((diagnosis.result?.observations?.findIndex(o => o.evidence_id === id) ?? -1) + 1)).join('、') }}</p>
                   <p>仍不确定：{{ hypothesis.uncertainty }}（{{ hypothesis.confidence === 'low' ? '低' : '中等' }}置信度）</p></div>
-                <p v-for="need in diagnosis.result.verification_needs" :key="need">还需核验：{{ need }}</p>
-                <p><strong>下一步建议：</strong>{{ diagnosis.result.suggestion }}</p>
+                <p v-for="need in (diagnosis.result.assessment && !diagnosis.result.analysis_after_checks ? [] : diagnosis.result.verification_needs)" :key="need">还需核验：{{ need }}</p>
+                <p v-if="!diagnosis.result.assessment || diagnosis.result.analysis_after_checks"><strong>下一步建议：</strong>{{ diagnosis.result.suggestion }}</p>
                 <small>基于本次请求时的已提交记录 · {{ diagnosis.result.model }} · 刷新只读取已保存结果</small>
               </template>
               <p v-if="diagnosis.status === 'pending'">无需重复发起；可刷新读取。超过90秒仍未完成时可主动再次请求。</p>
@@ -238,6 +246,6 @@ textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 14px;
 .task-list { margin-top: 30px; } .task-card strong { font-weight: 500; font-size: 15px; } .task-card span { color: var(--color-primary); font-size: 12px; } .task-card small { display: block; margin-top: 13px; } .list-heading { margin-bottom: 15px; }
 .selected { border-color: var(--color-primary); } .back { display: flex; margin: 0 0 18px; border: 0; padding-left: 0; background: none; } .task-header { align-items: flex-start; } .task-header h2 { margin-top: 8px; } .task-header p { margin-bottom: 0; }
 .activity-list { padding: 0; list-style: none; margin: 20px 0; } .activity-list li { padding: 12px 0; border-bottom: 1px solid var(--bg-divider); font-size: 13px; line-height: 1.8; } .activity-list li > span { display: inline-block; min-width: 84px; color: var(--color-primary); font-size: 12px; } .activity-list small { display: block; margin-left: 84px; }
-.lesson, .question { white-space: pre-wrap; line-height: 1.95; font-size: 14px; margin-bottom: 24px; } .option { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--bg-divider); border-radius: 8px; padding: 14px; margin-bottom: 10px; cursor: pointer; font-size: 13px; } .checked { border-color: var(--color-primary); } .execution .actions { margin-top: 22px; } .hint { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; } .effects { display: flex; flex-wrap: wrap; gap: 10px 20px; color: var(--text-tertiary); font-size: 11px; } .result > svg { color: var(--color-primary); margin-bottom: 14px; }
+.question { white-space: pre-wrap; } .lesson, .question { line-height: 1.95; font-size: 14px; margin-bottom: 24px; } .option { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--bg-divider); border-radius: 8px; padding: 14px; margin-bottom: 10px; cursor: pointer; font-size: 13px; } .checked { border-color: var(--color-primary); } .execution .actions { margin-top: 22px; } .hint { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; } .effects { display: flex; flex-wrap: wrap; gap: 10px 20px; color: var(--text-tertiary); font-size: 11px; } .result > svg { color: var(--color-primary); margin-bottom: 14px; }
 @media (max-width: 680px) { .learning-tasks { padding: 20px 16px 40px; } .card { padding: 18px; } .task-header { flex-direction: column; } .page-heading { align-items: flex-start; } .list-heading { flex-wrap: wrap; } .pending { align-items: flex-start; flex-direction: column; } }
 </style>

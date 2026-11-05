@@ -165,3 +165,39 @@ class LearningTutoring(Base):
     started_at = Column(DateTime, nullable=False)
     finished_at = Column(DateTime, nullable=True)
     __table_args__ = (CheckConstraint("target_kind IN ('current_activity','submitted_attempt') AND request_kind IN ('hint','explanation') AND (target_kind != 'submitted_attempt' OR (attempt_id IS NOT NULL AND request_kind = 'explanation'))", name='ck_tutoring_target'),)
+
+
+class LearningAgentCall(Base):
+    """仅保存模型调用占用及审计，不是学习结论账本。"""
+    __tablename__ = 'learning_agent_calls'
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey('students.stu_id'), nullable=False, index=True)
+    run_id = Column(String(64), ForeignKey('learning_runs.id'), nullable=False, index=True)
+    role = Column(String(24), nullable=False)
+    call_key = Column(String(160), nullable=False)
+    source = Column(String(24), nullable=False)
+    status = Column(String(24), nullable=False)
+    usage = Column(JSON, nullable=True)
+    started_at = Column(DateTime, nullable=False)
+    finished_at = Column(DateTime, nullable=True)
+    __table_args__ = (UniqueConstraint('run_id', 'call_key', name='uq_agent_call_key'),
+        CheckConstraint("role IN ('planning','diagnosis','tutoring')", name='ck_agent_call_role'))
+
+
+class LearningAgentDecision(Base):
+    __tablename__ = 'learning_agent_decisions'
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey('students.stu_id'), nullable=False, index=True)
+    run_id = Column(String(64), ForeignKey('learning_runs.id'), nullable=False, index=True)
+    trigger_key = Column(String(64), nullable=False)
+    evidence_ids = Column(JSON, nullable=False)
+    task_version = Column(Integer, nullable=False)
+    status = Column(String(32), nullable=False)
+    diagnosis_id = Column(String(64), ForeignKey('learning_diagnoses.id'), nullable=True)
+    proposal = Column(JSON, nullable=True)
+    basis_digest = Column(String(64), nullable=True)
+    return_activity_id = Column(String(64), nullable=True)
+    error_code = Column(String(80), nullable=True)
+    started_at = Column(DateTime, nullable=False)
+    finished_at = Column(DateTime, nullable=True)
+    __table_args__ = (UniqueConstraint('run_id', 'trigger_key', name='uq_agent_decision_trigger'),)

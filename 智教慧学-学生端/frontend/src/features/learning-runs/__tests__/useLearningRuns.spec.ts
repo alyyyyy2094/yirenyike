@@ -34,6 +34,38 @@ beforeEach(() => {
 })
 afterEach(() => { scopes.forEach(s => s.stop()); vi.unstubAllGlobals() })
 
+it('能力核验独立提交且响应丢失时沿用同一请求，不改成普通作答', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  context.api.mutate.mockRejectedValueOnce(new Error('响应丢失')).mockResolvedValueOnce({ run: { ...run, version: 8 } })
+  await state.checkSkills(run.id, { stack_top: 'A', state_tracking: 'C' })
+  const original = context.api.mutate.mock.calls[0]
+  expect(original[0]).toBe(`/learning/diagnoses/${run.id}/checks`)
+  expect(original[1]).toMatchObject({ expected_version: 7, answers: { stack_top: 'A', state_tracking: 'C' } })
+  await state.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(original)
+  expect(state.currentRun.value?.version).toBe(8)
+  expect(state.pending.value).toBeNull()
+})
+
+it('能力核验迟到时不覆盖已打开的另一个任务', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  let resolve!: (value: unknown) => void
+  context.api.mutate.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const operation = state.checkSkills(run.id, { stack_top: 'A', state_tracking: 'C' })
+  const other = { ...run, id: '87654321-1234-1234-1234-123456789012' }
+  context.api.read.mockResolvedValue(other)
+  context.route.query.task = other.id
+  await nextTick()
+  resolve({ run: { ...run, version: 8 } })
+  await operation
+  expect(state.currentRun.value?.id).toBe(other.id)
+  expect(context.push).not.toHaveBeenCalled()
+})
+
 it('普通活动的迟到回执不会把已返回列表的页面拉回旧任务', async () => {
   context.route.query.task = run.id
   const active = { ...run, current_activity_id: run.id, activities: [{ id: run.id, status: 'pending', attempt: null }] } as LearningRun
@@ -362,4 +394,64 @@ it.each(['diagnose', 'tutor'] as const)('%s旧任务延迟错误不覆盖新任�
   expect(state.error.value).toBe('')
   expect(state.pending.value).toBeNull()
   expect(state.currentRun.value?.id).toBe(other.id)
+})
+
+
+it('补习确认的响应丢失后沿用同一个请求重试', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  context.api.mutate.mockRejectedValueOnce(new Error('响应丢失')).mockResolvedValueOnce(run)
+  await state.adjust(run.id, 'fixture:proposal', 'confirm')
+  const operation = state.pending.value
+  expect(operation?.path).toContain('/adjustments/')
+  await state.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(context.api.mutate.mock.calls[0])
+  expect(state.pending.value).toBeNull()
+})
+
+it('只读轮询已保存的受阻待办，终态后停止', async () => {
+  vi.useFakeTimers()
+  try {
+    context.route.query.task = run.id
+    context.api.read.mockResolvedValue({ ...run, decisions: [{ id: run.id, status: 'queued' }] })
+    const state = start()
+    await state.load()
+    context.api.read.mockResolvedValue({ ...run, decisions: [{ id: run.id, status: 'completed' }] })
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(context.api.read).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(context.api.read).toHaveBeenCalledTimes(2)
+    expect(context.api.mutate).not.toHaveBeenCalled()
+  } finally { vi.useRealTimers() }
+})
+
+it('补充来源只随讲解请求启用，提示保持原权限', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  context.api.mutate.mockResolvedValue(run)
+  await state.tutor(run.id, 'activities', 'explanation', '还有其他判据吗？', true)
+  expect(context.api.mutate.mock.calls[0]?.[1]).toMatchObject({ knowledge_scope: 'related_sources' })
+  await state.tutor(run.id, 'attempts', 'hint', '请提示', true)
+  expect(context.api.mutate.mock.calls[1]?.[1]).toMatchObject({ knowledge_scope: 'current_material' })
+})
+
+it('离页时等待中的轮询读取不能复活定时器', async () => {
+  vi.useFakeTimers()
+  try {
+    context.route.query.task = run.id
+    const queued = { ...run, decisions: [{ id: run.id, status: 'queued' }] }
+    context.api.read.mockResolvedValue(queued)
+    const state = start()
+    await state.load()
+    let resolve!: (value: unknown) => void
+    context.api.read.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    await vi.advanceTimersByTimeAsync(2500)
+    scopes[0].stop()
+    resolve(queued)
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(context.api.read).toHaveBeenCalledTimes(2)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { vi.useRealTimers() }
 })

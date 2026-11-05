@@ -26,10 +26,11 @@ class FrameworkTests(unittest.IsolatedAsyncioTestCase):
     finish_current = baseline.LearningRunTests.finish_current
     active = baseline.LearningRunTests.active
 
-    async def stack(self):
+    async def stack(self, *, verified_grammar=False):
         self.graph_data["nodes"].append(dict(id="stack", name="栈", uid="fixture:stack"))
         q = Question(question_id=500, course_id=10, kg_id=20, kg_node_name="栈", kg_node_uid="fixture:stack", is_public=True,
-            question_type="single_choice", question_description="设元素1、2、3、4、5依次进栈，下列不可能的出栈序列？",
+            question_type="single_choice", question_description=("设元素 1、2、3、4、5 依次进栈（进栈与出栈可交替进行），下列出栈序列中不可能得到的是？"
+                if verified_grammar else "设元素1、2、3、4、5依次进栈，下列不可能的出栈序列？"),
             question_options={"A":"4，3，5，2，1", "B":"3，1，4，2，5", "C":"2，3，4，5，1", "D":"1，2，3，4，5"},
             question_answer="B", question_explanation="合成来源说明", question_difficulty=4)
         self.session.add(q)

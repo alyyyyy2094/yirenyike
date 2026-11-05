@@ -14,6 +14,19 @@ from app.services.learning_diagnosis_service import LearningDiagnosisService
 from app.services.learning_run_service import now
 
 
+class GroundedContentTests(unittest.TestCase):
+    def test_observed_unsupported_claims_rejected_in_diagnosis_and_patch(self):
+        from app.schemas.learning_diagnosis import DiagnosisContent
+        from app.schemas.learning_adjustment import LocalDraft
+        from pydantic import ValidationError
+        for claim in ('独立作答出现后序式倒序', '题干答案标记不一致', '本次错误提示学生尚未稳定掌握'):
+            with self.assertRaises(ValidationError):
+                DiagnosisContent(status='insufficient_evidence', summary=claim, hypotheses=[],
+                    verification_needs=['请逐步说明'], next_action='collect_evidence', suggestion='继续核验')
+            with self.assertRaises(ValidationError):
+                LocalDraft(status='no_change', reason=claim, activities=[])
+
+
 class DiagnosisStub:
     def __init__(self):
         self.payloads=[]
@@ -28,6 +41,9 @@ class DiagnosisStub:
             status='hypotheses' if failed else 'insufficient_evidence',summary='合成替身分析，不是教学质量验收',
             hypotheses=[dict(statement='暂定解释',supporting_evidence_ids=failed,uncertainty='需分步口述核验',confidence='low')] if failed else [],
             verification_needs=['请说明每一步'],next_action='collect_evidence',suggestion='继续核验')
+        if source.get('diagnosis_choices'):
+            selected=next((c for c in source['diagnosis_choices'] if c['choice_id']==getattr(self,'choice','review')),source['diagnosis_choices'][0])
+            proposal.update({key:value for key,value in selected.items() if key!='choice_id'})
         record=dict(role='diagnosis',model=proposal['model'],decision_id=proposal['decision_id'],based_on=source['based_on'],
             trace_id=context['trace_id'],usage=proposal['usage'])
         return dict(success=True,proposal=proposal,error=None,call_record=record)
@@ -71,6 +87,7 @@ class LearningDiagnosisTests(unittest.IsolatedAsyncioTestCase):
         await self.diagnostic.request(self.db,101,focus,self.body(run))
         payload=self.diagnostic_model.payloads[0]
         self.assertEqual([e['evidence_id'] for e in payload['model_input']['evidence']],[focus])
+        self.assertNotIn('remediation_context',payload['model_input'])
         for activity in run['activities']:
             if activity['attempt'] is None:
                 resource=self.session.get(LearningResource,self.session.get(LearningActivity,activity['id']).resource_id)
@@ -119,6 +136,42 @@ class LearningDiagnosisTests(unittest.IsolatedAsyncioTestCase):
         result=await self.diagnostic.request(self.db,101,focus,self.body(run))
         self.assertEqual(result['run']['diagnoses'][0]['status'],'deferred')
         self.assertEqual(self.diagnostic_model.payloads,[])
+
+    async def test_unknown_tree_grammar_defers_without_model_reservation(self):
+        from app.services.learning_catalog import resource_version
+        for resource in self.session.scalars(select(LearningResource).where(LearningResource.kind=='question')):
+            resource.content=dict(resource.content,question_description='未知中序格式')
+            resource.version=resource_version(resource)
+        self.session.commit()
+        run,focus=await self.submitted()
+        result=await self.diagnostic.request(self.db,101,focus,self.body(run))
+        self.assertEqual(result['run']['diagnoses'][0]['status'],'deferred')
+        self.assertFalse(self.session.scalar(select(LearningDiagnosis)).model_reserved)
+        self.assertEqual(self.diagnostic_model.payloads,[])
+
+    async def test_rewritten_root_position_or_action_rejected_without_ledger_change(self):
+        run,focus=await self.submitted()
+        original=self.diagnostic_model.diagnose
+        for key,value in (('summary','根节点K在左右子树内容之前访问'),('next_action','independent_verification')):
+            async def changed(payload):
+                response=await original(payload)
+                response['proposal'][key]=value
+                return response
+            self.diagnostic_model.diagnose=changed
+            result=await self.diagnostic.request(self.db,101,focus,self.body(run))
+            self.assertEqual(result['run']['diagnoses'][-1]['status'],'failed')
+            self.assertIsNone(result['run']['diagnoses'][-1]['result'])
+            self.assertEqual(self.session.scalar(select(func.count()).select_from(ExerciseRecord)),1)
+
+    async def test_correct_focus_after_wrong_uses_insufficient_choice(self):
+        run,_=await self.submitted()
+        run=await self.finish_current(run)
+        focus=[a['attempt']['id'] for a in run['activities'] if a['attempt'] and a['attempt']['answer_saved']][-1]
+        result=await self.diagnostic.request(self.db,101,focus,self.body(run))
+        content=result['run']['diagnoses'][-1]['result']
+        self.assertEqual(content['status'],'insufficient_evidence')
+        self.assertEqual(content['hypotheses'],[])
+        self.assertNotIn('remediation_context',self.diagnostic_model.payloads[-1]['model_input'])
 
     async def test_failure_budget_two_per_attempt_and_same_command_no_retry(self):
         run,focus=await self.submitted()

@@ -26,6 +26,9 @@ class TutorStub:
         proposal.update(engine='llm',trace_id=context['trace_id'],decision_id='fixture:tutor',model='explicit-test-stub',
             usage=dict(model_requests=1,tool_calls=0),text='先关注每一步开始前的位置：你准备如何记录它的变化？',
             reference_answer_included=source['answer_permission']=='reference_allowed',citation_resource_ids=[source['source']['resource_id']])
+        if source.get('guidance_choices'):
+            choice = source['guidance_choices'][0]
+            proposal.update(text=choice['text'], citation_resource_ids=choice['citation_resource_ids'])
         return dict(success=True,error=None,proposal=proposal,call_record=dict(role='tutoring',model=proposal['model'],
             trace_id=context['trace_id'],decision_id=proposal['decision_id'],based_on=source['based_on'],usage=proposal['usage']))
 
@@ -192,6 +195,73 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['tutorings'][0]['status'],'failed')
         self.assertIsNone(result['tutorings'][0]['result'])
 
+    async def test_approved_hint_cannot_be_rewritten_even_without_leak_keywords(self):
+        run,attempt=await self.open_question();original=self.tutor_model.tutor
+        async def changed(payload):
+            response=await original(payload)
+            self.assertEqual(len(payload['model_input']['guidance_choices']),3)
+            response['proposal']['text']='这是模型自行改写的一段提示。'
+            return response
+        self.tutor_model.tutor=changed
+        run=await self.ask(run,attempt)
+        self.assertEqual(run['tutorings'][-1]['status'],'failed')
+        self.assertIsNone(run['tutorings'][-1]['result'])
+        self.assertTrue(self.session.get(LearningAttempt,attempt).assisted)
+
+    async def test_stack_state_rewrite_rejected_independently_by_backend(self):
+        from app.services.learning_tutoring_guidance import guidance_choices
+        from test_learning_tutoring_guidance import BODY,OPTIONS
+        run,attempt=await self.open_question();await self.ask(run,attempt)
+        payload=deepcopy(self.tutor_model.payloads[0]);source=payload['model_input']
+        source.update(scope='stack.lifo',answer_permission='reference_allowed',target_kind='submitted_attempt',request_kind='explanation',
+            receipt=dict(answer='A',reference_answer='B',correct=False))
+        source['source'].update(body=BODY,options=OPTIONS)
+        source['guidance_choices']=guidance_choices('stack.lifo','reference_allowed',source['source'],[],source['receipt'])
+        response=await TutorStub().tutor(payload)
+        self.tutor._validate(response,payload)
+        response['proposal']['text']='依序进栈到3后，栈中自底向顶有1、2；此时要按目标序列先弹出3，则可以做到。'
+        with self.assertRaises(ValueError):self.tutor._validate(response,payload)
+
+    async def test_unverified_stack_grammar_deferred_without_model_reservation(self):
+        from test_learning_framework import FrameworkTests
+        run=await FrameworkTests.stack(self)
+        run=await self.service.control(self.db,101,run['id'],ControlRun(**self.body(run).model_dump(),
+            action='confirm',decision_id=run['proposal']['decision_id']))
+        run=await self.finish_current(await self.finish_current(run))
+        attempt=next(a['attempt']['id'] for a in run['activities'] if a['attempt'])
+        service=LearningTutoringService(TutorStub())
+        result=await service.request(self.db,101,attempt,'attempt',self.request(run,'explanation'))
+        self.assertEqual(result['run']['tutorings'][0]['status'],'deferred')
+        self.assertFalse(self.session.scalar(select(LearningTutoring)).model_reserved)
+        self.assertEqual(service.client.payloads,[])
+
+    async def test_unverified_inorder_grammar_deferred_before_model_call(self):
+        from app.services.learning_catalog import resource_version
+        for resource in self.session.scalars(select(LearningResource).where(LearningResource.kind=='question')):
+            resource.content=dict(resource.content,question_description='格式未知的中序题干')
+            resource.version=resource_version(resource)
+        self.session.commit()
+        run=await self.finish_current(await self.finish_current(await self.active()))
+        attempt=next(a['attempt']['id'] for a in run['activities'] if a['attempt'])
+        service=LearningTutoringService(TutorStub())
+        result=await service.request(self.db,101,attempt,'attempt',self.request(run,'explanation'))
+        self.assertEqual(result['run']['tutorings'][0]['status'],'deferred')
+        self.assertEqual(service.client.payloads,[])
+
+    async def test_tree_return_state_rewrite_rejected_by_backend(self):
+        run,attempt=await self.open_question()
+        run=await self.finish_current(run)
+        original=self.tutor_model.tutor
+        async def changed(payload):
+            response=await original(payload)
+            self.assertEqual(len(payload['model_input']['guidance_choices']),3)
+            response['proposal']['text']='各次回溯都只回到已访问的父节点。'
+            return response
+        self.tutor_model.tutor=changed
+        result=await self.tutor.request(self.db,101,attempt,'attempt',self.request(run,'explanation'))
+        self.assertEqual(result['run']['tutorings'][0]['status'],'failed')
+        self.assertIsNone(result['run']['tutorings'][0]['result'])
+
     async def test_forged_citation_or_permission_is_rejected(self):
         run,attempt=await self.open_question();original=self.tutor_model.tutor
         async def forged(payload):
@@ -271,6 +341,7 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
 
     def test_observed_backtracking_contradictions_rejected(self):
         from app.schemas.learning_tutoring import check_tutoring_text
-        for text in ('完成左子树后返回父节点：左子树未处理过，父节点尚未访问。','各次回溯返回只回到已访问父节点，不重复访问。'):
+        for text in ('完成左子树后返回父节点：左子树未处理过，父节点尚未访问。','各次回溯返回只回到已访问父节点，不重复访问。','F的左孩子E为空子树，先访问E。'):
             with self.assertRaises(ValueError):check_tutoring_text(text)
         check_tutoring_text('左子树完成后返回尚未访问的父节点并访问；右子树完成后返回时不再重复访问父节点。')
+        check_tutoring_text('F的左孩子E的左右子树为空，应访问E。')

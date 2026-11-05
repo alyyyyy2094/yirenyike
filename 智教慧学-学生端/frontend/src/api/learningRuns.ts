@@ -8,7 +8,11 @@ export interface LearningTutoring {
   request_kind: 'hint' | 'explanation'
   student_question: string
   status: 'pending' | 'completed' | 'deferred' | 'failed' | 'stale'
-  result: null | { text: string; model?: string; citations?: { resource_id: string; title: string; resource_version: string }[] }
+  result: null | { text: string; model?: string; citations?: { resource_id: string; title: string; resource_version: string }[];
+    supplementary_text?: string;
+    supplementary_verified?: boolean;
+    supplementary_citations?: { resource_id: string; title: string; resource_version: string; source_kind: 'document' | 'public'; url: string | null }[];
+    retrieval?: { status: string; public_status: string; retrieved_at: string } }
   created_at: string
   finished_at: string | null
 }
@@ -21,6 +25,11 @@ export interface LearningDiagnosis {
   created_at: string
   finished_at: string | null
   result: null | { status: string; summary: string; engine?: string; model?: string;
+    teaching?: { observation: string; background: string[]; skills: { skill_id: string; title: string; prerequisite: string }[] };
+    skill_gaps?: { skill_id: string; statement: string; supporting_evidence_ids: string[]; uncertainty: string; confidence: string }[];
+    analysis_after_checks?: boolean;
+    skill_checks?: { id: string; skill_id: string; question: string; options: { value: string; text: string }[] }[];
+    assessment?: { summary: string; suggestion: string; skills: { skill_id: string; correct: boolean; answer: string; feedback: string }[] };
     hypotheses?: { statement: string; supporting_evidence_ids: string[]; uncertainty: string; confidence: string }[];
     verification_needs?: string[]; suggestion?: string; next_action?: string;
     observations?: { evidence_id: string; correct: boolean; assisted: boolean; answer: string; reference_answer: string }[] }
@@ -44,6 +53,15 @@ export interface LearningActivity {
   resource_version: string
   attempt: LearningReceipt | null
 }
+export interface LearningDecision {
+  id: string
+  status: string
+  evidence_ids: string[]
+  diagnosis_id: string | null
+  return_activity_id: string | null
+  error_code: string | null
+  proposal: null | { proposal_id: string; reason: string; status: string; activities: { mode: string; title: string }[] }
+}
 export interface LearningRun {
   id: string
   course_id: number
@@ -65,6 +83,8 @@ export interface LearningRun {
   activities: LearningActivity[]
   diagnoses?: LearningDiagnosis[]
   tutorings?: LearningTutoring[]
+  decisions?: LearningDecision[]
+  agent_budget?: { limit: number; reserved: number; remaining: number; roles: Record<string, number> }
   tutoring_budget?: { remaining: number; remaining_by_activity: Record<string, number> }
 }
 export interface LearningCatalog {

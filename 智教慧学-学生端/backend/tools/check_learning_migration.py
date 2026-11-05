@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 from uuid import uuid4
+from datetime import datetime, timezone
 
 os.environ["DEBUG"] = "false"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,7 +15,7 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import create_engine, inspect, text
 from app.models import Student, KgGraph, Course, Question, ExerciseRecord
-from app.models.learning_run import (LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
+from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
     LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
 
 MODELS = (LearningCatalog, LearningResource, LearnerCourseState, LearningRun, LearningActivity,
@@ -72,6 +73,22 @@ def check(connection):
         tutoring_migration.downgrade()
         assert 'learning_tutorings' not in inspect(connection).get_table_names()
         tutoring_migration.upgrade()
+        spec = importlib.util.spec_from_file_location('decision_migration', path.with_name('036_learning_agent_decisions.py'))
+        decision_migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(decision_migration)
+        connection.execute(Student.__table__.insert().values(stu_id=999, stu_name='迁移合成学生'))
+        connection.execute(LearningRun.__table__.insert().values(id='fixture:legacy-run', stu_id=999, course_id=999,
+            goal='迁移合成目标', scope='binary_tree.inorder', minutes=20, kg_id=123, node_name='合成节点', node_uid='fixture:uid', planning_requests=3, created_at=datetime.now(timezone.utc).replace(tzinfo=None), updated_at=datetime.now(timezone.utc).replace(tzinfo=None)))
+        decision_migration.upgrade()
+        assert connection.execute(text("SELECT count(*) FROM learning_agent_calls WHERE run_id='fixture:legacy-run' AND status='unknown' AND usage IS NULL")).scalar() == 3
+        assert connection.execute(text("SELECT planning_requests FROM learning_runs WHERE id='fixture:legacy-run'")).scalar() == 3
+        for model in (LearningAgentCall, LearningAgentDecision):
+            columns = inspect(connection).get_columns(model.__tablename__)
+            assert {c['name']:c['nullable'] for c in columns} == {c.name:c.nullable for c in model.__table__.columns}
+            assert {i['name'] for i in inspect(connection).get_indexes(model.__tablename__) if not i.get('duplicates_constraint')} == {i.name for i in model.__table__.indexes}
+        decision_migration.downgrade()
+        assert 'learning_agent_calls' not in inspect(connection).get_table_names()
+        decision_migration.upgrade()
 
 
 async def postgres():
@@ -84,7 +101,7 @@ async def postgres():
         # 名称仅由随机 UUID 组成；所有测试对象都限制在新建 schema。
         await connection.execute(text(f'DROP SCHEMA "{name}" CASCADE'))
     await engine.dispose()
-    print("PostgreSQL：032/033/034/035 升级、11 表结构与旧锚点复制、降级和重建通过；临时 schema 已删除")
+    print("PostgreSQL：032/033/034/035/036 升级、13 表结构与旧锚点复制、降级和重建通过；临时 schema 已删除")
 
 
 if __name__ == "__main__":
@@ -96,4 +113,4 @@ if __name__ == "__main__":
     else:
         with create_engine("sqlite:///:memory:").begin() as connection:
             check(connection)
-        print("SQLite：032/033/034/035 升级、11 表结构与旧锚点复制、降级和重建通过")
+        print("SQLite：032/033/034/035/036 升级、13 表结构与旧锚点复制、降级和重建通过")

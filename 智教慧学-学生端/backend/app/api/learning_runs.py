@@ -10,13 +10,21 @@ from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningTopic
 from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal
+from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
+from app.schemas.learning_diagnosis import SubmitSkillChecks
 from app.services.learning_tutoring_service import LearningTutoringService
 from app.services.learning_topics import TOPICS, topic, resolve_goal
 from app.services.learning_catalog import verify_catalog
 from app.services.learning_run_service import LearningRunService
 
 router = APIRouter()
+
+
+@router.post('/diagnoses/{diagnosis_id}/checks')
+async def submit_checks(diagnosis_id: str, data: SubmitSkillChecks, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    from app.services.learning_diagnosis_service import LearningDiagnosisService
+    return await LearningDiagnosisService().check(db,user['id'],diagnosis_id,data)
 
 
 @router.post('/activities/{activity_id}/tutor')
@@ -115,3 +123,13 @@ async def recover_attempt(attempt_id: str, data: RunBody, user=Depends(get_curre
     # 回补针对已保存的不可变尝试，不重放客户端答案，也不覆盖其他活动进度。
     await service.recover(db, user["id"], attempt_id)
     return await service.attempt_result(db, user["id"], attempt_id)
+
+
+@router.post('/runs/{run_id}/adjustments/{decision_id}/{action}')
+async def adjustment(run_id: str, decision_id: str, action: str, data: AdjustmentCommand,
+                     user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    from fastapi import HTTPException
+    from app.services.learning_agent_decision_service import LearningAgentDecisionService
+    if action not in ('confirm', 'dismiss'):
+        raise HTTPException(404, '调整操作不存在')
+    return await LearningAgentDecisionService().adjust(db, user['id'], run_id, decision_id, data, action)

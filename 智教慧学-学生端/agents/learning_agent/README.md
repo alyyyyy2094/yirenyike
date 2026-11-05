@@ -1,10 +1,22 @@
 # 学习 Agent 本地运行包
 
-**当前状态（2026-11-04）**：8081新增受保护 `/tutor`，使用独立模型契约处理当前资料解释、未提交题提示及本人提交后讲解；一次委托最多1次模型调用、无工具。后端负责帮助先持久化、权限/版本/引用复核和每活动2次/任务8次预留。新增4份Tutoring模型Schema，既有19份Schema保持兼容；不接自动诊断或局部重规划。源码及离线检查完成，双专题2次规划/13次辅导、页面及临时账号清理完成；已补归因/已知回溯矛盾双端守卫，语义仍需人工复核；另1条图事实未就绪暂缓没有模型调用，准确结果见[辅导验收](../../docs/verification/辅导Agent真实链路验收-2026-11-03.md)。
+有来源拓展与诊断语义增量：`/tutor` v0.1新增可选supplementary_sources、knowledge_status和supplementary_choices，输出新增默认空的supplementary_text/supplementary_citation_ids；补充内容与原题解分开引用，提示权限拒绝补充来源。后端只检索同图可见文档和两页固定HTTPS教材；Agent不自行联网，模型只见来源短别名/标题/片段，不见URL或账号。公开数学/递归核心使用审核方向，模型只选choice_id与supplementary_choice_id，双端原文匹配；本地文档自由解释仍需语义审查。27份导出Schema仅TutoringModelInput/TutoringProposal/TutoringRun变化，旧不传增量的契约兼容；无新配置/迁移，需配套更新后端。字段、冻结/权限及边界见[来源接口](../../docs/interfaces/Agent有来源拓展与诊断语义-2026-11-05.md)和[验收](../../docs/verification/Agent有来源拓展与诊断语义验收-2026-11-05.md)。
+
+有teaching_context的新栈诊断：运行时输出移除summary，模型证据移除assisted；Agent按可信观察及核验对错构造summary，后端逐字匹配，不以没有受助记录确认原因或排除审题。skill_gaps/hypotheses仍是待核验假设；旧自由请求和历史结果兼容，不改写既有审计。每次仍1模型/0工具，检索不提高答案权限或原调用额度。
+
+**运行契约（2026-11-05）**：8081 提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`。每次局部委托固定1次模型、0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。后端每任务总预留12次，规划4次（含局部）、诊断4次、辅导8次，另保留每尝试2次诊断/每活动2次辅导子额。失败、stale、发送未知均占额。新增4份 LocalReplan Schema，既有23份兼容；接口与验收见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)和[本轮验收](../../docs/verification/Agent自动受阻调度与局部重规划验收-2026-11-05.md)。
+
+栈教学核验增量：诊断v0.1新增可选 `teaching_context`（程序复算观察、审核能力/前置描述、本人背景及已保存核验结果），输出可选 `skill_gaps`（能力ID、具体待核验假设、实际错答引用与不确定性）。模型可组织解释；运行时输出Schema只列尚未通过的能力并要求skill_gaps字段，能力ID、错答引用、正确焦点及已通过核验能力均双端复核。前置描述为教学目录，不冒充图谱先修边；背景为软证据，不能确定本题错因。后端另行生成/复算2～3个不计分小题，答案键不进入模型或未回答公开结果；保存核验本身零模型、零学习账本，主动更新诊断仍用原预算。无新配置或迁移，需配套部署后端及DiagnosisModelInput/DiagnosisProposal/DiagnosisRun三份Schema。契约及历史兼容见[教学核验接口](../../docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md)，实际边界见[验收](../../docs/verification/Agent教学诊断与核验闭环验收-2026-11-05.md)。
+
+诊断v0.1增加可选 `diagnosis_choices`（最多3项，完整诊断内容加choice_id）；中序由后端复算所选/参考序列、根位置和首差异，提供review/demonstrate/collect核验方向。模型仅返回严格编号，Agent展开审核内容，后端逐字段匹配，不接受改写事实/引用/动作；正确焦点仅collect。选择模型只接收审核方向及短证据别名，不额外发送原题、选项或目标。未知树格式/参考不符时后端委托前暂缓，栈教学核验契约见页首增量；旧未传上下文的请求保留兼容。每次1模型/0工具，无重试，持久占额不变；不能由有限核验方向确定真实困难原因。公开API及数据库不变，27份Schema中的DiagnosisModelInput需配套更新。
+
+本增量的字段/历史兼容见[诊断事实接口](../../docs/interfaces/Agent诊断事实选择与补习返回-2026-11-05.md)，真实采证与隔离补习页面边界见[验收](../../docs/verification/Agent诊断事实选择与补习返回验收-2026-11-05.md)。需与本轮后端配套部署；旧客户端不传方向的自由生成不具备本轮中序事实保障。
+
+补习选择增量：诊断可选 `remediation_context` 包含规则版本及最近两项错答/受助证据ID，后端与受阻调度共用不同变式、全同步及至少一次受助条件；Agent核对窗口、错答与帮助，模型只见短别名。该事实仅支持考虑短程核验，原因仍不确定，collect仍允许。局部规划可选 `diagnosis_next_action` 保留review_rule/practice_with_help；后一动作的proposed安排必须含practice，双端拒绝只阅读，允许no_change/needs_resources。公开API与预算不变，需配套更新DiagnosisModelInput及LocalReplanInput两份Schema；字段见[补习衔接接口](../../docs/interfaces/Agent补习选择依据与动作衔接-2026-11-05.md)，真实模型与页面边界见[验收](../../docs/verification/Agent补习选择依据与动作衔接验收-2026-11-05.md)。
 
 以下按日期倒序保留历史增量，不代表当前新增：
 
-**2026-11-03 诊断增量**：真实诊断已接通，8081提供受保护 `/diagnose`，`llm_diagnosis.py`只消费后端已提交回执窗口。输出暂定原因、错答证据、不确定性及下一步核验/建议，无工具或业务写入权限；一次委托1次模型调用。诊断持久幂等和每尝试2次/每任务4次预留由后端承担，跨角色总预算待续。新增4份Diagnosis模型Schema，原15份保持兼容；旧 `diagnosis-sample` 仍只是手写契约，不是真实推理入口。详见[诊断接口](../../docs/interfaces/诊断Agent真实闭环-2026-11-03.md)和[新对话交接](../../docs/engineering/Agent开发交接-2026-11-03.md)。
+**2026-11-03 诊断增量**：真实诊断已接通，8081提供受保护 `/diagnose`，`llm_diagnosis.py`只消费后端已提交回执窗口。输出暂定原因、错答证据、不确定性及下一步核验/建议，无工具或业务写入权限；一次委托1次模型调用。诊断持久幂等和每尝试2次/每任务4次预留由后端承担，当时未含跨角色总预算，现行预算见页首。新增4份Diagnosis模型Schema，原15份保持兼容；旧 `diagnosis-sample` 仍只是手写契约，不是真实推理入口。详见[诊断接口](../../docs/interfaces/诊断Agent真实闭环-2026-11-03.md)和[新对话交接](../../docs/engineering/Agent开发交接-2026-11-03.md)。
 
 **2026-11-03 通用框架增量**：8081 新增受保护 `/v2/plan`，后端提供专题策略及最小本人事实，中序遍历与栈的入栈出栈顺序已共用真实模型/采纳/执行服务。新增四份 Generic Schema，旧 11 份与 SDK 8080 样例兼容。详见[通用框架接口](../../docs/interfaces/Agent通用框架与双专题-2026-11-03.md)和[验收](../../docs/verification/Agent通用框架与双专题验收-2026-11-03.md)。模型 HTTPS 始终保持证书校验。
 
@@ -14,7 +26,7 @@
 
 当前独立环境已经安装好，无需重复安装。新建同类 Windows 环境时可先创建 Python 3.12 虚拟环境，再用 `python -m pip install -r requirements.local.lock.txt` 重建本次固定依赖；`requirements.txt` 声明固定 SDK、httpx 和 python-dotenv，均已在锁定清单中，无需更新本机依赖。完整锁定清单是本机验证记录，后续 Linux/ARM64 容器需单独验证。
 
-已完成首轮骨架、三角色结构、事实读取、规划和按需诊断模型实现。规划有固定规则样例和独立的真实模型入口，真实入口支持已确认的中序遍历与栈顺序两专题；辅导三类真实接口已实现，自动诊断调度待续；准确验收边界见页首记录。目标识别是后端有限目录短语匹配，不代表任意目标语义理解；真实候选采纳和本机业务闭环已通过。
+规划有固定规则样例和独立的真实模型入口，真实入口支持已确认的中序遍历与栈顺序两专题。资料解释、提示和提交后讲解使用独立契约；自动受阻外环复用诊断，仅在需要时委托短程补救。目标识别是后端有限目录短语匹配，不代表任意目标语义理解；实际验证边界见页首关联验收。
 
 ## 路径与版本管理
 
@@ -121,7 +133,13 @@ learning_agent/
 
 ## 契约与后续接入
 
-`schemas/` 当前共 23 份，覆盖规划 v0.1、通用规划 v0.2、诊断模型 v0.1、辅导模型 v0.1 及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
+辅导模型 v0.1 使用可选 `guidance_choices`（最多4项；`choice_id/title/text/citation_resource_ids`）。后端为两个专题的提交前提示准备3个审核方向，为栈提交后讲解准备复算的完整/关键步骤，为中序提交后讲解准备完整/空子树/父节点返回三类复算块。选择模式只让模型返回严格 `{choice_id}`，实际文字与引用取自可信方向，不接受改写；所选文字可以包含当前权限已授权的节点/参考结果，模型不另接收原题选项、原始资料或回执。两端保留泄题与语义守卫，后端逐字匹配方向；未知格式、非法树结构、空栈出栈或参考答案不符时委托前暂缓。资料解释保留自由生成并继续抽检。每次仍1模型/0工具、无重试，旧失败记录与占额保留。内部字段结构不变，详见[双专题接口](../../docs/interfaces/Agent双专题复算辅导与恢复边界-2026-11-05.md)与[验收](../../docs/verification/Agent双专题教学与可靠性验收-2026-11-05.md)。
+
+局部规划仍只允许learn/practice；提示词及双端校验拒绝把补习练习称作“做/充当/算作独立验证”的已观察错误，原完成策略保持冻结。这类有限文本守卫不能证明所有理由都正确，真实模型建议仍需复核。
+
+`schemas/` 当前共 27 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1 及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
+
+`local_replanning.py` 的 `LlmLocalReplanner` 只消费后端提供的已提交证据摘要、冻结策略、原活动锚点和合法候选，输出 `LocalDraft`（proposed/no_change/needs_resources）。最多选择两个 learn/practice，不生成试题或独立验证，不降低通过要求；校验总时间、版本和身份。`/replan-local` 与其他真实接口使用相同服务令牌/学生委托检查，缺 Key 零调用，非法输出不修补重发。完整 JSON 外壳与字段见关联接口。
 
 `PlanningAgent.plan(request, context)` 只产生建议。`TrustedContext` 必须由后端从当前登录态、任务和版本构造；`validate_proposal` 可供后端适配前复用，仍不能代替真实资源重查、鉴权、数据库事务、请求幂等或写回回执。两棵新树是首链可校准默认值，由可信完成策略控制，不是所有学习目标的通用达标线。
 
