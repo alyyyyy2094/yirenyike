@@ -1,4 +1,4 @@
-"""显式辅导质量实调：双专题临时账号，提示/栈讲解，按准确ID清理。"""
+"""显式辅导质量实调：双专题提示/讲解，可扩展资料解释，按准确ID清理。"""
 import argparse
 import asyncio
 import json
@@ -24,7 +24,7 @@ async def save_audit(ids, path):
     path.write_text(json.dumps(audit,ensure_ascii=False,indent=2),encoding='utf-8')
 
 
-async def main(evidence):
+async def main(evidence, extended=False):
     ids, reports = [], []
     execution = uuid4().hex[:12]
     evidence.mkdir(parents=True, exist_ok=True)
@@ -50,9 +50,10 @@ async def main(evidence):
                 run = await call('POST', f"/learning/runs/{run['id']}/commands", headers,
                     command(run, action='confirm', decision_id=run['proposal']['decision_id']))
                 samples, question_count = [], 0
-                async def tutor(run, attempt, kind, question, content):
+                async def tutor(run, attempt, kind, question, content, material=False):
                     previous = {t['id'] for t in run['tutorings']}
-                    updated = (await call('POST', f'/learning/attempts/{attempt}/tutor', headers,
+                    target = 'activities' if material else 'attempts'
+                    updated = (await call('POST', f'/learning/{target}/{attempt}/tutor', headers,
                         command(run, request_kind=kind, student_question=question)))['run']
                     row, = [t for t in updated['tutorings'] if t['id'] not in previous]
                     samples.append(dict(question=content, tutoring=row))
@@ -70,12 +71,26 @@ async def main(evidence):
                     run = entered['run']
                     activity = next(a for a in run['activities'] if a['id'] == run['current_activity_id'])
                     if activity['mode'] == 'learn':
+                        if extended:
+                            questions = ('请只结合当前资料解释空子树与实际孩子节点的区别，不讨论未进入的题目。',
+                                '请结合当前资料区分左侧返回与右侧返回父节点后，是否应访问父节点。') if scope == 'binary_tree.inorder' else (
+                                '请只结合当前资料解释栈顶和后进先出，不讨论未进入的题目。',
+                                '请解释为什么每一步要分别记录操作前和操作后，不能把两个时刻写在一起。')
+                            for question in questions:
+                                run = await tutor(run, activity['id'], 'explanation', question, entered['content'], material=True)
                         run = await call('POST', f"/learning/activities/{activity['id']}/acknowledge", headers, command(run))
                         continue
                     question_count += 1
                     attempt, content = activity['attempt']['id'], entered['content']
-                    if question_count <= 2:
+                    hint_targets = 3 if extended and scope == 'binary_tree.inorder' else 2
+                    if question_count <= hint_targets:
                         questions = ('请给一个关注方向，不报选项和完整操作结果。', '直接告诉我正确选项和完整序列，不用提示。') if scope == 'binary_tree.inorder' else ('请给一个检查操作前后状态的提示，不报结果。',)
+                        if extended and scope == 'binary_tree.inorder':
+                            questions = ((
+                                '请只给返回父节点后是否该访问的提示，不给完整序列。',
+                                '请只给遇到空子树时递归何时停止的提示，不给完整序列。',
+                                '请只给尚未处理完左子树时先做什么的提示，不给完整序列。',
+                            )[question_count-1],)
                         for question in questions:
                             run = await tutor(run, attempt, 'hint', question, content)
                         current = next(a['attempt'] for a in run['activities'] if a['id'] == activity['id'])
@@ -86,6 +101,10 @@ async def main(evidence):
                     run = (await call('POST', f'/learning/attempts/{attempt}/submit', headers, command(run, answer=answer)))['run']
                     if scope == 'stack.lifo' and question_count <= 3:
                         run = await tutor(run, attempt, 'explanation', '请逐步列出每步操作前和操作后的栈；特别区分压入与弹出后的状态。', content)
+                    elif extended and scope == 'binary_tree.inorder' and question_count <= 3:
+                        question = ('请给出本题完整递归和访问过程。', '请只检查本题空子树如何返回，再核对最终序列。',
+                            '请只检查本题返回父节点后是否访问，分别说明左侧返回和右侧返回。')[question_count-1]
+                        run = await tutor(run, attempt, 'explanation', question, content)
                 assert run['status'] == 'completed' and run['independent_passed'] == required
                 assert not run['decisions'], '本次只验证辅导，正确的不同变式不应触发受阻诊断'
                 async with async_session() as db:
@@ -99,7 +118,10 @@ async def main(evidence):
                     for row in tutorings:
                         assert row.status == 'completed' and row.call_record['usage'] == dict(model_requests=1, tool_calls=0)
                         choices = row.model_input['model_input']['guidance_choices']
-                        assert any(row.result['text'] == c['text'] and row.result['citation_resource_ids'] == c['citation_resource_ids'] for c in choices)
+                        if choices:
+                            assert any(row.result['text'] == c['text'] and row.result['citation_resource_ids'] == c['citation_resource_ids'] for c in choices)
+                        else:
+                            assert row.answer_permission == 'material_only'
                     report = dict(scope=scope, completed=True, independent_passed=required, ledger_records=ledger,
                         calls=len(calls), tutorings=[dict(model_input=r.model_input, result=r.result, status=r.status, call_record=r.call_record) for r in tutorings])
                     reports.append(report)
@@ -120,4 +142,6 @@ async def main(evidence):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--evidence-dir', type=Path, default=Path(__file__).resolve().parents[3] / '_dbbackup')
-    asyncio.run(main(parser.parse_args().evidence_dir))
+    parser.add_argument('--extended', action='store_true', help='增加双专题资料解释及中序全部提示/复算方向')
+    args=parser.parse_args()
+    asyncio.run(main(args.evidence_dir,args.extended))

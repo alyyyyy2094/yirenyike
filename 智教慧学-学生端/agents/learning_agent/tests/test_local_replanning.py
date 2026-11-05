@@ -45,6 +45,15 @@ class LocalReplanTests(unittest.IsolatedAsyncioTestCase):
         self.draft['activities'][0]['mode'] = 'independent_check'
         self.assertFalse((await self.invoke()).success)
 
+    async def test_remediation_must_not_be_described_as_independent_verification(self):
+        for reason in ('选择1项learn补规则、1项practice做独立验证。','补习练习充当独立验证。'):
+            self.draft['reason']=reason
+            result=await self.invoke()
+            self.assertFalse(result.success)
+            self.assertEqual(result.call_record.usage['model_requests'],1)
+        self.draft['reason']='补习练习不计独立通过，之后回到原活动另做独立验证。'
+        self.assertTrue((await self.invoke()).success)
+
     async def test_context_change_stops_before_model(self):
         self.context = self.context.model_copy(update={'basis_digest': 'fixture:changed'})
         result = await self.invoke()

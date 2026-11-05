@@ -1,5 +1,6 @@
 """局部补丁只选择已有候选，不生成题目或改写完成要求。"""
 from typing import Literal
+import re
 from pydantic import Field, model_validator
 from app.schemas.learning_run import RunBody, RunCommand
 from app.schemas.learning_diagnosis import check_grounded_diagnosis_text
@@ -25,4 +26,6 @@ class LocalDraft(RunBody):
         if (self.status == 'proposed') != bool(self.activities):
             raise ValueError('补丁状态与活动数量不符')
         check_grounded_diagnosis_text(self.reason)
+        if re.search(r'(?:practice|练习)(?:做|充当|算作)独立验证', self.reason, re.IGNORECASE):
+            raise ValueError('补习练习不能冒充独立验证')
         return self

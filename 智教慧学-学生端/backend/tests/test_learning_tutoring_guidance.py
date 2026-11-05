@@ -12,6 +12,13 @@ OPTIONS = ['A. 4，3，5，2，1', 'B. 3，1，4，2，5', 'C. 2，3，4，5，1
 
 
 class GuidanceTests(unittest.TestCase):
+    def test_local_reason_cannot_call_practice_an_independent_check(self):
+        from app.schemas.learning_adjustment import LocalDraft
+        from pydantic import ValidationError
+        for reason in ('选择1项practice做独立验证。','补习练习充当独立验证。'):
+            with self.assertRaises(ValidationError):LocalDraft(status='no_change',activities=[],reason=reason)
+        LocalDraft(status='no_change',activities=[],reason='补习练习不计独立通过，之后另做独立验证。')
+
     def setUp(self):
         self.source = dict(resource_id='fixture:q', body=BODY, options=OPTIONS)
         self.receipt = dict(answer='A', reference_answer='B', correct=False)

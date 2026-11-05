@@ -1,5 +1,6 @@
-"""审核提示与可复算的栈讲解；模型只能选择关注方向，不能改写步骤事实。"""
+"""审核提示与双专题复算讲解；模型只能选择关注方向，不能改写步骤事实。"""
 import re
+from app.services.learning_inorder_guidance import inorder_choices
 
 
 HINTS = {
@@ -118,6 +119,8 @@ def guidance_choices(scope, permission, source, materials, receipt):
     if permission == 'hints_only' and scope in HINTS:
         citation = (materials[0] if materials else source)['resource_id']
         return [dict(choice_id=key, title=title, text=text, citation_resource_ids=[citation]) for key, title, text in HINTS[scope]]
+    if permission == 'reference_allowed' and scope == 'binary_tree.inorder':
+        return inorder_choices(source, receipt)
     if permission == 'reference_allowed' and scope == 'stack.lifo':
         text = stack_explanation(source, receipt)
         parts = text.splitlines()

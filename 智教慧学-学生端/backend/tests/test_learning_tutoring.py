@@ -235,6 +235,33 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.session.scalar(select(LearningTutoring)).model_reserved)
         self.assertEqual(service.client.payloads,[])
 
+    async def test_unverified_inorder_grammar_deferred_before_model_call(self):
+        from app.services.learning_catalog import resource_version
+        for resource in self.session.scalars(select(LearningResource).where(LearningResource.kind=='question')):
+            resource.content=dict(resource.content,question_description='格式未知的中序题干')
+            resource.version=resource_version(resource)
+        self.session.commit()
+        run=await self.finish_current(await self.finish_current(await self.active()))
+        attempt=next(a['attempt']['id'] for a in run['activities'] if a['attempt'])
+        service=LearningTutoringService(TutorStub())
+        result=await service.request(self.db,101,attempt,'attempt',self.request(run,'explanation'))
+        self.assertEqual(result['run']['tutorings'][0]['status'],'deferred')
+        self.assertEqual(service.client.payloads,[])
+
+    async def test_tree_return_state_rewrite_rejected_by_backend(self):
+        run,attempt=await self.open_question()
+        run=await self.finish_current(run)
+        original=self.tutor_model.tutor
+        async def changed(payload):
+            response=await original(payload)
+            self.assertEqual(len(payload['model_input']['guidance_choices']),3)
+            response['proposal']['text']='各次回溯都只回到已访问的父节点。'
+            return response
+        self.tutor_model.tutor=changed
+        result=await self.tutor.request(self.db,101,attempt,'attempt',self.request(run,'explanation'))
+        self.assertEqual(result['run']['tutorings'][0]['status'],'failed')
+        self.assertIsNone(result['run']['tutorings'][0]['result'])
+
     async def test_forged_citation_or_permission_is_rejected(self):
         run,attempt=await self.open_question();original=self.tutor_model.tutor
         async def forged(payload):
