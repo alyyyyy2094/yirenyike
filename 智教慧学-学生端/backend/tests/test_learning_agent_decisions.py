@@ -159,6 +159,7 @@ class DecisionTests(unittest.IsolatedAsyncioTestCase):
     async def test_insufficient_diagnosis_does_not_call_planner(self):
         run, row = await self.trouble()
         model = DiagnosisStub()
+        model.choice = 'collect'
         await LearningAgentDecisionService(model).process(self.db, 101, row.id)
         self.assertEqual(row.status, 'completed')
         self.assertEqual(len(model.payloads), 1)

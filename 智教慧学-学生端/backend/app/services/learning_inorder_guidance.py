@@ -45,8 +45,33 @@ def parse_tree(body):
     return root, nodes
 
 
-def inorder_choices(source, receipt):
+def inorder_problem(source, receipt):
+    """统一核对树、四个选项及回执，供辅导与诊断共用。"""
     root, nodes = parse_tree(source['body'])
+    def ordered(name):
+        return [] if name is None else ordered(nodes[name][0]) + [name] + ordered(nodes[name][1])
+    sequence = ordered(root)
+    if len(source['options']) != 4:
+        raise ValueError('必须有四个选项')
+    options = {}
+    for letter, text in zip('ABCD', source['options']):
+        match = re.fullmatch(rf'{letter}[.、]\s*({LABEL}(?:\s+{LABEL})*)', text)
+        if not match:
+            raise ValueError('未知选项格式')
+        option = match[1].split()
+        if len(option) != len(nodes) or set(option) != nodes.keys():
+            raise ValueError('选项必须恰好包含本树所有节点')
+        options[letter] = option
+    reference = receipt['reference_answer']
+    if len({tuple(v) for v in options.values()}) != 4 or [k for k, value in options.items() if value == sequence] != [reference]:
+        raise ValueError('复算序列与唯一参考答案不符')
+    if receipt['answer'] not in options or receipt['correct'] != (receipt['answer'] == reference):
+        raise ValueError('回执与参考答案不一致')
+    return root, nodes, options, sequence
+
+
+def inorder_choices(source, receipt):
+    root, nodes, _, expected = inorder_problem(source, receipt)
     events, empty_events, returns, sequence = [], [], [], []
 
     def visit(name, parent=None, side=None):
@@ -70,22 +95,9 @@ def inorder_choices(source, receipt):
             returns.append(text)
 
     visit(root)
-    if len(source['options']) != 4:
-        raise ValueError('必须有四个选项')
-    options = {}
-    for letter, text in zip('ABCD', source['options']):
-        match = re.fullmatch(rf'{letter}[.、]\s*({LABEL}(?:\s+{LABEL})*)', text)
-        if not match:
-            raise ValueError('未知选项格式')
-        option = match[1].split()
-        if len(option) != len(nodes) or set(option) != nodes.keys():
-            raise ValueError('选项必须恰好包含本树所有节点')
-        options[letter] = option
     reference = receipt['reference_answer']
-    if len({tuple(v) for v in options.values()}) != 4 or [k for k, value in options.items() if value == sequence] != [reference]:
-        raise ValueError('复算序列与唯一参考答案不符')
-    if receipt['answer'] not in options or receipt['correct'] != (receipt['answer'] == reference):
-        raise ValueError('回执与参考答案不一致')
+    if sequence != expected:
+        raise ValueError('递归事件与中序结果不一致')
     prefix = f'本次选择 {receipt["answer"]}，与参考答案' + ('一致' if receipt['correct'] else f' {reference} 不一致') + '。以下为本题参考解法。'
     conclusion = '完整中序序列为 ' + ' '.join(sequence) + f'，对应 {reference}。'
     choices = []

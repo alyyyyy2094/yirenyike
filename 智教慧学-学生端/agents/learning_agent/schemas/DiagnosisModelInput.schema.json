@@ -1,5 +1,122 @@
 {
   "$defs": {
+    "DiagnosisChoice": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "hypotheses",
+            "insufficient_evidence"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "hypotheses": {
+          "items": {
+            "$ref": "#/$defs/DiagnosticHypothesis"
+          },
+          "maxItems": 3,
+          "title": "Hypotheses",
+          "type": "array"
+        },
+        "verification_needs": {
+          "items": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "title": "Verification Needs",
+          "type": "array"
+        },
+        "next_action": {
+          "enum": [
+            "review_rule",
+            "practice_with_help",
+            "independent_verification",
+            "collect_evidence"
+          ],
+          "title": "Next Action",
+          "type": "string"
+        },
+        "suggestion": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Suggestion",
+          "type": "string"
+        },
+        "choice_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Choice Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "summary",
+        "hypotheses",
+        "verification_needs",
+        "next_action",
+        "suggestion",
+        "choice_id"
+      ],
+      "title": "DiagnosisChoice",
+      "type": "object"
+    },
+    "DiagnosticHypothesis": {
+      "additionalProperties": false,
+      "properties": {
+        "statement": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "supporting_evidence_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Supporting Evidence Ids",
+          "type": "array"
+        },
+        "uncertainty": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Uncertainty",
+          "type": "string"
+        },
+        "confidence": {
+          "enum": [
+            "low",
+            "moderate"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "statement",
+        "supporting_evidence_ids",
+        "uncertainty",
+        "confidence"
+      ],
+      "title": "DiagnosticHypothesis",
+      "type": "object"
+    },
     "ProposalBasis": {
       "additionalProperties": false,
       "properties": {
@@ -242,6 +359,14 @@
       "maxItems": 6,
       "minItems": 1,
       "title": "Evidence",
+      "type": "array"
+    },
+    "diagnosis_choices": {
+      "items": {
+        "$ref": "#/$defs/DiagnosisChoice"
+      },
+      "maxItems": 3,
+      "title": "Diagnosis Choices",
       "type": "array"
     }
   },

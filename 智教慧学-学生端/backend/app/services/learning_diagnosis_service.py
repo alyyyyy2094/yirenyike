@@ -11,6 +11,7 @@ from app.schemas.learning_diagnosis import DiagnosisContent
 from app.services.learning_catalog import digest
 from app.services.learning_run_service import LearningRunService, now, uid
 from app.services.planning_client import PlanningClient
+from app.services.learning_diagnosis_guidance import diagnosis_choices
 
 
 def public_diagnosis(row):
@@ -48,7 +49,7 @@ class LearningDiagnosisService:
         raw = [dict(id=a.id, resource_id=a.resource_id, version=a.resource_version, answer=a.answer,
                     correct=a.correct, score=a.score, assisted=a.assisted, status=a.status, effects=a.effects) for a in rows]
         stamps = dict(goal=run.goal, goal_version=run.goal_version, scope=run.scope, uid=run.node_uid, receipts=raw)
-        evidence, problem, catalog = [], None, None
+        evidence, choices, problem, catalog = [], [], None, None
         try:
             catalog = await self.control._catalog(db, run)
             stamps['catalog_version'] = catalog.revision
@@ -67,10 +68,13 @@ class LearningDiagnosisService:
                     capability_id=run.node_uid, body=content['question_description'], options=content['question_options'],
                     answer=attempt.answer, reference_answer=answer, reference_explanation=content['question_explanation'],
                     correct=attempt.correct, score=float(attempt.score) if attempt.score is not None else None, assisted=attempt.assisted))
-        except (HTTPException, KeyError, StopIteration, TypeError):
+            choices = diagnosis_choices(run.scope, evidence, focus.id)
+        except (HTTPException, KeyError, StopIteration, TypeError, ValueError):
             problem = '资源、判分或学习记录尚未就绪，请先恢复记录或核对资源；本次不做学习困难判断。'
         stamps.update(evidence=evidence, problem=problem)
-        return evidence, digest(stamps), catalog, problem
+        if run.scope == 'binary_tree.inorder':
+            stamps['diagnosis_choices'] = choices
+        return evidence, digest(stamps), catalog, problem, choices
 
     async def read(self, db, student, attempt_id):
         await self._focus(db, student, attempt_id)
@@ -87,7 +91,7 @@ class LearningDiagnosisService:
         if prior:
             return dict(run=await self.control.read(db, student, run.id))
         self.control._version(run, body.expected_version)
-        evidence, signature, catalog, problem = await self._snapshot(db, run, focus)
+        evidence, signature, catalog, problem, choices = await self._snapshot(db, run, focus)
         rows = list((await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student,
             LearningDiagnosis.run_id == run.id).execution_options(populate_existing=True))).scalars().all())
         for row in rows:
@@ -126,6 +130,8 @@ class LearningDiagnosisService:
         payload = dict(model_input=dict(schema_version='learning-diagnosis-model.v0.1', based_on=basis,
             evidence_digest=signature, goal=run.goal, scope=run.scope, focus_evidence_id=focus.id,
             capability_id=run.node_uid, evidence=evidence), context=context)
+        if choices:
+            payload['model_input']['diagnosis_choices'] = choices
         row.model_input = deepcopy(payload)
         diagnosis_id, run_id, task_version = row.id, run.id, run.version
         await db.commit()
@@ -139,7 +145,7 @@ class LearningDiagnosisService:
         row = await db.get(LearningDiagnosis, diagnosis_id, populate_existing=True)
         if row.status != 'pending':
             return dict(run=await self.control.read(db, student, run_id))
-        _, current_signature, _, current_problem = await self._snapshot(db, run, focus)
+        _, current_signature, _, current_problem, _ = await self._snapshot(db, run, focus)
         if current_signature != signature or current_problem or run.version != task_version:
             row.status, row.error_code = 'stale', 'EVIDENCE_CHANGED'
         else:
@@ -183,6 +189,9 @@ class LearningDiagnosisService:
             or record['role'] != 'diagnosis' or record['usage'] != expected_usage):
             raise ValueError('诊断调用记录不一致')
         content = DiagnosisContent.model_validate({k:proposal[k] for k in DiagnosisContent.model_fields}).model_dump()
+        choices = source.get('diagnosis_choices', [])
+        if choices and not any(content == {key:choice[key] for key in DiagnosisContent.model_fields} for choice in choices):
+            raise ValueError('中序诊断改写了审核事实或核验方向')
         failed = {e['evidence_id'] for e in source['evidence'] if not e['correct']}
         for hypothesis in content['hypotheses']:
             ids = hypothesis['supporting_evidence_ids']

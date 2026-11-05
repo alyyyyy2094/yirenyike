@@ -25,6 +25,7 @@ async def main(args):
             for scope in ('binary_tree.inorder','stack.lifo'):
                 if args.topic and args.topic!=scope:continue
                 for scenario in ('confirm','dismiss'):
+                    if args.scenario and args.scenario!=scenario:continue
                     if any(s['scope']==scope and s['scenario']==scenario for s in states):continue
                     tried=sum(a['scope']==scope and a['scenario']==scenario for a in attempts)
                     for trial in range(tried,2):
@@ -95,5 +96,6 @@ async def main(args):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--topic',choices=['binary_tree.inorder','stack.lifo'])
+    parser.add_argument('--scenario',choices=['confirm','dismiss'])
     parser.add_argument('--evidence',type=Path,default=Path(__file__).resolve().parents[3]/'_dbbackup/teaching-ui')
     asyncio.run(main(parser.parse_args()))

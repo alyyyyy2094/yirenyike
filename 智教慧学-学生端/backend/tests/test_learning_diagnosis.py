@@ -41,6 +41,9 @@ class DiagnosisStub:
             status='hypotheses' if failed else 'insufficient_evidence',summary='合成替身分析，不是教学质量验收',
             hypotheses=[dict(statement='暂定解释',supporting_evidence_ids=failed,uncertainty='需分步口述核验',confidence='low')] if failed else [],
             verification_needs=['请说明每一步'],next_action='collect_evidence',suggestion='继续核验')
+        if source.get('diagnosis_choices'):
+            selected=next((c for c in source['diagnosis_choices'] if c['choice_id']==getattr(self,'choice','review')),source['diagnosis_choices'][0])
+            proposal.update({key:value for key,value in selected.items() if key!='choice_id'})
         record=dict(role='diagnosis',model=proposal['model'],decision_id=proposal['decision_id'],based_on=source['based_on'],
             trace_id=context['trace_id'],usage=proposal['usage'])
         return dict(success=True,proposal=proposal,error=None,call_record=record)
@@ -132,6 +135,41 @@ class LearningDiagnosisTests(unittest.IsolatedAsyncioTestCase):
         result=await self.diagnostic.request(self.db,101,focus,self.body(run))
         self.assertEqual(result['run']['diagnoses'][0]['status'],'deferred')
         self.assertEqual(self.diagnostic_model.payloads,[])
+
+    async def test_unknown_tree_grammar_defers_without_model_reservation(self):
+        from app.services.learning_catalog import resource_version
+        for resource in self.session.scalars(select(LearningResource).where(LearningResource.kind=='question')):
+            resource.content=dict(resource.content,question_description='未知中序格式')
+            resource.version=resource_version(resource)
+        self.session.commit()
+        run,focus=await self.submitted()
+        result=await self.diagnostic.request(self.db,101,focus,self.body(run))
+        self.assertEqual(result['run']['diagnoses'][0]['status'],'deferred')
+        self.assertFalse(self.session.scalar(select(LearningDiagnosis)).model_reserved)
+        self.assertEqual(self.diagnostic_model.payloads,[])
+
+    async def test_rewritten_root_position_or_action_rejected_without_ledger_change(self):
+        run,focus=await self.submitted()
+        original=self.diagnostic_model.diagnose
+        for key,value in (('summary','根节点K在左右子树内容之前访问'),('next_action','independent_verification')):
+            async def changed(payload):
+                response=await original(payload)
+                response['proposal'][key]=value
+                return response
+            self.diagnostic_model.diagnose=changed
+            result=await self.diagnostic.request(self.db,101,focus,self.body(run))
+            self.assertEqual(result['run']['diagnoses'][-1]['status'],'failed')
+            self.assertIsNone(result['run']['diagnoses'][-1]['result'])
+            self.assertEqual(self.session.scalar(select(func.count()).select_from(ExerciseRecord)),1)
+
+    async def test_correct_focus_after_wrong_uses_insufficient_choice(self):
+        run,_=await self.submitted()
+        run=await self.finish_current(run)
+        focus=[a['attempt']['id'] for a in run['activities'] if a['attempt'] and a['attempt']['answer_saved']][-1]
+        result=await self.diagnostic.request(self.db,101,focus,self.body(run))
+        content=result['run']['diagnoses'][-1]['result']
+        self.assertEqual(content['status'],'insufficient_evidence')
+        self.assertEqual(content['hypotheses'],[])
 
     async def test_failure_budget_two_per_attempt_and_same_command_no_retry(self):
         run,focus=await self.submitted()

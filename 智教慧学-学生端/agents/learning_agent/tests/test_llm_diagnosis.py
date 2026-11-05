@@ -9,6 +9,7 @@ from learning_agent.llm_diagnosis import DiagnosisModelInput, DiagnosisContext, 
 from learning_agent.llm_planning import Completion
 from learning_agent.settings import ModelSettings
 from learning_agent.service import create_app
+from copy import deepcopy
 
 
 class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
@@ -56,6 +57,52 @@ class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload['eligible_failure_evidence_ids'], ['证据1'])
         self.assertEqual(result.proposal.hypotheses[0].supporting_evidence_ids, ['fixture:attempt'])
         self.assertNotIn('fixture:attempt', messages[1]['content'])
+
+    def choices(self):
+        self.raw['scope']='binary_tree.inorder'
+        review=deepcopy(self.draft)
+        review['hypotheses'][0]['supporting_evidence_ids']=['fixture:attempt']
+        review['summary']='所选序列M K H F D；根节点K在所选序列第2位，在参考序列第4位。'
+        collect={**review,'status':'insufficient_evidence','hypotheses':[],'next_action':'collect_evidence'}
+        self.raw['diagnosis_choices']=[dict(choice_id='review',**review),dict(choice_id='collect',**collect)]
+
+    async def test_direction_expands_exact_trusted_content_without_raw_question(self):
+        self.choices()
+        for choice in self.raw['diagnosis_choices']:
+            self.transport.complete.return_value=Completion(json.dumps(dict(choice_id=choice['choice_id'])),12,4)
+            result=await self.invoke()
+            self.assertTrue(result.success,result)
+            self.assertEqual(result.proposal.summary,choice['summary'])
+            self.assertEqual(result.proposal.next_action,choice['next_action'])
+            self.assertEqual(result.call_record.usage.model_requests,1)
+            payload=json.loads(self.transport.complete.call_args.args[0][1]['content'])
+            self.assertEqual(set(payload),{'diagnosis_choices','output_schema'})
+            self.assertNotIn('合成栈题',str(payload))
+            self.assertNotIn('fixture:attempt',str(payload))
+            self.assertEqual(payload['diagnosis_choices'][0]['hypotheses'][0]['supporting_evidence_ids'],['证据1'])
+
+    async def test_unknown_extra_duplicate_or_nonstrict_choice_rejected_once(self):
+        self.choices()
+        outputs=['{"choice_id":"unknown"}','{"choice_id":"review","summary":"伪造根位置"}',
+                 '{"choice_id":"review","choice_id":"collect"}','{"choice_id":[]}','null','[]']
+        for output in outputs:
+            self.transport.complete.reset_mock()
+            self.transport.complete.return_value=Completion(output,12,4)
+            result=await self.invoke()
+            self.assertFalse(result.success,result)
+            self.assertEqual(result.call_record.usage.model_requests,1)
+            self.transport.complete.assert_awaited_once()
+
+    def test_choice_scope_duplicate_and_wrong_evidence_rejected_before_network(self):
+        self.choices()
+        for issue in ('scope','duplicate','evidence','correct'):
+            raw=deepcopy(self.raw)
+            if issue=='scope':raw['scope']='stack.lifo'
+            elif issue=='duplicate':raw['diagnosis_choices'].append(raw['diagnosis_choices'][0])
+            elif issue=='evidence':raw['diagnosis_choices'][0]['hypotheses'][0]['supporting_evidence_ids']=['future']
+            else:raw['evidence'][0].update(answer='B',correct=True)
+            with self.subTest(issue=issue),self.assertRaises(ValidationError):DiagnosisModelInput.model_validate(raw)
+        self.transport.complete.assert_not_called()
 
     async def test_correct_reference_excluded_from_dynamic_schema(self):
         self.raw['evidence'].insert(0,{**self.raw['evidence'][0], 'evidence_id':'fixture:correct', 'answer':'B', 'correct':True})
