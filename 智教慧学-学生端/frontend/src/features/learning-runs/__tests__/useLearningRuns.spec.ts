@@ -292,32 +292,33 @@ it('篡改本机重试地址不能触发外部请求', async () => {
   expect(context.api.mutate).not.toHaveBeenCalled()
 })
 
-it('诊断回执丢失沿用同一请求，刷新只读保存结果', async () => {
+it.each(['diagnose', 'tutor'] as const)('%s回执丢失沿用同一请求，刷新只读保存结果', async (kind) => {
   context.route.query.task = run.id
-  const saved = { ...run, diagnoses: [{ id: 'diagnosis', attempt_id: run.id, status: 'completed' }] }
+  const field = kind === 'diagnose' ? 'diagnoses' : 'tutorings'
+  const saved = { ...run, [field]: [{ id: kind, attempt_id: run.id, status: 'completed' }] }
   context.api.read.mockResolvedValue(saved)
   context.api.mutate.mockRejectedValueOnce(new Error('回执丢失')).mockResolvedValueOnce({ run: saved })
   const state = start()
   await state.load()
-  expect(state.currentRun.value?.diagnoses).toEqual(saved.diagnoses)
+  expect(state.currentRun.value?.[field]).toEqual(saved[field])
   expect(context.api.mutate).not.toHaveBeenCalled()
-  await state.diagnose(run.id)
+  await (kind === 'diagnose' ? state.diagnose(run.id) : state.tutor(run.id, 'attempts', 'hint', '请提示'))
   const first = context.api.mutate.mock.calls[0]
   const restored = start()
   await restored.load()
   expect(context.api.mutate).toHaveBeenCalledTimes(1)
   await restored.retry()
   expect(context.api.mutate.mock.calls[1]).toEqual(first)
-  expect(restored.currentRun.value?.diagnoses).toEqual(saved.diagnoses)
+  expect(restored.currentRun.value?.[field]).toEqual(saved[field])
 })
 
-it('诊断过程中切换任务不回跳旧任务', async () => {
+it.each(['diagnose', 'tutor'] as const)('%s过程中切换任务不回跳旧任务', async (kind) => {
   context.route.query.task = run.id
   const state = start()
   await state.load()
   let resolve!: (value: { run: LearningRun }) => void
   context.api.mutate.mockImplementationOnce(() => new Promise(done => { resolve = done }))
-  const request = state.diagnose(run.id)
+  const request = (kind === 'diagnose' ? state.diagnose(run.id) : state.tutor(run.id, 'attempts', 'hint', '请提示'))
   const other = { ...run, id: '22345678-1234-1234-1234-123456789012' }
   context.api.read.mockResolvedValue(other)
   context.route.query.task = other.id
@@ -328,13 +329,30 @@ it('诊断过程中切换任务不回跳旧任务', async () => {
   expect(context.push).not.toHaveBeenCalled()
 })
 
-it('旧任务诊断的延迟错误不覆盖新任务', async () => {
+it('辅导生成中切账号丢弃旧结果及原账号重试状态', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  let resolve!: (value: { run: LearningRun }) => void
+  context.api.mutate.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const request = state.tutor(run.id, 'attempts', 'hint', '请提示')
+  context.api.read.mockResolvedValue({ ...run, id: '22345678-1234-1234-1234-123456789012' })
+  context.auth.token = 'B'
+  await nextTick()
+  resolve({ run })
+  await request
+  expect(state.currentRun.value?.id).not.toBe(run.id)
+  expect(state.pending.value).toBeNull()
+  expect(context.push).not.toHaveBeenCalled()
+})
+
+it.each(['diagnose', 'tutor'] as const)('%s旧任务延迟错误不覆盖新任务', async (kind) => {
   context.route.query.task = run.id
   const state = start()
   await state.load()
   let reject!: (error: unknown) => void
   context.api.mutate.mockImplementationOnce(() => new Promise((_done, fail) => { reject = fail }))
-  const request = state.diagnose(run.id)
+  const request = (kind === 'diagnose' ? state.diagnose(run.id) : state.tutor(run.id, 'attempts', 'hint', '请提示'))
   const other = { ...run, id: '22345678-1234-1234-1234-123456789012' }
   context.api.read.mockResolvedValue(other)
   context.route.query.task = other.id
