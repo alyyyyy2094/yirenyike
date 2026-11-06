@@ -45,6 +45,7 @@ class Gate:
         self.entered, self.release = threading.Event(), threading.Event()
         self.guard = threading.Lock()
         self.proxy_calls, self.model_calls, self.events = {}, {}, []
+        self.draft = model_draft
 
     def count(self, target, role):
         with self.guard:
@@ -80,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             if self.server.kind == 'model':
                 assert self.path == '/chat/completions' and self.headers.get('Authorization') == 'Bearer fixture-local-key'
-                role, draft = model_draft(json.loads(payload['messages'][-1]['content']))
+                role, draft = gate.draft(json.loads(payload['messages'][-1]['content']))
                 gate.count(gate.model_calls, role)
                 gate.wait(role, 'model_received')
                 self.reply(200, dict(choices=[dict(finish_reason='stop', message=dict(content=json.dumps(draft, ensure_ascii=False)))],

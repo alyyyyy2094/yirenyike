@@ -52,10 +52,11 @@ async def until(predicate, seconds=22):
 
 
 class Lab:
-    def __init__(self, evidence, scenario):
+    def __init__(self, evidence, scenario, fresh_catalog=False):
         self.path = evidence / scenario
         self.path.mkdir()
         self.scenario = scenario
+        self.fresh_catalog = fresh_catalog
         self.schema = 'verify_agent_' + uuid4().hex
         self.engine, self.factory = database(self.schema)
         role, phase = {'concurrent_create_and_submit':('v2/plan', 'after_response'),
@@ -87,7 +88,7 @@ class Lab:
             await connection.run_sync(lambda c:Base.metadata.create_all(c, checkfirst=False))
         async with self.factory() as db:
             assert await db.scalar(text('SELECT current_schema()')) == self.schema
-        if self.scenario in ('concurrent_create_and_submit', 'graded_before_effects'):
+        if self.fresh_catalog or self.scenario in ('concurrent_create_and_submit', 'graded_before_effects'):
             async with self.factory() as db:
                 db.add_all([Student(stu_id=101, stu_name='隔离HTTP合成学生'),
                     KgGraph(id=20, graph_name='fixture:graph', original_filename='fixture.txt', status='completed', is_public=True)])
