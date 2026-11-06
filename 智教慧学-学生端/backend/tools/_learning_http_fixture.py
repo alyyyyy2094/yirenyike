@@ -159,6 +159,10 @@ def child(role, config_path, port, graded_marker=None):
         # 完整main应用、原JWT/账号依赖、路由与消费者；只替换隔离图来源。
         from app.main import app
         if config.get('skill_ai_url'):
+            if config.get('skill_ui'):
+                # 旧测试导入过main，图谱路由的模块级会话也必须显式指向随机隔离库。
+                from app.api import knowledge, kg_gateway
+                knowledge.async_session = kg_gateway.async_session = core_db.async_session
             uvicorn.run(app, host='127.0.0.1', port=port, access_log=False, log_level='warning')
             return
         with patch('app.services.mastery_service.MasteryService._fetch_graph_data', new=AsyncMock(return_value=GRAPH)):
