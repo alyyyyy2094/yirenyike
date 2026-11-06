@@ -24,6 +24,18 @@ class SkillRunSource(RunBody):
     version: Annotated[str, Field(pattern=r'^sha256:[a-f0-9]{64}$')]
 
 
+class ReviewRunSource(RunBody):
+    kind: Literal['review_item']
+    id: PositiveId
+    version: Annotated[str, Field(pattern=r'^sha256:[a-f0-9]{64}$')]
+
+
+class PlanRunSource(RunBody):
+    kind: Literal['plan_item']
+    id: PositiveId
+    version: Annotated[str, Field(pattern=r'^sha256:[a-f0-9]{64}$')]
+
+
 class CreateRun(RunBody):
     request_id: RequestId
     course_id: PositiveId
@@ -31,7 +43,8 @@ class CreateRun(RunBody):
     scope: Annotated[str, Field(min_length=1, max_length=80, pattern=r"^\S+$")]
     scope_confirmed: Literal[True]
     minutes: Annotated[int, Field(ge=10, le=120)] = 20
-    source: Annotated[StuckRunSource | SkillRunSource, Field(discriminator='kind')] | None = None
+    source: Annotated[StuckRunSource | SkillRunSource | ReviewRunSource | PlanRunSource,
+                      Field(discriminator='kind')] | None = None
 
     @field_validator("goal")
     @classmethod

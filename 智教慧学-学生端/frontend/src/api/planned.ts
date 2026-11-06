@@ -40,6 +40,8 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/runs', desc: '本人任务列表及已提交诊断；无未提交题目正文或答案', status: 'live' },
   { method: 'GET', path: '/learning/sources/stuck-points/{source_id}', desc: '核对本人未解决卡点、当前课程图及已接入专题，返回来源版本；只读零模型', status: 'live' },
   { method: 'GET', path: '/learning/sources/skill-tree', desc: '核对本人课程图、原目标/当前站UID及完整先修结构，返回已有专题来源版本；只读零模型', status: 'live' },
+  { method: 'GET', path: '/learning/sources/review-items/{item_id}', desc: '核对本人SM-2复习项、课程图名字唯一UID及已接入专题，返回来源版本；只读零模型、不评分', status: 'live' },
+  { method: 'GET', path: '/learning/sources/plan-items/{item_id}', desc: '核对本人未完成计划项、计划图绑定及已接入专题，返回来源版本；只读零模型、不核销', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/source/resolve', desc: '本人任务独立验证完成后明确确认解决原卡点；版本/身份核验、幂等且不改学习账本', status: 'live' },
   { method: 'POST', path: '/learning/runs', desc: '确认专题后创建任务；可带卡点或技能树来源，预留前复核身份/版本，相同请求幂等', status: 'live' },
   { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、来源状态与剩余额度；技能树保留原目标/当前站，按UID返回原目标', status: 'live' },

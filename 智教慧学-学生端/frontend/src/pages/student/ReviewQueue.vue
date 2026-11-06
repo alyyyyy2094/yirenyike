@@ -17,6 +17,7 @@ import {
   type ReviewItem,
 } from '@/api/consolidation'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
+import { reviewTaskRoute } from '@/utils/learningSourceRoutes'
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
 useStudyTimer('review')
@@ -115,6 +116,11 @@ async function removeCard(it: ReviewItem) {
   }
 }
 
+/** 到期题/知识点：带入持续学习任务；课程、专题与身份由服务端核对 */
+function goLearningTask(it: ReviewItem) {
+  router.push(reviewTaskRoute(it.id))
+}
+
 /** 知识点复习项：直接去刷该知识点的题 */
 function goPractice(it: ReviewItem) {
   if (it.target_type === 'question' && it.question_id) {
@@ -162,6 +168,7 @@ function goPractice(it: ReviewItem) {
             <span class="review-tag">{{ it.kg_node_name || '' }}</span>
             <span class="review-go">
               <button class="aly-btn-ghost go-btn" @click="goPractice(it)">去做 →</button>
+              <button class="aly-btn-ghost go-btn" @click="goLearningTask(it)">带入学习</button>
             </span>
             <span class="review-actions">
               <button class="grade-btn forget" :disabled="gradingId !== null" @click="grade(it, 'forget')">忘了</button>
