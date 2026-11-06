@@ -1,10 +1,12 @@
 # 学习 Agent 本地运行包
 
+连续追问增量：TutoringModelInput v0.1新增默认空conversation（最多3轮/12000字符），仅同目标、同权限的已校验前文，由后端复核资源/回执/来源后注入。前文不能升级答案权限，审核选择路径继续只选编号。27份Schema仅TutoringModelInput变化，旧请求/输出兼容；字段与部署边界见[追问接口](../../docs/interfaces/Agent连续追问与可配置额度-2026-11-05.md)。额度在后端创建任务时冻结，新增后端配置名为LEARNING_AGENT_TOTAL_LIMIT、LEARNING_AGENT_PLANNING_LIMIT、LEARNING_AGENT_DIAGNOSIS_LIMIT、LEARNING_AGENT_TUTORING_LIMIT、LEARNING_AGENT_DIAGNOSIS_ATTEMPT_LIMIT、LEARNING_AGENT_TUTORING_ACTIVITY_LIMIT；新默认24/4/4/16及2/6，历史NULL仍12/4/4/8及2/2。Agent本次委托仍固定1模型/0工具，不重试；已保存回答与实际/未知调用成本分开展示。
+
 有来源拓展与诊断语义增量：`/tutor` v0.1新增可选supplementary_sources、knowledge_status和supplementary_choices，输出新增默认空的supplementary_text/supplementary_citation_ids；补充内容与原题解分开引用，提示权限拒绝补充来源。后端只检索同图可见文档和两页固定HTTPS教材；Agent不自行联网，模型只见来源短别名/标题/片段，不见URL或账号。公开数学/递归核心使用审核方向，模型只选choice_id与supplementary_choice_id，双端原文匹配；本地文档自由解释仍需语义审查。27份导出Schema仅TutoringModelInput/TutoringProposal/TutoringRun变化，旧不传增量的契约兼容；无新配置/迁移，需配套更新后端。字段、冻结/权限及边界见[来源接口](../../docs/interfaces/Agent有来源拓展与诊断语义-2026-11-05.md)和[验收](../../docs/verification/Agent有来源拓展与诊断语义验收-2026-11-05.md)。
 
 有teaching_context的新栈诊断：运行时输出移除summary，模型证据移除assisted；Agent按可信观察及核验对错构造summary，后端逐字匹配，不以没有受助记录确认原因或排除审题。skill_gaps/hypotheses仍是待核验假设；旧自由请求和历史结果兼容，不改写既有审计。每次仍1模型/0工具，检索不提高答案权限或原调用额度。
 
-**运行契约（2026-11-05）**：8081 提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`。每次局部委托固定1次模型、0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。后端每任务总预留12次，规划4次（含局部）、诊断4次、辅导8次，另保留每尝试2次诊断/每活动2次辅导子额。失败、stale、发送未知均占额。新增4份 LocalReplan Schema，既有23份兼容；接口与验收见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)和[本轮验收](../../docs/verification/Agent自动受阻调度与局部重规划验收-2026-11-05.md)。
+**运行契约（2026-11-05）**：8081提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`。每次局部委托固定1模型/0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。现行任务冻结额度见页首追问接口；036首版12/4/4/8及2/2只用于历史NULL任务。失败、stale、发送未知均占额，原4份LocalReplan及其他契约兼容；外环字段见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)。
 
 栈教学核验增量：诊断v0.1新增可选 `teaching_context`（程序复算观察、审核能力/前置描述、本人背景及已保存核验结果），输出可选 `skill_gaps`（能力ID、具体待核验假设、实际错答引用与不确定性）。模型可组织解释；运行时输出Schema只列尚未通过的能力并要求skill_gaps字段，能力ID、错答引用、正确焦点及已通过核验能力均双端复核。前置描述为教学目录，不冒充图谱先修边；背景为软证据，不能确定本题错因。后端另行生成/复算2～3个不计分小题，答案键不进入模型或未回答公开结果；保存核验本身零模型、零学习账本，主动更新诊断仍用原预算。无新配置或迁移，需配套部署后端及DiagnosisModelInput/DiagnosisProposal/DiagnosisRun三份Schema。契约及历史兼容见[教学核验接口](../../docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md)，实际边界见[验收](../../docs/verification/Agent教学诊断与核验闭环验收-2026-11-05.md)。
 

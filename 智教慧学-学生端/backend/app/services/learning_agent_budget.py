@@ -5,11 +5,42 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from app.models.learning_run import LearningAgentCall, LearningDiagnosis, LearningTutoring
 
-LIMIT = 12
-ROLE_LIMITS = {'planning': 4, 'diagnosis': 4, 'tutoring': 8}
+LEGACY_POLICY = dict(total=12, planning=4, diagnosis=4, tutoring=8,
+    diagnosis_attempt=2, tutoring_activity=2)
+
+
+def new_policy():
+    from app.core.config import settings
+    return {key: getattr(settings, 'LEARNING_AGENT_' + key.upper() + '_LIMIT') for key in LEGACY_POLICY}
+
+
+def policy(run):
+    saved = getattr(run, 'agent_policy', None)
+    if saved is None:
+        return dict(LEGACY_POLICY)
+    if (not isinstance(saved, dict) or set(saved) != set(LEGACY_POLICY) or
+        any(type(v) is not int or v < 1 or v > 200 for v in saved.values())):
+        raise HTTPException(409, '任务调用策略异常，请先核对记录')
+    return dict(saved)
+
+
+def tutoring_usage(run, rows, activities, state):
+    limits = policy(run)
+    reserved = sum(bool(r.model_reserved) for r in rows)
+    remaining = max(0, min(limits['tutoring'] - reserved, state['roles']['tutoring']))
+    known = [r.call_record['usage']['model_requests'] for r in rows if r.model_reserved and
+             isinstance(r.call_record, dict) and isinstance(r.call_record.get('usage'), dict) and
+             type(r.call_record['usage'].get('model_requests')) is int and r.call_record['usage']['model_requests'] in (0, 1)]
+    return dict(limit=limits['tutoring'], activity_limit=limits['tutoring_activity'], reserved=reserved,
+        completed=sum(r.status == 'completed' for r in rows), failed=sum(r.status in ('failed', 'stale') for r in rows),
+        pending=sum(r.status == 'pending' for r in rows), known_model_requests=sum(known),
+        unknown_reservations=reserved-len(known), remaining=remaining,
+        remaining_by_activity={a.id: max(0, min(remaining, limits['tutoring_activity'] -
+            sum(bool(r.model_reserved) and r.activity_id == a.id for r in rows))) for a in activities})
 
 
 async def usage(db, run):
+    limits = policy(run)
     calls = list((await db.execute(select(LearningAgentCall).where(
         LearningAgentCall.run_id == run.id, LearningAgentCall.stu_id == run.stu_id)
         .execution_options(populate_existing=True))).scalars().all())
@@ -19,10 +50,11 @@ async def usage(db, run):
             .execution_options(populate_existing=True))).scalars().all()
         counts[role] = sum(bool(r.model_reserved) for r in rows)
     # 旧字段与新审计一一对应，用较大值防止历史缺少统计，也不双计。
-    counts = {role: max(counts[role], sum(c.role == role for c in calls)) for role in ROLE_LIMITS}
+    counts = {role: max(counts[role], sum(c.role == role for c in calls)) for role in counts}
     total = sum(counts.values())
-    return dict(limit=LIMIT, reserved=total, remaining=max(0, LIMIT-total),
-        roles={r: max(0, min(ROLE_LIMITS[r]-counts[r], LIMIT-total)) for r in counts}), calls
+    return dict(limit=limits['total'], reserved=total, remaining=max(0, limits['total']-total),
+        role_limits={r: limits[r] for r in counts},
+        roles={r: max(0, min(limits[r]-counts[r], limits['total']-total)) for r in counts}), calls
 
 
 async def reserve(db, run, role, key, source='manual'):

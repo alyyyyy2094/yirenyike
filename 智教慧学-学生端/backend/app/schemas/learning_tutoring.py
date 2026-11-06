@@ -9,6 +9,7 @@ class RequestTutoring(RunCommand):
     request_kind: Literal['hint', 'explanation']
     student_question: Annotated[str, Field(min_length=1, max_length=1000)]
     knowledge_scope: Literal['current_material', 'related_sources'] = 'current_material'
+    reply_to_id: Annotated[str, Field(min_length=1, max_length=64)] | None = None
 
     @field_validator('student_question')
     @classmethod

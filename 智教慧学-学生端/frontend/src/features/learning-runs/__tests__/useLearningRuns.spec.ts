@@ -34,6 +34,23 @@ beforeEach(() => {
 })
 afterEach(() => { scopes.forEach(s => s.stop()); vi.unstubAllGlobals() })
 
+it('追问只发送父记录标识，刷新与同命令重试保留前文且不自动发送', async () => {
+  context.route.query.task = run.id
+  const state = start()
+  await state.load()
+  context.api.mutate.mockRejectedValueOnce(new Error('响应丢失')).mockResolvedValueOnce({ run })
+  await state.tutor(run.id, 'attempts', 'hint', '  上一步为什么？  ', true, 'saved-parent')
+  const original = context.api.mutate.mock.calls[0]
+  expect(original[1]).toMatchObject({ reply_to_id: 'saved-parent', student_question: '上一步为什么？', knowledge_scope: 'current_material' })
+  expect(original[1]).not.toHaveProperty('conversation')
+  const restored = start()
+  expect(restored.pending.value?.body).toEqual(original[1])
+  await restored.load()
+  expect(context.api.mutate).toHaveBeenCalledTimes(1)
+  await restored.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(original)
+})
+
 it('能力核验独立提交且响应丢失时沿用同一请求，不改成普通作答', async () => {
   context.route.query.task = run.id
   const state = start()

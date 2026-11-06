@@ -15,6 +15,7 @@ from app.services.learning_knowledge import LearningKnowledgeService, verified_s
 
 def public_tutoring(row):
     return dict(id=row.id,activity_id=row.activity_id,attempt_id=row.attempt_id,target_kind=row.target_kind,
+        reply_to_id=(row.model_input or {}).get('reply_to_id'),model_reserved=row.model_reserved,
         request_kind=row.request_kind,student_question=row.student_question,status=row.status,result=row.result,
         error_code=row.error_code,created_at=row.started_at.isoformat(),finished_at=row.finished_at.isoformat() if row.finished_at else None)
 
@@ -54,7 +55,7 @@ class LearningTutoringService:
         return 'current_activity', 'hints_only' if attempt is not None else 'material_only'
 
     async def _snapshot(self, db, run, activity, attempt, request_kind, question,
-                        knowledge_scope='current_material', knowledge_snapshot=None):
+                        knowledge_scope='current_material', knowledge_snapshot=None, reply_to_id=None):
         target_kind,permission = self._policy(run,activity,attempt,request_kind)
         if target_kind == 'current_activity':
             current = await self.control._current(db,run)
@@ -123,7 +124,13 @@ class LearningTutoringService:
                     values['guidance_choices'] = [dict(choice_id='material',title='结合补充教材理解',
                         text='下面结合补充教材说明相关规则、前置概念和适用条件，可与本活动的学习资料对照。',
                         citation_resource_ids=[source['resource_id']])]
-        signature = digest(dict(basis=basis,content=values,assisted=attempt.assisted if attempt else None,helped=exposure.helped))
+        if reply_to_id:
+            from app.services.learning_tutoring_conversation import conversation
+            values['conversation'] = await conversation(db, run, activity, attempt, values, reply_to_id, self.knowledge)
+        signed = dict(basis=basis,content=values,assisted=attempt.assisted if attempt else None,helped=exposure.helped)
+        if reply_to_id:
+            signed['reply_to_id'] = reply_to_id
+        signature = digest(signed)
         return values,basis,signature
 
     async def request(self, db, student, target, kind, body):
@@ -135,6 +142,9 @@ class LearningTutoringService:
             return dict(run=await self.control.read(db,student,run.id))
         self.control._version(run,body.expected_version)
         target_kind,permission = self._policy(run,activity,attempt,body.request_kind)
+        if body.reply_to_id:
+            from app.services.learning_tutoring_conversation import parent_for
+            await parent_for(db, run, activity, attempt, permission, body.reply_to_id)
         # 非法目标/模式在预留之前拒绝；资料/同步故障保存deferred，但不请求模型。
         current = await self.control._current(db,run)
         if target_kind == 'current_activity' and (current is None or current.id != activity.id):
@@ -157,10 +167,10 @@ class LearningTutoringService:
         problem = None
         try:
             values,basis,signature = await self._snapshot(db,run,activity,attempt,body.request_kind,body.student_question,
-                                                        body.knowledge_scope, knowledge_snapshot)
-        except (HTTPException,KeyError,TypeError):
+                                                        body.knowledge_scope, knowledge_snapshot, body.reply_to_id)
+        except (HTTPException,KeyError,TypeError,ValueError):
             problem = '资源或学习记录尚未就绪，请先恢复记录或核对资料；本次未调用辅导模型。'
-            signature = digest(dict(target=target,version=run.version,question=body.student_question,problem=problem))
+            signature = digest(dict(target=target,version=run.version,question=body.student_question,reply_to_id=body.reply_to_id,problem=problem))
         for row in rows:
             if row.status=='pending' and row.started_at < now()-timedelta(seconds=90):
                 row.status,row.error_code,row.finished_at = 'failed','RESERVATION_EXPIRED',now()
@@ -170,9 +180,11 @@ class LearningTutoringService:
             self.control._save_command(db,student,run,command_kind,body,fingerprint,tutoring_id=existing.id)
             await db.commit()
             return dict(run=await self.control.read(db,student,run.id))
-        if not problem and (sum(r.model_reserved for r in rows)>=8 or sum(r.model_reserved and r.activity_id==activity.id for r in rows)>=2):
+        from app.services.learning_agent_budget import policy
+        limits = policy(run)
+        if not problem and (sum(r.model_reserved for r in rows)>=limits['tutoring'] or sum(r.model_reserved and r.activity_id==activity.id for r in rows)>=limits['tutoring_activity']):
             await db.commit()
-            raise HTTPException(409,'辅导额度已用完：每个活动最多2次、每任务8次，失败也占额；仍可继续原活动。')
+            raise HTTPException(409,f"辅导额度已用完：每活动最多{limits['tutoring_activity']}次、每任务{limits['tutoring']}次，失败也占额；仍可继续原活动。")
         row_id = uid()
         if not problem:
             from app.services.learning_agent_budget import reserve
@@ -185,11 +197,13 @@ class LearningTutoringService:
             state.snapshot_version += 1
             run.version += 1
             await db.flush()
-            values,basis,signature = await self._snapshot(db,run,activity,attempt,body.request_kind,body.student_question)
+            values,basis,signature = await self._snapshot(db,run,activity,attempt,body.request_kind,body.student_question,
+                body.knowledge_scope, knowledge_snapshot, body.reply_to_id)
         row = LearningTutoring(id=row_id,stu_id=student,run_id=run.id,activity_id=activity.id,
             attempt_id=attempt.id if attempt else None,target_kind=target_kind,request_kind=body.request_kind,
             student_question=body.student_question,answer_permission=permission,evidence_digest=signature,
             status='deferred' if problem else 'pending',model_reserved=not bool(problem),started_at=now())
+        row.model_input = dict(reply_to_id=body.reply_to_id, knowledge_scope=body.knowledge_scope)
         db.add(row)
         self.control._save_command(db,student,run,command_kind,body,fingerprint,tutoring_id=row.id)
         if problem:
@@ -201,7 +215,7 @@ class LearningTutoringService:
         values.update(based_on=basis,evidence_digest=signature)
         keys = ('activity_id','target_id','target_kind','answer_permission','evidence_digest')
         payload = dict(model_input=values,context=dict(**basis,**{k:values[k] for k in keys},trace_id=uid(),budget=dict(model_requests=1,tool_calls=0)))
-        row.model_input = deepcopy(payload)
+        row.model_input = dict(deepcopy(payload),reply_to_id=body.reply_to_id,knowledge_scope=body.knowledge_scope)
         if knowledge_snapshot is not None:
             row.model_input['knowledge_snapshot'] = deepcopy(knowledge_snapshot)
         row_id,run_id = row.id,run.id
@@ -218,8 +232,8 @@ class LearningTutoringService:
             return dict(run=await self.control.read(db,student,run_id))
         try:
             _,_,current_signature = await self._snapshot(db,run,activity,attempt,body.request_kind,body.student_question,
-                                                        body.knowledge_scope, knowledge_snapshot)
-        except (HTTPException,KeyError,TypeError):
+                                                        body.knowledge_scope, knowledge_snapshot, body.reply_to_id)
+        except (HTTPException,KeyError,TypeError,ValueError):
             current_signature = None
         if current_signature != signature:
             row.status,row.error_code = 'stale','CONTEXT_CHANGED'

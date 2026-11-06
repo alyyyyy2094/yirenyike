@@ -123,10 +123,12 @@ class LearningDiagnosisService:
             self.control._save_command(db, student, run, kind, body, fingerprint, diagnosis_id=existing.id)
             await db.commit()
             return dict(run=await self.control.read(db, student, run.id))
-        if not problem and (sum(r.model_reserved and r.attempt_id == focus.id for r in rows) >= 2 or sum(r.model_reserved for r in rows) >= 4):
+        from app.services.learning_agent_budget import policy
+        limits = policy(run)
+        if not problem and (sum(r.model_reserved and r.attempt_id == focus.id for r in rows) >= limits['diagnosis_attempt'] or sum(r.model_reserved for r in rows) >= limits['diagnosis']):
             # 已过期的预留需持久显示失败，即使此次没有剩余额度。
             await db.commit()
-            raise HTTPException(409, '诊断请求预算已用完：每次作答最多2次、每个任务最多4次；失败请求也计入')
+            raise HTTPException(409, f"诊断请求预算已用完：每次作答最多{limits['diagnosis_attempt']}次、每任务{limits['diagnosis']}次；失败也计入")
         row_id = uid()
         if not problem:
             from app.services.learning_agent_budget import reserve

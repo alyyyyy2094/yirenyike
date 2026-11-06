@@ -17,9 +17,28 @@ from app.models import Student
 from app.api import auth, learning_runs
 from app.services.learning_run_service import LearningRunService
 from app.services.learning_agent_decision_service import LearningAgentDecisionService
+from app.services.learning_tutoring_service import LearningTutoringService
+from app.schemas.learning_tutoring import RequestTutoring
+from app.models.learning_run import LearningRun
+from fastapi import HTTPException
 
 
 class FixtureModel(DecisionStub):
+    failed_once = False
+
+    async def tutor(self, payload):
+        source, context = payload['model_input'], payload['context']
+        if '模拟失败' in source['student_question'] and not self.failed_once:
+            self.failed_once = True
+            raise HTTPException(503, '隔离替身模拟失败；没有真实模型调用')
+        choice = source['guidance_choices'][0]
+        proposal = {k: source[k] for k in ('schema_version','based_on','activity_id','target_id','target_kind','answer_permission','evidence_digest','request_kind')}
+        proposal.update(engine='llm', trace_id=context['trace_id'], decision_id='fixture:tutor:' + str(uuid4()),
+            model='explicit-ui-fixture', usage=dict(model_requests=1,tool_calls=0), text=choice['text'],
+            reference_answer_included=source['answer_permission']=='reference_allowed', citation_resource_ids=choice['citation_resource_ids'])
+        return dict(success=True,error=None,proposal=proposal,call_record=dict(role='tutoring',model=proposal['model'],
+            trace_id=context['trace_id'],decision_id=proposal['decision_id'],based_on=source['based_on'],usage=proposal['usage']))
+
     async def plan(self, payload):
         return await PlannerStub().plan(payload)
 
@@ -68,6 +87,12 @@ async def main(args):
                     await LearningAgentDecisionService(model).process(db,101,state['decision_id'])
                     run=await LearningRunService(model).read(db,101,state['run_id'])
                     assert run['decisions'][0]['status']=='awaiting_confirmation'
+                    if args.conversation:
+                        persisted = await db.get(LearningRun, run['id'])
+                        persisted.goal = '隔离替身验收（零真实模型）· 连续追问与失败恢复'
+                        await db.commit()
+                        run = (await LearningTutoringService(model).request(db,101,state['attempt_id'],'attempt',
+                            RequestTutoring(request_id=str(uuid4()),expected_version=run['version'],request_kind='explanation',student_question='请核对这次作答的具体步骤。')))['run']
                     state.update(schema=schema,anchor=run['current_activity_id'],budget=run['agent_budget']['reserved'])
                     state_path.write_text(json.dumps(state,ensure_ascii=False,indent=2),encoding='utf-8')
             finally:
@@ -81,7 +106,7 @@ async def main(args):
                     yield db
             app.dependency_overrides[get_db]=isolated_db
             # 入口仍为真实路由/JWT；所有模型默认客户端明确替换为本地替身。
-            with patch('app.services.learning_run_service.PlanningClient',return_value=model), patch('app.services.learning_diagnosis_service.PlanningClient',return_value=model):
+            with patch('app.services.learning_run_service.PlanningClient',return_value=model), patch('app.services.learning_diagnosis_service.PlanningClient',return_value=model), patch('app.services.learning_tutoring_service.PlanningClient',return_value=model):
                 print('仅隔离PG及模型替身，端口8007；不得将本场景称为真实模型建议。',flush=True)
                 await uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=8007)).serve()
     finally:
@@ -94,4 +119,5 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--evidence',type=Path,required=True)
     parser.add_argument('--cleanup',action='store_true')
+    parser.add_argument('--conversation',action='store_true')
     asyncio.run(main(parser.parse_args()))

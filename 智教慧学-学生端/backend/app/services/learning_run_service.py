@@ -119,7 +119,11 @@ class LearningRunService:
         return next((a for a in await self._activities(db, run) if a.status in ("pending", "in_progress")), None)
 
     async def _command(self, db, student, run_id, kind, body):
-        fingerprint = digest(dict(run_id=run_id, kind=kind, body=body.model_dump()))
+        content = body.model_dump()
+        # 新的可选前文不能改变历史独立提问的命令指纹。
+        if kind.startswith('tutor:') and content.get('reply_to_id') is None:
+            content.pop('reply_to_id', None)
+        fingerprint = digest(dict(run_id=run_id, kind=kind, body=content))
         existing = await db.get(LearningCommand, (student, body.request_id))
         if existing and (existing.payload_hash != fingerprint or existing.kind != kind):
             raise HTTPException(409, "请求标识已用于其他操作，请勿改写重试内容")
@@ -150,7 +154,7 @@ class LearningRunService:
             LearningTutoring.run_id == run.id).order_by(LearningTutoring.started_at).execution_options(populate_existing=True))).scalars().all()
         diagnoses = (await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student,
             LearningDiagnosis.run_id == run.id).order_by(LearningDiagnosis.started_at).execution_options(populate_existing=True))).scalars().all()
-        from app.services.learning_agent_budget import usage
+        from app.services.learning_agent_budget import usage, tutoring_usage
         from app.services.learning_agent_decision_service import public_decisions
         budget, _ = await usage(db, run)
         decisions = await public_decisions(db, run)
@@ -163,8 +167,7 @@ class LearningRunService:
                     planning_requests=run.planning_requests, completion_policy=policy_for(run), current_activity_id=current,
                     explanation=self._explanation(run), diagnoses=[public_diagnosis(d) for d in diagnoses],
                     tutorings=[public_tutoring(t) for t in tutorings],
-                    tutoring_budget=dict(remaining=max(0,8-sum(t.model_reserved for t in tutorings)),
-                        remaining_by_activity={a.id:max(0,2-sum(t.model_reserved and t.activity_id==a.id for t in tutorings)) for a in activities}),
+                    tutoring_budget=tutoring_usage(run, tutorings, activities, budget),
                     independent_passed=sum(a.mode == "independent_check" and a.status == "completed" for a in activities),
                     activities=[dict(id=a.id, position=a.position, mode=a.mode, status=a.status,
                                      title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",
@@ -209,7 +212,8 @@ class LearningRunService:
         topic(body.scope)
         catalog = await verify_catalog(db, body.course_id, body.scope)
         await self._resources(db, body.course_id, body.scope)
-        run = LearningRun(id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal, scope=body.scope,
+        from app.services.learning_agent_budget import new_policy
+        run = LearningRun(id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal, scope=body.scope, agent_policy=new_policy(),
                           minutes=body.minutes, kg_id=catalog.kg_id, node_name=catalog.node_name, node_uid=catalog.node_uid,
                           version=1, goal_version=1, planning_requests=0, status="planning", phase="planning", gaps=[])
         db.add(run)
@@ -221,7 +225,8 @@ class LearningRunService:
         return await self.read(db, student, run.id)
 
     async def _prepare(self, db, run, request_id):
-        if run.planning_requests >= 4:
+        from app.services.learning_agent_budget import policy
+        if run.planning_requests >= policy(run)['planning']:
             raise HTTPException(409, "本任务规划请求预算已用完")
         catalog = await self._catalog(db, run)
         state = await self._state(db, run.stu_id, run.course_id)

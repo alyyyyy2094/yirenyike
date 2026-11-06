@@ -7,6 +7,9 @@ export interface LearningTutoring {
   target_kind: 'current_activity' | 'submitted_attempt'
   request_kind: 'hint' | 'explanation'
   student_question: string
+  reply_to_id?: string | null
+  model_reserved?: boolean
+  error_code?: string | null
   status: 'pending' | 'completed' | 'deferred' | 'failed' | 'stale'
   result: null | { text: string; model?: string; citations?: { resource_id: string; title: string; resource_version: string }[];
     supplementary_text?: string;
@@ -84,8 +87,9 @@ export interface LearningRun {
   diagnoses?: LearningDiagnosis[]
   tutorings?: LearningTutoring[]
   decisions?: LearningDecision[]
-  agent_budget?: { limit: number; reserved: number; remaining: number; roles: Record<string, number> }
-  tutoring_budget?: { remaining: number; remaining_by_activity: Record<string, number> }
+  agent_budget?: { limit: number; reserved: number; remaining: number; roles: Record<string, number>; role_limits?: Record<string, number> }
+  tutoring_budget?: { remaining: number; remaining_by_activity: Record<string, number>; limit?: number; activity_limit?: number;
+    reserved?: number; completed?: number; failed?: number; pending?: number; known_model_requests?: number; unknown_reservations?: number }
 }
 export interface LearningCatalog {
   course_id: number

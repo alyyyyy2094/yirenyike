@@ -41,6 +41,14 @@ class Settings(BaseSettings):
     AI_SERVICE_TOKEN: str  # 必须与 ai/app/config.py 中的 SERVICE_TOKEN 一致
     PLANNING_AGENT_URL: str = "http://127.0.0.1:8081"
 
+    # 新任务冻结额度；历史任务继续使用创建时策略或旧默认值。
+    LEARNING_AGENT_TOTAL_LIMIT: int = Field(default=24, ge=1, le=200)
+    LEARNING_AGENT_PLANNING_LIMIT: int = Field(default=4, ge=1, le=50)
+    LEARNING_AGENT_DIAGNOSIS_LIMIT: int = Field(default=4, ge=1, le=50)
+    LEARNING_AGENT_TUTORING_LIMIT: int = Field(default=16, ge=1, le=100)
+    LEARNING_AGENT_DIAGNOSIS_ATTEMPT_LIMIT: int = Field(default=2, ge=1, le=20)
+    LEARNING_AGENT_TUTORING_ACTIVITY_LIMIT: int = Field(default=6, ge=1, le=30)
+
     # 本地模型（vLLM）
     LOCAL_MODEL_URL: str
     LOCAL_MODEL_NAME: str
