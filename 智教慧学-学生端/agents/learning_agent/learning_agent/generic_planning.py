@@ -1,5 +1,6 @@
 """规划 v0.2：专题策略、真实证据引用与同一资源选择器；保留 v0.1 入口。"""
 import json
+import hashlib
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -11,6 +12,7 @@ from .execution import ExecutionBudget
 from .llm_planning import CandidateBrief, DeepSeekTransport, ModelCallRecord, ModelRunError, _unique_object
 from .settings import ModelSettings
 from .dispatch import route_event
+from .planning_validation import PlanningValidationFailure, FAILURE_STAGES
 from .shared import (CallBudget, CallUsage, Contract, Identifier, Mode, ProposalBasis, ResourceCandidate,
                      RoleRejected, TrustedContext, basis_from_input, validate_basis, validate_resource_scope)
 
@@ -84,11 +86,28 @@ class GenericProposal(GenericDraft):
     usage: CallUsage
 
 
+class PlanningCallRecord(ModelCallRecord):
+    validation_failure: PlanningValidationFailure | None = None
+
+
 class GenericRun(Contract):
     success: bool
     proposal: GenericProposal | None = None
     error: ModelRunError | None = None
-    call_record: ModelCallRecord
+    call_record: PlanningCallRecord
+
+
+def output_schema(policy):
+    """把冻结的活动序列同步到生成约束；后续独立校验仍然执行。"""
+    schema = GenericDraft.model_json_schema()
+    modes = policy.prefix_modes + ['independent_check'] * policy.required_distinct_new_variants
+    schema['allOf'] = [dict(
+        **{'if': dict(properties=dict(status=dict(const='proposed')), required=['status']),
+           'then': dict(properties=dict(activities=dict(type='array', minItems=len(modes), maxItems=len(modes),
+               prefixItems=[dict(allOf=[{'$ref': '#/$defs/ActivitySuggestion'}, dict(properties=dict(mode=dict(const=mode)), required=['mode'])]) for mode in modes],
+               items=False), reasons=dict(maxItems=0))),
+           'else': dict(properties=dict(activities=dict(maxItems=0), reasons=dict(minItems=1)))})]
+    return schema, modes
 
 
 def validate_draft(request: GenericModelInput, context: GenericContext, draft: GenericDraft):
@@ -136,6 +155,7 @@ SYSTEM_PROMPT = """你是数据结构学习规划助手，只输出符合 output
 没有记录不能推断薄弱或已掌握；引用的是已记录事实，不是心理或能力诊断。
 status=proposed 时 reasons=[]；缺资源/待澄清时 activities=[] 且 reasons 说明缺口。
 scope 原样使用确认的 goal.scope，每项 activity 仅四个字段 suggestion_id/candidate_id/resource_version/mode。
+required_activity_modes是本次必须返回的完整活动序列，严格逐位置选择一项；其长度是活动总数，不是只返回验证项，也不能把所有候选都选入。
 """
 
 
@@ -147,7 +167,8 @@ class GenericPlanningAgent:
     async def plan(self, request: GenericModelInput, context: GenericContext):
         budget = ExecutionBudget(context.trusted())
         decision = "decision-" + str(uuid4())
-        completion = proposal = error = None
+        completion = proposal = error = draft = validation_failure = None
+        stage, failed_fields = 'json', ['$']
         try:
             route_event("goal_confirmed", context.trusted())
             source = request.planning_input
@@ -160,20 +181,26 @@ class GenericPlanningAgent:
             if not self.settings.api_key.get_secret_value():
                 raise RoleRejected("MODEL_KEY_MISSING", "尚未配置模型凭据")
             # 发往模型的投影不包含账号、JWT、学生答案或资源正文。
-            payload = dict(goal=source.goal.model_dump(), policy=request.policy.model_dump(),
+            schema, modes = output_schema(request.policy)
+            payload = dict(goal=source.goal.model_dump(), policy=request.policy.model_dump(), required_activity_modes=modes,
                            facts=[f.model_dump() for f in request.facts],
                            candidates=[dict(candidate_id=c.candidate_id, resource_version=c.resource_version,
                                kind=c.kind, reviewed=c.reviewed, allowed_modes=c.allowed_modes, novelty=c.novelty,
                                variant_id=c.variant_id, estimated_minutes=c.estimated_minutes,
                                summary=b.summary, difficulty=b.difficulty)
                                for c, b in ((c, next(b for b in request.candidate_briefs if b.candidate_id == c.candidate_id)) for c in source.candidates)],
-                           output_schema=GenericDraft.model_json_schema())
+                           output_schema=schema)
             budget.before_model(context.trusted())
             completion = await (self.transport or DeepSeekTransport(self.settings)).complete([
                 {"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}])
             try:
-                draft = GenericDraft.model_validate(json.loads(completion.content, object_pairs_hook=_unique_object))
-            except (ValueError, ValidationError):
+                raw = json.loads(completion.content, object_pairs_hook=_unique_object)
+                stage = 'schema'
+                draft = GenericDraft.model_validate(raw)
+            except ValueError as caught:
+                if isinstance(caught, ValidationError):
+                    failed_fields = sorted({str(e['loc'][0]) if e['loc'] and e['loc'][0] in GenericDraft.model_fields else '$'
+                        for e in caught.errors(include_input=False, include_context=False, include_url=False)})[:8]
                 raise RoleRejected("MODEL_PLAN_INVALID", "模型结果不符合通用规划契约") from None
             validate_draft(request, context, draft)
             proposal = GenericProposal(**draft.model_dump(), model=self.settings.model, decision_id=decision,
@@ -181,8 +208,17 @@ class GenericPlanningAgent:
                 facts_digest=request.facts_digest, usage=budget.usage)
         except RoleRejected as caught:
             error = ModelRunError(code=caught.code, message=caught.message)
-        return GenericRun(success=error is None, proposal=proposal, error=error, call_record=ModelCallRecord(
+            if completion is not None and caught.code in FAILURE_STAGES:
+                failure_fields = dict(SCOPE_UNCONFIRMED=['scope'], EVIDENCE_INVALID=['evidence_ids'])
+                fields = failed_fields if caught.code == 'MODEL_PLAN_INVALID' else failure_fields.get(caught.code,
+                    ['$'] if caught.code == 'POLICY_MISMATCH' else ['activities'])
+                validation_failure = PlanningValidationFailure(stage=stage if caught.code == 'MODEL_PLAN_INVALID' else FAILURE_STAGES[caught.code],
+                    rule=caught.code, fields=fields, expected_modes=request.policy.prefix_modes + ['independent_check'] * request.policy.required_distinct_new_variants,
+                    returned_modes=[s.mode for s in draft.activities] if draft else [], activity_count=len(draft.activities) if draft else None,
+                    response_chars=len(completion.content), response_sha256=hashlib.sha256(completion.content.encode('utf-8', errors='replace')).hexdigest())
+        return GenericRun(success=error is None, proposal=proposal, error=error, call_record=PlanningCallRecord(
             model=self.settings.model, decision_id=decision, trace_id=context.trace_id,
             based_on=ProposalBasis(**{k: getattr(context, k) for k in ProposalBasis.model_fields}),
             outcome=error.code if error else proposal.status, usage=budget.usage, cumulative_usage=budget.usage,
+            validation_failure=validation_failure,
             prompt_tokens=completion.prompt_tokens if completion else None, completion_tokens=completion.completion_tokens if completion else None))

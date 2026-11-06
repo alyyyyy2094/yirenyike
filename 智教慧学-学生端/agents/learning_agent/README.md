@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+规划v0.2失败诊断：GenericRun.call_record使用兼容的PlanningCallRecord，新增可选validation_failure，仅固定分类、字段、长度/响应摘要及已校验活动模式/数量，不保存模型原文或候选ID。动态output_schema和required_activity_modes按当前冻结策略要求活动精确顺序/数量，非proposed仍为空活动并说明缺口；双端资源/新题/时间校验不变。仅GenericRun导出Schema变化，旧v0.1和成功提案不变，后端配套保存受限私有回执；无新增配置。
+
 辅导失败诊断：TutoringRun.call_record可选validation_failure记录固定阶段/规则、受限字段、响应字符数及SHA-256；不保存模型原文、输入值或异常消息。MODEL_TUTORING_INVALID与公开响应保持兼容；后端只在可信委托匹配后保存为私有调用审计，不用于学习证据或页面展示。旧记录无该字段仍有效，失败不重发、不退还占用；TutoringRun导出Schema随该字段更新，无新增配置。未取得补充来源时，动态输出Schema限定supplementary_text为空串、supplementary_citation_ids为空数组，提示词同步说明；后续校验仍拒绝自行补造的补充内容，不清空后冒充成功。
 
 连续追问增量：TutoringModelInput v0.1新增默认空conversation（最多3轮/12000字符），仅同目标、同权限的已校验前文，由后端复核资源/回执/来源后注入。前文不能升级答案权限，审核选择路径继续只选编号。27份Schema仅TutoringModelInput变化，旧请求/输出兼容；字段与部署边界见[追问接口](../../docs/interfaces/Agent连续追问与可配置额度-2026-11-05.md)。额度在后端创建任务时冻结，新增后端配置名为LEARNING_AGENT_TOTAL_LIMIT、LEARNING_AGENT_PLANNING_LIMIT、LEARNING_AGENT_DIAGNOSIS_LIMIT、LEARNING_AGENT_TUTORING_LIMIT、LEARNING_AGENT_DIAGNOSIS_ATTEMPT_LIMIT、LEARNING_AGENT_TUTORING_ACTIVITY_LIMIT；新默认24/4/4/16及2/6，历史NULL仍12/4/4/8及2/2。Agent本次委托仍固定1模型/0工具，不重试；已保存回答与实际/未知调用成本分开展示。

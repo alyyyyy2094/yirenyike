@@ -197,7 +197,29 @@
       "title": "GenericProposal",
       "type": "object"
     },
-    "ModelCallRecord": {
+    "ModelRunError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ModelRunError",
+      "type": "object"
+    },
+    "PlanningCallRecord": {
       "additionalProperties": false,
       "properties": {
         "role": {
@@ -274,6 +296,17 @@
           ],
           "default": null,
           "title": "Completion Tokens"
+        },
+        "validation_failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlanningValidationFailure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -285,29 +318,124 @@
         "usage",
         "cumulative_usage"
       ],
-      "title": "ModelCallRecord",
+      "title": "PlanningCallRecord",
       "type": "object"
     },
-    "ModelRunError": {
+    "PlanningValidationFailure": {
       "additionalProperties": false,
       "properties": {
-        "code": {
-          "maxLength": 160,
-          "minLength": 1,
-          "pattern": "^\\S+$",
-          "title": "Code",
+        "stage": {
+          "enum": [
+            "json",
+            "schema",
+            "scope",
+            "policy",
+            "evidence",
+            "activities",
+            "resources",
+            "novelty",
+            "time"
+          ],
+          "title": "Stage",
           "type": "string"
         },
-        "message": {
-          "title": "Message",
+        "rule": {
+          "enum": [
+            "MODEL_PLAN_INVALID",
+            "SCOPE_UNCONFIRMED",
+            "POLICY_MISMATCH",
+            "RESOURCE_DENIED",
+            "EVIDENCE_INVALID",
+            "ACTIVITIES_INVALID",
+            "RESOURCE_INVALID",
+            "RESOURCE_REPEATED",
+            "NEW_VARIANT_REQUIRED",
+            "TIME_BUDGET_EXCEEDED"
+          ],
+          "title": "Rule",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "enum": [
+              "$",
+              "status",
+              "goal_summary",
+              "scope",
+              "activities",
+              "reasons",
+              "evidence_ids",
+              "strategy"
+            ],
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Fields",
+          "type": "array"
+        },
+        "expected_modes": {
+          "items": {
+            "enum": [
+              "learn",
+              "practice",
+              "independent_check"
+            ],
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 2,
+          "title": "Expected Modes",
+          "type": "array"
+        },
+        "returned_modes": {
+          "items": {
+            "enum": [
+              "learn",
+              "practice",
+              "independent_check"
+            ],
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Returned Modes",
+          "type": "array"
+        },
+        "activity_count": {
+          "anyOf": [
+            {
+              "maximum": 30,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Activity Count"
+        },
+        "response_chars": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Response Chars",
+          "type": "integer"
+        },
+        "response_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Response Sha256",
           "type": "string"
         }
       },
       "required": [
-        "code",
-        "message"
+        "stage",
+        "rule",
+        "fields",
+        "expected_modes",
+        "returned_modes",
+        "activity_count",
+        "response_chars",
+        "response_sha256"
       ],
-      "title": "ModelRunError",
+      "title": "PlanningValidationFailure",
       "type": "object"
     },
     "ProposalBasis": {
@@ -476,7 +604,7 @@
       "default": null
     },
     "call_record": {
-      "$ref": "#/$defs/ModelCallRecord"
+      "$ref": "#/$defs/PlanningCallRecord"
     }
   },
   "required": [

@@ -280,14 +280,13 @@ class LearningRunService:
         if run.status != "planning" or run.planning_input != payload:
             await db.commit()
             return
-        record = result.get("call_record") or {}
-        expected = {k: v for k, v in payload["context"].items() if k not in ("trace_id", "completion_policy", "budget")}
-        if record.get("based_on") == expected:
-            run.call_record = record
-        else:
-            run.call_record = {"outcome": "MODEL_SERVICE_UNAVAILABLE", "based_on": expected}
+        from app.services.learning_planning_audit import planning_record
+        if not isinstance(result, dict):
+            result = dict(success=False, error=dict(code='MODEL_SERVICE_UNAVAILABLE'))
+        record = planning_record(result, payload)
+        run.call_record = record
         try:
-            if not result.get("success"):
+            if result.get("success") is not True:
                 raise HTTPException(503, (result.get("error") or {}).get("code", "MODEL_FAILED"))
             await self._validate_proposal(db, run, result.get("proposal"))
             if record.get("based_on") != result["proposal"]["based_on"] or record.get("usage", {}).get("model_requests") != 1:
