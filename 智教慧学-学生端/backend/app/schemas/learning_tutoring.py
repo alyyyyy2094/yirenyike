@@ -1,7 +1,7 @@
 """辅导请求与受限内容；身份、权限及调用次数由后端提供。"""
 import re
 from typing import Annotated, Literal
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from app.schemas.learning_run import RunBody, RunCommand
 
 
@@ -25,6 +25,25 @@ class TutoringContent(RunBody):
     citation_resource_ids: list[str] = Field(max_length=3)
     supplementary_text: Annotated[str, Field(max_length=3000)] = ''
     supplementary_citation_ids: list[str] = Field(default_factory=list, max_length=3)
+
+
+class TutoringValidationFailure(RunBody):
+    stage: Literal['json', 'schema', 'selection', 'citations', 'permission', 'content', 'hint', 'supplementary']
+    rule: Literal['invalid_json', 'invalid_schema', 'unknown_choice', 'invalid_citations', 'answer_upgrade',
+                  'invalid_content', 'empty_text', 'answer_leak', 'invalid_supplementary', 'untrusted_link']
+    fields: list[Literal['$', 'text', 'reference_answer_included', 'citation_resource_ids', 'supplementary_text',
+                         'supplementary_citation_ids', 'choice_id', 'supplementary_choice_id']] = Field(max_length=8)
+    response_chars: Annotated[int, Field(strict=True, ge=0, le=1_000_000)]
+    response_sha256: Annotated[str, Field(pattern=r'^[a-f0-9]{64}$')]
+
+    @model_validator(mode='after')
+    def matching_rule(self):
+        allowed = dict(json={'invalid_json'}, schema={'invalid_schema'}, selection={'unknown_choice'},
+            citations={'invalid_citations'}, permission={'answer_upgrade'}, content={'invalid_content', 'empty_text'},
+            hint={'answer_leak'}, supplementary={'invalid_supplementary', 'untrusted_link'})
+        if self.rule not in allowed[self.stage] or len(set(self.fields)) != len(self.fields):
+            raise ValueError('失败审计的阶段、规则或字段不一致')
+        return self
 
 
 def check_tutoring_text(text):

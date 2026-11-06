@@ -1,6 +1,7 @@
 """辅导模型协议、答案权限与实际调用预算，使用显式传输替身。"""
 from copy import deepcopy
 import json
+import hashlib
 import unittest
 from unittest.mock import AsyncMock
 import httpx
@@ -12,6 +13,62 @@ from learning_agent.service import create_app
 
 
 class ModelTutoringTests(unittest.IsolatedAsyncioTestCase):
+    async def failure(self, content, stage, rule):
+        self.transport.complete.reset_mock()
+        self.transport.complete.return_value = Completion(content, 120, 50)
+        result = await self.agent.assist(TutoringModelInput.model_validate(self.raw), self.context)
+        self.assertFalse(result.success)
+        self.assertIsNone(result.proposal)
+        self.assertEqual(result.error.code, 'MODEL_TUTORING_INVALID')
+        audit = result.call_record.validation_failure
+        self.assertEqual((audit.stage, audit.rule), (stage, rule))
+        self.assertEqual(audit.response_chars, len(content))
+        self.assertEqual(audit.response_sha256, hashlib.sha256(content.encode()).hexdigest())
+        self.assertEqual(result.call_record.usage.model_requests, 1)
+        self.transport.complete.assert_awaited_once()
+        return result
+
+    async def test_failure_stages_are_distinct_and_never_retry(self):
+        for changes, stage, rule in (
+            ({'citation_resource_ids': ['unknown']}, 'citations', 'invalid_citations'),
+            ({'reference_answer_included': True}, 'permission', 'answer_upgrade'),
+            ({'text': '你已经理解了这个步骤。'}, 'content', 'invalid_content'),
+            ({'text': '应选 A'}, 'hint', 'answer_leak'),
+            ({'text': '  '}, 'content', 'empty_text'),
+            ({'supplementary_text': '没有取得补充资料却补造解释'}, 'supplementary', 'invalid_supplementary')):
+            with self.subTest(stage=stage, rule=rule):
+                await self.failure(json.dumps(dict(self.draft, **changes)), stage, rule)
+
+    async def test_json_and_schema_failure_do_not_store_raw_values_or_unknown_keys(self):
+        marker = 'private-student-key-012345'
+        result = await self.failure('broken:' + marker, 'json', 'invalid_json')
+        self.assertNotIn(marker, result.model_dump_json())
+        result = await self.failure(json.dumps(dict(self.draft, text=123, **{marker: marker})), 'schema', 'invalid_schema')
+        self.assertEqual(result.call_record.validation_failure.fields, ['$', 'text'])
+        self.assertNotIn(marker, result.model_dump_json())
+
+    async def test_unknown_selection_and_source_link_have_specific_failure_audit(self):
+        self.choices()
+        result = await self.failure('{"choice_id":"unknown"}', 'selection', 'unknown_choice')
+        self.assertEqual(result.call_record.validation_failure.fields, ['choice_id'])
+        self.raw['guidance_choices'] = []
+        self.expansion()
+        self.draft['supplementary_text'] = '不能生成 https://invented.invalid/source'
+        await self.failure(json.dumps(self.draft), 'supplementary', 'untrusted_link')
+
+    async def test_no_source_schema_requires_empty_supplement_without_weakening_validation(self):
+        self.raw.update(answer_permission='material_only', request_kind='explanation')
+        self.raw['source']['options'] = []
+        self.context = self.context.model_copy(update={'answer_permission': 'material_only'})
+        result = await self.invoke()
+        self.assertTrue(result.success, result)
+        schema = json.loads(self.transport.complete.call_args.args[0][1]['content'])['output_schema']
+        self.assertEqual(schema['properties']['supplementary_text']['const'], '')
+        self.assertEqual(schema['properties']['supplementary_citation_ids']['maxItems'], 0)
+        self.assertIn('未提供时supplementary_text必须为空字符串', self.transport.complete.call_args.args[0][0]['content'])
+        # 已观察到的违规形状仍被拒绝，不能清空模型字段后冒充有效回答。
+        await self.failure(json.dumps(dict(self.draft, supplementary_text='未提供补充资料。')), 'supplementary', 'invalid_supplementary')
+
     async def test_followup_history_is_data_and_selection_permission_stays_frozen(self):
         self.raw['conversation'] = [dict(student_question='上一问', text='先关注操作开始前的栈顶位置。',
             supplementary_text='', answer_permission='hints_only', reference_answer_included=False)]
@@ -52,6 +109,8 @@ class ModelTutoringTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('https://',messages[1]['content'])
         self.assertNotIn('student_id',messages[1]['content'])
         self.assertIn('不能泛化到任意二叉树',messages[0]['content'])
+        self.assertNotIn('const', payload['output_schema']['properties']['supplementary_text'])
+        self.assertEqual(payload['output_schema']['properties']['supplementary_text']['minLength'], 1)
 
     async def test_supplementary_selection_keeps_reviewed_base_explanation(self):
         self.expansion()

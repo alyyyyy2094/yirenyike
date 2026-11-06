@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+辅导失败诊断：TutoringRun.call_record可选validation_failure记录固定阶段/规则、受限字段、响应字符数及SHA-256；不保存模型原文、输入值或异常消息。MODEL_TUTORING_INVALID与公开响应保持兼容；后端只在可信委托匹配后保存为私有调用审计，不用于学习证据或页面展示。旧记录无该字段仍有效，失败不重发、不退还占用；TutoringRun导出Schema随该字段更新，无新增配置。未取得补充来源时，动态输出Schema限定supplementary_text为空串、supplementary_citation_ids为空数组，提示词同步说明；后续校验仍拒绝自行补造的补充内容，不清空后冒充成功。
+
 连续追问增量：TutoringModelInput v0.1新增默认空conversation（最多3轮/12000字符），仅同目标、同权限的已校验前文，由后端复核资源/回执/来源后注入。前文不能升级答案权限，审核选择路径继续只选编号。27份Schema仅TutoringModelInput变化，旧请求/输出兼容；字段与部署边界见[追问接口](../../docs/interfaces/Agent连续追问与可配置额度-2026-11-05.md)。额度在后端创建任务时冻结，新增后端配置名为LEARNING_AGENT_TOTAL_LIMIT、LEARNING_AGENT_PLANNING_LIMIT、LEARNING_AGENT_DIAGNOSIS_LIMIT、LEARNING_AGENT_TUTORING_LIMIT、LEARNING_AGENT_DIAGNOSIS_ATTEMPT_LIMIT、LEARNING_AGENT_TUTORING_ACTIVITY_LIMIT；新默认24/4/4/16及2/6，历史NULL仍12/4/4/8及2/2。Agent本次委托仍固定1模型/0工具，不重试；已保存回答与实际/未知调用成本分开展示。
 
 有来源拓展与诊断语义增量：`/tutor` v0.1新增可选supplementary_sources、knowledge_status和supplementary_choices，输出新增默认空的supplementary_text/supplementary_citation_ids；补充内容与原题解分开引用，提示权限拒绝补充来源。后端只检索同图可见文档和两页固定HTTPS教材；Agent不自行联网，模型只见来源短别名/标题/片段，不见URL或账号。公开数学/递归核心使用审核方向，模型只选choice_id与supplementary_choice_id，双端原文匹配；本地文档自由解释仍需语义审查。27份导出Schema仅TutoringModelInput/TutoringProposal/TutoringRun变化，旧不传增量的契约兼容；无新配置/迁移，需配套更新后端。字段、冻结/权限及边界见[来源接口](../../docs/interfaces/Agent有来源拓展与诊断语义-2026-11-05.md)和[验收](../../docs/verification/Agent有来源拓展与诊断语义验收-2026-11-05.md)。

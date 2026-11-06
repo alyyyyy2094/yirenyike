@@ -251,11 +251,22 @@ class LearningTutoringService:
                     row.error_code = error['code']
         # 即使结果过期/失败，实际调用统计仍应保留；原模型文本不会落错误日志。
         record = response.get('call_record') if isinstance(response,dict) else None
-        if isinstance(record,dict) and record.get('role')=='tutoring' and record.get('based_on')==basis and record.get('trace_id')==payload['context']['trace_id'] and record.get('usage') in (dict(model_requests=0,tool_calls=0),dict(model_requests=1,tool_calls=0)):
+        used = record.get('usage') if isinstance(record,dict) else None
+        valid_usage = (isinstance(used,dict) and set(used)=={'model_requests','tool_calls'} and
+            type(used['model_requests']) is int and used['model_requests'] in (0,1) and type(used['tool_calls']) is int and used['tool_calls']==0)
+        if isinstance(record,dict) and record.get('role')=='tutoring' and record.get('based_on')==basis and record.get('trace_id')==payload['context']['trace_id'] and valid_usage:
             row.call_record = dict(row.call_record or {},**{k:record[k] for k in ('role','based_on','trace_id','usage')})
             for key in ('prompt_tokens','completion_tokens'):
                 value = record.get(key)
                 row.call_record[key] = value if type(value) is int and value>=0 else None
+            if (isinstance(response.get('error'), dict) and response.get('success') is False and
+                response['error'].get('code') == 'MODEL_TUTORING_INVALID' and used['model_requests']==1 and record.get('validation_failure') is not None):
+                from app.schemas.learning_tutoring import TutoringValidationFailure
+                try:
+                    row.call_record = dict(row.call_record, validation_failure=TutoringValidationFailure.model_validate(
+                        record['validation_failure']).model_dump())
+                except ValueError:
+                    pass  # 非法审计不影响原失败和调用成本保存，也不透传未知字段。
         row.finished_at = now()
         from app.services.learning_agent_budget import finish
         await finish(db, run, "tutoring:" + row.id, row.status, row.call_record)
