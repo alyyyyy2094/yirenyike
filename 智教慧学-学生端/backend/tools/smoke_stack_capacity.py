@@ -1,4 +1,4 @@
-"""单账号旧/新资料复验：两任务累计最多五次请求，未知不重发。"""
+"""单账号有限复验：旧/新资料五次，或单份新版资料三次；未知不重发。"""
 import argparse
 import asyncio
 import json
@@ -8,6 +8,8 @@ import httpx
 from sqlalchemy import select, func, text
 from smoke_learning_run import PASSWORD, command, cleanup, async_session, engine, Base, Student, ExerciseRecord, StudentKnowledgeMastery
 from app.models.learning_run import LearningRun, LearningTutoring, LearningAgentCall, LearningResource, LearningActivity
+
+PROFILES = {'capacity': (5, ('before', 'after', 'resume-before')), 'snapshot': (3, ('verify',))}
 
 
 def save(path, value):
@@ -21,7 +23,8 @@ async def main(args):
         if root.exists():
             raise ValueError('只使用新目录，不重置旧账号或累计次数')
         root.mkdir(parents=True)
-        state = dict(runs={}, attempts=[], stages=[], cleaned=False, limit=5)
+        profile = args.profile or 'capacity'
+        state = dict(runs={}, attempts=[], stages=[], cleaned=False, profile=profile, limit=PROFILES[profile][0])
         save(path, state)
     else:
         state = json.loads(path.read_text(encoding='utf-8'))
@@ -30,6 +33,13 @@ async def main(args):
         async with async_session() as db:
             student = await db.get(Student, state['student_id'])
             assert student and student.stu_email == state['email'] and student.stu_email.startswith('codex-capacity-audit-')
+
+    profile = state.get('profile', 'capacity')
+    limit, actions = PROFILES[profile]
+    if (args.profile is not None and args.profile != profile) or state.get('limit', 5) != limit:
+        raise ValueError('不能改变已冻结的复验类型或累计预算')
+    if args.action not in ('start', 'read', 'cleanup') and args.action not in actions:
+        raise ValueError('当前复验类型不允许此阶段，不增加任务或更换样本')
 
     async def audit(label):
         async with async_session() as db:
@@ -43,7 +53,7 @@ async def main(args):
             result['head'] = await db.scalar(text('SELECT version_num FROM alembic_version'))
         save(root / (label + '-audit.json'), result)
         assert result['exercise_records'] == result['mastery_records'] == 0
-        assert len(result['calls']) <= len(state['attempts']) <= 5 and result['resources'] == 25 and result['head'] == '037'
+        assert len(result['calls']) <= len(state['attempts']) <= limit and result['resources'] == 25 and result['head'] == '037'
         return result
 
     try:
@@ -68,7 +78,7 @@ async def main(args):
         async with httpx.AsyncClient(base_url='http://127.0.0.1:8006/api', trust_env=False, timeout=65) as client:
             async def call(method, target, body=None, label=None):
                 if label:
-                    if len(state['attempts']) >= 5 or any(a['status'] == 'sending' for a in state['attempts']):
+                    if len(state['attempts']) >= limit or any(a['status'] == 'sending' for a in state['attempts']):
                         raise ValueError('累计预算已满或有未知发送，只读/清理')
                     entry = dict(number=len(state['attempts'])+1, label=label, body=body, status='sending')
                     state['attempts'].append(entry)
@@ -87,7 +97,7 @@ async def main(args):
                 student = await call('POST', '/auth/register/student', dict(stu_name='Codex首链验收-' + suffix, stu_email=email, stu_pwd=PASSWORD))
                 state.update(student_id=student['stu_id'], email=email)
                 save(path, state)
-                print('已建本轮合成账号；累计预算5次，尚未调用模型')
+                print(f'已建本轮合成账号；类型{profile}，累计预算{limit}次，尚未调用模型')
                 return
             login = await call('POST', '/auth/login', dict(email=state['email'], password=PASSWORD))
             client.headers['Authorization'] = 'Bearer ' + login['access_token']
@@ -108,6 +118,11 @@ async def main(args):
                 source = {c.name:getattr(material, c.name) for c in material.__table__.columns}
             if stage == 'after':
                 assert source['version'] != state['source_before']['version'], '新阶段须先受控修订资料版本'
+            if stage == 'verify':
+                corpus = Path(__file__).resolve().parents[2] / 'corpus/数据结构教材.md'
+                revised = corpus.read_text(encoding='utf-8').split('### 3.1 栈的定义与实现', 1)[1].split('### 3.2', 1)[0].strip()
+                assert source['content']['body'] == revised and '仍可能因内存不足而分配失败' in revised
+                assert not state['runs'], 'snapshot只允许一个新任务'
             if resume:
                 assert source == state['source_before'], '恢复时来源不得变化'
                 run = await call('GET', '/learning/runs/' + state['runs']['before'])
@@ -136,6 +151,8 @@ async def main(args):
                 questions = ['请依据当前资料解释规则和容易混淆的步骤，不讨论未进入的验证题，也不要判断我已经掌握。']
                 if stage == 'before':
                     questions.append('请澄清资料里链栈的容量说法：它是否可能因为内存分配失败而无法入栈？说明适用前提即可，不举未进入的验证题。')
+                elif stage == 'verify':
+                    questions.append('请用“入栈1、出栈、入栈2、出栈”这个交替例子，解释后进先出与整体逆序的关系，并说明整体出栈顺序何时才是整体入栈顺序的逆序。只讨论这个例子，不涉及未进入的验证题。')
                 parent = None
                 for index, question in enumerate(questions):
                     body = command(run, request_kind='explanation', student_question=question, **({'reply_to_id': parent} if parent else {}))
@@ -161,6 +178,7 @@ async def main(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['start', 'before', 'resume-before', 'after', 'read', 'cleanup'])
+    parser.add_argument('action', choices=['start', 'before', 'resume-before', 'after', 'verify', 'read', 'cleanup'])
     parser.add_argument('--evidence', type=Path, required=True)
+    parser.add_argument('--profile', choices=PROFILES)
     asyncio.run(main(parser.parse_args()))
