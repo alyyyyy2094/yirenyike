@@ -18,13 +18,16 @@ const auth = useAuthStore()
 const tasks = useLearningRuns()
 const { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects, error, notice, hint, lastResult } = tasks
 const goal = ref('独立完成二叉树的中序遍历')
-const { sourceLoading, sourceError, sourceReady, readSource } = useStuckGoal(goal)
 const courseId = ref<number | null>(null)
+const { sourceLoading, sourceError, sourceReady, source, sourceRequested, readSource, detachSource } = useStuckGoal(goal, courseId)
 const minutes = ref(20)
 const choice = ref('')
 const resultElement = ref<HTMLElement | null>(null)
 const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
 const { resolution, selectedScope, resolving, selectedTopic, confirmedScope, resolve } = useLearningGoal(goal, courseId, error)
+const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
+  courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
+const sourceConfirm = ref(false)
 const courses = computed(() => catalogs.value.filter((c, i, all) => all.findIndex(other => other.course_id === c.course_id) === i))
 function checkCount(run: LearningRun) { return run.completion_policy.required_distinct_new_variants ?? run.completion_policy.required_distinct_new_trees ?? 2 }
 const endConfirm = ref(false)
@@ -73,7 +76,7 @@ watch(lastResult, async value => {
   await nextTick()
   resultElement.value?.scrollIntoView({ block: 'nearest' })
 })
-watch(() => currentRun.value?.id, () => { endConfirm.value = false; choice.value = ''; questions.value = {} })
+watch(() => currentRun.value?.id, () => { endConfirm.value = false; sourceConfirm.value = false; choice.value = ''; questions.value = {} })
 watch(() => auth.token, () => {
   goal.value = ''
   choice.value = ''
@@ -82,7 +85,8 @@ watch(() => auth.token, () => {
   endConfirm.value = false
 }, { flush: 'sync' })
 onMounted(() => { void tasks.load() })
-function start() { if (!sourceLoading.value && courseId.value && selectedTopic.value) void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value) }
+function start() { if (!sourceLoading.value && !sourceBlocked.value && courseId.value && selectedTopic.value)
+  void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value, source.value?.source) }
 function overview() { void router.push('/student/plan') }
 async function end() { await tasks.control('end'); endConfirm.value = false }
 </script>
@@ -103,9 +107,11 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
     <section v-if="sourceLoading || sourceError || sourceReady" class="message" aria-label="卡点目标草稿">
       <p v-if="sourceLoading" role="status">正在读取本人卡点…</p>
       <p v-else-if="sourceError" role="alert">{{ sourceError }}</p>
-      <p v-else>已带入卡点目标草稿。请核对课程和目标，识别并确认现有专题范围后再生成安排；任务完成后，卡点仍需在卡点本核对处理。</p>
+      <p v-else>已核对卡点来源和课程。请确认学习范围；任务会保留原卡点，完成后由你决定是否标记解决。</p>
+      <p v-if="sourceReady && sourceBlocked">课程或专题与原卡点不一致，请重新核对；也可按普通目标继续。</p>
       <button v-if="sourceError" :disabled="sourceLoading" @click="readSource">重读卡点</button>
       <button @click="router.push('/student/stuck')">返回卡点本</button>
+      <button :disabled="sourceLoading || busy" @click="detachSource">按普通目标继续</button>
     </section>
     <p v-if="busy" class="message" role="status">{{ busyText }}</p>
     <div v-if="pending && !busy" class="message pending" role="alert"><span>上一次操作尚未确认，重试会沿用同一个请求。</span>
@@ -120,7 +126,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       <section class="card composer">
         <label for="real-learning-goal" class="section-title"><Target :size="17" />学习目标</label>
         <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：我想学会栈的入栈出栈顺序，或独立完成中序遍历" />
-        <div class="form-row"><label>课程 <select v-model="courseId"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
+        <div class="form-row"><label>课程 <select v-model="courseId" :disabled="sourceLoading"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
         <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在识别…' : '识别目标范围' }}</button></div>
         <div v-if="resolution" class="message"><p>{{ resolution.message }}</p>
@@ -129,7 +135,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           <p v-if="selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
         </div>
         <div class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
-          <button class="primary" :disabled="disabled || !courseId || !confirmedScope || !selectedTopic || !goal.trim()" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
+          <button class="primary" :disabled="disabled || sourceLoading || sourceBlocked || !courseId || !confirmedScope || !selectedTopic || !goal.trim()" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
         <p v-if="!catalogs.length && !loading && !catalogError" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
       </section>
       <section class="task-list"><div class="list-heading"><h2>我的任务</h2><div class="actions"><button :class="{ selected: !finished }" @click="finished = false">进行中</button><button :class="{ selected: finished }" @click="finished = true">已完成 / 已结束</button></div></div>
@@ -141,6 +147,15 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
 
     <template v-else>
       <button class="back" @click="overview"><ArrowLeft :size="15" />返回任务列表</button>
+      <section v-if="currentRun.source" class="message" aria-label="任务卡点来源">
+        <p>来源卡点：{{ currentRun.source.node_name }}。{{ currentRun.source.message }}</p>
+        <button @click="router.push({ path: '/student/stuck', query: { focus_stuck: String(currentRun.source.id) } })">返回原卡点</button>
+        <template v-if="currentRun.source.can_resolve">
+          <p>本次验证通过。请根据自己的理解，确认原来的困惑是否已经解决。</p>
+          <label><input v-model="sourceConfirm" type="checkbox" :disabled="disabled" />我确认原卡点已解决</label>
+          <button :disabled="disabled || !sourceConfirm" @click="tasks.resolveSource">标记原卡点已解决</button>
+        </template>
+      </section>
       <section class="card task-header"><div><span class="muted">{{ labels[currentRun.status] }}</span><h2>{{ currentRun.goal }}</h2>
           <p>完成依据：{{ currentRun.completion_policy.completion_description ?? '两棵不同结构的新树，在平台记录范围内未使用本题帮助。' }}</p></div>
         <div class="actions"><button v-if="currentRun.status === 'active'" :disabled="disabled" @click="tasks.control('pause')">暂停</button>

@@ -10,6 +10,12 @@ class RunBody(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+class StuckRunSource(RunBody):
+    kind: Literal['stuck_point']
+    id: PositiveId
+    version: Annotated[str, Field(pattern=r'^sha256:[a-f0-9]{64}$')]
+
+
 class CreateRun(RunBody):
     request_id: RequestId
     course_id: PositiveId
@@ -17,6 +23,7 @@ class CreateRun(RunBody):
     scope: Annotated[str, Field(min_length=1, max_length=80, pattern=r"^\S+$")]
     scope_confirmed: Literal[True]
     minutes: Annotated[int, Field(ge=10, le=120)] = 20
+    source: StuckRunSource | None = None
 
     @field_validator("goal")
     @classmethod
@@ -34,6 +41,10 @@ class RunCommand(RunBody):
 class ControlRun(RunCommand):
     action: Literal["confirm", "pause", "resume", "end", "replan"]
     decision_id: str | None = None
+
+
+class ResolveRunSource(RunCommand):
+    confirmed: Literal[True]
 
 
 class SubmitAttempt(RunCommand):

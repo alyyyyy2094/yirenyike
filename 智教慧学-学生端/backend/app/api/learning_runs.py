@@ -1,5 +1,5 @@
 """登录学生的真实持续学习任务接口；资源和结论均由服务端核验。"""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,7 +9,7 @@ from app.core.deps import get_current_user
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningTopic
-from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal
+from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal, ResolveRunSource
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
 from app.schemas.learning_diagnosis import SubmitSkillChecks
@@ -19,6 +19,19 @@ from app.services.learning_catalog import verify_catalog
 from app.services.learning_run_service import LearningRunService
 
 router = APIRouter()
+
+
+@router.get('/sources/stuck-points/{source_id}')
+async def stuck_source(source_id: int = Path(gt=0), user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    from app.services.learning_run_source import prepare
+    result, _ = await prepare(db, user['id'], source_id)
+    return result
+
+
+@router.post('/runs/{run_id}/source/resolve')
+async def resolve_source(run_id: str, data: ResolveRunSource, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    from app.services.learning_run_source import resolve_source as resolve
+    return await resolve(db, user['id'], run_id, data)
 
 
 @router.post('/diagnoses/{diagnosis_id}/checks')

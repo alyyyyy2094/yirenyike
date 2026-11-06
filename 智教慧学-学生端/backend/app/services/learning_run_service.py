@@ -120,6 +120,8 @@ class LearningRunService:
 
     async def _command(self, db, student, run_id, kind, body):
         content = body.model_dump()
+        if kind == 'create' and content.get('source') is None:
+            content.pop('source', None)
         # 新的可选前文不能改变历史独立提问的命令指纹。
         if kind.startswith('tutor:') and content.get('reply_to_id') is None:
             content.pop('reply_to_id', None)
@@ -158,7 +160,9 @@ class LearningRunService:
         from app.services.learning_agent_decision_service import public_decisions
         budget, _ = await usage(db, run)
         decisions = await public_decisions(db, run)
-        return dict(agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
+        from app.services.learning_run_source import public_source
+        source = await public_source(db, run)
+        return dict(source=source, agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
                     version=run.version, status=run.status, phase=run.phase, gaps=run.gaps,
                     created_at=run.created_at.isoformat(), updated_at=run.updated_at.isoformat(),
                     proposal=dict(decision_id=run.proposal["decision_id"], goal_summary=run.proposal["goal_summary"],
@@ -212,13 +216,19 @@ class LearningRunService:
         topic(body.scope)
         catalog = await verify_catalog(db, body.course_id, body.scope)
         await self._resources(db, body.course_id, body.scope)
+        source = None
+        if body.source:
+            from app.services.learning_run_source import prepare
+            _, source = await prepare(db, student, body.source.id, lock=True)
+            if (source['version'], source['course_id'], source['scope']) != (body.source.version, body.course_id, body.scope):
+                raise HTTPException(409, '卡点版本、课程或专题与本次目标不一致，请重新核对来源')
         from app.services.learning_agent_budget import new_policy
         run = LearningRun(id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal, scope=body.scope, agent_policy=new_policy(),
                           minutes=body.minutes, kg_id=catalog.kg_id, node_name=catalog.node_name, node_uid=catalog.node_uid,
                           version=1, goal_version=1, planning_requests=0, status="planning", phase="planning", gaps=[])
         db.add(run)
         await db.flush()
-        self._save_command(db, student, run, "create", body, fingerprint)
+        self._save_command(db, student, run, "create", body, fingerprint, **({'source': source} if source else {}))
         payload = await self._prepare(db, run, body.request_id)
         await db.commit()
         await self._call_planner(db, student, run.id, payload)
@@ -368,6 +378,8 @@ class LearningRunService:
         if body.action == "confirm":
             if run.status != "awaiting_confirmation" or not run.proposal or body.decision_id != run.proposal.get("decision_id"):
                 raise HTTPException(409, "没有可确认的当前建议")
+            from app.services.learning_run_source import validate
+            await validate(db, run)
             await self._validate_proposal(db, run, run.proposal)
             for index, step in enumerate(run.proposal["activities"]):
                 db.add(LearningActivity(id=uid(), stu_id=student, run_id=run.id, position=index,
@@ -382,6 +394,8 @@ class LearningRunService:
         elif body.action == "end" and run.status not in ("completed", "ended"):
             run.status, run.phase = "ended", "ended_by_student"
         elif body.action == "replan" and run.status in ("blocked", "awaiting_confirmation", "planning"):
+            from app.services.learning_run_source import validate
+            await validate(db, run)
             if run.status == "planning" and run.planning_started_at and now() - run.planning_started_at < timedelta(seconds=90):
                 raise HTTPException(409, "规划仍在进行，请稍后读取结果")
             if await self._activities(db, run):

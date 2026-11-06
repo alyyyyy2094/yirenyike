@@ -34,6 +34,36 @@ beforeEach(() => {
 })
 afterEach(() => { scopes.forEach(s => s.stop()); vi.unstubAllGlobals() })
 
+it('创建任务持久保留来源版本，未确认请求重试不丢来源', async () => {
+  const state = start()
+  context.api.mutate.mockRejectedValueOnce(new Error('响应丢失')).mockResolvedValueOnce(run)
+  const source = { kind: 'stuck_point' as const, id: 12, version: 'sha256:' + 'a'.repeat(64) }
+  await state.create('栈', 1, 20, true, 'stack.lifo', source)
+  const original = context.api.mutate.mock.calls[0]
+  expect(original[1].source).toEqual(source)
+  const restored = start()
+  expect(restored.pending.value?.body.source).toEqual(source)
+  await restored.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(original)
+})
+
+it('完成后的明确解决命令可恢复重试，刷新不自动解决卡点', async () => {
+  context.route.query.task = run.id
+  const completed = { ...run, status: 'completed', source: { can_resolve: true } } as LearningRun
+  context.api.read.mockResolvedValue(completed)
+  const state = start(); await state.load()
+  expect(context.api.mutate).not.toHaveBeenCalled()
+  context.api.mutate.mockRejectedValueOnce(new Error('响应丢失')).mockResolvedValueOnce(completed)
+  await state.resolveSource()
+  const original = context.api.mutate.mock.calls[0]
+  expect(original[0]).toBe(`/learning/runs/${run.id}/source/resolve`)
+  expect(original[1]).toMatchObject({ confirmed: true, expected_version: 7 })
+  const restored = start(); await restored.load()
+  expect(context.api.mutate).toHaveBeenCalledTimes(1)
+  await restored.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(original)
+})
+
 it('追问只发送父记录标识，刷新与同命令重试保留前文且不自动发送', async () => {
   context.route.query.task = run.id
   const state = start()

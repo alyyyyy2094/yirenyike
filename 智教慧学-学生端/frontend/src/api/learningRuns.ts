@@ -1,5 +1,12 @@
 import request from '@/utils/request'
 
+export interface StuckSourceRef { kind: 'stuck_point'; id: number; version: string }
+export interface StuckLearningSource { source: StuckSourceRef; course_id: number; scope: string; node_name: string; goal: string }
+export interface LearningRunSource extends StuckSourceRef {
+  course_id: number; kg_id: number; node_uid: string; node_name: string; scope: string
+  state: 'available' | 'changed' | 'resolved' | 'unavailable'; message: string; can_resolve: boolean
+}
+
 export interface LearningTutoring {
   id: string
   activity_id: string
@@ -66,6 +73,7 @@ export interface LearningDecision {
   proposal: null | { proposal_id: string; reason: string; status: string; activities: { mode: string; title: string }[] }
 }
 export interface LearningRun {
+  source?: LearningRunSource | null
   id: string
   course_id: number
   goal: string
@@ -111,6 +119,7 @@ export interface LearningMutationResult {
 
 export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
 export const learningRunsApi = {
+  stuckSource: (id: number) => request.get<StuckLearningSource>(`/learning/sources/stuck-points/${id}`),
   resolve: (goal: string, courseId: number) => request.post<GoalResolution>('/learning/goals/resolve', { goal, course_id: courseId }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: () => request.get<LearningRun[]>('/learning/runs'),

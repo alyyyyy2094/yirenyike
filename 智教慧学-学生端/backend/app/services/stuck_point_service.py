@@ -25,8 +25,10 @@ class StuckPointService:
         await db.refresh(item)
         return item
 
-    async def list(self, student_id, db, kg_id=None, status=None, limit=100, offset=0, kg_node_name=None):
+    async def list(self, student_id, db, kg_id=None, status=None, limit=100, offset=0, kg_node_name=None, item_id=None):
         filters = [StuckPoint.stu_id == student_id]
+        if item_id is not None:
+            filters.append(StuckPoint.id == item_id)
         if kg_id is not None:
             filters.append(StuckPoint.kg_id == kg_id)
         if status is not None:
@@ -38,14 +40,15 @@ class StuckPointService:
             StuckPoint.created_at.desc(), StuckPoint.id.desc()).limit(limit).offset(offset))).scalars().all()
         return {"total": total, "items": items}
 
-    async def owned_item(self, student_id, item_id, db):
-        item = await db.scalar(select(StuckPoint).where(StuckPoint.id == item_id, StuckPoint.stu_id == student_id))
+    async def owned_item(self, student_id, item_id, db, lock=False):
+        query = select(StuckPoint).where(StuckPoint.id == item_id, StuckPoint.stu_id == student_id).execution_options(populate_existing=True)
+        item = await db.scalar(query.with_for_update() if lock else query)
         if item is None:
             raise HTTPException(404, "卡点不存在")
         return item
 
     async def patch(self, student_id, item_id, data, db):
-        item = await self.owned_item(student_id, item_id, db)
+        item = await self.owned_item(student_id, item_id, db, lock=True)
         for key, value in data.model_dump(exclude_unset=True).items():
             if key == "status" and value != item.status:
                 item.resolved_at = datetime.now(timezone.utc) if value == "resolved" else None
@@ -55,7 +58,7 @@ class StuckPointService:
         return item
 
     async def delete(self, student_id, item_id, db):
-        item = await self.owned_item(student_id, item_id, db)
+        item = await self.owned_item(student_id, item_id, db, lock=True)
         await db.delete(item)
         await db.commit()
 
