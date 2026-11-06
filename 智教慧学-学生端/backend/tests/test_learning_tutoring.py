@@ -357,3 +357,13 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
                      '链栈不受固定数组容量限制，但仍可能因内存不足而分配节点失败。',
                      '顺序栈已满时不能继续入栈，出栈前先判空。'):
             check_tutoring_text(text)
+
+    def test_whole_stack_reverse_requires_all_pushes_before_pops(self):
+        from app.schemas.learning_tutoring import check_tutoring_text
+        for text in ('因此出栈次序与进栈次序相反：最晚进栈的元素最先出栈。', '出栈顺序是进栈顺序的逆序。'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                check_tutoring_text(text)
+        for text in ('全部元素先入栈后再连续出栈时，出栈顺序才是进栈顺序的逆序。',
+                     '后进先出描述每次弹出当前栈顶；交替入栈和出栈时，整体输出并不一定是整体输入的逆序。',
+                     '进出栈交替时，不能无条件说出栈顺序与进栈顺序相反。'):
+            check_tutoring_text(text)

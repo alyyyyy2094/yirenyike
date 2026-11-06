@@ -13,6 +13,16 @@ from learning_agent.service import create_app
 
 
 class ModelTutoringTests(unittest.IsolatedAsyncioTestCase):
+    async def test_material_rejects_observed_whole_reverse_without_premise(self):
+        self.raw.update(answer_permission='material_only', request_kind='explanation', scope='stack.lifo')
+        self.raw['source']['options'] = []
+        self.context = self.context.model_copy(update={'answer_permission': 'material_only'})
+        await self.failure(json.dumps(dict(self.draft, text='因此出栈次序与进栈次序相反：最晚进栈的元素最先出栈。')), 'content', 'invalid_content')
+        self.draft['text'] = '全部元素先入栈后再连续出栈时，出栈顺序才是进栈顺序的逆序。'
+        result = await self.invoke()
+        self.assertTrue(result.success, result)
+        self.assertEqual(result.proposal.text, self.draft['text'])
+
     async def test_material_rejects_observed_unconditional_capacity_and_keeps_call_cost(self):
         self.raw.update(answer_permission='material_only', request_kind='explanation', scope='stack.lifo')
         self.raw['source']['options'] = []

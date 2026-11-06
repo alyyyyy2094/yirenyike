@@ -58,6 +58,9 @@ def check_tutoring_text(text):
         if (re.search(r'链栈.{0,80}(?:不存在|没有|不会|永不).{0,8}(?:栈满|上溢|溢出)', sentence) and
             not re.search(r'(?:内存|存储空间)(?:足够|充足)|(?:仍|也)?可能.{0,18}(?:分配(?:节点)?失败|内存耗尽|入栈失败)', sentence)):
             raise ValueError('链栈容量结论须说明内存前提或节点分配失败的可能')
+        if (re.search(r'出栈(?:次序|顺序).{0,12}进栈(?:次序|顺序).{0,8}(?:相反|逆序)', sentence) and
+            not re.search(r'(?:全部|所有).{0,12}(?:入|进)栈.{0,12}(?:再|后).{0,8}出栈|(?:不能|不可|不应)(?:无条件|笼统)?(?:说|认为).{0,4}出栈', sentence)):
+            raise ValueError('整体逆序结论须说明全部先入栈再出栈的前提')
 
 
 def check_hint(text, options):
