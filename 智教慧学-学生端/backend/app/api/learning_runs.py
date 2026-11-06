@@ -1,5 +1,5 @@
 """登录学生的真实持续学习任务接口；资源和结论均由服务端核验。"""
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,15 @@ router = APIRouter()
 async def stuck_source(source_id: int = Path(gt=0), user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
     from app.services.learning_run_source import prepare
     result, _ = await prepare(db, user['id'], source_id)
+    return result
+
+
+@router.get('/sources/skill-tree')
+async def skill_source(course_id: int = Query(gt=0, lt=2**63), graph_id: int = Query(gt=0, lt=2**63),
+                       target_uid: str = Query(min_length=1, max_length=160), node_uid: str = Query(min_length=1, max_length=160),
+                       user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    from app.services.learning_skill_source import prepare
+    result, _ = await prepare(db, user['id'], course_id, graph_id, target_uid, node_uid)
     return result
 
 

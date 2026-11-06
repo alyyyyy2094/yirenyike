@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { loadSkillPathSnapshot, readSkillPathGoal, resolveSkillPath, skillPracticeRoute, skillReturnRoute } from '../skillPath'
+import { loadSkillPathSnapshot, loadSkillSourceReturn, readSkillPathGoal, resolveSkillPath, skillPracticeRoute, skillReturnRoute, skillTaskRoute } from '../skillPath'
 import type { GraphData, GraphNode, KgGraphInfo } from '@/api/knowledge'
 
 const goal = { graphId: 7, targetId: 'target', targetUid: 'stable-target' }
@@ -9,6 +9,22 @@ const info = { id: 7, graph_name: 'test', course_id: 3, status: 'completed' } as
 const bindings = { fetchCourses: async () => [{ course_id: 3, course_name: '数据结构', kg_id: 7, created_at: '', updated_at: '' }] }
 
 describe('目标路径身份与权威进度', () => {
+  it('持续任务链接区分原目标与当前站，不携带达标状态', () => {
+    expect(skillTaskRoute(goal, 3, node('base', 0.4))).toEqual({ path: '/student/plan', query: {
+      from_skill: '1', module: '3', graphId: '7', skillTargetUid: 'stable-target', skillNodeUid: 'stable-base',
+    } })
+  })
+  it('来源返回按当前UID重新定位显示id，课程换绑或同名UID替换时拒绝', async () => {
+    const data = graph()
+    const source = { course_id: 3, graph_id: 7, target_uid: 'stable-target' }
+    const api = { ...bindings, fetchGraphList: async () => [info], fetchGraphData: vi.fn(async () => data) }
+    data.nodes[1].id = 'changed-display-id'
+    expect((await loadSkillSourceReturn(source, api)).query).toMatchObject({ skillTarget: 'changed-display-id' })
+    data.nodes[1].uid = 'different-identity'
+    await expect(loadSkillSourceReturn(source, api)).rejects.toThrow('原目标已变化')
+    await expect(loadSkillSourceReturn(source, { ...api, fetchGraphList: async () => [] })).rejects.toThrow('图谱已变化')
+    await expect(loadSkillSourceReturn({ ...source, course_id: 99 }, api)).rejects.toThrow('课程或图谱已变化')
+  })
   it('只传递目标与站点身份，不携带完成状态，返回始终是技能树', () => {
     const practice = skillPracticeRoute(goal, 3, node('base', 0.4))
     expect(practice.query).toMatchObject({ mode: 'flow', module: '3', names: 'base', skillNode: 'base' })

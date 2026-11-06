@@ -252,11 +252,13 @@
             :read-only="sharedGraph"
             :relation-node-ids="visibleRelationNodeIds"
             :course-id="currentCourseId"
+            :allow-task="skillTreeMode"
             @close="store.selectNode(null)"
             @practice="goToNodePractice"
             @practice-question="goPracticeQuestion"
             @split-done="reloadAfterSplit"
             @plan-path="openPrereqPath"
+            @learning-task="goSkillTask(store.selectedNode!)"
           />
           <!-- 技能树面板（M2）：闯关进度摘要 + 可学清单（左侧，避让右侧详情面板） -->
           <div v-if="skillTreeMode && skillSummary" class="skill-panel">
@@ -285,6 +287,7 @@
                 <template v-if="prereqPath.stops.length">
                   <strong>{{ prereqPath.stops[0].node.id === pathGoal?.targetId ? '前置已补齐，接下来练目标' : '下一步建议' }}：{{ prereqPath.stops[0].node.name }}</strong>
                   <el-button type="primary" size="small" :disabled="currentCourseId == null" @click="goSkillPractice(prereqPath.stops[0].node)">开始练习 →</el-button>
+                  <el-button size="small" :disabled="currentCourseId == null" @click="goSkillTask(prereqPath.stops[0].node)">带入持续学习任务</el-button>
                 </template>
                 <strong v-else>目标及前置知识均已达标，路径已完成 ✓</strong>
                 <span v-if="currentCourseId == null" class="skill-note">此图尚未绑定课程，暂不能进入对应练习</span>
@@ -372,7 +375,7 @@ import { NODE_BADGE_DEFS } from '@/utils/nodeBadges'
 import { useStudyTimer } from '@/composables/useStudyTimer'
 import { fetchNodeNeighbors } from '@/api/knowledge'
 import { fetchCourses, type Course } from '@/api/practice'
-import { readSkillPathGoal, resolveSkillPath, skillGoalQuery, skillPracticeRoute } from '@/utils/skillPath'
+import { readSkillPathGoal, resolveSkillPath, skillGoalQuery, skillPracticeRoute, skillTaskRoute } from '@/utils/skillPath'
 import type { GraphNode, GraphData, NeighborsGraph } from '@/api/knowledge'
 
 const route = useRoute()
@@ -500,6 +503,17 @@ function openPrereqPath() {
   if (!data) return
   if (!selectedGraphId.value) return
   $router.replace({ path: route.path, query: { view: 'skill', ...skillGoalQuery({ graphId: selectedGraphId.value, targetId: target.id, targetUid: target.uid || undefined }) } })
+}
+
+/** 仅带入身份草稿，课程、专题及原目标闭包由后端核验。 */
+function goSkillTask(node: GraphNode) {
+  const courseId = currentCourseId.value, graphId = selectedGraphId.value
+  if (!node || node.type === 'Chapter' || !graphId || courseId == null || !node.uid) {
+    ElMessage.warning('此站缺少课程或稳定身份，请继续原练习'); return
+  }
+  const target = pathGoal.value ?? { graphId, targetId: node.id, targetUid: node.uid }
+  if (!target.targetUid) { ElMessage.warning('原目标缺少稳定身份，请重新选择'); return }
+  $router.push(skillTaskRoute(target, courseId, node))
 }
 
 /** 可学清单行 → 直达刷题流（有课程走面板同款；无课程回退 kg_node_name 转发通道） */

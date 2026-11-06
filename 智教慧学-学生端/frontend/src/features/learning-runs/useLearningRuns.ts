@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
-import { learningRunsApi, type ActivityContent, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun, type StuckSourceRef } from '@/api/learningRuns'
+import { learningRunsApi, type ActivityContent, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun, type LearningSourceRef } from '@/api/learningRuns'
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
@@ -206,13 +206,13 @@ export function useLearningRuns() {
     if (!currentRun.value || pending.value || reading.value) return
     return mutate({ path, body: { request_id: crypto.randomUUID(), expected_version: currentRun.value.version, ...extra } })
   }
-  function create(goal: string, courseId: number, minutes: number, scopeConfirmed: boolean, scope = 'binary_tree.inorder', source?: StuckSourceRef) {
+  function create(goal: string, courseId: number, minutes: number, scopeConfirmed: boolean, scope = 'binary_tree.inorder', source?: LearningSourceRef) {
     if (pending.value || loading.value || catalogError.value || !goal.trim() || !scopeConfirmed) return
     return mutate({ path: '/learning/runs', body: { request_id: crypto.randomUUID(), course_id: courseId, goal: goal.trim(),
       scope, scope_confirmed: true, minutes, ...(source ? { source } : {}) } })
   }
   function resolveSource() {
-    if (currentRun.value?.status === 'completed' && currentRun.value.source?.can_resolve)
+    if (currentRun.value?.status === 'completed' && currentRun.value.source?.kind === 'stuck_point' && currentRun.value.source.can_resolve)
       return command(`/learning/runs/${currentRun.value.id}/source/resolve`, { confirmed: true })
   }
   async function open(run: LearningRun) {

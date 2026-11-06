@@ -82,6 +82,7 @@
           >
             查看关联题目
           </el-button>
+          <el-button v-if="allowTask && node.type !== 'Chapter'" plain class="practice-button" @click="$emit('learning-task')">带入持续学习任务</el-button>
         </div>
 
         <!-- 学习路径立项（2026-10-12）：知识点详情入口——沿依赖边反推补齐路径；
@@ -182,6 +183,7 @@ const props = defineProps<{
   relationNodeIds?: Set<string>
   courseId?: number | null
   readOnly?: boolean
+  allowTask?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -189,6 +191,7 @@ const emit = defineEmits<{
   practice: []
   'split-done': []
   'plan-path': []
+  'learning-task': []
   /** 单题练习：到期复习里的具体题目，直接进练习面板做这一道 */
   'practice-question': [questionId: number]
 }>()

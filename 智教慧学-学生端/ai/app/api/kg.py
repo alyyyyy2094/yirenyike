@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.config import settings
@@ -114,6 +114,20 @@ async def get_build_result(task_id: str):
     if result is None:
         raise HTTPException(status_code=404, detail="Result not found")
     return PipelineResult.model_validate_json(result)
+
+
+@router.get('/graph/skill-context')
+async def skill_context(graph_name: str = Query(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_]+$'),
+                        target_uid: str = Query(min_length=1, max_length=160), node_uid: str = Query(min_length=1, max_length=160)):
+    from app.kg_pipeline.skill_context import get_skill_context, SkillContextError
+    if current_student.get() is None:
+        raise HTTPException(403, '缺少受信任学生上下文')
+    try:
+        return await asyncio.to_thread(get_skill_context, graph_name, target_uid, node_uid)
+    except SkillContextError as error:
+        raise HTTPException(409, str(error)) from None
+    except GraphQueryError:
+        raise HTTPException(503, '技能树结构事实暂不可读') from None
 
 
 @router.get("/graph/data")

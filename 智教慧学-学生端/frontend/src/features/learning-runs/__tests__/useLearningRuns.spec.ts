@@ -49,7 +49,7 @@ it('创建任务持久保留来源版本，未确认请求重试不丢来源', a
 
 it('完成后的明确解决命令可恢复重试，刷新不自动解决卡点', async () => {
   context.route.query.task = run.id
-  const completed = { ...run, status: 'completed', source: { can_resolve: true } } as LearningRun
+  const completed = { ...run, status: 'completed', source: { kind: 'stuck_point', can_resolve: true } } as LearningRun
   context.api.read.mockResolvedValue(completed)
   const state = start(); await state.load()
   expect(context.api.mutate).not.toHaveBeenCalled()
@@ -501,4 +501,20 @@ it('离页时等待中的轮询读取不能复活定时器', async () => {
     expect(context.api.read).toHaveBeenCalledTimes(2)
     expect(vi.getTimerCount()).toBe(0)
   } finally { vi.useRealTimers() }
+})
+
+
+it('技能树来源的未确认创建完整恢复重放，完成后不会调用卡点解决', async () => {
+  const state = start()
+  const source = { kind: 'skill_tree' as const, graph_id: 6, target_uid: 'goal-uid', node_uid: 'node-uid', version: 'sha256:' + 'b'.repeat(64) }
+  context.api.mutate.mockRejectedValueOnce(new Error('响应未知')).mockResolvedValueOnce(run)
+  await state.create('栈', 1, 20, true, 'stack.lifo', source)
+  const original = context.api.mutate.mock.calls[0]
+  const restored = start()
+  expect(restored.pending.value?.body.source).toEqual(source)
+  await restored.retry()
+  expect(context.api.mutate.mock.calls[1]).toEqual(original)
+  restored.currentRun.value = { ...run, status: 'completed', source: { ...source, can_resolve: true } } as LearningRun
+  await restored.resolveSource()
+  expect(context.api.mutate).toHaveBeenCalledTimes(2)
 })

@@ -4,22 +4,53 @@ import LearningTutoringHistory from '@/features/learning-runs/LearningTutoringHi
 import { tutoringAvailability, tutoringUnavailable } from '@/features/learning-runs/tutoringFeedback'
 import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
 import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosisTeaching.vue'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
 import { type LearningRun, type LearningTutoring } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
-import { useStuckGoal } from '@/features/learning-runs/useStuckGoal'
+import { useLearningSourceGoal } from '@/features/learning-runs/useLearningSourceGoal'
+import { loadSkillSourceReturn } from '@/utils/skillPath'
 import { useLearningRuns } from '@/features/learning-runs/useLearningRuns'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const tasks = useLearningRuns()
 const { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects, error, notice, hint, lastResult } = tasks
 const goal = ref('独立完成二叉树的中序遍历')
 const courseId = ref<number | null>(null)
-const { sourceLoading, sourceError, sourceReady, source, sourceRequested, readSource, detachSource } = useStuckGoal(goal, courseId)
+const { sourceLoading, sourceError, sourceReady, source, sourceRequested, sourceKind, readSource, detachSource } = useLearningSourceGoal(goal, courseId)
+const returning = ref(false)
+let returnEpoch = 0
+onScopeDispose(() => { returnEpoch++ })
+watch(() => [auth.token, currentRun.value?.id, route.fullPath], () => { returnEpoch++; returning.value = false }, { flush: 'sync' })
+async function returnToSource() {
+  const binding = currentRun.value?.source
+  if (!binding || returning.value) return
+  if (binding.kind === 'stuck_point') { await router.push({ path: '/student/stuck', query: { focus_stuck: String(binding.id) } }); return }
+  await returnToSkill(binding)
+}
+async function returnToSkill(binding: { course_id: number; graph_id: number; target_uid: string }) {
+  const started = ++returnEpoch, token = auth.token, path = route.fullPath
+  returning.value = true
+  try {
+    const target = await loadSkillSourceReturn(binding)
+    if (started === returnEpoch && token === auth.token && path === route.fullPath) await router.push(target)
+  } catch (failure) { if (started === returnEpoch) error.value = failure instanceof Error ? failure.message : '原目标暂不可读取' }
+  finally { if (started === returnEpoch) returning.value = false }
+}
+function returnDraft() {
+  const draft = source.value
+  if (draft?.source.kind === 'skill_tree') return returnToSkill({ ...draft.source, course_id: draft.course_id })
+  const q = route.query
+  if (typeof q.skillTargetUid === 'string' && Number.isSafeInteger(Number(q.module)) && Number(q.module) > 0
+    && Number.isSafeInteger(Number(q.graphId)) && Number(q.graphId) > 0) {
+    return returnToSkill({ course_id: Number(q.module), graph_id: Number(q.graphId), target_uid: q.skillTargetUid })
+  }
+  return router.push('/student/knowledge?view=skill')
+}
 const minutes = ref(20)
 const choice = ref('')
 const resultElement = ref<HTMLElement | null>(null)
@@ -104,13 +135,16 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       <button :disabled="busy || loading || reading" @click="tasks.load">重新读取目录和列表</button>
     </div>
     <p v-if="notice" class="message" role="status">{{ notice }}</p>
-    <section v-if="sourceLoading || sourceError || sourceReady" class="message" aria-label="卡点目标草稿">
-      <p v-if="sourceLoading" role="status">正在读取本人卡点…</p>
+    <section v-if="sourceLoading || sourceError || sourceReady" class="message" :aria-label="sourceKind === 'skill_tree' ? '技能树目标草稿' : '卡点目标草稿'">
+      <p v-if="sourceLoading" role="status">正在读取学习来源…</p>
       <p v-else-if="sourceError" role="alert">{{ sourceError }}</p>
+      <p v-else-if="source?.source.kind === 'skill_tree'">已核对技能树来源和课程。本次学习当前站，完成后返回原目标，路径仍按最新掌握度计算。</p>
       <p v-else>已核对卡点来源和课程。请确认学习范围；任务会保留原卡点，完成后由你决定是否标记解决。</p>
-      <p v-if="sourceReady && sourceBlocked">课程或专题与原卡点不一致，请重新核对；也可按普通目标继续。</p>
-      <button v-if="sourceError" :disabled="sourceLoading" @click="readSource">重读卡点</button>
-      <button @click="router.push('/student/stuck')">返回卡点本</button>
+      <p v-if="source && 'target_name' in source">原目标：{{ source.target_name }} · 当前站：{{ source.node_name }}</p>
+      <p v-if="sourceReady && sourceBlocked">课程或专题与原来源不一致，请重新核对；也可按普通目标继续。</p>
+      <button v-if="sourceError" :disabled="sourceLoading" @click="readSource">重读来源</button>
+      <button v-if="sourceKind === 'stuck_point'" @click="router.push('/student/stuck')">返回卡点本</button>
+      <button v-else :disabled="returning" @click="returnDraft">返回技能树</button>
       <button :disabled="sourceLoading || busy" @click="detachSource">按普通目标继续</button>
     </section>
     <p v-if="busy" class="message" role="status">{{ busyText }}</p>
@@ -147,10 +181,12 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
 
     <template v-else>
       <button class="back" @click="overview"><ArrowLeft :size="15" />返回任务列表</button>
-      <section v-if="currentRun.source" class="message" aria-label="任务卡点来源">
-        <p>来源卡点：{{ currentRun.source.node_name }}。{{ currentRun.source.message }}</p>
-        <button @click="router.push({ path: '/student/stuck', query: { focus_stuck: String(currentRun.source.id) } })">返回原卡点</button>
-        <template v-if="currentRun.source.can_resolve">
+      <section v-if="currentRun.source" class="message" aria-label="任务学习来源">
+        <p v-if="currentRun.source.kind === 'skill_tree'">原目标：{{ currentRun.source.target_name }} · 当前站：{{ currentRun.source.node_name }}。{{ currentRun.source.message }}</p>
+        <p v-else>来源卡点：{{ currentRun.source.node_name }}。{{ currentRun.source.message }}</p>
+        <button :disabled="returning" @click="returnToSource">{{ returning ? '正在核对原目标…' : currentRun.source.kind === 'skill_tree' ? '返回原目标技能树' : '返回原卡点' }}</button>
+        <p v-if="currentRun.source.kind === 'skill_tree' && currentRun.status === 'completed'">本次当前站验证通过；整条路径是否达标，以返回后的最新掌握度为准。</p>
+        <template v-if="currentRun.source.kind === 'stuck_point' && currentRun.source.can_resolve">
           <p>本次验证通过。请根据自己的理解，确认原来的困惑是否已经解决。</p>
           <label><input v-model="sourceConfirm" type="checkbox" :disabled="disabled" />我确认原卡点已解决</label>
           <button :disabled="disabled || !sourceConfirm" @click="tasks.resolveSource">标记原卡点已解决</button>

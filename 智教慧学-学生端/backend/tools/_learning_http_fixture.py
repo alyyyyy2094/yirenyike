@@ -132,6 +132,8 @@ def child(role, config_path, port, graded_marker=None):
         from app.core import database as core_db
         settings.JWT_SECRET_KEY, settings.AI_SERVICE_TOKEN = JWT_SECRET, TOKEN
         settings.PLANNING_AGENT_URL = f'http://127.0.0.1:{config["proxy_port"]}'
+        if config.get('skill_ai_url'):
+            settings.AI_SERVICE_URL = config['skill_ai_url']
         engine, _ = database(config['schema'])
 
         class BarrierSession(AsyncSession):
@@ -156,6 +158,9 @@ def child(role, config_path, port, graded_marker=None):
             learning_agent_worker.consume_forever = gated_consumer
         # 完整main应用、原JWT/账号依赖、路由与消费者；只替换隔离图来源。
         from app.main import app
+        if config.get('skill_ai_url'):
+            uvicorn.run(app, host='127.0.0.1', port=port, access_log=False, log_level='warning')
+            return
         with patch('app.services.mastery_service.MasteryService._fetch_graph_data', new=AsyncMock(return_value=GRAPH)):
             uvicorn.run(app, host='127.0.0.1', port=port, access_log=False, log_level='warning')
         return

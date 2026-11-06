@@ -218,10 +218,10 @@ class LearningRunService:
         await self._resources(db, body.course_id, body.scope)
         source = None
         if body.source:
-            from app.services.learning_run_source import prepare
-            _, source = await prepare(db, student, body.source.id, lock=True)
+            from app.services.learning_run_source import prepare_ref
+            _, source = await prepare_ref(db, student, body.course_id, body.source.model_dump())
             if (source['version'], source['course_id'], source['scope']) != (body.source.version, body.course_id, body.scope):
-                raise HTTPException(409, '卡点版本、课程或专题与本次目标不一致，请重新核对来源')
+                raise HTTPException(409, '来源版本、课程或专题与本次目标不一致，请重新核对来源')
         from app.services.learning_agent_budget import new_policy
         run = LearningRun(id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal, scope=body.scope, agent_policy=new_policy(),
                           minutes=body.minutes, kg_id=catalog.kg_id, node_name=catalog.node_name, node_uid=catalog.node_uid,

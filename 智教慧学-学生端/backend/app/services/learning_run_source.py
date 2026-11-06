@@ -1,4 +1,4 @@
-"""持续任务的本人卡点来源；复用创建命令保存不可变绑定，读口不写回。"""
+"""持续任务来源分派与本人卡点核验；复用创建命令保存绑定，读口不写回。"""
 from datetime import timezone
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -60,17 +60,27 @@ async def validate(db, run, binding=None):
     binding = binding or await binding_for(db, run)
     if not binding:
         return None
-    _, current = await prepare(db, run.stu_id, binding['id'], lock=True)
+    _, current = await prepare_ref(db, run.stu_id, run.course_id, binding)
     if current != binding or (run.course_id, run.scope, run.kg_id, run.node_uid) != (
             current['course_id'], current['scope'], current['kg_id'], current['node_uid']):
-        raise HTTPException(409, '卡点来源已变化，请返回卡点本重新核对并创建任务')
+        raise HTTPException(409, '任务来源已变化，请返回原入口重新核对并创建任务')
     return binding
+
+
+async def prepare_ref(db, student, course_id, source):
+    if source['kind'] == 'skill_tree':
+        from app.services.learning_skill_source import prepare as skill_prepare
+        return await skill_prepare(db, student, course_id, source['graph_id'], source['target_uid'], source['node_uid'])
+    return await prepare(db, student, source['id'], lock=True)
 
 
 async def public_source(db, run):
     binding = await binding_for(db, run)
     if not binding:
         return None
+    if binding['kind'] == 'skill_tree':
+        from app.services.learning_skill_source import public_source as skill_public
+        return await skill_public(db, run, binding)
     state, reason = 'available', '来源仍有效；完成后可由你确认是否解决原卡点。'
     try:
         item = await owned(db, run.stu_id, binding['id'])
@@ -103,9 +113,10 @@ async def resolve_source(db, student, run_id, body):
     control._version(run, body.expected_version)
     if run.status != 'completed':
         raise HTTPException(409, '需先完成本次独立验证，再确认是否解决原卡点')
-    binding = await validate(db, run)
-    if not binding:
+    binding = await binding_for(db, run)
+    if not binding or binding['kind'] != 'stuck_point':
         raise HTTPException(409, '此任务没有绑定卡点来源')
+    await validate(db, run, binding)
     await control._catalog(db, run)
     activities = [a for a in await control._activities(db, run) if a.mode == 'independent_check' and a.status == 'completed']
     if len(activities) < required_checks(run):
