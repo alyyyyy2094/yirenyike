@@ -14,7 +14,7 @@
  * 便于后续添加与维护；新增接口时先在这里登记，再写调用。
  *
  * /student/plan 默认真实中序遍历任务，?view=plans 保留原计划。
- * ?from_stuck只经本人卡点只读接口带入目标草稿，创建任务仍需课程与范围确认。
+ * ?from_stuck经服务端来源口核对本人卡点及课程；创建保留来源版本，完成后明确确认解决。
  * /preview/learning 继续使用独立演示数据；真实进度只从后端读取。
  */
 
@@ -38,8 +38,11 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/goals/resolve', desc: '本人课程内有限目录的目标范围识别/澄清；只读，不调用模型', status: 'live' },
   { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
   { method: 'GET', path: '/learning/runs', desc: '本人任务列表及已提交诊断；无未提交题目正文或答案', status: 'live' },
-  { method: 'POST', path: '/learning/runs', desc: '确认已接入专题范围后创建任务，调用真实规划；相同请求幂等', status: 'live' },
-  { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、自动决策与跨角色剩余额度，不重放学习行为', status: 'live' },
+  { method: 'GET', path: '/learning/sources/stuck-points/{source_id}', desc: '核对本人未解决卡点、当前课程图及已接入专题，返回来源版本；只读零模型', status: 'live' },
+  { method: 'GET', path: '/learning/sources/skill-tree', desc: '核对本人课程图、原目标/当前站UID及完整先修结构，返回已有专题来源版本；只读零模型', status: 'live' },
+  { method: 'POST', path: '/learning/runs/{run_id}/source/resolve', desc: '本人任务独立验证完成后明确确认解决原卡点；版本/身份核验、幂等且不改学习账本', status: 'live' },
+  { method: 'POST', path: '/learning/runs', desc: '确认专题后创建任务；可带卡点或技能树来源，预留前复核身份/版本，相同请求幂等', status: 'live' },
+  { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、来源状态与剩余额度；技能树保留原目标/当前站，按UID返回原目标', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；校验当前版本', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/confirm', desc: '本人确认局部补习；校验依据摘要和版本，幂等插入未开始后缀', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/dismiss', desc: '本人拒绝本次局部建议，幂等保留原安排', status: 'live' },
@@ -48,8 +51,8 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/attempts/{attempt_id}/help', desc: '记录帮助后返回通用提示；本次不能作为独立通过', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/submit', desc: '原服务判分并保存答案，返回各账本同步回执', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/recover', desc: '对已保存尝试补齐同步效果，不重复判分计分', status: 'live' },
-  { method: 'POST', path: '/learning/activities/{activity_id}/tutor', desc: '已进入资料解释；可选related_sources受控检索并保存出处，共用原辅导额度', status: 'live' },
-  { method: 'POST', path: '/learning/attempts/{attempt_id}/tutor', desc: '提示先记辅助且零补充检索；提交后解释可选有来源拓展，绑定当次回执并持久复核', status: 'live' },
+  { method: 'POST', path: '/learning/activities/{activity_id}/tutor', desc: '已进入资料解释与同权限reply_to_id追问；受控来源、任务冻结额度及持久成本/回答分列', status: 'live' },
+  { method: 'POST', path: '/learning/attempts/{attempt_id}/tutor', desc: '提示先记辅助且零补充检索；同回执/权限追问，提交后来源拓展及前文持久复核', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/diagnose', desc: '本人已提交证据的按需真实诊断；持久幂等、独立预算，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/diagnosis', desc: '后端已实现只读本人诊断；页面从任务读口恢复，此独立读口未直接接入', status: 'planned' },
   { method: 'POST', path: '/learning/diagnoses/{diagnosis_id}/checks', desc: '本人栈诊断能力小题核验；幂等保存、版本校验，不调模型、不写判分或掌握度账本', status: 'live' },
@@ -88,7 +91,7 @@ export const REVIEW_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 卡点本（对话困惑的结构化沉淀，落地方案·方向三） ---------------- */
 
 export const STUCK_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '统一卡点清单（{total,items}；接口层适配数组，按图/名分组）', status: 'live' },
+  { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '本人卡点清单（{total,items}；item_id补读第一页外原卡，返回定位含已解决条目）', status: 'live' },
   { method: 'POST', path: '/stuck-points', desc: '记入卡点（确认制：换题时提炼出的候选经用户确认才落库，source=chat）', status: 'live' },
   { method: 'POST', path: '/ai/analysis/stuck_extract', desc: '卡点提炼：做题问答会话 → 候选卡点（只出候选不落库；服务端注入已有卡点防重复；失败安静降级空候选）', status: 'live' },
   { method: 'PUT', path: '/stuck-points/{id}', desc: '标记已解决 / 编辑条目（PUT兼容PATCH；统一生命周期及归属不可编辑）', status: 'live' },

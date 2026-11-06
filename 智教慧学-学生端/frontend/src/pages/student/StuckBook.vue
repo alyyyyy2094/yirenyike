@@ -4,8 +4,8 @@
  * 按知识点分组的折叠卡 + 来源/状态徽标 + 只看未解决过滤；
  * 「去重做」取该知识点题目 idList 进练习面板；「标记解决」PATCH 落库。
  */
-import { computed, onActivated, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onActivated, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   fetchStuckPoints,
@@ -18,22 +18,49 @@ import {
   type StuckDistillPreview,
 } from '@/api/consolidation'
 import { formatUtcDate } from '@/utils/datetime'
+import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
+const route = useRoute()
+const auth = useAuthStore()
+const focusedId = computed(() => {
+  const value = route.query.focus_stuck
+  return typeof value === 'string' && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null
+})
 
 const onlyOpen = ref(true)
 const loading = ref(true)
 const items = ref<StuckPointItem[]>([])
+let loadEpoch = 0
+onScopeDispose(() => { loadEpoch += 1 })
+watch(() => auth.token, () => {
+  loadEpoch += 1
+  items.value = []
+  if (auth.token) void load()
+  else loading.value = false
+}, { flush: 'sync' })
+watch([focusedId, items], async () => {
+  await nextTick()
+  if (focusedId.value && items.value.some(item => item.id === focusedId.value))
+    document.getElementById(`stuck-${focusedId.value}`)?.scrollIntoView({ block: 'nearest' })
+})
 
 async function load() {
+  const started = ++loadEpoch
   loading.value = true
   try {
-    items.value = await fetchStuckPoints()
+    const result = await fetchStuckPoints()
+    // 原卡点可能已排到默认第一页之外；精确补读仍由服务端限定本人。
+    const focus = focusedId.value
+    if (started === loadEpoch && focus && !result.some(item => item.id === focus))
+      result.push(...await fetchStuckPoints({ item_id: focus }))
+    if (started === loadEpoch) items.value = result
   } catch (e: any) {
+    if (started !== loadEpoch) return
     const detail = e?.response?.data?.detail
     ElMessage.error(typeof detail === 'string' ? detail : '卡点清单获取失败')
   } finally {
-    loading.value = false
+    if (started === loadEpoch) loading.value = false
   }
 }
 onMounted(load)
@@ -43,7 +70,7 @@ onActivated(() => {
 })
 
 const groups = computed(() => {
-  const filtered = items.value.filter((i) => (onlyOpen.value ? i.status === 'open' : true))
+  const filtered = items.value.filter((i) => !onlyOpen.value || i.status === 'open' || i.id === focusedId.value)
   const map = new Map<string, StuckItem[]>()
   for (const it of filtered) {
     // 未知识点卡点归"未挂接知识点"兜底组（与题库/错题页口径一致）
@@ -196,7 +223,7 @@ async function doDistillConfirm() {
             <span class="group-node">{{ g.node }}</span>
             <span class="group-count mono">{{ g.items.length }} 条</span>
           </div>
-          <div v-for="it in g.items" :key="it.id" class="stuck-row" :class="{ resolved: it.status === 'resolved' }">
+          <div v-for="it in g.items" :key="it.id" :id="`stuck-${it.id}`" class="stuck-row" :class="{ resolved: it.status === 'resolved', 'source-focus': it.id === focusedId }">
             <div class="row-meta">
               <span class="aly-badge" :class="it.source === 'chat' ? 'aly-badge-accent' : 'aly-badge-orange'">{{ SOURCE_LABEL[it.source] ?? it.source }}</span>
               <span v-if="it.status === 'resolved'" class="aly-badge aly-badge-green">已解决</span>
@@ -409,6 +436,12 @@ async function doDistillConfirm() {
       border-color: var(--red);
     }
   }
+}
+
+.stuck-row.source-focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  opacity: 1;
 }
 
 /* 加载骨架行（与 GraphListPanel 同语言） */

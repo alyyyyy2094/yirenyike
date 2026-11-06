@@ -32,6 +32,25 @@ export function skillPracticeRoute(goal: SkillPathGoal, courseId: number, node: 
   } }
 }
 
+/** 链接仅保存身份；不携带解锁/达标结论，也不自动生成任务。 */
+export function skillTaskRoute(goal: SkillPathGoal, courseId: number, node: GraphNode) {
+  return { path: '/student/plan', query: { from_skill: '1', module: String(courseId),
+    graphId: String(goal.graphId), skillTargetUid: goal.targetUid, skillNodeUid: node.uid } }
+}
+
+/** 返回前核对当前可见课程图和稳定UID，允许显示id改变，不借用同名新节点。 */
+export async function loadSkillSourceReturn(source: { course_id: number; graph_id: number; target_uid: string },
+  api = { fetchGraphList, fetchGraphData, fetchCourses }) {
+  const [graphs, courses] = await Promise.all([api.fetchGraphList(), api.fetchCourses()])
+  const bound = courses.filter(c => c.kg_id === source.graph_id)
+  const graph = graphs.find(g => g.id === source.graph_id && g.status === 'completed')
+  if (!graph || bound.length !== 1 || bound[0].course_id !== source.course_id) throw new Error('原目标课程或图谱已变化，暂不能恢复路径')
+  const data = await api.fetchGraphData(graph.graph_name)
+  const targets = data.nodes.filter(n => n.uid === source.target_uid && n.type !== 'Chapter')
+  if (targets.length !== 1 || data.nodes.filter(n => n.name === targets[0]?.name).length !== 1) throw new Error('原目标已变化，暂不能恢复路径')
+  return skillReturnRoute({ graphId: source.graph_id, targetId: targets[0].id, targetUid: source.target_uid })
+}
+
 export function resolveSkillPath(goal: SkillPathGoal, data: GraphData): { target: GraphNode; path: PrereqPath } {
   const target = data.nodes.find(n => n.id === goal.targetId && n.type !== 'Chapter')
   if (!target || (goal.targetUid && goal.targetUid !== target.uid)) throw new Error('目标知识点已变化，请返回技能树重新选择目标')

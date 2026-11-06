@@ -286,6 +286,50 @@
       ],
       "title": "TutoringResource",
       "type": "object"
+    },
+    "TutoringTurn": {
+      "additionalProperties": false,
+      "properties": {
+        "student_question": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Student Question",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 3000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "supplementary_text": {
+          "default": "",
+          "maxLength": 3000,
+          "title": "Supplementary Text",
+          "type": "string"
+        },
+        "answer_permission": {
+          "enum": [
+            "hints_only",
+            "material_only",
+            "reference_allowed"
+          ],
+          "title": "Answer Permission",
+          "type": "string"
+        },
+        "reference_answer_included": {
+          "title": "Reference Answer Included",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "student_question",
+        "text",
+        "answer_permission",
+        "reference_answer_included"
+      ],
+      "title": "TutoringTurn",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -357,6 +401,14 @@
       ],
       "title": "Request Kind",
       "type": "string"
+    },
+    "conversation": {
+      "items": {
+        "$ref": "#/$defs/TutoringTurn"
+      },
+      "maxItems": 3,
+      "title": "Conversation",
+      "type": "array"
     },
     "source": {
       "$ref": "#/$defs/TutoringResource"

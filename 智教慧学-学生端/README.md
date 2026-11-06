@@ -1,8 +1,16 @@
 # 一人一课（个人学习与账号隔离）
 
-双专题辅导解释可选择补充同图本人可见文档及固定公开教材，单独显示出处并保存，刷新不重复检索；公开关键条件使用有限审核讲解。栈诊断总结改为程序事实，具体卡点仍需小题核验。字段、来源范围和语义抽检见[来源接口](docs/interfaces/Agent有来源拓展与诊断语义-2026-11-05.md)与[验收](docs/verification/Agent有来源拓展与诊断语义验收-2026-11-05.md)；连续追问与额度调整另行交付。
+技能树已有中序/栈当前站可带入持续任务，分别保存原目标与当前站，返回时按稳定UID核对原目标并读取最新掌握度。代码与隔离完整HTTP已通过，本机8001/8006已加载；中序隔离页面完成全活动、刷新返回及切号，真实模型0次，见[页面验收](docs/verification/技能树来源页面与运行加载验收-2026-11-06.md)。栈浏览器和更多专题仍未覆盖，当前站完成不等于整条路径达标；字段见[来源接口](docs/interfaces/技能树任务来源与返回-2026-11-06.md)。
 
-当前双专题任务已接通资料解释、提交前提示、提交后讲解，以及有限自动受阻诊断与学生确认的局部补习。规划、诊断、辅导共用每任务12次预留，补习保留原独立验证要求；读取和刷新不重发模型。需迁移036，接口与验收见[自动调度接口](docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)、[本轮验收](docs/verification/Agent自动受阻调度与局部重规划验收-2026-11-05.md)；当前交付与限制以[STATUS](docs/STATUS.md)为准。
+卡点现可正式绑定中序/栈学习任务，服务端核对本人来源、课程与专题，刷新后可返回原卡点；独立验证完成后由学生明确确认解决。本机8006已加载接口，隔离浏览器完整执行、刷新返回和切号验证通过，并修复定位高亮，见[页面验收](docs/verification/卡点来源页面与运行加载验收-2026-11-06.md)。真实模型0次；业务来源契约见[来源验收](docs/verification/卡点任务来源与返回验收-2026-11-06.md)。双专题诊断阶段结论保留在[收尾验收](docs/verification/Agent诊断分支收尾验收-2026-11-06.md)，更多专题和教学质量继续跟踪。
+
+用户授权后已结束准确旧栈提案并保留历史，数据库单份教材资料已更新，其他24份不变。一个新任务3次调用，两份回答保留容量/整体逆序前提并引用新版资料，有限判定见[新版快照与逆序复验验收](docs/verification/Agent新版教材快照与逆序复验验收-2026-11-06.md)。此前原问题与修复过程保留在[教材勘误验收](docs/verification/Agent链栈容量复验与教材勘误验收-2026-11-06.md)和[教学抽检](docs/verification/Agent诊断方向与教学内容抽检验收-2026-11-06.md)，不代表任意自由讲解均正确。
+
+双专题辅导解释可选择补充同图本人可见文档及固定公开教材，单独显示出处并保存，刷新不重复检索；公开关键条件使用有限审核讲解。栈诊断总结改为程序事实，具体卡点仍需小题核验。现可承接同权限已保存回答追问，新任务默认总额24/辅导16/每活动6，创建时冻结服务端配置，失败/未知占用与已保存回答分列。字段及真实失败边界见[追问接口](docs/interfaces/Agent连续追问与可配置额度-2026-11-05.md)和[验收](docs/verification/Agent连续追问与可配置额度验收-2026-11-05.md)。
+
+当前双专题任务已接通资料解释、提交前提示、提交后讲解，以及有限自动受阻诊断与学生确认的局部补习。三角色共用任务冻结预留，补习保留原独立验证要求；读取和刷新不重发模型。需迁移037，旧NULL任务保留12/8/2原额度；当前交付与限制以[STATUS](docs/STATUS.md)为准。
+
+辅导和规划失败增加私有分层审计；无来源讲解及冻结活动顺序均有对应生成约束。栈三条连续回答见[辅导验收](docs/verification/Agent辅导失败诊断与栈追问验收-2026-11-06.md)，中序/栈规划与完整受控执行见[规划验收](docs/verification/Agent规划失败诊断与活动约束验收-2026-11-06.md)，隔离双完整后端/Agent的并发与恢复见[恢复验收](docs/verification/Agent真实服务并发与中断恢复验收-2026-11-06.md)。旧失败保留，受控模拟不代表真实学生掌握或提供商故障；浏览器接口与学习账本不变。
 
 中序遍历与栈顺序共用真实规划、执行和按需诊断。登录后进入 `/student/plan`，确认目标范围和安排，提交作答后可主动分析，查看证据、暂定解释、不确定性及下一步建议，刷新恢复。两专题共用原判分/账本，诊断不写学习结论；未部署AgentArts云端。见[诊断接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[新对话交接](docs/engineering/Agent开发交接-2026-11-03.md)。
 
@@ -221,7 +229,9 @@ npm run dev
 | Agent 准备 | `GET /api/learning/agent-facts?course_id=...`（JWT 本人及共享可见课程/图/题目/资料与本人作答/偏好；只读，始终 `adoption_ready=false`，缺版本/审核/完整曝光，不调用模型或创建任务；正式前端待接） |
 | 持续学习任务 | `GET /api/learning/catalogs`、`POST /api/learning/goals/resolve`、`GET/POST /api/learning/runs`、`GET /api/learning/runs/{id}`、`POST /api/learning/runs/{id}/commands`、`POST /api/learning/activities/{id}/enter`、`POST /api/learning/activities/{id}/acknowledge`、`POST /api/learning/attempts/{id}/help`、`POST /api/learning/attempts/{id}/submit`、`GET /api/learning/attempts/{id}/result`、`POST /api/learning/attempts/{id}/recover`（JWT 本人、资源/任务版本与请求幂等；需迁移036、双专题审核池和受保护 Agent 8081；任务读口含本人诊断/自动决策/累计预算，未提交答案不返回） |
 | 局部补习 | `POST /api/learning/runs/{id}/adjustments/{decision_id}/confirm`、`POST /api/learning/runs/{id}/adjustments/{decision_id}/dismiss`（request_id/expected_version/proposal_id；重新核验依据，确认只插未开始后缀，拒绝保留原安排） |
-| 活动辅导 | `POST /api/learning/activities/{id}/tutor`、`POST /api/learning/attempts/{id}/tutor`（JWT/request_id/expected_version/request_kind/student_question，可选knowledge_scope=current_material或related_sources；提示仍零补充检索，解释分开展示来源；先记帮助、分阶段答案权限、版本复核和持久结果；任务GET含tutorings与tutoring_budget，见[来源接口](docs/interfaces/Agent有来源拓展与诊断语义-2026-11-05.md)） |
+| 卡点任务来源 | `GET /api/learning/sources/stuck-points/{source_id}`（本人open、当前课程图/专题及摘要；只读）；创建任务可带source，任务GET含持久来源/状态；`POST /api/learning/runs/{run_id}/source/resolve`（request_id/expected_version/confirmed=true，独立验证完成后学生确认解决；不额外记分）；卡点列表支持item_id精确过滤补读原卡，见[接口](docs/interfaces/卡点任务来源与返回-2026-11-06.md) |
+| 技能树任务来源 | `GET /api/learning/sources/skill-tree`（JWT本人，course_id/graph_id/target_uid/node_uid，只读零模型）；创建source支持skill_tree或原stuck_point，采纳/重规划复核版本，任务读口保留原目标/当前站；AI受保护`GET /kg/graph/skill-context`提供原始结构事实，见[接口](docs/interfaces/技能树任务来源与返回-2026-11-06.md) |
+| 活动辅导 | `POST /api/learning/activities/{id}/tutor`、`POST /api/learning/attempts/{id}/tutor`（JWT/request_id/expected_version/request_kind/student_question，可选knowledge_scope及reply_to_id；同目标/权限连续追问、提示零补充检索、分开展示来源；先记帮助及持久复核，GET含前文父节点和任务冻结额度/成功回答/未知成本，见[追问接口](docs/interfaces/Agent连续追问与可配置额度-2026-11-05.md)） |
 | 作答诊断 | `POST /api/learning/attempts/{id}/diagnose`（request_id/expected_version；已提交本人证据→真实模型→暂定解释/核验与建议，持久幂等、每尝试2次/每任务4次诊断预算）；`GET /api/learning/attempts/{id}/diagnosis`（只读）；前端 `/student/plan` 任务进度可主动分析，刷新从任务读口恢复；见[接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[开发交接](docs/engineering/Agent开发交接-2026-11-03.md) |
 | 栈能力核验 | `POST /api/learning/diagnoses/{id}/checks`（request_id/expected_version/answers；本人锁、幂等及资源复核；2～3个小题不调模型、不计分或独立通过）；保存后主动更新诊断，旧结果保留、仍计原诊断预算；见[教学核验接口](docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md) |
 | 每日触达 | `GET /api/daily/today`（当日画像快照+每日一题，需登录；当日行缺失惰性生成）、`POST /api/internal/daily/refresh`（ai 定时任务预热回调，X-Service-Token 认证，幂等；2026-10-10 落地） |

@@ -1,5 +1,7 @@
 """通用规划边界：不同完成策略、证据引用、拒绝越权和真实请求计数。"""
 import json
+import hashlib
+from copy import deepcopy
 from dataclasses import replace
 import unittest
 from unittest.mock import AsyncMock
@@ -15,6 +17,71 @@ from learning_agent.service import create_app
 
 
 class GenericTests(unittest.IsolatedAsyncioTestCase):
+    async def test_activity_failures_keep_only_bounded_modes_and_never_retry(self):
+        for change in ('missing', 'extra', 'order'):
+            draft = deepcopy(self.draft)
+            if change == 'missing': draft['activities'].pop()
+            elif change == 'extra': draft['activities'].append(draft['activities'][0])
+            else: draft['activities'][0], draft['activities'][1] = draft['activities'][1], draft['activities'][0]
+            result, transport = await self.run_model(draft)
+            self.assertEqual(result.error.code, 'ACTIVITIES_INVALID')
+            self.assertIsNone(result.proposal)
+            detail = result.call_record.validation_failure
+            self.assertEqual((detail.stage, detail.rule, detail.fields), ('activities', 'ACTIVITIES_INVALID', ['activities']))
+            self.assertEqual(detail.expected_modes, ['learn', 'practice', 'independent_check', 'independent_check'])
+            self.assertEqual(detail.returned_modes, [s['mode'] for s in draft['activities']])
+            self.assertEqual(detail.activity_count, len(draft['activities']))
+            content = json.dumps(draft)
+            self.assertEqual(detail.response_sha256, hashlib.sha256(content.encode()).hexdigest())
+            self.assertEqual(detail.response_chars, len(content))
+            for step in draft['activities']:
+                self.assertNotIn(step['candidate_id'], detail.model_dump_json())
+            transport.complete.assert_awaited_once()
+            self.assertEqual(result.call_record.usage.model_requests, 1)
+
+    async def test_json_and_schema_failure_do_not_leak_unknown_keys_or_input_values(self):
+        marker = 'private-marker-012345'
+        for content, stage in (('broken:' + marker, 'json'), (json.dumps(dict(self.draft, **{marker: marker})), 'schema')):
+            transport = AsyncMock()
+            transport.complete.return_value = Completion(content, 10, 20)
+            result = await GenericPlanningAgent(self.settings, transport).plan(self.request, self.context)
+            detail = result.call_record.validation_failure
+            self.assertEqual((detail.stage, detail.rule), (stage, 'MODEL_PLAN_INVALID'))
+            self.assertEqual(detail.fields, ['$'])
+            self.assertIsNone(detail.activity_count)
+            self.assertNotIn(marker, result.model_dump_json())
+            transport.complete.assert_awaited_once()
+
+    async def test_contract_failure_stages_distinguish_evidence_scope_resource_and_time(self):
+        for change, code, stage in (
+            ({'evidence_ids': ['unknown']}, 'EVIDENCE_INVALID', 'evidence'),
+            ({'scope': 'unknown'}, 'SCOPE_UNCONFIRMED', 'scope')):
+            result, _ = await self.run_model(dict(self.draft, **change))
+            self.assertEqual((result.error.code, result.call_record.validation_failure.stage), (code, stage))
+        draft = deepcopy(self.draft)
+        draft['activities'][0]['resource_version'] = 'unknown'
+        result, _ = await self.run_model(draft)
+        self.assertEqual(result.call_record.validation_failure.stage, 'resources')
+        data = self.request.model_dump()
+        data['planning_input']['goal']['time_budget_minutes'] = 1
+        result, _ = await self.run_model(request=GenericModelInput.model_validate(data))
+        self.assertEqual(result.call_record.validation_failure.stage, 'time')
+
+    async def test_dynamic_activity_sequence_uses_current_policy_and_keeps_gaps_valid(self):
+        result, transport = await self.run_model()
+        payload = json.loads(transport.complete.call_args.args[0][1]['content'])
+        branch = payload['output_schema']['allOf'][0]
+        sequence = branch['then']['properties']['activities']
+        self.assertEqual(sequence['minItems'], 4)
+        self.assertEqual(sequence['maxItems'], 4)
+        self.assertFalse(sequence['items'])
+        self.assertEqual([s['allOf'][1]['properties']['mode']['const'] for s in sequence['prefixItems']], payload['required_activity_modes'])
+        self.assertEqual(branch['else']['properties']['activities']['maxItems'], 0)
+        gap = dict(self.draft, status='needs_resources', activities=[], reasons=['资源缺口'])
+        result, _ = await self.run_model(gap)
+        self.assertTrue(result.success, result)
+        self.assertIsNone(result.call_record.validation_failure)
+
     def setUp(self):
         request, context = load_model_sample("normal")
         old = request.planning_input.model_dump()
@@ -88,6 +155,10 @@ class GenericTests(unittest.IsolatedAsyncioTestCase):
         result,_=await self.run_model(draft,request,context)
         self.assertTrue(result.success,result)
         self.assertEqual(len(result.proposal.activities),2)
+        _,transport=await self.run_model(draft,request,context)
+        payload=json.loads(transport.complete.call_args.args[0][1]['content'])
+        self.assertEqual(payload['required_activity_modes'],['practice','independent_check'])
+        self.assertEqual(payload['output_schema']['allOf'][0]['then']['properties']['activities']['minItems'],2)
 
     async def test_service_v2_requires_token_and_matching_actor(self):
         app=create_app(self.settings,SecretStr("service-fixture"))

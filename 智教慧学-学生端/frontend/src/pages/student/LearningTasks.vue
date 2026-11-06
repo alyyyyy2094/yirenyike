@@ -4,27 +4,61 @@ import LearningTutoringHistory from '@/features/learning-runs/LearningTutoringHi
 import { tutoringAvailability, tutoringUnavailable } from '@/features/learning-runs/tutoringFeedback'
 import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
 import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosisTeaching.vue'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
-import { type LearningRun } from '@/api/learningRuns'
+import { type LearningRun, type LearningTutoring } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
-import { useStuckGoal } from '@/features/learning-runs/useStuckGoal'
+import { useLearningSourceGoal } from '@/features/learning-runs/useLearningSourceGoal'
+import { loadSkillSourceReturn } from '@/utils/skillPath'
 import { useLearningRuns } from '@/features/learning-runs/useLearningRuns'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const tasks = useLearningRuns()
 const { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects, error, notice, hint, lastResult } = tasks
 const goal = ref('独立完成二叉树的中序遍历')
-const { sourceLoading, sourceError, sourceReady, readSource } = useStuckGoal(goal)
 const courseId = ref<number | null>(null)
+const { sourceLoading, sourceError, sourceReady, source, sourceRequested, sourceKind, readSource, detachSource } = useLearningSourceGoal(goal, courseId)
+const returning = ref(false)
+let returnEpoch = 0
+onScopeDispose(() => { returnEpoch++ })
+watch(() => [auth.token, currentRun.value?.id, route.fullPath], () => { returnEpoch++; returning.value = false }, { flush: 'sync' })
+async function returnToSource() {
+  const binding = currentRun.value?.source
+  if (!binding || returning.value) return
+  if (binding.kind === 'stuck_point') { await router.push({ path: '/student/stuck', query: { focus_stuck: String(binding.id) } }); return }
+  await returnToSkill(binding)
+}
+async function returnToSkill(binding: { course_id: number; graph_id: number; target_uid: string }) {
+  const started = ++returnEpoch, token = auth.token, path = route.fullPath
+  returning.value = true
+  try {
+    const target = await loadSkillSourceReturn(binding)
+    if (started === returnEpoch && token === auth.token && path === route.fullPath) await router.push(target)
+  } catch (failure) { if (started === returnEpoch) error.value = failure instanceof Error ? failure.message : '原目标暂不可读取' }
+  finally { if (started === returnEpoch) returning.value = false }
+}
+function returnDraft() {
+  const draft = source.value
+  if (draft?.source.kind === 'skill_tree') return returnToSkill({ ...draft.source, course_id: draft.course_id })
+  const q = route.query
+  if (typeof q.skillTargetUid === 'string' && Number.isSafeInteger(Number(q.module)) && Number(q.module) > 0
+    && Number.isSafeInteger(Number(q.graphId)) && Number(q.graphId) > 0) {
+    return returnToSkill({ course_id: Number(q.module), graph_id: Number(q.graphId), target_uid: q.skillTargetUid })
+  }
+  return router.push('/student/knowledge?view=skill')
+}
 const minutes = ref(20)
 const choice = ref('')
 const resultElement = ref<HTMLElement | null>(null)
 const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
 const { resolution, selectedScope, resolving, selectedTopic, confirmedScope, resolve } = useLearningGoal(goal, courseId, error)
+const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
+  courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
+const sourceConfirm = ref(false)
 const courses = computed(() => catalogs.value.filter((c, i, all) => all.findIndex(other => other.course_id === c.course_id) === i))
 function checkCount(run: LearningRun) { return run.completion_policy.required_distinct_new_variants ?? run.completion_policy.required_distinct_new_trees ?? 2 }
 const endConfirm = ref(false)
@@ -58,6 +92,12 @@ function askCurrent() {
 function explainAttempt(activityId: string, attemptId: string) {
   return tasks.tutor(attemptId, 'attempts', 'explanation', questions.value['submitted:' + activityId]?.trim() || '请结合这一次作答解释解题过程和易错点。', relatedSources.value)
 }
+function followup(record: LearningTutoring, question: string) {
+  return tasks.tutor(record.attempt_id ?? record.activity_id, record.attempt_id ? 'attempts' : 'activities', record.request_kind, question, relatedSources.value, record.id)
+}
+function retryTutoring(record: LearningTutoring) {
+  return tasks.tutor(record.attempt_id ?? record.activity_id, record.attempt_id ? 'attempts' : 'activities', record.request_kind, record.student_question, relatedSources.value, record.reply_to_id ?? null)
+}
 function diagnosesFor(attemptId: string) { return (currentRun.value?.diagnoses ?? []).filter(d => d.attempt_id === attemptId) }
 const diagnosisLabels: Record<string, string> = { pending: '分析中，稍后刷新读取', completed: '分析已保存', deferred: '先处理记录或资源问题', failed: '分析暂未完成，可主动重试', stale: '证据已变化，可重新分析' }
 watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
@@ -67,7 +107,7 @@ watch(lastResult, async value => {
   await nextTick()
   resultElement.value?.scrollIntoView({ block: 'nearest' })
 })
-watch(() => currentRun.value?.id, () => { endConfirm.value = false; choice.value = ''; questions.value = {} })
+watch(() => currentRun.value?.id, () => { endConfirm.value = false; sourceConfirm.value = false; choice.value = ''; questions.value = {} })
 watch(() => auth.token, () => {
   goal.value = ''
   choice.value = ''
@@ -76,7 +116,8 @@ watch(() => auth.token, () => {
   endConfirm.value = false
 }, { flush: 'sync' })
 onMounted(() => { void tasks.load() })
-function start() { if (!sourceLoading.value && courseId.value && selectedTopic.value) void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value) }
+function start() { if (!sourceLoading.value && !sourceBlocked.value && courseId.value && selectedTopic.value)
+  void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value, source.value?.source) }
 function overview() { void router.push('/student/plan') }
 async function end() { await tasks.control('end'); endConfirm.value = false }
 </script>
@@ -94,12 +135,17 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       <button :disabled="busy || loading || reading" @click="tasks.load">重新读取目录和列表</button>
     </div>
     <p v-if="notice" class="message" role="status">{{ notice }}</p>
-    <section v-if="sourceLoading || sourceError || sourceReady" class="message" aria-label="卡点目标草稿">
-      <p v-if="sourceLoading" role="status">正在读取本人卡点…</p>
+    <section v-if="sourceLoading || sourceError || sourceReady" class="message" :aria-label="sourceKind === 'skill_tree' ? '技能树目标草稿' : '卡点目标草稿'">
+      <p v-if="sourceLoading" role="status">正在读取学习来源…</p>
       <p v-else-if="sourceError" role="alert">{{ sourceError }}</p>
-      <p v-else>已带入卡点目标草稿。请核对课程和目标，识别并确认现有专题范围后再生成安排；任务完成后，卡点仍需在卡点本核对处理。</p>
-      <button v-if="sourceError" :disabled="sourceLoading" @click="readSource">重读卡点</button>
-      <button @click="router.push('/student/stuck')">返回卡点本</button>
+      <p v-else-if="source?.source.kind === 'skill_tree'">已核对技能树来源和课程。本次学习当前站，完成后返回原目标，路径仍按最新掌握度计算。</p>
+      <p v-else>已核对卡点来源和课程。请确认学习范围；任务会保留原卡点，完成后由你决定是否标记解决。</p>
+      <p v-if="source && 'target_name' in source">原目标：{{ source.target_name }} · 当前站：{{ source.node_name }}</p>
+      <p v-if="sourceReady && sourceBlocked">课程或专题与原来源不一致，请重新核对；也可按普通目标继续。</p>
+      <button v-if="sourceError" :disabled="sourceLoading" @click="readSource">重读来源</button>
+      <button v-if="sourceKind === 'stuck_point'" @click="router.push('/student/stuck')">返回卡点本</button>
+      <button v-else :disabled="returning" @click="returnDraft">返回技能树</button>
+      <button :disabled="sourceLoading || busy" @click="detachSource">按普通目标继续</button>
     </section>
     <p v-if="busy" class="message" role="status">{{ busyText }}</p>
     <div v-if="pending && !busy" class="message pending" role="alert"><span>上一次操作尚未确认，重试会沿用同一个请求。</span>
@@ -114,7 +160,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       <section class="card composer">
         <label for="real-learning-goal" class="section-title"><Target :size="17" />学习目标</label>
         <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：我想学会栈的入栈出栈顺序，或独立完成中序遍历" />
-        <div class="form-row"><label>课程 <select v-model="courseId"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
+        <div class="form-row"><label>课程 <select v-model="courseId" :disabled="sourceLoading"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
         <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在识别…' : '识别目标范围' }}</button></div>
         <div v-if="resolution" class="message"><p>{{ resolution.message }}</p>
@@ -123,7 +169,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           <p v-if="selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
         </div>
         <div class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
-          <button class="primary" :disabled="disabled || !courseId || !confirmedScope || !selectedTopic || !goal.trim()" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
+          <button class="primary" :disabled="disabled || sourceLoading || sourceBlocked || !courseId || !confirmedScope || !selectedTopic || !goal.trim()" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
         <p v-if="!catalogs.length && !loading && !catalogError" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
       </section>
       <section class="task-list"><div class="list-heading"><h2>我的任务</h2><div class="actions"><button :class="{ selected: !finished }" @click="finished = false">进行中</button><button :class="{ selected: finished }" @click="finished = true">已完成 / 已结束</button></div></div>
@@ -135,6 +181,17 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
 
     <template v-else>
       <button class="back" @click="overview"><ArrowLeft :size="15" />返回任务列表</button>
+      <section v-if="currentRun.source" class="message" aria-label="任务学习来源">
+        <p v-if="currentRun.source.kind === 'skill_tree'">原目标：{{ currentRun.source.target_name }} · 当前站：{{ currentRun.source.node_name }}。{{ currentRun.source.message }}</p>
+        <p v-else>来源卡点：{{ currentRun.source.node_name }}。{{ currentRun.source.message }}</p>
+        <button :disabled="returning" @click="returnToSource">{{ returning ? '正在核对原目标…' : currentRun.source.kind === 'skill_tree' ? '返回原目标技能树' : '返回原卡点' }}</button>
+        <p v-if="currentRun.source.kind === 'skill_tree' && currentRun.status === 'completed'">本次当前站验证通过；整条路径是否达标，以返回后的最新掌握度为准。</p>
+        <template v-if="currentRun.source.kind === 'stuck_point' && currentRun.source.can_resolve">
+          <p>本次验证通过。请根据自己的理解，确认原来的困惑是否已经解决。</p>
+          <label><input v-model="sourceConfirm" type="checkbox" :disabled="disabled" />我确认原卡点已解决</label>
+          <button :disabled="disabled || !sourceConfirm" @click="tasks.resolveSource">标记原卡点已解决</button>
+        </template>
+      </section>
       <section class="card task-header"><div><span class="muted">{{ labels[currentRun.status] }}</span><h2>{{ currentRun.goal }}</h2>
           <p>完成依据：{{ currentRun.completion_policy.completion_description ?? '两棵不同结构的新树，在平台记录范围内未使用本题帮助。' }}</p></div>
         <div class="actions"><button v-if="currentRun.status === 'active'" :disabled="disabled" @click="tasks.control('pause')">暂停</button>
@@ -149,7 +206,8 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <p v-if="currentRun.scope === 'stack.lifo'" class="muted">这份安排不能确定具体卡点；作答后可在下方的作答诊断中核验相关前置能力，再查看针对性建议。</p>
       </section>
       <LearningDecisionHistory :run="currentRun" :disabled="disabled" @adjust="tasks.adjust" />
-      <p v-if="currentRun.tutoring_budget" class="muted">本任务 AI 辅导剩余 {{ currentRun.tutoring_budget.remaining }} 次，每个活动最多2次；失败请求也占次数。</p>
+      <p v-if="currentRun.tutoring_budget" class="muted">本任务 AI 辅导还可请求 {{ currentRun.tutoring_budget.remaining }} 次<span v-if="currentRun.tutoring_budget.activity_limit">，每活动调用上限 {{ currentRun.tutoring_budget.activity_limit }} 次</span>；失败、超时及待确认请求均占调用额度。</p>
+      <p v-if="currentRun.tutoring_budget?.reserved !== undefined" class="muted">已预留 {{ currentRun.tutoring_budget.reserved }} 次 · 已保存回答 {{ currentRun.tutoring_budget.completed }} 条 · 失败或过期 {{ currentRun.tutoring_budget.failed }} 次 · 待确认 {{ currentRun.tutoring_budget.pending }} 次。已知实际模型请求 {{ currentRun.tutoring_budget.known_model_requests }} 次，另有 {{ currentRun.tutoring_budget.unknown_reservations }} 次预留尚无可核验用量。已保存回答不代表已经掌握。</p>
       <label class="muted"><input v-model="relatedSources" type="checkbox" :disabled="disabled" /> 解释时补充相关资料并显示出处；未提交题仍只给提示</label>
       <section v-if="currentRun.status === 'awaiting_confirmation' && currentRun.proposal" class="card">
         <h2>本次安排</h2><p>{{ currentRun.proposal.goal_summary }}</p>
@@ -157,9 +215,9 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <button class="primary" :disabled="disabled" @click="tasks.control('confirm')">确认并开始</button>
       </section>
       <section v-if="currentRun.status === 'planning'" class="card"><h2>正在生成安排</h2><p>任务已保存，稍后刷新可读取结果。</p><button :disabled="busy" @click="tasks.readCurrent">读取最新结果</button>
-        <button v-if="currentRun.planning_requests < 4" :disabled="disabled" @click="tasks.control('replan')">超时后重新规划</button></section>
+        <button v-if="(currentRun.agent_budget?.roles.planning ?? (4 - currentRun.planning_requests)) > 0" :disabled="disabled" @click="tasks.control('replan')">超时后重新规划</button></section>
       <section v-if="currentRun.gaps.length" class="card"><h2>需要处理</h2><p v-for="gap in currentRun.gaps" :key="gap">{{ gap }}</p>
-        <button v-if="!currentRun.activities.length && currentRun.planning_requests < 4" :disabled="disabled" @click="tasks.control('replan')">重新规划</button></section>
+        <button v-if="!currentRun.activities.length && (currentRun.agent_budget?.roles.planning ?? (4 - currentRun.planning_requests)) > 0" :disabled="disabled" @click="tasks.control('replan')">重新规划</button></section>
       <section v-if="pendingEffects.length" class="card"><h2>答案已保存，部分结果待同步</h2><p>恢复只补齐缺失的学习记录与进度。</p>
         <button v-for="activity in pendingEffects" :key="activity.id" :disabled="disabled" @click="tasks.recover(activity.attempt!.id)">恢复「{{ activity.title }}」结果</button></section>
       <section v-if="lastResult" ref="resultElement" class="card result" aria-live="polite"><h2>{{ lastResult.receipt.correct ? '本次作答正确' : '本次作答还需练习' }}</h2>
@@ -192,7 +250,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       <section v-if="currentRun.activities.length" class="card"><h2>任务进度</h2><ol class="activity-list"><li v-for="activity in currentRun.activities" :key="activity.id">
           <span>{{ activity.status === 'completed' ? '已完成' : activity.status === 'replaced' ? '已换题' : activity.status === 'in_progress' ? '当前活动' : '待完成' }}</span>{{ activity.title }}
           <small v-if="activity.attempt?.answer_saved">{{ activity.attempt.assisted ? '使用过帮助' : '未使用本题帮助' }} · {{ activity.attempt.correct ? '正确' : '需练习' }}</small>
-          <LearningTutoringHistory :records="tutorsFor(activity.id)" />
+          <LearningTutoringHistory :records="tutorsFor(activity.id)" :disabled="tutorDisabled(activity.id)" :can-reply="currentRun.status === 'active' && activity.id === currentRun.current_activity_id && (!activity.attempt || activity.attempt.status === 'open')" @followup="followup" @retry="retryTutoring" />
           <div v-if="activity.attempt?.status === 'synced'" class="tutor-form">
             <label :for="'explain-' + activity.id">对这次作答的疑问（选填）</label>
             <textarea :id="'explain-' + activity.id" v-model="questions['submitted:' + activity.id]" maxlength="1000" rows="2" placeholder="例如：我为什么会选错？" :disabled="disabled" />
@@ -200,7 +258,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <p class="muted" role="status">{{ tutoringAvailability(currentRun, activity.id) }}</p>
             <p class="muted">讲解依据这次已提交作答，不修改原判分和验证结果。</p>
           </div>
-          <LearningTutoringHistory :records="tutorsFor(activity.id, true)" />
+          <LearningTutoringHistory :records="tutorsFor(activity.id, true)" :disabled="tutorDisabled(activity.id)" :can-reply="['active', 'completed', 'blocked'].includes(currentRun.status) && activity.attempt?.status === 'synced'" @followup="followup" @retry="retryTutoring" />
           <div v-if="activity.attempt?.answer_saved" class="diagnosis">
             <button :disabled="busy || reading || resultLoading" @click="tasks.readResult(activity.attempt!.id)">{{ resultLoading ? '正在读取作答…' : '查看作答结果与解析' }}</button>
             <button :disabled="disabled" @click="tasks.diagnose(activity.attempt!.id)">{{ diagnosesFor(activity.attempt.id).length ? '再次请求分析（成功结果会复用）' : '分析这次作答' }}</button>

@@ -13,7 +13,7 @@ export interface StuckPointItem {
   created_at: string
 }
 
-export const fetchStuckPoints = (params?: { status?: 'open' | 'resolved'; kg_node_name?: string }): Promise<StuckPointItem[]> => {
+export const fetchStuckPoints = (params?: { status?: 'open' | 'resolved'; kg_node_name?: string; item_id?: number }): Promise<StuckPointItem[]> => {
   return request.get('/stuck-points', { params }).then((res: any) => res.items)
 }
 

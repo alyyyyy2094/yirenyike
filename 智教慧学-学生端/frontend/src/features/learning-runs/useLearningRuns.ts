@@ -1,11 +1,11 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
-import { learningRunsApi, type ActivityContent, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun } from '@/api/learningRuns'
+import { learningRunsApi, type ActivityContent, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun, type LearningSourceRef } from '@/api/learningRuns'
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
-const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor)|diagnoses\/[a-f0-9-]{36}\/checks)$/
+const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|source\/resolve|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor)|diagnoses\/[a-f0-9-]{36}\/checks)$/
 
 /** 服务端是进度来源；本机只暂存未确认请求，刷新与切号不会重放学习行为。 */
 export function useLearningRuns() {
@@ -206,10 +206,14 @@ export function useLearningRuns() {
     if (!currentRun.value || pending.value || reading.value) return
     return mutate({ path, body: { request_id: crypto.randomUUID(), expected_version: currentRun.value.version, ...extra } })
   }
-  function create(goal: string, courseId: number, minutes: number, scopeConfirmed: boolean, scope = 'binary_tree.inorder') {
+  function create(goal: string, courseId: number, minutes: number, scopeConfirmed: boolean, scope = 'binary_tree.inorder', source?: LearningSourceRef) {
     if (pending.value || loading.value || catalogError.value || !goal.trim() || !scopeConfirmed) return
     return mutate({ path: '/learning/runs', body: { request_id: crypto.randomUUID(), course_id: courseId, goal: goal.trim(),
-      scope, scope_confirmed: true, minutes } })
+      scope, scope_confirmed: true, minutes, ...(source ? { source } : {}) } })
+  }
+  function resolveSource() {
+    if (currentRun.value?.status === 'completed' && currentRun.value.source?.kind === 'stuck_point' && currentRun.value.source.can_resolve)
+      return command(`/learning/runs/${currentRun.value.id}/source/resolve`, { confirmed: true })
   }
   async function open(run: LearningRun) {
     view.value = null
@@ -251,9 +255,9 @@ export function useLearningRuns() {
   function checkSkills(diagnosisId: string, answers: Record<string, string>) {
     return command(`/learning/diagnoses/${diagnosisId}/checks`, { answers })
   }
-  function tutor(target: string, targetKind: 'activities' | 'attempts', requestKind: 'hint' | 'explanation', question: string, relatedSources = false) {
+  function tutor(target: string, targetKind: 'activities' | 'attempts', requestKind: 'hint' | 'explanation', question: string, relatedSources = false, replyToId: string | null = null) {
     if (!question.trim()) return
-    return command(`/learning/${targetKind}/${target}/tutor`, { request_kind: requestKind, student_question: question.trim(), knowledge_scope: relatedSources && requestKind === 'explanation' ? 'related_sources' : 'current_material' })
+    return command(`/learning/${targetKind}/${target}/tutor`, { request_kind: requestKind, student_question: question.trim(), knowledge_scope: relatedSources && requestKind === 'explanation' ? 'related_sources' : 'current_material', ...(replyToId ? { reply_to_id: replyToId } : {}) })
   }
   watch(() => route.query.task, () => {
     stopPolling()
@@ -291,6 +295,6 @@ export function useLearningRuns() {
   }, { flush: 'sync' })
   restorePending()
   return { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
-    load, readCurrent, readResult, create, open, control, enter, acknowledge, help, submit, recover, diagnose, checkSkills, tutor, adjust,
+    load, readCurrent, readResult, create, open, control, enter, acknowledge, help, submit, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

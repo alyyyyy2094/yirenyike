@@ -4,6 +4,21 @@ import { expect, it } from 'vitest'
 import LearningTutoringHistory from '../LearningTutoringHistory.vue'
 import type { LearningTutoring } from '@/api/learningRuns'
 
+it('只有允许的目标开放追问，失败需要学生主动新请求', async () => {
+  const records = [
+    { id: 'first', status: 'completed', target_kind: 'current_activity', student_question: '前一问', result: { text: '已保存回答' } },
+    { id: 'second', status: 'failed', target_kind: 'current_activity', student_question: '后一问', result: null },
+  ] as LearningTutoring[]
+  const render = (canReply: boolean, disabled = false) => renderToString(createSSRApp({ render: () => h(LearningTutoringHistory, { records, canReply, disabled }) }))
+  const readonly = await render(false)
+  expect(readonly).not.toContain('继续追问这条回答')
+  expect(readonly).not.toContain('主动发起新请求')
+  const allowed = await render(true, true)
+  expect(allowed).toContain('继续追问这条回答')
+  expect(allowed).toContain('主动发起新请求')
+  expect(allowed).toContain('disabled')
+})
+
 it('分开显示当前讲解与补充来源，安全展示出处及读取失败', async () => {
   const record = { id: 'fixture:record', target_kind: 'submitted_attempt', status: 'completed', student_question: '有其他方法吗？',
     result: { text: '当前参考解法。', supplementary_text: '**补充**线性复杂度。',

@@ -196,6 +196,17 @@
           ],
           "default": null,
           "title": "Completion Tokens"
+        },
+        "validation_failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TutoringValidationFailure"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -354,6 +365,79 @@
         "usage"
       ],
       "title": "TutoringProposal",
+      "type": "object"
+    },
+    "TutoringValidationFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "enum": [
+            "json",
+            "schema",
+            "selection",
+            "citations",
+            "permission",
+            "content",
+            "hint",
+            "supplementary"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "rule": {
+          "enum": [
+            "invalid_json",
+            "invalid_schema",
+            "unknown_choice",
+            "invalid_citations",
+            "answer_upgrade",
+            "invalid_content",
+            "empty_text",
+            "answer_leak",
+            "invalid_supplementary",
+            "untrusted_link"
+          ],
+          "title": "Rule",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "enum": [
+              "$",
+              "text",
+              "reference_answer_included",
+              "citation_resource_ids",
+              "supplementary_text",
+              "supplementary_citation_ids",
+              "choice_id",
+              "supplementary_choice_id"
+            ],
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Fields",
+          "type": "array"
+        },
+        "response_chars": {
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Response Chars",
+          "type": "integer"
+        },
+        "response_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Response Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "rule",
+        "fields",
+        "response_chars",
+        "response_sha256"
+      ],
+      "title": "TutoringValidationFailure",
       "type": "object"
     }
   },

@@ -119,7 +119,13 @@ class LearningRunService:
         return next((a for a in await self._activities(db, run) if a.status in ("pending", "in_progress")), None)
 
     async def _command(self, db, student, run_id, kind, body):
-        fingerprint = digest(dict(run_id=run_id, kind=kind, body=body.model_dump()))
+        content = body.model_dump()
+        if kind == 'create' and content.get('source') is None:
+            content.pop('source', None)
+        # 新的可选前文不能改变历史独立提问的命令指纹。
+        if kind.startswith('tutor:') and content.get('reply_to_id') is None:
+            content.pop('reply_to_id', None)
+        fingerprint = digest(dict(run_id=run_id, kind=kind, body=content))
         existing = await db.get(LearningCommand, (student, body.request_id))
         if existing and (existing.payload_hash != fingerprint or existing.kind != kind):
             raise HTTPException(409, "请求标识已用于其他操作，请勿改写重试内容")
@@ -150,11 +156,13 @@ class LearningRunService:
             LearningTutoring.run_id == run.id).order_by(LearningTutoring.started_at).execution_options(populate_existing=True))).scalars().all()
         diagnoses = (await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student,
             LearningDiagnosis.run_id == run.id).order_by(LearningDiagnosis.started_at).execution_options(populate_existing=True))).scalars().all()
-        from app.services.learning_agent_budget import usage
+        from app.services.learning_agent_budget import usage, tutoring_usage
         from app.services.learning_agent_decision_service import public_decisions
         budget, _ = await usage(db, run)
         decisions = await public_decisions(db, run)
-        return dict(agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
+        from app.services.learning_run_source import public_source
+        source = await public_source(db, run)
+        return dict(source=source, agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
                     version=run.version, status=run.status, phase=run.phase, gaps=run.gaps,
                     created_at=run.created_at.isoformat(), updated_at=run.updated_at.isoformat(),
                     proposal=dict(decision_id=run.proposal["decision_id"], goal_summary=run.proposal["goal_summary"],
@@ -163,8 +171,7 @@ class LearningRunService:
                     planning_requests=run.planning_requests, completion_policy=policy_for(run), current_activity_id=current,
                     explanation=self._explanation(run), diagnoses=[public_diagnosis(d) for d in diagnoses],
                     tutorings=[public_tutoring(t) for t in tutorings],
-                    tutoring_budget=dict(remaining=max(0,8-sum(t.model_reserved for t in tutorings)),
-                        remaining_by_activity={a.id:max(0,2-sum(t.model_reserved and t.activity_id==a.id for t in tutorings)) for a in activities}),
+                    tutoring_budget=tutoring_usage(run, tutorings, activities, budget),
                     independent_passed=sum(a.mode == "independent_check" and a.status == "completed" for a in activities),
                     activities=[dict(id=a.id, position=a.position, mode=a.mode, status=a.status,
                                      title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",
@@ -209,19 +216,27 @@ class LearningRunService:
         topic(body.scope)
         catalog = await verify_catalog(db, body.course_id, body.scope)
         await self._resources(db, body.course_id, body.scope)
-        run = LearningRun(id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal, scope=body.scope,
+        source = None
+        if body.source:
+            from app.services.learning_run_source import prepare_ref
+            _, source = await prepare_ref(db, student, body.course_id, body.source.model_dump())
+            if (source['version'], source['course_id'], source['scope']) != (body.source.version, body.course_id, body.scope):
+                raise HTTPException(409, '来源版本、课程或专题与本次目标不一致，请重新核对来源')
+        from app.services.learning_agent_budget import new_policy
+        run = LearningRun(id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal, scope=body.scope, agent_policy=new_policy(),
                           minutes=body.minutes, kg_id=catalog.kg_id, node_name=catalog.node_name, node_uid=catalog.node_uid,
                           version=1, goal_version=1, planning_requests=0, status="planning", phase="planning", gaps=[])
         db.add(run)
         await db.flush()
-        self._save_command(db, student, run, "create", body, fingerprint)
+        self._save_command(db, student, run, "create", body, fingerprint, **({'source': source} if source else {}))
         payload = await self._prepare(db, run, body.request_id)
         await db.commit()
         await self._call_planner(db, student, run.id, payload)
         return await self.read(db, student, run.id)
 
     async def _prepare(self, db, run, request_id):
-        if run.planning_requests >= 4:
+        from app.services.learning_agent_budget import policy
+        if run.planning_requests >= policy(run)['planning']:
             raise HTTPException(409, "本任务规划请求预算已用完")
         catalog = await self._catalog(db, run)
         state = await self._state(db, run.stu_id, run.course_id)
@@ -275,14 +290,13 @@ class LearningRunService:
         if run.status != "planning" or run.planning_input != payload:
             await db.commit()
             return
-        record = result.get("call_record") or {}
-        expected = {k: v for k, v in payload["context"].items() if k not in ("trace_id", "completion_policy", "budget")}
-        if record.get("based_on") == expected:
-            run.call_record = record
-        else:
-            run.call_record = {"outcome": "MODEL_SERVICE_UNAVAILABLE", "based_on": expected}
+        from app.services.learning_planning_audit import planning_record
+        if not isinstance(result, dict):
+            result = dict(success=False, error=dict(code='MODEL_SERVICE_UNAVAILABLE'))
+        record = planning_record(result, payload)
+        run.call_record = record
         try:
-            if not result.get("success"):
+            if result.get("success") is not True:
                 raise HTTPException(503, (result.get("error") or {}).get("code", "MODEL_FAILED"))
             await self._validate_proposal(db, run, result.get("proposal"))
             if record.get("based_on") != result["proposal"]["based_on"] or record.get("usage", {}).get("model_requests") != 1:
@@ -364,6 +378,8 @@ class LearningRunService:
         if body.action == "confirm":
             if run.status != "awaiting_confirmation" or not run.proposal or body.decision_id != run.proposal.get("decision_id"):
                 raise HTTPException(409, "没有可确认的当前建议")
+            from app.services.learning_run_source import validate
+            await validate(db, run)
             await self._validate_proposal(db, run, run.proposal)
             for index, step in enumerate(run.proposal["activities"]):
                 db.add(LearningActivity(id=uid(), stu_id=student, run_id=run.id, position=index,
@@ -378,6 +394,8 @@ class LearningRunService:
         elif body.action == "end" and run.status not in ("completed", "ended"):
             run.status, run.phase = "ended", "ended_by_student"
         elif body.action == "replan" and run.status in ("blocked", "awaiting_confirmation", "planning"):
+            from app.services.learning_run_source import validate
+            await validate(db, run)
             if run.status == "planning" and run.planning_started_at and now() - run.planning_started_at < timedelta(seconds=90):
                 raise HTTPException(409, "规划仍在进行，请稍后读取结果")
             if await self._activities(db, run):

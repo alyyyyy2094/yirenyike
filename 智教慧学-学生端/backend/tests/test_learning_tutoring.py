@@ -345,3 +345,25 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):check_tutoring_text(text)
         check_tutoring_text('左子树完成后返回尚未访问的父节点并访问；右子树完成后返回时不再重复访问父节点。')
         check_tutoring_text('F的左孩子E的左右子树为空，应访问E。')
+
+    def test_linked_stack_capacity_requires_storage_condition(self):
+        from app.schemas.learning_tutoring import check_tutoring_text
+        for text in ('链栈在表头操作，不存在栈满上溢。', '链栈没有栈满问题。', '链栈动态分配内存，永不会上溢。'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                check_tutoring_text(text)
+        for text in ('在内存充足的前提下，链栈不存在固定容量的栈满问题。',
+                     '链栈没有栈满上溢，但仍可能因内存不足而分配节点失败。',
+                     '链栈通常没有固定容量上溢，但仍可能因节点分配失败而无法入栈。',
+                     '链栈不受固定数组容量限制，但仍可能因内存不足而分配节点失败。',
+                     '顺序栈已满时不能继续入栈，出栈前先判空。'):
+            check_tutoring_text(text)
+
+    def test_whole_stack_reverse_requires_all_pushes_before_pops(self):
+        from app.schemas.learning_tutoring import check_tutoring_text
+        for text in ('因此出栈次序与进栈次序相反：最晚进栈的元素最先出栈。', '出栈顺序是进栈顺序的逆序。'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                check_tutoring_text(text)
+        for text in ('全部元素先入栈后再连续出栈时，出栈顺序才是进栈顺序的逆序。',
+                     '后进先出描述每次弹出当前栈顶；交替入栈和出栈时，整体输出并不一定是整体输入的逆序。',
+                     '进出栈交替时，不能无条件说出栈顺序与进栈顺序相反。'):
+            check_tutoring_text(text)

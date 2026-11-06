@@ -80,6 +80,11 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(graph.stop)
         self.addCleanup(self.engine.dispose)
         self.addCleanup(self.session.close)
+        # 旧闭环回归固定原策略；新任务默认值与冻结兼容由阶段C专项覆盖。
+        from app.services.learning_agent_budget import LEGACY_POLICY
+        self.policy_patch = patch('app.services.learning_agent_budget.new_policy', return_value=dict(LEGACY_POLICY))
+        self.policy_patch.start()
+        self.addCleanup(self.policy_patch.stop)
         self.model = ModelStub()
         self.service = LearningRunService(self.model)
 

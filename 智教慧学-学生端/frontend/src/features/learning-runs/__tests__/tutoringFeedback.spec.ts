@@ -26,3 +26,9 @@ it('兼容无额度字段的旧响应，不虚构剩余次数', () => {
   expect(tutoringAvailability(legacy, 'activity')).toBe('')
   expect(tutoringUnavailable(legacy, 'activity')).toBe(false)
 })
+it('三角色总额或辅导角色额度耗尽时不能使用活动剩余额度', () => {
+  const run = { status: 'active', tutoring_budget: { remaining: 6, remaining_by_activity: { a: 6 } },
+    agent_budget: { remaining: 0, roles: { tutoring: 0 } } } as unknown as LearningRun
+  expect(tutoringUnavailable(run, 'a')).toBe(true)
+  expect(tutoringAvailability(run, 'a')).toContain('模型总额或辅导额度已用完')
+})

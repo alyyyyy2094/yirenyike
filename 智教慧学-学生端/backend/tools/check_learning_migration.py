@@ -33,7 +33,7 @@ def check(connection):
         migration.upgrade()
         for model in MODELS:
             columns = inspect(connection).get_columns(model.__tablename__)
-            assert {c["name"]: c["nullable"] for c in columns} == {c.name: c.nullable for c in model.__table__.columns}
+            assert {c["name"]: c["nullable"] for c in columns} == {c.name: c.nullable for c in model.__table__.columns if c.name != 'agent_policy'}
             assert {i["name"] for i in inspect(connection).get_indexes(model.__tablename__) if not i.get("duplicates_constraint")} == {i.name for i in model.__table__.indexes}
         migration.downgrade()
         assert not set(m.__tablename__ for m in MODELS) & set(inspect(connection).get_table_names())
@@ -80,6 +80,18 @@ def check(connection):
         connection.execute(LearningRun.__table__.insert().values(id='fixture:legacy-run', stu_id=999, course_id=999,
             goal='迁移合成目标', scope='binary_tree.inorder', minutes=20, kg_id=123, node_name='合成节点', node_uid='fixture:uid', planning_requests=3, created_at=datetime.now(timezone.utc).replace(tzinfo=None), updated_at=datetime.now(timezone.utc).replace(tzinfo=None)))
         decision_migration.upgrade()
+
+        spec = importlib.util.spec_from_file_location('policy_migration', path.with_name('037_learning_agent_policy.py'))
+        policy_migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(policy_migration)
+        policy_migration.upgrade()
+        assert connection.execute(text("SELECT agent_policy FROM learning_runs WHERE id='fixture:legacy-run'")).scalar() is None
+        assert connection.execute(text("SELECT planning_requests FROM learning_runs WHERE id='fixture:legacy-run'")).scalar() == 3
+        columns = inspect(connection).get_columns('learning_runs')
+        assert {c['name']: c['nullable'] for c in columns} == {c.name: c.nullable for c in LearningRun.__table__.columns}
+        policy_migration.downgrade()
+        assert 'agent_policy' not in {c['name'] for c in inspect(connection).get_columns('learning_runs')}
+        policy_migration.upgrade()
         assert connection.execute(text("SELECT count(*) FROM learning_agent_calls WHERE run_id='fixture:legacy-run' AND status='unknown' AND usage IS NULL")).scalar() == 3
         assert connection.execute(text("SELECT planning_requests FROM learning_runs WHERE id='fixture:legacy-run'")).scalar() == 3
         for model in (LearningAgentCall, LearningAgentDecision):
@@ -101,7 +113,7 @@ async def postgres():
         # 名称仅由随机 UUID 组成；所有测试对象都限制在新建 schema。
         await connection.execute(text(f'DROP SCHEMA "{name}" CASCADE'))
     await engine.dispose()
-    print("PostgreSQL：032/033/034/035/036 升级、13 表结构与旧锚点复制、降级和重建通过；临时 schema 已删除")
+    print("PostgreSQL：032～037升级、13表结构、旧锚点/预算保留、降级和重建通过；临时schema已删除")
 
 
 if __name__ == "__main__":
@@ -113,4 +125,4 @@ if __name__ == "__main__":
     else:
         with create_engine("sqlite:///:memory:").begin() as connection:
             check(connection)
-        print("SQLite：032/033/034/035/036 升级、13 表结构与旧锚点复制、降级和重建通过")
+        print("SQLite：032～037升级、13表结构、旧锚点/预算保留、降级和重建通过")

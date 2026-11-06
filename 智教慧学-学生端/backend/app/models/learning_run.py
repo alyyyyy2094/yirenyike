@@ -66,6 +66,7 @@ class LearningRun(Base):
     node_name = Column(String(128), nullable=False)
     node_uid = Column(String(160), nullable=False)
     planning_requests = Column(Integer, nullable=False, default=0)
+    agent_policy = Column(JSON, nullable=True)
     planning_started_at = Column(DateTime, nullable=True)
     planning_input = Column(JSON, nullable=True)
     proposal = Column(JSON, nullable=True)

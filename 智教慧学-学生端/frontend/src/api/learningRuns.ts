@@ -1,5 +1,16 @@
 import request from '@/utils/request'
 
+export interface StuckSourceRef { kind: 'stuck_point'; id: number; version: string }
+export interface SkillSourceRef { kind: 'skill_tree'; graph_id: number; target_uid: string; node_uid: string; version: string }
+export type LearningSourceRef = StuckSourceRef | SkillSourceRef
+export interface StuckLearningSource { source: StuckSourceRef; course_id: number; scope: string; node_name: string; goal: string }
+export interface SkillLearningSource { source: SkillSourceRef; course_id: number; scope: string; node_name: string; target_name: string; target_id: string; goal: string }
+export type LearningSourceDraft = StuckLearningSource | SkillLearningSource
+export type LearningRunSource = LearningSourceRef & {
+  course_id: number; kg_id: number; node_uid: string; node_name: string; scope: string
+  state: 'available' | 'changed' | 'resolved' | 'unavailable'; message: string; can_resolve: boolean
+} & ({ kind: 'stuck_point' } | { kind: 'skill_tree'; target_name: string; target_id: string; node_id: string; path_version: string })
+
 export interface LearningTutoring {
   id: string
   activity_id: string
@@ -7,6 +18,9 @@ export interface LearningTutoring {
   target_kind: 'current_activity' | 'submitted_attempt'
   request_kind: 'hint' | 'explanation'
   student_question: string
+  reply_to_id?: string | null
+  model_reserved?: boolean
+  error_code?: string | null
   status: 'pending' | 'completed' | 'deferred' | 'failed' | 'stale'
   result: null | { text: string; model?: string; citations?: { resource_id: string; title: string; resource_version: string }[];
     supplementary_text?: string;
@@ -63,6 +77,7 @@ export interface LearningDecision {
   proposal: null | { proposal_id: string; reason: string; status: string; activities: { mode: string; title: string }[] }
 }
 export interface LearningRun {
+  source?: LearningRunSource | null
   id: string
   course_id: number
   goal: string
@@ -84,8 +99,9 @@ export interface LearningRun {
   diagnoses?: LearningDiagnosis[]
   tutorings?: LearningTutoring[]
   decisions?: LearningDecision[]
-  agent_budget?: { limit: number; reserved: number; remaining: number; roles: Record<string, number> }
-  tutoring_budget?: { remaining: number; remaining_by_activity: Record<string, number> }
+  agent_budget?: { limit: number; reserved: number; remaining: number; roles: Record<string, number>; role_limits?: Record<string, number> }
+  tutoring_budget?: { remaining: number; remaining_by_activity: Record<string, number>; limit?: number; activity_limit?: number;
+    reserved?: number; completed?: number; failed?: number; pending?: number; known_model_requests?: number; unknown_reservations?: number }
 }
 export interface LearningCatalog {
   course_id: number
@@ -107,6 +123,8 @@ export interface LearningMutationResult {
 
 export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
 export const learningRunsApi = {
+  stuckSource: (id: number) => request.get<StuckLearningSource>(`/learning/sources/stuck-points/${id}`),
+  skillSource: (params: { course_id: number; graph_id: number; target_uid: string; node_uid: string }) => request.get<SkillLearningSource>('/learning/sources/skill-tree', { params }),
   resolve: (goal: string, courseId: number) => request.post<GoalResolution>('/learning/goals/resolve', { goal, course_id: courseId }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: () => request.get<LearningRun[]>('/learning/runs'),
