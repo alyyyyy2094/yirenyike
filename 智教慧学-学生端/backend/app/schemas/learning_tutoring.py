@@ -54,6 +54,10 @@ def check_tutoring_text(text):
         raise ValueError('回溯规则存在明确矛盾')
     if re.search(r'[左右]孩子\s*[A-Za-z0-9]+\s*(?:是|为)(?:一棵)?空子树', text):
         raise ValueError('实际孩子节点不能同时称为空子树')
+    for sentence in re.split(r'[。！？\n]', text):
+        if (re.search(r'链栈.{0,80}(?:不存在|没有|不会|永不).{0,8}(?:栈满|上溢|溢出)', sentence) and
+            not re.search(r'(?:内存|存储空间)(?:足够|充足)|(?:仍|也)?可能.{0,18}(?:分配(?:节点)?失败|内存耗尽|入栈失败)', sentence)):
+            raise ValueError('链栈容量结论须说明内存前提或节点分配失败的可能')
 
 
 def check_hint(text, options):

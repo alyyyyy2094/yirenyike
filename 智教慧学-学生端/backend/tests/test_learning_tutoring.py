@@ -345,3 +345,15 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):check_tutoring_text(text)
         check_tutoring_text('左子树完成后返回尚未访问的父节点并访问；右子树完成后返回时不再重复访问父节点。')
         check_tutoring_text('F的左孩子E的左右子树为空，应访问E。')
+
+    def test_linked_stack_capacity_requires_storage_condition(self):
+        from app.schemas.learning_tutoring import check_tutoring_text
+        for text in ('链栈在表头操作，不存在栈满上溢。', '链栈没有栈满问题。', '链栈动态分配内存，永不会上溢。'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                check_tutoring_text(text)
+        for text in ('在内存充足的前提下，链栈不存在固定容量的栈满问题。',
+                     '链栈没有栈满上溢，但仍可能因内存不足而分配节点失败。',
+                     '链栈通常没有固定容量上溢，但仍可能因节点分配失败而无法入栈。',
+                     '链栈不受固定数组容量限制，但仍可能因内存不足而分配节点失败。',
+                     '顺序栈已满时不能继续入栈，出栈前先判空。'):
+            check_tutoring_text(text)

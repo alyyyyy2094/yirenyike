@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+教学内容抽检增量：栈资料中的“链栈不存在栈满上溢”不能作为无条件结论复述；生成提示要求保留内存充足的前提或节点分配失败的可能，Agent及后端对已观察到的无条件表述独立拒绝，不替换原文冒充成功。模型Schema/公开字段不变，无新增配置。原共享资料保持只读，本轮修复后的真实模型回答未追加抽样，边界见[教学抽检验收](../../docs/verification/Agent诊断方向与教学内容抽检验收-2026-11-06.md)。
+
 规划v0.2失败诊断：GenericRun.call_record使用兼容的PlanningCallRecord，新增可选validation_failure，仅固定分类、字段、长度/响应摘要及已校验活动模式/数量，不保存模型原文或候选ID。动态output_schema和required_activity_modes按当前冻结策略要求活动精确顺序/数量，非proposed仍为空活动并说明缺口；双端资源/新题/时间校验不变。仅GenericRun导出Schema变化，旧v0.1和成功提案不变，后端配套保存受限私有回执；无新增配置。
 
 辅导失败诊断：TutoringRun.call_record可选validation_failure记录固定阶段/规则、受限字段、响应字符数及SHA-256；不保存模型原文、输入值或异常消息。MODEL_TUTORING_INVALID与公开响应保持兼容；后端只在可信委托匹配后保存为私有调用审计，不用于学习证据或页面展示。旧记录无该字段仍有效，失败不重发、不退还占用；TutoringRun导出Schema随该字段更新，无新增配置。未取得补充来源时，动态输出Schema限定supplementary_text为空串、supplementary_citation_ids为空数组，提示词同步说明；后续校验仍拒绝自行补造的补充内容，不清空后冒充成功。
