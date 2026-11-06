@@ -376,6 +376,7 @@ import { useStudyTimer } from '@/composables/useStudyTimer'
 import { fetchNodeNeighbors } from '@/api/knowledge'
 import { fetchCourses, type Course } from '@/api/practice'
 import { readSkillPathGoal, resolveSkillPath, skillGoalQuery, skillPracticeRoute, skillTaskRoute } from '@/utils/skillPath'
+import { describeCourseGraphError, describeGraphError } from '@/utils/graphRoute'
 import type { GraphNode, GraphData, NeighborsGraph } from '@/api/knowledge'
 
 const route = useRoute()
@@ -1080,10 +1081,9 @@ async function loadGraphByRoute() {
     const graph = store.graphList.find(g => g.id === graphId)
     if (graph && graph.status === 'completed') {
       await store.loadGraphData(graph.graph_name, Boolean(route.query.skillTarget))
-    } else if (graph && graph.status === 'failed') {
-      store.error = { type: 'not_found', message: '该图谱构建失败，请重新上传文档' }
     } else {
-      store.error = { type: 'not_found', message: '该图谱还没有构建完成' }
+      // 列表按账号可见范围过滤：查不到也可能是他人私有图，不能统一说成"未构建完成"
+      store.error = { type: 'not_found', message: describeGraphError(graph) }
     }
   } else {
     const recentCompleted = store.graphList.find(g => g.status === 'completed')
@@ -1112,21 +1112,17 @@ async function loadGraphByRoute() {
  */
 async function selectGraphByCourse(courseId: number) {
   const course = courses.value.find(c => c.course_id === courseId)
-  const graph = store.graphList.find(g => g.id === course?.kg_id)
-  if (!graph) {
-    store.error = { type: 'not_found', message: '该学科还没有绑定知识图谱，请先上传文档构建' }
+  const graph = course?.kg_id != null ? store.graphList.find(g => g.id === course.kg_id) : undefined
+  if (graph) {
+    store.currentGraphId = graph.id
+    selectedGraphId.value = graph.id
+  }
+  const message = describeCourseGraphError(course, graph)
+  if (!graph || message) {
+    store.error = { type: 'not_found', message }
     return
   }
-
-  store.currentGraphId = graph.id
-  selectedGraphId.value = graph.id
-  if (graph.status === 'completed') {
-    await store.loadGraphData(graph.graph_name)
-  } else if (graph.status === 'failed') {
-    store.error = { type: 'not_found', message: '该图谱构建失败，请重新上传文档' }
-  } else {
-    store.error = { type: 'not_found', message: '该图谱还没有构建完成' }
-  }
+  await store.loadGraphData(graph.graph_name)
 }
 
 watch(() => [route.query.graphId, route.query.module], () => {
