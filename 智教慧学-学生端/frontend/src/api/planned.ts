@@ -90,7 +90,7 @@ export const REVIEW_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 卡点本（对话困惑的结构化沉淀，落地方案·方向三） ---------------- */
 
 export const STUCK_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '本人卡点清单（{total,items}；支持item_id精确过滤，任务返回可补读第一页外的原卡）', status: 'live' },
+  { method: 'GET', path: '/stuck-points?kg_id=&status=open|resolved', desc: '本人卡点清单（{total,items}；item_id补读第一页外原卡，返回定位含已解决条目）', status: 'live' },
   { method: 'POST', path: '/stuck-points', desc: '记入卡点（确认制：换题时提炼出的候选经用户确认才落库，source=chat）', status: 'live' },
   { method: 'POST', path: '/ai/analysis/stuck_extract', desc: '卡点提炼：做题问答会话 → 候选卡点（只出候选不落库；服务端注入已有卡点防重复；失败安静降级空候选）', status: 'live' },
   { method: 'PUT', path: '/stuck-points/{id}', desc: '标记已解决 / 编辑条目（PUT兼容PATCH；统一生命周期及归属不可编辑）', status: 'live' },

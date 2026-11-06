@@ -382,7 +382,6 @@ async function doDistillConfirm() {
   }
 }
 
-.stuck-row.source-focus { outline: 2px solid var(--aly-accent); outline-offset: 2px; }
 .stuck-row {
   padding: 14px 18px;
   border-bottom: 1px solid var(--bg-divider);
@@ -437,6 +436,12 @@ async function doDistillConfirm() {
       border-color: var(--red);
     }
   }
+}
+
+.stuck-row.source-focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  opacity: 1;
 }
 
 /* 加载骨架行（与 GraphListPanel 同语言） */
