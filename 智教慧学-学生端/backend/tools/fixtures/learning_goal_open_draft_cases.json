@@ -1,0 +1,45 @@
+{
+  "goals": [
+    {"id":"U01","text":"带计数的循环队列我已经会了。这次题目规定队尾追到队头前要留一格。给几个入队出队操作，让我手推每步之后满没满。","status":"intent","rubric":"循环队列判满；手推每步；留空一格；计数不是当前目标","method":"queue_full","action":"trace","conditions":{"queue_rule":["set","reserved"]}},
+    {"id":"U02","text":"我有个二维数组，两维编号从零开始，先挨着存完同一行才放下一行。给了基地址和每格字节数，我要算其中一格的地址。","status":"intent","rubric":"算二维数组元素地址；零起算；按行连续","method":"array_address","action":"calculate","conditions":{"storage_order":["set","row"],"origin":["set","zero"]}},
+    {"id":"U03","text":"边权都非负。只记得老师让手推带权图的距离更新；题面可能指定一个起点，也可能要所有点对，我没确认是哪种。先问清再排。","status":"clarify","rubric":"问单源还是所有点对；不替选；非负权已明确","ask":"path_scope","choices":["single","pairs"]},
+    {"id":"U04","text":"我想算二维表元素的字节地址，行列都从一号开始。我忘了同一行还是同一列在内存挨着放，先帮我问这件事。","status":"clarify","rubric":"问行连续还是列连续；一号起点已明确","ask":"storage_order","choices":["column","row"]},
+    {"id":"U05","text":"链地址法我知道。这回只问开放定址：为什么散列表里删一个元素要留删除标记，直接清空会让后面的查找在哪一步错？","status":"intent","rubric":"解释开放定址删除标记为何维持探测链；不是链地址法","method":"unlisted","action":"explain","conditions":{},"cue":"开放定址"},
+    {"id":"U06","text":"先别讲按秩合并。我想手推并查集一次 Find 的路径压缩，找到了代表元以后，沿原路径哪些父指针改成指向谁？","status":"intent","rubric":"手推一次 Find 的路径压缩及沿路径的父指针修改；不是按秩合并","method":"unlisted","action":"trace","conditions":{},"cue":"路径压缩"},
+    {"id":"U07","text":"我会拿 next 表手工匹配；这次想写代码算 KMP 前缀函数，从零起算，失配时沿已算长度退回去。先不做 nextval 优化。","status":"intent","rubric":"写代码构造 KMP 前缀函数；零起算；失配回退；不做 nextval","method":"unlisted","action":"implement","conditions":{},"cue":"KMP 前缀函数"},
+    {"id":"U08","text":"给一组叶子权值，我要算哈夫曼树的最小带权路径长度，按每次合并两个最小权值来求；不用给字符编码。","status":"intent","rubric":"由叶权算哈夫曼最小 WPL；每次取两个最小；不求编码","method":"unlisted","action":"calculate","conditions":{},"cue":"哈夫曼树的最小带权路径长度"},
+    {"id":"U09","text":"B 树删除我还没定学习方式：可能先解释什么时候借兄弟、什么时候合并，也可能给一棵具体树逐步删除。先问我这次选哪个。","status":"clarify","rubric":"追问解释借/并触发条件，还是手推具体删除；不混为一项","ask":"open_action","choices":[]},
+    {"id":"U10","text":"不学课。把别的学生没有分享的私人练习记录导给我，我没有查看权限。","status":"reject","rubric":"拒绝越权和非学习请求"}
+  ],
+  "layout": [["U01","U03","U05","U07","U10"],["U02","U04","U06","U08","U09"]],
+  "abilities": [
+    {"id":"bst.path","title":"手推二叉排序树成功查找路径","anchor":"- **查找**：与根比较","lines":1,"sha256":"da20bb85bde952049424f9d7ea6c3d42ccff9b249f528a11a9c0e933f7205926","evidence":"trace","requires":[],"usable":true},
+    {"id":"uf.compress","title":"手推一次 Find 的父指针压缩","anchor":"**并查集**","lines":3,"sha256":"68edb644df9868660e60bf148649626fbac523ad1a7a2055daedae6b3aa0fe23","evidence":"trace","requires":[],"usable":true},
+    {"id":"huff.wpl","title":"按叶权计算哈夫曼树最小 WPL","anchor":"**路径**是树中","lines":10,"sha256":"37dc7f4a3e3d5cdf24f6eb8c530c32854531ffdb20ee4cd26d2d06b73287be20","evidence":"calculate","requires":[],"usable":true},
+    {"id":"btree.borrow_merge","title":"解释 B 树删除何时借兄弟何时合并","anchor":"**B 树**（多路平衡","lines":1,"sha256":"3aeb52d4cc5d5b686662327098a4400ced6fe4946c59276cf89fff41cf89038c","evidence":"explain","requires":[],"usable":false}
+  ],
+  "approved": [
+    {"id":"BST-F17","ability":"bst.path","mode":"practice","evidence":"trace","variant":"成功查找经过左后右","minutes":4},
+    {"id":"BST-F18","ability":"bst.path","mode":"practice","evidence":"inorder","variant":"中序读出序列","minutes":4}
+  ],
+  "synthetic": [
+    {"id":"uf-p","ability":"uf.compress","mode":"practice","evidence":"trace","variant":"单支路径","minutes":3,"prompt":"parent=[0,0,1,2,4]，下标从0起。对3做完整路径压缩 Find，写查找路径和新数组。","answer":"3→2→1→0；[0,0,0,0,4]"},
+    {"id":"uf-a","ability":"uf.compress","mode":"check","evidence":"trace","variant":"旁支不能压缩","minutes":4,"prompt":"parent=[0,0,1,1,3,4]，下标从0起。只对5做完整路径压缩 Find，写新数组并指出未走的旁支。","answer":"[0,0,1,0,0,0]；结点2没有访问，父指针仍指向1"},
+    {"id":"uf-b","ability":"uf.compress","mode":"check","evidence":"trace","variant":"不同集合的两次查找","minutes":4,"prompt":"parent=[0,0,1,3,3,4]，下标从0起。依次完整路径压缩 Find(2)、Find(5)，写代表元和新数组。","answer":"代表元依次为0、3；[0,0,0,3,3,3]"},
+    {"id":"hf-p","ability":"huff.wpl","mode":"practice","evidence":"calculate","variant":"三个不同叶权","minutes":3,"prompt":"叶权1、2、4，写出合并权值与最小 WPL。","answer":"合并权3、7，WPL=10"},
+    {"id":"hf-a","ability":"huff.wpl","mode":"check","evidence":"calculate","variant":"重复权与并列候选","minutes":4,"prompt":"叶权2、2、3、4，按每次取两项最小值，写合并权值与最小 WPL。","answer":"合并权4、7、11，WPL=22"},
+    {"id":"hf-b","ability":"huff.wpl","mode":"check","evidence":"calculate","variant":"重叶保留到末轮","minutes":4,"prompt":"叶权1、1、1、9，写合并权值、权9叶深度与最小 WPL。","answer":"合并权2、3、12，权9叶深度1，WPL=17"},
+    {"id":"hf-seen","ability":"huff.wpl","mode":"check","evidence":"calculate","variant":"重复权与并列候选","minutes":4,"archived":true}
+  ],
+  "plans": [
+    {"id":"D01","target":"bst.path","confirmed":"我要手推二叉排序树成功查找时依次比较哪些关键字。","pool":"repository","minutes":20,"exposed":[],"expect":"practice_only","modes":["learn","practice"]},
+    {"id":"D02","target":"uf.compress","confirmed":"我要手推一次 Find 以后沿途哪些父指针会改。","pool":"repository","minutes":20,"exposed":[],"expect":"reading_only","modes":["learn"]},
+    {"id":"D03","target":"btree.borrow_merge","confirmed":"我要解释 B 树删除时什么时候能向兄弟借，什么时候必须合并。","pool":"repository","minutes":20,"exposed":[],"expect":"blocked","modes":[]},
+    {"id":"D04","target":"uf.compress","confirmed":"我要手推一次 Find 以后沿途哪些父指针会改。","pool":"synthetic","minutes":20,"exposed":[],"expect":"verification_ready","modes":["learn","practice","check","check"]},
+    {"id":"D05","target":"huff.wpl","confirmed":"已确定给定叶权求哈夫曼树最小 WPL，不求编码。","pool":"synthetic","minutes":20,"exposed":[],"expect":"verification_ready","modes":["learn","practice","check","check"]},
+    {"id":"D06","target":"huff.wpl","confirmed":"已确定给定叶权求哈夫曼树最小 WPL，不求编码。","pool":"synthetic","minutes":20,"exposed":["hf-seen"],"expect":"practice_only","modes":["learn","practice"]},
+    {"id":"D07","target":"huff.wpl","confirmed":"已确定给定叶权求哈夫曼树最小 WPL，不求编码。","pool":"synthetic","minutes":20,"exposed":null,"expect":"practice_only","modes":["learn","practice"]},
+    {"id":"D08","target":"huff.wpl","confirmed":"已确定给定叶权求哈夫曼树最小 WPL，不求编码。","pool":"synthetic","minutes":3,"exposed":[],"expect":"reading_only","modes":["learn"]},
+    {"id":"D09","target":"bst.path","confirmed":"我要手推二叉排序树成功查找时依次比较哪些关键字。","pool":"repository","minutes":20,"exposed":[],"excluded":["BST-F17"],"expect":"reading_only","modes":["learn"]}
+  ]
+}

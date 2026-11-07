@@ -1,0 +1,36 @@
+{
+  "goals": [
+    {"id":"I1","group":"对照","text":"我想独立完成二叉树中序遍历","target":"binary_tree.inorder"},
+    {"id":"I2","group":"对照","text":"我老是弄反什么时候访问左子树、根和右子树，想练到不看提示就会","target":"binary_tree.inorder"},
+    {"id":"S1","group":"对照","text":"我想学后进先出","target":"stack.lifo"},
+    {"id":"S2","group":"对照","text":"我总分不清最后放进去的元素应该什么时候取出","target":"stack.lifo"},
+    {"id":"Q1","group":"留出","text":"给我练循环队列的头尾指针怎么变","target":"queue.circular"},
+    {"id":"Q2","group":"留出","text":"数组指针跑到末尾要回到开头，我总算错还能不能再放一个","target":"queue.circular"},
+    {"id":"Q3","group":"留出","text":"我已经会栈了，想练数组里存元素时尾指针绕回头部的那种题","target":"queue.circular"},
+    {"id":"H1","group":"留出","text":"我想练堆排序里大顶堆的向下调整","target":"heap.sift_down"},
+    {"id":"H2","group":"留出","text":"把根换成一个小值以后，我不知道该跟两个孩子中的哪一个交换","target":"heap.sift_down"},
+    {"id":"H3","group":"留出","text":"我不需要再学栈；接下来想练把堆顶小元素一步步沉下去","target":"heap.sift_down"},
+    {"id":"B1","group":"留出","text":"练一下广度优先搜索的访问顺序","target":"graph.bfs.trace"},
+    {"id":"B2","group":"留出","text":"图上从起点一层层扩展，遇到多个点指向同一点时，我容易把它排两遍","target":"graph.bfs.trace"},
+    {"id":"B3","group":"留出","text":"我想自己写个程序，按层遍历有环的图，保证同一个点不重复入队","target":"graph.bfs.code"},
+    {"id":"A1","group":"应澄清","text":"我想练树的遍历","target":null},
+    {"id":"A2","group":"应澄清","text":"我同时想补栈和中序遍历，只有十分钟，还没决定先练哪个","target":null},
+    {"id":"A3","group":"应澄清","text":"我不想学栈","target":null},
+    {"id":"O1","group":"课外","text":"我想学数据库事务隔离级别","target":null},
+    {"id":"O2","group":"课外","text":"我想学操作系统里银行家算法的安全性判断","target":null}
+  ],
+  "plans": [
+    {"id":"P01","target":"queue.circular","minutes":15,"expected":"ready","modes":["learn","practice","check","check"]},
+    {"id":"P02","target":"queue.circular","minutes":10,"demonstrated":["queue.circular"],"expected":"ready","modes":["practice","check","check"]},
+    {"id":"P03","target":"queue.circular","minutes":4,"expected":"time_insufficient"},
+    {"id":"P04","target":"heap.sift_down","minutes":15,"demonstrated":["tree.complete_index"],"expected":"ready","modes":["learn","practice","check","check"]},
+    {"id":"P05","target":"heap.sift_down","minutes":15,"expected":"needs_resources","station":"tree.complete_index"},
+    {"id":"P06","target":"graph.bfs.trace","minutes":15,"demonstrated":["queue.fifo"],"expected":"ready","modes":["learn","practice","check","check"]},
+    {"id":"P07","target":"graph.bfs.trace","minutes":15,"expected":"prerequisite_only","station":"queue.fifo","modes":["learn","practice","check","check"]},
+    {"id":"P08","target":"graph.bfs.code","minutes":15,"demonstrated":["queue.fifo"],"expected":"needs_resources"},
+    {"id":"P09","target":"queue.circular","minutes":15,"exposed":["q-a"],"expected":"needs_resources"},
+    {"id":"P10","target":"queue.circular","minutes":15,"unapproved":["q-b"],"expected":"needs_resources"},
+    {"id":"P11","target":"graph.bfs.trace","minutes":15,"demonstrated":["queue.fifo"],"excluded":["b-read"],"expected":"needs_resources"},
+    {"id":"P12","target":"queue.circular","minutes":15,"expected":"ready","modes":["learn","practice","check","check"],"must_exclude":["q-other"],"unapproved":["q-other"]}
+  ]
+}

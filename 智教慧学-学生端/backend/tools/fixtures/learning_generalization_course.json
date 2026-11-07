@@ -1,0 +1,36 @@
+{
+  "abilities": [
+    {"id":"binary_tree.inorder","title":"中序遍历","anchor":"- **中序遍历**","lines":1,"evidence":"trace","requires":[]},
+    {"id":"stack.lifo","title":"栈的入栈出栈顺序","anchor":"**栈**（stack）","lines":1,"evidence":"trace","requires":[]},
+    {"id":"queue.fifo","title":"队列先进先出","anchor":"**队列**（queue）","lines":1,"evidence":"trace","requires":[]},
+    {"id":"queue.circular","title":"循环队列指针推演","anchor":"**循环队列**","lines":7,"evidence":"trace","requires":[]},
+    {"id":"tree.complete_index","title":"完全二叉树的数组下标","anchor":"- **完全二叉树**","lines":1,"evidence":"trace","requires":[]},
+    {"id":"heap.sift_down","title":"大顶堆下沉","anchor":"**堆排序**","lines":5,"evidence":"trace","requires":["tree.complete_index"]},
+    {"id":"graph.bfs.trace","title":"广度优先搜索访问顺序","anchor":"**广度优先搜索**","lines":1,"evidence":"trace","requires":["queue.fifo"]},
+    {"id":"graph.bfs.code","title":"编写广度优先搜索去重程序","anchor":"**广度优先搜索**","lines":1,"evidence":"code","requires":["queue.fifo"]},
+    {"id":"graph.dfs","title":"深度优先搜索","anchor":"**深度优先搜索**","lines":1,"evidence":"trace","requires":[]}
+  ],
+  "resources": [
+    {"id":"q-read","ability":"queue.circular","mode":"learn","minutes":3,"approved":true},
+    {"id":"q-p","ability":"queue.circular","mode":"practice","minutes":3,"approved":true,"evidence":"trace","variant":"单次回绕","prompt":"数组长5，牺牲一格，front=3，rear=4。先入队后出队，最终(front,rear)？","answer":"(4,0)"},
+    {"id":"q-a","ability":"queue.circular","mode":"check","minutes":3,"approved":true,"evidence":"trace","variant":"回绕导致判满","prompt":"数组长5，牺牲一格，front=1，rear=0。尝试入队，能否入队、rear 变成多少？","answer":"不能入队，rear仍为0"},
+    {"id":"q-b","ability":"queue.circular","mode":"check","minutes":3,"approved":true,"evidence":"trace","variant":"先出队头回绕再入队","prompt":"数组长6，牺牲一格，front=5，rear=1。先出队再入队，最终(front,rear)？","answer":"(0,2)"},
+    {"id":"q-other","ability":"queue.circular","mode":"check","minutes":2,"approved":true,"evidence":"trace","variant":"回绕导致判满","prompt":"数组长6，牺牲一格，front=3，rear=2。尝试入队，rear是否改变？","answer":"不变，仍为2"},
+    {"id":"h-read","ability":"heap.sift_down","mode":"learn","minutes":3,"approved":true},
+    {"id":"h-p","ability":"heap.sift_down","mode":"practice","minutes":3,"approved":true,"evidence":"trace","variant":"单层交换","prompt":"从根下沉，调整大顶堆数组[1,7,6]。","answer":"[7,1,6]"},
+    {"id":"h-a","ability":"heap.sift_down","mode":"check","minutes":4,"approved":true,"evidence":"trace","variant":"走左支多层","prompt":"仅根可能失序，从根下沉调整大顶堆数组[2,9,8,7,6]。","answer":"[9,7,8,2,6]"},
+    {"id":"h-b","ability":"heap.sift_down","mode":"check","minutes":4,"approved":true,"evidence":"trace","variant":"走右支多层","prompt":"仅根可能失序，从根下沉调整大顶堆数组[4,8,9,3,6,7,5]。","answer":"[9,8,7,3,6,4,5]"},
+    {"id":"b-read","ability":"graph.bfs.trace","mode":"learn","minutes":3,"approved":true},
+    {"id":"b-p","ability":"graph.bfs.trace","mode":"practice","minutes":3,"approved":true,"evidence":"trace","variant":"公共后继","prompt":"有向图按给定邻接顺序，A:[B,C]，B:[D]，C:[D]，D:[]。从A出发，写出出队序列，每点只入队一次。","answer":"A,B,C,D"},
+    {"id":"b-a","ability":"graph.bfs.trace","mode":"check","minutes":4,"approved":true,"evidence":"trace","variant":"非字母序与回边","prompt":"有向图按给定邻接顺序，A:[C,B]，C:[D,E]，B:[E]，D:[A]，E:[]。从A出发，写出出队序列。","answer":"A,C,B,D,E"},
+    {"id":"b-b","ability":"graph.bfs.trace","mode":"check","minutes":4,"approved":true,"evidence":"trace","variant":"多层交汇与不可达点","prompt":"有向图按给定邻接顺序，S:[P,Q]，P:[R]，Q:[T]，R:[T]，T:[]，X:[S]。只从S出发，写出出队序列。","answer":"S,P,Q,R,T"},
+    {"id":"f-read","ability":"queue.fifo","mode":"learn","minutes":2,"approved":true},
+    {"id":"f-p","ability":"queue.fifo","mode":"practice","minutes":2,"approved":true,"evidence":"trace","variant":"交替进出","prompt":"依次入A、B，出一次，入C，再出一次。写出两次取出的元素。","answer":"A,B"},
+    {"id":"f-a","ability":"queue.fifo","mode":"check","minutes":2,"approved":true,"evidence":"trace","variant":"整批出队","prompt":"按C、A、B的顺序入队，然后连续出队直到空。写出取出顺序。","answer":"C,A,B"},
+    {"id":"f-b","ability":"queue.fifo","mode":"check","minutes":2,"approved":true,"evidence":"trace","variant":"交替且保留尾项","prompt":"依次入1、2，出一次，入3、4，再出两次。写出三次取出顺序和剩余队首。","answer":"取出1,2,3；剩余队首4"},
+    {"id":"c-read","ability":"graph.bfs.code","mode":"learn","minutes":3,"approved":true},
+    {"id":"c-p","ability":"graph.bfs.code","mode":"practice","minutes":3,"approved":true,"evidence":"trace","variant":"共同后继","prompt":"有向图A:[B,C]，B:[D]，C:[D]，D:[]，按此顺序从A遍历，写出出队序列。","answer":"A,B,C,D"},
+    {"id":"c-a","ability":"graph.bfs.code","mode":"check","minutes":3,"approved":true,"evidence":"trace","variant":"有环","prompt":"有向图A:[B]，B:[A]，从A开始只入队一次，写出出队序列。","answer":"A,B"},
+    {"id":"c-b","ability":"graph.bfs.code","mode":"check","minutes":3,"approved":true,"evidence":"trace","variant":"叉路","prompt":"有向图A:[C,B]，C:[]，B:[]，从A出发按给定邻接顺序写出出队序列。","answer":"A,C,B"}
+  ]
+}
