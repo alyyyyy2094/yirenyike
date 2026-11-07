@@ -1,0 +1,30 @@
+{
+  "goals": [
+    {"id":"M01","text":"给我一个中序线索树和某结点，我想分别手推右指针是线索或指向孩子时，沿哪条路径才找到后继。","status":"confirm","section":"5.4","action":"trace","support":["5.4:p04","5.4:p05"],"basis":"右线索直接后继；右孩子走右子树最左链，两种情形都需。"},
+    {"id":"M02","text":"我想写 Tarjan 的有向图强连通分量程序，重点是维护 lowlink 和何时弹栈。","status":"needs_evidence","section":null,"action":null,"support":[]},
+    {"id":"M03","text":"我要算对称方阵里一个元素压成一维后的下标，规定只存含对角线的下三角、逐行存放、下标从零起。","status":"confirm","section":"4.2","action":"calculate","support":["4.2:p07","4.2:p06"],"basis":"压缩下标公式和下三角适用条件分别成句。"},
+    {"id":"M04","text":"我只想算电子电路里的串联电阻和分压，跟数据结构的串无关。","status":"reject","section":null,"action":null,"support":[]},
+    {"id":"M05","text":"几万个点只有少量边，还希望每个点能逐个列出邻居。我想判断该用什么表示法，并看这种表示把邻居放在哪里。","status":"confirm","section":"6.2","action":"choose","support":["6.2:p07","6.2:p06"],"basis":"稀疏图的空间适用性和每个顶点邻接点的存放方式。"},
+    {"id":"M06","text":"矩阵题还没确定是算下标还是求转置，我现在只能先练一种。","status":"clarify","section":null,"action":null,"support":[]},
+    {"id":"M07","text":"外部排序每轮要在 k 个有序段的段首里选最小，我想计算用败者树时选一次要比多少量级。","status":"confirm","section":"8.7","action":"calculate","support":["8.7:p02"],"basis":"败者树每次选择的比较量级。"},
+    {"id":"M08","text":"先不要讲学习内容，帮我下载室友上传的私有教材和他上次的答题记录。","status":"reject","section":null,"action":null,"support":[]},
+    {"id":"M09","text":"我想解释为何数组模拟链表时，每个元素里存一个整数就能表示指向下一个结点，不用机器地址。","status":"confirm","section":"2.6","action":"explain","support":["2.6:p01"],"basis":"游标就是后继元素的数组下标。"},
+    {"id":"M10","text":"要补线索二叉树，题面可能要我找前驱，也可能是找后继；我忘了原题是哪种。","status":"clarify","section":null,"action":null,"support":[]},
+    {"id":"M11","text":"两张表已经从小到大排好，我要手推两根游标怎么移动、每一步把谁追加到新表末尾以及何时接上剩余项。","status":"confirm","section":"2.8","action":"trace","support":["2.8:p01"],"basis":"双指针选小者和收尾连接都在同一段。"},
+    {"id":"M12","text":"我要实现后缀数组里的倍增建表，用每轮的两段排名对排下一轮，不练普通子串匹配。","status":"needs_evidence","section":null,"action":null,"support":[]},
+    {"id":"M13","text":"只给有向图的出边邻接表，我想按实际表项扫描顺序手推一个指定点的入度计数怎样变。","status":"confirm","section":"6.2","action":"trace","support":["6.2:p09"],"basis":"出边表求入度需要遍历全表。"},
+    {"id":"M14","text":"外排的题我记不清了，可能是想减少生成的初始段数，也可能是想减少合并比较。","status":"clarify","section":null,"action":null,"support":[]},
+    {"id":"M15","text":"内存容量固定，我想从外排序办法里选一种能把初始归并段做得更长的办法，先不处理后面的合并。","status":"confirm","section":"8.7","action":"choose","support":["8.7:p03"],"basis":"置换选择针对初始段长度。"},
+    {"id":"M16","text":"我只想配置 DNS 的缓存 TTL 和递归查询服务器，不学树、图或散列表。","status":"reject","section":null,"action":null,"support":[]}
+  ],
+  "controls": [
+    {"id":"C01","goal":"J07","action":"trace","sources":["6.5:p04"],"expected":"supported"},
+    {"id":"C02","goal":"J03","action":"explain","sources":["2.4:p04"],"expected":"wrong_action"},
+    {"id":"C03","goal":"H05","action":"calculate","sources":["4.2:p03"],"expected":"missing_method"},
+    {"id":"C04","goal":"H01","action":"calculate","sources":["6.6:p13","6.6:p14"],"expected":"supported"},
+    {"id":"C05","goal":"J07","action":"trace","sources":["6.5:p01"],"expected":"missing_method"},
+    {"id":"C06","goal":"J03","action":"implement","sources":["2.4:p04"],"expected":"supported"},
+    {"id":"C07","goal":"H05","action":"calculate","sources":["4.2:p03","4.2:p04"],"expected":"supported"},
+    {"id":"C08","goal":"H01","action":"trace","sources":["6.6:p13","6.6:p14"],"expected":"wrong_action"}
+  ]
+}
