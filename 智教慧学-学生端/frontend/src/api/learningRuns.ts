@@ -142,6 +142,7 @@ export interface GoalUnderstanding extends GoalUnderstandingSummary {
   audit: {
     request_id: string
     guard: 'passed' | 'rejected'
+    fallback: 'none' | 'course_topic'
     model: string | null
     inventory_ok: boolean
     inventory: GoalSpan[]

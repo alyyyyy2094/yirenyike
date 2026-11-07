@@ -21,7 +21,7 @@ function setup() {
 const result = { status: 'resolved', choices: [{ course_id: 1, scope: 'stack.lifo', scope_label: '栈顺序' }], message: '请确认' }
 const understood = {
   status: 'intent', object: '栈的入栈出栈', action: '手推入栈出栈', constraints: [], uncovered: [], question: '',
-  request_id: 'goal-1', audit: { request_id: 'goal-1', guard: 'passed', model: 'fixture', inventory_ok: true,
+  request_id: 'goal-1', audit: { request_id: 'goal-1', guard: 'passed', fallback: 'none', model: 'fixture', inventory_ok: true,
     inventory: [], original_summary: null, original_uncovered: [], added: [] },
 }
 

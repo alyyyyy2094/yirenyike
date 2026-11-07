@@ -88,6 +88,7 @@ class GoalAgentResult(GoalBody):
 class GoalAudit(GoalBody):
     request_id: str
     guard: Literal["passed", "rejected"]
+    fallback: Literal["none", "course_topic"] = "none"
     model: str | None = None
     inventory_ok: bool = False
     inventory: list[GoalSpan] = Field(default_factory=list)
