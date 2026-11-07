@@ -1,0 +1,107 @@
+"""自由目标理解的服务端契约；只收目标文本，摘要与审计由服务端返回。"""
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.learning_run import PositiveId, RequestId
+
+
+class GoalBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class UnderstandGoal(GoalBody):
+    request_id: RequestId
+    course_id: PositiveId
+    goal: Annotated[str, Field(min_length=1, max_length=2000)]
+
+    @field_validator("goal")
+    @classmethod
+    def goal_not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("目标不能为空白")
+        return value.strip()
+
+
+class GoalSpan(GoalBody):
+    role: Literal["current", "condition", "excluded"]
+    text: Annotated[str, Field(min_length=2, max_length=120)]
+    quote: Annotated[str, Field(min_length=2, max_length=300)]
+
+
+class GoalConstraint(GoalBody):
+    text: Annotated[str, Field(min_length=2, max_length=120)]
+    quote: Annotated[str, Field(min_length=2, max_length=300)]
+
+
+class GoalSummary(GoalBody):
+    status: Literal["intent", "clarify", "reject"]
+    object: str = ""
+    action: str = ""
+    constraints: list[GoalConstraint] = Field(default_factory=list, max_length=8)
+    uncovered: list[Annotated[str, Field(min_length=2, max_length=120)]] = Field(default_factory=list, max_length=8)
+    question: str = ""
+
+    @model_validator(mode="after")
+    def check_shape(self):
+        if self.status == "intent":
+            if not (2 <= len(self.object.strip()) <= 120 and 2 <= len(self.action.strip()) <= 120):
+                raise ValueError("intent 需要对象和动作")
+            if self.question:
+                raise ValueError("intent 不返回追问")
+        elif self.status == "clarify":
+            if not (2 <= len(self.object.strip()) <= 120):
+                raise ValueError("clarify 需要对象")
+            if not (4 <= len(self.question.strip()) <= 120 and self.question.strip().endswith(("？", "?"))):
+                raise ValueError("clarify 需要具体追问")
+            if self.constraints or self.uncovered or self.action:
+                raise ValueError("clarify 不返回动作或条件")
+        elif any((self.object, self.action, self.constraints, self.uncovered, self.question)):
+            raise ValueError("reject 不返回摘要字段")
+        return self
+
+
+class GoalAgentError(GoalBody):
+    code: str
+    message: str
+
+
+class GoalAgentCallRecord(GoalBody):
+    model: str
+    trace_id: str
+    model_requests: int
+    inventory_ok: bool
+    summary_ok: bool
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
+class GoalAgentResult(GoalBody):
+    success: bool
+    summary: GoalSummary | None = None
+    inventory: list[GoalSpan] = Field(default_factory=list)
+    inventory_ok: bool = False
+    error: GoalAgentError | None = None
+    call_record: GoalAgentCallRecord
+
+
+class GoalAudit(GoalBody):
+    request_id: str
+    guard: Literal["passed", "rejected"]
+    model: str | None = None
+    inventory_ok: bool = False
+    inventory: list[GoalSpan] = Field(default_factory=list)
+    original_summary: GoalSummary | None = None
+    original_uncovered: list[str] = Field(default_factory=list)
+    added: list[GoalSpan] = Field(default_factory=list)
+
+
+class GoalUnderstanding(GoalBody):
+    request_id: str
+    status: Literal["intent", "clarify", "reject"]
+    object: str = ""
+    action: str = ""
+    constraints: list[GoalConstraint] = Field(default_factory=list)
+    uncovered: list[str] = Field(default_factory=list)
+    question: str = ""
+    audit: GoalAudit

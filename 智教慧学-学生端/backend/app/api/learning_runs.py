@@ -10,6 +10,7 @@ from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningTopic
 from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal, ResolveRunSource
+from app.schemas.learning_goal import UnderstandGoal
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
 from app.schemas.learning_diagnosis import SubmitSkillChecks
@@ -106,6 +107,13 @@ async def resolve(data: ResolveGoal, user=Depends(get_current_user), db: AsyncSe
             available.append(row)
     # 有限目录匹配只读、不调用模型，不需要模型幂等预留或扩大预算。
     return resolve_goal(data.goal, available)
+
+
+@router.post("/goals/understand")
+async def understand_goal(data: UnderstandGoal, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """自由目标理解：越权守卫、清单/摘要两段 Agent 调用与程序化 constraints 兜底。"""
+    from app.services.learning_goal_service import LearningGoalService
+    return await LearningGoalService().understand(db, user["id"], data)
 
 
 @router.get("/runs")
