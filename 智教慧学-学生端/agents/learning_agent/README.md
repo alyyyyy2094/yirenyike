@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+自由目标理解增量（2026-11-08）：8081 新增受保护 `POST /understand-goal`，先列 `current/condition/excluded` 清单，再生成摘要；每次委托固定两次模型请求、零工具、无重试。新增 8 份 Goal Schema（`GoalSpan`、`GoalConstraint`、`GoalInventory`、`GoalSummaryDraft`、`GoalUnderstandInput`、`GoalUnderstandContext`、`GoalCallRecord`、`GoalUnderstandRun`），清单失败降级为空清单，摘要失败返回 `success=false`。越权守卫、子句兜底和“缺失条件/排除项强制进 constraints”在后端完成，审计返回 `added`，不把程序兜底算成模型能力。接口与边界见[自由目标理解服务端契约](../../docs/interfaces/自由目标理解服务端契约-2026-11-08.md)及[验收](../../docs/verification/自由目标理解服务端接入验收-2026-11-08.md)。
+
 栈逆序表述增量：后进先出描述每次弹出当前栈顶；只有全部元素先入栈再连续出栈，整体输出才是整体输入的逆序。生成提示与两端有限词形拒绝同步保留此条件，沿用content/invalid_content及原失败占额，不改写旧回答。无新配置或Schema；容量条件的真实复验、教材仓库勘误及数据库快照暂缓边界见[本轮接口](../../docs/interfaces/Agent链栈容量复验与教材勘误-2026-11-06.md)。
 
 教学内容抽检轮的容量增量：栈资料中的“链栈不存在栈满上溢”不能作为无条件结论复述；生成提示要求保留内存充足的前提或节点分配失败的可能，Agent及后端对已观察到的无条件表述独立拒绝，不替换原文冒充成功。模型Schema/公开字段不变，无新增配置。该历史轮保持共享资料只读、修复后未追加真实抽样，边界见[教学抽检验收](../../docs/verification/Agent诊断方向与教学内容抽检验收-2026-11-06.md)；后续复验见上段。
@@ -14,7 +16,7 @@
 
 有teaching_context的新栈诊断：运行时输出移除summary，模型证据移除assisted；Agent按可信观察及核验对错构造summary，后端逐字匹配，不以没有受助记录确认原因或排除审题。skill_gaps/hypotheses仍是待核验假设；旧自由请求和历史结果兼容，不改写既有审计。每次仍1模型/0工具，检索不提高答案权限或原调用额度。
 
-**运行契约（2026-11-05）**：8081提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`。每次局部委托固定1模型/0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。现行任务冻结额度见页首追问接口；036首版12/4/4/8及2/2只用于历史NULL任务。失败、stale、发送未知均占额，原4份LocalReplan及其他契约兼容；外环字段见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)。
+**运行契约（2026-11-05，2026-11-08 增加 `/understand-goal`）**：8081提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`、`/understand-goal`。每次局部委托固定1模型/0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。现行任务冻结额度见页首追问接口；036首版12/4/4/8及2/2只用于历史NULL任务。失败、stale、发送未知均占额，原4份LocalReplan及其他契约兼容；外环字段见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)。
 
 栈教学核验增量：诊断v0.1新增可选 `teaching_context`（程序复算观察、审核能力/前置描述、本人背景及已保存核验结果），输出可选 `skill_gaps`（能力ID、具体待核验假设、实际错答引用与不确定性）。模型可组织解释；运行时输出Schema只列尚未通过的能力并要求skill_gaps字段，能力ID、错答引用、正确焦点及已通过核验能力均双端复核。前置描述为教学目录，不冒充图谱先修边；背景为软证据，不能确定本题错因。后端另行生成/复算2～3个不计分小题，答案键不进入模型或未回答公开结果；保存核验本身零模型、零学习账本，主动更新诊断仍用原预算。无新配置或迁移，需配套部署后端及DiagnosisModelInput/DiagnosisProposal/DiagnosisRun三份Schema。契约及历史兼容见[教学核验接口](../../docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md)，实际边界见[验收](../../docs/verification/Agent教学诊断与核验闭环验收-2026-11-05.md)。
 
@@ -147,7 +149,7 @@ learning_agent/
 
 局部规划仍只允许learn/practice；提示词及双端校验拒绝把补习练习称作“做/充当/算作独立验证”的已观察错误，原完成策略保持冻结。这类有限文本守卫不能证明所有理由都正确，真实模型建议仍需复核。
 
-`schemas/` 当前共 27 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1 及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
+`schemas/` 当前共 35 份，覆盖规划 v0.1、通用规划 v0.2、诊断/辅导模型 v0.1、局部规划 v0.1、自由目标理解及调用记录；旧格式保持兼容，新增字段须同步本 README 与对应 `docs/interfaces/`。用 `python -m learning_agent.cli export-schemas` 重新生成。模型路径使用 `learning-planning-model.v0.1` / `engine=llm`，不会修改旧零调用结果格式；两条路径共用活动校验。
 
 `local_replanning.py` 的 `LlmLocalReplanner` 只消费后端提供的已提交证据摘要、冻结策略、原活动锚点和合法候选，输出 `LocalDraft`（proposed/no_change/needs_resources）。最多选择两个 learn/practice，不生成试题或独立验证，不降低通过要求；校验总时间、版本和身份。`/replan-local` 与其他真实接口使用相同服务令牌/学生委托检查，缺 Key 零调用，非法输出不修补重发。完整 JSON 外壳与字段见关联接口。
 

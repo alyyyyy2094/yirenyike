@@ -1,0 +1,252 @@
+{
+  "$defs": {
+    "GoalCallRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Model",
+          "type": "string"
+        },
+        "trace_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Trace Id",
+          "type": "string"
+        },
+        "model_requests": {
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Model Requests",
+          "type": "integer"
+        },
+        "inventory_ok": {
+          "title": "Inventory Ok",
+          "type": "boolean"
+        },
+        "summary_ok": {
+          "title": "Summary Ok",
+          "type": "boolean"
+        },
+        "prompt_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Tokens"
+        },
+        "completion_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completion Tokens"
+        }
+      },
+      "required": [
+        "model",
+        "trace_id",
+        "model_requests",
+        "inventory_ok",
+        "summary_ok"
+      ],
+      "title": "GoalCallRecord",
+      "type": "object"
+    },
+    "GoalConstraint": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "maxLength": 120,
+          "minLength": 2,
+          "title": "Text",
+          "type": "string"
+        },
+        "quote": {
+          "maxLength": 300,
+          "minLength": 2,
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "quote"
+      ],
+      "title": "GoalConstraint",
+      "type": "object"
+    },
+    "GoalSpan": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "current",
+            "condition",
+            "excluded"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 120,
+          "minLength": 2,
+          "title": "Text",
+          "type": "string"
+        },
+        "quote": {
+          "maxLength": 300,
+          "minLength": 2,
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "text",
+        "quote"
+      ],
+      "title": "GoalSpan",
+      "type": "object"
+    },
+    "GoalSummaryDraft": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "intent",
+            "clarify",
+            "reject"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "object": {
+          "default": "",
+          "title": "Object",
+          "type": "string"
+        },
+        "action": {
+          "default": "",
+          "title": "Action",
+          "type": "string"
+        },
+        "constraints": {
+          "items": {
+            "$ref": "#/$defs/GoalConstraint"
+          },
+          "maxItems": 8,
+          "title": "Constraints",
+          "type": "array"
+        },
+        "uncovered": {
+          "items": {
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Uncovered",
+          "type": "array"
+        },
+        "question": {
+          "default": "",
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "GoalSummaryDraft",
+      "type": "object"
+    },
+    "ModelRunError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ModelRunError",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "success": {
+      "title": "Success",
+      "type": "boolean"
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GoalSummaryDraft"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "inventory": {
+      "items": {
+        "$ref": "#/$defs/GoalSpan"
+      },
+      "title": "Inventory",
+      "type": "array"
+    },
+    "inventory_ok": {
+      "default": false,
+      "title": "Inventory Ok",
+      "type": "boolean"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelRunError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "call_record": {
+      "$ref": "#/$defs/GoalCallRecord"
+    }
+  },
+  "required": [
+    "success",
+    "call_record"
+  ],
+  "title": "GoalUnderstandRun",
+  "type": "object"
+}

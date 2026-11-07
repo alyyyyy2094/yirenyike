@@ -14,6 +14,9 @@ from .settings import ModelSettings
 from .generic_planning import GenericContext, GenericModelInput, GenericPlanningAgent, GenericRun
 from .llm_diagnosis import DiagnosisModelInput, DiagnosisContext, DiagnosisRun, LlmDiagnosisAgent
 from .llm_tutoring import TutoringModelInput, TutoringContext, TutoringRun, LlmTutoringAgent
+from .goal_understanding import (
+    GoalUnderstandContext, GoalUnderstandInput, GoalUnderstandRun, GoalUnderstandingAgent,
+)
 from .shared import CallBudget, CompletionPolicy, Contract, Identifier, ProposalBasis, TrustedContext
 
 
@@ -52,12 +55,18 @@ class LocalServiceRequest(Contract):
     context: LocalReplanContext
 
 
-def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_agent=None, tutoring_agent=None):
+class GoalServiceRequest(Contract):
+    model_input: GoalUnderstandInput
+    context: GoalUnderstandContext
+
+
+def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_agent=None, tutoring_agent=None, goal_agent=None):
     app = FastAPI(title="学习规划 Agent 服务")
     planner = agent or LlmPlanningAgent(settings)
     generic_planner = GenericPlanningAgent(settings)
     diagnostician = diagnosis_agent or LlmDiagnosisAgent(settings)
     tutor = tutoring_agent or LlmTutoringAgent(settings)
+    goaler = goal_agent or GoalUnderstandingAgent(settings)
 
     @app.post('/replan-local', response_model=LocalReplanRun)
     async def local_plan(payload: LocalServiceRequest, x_service_token: str=Header(default=''), x_student_id: str=Header(default='')):
@@ -90,6 +99,15 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
         if x_student_id != payload.context.student_id:
             raise HTTPException(403, "可信委托与调用账号不一致")
         return await generic_planner.plan(payload.model_input, payload.context)
+
+    @app.post('/understand-goal', response_model=GoalUnderstandRun)
+    async def understand_goal(payload: GoalServiceRequest, x_service_token: str = Header(default=''),
+                              x_student_id: str = Header(default='')):
+        if not token.get_secret_value() or not hmac.compare_digest(x_service_token, token.get_secret_value()):
+            raise HTTPException(401, '服务认证失败')
+        if x_student_id != payload.context.student_id:
+            raise HTTPException(403, '可信委托与调用账号不一致')
+        return await goaler.understand(payload.model_input, payload.context)
 
     @app.get("/health")
     async def health():
