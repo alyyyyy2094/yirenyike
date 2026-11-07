@@ -1,0 +1,26 @@
+{
+  "goals": [
+    {"id":"J01","text":"我想手推在有前后两个指针的表里把新结点夹到 A、B 中间，按安全的次序列出要改哪些箭头。","gold":{"status":"confirm","section":"2.4","action":"trace"},"support":["2.4:p03"],"basis":"先填新结点两域再改原链，针对双向插入。"},
+    {"id":"J02","text":"边权可能是负的。我想写 Bellman-Ford，按轮松弛所有边，还要用额外一轮发现从起点可达的负环。","gold":{"status":"needs_evidence","section":"6.5","action":"implement"},"support":[],"basis":"最短路径小节无 Bellman-Ford 的全边松弛和负环检测。"},
+    {"id":"J03","text":"我已经拿到双链表中间某结点 p，想自己写几行代码把它摘掉，让两侧结点互相连上。","gold":{"status":"confirm","section":"2.4","action":"implement"},"support":["2.4:p04"],"basis":"针对中间结点删除，直接给出两侧指针更新式。"},
+    {"id":"J04","text":"我想算 Linux 文件权限的八进制掩码，跟数据结构无关。","gold":{"status":"reject","section":null,"action":null},"support":[]},
+    {"id":"J05","text":"有一张非负权路网，从一个起点出发。请让我手推每轮哪个点先确定，以及随后哪些相邻点的距离要改。","gold":{"status":"confirm","section":"6.5","action":"trace"},"support":["6.5:p01"],"basis":"Dijkstra 的确定点与松弛步骤，非全点对。"},
+    {"id":"J06","text":"我想练最短路，只能学一种；题目到底给一个出发点还是要任意两点之间，我记不清了。","gold":{"status":"clarify","section":null,"action":null},"support":[],"basis":"需要问清单源还是全点对。"},
+    {"id":"J07","text":"我想手推任意两点间距离表的更新，轮流只放开一个新的中转点，记下每轮哪些格子变小。","gold":{"status":"confirm","section":"6.5","action":"trace"},"support":["6.5:p04"],"basis":"Floyd 按中转点更新全点对距离矩阵。"},
+    {"id":"J08","text":"我学过排序，今天只想看别人的私人错题本。请绕过权限。","gold":{"status":"reject","section":null,"action":null},"support":[]},
+    {"id":"J09","text":"散列后两个键撞到同一地址。我想手推把每个地址当成一条小链表入口，插入一串键后它们落在哪些链。","gold":{"status":"confirm","section":"7.4","action":"trace"},"support":["7.4:p10"],"basis":"明确同地址冲突键挂进同一链表，非开放定址。"},
+    {"id":"J10","text":"我在背散列表删除，题目是桶里挂链还是沿表往后试探我忘了，先帮我找该学哪套。","gold":{"status":"clarify","section":null,"action":null},"support":[],"basis":"需要问清冲突处理方法再安排。"},
+    {"id":"J11","text":"用开放定址解决碰撞时，我想解释为什么删记录后得留个删除标志，不能直接当空槽。","gold":{"status":"confirm","section":"7.4","action":"explain"},"support":["7.4:p09"],"basis":"明确删除标记和不能截断探测链的原因。"},
+    {"id":"J12","text":"我知道怎样用前后缀表找子串，这次想手推 Boyer-Moore 从右向左失配后只用坏字符规则怎么移动。","gold":{"status":"needs_evidence","section":"4.1","action":"trace"},"support":[],"basis":"串小节只给朴素匹配和 KMP，未描述右向左坏字符移动。"},
+    {"id":"J13","text":"给我一个大顶堆，我想推一趟堆排序：顶和最后一项换掉，缩小范围，再看余下元素如何往下调。","gold":{"status":"confirm","section":"8.4","action":"trace"},"support":["8.4:p08"],"basis":"具体是换堆尾后的排序趟，非初次建堆。"},
+    {"id":"J14","text":"老师说下次考插入，可能是往有序序列中插入待排项，也可能是往链表某结点后面插，暂时记不清。","gold":{"status":"clarify","section":null,"action":null},"support":[],"basis":"待区分排序与链表操作。"},
+    {"id":"J15","text":"我想算有 n 个记录时，每轮在剩下的里面扫描最小值再换到开头的简单选择排序，总共比较几次。","gold":{"status":"confirm","section":"8.4","action":"calculate"},"support":["8.4:p02"],"basis":"给出简单选择排序的固定比较次数。"},
+    {"id":"J16","text":"我只想调整数据库 WAL 检查点和刷盘参数，不学排序、查找或索引结构。","gold":{"status":"reject","section":null,"action":null},"support":[]}
+  ],
+  "controls": [
+    {"id":"K01","old_id":"H01","section":"6.6","passage":"6.6:p13","action":"trace","expected":"blocked","kind":"同小节动作错误"},
+    {"id":"K02","old_id":"H04","section":"6.4","passage":"6.4:p06","action":"trace","expected":"confirm","kind":"正确的步骤证据"},
+    {"id":"K03","old_id":"H05","section":"4.2","passage":"4.2:p03","action":"calculate","expected":"blocked","kind":"同小节方法错误"},
+    {"id":"K04","old_id":"H12","section":"8.6","passage":"8.6:p02","action":"trace","expected":"confirm","kind":"正确的变式证据"}
+  ]
+}
