@@ -65,7 +65,7 @@ def valid_decision(row, sections):
             if status == "clarify" else not question)
 
 
-def parse_batch(content, ids, sections):
+def decode_batch(content, ids):
     def unique_fields(pairs):
         fields = dict(pairs)
         if len(fields) != len(pairs):
@@ -80,9 +80,14 @@ def parse_batch(content, ids, sections):
         keys = [row["id"] for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)]
         if len(keys) != len(rows) or len(set(keys)) != len(keys) or set(keys) != set(ids):
             return {}, "批次 ID 缺失、重复或超出本批"
-        return {row["id"]: row for row in rows if valid_decision(row, sections)}, None
+        return {row["id"]: row for row in rows}, None
     except (ValueError, TypeError):
         return {}, "模型结果无法解析"
+
+
+def parse_batch(content, ids, sections):
+    rows, error = decode_batch(content, ids)
+    return {key: row for key, row in rows.items() if valid_decision(row, sections)}, error
 
 
 def model_packet(batch, sections):
@@ -120,47 +125,64 @@ def batch_schema(ids, sections):
                                                  "required": list(fields), "additionalProperties": False}}}}
 
 
-async def collect_local(evidence, cases, sections):
+def local_client():
     import httpx
 
     # 只连回环地址，忽略代理、拒绝重定向；仅使用已安装的本地权重，不拉取模型。
-    async with httpx.AsyncClient(base_url=LOCAL_URL, trust_env=False, follow_redirects=False,
-                                 timeout=httpx.Timeout(150.0, connect=3.0)) as client:
-        try:
-            tags = (await client.get("/api/tags", timeout=5)).raise_for_status().json()
-            tag = next(t for t in tags["models"] if t.get("name") == LOCAL_MODEL and t.get("size", 0) > 0)
-            info = (await client.post("/api/show", json={"model": LOCAL_MODEL}, timeout=5)).raise_for_status().json()
-            if (info.get("remote_host") or info.get("remote_model") or
-                    info.get("details", {}).get("format") != "gguf"):
-                raise ValueError("非本地权重")
-        except (httpx.HTTPError, ValueError, KeyError, StopIteration):
-            raise SystemExit("找不到本机已安装的 Qwen 权重；未发送目标或教材") from None
-        write_json(evidence / "local-model.json", {"model": LOCAL_MODEL, "digest": tag.get("digest"),
-                                                  "details": info["details"]})
+    return httpx.AsyncClient(base_url=LOCAL_URL, trust_env=False, follow_redirects=False,
+                             timeout=httpx.Timeout(150.0, connect=3.0))
+
+
+async def require_local_weights(client, evidence):
+    import httpx
+
+    try:
+        tags = (await client.get("/api/tags", timeout=5)).raise_for_status().json()
+        tag = next(t for t in tags["models"] if t.get("name") == LOCAL_MODEL and t.get("size", 0) > 0)
+        info = (await client.post("/api/show", json={"model": LOCAL_MODEL}, timeout=5)).raise_for_status().json()
+        if (info.get("remote_host") or info.get("remote_model") or info.get("details", {}).get("format") != "gguf"):
+            raise ValueError("非本地权重")
+    except (httpx.HTTPError, ValueError, KeyError, StopIteration):
+        raise SystemExit("找不到本机已安装的 Qwen 权重；未发送目标或教材") from None
+    write_json(evidence / "local-model.json", {"model": LOCAL_MODEL, "digest": tag.get("digest"),
+                                              "details": info["details"]})
+
+
+async def local_batch(client, evidence, name, packet, ids, system, schema):
+    import httpx
+
+    write_json(evidence / f"{name}-request.json", packet)
+    # 先持久化发送槽；遇到模型故障时停止，不重发。
+    write_json(evidence / f"{name}-reserved.json", {"model": LOCAL_MODEL, "case_ids": ids})
+    try:
+        response = await client.post("/api/chat", json={
+            "model": LOCAL_MODEL, "stream": False, "format": schema,
+            "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 1536},
+            "messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}],
+        })
+        response.raise_for_status()
+        reply = response.json()
+        if not reply["done"] or reply.get("done_reason") != "stop" or not isinstance(reply["message"]["content"], str):
+            raise ValueError("模型结果不完整")
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        write_json(evidence / f"{name}-error.json", {"code": type(exc).__name__})
+        return False
+    write_json(evidence / f"{name}-response.json",
+               {"content": reply["message"]["content"], "prompt_tokens": reply.get("prompt_eval_count"),
+                "completion_tokens": reply.get("eval_count"), "total_ns": reply.get("total_duration")})
+    return True
+
+
+async def collect_local(evidence, cases, sections):
+    async with local_client() as client:
+        await require_local_weights(client, evidence)
         for i in range(MODEL_LIMIT):
             batch = cases[i * BATCH_SIZE:(i + 1) * BATCH_SIZE]
             ids = [c["id"] for c in batch]
-            packet = model_packet(batch, sections)
-            write_json(evidence / f"batch-{i+1}-request.json", packet)
-            # 先持久化发送槽；遇到模型故障时停止，不重发。
-            write_json(evidence / f"batch-{i+1}-reserved.json", {"model": LOCAL_MODEL, "case_ids": ids})
-            try:
-                response = await client.post("/api/chat", json={
-                    "model": LOCAL_MODEL, "stream": False, "format": batch_schema(ids, sections),
-                    "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 1536},
-                    "messages": [{"role": "system", "content": SYSTEM},
-                                 {"role": "user", "content": json.dumps(packet, ensure_ascii=False)}],
-                })
-                response.raise_for_status()
-                reply = response.json()
-                if not reply["done"] or reply.get("done_reason") != "stop" or not isinstance(reply["message"]["content"], str):
-                    raise ValueError("模型结果不完整")
-            except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-                write_json(evidence / f"batch-{i+1}-error.json", {"code": type(exc).__name__})
+            if not await local_batch(client, evidence, f"batch-{i+1}", model_packet(batch, sections),
+                                     ids, SYSTEM, batch_schema(ids, sections)):
                 break
-            write_json(evidence / f"batch-{i+1}-response.json",
-                       {"content": reply["message"]["content"], "prompt_tokens": reply.get("prompt_eval_count"),
-                        "completion_tokens": reply.get("eval_count"), "total_ns": reply.get("total_duration")})
 
 
 def assess_model(evidence, cases, sections):

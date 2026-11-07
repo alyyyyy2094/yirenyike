@@ -63,12 +63,12 @@ class TextbookSearch:
         norm = math.sqrt(sum(value ** 2 for value in weighted.values()))
         return {term: value / norm for term, value in weighted.items()}
 
-    def candidates(self, text):
+    def candidates(self, text, limit=3):
         query = self.vector(terms(text))
         scores = [(key, sum(value * vector.get(term, 0) for term, value in query.items()))
                   for key, vector in self.index.items()]
         return [key for key, score in sorted(scores, key=lambda row: (-row[1], row[0]))
-                if score > 0][:3]
+                if score > 0][:limit]
 
 
 def prerequisites(abilities, target):
