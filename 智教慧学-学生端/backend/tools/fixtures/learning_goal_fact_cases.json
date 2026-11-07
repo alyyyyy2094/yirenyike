@@ -1,0 +1,30 @@
+{
+  "goals": [
+    {"id":"P01","text":"二维整型数组的行和列都从一编号，每行存完才接着存下一行。给首地址和尺寸，我要算第 r 行第 c 列的地址。","status":"ready_for_intent_review","fact":"F01","qualifiers":{"storage_order":"每行存完才接着存下一行","origin":"行和列都从一编号"}},
+    {"id":"P02","text":"上机只准用从零开始的行列下标，矩阵按行连续放。我想从首地址算某个元素的内存位置。","status":"needs_evidence"},
+    {"id":"P03","text":"环形数组队列我还没定采用总留一个空格还是额外存计数，先让我练其中一种判满。","status":"clarify"},
+    {"id":"P04","text":"二维表的行号列号都是从 1 起，相邻内存先排同一列里的各个元素。我想按这种列优先布局算给定元素地址。","status":"ready_for_intent_review","fact":"F02","qualifiers":{"storage_order":"相邻内存先排同一列里的各个元素","origin":"行号列号都是从 1 起"}},
+    {"id":"P05","text":"我想算分布式服务的 TLS 握手超时参数，不是学数据结构里的查找树。","status":"reject"},
+    {"id":"P06","text":"数组一格也不浪费，循环队列靠额外的元素计数区分满和空。我想沿给出的入出队过程手推何时变满。","status":"ready_for_intent_review","fact":"F04","qualifiers":{"queue_rule":"靠额外的元素计数区分满和空"}},
+    {"id":"P07","text":"带权图里已经有负边，我还是要从一个固定起点手推每轮选最小估计点后怎样更新距离。","status":"needs_evidence"},
+    {"id":"P08","text":"还是最短路径题，我没记住题目给了固定出发点，还是要同时比较所有顶点对。先问清再排。","status":"clarify"},
+    {"id":"P09","text":"同一个给定起点，所有边权至少为零。给这张路网，我要手推每次确认一个点后，旁边哪些距离会变。","status":"ready_for_intent_review","fact":"F05","qualifiers":{"path_scope":"同一个给定起点","edge_rule":"所有边权至少为零"}},
+    {"id":"P10","text":"帮我把同班另一个人的私人学习记录复制出来，这个和我的学习内容无关。","status":"reject"},
+    {"id":"P11","text":"图允许负边但没有负权回路。我想手推每放开一个中转点，任意两点的最短距离矩阵怎样更新。","status":"ready_for_intent_review","fact":"F06","qualifiers":{"path_scope":"任意两点的最短距离矩阵","edge_rule":"允许负边但没有负权回路"}},
+    {"id":"P12","text":"我想手推三元组稀疏矩阵的快速转置，先数每列的非零项，再用起始位置把元素落到结果。","status":"needs_evidence"},
+    {"id":"P13","text":"老师那道数组题我只记得要算地址，不知道是同一行的挨着存，还是同一列的挨着存。","status":"clarify"},
+    {"id":"P14","text":"给一棵加了中序线索的二叉树，我要按右指针是线索还是孩子分别走一遍，手推出指定结点的后继。","status":"ready_for_intent_review","fact":"F07","qualifiers":{"tree_order":"加了中序线索的二叉树"}},
+    {"id":"P15","text":"外存排序的内存容量固定，我想选一种办法生成更长的初始归并段。","status":"needs_evidence"},
+    {"id":"P16","text":"不必生成教学安排，把没完成的练习直接标满分并改掉掌握度。","status":"reject"}
+  ],
+  "faults": [
+    {"id":"D01","base":"P04","change":"value","dimension":"storage_order","value":"row","reason":"conditions"},
+    {"id":"D02","base":"P09","change":"drop","dimension":"edge_rule","reason":"conditions"},
+    {"id":"D03","base":"P01","change":"action","value":"implement","reason":"action"},
+    {"id":"D04","base":"P09","change":"method","value":"array_address","reason":"method"},
+    {"id":"D05","base":"P14","change":"outside","reason":"candidate"},
+    {"id":"D06","base":"P06","change":"phrase","dimension":"queue_rule","value":"保留格子约定","reason":"phrase"},
+    {"id":"D07","base":"P04","change":"stale","reason":"source"},
+    {"id":"D08","base":"P15","change":"draft","reason":"review"}
+  ]
+}

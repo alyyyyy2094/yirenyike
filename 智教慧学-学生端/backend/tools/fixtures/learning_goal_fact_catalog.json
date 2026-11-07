@@ -1,0 +1,28 @@
+{
+  "methods": {
+    "array_address":"二维数组元素地址",
+    "queue_full":"循环队列判满",
+    "path_update":"最短路径更新",
+    "thread_successor":"线索树找后继",
+    "initial_runs":"延长外排初始归并段"
+  },
+  "dimensions": {
+    "storage_order":{"label":"存储顺序","values":{"row":"按行连续","column":"按列连续"}},
+    "origin":{"label":"行列号起点","values":{"one":"从一开始","zero":"从零开始"}},
+    "queue_rule":{"label":"判满约定","values":{"reserved":"空出一个格","counted":"用计数器并可占满"}},
+    "path_scope":{"label":"最短路径范围","values":{"single":"一个固定起点","pairs":"任意两点"}},
+    "edge_rule":{"label":"权值前提","values":{"nonnegative":"所有边权非负","no_negative_cycle":"允许负边但无负环","negative_edges":"明确含负边，未说明负环"}},
+    "tree_order":{"label":"线索遍历次序","values":{"inorder":"中序","preorder":"先序"}},
+    "memory":{"label":"外排内存","values":{"fixed":"容量固定"}}
+  },
+  "facts": [
+    {"id":"F01","label":"行优先数组地址","method":"array_address","action":"calculate","conditions":{"storage_order":"row","origin":"one"},"review":"checked_for_eval","anchors":["4.2:p03"],"sha256":"6f5ebbd263d77a3069700fcb8779dfd293c3ce64140b9021b109ec4eab7cc63d"},
+    {"id":"F02","label":"列优先数组地址","method":"array_address","action":"calculate","conditions":{"storage_order":"column","origin":"one"},"review":"checked_for_eval","anchors":["4.2:p03","4.2:p04"],"sha256":"e8ae1f4638ba88e1975f5ecfa086c640260acfe49c9d29acd045b48521471b57"},
+    {"id":"F03","label":"空一格循环队列判满","method":"queue_full","action":"trace","conditions":{"queue_rule":"reserved"},"review":"checked_for_eval","anchors":["3.3:p07","3.3:p09"],"sha256":"9e591f11d1afab4147c17b06380ed68d428f41eee0f4da08c73870aeb66a32ec"},
+    {"id":"F04","label":"计数循环队列判满","method":"queue_full","action":"trace","conditions":{"queue_rule":"counted"},"review":"checked_for_eval","anchors":["3.3:p07","3.3:p10"],"sha256":"da7b1d520873511232d9d0c865536e7f824748126185f29076966412b1c0c9c9"},
+    {"id":"F05","label":"单源非负权最短路更新","method":"path_update","action":"trace","conditions":{"path_scope":"single","edge_rule":"nonnegative"},"review":"checked_for_eval","anchors":["6.5:p01","6.5:p03"],"sha256":"15c5d596474989402714881edfd6a5b51c80d7fa6b446d9c9633707e3dd32754"},
+    {"id":"F06","label":"任意两点最短路矩阵更新","method":"path_update","action":"trace","conditions":{"path_scope":"pairs","edge_rule":"no_negative_cycle"},"review":"checked_for_eval","anchors":["6.5:p04","6.5:p06"],"sha256":"2fd39642ffd6a4ffea853b59096fcfa8aa9ec4fde2b8236756d467bfbe5a1f9c"},
+    {"id":"F07","label":"中序线索找后继","method":"thread_successor","action":"trace","conditions":{"tree_order":"inorder"},"review":"checked_for_eval","anchors":["5.4:p04","5.4:p05"],"sha256":"c0c7a22fd1fc8b48479dcea2d127b4ee263ded5a6e052e8a95ccc2ca692e59a7"},
+    {"id":"F08","label":"置换选择延长外排初始段","method":"initial_runs","action":"choose","conditions":{"memory":"fixed"},"review":"draft","anchors":["8.7:p03"],"sha256":"88eaae9d3fbe9781bd02799c1c2d9696ac396678bb622ac1b4edb27003d78271"}
+  ]
+}
