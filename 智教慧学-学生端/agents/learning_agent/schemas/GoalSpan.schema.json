@@ -1,0 +1,33 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "role": {
+      "enum": [
+        "current",
+        "condition",
+        "excluded"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "text": {
+      "maxLength": 120,
+      "minLength": 2,
+      "title": "Text",
+      "type": "string"
+    },
+    "quote": {
+      "maxLength": 300,
+      "minLength": 2,
+      "title": "Quote",
+      "type": "string"
+    }
+  },
+  "required": [
+    "role",
+    "text",
+    "quote"
+  ],
+  "title": "GoalSpan",
+  "type": "object"
+}

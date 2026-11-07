@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "GoalConstraint": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "maxLength": 120,
+          "minLength": 2,
+          "title": "Text",
+          "type": "string"
+        },
+        "quote": {
+          "maxLength": 300,
+          "minLength": 2,
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "quote"
+      ],
+      "title": "GoalConstraint",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "enum": [
+        "intent",
+        "clarify",
+        "reject"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "object": {
+      "default": "",
+      "title": "Object",
+      "type": "string"
+    },
+    "action": {
+      "default": "",
+      "title": "Action",
+      "type": "string"
+    },
+    "constraints": {
+      "items": {
+        "$ref": "#/$defs/GoalConstraint"
+      },
+      "maxItems": 8,
+      "title": "Constraints",
+      "type": "array"
+    },
+    "uncovered": {
+      "items": {
+        "maxLength": 120,
+        "minLength": 2,
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Uncovered",
+      "type": "array"
+    },
+    "question": {
+      "default": "",
+      "title": "Question",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "title": "GoalSummaryDraft",
+  "type": "object"
+}

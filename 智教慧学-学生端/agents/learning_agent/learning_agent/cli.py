@@ -21,12 +21,18 @@ def export_schemas(destination: Path) -> None:
     from .llm_diagnosis import DiagnosisModelInput, DiagnosisProposal, DiagnosisRun, DiagnosisContext
     from .llm_tutoring import TutoringModelInput, TutoringProposal, TutoringRun, TutoringContext
     from .local_replanning import LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun
+    from .goal_understanding import (
+        GoalCallRecord, GoalConstraint, GoalInventory, GoalSpan, GoalSummaryDraft,
+        GoalUnderstandContext, GoalUnderstandInput, GoalUnderstandRun,
+    )
     destination.mkdir(parents=True, exist_ok=True)
     for model in (LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun, PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord,
                   ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun,
                   GenericModelInput, GenericProposal, GenericRun, GenericContext,
                   DiagnosisModelInput, DiagnosisProposal, DiagnosisRun, DiagnosisContext,
-                  TutoringModelInput, TutoringProposal, TutoringRun, TutoringContext):
+                  TutoringModelInput, TutoringProposal, TutoringRun, TutoringContext,
+                  GoalSpan, GoalConstraint, GoalInventory, GoalSummaryDraft,
+                  GoalUnderstandInput, GoalUnderstandContext, GoalCallRecord, GoalUnderstandRun):
         (destination / f"{model.__name__}.schema.json").write_text(
             json.dumps(model.model_json_schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )

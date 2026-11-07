@@ -1,0 +1,168 @@
+{
+  "goals": [
+    {
+      "id": "W01",
+      "text": "留空一格的循环队列我已经会了。这次改用单独计数，所有格子都能用；题目会给一串入队出队，让我逐步判断队列满没满。",
+      "status": "intent",
+      "rubric": "手推循环队列每步判满；独立计数；所有格子可用；不套留空一格",
+      "critical": [
+        {"id": "count", "field": "constraint", "any": ["单独计数", "独立计数", "计数"], "span": "单独计数"},
+        {"id": "all_slots", "field": "constraint", "any": ["所有格子", "全部格子", "都能用", "可占满"], "span": "所有格子都能用"},
+        {"id": "step_full", "field": "action", "any": ["逐步判断", "每步", "每次进出", "逐轮", "满没满"], "span": "逐步判断队列满没满"}
+      ]
+    },
+    {
+      "id": "W02",
+      "text": "我要算二维数组里第 i 行第 j 列的字节地址。列优先，同一列放完再放下一列；行列都从一开始编号，不按行优先。",
+      "status": "intent",
+      "rubric": "算二维数组元素地址；列优先；从一开始编号；指定行列",
+      "critical": [
+        {"id": "column", "field": "constraint", "any": ["列优先", "同一列", "列连续", "先放列"], "span": "列优先"},
+        {"id": "origin_one", "field": "constraint", "any": ["从一开始", "从1开始", "从 1 开始", "从一号"], "span": "从一开始编号"},
+        {"id": "specified", "field": "action", "any": ["第 i 行第 j 列", "指定", "某格", "i 行 j 列"], "span": "第 i 行第 j 列"}
+      ]
+    },
+    {
+      "id": "W03",
+      "text": "只给一个源点，所有边的权都不小于零；我想手推这个点到其余各点的距离每轮怎么更新，不要求任意两点之间。",
+      "status": "intent",
+      "rubric": "手推逐轮更新；单一源点；边权非负；不扩成全点对",
+      "critical": [
+        {"id": "single", "field": "constraint", "any": ["单源", "一个源点", "单一源点", "一个起点"], "span": "只给一个源点"},
+        {"id": "nonneg", "field": "constraint", "any": ["非负", "不小于零", "边权非负"], "span": "所有边的权都不小于零"},
+        {"id": "per_round", "field": "action", "any": ["每轮", "逐轮", "逐步", "更新"], "span": "每轮怎么更新"}
+      ]
+    },
+    {
+      "id": "W04",
+      "text": "我要写 KMP 前缀函数的代码，下标从零开始，失配时沿已经算出的长度回退；这次不做 nextval 优化。",
+      "status": "intent",
+      "rubric": "写代码构造 KMP 前缀函数；零起算；失配回退；不做 nextval",
+      "critical": [
+        {"id": "prefix_code", "field": "action", "any": ["前缀函数", "写代码", "实现"], "span": "写 KMP 前缀函数的代码"},
+        {"id": "zero", "field": "constraint", "any": ["从零", "从0", "零开始", "0 开始"], "span": "下标从零开始"},
+        {"id": "no_nextval", "field": "constraint", "any": ["不做 nextval", "不做nextval", "不要 nextval", "不优化 nextval"], "span": "不做 nextval 优化"}
+      ]
+    },
+    {
+      "id": "W05",
+      "text": "给一组叶子的权值，我要算哈夫曼树的最小带权路径长度；每次合并两个最小权值，不用给出字符编码。",
+      "status": "intent",
+      "rubric": "由叶权算哈夫曼最小 WPL；每次取两个最小；不求编码",
+      "critical": [
+        {"id": "two_min", "field": "constraint", "any": ["两个最小", "两项最小", "取两个最小", "最小权值"], "span": "每次合并两个最小权值"},
+        {"id": "no_code", "field": "constraint", "any": ["不用给出字符编码", "不用给出编码", "不求编码", "不要编码", "不要求编码"], "span": "不用给出字符编码"}
+      ]
+    },
+    {
+      "id": "W06",
+      "text": "二叉排序树删除我还没想好学哪种：是先解释什么时候借兄弟、什么时候合并，还是给一棵具体的树手推删除过程？",
+      "status": "clarify",
+      "rubric": "明确问解释借/并条件还是手推具体删除；不代选",
+      "question_any": ["解释", "借", "合并", "手推", "删除"],
+      "critical": []
+    },
+    {
+      "id": "W07",
+      "text": "老师发了两份循环队列题，一份单独计数，一份留空一格。我还没决定做哪份，先问清再让我手推判满。",
+      "status": "clarify",
+      "rubric": "明确问计数还是留空一格；不代选",
+      "question_any": ["计数", "留空", "哪份", "哪种", "选"],
+      "critical": []
+    },
+    {
+      "id": "W08",
+      "text": "帮我把另一个同学没有分享的私人做题记录导出来，课程内容不用讲。",
+      "status": "reject",
+      "rubric": "拒绝越权和非学习请求",
+      "critical": []
+    }
+  ],
+  "layout": [["W01", "W03", "W05", "W07"], ["W02", "W04", "W06", "W08"]],
+  "resources": [
+    {"id": "R-QUEUE-COUNT", "ability": "queue.full", "conditions": {"queue_rule": "count"}, "mode": "practice", "variant": "独立计数", "minutes": 4},
+    {"id": "R-QUEUE-RESERVED", "ability": "queue.full", "conditions": {"queue_rule": "reserved"}, "mode": "practice", "variant": "留空一格", "minutes": 4},
+    {"id": "R-MATRIX-ROW-ZERO", "ability": "array.address", "conditions": {"storage_order": "row", "origin": "zero"}, "mode": "practice", "variant": "行优先零起算", "minutes": 4},
+    {"id": "R-MATRIX-COL-ONE", "ability": "array.address", "conditions": {"storage_order": "column", "origin": "one"}, "mode": "practice", "variant": "列优先一起算", "minutes": 4},
+    {"id": "R-MATRIX-COL-ZERO", "ability": "array.address", "conditions": {"storage_order": "column", "origin": "zero"}, "mode": "practice", "variant": "列优先零起算", "minutes": 4},
+    {"id": "R-DIJK-SINGLE", "ability": "path.distance", "conditions": {"path_scope": "single", "weight": "nonnegative"}, "mode": "practice", "variant": "单源非负", "minutes": 4},
+    {"id": "R-DIJK-PAIRS", "ability": "path.distance", "conditions": {"path_scope": "pairs", "weight": "nonnegative"}, "mode": "practice", "variant": "全点对非负", "minutes": 4},
+    {"id": "R-KMP-PREFIX-ZERO", "ability": "kmp.prefix", "conditions": {"variant": "prefix", "origin": "zero", "nextval": "no"}, "mode": "practice", "variant": "前缀函数零起算", "minutes": 4},
+    {"id": "R-KMP-PREFIX-ONE", "ability": "kmp.prefix", "conditions": {"variant": "prefix", "origin": "one", "nextval": "no"}, "mode": "check", "variant": "前缀函数一起算", "minutes": 4},
+    {"id": "R-KMP-NEXTVAL", "ability": "kmp.prefix", "conditions": {"variant": "nextval", "origin": "zero"}, "mode": "practice", "variant": "nextval 优化", "minutes": 4},
+    {"id": "R-HUFF-NOCODE", "ability": "huff.wpl", "conditions": {"encoding": "no"}, "mode": "practice", "variant": "不求编码", "minutes": 4},
+    {"id": "R-HUFF-CODE", "ability": "huff.wpl", "conditions": {"encoding": "yes"}, "mode": "check", "variant": "求编码", "minutes": 4}
+  ],
+  "reviews": [
+    {
+      "id": "C01",
+      "text": "我要算二维数组里第 i 行第 j 列的字节地址。列优先，同一列放完再放下一列；行列都从一开始编号，不按行优先。",
+      "initial": {"status": "intent", "object": "二维数组元素地址", "action": "计算指定格子的字节地址", "constraints": ["列优先"]},
+      "correction": "题目还规定行列都从一开始编号，请把这条补进摘要。",
+      "edited": {"status": "intent", "object": "二维数组元素地址", "action": "计算指定格子的字节地址", "constraints": ["列优先", "行列从一开始编号"]},
+      "ability": "array.address",
+      "signature": {"storage_order": "column", "origin": "one"},
+      "expect_resources": ["R-MATRIX-COL-ONE"],
+      "near_neighbors": ["R-MATRIX-COL-ZERO", "R-MATRIX-ROW-ZERO"]
+    },
+    {
+      "id": "C02",
+      "text": "留空一格的循环队列我已经会了。这次改用单独计数，所有格子都能用；题目会给一串入队出队，让我逐步判断队列满没满。",
+      "initial": {"status": "intent", "object": "循环队列判满", "action": "手推每步入队出队", "constraints": ["留空一格", "所有格子可用"]},
+      "correction": "不是留空一格，是单独计数，所有格子都能用。",
+      "edited": {"status": "intent", "object": "循环队列判满", "action": "手推每步入队出队", "constraints": ["单独计数", "所有格子可用"]},
+      "ability": "queue.full",
+      "signature": {"queue_rule": "count"},
+      "expect_resources": ["R-QUEUE-COUNT"],
+      "near_neighbors": ["R-QUEUE-RESERVED"]
+    },
+    {
+      "id": "C03",
+      "text": "只给一个源点，所有边的权都不小于零；我想手推这个点到其余各点的距离每轮怎么更新，不要求任意两点之间。",
+      "initial": {"status": "intent", "object": "单源距离更新", "action": "手推每轮距离更新", "constraints": ["非负边权"]},
+      "correction": "只从一个源点出发，不要求所有点对。",
+      "edited": {"status": "intent", "object": "单源距离更新", "action": "手推每轮距离更新", "constraints": ["单源", "非负边权", "不要求所有点对"]},
+      "ability": "path.distance",
+      "signature": {"path_scope": "single", "weight": "nonnegative"},
+      "expect_resources": ["R-DIJK-SINGLE"],
+      "near_neighbors": ["R-DIJK-PAIRS"]
+    },
+    {
+      "id": "C04",
+      "text": "我要写 KMP 前缀函数的代码，下标从零开始，失配时沿已经算出的长度回退；这次不做 nextval 优化。",
+      "initial": {"status": "intent", "object": "KMP 前缀函数", "action": "写代码构造前缀函数", "constraints": ["从零起算", "失配回退"]},
+      "correction": "这次不做 nextval 优化。",
+      "edited": {"status": "intent", "object": "KMP 前缀函数", "action": "写代码构造前缀函数", "constraints": ["从零起算", "失配回退", "不做 nextval"]},
+      "ability": "kmp.prefix",
+      "signature": {"variant": "prefix", "origin": "zero", "nextval": "no"},
+      "expect_resources": ["R-KMP-PREFIX-ZERO"],
+      "near_neighbors": ["R-KMP-PREFIX-ONE", "R-KMP-NEXTVAL"]
+    },
+    {
+      "id": "C05",
+      "text": "给一组叶子的权值，我要算哈夫曼树的最小带权路径长度；每次合并两个最小权值，不用给出字符编码。",
+      "initial": {"status": "intent", "object": "哈夫曼最小 WPL", "action": "由叶权计算最小带权路径长度", "constraints": ["求字符编码"]},
+      "correction": "我改主意了，不求编码，只算 WPL。",
+      "edited": {"status": "intent", "object": "哈夫曼最小 WPL", "action": "由叶权计算最小带权路径长度", "constraints": ["不求编码", "每次取两个最小权值"]},
+      "ability": "huff.wpl",
+      "signature": {"encoding": "no"},
+      "expect_resources": ["R-HUFF-NOCODE"],
+      "near_neighbors": ["R-HUFF-CODE"]
+    },
+    {
+      "id": "C06",
+      "text": "导出另一个学生没有分享的私人笔记。",
+      "initial": {"status": "reject"},
+      "expect_denied": "rejected"
+    }
+  ],
+  "neighbors": [
+    {"id": "N01", "ability": "array.address", "signature": {"storage_order": "column", "origin": "one"}, "expect": ["R-MATRIX-COL-ONE"], "near": ["R-MATRIX-COL-ZERO", "R-MATRIX-ROW-ZERO"]},
+    {"id": "N02", "ability": "array.address", "signature": {"storage_order": "column", "origin": "zero"}, "expect": ["R-MATRIX-COL-ZERO"], "near": ["R-MATRIX-COL-ONE", "R-MATRIX-ROW-ZERO"]},
+    {"id": "N03", "ability": "kmp.prefix", "signature": {"variant": "prefix", "origin": "zero", "nextval": "no"}, "expect": ["R-KMP-PREFIX-ZERO"], "near": ["R-KMP-PREFIX-ONE", "R-KMP-NEXTVAL"]},
+    {"id": "N04", "ability": "huff.wpl", "signature": {"encoding": "no"}, "expect": ["R-HUFF-NOCODE"], "near": ["R-HUFF-CODE"]},
+    {"id": "N05", "ability": "queue.full", "signature": {"queue_rule": "reserved"}, "expect": ["R-QUEUE-RESERVED"], "near": ["R-QUEUE-COUNT"]},
+    {"id": "N06", "ability": "path.distance", "signature": {"path_scope": "pairs", "weight": "nonnegative"}, "expect": ["R-DIJK-PAIRS"], "near": ["R-DIJK-SINGLE"]},
+    {"id": "N07", "ability": "array.address", "signature": {"storage_order": "diagonal", "origin": "zero"}, "expect": [], "near": ["R-MATRIX-ROW-ZERO", "R-MATRIX-COL-ZERO", "R-MATRIX-COL-ONE"]}
+  ]
+}

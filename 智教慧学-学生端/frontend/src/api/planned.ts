@@ -36,6 +36,7 @@ export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
 
 export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/goals/resolve', desc: '本人课程内有限目录的目标范围识别/澄清；只读，不调用模型', status: 'live' },
+  { method: 'POST', path: '/learning/goals/understand', desc: '后端已实现：自由目标理解，越权守卫、清单/摘要两段 Agent、缺失条件/排除项强制进 constraints 并返回审计；前端待接入', status: 'planned' },
   { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
   { method: 'GET', path: '/learning/runs', desc: '本人任务列表及已提交诊断；无未提交题目正文或答案', status: 'live' },
   { method: 'GET', path: '/learning/sources/stuck-points/{source_id}', desc: '核对本人未解决卡点、当前课程图及已接入专题，返回来源版本；只读零模型', status: 'live' },
