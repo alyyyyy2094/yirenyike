@@ -139,7 +139,8 @@ def enforce(view, spans):
     uncovered = view.get("uncovered", [])
     if added:
         uncovered = [item for item in uncovered
-                     if not any(span["text"] in item or span["quote"] in item for span in added)]
+                     if not any(span["text"] in item or item in span["text"]
+                                or span["quote"] in item or item in span["quote"] for span in added)]
     return {**view, "constraints": constraints, "uncovered": uncovered}, len(added)
 
 
