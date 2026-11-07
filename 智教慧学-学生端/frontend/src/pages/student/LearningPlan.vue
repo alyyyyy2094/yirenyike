@@ -15,6 +15,7 @@ import { fetchLearningPlan, type LearningPlanResult } from '@/api/learningPlan'
 import { fetchCurrentPlans, deletePlanItem, type CurrentPlan, type PlanItemOut } from '@/api/plans'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import { pickFreshlyDone, readSeenDoneIds, writeSeenDoneIds } from '@/utils/shaderMilestones'
+import { planTaskRoute } from '@/utils/learningSourceRoutes'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -145,6 +146,11 @@ const itemMastery = (item: PlanItemOut): number =>
   item.live_mastery ?? item.current_mastery
 
 const masteryPercent = (v: number): string => `${Math.round(v * 100)}%`
+
+/** 带入持续学习任务：只填来源草稿，课程/专题与身份由服务端核对 */
+const goTask = (item: PlanItemOut) => {
+  router.push(planTaskRoute(item.id))
+}
 
 /** 去练：带知识点进刷题流（未做优先+错题重现） */
 const goPractice = (plan: CurrentPlan, item: PlanItemOut) => {
@@ -320,6 +326,13 @@ onUnmounted(() => {
                   @click="goPractice(plan, item)"
                 >
                   去练一组
+                </button>
+                <button
+                  v-if="item.status === 'pending'"
+                  class="aly-btn-ghost btn-practice"
+                  @click="goTask(item)"
+                >
+                  带入学习
                 </button>
                 <button class="aly-btn-ghost btn-remove" @click="removeItem(item)">移除</button>
               </div>

@@ -71,6 +71,12 @@ async def prepare_ref(db, student, course_id, source):
     if source['kind'] == 'skill_tree':
         from app.services.learning_skill_source import prepare as skill_prepare
         return await skill_prepare(db, student, course_id, source['graph_id'], source['target_uid'], source['node_uid'])
+    if source['kind'] == 'review_item':
+        from app.services.learning_personal_source import review_prepare
+        return await review_prepare(db, student, source['id'], course_id)
+    if source['kind'] == 'plan_item':
+        from app.services.learning_personal_source import plan_prepare
+        return await plan_prepare(db, student, source['id'], course_id)
     return await prepare(db, student, source['id'], lock=True)
 
 
@@ -81,6 +87,9 @@ async def public_source(db, run):
     if binding['kind'] == 'skill_tree':
         from app.services.learning_skill_source import public_source as skill_public
         return await skill_public(db, run, binding)
+    if binding['kind'] in ('review_item', 'plan_item'):
+        from app.services.learning_personal_source import plan_public, review_public
+        return await (review_public(db, run, binding) if binding['kind'] == 'review_item' else plan_public(db, run, binding))
     state, reason = 'available', '来源仍有效；完成后可由你确认是否解决原卡点。'
     try:
         item = await owned(db, run.stu_id, binding['id'])

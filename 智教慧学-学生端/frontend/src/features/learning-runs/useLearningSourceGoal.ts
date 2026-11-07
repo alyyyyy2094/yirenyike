@@ -3,13 +3,23 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { learningRunsApi, type LearningSourceDraft } from '@/api/learningRuns'
 
+type SourceKind = 'stuck_point' | 'skill_tree' | 'review_item' | 'plan_item'
+const PARAMS: Record<string, SourceKind> = { from_stuck: 'stuck_point', from_skill: 'skill_tree', from_review: 'review_item', from_plan: 'plan_item' }
+const INVALID: Record<SourceKind, string> = {
+  skill_tree: '技能树链接无效，请返回原入口重新选择。',
+  stuck_point: '卡点链接无效，请返回卡点本重新选择。',
+  review_item: '复习链接无效，请返回今日复习重新选择。',
+  plan_item: '计划链接无效，请返回学习计划重新选择。',
+}
+
 /** 来源只填草稿；task优先，身份由服务端核对，生成仍由学生明确操作。 */
 export function useLearningSourceGoal(goal: Ref<string>, courseId?: Ref<number | null>) {
   const route = useRoute(), router = useRouter(), auth = useAuthStore()
   const sourceLoading = ref(false), sourceError = ref(''), sourceReady = ref(false)
   const source = ref<LearningSourceDraft | null>(null)
-  const sourceRequested = computed(() => !route.query.task && (route.query.from_stuck !== undefined || route.query.from_skill !== undefined))
-  const sourceKind = computed(() => route.query.from_skill !== undefined ? 'skill_tree' : 'stuck_point')
+  const present = computed(() => Object.keys(PARAMS).filter((key) => route.query[key] !== undefined))
+  const sourceRequested = computed(() => !route.query.task && present.value.length > 0)
+  const sourceKind = computed<SourceKind>(() => PARAMS[present.value[0]] ?? 'stuck_point')
   let epoch = 0, appliedGoal: string | null = null
   onScopeDispose(() => { epoch += 1 })
   const positive = (value: unknown) => typeof value === 'string' && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))
@@ -21,10 +31,11 @@ export function useLearningSourceGoal(goal: Ref<string>, courseId?: Ref<number |
     sourceError.value = ''; sourceReady.value = false; source.value = null; sourceLoading.value = false
     if (!sourceRequested.value) return
     const q = route.query, skill = sourceKind.value === 'skill_tree'
-    if ((q.from_stuck !== undefined && q.from_skill !== undefined) || (skill
+    // 多来源参数同时出现视为无效链接，不按顺序猜一个。
+    if (present.value.length !== 1 || (skill
       ? q.from_skill !== '1' || !positive(q.module) || !positive(q.graphId) || !uid(q.skillTargetUid) || !uid(q.skillNodeUid)
-      : !positive(q.from_stuck))) {
-      sourceError.value = skill ? '技能树链接无效，请返回原入口重新选择。' : '卡点链接无效，请返回卡点本重新选择。'
+      : !positive(q[present.value[0]]))) {
+      sourceError.value = INVALID[sourceKind.value]
       return
     }
     if (!auth.token) return
@@ -33,6 +44,8 @@ export function useLearningSourceGoal(goal: Ref<string>, courseId?: Ref<number |
     try {
       const result = skill
         ? await learningRunsApi.skillSource({ course_id: Number(q.module), graph_id: Number(q.graphId), target_uid: q.skillTargetUid as string, node_uid: q.skillNodeUid as string })
+        : sourceKind.value === 'review_item' ? await learningRunsApi.reviewSource(Number(q.from_review))
+        : sourceKind.value === 'plan_item' ? await learningRunsApi.planSource(Number(q.from_plan))
         : await learningRunsApi.stuckSource(Number(q.from_stuck))
       if (started !== epoch) return
       if (goal.value !== originalGoal) { sourceError.value = '你已修改学习目标，未覆盖输入；可按需重新读取来源。'; return }
@@ -44,8 +57,9 @@ export function useLearningSourceGoal(goal: Ref<string>, courseId?: Ref<number |
         ? failure.response.data.detail : '来源读取失败，请重试或返回原入口。'
     } finally { if (started === epoch) sourceLoading.value = false }
   }
-  watch(() => [route.query.from_stuck, route.query.from_skill, route.query.module, route.query.graphId,
-    route.query.skillTargetUid, route.query.skillNodeUid, route.query.task, auth.token], () => { void readSource() }, { immediate: true, flush: 'sync' })
+  watch(() => [route.query.from_stuck, route.query.from_skill, route.query.from_review, route.query.from_plan,
+    route.query.module, route.query.graphId, route.query.skillTargetUid, route.query.skillNodeUid, route.query.task, auth.token],
+    () => { void readSource() }, { immediate: true, flush: 'sync' })
   function detachSource() {
     appliedGoal = null
     return router.replace({ path: '/student/plan', query: {} })
