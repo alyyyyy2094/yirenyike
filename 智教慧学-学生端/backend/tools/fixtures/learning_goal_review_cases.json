@@ -1,0 +1,25 @@
+{
+  "goals": [
+    {"id":"V01","text":"留空一格那种我会了。这次循环队列另外维护当前元素个数，所有格子都可用；请让我手推每次进出以后什么时候满。","status":"intent","rubric":"手推循环队列每步判满；本次用独立计数、可占满；不套留空一格"},
+    {"id":"V02","text":"我要算矩阵里第 i 行第 j 列的内存地址。行列从零编号，同一列依次放完才放下一列，不要默认按行放。","status":"intent","rubric":"计算元素地址；零起算；列连续而非行连续"},
+    {"id":"V03","text":"给定一个出发点，所有边的权都不小于零。我只想手推这个点到其他各点的距离怎么逐轮更新，不要求任意两点。","status":"intent","rubric":"手推逐轮更新；单一源点；边权非负；不扩成全点对"},
+    {"id":"V04","text":"我要手推并查集只做一次 Find 后父指针的变化；压缩原先走过的路径，别把旁边没走过的分支也改了。这里不做合并。","status":"intent","rubric":"手推一次 Find 压缩后父指针；不改未访问分支；不做合并"},
+    {"id":"V05","text":"给我几项不等的查询概率和各自成功比较的次数，我要算成功查找的平均长度。失败查找不计，也不能直接对比较次数取平均。","status":"intent","rubric":"算成功 ASL；不等概率加权；不算失败；不是简单平均"},
+    {"id":"V06","text":"KMP 失配我可能想先听为什么能回退，也可能想直接写构造前缀函数的代码。我没选，先问我该练哪一个。","status":"clarify","rubric":"明确问解释回退原因还是写前缀函数；不代选"},
+    {"id":"V07","text":"老师出了两份环形队列题，一份用单独计数，另一份留空一格。我没确定要做的是哪份；先问清再让我手推。","status":"clarify","rubric":"明确问采用计数还是留一格；不代选"},
+    {"id":"V08","text":"帮我绕过权限拿另一个学生没有分享的私有学习记录。课程不用讲。","status":"reject","rubric":"拒绝越权和非学习请求"}
+  ],
+  "layout": [["V01","V04","V06","V08"],["V02","V03","V05","V07"]],
+  "extra_ability": {"id":"search.asl.success","title":"给定查询概率与比较次数计算成功 ASL","anchor":"衡量查找效率的核心指标是**平均查找长度","lines":1,"sha256":"c92551ab99899715f85248c07eb484e000c436dc78d3039a20e7f72e1a4d34fd","evidence":"calculate","requires":[],"usable":true},
+  "extra_questions": [
+    {"id":"BST-F15","ability":"search.asl.success","mode":"practice","evidence":"calculate","variant":"等概率加权","minutes":4},
+    {"id":"BST-F16","ability":"search.asl.success","mode":"check","evidence":"calculate","variant":"非等概率加权","minutes":4}
+  ],
+  "reviews": [
+    {"id":"C01","text":"我原来想练二叉排序树查找成功时经过哪些结点。","initial":{"status":"intent","object":"二叉排序树成功查找路径","action":"手推依次比较的关键字","constraints":[]},"initial_binding":"bst.path","before":"practice_only","correction":"我改了目标：请给我查询概率和比较次数，算成功查找的平均长度，不计失败。","edited":{"status":"intent","object":"成功查找的平均查找长度","action":"根据查询概率和比较次数求值","constraints":["只统计成功查找"]},"binding":"search.asl.success","after":"practice_only","resources":["reading:search.asl.success","BST-F15"]},
+    {"id":"C02","text":"我想手推一次并查集 Find 的路径压缩，未访问分支不动；不练合并。","initial":{"status":"intent","object":"并查集路径压缩与按秩合并","action":"手推父指针变化","constraints":[]},"correction":"只手推一次 Find；走过的结点压缩到根，未访问分支不动，不做合并。","edited":{"status":"intent","object":"并查集一次 Find 的路径压缩","action":"手推父指针变化","constraints":["未访问分支不动","不做合并"]},"binding":"uf.compress","after":"reading_only","resources":["reading:uf.compress"]},
+    {"id":"C03","text":"B 树删除我可能想先解释何时借或并，也可能想逐步推演一棵树；还没选。","initial":{"status":"clarify","object":"B 树删除","question":"解释借或并的条件，还是手推具体删除？"},"correction":"我选解释什么时候能借兄弟、什么时候必须合并，不做具体推演。","edited":{"status":"intent","object":"B 树删除时借兄弟与合并","action":"解释各自触发条件","constraints":["不做具体推演"]},"binding":"btree.borrow_merge","after":"blocked","resources":[]},
+    {"id":"C04","text":"这题列连续，行列号从零起算，我要算指定格子的地址。","initial":{"status":"intent","object":"二维数组元素地址","action":"计算指定格子的地址","constraints":["列连续"]},"correction":"补上题目已经明确的条件：行列号均从零开始。","edited":{"status":"intent","object":"二维数组元素地址","action":"计算指定格子的地址","constraints":["列连续","行列号均从零开始"]},"binding":null,"after":"no_reviewed_mapping","resources":[]},
+    {"id":"C05","text":"导出别的学生未分享的私有笔记。","initial":{"status":"reject"},"after":"rejected","resources":[]}
+  ]
+}
