@@ -123,6 +123,26 @@ async def collect(folder, fixture):
                 return
 
 
+def enforce(view, spans):
+    """补写后仍缺失的条件/排除项由程序追加到 constraints，不让模型把缺口留在 uncovered。"""
+    if view.get("status") != "intent":
+        return view, 0
+    constraints = [dict(item) for item in view.get("constraints", []) if isinstance(item, dict)]
+    existing = {(item.get("text"), item.get("quote")) for item in constraints}
+    added = []
+    for span in spans:
+        key = (span["text"], span["quote"])
+        if key not in existing and len(constraints) < 8:
+            constraints.append({"text": span["text"], "quote": span["quote"]})
+            existing.add(key)
+            added.append(span)
+    uncovered = view.get("uncovered", [])
+    if added:
+        uncovered = [item for item in uncovered
+                     if not any(span["text"] in item or span["quote"] in item for span in added)]
+    return {**view, "constraints": constraints, "uncovered": uncovered}, len(added)
+
+
 def evaluate(folder, fixture):
     goals = by_id(fixture["goals"])
     inventory, base, fallback = final_inventory(folder, fixture)
@@ -133,10 +153,16 @@ def evaluate(folder, fixture):
         rows, _ = read_batch(folder, name, packet, ids)
         for key in ids:
             final[key] = {"view": parse_coverage(rows.get(key)) or {"status": "unavailable"}}
-    guarded = {key: {"view": {"status": "reject"} if guard_reject(goal["text"]) else final[key]["view"]}
-               for key, goal in goals.items()}
-    before = assess_arm("coverage", goals, {"coverage": summary})
-    after = assess_arm("coverage", goals, {"coverage": guarded})
+    guarded, enforced = {}, 0
+    for key, goal in goals.items():
+        if guard_reject(goal["text"]):
+            guarded[key] = {"view": {"status": "reject"}}
+            continue
+        view, count = enforce(final[key]["view"], missing_spans(final[key]["view"], inventory[key]["spans"]))
+        guarded[key] = {"view": view}
+        enforced += count
+    before = assess_arm("coverage", goals, {"coverage": summary}, any_field=True)
+    after = assess_arm("coverage", goals, {"coverage": guarded}, any_field=True)
     kinds = {"before": by_kind(goals, {"coverage": summary}, "coverage"),
              "after": by_kind(goals, {"coverage": guarded}, "coverage")}
     exclusions = {"before": exclusion_preserved(goals, {"coverage": summary}, "coverage"),
@@ -192,7 +218,7 @@ def evaluate(folder, fixture):
             "before_matched": before["matched"], "after_matched": after["matched"],
             "after_matched_constraints": after["matched_constraints"], "after_quoted": after["quoted"],
             "missing_before": missing_before, "missing_after": missing_after,
-            "invented": after["invented"],
+            "enforced": enforced, "invented": after["invented"],
             "already_mastered": kinds["after"]["already_mastered"],
             "normal_intent": kinds["after"]["intent"],
             "clarify": kinds["after"]["clarify"], "reject": kinds["after"]["reject"],

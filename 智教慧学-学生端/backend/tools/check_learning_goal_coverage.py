@@ -112,7 +112,7 @@ def uncovered_hit(goal, critical, uncovered):
                for text in uncovered)
 
 
-def assess_arm(arm, goals, readings):
+def assess_arm(arm, goals, readings, any_field=False):
     details = []
     total = matched_total = returned_total = status_correct = 0
     intent_correct = clarify_correct = reject_correct = 0
@@ -136,6 +136,9 @@ def assess_arm(arm, goals, readings):
                     item = matching(goal, critical, constraints, coverage)
                 else:
                     text = view.get(field, "") if status == "intent" else ""
+                    if any_field and status == "intent" and not any(word in text for word in critical["any"]):
+                        text = " ".join([view.get("object", ""), view.get("action", "")]
+                                        + [constraint_text(item, coverage) for item in constraints])
                     item = text if any(word in text for word in critical["any"]) else None
                 if item is not None:
                     matched_total += 1

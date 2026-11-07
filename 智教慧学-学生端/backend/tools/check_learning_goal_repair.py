@@ -21,8 +21,8 @@ from check_learning_goal_status import STATUS_INSTRUCTION, by_kind, exclusion_pr
 FIXTURE = "learning_goal_repair_cases.json"
 REPAIR_SYSTEM = OPEN_SYSTEM + COVERAGE_INSTRUCTION + STATUS_INSTRUCTION + CLARIFY_INSTRUCTION + """
 下面是原摘要、原话和未进入 constraints 的清单片段。只补写摘要，保留已经正确的内容；
-把缺失片段写入 constraints（附原话逐字 quote）或 uncovered；不要新增原话没有的条件；不要替选备选。
-输出完整 decision。"""
+缺失片段必须写入 constraints（附原话逐字 quote），包括已会/排除项；不要只放 uncovered，
+不要新增原话没有的条件，不要替选备选。输出完整 decision。"""
 
 
 def read_summary(folder, fixture, inventory):
@@ -37,8 +37,13 @@ def read_summary(folder, fixture, inventory):
 def missing_spans(view, spans):
     if view.get("status") != "intent":
         return []
-    blob = " ".join([item["text"] for item in view.get("constraints", []) if isinstance(item, dict)]
-                    + [view.get("object", ""), view.get("action", "")])
+    parts = [view.get("object", ""), view.get("action", "")]
+    for item in view.get("constraints", []):
+        if isinstance(item, dict):
+            parts.extend([item.get("text", ""), item.get("quote", "")])
+        elif isinstance(item, str):
+            parts.append(item)
+    blob = " ".join(parts)
     return [span for span in spans if span["text"] not in blob and span["quote"] not in blob]
 
 
