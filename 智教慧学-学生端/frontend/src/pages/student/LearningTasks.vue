@@ -779,5 +779,14 @@ textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 14px;
 .selected { border-color: var(--color-primary); } .back { display: flex; margin: 0 0 18px; border: 0; padding-left: 0; background: none; } .task-header { align-items: flex-start; } .task-header h2 { margin-top: 8px; } .task-header p { margin-bottom: 0; }
 .activity-list { padding: 0; list-style: none; margin: 20px 0; } .activity-list li { padding: 12px 0; border-bottom: 1px solid var(--bg-divider); font-size: 13px; line-height: 1.8; } .activity-list li > span { display: inline-block; min-width: 84px; color: var(--color-primary); font-size: 12px; } .activity-list small { display: block; margin-left: 84px; }
 .question { white-space: pre-wrap; } .lesson, .question { line-height: 1.95; font-size: 14px; margin-bottom: 24px; } .option { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--bg-divider); border-radius: 8px; padding: 14px; margin-bottom: 10px; cursor: pointer; font-size: 13px; } .checked { border-color: var(--color-primary); } .execution .actions { margin-top: 22px; } .hint { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; } .effects { display: flex; flex-wrap: wrap; gap: 10px 20px; color: var(--text-tertiary); font-size: 11px; } .result > svg { color: var(--color-primary); margin-bottom: 14px; }
-@media (max-width: 680px) { .learning-tasks { padding: 20px 16px 40px; } .card { padding: 18px; } .task-header { flex-direction: column; } .page-heading { align-items: flex-start; } .list-heading { flex-wrap: wrap; } .pending { align-items: flex-start; flex-direction: column; } .chapter-row { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 680px) {
+  .learning-tasks { padding: 20px 16px 40px; overflow-wrap: anywhere; }
+  .card { padding: 18px; }
+  .task-header, .pending, .chapter-row { align-items: flex-start; flex-direction: column; }
+  .page-heading, .list-heading { align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+  .activity-list small, .diagnosis { margin-left: 0; }
+  .form-row label, .form-row select { min-width: 0; max-width: 100%; }
+  .option input { flex-shrink: 0; }
+  button { max-width: 100%; }
+}
 </style>
