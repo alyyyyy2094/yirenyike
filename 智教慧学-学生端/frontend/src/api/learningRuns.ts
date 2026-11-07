@@ -127,12 +127,42 @@ export interface LearningMutationResult {
 }
 
 export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
+export interface GoalConstraint { text: string; quote: string }
+export interface GoalSpan { role: 'current' | 'condition' | 'excluded'; text: string; quote: string }
+export interface GoalUnderstandingSummary {
+  status: 'intent' | 'clarify' | 'reject'
+  object: string
+  action: string
+  constraints: GoalConstraint[]
+  uncovered: string[]
+  question: string
+}
+export interface GoalUnderstanding extends GoalUnderstandingSummary {
+  request_id: string
+  audit: {
+    request_id: string
+    guard: 'passed' | 'rejected'
+    model: string | null
+    inventory_ok: boolean
+    inventory: GoalSpan[]
+    original_summary: GoalUnderstandingSummary | null
+    original_uncovered: string[]
+    added: GoalSpan[]
+  }
+}
+function goalRequestId() {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `goal-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
 export const learningRunsApi = {
   stuckSource: (id: number) => request.get<StuckLearningSource>(`/learning/sources/stuck-points/${id}`),
   skillSource: (params: { course_id: number; graph_id: number; target_uid: string; node_uid: string }) => request.get<SkillLearningSource>('/learning/sources/skill-tree', { params }),
   reviewSource: (id: number) => request.get<ReviewLearningSource>(`/learning/sources/review-items/${id}`),
   planSource: (id: number) => request.get<PlanLearningSource>(`/learning/sources/plan-items/${id}`),
   resolve: (goal: string, courseId: number) => request.post<GoalResolution>('/learning/goals/resolve', { goal, course_id: courseId }),
+  understand: (goal: string, courseId: number) => request.post<GoalUnderstanding>('/learning/goals/understand',
+    { request_id: goalRequestId(), goal, course_id: courseId }, { timeout: 95000 }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: () => request.get<LearningRun[]>('/learning/runs'),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
