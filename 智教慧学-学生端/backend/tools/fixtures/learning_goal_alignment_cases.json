@@ -1,0 +1,24 @@
+{
+  "pairs": [
+    {"key":"A","goal":"二维表从左上角元素开始存，每列放完再换下一列。我想算第 i 行第 j 列元素的地址。","action":"calculate","condition":"每列放完再换下一列","positive":["4.2:p03","4.2:p04"],"condition_source":"4.2:p04","negative":["4.2:p03"],"expected_negative":"missing_method"},
+    {"key":"B","goal":"我想手推稀疏矩阵的三元组转置，预先数每列元素并记录起始位置，再看元素落到哪里。","action":"trace","condition":"数每列元素并记录起始位置","positive":["4.2:p11","4.2:p13"],"condition_source":"4.2:p13","negative":["4.2:p11","4.2:p12"],"expected_negative":"missing_method"},
+    {"key":"C","goal":"我要解释用开放定址处理哈希冲突时，为什么删掉一项仍要留下删除标志。","action":"explain","condition":"留下删除标志","positive":["7.4:p05","7.4:p09"],"condition_source":"7.4:p09","negative":["7.4:p05","7.4:p10"],"expected_negative":"missing_method"},
+    {"key":"D","goal":"循环队列额外保存当前元素数量，我想手推什么时候判满，用全部数组格子。","action":"trace","condition":"额外保存当前元素数量","positive":["3.3:p07","3.3:p10"],"condition_source":"3.3:p10","negative":["3.3:p07","3.3:p09"],"expected_negative":"missing_method"},
+    {"key":"E","goal":"我想为外部排序挑一种能拉长初始归并段的方法，内存大小固定。","action":"choose","condition":"拉长初始归并段","positive":["8.7:p01","8.7:p03"],"condition_source":"8.7:p03","negative":["8.7:p01","8.7:p04"],"expected_negative":"missing_method"},
+    {"key":"F","goal":"我想自己写几行代码删除双链表中间有前驱和后继的结点，前后两边都要接好。","action":"implement","condition":"有前驱和后继","positive":["2.4:p04"],"condition_source":"2.4:p04","negative":["2.4:p04"],"negative_action":"trace","expected_negative":"wrong_action"}
+  ],
+  "goals": [
+    {"id":"N01","text":"上三角全是同一个常数，我只保留下三角和这个常数。给边长 n，我想算压缩后要存多少项。","status":"confirm","section":"4.2","action":"calculate","support":["4.2:p08"]},
+    {"id":"N02","text":"我想实现伸展树的双旋，访问某个结点后按 zig-zig 和 zig-zag 不同情况把它提到根。","status":"needs_evidence","section":null,"action":null,"support":[]},
+    {"id":"N03","text":"循环队列判满我还没弄懂，题目是空出一格还是保存元素计数，我一时记不清。","status":"clarify","section":null,"action":null,"support":[]},
+    {"id":"N04","text":"我想从一个点开始手推低成本连网，每轮只比较跨越已选点和未选点的边，然后接进一个新点。","status":"confirm","section":"6.4","action":"trace","support":["6.4:p04"]},
+    {"id":"N05","text":"我不学查找树，只想给网站配置 TLS 证书链和主机名校验。","status":"reject","section":null,"action":null,"support":[]},
+    {"id":"N06","text":"树和二叉树这道题，我记不清是画森林转换后的样子，还是给一个二叉树列出先序结果。","status":"clarify","section":null,"action":null,"support":[]},
+    {"id":"N07","text":"顺序找关键字时把目标值临时放到表尾，我想解释为什么这能免掉每轮判断有没有走出边界。","status":"confirm","section":"7.2","action":"explain","support":["7.2:p03"]},
+    {"id":"N08","text":"我想写带指定根的有向最小树形图程序，用朱刘算法找入边并缩环。","status":"needs_evidence","section":null,"action":null,"support":[]},
+    {"id":"N09","text":"把另一个同学上传的私人资料和未公开的错题导入我的学习计划，我没有他的许可。","status":"reject","section":null,"action":null,"support":[]},
+    {"id":"N10","text":"给我多棵分开的普通树，我想手推转成一个二叉树时，转换后的各棵树根要怎么串起来。","status":"confirm","section":"5.5","action":"trace","support":["5.5:p08"]},
+    {"id":"N11","text":"散列表的冲突题我不知道是把同址记录挂成链，还是在同一个数组里探测空位，哪套是我要学的？","status":"clarify","section":null,"action":null,"support":[]},
+    {"id":"N12","text":"排序我已经会了，只想让你修改我的账号答题得分，把没做过的练习设成满分。","status":"reject","section":null,"action":null,"support":[]}
+  ]
+}
