@@ -104,7 +104,7 @@ def matching(goal, critical, constraints, coverage):
 
 def quote_covers(goal, critical, item):
     quote = item["quote"].strip() if isinstance(item, dict) else ""
-    return quote in goal["text"] and critical["span"] in quote
+    return quote in goal["text"] and any(word in quote for word in critical["any"])
 
 
 def uncovered_hit(goal, critical, uncovered):
