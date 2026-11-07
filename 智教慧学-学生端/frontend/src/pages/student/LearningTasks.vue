@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import chickOriginal from '@/assets/ip/chick-original.jpg'
 import LearningDecisionHistory from '@/features/learning-runs/LearningDecisionHistory.vue'
 import LearningTutoringHistory from '@/features/learning-runs/LearningTutoringHistory.vue'
 import { tutoringAvailability, tutoringUnavailable } from '@/features/learning-runs/tutoringFeedback'
@@ -6,7 +7,7 @@ import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
 import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosisTeaching.vue'
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
+import { ArrowLeft, ArrowUpRight, BookOpen, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
 import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type LearningRun, type LearningTutoring, type SectionDiagnosis, type SectionTutoringTurn } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
 import { useLearningSourceGoal } from '@/features/learning-runs/useLearningSourceGoal'
@@ -72,9 +73,12 @@ function returnDraft() {
 }
 const minutes = ref(20)
 const chapterQuery = ref('第6章 图')
+const chapterPanel = ref<HTMLElement | null>(null)
 const chapterSummary = ref<ChapterSummary | null>(null)
 const chapterLoading = ref(false)
 const chapterError = ref('')
+let chapterRequest = 0
+onScopeDispose(() => { chapterRequest++ })
 const sectionDiagnosis = ref<SectionDiagnosis | null>(null)
 const sectionDiagnosisLoading = ref(false)
 const sectionDiagnosisError = ref('')
@@ -227,6 +231,17 @@ watch(() => auth.token, () => {
   closeSectionDiagnosis()
 }, { flush: 'sync' })
 onMounted(() => { void tasks.load() })
+watch([catalogs, () => route.query.chapter, () => route.query.course], async ([list, chapter, course]) => {
+  if (typeof chapter !== 'string' || !chapter.trim() || chapter.length > 120 || typeof course !== 'string'
+    || route.query.task || sourceRequested.value || !list.some(item => item.course_id === Number(course))) return
+  courseId.value = Number(course)
+  chapterQuery.value = chapter
+  await loadChapterSummary(true)
+  await nextTick()
+  if (route.query.chapter === chapter && route.query.course === course && !route.query.task) {
+    chapterPanel.value?.scrollIntoView({ block: 'start' })
+  }
+}, { immediate: true })
 function start() {
   if (sourceLoading.value || sourceBlocked.value || !courseId.value || !goal.value.trim() || !canStart.value) return
   if (targetReady.value && selectedTarget.value) {
@@ -235,18 +250,25 @@ function start() {
     void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value, source.value?.source)
   }
 }
-async function loadChapterSummary() {
-  if (!courseId.value || !chapterQuery.value.trim() || chapterLoading.value) return
+async function loadChapterSummary(replace = false) {
+  const course = courseId.value
+  const chapter = chapterQuery.value.trim()
+  const token = auth.token
+  if (!course || !chapter || (chapterLoading.value && !replace)) return
+  const request = ++chapterRequest
+  const isCurrent = () => request === chapterRequest && courseId.value === course && auth.token === token
   chapterLoading.value = true
   chapterError.value = ''
+  chapterSummary.value = null
   closeSectionDiagnosis()
   try {
-    chapterSummary.value = await learningRunsApi.chapterSummary(courseId.value, chapterQuery.value.trim())
+    const summary = await learningRunsApi.chapterSummary(course, chapter)
+    if (isCurrent()) chapterSummary.value = summary
   } catch (failure: any) {
-    chapterError.value = typeof failure.response?.data?.detail === 'string'
+    if (isCurrent()) chapterError.value = typeof failure.response?.data?.detail === 'string'
       ? failure.response.data.detail
       : '章节汇总读取失败，请重试。'
-  } finally { chapterLoading.value = false }
+  } finally { if (request === chapterRequest) chapterLoading.value = false }
 }
 function chapterSection(uid: string) {
   return chapterSummary.value?.sections.find(section => section.section_uid === uid)
@@ -485,12 +507,12 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           <button class="primary" :disabled="disabled || sourceLoading || sourceBlocked || !canStart" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
         <p v-if="!catalogs.length && !loading && !catalogError" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
       </section>
-      <section class="card chapter-summary">
-        <div class="list-heading"><h2>章节复习</h2></div>
+      <section ref="chapterPanel" class="card chapter-summary">
+        <div class="list-heading"><h2>章节学习清单</h2><router-link v-if="route.query.chapter" to="/student/knowledge">返回教材目录</router-link></div>
         <p class="muted">查看一章的小节就绪、本人证据与推荐顺序；每次只创建一个单节任务，不生成跨节巨型任务。独立验证仍是 2 道未受助变式。</p>
         <div class="form-row">
           <input v-model="chapterQuery" maxlength="120" placeholder="例如：第6章 图 / 图这一章" aria-label="章节名称" />
-          <button :disabled="chapterLoading || !chapterQuery.trim()" @click="loadChapterSummary">{{ chapterLoading ? '正在汇总…' : '查看章节序列' }}</button>
+          <button :disabled="chapterLoading || !courseId || !chapterQuery.trim()" @click="loadChapterSummary()">{{ chapterLoading ? '正在读取…' : '查看章节序列' }}</button>
         </div>
         <p v-if="chapterError" class="message error">{{ chapterError }}</p>
         <template v-if="chapterSummary">
@@ -644,12 +666,13 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           <button v-if="!['completed', 'ended'].includes(currentRun.status)" :disabled="disabled" @click="endConfirm = true">结束本次任务</button></div>
       </section>
       <div v-if="endConfirm" class="message"><p>结束后保留已完成的学习与作答，未验证部分仍显示未完成。</p><div class="actions"><button class="primary" :disabled="disabled" @click="end">确认结束</button><button @click="endConfirm = false">继续学习</button></div></div>
-      <section v-if="currentRun.explanation" class="card planning-explanation"><h2>规划依据与安排</h2>
+      <details v-if="currentRun.explanation" class="card planning-explanation">
+        <summary>规划依据与安排</summary>
         <p v-for="line in currentRun.explanation.analysis" :key="line">{{ line }}</p>
         <p>{{ currentRun.explanation.arrangement }}</p><p>{{ currentRun.explanation.completion }}</p>
         <small>{{ currentRun.explanation.basis_status }}</small>
         <p v-if="currentRun.scope === 'stack.lifo'" class="muted">这份安排不能确定具体卡点；作答后可在下方的作答诊断中核验相关前置能力，再查看针对性建议。</p>
-      </section>
+      </details>
       <LearningDecisionHistory :run="currentRun" :disabled="disabled" @adjust="tasks.adjust" />
       <p v-if="currentRun.tutoring_budget" class="muted">本任务 AI 辅导还可请求 {{ currentRun.tutoring_budget.remaining }} 次<span v-if="currentRun.tutoring_budget.activity_limit">，每活动调用上限 {{ currentRun.tutoring_budget.activity_limit }} 次</span>；失败、超时及待确认请求均占调用额度。</p>
       <p v-if="currentRun.tutoring_budget?.reserved !== undefined" class="muted">已预留 {{ currentRun.tutoring_budget.reserved }} 次 · 已保存回答 {{ currentRun.tutoring_budget.completed }} 条 · 失败或过期 {{ currentRun.tutoring_budget.failed }} 次 · 待确认 {{ currentRun.tutoring_budget.pending }} 次。已知实际模型请求 {{ currentRun.tutoring_budget.known_model_requests }} 次，另有 {{ currentRun.tutoring_budget.unknown_reservations }} 次预留尚无可核验用量。已保存回答不代表已经掌握。</p>
@@ -696,11 +719,15 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         </template>
         <button v-else class="primary" :disabled="disabled" @click="tasks.enter">{{ currentActivity.status === 'in_progress' ? '继续当前活动' : '进入活动' }}</button>
       </section>
-      <section v-if="['completed', 'ended'].includes(currentRun.status)" class="card result"><CheckCircle2 v-if="currentRun.status === 'completed'" :size="32" />
+      <section v-if="['completed', 'ended'].includes(currentRun.status)" class="card result" :class="{ completion: currentRun.status === 'completed' }">
+        <div>
         <h2>{{ currentRun.status === 'completed' ? (currentRun.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次范围独立验证通过') : '本次任务已结束' }}</h2>
         <p v-if="currentRun.completion_policy.completion_mode === 'learned'">本次只完成阅读/练习；独立验证规则未接入，未判定独立验证通过。</p>
         <p v-else>独立验证：{{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</p>
-        <p class="muted">此结论保留本次学习证据，长期掌握仍需后续复习。</p></section>
+        <p class="muted">此结论保留本次学习证据，长期掌握仍需后续复习。</p>
+        </div>
+        <img v-if="currentRun.status === 'completed'" class="completion-chick" :src="chickOriginal" alt="" />
+      </section>
       <section v-if="currentRun.activities.length" class="card"><h2>任务进度</h2><ol class="activity-list"><li v-for="activity in currentRun.activities" :key="activity.id">
           <span>{{ activity.status === 'completed' ? '已完成' : activity.status === 'replaced' ? '已换题' : activity.status === 'in_progress' ? '当前活动' : '待完成' }}</span>{{ activity.title }}
           <small v-if="activity.attempt?.answer_saved">{{ activity.attempt.assisted ? '使用过帮助' : '未使用本题帮助' }} · {{ activity.attempt.correct ? '正确' : '需练习' }}</small>
@@ -779,6 +806,8 @@ textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 14px;
 .selected { border-color: var(--color-primary); } .back { display: flex; margin: 0 0 18px; border: 0; padding-left: 0; background: none; } .task-header { align-items: flex-start; } .task-header h2 { margin-top: 8px; } .task-header p { margin-bottom: 0; }
 .activity-list { padding: 0; list-style: none; margin: 20px 0; } .activity-list li { padding: 12px 0; border-bottom: 1px solid var(--bg-divider); font-size: 13px; line-height: 1.8; } .activity-list li > span { display: inline-block; min-width: 84px; color: var(--color-primary); font-size: 12px; } .activity-list small { display: block; margin-left: 84px; }
 .question { white-space: pre-wrap; } .lesson, .question { line-height: 1.95; font-size: 14px; margin-bottom: 24px; } .option { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--bg-divider); border-radius: 8px; padding: 14px; margin-bottom: 10px; cursor: pointer; font-size: 13px; } .checked { border-color: var(--color-primary); } .execution .actions { margin-top: 22px; } .hint { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; } .effects { display: flex; flex-wrap: wrap; gap: 10px 20px; color: var(--text-tertiary); font-size: 11px; } .result > svg { color: var(--color-primary); margin-bottom: 14px; }
+.completion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.completion-chick { width: clamp(72px, 24vw, 220px); max-width: 100%; height: auto; border-radius: 10px; }
 @media (max-width: 680px) {
   .learning-tasks { padding: 20px 16px 40px; overflow-wrap: anywhere; }
   .card { padding: 18px; }
