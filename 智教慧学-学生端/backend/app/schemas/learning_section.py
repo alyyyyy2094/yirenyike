@@ -1,0 +1,104 @@
+"""小节级证据诊断契约：本人错题、卡点、错题共性、前置能力与受控来源。"""
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
+
+from app.schemas.learning_chapter import ChapterEvidence, ChapterSectionProgress
+from app.schemas.learning_run import PositiveId
+from app.schemas.learning_target import TargetReadiness
+
+
+class DiagnoseSectionRequest(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    course_id: PositiveId
+    section_uid: Annotated[str, Field(min_length=1, max_length=160)]
+    limit: Annotated[int, Field(ge=1, le=10)] = 5
+
+
+class SectionRecentError(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    attempt_id: str
+    activity_id: str
+    mode: str
+    question_description: str
+    question_options: list[str] = Field(default_factory=list)
+    student_answer: str
+    correct_answer: str
+    assisted: bool = False
+    submitted_at: str | None = None
+    explanation: str = ""
+    method: str = ""
+    source: dict = Field(default_factory=dict)
+
+
+class SectionStuckPoint(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    id: int
+    node_name: str | None = None
+    description: str
+    status: Literal["open", "resolved"]
+
+
+class SectionMistakePattern(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    id: int
+    node_name: str | None = None
+    description: str
+    suggestion: str
+    status: Literal["active", "resolved"]
+
+
+class SectionPrerequisite(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    node_uid: str | None = None
+    node_name: str
+    mastery_degree: float = Field(default=0, ge=0, le=5)
+    answered: int = Field(default=0, ge=0)
+    status: Literal["unseen", "weak", "developing", "mastered"]
+    relation: str = ""
+
+
+class SectionSource(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    kind: Literal["textbook_chunk", "rule"]
+    id: str
+    title: str
+    excerpt: str
+
+
+class SectionTutoring(BaseModel):
+    """受控讲解：只复述可见教材和已审核规则，不是自由生成或掌握度结论。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    summary: str
+    method: str
+    rule_explanation: str
+    textbook_excerpt: str
+    next_action: Literal["start_task", "review_rule", "practice_more", "verified"]
+    sources: list[SectionSource] = Field(default_factory=list)
+
+
+class SectionDiagnosis(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    status: Literal["resolved", "rejected"]
+    message: str
+    section_uid: str
+    section_name: str
+    capability_id: str | None = None
+    readiness: TargetReadiness | None = None
+    evidence: ChapterEvidence | None = None
+    progress: ChapterSectionProgress | None = None
+    priority: float = 0
+    recent_errors: list[SectionRecentError] = Field(default_factory=list)
+    stuck_points: list[SectionStuckPoint] = Field(default_factory=list)
+    mistake_patterns: list[SectionMistakePattern] = Field(default_factory=list)
+    prerequisites: list[SectionPrerequisite] = Field(default_factory=list)
+    tutoring: SectionTutoring | None = None

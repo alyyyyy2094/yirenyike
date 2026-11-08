@@ -7,7 +7,7 @@ import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosi
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
-import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type LearningRun, type LearningTutoring } from '@/api/learningRuns'
+import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type LearningRun, type LearningTutoring, type SectionDiagnosis } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
 import { useLearningSourceGoal } from '@/features/learning-runs/useLearningSourceGoal'
 import { loadSkillSourceReturn } from '@/utils/skillPath'
@@ -75,6 +75,10 @@ const chapterQuery = ref('第6章 图')
 const chapterSummary = ref<ChapterSummary | null>(null)
 const chapterLoading = ref(false)
 const chapterError = ref('')
+const sectionDiagnosis = ref<SectionDiagnosis | null>(null)
+const sectionDiagnosisLoading = ref(false)
+const sectionDiagnosisError = ref('')
+const diagnosisSectionUid = ref('')
 const choice = ref('')
 const resultElement = ref<HTMLElement | null>(null)
 const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
@@ -110,6 +114,10 @@ const chapterReasonLabels: Record<string, string> = {
   continue_active: '继续上次任务', weak_evidence: '薄弱优先', review_due: '有到期复习项',
   history_without_verification: '有历史作答，未完成验证', verified: '已完成独立验证',
   learned: '已完成学习', not_started: '尚未开始',
+}
+const prerequisiteLabels: Record<string, string> = { unseen: '未学', weak: '薄弱', developing: '发展中', mastered: '已掌握' }
+const tutoringActionLabels: Record<string, string> = {
+  start_task: '先开始本节', review_rule: '对照规则复习', practice_more: '继续练习', verified: '已验证，可复习',
 }
 const targetReady = computed(() => !source.value && !!selectedTarget.value && targetConfirmed.value)
 const legacyReady = computed(() => !!selectedTopic.value && confirmedScope.value)
@@ -185,7 +193,7 @@ function retryTutoring(record: LearningTutoring) {
 function diagnosesFor(attemptId: string) { return (currentRun.value?.diagnoses ?? []).filter(d => d.attempt_id === attemptId) }
 const diagnosisLabels: Record<string, string> = { pending: '分析中，稍后刷新读取', completed: '分析已保存', deferred: '先处理记录或资源问题', failed: '分析暂未完成，可主动重试', stale: '证据已变化，可重新分析' }
 watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
-watch(courseId, () => { chapterSummary.value = null; chapterError.value = '' })
+watch(courseId, () => { chapterSummary.value = null; chapterError.value = ''; closeSectionDiagnosis() })
 watch(view, () => { choice.value = '' })
 watch(lastResult, async value => {
   if (!value) return
@@ -197,6 +205,7 @@ watch(() => currentRun.value?.id, value => {
   sourceConfirm.value = false
   choice.value = ''
   questions.value = {}
+  if (value) closeSectionDiagnosis()
   if (!value && chapterSummary.value && !chapterLoading.value) void loadChapterSummary()
 })
 watch(() => auth.token, () => {
@@ -207,6 +216,7 @@ watch(() => auth.token, () => {
   endConfirm.value = false
   chapterSummary.value = null
   chapterError.value = ''
+  closeSectionDiagnosis()
 }, { flush: 'sync' })
 onMounted(() => { void tasks.load() })
 function start() {
@@ -221,6 +231,7 @@ async function loadChapterSummary() {
   if (!courseId.value || !chapterQuery.value.trim() || chapterLoading.value) return
   chapterLoading.value = true
   chapterError.value = ''
+  closeSectionDiagnosis()
   try {
     chapterSummary.value = await learningRunsApi.chapterSummary(courseId.value, chapterQuery.value.trim())
   } catch (failure: any) {
@@ -252,6 +263,27 @@ async function startChapterStep(step: ChapterSequenceStep) {
   }
   const prefix = chapterSummary.value.chapter_name ? `${chapterSummary.value.chapter_name} · ` : ''
   await tasks.create(`${prefix}${step.section_name}`, courseId.value, minutes.value, true, `node:${step.section_uid}`)
+}
+async function diagnoseChapterStep(step: ChapterSequenceStep) {
+  if (!courseId.value || sectionDiagnosisLoading.value) return
+  diagnosisSectionUid.value = step.section_uid
+  sectionDiagnosisLoading.value = true
+  sectionDiagnosisError.value = ''
+  try {
+    sectionDiagnosis.value = await learningRunsApi.diagnoseSection(courseId.value, step.section_uid)
+  } catch (failure: any) {
+    sectionDiagnosis.value = null
+    sectionDiagnosisError.value = typeof failure.response?.data?.detail === 'string'
+      ? failure.response.data.detail
+      : '本节诊断读取失败，请重试。'
+  } finally {
+    sectionDiagnosisLoading.value = false
+  }
+}
+function closeSectionDiagnosis() {
+  sectionDiagnosis.value = null
+  sectionDiagnosisError.value = ''
+  diagnosisSectionUid.value = ''
 }
 function overview() { void router.push('/student/plan') }
 async function end() { await tasks.control('end'); endConfirm.value = false }
@@ -348,15 +380,64 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             </p>
             <p v-if="!chapterSummary.sequence.length" class="muted">本章暂无可安排的小节。</p>
             <div v-for="step in chapterSummary.sequence" :key="step.section_uid" class="chapter-row" :class="{ recommended: step.order === 1 }">
-              <div>
+              <div class="chapter-main">
                 <strong><span class="chapter-order">{{ step.order }}</span>{{ step.section_name }}<span class="chapter-state">{{ chapterProgressLabels[step.progress.status] }} · {{ chapterVerificationLabels[step.progress.verification_status] }}</span></strong>
                 <small>{{ chapterEvidenceText(step.section_uid) }}</small>
                 <small>{{ chapterReadinessText(step.section_uid) }}</small>
                 <small>推荐理由：{{ chapterReasonLabels[step.reason] }}<template v-if="step.priority"> · 优先级 {{ step.priority }}</template></small>
               </div>
-              <button :disabled="disabled || !courseId" @click="startChapterStep(step)">{{ chapterActionLabels[step.action] }}</button>
+              <div class="actions">
+                <button :disabled="disabled || !courseId || sectionDiagnosisLoading" @click="diagnoseChapterStep(step)">{{ sectionDiagnosisLoading && diagnosisSectionUid === step.section_uid ? '正在诊断…' : '诊断本节' }}</button>
+                <button :disabled="disabled || !courseId" @click="startChapterStep(step)">{{ chapterActionLabels[step.action] }}</button>
+              </div>
             </div>
             <p class="muted">“继续本节”回到已保存任务；其他按钮会按该小节 UID 新建一个单节任务，确认安排后再开始。</p>
+            <p v-if="sectionDiagnosisError" class="message error" role="alert">{{ sectionDiagnosisError }}</p>
+            <article v-if="sectionDiagnosis" class="section-diagnosis" aria-live="polite">
+              <div class="section-diagnosis-head">
+                <h4>{{ sectionDiagnosis.section_name || '本节' }} · 证据诊断</h4>
+                <button @click="closeSectionDiagnosis">收起</button>
+              </div>
+              <p v-if="sectionDiagnosis.status !== 'resolved'">{{ sectionDiagnosis.message }}</p>
+              <template v-else>
+                <p>{{ sectionDiagnosis.message }}</p>
+                <template v-if="sectionDiagnosis.tutoring">
+                  <p><strong>摘要：</strong>{{ sectionDiagnosis.tutoring.summary }}</p>
+                  <p><strong>建议：</strong>{{ tutoringActionLabels[sectionDiagnosis.tutoring.next_action] }}</p>
+                  <p v-if="sectionDiagnosis.tutoring.method"><strong>方法：</strong>{{ sectionDiagnosis.tutoring.method }}</p>
+                  <p v-if="sectionDiagnosis.tutoring.rule_explanation"><strong>规则说明：</strong>{{ sectionDiagnosis.tutoring.rule_explanation }}</p>
+                  <p v-if="sectionDiagnosis.tutoring.textbook_excerpt"><strong>教材摘录：</strong>{{ sectionDiagnosis.tutoring.textbook_excerpt }}</p>
+                </template>
+                <div v-if="sectionDiagnosis.recent_errors.length">
+                  <h5>最近错题</h5>
+                  <div v-for="error in sectionDiagnosis.recent_errors" :key="error.attempt_id" class="diagnosis-row">
+                    <p>{{ error.question_description }}</p>
+                    <p class="muted">你的答案 {{ error.student_answer }} · 正确答案 {{ error.correct_answer }}<template v-if="error.assisted"> · 使用过帮助</template></p>
+                    <p v-if="error.explanation">规则说明：{{ error.explanation }}</p>
+                  </div>
+                </div>
+                <p v-else class="muted">还没有本人错题记录。</p>
+                <div v-if="sectionDiagnosis.stuck_points.length">
+                  <h5>本人卡点</h5>
+                  <div v-for="point in sectionDiagnosis.stuck_points" :key="point.id" class="diagnosis-row"><p>{{ point.description }}</p></div>
+                </div>
+                <div v-if="sectionDiagnosis.mistake_patterns.length">
+                  <h5>错题共性</h5>
+                  <div v-for="pattern in sectionDiagnosis.mistake_patterns" :key="pattern.id" class="diagnosis-row">
+                    <p>{{ pattern.description }}</p><p v-if="pattern.suggestion" class="muted">{{ pattern.suggestion }}</p>
+                  </div>
+                </div>
+                <div v-if="sectionDiagnosis.prerequisites.length">
+                  <h5>前置能力</h5>
+                  <ul><li v-for="prerequisite in sectionDiagnosis.prerequisites" :key="prerequisite.node_uid || prerequisite.node_name">{{ prerequisite.node_name }} · {{ prerequisiteLabels[prerequisite.status] }} · 掌握 {{ prerequisite.mastery_degree }} / 5<template v-if="prerequisite.relation">；{{ prerequisite.relation }}</template></li></ul>
+                </div>
+                <div v-if="sectionDiagnosis.tutoring && sectionDiagnosis.tutoring.sources.length">
+                  <h5>来源</h5>
+                  <ul><li v-for="source in sectionDiagnosis.tutoring.sources" :key="source.kind + source.id"><strong>{{ source.title }}</strong>（{{ source.kind === 'textbook_chunk' ? '教材' : '规则' }}）：{{ source.excerpt }}</li></ul>
+                </div>
+                <p class="muted">诊断只读，不改变掌握度或任务；独立验证仍以 2 道未受助变式为准。</p>
+              </template>
+            </article>
           </template>
         </template>
       </section>
@@ -491,11 +572,18 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
 .chapter-summary h3 { margin: 18px 0 10px; font-size: 15px; font-weight: 500; }
 .chapter-progress { margin: 12px 0 6px; padding: 10px 12px; background: var(--bg-container); border: 1px solid var(--bg-divider); border-radius: 8px; }
 .chapter-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; border-top: 1px solid var(--bg-divider); font-size: 13px; line-height: 1.8; }
-.chapter-row > div { flex: 1; min-width: 0; }
+.chapter-row > .chapter-main { flex: 1; min-width: 0; }
 .chapter-row.recommended { padding-left: 10px; border-left: 2px solid var(--color-primary); }
 .chapter-order { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 50%; background: var(--bg-container); color: var(--color-primary); font-size: 11px; vertical-align: 1px; }
 .chapter-state { margin-left: 8px; color: var(--color-primary); font-size: 12px; font-weight: 400; }
 .chapter-row small { display: block; color: var(--text-tertiary); font-size: 12px; margin-top: 4px; }
+.section-diagnosis { margin-top: 16px; padding: 16px; background: var(--bg-container); border: 1px solid var(--bg-divider); border-radius: 10px; }
+.section-diagnosis-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.section-diagnosis h4 { margin: 0; font-size: 14px; font-weight: 500; }
+.section-diagnosis h5 { margin: 16px 0 6px; font-size: 13px; font-weight: 500; }
+.section-diagnosis p { margin: 6px 0; }
+.section-diagnosis ul { margin: 6px 0; padding-left: 18px; color: var(--text-tertiary); font-size: 12px; line-height: 1.8; }
+.diagnosis-row { padding: 10px 0; border-top: 1px solid var(--bg-divider); }
 .tutor-form { margin: 16px 0; display: grid; gap: 10px; font-size: 13px; } .tutor-form button { justify-self: start; }
 .diagnosis { margin: 14px 0 0 84px; } .diagnosis h3 { font-size: 14px; font-weight: 500; }
 .learning-tasks > * { max-width: 1080px; margin-left: auto; margin-right: auto; }

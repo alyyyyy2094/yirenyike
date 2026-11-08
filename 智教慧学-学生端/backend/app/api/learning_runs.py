@@ -13,6 +13,7 @@ from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand,
 from app.schemas.learning_goal import UnderstandGoal
 from app.schemas.learning_target import ResolveTarget
 from app.schemas.learning_chapter import ChapterSummaryRequest
+from app.schemas.learning_section import DiagnoseSectionRequest
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
 from app.schemas.learning_diagnosis import SubmitSkillChecks
@@ -130,6 +131,13 @@ async def chapter_summary(data: ChapterSummaryRequest, user=Depends(get_current_
     """章节级只读汇总：小节就绪、本人掌握度/错题/卡点/复习项/任务状态；不建任务。"""
     from app.services.learning_chapter_service import LearningChapterService
     return await LearningChapterService().summary(db, user["id"], data)
+
+
+@router.post("/sections/diagnose")
+async def diagnose_section(data: DiagnoseSectionRequest, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """小节级只读诊断：本人错题/卡点/错题共性/前置能力与可见来源；零模型。"""
+    from app.services.learning_section_service import LearningSectionService
+    return await LearningSectionService().diagnose(db, user["id"], data)
 
 
 @router.get("/runs")

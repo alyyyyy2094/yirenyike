@@ -279,6 +279,55 @@ export interface ChapterSummary {
   sequence: ChapterSequenceStep[]
   next_section_uid: string | null
 }
+export interface SectionRecentError {
+  attempt_id: string
+  activity_id: string
+  mode: string
+  question_description: string
+  question_options: string[]
+  student_answer: string
+  correct_answer: string
+  assisted: boolean
+  submitted_at: string | null
+  explanation: string
+  method: string
+  source: Record<string, unknown>
+}
+export interface SectionStuckPoint { id: number; node_name: string | null; description: string; status: 'open' | 'resolved' }
+export interface SectionMistakePattern { id: number; node_name: string | null; description: string; suggestion: string; status: 'active' | 'resolved' }
+export interface SectionPrerequisite {
+  node_uid: string | null
+  node_name: string
+  mastery_degree: number
+  answered: number
+  status: 'unseen' | 'weak' | 'developing' | 'mastered'
+  relation: string
+}
+export interface SectionSource { kind: 'textbook_chunk' | 'rule'; id: string; title: string; excerpt: string }
+export interface SectionTutoring {
+  summary: string
+  method: string
+  rule_explanation: string
+  textbook_excerpt: string
+  next_action: 'start_task' | 'review_rule' | 'practice_more' | 'verified'
+  sources: SectionSource[]
+}
+export interface SectionDiagnosis {
+  status: 'resolved' | 'rejected'
+  message: string
+  section_uid: string
+  section_name: string
+  capability_id: string | null
+  readiness: TargetReadiness | null
+  evidence: ChapterEvidence | null
+  progress: ChapterSectionProgress | null
+  priority: number
+  recent_errors: SectionRecentError[]
+  stuck_points: SectionStuckPoint[]
+  mistake_patterns: SectionMistakePattern[]
+  prerequisites: SectionPrerequisite[]
+  tutoring: SectionTutoring | null
+}
 function goalRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -294,6 +343,8 @@ export const learningRunsApi = {
     { request_id: goalRequestId(), goal, course_id: courseId }, { timeout: 95000 }),
   resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
   chapterSummary: (courseId: number, chapter: string) => request.post<ChapterSummary>('/learning/chapters/summary', { course_id: courseId, chapter }, { timeout: 30000 }),
+  diagnoseSection: (courseId: number, sectionUid: string, limit = 5) => request.post<SectionDiagnosis>(
+    '/learning/sections/diagnose', { course_id: courseId, section_uid: sectionUid, limit }, { timeout: 30000 }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: () => request.get<LearningRun[]>('/learning/runs'),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
