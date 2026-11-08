@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.models.learning_run import LearningTutoring, LearningActivity, LearningAttempt, LearningExposure, LearnerCourseState
 from app.schemas.learning_tutoring import TutoringContent, check_hint, check_tutoring_text
 from app.services.learning_catalog import digest
+from app.services.learning_options import normalize_options
 from app.services.learning_tutoring_guidance import guidance_choices
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.planning_client import PlanningClient
@@ -22,11 +23,7 @@ def public_tutoring(row):
 
 def tutoring_options(value) -> list[str]:
     """题库选项可能是 {A: ...} 或 ['A. ...']；Agent 契约只收字符串列表。"""
-    if isinstance(value, dict):
-        return [f"{key}. {item}" for key, item in value.items()]
-    if isinstance(value, list):
-        return [str(item) for item in value]
-    return []
+    return normalize_options(value)
 
 
 class LearningTutoringService:

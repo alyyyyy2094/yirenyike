@@ -59,7 +59,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/attempts/{attempt_id}/recover', desc: '对已保存尝试补齐同步效果，不重复判分计分', status: 'live' },
   { method: 'POST', path: '/learning/activities/{activity_id}/tutor', desc: '已进入资料解释与同权限reply_to_id追问；通用 node:<小节UID> 任务已接通受控提示/讲解，相关来源只取当前小节本人可见教材；受控来源、任务冻结额度及持久成本/回答分列', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/tutor', desc: '提示先记辅助且零补充检索；同回执/权限追问，通用任务提交后讲解与来源拓展及前文持久复核', status: 'live' },
-  { method: 'POST', path: '/learning/attempts/{attempt_id}/diagnose', desc: '本人已提交证据的按需真实诊断；持久幂等、独立预算，不写学习账本', status: 'live' },
+  { method: 'POST', path: '/learning/attempts/{attempt_id}/diagnose', desc: '本人已提交证据的按需真实诊断；通用 node:<小节UID> 任务已接通暂定假设/核验问题，持久幂等、独立预算，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/diagnosis', desc: '后端已实现只读本人诊断；页面从任务读口恢复，此独立读口未直接接入', status: 'planned' },
   { method: 'POST', path: '/learning/diagnoses/{diagnosis_id}/checks', desc: '本人栈诊断能力小题核验；幂等保存、版本校验，不调模型、不写判分或掌握度账本', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答回执与解析；刷新后可按需只读获取，不重放作答', status: 'live' },

@@ -285,6 +285,15 @@ function closeSectionDiagnosis() {
   sectionDiagnosisError.value = ''
   diagnosisSectionUid.value = ''
 }
+function askSectionInChat() {
+  const diagnosis = sectionDiagnosis.value
+  if (!diagnosis) return
+  const error = diagnosis.recent_errors[0]
+  const question = error
+    ? `请解释 ${diagnosis.section_name} 的这道错题：${error.question_description}（我选了 ${error.student_answer}，正确答案是 ${error.correct_answer}）`
+    : `请解释 ${diagnosis.section_name} 的核心规则和常见易错点`
+  void router.push({ path: '/student/chat', query: { q: question.slice(0, 500) } })
+}
 function overview() { void router.push('/student/plan') }
 async function end() { await tasks.control('end'); endConfirm.value = false }
 </script>
@@ -435,6 +444,8 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
                   <h5>来源</h5>
                   <ul><li v-for="source in sectionDiagnosis.tutoring.sources" :key="source.kind + source.id"><strong>{{ source.title }}</strong>（{{ source.kind === 'textbook_chunk' ? '教材' : '规则' }}）：{{ source.excerpt }}</li></ul>
                 </div>
+                <div class="actions"><button @click="askSectionInChat">去 AI 助学自由提问</button></div>
+                <p class="muted">自由问答不绑定本次任务，不改变掌握度、复习项或独立验证；模型回答仍需核对教材。</p>
                 <p class="muted">诊断只读，不改变掌握度或任务；独立验证仍以 2 道未受助变式为准。</p>
               </template>
             </article>

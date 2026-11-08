@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.models.learning_run import LearningDiagnosis, LearningAttempt, LearningActivity, LearnerCourseState
 from app.schemas.learning_diagnosis import DiagnosisContent
 from app.services.learning_catalog import digest
+from app.services.learning_options import normalize_options
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.planning_client import PlanningClient
 from app.services.learning_diagnosis_guidance import diagnosis_choices
@@ -69,7 +70,7 @@ class LearningDiagnosisService:
                 if type(attempt.correct) is not bool or attempt.answer not in ('A', 'B', 'C', 'D') or attempt.correct != (attempt.answer == answer):
                     raise HTTPException(409, '判分回执不一致')
                 evidence.append(dict(evidence_id=attempt.id, resource_id=resource.id, resource_version=resource.version,
-                    capability_id=run.node_uid, body=content['question_description'], options=content['question_options'],
+                    capability_id=run.node_uid, body=content['question_description'], options=normalize_options(content.get('question_options')),
                     answer=attempt.answer, reference_answer=answer, reference_explanation=content['question_explanation'],
                     correct=attempt.correct, score=float(attempt.score) if attempt.score is not None else None, assisted=attempt.assisted))
             if run.scope == 'binary_tree.inorder':
