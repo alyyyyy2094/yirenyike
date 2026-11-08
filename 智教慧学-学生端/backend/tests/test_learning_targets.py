@@ -35,6 +35,11 @@ def _graph():
         {"id": "stack", "name": "栈", "type": "DataStructure", "uid": "u-stack"},
         {"id": "ext", "name": "常见二叉树类型", "type": "Chapter", "uid": "u-ext"},
         {"id": "bst", "name": "二叉搜索树", "type": "DataStructure", "uid": "u-bst"},
+        {"id": "s13", "name": "1.3 算法及其特性", "type": "Chapter", "uid": "u-13"},
+        {"id": "algo", "name": "算法", "type": "Concept", "uid": "u-algo"},
+        {"id": "s65", "name": "6.5 最短路径", "type": "Chapter", "uid": "u-65"},
+        {"id": "sp", "name": "最短路径", "type": "Concept", "uid": "u-sp"},
+        {"id": "dij", "name": "Dijkstra算法", "type": "Algorithm", "uid": "u-dij"},
     ]
     edges = [
         {"source": "root", "target": "ch3", "relationship_name": "包含"},
@@ -61,6 +66,11 @@ def _graph():
         {"source": "s35", "target": "stack", "relationship_name": "包含"},
         {"source": "root", "target": "ext", "relationship_name": "包含"},
         {"source": "ext", "target": "bst", "relationship_name": "包含"},
+        {"source": "root", "target": "s13", "relationship_name": "包含"},
+        {"source": "s13", "target": "algo", "relationship_name": "包含"},
+        {"source": "root", "target": "s65", "relationship_name": "包含"},
+        {"source": "s65", "target": "sp", "relationship_name": "包含"},
+        {"source": "s65", "target": "dij", "relationship_name": "包含"},
     ]
     return {"nodes": nodes, "edges": edges}
 
@@ -125,6 +135,29 @@ class MatchTargetTests(unittest.TestCase):
         match = self._match(object="折半查找", action="失败退出边界")
         self.assertEqual(match.status, "resolved")
         self.assertEqual(match.section["name"], "7.2 线性表上的查找")
+
+    def test_shortest_path_phrase_prefers_specific_section(self):
+        match = self._match(
+            goal="带我过一遍图的最短路径算法",
+            object="图的最短路径算法",
+            action="过一遍",
+            constraints=["过一遍图的最短路径算法"],
+        )
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "6.5 最短路径")
+        self.assertEqual(match.capability.capability_id, "section.6.5")
+
+    def test_shortest_path_phrase_without_object_uses_longest_match(self):
+        match = self._match(goal="带我过一遍图的最短路径算法")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "6.5 最短路径")
+        self.assertEqual(match.capability.capability_id, "section.6.5")
+
+    def test_algorithm_characteristics_phrase_resolves_13(self):
+        match = self._match(goal="学习算法及其特性", object="算法及其特性")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "1.3 算法及其特性")
+        self.assertEqual(match.capability.capability_id, "section.1.3")
 
     def test_binary_insert_sort_is_action_mismatch(self):
         match = self._match(object="折半查找", action="折半插入排序")

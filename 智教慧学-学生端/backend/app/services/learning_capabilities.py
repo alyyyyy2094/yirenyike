@@ -300,12 +300,29 @@ def capability_for_section(section_name: str | None) -> Capability | None:
 
 
 def descriptors_for_text(text: str) -> list[Capability]:
-    """按节点名在文本中出现的位置召回能力；只做确定性匹配，不问模型。"""
+    """按节点名在文本中出现的位置召回能力；只做确定性匹配，不问模型。
+
+    取“最长命中名”优先：例如“图的最短路径算法”同时包含 1.3 的“算法”和
+    6.5 的“最短路径”，应落到更具体的 6.5，而不是判成多目标歧义。
+    多个能力命中同一最长名称时才保留为歧义，交学生确认。
+    """
     lowered = (text or "").lower()
-    return [
-        item for item in CAPABILITIES
-        if any(name in lowered for name in item.node_names)
-    ]
+    best_length = 0
+    result: list[Capability] = []
+    seen: set[str] = set()
+    for item in CAPABILITIES:
+        for name in item.node_names:
+            if not name or name.lower() not in lowered:
+                continue
+            length = len(name)
+            if length > best_length:
+                best_length = length
+                result = [item]
+                seen = {item.capability_id}
+            elif length == best_length and item.capability_id not in seen:
+                result.append(item)
+                seen.add(item.capability_id)
+    return result
 
 
 def practice_match(text: str | None, capability: Capability | None) -> bool:

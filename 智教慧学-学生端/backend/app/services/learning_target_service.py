@@ -114,6 +114,19 @@ def _text(request: ResolveTarget) -> str:
     return " ".join(part.strip() for part in parts if part and part.strip())
 
 
+def _capability_node(index: GraphIndex, capability: Capability) -> dict | None:
+    """优先返回能力绑定的小节节点；小节不在图中时退回任意已知节点名。"""
+    for section_name in capability.section_names:
+        node = index.sections.get(section_name)
+        if node is not None:
+            return node
+    for name in capability.node_names:
+        node = index.nodes_by_name.get(name)
+        if node is not None:
+            return node
+    return None
+
+
 def _find_capability_node(index: GraphIndex, request: ResolveTarget) -> tuple[dict | None, Capability | None, list[Capability]]:
     text = _text(request)
     object_name = (request.object or "").strip()
@@ -121,16 +134,20 @@ def _find_capability_node(index: GraphIndex, request: ResolveTarget) -> tuple[di
         node = index.nodes_by_name.get(object_name)
         if node is not None:
             return node, capability_for_node(node.get("name")), []
-        matches = [item for item in descriptors_for_text(text) if object_name in item.node_names]
+        matches = descriptors_for_text(object_name)
         if len(matches) == 1:
-            name = matches[0].node_names[0]
-            return index.nodes_by_name.get(name), matches[0], []
+            capability = matches[0]
+            node = _capability_node(index, capability)
+            if node is not None:
+                return node, capability, []
         if len(matches) > 1:
             return None, None, matches
     matches = descriptors_for_text(text)
     if len(matches) == 1:
-        name = matches[0].node_names[0]
-        return index.nodes_by_name.get(name), matches[0], []
+        capability = matches[0]
+        node = _capability_node(index, capability)
+        if node is not None:
+            return node, capability, []
     return None, None, matches
 
 
