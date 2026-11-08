@@ -1,6 +1,7 @@
 """确定性任务控制器：可信规划、事务采纳、首次曝光和可恢复的原账本写回。"""
 from datetime import datetime, timedelta, timezone
 from copy import deepcopy
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -19,6 +20,7 @@ from app.services.daily_service import DailyService
 from app.services.learning_catalog import SCOPE, digest, resource_version, verify_catalog
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
+from app.services.learning_general_resources import prepare_general
 from app.services.mastery_service import MasteryService
 from app.services.plan_service import PlanService
 from app.services.planning_client import PlanningClient
@@ -89,6 +91,10 @@ class LearningRunService:
         return state
 
     async def _catalog(self, db, run):
+        if run.scope.startswith("node:"):
+            from app.services.learning_target_service import LearningTargetService
+            await LearningTargetService().verify_node(db, run.course_id, run.node_uid, run.node_name)
+            return SimpleNamespace(kg_id=run.kg_id, node_uid=run.node_uid, node_name=run.node_name, revision=0)
         catalog = await verify_catalog(db, run.course_id, run.scope)
         if (run.kg_id, run.node_uid, run.node_name) != (catalog.kg_id, catalog.node_uid, catalog.node_name):
             raise HTTPException(409, "任务绑定的课程图身份已变化")
@@ -212,7 +218,11 @@ class LearningRunService:
         prior, fingerprint = await self._command(db, student, None, "create", body)
         if prior:
             return await self.read(db, student, prior.run_id)
-        await self._course(db, student, body.course_id)
+        course = await self._course(db, student, body.course_id)
+        if body.scope.startswith("node:"):
+            if body.source:
+                raise HTTPException(422, "通用目标暂不支持卡点/技能树/复习/计划项来源")
+            return await self._create_general(db, student, body, course, fingerprint)
         topic(body.scope)
         catalog = await verify_catalog(db, body.course_id, body.scope)
         await self._resources(db, body.course_id, body.scope)
@@ -233,6 +243,45 @@ class LearningRunService:
         await db.commit()
         await self._call_planner(db, student, run.id, payload)
         return await self.read(db, student, run.id)
+
+    async def _create_general(self, db, student, body, course, fingerprint):
+        """通用任务：已确认 UID + 教材/练习快照 + 确定性安排，不调用模型。"""
+        from app.schemas.learning_target import ResolveTarget
+        from app.services.learning_agent_budget import new_policy
+        from app.services.learning_target_service import LearningTargetService
+
+        node_uid = body.scope.split(":", 1)[1].strip()
+        if not node_uid:
+            raise HTTPException(422, "通用范围缺少节点 UID")
+        resolution = await LearningTargetService().resolve_course(
+            db, course, ResolveTarget(course_id=body.course_id, goal=body.goal, node_uid=node_uid)
+        )
+        if resolution.status != "resolved" or not resolution.candidates:
+            raise HTTPException(409, resolution.message or "当前目标不能安排通用任务")
+        candidate = resolution.candidates[0]
+        if candidate.node_uid != node_uid:
+            raise HTTPException(409, "目标节点与已确认范围不一致")
+        plan = await prepare_general(db, course, student, candidate, body.goal, body.minutes, body.request_id)
+        run = LearningRun(
+            id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal,
+            scope=body.scope, agent_policy=new_policy(), minutes=body.minutes,
+            kg_id=course.kg_id, node_name=candidate.node_name, node_uid=candidate.node_uid,
+            version=1, goal_version=1, planning_requests=0,
+            status="awaiting_confirmation", phase="ready", gaps=[],
+            proposal=plan.proposal, planning_input=plan.planning_input,
+        )
+        db.add(run)
+        await db.flush()
+        self._save_command(db, student, run, "create", body, fingerprint,
+                           general={"capability_id": candidate.capability_id, "section_name": candidate.section_name})
+        await db.commit()
+        return await self.read(db, student, run.id)
+
+    @staticmethod
+    def _is_general(run):
+        return run.scope.startswith("node:") or (
+            (run.planning_input or {}).get("model_input", {}).get("schema_version") == "learning-general.v0.1"
+        )
 
     async def _prepare(self, db, run, request_id):
         from app.services.learning_agent_budget import policy
@@ -367,6 +416,35 @@ class LearningRunService:
         if total > run.minutes:
             raise HTTPException(409, "安排超出约定时间")
 
+    async def _validate_general_proposal(self, db, run, proposal):
+        if not isinstance(proposal, dict) or proposal.get("status") != "proposed" or proposal.get("engine") != "deterministic":
+            raise HTTPException(409, "GENERAL_PLAN_INVALID")
+        if proposal.get("scope") != run.scope or proposal.get("completion_policy") != policy_for(run):
+            raise HTTPException(409, "通用安排依据已变化，请重新确认目标")
+        policy = policy_for(run)
+        steps = proposal.get("activities", [])
+        modes = policy.get("prefix_modes", ["learn"]) + ["independent_check"] * required_checks(run)
+        if [step.get("mode") for step in steps] != modes:
+            raise HTTPException(409, "活动组成不符合通用学习策略")
+        resources = {row.id: row for row in await self._resources(db, run.course_id, run.scope)}
+        used, suggestions, shapes, total = set(), set(), set(), 0
+        for step in steps:
+            resource = resources.get(step.get("candidate_id"))
+            if (resource is None or step.get("resource_version") != resource.version
+                    or step.get("mode") not in resource.modes or resource.id in used
+                    or step.get("suggestion_id") in suggestions or not step.get("suggestion_id")):
+                raise HTTPException(409, "通用候选身份、用途或版本不符合要求")
+            used.add(resource.id)
+            suggestions.add(step["suggestion_id"])
+            total += resource.estimated_minutes
+            if step.get("mode") == "independent_check":
+                exposure = await db.get(LearningExposure, (run.stu_id, resource.id))
+                if exposure or not variant(resource) or variant(resource) in shapes:
+                    raise HTTPException(409, "通用验证题已见、用过帮助或变式重复")
+                shapes.add(variant(resource))
+        if total > run.minutes:
+            raise HTTPException(409, "安排超出约定时间")
+
     async def control(self, db, student, run_id, body):
         await self._lock_student(db, student)
         run = await self._run(db, student, run_id, True)
@@ -380,7 +458,10 @@ class LearningRunService:
                 raise HTTPException(409, "没有可确认的当前建议")
             from app.services.learning_run_source import validate
             await validate(db, run)
-            await self._validate_proposal(db, run, run.proposal)
+            if self._is_general(run):
+                await self._validate_general_proposal(db, run, run.proposal)
+            else:
+                await self._validate_proposal(db, run, run.proposal)
             for index, step in enumerate(run.proposal["activities"]):
                 db.add(LearningActivity(id=uid(), stu_id=student, run_id=run.id, position=index,
                     resource_id=step["candidate_id"], resource_version=step["resource_version"], mode=step["mode"], status="pending"))
@@ -394,6 +475,8 @@ class LearningRunService:
         elif body.action == "end" and run.status not in ("completed", "ended"):
             run.status, run.phase = "ended", "ended_by_student"
         elif body.action == "replan" and run.status in ("blocked", "awaiting_confirmation", "planning"):
+            if self._is_general(run):
+                raise HTTPException(409, "通用任务暂不支持重新规划；请结束或新建目标")
             from app.services.learning_run_source import validate
             await validate(db, run)
             if run.status == "planning" and run.planning_started_at and now() - run.planning_started_at < timedelta(seconds=90):
@@ -617,6 +700,10 @@ class LearningRunService:
             return
         activities = await self._activities(db, run)
         if any(a.status in ("pending", "in_progress") for a in activities):
+            return
+        if policy_for(run).get("completion_mode") == "learned":
+            if activities and all(a.status == "completed" for a in activities):
+                run.status, run.phase, run.gaps = "completed", "learned", []
             return
         passed = sum(a.mode == "independent_check" and a.status == "completed" for a in activities)
         if passed >= required_checks(run) and activities:

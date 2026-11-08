@@ -20,10 +20,10 @@ def topic(scope):
 
 
 def policy_for(run):
-    # 已保存的 v0.1 任务保留原通过要求；新任务使用独立的 v0.2 策略。
+    # 已保存的 v0.1 任务保留原通过要求；v0.2 与通用任务都冻结在 context 里。
     if run.planning_input and run.planning_input.get("model_input", {}).get("schema_version") == "learning-planning-model.v0.1":
         return {"required_distinct_new_trees": 2, "require_unassisted": True}
-    if run.planning_input and run.planning_input.get("model_input", {}).get("schema_version") == "learning-planning-model.v0.2":
+    if run.planning_input and run.planning_input.get("context", {}).get("completion_policy"):
         return run.planning_input["context"]["completion_policy"]
     return topic(run.scope)["policy"]
 

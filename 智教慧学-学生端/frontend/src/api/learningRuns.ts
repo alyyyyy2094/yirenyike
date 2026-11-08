@@ -95,7 +95,17 @@ export interface LearningRun {
   created_at: string
   updated_at: string
   planning_requests: number
-  completion_policy: { required_distinct_new_trees?: number; required_distinct_new_variants?: number; completion_description?: string; require_unassisted: true }
+  completion_policy: {
+    required_distinct_new_trees?: number
+    required_distinct_new_variants?: number
+    completion_description?: string
+    require_unassisted: true
+    revision?: string
+    prefix_modes?: string[]
+    completion_mode?: 'learned' | 'verified'
+    verification_available?: boolean
+    capability_id?: string
+  }
   current_activity_id: string | null
   independent_passed: number
   proposal: { decision_id: string; goal_summary: string; activities: { mode: string; title: string }[] } | null
@@ -116,7 +126,7 @@ export interface LearningCatalog {
   completion_policy?: LearningRun['completion_policy']
   scope_label: string
 }
-export interface ActivityContent { body?: string; question_description?: string; question_options?: string[] }
+export interface ActivityContent { body?: string; question_description?: string; question_options?: string[] | Record<string, string> }
 export interface LearningMutationResult {
   run: LearningRun
   content?: ActivityContent | null
@@ -151,6 +161,49 @@ export interface GoalUnderstanding extends GoalUnderstandingSummary {
     added: GoalSpan[]
   }
 }
+export interface TargetReadiness {
+  can_study: boolean
+  can_practice: boolean
+  can_verify: boolean
+  textbook_chunks: number
+  textbook_total: number
+  bank_questions: number
+  bank_total: number
+  practice_questions: number
+  practice_total: number
+  verification_rule: string | null
+  planned_verification_rule: string | null
+  gaps: string[]
+}
+export interface TargetCandidate {
+  capability_id: string | null
+  capability_version: string | null
+  node_uid: string
+  node_name: string
+  node_type: string | null
+  section_uid: string | null
+  section_name: string | null
+  action: string
+  method: string
+  readiness: TargetReadiness
+}
+export interface TargetSectionOption { section_uid: string; section_name: string }
+export interface TargetResolution {
+  status: 'resolved' | 'needs_clarification' | 'unsupported_capability' | 'needs_resources' | 'rejected'
+  message: string
+  candidates: TargetCandidate[]
+  section_options: TargetSectionOption[]
+  reasons: string[]
+  near_miss: string[]
+}
+export interface TargetResolveRequest {
+  course_id: number
+  goal?: string
+  object?: string
+  action?: string
+  constraints?: string[]
+  node_uid?: string
+}
 function goalRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -164,6 +217,7 @@ export const learningRunsApi = {
   resolve: (goal: string, courseId: number) => request.post<GoalResolution>('/learning/goals/resolve', { goal, course_id: courseId }),
   understand: (goal: string, courseId: number) => request.post<GoalUnderstanding>('/learning/goals/understand',
     { request_id: goalRequestId(), goal, course_id: courseId }, { timeout: 95000 }),
+  resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: () => request.get<LearningRun[]>('/learning/runs'),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),

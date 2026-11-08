@@ -37,6 +37,7 @@ export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
 export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/goals/resolve', desc: '本人课程内有限目录的目标范围识别/澄清；只读，不调用模型', status: 'live' },
   { method: 'POST', path: '/learning/goals/understand', desc: '自由目标理解：越权守卫、清单/摘要两段 Agent、缺失条件/排除项强制进 constraints 并返回审计；前端已接入理解入口，未接入专题只展示理解结果并允许手动选可用专题', status: 'live' },
+  { method: 'POST', path: '/learning/targets/resolve', desc: '通用目标只读解析：课程图稳定 UID、小节、审核能力与可见资源就绪；近邻动作/方法拒绝；前端已接入目标选择与就绪展示', status: 'live' },
   { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
   { method: 'GET', path: '/learning/runs', desc: '本人任务列表及已提交诊断；无未提交题目正文或答案', status: 'live' },
   { method: 'GET', path: '/learning/sources/stuck-points/{source_id}', desc: '核对本人未解决卡点、当前课程图及已接入专题，返回来源版本；只读零模型', status: 'live' },
@@ -44,7 +45,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/sources/review-items/{item_id}', desc: '核对本人SM-2复习项、课程图名字唯一UID及已接入专题，返回来源版本；只读零模型、不评分', status: 'live' },
   { method: 'GET', path: '/learning/sources/plan-items/{item_id}', desc: '核对本人未完成计划项、计划图绑定及已接入专题，返回来源版本；只读零模型、不核销', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/source/resolve', desc: '本人任务独立验证完成后明确确认解决原卡点；版本/身份核验、幂等且不改学习账本', status: 'live' },
-  { method: 'POST', path: '/learning/runs', desc: '确认专题后创建任务；可带卡点或技能树来源，预留前复核身份/版本，相同请求幂等', status: 'live' },
+  { method: 'POST', path: '/learning/runs', desc: '确认专题或通用 node:<uid> 后创建任务；通用任务为三样例教材+练习+2 道规则验证，未受助通过后 completed/verified；可带卡点或技能树来源，预留前复核身份/版本，相同请求幂等', status: 'live' },
   { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、来源状态与剩余额度；技能树保留原目标/当前站，按UID返回原目标', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；校验当前版本', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/confirm', desc: '本人确认局部补习；校验依据摘要和版本，幂等插入未开始后缀', status: 'live' },
