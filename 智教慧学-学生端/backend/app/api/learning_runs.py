@@ -11,6 +11,7 @@ from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningTopic
 from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal, ResolveRunSource
 from app.schemas.learning_goal import UnderstandGoal
+from app.schemas.learning_target import ResolveTarget
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
 from app.schemas.learning_diagnosis import SubmitSkillChecks
@@ -114,6 +115,13 @@ async def understand_goal(data: UnderstandGoal, user=Depends(get_current_user), 
     """自由目标理解：越权守卫、清单/摘要两段 Agent 调用与程序化 constraints 兜底。"""
     from app.services.learning_goal_service import LearningGoalService
     return await LearningGoalService().understand(db, user["id"], data)
+
+
+@router.post("/targets/resolve")
+async def resolve_target(data: ResolveTarget, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """通用目标只读解析：图稳定 UID、小节、审核能力与资源就绪；不建任务。"""
+    from app.services.learning_target_service import LearningTargetService
+    return await LearningTargetService().resolve(db, user["id"], data)
 
 
 @router.get("/runs")
