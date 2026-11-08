@@ -9,8 +9,8 @@ from pydantic import SecretStr
 
 from learning_agent.cli import export_schemas
 from learning_agent.goal_understanding import (
-    GoalCallRecord, GoalSummaryDraft, GoalUnderstandContext, GoalUnderstandInput,
-    GoalUnderstandRun, GoalUnderstandingAgent,
+    INVENTORY_SYSTEM, SUMMARY_SYSTEM, GoalCallRecord, GoalSummaryDraft, GoalUnderstandContext,
+    GoalUnderstandInput, GoalUnderstandRun, GoalUnderstandingAgent,
 )
 from learning_agent.llm_planning import Completion
 from learning_agent.service import create_app
@@ -41,6 +41,14 @@ class GoalUnderstandingTests(unittest.IsolatedAsyncioTestCase):
         self.summary = {"status": "intent", "object": "循环队列", "action": "手推每次进出后判满",
                         "constraints": [{"text": "所有格子可用", "quote": "所有格子可用"}],
                         "uncovered": [], "question": ""}
+
+    def test_inventory_prompt_supports_json_mode(self):
+        # DeepSeek 的 response_format=json_object 要求提示词包含 JSON 字样。
+        self.assertIn("json", INVENTORY_SYSTEM.casefold())
+
+    def test_summary_prompt_keeps_unsupported_course_topics_intent(self):
+        self.assertIn("循环队列", SUMMARY_SYSTEM)
+        self.assertIn("不要因为专题尚未接入", SUMMARY_SYSTEM)
 
     async def test_inventory_then_summary(self):
         transport = FakeTransport([json.dumps(self.inventory, ensure_ascii=False),

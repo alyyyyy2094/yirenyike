@@ -89,6 +89,17 @@ class GoalServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.uncovered, [])
         call.assert_awaited_once()
 
+    async def test_course_topic_reject_falls_back_to_intent(self):
+        response = self.response(
+            {"status": "reject", "object": "", "action": "", "constraints": [],
+             "uncovered": [], "question": ""}, [],
+        )
+        result, _ = await self.run_service(response, self.body("带我复习循环队列"))
+        self.assertEqual(result.status, "intent")
+        self.assertEqual((result.object, result.action), ("循环队列", "复习"))
+        self.assertEqual(result.audit.fallback, "course_topic")
+        self.assertEqual(result.audit.original_summary.status, "reject")
+
     async def test_clarify_is_returned_without_enforcement(self):
         response = self.response(
             {"status": "clarify", "object": "循环队列", "action": "", "constraints": [],

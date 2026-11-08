@@ -74,11 +74,23 @@ const minutes = ref(20)
 const choice = ref('')
 const resultElement = ref<HTMLElement | null>(null)
 const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
-const { resolution, selectedScope, resolving, selectedTopic, confirmedScope, resolve } = useLearningGoal(goal, courseId, error)
+const { understanding, resolution, selectedScope, resolving, selectedTopic, confirmedScope, resolve } = useLearningGoal(goal, courseId, error)
 const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
   courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
 const sourceConfirm = ref(false)
 const courses = computed(() => catalogs.value.filter((c, i, all) => all.findIndex(other => other.course_id === c.course_id) === i))
+const scopeChoices = computed(() => resolution.value?.choices ?? courses.value)
+const goalMessage = computed(() => {
+  const current = understanding.value
+  if (!current) return resolution.value?.message ?? ''
+  if (current.status === 'reject') return '该请求不属于可执行的学习目标，已拒绝。'
+  if (current.status === 'clarify') return current.question
+  const conditions = current.constraints.map(item => item.text).filter(Boolean)
+  const base = `已理解目标：${current.object} · ${current.action}${conditions.length ? `；条件：${conditions.join('；')}` : ''}`
+  if (resolution.value?.status === 'resolved') return `${base}。${resolution.value.message}`
+  const labels = scopeChoices.value.map(item => item.scope_label).join('、')
+  return `${base}。当前专题尚未接入审核资源；目前可用：${labels}。你可以先选择其中一个专题继续。`
+})
 function checkCount(run: LearningRun) { return run.completion_policy.required_distinct_new_variants ?? run.completion_policy.required_distinct_new_trees ?? 2 }
 const endConfirm = ref(false)
 const finished = ref(false)
@@ -182,9 +194,9 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：我想学会栈的入栈出栈顺序，或独立完成中序遍历" />
         <div class="form-row"><label>课程 <select v-model="courseId" :disabled="sourceLoading"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
-        <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在识别…' : '识别目标范围' }}</button></div>
-        <div v-if="resolution" class="message"><p>{{ resolution.message }}</p>
-          <label v-if="resolution.choices.length > 1 || resolution.status !== 'resolved'">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in resolution.choices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
+        <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在理解…' : '理解学习目标' }}</button></div>
+        <div v-if="understanding || resolution" class="message"><p>{{ goalMessage }}</p>
+          <label v-if="understanding?.status !== 'reject' && scopeChoices.length">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in scopeChoices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
           <label v-if="selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
           <p v-if="selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
         </div>
