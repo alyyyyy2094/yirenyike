@@ -643,7 +643,46 @@ class LearningRunService:
         if attempt.status in ("graded", "synced"):
             resource = await db.get(LearningResource, activity.resource_id)
             result["explanation"] = resource.content["question_explanation"] if resource and resource.version == attempt.resource_version else "原资源已更新，保留当次判分回执"
+            if resource is not None and self._is_general(run):
+                result["diagnosis"] = self._general_diagnosis(resource, attempt)
         return result
+
+    @staticmethod
+    def _general_diagnosis(resource, attempt):
+        """通用任务的确定性规则诊断；不调用模型，不替代教学审校。"""
+        content = resource.content or {}
+        focus = "wrong" if attempt.correct is False else ("assisted" if attempt.assisted else "correct")
+        return {
+            "kind": "rule_variant",
+            "focus": focus,
+            "student_answer": attempt.answer,
+            "correct_answer": content.get("question_answer"),
+            "assisted": bool(attempt.assisted),
+            "method": content.get("hint", ""),
+            "explanation": content.get("question_explanation", ""),
+            "source": content.get("source", {}),
+            "next_action": "review_rule" if focus != "correct" else "continue",
+        }
+
+    async def explain_general(self, db, student, attempt_id):
+        """通用任务的规则讲解：只对已提交作答返回受控资源说明，不调用模型。"""
+        attempt, run, activity = await self._attempt(db, student, attempt_id)
+        if not self._is_general(run):
+            raise HTTPException(409, "旧双专题请使用原辅导入口")
+        if attempt.status not in ("graded", "synced"):
+            raise HTTPException(409, "请先提交本题，再查看规则讲解")
+        resource = await db.get(LearningResource, activity.resource_id)
+        if resource is None or resource.version != attempt.resource_version:
+            raise HTTPException(409, "当前资源已更新，不能使用过期内容讲解")
+        content = resource.content or {}
+        return {
+            "attempt_id": attempt.id,
+            "activity_id": activity.id,
+            "explanation": content.get("question_explanation", ""),
+            "hint": content.get("hint", ""),
+            "method": content.get("hint", ""),
+            "source": content.get("source", {}),
+        }
 
     async def recover(self, db, student, attempt_id):
         try:

@@ -25,6 +25,7 @@ from app.services.course_scope import load_scope
 from app.services.learning_capabilities import (
     Capability,
     capability_for_node,
+    capability_for_section,
     descriptors_for_text,
     practice_match,
 )
@@ -113,23 +114,79 @@ def _text(request: ResolveTarget) -> str:
     return " ".join(part.strip() for part in parts if part and part.strip())
 
 
+def _capability_node(index: GraphIndex, capability: Capability) -> dict | None:
+    """优先返回能力绑定的小节节点；小节不在图中时退回任意已知节点名。"""
+    for section_name in capability.section_names:
+        node = index.sections.get(section_name)
+        if node is not None:
+            return node
+    for name in capability.node_names:
+        node = index.nodes_by_name.get(name)
+        if node is not None:
+            return node
+    return None
+
+
+def _longest_node_match(index: GraphIndex, text: str) -> dict | None:
+    """在课程图里找文本中出现的最长唯一节点名；只做身份匹配，不猜能力。"""
+    lowered = (text or "").lower()
+    best_length = 0
+    best_nodes: list[dict] = []
+    seen: set[str] = set()
+    for name, node in index.nodes_by_name.items():
+        if not name or name.lower() not in lowered:
+            continue
+        length = len(name)
+        key = str(node.get("uid") or node.get("id") or name)
+        if length > best_length:
+            best_length = length
+            best_nodes = [node]
+            seen = {key}
+        elif length == best_length and key not in seen:
+            best_nodes.append(node)
+            seen.add(key)
+    return best_nodes[0] if len(best_nodes) == 1 else None
+
+
 def _find_capability_node(index: GraphIndex, request: ResolveTarget) -> tuple[dict | None, Capability | None, list[Capability]]:
     text = _text(request)
     object_name = (request.object or "").strip()
+    fallback_node: dict | None = None
+
+    def _accept(node: dict | None) -> bool:
+        """节点直接落在 47 小节内才立即接受；图外同名节点留作兜底。"""
+        return bool(node is not None and _direct_sections(index, node))
+
     if object_name:
         node = index.nodes_by_name.get(object_name)
-        if node is not None:
+        if _accept(node):
             return node, capability_for_node(node.get("name")), []
-        matches = [item for item in descriptors_for_text(text) if object_name in item.node_names]
+        fallback_node = fallback_node or node
+        node = _longest_node_match(index, object_name)
+        if _accept(node):
+            return node, capability_for_node(node.get("name")), []
+        fallback_node = fallback_node or node
+        matches = descriptors_for_text(object_name)
         if len(matches) == 1:
-            name = matches[0].node_names[0]
-            return index.nodes_by_name.get(name), matches[0], []
+            capability = matches[0]
+            node = _capability_node(index, capability)
+            if node is not None:
+                return node, capability, []
         if len(matches) > 1:
             return None, None, matches
+
+    node = _longest_node_match(index, text)
+    if _accept(node):
+        return node, capability_for_node(node.get("name")), []
+    fallback_node = fallback_node or node
     matches = descriptors_for_text(text)
     if len(matches) == 1:
-        name = matches[0].node_names[0]
-        return index.nodes_by_name.get(name), matches[0], []
+        capability = matches[0]
+        node = _capability_node(index, capability)
+        if node is not None:
+            return node, capability, []
+    if fallback_node is not None:
+        return fallback_node, capability_for_node(fallback_node.get("name")), []
     return None, None, matches
 
 
@@ -171,6 +228,7 @@ def _section_match(index: GraphIndex, node: dict, capability: Capability | None)
 def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
     """只读匹配：节点身份、小节、能力与近邻；不做数据库查询。"""
     text = _text(request)
+    explicit_node = bool(request.node_uid)
 
     if request.node_uid:
         node = index.nodes_by_uid.get(request.node_uid)
@@ -191,15 +249,27 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
         node = section_match.node or node
         section = section_match.section
         capability = section_match.capability
+        if capability is None:
+            capability = capability_for_section((section or {}).get("name"))
     else:
         node, capability, ambiguous = _find_capability_node(index, request)
         if node is None:
             if ambiguous:
                 names = "、".join(item.node_names[0] for item in ambiguous if item.node_names)
+                section_options: list[dict] = []
+                seen_sections: set[str] = set()
+                for item in ambiguous:
+                    for section_name in item.section_names:
+                        section = index.sections.get(section_name)
+                        key = str(section.get("uid") or section.get("id")) if section else ""
+                        if section is not None and key not in seen_sections:
+                            section_options.append(section)
+                            seen_sections.add(key)
                 return TargetMatch(
                     "needs_clarification",
-                    f"目标同时可能对应：{names}；请补充具体知识点。",
+                    f"目标同时可能对应：{names}；请补充具体知识点或直接选择小节。",
                     reasons=["object_ambiguous"],
+                    section_options=section_options,
                 )
             return TargetMatch(
                 "needs_clarification",
@@ -214,6 +284,9 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
         if section_match is None:
             return TargetMatch("needs_resources", "目标小节不明确。", node=node, reasons=["section_missing"])
         section = section_match.section
+        capability = section_match.capability
+        if capability is None:
+            capability = capability_for_section((section or {}).get("name"))
 
     if capability is None:
         return TargetMatch(
@@ -259,7 +332,7 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
             reasons=["method_conflict"],
             near_miss=near_hits,
         )
-    if capability.method_required and not method_hits:
+    if capability.method_required and not method_hits and not explicit_node:
         return TargetMatch(
             "needs_clarification",
             f"请确认方法：{capability.method}。",
@@ -268,7 +341,7 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
             capability=capability,
             reasons=["method_required"],
         )
-    if not action_hits and not method_hits:
+    if not action_hits and not method_hits and not explicit_node:
         return TargetMatch(
             "needs_clarification",
             f"请补充具体动作；当前审核动作：{capability.action}。",

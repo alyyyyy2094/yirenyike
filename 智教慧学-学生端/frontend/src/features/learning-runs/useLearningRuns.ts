@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
-import { learningRunsApi, type ActivityContent, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun, type LearningSourceRef } from '@/api/learningRuns'
+import { learningRunsApi, type ActivityContent, type GeneralDiagnosis, type LearningCatalog, type LearningMutationResult, type LearningReceipt, type LearningRun, type LearningSourceRef } from '@/api/learningRuns'
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
@@ -26,7 +26,7 @@ export function useLearningRuns() {
   const error = ref('')
   const notice = ref('')
   const hint = ref('')
-  const lastResult = ref<{ receipt: LearningReceipt; explanation: string } | null>(null)
+  const lastResult = ref<{ receipt: LearningReceipt; explanation: string; diagnosis?: GeneralDiagnosis } | null>(null)
   const currentActivity = computed(() => currentRun.value?.activities.find(a => a.id === currentRun.value?.current_activity_id) ?? null)
   const pendingEffects = computed(() => currentRun.value?.activities.filter(a => a.attempt?.status === 'graded') ?? [])
   let disposed = false
@@ -140,7 +140,7 @@ export function useLearningRuns() {
       if (started !== epoch || startedNavigation !== navigation || request !== resultRequest || currentRun.value?.id !== taskId) return
       // 查看历史回执不回写任务版本、不改变当前活动或重放学习行为。
       if (result.run.id === taskId && result.receipt?.id === attemptId) {
-        lastResult.value = { receipt: result.receipt, explanation: result.explanation ?? '' }
+        lastResult.value = { receipt: result.receipt, explanation: result.explanation ?? '', diagnosis: result.diagnosis }
       }
     } catch (failure: any) {
       if (started === epoch && startedNavigation === navigation && request === resultRequest) {
@@ -180,7 +180,7 @@ export function useLearningRuns() {
         hint.value = ''
       }
       if (wrapped?.hint) hint.value = wrapped.hint
-      if (wrapped?.receipt) lastResult.value = { receipt: wrapped.receipt, explanation: wrapped.explanation ?? '' }
+      if (wrapped?.receipt) lastResult.value = { receipt: wrapped.receipt, explanation: wrapped.explanation ?? '', diagnosis: wrapped.diagnosis }
       if (wrapped?.notice) notice.value = wrapped.notice
       if (route.query.task !== run.id) await router.push({ path: '/student/plan', query: { task: run.id } })
     } catch (failure: any) {

@@ -30,9 +30,20 @@ def _graph():
         {"id": "ch8", "name": "第8章 排序", "type": "Chapter", "uid": "u-ch8"},
         {"id": "s82", "name": "8.2 插入排序", "type": "Chapter", "uid": "u-82"},
         {"id": "s31", "name": "3.1 栈的定义与实现", "type": "Chapter", "uid": "u-31"},
+        {"id": "linkedstack", "name": "链栈", "type": "DataStructure", "uid": "u-lstack"},
         {"id": "s34", "name": "3.4 栈与队列的比较", "type": "Chapter", "uid": "u-34"},
         {"id": "s35", "name": "3.5 队列与栈的综合应用", "type": "Chapter", "uid": "u-35"},
         {"id": "stack", "name": "栈", "type": "DataStructure", "uid": "u-stack"},
+        {"id": "ext", "name": "常见二叉树类型", "type": "Chapter", "uid": "u-ext"},
+        {"id": "bst", "name": "二叉搜索树", "type": "DataStructure", "uid": "u-bst"},
+        {"id": "s13", "name": "1.3 算法及其特性", "type": "Chapter", "uid": "u-13"},
+        {"id": "algo", "name": "算法", "type": "Concept", "uid": "u-algo"},
+        {"id": "s14", "name": "1.4 时间复杂度", "type": "Chapter", "uid": "u-14"},
+        {"id": "tc", "name": "时间复杂度", "type": "Concept", "uid": "u-tc"},
+        {"id": "s65", "name": "6.5 最短路径", "type": "Chapter", "uid": "u-65"},
+        {"id": "extsp", "name": "图的最短路径补充", "type": "Chapter", "uid": "u-extsp"},
+        {"id": "sp", "name": "最短路径", "type": "Concept", "uid": "u-sp"},
+        {"id": "dij", "name": "Dijkstra算法", "type": "Algorithm", "uid": "u-dij"},
     ]
     edges = [
         {"source": "root", "target": "ch3", "relationship_name": "包含"},
@@ -52,11 +63,22 @@ def _graph():
         {"source": "ch8", "target": "s82", "relationship_name": "包含"},
         {"source": "s82", "target": "b", "relationship_name": "包含"},
         {"source": "ch3", "target": "s31", "relationship_name": "包含"},
+        {"source": "s31", "target": "linkedstack", "relationship_name": "包含"},
         {"source": "ch3", "target": "s34", "relationship_name": "包含"},
         {"source": "ch3", "target": "s35", "relationship_name": "包含"},
         {"source": "s31", "target": "stack", "relationship_name": "包含"},
         {"source": "s34", "target": "stack", "relationship_name": "包含"},
         {"source": "s35", "target": "stack", "relationship_name": "包含"},
+        {"source": "root", "target": "ext", "relationship_name": "包含"},
+        {"source": "ext", "target": "bst", "relationship_name": "包含"},
+        {"source": "root", "target": "s13", "relationship_name": "包含"},
+        {"source": "s13", "target": "algo", "relationship_name": "包含"},
+        {"source": "root", "target": "s14", "relationship_name": "包含"},
+        {"source": "s14", "target": "tc", "relationship_name": "包含"},
+        {"source": "root", "target": "s65", "relationship_name": "包含"},
+        {"source": "root", "target": "extsp", "relationship_name": "包含"},
+        {"source": "extsp", "target": "sp", "relationship_name": "包含"},
+        {"source": "s65", "target": "dij", "relationship_name": "包含"},
     ]
     return {"nodes": nodes, "edges": edges}
 
@@ -122,6 +144,46 @@ class MatchTargetTests(unittest.TestCase):
         self.assertEqual(match.status, "resolved")
         self.assertEqual(match.section["name"], "7.2 线性表上的查找")
 
+    def test_shortest_path_phrase_prefers_specific_section(self):
+        match = self._match(
+            goal="带我过一遍图的最短路径算法",
+            object="图的最短路径算法",
+            action="过一遍",
+            constraints=["过一遍图的最短路径算法"],
+        )
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "6.5 最短路径")
+        self.assertEqual(match.capability.capability_id, "section.6.5")
+
+    def test_shortest_path_phrase_without_object_uses_longest_match(self):
+        match = self._match(goal="带我过一遍图的最短路径算法")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "6.5 最短路径")
+        self.assertEqual(match.capability.capability_id, "section.6.5")
+
+    def test_shortest_path_algorithm_phrase_resolves_65(self):
+        match = self._match(goal="最短路径算法怎么算", object="最短路径算法")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "6.5 最短路径")
+        self.assertEqual(match.capability.capability_id, "section.6.5")
+
+    def test_algorithm_complexity_phrase_prefers_complexity_node(self):
+        match = self._match(goal="算法的时间复杂度", object="算法的时间复杂度")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "1.4 时间复杂度")
+        self.assertEqual(match.capability.capability_id, "section.1.4")
+
+    def test_outline_external_object_reports_section_not_in_outline(self):
+        match = self._match(object="二叉搜索树")
+        self.assertEqual(match.status, "unsupported_capability")
+        self.assertIn("section_not_in_outline", match.reasons)
+
+    def test_algorithm_characteristics_phrase_resolves_13(self):
+        match = self._match(goal="学习算法及其特性", object="算法及其特性")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "1.3 算法及其特性")
+        self.assertEqual(match.capability.capability_id, "section.1.3")
+
     def test_binary_insert_sort_is_action_mismatch(self):
         match = self._match(object="折半查找", action="折半插入排序")
         self.assertEqual(match.status, "unsupported_capability")
@@ -140,16 +202,37 @@ class MatchTargetTests(unittest.TestCase):
         self.assertEqual(match.status, "rejected")
         self.assertIn("source_unavailable", match.reasons)
 
-    def test_union_find_is_unsupported_but_has_section(self):
+    def test_union_find_explicit_node_resolves(self):
         match = self._match(node_uid="u-u")
-        self.assertEqual(match.status, "unsupported_capability")
-        self.assertIn("capability_not_reviewed", match.reasons)
+        self.assertEqual(match.status, "resolved")
         self.assertEqual(match.section["name"], "5.7 并查集")
+        self.assertEqual(match.capability.capability_id, "section.5.7")
 
-    def test_confirmed_node_without_action_needs_clarification(self):
+    def test_union_find_resolves_with_reviewed_action(self):
+        match = self._match(object="并查集", action="路径压缩")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "5.7 并查集")
+        self.assertEqual(match.capability.capability_id, "section.5.7")
+
+    def test_confirmed_node_without_action_resolves_explicit_target(self):
         match = self._match(node_uid="u-b")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "7.2 线性表上的查找")
+        self.assertEqual(match.capability.capability_id, "search.binary_exit")
+
+    def test_explicit_section_selection_resolves_without_action(self):
+        match = self._match(node_uid="u-31", goal="学习栈")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "3.1 栈的定义与实现")
+        self.assertEqual(match.capability.capability_id, "section.3.1")
+
+    def test_object_ambiguity_returns_section_options(self):
+        match = self._match(object="算法链栈")
         self.assertEqual(match.status, "needs_clarification")
-        self.assertIn("action_required", match.reasons)
+        self.assertIn("object_ambiguous", match.reasons)
+        names = {row["name"] for row in match.section_options}
+        self.assertIn("1.3 算法及其特性", names)
+        self.assertIn("3.1 栈的定义与实现", names)
 
     def test_capability_for_node(self):
         self.assertEqual(capability_for_node("循环队列").capability_id, "queue.circular_counter")
@@ -214,14 +297,14 @@ class ResolutionTests(unittest.TestCase):
         self.assertIn("practice_not_visible", result.candidates[0].readiness.gaps)
         self.assertIn("题库（当前账号不可见）", result.message)
 
-    def test_unsupported_keeps_candidate_for_gap_display(self):
-        match = match_target(self.index, ResolveTarget(course_id=1, node_uid="u-u"))
+    def test_outline_external_node_is_unsupported(self):
+        match = match_target(self.index, ResolveTarget(course_id=1, node_uid="u-bst"))
         result = build_resolution(match, {
             "textbook_chunks": 4, "bank_questions": 0, "practice_questions": 0
         })
         self.assertEqual(result.status, "unsupported_capability")
-        self.assertIsNone(result.candidates[0].capability_id)
-        self.assertIn("capability_not_reviewed", result.candidates[0].readiness.gaps)
+        self.assertIn("section_not_in_outline", result.reasons)
+        self.assertEqual(result.candidates, [])
 
     def test_section_ambiguity_has_options_without_candidate(self):
         match = match_target(self.index, ResolveTarget(course_id=1, node_uid="u-stack"))

@@ -12,6 +12,7 @@ from app.models.learning_run import LearningTopic
 from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal, ResolveRunSource
 from app.schemas.learning_goal import UnderstandGoal
 from app.schemas.learning_target import ResolveTarget
+from app.schemas.learning_chapter import ChapterSummaryRequest
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
 from app.schemas.learning_diagnosis import SubmitSkillChecks
@@ -124,6 +125,13 @@ async def resolve_target(data: ResolveTarget, user=Depends(get_current_user), db
     return await LearningTargetService().resolve(db, user["id"], data)
 
 
+@router.post("/chapters/summary")
+async def chapter_summary(data: ChapterSummaryRequest, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """章节级只读汇总：小节就绪、本人掌握度/错题/卡点/复习项/任务状态；不建任务。"""
+    from app.services.learning_chapter_service import LearningChapterService
+    return await LearningChapterService().summary(db, user["id"], data)
+
+
 @router.get("/runs")
 async def runs(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await LearningRunService().list_runs(db, user["id"])
@@ -167,6 +175,12 @@ async def submit_attempt(attempt_id: str, data: SubmitAttempt, user=Depends(get_
 @router.get("/attempts/{attempt_id}/result")
 async def attempt_result(attempt_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await LearningRunService().attempt_result(db, user["id"], attempt_id)
+
+
+@router.post("/attempts/{attempt_id}/explain")
+async def explain_attempt(attempt_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """通用任务的规则讲解：只对已提交作答返回受控资源说明，不调用模型。"""
+    return await LearningRunService().explain_general(db, user["id"], attempt_id)
 
 
 @router.post("/attempts/{attempt_id}/recover")

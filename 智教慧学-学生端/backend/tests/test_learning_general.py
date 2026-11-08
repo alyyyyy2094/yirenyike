@@ -282,6 +282,10 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
                 from app.schemas.learning_run import SubmitAttempt
                 result = await self.service.submit(self.db, 101, attempt_id, SubmitAttempt(
                     request_id=str(uuid4()), expected_version=entered["run"]["version"], answer="A"))
+                self.assertEqual(result["diagnosis"]["kind"], "rule_variant")
+                self.assertEqual(result["diagnosis"]["focus"], "correct")
+                explained = await self.service.explain_general(self.db, 101, attempt_id)
+                self.assertEqual(explained["explanation"], "正确")
                 run = result["run"]
             self.assertEqual(run["status"], "completed")
             self.assertEqual(run["phase"], "verified")
@@ -313,6 +317,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
                 request_id=str(uuid4()), expected_version=entered["run"]["version"], answer="B"))
             self.assertEqual(result["run"]["status"], "active")
             self.assertEqual(result["run"]["independent_passed"], 0)
+            self.assertEqual(result["diagnosis"]["focus"], "wrong")
             replaced = [a for a in result["run"]["activities"] if a["id"] == check_id][0]
             self.assertEqual(replaced["status"], "replaced")
             pending = [a for a in result["run"]["activities"] if a["mode"] == "independent_check" and a["status"] == "pending"]

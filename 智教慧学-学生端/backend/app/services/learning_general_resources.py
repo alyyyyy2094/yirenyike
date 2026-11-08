@@ -16,7 +16,7 @@ from app.models.document_chunk import DocumentChunkRow
 from app.models.learning_run import LearningCatalog, LearningExposure, LearningResource
 from app.models.question import Question
 from app.schemas.learning_target import TargetCandidate
-from app.services.learning_capabilities import capability_for_id, practice_match
+from app.services.learning_capabilities import CAPABILITIES, capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
 from app.services.learning_verification_rules import (
     generate_variants,
@@ -24,11 +24,11 @@ from app.services.learning_verification_rules import (
     instance_content,
 )
 
-ALLOWED_CAPABILITY_IDS = frozenset({
-    "queue.circular_counter",
-    "tree.huffman_wpl",
-    "search.binary_exit",
-})
+ALLOWED_CAPABILITY_IDS = frozenset(
+    item.capability_id
+    for item in CAPABILITIES
+    if item.reviewed and item.verification_rule and has_verification_rule(item.capability_id)
+)
 TEXTBOOK_SOURCE = "%数据结构教材.md"
 
 
