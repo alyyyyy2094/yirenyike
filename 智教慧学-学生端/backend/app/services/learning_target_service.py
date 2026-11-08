@@ -25,6 +25,7 @@ from app.services.course_scope import load_scope
 from app.services.learning_capabilities import (
     Capability,
     capability_for_node,
+    capability_for_section,
     descriptors_for_text,
     practice_match,
 )
@@ -191,6 +192,8 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
         node = section_match.node or node
         section = section_match.section
         capability = section_match.capability
+        if capability is None:
+            capability = capability_for_section((section or {}).get("name"))
     else:
         node, capability, ambiguous = _find_capability_node(index, request)
         if node is None:
@@ -214,6 +217,9 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
         if section_match is None:
             return TargetMatch("needs_resources", "目标小节不明确。", node=node, reasons=["section_missing"])
         section = section_match.section
+        capability = section_match.capability
+        if capability is None:
+            capability = capability_for_section((section or {}).get("name"))
 
     if capability is None:
         return TargetMatch(

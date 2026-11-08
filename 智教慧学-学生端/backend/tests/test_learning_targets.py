@@ -33,6 +33,8 @@ def _graph():
         {"id": "s34", "name": "3.4 栈与队列的比较", "type": "Chapter", "uid": "u-34"},
         {"id": "s35", "name": "3.5 队列与栈的综合应用", "type": "Chapter", "uid": "u-35"},
         {"id": "stack", "name": "栈", "type": "DataStructure", "uid": "u-stack"},
+        {"id": "ext", "name": "常见二叉树类型", "type": "Chapter", "uid": "u-ext"},
+        {"id": "bst", "name": "二叉搜索树", "type": "DataStructure", "uid": "u-bst"},
     ]
     edges = [
         {"source": "root", "target": "ch3", "relationship_name": "包含"},
@@ -57,6 +59,8 @@ def _graph():
         {"source": "s31", "target": "stack", "relationship_name": "包含"},
         {"source": "s34", "target": "stack", "relationship_name": "包含"},
         {"source": "s35", "target": "stack", "relationship_name": "包含"},
+        {"source": "root", "target": "ext", "relationship_name": "包含"},
+        {"source": "ext", "target": "bst", "relationship_name": "包含"},
     ]
     return {"nodes": nodes, "edges": edges}
 
@@ -140,11 +144,18 @@ class MatchTargetTests(unittest.TestCase):
         self.assertEqual(match.status, "rejected")
         self.assertIn("source_unavailable", match.reasons)
 
-    def test_union_find_is_unsupported_but_has_section(self):
+    def test_union_find_requires_action_after_section(self):
         match = self._match(node_uid="u-u")
-        self.assertEqual(match.status, "unsupported_capability")
-        self.assertIn("capability_not_reviewed", match.reasons)
+        self.assertEqual(match.status, "needs_clarification")
+        self.assertIn("action_required", match.reasons)
         self.assertEqual(match.section["name"], "5.7 并查集")
+        self.assertEqual(match.capability.capability_id, "section.5.7")
+
+    def test_union_find_resolves_with_reviewed_action(self):
+        match = self._match(object="并查集", action="路径压缩")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "5.7 并查集")
+        self.assertEqual(match.capability.capability_id, "section.5.7")
 
     def test_confirmed_node_without_action_needs_clarification(self):
         match = self._match(node_uid="u-b")
@@ -214,14 +225,14 @@ class ResolutionTests(unittest.TestCase):
         self.assertIn("practice_not_visible", result.candidates[0].readiness.gaps)
         self.assertIn("题库（当前账号不可见）", result.message)
 
-    def test_unsupported_keeps_candidate_for_gap_display(self):
-        match = match_target(self.index, ResolveTarget(course_id=1, node_uid="u-u"))
+    def test_outline_external_node_is_unsupported(self):
+        match = match_target(self.index, ResolveTarget(course_id=1, node_uid="u-bst"))
         result = build_resolution(match, {
             "textbook_chunks": 4, "bank_questions": 0, "practice_questions": 0
         })
         self.assertEqual(result.status, "unsupported_capability")
-        self.assertIsNone(result.candidates[0].capability_id)
-        self.assertIn("capability_not_reviewed", result.candidates[0].readiness.gaps)
+        self.assertIn("section_not_in_outline", result.reasons)
+        self.assertEqual(result.candidates, [])
 
     def test_section_ambiguity_has_options_without_candidate(self):
         match = match_target(self.index, ResolveTarget(course_id=1, node_uid="u-stack"))

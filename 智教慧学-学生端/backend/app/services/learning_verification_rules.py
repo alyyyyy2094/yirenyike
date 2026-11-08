@@ -91,17 +91,25 @@ def _queue_instance(seed: str, difficulty: int) -> VerificationInstance:
     elif ask == "front":
         correct = queue[front] if count else "空"
         question = "执行完后，队头元素是什么？"
-        distractors = [queue[(front + 1) % capacity] if count else "空", "空", 0, 1]
+        if count:
+            distractors = [queue[(front + 1) % capacity], queue[(front - 1) % capacity], "空", "队尾"]
+        else:
+            distractors = ["队尾", "不存在", "未定义", capacity]
         explanation = f"front 指向下标 {front}，当前队头为 {correct}；count={count}。"
     else:
         values = [queue[(front + i) % capacity] for i in range(count)] if count else []
         correct = " ".join(str(v) for v in values) if values else "空"
         question = "执行完后，从队头到队尾的元素序列是什么？"
-        distractors = [
-            " ".join(str(v) for v in reversed(values)) if values else "空",
-            " ".join(str(v) for v in values[1:] + values[:1]) if values else "空",
-            "空",
-        ]
+        if values:
+            distractors = [
+                " ".join(str(v) for v in reversed(values)),
+                " ".join(str(v) for v in values[1:] + values[:1]),
+                " ".join(str(v) for v in values[-1:] + values[:-1]),
+                "空",
+                "队头 队尾",
+            ]
+        else:
+            distractors = ["队头", "队尾", "不存在", "未定义"]
         explanation = f"按 front 到 rear 顺序读取，count={count}，序列为 {correct}。"
 
     ops_text = "；".join(
@@ -267,20 +275,27 @@ _RULES = {
 }
 
 
+def _all_rules() -> dict[str, tuple[str, str, callable]]:
+    """延迟合并小节规则，避免模块导入环。"""
+    from app.services.learning_section_rules import SECTION_RULES
+    return {**_RULES, **SECTION_RULES}
+
+
 def has_verification_rule(capability_id: str | None) -> bool:
-    return capability_id in _RULES
+    return bool(capability_id) and capability_id in _all_rules()
 
 
 def rule_meta(capability_id: str) -> tuple[str, str]:
-    rule_id, version, _ = _RULES[capability_id]
+    rule_id, version, _ = _all_rules()[capability_id]
     return rule_id, version
 
 
 def generate_variants(capability_id: str, count: int, seed_prefix: str) -> list[VerificationInstance]:
     """生成至少 count 个结构签名不同的实例；同一 seed_prefix 可复现。"""
-    if capability_id not in _RULES:
+    rules = _all_rules()
+    if capability_id not in rules:
         raise ValueError(f"没有验证规则：{capability_id}")
-    _, _, generator = _RULES[capability_id]
+    _, _, generator = rules[capability_id]
     result: list[VerificationInstance] = []
     seen: set[str] = set()
     for index in range(max(count * 5, 10)):
