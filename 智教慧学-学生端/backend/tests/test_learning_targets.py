@@ -30,6 +30,7 @@ def _graph():
         {"id": "ch8", "name": "第8章 排序", "type": "Chapter", "uid": "u-ch8"},
         {"id": "s82", "name": "8.2 插入排序", "type": "Chapter", "uid": "u-82"},
         {"id": "s31", "name": "3.1 栈的定义与实现", "type": "Chapter", "uid": "u-31"},
+        {"id": "linkedstack", "name": "链栈", "type": "DataStructure", "uid": "u-lstack"},
         {"id": "s34", "name": "3.4 栈与队列的比较", "type": "Chapter", "uid": "u-34"},
         {"id": "s35", "name": "3.5 队列与栈的综合应用", "type": "Chapter", "uid": "u-35"},
         {"id": "stack", "name": "栈", "type": "DataStructure", "uid": "u-stack"},
@@ -62,6 +63,7 @@ def _graph():
         {"source": "ch8", "target": "s82", "relationship_name": "包含"},
         {"source": "s82", "target": "b", "relationship_name": "包含"},
         {"source": "ch3", "target": "s31", "relationship_name": "包含"},
+        {"source": "s31", "target": "linkedstack", "relationship_name": "包含"},
         {"source": "ch3", "target": "s34", "relationship_name": "包含"},
         {"source": "ch3", "target": "s35", "relationship_name": "包含"},
         {"source": "s31", "target": "stack", "relationship_name": "包含"},
@@ -223,6 +225,14 @@ class MatchTargetTests(unittest.TestCase):
         self.assertEqual(match.status, "resolved")
         self.assertEqual(match.section["name"], "3.1 栈的定义与实现")
         self.assertEqual(match.capability.capability_id, "section.3.1")
+
+    def test_object_ambiguity_returns_section_options(self):
+        match = self._match(object="算法链栈")
+        self.assertEqual(match.status, "needs_clarification")
+        self.assertIn("object_ambiguous", match.reasons)
+        names = {row["name"] for row in match.section_options}
+        self.assertIn("1.3 算法及其特性", names)
+        self.assertIn("3.1 栈的定义与实现", names)
 
     def test_capability_for_node(self):
         self.assertEqual(capability_for_node("循环队列").capability_id, "queue.circular_counter")

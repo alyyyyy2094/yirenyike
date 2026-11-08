@@ -256,10 +256,20 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
         if node is None:
             if ambiguous:
                 names = "、".join(item.node_names[0] for item in ambiguous if item.node_names)
+                section_options: list[dict] = []
+                seen_sections: set[str] = set()
+                for item in ambiguous:
+                    for section_name in item.section_names:
+                        section = index.sections.get(section_name)
+                        key = str(section.get("uid") or section.get("id")) if section else ""
+                        if section is not None and key not in seen_sections:
+                            section_options.append(section)
+                            seen_sections.add(key)
                 return TargetMatch(
                     "needs_clarification",
-                    f"目标同时可能对应：{names}；请补充具体知识点。",
+                    f"目标同时可能对应：{names}；请补充具体知识点或直接选择小节。",
                     reasons=["object_ambiguous"],
+                    section_options=section_options,
                 )
             return TargetMatch(
                 "needs_clarification",
