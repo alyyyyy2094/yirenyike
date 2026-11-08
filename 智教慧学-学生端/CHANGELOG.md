@@ -1,5 +1,7 @@
 # 更新日志
 
+- docs（2026-11-08）：更新 Phase 4 交接（8006 PID36288、页面与测试结果），推送 `feature/general-learning-task-20261108` 并创建 PR #68 待审。
+
 - feat（2026-11-08）：接通全章节通用学习任务 Phase 4 前端：理解目标后展示通用目标卡/就绪，确认后以 `scope=node:<uid>` 建任务，页面显示 2 道验证进度/换题与 `learned/verified`；真实页面循环队列 2/2→verified、刷新保持。前端 220 项、后端 769 项通过；临时学生124清理后基线恢复；8006 已重启加载新接口。
 
 - docs（2026-11-08）：新增 Phase 4 页面验收，更新通用任务前端接线、README/STATUS/交接与 Phase 1 `can_verify=true` 口径。
