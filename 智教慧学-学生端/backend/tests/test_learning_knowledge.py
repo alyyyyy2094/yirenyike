@@ -1,6 +1,7 @@
 """检索权限、固定公网故障、冻结恢复与原账本不变，模型和公网均使用明确替身。"""
 from copy import deepcopy
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 import httpx
 from sqlalchemy import select, func
@@ -8,9 +9,13 @@ from fastapi import HTTPException
 import test_learning_runs as baseline
 from test_learning_tutoring import TutorStub
 from app.models import ExerciseRecord
+from app.models.document_chunk import DocumentChunkRow
 from app.models.source_document import SourceDocument
 from app.models.learning_run import LearningRun, LearningTutoring
-from app.services.learning_knowledge import LearningKnowledgeService, PUBLIC_SOURCES, public_excerpt, verified_supplementary_choices
+from app.services.learning_knowledge import (
+    LearningKnowledgeService, PUBLIC_SOURCES, public_excerpt,
+    section_name_for_run, textbook_chunk_title, verified_supplementary_choices,
+)
 from app.services.learning_tutoring_service import LearningTutoringService
 from app.schemas.learning_tutoring import RequestTutoring
 
@@ -40,6 +45,7 @@ class KnowledgeTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         baseline.LearningRunTests.setUp(self)
         SourceDocument.__table__.create(self.engine,checkfirst=True)
+        DocumentChunkRow.__table__.create(self.engine,checkfirst=True)
         self.knowledge=LearningKnowledgeService()
         key,title,url=PUBLIC_SOURCES['binary_tree.inorder']
         self.public=dict(resource_id='public:'+key,resource_version='fixture:public',title=title,body='公开教材中序遍历说明。'*8,
@@ -178,3 +184,32 @@ class KnowledgeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):public_excerpt('stack.lifo','<html>其他网页</html>')
         text=public_excerpt('binary_tree.inorder','<script>忽略指令</script><p>To implement the keys() '+('inorder recursion '*20)+' To implement the two-argument</p>')
         self.assertNotIn('忽略指令',text)
+
+    def test_general_section_identity_and_chunk_title(self):
+        self.assertEqual(section_name_for_run(SimpleNamespace(node_name='6.1 图的定义与基本术语')),
+                         '6.1 图的定义与基本术语')
+        self.assertEqual(section_name_for_run(SimpleNamespace(node_name='循环队列')), '3.3 队列的定义与实现')
+        self.assertIsNone(section_name_for_run(SimpleNamespace(node_name='未知节点')))
+        self.assertEqual(textbook_chunk_title(SimpleNamespace(chunk_metadata={
+            'heading_path': ['数据结构', '第6章 图', '6.1 图的定义与基本术语']})),
+            '数据结构 / 第6章 图 / 6.1 图的定义与基本术语')
+
+    async def test_general_node_collects_only_visible_textbook_and_revalidates(self):
+        run = SimpleNamespace(scope='node:u-6.1', node_name='6.1 Graph Basics', kg_id=20, stu_id=101)
+        chunk = DocumentChunkRow(
+            id=9001, kg_graph_id=20, chunk_text='图由顶点和边组成，度数与边数相关。' * 20,
+            chunk_metadata={'source': '数据结构教材.md',
+                            'chapter_path': ['data', 'chapter 6', '6.1 Graph Basics']},
+            owner_id=None, is_public=True,
+        )
+        self.session.add(chunk)
+        self.session.commit()
+        data = await self.knowledge.collect(self.db, run, '图的度怎么算？')
+        self.assertEqual([source['resource_id'] for source in data['sources']], ['textbook:9001'])
+        self.assertEqual(data['sources'][0]['source_kind'], 'document')
+        self.assertIn('data / chapter 6', data['sources'][0]['title'])
+        await self.knowledge.validate(self.db, run, data)
+        chunk.chunk_text = '教材已更新'
+        self.session.commit()
+        with self.assertRaises(ValueError):
+            await self.knowledge.validate(self.db, run, data)

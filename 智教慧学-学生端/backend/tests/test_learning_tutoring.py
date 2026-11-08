@@ -11,7 +11,7 @@ from app.models import ExerciseRecord
 from app.models.learning_run import LearningTutoring,LearningAttempt,LearningExposure,LearningResource,LearningRun,LearningActivity
 from app.schemas.learning_tutoring import RequestTutoring
 from app.schemas.learning_run import SubmitAttempt,ControlRun
-from app.services.learning_tutoring_service import LearningTutoringService
+from app.services.learning_tutoring_service import LearningTutoringService, tutoring_options
 from app.services.learning_run_service import now
 
 
@@ -367,3 +367,11 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
                      '后进先出描述每次弹出当前栈顶；交替入栈和出栈时，整体输出并不一定是整体输入的逆序。',
                      '进出栈交替时，不能无条件说出栈顺序与进栈顺序相反。'):
             check_tutoring_text(text)
+
+class TutoringOptionsTests(unittest.TestCase):
+    def test_dict_and_list_options_are_normalized_for_agent_contract(self):
+        self.assertEqual(tutoring_options({'A': 'n(n-1)/2', 'B': 'n(n-1)'}),
+                         ['A. n(n-1)/2', 'B. n(n-1)'])
+        self.assertEqual(tutoring_options(['A. n(n-1)/2', 'B. n(n-1)']),
+                         ['A. n(n-1)/2', 'B. n(n-1)'])
+        self.assertEqual(tutoring_options(None), [])

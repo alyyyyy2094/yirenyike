@@ -483,6 +483,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       <p v-if="currentRun.tutoring_budget" class="muted">本任务 AI 辅导还可请求 {{ currentRun.tutoring_budget.remaining }} 次<span v-if="currentRun.tutoring_budget.activity_limit">，每活动调用上限 {{ currentRun.tutoring_budget.activity_limit }} 次</span>；失败、超时及待确认请求均占调用额度。</p>
       <p v-if="currentRun.tutoring_budget?.reserved !== undefined" class="muted">已预留 {{ currentRun.tutoring_budget.reserved }} 次 · 已保存回答 {{ currentRun.tutoring_budget.completed }} 条 · 失败或过期 {{ currentRun.tutoring_budget.failed }} 次 · 待确认 {{ currentRun.tutoring_budget.pending }} 次。已知实际模型请求 {{ currentRun.tutoring_budget.known_model_requests }} 次，另有 {{ currentRun.tutoring_budget.unknown_reservations }} 次预留尚无可核验用量。已保存回答不代表已经掌握。</p>
       <label class="muted"><input v-model="relatedSources" type="checkbox" :disabled="disabled" /> 解释时补充相关资料并显示出处；未提交题仍只给提示</label>
+      <p v-if="currentRun.scope.startsWith('node:')" class="muted">通用任务辅导只使用当前活动、已提交回执和同图本人可见教材/审核资源；模型回答不代表已掌握，独立验证仍按 2 道未受助变式。</p>
       <section v-if="currentRun.status === 'awaiting_confirmation' && currentRun.proposal" class="card">
         <h2>本次安排</h2><p>{{ currentRun.proposal.goal_summary }}</p>
         <ol class="activity-list"><li v-for="(activity, index) in currentRun.proposal.activities" :key="index"><span>{{ modeLabels[activity.mode] }}</span>{{ activity.title }}</li></ol>

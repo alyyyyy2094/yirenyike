@@ -20,6 +20,15 @@ def public_tutoring(row):
         error_code=row.error_code,created_at=row.started_at.isoformat(),finished_at=row.finished_at.isoformat() if row.finished_at else None)
 
 
+def tutoring_options(value) -> list[str]:
+    """题库选项可能是 {A: ...} 或 ['A. ...']；Agent 契约只收字符串列表。"""
+    if isinstance(value, dict):
+        return [f"{key}. {item}" for key, item in value.items()]
+    if isinstance(value, list):
+        return [str(item) for item in value]
+    return []
+
+
 class LearningTutoringService:
     def __init__(self, client=None, knowledge=None):
         self.control = LearningRunService()
@@ -69,7 +78,7 @@ class LearningTutoringService:
         content = resource.content
         source = dict(resource_id=resource.id,resource_version=resource.version,title=resource.title,
             body=content['body'] if attempt is None else content['question_description'],
-            options=[] if attempt is None else content['question_options'])
+            options=[] if attempt is None else tutoring_options(content.get('question_options')))
         receipt = None
         if attempt is not None:
             if (attempt.resource_id,attempt.resource_version) != (resource.id,resource.version):
