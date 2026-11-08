@@ -1,5 +1,7 @@
 # 更新日志
 
+- test（2026-11-09）：补齐章节任务序列 `completed/verified` 真实闭环：临时学生完成 6.1 阅读、练习及 2 道未受助验证，运行为 `completed/verified`、`independent_passed=2`，章节汇总为 `已完成1/进行中0/未开始5/已验证1`；页面显示“已完成 · 独立验证已通过”与“本次验证通过 独立验证 2/2”。临时账号、8 条通用资源与 3 道私人题清理后学生60/任务8/资源25/题228 恢复。
+
 - feat（2026-11-08）：实现章节任务序列：`POST /learning/chapters/summary` 新增 `progress`/`sequence`/`next_section_uid`，按“进行中 → 薄弱且可验证 → 未开始 → 已完成”排序，单节进展与独立验证分列；每步仍创建一个 `scope=node:<小节UID>` 任务，不生成跨节巨型 run。后端 850 项、前端 221 项、类型检查通过；真实 HTTP 验证 6 小节序列、6.1 建任务后 `in_progress` 回读、第二账号隔离与清理恢复（学生60/任务8/资源25/题228）；页面验证开始本节、返回自动刷新与“继续本节”回到原任务。新增[接口](docs/interfaces/章节任务序列-2026-11-08.md)与[验收](docs/verification/章节任务序列验收-2026-11-08.md)；8006 重启 PID28308。
 
 - docs（2026-11-08）：更新交接/STATUS 的本轮范围（47 小节规则、84 题复核、3.1 片段公开、章节汇总、规则诊断与 839/221 回归），推送 `feature/all-sections-rules-20261108` 并创建 [PR #69](https://github.com/alyyyyy2094/yirenyike/pull/69) 待审，未合并 main。
