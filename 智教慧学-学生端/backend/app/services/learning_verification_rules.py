@@ -1,0 +1,309 @@
+"""全章节通用任务的三个可复算验证规则族（Phase 3）。
+
+规则只生成单选题，答案由程序模拟/计算；题型与现有 A/B/C/D 控制器兼容。
+每个实例带结构签名，供 learning_resources 的 variant_id 与曝光去重使用。
+不调用模型，不为单个样例手写固定题包。
+"""
+from __future__ import annotations
+
+import hashlib
+import heapq
+import json
+import random
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class VerificationInstance:
+    rule_id: str
+    rule_version: str
+    capability_id: str
+    signature: str
+    description: str
+    options: dict[str, str]
+    answer: str
+    explanation: str
+    hint: str
+    difficulty: int
+    source: dict
+
+
+def _sig(value) -> str:
+    raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _optionize(correct, distractors, rng: random.Random) -> tuple[dict[str, str], str]:
+    values: list[str] = []
+    for value in [correct, *distractors]:
+        text = str(value)
+        if text not in values:
+            values.append(text)
+    fill = [str(i) for i in range(0, 40)]
+    while len(values) < 4:
+        for candidate in fill:
+            if candidate not in values:
+                values.append(candidate)
+                break
+    values = values[:4]
+    rng.shuffle(values)
+    options = {letter: value for letter, value in zip("ABCD", values)}
+    answer = next(letter for letter, value in options.items() if value == str(correct))
+    return options, answer
+
+
+# ---------- 循环队列计数器 ----------
+
+def _queue_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(seed)
+    capacity = rng.randint(5, 9)
+    operations = []
+    for _ in range(rng.randint(8, 12)):
+        if rng.random() < 0.55:
+            operations.append(("enqueue", rng.randint(1, 9)))
+        else:
+            operations.append(("dequeue", None))
+
+    queue = [None] * capacity
+    front = rear = count = 0
+    ok_enqueue = ok_dequeue = 0
+    for action, value in operations:
+        if action == "enqueue":
+            if count == capacity:
+                continue
+            queue[rear] = value
+            rear = (rear + 1) % capacity
+            count += 1
+            ok_enqueue += 1
+        else:
+            if count == 0:
+                continue
+            front = (front + 1) % capacity
+            count -= 1
+            ok_dequeue += 1
+
+    ask = rng.choice(["count", "front", "contents"])
+    if ask == "count":
+        correct = count
+        question = "执行完后，队列中元素个数（count）是多少？"
+        distractors = [count - 1, count + 1, capacity, ok_enqueue, ok_dequeue]
+        explanation = f"count 初值 0；成功入队 {ok_enqueue} 次、成功出队 {ok_dequeue} 次，最终 count={count}。"
+    elif ask == "front":
+        correct = queue[front] if count else "空"
+        question = "执行完后，队头元素是什么？"
+        distractors = [queue[(front + 1) % capacity] if count else "空", "空", 0, 1]
+        explanation = f"front 指向下标 {front}，当前队头为 {correct}；count={count}。"
+    else:
+        values = [queue[(front + i) % capacity] for i in range(count)] if count else []
+        correct = " ".join(str(v) for v in values) if values else "空"
+        question = "执行完后，从队头到队尾的元素序列是什么？"
+        distractors = [
+            " ".join(str(v) for v in reversed(values)) if values else "空",
+            " ".join(str(v) for v in values[1:] + values[:1]) if values else "空",
+            "空",
+        ]
+        explanation = f"按 front 到 rear 顺序读取，count={count}，序列为 {correct}。"
+
+    ops_text = "；".join(
+        f"{index + 1}) 入队 {value}" if action == "enqueue" else f"{index + 1}) 出队"
+        for index, (action, value) in enumerate(operations)
+    )
+    description = (
+        f"循环队列容量 M={capacity}，采用 count 计数器方案（入队 count+1、出队 count-1，"
+        f"front/rear 对 M 取模）。依次执行：{ops_text}。{question}"
+    )
+    options, answer = _optionize(correct, distractors, rng)
+    signature = _sig({"capacity": capacity, "operations": operations, "ask": ask, "answer": correct})
+    return VerificationInstance(
+        rule_id="queue.circular_counter.v1",
+        rule_version="v1",
+        capability_id="queue.circular_counter",
+        signature=signature,
+        description=description,
+        options=options,
+        answer=answer,
+        explanation=explanation,
+        hint="按操作顺序逐步模拟 count 和 front/rear，注意入队先判满、出队先判空。",
+        difficulty=difficulty,
+        source={
+            "kind": "verified_variant",
+            "rule_id": "queue.circular_counter.v1",
+            "rule_version": "v1",
+            "instance": {
+                "capacity": capacity,
+                "operations": operations,
+                "ask": ask,
+                "front": front,
+                "rear": rear,
+                "count": count,
+            },
+        },
+    )
+
+
+# ---------- 哈夫曼 WPL ----------
+
+def _huffman_merge(weights: list[int]) -> tuple[int, tuple[tuple[int, int], ...]]:
+    heap = [(weight, index) for index, weight in enumerate(weights)]
+    heapq.heapify(heap)
+    sequence = len(weights)
+    merges: list[tuple[int, int]] = []
+    wpl = 0
+    while len(heap) > 1:
+        left, _ = heapq.heappop(heap)
+        right, _ = heapq.heappop(heap)
+        merges.append((left, right))
+        wpl += left + right
+        heapq.heappush(heap, (left + right, sequence))
+        sequence += 1
+    return wpl, tuple(merges)
+
+
+def _huffman_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(seed)
+    weights = [rng.randint(1, 20) for _ in range(rng.randint(4, 8))]
+    wpl, merges = _huffman_merge(weights)
+    correct = wpl
+    distractors = [
+        2 * len(weights) - 1,
+        sum(weights),
+        2 * sum(weights),
+        wpl - 1,
+        wpl + 1,
+        wpl + weights[0],
+    ]
+    description = (
+        f"给定权值 {{{', '.join(str(w) for w in weights)}}}，构造哈夫曼树"
+        f"（每次合并权值最小的两棵树）。其带权路径长度 WPL 为？"
+    )
+    merge_text = "、".join(f"{a}+{b}={a + b}" for a, b in merges)
+    options, answer = _optionize(correct, distractors, rng)
+    signature = _sig({"weights": sorted(weights), "merges": merges, "wpl": wpl})
+    return VerificationInstance(
+        rule_id="tree.huffman_wpl.v1",
+        rule_version="v1",
+        capability_id="tree.huffman_wpl",
+        signature=signature,
+        description=description,
+        options=options,
+        answer=answer,
+        explanation=f"合并过程：{merge_text}；WPL 等于每次合并新结点权值之和 = {wpl}。",
+        hint="WPL 等于所有合并产生的新结点权值之和；权值小的先合并。",
+        difficulty=difficulty,
+        source={
+            "kind": "verified_variant",
+            "rule_id": "tree.huffman_wpl.v1",
+            "rule_version": "v1",
+            "instance": {"weights": weights, "merges": merges, "wpl": wpl},
+        },
+    )
+
+
+# ---------- 折半查找失败退出边界 ----------
+
+def _binary_exit(array: list[int], target: int) -> tuple[int, int, list[tuple[int, int, int, int]], bool]:
+    low, high = 0, len(array) - 1
+    steps = []
+    while low <= high:
+        mid = (low + high) // 2
+        steps.append((low, high, mid, array[mid]))
+        if array[mid] == target:
+            return low, high, steps, True
+        if array[mid] < target:
+            low = mid + 1
+        else:
+            high = mid - 1
+    return low, high, steps, False
+
+
+def _binary_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(seed)
+    size = rng.randint(5, 9)
+    array = sorted(rng.sample(range(1, 40), size))
+    missing = [value for value in range(array[0] - 1, array[-1] + 2) if value not in array]
+    target = rng.choice(missing)
+    low, high, steps, found = _binary_exit(array, target)
+    if found:
+        raise ValueError("折半查找失败边界规则不能生成命中目标")
+    correct = f"low={low}, high={high}"
+    distractors = [
+        f"low={low - 1}, high={high + 1}",
+        f"low={low + 1}, high={high - 1}",
+        f"low={high}, high={low}",
+        f"low={low}, high={high + 1}",
+        "low=high",
+    ]
+    description = (
+        f"有序表 [{', '.join(str(v) for v in array)}]，用闭区间折半查找 target={target}。"
+        f"查找失败退出时 low/high 分别是？"
+    )
+    step_text = "；".join(f"low={lo}, high={hi}, mid={mid}, a[mid]={value}" for lo, hi, mid, value in steps)
+    options, answer = _optionize(correct, distractors, rng)
+    signature = _sig({"array": array, "target": target, "low": low, "high": high})
+    return VerificationInstance(
+        rule_id="search.binary_exit.v1",
+        rule_version="v1",
+        capability_id="search.binary_exit",
+        signature=signature,
+        description=description,
+        options=options,
+        answer=answer,
+        explanation=f"闭区间循环 low<=high；过程：{step_text}；退出时 low={low}、high={high}。",
+        hint="每次比较后移动 low 或 high；循环条件是 low<=high，退出时 low 比 high 大 1。",
+        difficulty=difficulty,
+        source={
+            "kind": "verified_variant",
+            "rule_id": "search.binary_exit.v1",
+            "rule_version": "v1",
+            "instance": {"array": array, "target": target, "low": low, "high": high},
+        },
+    )
+
+
+_RULES = {
+    "queue.circular_counter": ("queue.circular_counter.v1", "v1", _queue_instance),
+    "tree.huffman_wpl": ("tree.huffman_wpl.v1", "v1", _huffman_instance),
+    "search.binary_exit": ("search.binary_exit.v1", "v1", _binary_instance),
+}
+
+
+def has_verification_rule(capability_id: str | None) -> bool:
+    return capability_id in _RULES
+
+
+def rule_meta(capability_id: str) -> tuple[str, str]:
+    rule_id, version, _ = _RULES[capability_id]
+    return rule_id, version
+
+
+def generate_variants(capability_id: str, count: int, seed_prefix: str) -> list[VerificationInstance]:
+    """生成至少 count 个结构签名不同的实例；同一 seed_prefix 可复现。"""
+    if capability_id not in _RULES:
+        raise ValueError(f"没有验证规则：{capability_id}")
+    _, _, generator = _RULES[capability_id]
+    result: list[VerificationInstance] = []
+    seen: set[str] = set()
+    for index in range(max(count * 5, 10)):
+        instance = generator(f"{seed_prefix}:{index}", 2 if index % 3 else 3)
+        if instance.signature in seen:
+            continue
+        seen.add(instance.signature)
+        result.append(instance)
+        if len(result) >= count:
+            break
+    if len(result) < count:
+        raise ValueError("可生成的验证变式不足")
+    return result
+
+
+def instance_content(instance: VerificationInstance) -> dict:
+    return {
+        "question_description": instance.description,
+        "question_options": instance.options,
+        "question_answer": instance.answer,
+        "question_type": "single_choice",
+        "question_explanation": instance.explanation,
+        "hint": instance.hint,
+        "variant_id": f"rule:{instance.signature}",
+        "source": instance.source,
+    }

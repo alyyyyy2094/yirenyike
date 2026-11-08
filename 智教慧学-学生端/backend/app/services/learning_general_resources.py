@@ -13,11 +13,16 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.models.document_chunk import DocumentChunkRow
-from app.models.learning_run import LearningCatalog, LearningResource
+from app.models.learning_run import LearningCatalog, LearningExposure, LearningResource
 from app.models.question import Question
 from app.schemas.learning_target import TargetCandidate
 from app.services.learning_capabilities import capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
+from app.services.learning_verification_rules import (
+    generate_variants,
+    has_verification_rule,
+    instance_content,
+)
 
 ALLOWED_CAPABILITY_IDS = frozenset({
     "queue.circular_counter",
@@ -35,19 +40,29 @@ class GeneralPlan:
     planning_input: dict
 
 
-def general_policy(capability, has_practice: bool) -> dict:
+def general_policy(capability, has_practice: bool, has_verification: bool = False) -> dict:
     prefix = ["learn"] + (["practice"] if has_practice else [])
-    return {
-        "revision": f"general:{capability.capability_id}:{capability.version}",
-        "prefix_modes": prefix,
-        "required_distinct_new_variants": 0,
-        "variant_label": "通用练习",
-        "require_unassisted": True,
-        "completion_mode": "learned",
-        "completion_description": (
+    required = 2 if has_verification else 0
+    if has_verification:
+        completion = (
+            "完成本次阅读" + ("和练习" if has_practice else "") +
+            "，并独立答对两道结构不同、未使用帮助的验证题；本次按独立验证完成。"
+        )
+    else:
+        completion = (
             "完成本次阅读" + ("和练习" if has_practice else "") +
             "即可；独立验证规则尚未接入，本次不判定独立验证通过。"
-        ),
+        )
+    return {
+        "revision": f"general:{capability.capability_id}:{capability.version}"
+                    + (":verify-v1" if has_verification else ""),
+        "prefix_modes": prefix,
+        "required_distinct_new_variants": required,
+        "variant_label": "规则变式",
+        "require_unassisted": True,
+        "completion_mode": "verified" if has_verification else "learned",
+        "verification_available": has_verification,
+        "completion_description": completion,
         "capability_id": capability.capability_id,
     }
 
@@ -180,8 +195,20 @@ async def _practice_resource(db, course, candidate: TargetCandidate, capability)
     )
 
 
-async def prepare_general(db, course, candidate: TargetCandidate, goal: str, minutes: int) -> GeneralPlan:
-    """为已确认的通用目标准备阅读/练习快照与确定性安排；不调用模型。"""
+async def _rule_resource(db, course, candidate: TargetCandidate, instance) -> LearningResource:
+    content = instance_content(instance)
+    return await _upsert_resource(
+        db, course=course, scope=f"node:{candidate.node_uid}",
+        code=f"general:{candidate.capability_id}:v:{instance.signature}",
+        title=f"{candidate.action or candidate.capability_id} · 验证 {instance.signature[:6]}",
+        kind="question", content=content, modes=["independent_check"],
+        difficulty=instance.difficulty, minutes=3, review_source="general-rule-v1",
+    )
+
+
+async def prepare_general(db, course, student: int, candidate: TargetCandidate,
+                          goal: str, minutes: int, request_seed: str = "") -> GeneralPlan:
+    """为已确认的通用目标准备阅读/练习/验证快照与确定性安排；不调用模型。"""
     if candidate.capability_id not in ALLOWED_CAPABILITY_IDS:
         raise HTTPException(409, "该能力尚未接入通用任务，请先完成审核")
     capability = capability_for_id(candidate.capability_id)
@@ -192,10 +219,37 @@ async def prepare_general(db, course, candidate: TargetCandidate, goal: str, min
         raise HTTPException(409, "课程缺少学习目录，不能准备通用资源")
     reading = await _reading_resource(db, course, candidate)
     practice = await _practice_resource(db, course, candidate, capability)
-    resources = [reading] + ([practice] if practice is not None else [])
-    policy = general_policy(capability, practice is not None)
+    verification = has_verification_rule(candidate.capability_id)
+    min_with_practice = 4 + 3 + (2 * 3 if verification else 0)
+    has_practice = practice is not None and minutes >= min_with_practice
+    if not has_practice:
+        practice = None
+
+    rule_resources: list[LearningResource] = []
+    selected_checks: list[LearningResource] = []
+    if verification:
+        seed = request_seed or "dry-run"
+        variants = generate_variants(
+            candidate.capability_id, 6,
+            f"{course.course_id}:{candidate.node_uid}:{seed}",
+        )
+        rule_resources = [await _rule_resource(db, course, candidate, item) for item in variants]
+        exposed = set((await db.execute(
+            select(LearningExposure.resource_id).where(
+                LearningExposure.stu_id == student,
+                LearningExposure.resource_id.in_([row.id for row in rule_resources]),
+            )
+        )).scalars().all())
+        unseen = [row for row in rule_resources if row.id not in exposed]
+        if len(unseen) < 2:
+            raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
+        selected_checks = unseen[:2]
+
+    resources = [reading] + ([practice] if practice is not None else []) + rule_resources
+    proposal_resources = [reading] + ([practice] if practice is not None else []) + selected_checks
+    policy = general_policy(capability, practice is not None, verification)
     scope = f"node:{candidate.node_uid}"
-    proposal = build_general_proposal(resources, goal, scope, policy)
+    proposal = build_general_proposal(proposal_resources, goal, scope, policy)
     return GeneralPlan(
         resources=resources,
         policy=policy,

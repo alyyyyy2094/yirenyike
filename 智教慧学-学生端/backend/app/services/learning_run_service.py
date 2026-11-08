@@ -261,7 +261,7 @@ class LearningRunService:
         candidate = resolution.candidates[0]
         if candidate.node_uid != node_uid:
             raise HTTPException(409, "目标节点与已确认范围不一致")
-        plan = await prepare_general(db, course, candidate, body.goal, body.minutes)
+        plan = await prepare_general(db, course, student, candidate, body.goal, body.minutes, body.request_id)
         run = LearningRun(
             id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal,
             scope=body.scope, agent_policy=new_policy(), minutes=body.minutes,
@@ -427,7 +427,7 @@ class LearningRunService:
         if [step.get("mode") for step in steps] != modes:
             raise HTTPException(409, "活动组成不符合通用学习策略")
         resources = {row.id: row for row in await self._resources(db, run.course_id, run.scope)}
-        used, suggestions, total = set(), set(), 0
+        used, suggestions, shapes, total = set(), set(), set(), 0
         for step in steps:
             resource = resources.get(step.get("candidate_id"))
             if (resource is None or step.get("resource_version") != resource.version
@@ -437,6 +437,11 @@ class LearningRunService:
             used.add(resource.id)
             suggestions.add(step["suggestion_id"])
             total += resource.estimated_minutes
+            if step.get("mode") == "independent_check":
+                exposure = await db.get(LearningExposure, (run.stu_id, resource.id))
+                if exposure or not variant(resource) or variant(resource) in shapes:
+                    raise HTTPException(409, "通用验证题已见、用过帮助或变式重复")
+                shapes.add(variant(resource))
         if total > run.minutes:
             raise HTTPException(409, "安排超出约定时间")
 

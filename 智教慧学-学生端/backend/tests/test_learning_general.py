@@ -93,7 +93,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
             scope=f"node:{NODE_UID}", scope_confirmed=True, minutes=20,
         )
 
-    async def _fake_prepare(self, db, course, candidate, goal, minutes):
+    async def _fake_prepare(self, db, course, student, candidate, goal, minutes, request_seed=""):
         material = LearningResource(
             id="fixture:material", course_id=course.course_id,
             code="general:queue.circular_counter:textbook:1",
@@ -148,7 +148,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(run["phase"], "learned")
             self.assertEqual(run["independent_passed"], 0)
 
-    async def _fake_prepare_practice(self, db, course, candidate, goal, minutes):
+    async def _fake_prepare_practice(self, db, course, student, candidate, goal, minutes, request_seed=""):
         material = LearningResource(
             id="fixture:material", course_id=course.course_id,
             code="general:queue.circular_counter:textbook:1",
@@ -214,6 +214,109 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["run"]["status"], "completed")
             self.assertEqual(result["run"]["phase"], "learned")
             self.assertEqual(result["receipt"]["correct"], True)
+
+    async def _fake_prepare_verified(self, db, course, student, candidate, goal, minutes, request_seed=""):
+        material = LearningResource(
+            id="fixture:material", course_id=course.course_id,
+            code="general:queue.circular_counter:textbook:1",
+            title="测试教材", kind="material", scope=f"node:{candidate.node_uid}",
+            version="", content={"body": "计数器方案：入队 count+1，出队 count-1。"},
+            modes=["learn"], tree_shape_id=None, difficulty=None, estimated_minutes=4,
+            reviewed=True, review_source="test",
+        )
+        checks = []
+        for index in range(4):
+            check = LearningResource(
+                id=f"fixture:check-{index}", course_id=course.course_id,
+                code=f"general:queue.circular_counter:v:{index:016d}",
+                title=f"验证 {index}", kind="question", scope=f"node:{candidate.node_uid}",
+                version="", content={
+                    "question_description": f"计数器验证 {index}",
+                    "question_options": {"A": "正确", "B": "错误1", "C": "错误2", "D": "错误3"},
+                    "question_answer": "A", "question_type": "single_choice",
+                    "question_explanation": "正确", "hint": "计数器", "variant_id": f"rule:test-{index}",
+                }, modes=["independent_check"], tree_shape_id=None, difficulty=2,
+                estimated_minutes=3, reviewed=True, review_source="test",
+            )
+            checks.append(check)
+        for row in [material, *checks]:
+            row.version = resource_version(row)
+            db.add(row)
+        await db.flush()
+        capability = capability_for_id(candidate.capability_id)
+        policy = general_policy(capability, False, True)
+        proposal = build_general_proposal([material, checks[0], checks[1]], goal, f"node:{candidate.node_uid}", policy)
+        planning_input = {
+            "model_input": {"schema_version": "learning-general.v0.1"},
+            "context": {"trace_id": str(uuid4()), "completion_policy": policy,
+                        "budget": {"model_requests": 0, "tool_calls": 0}},
+            "goal": {"text": goal, "scope": f"node:{candidate.node_uid}",
+                     "scope_confirmed": True, "time_budget_minutes": minutes},
+        }
+        return GeneralPlan(resources=[material, *checks], policy=policy, proposal=proposal, planning_input=planning_input)
+
+    async def test_general_two_unassisted_checks_reach_verified(self):
+        with patch("app.services.learning_target_service.LearningTargetService.resolve_course",
+                   new=AsyncMock(return_value=_resolution())), \
+             patch("app.services.learning_run_service.prepare_general", new=self._fake_prepare_verified), \
+             patch("app.services.learning_target_service.LearningTargetService.verify_node",
+                   new=AsyncMock(return_value={"uid": NODE_UID, "name": "中序遍历"})):
+            run = await self.service.create(self.db, 101, self._body())
+            confirm = ControlRun(
+                request_id=str(uuid4()), expected_version=run["version"],
+                action="confirm", decision_id=run["proposal"]["decision_id"],
+            )
+            run = await self.service.control(self.db, 101, run["id"], confirm)
+            self.assertEqual([a["mode"] for a in run["activities"]], ["learn", "independent_check", "independent_check"])
+            reading_id = run["activities"][0]["id"]
+            run = await self.service.enter(self.db, 101, reading_id, RunCommand(
+                request_id=str(uuid4()), expected_version=run["version"]))
+            run = await self.service.acknowledge(self.db, 101, reading_id, RunCommand(
+                request_id=str(uuid4()), expected_version=run["run"]["version"]))
+            self.assertEqual(run["status"], "active")
+            for index in (1, 2):
+                check_id = run["activities"][index]["id"]
+                entered = await self.service.enter(self.db, 101, check_id, RunCommand(
+                    request_id=str(uuid4()), expected_version=run["version"]))
+                attempt_id = entered["run"]["activities"][index]["attempt"]["id"]
+                from app.schemas.learning_run import SubmitAttempt
+                result = await self.service.submit(self.db, 101, attempt_id, SubmitAttempt(
+                    request_id=str(uuid4()), expected_version=entered["run"]["version"], answer="A"))
+                run = result["run"]
+            self.assertEqual(run["status"], "completed")
+            self.assertEqual(run["phase"], "verified")
+            self.assertEqual(run["independent_passed"], 2)
+
+    async def test_general_wrong_check_is_replaced_not_counted(self):
+        with patch("app.services.learning_target_service.LearningTargetService.resolve_course",
+                   new=AsyncMock(return_value=_resolution())), \
+             patch("app.services.learning_run_service.prepare_general", new=self._fake_prepare_verified), \
+             patch("app.services.learning_target_service.LearningTargetService.verify_node",
+                   new=AsyncMock(return_value={"uid": NODE_UID, "name": "中序遍历"})):
+            run = await self.service.create(self.db, 101, self._body())
+            confirm = ControlRun(
+                request_id=str(uuid4()), expected_version=run["version"],
+                action="confirm", decision_id=run["proposal"]["decision_id"],
+            )
+            run = await self.service.control(self.db, 101, run["id"], confirm)
+            reading_id = run["activities"][0]["id"]
+            run = await self.service.enter(self.db, 101, reading_id, RunCommand(
+                request_id=str(uuid4()), expected_version=run["version"]))
+            run = await self.service.acknowledge(self.db, 101, reading_id, RunCommand(
+                request_id=str(uuid4()), expected_version=run["run"]["version"]))
+            check_id = run["activities"][1]["id"]
+            entered = await self.service.enter(self.db, 101, check_id, RunCommand(
+                request_id=str(uuid4()), expected_version=run["version"]))
+            attempt_id = entered["run"]["activities"][1]["attempt"]["id"]
+            from app.schemas.learning_run import SubmitAttempt
+            result = await self.service.submit(self.db, 101, attempt_id, SubmitAttempt(
+                request_id=str(uuid4()), expected_version=entered["run"]["version"], answer="B"))
+            self.assertEqual(result["run"]["status"], "active")
+            self.assertEqual(result["run"]["independent_passed"], 0)
+            replaced = [a for a in result["run"]["activities"] if a["id"] == check_id][0]
+            self.assertEqual(replaced["status"], "replaced")
+            pending = [a for a in result["run"]["activities"] if a["mode"] == "independent_check" and a["status"] == "pending"]
+            self.assertEqual(len(pending), 2)
 
     async def test_general_replan_is_rejected(self):
         with patch("app.services.learning_target_service.LearningTargetService.resolve_course",
