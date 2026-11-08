@@ -74,19 +74,50 @@ const minutes = ref(20)
 const choice = ref('')
 const resultElement = ref<HTMLElement | null>(null)
 const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
-const { understanding, resolution, selectedScope, resolving, selectedTopic, confirmedScope, resolve } = useLearningGoal(goal, courseId, error)
+const { understanding, resolution, targetResolution, selectedScope, selectedTargetUid, selectedTarget, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve } = useLearningGoal(goal, courseId, error)
 const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
   courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
 const sourceConfirm = ref(false)
 const courses = computed(() => catalogs.value.filter((c, i, all) => all.findIndex(other => other.course_id === c.course_id) === i))
 const scopeChoices = computed(() => resolution.value?.choices ?? courses.value)
+const generalTargets = computed(() => (!source.value && targetResolution.value?.status === 'resolved' ? targetResolution.value.candidates : []))
+const gapLabels: Record<string, string> = {
+  textbook_missing: '缺少教材片段', textbook_not_visible: '教材当前账号不可见',
+  practice_missing: '缺少匹配练习', practice_not_visible: '练习当前账号不可见',
+  verification_not_implemented: '独立验证尚未开放', verification_missing: '独立验证规则缺失',
+  capability_not_reviewed: '能力尚未审核', section_not_in_outline: '小节不在八章范围',
+  source_unavailable: '来源不可用', section_ambiguous: '小节不唯一',
+}
+function gapText(gaps: string[]) { return gaps.map(gap => gapLabels[gap] ?? gap).join('；') }
+const targetReady = computed(() => !source.value && !!selectedTarget.value && targetConfirmed.value)
+const legacyReady = computed(() => !!selectedTopic.value && confirmedScope.value)
+const canStart = computed(() => !!courseId.value && !!goal.value.trim() && (targetReady.value || legacyReady.value))
+const activityOptions = computed(() => {
+  const options = view.value?.content?.question_options
+  if (!options) return []
+  if (Array.isArray(options)) return options.map((text, index) => ({ key: 'ABCD'[index] ?? String(index + 1), text }))
+  return Object.entries(options).map(([key, text]) => ({ key, text }))
+})
+function statusLabel(run: LearningRun) {
+  if (run.status === 'completed') return run.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次验证通过'
+  return labels[run.status]
+}
 const goalMessage = computed(() => {
   const current = understanding.value
-  if (!current) return resolution.value?.message ?? ''
+  if (!current) {
+    if (!source.value && targetResolution.value && targetResolution.value.status !== 'resolved') return targetResolution.value.message
+    return resolution.value?.message ?? ''
+  }
   if (current.status === 'reject') return '该请求不属于可执行的学习目标，已拒绝。'
   if (current.status === 'clarify') return current.question
   const conditions = current.constraints.map(item => item.text).filter(Boolean)
   const base = `已理解目标：${current.object} · ${current.action}${conditions.length ? `；条件：${conditions.join('；')}` : ''}`
+  if (!source.value && targetResolution.value?.status === 'resolved' && targetResolution.value.candidates.length) {
+    return `${base}。已解析到可安排的通用知识点，请选择并确认。`
+  }
+  if (!source.value && targetResolution.value && targetResolution.value.status !== 'resolved') {
+    return `${base}。${targetResolution.value.message}`
+  }
   if (resolution.value?.status === 'resolved') return `${base}。${resolution.value.message}`
   const labels = scopeChoices.value.map(item => item.scope_label).join('、')
   return `${base}。当前专题尚未接入审核资源；目前可用：${labels}。你可以先选择其中一个专题继续。`
@@ -147,8 +178,14 @@ watch(() => auth.token, () => {
   endConfirm.value = false
 }, { flush: 'sync' })
 onMounted(() => { void tasks.load() })
-function start() { if (!sourceLoading.value && !sourceBlocked.value && courseId.value && selectedTopic.value)
-  void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value, source.value?.source) }
+function start() {
+  if (sourceLoading.value || sourceBlocked.value || !courseId.value || !goal.value.trim() || !canStart.value) return
+  if (targetReady.value && selectedTarget.value) {
+    void tasks.create(goal.value, courseId.value, minutes.value, true, `node:${selectedTarget.value.node_uid}`, undefined)
+  } else if (selectedTopic.value) {
+    void tasks.create(goal.value, courseId.value, minutes.value, confirmedScope.value, selectedScope.value, source.value?.source)
+  }
+}
 function overview() { void router.push('/student/plan') }
 async function end() { await tasks.control('end'); endConfirm.value = false }
 </script>
@@ -191,23 +228,35 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
     <template v-else-if="!currentRun">
       <section class="card composer">
         <label for="real-learning-goal" class="section-title"><Target :size="17" />学习目标</label>
-        <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：我想学会栈的入栈出栈顺序，或独立完成中序遍历" />
+        <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：用计数器方案推演循环队列，或计算哈夫曼树的 WPL" />
         <div class="form-row"><label>课程 <select v-model="courseId" :disabled="sourceLoading"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
         <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在理解…' : '理解学习目标' }}</button></div>
-        <div v-if="understanding || resolution" class="message"><p>{{ goalMessage }}</p>
-          <label v-if="understanding?.status !== 'reject' && scopeChoices.length">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in scopeChoices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
-          <label v-if="selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
-          <p v-if="selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
+        <div v-if="understanding || resolution || targetResolution" class="message"><p>{{ goalMessage }}</p>
+          <div v-if="generalTargets.length" class="target-list">
+            <p class="muted">选择要学习的具体知识点（解析结果，确认后才生成任务）：</p>
+            <label v-for="target in generalTargets" :key="target.node_uid" class="target-choice" :class="{ checked: selectedTargetUid === target.node_uid }">
+              <input v-model="selectedTargetUid" type="radio" :value="target.node_uid" :disabled="disabled || resolving" />
+              <span><strong>{{ target.node_name }}</strong> · {{ target.section_name }}</span>
+              <small>{{ target.action }}；方法：{{ target.method }}</small>
+              <small>可学 {{ target.readiness.can_study ? '是' : '否' }} · 可练 {{ target.readiness.can_practice ? '是' : '否' }} · 独立验证 {{ target.readiness.can_verify ? '是' : '暂未开放' }}<template v-if="target.readiness.gaps.length">；缺口：{{ gapText(target.readiness.gaps) }}</template></small>
+            </label>
+            <label v-if="selectedTarget" class="scope-check"><input v-model="targetConfirmed" type="checkbox" />确认按「{{ selectedTarget.node_name }} · {{ selectedTarget.section_name }}」安排</label>
+            <p v-if="selectedTarget" class="muted">{{ selectedTarget.readiness.can_verify ? '将安排阅读/练习和 2 道独立验证；答错或使用帮助会自动换新变式。' : '独立验证规则尚未接入，本次只完成阅读/练习。' }}</p>
+          </div>
+          <label v-if="!generalTargets.length && understanding?.status !== 'reject' && scopeChoices.length">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in scopeChoices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
+          <label v-if="!generalTargets.length && selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
+          <p v-if="!generalTargets.length && selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
         </div>
         <div class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
-          <button class="primary" :disabled="disabled || sourceLoading || sourceBlocked || !courseId || !confirmedScope || !selectedTopic || !goal.trim()" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
+          <button class="primary" :disabled="disabled || sourceLoading || sourceBlocked || !canStart" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
         <p v-if="!catalogs.length && !loading && !catalogError" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
       </section>
       <section class="task-list"><div class="list-heading"><h2>我的任务</h2><div class="actions"><button :class="{ selected: !finished }" @click="finished = false">进行中</button><button :class="{ selected: finished }" @click="finished = true">已完成 / 已结束</button></div></div>
         <p v-if="!visibleRuns.length && !loading && !listError" class="muted">这里还没有任务。</p>
-        <button v-for="run in visibleRuns" :key="run.id" class="card task-card" @click="tasks.open(run)"><div><strong>{{ run.goal }}</strong><span>{{ labels[run.status] }}</span></div>
-          <small>独立验证 {{ run.independent_passed }} / {{ checkCount(run) }} · {{ run.minutes }} 分钟</small></button>
+        <button v-for="run in visibleRuns" :key="run.id" class="card task-card" @click="tasks.open(run)"><div><strong>{{ run.goal }}</strong><span>{{ statusLabel(run) }}</span></div>
+          <small v-if="run.completion_policy.completion_mode === 'learned'">阅读/练习完成 · {{ run.minutes }} 分钟</small>
+          <small v-else>独立验证 {{ run.independent_passed }} / {{ checkCount(run) }} · {{ run.minutes }} 分钟</small></button>
       </section>
     </template>
 
@@ -227,8 +276,9 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           <button :disabled="disabled || !sourceConfirm" @click="tasks.resolveSource">标记原卡点已解决</button>
         </template>
       </section>
-      <section class="card task-header"><div><span class="muted">{{ labels[currentRun.status] }}</span><h2>{{ currentRun.goal }}</h2>
-          <p>完成依据：{{ currentRun.completion_policy.completion_description ?? '两棵不同结构的新树，在平台记录范围内未使用本题帮助。' }}</p></div>
+      <section class="card task-header"><div><span class="muted">{{ statusLabel(currentRun) }}</span><h2>{{ currentRun.goal }}</h2>
+          <p>完成依据：{{ currentRun.completion_policy.completion_description ?? '按当前安排完成活动，并满足服务端记录的验证要求。' }}</p>
+          <p v-if="checkCount(currentRun) > 0" class="muted">独立验证进度 {{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}；答错或使用帮助会自动换新变式，不计通过。</p></div>
         <div class="actions"><button v-if="currentRun.status === 'active'" :disabled="disabled" @click="tasks.control('pause')">暂停</button>
           <button v-if="currentRun.status === 'paused'" :disabled="disabled" @click="tasks.control('resume')">继续任务</button>
           <button v-if="!['completed', 'ended'].includes(currentRun.status)" :disabled="disabled" @click="endConfirm = true">结束本次任务</button></div>
@@ -264,7 +314,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <template v-if="view && view.activityId === currentActivity.id">
           <LearningMarkdown v-if="view.content.body" class="lesson" :content="view.content.body" />
           <template v-else><p class="question">{{ view.content.question_description }}</p>
-            <label v-for="(option, index) in view.content.question_options" :key="option" class="option" :class="{ checked: choice === 'ABCD'[index] }"><input v-model="choice" type="radio" name="learning-answer" :value="'ABCD'[index]" :disabled="disabled" />{{ option }}</label>
+            <label v-for="option in activityOptions" :key="option.key" class="option" :class="{ checked: choice === option.key }"><input v-model="choice" type="radio" name="learning-answer" :value="option.key" :disabled="disabled" />{{ option.text }}</label>
             <p v-if="hint" class="message hint"><Lightbulb :size="16" />{{ hint }}</p>
             <div class="actions"><button :disabled="disabled || !choice" class="primary" @click="tasks.submit(choice)">提交答案</button><button :disabled="disabled" @click="tasks.help">通用提示</button></div>
             <p v-if="currentActivity.attempt?.assisted" class="muted">已请求过本题帮助，本题记为辅助练习。</p>
@@ -280,7 +330,9 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <button v-else class="primary" :disabled="disabled" @click="tasks.enter">{{ currentActivity.status === 'in_progress' ? '继续当前活动' : '进入活动' }}</button>
       </section>
       <section v-if="['completed', 'ended'].includes(currentRun.status)" class="card result"><CheckCircle2 v-if="currentRun.status === 'completed'" :size="32" />
-        <h2>{{ currentRun.status === 'completed' ? '本次范围独立验证通过' : '本次任务已结束' }}</h2><p>独立验证：{{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</p>
+        <h2>{{ currentRun.status === 'completed' ? (currentRun.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次范围独立验证通过') : '本次任务已结束' }}</h2>
+        <p v-if="currentRun.completion_policy.completion_mode === 'learned'">本次只完成阅读/练习；独立验证规则未接入，未判定独立验证通过。</p>
+        <p v-else>独立验证：{{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</p>
         <p class="muted">此结论保留本次学习证据，长期掌握仍需后续复习。</p></section>
       <section v-if="currentRun.activities.length" class="card"><h2>任务进度</h2><ol class="activity-list"><li v-for="activity in currentRun.activities" :key="activity.id">
           <span>{{ activity.status === 'completed' ? '已完成' : activity.status === 'replaced' ? '已换题' : activity.status === 'in_progress' ? '当前活动' : '待完成' }}</span>{{ activity.title }}
@@ -335,6 +387,7 @@ button.primary { background: var(--color-primary); color: var(--bg-primary); bor
 textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 14px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--bg-divider); border-radius: 8px; font: inherit; line-height: 1.8; }
 .form-row { margin-top: 15px; flex-wrap: wrap; } .form-row label { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; } select { padding: 6px; background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--bg-divider); border-radius: 5px; }
 .scope-check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 18px; } input { accent-color: var(--color-primary); }
+.target-list { display: grid; gap: 10px; margin-top: 14px; } .target-choice { display: block; border: 1px solid var(--bg-divider); border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.7; cursor: pointer; } .target-choice.checked { border-color: var(--color-primary); } .target-choice input { margin-right: 8px; } .target-choice small { display: block; margin-left: 22px; }
 .message { padding: 13px 17px; background: var(--bg-container); border: 1px solid var(--bg-divider); border-radius: 8px; line-height: 1.8; font-size: 13px; margin-bottom: 18px; } .error { color: var(--color-danger, #ef8888); } .pending { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
 .task-list { margin-top: 30px; } .task-card strong { font-weight: 500; font-size: 15px; } .task-card span { color: var(--color-primary); font-size: 12px; } .task-card small { display: block; margin-top: 13px; } .list-heading { margin-bottom: 15px; }
 .selected { border-color: var(--color-primary); } .back { display: flex; margin: 0 0 18px; border: 0; padding-left: 0; background: none; } .task-header { align-items: flex-start; } .task-header h2 { margin-top: 8px; } .task-header p { margin-bottom: 0; }

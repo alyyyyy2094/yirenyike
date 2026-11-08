@@ -171,9 +171,10 @@ class ResolutionTests(unittest.TestCase):
         candidate = result.candidates[0]
         self.assertTrue(candidate.readiness.can_study)
         self.assertTrue(candidate.readiness.can_practice)
-        self.assertFalse(candidate.readiness.can_verify)
+        self.assertTrue(candidate.readiness.can_verify)
+        self.assertEqual(candidate.readiness.verification_rule, "queue.circular_counter.v1")
         self.assertEqual(candidate.readiness.planned_verification_rule, "queue.circular_counter.v1")
-        self.assertIn("verification_not_implemented", candidate.readiness.gaps)
+        self.assertNotIn("verification_not_implemented", candidate.readiness.gaps)
 
     def test_no_resources_becomes_needs_resources(self):
         match = match_target(self.index, ResolveTarget(

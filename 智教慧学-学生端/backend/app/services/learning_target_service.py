@@ -28,6 +28,7 @@ from app.services.learning_capabilities import (
     descriptors_for_text,
     practice_match,
 )
+from app.services.learning_verification_rules import has_verification_rule
 from app.services.learning_run_service import LearningRunService
 
 SECTION_RE = re.compile(r"^(\d+)\.(\d+)\s+(.+)$")
@@ -291,9 +292,9 @@ def _gap_codes(capability: Capability | None, section: dict | None, counts: dict
         gaps.append("practice_not_visible" if counts.get("practice_total") else "practice_missing")
     if capability is None:
         gaps.append("capability_not_reviewed")
-    elif capability.verification_rule:
+    elif capability.verification_rule and not has_verification_rule(capability.capability_id):
         gaps.append("verification_not_implemented")
-    else:
+    elif not capability.verification_rule:
         gaps.append("verification_missing")
     if section is None:
         gaps.append("section_not_in_outline")
@@ -320,17 +321,18 @@ def build_resolution(match: TargetMatch, counts: dict | None = None) -> TargetRe
 
     if match.node is not None and match.section is not None:
         capability = match.capability
+        verify_available = bool(capability and has_verification_rule(capability.capability_id))
         readiness = TargetReadiness(
             can_study=counts.get("textbook_chunks", 0) > 0,
             can_practice=counts.get("practice_questions", 0) > 0,
-            can_verify=False,
+            can_verify=verify_available,
             textbook_chunks=int(counts.get("textbook_chunks", 0)),
             textbook_total=int(counts.get("textbook_total", 0)),
             bank_questions=int(counts.get("bank_questions", 0)),
             bank_total=int(counts.get("bank_total", 0)),
             practice_questions=int(counts.get("practice_questions", 0)),
             practice_total=int(counts.get("practice_total", 0)),
-            verification_rule=None,
+            verification_rule=capability.verification_rule if verify_available else None,
             planned_verification_rule=capability.verification_rule if capability else None,
             gaps=_gap_codes(capability, match.section, counts),
         )
