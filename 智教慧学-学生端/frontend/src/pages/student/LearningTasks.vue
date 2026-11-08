@@ -7,7 +7,7 @@ import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosi
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
-import { learningRunsApi, type ChapterSectionSummary, type ChapterSummary, type LearningRun, type LearningTutoring } from '@/api/learningRuns'
+import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type LearningRun, type LearningTutoring } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
 import { useLearningSourceGoal } from '@/features/learning-runs/useLearningSourceGoal'
 import { loadSkillSourceReturn } from '@/utils/skillPath'
@@ -100,6 +100,17 @@ const gapLabels: Record<string, string> = {
   source_unavailable: '来源不可用', section_ambiguous: '小节不唯一',
 }
 function gapText(gaps: string[]) { return gaps.map(gap => gapLabels[gap] ?? gap).join('；') }
+const chapterProgressLabels: Record<string, string> = { not_started: '未开始', in_progress: '进行中', completed: '已完成' }
+const chapterVerificationLabels: Record<string, string> = {
+  not_available: '独立验证未开放', not_started: '尚未独立验证',
+  learned: '已学未验证', verified: '独立验证已通过',
+}
+const chapterActionLabels: Record<string, string> = { continue: '继续本节', start: '开始本节', review: '再练一次' }
+const chapterReasonLabels: Record<string, string> = {
+  continue_active: '继续上次任务', weak_evidence: '薄弱优先', review_due: '有到期复习项',
+  history_without_verification: '有历史作答，未完成验证', verified: '已完成独立验证',
+  learned: '已完成学习', not_started: '尚未开始',
+}
 const targetReady = computed(() => !source.value && !!selectedTarget.value && targetConfirmed.value)
 const legacyReady = computed(() => !!selectedTopic.value && confirmedScope.value)
 const canStart = computed(() => !!courseId.value && !!goal.value.trim() && (targetReady.value || legacyReady.value))
@@ -181,13 +192,21 @@ watch(lastResult, async value => {
   await nextTick()
   resultElement.value?.scrollIntoView({ block: 'nearest' })
 })
-watch(() => currentRun.value?.id, () => { endConfirm.value = false; sourceConfirm.value = false; choice.value = ''; questions.value = {} })
+watch(() => currentRun.value?.id, value => {
+  endConfirm.value = false
+  sourceConfirm.value = false
+  choice.value = ''
+  questions.value = {}
+  if (!value && chapterSummary.value && !chapterLoading.value) void loadChapterSummary()
+})
 watch(() => auth.token, () => {
   goal.value = ''
   choice.value = ''
   confirmedScope.value = false
   minutes.value = 20
   endConfirm.value = false
+  chapterSummary.value = null
+  chapterError.value = ''
 }, { flush: 'sync' })
 onMounted(() => { void tasks.load() })
 function start() {
@@ -210,9 +229,29 @@ async function loadChapterSummary() {
       : '章节汇总读取失败，请重试。'
   } finally { chapterLoading.value = false }
 }
-async function useChapterSection(section: ChapterSectionSummary) {
-  goal.value = section.section_name
-  await selectSection(section.section_uid)
+function chapterSection(uid: string) {
+  return chapterSummary.value?.sections.find(section => section.section_uid === uid)
+}
+function chapterEvidenceText(uid: string) {
+  const section = chapterSection(uid)
+  if (!section) return ''
+  const { evidence } = section
+  return `掌握 ${evidence.mastery_degree} / 5 · 作答 ${evidence.answered}（对 ${evidence.correct}）· 错题 ${evidence.wrong_count} · 卡点 ${evidence.open_stuck} · 复习到期 ${evidence.review_due} · 任务 ${evidence.runs_completed} 完成 / ${evidence.runs_active} 进行中`
+}
+function chapterReadinessText(uid: string) {
+  const section = chapterSection(uid)
+  if (!section) return ''
+  const gaps = section.readiness.gaps.length ? `；缺口：${gapText(section.readiness.gaps)}` : ''
+  return `可学 ${section.readiness.can_study ? '是' : '否'} · 可练 ${section.readiness.can_practice ? '是' : '否'} · 独立验证 ${section.readiness.can_verify ? '是' : '暂未开放'}${gaps}`
+}
+async function startChapterStep(step: ChapterSequenceStep) {
+  if (!chapterSummary.value || !courseId.value || disabled.value) return
+  if (step.action === 'continue' && step.progress.run_id) {
+    await router.push({ path: '/student/plan', query: { task: step.progress.run_id } })
+    return
+  }
+  const prefix = chapterSummary.value.chapter_name ? `${chapterSummary.value.chapter_name} · ` : ''
+  await tasks.create(`${prefix}${step.section_name}`, courseId.value, minutes.value, true, `node:${step.section_uid}`)
 }
 function overview() { void router.push('/student/plan') }
 async function end() { await tasks.control('end'); endConfirm.value = false }
@@ -290,10 +329,10 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       </section>
       <section class="card chapter-summary">
         <div class="list-heading"><h2>章节复习</h2></div>
-        <p class="muted">查看一章的小节就绪、掌握度、错题、卡点、复习项与任务状态；只读，不创建任务。</p>
+        <p class="muted">查看一章的小节就绪、本人证据与推荐顺序；每次只创建一个单节任务，不生成跨节巨型任务。独立验证仍是 2 道未受助变式。</p>
         <div class="form-row">
           <input v-model="chapterQuery" maxlength="120" placeholder="例如：第6章 图 / 图这一章" aria-label="章节名称" />
-          <button :disabled="chapterLoading || !chapterQuery.trim()" @click="loadChapterSummary">{{ chapterLoading ? '正在汇总…' : '查看章节汇总' }}</button>
+          <button :disabled="chapterLoading || !chapterQuery.trim()" @click="loadChapterSummary">{{ chapterLoading ? '正在汇总…' : '查看章节序列' }}</button>
         </div>
         <p v-if="chapterError" class="message error">{{ chapterError }}</p>
         <template v-if="chapterSummary">
@@ -302,14 +341,23 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           <div v-if="chapterSummary.status !== 'resolved' && chapterSummary.options.length" class="target-list">
             <button v-for="option in chapterSummary.options" :key="option.section_uid" @click="chapterQuery = option.section_name; loadChapterSummary()">{{ option.section_name }}</button>
           </div>
-          <div v-for="section in chapterSummary.sections" :key="section.section_uid" class="chapter-row">
-            <div>
-              <strong>{{ section.section_name }}</strong>
-              <small>掌握 {{ section.evidence.mastery_degree }} / 5 · 作答 {{ section.evidence.answered }}（对 {{ section.evidence.correct }}）· 错题 {{ section.evidence.wrong_count }} · 卡点 {{ section.evidence.open_stuck }} · 复习到期 {{ section.evidence.review_due }} · 任务 {{ section.evidence.runs_completed }} 完成 / {{ section.evidence.runs_active }} 进行中</small>
-              <small>可学 {{ section.readiness.can_study ? '是' : '否' }} · 可练 {{ section.readiness.can_practice ? '是' : '否' }} · 独立验证 {{ section.readiness.can_verify ? '是' : '否' }}<template v-if="section.readiness.gaps.length">；缺口：{{ gapText(section.readiness.gaps) }}</template></small>
+          <template v-if="chapterSummary.status === 'resolved'">
+            <p class="chapter-progress" role="status">
+              已完成 {{ chapterSummary.progress.completed }} / {{ chapterSummary.progress.total }} · 进行中 {{ chapterSummary.progress.in_progress }} · 未开始 {{ chapterSummary.progress.not_started }}；独立验证通过 {{ chapterSummary.progress.verified }}。
+              推荐顺序：进行中 → 薄弱/到期 → 未开始 → 已完成。
+            </p>
+            <p v-if="!chapterSummary.sequence.length" class="muted">本章暂无可安排的小节。</p>
+            <div v-for="step in chapterSummary.sequence" :key="step.section_uid" class="chapter-row" :class="{ recommended: step.order === 1 }">
+              <div>
+                <strong><span class="chapter-order">{{ step.order }}</span>{{ step.section_name }}<span class="chapter-state">{{ chapterProgressLabels[step.progress.status] }} · {{ chapterVerificationLabels[step.progress.verification_status] }}</span></strong>
+                <small>{{ chapterEvidenceText(step.section_uid) }}</small>
+                <small>{{ chapterReadinessText(step.section_uid) }}</small>
+                <small>推荐理由：{{ chapterReasonLabels[step.reason] }}<template v-if="step.priority"> · 优先级 {{ step.priority }}</template></small>
+              </div>
+              <button :disabled="disabled || !courseId" @click="startChapterStep(step)">{{ chapterActionLabels[step.action] }}</button>
             </div>
-            <button :disabled="disabled || resolving" @click="useChapterSection(section)">以本节为目标</button>
-          </div>
+            <p class="muted">“继续本节”回到已保存任务；其他按钮会按该小节 UID 新建一个单节任务，确认安排后再开始。</p>
+          </template>
         </template>
       </section>
       <section class="task-list"><div class="list-heading"><h2>我的任务</h2><div class="actions"><button :class="{ selected: !finished }" @click="finished = false">进行中</button><button :class="{ selected: finished }" @click="finished = true">已完成 / 已结束</button></div></div>
@@ -441,7 +489,12 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
 .learning-tasks { height: 100%; overflow-y: auto; padding: 28px 40px 64px; color: var(--text-primary); }
 .chapter-summary input { flex: 1; min-width: 220px; padding: 10px 12px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--bg-divider); border-radius: 7px; font: inherit; font-size: 13px; }
 .chapter-summary h3 { margin: 18px 0 10px; font-size: 15px; font-weight: 500; }
+.chapter-progress { margin: 12px 0 6px; padding: 10px 12px; background: var(--bg-container); border: 1px solid var(--bg-divider); border-radius: 8px; }
 .chapter-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; border-top: 1px solid var(--bg-divider); font-size: 13px; line-height: 1.8; }
+.chapter-row > div { flex: 1; min-width: 0; }
+.chapter-row.recommended { padding-left: 10px; border-left: 2px solid var(--color-primary); }
+.chapter-order { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 50%; background: var(--bg-container); color: var(--color-primary); font-size: 11px; vertical-align: 1px; }
+.chapter-state { margin-left: 8px; color: var(--color-primary); font-size: 12px; font-weight: 400; }
 .chapter-row small { display: block; color: var(--text-tertiary); font-size: 12px; margin-top: 4px; }
 .tutor-form { margin: 16px 0; display: grid; gap: 10px; font-size: 13px; } .tutor-form button { justify-self: start; }
 .diagnosis { margin: 14px 0 0 84px; } .diagnosis h3 { font-size: 14px; font-weight: 500; }
@@ -463,5 +516,5 @@ textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 14px;
 .selected { border-color: var(--color-primary); } .back { display: flex; margin: 0 0 18px; border: 0; padding-left: 0; background: none; } .task-header { align-items: flex-start; } .task-header h2 { margin-top: 8px; } .task-header p { margin-bottom: 0; }
 .activity-list { padding: 0; list-style: none; margin: 20px 0; } .activity-list li { padding: 12px 0; border-bottom: 1px solid var(--bg-divider); font-size: 13px; line-height: 1.8; } .activity-list li > span { display: inline-block; min-width: 84px; color: var(--color-primary); font-size: 12px; } .activity-list small { display: block; margin-left: 84px; }
 .question { white-space: pre-wrap; } .lesson, .question { line-height: 1.95; font-size: 14px; margin-bottom: 24px; } .option { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--bg-divider); border-radius: 8px; padding: 14px; margin-bottom: 10px; cursor: pointer; font-size: 13px; } .checked { border-color: var(--color-primary); } .execution .actions { margin-top: 22px; } .hint { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; } .effects { display: flex; flex-wrap: wrap; gap: 10px 20px; color: var(--text-tertiary); font-size: 11px; } .result > svg { color: var(--color-primary); margin-bottom: 14px; }
-@media (max-width: 680px) { .learning-tasks { padding: 20px 16px 40px; } .card { padding: 18px; } .task-header { flex-direction: column; } .page-heading { align-items: flex-start; } .list-heading { flex-wrap: wrap; } .pending { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 680px) { .learning-tasks { padding: 20px 16px 40px; } .card { padding: 18px; } .task-header { flex-direction: column; } .page-heading { align-items: flex-start; } .list-heading { flex-wrap: wrap; } .pending { align-items: flex-start; flex-direction: column; } .chapter-row { align-items: flex-start; flex-direction: column; } }
 </style>

@@ -229,6 +229,36 @@ export interface ChapterEvidence {
   runs_completed: number
   runs_active: number
 }
+export type ChapterProgressStatus = 'not_started' | 'in_progress' | 'completed'
+export type ChapterVerificationStatus = 'not_available' | 'not_started' | 'learned' | 'verified'
+export type ChapterSequenceAction = 'continue' | 'start' | 'review'
+export type ChapterSequenceReason = 'continue_active' | 'weak_evidence' | 'review_due' | 'history_without_verification' | 'verified' | 'learned' | 'not_started'
+export interface ChapterSectionProgress {
+  status: ChapterProgressStatus
+  verification_status: ChapterVerificationStatus
+  run_id: string | null
+  run_status: string | null
+  completion_mode: string | null
+  independent_passed: number
+  required_checks: number
+}
+export interface ChapterProgress {
+  total: number
+  completed: number
+  in_progress: number
+  not_started: number
+  verified: number
+}
+export interface ChapterSequenceStep {
+  order: number
+  section_uid: string
+  section_name: string
+  capability_id: string | null
+  action: ChapterSequenceAction
+  reason: ChapterSequenceReason
+  priority: number
+  progress: ChapterSectionProgress
+}
 export interface ChapterSectionSummary {
   section_uid: string
   section_name: string
@@ -236,6 +266,7 @@ export interface ChapterSectionSummary {
   readiness: TargetReadiness
   evidence: ChapterEvidence
   priority: number
+  progress: ChapterSectionProgress
 }
 export interface ChapterSummary {
   status: 'resolved' | 'needs_clarification' | 'rejected'
@@ -244,6 +275,9 @@ export interface ChapterSummary {
   chapter_name: string | null
   sections: ChapterSectionSummary[]
   options: TargetSectionOption[]
+  progress: ChapterProgress
+  sequence: ChapterSequenceStep[]
+  next_section_uid: string | null
 }
 function goalRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'

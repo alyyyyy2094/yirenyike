@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-08）：实现章节任务序列：`POST /learning/chapters/summary` 新增 `progress`/`sequence`/`next_section_uid`，按“进行中 → 薄弱且可验证 → 未开始 → 已完成”排序，单节进展与独立验证分列；每步仍创建一个 `scope=node:<小节UID>` 任务，不生成跨节巨型 run。后端 850 项、前端 221 项、类型检查通过；真实 HTTP 验证 6 小节序列、6.1 建任务后 `in_progress` 回读、第二账号隔离与清理恢复（学生60/任务8/资源25/题228）；页面验证开始本节、返回自动刷新与“继续本节”回到原任务。新增[接口](docs/interfaces/章节任务序列-2026-11-08.md)与[验收](docs/verification/章节任务序列验收-2026-11-08.md)；8006 重启 PID28308。
+
 - docs（2026-11-08）：更新交接/STATUS 的本轮范围（47 小节规则、84 题复核、3.1 片段公开、章节汇总、规则诊断与 839/221 回归），推送 `feature/all-sections-rules-20261108` 并创建 [PR #69](https://github.com/alyyyyy2094/yirenyike/pull/69) 待审，未合并 main。
 
 - feat（2026-11-08）：新增章节级只读汇总与通用规则诊断：`POST /learning/chapters/summary` 聚合 6.1～6.6 的掌握度/错题/卡点/复习项/任务状态，前端“章节复习”面板可转为单节目标；通用任务提交后返回确定性 `diagnosis`，新增 `/attempts/{id}/explain` 规则讲解，不调用模型。后端 839 项、前端 221 项、类型检查通过；真实 HTTP 章节汇总 6 节、6.5 答错诊断 `focus=wrong`。
