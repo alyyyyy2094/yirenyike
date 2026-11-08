@@ -63,6 +63,17 @@ export interface LearningReceipt {
   assisted: boolean
   effects: Record<string, 'success' | 'pending'>
 }
+export interface GeneralDiagnosis {
+  kind: 'rule_variant'
+  focus: 'correct' | 'wrong' | 'assisted'
+  student_answer: string | null
+  correct_answer: string | null
+  assisted: boolean
+  method: string
+  explanation: string
+  source: Record<string, unknown>
+  next_action: 'continue' | 'review_rule'
+}
 export interface LearningActivity {
   id: string
   position: number
@@ -134,6 +145,7 @@ export interface LearningMutationResult {
   hint?: string
   receipt?: LearningReceipt
   explanation?: string
+  diagnosis?: GeneralDiagnosis
 }
 
 export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
@@ -204,6 +216,35 @@ export interface TargetResolveRequest {
   constraints?: string[]
   node_uid?: string
 }
+export interface ChapterEvidence {
+  mastery_degree: number
+  answered: number
+  correct: number
+  wrong_count: number
+  open_stuck: number
+  active_mistakes: number
+  review_total: number
+  review_due: number
+  plan_pending: number
+  runs_completed: number
+  runs_active: number
+}
+export interface ChapterSectionSummary {
+  section_uid: string
+  section_name: string
+  capability_id: string | null
+  readiness: TargetReadiness
+  evidence: ChapterEvidence
+  priority: number
+}
+export interface ChapterSummary {
+  status: 'resolved' | 'needs_clarification' | 'rejected'
+  message: string
+  chapter_uid: string | null
+  chapter_name: string | null
+  sections: ChapterSectionSummary[]
+  options: TargetSectionOption[]
+}
 function goalRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -218,10 +259,13 @@ export const learningRunsApi = {
   understand: (goal: string, courseId: number) => request.post<GoalUnderstanding>('/learning/goals/understand',
     { request_id: goalRequestId(), goal, course_id: courseId }, { timeout: 95000 }),
   resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
+  chapterSummary: (courseId: number, chapter: string) => request.post<ChapterSummary>('/learning/chapters/summary', { course_id: courseId, chapter }, { timeout: 30000 }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: () => request.get<LearningRun[]>('/learning/runs'),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
   result: (id: string) => request.get<LearningMutationResult>(`/learning/attempts/${encodeURIComponent(id)}/result`),
+  explainGeneral: (id: string) => request.post<{ explanation: string; hint: string; method: string; source: Record<string, unknown> }>(
+    `/learning/attempts/${encodeURIComponent(id)}/explain`, {}),
   // 同一次操作的 request_id 与请求体由调用方保留；网络重试不能生成新标识。
   mutate: (path: string, body: Record<string, unknown>) => request.post<LearningRun | LearningMutationResult>(path, body, { timeout: 65000 }),
 }
