@@ -200,10 +200,9 @@ class MatchTargetTests(unittest.TestCase):
         self.assertEqual(match.status, "rejected")
         self.assertIn("source_unavailable", match.reasons)
 
-    def test_union_find_requires_action_after_section(self):
+    def test_union_find_explicit_node_resolves(self):
         match = self._match(node_uid="u-u")
-        self.assertEqual(match.status, "needs_clarification")
-        self.assertIn("action_required", match.reasons)
+        self.assertEqual(match.status, "resolved")
         self.assertEqual(match.section["name"], "5.7 并查集")
         self.assertEqual(match.capability.capability_id, "section.5.7")
 
@@ -213,10 +212,17 @@ class MatchTargetTests(unittest.TestCase):
         self.assertEqual(match.section["name"], "5.7 并查集")
         self.assertEqual(match.capability.capability_id, "section.5.7")
 
-    def test_confirmed_node_without_action_needs_clarification(self):
+    def test_confirmed_node_without_action_resolves_explicit_target(self):
         match = self._match(node_uid="u-b")
-        self.assertEqual(match.status, "needs_clarification")
-        self.assertIn("action_required", match.reasons)
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "7.2 线性表上的查找")
+        self.assertEqual(match.capability.capability_id, "search.binary_exit")
+
+    def test_explicit_section_selection_resolves_without_action(self):
+        match = self._match(node_uid="u-31", goal="学习栈")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "3.1 栈的定义与实现")
+        self.assertEqual(match.capability.capability_id, "section.3.1")
 
     def test_capability_for_node(self):
         self.assertEqual(capability_for_node("循环队列").capability_id, "queue.circular_counter")

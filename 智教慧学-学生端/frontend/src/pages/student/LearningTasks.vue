@@ -74,7 +74,7 @@ const minutes = ref(20)
 const choice = ref('')
 const resultElement = ref<HTMLElement | null>(null)
 const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
-const { understanding, resolution, targetResolution, selectedScope, selectedTargetUid, selectedTarget, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve } = useLearningGoal(goal, courseId, error)
+const { understanding, resolution, targetResolution, selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve, selectSection } = useLearningGoal(goal, courseId, error)
 const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
   courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
 const sourceConfirm = ref(false)
@@ -233,6 +233,14 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
         <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在理解…' : '理解学习目标' }}</button></div>
         <div v-if="understanding || resolution || targetResolution" class="message"><p>{{ goalMessage }}</p>
+          <div v-if="!source && sectionOptions.length" class="target-list">
+            <p class="muted">该目标对应多个小节，请选择要学习的小节：</p>
+            <label v-for="section in sectionOptions" :key="section.section_uid" class="target-choice" :class="{ checked: selectedSectionUid === section.section_uid }">
+              <input v-model="selectedSectionUid" type="radio" :value="section.section_uid" :disabled="disabled || resolving" @change="selectSection(section.section_uid)" />
+              <span><strong>{{ section.section_name }}</strong></span>
+            </label>
+            <p v-if="resolving" class="muted">正在解析所选小节…</p>
+          </div>
           <div v-if="generalTargets.length" class="target-list">
             <p class="muted">选择要学习的具体知识点（解析结果，确认后才生成任务）：</p>
             <label v-for="target in generalTargets" :key="target.node_uid" class="target-choice" :class="{ checked: selectedTargetUid === target.node_uid }">
@@ -244,9 +252,9 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <label v-if="selectedTarget" class="scope-check"><input v-model="targetConfirmed" type="checkbox" />确认按「{{ selectedTarget.node_name }} · {{ selectedTarget.section_name }}」安排</label>
             <p v-if="selectedTarget" class="muted">{{ selectedTarget.readiness.can_verify ? '将安排阅读/练习和 2 道独立验证；答错或使用帮助会自动换新变式。' : '独立验证规则尚未接入，本次只完成阅读/练习。' }}</p>
           </div>
-          <label v-if="!generalTargets.length && understanding?.status !== 'reject' && scopeChoices.length">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in scopeChoices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
-          <label v-if="!generalTargets.length && selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
-          <p v-if="!generalTargets.length && selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
+          <label v-if="!generalTargets.length && !sectionOptions.length && understanding?.status !== 'reject' && scopeChoices.length">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in scopeChoices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
+          <label v-if="!generalTargets.length && !sectionOptions.length && selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
+          <p v-if="!generalTargets.length && !sectionOptions.length && selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
         </div>
         <div class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
           <button class="primary" :disabled="disabled || sourceLoading || sourceBlocked || !canStart" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>

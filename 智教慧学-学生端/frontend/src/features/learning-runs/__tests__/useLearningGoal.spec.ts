@@ -78,6 +78,34 @@ it('通用目标解析成功后自动选中并需确认，切换目标撤销确�
   expect(state.targetConfirmed.value).toBe(false)
 })
 
+it('歧义目标展示小节选项，选择后重新解析为具体目标', async () => {
+  const { state } = setup()
+  const ambiguous = {
+    status: 'needs_clarification', message: '该知识点在多个小节出现，请确认要学习的小节。',
+    candidates: [], section_options: [
+      { section_uid: 'u-31', section_name: '3.1 栈的定义与实现' },
+      { section_uid: 'u-34', section_name: '3.4 栈与队列的比较' },
+      { section_uid: 'u-35', section_name: '3.5 队列与栈的综合应用' },
+    ], reasons: ['section_ambiguous'], near_miss: [],
+  }
+  context.understand.mockResolvedValue({ ...understood, object: '栈', action: '学习' })
+  context.resolveTarget.mockResolvedValueOnce(ambiguous)
+  context.resolve.mockResolvedValue({ ...result, status: 'needs_clarification', choices: [] })
+  await state.resolve()
+  expect(state.sectionOptions.value.map(item => item.section_uid)).toEqual(['u-31', 'u-34', 'u-35'])
+  expect(state.targetResolution.value?.status).toBe('needs_clarification')
+
+  context.resolveTarget.mockResolvedValueOnce({
+    ...generalTarget,
+    candidates: [{ ...generalTarget.candidates[0], node_uid: 'u-31', node_name: '3.1 栈的定义与实现', section_name: '3.1 栈的定义与实现' }],
+  })
+  await state.selectSection('u-31')
+  expect(state.targetResolution.value?.status).toBe('resolved')
+  expect(state.selectedTargetUid.value).toBe('u-31')
+  expect(state.sectionOptions.value).toEqual([])
+  expect(context.resolveTarget).toHaveBeenLastCalledWith(expect.objectContaining({ node_uid: 'u-31', goal: '栈的入栈出栈' }))
+})
+
 it('过期目标和切号的延迟识别结果均不能回填', async () => {
   const { state, goal } = setup()
   let finish!: (value: unknown) => void

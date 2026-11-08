@@ -228,6 +228,7 @@ def _section_match(index: GraphIndex, node: dict, capability: Capability | None)
 def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
     """只读匹配：节点身份、小节、能力与近邻；不做数据库查询。"""
     text = _text(request)
+    explicit_node = bool(request.node_uid)
 
     if request.node_uid:
         node = index.nodes_by_uid.get(request.node_uid)
@@ -321,7 +322,7 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
             reasons=["method_conflict"],
             near_miss=near_hits,
         )
-    if capability.method_required and not method_hits:
+    if capability.method_required and not method_hits and not explicit_node:
         return TargetMatch(
             "needs_clarification",
             f"请确认方法：{capability.method}。",
@@ -330,7 +331,7 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
             capability=capability,
             reasons=["method_required"],
         )
-    if not action_hits and not method_hits:
+    if not action_hits and not method_hits and not explicit_node:
         return TargetMatch(
             "needs_clarification",
             f"请补充具体动作；当前审核动作：{capability.action}。",
