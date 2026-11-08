@@ -109,3 +109,16 @@ def descriptors_for_text(text: str) -> list[Capability]:
         item for item in CAPABILITIES
         if any(name in lowered for name in item.node_names)
     ]
+
+
+def practice_match(text: str | None, capability: Capability | None) -> bool:
+    """题目文本是否符合该能力的练习口径；近邻方法优先排除。"""
+    if not text:
+        return False
+    lowered = text.lower()
+    if capability is not None:
+        if any(word.lower() in lowered for word in capability.practice_exclude_keywords):
+            return False
+        if capability.practice_keywords:
+            return any(word.lower() in lowered for word in capability.practice_keywords)
+    return True

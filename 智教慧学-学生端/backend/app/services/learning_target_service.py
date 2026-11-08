@@ -26,6 +26,7 @@ from app.services.learning_capabilities import (
     Capability,
     capability_for_node,
     descriptors_for_text,
+    practice_match,
 )
 from app.services.learning_run_service import LearningRunService
 
@@ -279,15 +280,7 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
 
 
 def _practice_match(text: str | None, capability: Capability | None) -> bool:
-    if not text:
-        return False
-    lowered = text.lower()
-    if capability is not None:
-        if any(word.lower() in lowered for word in capability.practice_exclude_keywords):
-            return False
-        if capability.practice_keywords:
-            return any(word.lower() in lowered for word in capability.practice_keywords)
-    return True
+    return practice_match(text, capability)
 
 
 def _gap_codes(capability: Capability | None, section: dict | None, counts: dict) -> list[str]:
@@ -390,6 +383,10 @@ class LearningTargetService:
 
     async def resolve(self, db, student: int, data: ResolveTarget) -> TargetResolution:
         course = await LearningRunService()._course(db, student, data.course_id)
+        return await self.resolve_course(db, course, data)
+
+    async def resolve_course(self, db, course, data: ResolveTarget) -> TargetResolution:
+        """已有课程行时的解析入口；建任务与只读接口共用。"""
         try:
             _, graph_data, _ = await load_scope(db, course.course_id)
         except RuntimeError:
@@ -404,6 +401,17 @@ class LearningTargetService:
         if match.node is not None and match.section is not None:
             counts = await self._counts(db, course, match.node, match.section, match.capability)
         return build_resolution(match, counts)
+
+    async def verify_node(self, db, course_id: int, node_uid: str, node_name: str) -> dict:
+        """执行期轻量身份复核：只核对图节点 UID/名字，不重新准备资源。"""
+        try:
+            _, graph_data, _ = await load_scope(db, course_id)
+        except RuntimeError:
+            raise HTTPException(503, "课程图谱暂不可用，请稍后重试")
+        node = build_index(graph_data).nodes_by_uid.get(node_uid)
+        if node is None or not node.get("uid") or (node.get("name") or "").strip() != node_name:
+            raise HTTPException(409, "目标节点身份已变化，请重新确认目标")
+        return node
 
     async def _counts(self, db, course, node: dict, section: dict, capability: Capability | None) -> dict:
         section_name = str(section.get("name") or "")
@@ -432,7 +440,7 @@ class LearningTargetService:
             str(node.get("name") or "")
         ]
         rows = (await db.execute(
-            select(Question.question_id, Question.question_description).where(
+            select(Question.question_id, Question.question_description, Question.question_type).where(
                 Question.course_id == course.course_id,
                 Question.kg_id == course.kg_id,
                 Question.kg_node_name.in_(node_names),
@@ -442,7 +450,7 @@ class LearningTargetService:
         if node_names:
             total_stmt = text(
                 """
-                SELECT question_description FROM questions
+                SELECT question_description, question_type FROM questions
                 WHERE course_id = :course_id AND kg_id = :kg_id
                   AND kg_node_name IN :names
                 """
@@ -452,11 +460,15 @@ class LearningTargetService:
                 "kg_id": course.kg_id,
                 "names": node_names,
             })).all()
+        # 当前任务控制器只支持单选 A/B/C/D；其他题型可留在普通题库，不能计入可执行的练习。
+        def runnable(row) -> bool:
+            return row.question_type == "single_choice" and _practice_match(row.question_description, capability)
+
         return {
             "textbook_chunks": int(textbook_chunks or 0),
             "textbook_total": int(textbook_total or 0),
             "bank_questions": len(rows),
             "bank_total": len(total_rows),
-            "practice_questions": sum(1 for row in rows if _practice_match(row.question_description, capability)),
-            "practice_total": sum(1 for row in total_rows if _practice_match(row[0], capability)),
+            "practice_questions": sum(1 for row in rows if runnable(row)),
+            "practice_total": sum(1 for row in total_rows if row[1] == "single_choice" and _practice_match(row[0], capability)),
         }
