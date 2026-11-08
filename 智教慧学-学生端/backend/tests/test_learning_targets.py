@@ -37,7 +37,10 @@ def _graph():
         {"id": "bst", "name": "二叉搜索树", "type": "DataStructure", "uid": "u-bst"},
         {"id": "s13", "name": "1.3 算法及其特性", "type": "Chapter", "uid": "u-13"},
         {"id": "algo", "name": "算法", "type": "Concept", "uid": "u-algo"},
+        {"id": "s14", "name": "1.4 时间复杂度", "type": "Chapter", "uid": "u-14"},
+        {"id": "tc", "name": "时间复杂度", "type": "Concept", "uid": "u-tc"},
         {"id": "s65", "name": "6.5 最短路径", "type": "Chapter", "uid": "u-65"},
+        {"id": "extsp", "name": "图的最短路径补充", "type": "Chapter", "uid": "u-extsp"},
         {"id": "sp", "name": "最短路径", "type": "Concept", "uid": "u-sp"},
         {"id": "dij", "name": "Dijkstra算法", "type": "Algorithm", "uid": "u-dij"},
     ]
@@ -68,8 +71,11 @@ def _graph():
         {"source": "ext", "target": "bst", "relationship_name": "包含"},
         {"source": "root", "target": "s13", "relationship_name": "包含"},
         {"source": "s13", "target": "algo", "relationship_name": "包含"},
+        {"source": "root", "target": "s14", "relationship_name": "包含"},
+        {"source": "s14", "target": "tc", "relationship_name": "包含"},
         {"source": "root", "target": "s65", "relationship_name": "包含"},
-        {"source": "s65", "target": "sp", "relationship_name": "包含"},
+        {"source": "root", "target": "extsp", "relationship_name": "包含"},
+        {"source": "extsp", "target": "sp", "relationship_name": "包含"},
         {"source": "s65", "target": "dij", "relationship_name": "包含"},
     ]
     return {"nodes": nodes, "edges": edges}
@@ -152,6 +158,23 @@ class MatchTargetTests(unittest.TestCase):
         self.assertEqual(match.status, "resolved")
         self.assertEqual(match.section["name"], "6.5 最短路径")
         self.assertEqual(match.capability.capability_id, "section.6.5")
+
+    def test_shortest_path_algorithm_phrase_resolves_65(self):
+        match = self._match(goal="最短路径算法怎么算", object="最短路径算法")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "6.5 最短路径")
+        self.assertEqual(match.capability.capability_id, "section.6.5")
+
+    def test_algorithm_complexity_phrase_prefers_complexity_node(self):
+        match = self._match(goal="算法的时间复杂度", object="算法的时间复杂度")
+        self.assertEqual(match.status, "resolved")
+        self.assertEqual(match.section["name"], "1.4 时间复杂度")
+        self.assertEqual(match.capability.capability_id, "section.1.4")
+
+    def test_outline_external_object_reports_section_not_in_outline(self):
+        match = self._match(object="二叉搜索树")
+        self.assertEqual(match.status, "unsupported_capability")
+        self.assertIn("section_not_in_outline", match.reasons)
 
     def test_algorithm_characteristics_phrase_resolves_13(self):
         match = self._match(goal="学习算法及其特性", object="算法及其特性")

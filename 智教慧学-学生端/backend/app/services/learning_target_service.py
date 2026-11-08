@@ -127,13 +127,45 @@ def _capability_node(index: GraphIndex, capability: Capability) -> dict | None:
     return None
 
 
+def _longest_node_match(index: GraphIndex, text: str) -> dict | None:
+    """在课程图里找文本中出现的最长唯一节点名；只做身份匹配，不猜能力。"""
+    lowered = (text or "").lower()
+    best_length = 0
+    best_nodes: list[dict] = []
+    seen: set[str] = set()
+    for name, node in index.nodes_by_name.items():
+        if not name or name.lower() not in lowered:
+            continue
+        length = len(name)
+        key = str(node.get("uid") or node.get("id") or name)
+        if length > best_length:
+            best_length = length
+            best_nodes = [node]
+            seen = {key}
+        elif length == best_length and key not in seen:
+            best_nodes.append(node)
+            seen.add(key)
+    return best_nodes[0] if len(best_nodes) == 1 else None
+
+
 def _find_capability_node(index: GraphIndex, request: ResolveTarget) -> tuple[dict | None, Capability | None, list[Capability]]:
     text = _text(request)
     object_name = (request.object or "").strip()
+    fallback_node: dict | None = None
+
+    def _accept(node: dict | None) -> bool:
+        """节点直接落在 47 小节内才立即接受；图外同名节点留作兜底。"""
+        return bool(node is not None and _direct_sections(index, node))
+
     if object_name:
         node = index.nodes_by_name.get(object_name)
-        if node is not None:
+        if _accept(node):
             return node, capability_for_node(node.get("name")), []
+        fallback_node = fallback_node or node
+        node = _longest_node_match(index, object_name)
+        if _accept(node):
+            return node, capability_for_node(node.get("name")), []
+        fallback_node = fallback_node or node
         matches = descriptors_for_text(object_name)
         if len(matches) == 1:
             capability = matches[0]
@@ -142,12 +174,19 @@ def _find_capability_node(index: GraphIndex, request: ResolveTarget) -> tuple[di
                 return node, capability, []
         if len(matches) > 1:
             return None, None, matches
+
+    node = _longest_node_match(index, text)
+    if _accept(node):
+        return node, capability_for_node(node.get("name")), []
+    fallback_node = fallback_node or node
     matches = descriptors_for_text(text)
     if len(matches) == 1:
         capability = matches[0]
         node = _capability_node(index, capability)
         if node is not None:
             return node, capability, []
+    if fallback_node is not None:
+        return fallback_node, capability_for_node(fallback_node.get("name")), []
     return None, None, matches
 
 
