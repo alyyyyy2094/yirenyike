@@ -1,5 +1,7 @@
 # 更新日志
 
+- docs（2026-11-09）：新增 [P0 大目标入口与跨章学习路线实施计划](docs/plans/一人一课-大目标入口与跨章学习路线实施计划-2026-11-09.md)：同一目标框识别单节/章节/整门课，章节复用现有路线，整门课新增只读课程级路线；零模型、无迁移，待实施。
+
 - feat（2026-11-09）：新增目标澄清会话：`POST/GET /learning/goals/sessions` 与 `/messages`，原始目标、追问/回答、最新理解与轮次持久化（迁移 040）；Agent `GoalUnderstandInput` 新增 `clarifications`，引文必须逐字来自原目标或回答；每会话 6 轮、每学生 24h 12 轮，`request_id` 幂等。Agent 195 项、后端 873 项、前端 223 项、类型检查通过；真实 HTTP 学生 158/159 验证 clarify→回答→intent、约束引文、目标解析与第二账号 404，页面学生 160 验证追问/补充/刷新恢复；清理后学生60/任务8/会话0/轮次0。新增[接口](docs/interfaces/目标澄清会话-2026-11-09.md)与[验收](docs/verification/目标澄清会话验收-2026-11-09.md)。
 
 - feat（2026-11-09）：新增跨小节学习路线：`POST /learning/chapters/summary` 新增 `minutes_per_session` 与 `route`，按 `continue→weak→new→verify` 分组，返回阶段理由/里程碑/总分钟/预计次数/下一步；每步仍是单节任务、零模型、无迁移。后端 873 项、前端 223 项、类型检查通过；真实 HTTP 学生 161/162 验证第 6 章 120 分钟/4 次与 6.1 任务后转 `continue`，页面学生 163 验证路线总览与“开始路线下一步”创建任务。新增[接口](docs/interfaces/跨小节学习路线-2026-11-09.md)与[验收](docs/verification/跨小节学习路线验收-2026-11-09.md)。
