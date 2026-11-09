@@ -7,15 +7,18 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from math import ceil
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
+from app.models.document_chunk import DocumentChunkRow
 from app.models.exercise_record import ExerciseRecord
 from app.models.learning import StudentKnowledgeMastery
 from app.models.learning_run import LearningRun
 from app.models.mistake_pattern import MistakePattern
 from app.models.plan import LearningPlan, PlanItem
+from app.models.question import Question
 from app.models.stuck_point import StuckPoint
 from app.models.consolidation import ReviewItem
 from app.schemas.learning_chapter import (
@@ -29,10 +32,17 @@ from app.schemas.learning_chapter import (
     ChapterSequenceStep,
     ChapterSummary,
     ChapterSummaryRequest,
+    CourseRoute,
+    CourseRouteChapter,
+    CourseRouteLearner,
+    CourseRouteNextStep,
+    CourseRouteRequest,
 )
 from app.schemas.learning_target import SectionOption, TargetReadiness
 from app.services.course_scope import load_scope
-from app.services.learning_capabilities import capability_for_node, capability_for_section
+from app.services.learning_capabilities import (
+    capability_for_node, capability_for_section, practice_match,
+)
 from app.services.learning_run_service import LearningRunService, now
 from app.services.learning_target_service import LearningTargetService, build_index, direct_sections
 from app.services.learning_topics import policy_for
@@ -293,6 +303,266 @@ def build_progress(sections: list[ChapterSectionSummary]) -> ChapterProgress:
     )
 
 
+def _node_names(section: dict, capability) -> list[str]:
+    names = list(capability.practice_node_names) if capability and capability.practice_node_names else []
+    return list(dict.fromkeys([*names, str(section.get("name") or "")]))
+
+
+def _section_summary(section: dict, capability, counts: dict,
+                     evidence: ChapterEvidence, priority: float,
+                     progress: ChapterSectionProgress) -> ChapterSectionSummary:
+    """把单节资源计数与本人证据组装为章节/课程路线共用的只读摘要。"""
+    section_uid = str(section.get("uid") or "")
+    section_name = str(section.get("name") or "")
+    verification = bool(capability and has_verification_rule(capability.capability_id))
+    gaps = []
+    if not counts.get("textbook_chunks"):
+        gaps.append("textbook_not_visible" if counts.get("textbook_total") else "textbook_missing")
+    if not counts.get("practice_questions"):
+        gaps.append("practice_not_visible" if counts.get("practice_total") else "practice_missing")
+    if not verification:
+        gaps.append("verification_missing")
+    readiness = TargetReadiness(
+        can_study=counts.get("textbook_chunks", 0) > 0,
+        can_practice=counts.get("practice_questions", 0) > 0,
+        can_verify=verification,
+        textbook_chunks=int(counts.get("textbook_chunks", 0)),
+        textbook_total=int(counts.get("textbook_total", 0)),
+        bank_questions=int(counts.get("bank_questions", 0)),
+        bank_total=int(counts.get("bank_total", 0)),
+        practice_questions=int(counts.get("practice_questions", 0)),
+        practice_total=int(counts.get("practice_total", 0)),
+        verification_rule=capability.verification_rule if verification else None,
+        planned_verification_rule=capability.verification_rule if capability else None,
+        gaps=gaps,
+    )
+    return ChapterSectionSummary(
+        section_uid=section_uid, section_name=section_name,
+        capability_id=capability.capability_id if capability else None,
+        readiness=readiness, evidence=evidence, priority=priority, progress=progress,
+    )
+
+
+@dataclass
+class CourseDataIndex:
+    """整门课路线的一次性批量索引；避免按 47 小节逐节查库。"""
+
+    mastery: dict[str, list[tuple[int, int, float]]]
+    wrong: dict[str, int]
+    stuck: dict[str, int]
+    mistakes: dict[str, int]
+    review_total: dict[str, int]
+    review_due: dict[str, int]
+    plan_pending: dict[str, int]
+    visible_paths: list[str]
+    total_paths: list[str]
+    visible_questions: list[tuple[str, str, str]]
+    total_questions: list[tuple[str, str, str]]
+
+    def counts_for(self, section: dict, capability) -> dict:
+        section_name = str(section.get("name") or "")
+        node_names = set(_node_names(section, capability))
+
+        def visible(question):
+            return question[0] in node_names
+
+        def runnable(question):
+            return question[2] == "single_choice" and practice_match(question[1], capability)
+
+        textbook_chunks = sum(1 for path in self.visible_paths if section_name in path)
+        textbook_total = sum(1 for path in self.total_paths if section_name in path)
+        bank_questions = sum(1 for question in self.visible_questions if visible(question))
+        bank_total = sum(1 for question in self.total_questions if visible(question))
+        practice_questions = sum(
+            1 for question in self.visible_questions if visible(question) and runnable(question)
+        )
+        practice_total = sum(
+            1 for question in self.total_questions if visible(question) and runnable(question)
+        )
+        return {
+            "textbook_chunks": textbook_chunks,
+            "textbook_total": textbook_total,
+            "bank_questions": bank_questions,
+            "bank_total": bank_total,
+            "practice_questions": practice_questions,
+            "practice_total": practice_total,
+        }
+
+    def evidence_for(self, section: dict, capability, section_runs: list[RunSnapshot]):
+        nodes = _node_names(section, capability)
+        mastery_rows = [row for name in nodes for row in self.mastery.get(name, [])]
+        answered = sum(row[0] for row in mastery_rows)
+        correct = sum(row[1] for row in mastery_rows)
+        degree = sum(row[2] for row in mastery_rows) / len(mastery_rows) if mastery_rows else 0.0
+        wrong = sum(self.wrong.get(name, 0) for name in nodes)
+        stuck = sum(self.stuck.get(name, 0) for name in nodes)
+        mistakes = sum(self.mistakes.get(name, 0) for name in nodes)
+        review_total = sum(self.review_total.get(name, 0) for name in nodes)
+        review_due = sum(self.review_due.get(name, 0) for name in nodes)
+        plan_pending = sum(self.plan_pending.get(name, 0) for name in nodes)
+        runs = {
+            "completed": sum(run.status == "completed" for run in section_runs),
+            "active": sum(run.status in ACTIVE_RUN_STATUSES for run in section_runs),
+        }
+        degree = round(min(max(degree, 0.0), 5.0), 2)
+        priority = round((1 - min(degree / 5, 1)) * 2 + int(wrong) * 2
+                         + int(stuck) * 3 + int(mistakes) * 2 + int(review_due), 2)
+        return ChapterEvidence(
+            mastery_degree=degree, answered=answered, correct=correct, wrong_count=int(wrong),
+            open_stuck=int(stuck), active_mistakes=int(mistakes),
+            review_total=int(review_total), review_due=int(review_due),
+            plan_pending=int(plan_pending), runs_completed=int(runs.get("completed", 0)),
+            runs_active=int(runs.get("active", 0)),
+        ), priority
+
+
+async def build_course_data_index(db, student: int, course) -> CourseDataIndex:
+    """一次读取整门课证据与资源可见性；只读、不写账本。"""
+    mastery_rows = (await db.execute(select(
+        StudentKnowledgeMastery.kg_node_name,
+        StudentKnowledgeMastery.answered_count,
+        StudentKnowledgeMastery.correct_count,
+        StudentKnowledgeMastery.kg_degree,
+    ).where(
+        StudentKnowledgeMastery.stu_id == student,
+        StudentKnowledgeMastery.course_id == course.course_id,
+    ))).all()
+    mastery: dict[str, list[tuple[int, int, float]]] = {}
+    for name, answered, correct, degree in mastery_rows:
+        if name:
+            mastery.setdefault(str(name), []).append(
+                (int(answered or 0), int(correct or 0), float(degree or 0))
+            )
+
+    wrong_rows = (await db.execute(select(
+        ExerciseRecord.kg_node_name, func.count(),
+    ).where(
+        ExerciseRecord.stu_id == student,
+        ExerciseRecord.course_id == course.course_id,
+        ExerciseRecord.do_isTrue.is_(False),
+    ).group_by(ExerciseRecord.kg_node_name))).all()
+    wrong = {str(name): int(count) for name, count in wrong_rows if name}
+
+    stuck_rows = (await db.execute(select(
+        StuckPoint.kg_node_name, func.count(),
+    ).where(
+        StuckPoint.stu_id == student, StuckPoint.status == "open",
+    ).group_by(StuckPoint.kg_node_name))).all()
+    stuck = {str(name): int(count) for name, count in stuck_rows if name}
+
+    mistake_rows = (await db.execute(select(
+        MistakePattern.kg_node_name, func.count(),
+    ).where(
+        MistakePattern.stu_id == student,
+        MistakePattern.course_id == course.course_id,
+        MistakePattern.status == "active",
+    ).group_by(MistakePattern.kg_node_name))).all()
+    mistakes = {str(name): int(count) for name, count in mistake_rows if name}
+
+    review_rows = (await db.execute(select(
+        ReviewItem.kg_node_name, ReviewItem.due_date,
+    ).where(ReviewItem.stu_id == student))).all()
+    review_total: dict[str, int] = {}
+    review_due: dict[str, int] = {}
+    current = now()
+    for name, due_date in review_rows:
+        if not name:
+            continue
+        key = str(name)
+        review_total[key] = review_total.get(key, 0) + 1
+        if due_date is not None and due_date <= current:
+            review_due[key] = review_due.get(key, 0) + 1
+
+    plan_rows = (await db.execute(select(
+        PlanItem.kg_node_name, func.count(),
+    ).join(LearningPlan, LearningPlan.id == PlanItem.plan_id).where(
+        LearningPlan.stu_id == student,
+        LearningPlan.course_id == course.course_id,
+        LearningPlan.status == "active",
+        PlanItem.status == "pending",
+    ).group_by(PlanItem.kg_node_name))).all()
+    plan_pending = {str(name): int(count) for name, count in plan_rows if name}
+
+    visible_paths = [str(path or "") for path in (await db.execute(select(
+        DocumentChunkRow.chunk_metadata["chapter_path"].astext,
+    ).where(
+        DocumentChunkRow.kg_graph_id == course.kg_id,
+        DocumentChunkRow.chunk_metadata["source"].astext.like(TEXTBOOK_SOURCE),
+    ))).scalars().all()]
+    total_paths = [str(path or "") for path in (await db.execute(text(
+        "SELECT metadata->>'chapter_path' FROM document_chunks "
+        "WHERE kg_graph_id = :kg_id AND metadata->>'source' LIKE :source"
+    ), {"kg_id": course.kg_id, "source": TEXTBOOK_SOURCE})).scalars().all()]
+
+    visible_questions = [
+        (str(name or ""), str(description or ""), str(question_type or ""))
+        for name, description, question_type in (await db.execute(select(
+            Question.kg_node_name, Question.question_description, Question.question_type,
+        ).where(
+            Question.course_id == course.course_id,
+            Question.kg_id == course.kg_id,
+        ))).all()
+    ]
+    total_questions = [
+        (str(name or ""), str(description or ""), str(question_type or ""))
+        for name, description, question_type in (await db.execute(text(
+            "SELECT kg_node_name, question_description, question_type FROM questions "
+            "WHERE course_id = :course_id AND kg_id = :kg_id"
+        ), {"course_id": course.course_id, "kg_id": course.kg_id})).all()
+    ]
+    return CourseDataIndex(
+        mastery=mastery, wrong=wrong, stuck=stuck, mistakes=mistakes,
+        review_total=review_total, review_due=review_due, plan_pending=plan_pending,
+        visible_paths=visible_paths, total_paths=total_paths,
+        visible_questions=visible_questions, total_questions=total_questions,
+    )
+
+
+def build_course_route(chapters: list[CourseRouteChapter], sections: list[ChapterSectionSummary],
+                       minutes_per_session: int, course_id: int, course_name: str) -> CourseRoute:
+    """把各章路线聚合为课程路线；全局下一步按阶段优先级排序。"""
+    progress = build_progress(sections)
+    flat = []
+    stage_rank = {"continue": 0, "weak": 1, "new": 2, "verify": 3}
+    for chapter_index, chapter in enumerate(chapters):
+        for phase in chapter.route.phases:
+            for step in phase.steps:
+                flat.append((stage_rank.get(phase.phase_id, 9), chapter_index, step.order, chapter, step))
+    flat.sort(key=lambda item: item[:3])
+    next_step = None
+    if flat:
+        _, _, _, chapter, step = flat[0]
+        next_step = CourseRouteNextStep(
+            chapter_uid=chapter.chapter_uid, chapter_name=chapter.chapter_name,
+            **step.model_dump(),
+        )
+    weak_sections = sum(1 for item in flat if item[4].stage == "weak")
+    review_due_sections = sum(
+        1 for item in flat if item[4].stage == "weak" and item[4].reason == "review_due"
+    )
+    learner = CourseRouteLearner(
+        total_sections=progress.total, in_progress_sections=progress.in_progress,
+        weak_sections=weak_sections, review_due_sections=review_due_sections,
+        verified_sections=progress.verified,
+    )
+    total_minutes = sum(chapter.route.total_minutes for chapter in chapters)
+    message = (
+        f"已汇总 {len(chapters)} 章 {progress.total} 个小节；当前进行中 {progress.in_progress}、"
+        f"未开始 {progress.not_started}（其中薄弱 {weak_sections}）、已验证 {progress.verified}。"
+    )
+    message += (
+        f"路线下一步：{next_step.chapter_name} {next_step.section_name}。"
+        if next_step else "整门课程没有待推进的小节。"
+    )
+    return CourseRoute(
+        status="resolved", message=message, course_id=course_id, course_name=course_name,
+        chapters=chapters, progress=progress, learner=learner,
+        total_minutes=total_minutes,
+        estimated_sessions=ceil(total_minutes / minutes_per_session) if total_minutes else 0,
+        minutes_per_session=minutes_per_session, next_step=next_step,
+    )
+
+
 async def _load_runs(db, student: int, course, index) -> dict[str, list[RunSnapshot]]:
     rows = (await db.execute(select(
         LearningRun.id, LearningRun.scope, LearningRun.status, LearningRun.node_uid,
@@ -387,36 +657,11 @@ class LearningChapterService:
             section_name = str(section.get("name") or "")
             capability = capability_for_section(section_name)
             counts = await LearningTargetService()._counts(db, course, section, section, capability)
-            verification = bool(capability and has_verification_rule(capability.capability_id))
-            gaps = []
-            if not counts.get("textbook_chunks"):
-                gaps.append("textbook_not_visible" if counts.get("textbook_total") else "textbook_missing")
-            if not counts.get("practice_questions"):
-                gaps.append("practice_not_visible" if counts.get("practice_total") else "practice_missing")
-            if not verification:
-                gaps.append("verification_missing")
-            readiness = TargetReadiness(
-                can_study=counts.get("textbook_chunks", 0) > 0,
-                can_practice=counts.get("practice_questions", 0) > 0,
-                can_verify=verification,
-                textbook_chunks=int(counts.get("textbook_chunks", 0)),
-                textbook_total=int(counts.get("textbook_total", 0)),
-                bank_questions=int(counts.get("bank_questions", 0)),
-                bank_total=int(counts.get("bank_total", 0)),
-                practice_questions=int(counts.get("practice_questions", 0)),
-                practice_total=int(counts.get("practice_total", 0)),
-                verification_rule=capability.verification_rule if verification else None,
-                planned_verification_rule=capability.verification_rule if capability else None,
-                gaps=gaps,
-            )
             section_runs = runs_by_section.get(section_uid, [])
             evidence, priority = await _evidence(db, student, course, section, capability, section_runs)
-            result.append(ChapterSectionSummary(
-                section_uid=section_uid, section_name=section_name,
-                capability_id=capability.capability_id if capability else None,
-                readiness=readiness,
-                evidence=evidence, priority=priority,
-                progress=section_progress(section_runs, capability),
+            result.append(_section_summary(
+                section, capability, counts, evidence, priority,
+                section_progress(section_runs, capability),
             ))
         sequence = build_sequence(result)
         progress = build_progress(result)
@@ -427,4 +672,56 @@ class LearningChapterService:
             chapter_uid=str(chapter.get("uid") or ""), chapter_name=str(chapter.get("name") or ""),
             sections=result, progress=progress, sequence=sequence, route=route,
             next_section_uid=sequence[0].section_uid if sequence else None,
+        )
+
+    async def course_route(self, db, student: int, data: CourseRouteRequest) -> CourseRoute:
+        """整门课只读路线：一次加载图与批量证据，聚合各章路线。"""
+        course = await LearningRunService()._course(db, student, data.course_id)
+        try:
+            _, graph_data, _ = await load_scope(db, course.course_id)
+        except RuntimeError:
+            raise HTTPException(503, "课程图谱暂不可用，稍后重试") from None
+        index = build_index(graph_data)
+        chapters = _chapter_rows(index)
+        if not chapters:
+            return CourseRoute(
+                status="rejected", message="课程图谱中没有可安排的章节。",
+                course_id=course.course_id, course_name=course.course_name,
+                minutes_per_session=data.minutes_per_session,
+            )
+
+        runs_by_section = await _load_runs(db, student, course, index)
+        data_index = await build_course_data_index(db, student, course)
+        chapter_routes: list[CourseRouteChapter] = []
+        all_sections: list[ChapterSectionSummary] = []
+        for _, _, chapter in chapters:
+            sections = sections_for_chapter(index, chapter)
+            result = []
+            for section in sections:
+                section_uid = str(section.get("uid") or "")
+                capability = capability_for_section(str(section.get("name") or ""))
+                counts = data_index.counts_for(section, capability)
+                section_runs = runs_by_section.get(section_uid, [])
+                evidence, priority = data_index.evidence_for(section, capability, section_runs)
+                result.append(_section_summary(
+                    section, capability, counts, evidence, priority,
+                    section_progress(section_runs, capability),
+                ))
+            sequence = build_sequence(result)
+            progress = build_progress(result)
+            route = build_route(result, sequence, data.minutes_per_session)
+            pending = sum(len(phase.steps) for phase in route.phases)
+            message = (
+                f"本章还有 {pending} 个小节待推进。" if pending
+                else "本章已完成独立验证，暂无可安排的小节。"
+            )
+            chapter_routes.append(CourseRouteChapter(
+                chapter_uid=str(chapter.get("uid") or ""),
+                chapter_name=str(chapter.get("name") or ""),
+                progress=progress, route=route, message=message,
+            ))
+            all_sections.extend(result)
+        return build_course_route(
+            chapter_routes, all_sections, data.minutes_per_session,
+            course.course_id, course.course_name,
         )
