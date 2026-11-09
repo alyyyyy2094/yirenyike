@@ -54,8 +54,8 @@ def _check_answer(text: str) -> None:
 
 
 class LearningSectionAskService:
-    async def ask(self, db, student: int, body: AskSectionRequest) -> SectionAskResult:
-        await LearningRunService()._lock_student(db, student)
+    async def prepare(self, db, student: int, body: AskSectionRequest) -> tuple:
+        """只读准备：小节诊断、可见来源、最近错题与证据摘要；不建行、不调模型。"""
         course = await LearningRunService()._course(db, student, body.course_id)
         diagnosis = await LearningSectionService().diagnose(
             db, student, DiagnoseSectionRequest(course_id=body.course_id, section_uid=body.section_uid, limit=3)
@@ -79,6 +79,11 @@ class LearningSectionAskService:
             section_uid=diagnosis.section_uid, question=body.question, sources=sources,
             errors=[item.attempt_id for item in diagnosis.recent_errors[:3]],
         ))
+        return course, diagnosis, sources, errors, evidence_digest
+
+    async def ask(self, db, student: int, body: AskSectionRequest) -> SectionAskResult:
+        await LearningRunService()._lock_student(db, student)
+        course, diagnosis, sources, errors, evidence_digest = await self.prepare(db, student, body)
         existing = (await db.execute(select(LearningSectionAsk).where(
             LearningSectionAsk.stu_id == student,
             LearningSectionAsk.request_id == body.request_id,
