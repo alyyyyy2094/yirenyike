@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-09）：完成 P1 目标卡个人证据：`/learning/targets/resolve` 的 `candidates[].learner` 返回掌握度、作答/正确、错题、卡点、复习到期、计划待办、进展/验证状态、推荐原因与优先级；建任务内部解析默认不加载，前端目标卡显示“本人证据”行。后端 899 项、前端 231 项、`vue-tsc` 通过；真实 HTTP 临时学生解析 3.3 返回全零 `learner`（`reason=not_started`），只读学生 60 核对无写库/零模型；目标卡页面未单独截图验收。
+
 - feat（2026-11-09）：完成 P1 顺序目标切片：`scope.kind=sections` 支持“先学6.2，再学6.1”，`chapters` 支持“先第6章，再第3章”；`chapter_uids` 按传入顺序返回；子句歧义/章节小节混排返回 `unsupported`；前端顺序步骤按同 UID 任务继续/新建。后端 898 项、前端 231 项、`vue-tsc` 通过；真实 HTTP 验证顺序章节第6→第3、顺序小节 6.2→6.1（4 次模型请求），清理后无新增资源；顺序页面未单独浏览器验收。
 
 - feat（2026-11-09）：完成 P1 多章切片：`GoalScope.kind=chapters` 支持 `第3章和第6章` 在澄清后返回所选章节；`POST /learning/courses/route` 新增可选 `chapter_uids`，只汇总所选章，未知章节 409；前端 `CourseRoutePanel` 支持“多章学习路线”。后端 894 项、前端 230 项、`vue-tsc` 通过；真实 HTTP 临时学生验证 clarify→回答→多章 scope、2 章 11 小节路线与未知章节 409（4 次模型请求），清理后无新增资源；多章页面选项/面板未单独浏览器验收。

@@ -221,6 +221,23 @@ export interface TargetReadiness {
   planned_verification_rule: string | null
   gaps: string[]
 }
+export interface TargetLearner {
+  mastery_degree: number
+  answered: number
+  correct: number
+  wrong_count: number
+  open_stuck: number
+  active_mistakes: number
+  review_total: number
+  review_due: number
+  plan_pending: number
+  runs_completed: number
+  runs_active: number
+  progress_status: 'not_started' | 'in_progress' | 'completed'
+  verification_status: 'not_available' | 'not_started' | 'learned' | 'verified'
+  reason: string
+  priority: number
+}
 export interface TargetCandidate {
   capability_id: string | null
   capability_version: string | null
@@ -232,6 +249,7 @@ export interface TargetCandidate {
   action: string
   method: string
   readiness: TargetReadiness
+  learner: TargetLearner | null
 }
 export interface TargetSectionOption { section_uid: string; section_name: string }
 export interface TargetResolution {

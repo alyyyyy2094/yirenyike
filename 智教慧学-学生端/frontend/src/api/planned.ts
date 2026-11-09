@@ -40,7 +40,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/goals/sessions', desc: '目标澄清会话：持久化原始目标/追问/回答/状态，最多 6 轮/会话、12 轮/24h；intent 后仍走现有目标解析，不自动建任务', status: 'live' },
   { method: 'POST', path: '/learning/goals/sessions/{session_id}/messages', desc: '继续目标澄清：只接受本人 clarify 会话的补充说明；同 request_id 幂等，失败也计额', status: 'live' },
   { method: 'GET', path: '/learning/goals/sessions/{session_id}', desc: '只读恢复本人目标会话、问答轮次与剩余轮次；不调用模型、不占额度', status: 'live' },
-  { method: 'POST', path: '/learning/targets/resolve', desc: '通用目标只读解析：课程图稳定 UID、小节、审核能力与可见资源就绪；近邻动作/方法拒绝；前端已接入目标选择与就绪展示', status: 'live' },
+  { method: 'POST', path: '/learning/targets/resolve', desc: '通用目标只读解析：课程图稳定 UID、小节、审核能力、可见资源就绪与目标卡本人证据 learner；近邻动作/方法拒绝；前端已接入目标选择、就绪与证据展示', status: 'live' },
   { method: 'POST', path: '/learning/chapters/summary', desc: '章节只读汇总与单节任务序列：小节就绪、本人证据、完成/进行中/未开始与推荐顺序；新增 route 阶段/时间估算/里程碑，每步仍是一个 node:<小节UID> 任务', status: 'live' },
   { method: 'POST', path: '/learning/courses/route', desc: '课程只读路线：批量聚合全章或 chapter_uids 所选章、个人证据摘要、总分钟/预计次数与全局下一步；前端已接课程/多章路线面板，每步仍是单节任务', status: 'live' },
   { method: 'POST', path: '/learning/sections/diagnose', desc: '小节证据诊断：只读本人错题/卡点/错题共性/图依赖前置与可见教材/规则来源，返回确定性受控讲解；零模型、不写账本', status: 'live' },

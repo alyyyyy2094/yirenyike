@@ -630,6 +630,10 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
               <span><strong>{{ target.node_name }}</strong> · {{ target.section_name }}</span>
               <small>{{ target.action }}；方法：{{ target.method }}</small>
               <small>可学 {{ target.readiness.can_study ? '是' : '否' }} · 可练 {{ target.readiness.can_practice ? '是' : '否' }} · 独立验证 {{ target.readiness.can_verify ? '是' : '暂未开放' }}<template v-if="target.readiness.gaps.length">；缺口：{{ gapText(target.readiness.gaps) }}</template></small>
+              <small v-if="target.learner">
+                本人证据：掌握 {{ target.learner.mastery_degree }} / 5 · 作答 {{ target.learner.answered }}（对 {{ target.learner.correct }}）· 错题 {{ target.learner.wrong_count }} · 卡点 {{ target.learner.open_stuck }} · 复习到期 {{ target.learner.review_due }} · 计划 {{ target.learner.plan_pending }}
+                <template v-if="target.learner.reason">；{{ chapterReasonLabels[target.learner.reason] ?? target.learner.reason }}</template>
+              </small>
             </label>
             <label v-if="selectedTarget" class="scope-check"><input v-model="targetConfirmed" type="checkbox" />确认按「{{ selectedTarget.node_name }} · {{ selectedTarget.section_name }}」安排</label>
             <p v-if="selectedTarget" class="muted">{{ selectedTarget.readiness.can_verify ? '将安排阅读/练习和 2 道独立验证；答错或使用帮助会自动换新变式。' : '独立验证规则尚未接入，本次只完成阅读/练习。' }}</p>

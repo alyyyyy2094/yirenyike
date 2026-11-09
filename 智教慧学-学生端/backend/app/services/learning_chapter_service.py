@@ -38,7 +38,7 @@ from app.schemas.learning_chapter import (
     CourseRouteNextStep,
     CourseRouteRequest,
 )
-from app.schemas.learning_target import SectionOption, TargetReadiness
+from app.schemas.learning_target import SectionOption, TargetLearner, TargetReadiness
 from app.services.course_scope import load_scope
 from app.services.learning_capabilities import (
     capability_for_node, capability_for_section, practice_match,
@@ -560,6 +560,26 @@ def build_course_route(chapters: list[CourseRouteChapter], sections: list[Chapte
         total_minutes=total_minutes,
         estimated_sessions=ceil(total_minutes / minutes_per_session) if total_minutes else 0,
         minutes_per_session=minutes_per_session, next_step=next_step,
+    )
+
+
+async def section_learner(db, student: int, course, index, section: dict,
+                          capability) -> TargetLearner:
+    """目标卡上的单节本人证据；只读，不改变任务或账本。"""
+    section_uid = str(section.get("uid") or "")
+    runs_by_section = await _load_runs(db, student, course, index)
+    section_runs = runs_by_section.get(section_uid, [])
+    evidence, priority = await _evidence(db, student, course, section, capability, section_runs)
+    progress = section_progress(section_runs, capability)
+    return TargetLearner(
+        mastery_degree=evidence.mastery_degree, answered=evidence.answered,
+        correct=evidence.correct, wrong_count=evidence.wrong_count,
+        open_stuck=evidence.open_stuck, active_mistakes=evidence.active_mistakes,
+        review_total=evidence.review_total, review_due=evidence.review_due,
+        plan_pending=evidence.plan_pending, runs_completed=evidence.runs_completed,
+        runs_active=evidence.runs_active, progress_status=progress.status,
+        verification_status=progress.verification_status,
+        reason=_sequence_reason(progress, evidence), priority=priority,
     )
 
 

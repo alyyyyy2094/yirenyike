@@ -386,7 +386,8 @@ def _section_options(rows: list[dict]) -> list[SectionOption]:
     ]
 
 
-def build_resolution(match: TargetMatch, counts: dict | None = None) -> TargetResolution:
+def build_resolution(match: TargetMatch, counts: dict | None = None,
+                     learner=None) -> TargetResolution:
     counts = counts or {
         "textbook_chunks": 0, "textbook_total": 0,
         "bank_questions": 0, "bank_total": 0,
@@ -424,7 +425,7 @@ def build_resolution(match: TargetMatch, counts: dict | None = None) -> TargetRe
             section_name=str(match.section.get("name") or "") if match.section else None,
             action=capability.action if capability else "",
             method=capability.method if capability else "",
-            readiness=readiness,
+            readiness=readiness, learner=learner,
         ))
 
     if status == "resolved" and readiness is not None:
@@ -463,9 +464,13 @@ class LearningTargetService:
 
     async def resolve(self, db, student: int, data: ResolveTarget) -> TargetResolution:
         course = await LearningRunService()._course(db, student, data.course_id)
-        return await self.resolve_course(db, course, data)
+        return await self.resolve_course(
+            db, course, data, include_learner=True, student=student,
+        )
 
-    async def resolve_course(self, db, course, data: ResolveTarget) -> TargetResolution:
+    async def resolve_course(self, db, course, data: ResolveTarget,
+                             include_learner: bool = False,
+                             student: int | None = None) -> TargetResolution:
         """已有课程行时的解析入口；建任务与只读接口共用。"""
         try:
             _, graph_data, _ = await load_scope(db, course.course_id)
@@ -478,9 +483,15 @@ class LearningTargetService:
             "bank_questions": 0, "bank_total": 0,
             "practice_questions": 0, "practice_total": 0,
         }
+        learner = None
         if match.node is not None and match.section is not None:
             counts = await self._counts(db, course, match.node, match.section, match.capability)
-        return build_resolution(match, counts)
+            if include_learner and student is not None:
+                from app.services.learning_chapter_service import section_learner
+                learner = await section_learner(
+                    db, student, course, index, match.section, match.capability,
+                )
+        return build_resolution(match, counts, learner)
 
     async def verify_node(self, db, course_id: int, node_uid: str, node_name: str) -> dict:
         """执行期轻量身份复核：只核对图节点 UID/名字，不重新准备资源。"""

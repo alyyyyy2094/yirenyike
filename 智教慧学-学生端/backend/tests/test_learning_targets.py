@@ -1,7 +1,7 @@
 """全章节通用学习任务 Phase 1：只读目标解析单测。"""
 import unittest
 
-from app.schemas.learning_target import ResolveTarget
+from app.schemas.learning_target import ResolveTarget, TargetLearner
 from app.services.learning_target_service import (
     _practice_match,
     build_index,
@@ -258,6 +258,22 @@ class ResolutionTests(unittest.TestCase):
         self.assertEqual(candidate.readiness.verification_rule, "queue.circular_counter.v1")
         self.assertEqual(candidate.readiness.planned_verification_rule, "queue.circular_counter.v1")
         self.assertNotIn("verification_not_implemented", candidate.readiness.gaps)
+
+    def test_resolution_carries_personal_evidence_when_provided(self):
+        match = match_target(self.index, ResolveTarget(
+            course_id=1, object="循环队列", goal="用计数器方案推演入队出队"
+        ))
+        learner = TargetLearner(
+            mastery_degree=3.0, answered=4, correct=3, wrong_count=1,
+            open_stuck=1, review_due=1, progress_status="in_progress",
+            verification_status="learned", reason="continue_active", priority=6.5,
+        )
+        result = build_resolution(match, {
+            "textbook_chunks": 8, "bank_questions": 6, "practice_questions": 1
+        }, learner)
+        self.assertEqual(result.candidates[0].learner.mastery_degree, 3.0)
+        self.assertEqual(result.candidates[0].learner.reason, "continue_active")
+        self.assertEqual(result.candidates[0].learner.priority, 6.5)
 
     def test_no_resources_becomes_needs_resources(self):
         match = match_target(self.index, ResolveTarget(
