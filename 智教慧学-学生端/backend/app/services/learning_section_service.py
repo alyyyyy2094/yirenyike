@@ -222,6 +222,27 @@ async def _textbook_sources(db, course, section_name: str) -> list[SectionSource
     return result
 
 
+async def _personal_sources(db, student: int, course, section_name: str) -> list[SectionSource]:
+    """本人上传资料中与本节路径或正文直接匹配的切片；只读、最多 1 条。"""
+    rows = (await db.execute(select(DocumentChunkRow).where(
+        DocumentChunkRow.kg_graph_id == course.kg_id,
+        DocumentChunkRow.owner_id == student,
+        or_(
+            DocumentChunkRow.chunk_metadata["chapter_path"].astext.like(f"%{section_name}%"),
+            DocumentChunkRow.chunk_text.ilike(f"%{section_name}%"),
+        ),
+    ).order_by(DocumentChunkRow.id.desc()).limit(1))).scalars().all()
+    result = []
+    for row in rows:
+        metadata = row.chunk_metadata or {}
+        source_name = str(metadata.get("source") or "我的资料")
+        result.append(SectionSource(
+            kind="personal_material", id=str(row.id),
+            title=f"我的资料 · {source_name}", excerpt=_text(row.chunk_text, 260),
+        ))
+    return result
+
+
 def _rule_source(resource: LearningResource | None) -> SectionSource | None:
     if resource is None:
         return None
@@ -236,7 +257,8 @@ def build_tutoring(*, capability, evidence: ChapterEvidence, progress,
                    recent_errors: list[SectionRecentError],
                    prerequisites: list[SectionPrerequisite],
                    textbooks: list[SectionSource],
-                   latest: LearningResource | None) -> SectionTutoring:
+                   latest: LearningResource | None,
+                   personal: list[SectionSource] | None = None) -> SectionTutoring:
     weak = [row.node_name for row in prerequisites if row.status in ("weak", "unseen")][:3]
     parts = []
     if evidence.answered:
@@ -251,7 +273,7 @@ def build_tutoring(*, capability, evidence: ChapterEvidence, progress,
         parts.append("独立验证已通过")
     elif progress.status == "in_progress":
         parts.append("当前有进行中的任务")
-    if not textbooks:
+    if not textbooks and not personal:
         parts.append("当前账号没有可见教材片段")
     if recent_errors:
         next_action = "review_rule"
@@ -272,7 +294,7 @@ def build_tutoring(*, capability, evidence: ChapterEvidence, progress,
         rule_explanation=explanation,
         textbook_excerpt=textbooks[0].excerpt if textbooks else "",
         next_action=next_action,
-        sources=[*textbooks, *([source] if (source := _rule_source(latest)) else [])],
+        sources=[*textbooks, *(personal or []), *([source] if (source := _rule_source(latest)) else [])],
     )
 
 
@@ -321,11 +343,12 @@ class LearningSectionService:
         mastery = await _mastery_for(db, student, course, [spec["node_name"] for spec in specs])
         prerequisites = prerequisites_with_mastery(specs, mastery)
         textbooks = await _textbook_sources(db, course, section_name)
+        personal = await _personal_sources(db, student, course, section_name)
         recent_errors = [_error_payload(*row) for row in errors]
         tutoring = build_tutoring(
             capability=capability, evidence=evidence, progress=progress,
             recent_errors=recent_errors, prerequisites=prerequisites,
-            textbooks=textbooks, latest=latest_resource,
+            textbooks=textbooks, latest=latest_resource, personal=personal,
         )
         return SectionDiagnosis(
             status="resolved",

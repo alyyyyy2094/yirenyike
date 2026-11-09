@@ -83,6 +83,19 @@ class SectionTutoringTests(unittest.TestCase):
         self.assertEqual(tutoring.next_action, "start_task")
         self.assertEqual(tutoring.sources[0].kind, "textbook_chunk")
 
+    def test_personal_material_is_kept_as_controlled_source(self):
+        personal = SectionSource(
+            kind="personal_material", id="p1", title="我的资料 · 课堂笔记.md",
+            excerpt="图的度等于边数的两倍。",
+        )
+        tutoring = build_tutoring(
+            capability=self.capability, evidence=_evidence(),
+            progress=ChapterSectionProgress(), recent_errors=[], prerequisites=[],
+            textbooks=[self.source], latest=None, personal=[personal],
+        )
+        self.assertEqual([source.kind for source in tutoring.sources],
+                         ["textbook_chunk", "personal_material"])
+
     def test_error_recommends_rule_review_and_keeps_source(self):
         error = SectionRecentError(
             attempt_id="a1", activity_id="act1", mode="independent_check",
@@ -117,6 +130,7 @@ class SectionDiagnosisServiceTests(unittest.IsolatedAsyncioTestCase):
             "practice_questions": 1, "practice_total": 1,
         }
         source = SectionSource(kind="textbook_chunk", id="63", title="6.1 教材", excerpt="教材片段")
+        personal = SectionSource(kind="personal_material", id="p1", title="我的资料 · 笔记.md", excerpt="图的度等于边数的两倍。")
         with patch("app.services.learning_section_service.load_scope",
                    new=AsyncMock(return_value=(course, _graph(), {}))), \
              patch("app.services.learning_section_service.LearningRunService._course",
@@ -136,7 +150,9 @@ class SectionDiagnosisServiceTests(unittest.IsolatedAsyncioTestCase):
              patch("app.services.learning_section_service._mastery_for",
                    new=AsyncMock(return_value={})), \
              patch("app.services.learning_section_service._textbook_sources",
-                   new=AsyncMock(return_value=[source])):
+                   new=AsyncMock(return_value=[source])), \
+             patch("app.services.learning_section_service._personal_sources",
+                   new=AsyncMock(return_value=[personal])):
             result = await LearningSectionService().diagnose(
                 None, 1, DiagnoseSectionRequest(course_id=1, section_uid="u-6.1")
             )
@@ -145,6 +161,8 @@ class SectionDiagnosisServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.readiness.can_verify)
         self.assertEqual(result.tutoring.next_action, "start_task")
         self.assertEqual([row.node_name for row in result.prerequisites], ["线性表"])
+        self.assertEqual([row.kind for row in result.tutoring.sources],
+                         ["textbook_chunk", "personal_material"])
 
 
 class SectionErrorPayloadTests(unittest.TestCase):

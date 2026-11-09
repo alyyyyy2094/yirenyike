@@ -40,8 +40,11 @@ class GeneralPlan:
     planning_input: dict
 
 
-def general_policy(capability, has_practice: bool, has_verification: bool = False) -> dict:
-    prefix = ["learn"] + (["practice"] if has_practice else [])
+def general_policy(capability, has_practice: bool, has_verification: bool = False,
+                   reading_count: int = 1, practice_count: int = 1) -> dict:
+    prefix = ["learn"] * max(1, reading_count)
+    if has_practice:
+        prefix += ["practice"] * max(1, practice_count)
     required = 2 if has_verification else 0
     if has_verification:
         completion = (
@@ -136,36 +139,44 @@ async def _upsert_resource(db, *, course, scope: str, code: str, title: str, kin
     return row
 
 
-async def _reading_resource(db, course, candidate: TargetCandidate) -> LearningResource:
+async def _reading_resources(db, course, candidate: TargetCandidate, limit: int) -> list[LearningResource]:
     section_name = (candidate.section_name or "").strip()
     if not section_name:
         raise HTTPException(409, "目标小节不明确，不能准备通用阅读材料")
-    chunk = (await db.execute(
+    chunks = (await db.execute(
         select(DocumentChunkRow).where(
             DocumentChunkRow.kg_graph_id == course.kg_id,
             DocumentChunkRow.chunk_metadata["source"].astext.like(TEXTBOOK_SOURCE),
             DocumentChunkRow.chunk_metadata["chapter_path"].astext.like(f"%{section_name}%"),
-        ).order_by(DocumentChunkRow.id).limit(1).execution_options(populate_existing=True)
-    )).scalars().first()
-    if chunk is None or not (chunk.chunk_text or "").strip():
+        ).order_by(DocumentChunkRow.id).execution_options(populate_existing=True)
+    )).scalars().all()
+    usable = [chunk for chunk in chunks if (chunk.chunk_text or "").strip()][:max(1, limit)]
+    if not usable:
         raise HTTPException(409, "本小节教材当前不可见或缺失，暂不能开始通用任务")
-    content = {
-        "body": chunk.chunk_text,
-        "source": {
-            "kind": "textbook_chunk",
-            "chunk_id": chunk.id,
-            "chapter_path": (chunk.chunk_metadata or {}).get("chapter_path"),
-        },
-    }
-    return await _upsert_resource(
-        db, course=course, scope=f"node:{candidate.node_uid}",
-        code=f"general:{candidate.capability_id}:textbook:{chunk.id}",
-        title=f"{section_name} · 教材", kind="material", content=content,
-        modes=["learn"], difficulty=None, minutes=4, review_source="general-textbook-v1",
-    )
+    result = []
+    for index, chunk in enumerate(usable, 1):
+        content = {
+            "body": chunk.chunk_text,
+            "source": {
+                "kind": "textbook_chunk",
+                "chunk_id": chunk.id,
+                "chapter_path": (chunk.chunk_metadata or {}).get("chapter_path"),
+            },
+        }
+        title = f"{section_name} · 教材" + (f" {index}/{len(usable)}" if len(usable) > 1 else "")
+        result.append(await _upsert_resource(
+            db, course=course, scope=f"node:{candidate.node_uid}",
+            code=f"general:{candidate.capability_id}:textbook:{chunk.id}",
+            title=title, kind="material", content=content,
+            modes=["learn"], difficulty=None, minutes=4, review_source="general-textbook-v1",
+        ))
+    return result
 
 
-async def _practice_resource(db, course, candidate: TargetCandidate, capability) -> LearningResource | None:
+async def _practice_resources(db, course, candidate: TargetCandidate, capability,
+                              limit: int) -> list[LearningResource]:
+    if limit <= 0:
+        return []
     node_names = list(capability.practice_node_names) or [candidate.node_name]
     rows = (await db.execute(
         select(Question).where(
@@ -175,24 +186,25 @@ async def _practice_resource(db, course, candidate: TargetCandidate, capability)
             Question.question_type == "single_choice",
         ).order_by(Question.question_id).execution_options(populate_existing=True)
     )).scalars().all()
-    question = next((row for row in rows if practice_match(row.question_description, capability)), None)
-    if question is None:
-        return None
-    content = {
-        "question_description": question.question_description,
-        "question_options": question.question_options,
-        "question_answer": question.question_answer,
-        "question_type": question.question_type,
-        "question_explanation": question.question_explanation or "",
-        "hint": question.question_explanation or "先回忆规则，再作答。",
-    }
-    return await _upsert_resource(
-        db, course=course, scope=f"node:{candidate.node_uid}",
-        code=f"general:{candidate.capability_id}:bank:{question.question_id}",
-        title=question.question_description[:80], kind="question", content=content,
-        modes=["practice"], difficulty=question.question_difficulty, minutes=3,
-        review_source="general-bank-v2026-11-08",
-    )
+    questions = [row for row in rows if practice_match(row.question_description, capability)][:limit]
+    result = []
+    for question in questions:
+        content = {
+            "question_description": question.question_description,
+            "question_options": question.question_options,
+            "question_answer": question.question_answer,
+            "question_type": question.question_type,
+            "question_explanation": question.question_explanation or "",
+            "hint": question.question_explanation or "先回忆规则，再作答。",
+        }
+        result.append(await _upsert_resource(
+            db, course=course, scope=f"node:{candidate.node_uid}",
+            code=f"general:{candidate.capability_id}:bank:{question.question_id}",
+            title=question.question_description[:80], kind="question", content=content,
+            modes=["practice"], difficulty=question.question_difficulty, minutes=3,
+            review_source="general-bank-v2026-11-08",
+        ))
+    return result
 
 
 async def _rule_resource(db, course, candidate: TargetCandidate, instance) -> LearningResource:
@@ -217,13 +229,18 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     catalog = await db.get(LearningCatalog, course.course_id)
     if catalog is None:
         raise HTTPException(409, "课程缺少学习目录，不能准备通用资源")
-    reading = await _reading_resource(db, course, candidate)
-    practice = await _practice_resource(db, course, candidate, capability)
+    if minutes < 20:
+        reading_limit, practice_limit = 1, 0
+    elif minutes < 30:
+        reading_limit, practice_limit = 2, 2
+    elif minutes < 40:
+        reading_limit, practice_limit = 3, 3
+    else:
+        reading_limit, practice_limit = 3, 5
+    reading = await _reading_resources(db, course, candidate, reading_limit)
+    practice = await _practice_resources(db, course, candidate, capability, practice_limit)
     verification = has_verification_rule(candidate.capability_id)
-    min_with_practice = 4 + 3 + (2 * 3 if verification else 0)
-    has_practice = practice is not None and minutes >= min_with_practice
-    if not has_practice:
-        practice = None
+    has_practice = bool(practice)
 
     rule_resources: list[LearningResource] = []
     selected_checks: list[LearningResource] = []
@@ -245,9 +262,12 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
         selected_checks = unseen[:2]
 
-    resources = [reading] + ([practice] if practice is not None else []) + rule_resources
-    proposal_resources = [reading] + ([practice] if practice is not None else []) + selected_checks
-    policy = general_policy(capability, practice is not None, verification)
+    resources = [*reading, *practice, *rule_resources]
+    proposal_resources = [*reading, *practice, *selected_checks]
+    policy = general_policy(
+        capability, has_practice, verification,
+        reading_count=len(reading), practice_count=len(practice),
+    )
     scope = f"node:{candidate.node_uid}"
     proposal = build_general_proposal(proposal_resources, goal, scope, policy)
     return GeneralPlan(

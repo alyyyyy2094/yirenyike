@@ -151,6 +151,20 @@ export interface LearningMutationResult {
 export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
 export interface GoalConstraint { text: string; quote: string }
 export interface GoalSpan { role: 'current' | 'condition' | 'excluded'; text: string; quote: string }
+export type GoalScopeStatus = 'resolved' | 'needs_clarification' | 'unsupported'
+export type GoalScopeKind = 'section' | 'chapter' | 'chapters' | 'sections' | 'course' | 'unknown'
+export interface GoalScopeOption { kind: 'section' | 'chapter'; uid: string; name: string }
+export interface GoalScope {
+  status: GoalScopeStatus
+  kind: GoalScopeKind
+  section_uid: string | null
+  section_name: string | null
+  chapter_uid: string | null
+  chapter_name: string | null
+  options: GoalScopeOption[]
+  reason: string
+  message: string
+}
 export interface GoalUnderstandingSummary {
   status: 'intent' | 'clarify' | 'reject'
   object: string
@@ -158,6 +172,7 @@ export interface GoalUnderstandingSummary {
   constraints: GoalConstraint[]
   uncovered: string[]
   question: string
+  scope?: GoalScope | null
 }
 export interface GoalUnderstanding extends GoalUnderstandingSummary {
   request_id: string
@@ -206,6 +221,23 @@ export interface TargetReadiness {
   planned_verification_rule: string | null
   gaps: string[]
 }
+export interface TargetLearner {
+  mastery_degree: number
+  answered: number
+  correct: number
+  wrong_count: number
+  open_stuck: number
+  active_mistakes: number
+  review_total: number
+  review_due: number
+  plan_pending: number
+  runs_completed: number
+  runs_active: number
+  progress_status: 'not_started' | 'in_progress' | 'completed'
+  verification_status: 'not_available' | 'not_started' | 'learned' | 'verified'
+  reason: string
+  priority: number
+}
 export interface TargetCandidate {
   capability_id: string | null
   capability_version: string | null
@@ -217,6 +249,7 @@ export interface TargetCandidate {
   action: string
   method: string
   readiness: TargetReadiness
+  learner: TargetLearner | null
 }
 export interface TargetSectionOption { section_uid: string; section_name: string }
 export interface TargetResolution {
@@ -322,6 +355,38 @@ export interface ChapterSummary {
   route: ChapterRoute | null
   next_section_uid: string | null
 }
+export interface CourseRouteLearner {
+  total_sections: number
+  in_progress_sections: number
+  weak_sections: number
+  review_due_sections: number
+  verified_sections: number
+}
+export interface CourseRouteNextStep extends ChapterRouteStep {
+  chapter_uid: string
+  chapter_name: string
+}
+export interface CourseRouteChapter {
+  chapter_uid: string
+  chapter_name: string
+  progress: ChapterProgress
+  route: ChapterRoute
+  message: string
+}
+export interface CourseRoute {
+  status: 'resolved' | 'rejected'
+  message: string
+  course_id: number
+  course_name: string
+  chapters: CourseRouteChapter[]
+  progress: ChapterProgress
+  learner: CourseRouteLearner
+  total_minutes: number
+  estimated_sessions: number
+  minutes_per_session: number
+  next_step: CourseRouteNextStep | null
+  route_version: string
+}
 export interface SectionRecentError {
   attempt_id: string
   activity_id: string
@@ -346,7 +411,7 @@ export interface SectionPrerequisite {
   status: 'unseen' | 'weak' | 'developing' | 'mastered'
   relation: string
 }
-export interface SectionSource { kind: 'textbook_chunk' | 'rule'; id: string; title: string; excerpt: string }
+export interface SectionSource { kind: 'textbook_chunk' | 'personal_material' | 'rule'; id: string; title: string; excerpt: string }
 export interface SectionTutoring {
   summary: string
   method: string
@@ -371,7 +436,7 @@ export interface SectionDiagnosis {
   prerequisites: SectionPrerequisite[]
   tutoring: SectionTutoring | null
 }
-export interface SectionAskCitation { source_id: string; title: string; kind: 'textbook' | 'rule'; excerpt: string }
+export interface SectionAskCitation { source_id: string; title: string; kind: 'textbook' | 'personal' | 'rule'; excerpt: string }
 export interface SectionAskResult {
   id: string
   status: 'completed' | 'failed' | 'pending' | 'deferred'
@@ -450,6 +515,10 @@ export const learningRunsApi = {
   resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
   chapterSummary: (courseId: number, chapter: string, minutesPerSession = 20) => request.post<ChapterSummary>(
     '/learning/chapters/summary', { course_id: courseId, chapter, minutes_per_session: minutesPerSession }, { timeout: 30000 }),
+  courseRoute: (courseId: number, minutesPerSession = 20, chapterUids: string[] = []) => request.post<CourseRoute>(
+    '/learning/courses/route', {
+      course_id: courseId, minutes_per_session: minutesPerSession, chapter_uids: chapterUids,
+    }, { timeout: 30000 }),
   diagnoseSection: (courseId: number, sectionUid: string, limit = 5) => request.post<SectionDiagnosis>(
     '/learning/sections/diagnose', { course_id: courseId, section_uid: sectionUid, limit }, { timeout: 30000 }),
   askSection: (body: { request_id: string; course_id: number; section_uid: string; question: string }) =>

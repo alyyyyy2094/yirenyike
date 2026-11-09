@@ -20,15 +20,21 @@ export function isCurrentAccount(snapshot: ReturnType<typeof accountSnapshot>) {
   return snapshot.version === version && snapshot.token === localStorage.getItem('token')
 }
 
-/** 本机个人缓存用账号ID分区；旧版无归属键保留但不自动读入任一账号。 */
-export function accountStorageKey(prefix: string): string | null {
-  const { token } = accountSnapshot()
-  if (!token) return null
+/** 从当前 JWT 读取学生ID；刷新后 auth.user 尚未加载时仍可用于本人缓存分区。 */
+export function accountStudentId(): string | null {
   try {
+    const { token } = accountSnapshot()
+    if (!token) return null
     const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
     const id = String(JSON.parse(atob(part)).sub ?? '')
-    return /^[1-9]\d{0,18}$/.test(id) ? `${prefix}:student:${id}` : null
+    return /^[1-9]\d{0,18}$/.test(id) ? id : null
   } catch { return null }
+}
+
+/** 本机个人缓存用账号ID分区；旧版无归属键保留但不自动读入任一账号。 */
+export function accountStorageKey(prefix: string): string | null {
+  const id = accountStudentId()
+  return id ? `${prefix}:student:${id}` : null
 }
 
 export async function privateImageHtml(html: string): Promise<string> {
