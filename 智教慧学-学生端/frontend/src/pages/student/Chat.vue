@@ -82,6 +82,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useChat, type ChatMode } from '@/composables/useChat'
 import ChatMessage from '@/components/ChatMessage.vue'
 import ChatInput from '@/components/ChatInput.vue'
@@ -134,12 +135,18 @@ const {
 // deep 指定资料问答：资料清单 + 选中范围（0 = 全部，默认）
 const materials = ref<MaterialItem[]>([])
 const selectedSourceId = ref(0)
+const route = useRoute()
 onMounted(async () => {
   try {
     const resp = await fetchMaterials()
     materials.value = resp.items
   } catch {
     materials.value = []
+  }
+  const initialQuestion = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  if (initialQuestion) {
+    await nextTick()
+    chatInputRef.value?.setText(initialQuestion.slice(0, 500))
   }
 })
 watch(selectedSourceId, id => {

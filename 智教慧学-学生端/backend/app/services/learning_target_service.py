@@ -90,7 +90,8 @@ def build_index(data: dict) -> GraphIndex:
     return GraphIndex(by_id, by_uid, by_name, dict(parents), sections)
 
 
-def _direct_sections(index: GraphIndex, node: dict) -> list[dict]:
+def direct_sections(index: GraphIndex, node: dict) -> list[dict]:
+    """返回节点直接所属的 47 小节；只认直接包含关系，不按名字猜挂。"""
     name = (node.get("name") or "").strip()
     if name in index.sections:
         return [index.sections[name]]
@@ -102,6 +103,10 @@ def _direct_sections(index: GraphIndex, node: dict) -> list[dict]:
             rows.append(index.sections[parent_name])
             seen.add(parent_name)
     return rows
+
+
+# 兼容既有测试与调用方的旧私有名；新代码使用 direct_sections。
+_direct_sections = direct_sections
 
 
 def _hits(text: str, keywords: tuple[str, ...]) -> list[str]:
@@ -155,7 +160,7 @@ def _find_capability_node(index: GraphIndex, request: ResolveTarget) -> tuple[di
 
     def _accept(node: dict | None) -> bool:
         """节点直接落在 47 小节内才立即接受；图外同名节点留作兜底。"""
-        return bool(node is not None and _direct_sections(index, node))
+        return bool(node is not None and direct_sections(index, node))
 
     if object_name:
         node = index.nodes_by_name.get(object_name)
@@ -191,7 +196,7 @@ def _find_capability_node(index: GraphIndex, request: ResolveTarget) -> tuple[di
 
 
 def _section_match(index: GraphIndex, node: dict, capability: Capability | None) -> TargetMatch | None:
-    sections = _direct_sections(index, node)
+    sections = direct_sections(index, node)
     if not sections:
         return TargetMatch(
             "unsupported_capability",

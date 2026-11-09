@@ -1,0 +1,34 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "question": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+    },
+    "student_answer": {
+      "maxLength": 500,
+      "title": "Student Answer",
+      "type": "string"
+    },
+    "correct_answer": {
+      "maxLength": 500,
+      "title": "Correct Answer",
+      "type": "string"
+    },
+    "explanation": {
+      "default": "",
+      "maxLength": 3000,
+      "title": "Explanation",
+      "type": "string"
+    }
+  },
+  "required": [
+    "question",
+    "student_answer",
+    "correct_answer"
+  ],
+  "title": "SectionQaError",
+  "type": "object"
+}

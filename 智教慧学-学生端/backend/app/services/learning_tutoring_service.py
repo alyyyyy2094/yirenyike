@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.models.learning_run import LearningTutoring, LearningActivity, LearningAttempt, LearningExposure, LearnerCourseState
 from app.schemas.learning_tutoring import TutoringContent, check_hint, check_tutoring_text
 from app.services.learning_catalog import digest
+from app.services.learning_options import normalize_options
 from app.services.learning_tutoring_guidance import guidance_choices
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.planning_client import PlanningClient
@@ -18,6 +19,11 @@ def public_tutoring(row):
         reply_to_id=(row.model_input or {}).get('reply_to_id'),model_reserved=row.model_reserved,
         request_kind=row.request_kind,student_question=row.student_question,status=row.status,result=row.result,
         error_code=row.error_code,created_at=row.started_at.isoformat(),finished_at=row.finished_at.isoformat() if row.finished_at else None)
+
+
+def tutoring_options(value) -> list[str]:
+    """题库选项可能是 {A: ...} 或 ['A. ...']；Agent 契约只收字符串列表。"""
+    return normalize_options(value)
 
 
 class LearningTutoringService:
@@ -69,7 +75,7 @@ class LearningTutoringService:
         content = resource.content
         source = dict(resource_id=resource.id,resource_version=resource.version,title=resource.title,
             body=content['body'] if attempt is None else content['question_description'],
-            options=[] if attempt is None else content['question_options'])
+            options=[] if attempt is None else tutoring_options(content.get('question_options')))
         receipt = None
         if attempt is not None:
             if (attempt.resource_id,attempt.resource_version) != (resource.id,resource.version):

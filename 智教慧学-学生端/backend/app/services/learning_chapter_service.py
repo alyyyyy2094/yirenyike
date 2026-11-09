@@ -1,10 +1,12 @@
-"""章节级只读汇总：章节解析、47 小节就绪与本人证据聚合。
+"""章节级只读汇总与单节任务序列：章节解析、47 小节就绪、本人证据与进展聚合。
 
-不创建任务、不写资源、不调用模型；证据只读当前学生账号可见范围。
+不创建任务、不写资源、不调用模型；证据与任务进展只读当前学生账号可见范围。
 """
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
+from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -18,19 +20,41 @@ from app.models.stuck_point import StuckPoint
 from app.models.consolidation import ReviewItem
 from app.schemas.learning_chapter import (
     ChapterEvidence,
+    ChapterProgress,
+    ChapterSectionProgress,
     ChapterSectionSummary,
+    ChapterSequenceStep,
     ChapterSummary,
     ChapterSummaryRequest,
 )
 from app.schemas.learning_target import SectionOption, TargetReadiness
 from app.services.course_scope import load_scope
-from app.services.learning_capabilities import capability_for_section
+from app.services.learning_capabilities import capability_for_node, capability_for_section
 from app.services.learning_run_service import LearningRunService, now
-from app.services.learning_target_service import LearningTargetService, build_index
+from app.services.learning_target_service import LearningTargetService, build_index, direct_sections
+from app.services.learning_topics import policy_for
 from app.services.learning_verification_rules import has_verification_rule
 
 CHAPTER_RE = re.compile(r"^第(\d+)章\s*(.+)$")
 TEXTBOOK_SOURCE = "%数据结构教材.md"
+ACTIVE_RUN_STATUSES = frozenset({"planning", "awaiting_confirmation", "active", "paused"})
+LEGACY_TOPIC_SECTIONS = {
+    "binary_tree.inorder": "5.3 二叉树的遍历",
+    "stack.lifo": "3.1 栈的定义与实现",
+}
+
+
+@dataclass(frozen=True)
+class RunSnapshot:
+    """章节序列只读所需的本人任务快照；不展开活动或作答正文。"""
+
+    id: str
+    scope: str
+    status: str
+    node_uid: str
+    node_name: str
+    planning_input: dict | None
+    updated_at: datetime | None
 
 
 def _chapter_rows(index) -> list[tuple[int, str, dict]]:
@@ -85,7 +109,148 @@ def sections_for_chapter(index, chapter: dict) -> list[dict]:
     return sorted(rows, key=lambda node: [int(part) for part in re.match(r"^(\d+)\.(\d+)", node.get("name", "")).groups()])
 
 
-async def _evidence(db, student: int, course, section: dict, capability) -> tuple[ChapterEvidence, float]:
+def run_section_uid(index, run: RunSnapshot) -> str | None:
+    """把本人任务归到 47 小节之一；只按 UID/直接包含关系，不猜跨节节点。"""
+    scope = (run.scope or "").strip()
+    if scope.startswith("node:"):
+        uid = scope.split(":", 1)[1].strip() or (run.node_uid or "").strip()
+        node = index.nodes_by_uid.get(uid) if uid else None
+        if node is None and run.node_name:
+            node = index.nodes_by_name.get(run.node_name)
+        if node is not None:
+            rows = direct_sections(index, node)
+            if len(rows) == 1:
+                return str(rows[0].get("uid") or "") or None
+        if run.node_name in index.sections:
+            return str(index.sections[run.node_name].get("uid") or "") or None
+    legacy_name = LEGACY_TOPIC_SECTIONS.get(scope)
+    if legacy_name:
+        node = index.sections.get(legacy_name)
+        return (str(node.get("uid") or "") or None) if node else None
+    capability = capability_for_node(run.node_name)
+    if capability:
+        rows = [index.sections[name] for name in capability.section_names if name in index.sections]
+        if len(rows) == 1:
+            return str(rows[0].get("uid") or "") or None
+    return None
+
+
+def _completion(run: RunSnapshot) -> tuple[str, int]:
+    """从冻结策略读取完成方式；旧专题没有 completion_mode 时按验证题数推断。"""
+    try:
+        policy = policy_for(run)
+    except HTTPException:
+        policy = {}
+    required = int(policy.get("required_distinct_new_variants") or policy.get("required_distinct_new_trees") or 0)
+    mode = str(policy.get("completion_mode") or ("verified" if required else "learned"))
+    return mode, required
+
+
+def _latest(runs: list[RunSnapshot]) -> RunSnapshot:
+    return max(runs, key=lambda run: run.updated_at or datetime.min)
+
+
+def section_progress(runs: list[RunSnapshot], capability) -> ChapterSectionProgress:
+    """单节进展只看本人任务状态；独立验证状态单独计算。"""
+    available = bool(capability and has_verification_rule(capability.capability_id))
+    active = [run for run in runs if run.status in ACTIVE_RUN_STATUSES]
+    completed = [run for run in runs if run.status == "completed"]
+    verified = [run for run in completed if _completion(run)[0] == "verified" and _completion(run)[1] > 0]
+    learned = [run for run in completed if _completion(run)[0] == "learned"]
+    if not available:
+        verification_status = "not_available"
+    elif verified:
+        verification_status = "verified"
+    elif learned:
+        verification_status = "learned"
+    else:
+        verification_status = "not_started"
+    if active:
+        chosen, status = _latest(active), "in_progress"
+    elif completed:
+        chosen, status = _latest(verified or completed), "completed"
+    else:
+        chosen, status = (_latest(runs) if runs else None), "not_started"
+    mode, required = _completion(chosen) if chosen else ("", 0)
+    return ChapterSectionProgress(
+        status=status,
+        verification_status=verification_status,
+        run_id=chosen.id if chosen is not None and status in ("in_progress", "completed") else None,
+        run_status=chosen.status if chosen is not None and status in ("in_progress", "completed") else None,
+        completion_mode=mode if status == "completed" else None,
+        independent_passed=required if status == "completed" and verification_status == "verified" else 0,
+        required_checks=required,
+    )
+
+
+def _sequence_reason(progress: ChapterSectionProgress, evidence: ChapterEvidence) -> str:
+    if progress.status == "in_progress":
+        return "continue_active"
+    if progress.status == "completed":
+        return "verified" if progress.verification_status == "verified" else "learned"
+    if evidence.review_due:
+        return "review_due"
+    if evidence.wrong_count or evidence.open_stuck or evidence.active_mistakes:
+        return "weak_evidence"
+    if evidence.answered or evidence.mastery_degree:
+        return "history_without_verification"
+    return "not_started"
+
+
+def build_sequence(sections: list[ChapterSectionSummary]) -> list[ChapterSequenceStep]:
+    """进行中优先，其次薄弱且可验证的未完成小节，已完成小节最后。"""
+    ranked = []
+    for natural, section in enumerate(sections):
+        progress = section.progress
+        action = ("continue" if progress.status == "in_progress"
+                  else "review" if progress.status == "completed" else "start")
+        reason = _sequence_reason(progress, section.evidence)
+        rank = {"in_progress": 0, "not_started": 1, "completed": 2}[progress.status]
+        completion_rank = 0
+        if progress.status == "completed":
+            completion_rank = 1 if progress.verification_status == "verified" else 0
+        verify_rank = 0 if section.readiness.can_verify else 1
+        ranked.append((rank, completion_rank, verify_rank, -section.priority, natural, dict(
+            section_uid=section.section_uid, section_name=section.section_name,
+            capability_id=section.capability_id, action=action, reason=reason,
+            priority=section.priority, progress=progress,
+        )))
+    ranked.sort(key=lambda item: item[:5])
+    return [ChapterSequenceStep(order=index, **item[5]) for index, item in enumerate(ranked, 1)]
+
+
+def build_progress(sections: list[ChapterSectionSummary]) -> ChapterProgress:
+    return ChapterProgress(
+        total=len(sections),
+        completed=sum(section.progress.status == "completed" for section in sections),
+        in_progress=sum(section.progress.status == "in_progress" for section in sections),
+        not_started=sum(section.progress.status == "not_started" for section in sections),
+        verified=sum(section.progress.verification_status == "verified" for section in sections),
+    )
+
+
+async def _load_runs(db, student: int, course, index) -> dict[str, list[RunSnapshot]]:
+    rows = (await db.execute(select(
+        LearningRun.id, LearningRun.scope, LearningRun.status, LearningRun.node_uid,
+        LearningRun.node_name, LearningRun.planning_input, LearningRun.updated_at,
+    ).where(
+        LearningRun.stu_id == student, LearningRun.course_id == course.course_id,
+    ))).all()
+    result: dict[str, list[RunSnapshot]] = {}
+    for row in rows:
+        snapshot = RunSnapshot(
+            id=str(row.id), scope=str(row.scope or ""), status=str(row.status or ""),
+            node_uid=str(row.node_uid or ""), node_name=str(row.node_name or ""),
+            planning_input=row.planning_input, updated_at=row.updated_at,
+        )
+        section_uid = run_section_uid(index, snapshot)
+        if section_uid:
+            result.setdefault(section_uid, []).append(snapshot)
+    return result
+
+
+async def _evidence(db, student: int, course, section: dict, capability,
+                    section_runs: list[RunSnapshot]) -> tuple[ChapterEvidence, float]:
     section_name = str(section.get("name") or "")
     nodes = list(dict.fromkeys([*(capability.practice_node_names if capability else ()), section_name]))
     mastery_rows = (await db.execute(select(StudentKnowledgeMastery).where(
@@ -119,10 +284,10 @@ async def _evidence(db, student: int, course, section: dict, capability) -> tupl
         LearningPlan.stu_id == student, LearningPlan.course_id == course.course_id,
         LearningPlan.status == "active", PlanItem.status == "pending", PlanItem.kg_node_name.in_(nodes),
     ))
-    runs = dict((await db.execute(select(LearningRun.status, func.count()).where(
-        LearningRun.stu_id == student, LearningRun.course_id == course.course_id,
-        LearningRun.scope == f"node:{section.get('uid')}",
-    ).group_by(LearningRun.status))).all())
+    runs = {
+        "completed": sum(run.status == "completed" for run in section_runs),
+        "active": sum(run.status in ACTIVE_RUN_STATUSES for run in section_runs),
+    }
     degree = round(min(max(degree, 0.0), 5.0), 2)
     priority = round((1 - min(degree / 5, 1)) * 2 + int(wrong or 0) * 2
                      + int(stuck or 0) * 3 + int(mistakes or 0) * 2 + int(review_due or 0), 2)
@@ -151,8 +316,10 @@ class LearningChapterService:
                 options=_options(candidates),
             )
         sections = sections_for_chapter(index, chapter)
+        runs_by_section = await _load_runs(db, student, course, index)
         result = []
         for section in sections:
+            section_uid = str(section.get("uid") or "")
             section_name = str(section.get("name") or "")
             capability = capability_for_section(section_name)
             counts = await LearningTargetService()._counts(db, course, section, section, capability)
@@ -164,29 +331,35 @@ class LearningChapterService:
                 gaps.append("practice_not_visible" if counts.get("practice_total") else "practice_missing")
             if not verification:
                 gaps.append("verification_missing")
-            evidence, priority = await _evidence(db, student, course, section, capability)
+            readiness = TargetReadiness(
+                can_study=counts.get("textbook_chunks", 0) > 0,
+                can_practice=counts.get("practice_questions", 0) > 0,
+                can_verify=verification,
+                textbook_chunks=int(counts.get("textbook_chunks", 0)),
+                textbook_total=int(counts.get("textbook_total", 0)),
+                bank_questions=int(counts.get("bank_questions", 0)),
+                bank_total=int(counts.get("bank_total", 0)),
+                practice_questions=int(counts.get("practice_questions", 0)),
+                practice_total=int(counts.get("practice_total", 0)),
+                verification_rule=capability.verification_rule if verification else None,
+                planned_verification_rule=capability.verification_rule if capability else None,
+                gaps=gaps,
+            )
+            section_runs = runs_by_section.get(section_uid, [])
+            evidence, priority = await _evidence(db, student, course, section, capability, section_runs)
             result.append(ChapterSectionSummary(
-                section_uid=str(section.get("uid") or ""), section_name=section_name,
+                section_uid=section_uid, section_name=section_name,
                 capability_id=capability.capability_id if capability else None,
-                readiness=TargetReadiness(
-                    can_study=counts.get("textbook_chunks", 0) > 0,
-                    can_practice=counts.get("practice_questions", 0) > 0,
-                    can_verify=verification,
-                    textbook_chunks=int(counts.get("textbook_chunks", 0)),
-                    textbook_total=int(counts.get("textbook_total", 0)),
-                    bank_questions=int(counts.get("bank_questions", 0)),
-                    bank_total=int(counts.get("bank_total", 0)),
-                    practice_questions=int(counts.get("practice_questions", 0)),
-                    practice_total=int(counts.get("practice_total", 0)),
-                    verification_rule=capability.verification_rule if verification else None,
-                    planned_verification_rule=capability.verification_rule if capability else None,
-                    gaps=gaps,
-                ),
+                readiness=readiness,
                 evidence=evidence, priority=priority,
+                progress=section_progress(section_runs, capability),
             ))
+        sequence = build_sequence(result)
+        progress = build_progress(result)
         return ChapterSummary(
             status="resolved",
             message=f"已汇总 {chapter.get('name')}：{len(result)} 个小节。",
             chapter_uid=str(chapter.get("uid") or ""), chapter_name=str(chapter.get("name") or ""),
-            sections=result,
+            sections=result, progress=progress, sequence=sequence,
+            next_section_uid=sequence[0].section_uid if sequence else None,
         )

@@ -1,0 +1,236 @@
+{
+  "$defs": {
+    "ProposalBasis": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "command_request_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Command Request Id",
+          "type": "string"
+        },
+        "learning_run_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Learning Run Id"
+        },
+        "task_version": {
+          "minimum": 0,
+          "title": "Task Version",
+          "type": "integer"
+        },
+        "goal_version": {
+          "minimum": 1,
+          "title": "Goal Version",
+          "type": "integer"
+        },
+        "snapshot_version": {
+          "minimum": 0,
+          "title": "Snapshot Version",
+          "type": "integer"
+        },
+        "evidence_version": {
+          "minimum": 0,
+          "title": "Evidence Version",
+          "type": "integer"
+        },
+        "catalog_version": {
+          "minimum": 0,
+          "title": "Catalog Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "student_id",
+        "course_id",
+        "command_request_id",
+        "learning_run_id",
+        "task_version",
+        "goal_version",
+        "snapshot_version",
+        "evidence_version",
+        "catalog_version"
+      ],
+      "title": "ProposalBasis",
+      "type": "object"
+    },
+    "SectionQaError": {
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "student_answer": {
+          "maxLength": 500,
+          "title": "Student Answer",
+          "type": "string"
+        },
+        "correct_answer": {
+          "maxLength": 500,
+          "title": "Correct Answer",
+          "type": "string"
+        },
+        "explanation": {
+          "default": "",
+          "maxLength": 3000,
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "question",
+        "student_answer",
+        "correct_answer"
+      ],
+      "title": "SectionQaError",
+      "type": "object"
+    },
+    "SectionQaSource": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "textbook",
+            "rule"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Excerpt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "title",
+        "kind",
+        "excerpt"
+      ],
+      "title": "SectionQaSource",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "learning-section-qa.v0.1",
+      "default": "learning-section-qa.v0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "based_on": {
+      "$ref": "#/$defs/ProposalBasis"
+    },
+    "section_uid": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Section Uid",
+      "type": "string"
+    },
+    "section_name": {
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Section Name",
+      "type": "string"
+    },
+    "capability_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Capability Id",
+      "type": "string"
+    },
+    "action": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Action",
+      "type": "string"
+    },
+    "method": {
+      "maxLength": 600,
+      "minLength": 1,
+      "title": "Method",
+      "type": "string"
+    },
+    "question": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Question",
+      "type": "string"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SectionQaSource"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "recent_errors": {
+      "items": {
+        "$ref": "#/$defs/SectionQaError"
+      },
+      "maxItems": 3,
+      "title": "Recent Errors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "based_on",
+    "section_uid",
+    "section_name",
+    "capability_id",
+    "action",
+    "method",
+    "question",
+    "sources"
+  ],
+  "title": "SectionQaInput",
+  "type": "object"
+}

@@ -202,3 +202,27 @@ class LearningAgentDecision(Base):
     started_at = Column(DateTime, nullable=False)
     finished_at = Column(DateTime, nullable=True)
     __table_args__ = (UniqueConstraint('run_id', 'trigger_key', name='uq_agent_decision_trigger'),)
+
+
+class LearningSectionAsk(Base):
+    """章节级自由问答：独立预算、幂等请求与模型调用审计。"""
+    __tablename__ = 'learning_section_asks'
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey('students.stu_id'), nullable=False, index=True)
+    course_id = Column(BigInteger, ForeignKey('courses.course_id'), nullable=False)
+    section_uid = Column(String(160), nullable=False, index=True)
+    request_id = Column(String(100), nullable=False)
+    question = Column(Text, nullable=False)
+    status = Column(String(24), nullable=False, default='pending')
+    model_reserved = Column(Boolean, nullable=False, default=False)
+    evidence_digest = Column(String(64), nullable=False)
+    model_input = Column(JSON, nullable=True)
+    result = Column(JSON, nullable=True)
+    call_record = Column(JSON, nullable=True)
+    error_code = Column(String(80), nullable=True)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    finished_at = Column(DateTime, nullable=True)
+    __table_args__ = (
+        UniqueConstraint('stu_id', 'request_id', name='uq_section_ask_request'),
+        CheckConstraint("status IN ('pending','completed','failed','deferred')", name='ck_section_ask_status'),
+    )

@@ -8,8 +8,13 @@ import ssl
 import httpx
 from sqlalchemy import select, func
 from app.core.account_scope import visible
+from app.models.document_chunk import DocumentChunkRow
 from app.models.source_document import SourceDocument
+from app.services.learning_capabilities import capability_for_node
 from app.services.learning_catalog import digest
+
+TEXTBOOK_SOURCE = '%数据结构教材.md'
+SECTION_RE = re.compile(r'^\d+\.\d+\s+')
 
 
 PUBLIC_SOURCES = {
@@ -101,6 +106,25 @@ def document_version(row):
     return digest(dict(id=row.id, title=row.filename, content=row.content))
 
 
+def section_name_for_run(run) -> str | None:
+    """通用 node 任务的当前小节；旧双专题返回 None。"""
+    name = str(getattr(run, 'node_name', '') or '').strip()
+    if SECTION_RE.match(name):
+        return name
+    capability = capability_for_node(name)
+    if capability and capability.section_names:
+        return capability.section_names[0]
+    return None
+
+
+def textbook_chunk_title(row) -> str:
+    metadata = row.chunk_metadata or {}
+    heading = metadata.get('heading_path') or metadata.get('chapter_path')
+    if isinstance(heading, (list, tuple)):
+        return ' / '.join(str(item) for item in heading if str(item).strip())
+    return str(heading or '教材片段')
+
+
 def document_excerpt(content, keywords):
     paragraphs = [s.strip() for s in re.split(r'\n\s*\n|\n(?=#)', content) if s.strip()]
     ranked = sorted(enumerate(paragraphs), key=lambda p: (-sum(k in p[1].lower() for k in keywords), p[0]))
@@ -133,6 +157,26 @@ class LearningKnowledgeService:
         return source
 
     async def collect(self, db, run, question):
+        retrieved_at = datetime.now(timezone.utc).isoformat()
+        if str(getattr(run, 'scope', '')).startswith('node:'):
+            # 通用任务只取当前小节可见教材，不再套用旧双专题关键词或公网教材。
+            section_name = section_name_for_run(run)
+            if not section_name:
+                return dict(sources=[], public_status='not_available', retrieved_at=retrieved_at)
+            rows = (await db.execute(select(DocumentChunkRow).where(
+                DocumentChunkRow.kg_graph_id == run.kg_id,
+                DocumentChunkRow.chunk_metadata['source'].astext.like(TEXTBOOK_SOURCE),
+                DocumentChunkRow.chunk_metadata['chapter_path'].astext.like(f'%{section_name}%'),
+                visible(DocumentChunkRow, run.stu_id),
+            ).order_by(DocumentChunkRow.id).limit(2))).scalars().all()
+            sources = [dict(
+                resource_id=f'textbook:{row.id}',
+                resource_version=digest(row.chunk_text or ''),
+                title=textbook_chunk_title(row),
+                body=str(row.chunk_text or ''),
+                options=[], source_kind='document', url=None,
+            ) for row in rows if (row.chunk_text or '').strip()]
+            return dict(sources=sources, public_status='not_available', retrieved_at=retrieved_at)
         keywords = terms(question, run.scope)
         rows = (await db.execute(select(SourceDocument).where(SourceDocument.kg_graph_id == run.kg_id,
             visible(SourceDocument, run.stu_id), SourceDocument.content.is_not(None),
@@ -161,6 +205,16 @@ class LearningKnowledgeService:
         """只复核本地可见性和内容；不再联网，不改变已冻结公开片段。"""
         for source in snapshot.get('sources', []):
             if source['source_kind'] == 'document':
+                if str(source['resource_id']).startswith('textbook:'):
+                    identifier = int(str(source['resource_id']).removeprefix('textbook:'))
+                    row = (await db.execute(select(DocumentChunkRow).where(
+                        DocumentChunkRow.id == identifier,
+                        DocumentChunkRow.kg_graph_id == run.kg_id,
+                        visible(DocumentChunkRow, run.stu_id),
+                    ).execution_options(populate_existing=True))).scalars().first()
+                    if not row or digest(row.chunk_text or '') != source['resource_version']:
+                        raise ValueError('教材片段内容或可见性已变化')
+                    continue
                 identifier = int(source['resource_id'].removeprefix('document:'))
                 row = (await db.execute(select(SourceDocument).where(SourceDocument.id == identifier,
                     SourceDocument.kg_graph_id == run.kg_id, visible(SourceDocument, run.stu_id))
