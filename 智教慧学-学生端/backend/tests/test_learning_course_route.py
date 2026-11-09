@@ -226,10 +226,11 @@ class CourseRouteServiceTests(unittest.IsolatedAsyncioTestCase):
              patch("app.services.learning_chapter_service.build_course_data_index",
                    new=AsyncMock(return_value=fake_index)):
             route = await LearningChapterService().course_route(
-                None, 1, CourseRouteRequest(course_id=1, chapter_uids=["u-6"]),
+                None, 1, CourseRouteRequest(course_id=1, chapter_uids=["u-6", "u-1"]),
             )
-        self.assertEqual([chapter.chapter_name for chapter in route.chapters], ["第6章 图"])
-        self.assertEqual(route.progress.total, 2)
+        self.assertEqual([chapter.chapter_name for chapter in route.chapters],
+                         ["第6章 图", "第1章 绪论"])
+        self.assertEqual(route.progress.total, 4)
         self.assertEqual(route.next_step.chapter_name, "第6章 图")
 
     async def test_course_route_rejects_unknown_chapter(self):

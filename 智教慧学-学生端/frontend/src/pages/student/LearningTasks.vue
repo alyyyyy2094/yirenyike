@@ -8,7 +8,7 @@ import CourseRoutePanel from '@/features/learning-runs/CourseRoutePanel.vue'
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
-import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type CourseRoute, type CourseRouteNextStep, type LearningRun, type LearningTutoring, type SectionDiagnosis, type SectionTutoringTurn } from '@/api/learningRuns'
+import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type CourseRoute, type CourseRouteNextStep, type GoalScopeOption, type LearningRun, type LearningTutoring, type SectionDiagnosis, type SectionTutoringTurn } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
 import { useLearningSourceGoal } from '@/features/learning-runs/useLearningSourceGoal'
 import { loadSkillSourceReturn } from '@/utils/skillPath'
@@ -138,13 +138,18 @@ const scopeChapterOptions = computed(() =>
   goalScope.value?.status === 'needs_clarification' && goalScope.value.kind === 'chapter'
     ? goalScope.value.options : []
 )
+const scopeSequence = computed(() =>
+  goalScope.value?.kind === 'sections' && goalScope.value.status === 'resolved'
+    ? goalScope.value.options : []
+)
 const bigGoal = computed(() => !!goalScope.value && (
   goalScope.value.kind === 'chapter' || goalScope.value.kind === 'chapters'
-  || goalScope.value.kind === 'course' || goalScope.value.status === 'unsupported'
+  || goalScope.value.kind === 'sections' || goalScope.value.kind === 'course'
+  || goalScope.value.status === 'unsupported'
 ))
 const bigGoalHint = computed(() => goalScope.value?.status === 'unsupported'
   ? '当前目标不在可安排范围内，请按上方提示补充，或改用明确的小节/章节/整门课范围。'
-  : '已按多章/整章/整门课识别，请使用上方路线或下方章节复习开始单节任务。')
+  : '已按多节/多章/整章/整门课识别，请使用上方路线或下方章节复习开始单节任务。')
 const canStart = computed(() => !bigGoal.value && !!courseId.value && !!goal.value.trim() && (targetReady.value || legacyReady.value))
 const activityOptions = computed(() => {
   const options = view.value?.content?.question_options
@@ -175,6 +180,10 @@ const goalMessage = computed(() => {
   if (scope?.kind === 'chapters' && scope.status === 'resolved') {
     const names = scope.options.map(item => item.name).join('、')
     return `${base}。已识别为多章目标：${names || '多个章节'}；已生成多章路线。`
+  }
+  if (scope?.kind === 'sections' && scope.status === 'resolved') {
+    const names = scope.options.map(item => item.name).join(' → ')
+    return `${base}。已识别为顺序小节目标：${names || '多个小节'}；按顺序逐节开始。`
   }
   if (scope?.kind === 'course' && scope.status === 'resolved') {
     return `${base}。已识别为整门课目标，已生成课程路线。`
@@ -275,6 +284,7 @@ watch(() => currentRun.value?.id, value => {
   if (value) closeSectionDiagnosis()
   if (!value && chapterSummary.value && !chapterLoading.value) void loadChapterSummary()
   if (!value && courseRoute.value && !courseRouteLoading.value) refreshCourseRoute()
+  if (!value) void tasks.load()
 })
 watch(() => auth.token, () => {
   goal.value = ''
@@ -354,6 +364,28 @@ function courseRouteChapterUids() {
 }
 function refreshCourseRoute() {
   void loadCourseRoute(courseRouteChapterUids())
+}
+function sequenceRun(uid: string) {
+  return runs.value.find(run => run.scope === `node:${uid}`)
+}
+function sequenceStatus(uid: string) {
+  const run = sequenceRun(uid)
+  if (!run) return '未开始'
+  if (run.status === 'completed') {
+    return run.completion_policy.completion_mode === 'learned' ? '已完成学习' : '已完成验证'
+  }
+  if (run.status === 'ended') return '已结束'
+  if (run.status === 'awaiting_confirmation') return '待确认'
+  return '进行中'
+}
+async function startSequenceStep(option: GoalScopeOption) {
+  if (!courseId.value || disabled.value) return
+  const existing = sequenceRun(option.uid)
+  if (existing) {
+    await router.push({ path: '/student/plan', query: { task: existing.id } })
+    return
+  }
+  await tasks.create(option.name, courseId.value, minutes.value, true, `node:${option.uid}`)
 }
 async function startCourseStep(step: CourseRouteNextStep) {
   if (!courseId.value || disabled.value) return
@@ -619,6 +651,18 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           />
           <button v-if="courseRouteError" :disabled="courseRouteLoading" @click="refreshCourseRoute">重试读取课程路线</button>
         </template>
+        <section v-if="scopeSequence.length" class="message sequence-route" aria-label="顺序学习目标">
+          <p class="muted">{{ goalScope?.message }} 每步仍是单节任务，按顺序推进。</p>
+          <ol>
+            <li v-for="(option, index) in scopeSequence" :key="option.uid">
+              <span>{{ index + 1 }}. {{ option.name }}</span>
+              <small class="muted">{{ sequenceStatus(option.uid) }}</small>
+              <button :disabled="disabled || !courseId" @click="startSequenceStep(option)">
+                {{ sequenceRun(option.uid) ? '继续/查看' : '开始本节' }}
+              </button>
+            </li>
+          </ol>
+        </section>
         <div v-if="!bigGoal" class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
           <button class="primary" :disabled="disabled || sourceLoading || sourceBlocked || !canStart" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
         <p v-else class="muted">{{ bigGoalHint }}</p>

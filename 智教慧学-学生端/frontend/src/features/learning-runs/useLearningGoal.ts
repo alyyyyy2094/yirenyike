@@ -88,7 +88,8 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     // 章节/整门课目标由页面加载路线，不再落到单个知识点；范围不支持时也不猜测。
     const scope = understood?.scope ?? null
     const routeScope = !!scope && (
-      scope.kind === 'chapter' || scope.kind === 'chapters' || scope.kind === 'course'
+      scope.kind === 'chapter' || scope.kind === 'chapters'
+      || scope.kind === 'sections' || scope.kind === 'course'
       || scope.status === 'unsupported'
     )
     if (understood?.status === 'intent' && routeScope) {

@@ -279,6 +279,24 @@ it('多章目标保留章节集合并跳过单节解析', async () => {
   expect(context.resolve).not.toHaveBeenCalled()
 })
 
+it('顺序小节目标保留步骤并跳过单节解析', async () => {
+  const { state } = setup()
+  const sectionScope = {
+    ...chapterScope, kind: 'sections', chapter_uid: null, chapter_name: null,
+    options: [
+      { kind: 'section', uid: 'u-6.2', name: '6.2 图的存储结构' },
+      { kind: 'section', uid: 'u-6.1', name: '6.1 图的定义与基本术语' },
+    ],
+    message: '已识别为顺序小节目标。',
+  }
+  context.understand.mockResolvedValue({ ...understood, object: '图的存储与定义', action: '学习', scope: sectionScope })
+  await state.resolve()
+  expect(state.goalScope.value?.kind).toBe('sections')
+  expect(state.goalScope.value?.options.map(item => item.uid)).toEqual(['u-6.2', 'u-6.1'])
+  expect(context.resolveTarget).not.toHaveBeenCalled()
+  expect(context.resolve).not.toHaveBeenCalled()
+})
+
 it('刷新恢复会话时保留范围并跳过单节解析', async () => {
   sessionStorage.setItem('goal-session:A:1', JSON.stringify({
     id: 'session-course', goal: '复习完整本数据结构', course_id: 1,

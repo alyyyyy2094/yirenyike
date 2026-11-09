@@ -82,6 +82,31 @@ class GoalScopeTests(unittest.TestCase):
         self.assertEqual(scope.kind, "chapter")
         self.assertEqual([item.name for item in scope.options], ["第3章 栈和队列"])
 
+    def test_ordered_chapters_preserve_sequence(self):
+        scope = self.classify("先复习第6章，再复习第3章", _summary("图和栈", "复习"))
+        self.assertEqual(scope.status, "resolved")
+        self.assertEqual(scope.kind, "chapters")
+        self.assertEqual([item.name for item in scope.options], ["第6章 图", "第3章 栈和队列"])
+        self.assertEqual(scope.reason, "sequence")
+
+    def test_ordered_sections_preserve_sequence(self):
+        scope = self.classify("先学6.2，再学6.1", _summary("图的存储与定义", "学习"))
+        self.assertEqual(scope.status, "resolved")
+        self.assertEqual(scope.kind, "sections")
+        self.assertEqual([item.name for item in scope.options],
+                         ["6.2 图的存储结构", "6.1 图的定义与基本术语"])
+        self.assertEqual(scope.reason, "sequence")
+
+    def test_ambiguous_sequence_is_not_guessed(self):
+        scope = self.classify("先复习栈，再学图", _summary("栈和图", "复习"))
+        self.assertEqual(scope.status, "unsupported")
+        self.assertEqual(scope.reason, "sequence_ambiguous")
+
+    def test_mixed_sequence_is_not_guessed(self):
+        scope = self.classify("先复习第3章，再学6.2", _summary("栈和图", "复习"))
+        self.assertEqual(scope.status, "unsupported")
+        self.assertEqual(scope.reason, "sequence_mixed")
+
     def test_section_fallback_uses_existing_target_match(self):
         scope = self.classify("最短路径算法", _summary("最短路径算法", "计算"))
         self.assertEqual(scope.status, "resolved")

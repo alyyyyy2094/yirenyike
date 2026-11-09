@@ -17,6 +17,7 @@ SECTION_CODE = re.compile(
 )
 CHAPTER_NUMBER = re.compile(r"第\s*(\d+)\s*章")
 CHAPTER_MARKERS = ("这一章", "本章", "整章", "全章")
+SEQUENCE_SPLIT = re.compile(r"(?:^|[，,；;。])\s*(?:先|再|然后|接着|之后)\s*")
 COURSE_MARKERS = (
     "整本", "全书", "全部章节", "所有章节", "整门课", "整门课程",
     "整个课程", "从头复习", "系统复习",
@@ -66,6 +67,83 @@ def _chapters_for_numbers(index: GraphIndex, numbers: set[int]) -> list[dict]:
     return [row[2] for row in _chapter_rows(index) if row[0] in numbers]
 
 
+def _sequence_clauses(text: str) -> list[str]:
+    if not any(marker in text for marker in ("先", "再", "然后", "接着", "之后")):
+        return []
+    parts = [part.strip(" ，,；;。") for part in SEQUENCE_SPLIT.split(text)]
+    parts = [part for part in parts if part]
+    return parts if len(parts) >= 2 else []
+
+
+def _resolve_sequence_clause(index: GraphIndex, course_id: int, clause: str,
+                             summary: GoalSummary) -> tuple[str, dict] | None:
+    sections, missing = _section_codes(index, clause)
+    if missing or len(sections) > 1:
+        return None
+    if len(sections) == 1:
+        return "section", sections[0]
+    numbers = {int(value) for value in CHAPTER_NUMBER.findall(clause)}
+    if numbers:
+        chapters = _chapters_for_numbers(index, numbers)
+        if len(numbers) == 1 and len(chapters) == 1:
+            return "chapter", chapters[0]
+        return None
+    if any(marker in clause for marker in CHAPTER_MARKERS):
+        chapter, _, _ = resolve_chapter(index, clause)
+        return ("chapter", chapter) if chapter is not None else None
+    match = match_target(index, ResolveTarget(
+        course_id=course_id, goal=clause[:400], action=summary.action,
+        constraints=[item.text for item in summary.constraints][:8],
+    ))
+    if match.status == "resolved" and match.section is not None:
+        return "section", match.section
+    return None
+
+
+def _sequence_scope(index: GraphIndex, course_id: int, text: str,
+                    summary: GoalSummary) -> GoalScope | None:
+    clauses = _sequence_clauses(text)
+    if len(clauses) < 2:
+        return None
+    resolved: list[tuple[str, dict]] = []
+    missing = 0
+    for clause in clauses:
+        target = _resolve_sequence_clause(index, course_id, clause, summary)
+        if target is None:
+            missing += 1
+            continue
+        resolved.append(target)
+    if not resolved:
+        return GoalScope(
+            status="unsupported", kind="unknown", reason="sequence_ambiguous",
+            message="顺序目标中有歧义；请分别学习，或写明章节/小节编号。",
+        )
+    if missing:
+        return GoalScope(
+            status="unsupported", kind="unknown", reason="sequence_ambiguous",
+            message="顺序目标中有歧义；请分别学习，或写明章节/小节编号。",
+        )
+    kinds = {kind for kind, _ in resolved}
+    if len(kinds) != 1:
+        return GoalScope(
+            status="unsupported", kind="unknown", reason="sequence_mixed",
+            message="顺序目标请统一使用章节或小节，暂不支持章节与小节混排。",
+        )
+    if "chapter" in kinds:
+        chapters = [node for _, node in resolved]
+        names = " → ".join(str(node.get("name") or "") for node in chapters)
+        return GoalScope(
+            status="resolved", kind="chapters", options=_options(chapters, "chapter"),
+            reason="sequence", message=f"已识别为顺序章节目标：{names}。",
+        )
+    sections = [node for _, node in resolved]
+    names = " → ".join(str(node.get("name") or "") for node in sections)
+    return GoalScope(
+        status="resolved", kind="sections", options=_options(sections, "section"),
+        reason="sequence", message=f"已识别为顺序小节目标：{names}。",
+    )
+
+
 def _section_scope(node: dict, reason: str) -> GoalScope:
     name = str(node.get("name") or "").strip()
     return GoalScope(
@@ -106,6 +184,11 @@ def classify_goal_scope(
 ) -> GoalScope:
     """按显式范围词判定目标范围；无范围词时复用现有目标解析。"""
     text = text or ""
+
+    # 0. 明确的“先…再…”顺序目标；歧义或混排不猜。
+    sequence = _sequence_scope(index, course_id, text, summary)
+    if sequence is not None:
+        return sequence
 
     # 1. 小节编号优先：第6章 6.5 仍按 6.5 处理。
     sections, missing_codes = _section_codes(index, text)

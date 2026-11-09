@@ -690,18 +690,25 @@ class LearningChapterService:
                 minutes_per_session=data.minutes_per_session,
             )
         if data.chapter_uids:
-            wanted = {uid.strip() for uid in data.chapter_uids if uid.strip()}
-            if not wanted:
-                raise HTTPException(422, "章节 UID 不能为空")
-            if any(len(uid) > 160 for uid in wanted):
-                raise HTTPException(422, "章节 UID 超出字段长度")
+            ordered = []
+            seen = set()
             by_uid = {str(row[2].get("uid") or ""): row for row in chapters}
-            missing = sorted(uid for uid in wanted if uid not in by_uid)
-            if missing:
-                raise HTTPException(409, "部分章节不在当前课程或身份已变化")
-            chapters = [row for row in chapters if str(row[2].get("uid") or "") in wanted]
-            if not chapters:
-                raise HTTPException(409, "所选章节没有可安排的路线")
+            for raw in data.chapter_uids:
+                uid = raw.strip()
+                if not uid:
+                    continue
+                if len(uid) > 160:
+                    raise HTTPException(422, "章节 UID 超出字段长度")
+                if uid in seen:
+                    continue
+                seen.add(uid)
+                row = by_uid.get(uid)
+                if row is None:
+                    raise HTTPException(409, "部分章节不在当前课程或身份已变化")
+                ordered.append(row)
+            if not ordered:
+                raise HTTPException(422, "章节 UID 不能为空")
+            chapters = ordered
 
         runs_by_section = await _load_runs(db, student, course, index)
         data_index = await build_course_data_index(db, student, course)

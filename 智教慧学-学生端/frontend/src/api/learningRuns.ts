@@ -152,7 +152,7 @@ export interface GoalResolution { status: 'resolved' | 'needs_clarification' | '
 export interface GoalConstraint { text: string; quote: string }
 export interface GoalSpan { role: 'current' | 'condition' | 'excluded'; text: string; quote: string }
 export type GoalScopeStatus = 'resolved' | 'needs_clarification' | 'unsupported'
-export type GoalScopeKind = 'section' | 'chapter' | 'chapters' | 'course' | 'unknown'
+export type GoalScopeKind = 'section' | 'chapter' | 'chapters' | 'sections' | 'course' | 'unknown'
 export interface GoalScopeOption { kind: 'section' | 'chapter'; uid: string; name: string }
 export interface GoalScope {
   status: GoalScopeStatus
