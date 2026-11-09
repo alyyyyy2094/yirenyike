@@ -272,6 +272,10 @@ async function startChapterStep(step: ChapterSequenceStep) {
   const prefix = chapterSummary.value.chapter_name ? `${chapterSummary.value.chapter_name} · ` : ''
   await tasks.create(`${prefix}${step.section_name}`, courseId.value, minutes.value, true, `node:${step.section_uid}`)
 }
+function startRouteNext() {
+  const step = chapterSummary.value?.route?.next_step
+  if (step) void startChapterStep(step)
+}
 async function diagnoseChapterStep(step: ChapterSequenceStep) {
   if (!courseId.value || sectionDiagnosisLoading.value) return
   diagnosisSectionUid.value = step.section_uid
@@ -500,6 +504,18 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
               已完成 {{ chapterSummary.progress.completed }} / {{ chapterSummary.progress.total }} · 进行中 {{ chapterSummary.progress.in_progress }} · 未开始 {{ chapterSummary.progress.not_started }}；独立验证通过 {{ chapterSummary.progress.verified }}。
               推荐顺序：进行中 → 薄弱/到期 → 未开始 → 已完成。
             </p>
+            <div v-if="chapterSummary.route" class="message chapter-route">
+              <h4>学习路线</h4>
+              <p class="muted">{{ chapterSummary.route.message }} 按每次 {{ chapterSummary.route.minutes_per_session }} 分钟估算，共 {{ chapterSummary.route.total_minutes }} 分钟，约 {{ chapterSummary.route.estimated_sessions }} 次。</p>
+              <ol>
+                <li v-for="phase in chapterSummary.route.phases" :key="phase.phase_id">
+                  <strong>{{ phase.title }}</strong>（{{ phase.total_minutes }} 分钟）<span class="muted">{{ phase.reason }} 阶段目标：{{ phase.milestone }}</span>
+                </li>
+              </ol>
+              <button v-if="chapterSummary.route.next_step" :disabled="disabled || !courseId" @click="startRouteNext">
+                开始路线下一步：{{ chapterSummary.route.next_step.section_name }}（{{ chapterActionLabels[chapterSummary.route.next_step.action] }}）
+              </button>
+            </div>
             <p v-if="!chapterSummary.sequence.length" class="muted">本章暂无可安排的小节。</p>
             <div v-for="step in chapterSummary.sequence" :key="step.section_uid" class="chapter-row" :class="{ recommended: step.order === 1 }">
               <div class="chapter-main">

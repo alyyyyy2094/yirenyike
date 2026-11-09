@@ -278,6 +278,29 @@ export interface ChapterSequenceStep {
   priority: number
   progress: ChapterSectionProgress
 }
+export type ChapterRouteStage = 'continue' | 'weak' | 'new' | 'verify'
+export interface ChapterRouteStep extends ChapterSequenceStep {
+  stage: ChapterRouteStage
+  estimated_minutes: number
+  can_verify: boolean
+  gaps: string[]
+}
+export interface ChapterRoutePhase {
+  phase_id: ChapterRouteStage
+  title: string
+  reason: string
+  milestone: string
+  total_minutes: number
+  steps: ChapterRouteStep[]
+}
+export interface ChapterRoute {
+  phases: ChapterRoutePhase[]
+  total_minutes: number
+  estimated_sessions: number
+  minutes_per_session: number
+  next_step: ChapterRouteStep | null
+  message: string
+}
 export interface ChapterSectionSummary {
   section_uid: string
   section_name: string
@@ -296,6 +319,7 @@ export interface ChapterSummary {
   options: TargetSectionOption[]
   progress: ChapterProgress
   sequence: ChapterSequenceStep[]
+  route: ChapterRoute | null
   next_section_uid: string | null
 }
 export interface SectionRecentError {
@@ -424,7 +448,8 @@ export const learningRunsApi = {
   readGoalSession: (sessionId: string) =>
     request.get<GoalSession>(`/learning/goals/sessions/${encodeURIComponent(sessionId)}`, { timeout: 30000 }),
   resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
-  chapterSummary: (courseId: number, chapter: string) => request.post<ChapterSummary>('/learning/chapters/summary', { course_id: courseId, chapter }, { timeout: 30000 }),
+  chapterSummary: (courseId: number, chapter: string, minutesPerSession = 20) => request.post<ChapterSummary>(
+    '/learning/chapters/summary', { course_id: courseId, chapter, minutes_per_session: minutesPerSession }, { timeout: 30000 }),
   diagnoseSection: (courseId: number, sectionUid: string, limit = 5) => request.post<SectionDiagnosis>(
     '/learning/sections/diagnose', { course_id: courseId, section_uid: sectionUid, limit }, { timeout: 30000 }),
   askSection: (body: { request_id: string; course_id: number; section_uid: string; question: string }) =>

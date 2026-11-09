@@ -20,6 +20,7 @@ class ChapterSummaryRequest(BaseModel):
 
     course_id: PositiveId
     chapter: str = Field(min_length=1, max_length=120)
+    minutes_per_session: int = Field(default=20, ge=10, le=120)
 
 
 class ChapterEvidence(BaseModel):
@@ -77,6 +78,52 @@ class ChapterProgress(BaseModel):
     verified: int = Field(default=0, ge=0)
 
 
+ChapterRouteStage = Literal["continue", "weak", "new", "verify"]
+
+
+class ChapterRouteStep(BaseModel):
+    """路线中的一步；仍对应一个 `node:<小节UID>` 单节任务。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    order: int = Field(ge=1)
+    section_uid: str
+    section_name: str
+    capability_id: str | None = None
+    action: ChapterSequenceAction
+    reason: ChapterSequenceReason
+    stage: ChapterRouteStage
+    priority: float = Field(ge=0)
+    estimated_minutes: int = Field(ge=1)
+    can_verify: bool = False
+    gaps: list[str] = Field(default_factory=list)
+    progress: ChapterSectionProgress
+
+
+class ChapterRoutePhase(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    phase_id: ChapterRouteStage
+    title: str
+    reason: str
+    milestone: str
+    total_minutes: int = Field(ge=0)
+    steps: list[ChapterRouteStep] = Field(default_factory=list)
+
+
+class ChapterRoute(BaseModel):
+    """章节学习路线：阶段、时间估算与下一步；不生成跨节巨型任务。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    phases: list[ChapterRoutePhase] = Field(default_factory=list)
+    total_minutes: int = Field(default=0, ge=0)
+    estimated_sessions: int = Field(default=0, ge=0)
+    minutes_per_session: int = Field(default=20, ge=10, le=120)
+    next_step: ChapterRouteStep | None = None
+    message: str = ""
+
+
 class ChapterSectionSummary(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
 
@@ -100,4 +147,5 @@ class ChapterSummary(BaseModel):
     options: list[SectionOption] = Field(default_factory=list)
     progress: ChapterProgress = Field(default_factory=ChapterProgress)
     sequence: list[ChapterSequenceStep] = Field(default_factory=list)
+    route: ChapterRoute | None = None
     next_section_uid: str | None = None

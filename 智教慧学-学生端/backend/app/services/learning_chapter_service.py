@@ -21,6 +21,9 @@ from app.models.consolidation import ReviewItem
 from app.schemas.learning_chapter import (
     ChapterEvidence,
     ChapterProgress,
+    ChapterRoute,
+    ChapterRoutePhase,
+    ChapterRouteStep,
     ChapterSectionProgress,
     ChapterSectionSummary,
     ChapterSequenceStep,
@@ -42,6 +45,12 @@ LEGACY_TOPIC_SECTIONS = {
     "binary_tree.inorder": "5.3 二叉树的遍历",
     "stack.lifo": "3.1 栈的定义与实现",
 }
+ROUTE_STAGES = (
+    ("continue", "继续进行中", "先完成已开始的小节任务，避免多线切换。", "清空进行中的小节任务"),
+    ("weak", "薄弱与到期优先", "先补有错题、卡点或到期复习的小节。", "薄弱小节的规则和练习可复核"),
+    ("new", "新小节", "按章节顺序完成尚未开始的小节。", "完成剩余小节的阅读与练习"),
+    ("verify", "巩固验证", "对已学但未独立验证的小节完成 2 道未受助变式。", "完成未验证小节的独立验证"),
+)
 
 
 @dataclass(frozen=True)
@@ -219,6 +228,61 @@ def build_sequence(sections: list[ChapterSectionSummary]) -> list[ChapterSequenc
     return [ChapterSequenceStep(order=index, **item[5]) for index, item in enumerate(ranked, 1)]
 
 
+def build_route(sections: list[ChapterSectionSummary], sequence: list[ChapterSequenceStep],
+                minutes_per_session: int = 20) -> ChapterRoute:
+    """把单节序列整理为有阶段、时间估算和里程碑的章节路线。
+
+    路线只包含仍需推进的小节；每一步仍是一个单节任务，不生成跨节巨型 run。
+    已完成独立验证的小节不重复排入，避免把“复习”伪装成新的完成要求。
+    """
+    sections_by_uid = {section.section_uid: section for section in sections}
+    buckets = {stage: [] for stage, _, _, _ in ROUTE_STAGES}
+    order = 0
+    for step in sequence:
+        section = sections_by_uid.get(step.section_uid)
+        if section is None:
+            continue
+        progress = section.progress
+        if progress.status == "completed" and progress.verification_status == "verified":
+            continue
+        if progress.status == "in_progress":
+            stage = "continue"
+        elif progress.status == "completed":
+            stage = "verify"
+        elif step.reason in ("weak_evidence", "review_due", "history_without_verification"):
+            stage = "weak"
+        else:
+            stage = "new"
+        order += 1
+        buckets[stage].append(ChapterRouteStep(
+            order=order, section_uid=step.section_uid, section_name=step.section_name,
+            capability_id=step.capability_id, action=step.action, reason=step.reason,
+            stage=stage, priority=step.priority, estimated_minutes=20,
+            can_verify=section.readiness.can_verify, gaps=list(section.readiness.gaps),
+            progress=progress,
+        ))
+    phases = []
+    for stage, title, reason, milestone in ROUTE_STAGES:
+        steps = buckets[stage]
+        if not steps:
+            continue
+        phases.append(ChapterRoutePhase(
+            phase_id=stage, title=title, reason=reason, milestone=milestone,
+            total_minutes=sum(step.estimated_minutes for step in steps), steps=steps,
+        ))
+    total_minutes = sum(phase.total_minutes for phase in phases)
+    total_steps = sum(len(phase.steps) for phase in phases)
+    return ChapterRoute(
+        phases=phases, total_minutes=total_minutes,
+        estimated_sessions=((total_minutes + minutes_per_session - 1) // minutes_per_session
+                            if total_minutes else 0),
+        minutes_per_session=minutes_per_session,
+        next_step=phases[0].steps[0] if phases else None,
+        message=("本章已完成独立验证，暂无新的路线步骤。" if not phases else
+                 f"按 {len(phases)} 个阶段推进 {total_steps} 个小节；每步仍是单节任务，独立验证另计。"),
+    )
+
+
 def build_progress(sections: list[ChapterSectionSummary]) -> ChapterProgress:
     return ChapterProgress(
         total=len(sections),
@@ -356,10 +420,11 @@ class LearningChapterService:
             ))
         sequence = build_sequence(result)
         progress = build_progress(result)
+        route = build_route(result, sequence, data.minutes_per_session)
         return ChapterSummary(
             status="resolved",
             message=f"已汇总 {chapter.get('name')}：{len(result)} 个小节。",
             chapter_uid=str(chapter.get("uid") or ""), chapter_name=str(chapter.get("name") or ""),
-            sections=result, progress=progress, sequence=sequence,
+            sections=result, progress=progress, sequence=sequence, route=route,
             next_section_uid=sequence[0].section_uid if sequence else None,
         )
