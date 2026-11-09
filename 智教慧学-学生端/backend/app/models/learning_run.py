@@ -1,5 +1,5 @@
 """持续学习任务、受控资源和真实执行证据；原学习账本继续由既有服务更新。"""
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, func
 from app.core.database import Base
 
 
@@ -205,7 +205,7 @@ class LearningAgentDecision(Base):
 
 
 class LearningSectionAsk(Base):
-    """章节级自由问答：独立预算、幂等请求与模型调用审计。"""
+    """章节级自由问答/完整辅导：独立预算、幂等请求与模型调用审计。"""
     __tablename__ = 'learning_section_asks'
     id = Column(String(64), primary_key=True)
     stu_id = Column(BigInteger, ForeignKey('students.stu_id'), nullable=False, index=True)
@@ -214,6 +214,9 @@ class LearningSectionAsk(Base):
     request_id = Column(String(100), nullable=False)
     question = Column(Text, nullable=False)
     status = Column(String(24), nullable=False, default='pending')
+    mode = Column(String(16), nullable=False, default='ask', server_default='ask')
+    intent = Column(String(16), nullable=False, default='question', server_default='question')
+    reply_to_id = Column(String(64), nullable=True)
     model_reserved = Column(Boolean, nullable=False, default=False)
     evidence_digest = Column(String(64), nullable=False)
     model_input = Column(JSON, nullable=True)
@@ -225,4 +228,7 @@ class LearningSectionAsk(Base):
     __table_args__ = (
         UniqueConstraint('stu_id', 'request_id', name='uq_section_ask_request'),
         CheckConstraint("status IN ('pending','completed','failed','deferred')", name='ck_section_ask_status'),
+        CheckConstraint("mode IN ('ask','tutor')", name='ck_section_ask_mode'),
+        CheckConstraint("intent IN ('question','errors')", name='ck_section_ask_intent'),
+        Index('ix_learning_section_asks_stu_section_created', 'stu_id', 'section_uid', 'created_at'),
     )

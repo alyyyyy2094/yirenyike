@@ -139,3 +139,61 @@ class SectionAskResult(BaseModel):
     remaining: int = Field(default=0, ge=0)
     error_code: str | None = None
 
+
+class TutorSectionRequest(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    request_id: Annotated[str, Field(min_length=8, max_length=100, pattern=r"^\S+$")]
+    course_id: PositiveId
+    section_uid: Annotated[str, Field(min_length=1, max_length=160)]
+    question: Annotated[str, Field(min_length=1, max_length=1000)]
+    intent: Literal["question", "errors"] = "question"
+    reply_to_id: Annotated[str, Field(min_length=8, max_length=100, pattern=r"^\S+$")] | None = None
+
+
+class SectionTutoringErrorRef(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    index: int = Field(ge=1, le=3)
+    attempt_id: str
+    question: str
+    student_answer: str
+    correct_answer: str
+
+
+class SectionTutoringTurn(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    id: str
+    question: str
+    intent: Literal["question", "errors"]
+    answer: str
+    focus: str = ""
+    check_question: str = ""
+    error_analysis: str = ""
+    error_refs: list[SectionTutoringErrorRef] = Field(default_factory=list)
+    uncertainty: str = ""
+    followup: str = ""
+    citations: list[SectionAskCitation] = Field(default_factory=list)
+    created_at: str | None = None
+
+
+class SectionTutoringResult(SectionTutoringTurn):
+    status: Literal["completed", "failed", "pending", "deferred"]
+    message: str
+    section_uid: str
+    section_name: str
+    model: str | None = None
+    remaining: int = Field(default=0, ge=0)
+    reply_to_id: str | None = None
+    error_code: str | None = None
+
+
+class SectionTutoringHistory(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    section_uid: str
+    section_name: str
+    turns: list[SectionTutoringTurn] = Field(default_factory=list)
+    remaining: int = Field(default=0, ge=0)
+

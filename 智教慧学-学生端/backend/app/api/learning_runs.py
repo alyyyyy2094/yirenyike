@@ -13,7 +13,7 @@ from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand,
 from app.schemas.learning_goal import UnderstandGoal
 from app.schemas.learning_target import ResolveTarget
 from app.schemas.learning_chapter import ChapterSummaryRequest
-from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionRequest
+from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionRequest, TutorSectionRequest
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
 from app.schemas.learning_diagnosis import SubmitSkillChecks
@@ -145,6 +145,22 @@ async def ask_section(data: AskSectionRequest, user=Depends(get_current_user), d
     """章节级自由问答：硬过滤当前小节来源，独立预算与幂等请求。"""
     from app.services.learning_section_ask_service import LearningSectionAskService
     return await LearningSectionAskService().ask(db, user["id"], data)
+
+
+@router.post("/sections/tutor")
+async def tutor_section(data: TutorSectionRequest, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """小节完整辅导：多轮、证据约束、来源硬过滤与独立预算。"""
+    from app.services.learning_section_ask_service import LearningSectionAskService
+    return await LearningSectionAskService().tutor(db, user["id"], data)
+
+
+@router.get("/sections/tutor")
+async def read_section_tutoring(course_id: int = Query(gt=0, lt=2**63),
+                                section_uid: str = Query(min_length=1, max_length=160),
+                                user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """读取本人该小节最近一条完整辅导线程；只读、零模型、不占额度。"""
+    from app.services.learning_section_ask_service import LearningSectionAskService
+    return await LearningSectionAskService().history(db, user["id"], course_id, section_uid)
 
 
 @router.get("/runs")
