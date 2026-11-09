@@ -1,5 +1,7 @@
 # 更新日志
 
+- docs（2026-11-09）：更新交接/STATUS 的 Phase 2～3 交付与运行状态（章节任务序列、小节诊断、通用辅导/诊断、小节自由问答硬过滤、47/47 回归与审校样本），推送 `feature/chapter-sequence-20261108` 并创建 [PR #70](https://github.com/alyyyyy2094/yirenyike/pull/70) 待审，未合并 main。
+
 - test（2026-11-09）：新增逐小节硬过滤回归与教师审校样本：只读工具 `backend/tools/check_section_ask_bounds.py` 对 47 小节逐一核对问答来源归属，47/47 隔离通过、0 失败、0 无来源，不建问答行/不调模型/不写账本；新增[教师审校样本](docs/audits/小节自由问答教师审校样本-2026-11-09.md)（8 个小节的问题/来源/T1～T6 清单，待审）与[验收](docs/verification/小节自由问答硬过滤回归与审校样本验收-2026-11-09.md)。
 
 - feat（2026-11-09）：Phase 3 第四切片“小节自由问答硬过滤与独立预算”：新增 `POST /learning/sections/ask` + Agent `/ask-section`，模型只接收本节可见教材/审核规则最多 4 条来源与本人最近错题；独立预算每学生 24h 12 次、每小节 24h 6 次，失败也计入；新增 `learning_section_asks` 迁移 038 与 `(stu_id,request_id)` 幂等。Agent 189 项、后端 860 项、前端 221 项、类型检查通过；真实 2 次 `deepseek-flash` 验证 6.1 仅引用教材 140/141、同请求不重复且剩余 11→10，页面显示回答/来源/剩余额度；清理后学生60/任务8/资源25/题228/问答行0恢复。新增[接口](docs/interfaces/小节自由问答-2026-11-09.md)与[验收](docs/verification/小节自由问答硬过滤与独立预算验收-2026-11-09.md)；8006 PID44928、Agent PID6492。
