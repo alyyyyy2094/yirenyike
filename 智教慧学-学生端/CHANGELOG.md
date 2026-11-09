@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-09）：完成 P1 本人资料进入小节来源：小节诊断新增 `personal_material`，问答/辅导引用侧为 `personal`；只取本人、当前课程图、章节路径或正文匹配当前小节的切片，最多 1 条，与教材/规则合计最多 4 条。Agent `SectionQaSource`/`SectionTutoringSource` 支持 `textbook/personal/rule`，E 盘运行副本已同步并重启。后端 902 项、Agent 195 项、前端 231 项、`vue-tsc` 通过；真实 HTTP 诊断返回本人资料 437，`/sections/ask` 真实模型明确引用个人笔记，清理后删除本人切片；未用真实上传 API 造数、未单独测试多轮 tutor personal 引用。
+
 - feat（2026-11-09）：完成 P1 内容深度切片：通用任务由“1 段阅读 + 1 道练习”扩展为 20 分钟 2 段阅读+2 道练习+2 道规则验证，30/40 分钟按容量扩到 3 段/3 题、3 段/5 题；`general_policy.prefix_modes` 按实际数量冻结，时间上限校验保持。后端 901 项、前端 231 项、`vue-tsc` 通过；真实 HTTP 6.1 20 分钟任务活动为 learn×2、practice×2、independent_check×2，清理 8 条新增资源；页面未逐活动走查。
 
 - feat（2026-11-09）：完成 P1 目标卡个人证据：`/learning/targets/resolve` 的 `candidates[].learner` 返回掌握度、作答/正确、错题、卡点、复习到期、计划待办、进展/验证状态、推荐原因与优先级；建任务内部解析默认不加载，前端目标卡显示“本人证据”行。后端 899 项、前端 231 项、`vue-tsc` 通过；真实 HTTP 临时学生解析 3.3 返回全零 `learner`（`reason=not_started`），只读学生 60 核对无写库/零模型；目标卡页面未单独截图验收。

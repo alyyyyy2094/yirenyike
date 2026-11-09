@@ -33,7 +33,7 @@ def check_section_tutoring_text(text: str) -> None:
 class SectionTutoringSource(Contract):
     source_id: Identifier
     title: Annotated[str, Field(min_length=1, max_length=255)]
-    kind: Literal['textbook', 'rule']
+    kind: Literal['textbook', 'personal', 'rule']
     excerpt: Annotated[str, Field(min_length=1, max_length=4000)]
 
 

@@ -129,6 +129,11 @@ const chapterReasonLabels: Record<string, string> = {
   learned: '已完成学习', not_started: '尚未开始',
 }
 const prerequisiteLabels: Record<string, string> = { unseen: '未学', weak: '薄弱', developing: '发展中', mastered: '已掌握' }
+function sourceKindLabel(kind: string) {
+  if (kind === 'textbook_chunk' || kind === 'textbook') return '教材'
+  if (kind === 'personal_material' || kind === 'personal') return '我的资料'
+  return '规则'
+}
 const tutoringActionLabels: Record<string, string> = {
   start_task: '先开始本节', review_rule: '对照规则复习', practice_more: '继续练习', verified: '已验证，可复习',
 }
@@ -758,7 +763,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
                 </div>
                 <div v-if="sectionDiagnosis.tutoring && sectionDiagnosis.tutoring.sources.length">
                   <h5>来源</h5>
-                  <ul><li v-for="source in sectionDiagnosis.tutoring.sources" :key="source.kind + source.id"><strong>{{ source.title }}</strong>（{{ source.kind === 'textbook_chunk' ? '教材' : '规则' }}）：{{ source.excerpt }}</li></ul>
+                  <ul><li v-for="source in sectionDiagnosis.tutoring.sources" :key="source.kind + source.id"><strong>{{ source.title }}</strong>（{{ sourceKindLabel(source.kind) }}）：{{ source.excerpt }}</li></ul>
                 </div>
                 <div class="section-ask">
                   <h5>AI 辅导本节（多轮）</h5>
@@ -777,7 +782,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
                       <p v-if="turn.uncertainty" class="muted">仍不确定：{{ turn.uncertainty }}</p>
                       <p v-if="turn.followup" class="muted">可继续核对：{{ turn.followup }}</p>
                       <ul v-if="turn.citations.length">
-                        <li v-for="source in turn.citations" :key="source.source_id"><strong>{{ source.title }}</strong>（{{ source.kind === 'textbook' ? '教材' : '规则' }}）：{{ source.excerpt }}</li>
+                        <li v-for="source in turn.citations" :key="source.source_id"><strong>{{ source.title }}</strong>（{{ sourceKindLabel(source.kind) }}）：{{ source.excerpt }}</li>
                       </ul>
                     </article>
                   </div>

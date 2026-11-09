@@ -411,7 +411,7 @@ export interface SectionPrerequisite {
   status: 'unseen' | 'weak' | 'developing' | 'mastered'
   relation: string
 }
-export interface SectionSource { kind: 'textbook_chunk' | 'rule'; id: string; title: string; excerpt: string }
+export interface SectionSource { kind: 'textbook_chunk' | 'personal_material' | 'rule'; id: string; title: string; excerpt: string }
 export interface SectionTutoring {
   summary: string
   method: string
@@ -436,7 +436,7 @@ export interface SectionDiagnosis {
   prerequisites: SectionPrerequisite[]
   tutoring: SectionTutoring | null
 }
-export interface SectionAskCitation { source_id: string; title: string; kind: 'textbook' | 'rule'; excerpt: string }
+export interface SectionAskCitation { source_id: string; title: string; kind: 'textbook' | 'personal' | 'rule'; excerpt: string }
 export interface SectionAskResult {
   id: string
   status: 'completed' | 'failed' | 'pending' | 'deferred'
