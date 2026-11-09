@@ -240,3 +240,20 @@ it('刷新后按本人课程会话恢复追问', async () => {
   expect(state.goalSession.value?.id).toBe('session-1')
   expect(state.understanding.value?.status).toBe('clarify')
 })
+
+it.each(['改目标', '换课程', '切号', '离页'])('恢复旧会话时%s，迟到的追问不回填', async change => {
+  sessionStorage.setItem('goal-session:A:1', JSON.stringify({ id: 'session-1', goal: '栈的入栈出栈' }))
+  let finish!: (session: typeof clarifySession) => void
+  context.readGoalSession.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  const { state, goal, course } = setup()
+  const pending = state.restoreSession()
+  if (change === '改目标') goal.value = '二叉树遍历'
+  if (change === '换课程') course.value = 2
+  if (change === '切号') context.auth.token = 'B'
+  if (change === '离页') scope.stop()
+  finish(clarifySession)
+  await pending
+  expect(state.goalSession.value).toBeNull()
+  expect(state.understanding.value).toBeNull()
+  if (change === '改目标') expect(goal.value).toBe('二叉树遍历')
+})

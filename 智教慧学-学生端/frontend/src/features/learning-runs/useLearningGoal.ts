@@ -1,4 +1,4 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import {
   learningRunsApi, type GoalResolution, type GoalSession, type GoalUnderstanding, type TargetResolution,
 } from '@/api/learningRuns'
@@ -26,6 +26,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     targetResolution.value?.status === 'needs_clarification' ? targetResolution.value.section_options : []
   )
   let epoch = 0
+  onScopeDispose(() => { epoch += 1 })
   watch([goal, courseId, () => auth.token], () => {
     epoch += 1
     understanding.value = null
@@ -228,7 +229,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
 
   /** 刷新后按本人/课程恢复最近一次目标会话；不改写用户已输入的其他目标。 */
   async function restoreSession() {
-    if (!courseId.value) return
+    if (!courseId.value || resolving.value) return
     let saved: { id?: string; goal?: string } | null = null
     try {
       const who = auth.user?.id ?? auth.token ?? ''
@@ -238,9 +239,10 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     if (!saved?.id) return
     const currentGoal = goal.value.trim()
     if (currentGoal && currentGoal !== DEFAULT_GOAL && saved.goal && currentGoal !== saved.goal) return
+    const restoreEpoch = epoch
     try {
       const session = await learningRunsApi.readGoalSession(saved.id)
-      if (session.status === 'failed') return
+      if (restoreEpoch !== epoch || session.status === 'failed') return
       if (saved.goal) goal.value = saved.goal
       const started = ++epoch
       goalSession.value = session
