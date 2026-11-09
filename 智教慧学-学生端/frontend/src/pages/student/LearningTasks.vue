@@ -133,6 +133,21 @@ const tutoringActionLabels: Record<string, string> = {
 const targetReady = computed(() => !source.value && !!selectedTarget.value && targetConfirmed.value)
 const legacyReady = computed(() => !!selectedTopic.value && confirmedScope.value)
 const canStart = computed(() => !!courseId.value && !!goal.value.trim() && (targetReady.value || legacyReady.value))
+const hasGoalChoices = computed(() => Boolean(understanding.value || resolution.value || targetResolution.value)
+  && understanding.value?.status !== 'reject'
+  && Boolean(sectionOptions.value.length || generalTargets.value.length || scopeChoices.value.length))
+const readingActionLabel = computed(() => {
+  const activity = currentActivity.value
+  if (!activity) return '完成阅读'
+  const next = currentRun.value?.activities.reduce<typeof activity | undefined>((first, item) => {
+    if (item.id === activity.id || !['pending', 'in_progress'].includes(item.status)) return first
+    return !first || item.position < first.position ? item : first
+  }, undefined)
+  if (next?.mode === 'independent_check') return '已阅读，进入独立验证'
+  if (next?.mode === 'practice') return '已阅读，进入练习'
+  if (next?.mode === 'learn') return '已阅读，继续学习'
+  return '完成阅读'
+})
 const activityOptions = computed(() => {
   const options = view.value?.content?.question_options
   if (!options) return []
@@ -464,7 +479,6 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：用计数器方案推演循环队列，或计算哈夫曼树的 WPL" />
         <div class="form-row"><label>课程 <select v-model="courseId" :disabled="sourceLoading"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
-        <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="startSession">{{ resolving ? '正在理解…' : '理解学习目标' }}</button></div>
         <div v-if="goalSession?.status === 'clarify'" class="message" aria-label="目标澄清">
           <p>{{ goalSession.question }}</p>
           <ul v-if="goalSession.turns.length" class="muted">
@@ -475,7 +489,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           </ul>
           <textarea v-model="clarificationAnswer" maxlength="1000" rows="2" placeholder="补充说明你的学习范围、动作或限制" :disabled="resolving" />
           <div class="actions">
-            <button :disabled="resolving || !clarificationAnswer.trim()" @click="clarify">{{ resolving ? '正在继续理解…' : '补充说明' }}</button>
+            <button class="primary" :disabled="resolving || !goalSession.remaining_turns || !clarificationAnswer.trim()" @click="clarify">{{ resolving ? '正在继续理解…' : '补充说明' }}</button>
             <span class="muted">还可补充 {{ goalSession.remaining_turns }} 轮</span>
           </div>
         </div>
@@ -503,8 +517,11 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           <label v-if="!generalTargets.length && !sectionOptions.length && selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
           <p v-if="!generalTargets.length && !sectionOptions.length && selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
         </div>
-        <div class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
-          <button class="primary" :disabled="disabled || sourceLoading || sourceBlocked || !canStart" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
+        <div v-if="goalSession?.status !== 'clarify'" class="form-row">
+          <button v-if="canStart && !sourceBlocked" class="primary" :disabled="disabled || sourceLoading || resolving" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button>
+          <p v-else-if="hasGoalChoices" class="muted" role="status">{{ sourceBlocked ? '请先处理上方的学习来源。' : '请选择一个学习范围并勾选确认，之后即可生成安排。' }}</p>
+          <button v-else class="primary" :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="startSession">{{ resolving ? '正在理解…' : '理解学习目标' }}</button>
+        </div>
         <p v-if="!catalogs.length && !loading && !catalogError" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
       </section>
       <section ref="chapterPanel" class="card chapter-summary">
@@ -715,7 +732,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <button :disabled="tutorDisabled(currentActivity.id)" @click="askCurrent">{{ currentActivity.attempt ? 'AI提示' : '解释这段内容' }}</button>
             <p :id="'tutor-status-' + currentActivity.id" class="muted" role="status">{{ tutoringAvailability(currentRun, currentActivity.id) }}</p>
           </div>
-          <button v-if="view.content.body" class="primary" :disabled="disabled" @click="tasks.acknowledge">已阅读，进入练习</button>
+          <button v-if="view.content.body" class="primary" :disabled="disabled" @click="tasks.acknowledge">{{ readingActionLabel }}</button>
         </template>
         <button v-else class="primary" :disabled="disabled" @click="tasks.enter">{{ currentActivity.status === 'in_progress' ? '继续当前活动' : '进入活动' }}</button>
       </section>
