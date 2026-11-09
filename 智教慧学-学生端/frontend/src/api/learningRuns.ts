@@ -151,6 +151,20 @@ export interface LearningMutationResult {
 export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
 export interface GoalConstraint { text: string; quote: string }
 export interface GoalSpan { role: 'current' | 'condition' | 'excluded'; text: string; quote: string }
+export type GoalScopeStatus = 'resolved' | 'needs_clarification' | 'unsupported'
+export type GoalScopeKind = 'section' | 'chapter' | 'course' | 'unknown'
+export interface GoalScopeOption { kind: 'section' | 'chapter'; uid: string; name: string }
+export interface GoalScope {
+  status: GoalScopeStatus
+  kind: GoalScopeKind
+  section_uid: string | null
+  section_name: string | null
+  chapter_uid: string | null
+  chapter_name: string | null
+  options: GoalScopeOption[]
+  reason: string
+  message: string
+}
 export interface GoalUnderstandingSummary {
   status: 'intent' | 'clarify' | 'reject'
   object: string
@@ -158,6 +172,7 @@ export interface GoalUnderstandingSummary {
   constraints: GoalConstraint[]
   uncovered: string[]
   question: string
+  scope?: GoalScope | null
 }
 export interface GoalUnderstanding extends GoalUnderstandingSummary {
   request_id: string
@@ -322,6 +337,38 @@ export interface ChapterSummary {
   route: ChapterRoute | null
   next_section_uid: string | null
 }
+export interface CourseRouteLearner {
+  total_sections: number
+  in_progress_sections: number
+  weak_sections: number
+  review_due_sections: number
+  verified_sections: number
+}
+export interface CourseRouteNextStep extends ChapterRouteStep {
+  chapter_uid: string
+  chapter_name: string
+}
+export interface CourseRouteChapter {
+  chapter_uid: string
+  chapter_name: string
+  progress: ChapterProgress
+  route: ChapterRoute
+  message: string
+}
+export interface CourseRoute {
+  status: 'resolved' | 'rejected'
+  message: string
+  course_id: number
+  course_name: string
+  chapters: CourseRouteChapter[]
+  progress: ChapterProgress
+  learner: CourseRouteLearner
+  total_minutes: number
+  estimated_sessions: number
+  minutes_per_session: number
+  next_step: CourseRouteNextStep | null
+  route_version: string
+}
 export interface SectionRecentError {
   attempt_id: string
   activity_id: string
@@ -450,6 +497,8 @@ export const learningRunsApi = {
   resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
   chapterSummary: (courseId: number, chapter: string, minutesPerSession = 20) => request.post<ChapterSummary>(
     '/learning/chapters/summary', { course_id: courseId, chapter, minutes_per_session: minutesPerSession }, { timeout: 30000 }),
+  courseRoute: (courseId: number, minutesPerSession = 20) => request.post<CourseRoute>(
+    '/learning/courses/route', { course_id: courseId, minutes_per_session: minutesPerSession }, { timeout: 30000 }),
   diagnoseSection: (courseId: number, sectionUid: string, limit = 5) => request.post<SectionDiagnosis>(
     '/learning/sections/diagnose', { course_id: courseId, section_uid: sectionUid, limit }, { timeout: 30000 }),
   askSection: (body: { request_id: string; course_id: number; section_uid: string; question: string }) =>

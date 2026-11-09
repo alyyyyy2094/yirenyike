@@ -1,8 +1,10 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import {
-  learningRunsApi, type GoalResolution, type GoalSession, type GoalUnderstanding, type TargetResolution,
+  learningRunsApi, type GoalResolution, type GoalScope, type GoalSession,
+  type GoalUnderstanding, type TargetResolution,
 } from '@/api/learningRuns'
 import { useAuthStore } from '@/stores/auth'
+import { accountStudentId } from '@/utils/accountSession'
 
 const DEFAULT_GOAL = '独立完成二叉树的中序遍历'
 
@@ -24,6 +26,9 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   const selectedTarget = computed(() => targetResolution.value?.candidates.find(c => c.node_uid === selectedTargetUid.value))
   const sectionOptions = computed(() =>
     targetResolution.value?.status === 'needs_clarification' ? targetResolution.value.section_options : []
+  )
+  const goalScope = computed<GoalScope | null>(() =>
+    understanding.value?.scope ?? goalSession.value?.scope ?? null
   )
   let epoch = 0
   watch([goal, courseId, () => auth.token], () => {
@@ -53,14 +58,18 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
       constraints: session.constraints,
       uncovered: session.uncovered,
       question: session.question,
+      scope: session.scope ?? null,
       audit: session.audit,
     }
   }
 
+  function sessionOwner() {
+    return accountStudentId() ?? auth.user?.id ?? auth.token ?? ''
+  }
+
   function rememberSession(session: GoalSession) {
     try {
-      const who = auth.user?.id ?? auth.token ?? ''
-      sessionStorage.setItem(`goal-session:${who}:${courseId.value ?? ''}`, JSON.stringify({
+      sessionStorage.setItem(`goal-session:${sessionOwner()}:${courseId.value ?? ''}`, JSON.stringify({
         id: session.id, goal: session.original_goal, course_id: courseId.value,
       }))
     } catch { /* 刷新恢复是增强能力，存储不可用不阻断目标理解。 */ }
@@ -73,6 +82,22 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
       targetResolution.value = null
       selectedScope.value = ''
       selectedTargetUid.value = ''
+      return
+    }
+
+    // 章节/整门课目标由页面加载路线，不再落到单个知识点；范围不支持时也不猜测。
+    const scope = understood?.scope ?? null
+    const routeScope = !!scope && (
+      scope.kind === 'chapter' || scope.kind === 'course' || scope.status === 'unsupported'
+    )
+    if (understood?.status === 'intent' && routeScope) {
+      resolution.value = null
+      targetResolution.value = null
+      selectedScope.value = ''
+      selectedTargetUid.value = ''
+      selectedSectionUid.value = ''
+      confirmedScope.value = false
+      targetConfirmed.value = false
       return
     }
 
@@ -231,8 +256,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     if (!courseId.value) return
     let saved: { id?: string; goal?: string } | null = null
     try {
-      const who = auth.user?.id ?? auth.token ?? ''
-      const raw = sessionStorage.getItem(`goal-session:${who}:${courseId.value}`)
+      const raw = sessionStorage.getItem(`goal-session:${sessionOwner()}:${courseId.value}`)
       saved = raw ? JSON.parse(raw) : null
     } catch { saved = null }
     if (!saved?.id) return
@@ -286,7 +310,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   }
 
   return {
-    understanding, goalSession, clarificationAnswer, resolution, targetResolution,
+    understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope,
     selectedScope, selectedTargetUid, selectedSectionUid,
     selectedTopic, selectedTarget, sectionOptions,
     confirmedScope, targetConfirmed, resolving, resolve, startSession, clarify, restoreSession, selectSection,

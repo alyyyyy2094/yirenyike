@@ -42,7 +42,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/goals/sessions/{session_id}', desc: '只读恢复本人目标会话、问答轮次与剩余轮次；不调用模型、不占额度', status: 'live' },
   { method: 'POST', path: '/learning/targets/resolve', desc: '通用目标只读解析：课程图稳定 UID、小节、审核能力与可见资源就绪；近邻动作/方法拒绝；前端已接入目标选择与就绪展示', status: 'live' },
   { method: 'POST', path: '/learning/chapters/summary', desc: '章节只读汇总与单节任务序列：小节就绪、本人证据、完成/进行中/未开始与推荐顺序；新增 route 阶段/时间估算/里程碑，每步仍是一个 node:<小节UID> 任务', status: 'live' },
-  { method: 'POST', path: '/learning/courses/route', desc: '整门课只读路线：批量聚合 8 章、个人证据摘要、总分钟/预计次数与全局下一步；每步仍是单节任务；后端已实现，前端阶段 C 待接', status: 'planned' },
+  { method: 'POST', path: '/learning/courses/route', desc: '整门课只读路线：批量聚合 8 章、个人证据摘要、总分钟/预计次数与全局下一步；前端已接课程路线面板，每步仍是单节任务', status: 'live' },
   { method: 'POST', path: '/learning/sections/diagnose', desc: '小节证据诊断：只读本人错题/卡点/错题共性/图依赖前置与可见教材/规则来源，返回确定性受控讲解；零模型、不写账本', status: 'live' },
   { method: 'POST', path: '/learning/sections/ask', desc: '小节自由问答：硬过滤当前小节可见教材/规则与本人最近错题，独立预算 24h 12/6、失败也计入；`(stu_id,request_id)` 幂等，不写学习账本', status: 'live' },
   { method: 'POST', path: '/learning/sections/tutor', desc: '小节完整辅导：多轮前文最多 3 轮/12000 字符，只带本节可见来源、本人错题与前置；错题分析仅作待核对假设，独立预算 24h 12/6 与幂等，不改变任务/掌握度/独立验证', status: 'live' },

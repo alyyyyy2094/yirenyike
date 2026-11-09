@@ -229,6 +229,54 @@ it('目标澄清会话在 clarify 时不解析目标，回答后进入解析', a
   expect(context.resolve).toHaveBeenCalledTimes(1)
 })
 
+const chapterScope = {
+  status: 'resolved', kind: 'chapter', section_uid: null, section_name: null,
+  chapter_uid: 'u-6', chapter_name: '第6章 图', options: [], reason: 'chapter_marker',
+  message: '已识别为整章目标。',
+}
+const courseScope = {
+  status: 'resolved', kind: 'course', section_uid: null, section_name: null,
+  chapter_uid: null, chapter_name: null, options: [], reason: 'course_marker',
+  message: '已识别为整门课目标。',
+}
+
+it('章节目标不再落到单个知识点，直接暴露路线范围', async () => {
+  const { state } = setup()
+  context.understand.mockResolvedValue({ ...understood, object: '图', action: '复习', scope: chapterScope })
+  await state.resolve()
+  expect(state.goalScope.value?.kind).toBe('chapter')
+  expect(state.targetResolution.value).toBeNull()
+  expect(state.resolution.value).toBeNull()
+  expect(context.resolveTarget).not.toHaveBeenCalled()
+  expect(context.resolve).not.toHaveBeenCalled()
+})
+
+it('整门课目标不调用目标解析，保留课程范围', async () => {
+  const { state } = setup()
+  context.understand.mockResolvedValue({ ...understood, object: '数据结构', action: '复习', scope: courseScope })
+  await state.resolve()
+  expect(state.goalScope.value?.kind).toBe('course')
+  expect(context.resolveTarget).not.toHaveBeenCalled()
+  expect(context.resolve).not.toHaveBeenCalled()
+  expect(state.understanding.value?.scope?.reason).toBe('course_marker')
+})
+
+it('刷新恢复会话时保留范围并跳过单节解析', async () => {
+  sessionStorage.setItem('goal-session:A:1', JSON.stringify({
+    id: 'session-course', goal: '复习完整本数据结构', course_id: 1,
+  }))
+  context.readGoalSession.mockResolvedValue({
+    ...clarifySession, id: 'session-course', status: 'intent', object: '数据结构',
+    action: '复习', scope: courseScope, question: '',
+  })
+  const { state, goal } = setup()
+  goal.value = '复习完整本数据结构'
+  await state.restoreSession()
+  expect(state.goalScope.value?.kind).toBe('course')
+  expect(context.resolveTarget).not.toHaveBeenCalled()
+  expect(context.resolve).not.toHaveBeenCalled()
+})
+
 it('刷新后按本人课程会话恢复追问', async () => {
   sessionStorage.setItem('goal-session:A:1', JSON.stringify({
     id: 'session-1', goal: '栈的入栈出栈', course_id: 1,

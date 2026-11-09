@@ -4,10 +4,11 @@ import LearningTutoringHistory from '@/features/learning-runs/LearningTutoringHi
 import { tutoringAvailability, tutoringUnavailable } from '@/features/learning-runs/tutoringFeedback'
 import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
 import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosisTeaching.vue'
+import CourseRoutePanel from '@/features/learning-runs/CourseRoutePanel.vue'
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
-import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type LearningRun, type LearningTutoring, type SectionDiagnosis, type SectionTutoringTurn } from '@/api/learningRuns'
+import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type CourseRoute, type CourseRouteNextStep, type LearningRun, type LearningTutoring, type SectionDiagnosis, type SectionTutoringTurn } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
 import { useLearningSourceGoal } from '@/features/learning-runs/useLearningSourceGoal'
 import { loadSkillSourceReturn } from '@/utils/skillPath'
@@ -75,6 +76,11 @@ const chapterQuery = ref('第6章 图')
 const chapterSummary = ref<ChapterSummary | null>(null)
 const chapterLoading = ref(false)
 const chapterError = ref('')
+const chapterPanel = ref<HTMLElement | null>(null)
+const courseRoute = ref<CourseRoute | null>(null)
+const courseRouteLoading = ref(false)
+const courseRouteError = ref('')
+let courseRouteEpoch = 0
 const sectionDiagnosis = ref<SectionDiagnosis | null>(null)
 const sectionDiagnosisLoading = ref(false)
 const sectionDiagnosisError = ref('')
@@ -96,7 +102,7 @@ const diagnosisFocusText = computed(() => {
   if (focus === 'correct') return '本题规则判断正确，可继续下一个活动。'
   return ''
 })
-const { understanding, goalSession, clarificationAnswer, resolution, targetResolution, selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve, startSession, clarify, restoreSession, selectSection } = useLearningGoal(goal, courseId, error)
+const { understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope, selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve, startSession, clarify, restoreSession, selectSection } = useLearningGoal(goal, courseId, error)
 const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
   courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
 const sourceConfirm = ref(false)
@@ -128,7 +134,18 @@ const tutoringActionLabels: Record<string, string> = {
 }
 const targetReady = computed(() => !source.value && !!selectedTarget.value && targetConfirmed.value)
 const legacyReady = computed(() => !!selectedTopic.value && confirmedScope.value)
-const canStart = computed(() => !!courseId.value && !!goal.value.trim() && (targetReady.value || legacyReady.value))
+const scopeChapterOptions = computed(() =>
+  goalScope.value?.status === 'needs_clarification' && goalScope.value.kind === 'chapter'
+    ? goalScope.value.options : []
+)
+const bigGoal = computed(() => !!goalScope.value && (
+  goalScope.value.kind === 'chapter' || goalScope.value.kind === 'course'
+  || goalScope.value.status === 'unsupported'
+))
+const bigGoalHint = computed(() => goalScope.value?.status === 'unsupported'
+  ? '当前目标不在可安排范围内，请按上方提示补充，或改用明确的小节/章节/整门课范围。'
+  : '已按整章/整门课识别，请使用上方路线或下方章节复习开始单节任务。')
+const canStart = computed(() => !bigGoal.value && !!courseId.value && !!goal.value.trim() && (targetReady.value || legacyReady.value))
 const activityOptions = computed(() => {
   const options = view.value?.content?.question_options
   if (!options) return []
@@ -149,6 +166,15 @@ const goalMessage = computed(() => {
   if (current.status === 'clarify') return '目标还需要补充说明，请在下方回答追问。'
   const conditions = current.constraints.map(item => item.text).filter(Boolean)
   const base = `已理解目标：${current.object} · ${current.action}${conditions.length ? `；条件：${conditions.join('；')}` : ''}`
+  const scope = goalScope.value
+  if (scope?.status === 'unsupported') return `${base}。${scope.message}`
+  if (scope?.status === 'needs_clarification') return `${base}。${scope.message}`
+  if (scope?.kind === 'chapter' && scope.status === 'resolved') {
+    return `${base}。已识别为整章目标：${scope.chapter_name ?? '本章'}；下方章节复习已加载路线。`
+  }
+  if (scope?.kind === 'course' && scope.status === 'resolved') {
+    return `${base}。已识别为整门课目标，已生成课程路线。`
+  }
   if (!source.value && targetResolution.value?.status === 'resolved' && targetResolution.value.candidates.length) {
     return `${base}。已解析到可安排的通用知识点，请选择并确认。`
   }
@@ -200,8 +226,33 @@ function retryTutoring(record: LearningTutoring) {
 function diagnosesFor(attemptId: string) { return (currentRun.value?.diagnoses ?? []).filter(d => d.attempt_id === attemptId) }
 const diagnosisLabels: Record<string, string> = { pending: '分析中，稍后刷新读取', completed: '分析已保存', deferred: '先处理记录或资源问题', failed: '分析暂未完成，可主动重试', stale: '证据已变化，可重新分析' }
 watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
-watch(courseId, () => { chapterSummary.value = null; chapterError.value = ''; closeSectionDiagnosis() })
+watch(courseId, () => {
+  chapterSummary.value = null
+  chapterError.value = ''
+  resetCourseRoute()
+  closeSectionDiagnosis()
+})
 watch(courseId, async value => { if (value) { await nextTick(); void restoreSession() } })
+watch(goalScope, async scope => {
+  if (!scope) { resetCourseRoute(); return }
+  if (scope.kind === 'chapter' && scope.status === 'resolved' && scope.chapter_name) {
+    resetCourseRoute()
+    chapterQuery.value = scope.chapter_name
+    await loadChapterSummary()
+    await nextTick()
+    chapterPanel.value?.scrollIntoView({ block: 'start' })
+    return
+  }
+  if (scope.kind === 'course' && scope.status === 'resolved') {
+    void loadCourseRoute()
+    return
+  }
+  resetCourseRoute()
+})
+watch(minutes, () => {
+  if (courseRoute.value) void loadCourseRoute()
+  if (chapterSummary.value && chapterQuery.value.trim()) void loadChapterSummary()
+})
 watch(view, () => { choice.value = '' })
 watch(lastResult, async value => {
   if (!value) return
@@ -215,6 +266,7 @@ watch(() => currentRun.value?.id, value => {
   questions.value = {}
   if (value) closeSectionDiagnosis()
   if (!value && chapterSummary.value && !chapterLoading.value) void loadChapterSummary()
+  if (!value && courseRoute.value && !courseRouteLoading.value) void loadCourseRoute()
 })
 watch(() => auth.token, () => {
   goal.value = ''
@@ -224,11 +276,12 @@ watch(() => auth.token, () => {
   endConfirm.value = false
   chapterSummary.value = null
   chapterError.value = ''
+  resetCourseRoute()
   closeSectionDiagnosis()
 }, { flush: 'sync' })
 onMounted(() => { void tasks.load() })
 function start() {
-  if (sourceLoading.value || sourceBlocked.value || !courseId.value || !goal.value.trim() || !canStart.value) return
+  if (bigGoal.value || sourceLoading.value || sourceBlocked.value || !courseId.value || !goal.value.trim() || !canStart.value) return
   if (targetReady.value && selectedTarget.value) {
     void tasks.create(goal.value, courseId.value, minutes.value, true, `node:${selectedTarget.value.node_uid}`, undefined)
   } else if (selectedTopic.value) {
@@ -241,12 +294,62 @@ async function loadChapterSummary() {
   chapterError.value = ''
   closeSectionDiagnosis()
   try {
-    chapterSummary.value = await learningRunsApi.chapterSummary(courseId.value, chapterQuery.value.trim())
+    chapterSummary.value = await learningRunsApi.chapterSummary(
+      courseId.value, chapterQuery.value.trim(), minutes.value,
+    )
   } catch (failure: any) {
     chapterError.value = typeof failure.response?.data?.detail === 'string'
       ? failure.response.data.detail
       : '章节汇总读取失败，请重试。'
   } finally { chapterLoading.value = false }
+}
+function resetCourseRoute() {
+  courseRouteEpoch += 1
+  courseRoute.value = null
+  courseRouteError.value = ''
+  courseRouteLoading.value = false
+}
+async function loadCourseRoute() {
+  if (!courseId.value || courseRouteLoading.value) return
+  const started = ++courseRouteEpoch
+  courseRouteLoading.value = true
+  courseRouteError.value = ''
+  try {
+    const result = await learningRunsApi.courseRoute(courseId.value, minutes.value)
+    if (started === courseRouteEpoch) courseRoute.value = result
+  } catch (failure: any) {
+    if (started === courseRouteEpoch) {
+      courseRoute.value = null
+      courseRouteError.value = typeof failure.response?.data?.detail === 'string'
+        ? failure.response.data.detail
+        : '整门课路线读取失败，请重试。'
+    }
+  } finally {
+    if (started === courseRouteEpoch) courseRouteLoading.value = false
+  }
+}
+async function selectGoalChapter(name: string) {
+  chapterQuery.value = name
+  await loadChapterSummary()
+  await nextTick()
+  chapterPanel.value?.scrollIntoView({ block: 'start' })
+}
+async function viewCourseChapter(name: string) {
+  chapterQuery.value = name
+  await loadChapterSummary()
+  await nextTick()
+  chapterPanel.value?.scrollIntoView({ block: 'start' })
+}
+async function startCourseStep(step: CourseRouteNextStep) {
+  if (!courseId.value || disabled.value) return
+  if (step.action === 'continue' && step.progress.run_id) {
+    await router.push({ path: '/student/plan', query: { task: step.progress.run_id } })
+    return
+  }
+  await tasks.create(
+    `${step.chapter_name} · ${step.section_name}`,
+    courseId.value, minutes.value, true, `node:${step.section_uid}`,
+  )
 }
 function chapterSection(uid: string) {
   return chapterSummary.value?.sections.find(section => section.section_uid === uid)
@@ -439,7 +542,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
     <template v-else-if="!currentRun">
       <section class="card composer">
         <label for="real-learning-goal" class="section-title"><Target :size="17" />学习目标</label>
-        <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：用计数器方案推演循环队列，或计算哈夫曼树的 WPL" />
+        <textarea id="real-learning-goal" v-model="goal" maxlength="1000" rows="2" placeholder="例如：用计数器方案推演循环队列，或计算哈夫曼树的 WPL，也可以写“复习第6章 图”" />
         <div class="form-row"><label>课程 <select v-model="courseId" :disabled="sourceLoading"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
         <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="startSession">{{ resolving ? '正在理解…' : '理解学习目标' }}</button></div>
@@ -458,6 +561,13 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
           </div>
         </div>
         <div v-if="understanding || resolution || targetResolution" class="message"><p>{{ goalMessage }}</p>
+          <div v-if="scopeChapterOptions.length" class="target-list">
+            <p class="muted">目标对应多个章节，请选择要查看的章节路线：</p>
+            <button v-for="option in scopeChapterOptions" :key="option.uid" :disabled="disabled || resolving" @click="selectGoalChapter(option.name)">{{ option.name }}</button>
+          </div>
+          <p v-if="goalScope?.kind === 'chapter' && goalScope.status === 'resolved'" class="muted">
+            已定位到 {{ goalScope.chapter_name }}，下方章节复习已加载本章路线。
+          </p>
           <div v-if="!source && sectionOptions.length" class="target-list">
             <p class="muted">该目标对应多个小节，请选择要学习的小节：</p>
             <label v-for="section in sectionOptions" :key="section.section_uid" class="target-choice" :class="{ checked: selectedSectionUid === section.section_uid }">
@@ -477,15 +587,22 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <label v-if="selectedTarget" class="scope-check"><input v-model="targetConfirmed" type="checkbox" />确认按「{{ selectedTarget.node_name }} · {{ selectedTarget.section_name }}」安排</label>
             <p v-if="selectedTarget" class="muted">{{ selectedTarget.readiness.can_verify ? '将安排阅读/练习和 2 道独立验证；答错或使用帮助会自动换新变式。' : '独立验证规则尚未接入，本次只完成阅读/练习。' }}</p>
           </div>
-          <label v-if="!generalTargets.length && !sectionOptions.length && understanding?.status !== 'reject' && scopeChoices.length">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in scopeChoices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
-          <label v-if="!generalTargets.length && !sectionOptions.length && selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
-          <p v-if="!generalTargets.length && !sectionOptions.length && selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
+          <label v-if="!bigGoal && !generalTargets.length && !sectionOptions.length && understanding?.status !== 'reject' && scopeChoices.length">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in scopeChoices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
+          <label v-if="!bigGoal && !generalTargets.length && !sectionOptions.length && selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
+          <p v-if="!bigGoal && !generalTargets.length && !sectionOptions.length && selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
         </div>
-        <div class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
+        <template v-if="goalScope?.kind === 'course' && goalScope.status === 'resolved'">
+          <p v-if="courseRouteLoading" class="message" role="status">正在生成整门课路线…</p>
+          <p v-if="courseRouteError" class="message error" role="alert">{{ courseRouteError }}</p>
+          <CourseRoutePanel v-if="courseRoute" :route="courseRoute" :disabled="disabled" @start="startCourseStep" @view-chapter="viewCourseChapter" />
+          <button v-if="courseRouteError" :disabled="courseRouteLoading" @click="loadCourseRoute">重试读取课程路线</button>
+        </template>
+        <div v-if="!bigGoal" class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
           <button class="primary" :disabled="disabled || sourceLoading || sourceBlocked || !canStart" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
+        <p v-else class="muted">{{ bigGoalHint }}</p>
         <p v-if="!catalogs.length && !loading && !catalogError" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
       </section>
-      <section class="card chapter-summary">
+      <section ref="chapterPanel" class="card chapter-summary">
         <div class="list-heading"><h2>章节复习</h2></div>
         <p class="muted">查看一章的小节就绪、本人证据与推荐顺序；每次只创建一个单节任务，不生成跨节巨型任务。独立验证仍是 2 道未受助变式。</p>
         <div class="form-row">
