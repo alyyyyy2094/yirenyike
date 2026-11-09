@@ -1,5 +1,15 @@
 # 更新日志
 
+- feat（2026-11-09）：新增目标澄清会话：`POST/GET /learning/goals/sessions` 与 `/messages`，原始目标、追问/回答、最新理解与轮次持久化（迁移 040）；Agent `GoalUnderstandInput` 新增 `clarifications`，引文必须逐字来自原目标或回答；每会话 6 轮、每学生 24h 12 轮，`request_id` 幂等。Agent 195 项、后端 873 项、前端 223 项、类型检查通过；真实 HTTP 学生 158/159 验证 clarify→回答→intent、约束引文、目标解析与第二账号 404，页面学生 160 验证追问/补充/刷新恢复；清理后学生60/任务8/会话0/轮次0。新增[接口](docs/interfaces/目标澄清会话-2026-11-09.md)与[验收](docs/verification/目标澄清会话验收-2026-11-09.md)。
+
+- feat（2026-11-09）：新增跨小节学习路线：`POST /learning/chapters/summary` 新增 `minutes_per_session` 与 `route`，按 `continue→weak→new→verify` 分组，返回阶段理由/里程碑/总分钟/预计次数/下一步；每步仍是单节任务、零模型、无迁移。后端 873 项、前端 223 项、类型检查通过；真实 HTTP 学生 161/162 验证第 6 章 120 分钟/4 次与 6.1 任务后转 `continue`，页面学生 163 验证路线总览与“开始路线下一步”创建任务。新增[接口](docs/interfaces/跨小节学习路线-2026-11-09.md)与[验收](docs/verification/跨小节学习路线验收-2026-11-09.md)。
+
+- docs（2026-11-09）：登记目标澄清会话与跨小节路线接口/验收，更新 README、技术文档、Agent README、STATUS 与交接（分支 `feature/section-agent-tutoring-20261109`，DB head 040，后端 PID13880/Agent PID40620）；已推送并创建 [PR #71](https://github.com/alyyyyy2094/yirenyike/pull/71) 待审。
+
+- feat（2026-11-09）：新增小节完整 Agent 辅导（多轮）：Agent `/tutor-section`、后端 `POST/GET /learning/sections/tutor`、迁移 039；前文最多 3 轮/12000 字符，只带本节可见教材/规则、本人最近错题与前置能力；错题分析仅作待核对假设，引用/错题序号越界判失败，与单轮问答共用 24h 12/6 独立预算。Agent 192 项、后端 865 项、前端 221 项、类型检查通过；真实 HTTP 2 名学生（1 次规划 + 2 轮辅导）验证来源、错题引用、幂等、历史与隔离，页面验证历史/追问/错题分析/重新开始/切换小节；清理后学生60/任务8/资源39/题228/问答行0。新增[接口](docs/interfaces/小节完整Agent辅导-2026-11-09.md)与[验收](docs/verification/小节完整Agent辅导验收-2026-11-09.md)。
+
+- docs（2026-11-09）：登记小节完整辅导接口/验收，更新 README 接口表、技术文档 039、Agent README、STATUS 与交接（分支 `feature/section-agent-tutoring-20261109`，DB head 039，后端 PID43332/Agent PID39452）。
+
 - docs（2026-11-09）：更新交接/STATUS 的 Phase 2～3 交付与运行状态（章节任务序列、小节诊断、通用辅导/诊断、小节自由问答硬过滤、47/47 回归与审校样本），推送 `feature/chapter-sequence-20261108` 并创建 [PR #70](https://github.com/alyyyyy2094/yirenyike/pull/70) 待审，未合并 main。
 
 - test（2026-11-09）：新增逐小节硬过滤回归与教师审校样本：只读工具 `backend/tools/check_section_ask_bounds.py` 对 47 小节逐一核对问答来源归属，47/47 隔离通过、0 失败、0 无来源，不建问答行/不调模型/不写账本；新增[教师审校样本](docs/audits/小节自由问答教师审校样本-2026-11-09.md)（8 个小节的问题/来源/T1～T6 清单，待审）与[验收](docs/verification/小节自由问答硬过滤回归与审校样本验收-2026-11-09.md)。

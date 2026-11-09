@@ -16,6 +16,7 @@ from app.services.learning_chapter_service import (
     LearningChapterService,
     RunSnapshot,
     build_progress,
+    build_route,
     build_sequence,
     resolve_chapter,
     run_section_uid,
@@ -197,6 +198,30 @@ class ChapterSequenceTests(unittest.TestCase):
         self.assertEqual((progress.total, progress.completed, progress.in_progress,
                           progress.not_started, progress.verified), (6, 2, 1, 3, 1))
 
+    def test_route_groups_stages_estimates_time_and_skips_verified(self):
+        sections = self._sections()
+        route = build_route(sections, build_sequence(sections))
+        self.assertEqual([phase.phase_id for phase in route.phases],
+                         ["continue", "weak", "new", "verify"])
+        self.assertEqual([step.section_uid for step in route.phases[0].steps], ["u-6.2"])
+        self.assertEqual([step.section_uid for step in route.phases[1].steps], ["u-6.1"])
+        self.assertEqual([step.section_uid for step in route.phases[2].steps], ["u-6.3", "u-6.6"])
+        self.assertEqual([step.section_uid for step in route.phases[3].steps], ["u-6.4"])
+        self.assertNotIn("u-6.5", [step.section_uid for phase in route.phases for step in phase.steps])
+        self.assertEqual(route.total_minutes, 100)
+        self.assertEqual(route.estimated_sessions, 5)
+        self.assertEqual(route.next_step.section_uid, "u-6.2")
+        self.assertEqual(route.phases[2].milestone, "完成剩余小节的阅读与练习")
+
+    def test_route_is_empty_when_all_sections_are_verified(self):
+        sections = [_section("6.5", priority=1, progress=ChapterSectionProgress(
+            status="completed", verification_status="verified"))]
+        route = build_route(sections, build_sequence(sections))
+        self.assertEqual(route.phases, [])
+        self.assertEqual(route.total_minutes, 0)
+        self.assertIsNone(route.next_step)
+        self.assertIn("已完成独立验证", route.message)
+
 
 class ChapterSummaryTests(unittest.IsolatedAsyncioTestCase):
     async def test_summary_builds_six_sections_and_sequence(self):
@@ -230,6 +255,10 @@ class ChapterSummaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.progress.not_started, 6)
         self.assertEqual(len(result.sequence), 6)
         self.assertEqual(result.next_section_uid, result.sequence[0].section_uid)
+        self.assertIsNotNone(result.route)
+        self.assertEqual(result.route.total_minutes, 120)
+        self.assertEqual(result.route.estimated_sessions, 6)
+        self.assertEqual(result.route.next_step.section_uid, result.sequence[0].section_uid)
 
     async def test_summary_marks_active_section_first(self):
         course = SimpleNamespace(course_id=1, course_name="数据结构", kg_id=6)
@@ -256,6 +285,8 @@ class ChapterSummaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.sequence[0].section_uid, "u-6.2")
         self.assertEqual(result.sequence[0].action, "continue")
         self.assertEqual(result.progress.in_progress, 1)
+        self.assertEqual(result.route.next_step.section_uid, "u-6.2")
+        self.assertEqual(result.route.phases[0].phase_id, "continue")
         self.assertEqual(result.progress.not_started, 5)
 
 

@@ -68,6 +68,23 @@ class PlanningClient:
         except (httpx.HTTPError, ValueError, TypeError):
             raise HTTPException(503, '小节问答服务暂不可用') from None
 
+    async def tutor_section(self, payload):
+        if not settings.PLANNING_AGENT_URL:
+            raise HTTPException(503, '小节辅导 Agent 尚未配置')
+        try:
+            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=60) as client:
+                response = await client.post(settings.PLANNING_AGENT_URL.rstrip('/') + '/tutor-section', json=payload,
+                    headers={'X-Service-Token': settings.AI_SERVICE_TOKEN,
+                             'X-Student-ID': payload['context']['student_id']})
+                if response.status_code != 200 or len(response.content) > 100_000:
+                    raise ValueError('小节辅导响应不可用')
+                result = response.json()
+                if not isinstance(result, dict) or type(result.get('success')) is not bool:
+                    raise ValueError('小节辅导响应格式错误')
+                return result
+        except (httpx.HTTPError, ValueError, TypeError):
+            raise HTTPException(503, '小节辅导服务暂不可用') from None
+
     async def diagnose(self, payload):
         if not settings.PLANNING_AGENT_URL:
             raise HTTPException(503, '诊断 Agent 尚未配置')

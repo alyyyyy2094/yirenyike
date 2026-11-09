@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     LEARNING_AGENT_TUTORING_ACTIVITY_LIMIT: int = Field(default=6, ge=1, le=30)
     SECTION_ASK_DAILY_LIMIT: int = Field(default=12, ge=1, le=100)
     SECTION_ASK_SECTION_LIMIT: int = Field(default=6, ge=1, le=50)
+    GOAL_SESSION_TURN_LIMIT: int = Field(default=6, ge=1, le=20)
+    GOAL_SESSION_DAILY_TURN_LIMIT: int = Field(default=12, ge=1, le=100)
 
     # 本地模型（vLLM）
     LOCAL_MODEL_URL: str

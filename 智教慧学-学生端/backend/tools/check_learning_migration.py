@@ -1,4 +1,4 @@
-"""在独立数据库或临时 PostgreSQL schema 验证 032，不操作业务表。"""
+"""在独立数据库或临时 PostgreSQL schema 验证 032～039，不操作业务表。"""
 import argparse
 import asyncio
 import importlib.util
@@ -16,7 +16,8 @@ from alembic.operations import Operations
 from sqlalchemy import create_engine, inspect, text
 from app.models import Student, KgGraph, Course, Question, ExerciseRecord
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
-    LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic, LearningSectionAsk)
+    LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic, LearningSectionAsk,
+    LearningGoalSession, LearningGoalSessionTurn)
 
 MODELS = (LearningCatalog, LearningResource, LearnerCourseState, LearningRun, LearningActivity,
           LearningExposure, LearningAttempt, LearningCommand)
@@ -105,13 +106,43 @@ def check(connection):
         section_ask_migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(section_ask_migration)
         section_ask_migration.upgrade()
+        new_columns = {'reply_to_id', 'mode', 'intent'}
+        columns = inspect(connection).get_columns('learning_section_asks')
+        assert {c['name']: c['nullable'] for c in columns if c['name'] not in new_columns} == {
+            c.name: c.nullable for c in LearningSectionAsk.__table__.columns if c.name not in new_columns}
+        assert {i['name'] for i in inspect(connection).get_indexes('learning_section_asks') if not i.get('duplicates_constraint')} == {
+            'ix_learning_section_asks_stu_id', 'ix_learning_section_asks_section_uid'}
+        assert 'ck_section_ask_status' in {c['name'] for c in inspect(connection).get_check_constraints('learning_section_asks')}
+        spec = importlib.util.spec_from_file_location('section_tutoring_migration', path.with_name('039_learning_section_tutoring.py'))
+        section_tutoring_migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(section_tutoring_migration)
+        section_tutoring_migration.upgrade()
         columns = inspect(connection).get_columns('learning_section_asks')
         assert {c['name']: c['nullable'] for c in columns} == {c.name: c.nullable for c in LearningSectionAsk.__table__.columns}
-        assert {i['name'] for i in inspect(connection).get_indexes('learning_section_asks') if not i.get('duplicates_constraint')} == {i.name for i in LearningSectionAsk.__table__.indexes}
-        assert 'ck_section_ask_status' in {c['name'] for c in inspect(connection).get_check_constraints('learning_section_asks')}
+        assert {i['name'] for i in inspect(connection).get_indexes('learning_section_asks') if not i.get('duplicates_constraint')} == {
+            i.name for i in LearningSectionAsk.__table__.indexes}
+        assert {'ck_section_ask_status', 'ck_section_ask_mode', 'ck_section_ask_intent'} <= {
+            c['name'] for c in inspect(connection).get_check_constraints('learning_section_asks')}
+        section_tutoring_migration.downgrade()
+        assert new_columns.isdisjoint({c['name'] for c in inspect(connection).get_columns('learning_section_asks')})
         section_ask_migration.downgrade()
         assert 'learning_section_asks' not in inspect(connection).get_table_names()
         section_ask_migration.upgrade()
+        section_tutoring_migration.upgrade()
+        spec = importlib.util.spec_from_file_location('goal_session_migration', path.with_name('040_learning_goal_sessions.py'))
+        goal_session_migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(goal_session_migration)
+        goal_session_migration.upgrade()
+        for model in (LearningGoalSession, LearningGoalSessionTurn):
+            columns = inspect(connection).get_columns(model.__tablename__)
+            assert {c['name']: c['nullable'] for c in columns} == {c.name: c.nullable for c in model.__table__.columns}
+            assert {i['name'] for i in inspect(connection).get_indexes(model.__tablename__) if not i.get('duplicates_constraint')} == {
+                i.name for i in model.__table__.indexes}
+        assert {'ck_goal_session_status'} <= {c['name'] for c in inspect(connection).get_check_constraints('learning_goal_sessions')}
+        assert {'ck_goal_turn_status'} <= {c['name'] for c in inspect(connection).get_check_constraints('learning_goal_session_turns')}
+        goal_session_migration.downgrade()
+        assert {'learning_goal_sessions', 'learning_goal_session_turns'}.isdisjoint(inspect(connection).get_table_names())
+        goal_session_migration.upgrade()
 
 
 async def postgres():
@@ -124,7 +155,7 @@ async def postgres():
         # 名称仅由随机 UUID 组成；所有测试对象都限制在新建 schema。
         await connection.execute(text(f'DROP SCHEMA "{name}" CASCADE'))
     await engine.dispose()
-    print("PostgreSQL：032～038升级、14表结构、旧锚点/预算保留、降级和重建通过；临时schema已删除")
+    print("PostgreSQL：032～040升级、表结构、旧锚点/预算保留、降级和重建通过；临时schema已删除")
 
 
 if __name__ == "__main__":
@@ -136,4 +167,4 @@ if __name__ == "__main__":
     else:
         with create_engine("sqlite:///:memory:").begin() as connection:
             check(connection)
-        print("SQLite：032～038升级、14表结构、旧锚点/预算保留、降级和重建通过")
+        print("SQLite：032～040升级、表结构、旧锚点/预算保留、降级和重建通过")

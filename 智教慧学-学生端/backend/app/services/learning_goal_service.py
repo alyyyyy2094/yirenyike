@@ -1,11 +1,16 @@
-"""自由目标理解网关：越权守卫、子句兜底、缺失条件/排除项强制进 constraints。"""
+"""自由目标理解与会话：越权守卫、子句兜底、缺失条件/排除项强制进 constraints。"""
 import re
+from datetime import timedelta
 
 from fastapi import HTTPException
 from pydantic import ValidationError
+from sqlalchemy import func, select
 
+from app.core.config import settings
+from app.models.learning_run import LearningGoalSession, LearningGoalSessionTurn
 from app.schemas.learning_goal import (
-    GoalAgentResult, GoalAudit, GoalConstraint, GoalSpan, GoalSummary, GoalUnderstanding,
+    GoalAgentResult, GoalAudit, GoalClarification, GoalConstraint, GoalSession, GoalSessionTurn,
+    GoalSpan, GoalSummary, GoalUnderstanding, MessageGoalSession, StartGoalSession,
 )
 from app.services.planning_client import PlanningClient
 
@@ -91,17 +96,36 @@ def enforce(summary, spans):
     return final, added
 
 
+def goal_source_text(goal: str, clarifications: list[GoalClarification]) -> str:
+    """原始目标与已保存澄清回答共同构成引文来源；追问句本身不进入引文池。"""
+    return "\n".join([goal, *(item.answer for item in clarifications)])
+
+
+def build_clarifications(previous, current_question: str, message: str) -> list[GoalClarification]:
+    """按轮次顺序构造前文，并把本轮刚提交的回答追加为最新澄清。"""
+    clarifications = [
+        GoalClarification(question=turn.question, answer=turn.answer)
+        for turn in previous if turn.question.strip() and turn.answer.strip()
+    ]
+    if current_question.strip():
+        clarifications.append(GoalClarification(question=current_question, answer=message))
+    return clarifications
+
+
 class LearningGoalService:
-    async def understand(self, db, student, body):
+    async def _understand_goal(self, db, student, course_id, goal: str,
+                               clarifications: list[GoalClarification], request_id: str) -> GoalUnderstanding:
         from app.services.learning_run_service import LearningRunService, uid
-        await LearningRunService()._course(db, student, body.course_id)
-        if guard_reject(body.goal):
+        await LearningRunService()._course(db, student, course_id)
+        source = goal_source_text(goal, clarifications)
+        if guard_reject(source):
             return GoalUnderstanding(
-                request_id=body.request_id, status="reject",
-                audit=GoalAudit(request_id=body.request_id, guard="rejected"),
+                request_id=request_id, status="reject",
+                audit=GoalAudit(request_id=request_id, guard="rejected"),
             )
         payload = {
-            "model_input": {"text": body.goal},
+            "model_input": {"text": goal,
+                            "clarifications": [item.model_dump() for item in clarifications]},
             "context": {"student_id": str(student), "trace_id": "goal:" + uid(),
                         "budget": {"model_requests": 2, "tool_calls": 0}},
         }
@@ -114,41 +138,206 @@ class LearningGoalService:
             message = result.error.message if result.error else "目标理解暂不可用"
             raise HTTPException(503, message)
         original = result.summary
-        if any(item.quote not in body.goal for item in original.constraints):
-            raise HTTPException(503, "目标摘要引文不在原话中")
-        inventory = [span for span in result.inventory if span.quote in body.goal]
+        if any(item.quote not in source for item in original.constraints):
+            raise HTTPException(503, "目标摘要引文不在原话或澄清回答中")
+        inventory = [span for span in result.inventory if span.quote in source]
         inventory_ok = result.inventory_ok and len(inventory) == len(result.inventory)
         summary, fallback = original, "none"
         if original.status == "reject":
-            topic = next((item for item in COURSE_TOPICS if item in body.goal), None)
+            topic = next((item for item in COURSE_TOPICS if item in source), None)
             if topic is not None:
-                action = next((item for item in ("复习", "学习", "练习", "理解", "掌握") if item in body.goal), "学习")
+                action = next((item for item in ("复习", "学习", "练习", "理解", "掌握") if item in source), "学习")
                 summary = GoalSummary(status="intent", object=topic, action=action,
                                       constraints=[], uncovered=[], question="")
                 fallback = "course_topic"
         if summary.status != "intent":
             return GoalUnderstanding(
-                request_id=body.request_id, status=summary.status,
+                request_id=request_id, status=summary.status,
                 object=summary.object, action=summary.action,
                 constraints=summary.constraints, uncovered=summary.uncovered,
                 question=summary.question,
-                audit=GoalAudit(request_id=body.request_id, guard="passed", fallback=fallback,
+                audit=GoalAudit(request_id=request_id, guard="passed", fallback=fallback,
                                 model=result.call_record.model, inventory_ok=inventory_ok,
                                 inventory=inventory, original_summary=original,
                                 original_uncovered=original.uncovered),
             )
-        full_inventory = complete_inventory(body.goal, [span.model_dump() for span in inventory])
+        full_inventory = complete_inventory(source, [span.model_dump() for span in inventory])
         missing = missing_spans(summary, full_inventory)
         final, added = enforce(summary, missing)
         return GoalUnderstanding(
-            request_id=body.request_id, status=final.status, object=final.object,
+            request_id=request_id, status=final.status, object=final.object,
             action=final.action, constraints=final.constraints, uncovered=final.uncovered,
             question=final.question,
             audit=GoalAudit(
-                request_id=body.request_id, guard="passed", fallback=fallback,
+                request_id=request_id, guard="passed", fallback=fallback,
                 model=result.call_record.model, inventory_ok=inventory_ok,
                 inventory=[GoalSpan(**item) for item in full_inventory],
                 original_summary=original, original_uncovered=original.uncovered,
                 added=[GoalSpan(**item) for item in added],
             ),
+        )
+
+    async def understand(self, db, student, body):
+        """单次目标理解；保留旧接口，不持久化会话。"""
+        return await self._understand_goal(
+            db, student, body.course_id, body.goal, [], body.request_id
+        )
+
+    async def start_session(self, db, student, body: StartGoalSession) -> GoalSession:
+        from app.services.learning_run_service import LearningRunService, now, uid
+        await LearningRunService()._lock_student(db, student)
+        await LearningRunService()._course(db, student, body.course_id)
+        existing = (await db.execute(select(LearningGoalSession).where(
+            LearningGoalSession.stu_id == student,
+            LearningGoalSession.request_id == body.request_id,
+        ).execution_options(populate_existing=True))).scalars().first()
+        if existing is not None:
+            if existing.course_id != body.course_id or existing.original_goal != body.goal:
+                raise HTTPException(409, '请求标识已用于其他目标会话')
+            return await self._public_session(db, existing)
+        if await self._daily_usage(db, student) >= settings.GOAL_SESSION_DAILY_TURN_LIMIT:
+            raise HTTPException(409, f'目标澄清今日额度已用完（每天 {settings.GOAL_SESSION_DAILY_TURN_LIMIT} 轮）；失败也计入')
+        session = LearningGoalSession(
+            id=uid(), stu_id=student, course_id=body.course_id, request_id=body.request_id,
+            original_goal=body.goal, status='clarify', current_turn=0,
+        )
+        turn = LearningGoalSessionTurn(
+            id=uid(), session_id=session.id, stu_id=student, request_id=body.request_id,
+            turn_index=1, question='', answer='', status='pending', model_reserved=True,
+        )
+        db.add(session)
+        db.add(turn)
+        await db.commit()
+        try:
+            understanding = await self._understand_goal(
+                db, student, body.course_id, body.goal, [], body.request_id
+            )
+        except HTTPException:
+            await LearningRunService()._lock_student(db, student)
+            turn = await db.get(LearningGoalSessionTurn, turn.id, populate_existing=True)
+            session = await db.get(LearningGoalSession, session.id, populate_existing=True)
+            turn.status, turn.error_code, turn.finished_at = 'failed', 'GOAL_UNDERSTANDING_UNAVAILABLE', now()
+            session.status = 'failed'
+            await db.commit()
+            raise
+        await LearningRunService()._lock_student(db, student)
+        turn = await db.get(LearningGoalSessionTurn, turn.id, populate_existing=True)
+        session = await db.get(LearningGoalSession, session.id, populate_existing=True)
+        turn.question = understanding.question
+        turn.result = understanding.model_dump()
+        turn.call_record = self._call_record(understanding)
+        turn.status, turn.finished_at = 'completed', now()
+        session.status, session.current_turn = understanding.status, 1
+        session.result = understanding.model_dump()
+        await db.commit()
+        return await self._public_session(db, session)
+
+    async def message(self, db, student, session_id: str, body: MessageGoalSession) -> GoalSession:
+        from app.services.learning_run_service import LearningRunService, now, uid
+        await LearningRunService()._lock_student(db, student)
+        session = await db.get(LearningGoalSession, session_id, populate_existing=True)
+        if session is None or session.stu_id != student:
+            raise HTTPException(404, '目标会话不存在')
+        existing = (await db.execute(select(LearningGoalSessionTurn).where(
+            LearningGoalSessionTurn.stu_id == student,
+            LearningGoalSessionTurn.request_id == body.request_id,
+        ).execution_options(populate_existing=True))).scalars().first()
+        if existing is not None:
+            if existing.session_id != session_id or existing.answer != body.message:
+                raise HTTPException(409, '请求标识已用于其他目标会话或补充说明')
+            return await self._public_session(db, session)
+        if session.status != 'clarify':
+            raise HTTPException(409, '当前目标会话不需要继续澄清')
+        if session.current_turn >= settings.GOAL_SESSION_TURN_LIMIT:
+            raise HTTPException(409, f'目标澄清会话已用完（每会话最多 {settings.GOAL_SESSION_TURN_LIMIT} 轮）')
+        if await self._daily_usage(db, student) >= settings.GOAL_SESSION_DAILY_TURN_LIMIT:
+            raise HTTPException(409, f'目标澄清今日额度已用完（每天 {settings.GOAL_SESSION_DAILY_TURN_LIMIT} 轮）；失败也计入')
+        previous = (await db.execute(select(LearningGoalSessionTurn).where(
+            LearningGoalSessionTurn.session_id == session_id,
+            LearningGoalSessionTurn.stu_id == student,
+            LearningGoalSessionTurn.status == 'completed',
+        ).order_by(LearningGoalSessionTurn.turn_index))).scalars().all()
+        current_question = str((session.result or {}).get('question') or '')
+        clarifications = build_clarifications(previous, current_question, body.message)
+        turn = LearningGoalSessionTurn(
+            id=uid(), session_id=session.id, stu_id=student, request_id=body.request_id,
+            turn_index=session.current_turn + 1, question=current_question,
+            answer=body.message, status='pending', model_reserved=True,
+        )
+        db.add(turn)
+        await db.commit()
+        try:
+            understanding = await self._understand_goal(
+                db, student, session.course_id, session.original_goal, clarifications, body.request_id
+            )
+        except HTTPException:
+            await LearningRunService()._lock_student(db, student)
+            turn = await db.get(LearningGoalSessionTurn, turn.id, populate_existing=True)
+            turn.status, turn.error_code, turn.finished_at = 'failed', 'GOAL_UNDERSTANDING_UNAVAILABLE', now()
+            await db.commit()
+            raise
+        await LearningRunService()._lock_student(db, student)
+        turn = await db.get(LearningGoalSessionTurn, turn.id, populate_existing=True)
+        session = await db.get(LearningGoalSession, session.id, populate_existing=True)
+        turn.result = understanding.model_dump()
+        turn.call_record = self._call_record(understanding)
+        turn.status, turn.finished_at = 'completed', now()
+        session.status = understanding.status
+        session.current_turn += 1
+        session.result = understanding.model_dump()
+        await db.commit()
+        return await self._public_session(db, session)
+
+    async def read_session(self, db, student, session_id: str) -> GoalSession:
+        session = await db.get(LearningGoalSession, session_id, populate_existing=True)
+        if session is None or session.stu_id != student:
+            raise HTTPException(404, '目标会话不存在')
+        return await self._public_session(db, session)
+
+    async def _daily_usage(self, db, student: int) -> int:
+        from app.services.learning_run_service import now
+        since = now() - timedelta(hours=24)
+        count = await db.scalar(select(func.count()).select_from(LearningGoalSessionTurn).where(
+            LearningGoalSessionTurn.stu_id == student,
+            LearningGoalSessionTurn.model_reserved.is_(True),
+            LearningGoalSessionTurn.created_at >= since,
+        ))
+        return int(count or 0)
+
+    def _call_record(self, understanding: GoalUnderstanding) -> dict:
+        return dict(model=understanding.audit.model,
+                    inventory_ok=understanding.audit.inventory_ok)
+
+    async def _public_session(self, db, session: LearningGoalSession) -> GoalSession:
+        rows = (await db.execute(select(LearningGoalSessionTurn).where(
+            LearningGoalSessionTurn.session_id == session.id,
+            LearningGoalSessionTurn.stu_id == session.stu_id,
+        ).order_by(LearningGoalSessionTurn.turn_index))).scalars().all()
+        result = session.result or {}
+        raw_audit = result.get('audit') if isinstance(result.get('audit'), dict) else {}
+        audit = GoalAudit.model_validate({
+            **raw_audit,
+            'request_id': raw_audit.get('request_id') or session.request_id,
+            'guard': raw_audit.get('guard') or 'passed',
+        })
+        messages = {
+            'intent': '已理解目标，请选择具体知识点。',
+            'clarify': '需要再确认一次学习范围。',
+            'reject': '该请求不属于可执行的数据结构学习目标。',
+            'failed': '目标理解暂不可用，请重新开始。',
+        }
+        return GoalSession(
+            id=session.id, status=session.status, original_goal=session.original_goal,
+            object=str(result.get('object') or ''), action=str(result.get('action') or ''),
+            constraints=[GoalConstraint(**item) for item in result.get('constraints', [])],
+            uncovered=[str(item) for item in result.get('uncovered', [])],
+            question=str(result.get('question') or ''),
+            turns=[GoalSessionTurn(
+                id=turn.id, index=turn.turn_index, question=turn.question, answer=turn.answer,
+                status=turn.status,
+                created_at=turn.created_at.isoformat() if turn.created_at else None,
+            ) for turn in rows],
+            remaining_turns=max(0, settings.GOAL_SESSION_TURN_LIMIT - session.current_turn),
+            audit=audit, model=audit.model,
+            message=messages.get(session.status, ''),
         )

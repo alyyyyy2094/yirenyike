@@ -10,10 +10,10 @@ from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningTopic
 from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal, ResolveRunSource
-from app.schemas.learning_goal import UnderstandGoal
+from app.schemas.learning_goal import MessageGoalSession, StartGoalSession, UnderstandGoal
 from app.schemas.learning_target import ResolveTarget
 from app.schemas.learning_chapter import ChapterSummaryRequest
-from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionRequest
+from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionRequest, TutorSectionRequest
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
 from app.schemas.learning_diagnosis import SubmitSkillChecks
@@ -119,6 +119,28 @@ async def understand_goal(data: UnderstandGoal, user=Depends(get_current_user), 
     return await LearningGoalService().understand(db, user["id"], data)
 
 
+@router.post("/goals/sessions")
+async def start_goal_session(data: StartGoalSession, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """开始目标澄清会话；首轮立即执行目标理解并持久化。"""
+    from app.services.learning_goal_service import LearningGoalService
+    return await LearningGoalService().start_session(db, user["id"], data)
+
+
+@router.post("/goals/sessions/{session_id}/messages")
+async def message_goal_session(session_id: str, data: MessageGoalSession,
+                               user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """继续目标澄清；只接受本人 clarify 会话的补充说明。"""
+    from app.services.learning_goal_service import LearningGoalService
+    return await LearningGoalService().message(db, user["id"], session_id, data)
+
+
+@router.get("/goals/sessions/{session_id}")
+async def read_goal_session(session_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """只读读取本人目标会话、问答轮次与剩余轮次；不调用模型。"""
+    from app.services.learning_goal_service import LearningGoalService
+    return await LearningGoalService().read_session(db, user["id"], session_id)
+
+
 @router.post("/targets/resolve")
 async def resolve_target(data: ResolveTarget, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """通用目标只读解析：图稳定 UID、小节、审核能力与资源就绪；不建任务。"""
@@ -145,6 +167,22 @@ async def ask_section(data: AskSectionRequest, user=Depends(get_current_user), d
     """章节级自由问答：硬过滤当前小节来源，独立预算与幂等请求。"""
     from app.services.learning_section_ask_service import LearningSectionAskService
     return await LearningSectionAskService().ask(db, user["id"], data)
+
+
+@router.post("/sections/tutor")
+async def tutor_section(data: TutorSectionRequest, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """小节完整辅导：多轮、证据约束、来源硬过滤与独立预算。"""
+    from app.services.learning_section_ask_service import LearningSectionAskService
+    return await LearningSectionAskService().tutor(db, user["id"], data)
+
+
+@router.get("/sections/tutor")
+async def read_section_tutoring(course_id: int = Query(gt=0, lt=2**63),
+                                section_uid: str = Query(min_length=1, max_length=160),
+                                user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """读取本人该小节最近一条完整辅导线程；只读、零模型、不占额度。"""
+    from app.services.learning_section_ask_service import LearningSectionAskService
+    return await LearningSectionAskService().history(db, user["id"], course_id, section_uid)
 
 
 @router.get("/runs")

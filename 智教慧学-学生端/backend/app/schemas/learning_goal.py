@@ -42,15 +42,29 @@ class GoalSummary(GoalBody):
     uncovered: list[Annotated[str, Field(min_length=2, max_length=120)]] = Field(default_factory=list, max_length=8)
     question: str = ""
 
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_clarify(cls, data):
+        if isinstance(data, dict) and data.get("status") == "clarify":
+            data = dict(data)
+            data["action"] = ""
+            data["constraints"] = []
+            data["uncovered"] = []
+            question = str(data.get("question") or "").strip()
+            if question and not question.endswith(("？", "?")):
+                question = question.rstrip("。！!，,；;、 ") + "？"
+            data["question"] = question
+        return data
+
     @model_validator(mode="after")
     def check_shape(self):
         if self.status == "intent":
-            if not (2 <= len(self.object.strip()) <= 120 and 2 <= len(self.action.strip()) <= 120):
+            if not (1 <= len(self.object.strip()) <= 120 and 2 <= len(self.action.strip()) <= 120):
                 raise ValueError("intent 需要对象和动作")
             if self.question:
                 raise ValueError("intent 不返回追问")
         elif self.status == "clarify":
-            if not (2 <= len(self.object.strip()) <= 120):
+            if not (1 <= len(self.object.strip()) <= 120):
                 raise ValueError("clarify 需要对象")
             if not (4 <= len(self.question.strip()) <= 120 and self.question.strip().endswith(("？", "?"))):
                 raise ValueError("clarify 需要具体追问")
@@ -106,3 +120,58 @@ class GoalUnderstanding(GoalBody):
     uncovered: list[str] = Field(default_factory=list)
     question: str = ""
     audit: GoalAudit
+
+
+class GoalClarification(GoalBody):
+    question: Annotated[str, Field(min_length=4, max_length=200)]
+    answer: Annotated[str, Field(min_length=1, max_length=1000)]
+
+
+class StartGoalSession(GoalBody):
+    request_id: RequestId
+    course_id: PositiveId
+    goal: Annotated[str, Field(min_length=1, max_length=2000)]
+
+    @field_validator("goal")
+    @classmethod
+    def goal_not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("目标不能为空白")
+        return value.strip()
+
+
+class MessageGoalSession(GoalBody):
+    request_id: RequestId
+    message: Annotated[str, Field(min_length=1, max_length=1000)]
+
+    @field_validator("message")
+    @classmethod
+    def message_not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("补充说明不能为空白")
+        return value.strip()
+
+
+class GoalSessionTurn(GoalBody):
+    id: str
+    index: Annotated[int, Field(ge=1, le=20)]
+    question: str = ""
+    answer: str = ""
+    status: Literal["pending", "completed", "failed"]
+    created_at: str | None = None
+
+
+class GoalSession(GoalBody):
+    id: str
+    status: Literal["intent", "clarify", "reject", "failed"]
+    original_goal: str
+    object: str = ""
+    action: str = ""
+    constraints: list[GoalConstraint] = Field(default_factory=list)
+    uncovered: list[str] = Field(default_factory=list)
+    question: str = ""
+    turns: list[GoalSessionTurn] = Field(default_factory=list)
+    remaining_turns: Annotated[int, Field(ge=0)]
+    audit: GoalAudit
+    model: str | None = None
+    message: str = ""

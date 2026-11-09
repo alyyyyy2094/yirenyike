@@ -173,6 +173,25 @@ export interface GoalUnderstanding extends GoalUnderstandingSummary {
     added: GoalSpan[]
   }
 }
+export interface GoalClarification { question: string; answer: string }
+export interface GoalSessionTurn {
+  id: string
+  index: number
+  question: string
+  answer: string
+  status: 'pending' | 'completed' | 'failed'
+  created_at: string | null
+}
+export interface GoalSession extends Omit<GoalUnderstandingSummary, 'status'> {
+  id: string
+  status: 'intent' | 'clarify' | 'reject' | 'failed'
+  original_goal: string
+  turns: GoalSessionTurn[]
+  remaining_turns: number
+  audit: GoalUnderstanding['audit']
+  model: string | null
+  message: string
+}
 export interface TargetReadiness {
   can_study: boolean
   can_practice: boolean
@@ -259,6 +278,29 @@ export interface ChapterSequenceStep {
   priority: number
   progress: ChapterSectionProgress
 }
+export type ChapterRouteStage = 'continue' | 'weak' | 'new' | 'verify'
+export interface ChapterRouteStep extends ChapterSequenceStep {
+  stage: ChapterRouteStage
+  estimated_minutes: number
+  can_verify: boolean
+  gaps: string[]
+}
+export interface ChapterRoutePhase {
+  phase_id: ChapterRouteStage
+  title: string
+  reason: string
+  milestone: string
+  total_minutes: number
+  steps: ChapterRouteStep[]
+}
+export interface ChapterRoute {
+  phases: ChapterRoutePhase[]
+  total_minutes: number
+  estimated_sessions: number
+  minutes_per_session: number
+  next_step: ChapterRouteStep | null
+  message: string
+}
 export interface ChapterSectionSummary {
   section_uid: string
   section_name: string
@@ -277,6 +319,7 @@ export interface ChapterSummary {
   options: TargetSectionOption[]
   progress: ChapterProgress
   sequence: ChapterSequenceStep[]
+  route: ChapterRoute | null
   next_section_uid: string | null
 }
 export interface SectionRecentError {
@@ -344,6 +387,43 @@ export interface SectionAskResult {
   remaining: number
   error_code: string | null
 }
+export interface SectionTutoringErrorRef {
+  index: number
+  attempt_id: string
+  question: string
+  student_answer: string
+  correct_answer: string
+}
+export interface SectionTutoringTurn {
+  id: string
+  question: string
+  intent: 'question' | 'errors'
+  answer: string
+  focus: string
+  check_question: string
+  error_analysis: string
+  error_refs: SectionTutoringErrorRef[]
+  uncertainty: string
+  followup: string
+  citations: SectionAskCitation[]
+  created_at: string | null
+}
+export interface SectionTutoringResult extends SectionTutoringTurn {
+  status: 'completed' | 'failed' | 'pending' | 'deferred'
+  message: string
+  section_uid: string
+  section_name: string
+  model: string | null
+  remaining: number
+  reply_to_id: string | null
+  error_code: string | null
+}
+export interface SectionTutoringHistory {
+  section_uid: string
+  section_name: string
+  turns: SectionTutoringTurn[]
+  remaining: number
+}
 function goalRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -357,12 +437,35 @@ export const learningRunsApi = {
   resolve: (goal: string, courseId: number) => request.post<GoalResolution>('/learning/goals/resolve', { goal, course_id: courseId }),
   understand: (goal: string, courseId: number) => request.post<GoalUnderstanding>('/learning/goals/understand',
     { request_id: goalRequestId(), goal, course_id: courseId }, { timeout: 95000 }),
+  startGoalSession: (body: { course_id: number; goal: string; request_id?: string }) =>
+    request.post<GoalSession>('/learning/goals/sessions', {
+      request_id: body.request_id ?? goalRequestId(), goal: body.goal, course_id: body.course_id,
+    }, { timeout: 95000 }),
+  messageGoalSession: (sessionId: string, body: { message: string; request_id?: string }) =>
+    request.post<GoalSession>(`/learning/goals/sessions/${encodeURIComponent(sessionId)}/messages`, {
+      request_id: body.request_id ?? goalRequestId(), message: body.message,
+    }, { timeout: 95000 }),
+  readGoalSession: (sessionId: string) =>
+    request.get<GoalSession>(`/learning/goals/sessions/${encodeURIComponent(sessionId)}`, { timeout: 30000 }),
   resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
-  chapterSummary: (courseId: number, chapter: string) => request.post<ChapterSummary>('/learning/chapters/summary', { course_id: courseId, chapter }, { timeout: 30000 }),
+  chapterSummary: (courseId: number, chapter: string, minutesPerSession = 20) => request.post<ChapterSummary>(
+    '/learning/chapters/summary', { course_id: courseId, chapter, minutes_per_session: minutesPerSession }, { timeout: 30000 }),
   diagnoseSection: (courseId: number, sectionUid: string, limit = 5) => request.post<SectionDiagnosis>(
     '/learning/sections/diagnose', { course_id: courseId, section_uid: sectionUid, limit }, { timeout: 30000 }),
   askSection: (body: { request_id: string; course_id: number; section_uid: string; question: string }) =>
     request.post<SectionAskResult>('/learning/sections/ask', body, { timeout: 90000 }),
+  tutorSection: (body: {
+    request_id: string
+    course_id: number
+    section_uid: string
+    question: string
+    intent?: 'question' | 'errors'
+    reply_to_id?: string | null
+  }) => request.post<SectionTutoringResult>('/learning/sections/tutor', body, { timeout: 90000 }),
+  sectionTutoringHistory: (courseId: number, sectionUid: string) =>
+    request.get<SectionTutoringHistory>('/learning/sections/tutor', {
+      params: { course_id: courseId, section_uid: sectionUid },
+    }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: () => request.get<LearningRun[]>('/learning/runs'),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),

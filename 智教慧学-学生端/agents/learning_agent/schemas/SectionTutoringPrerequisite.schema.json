@@ -1,0 +1,33 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "node_name": {
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Node Name",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "unseen",
+        "weak",
+        "developing",
+        "mastered"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "relation": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Relation",
+      "type": "string"
+    }
+  },
+  "required": [
+    "node_name",
+    "status"
+  ],
+  "title": "SectionTutoringPrerequisite",
+  "type": "object"
+}
