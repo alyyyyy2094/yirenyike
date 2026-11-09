@@ -7,7 +7,7 @@ import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosi
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
-import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type LearningRun, type LearningTutoring, type SectionDiagnosis } from '@/api/learningRuns'
+import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type LearningRun, type LearningTutoring, type SectionAskResult, type SectionDiagnosis } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
 import { useLearningSourceGoal } from '@/features/learning-runs/useLearningSourceGoal'
 import { loadSkillSourceReturn } from '@/utils/skillPath'
@@ -79,6 +79,10 @@ const sectionDiagnosis = ref<SectionDiagnosis | null>(null)
 const sectionDiagnosisLoading = ref(false)
 const sectionDiagnosisError = ref('')
 const diagnosisSectionUid = ref('')
+const sectionQuestion = ref('')
+const sectionAskLoading = ref(false)
+const sectionAskError = ref('')
+const sectionAskResult = ref<SectionAskResult | null>(null)
 const choice = ref('')
 const resultElement = ref<HTMLElement | null>(null)
 const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
@@ -269,6 +273,9 @@ async function diagnoseChapterStep(step: ChapterSequenceStep) {
   diagnosisSectionUid.value = step.section_uid
   sectionDiagnosisLoading.value = true
   sectionDiagnosisError.value = ''
+  sectionQuestion.value = ''
+  sectionAskResult.value = null
+  sectionAskError.value = ''
   try {
     sectionDiagnosis.value = await learningRunsApi.diagnoseSection(courseId.value, step.section_uid)
   } catch (failure: any) {
@@ -284,6 +291,34 @@ function closeSectionDiagnosis() {
   sectionDiagnosis.value = null
   sectionDiagnosisError.value = ''
   diagnosisSectionUid.value = ''
+  sectionQuestion.value = ''
+  sectionAskError.value = ''
+  sectionAskResult.value = null
+}
+function askRequestId() {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `ask-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+async function askSection() {
+  const diagnosis = sectionDiagnosis.value
+  const question = sectionQuestion.value.trim()
+  if (!diagnosis || !courseId.value || !question || sectionAskLoading.value) return
+  sectionAskLoading.value = true
+  sectionAskError.value = ''
+  try {
+    sectionAskResult.value = await learningRunsApi.askSection({
+      request_id: askRequestId(), course_id: courseId.value,
+      section_uid: diagnosis.section_uid, question,
+    })
+  } catch (failure: any) {
+    sectionAskResult.value = null
+    sectionAskError.value = typeof failure.response?.data?.detail === 'string'
+      ? failure.response.data.detail
+      : '本节自由问答暂不可用，请稍后重试。'
+  } finally {
+    sectionAskLoading.value = false
+  }
 }
 function askSectionInChat() {
   const diagnosis = sectionDiagnosis.value
@@ -444,7 +479,26 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
                   <h5>来源</h5>
                   <ul><li v-for="source in sectionDiagnosis.tutoring.sources" :key="source.kind + source.id"><strong>{{ source.title }}</strong>（{{ source.kind === 'textbook_chunk' ? '教材' : '规则' }}）：{{ source.excerpt }}</li></ul>
                 </div>
-                <div class="actions"><button @click="askSectionInChat">去 AI 助学自由提问</button></div>
+                <div class="section-ask">
+                  <h5>自由提问本节</h5>
+                  <p class="muted">只带本节当前可见教材/规则来源；独立额度，不改变任务、掌握度或独立验证。</p>
+                  <textarea v-model="sectionQuestion" maxlength="1000" rows="2" placeholder="例如：为什么有向完全图有 n(n-1) 条弧？" :disabled="sectionAskLoading" />
+                  <div class="actions">
+                    <button :disabled="sectionAskLoading || !sectionQuestion.trim()" @click="askSection">{{ sectionAskLoading ? '正在按本节资料回答…' : '按本节资料提问' }}</button>
+                    <button @click="askSectionInChat">去 AI 助学开放提问</button>
+                    <span v-if="sectionAskResult" class="muted">今日还可问 {{ sectionAskResult.remaining }} 次</span>
+                  </div>
+                  <p v-if="sectionAskError" class="message error" role="alert">{{ sectionAskError }}</p>
+                  <article v-if="sectionAskResult" class="diagnosis-row" aria-live="polite">
+                    <p>{{ sectionAskResult.message }}</p>
+                    <LearningMarkdown v-if="sectionAskResult.answer" :content="sectionAskResult.answer" />
+                    <p v-if="sectionAskResult.uncertainty" class="muted">仍不确定：{{ sectionAskResult.uncertainty }}</p>
+                    <p v-if="sectionAskResult.followup" class="muted">可继续核对：{{ sectionAskResult.followup }}</p>
+                    <ul v-if="sectionAskResult.citations.length">
+                      <li v-for="source in sectionAskResult.citations" :key="source.source_id"><strong>{{ source.title }}</strong>（{{ source.kind === 'textbook' ? '教材' : '规则' }}）：{{ source.excerpt }}</li>
+                    </ul>
+                  </article>
+                </div>
                 <p class="muted">自由问答不绑定本次任务，不改变掌握度、复习项或独立验证；模型回答仍需核对教材。</p>
                 <p class="muted">诊断只读，不改变掌握度或任务；独立验证仍以 2 道未受助变式为准。</p>
               </template>
@@ -590,6 +644,9 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
 .chapter-state { margin-left: 8px; color: var(--color-primary); font-size: 12px; font-weight: 400; }
 .chapter-row small { display: block; color: var(--text-tertiary); font-size: 12px; margin-top: 4px; }
 .section-diagnosis { margin-top: 16px; padding: 16px; background: var(--bg-container); border: 1px solid var(--bg-divider); border-radius: 10px; }
+.section-ask { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--bg-divider); }
+.section-ask textarea { margin: 6px 0 0; min-height: 60px; }
+.section-ask .actions { margin-top: 8px; }
 .section-diagnosis-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .section-diagnosis h4 { margin: 0; font-size: 14px; font-weight: 500; }
 .section-diagnosis h5 { margin: 16px 0 6px; font-size: 13px; font-weight: 500; }

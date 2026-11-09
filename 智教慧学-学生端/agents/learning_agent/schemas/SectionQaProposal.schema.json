@@ -1,0 +1,200 @@
+{
+  "$defs": {
+    "CallUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "model_requests": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Model Requests",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        }
+      },
+      "title": "CallUsage",
+      "type": "object"
+    },
+    "ProposalBasis": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "command_request_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Command Request Id",
+          "type": "string"
+        },
+        "learning_run_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Learning Run Id"
+        },
+        "task_version": {
+          "minimum": 0,
+          "title": "Task Version",
+          "type": "integer"
+        },
+        "goal_version": {
+          "minimum": 1,
+          "title": "Goal Version",
+          "type": "integer"
+        },
+        "snapshot_version": {
+          "minimum": 0,
+          "title": "Snapshot Version",
+          "type": "integer"
+        },
+        "evidence_version": {
+          "minimum": 0,
+          "title": "Evidence Version",
+          "type": "integer"
+        },
+        "catalog_version": {
+          "minimum": 0,
+          "title": "Catalog Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "student_id",
+        "course_id",
+        "command_request_id",
+        "learning_run_id",
+        "task_version",
+        "goal_version",
+        "snapshot_version",
+        "evidence_version",
+        "catalog_version"
+      ],
+      "title": "ProposalBasis",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "answer": {
+      "maxLength": 3000,
+      "minLength": 1,
+      "title": "Answer",
+      "type": "string"
+    },
+    "citation_source_ids": {
+      "items": {
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^\\S+$",
+        "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Citation Source Ids",
+      "type": "array"
+    },
+    "uncertainty": {
+      "default": "",
+      "maxLength": 800,
+      "title": "Uncertainty",
+      "type": "string"
+    },
+    "followup": {
+      "default": "",
+      "maxLength": 800,
+      "title": "Followup",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "learning-section-qa.v0.1",
+      "default": "learning-section-qa.v0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "engine": {
+      "const": "llm",
+      "default": "llm",
+      "title": "Engine",
+      "type": "string"
+    },
+    "based_on": {
+      "$ref": "#/$defs/ProposalBasis"
+    },
+    "section_uid": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Section Uid",
+      "type": "string"
+    },
+    "evidence_digest": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Evidence Digest",
+      "type": "string"
+    },
+    "trace_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "decision_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "model": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Model",
+      "type": "string"
+    },
+    "usage": {
+      "$ref": "#/$defs/CallUsage"
+    }
+  },
+  "required": [
+    "answer",
+    "citation_source_ids",
+    "based_on",
+    "section_uid",
+    "evidence_digest",
+    "trace_id",
+    "decision_id",
+    "model",
+    "usage"
+  ],
+  "title": "SectionQaProposal",
+  "type": "object"
+}

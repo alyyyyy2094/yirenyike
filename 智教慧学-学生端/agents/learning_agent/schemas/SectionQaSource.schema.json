@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "source_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Source Id",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "textbook",
+        "rule"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "excerpt": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Excerpt",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "title",
+    "kind",
+    "excerpt"
+  ],
+  "title": "SectionQaSource",
+  "type": "object"
+}

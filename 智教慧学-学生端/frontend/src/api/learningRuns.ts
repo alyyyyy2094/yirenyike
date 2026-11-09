@@ -328,6 +328,22 @@ export interface SectionDiagnosis {
   prerequisites: SectionPrerequisite[]
   tutoring: SectionTutoring | null
 }
+export interface SectionAskCitation { source_id: string; title: string; kind: 'textbook' | 'rule'; excerpt: string }
+export interface SectionAskResult {
+  id: string
+  status: 'completed' | 'failed' | 'pending' | 'deferred'
+  message: string
+  question: string
+  section_uid: string
+  section_name: string
+  answer: string
+  uncertainty: string
+  followup: string
+  citations: SectionAskCitation[]
+  model: string | null
+  remaining: number
+  error_code: string | null
+}
 function goalRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -345,6 +361,8 @@ export const learningRunsApi = {
   chapterSummary: (courseId: number, chapter: string) => request.post<ChapterSummary>('/learning/chapters/summary', { course_id: courseId, chapter }, { timeout: 30000 }),
   diagnoseSection: (courseId: number, sectionUid: string, limit = 5) => request.post<SectionDiagnosis>(
     '/learning/sections/diagnose', { course_id: courseId, section_uid: sectionUid, limit }, { timeout: 30000 }),
+  askSection: (body: { request_id: string; course_id: number; section_uid: string; question: string }) =>
+    request.post<SectionAskResult>('/learning/sections/ask', body, { timeout: 90000 }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: () => request.get<LearningRun[]>('/learning/runs'),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),

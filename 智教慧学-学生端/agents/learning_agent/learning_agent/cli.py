@@ -20,6 +20,10 @@ def export_schemas(destination: Path) -> None:
     from .generic_planning import GenericModelInput, GenericProposal, GenericRun, GenericContext
     from .llm_diagnosis import DiagnosisModelInput, DiagnosisProposal, DiagnosisRun, DiagnosisContext
     from .llm_tutoring import TutoringModelInput, TutoringProposal, TutoringRun, TutoringContext
+    from .section_qa import (
+        SectionQaInput, SectionQaContext, SectionQaProposal, SectionQaRun,
+        SectionQaSource, SectionQaError, SectionQaCallRecord,
+    )
     from .local_replanning import LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun
     from .goal_understanding import (
         GoalCallRecord, GoalConstraint, GoalInventory, GoalSpan, GoalSummaryDraft,
@@ -31,6 +35,8 @@ def export_schemas(destination: Path) -> None:
                   GenericModelInput, GenericProposal, GenericRun, GenericContext,
                   DiagnosisModelInput, DiagnosisProposal, DiagnosisRun, DiagnosisContext,
                   TutoringModelInput, TutoringProposal, TutoringRun, TutoringContext,
+                  SectionQaInput, SectionQaContext, SectionQaProposal, SectionQaRun,
+                  SectionQaSource, SectionQaError, SectionQaCallRecord,
                   GoalSpan, GoalConstraint, GoalInventory, GoalSummaryDraft,
                   GoalUnderstandInput, GoalUnderstandContext, GoalCallRecord, GoalUnderstandRun):
         (destination / f"{model.__name__}.schema.json").write_text(

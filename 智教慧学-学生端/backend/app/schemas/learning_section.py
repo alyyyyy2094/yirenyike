@@ -102,3 +102,40 @@ class SectionDiagnosis(BaseModel):
     mistake_patterns: list[SectionMistakePattern] = Field(default_factory=list)
     prerequisites: list[SectionPrerequisite] = Field(default_factory=list)
     tutoring: SectionTutoring | None = None
+
+
+class AskSectionRequest(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    request_id: Annotated[str, Field(min_length=8, max_length=100, pattern=r"^\S+$")]
+    course_id: PositiveId
+    section_uid: Annotated[str, Field(min_length=1, max_length=160)]
+    question: Annotated[str, Field(min_length=1, max_length=1000)]
+
+
+class SectionAskCitation(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    source_id: str
+    title: str
+    kind: Literal["textbook", "rule"]
+    excerpt: str
+
+
+class SectionAskResult(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    id: str
+    status: Literal["completed", "failed", "pending", "deferred"]
+    message: str
+    question: str
+    section_uid: str
+    section_name: str
+    answer: str = ""
+    uncertainty: str = ""
+    followup: str = ""
+    citations: list[SectionAskCitation] = Field(default_factory=list)
+    model: str | None = None
+    remaining: int = Field(default=0, ge=0)
+    error_code: str | None = None
+
