@@ -3,6 +3,7 @@ import {
   learningRunsApi, type GoalResolution, type GoalSession, type GoalUnderstanding, type TargetResolution,
 } from '@/api/learningRuns'
 import { useAuthStore } from '@/stores/auth'
+import { accountStorageKey } from '@/utils/accountSession'
 
 const DEFAULT_GOAL = '独立完成二叉树的中序遍历'
 
@@ -60,8 +61,9 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
 
   function rememberSession(session: GoalSession) {
     try {
-      const who = auth.user?.id ?? auth.token ?? ''
-      sessionStorage.setItem(`goal-session:${who}:${courseId.value ?? ''}`, JSON.stringify({
+      const key = accountStorageKey(`goal-session:${courseId.value ?? ''}`)
+      if (!key) return
+      sessionStorage.setItem(key, JSON.stringify({
         id: session.id, goal: session.original_goal, course_id: courseId.value,
       }))
     } catch { /* 刷新恢复是增强能力，存储不可用不阻断目标理解。 */ }
@@ -232,8 +234,13 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     if (!courseId.value || resolving.value) return
     let saved: { id?: string; goal?: string } | null = null
     try {
-      const who = auth.user?.id ?? auth.token ?? ''
-      const raw = sessionStorage.getItem(`goal-session:${who}:${courseId.value}`)
+      const key = accountStorageKey(`goal-session:${courseId.value}`)
+      if (!key) return
+      // 旧版可能用账号 ID 或当前令牌作为键，读取后统一写回账号分区。
+      const studentId = key.slice(key.lastIndexOf(':') + 1)
+      const raw = sessionStorage.getItem(key)
+        ?? sessionStorage.getItem(`goal-session:${studentId}:${courseId.value}`)
+        ?? (auth.token ? sessionStorage.getItem(`goal-session:${auth.token}:${courseId.value}`) : null)
       saved = raw ? JSON.parse(raw) : null
     } catch { saved = null }
     if (!saved?.id) return
@@ -246,6 +253,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
       if (saved.goal) goal.value = saved.goal
       const started = ++epoch
       goalSession.value = session
+      rememberSession(session)
       const understood = sessionUnderstanding(session)
       if (session.status === 'clarify') {
         understanding.value = understood
