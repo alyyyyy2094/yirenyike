@@ -1,0 +1,346 @@
+{
+  "$defs": {
+    "ProposalBasis": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "course_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Course Id",
+          "type": "string"
+        },
+        "command_request_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Command Request Id",
+          "type": "string"
+        },
+        "learning_run_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Learning Run Id"
+        },
+        "task_version": {
+          "minimum": 0,
+          "title": "Task Version",
+          "type": "integer"
+        },
+        "goal_version": {
+          "minimum": 1,
+          "title": "Goal Version",
+          "type": "integer"
+        },
+        "snapshot_version": {
+          "minimum": 0,
+          "title": "Snapshot Version",
+          "type": "integer"
+        },
+        "evidence_version": {
+          "minimum": 0,
+          "title": "Evidence Version",
+          "type": "integer"
+        },
+        "catalog_version": {
+          "minimum": 0,
+          "title": "Catalog Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "student_id",
+        "course_id",
+        "command_request_id",
+        "learning_run_id",
+        "task_version",
+        "goal_version",
+        "snapshot_version",
+        "evidence_version",
+        "catalog_version"
+      ],
+      "title": "ProposalBasis",
+      "type": "object"
+    },
+    "SectionTutoringError": {
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "student_answer": {
+          "maxLength": 500,
+          "title": "Student Answer",
+          "type": "string"
+        },
+        "correct_answer": {
+          "maxLength": 500,
+          "title": "Correct Answer",
+          "type": "string"
+        },
+        "explanation": {
+          "default": "",
+          "maxLength": 3000,
+          "title": "Explanation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "question",
+        "student_answer",
+        "correct_answer"
+      ],
+      "title": "SectionTutoringError",
+      "type": "object"
+    },
+    "SectionTutoringPrerequisite": {
+      "additionalProperties": false,
+      "properties": {
+        "node_name": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Node Name",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "unseen",
+            "weak",
+            "developing",
+            "mastered"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "relation": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Relation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node_name",
+        "status"
+      ],
+      "title": "SectionTutoringPrerequisite",
+      "type": "object"
+    },
+    "SectionTutoringSource": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "textbook",
+            "rule"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Excerpt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "title",
+        "kind",
+        "excerpt"
+      ],
+      "title": "SectionTutoringSource",
+      "type": "object"
+    },
+    "SectionTutoringTurn": {
+      "additionalProperties": false,
+      "properties": {
+        "student_question": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Student Question",
+          "type": "string"
+        },
+        "answer": {
+          "maxLength": 3000,
+          "minLength": 1,
+          "title": "Answer",
+          "type": "string"
+        },
+        "focus": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Focus",
+          "type": "string"
+        },
+        "check_question": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Check Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "student_question",
+        "answer"
+      ],
+      "title": "SectionTutoringTurn",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "learning-section-tutoring.v0.1",
+      "default": "learning-section-tutoring.v0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "based_on": {
+      "$ref": "#/$defs/ProposalBasis"
+    },
+    "section_uid": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Section Uid",
+      "type": "string"
+    },
+    "section_name": {
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Section Name",
+      "type": "string"
+    },
+    "capability_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Capability Id",
+      "type": "string"
+    },
+    "action": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Action",
+      "type": "string"
+    },
+    "method": {
+      "maxLength": 600,
+      "minLength": 1,
+      "title": "Method",
+      "type": "string"
+    },
+    "intent": {
+      "default": "question",
+      "enum": [
+        "question",
+        "errors"
+      ],
+      "title": "Intent",
+      "type": "string"
+    },
+    "question": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Question",
+      "type": "string"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SectionTutoringSource"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "recent_errors": {
+      "items": {
+        "$ref": "#/$defs/SectionTutoringError"
+      },
+      "maxItems": 3,
+      "title": "Recent Errors",
+      "type": "array"
+    },
+    "prerequisites": {
+      "items": {
+        "$ref": "#/$defs/SectionTutoringPrerequisite"
+      },
+      "maxItems": 6,
+      "title": "Prerequisites",
+      "type": "array"
+    },
+    "evidence_summary": {
+      "default": "",
+      "maxLength": 600,
+      "title": "Evidence Summary",
+      "type": "string"
+    },
+    "next_action": {
+      "default": "start_task",
+      "enum": [
+        "start_task",
+        "review_rule",
+        "practice_more",
+        "verified"
+      ],
+      "title": "Next Action",
+      "type": "string"
+    },
+    "conversation": {
+      "items": {
+        "$ref": "#/$defs/SectionTutoringTurn"
+      },
+      "maxItems": 3,
+      "title": "Conversation",
+      "type": "array"
+    }
+  },
+  "required": [
+    "based_on",
+    "section_uid",
+    "section_name",
+    "capability_id",
+    "action",
+    "method",
+    "question",
+    "sources"
+  ],
+  "title": "SectionTutoringInput",
+  "type": "object"
+}

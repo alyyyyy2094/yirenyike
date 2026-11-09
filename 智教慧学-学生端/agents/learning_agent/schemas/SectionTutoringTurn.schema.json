@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "student_question": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Student Question",
+      "type": "string"
+    },
+    "answer": {
+      "maxLength": 3000,
+      "minLength": 1,
+      "title": "Answer",
+      "type": "string"
+    },
+    "focus": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Focus",
+      "type": "string"
+    },
+    "check_question": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Check Question",
+      "type": "string"
+    }
+  },
+  "required": [
+    "student_question",
+    "answer"
+  ],
+  "title": "SectionTutoringTurn",
+  "type": "object"
+}
