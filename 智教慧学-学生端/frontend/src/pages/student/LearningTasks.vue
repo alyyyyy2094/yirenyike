@@ -7,7 +7,7 @@ import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosi
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
-import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type LearningRun, type LearningTutoring, type SectionAskResult, type SectionDiagnosis } from '@/api/learningRuns'
+import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type LearningRun, type LearningTutoring, type SectionDiagnosis, type SectionTutoringTurn } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
 import { useLearningSourceGoal } from '@/features/learning-runs/useLearningSourceGoal'
 import { loadSkillSourceReturn } from '@/utils/skillPath'
@@ -79,10 +79,13 @@ const sectionDiagnosis = ref<SectionDiagnosis | null>(null)
 const sectionDiagnosisLoading = ref(false)
 const sectionDiagnosisError = ref('')
 const diagnosisSectionUid = ref('')
-const sectionQuestion = ref('')
-const sectionAskLoading = ref(false)
-const sectionAskError = ref('')
-const sectionAskResult = ref<SectionAskResult | null>(null)
+const sectionTutorTurns = ref<SectionTutoringTurn[]>([])
+const sectionTutorQuestion = ref('')
+const sectionTutorLoading = ref(false)
+const sectionTutorHistoryLoading = ref(false)
+const sectionTutorError = ref('')
+const sectionTutorRemaining = ref<number | null>(null)
+let sectionTutorEpoch = 0
 const choice = ref('')
 const resultElement = ref<HTMLElement | null>(null)
 const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
@@ -273,11 +276,10 @@ async function diagnoseChapterStep(step: ChapterSequenceStep) {
   diagnosisSectionUid.value = step.section_uid
   sectionDiagnosisLoading.value = true
   sectionDiagnosisError.value = ''
-  sectionQuestion.value = ''
-  sectionAskResult.value = null
-  sectionAskError.value = ''
+  resetSectionTutor()
   try {
     sectionDiagnosis.value = await learningRunsApi.diagnoseSection(courseId.value, step.section_uid)
+    if (sectionDiagnosis.value?.status === 'resolved') void loadSectionTutoring(step.section_uid)
   } catch (failure: any) {
     sectionDiagnosis.value = null
     sectionDiagnosisError.value = typeof failure.response?.data?.detail === 'string'
@@ -291,34 +293,95 @@ function closeSectionDiagnosis() {
   sectionDiagnosis.value = null
   sectionDiagnosisError.value = ''
   diagnosisSectionUid.value = ''
-  sectionQuestion.value = ''
-  sectionAskError.value = ''
-  sectionAskResult.value = null
+  resetSectionTutor()
+}
+function resetSectionTutor() {
+  sectionTutorEpoch++
+  sectionTutorTurns.value = []
+  sectionTutorQuestion.value = ''
+  sectionTutorLoading.value = false
+  sectionTutorHistoryLoading.value = false
+  sectionTutorError.value = ''
+  sectionTutorRemaining.value = null
+}
+async function loadSectionTutoring(uid: string) {
+  const course = courseId.value
+  if (!course) return
+  const started = ++sectionTutorEpoch
+  const token = auth.token
+  sectionTutorLoading.value = false
+  sectionTutorHistoryLoading.value = true
+  try {
+    const history = await learningRunsApi.sectionTutoringHistory(course, uid)
+    if (started !== sectionTutorEpoch || token !== auth.token || diagnosisSectionUid.value !== uid) return
+    sectionTutorTurns.value = history.turns
+    sectionTutorRemaining.value = history.remaining
+  } catch {
+    // 历史读取失败不阻断本节诊断；用户仍可开始新的辅导。
+  } finally {
+    if (started === sectionTutorEpoch) sectionTutorHistoryLoading.value = false
+  }
 }
 function askRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `ask-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
-async function askSection() {
+async function tutorSection(intent: 'question' | 'errors' = 'question') {
   const diagnosis = sectionDiagnosis.value
-  const question = sectionQuestion.value.trim()
-  if (!diagnosis || !courseId.value || !question || sectionAskLoading.value) return
-  sectionAskLoading.value = true
-  sectionAskError.value = ''
+  const course = courseId.value
+  const question = sectionTutorQuestion.value.trim()
+  if (!diagnosis || !course || !question || sectionTutorLoading.value) return
+  const started = ++sectionTutorEpoch
+  const token = auth.token
+  const sectionUid = diagnosis.section_uid
+  const lastTurn = sectionTutorTurns.value.length
+    ? sectionTutorTurns.value[sectionTutorTurns.value.length - 1]
+    : null
+  sectionTutorHistoryLoading.value = false
+  sectionTutorLoading.value = true
+  sectionTutorError.value = ''
   try {
-    sectionAskResult.value = await learningRunsApi.askSection({
-      request_id: askRequestId(), course_id: courseId.value,
-      section_uid: diagnosis.section_uid, question,
+    const result = await learningRunsApi.tutorSection({
+      request_id: askRequestId(), course_id: course, section_uid: sectionUid,
+      question, intent, reply_to_id: lastTurn?.id ?? null,
     })
+    if (started !== sectionTutorEpoch || token !== auth.token || diagnosisSectionUid.value !== sectionUid) return
+    sectionTutorRemaining.value = result.remaining
+    if (result.status !== 'completed') {
+      sectionTutorError.value = result.message || '本节辅导暂不可用，请稍后重试。'
+      return
+    }
+    const turn: SectionTutoringTurn = {
+      id: result.id, question: result.question, intent: result.intent,
+      answer: result.answer, focus: result.focus, check_question: result.check_question,
+      error_analysis: result.error_analysis, error_refs: result.error_refs,
+      uncertainty: result.uncertainty, followup: result.followup,
+      citations: result.citations, created_at: result.created_at,
+    }
+    sectionTutorTurns.value = [...sectionTutorTurns.value.filter(item => item.id !== turn.id), turn]
+    sectionTutorQuestion.value = ''
   } catch (failure: any) {
-    sectionAskResult.value = null
-    sectionAskError.value = typeof failure.response?.data?.detail === 'string'
+    if (started !== sectionTutorEpoch) return
+    sectionTutorError.value = typeof failure.response?.data?.detail === 'string'
       ? failure.response.data.detail
-      : '本节自由问答暂不可用，请稍后重试。'
+      : '本节辅导暂不可用，请稍后重试。'
   } finally {
-    sectionAskLoading.value = false
+    if (started === sectionTutorEpoch) sectionTutorLoading.value = false
   }
+}
+function askSectionErrors() {
+  if (sectionTutorLoading.value) return
+  sectionTutorQuestion.value = '请结合我最近的错题，分析我可能卡在哪里，并给我一个可核对的学习步骤。'
+  void tutorSection('errors')
+}
+function restartSectionTutoring() {
+  sectionTutorEpoch++
+  sectionTutorTurns.value = []
+  sectionTutorQuestion.value = ''
+  sectionTutorError.value = ''
+  sectionTutorLoading.value = false
+  sectionTutorHistoryLoading.value = false
 }
 function askSectionInChat() {
   const diagnosis = sectionDiagnosis.value
@@ -480,26 +543,38 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
                   <ul><li v-for="source in sectionDiagnosis.tutoring.sources" :key="source.kind + source.id"><strong>{{ source.title }}</strong>（{{ source.kind === 'textbook_chunk' ? '教材' : '规则' }}）：{{ source.excerpt }}</li></ul>
                 </div>
                 <div class="section-ask">
-                  <h5>自由提问本节</h5>
-                  <p class="muted">只带本节当前可见教材/规则来源；独立额度，不改变任务、掌握度或独立验证。</p>
-                  <textarea v-model="sectionQuestion" maxlength="1000" rows="2" placeholder="例如：为什么有向完全图有 n(n-1) 条弧？" :disabled="sectionAskLoading" />
-                  <div class="actions">
-                    <button :disabled="sectionAskLoading || !sectionQuestion.trim()" @click="askSection">{{ sectionAskLoading ? '正在按本节资料回答…' : '按本节资料提问' }}</button>
-                    <button @click="askSectionInChat">去 AI 助学开放提问</button>
-                    <span v-if="sectionAskResult" class="muted">今日还可问 {{ sectionAskResult.remaining }} 次</span>
+                  <h5>AI 辅导本节（多轮）</h5>
+                  <p class="muted">只带本节当前可见教材/规则、本人最近错题与前置能力；独立额度，不改变任务、掌握度或独立验证。</p>
+                  <p v-if="sectionTutorHistoryLoading" class="muted" role="status">正在读取上次辅导…</p>
+                  <div v-if="sectionTutorTurns.length" class="tutoring-thread" aria-live="polite">
+                    <article v-for="turn in sectionTutorTurns" :key="turn.id" class="diagnosis-row">
+                      <p class="muted">你：{{ turn.question }}</p>
+                      <LearningMarkdown v-if="turn.answer" :content="turn.answer" />
+                      <p v-if="turn.focus"><strong>本轮重点：</strong>{{ turn.focus }}</p>
+                      <p v-if="turn.check_question"><strong>自检：</strong>{{ turn.check_question }}</p>
+                      <p v-if="turn.error_analysis"><strong>错题分析（待核对）：</strong>{{ turn.error_analysis }}</p>
+                      <ul v-if="turn.error_refs.length" class="muted">
+                        <li v-for="ref in turn.error_refs" :key="ref.attempt_id">错题 {{ ref.index }}：{{ ref.question }}（你选 {{ ref.student_answer }}，正确 {{ ref.correct_answer }}）</li>
+                      </ul>
+                      <p v-if="turn.uncertainty" class="muted">仍不确定：{{ turn.uncertainty }}</p>
+                      <p v-if="turn.followup" class="muted">可继续核对：{{ turn.followup }}</p>
+                      <ul v-if="turn.citations.length">
+                        <li v-for="source in turn.citations" :key="source.source_id"><strong>{{ source.title }}</strong>（{{ source.kind === 'textbook' ? '教材' : '规则' }}）：{{ source.excerpt }}</li>
+                      </ul>
+                    </article>
                   </div>
-                  <p v-if="sectionAskError" class="message error" role="alert">{{ sectionAskError }}</p>
-                  <article v-if="sectionAskResult" class="diagnosis-row" aria-live="polite">
-                    <p>{{ sectionAskResult.message }}</p>
-                    <LearningMarkdown v-if="sectionAskResult.answer" :content="sectionAskResult.answer" />
-                    <p v-if="sectionAskResult.uncertainty" class="muted">仍不确定：{{ sectionAskResult.uncertainty }}</p>
-                    <p v-if="sectionAskResult.followup" class="muted">可继续核对：{{ sectionAskResult.followup }}</p>
-                    <ul v-if="sectionAskResult.citations.length">
-                      <li v-for="source in sectionAskResult.citations" :key="source.source_id"><strong>{{ source.title }}</strong>（{{ source.kind === 'textbook' ? '教材' : '规则' }}）：{{ source.excerpt }}</li>
-                    </ul>
-                  </article>
+                  <p v-else-if="!sectionTutorHistoryLoading" class="muted">还没有本节辅导记录，可以从一个问题开始。</p>
+                  <textarea v-model="sectionTutorQuestion" maxlength="1000" rows="2" placeholder="例如：为什么有向完全图有 n(n-1) 条弧？" :disabled="sectionTutorLoading" />
+                  <div class="actions">
+                    <button :disabled="sectionTutorLoading || !sectionTutorQuestion.trim()" @click="tutorSection()">{{ sectionTutorLoading ? '正在辅导…' : (sectionTutorTurns.length ? '继续追问' : '开始辅导') }}</button>
+                    <button :disabled="sectionTutorLoading" @click="askSectionErrors">分析本节错题</button>
+                    <button v-if="sectionTutorTurns.length" :disabled="sectionTutorLoading" @click="restartSectionTutoring">重新开始</button>
+                    <button @click="askSectionInChat">去 AI 助学开放提问</button>
+                    <span v-if="sectionTutorRemaining !== null" class="muted">今日还可问 {{ sectionTutorRemaining }} 次</span>
+                  </div>
+                  <p v-if="sectionTutorError" class="message error" role="alert">{{ sectionTutorError }}</p>
                 </div>
-                <p class="muted">自由问答不绑定本次任务，不改变掌握度、复习项或独立验证；模型回答仍需核对教材。</p>
+                <p class="muted">完整辅导不绑定本次任务，不改变掌握度、复习项或独立验证；模型回答与错题分析仍需核对教材。</p>
                 <p class="muted">诊断只读，不改变掌握度或任务；独立验证仍以 2 道未受助变式为准。</p>
               </template>
             </article>

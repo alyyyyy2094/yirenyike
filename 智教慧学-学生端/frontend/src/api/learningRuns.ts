@@ -344,6 +344,43 @@ export interface SectionAskResult {
   remaining: number
   error_code: string | null
 }
+export interface SectionTutoringErrorRef {
+  index: number
+  attempt_id: string
+  question: string
+  student_answer: string
+  correct_answer: string
+}
+export interface SectionTutoringTurn {
+  id: string
+  question: string
+  intent: 'question' | 'errors'
+  answer: string
+  focus: string
+  check_question: string
+  error_analysis: string
+  error_refs: SectionTutoringErrorRef[]
+  uncertainty: string
+  followup: string
+  citations: SectionAskCitation[]
+  created_at: string | null
+}
+export interface SectionTutoringResult extends SectionTutoringTurn {
+  status: 'completed' | 'failed' | 'pending' | 'deferred'
+  message: string
+  section_uid: string
+  section_name: string
+  model: string | null
+  remaining: number
+  reply_to_id: string | null
+  error_code: string | null
+}
+export interface SectionTutoringHistory {
+  section_uid: string
+  section_name: string
+  turns: SectionTutoringTurn[]
+  remaining: number
+}
 function goalRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
@@ -363,6 +400,18 @@ export const learningRunsApi = {
     '/learning/sections/diagnose', { course_id: courseId, section_uid: sectionUid, limit }, { timeout: 30000 }),
   askSection: (body: { request_id: string; course_id: number; section_uid: string; question: string }) =>
     request.post<SectionAskResult>('/learning/sections/ask', body, { timeout: 90000 }),
+  tutorSection: (body: {
+    request_id: string
+    course_id: number
+    section_uid: string
+    question: string
+    intent?: 'question' | 'errors'
+    reply_to_id?: string | null
+  }) => request.post<SectionTutoringResult>('/learning/sections/tutor', body, { timeout: 90000 }),
+  sectionTutoringHistory: (courseId: number, sectionUid: string) =>
+    request.get<SectionTutoringHistory>('/learning/sections/tutor', {
+      params: { course_id: courseId, section_uid: sectionUid },
+    }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: () => request.get<LearningRun[]>('/learning/runs'),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
