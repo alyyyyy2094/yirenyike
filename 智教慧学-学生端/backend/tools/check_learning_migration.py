@@ -1,4 +1,4 @@
-"""在独立数据库或临时 PostgreSQL schema 验证 032，不操作业务表。"""
+"""在独立数据库或临时 PostgreSQL schema 验证 032～039，不操作业务表。"""
 import argparse
 import asyncio
 import importlib.util

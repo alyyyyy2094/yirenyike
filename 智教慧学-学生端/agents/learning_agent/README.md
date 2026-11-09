@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+小节完整辅导增量（2026-11-09）：8081 新增受保护 `POST /tutor-section`，在单轮问答之上支持多轮前文（最多 3 轮/12000 字符）、本人最近错题、前置能力与确定性证据摘要；输出 `answer/focus/check_question/error_analysis/error_refs/uncertainty/followup/citation_source_ids`。错题分析只作待核对假设，引用只能来自本次 `资料1…资料4`，错题引用只能来自 `1…N`；一次委托固定 1 模型/0 工具/无重试。新增 `SectionTutoringInput/Context/Source/Error/Prerequisite/Turn/Proposal/CallRecord/Run` 9 份 Schema，调用记录角色 `section_tutoring`，旧契约兼容；需配套后端 039 迁移与 `/learning/sections/tutor`。接口与验收见[小节完整 Agent 辅导](../../docs/interfaces/小节完整Agent辅导-2026-11-09.md)与[验收](../../docs/verification/小节完整Agent辅导验收-2026-11-09.md)。
+
 章节级自由问答增量（2026-11-09）：8081 新增受保护 `POST /ask-section`，只消费后端提供的当前小节可见教材/规则来源与本人最近错题；输出严格 JSON（answer/citation_source_ids/uncertainty/followup），引用只能从本次来源编号选择。一次委托固定 1 模型/0 工具/无重试；硬过滤、独立预算、幂等请求与持久审计在后端完成。新增 `SectionQaInput/Context/Source/Error/Proposal/CallRecord/Run` 7 份 Schema，旧契约兼容；需配套部署后端 038 迁移与 `SECTION_ASK_DAILY_LIMIT`/`SECTION_ASK_SECTION_LIMIT`。接口与验收见[小节自由问答](../../docs/interfaces/小节自由问答-2026-11-09.md)与[验收](../../docs/verification/小节自由问答硬过滤与独立预算验收-2026-11-09.md)。
 
 自由目标理解增量（2026-11-08）：8081 新增受保护 `POST /understand-goal`，先列 `current/condition/excluded` 清单，再生成摘要；每次委托固定两次模型请求、零工具、无重试。新增 8 份 Goal Schema（`GoalSpan`、`GoalConstraint`、`GoalInventory`、`GoalSummaryDraft`、`GoalUnderstandInput`、`GoalUnderstandContext`、`GoalCallRecord`、`GoalUnderstandRun`），清单失败降级为空清单，摘要失败返回 `success=false`。清单提示包含“JSON”字样以兼容 DeepSeek `response_format=json_object`；越权守卫、子句兜底、“缺失条件/排除项强制进 constraints”和“课程主题误拒兜底”在后端完成，审计返回 `added/fallback`，不把程序兜底算成模型能力。接口与边界见[自由目标理解服务端契约](../../docs/interfaces/自由目标理解服务端契约-2026-11-08.md)及[验收](../../docs/verification/自由目标理解服务端接入验收-2026-11-08.md)。
@@ -18,7 +20,7 @@
 
 有teaching_context的新栈诊断：运行时输出移除summary，模型证据移除assisted；Agent按可信观察及核验对错构造summary，后端逐字匹配，不以没有受助记录确认原因或排除审题。skill_gaps/hypotheses仍是待核验假设；旧自由请求和历史结果兼容，不改写既有审计。每次仍1模型/0工具，检索不提高答案权限或原调用额度。
 
-**运行契约（2026-11-05，2026-11-08 增加 `/understand-goal`，2026-11-09 增加 `/ask-section`）**：8081提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`、`/understand-goal`、`/ask-section`。每次局部委托固定1模型/0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。现行任务冻结额度见页首追问接口；036首版12/4/4/8及2/2只用于历史NULL任务。失败、stale、发送未知均占额，原4份LocalReplan及其他契约兼容；外环字段见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)。
+**运行契约（2026-11-05，2026-11-08 增加 `/understand-goal`，2026-11-09 增加 `/ask-section`、`/tutor-section`）**：8081提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`、`/understand-goal`、`/ask-section`、`/tutor-section`。每次局部委托固定1模型/0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。现行任务冻结额度见页首追问接口；036首版12/4/4/8及2/2只用于历史NULL任务。失败、stale、发送未知均占额，原4份LocalReplan及其他契约兼容；外环字段见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)。
 
 栈教学核验增量：诊断v0.1新增可选 `teaching_context`（程序复算观察、审核能力/前置描述、本人背景及已保存核验结果），输出可选 `skill_gaps`（能力ID、具体待核验假设、实际错答引用与不确定性）。模型可组织解释；运行时输出Schema只列尚未通过的能力并要求skill_gaps字段，能力ID、错答引用、正确焦点及已通过核验能力均双端复核。前置描述为教学目录，不冒充图谱先修边；背景为软证据，不能确定本题错因。后端另行生成/复算2～3个不计分小题，答案键不进入模型或未回答公开结果；保存核验本身零模型、零学习账本，主动更新诊断仍用原预算。无新配置或迁移，需配套部署后端及DiagnosisModelInput/DiagnosisProposal/DiagnosisRun三份Schema。契约及历史兼容见[教学核验接口](../../docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md)，实际边界见[验收](../../docs/verification/Agent教学诊断与核验闭环验收-2026-11-05.md)。
 
