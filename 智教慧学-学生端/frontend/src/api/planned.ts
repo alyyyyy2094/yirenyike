@@ -37,8 +37,11 @@ export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
 export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/goals/resolve', desc: '本人课程内有限目录的目标范围识别/澄清；只读，不调用模型', status: 'live' },
   { method: 'POST', path: '/learning/goals/understand', desc: '自由目标理解：越权守卫、清单/摘要两段 Agent、缺失条件/排除项强制进 constraints 并返回审计；前端已接入理解入口，未接入专题只展示理解结果并允许手动选可用专题', status: 'live' },
+  { method: 'POST', path: '/learning/goals/sessions', desc: '目标澄清会话：持久化原始目标/追问/回答/状态，最多 6 轮/会话、12 轮/24h；intent 后仍走现有目标解析，不自动建任务', status: 'live' },
+  { method: 'POST', path: '/learning/goals/sessions/{session_id}/messages', desc: '继续目标澄清：只接受本人 clarify 会话的补充说明；同 request_id 幂等，失败也计额', status: 'live' },
+  { method: 'GET', path: '/learning/goals/sessions/{session_id}', desc: '只读恢复本人目标会话、问答轮次与剩余轮次；不调用模型、不占额度', status: 'live' },
   { method: 'POST', path: '/learning/targets/resolve', desc: '通用目标只读解析：课程图稳定 UID、小节、审核能力与可见资源就绪；近邻动作/方法拒绝；前端已接入目标选择与就绪展示', status: 'live' },
-  { method: 'POST', path: '/learning/chapters/summary', desc: '章节只读汇总与单节任务序列：小节就绪、本人证据、完成/进行中/未开始与推荐顺序；每次只建一个 node:<小节UID> 任务，2 道未受助变式才 verified', status: 'live' },
+  { method: 'POST', path: '/learning/chapters/summary', desc: '章节只读汇总与单节任务序列：小节就绪、本人证据、完成/进行中/未开始与推荐顺序；新增 route 阶段/时间估算/里程碑，每步仍是一个 node:<小节UID> 任务', status: 'live' },
   { method: 'POST', path: '/learning/sections/diagnose', desc: '小节证据诊断：只读本人错题/卡点/错题共性/图依赖前置与可见教材/规则来源，返回确定性受控讲解；零模型、不写账本', status: 'live' },
   { method: 'POST', path: '/learning/sections/ask', desc: '小节自由问答：硬过滤当前小节可见教材/规则与本人最近错题，独立预算 24h 12/6、失败也计入；`(stu_id,request_id)` 幂等，不写学习账本', status: 'live' },
   { method: 'POST', path: '/learning/sections/tutor', desc: '小节完整辅导：多轮前文最多 3 轮/12000 字符，只带本节可见来源、本人错题与前置；错题分析仅作待核对假设，独立预算 24h 12/6 与幂等，不改变任务/掌握度/独立验证', status: 'live' },

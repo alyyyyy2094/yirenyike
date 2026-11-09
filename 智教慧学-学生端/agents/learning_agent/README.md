@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+目标澄清会话增量（2026-11-09）：`GoalUnderstandInput` 新增可选 `clarifications`（最多 5 轮），原始目标与已保存回答共同作为引文池；`GoalSpan/GoalConstraint.quote` 必须逐字来自原目标或某条回答。澄清摘要只消费 `object/question`，单字对象（如“栈”）允许，漏问号时补齐且不产生“。？”；夹带的 `action/constraints/uncovered` 在契约层清空。Agent 仍为“清单 + 摘要”两次模型请求、零工具、无重试；会话持久化、轮次预算与幂等在后端 `learning_goal_sessions`/`learning_goal_session_turns`（迁移 040）完成。接口与验收见[目标澄清会话](../../docs/interfaces/目标澄清会话-2026-11-09.md)与[验收](../../docs/verification/目标澄清会话验收-2026-11-09.md)。
+
 小节完整辅导增量（2026-11-09）：8081 新增受保护 `POST /tutor-section`，在单轮问答之上支持多轮前文（最多 3 轮/12000 字符）、本人最近错题、前置能力与确定性证据摘要；输出 `answer/focus/check_question/error_analysis/error_refs/uncertainty/followup/citation_source_ids`。错题分析只作待核对假设，引用只能来自本次 `资料1…资料4`，错题引用只能来自 `1…N`；一次委托固定 1 模型/0 工具/无重试。新增 `SectionTutoringInput/Context/Source/Error/Prerequisite/Turn/Proposal/CallRecord/Run` 9 份 Schema，调用记录角色 `section_tutoring`，旧契约兼容；需配套后端 039 迁移与 `/learning/sections/tutor`。接口与验收见[小节完整 Agent 辅导](../../docs/interfaces/小节完整Agent辅导-2026-11-09.md)与[验收](../../docs/verification/小节完整Agent辅导验收-2026-11-09.md)。
 
 章节级自由问答增量（2026-11-09）：8081 新增受保护 `POST /ask-section`，只消费后端提供的当前小节可见教材/规则来源与本人最近错题；输出严格 JSON（answer/citation_source_ids/uncertainty/followup），引用只能从本次来源编号选择。一次委托固定 1 模型/0 工具/无重试；硬过滤、独立预算、幂等请求与持久审计在后端完成。新增 `SectionQaInput/Context/Source/Error/Proposal/CallRecord/Run` 7 份 Schema，旧契约兼容；需配套部署后端 038 迁移与 `SECTION_ASK_DAILY_LIMIT`/`SECTION_ASK_SECTION_LIMIT`。接口与验收见[小节自由问答](../../docs/interfaces/小节自由问答-2026-11-09.md)与[验收](../../docs/verification/小节自由问答硬过滤与独立预算验收-2026-11-09.md)。
