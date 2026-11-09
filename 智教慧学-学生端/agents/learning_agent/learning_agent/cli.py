@@ -31,7 +31,7 @@ def export_schemas(destination: Path) -> None:
     )
     from .local_replanning import LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun
     from .goal_understanding import (
-        GoalCallRecord, GoalConstraint, GoalInventory, GoalSpan, GoalSummaryDraft,
+        GoalCallRecord, GoalClarification, GoalConstraint, GoalInventory, GoalSpan, GoalSummaryDraft,
         GoalUnderstandContext, GoalUnderstandInput, GoalUnderstandRun,
     )
     destination.mkdir(parents=True, exist_ok=True)
@@ -46,7 +46,7 @@ def export_schemas(destination: Path) -> None:
                   SectionTutoringSource, SectionTutoringError, SectionTutoringPrerequisite, SectionTutoringTurn,
                   SectionTutoringCallRecord,
                   GoalSpan, GoalConstraint, GoalInventory, GoalSummaryDraft,
-                  GoalUnderstandInput, GoalUnderstandContext, GoalCallRecord, GoalUnderstandRun):
+                  GoalClarification, GoalUnderstandInput, GoalUnderstandContext, GoalCallRecord, GoalUnderstandRun):
         (destination / f"{model.__name__}.schema.json").write_text(
             json.dumps(model.model_json_schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )

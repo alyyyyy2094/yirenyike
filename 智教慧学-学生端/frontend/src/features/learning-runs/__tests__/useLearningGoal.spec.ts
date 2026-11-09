@@ -2,16 +2,33 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, reactive, ref, type EffectScope } from 'vue'
 import { useLearningGoal } from '../useLearningGoal'
 
-const context = vi.hoisted(() => ({ auth: { token: 'A' }, understand: vi.fn(), resolve: vi.fn(), resolveTarget: vi.fn() }))
+const context = vi.hoisted(() => ({
+  auth: { token: 'A' }, understand: vi.fn(), resolve: vi.fn(), resolveTarget: vi.fn(),
+  startGoalSession: vi.fn(), messageGoalSession: vi.fn(), readGoalSession: vi.fn(),
+}))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => context.auth }))
 vi.mock('@/api/learningRuns', () => ({ learningRunsApi: {
   understand: context.understand, resolve: context.resolve, resolveTarget: context.resolveTarget,
+  startGoalSession: context.startGoalSession, messageGoalSession: context.messageGoalSession,
+  readGoalSession: context.readGoalSession,
 } }))
 let scope: EffectScope
+const memoryStorage = new Map<string, string>()
 beforeEach(() => {
+  memoryStorage.clear()
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => memoryStorage.get(key) ?? null,
+    setItem: (key: string, value: string) => { memoryStorage.set(key, value) },
+    removeItem: (key: string) => { memoryStorage.delete(key) },
+    clear: () => memoryStorage.clear(),
+  })
   context.understand.mockReset()
   context.resolve.mockReset()
   context.resolveTarget.mockReset()
+  context.startGoalSession.mockReset()
+  context.messageGoalSession.mockReset()
+  context.readGoalSession.mockReset()
+  sessionStorage.clear()
   context.resolveTarget.mockResolvedValue({ status: 'unsupported_capability', message: '', candidates: [], section_options: [], reasons: [], near_miss: [] })
   context.auth = reactive({ token: 'A' })
   scope = effectScope()
@@ -183,4 +200,43 @@ it('读取失败不自动重试或生成任务', async () => {
   expect(context.resolve).toHaveBeenCalledTimes(1)
   expect(state.resolution.value).toBeNull()
   expect(error.value).toContain('失败')
+})
+
+const clarifySession = {
+  id: 'session-1', status: 'clarify', original_goal: '栈的入栈出栈', object: '栈', action: '',
+  constraints: [], uncovered: [], question: '你是要学习栈的定义，还是练习入栈出栈顺序？',
+  turns: [], remaining_turns: 5,
+  audit: { request_id: 'session-1', guard: 'passed', fallback: 'none', model: 'fixture', inventory_ok: true,
+    inventory: [], original_summary: null, original_uncovered: [], added: [] },
+  model: 'fixture', message: '需要再确认一次学习范围。',
+}
+
+it('目标澄清会话在 clarify 时不解析目标，回答后进入解析', async () => {
+  const { state } = setup()
+  context.startGoalSession.mockResolvedValue(clarifySession)
+  context.messageGoalSession.mockResolvedValue({
+    ...clarifySession, status: 'intent', object: '栈的入栈出栈', action: '手推入栈出栈', question: '',
+  })
+  context.resolve.mockResolvedValue(result)
+  await state.startSession()
+  expect(state.goalSession.value?.status).toBe('clarify')
+  expect(state.understanding.value?.status).toBe('clarify')
+  expect(context.resolve).not.toHaveBeenCalled()
+  expect(context.resolveTarget).not.toHaveBeenCalled()
+  state.clarificationAnswer.value = '先手推入栈出栈'
+  await state.clarify()
+  expect(state.goalSession.value?.status).toBe('intent')
+  expect(context.resolve).toHaveBeenCalledTimes(1)
+})
+
+it('刷新后按本人课程会话恢复追问', async () => {
+  sessionStorage.setItem('goal-session:A:1', JSON.stringify({
+    id: 'session-1', goal: '栈的入栈出栈', course_id: 1,
+  }))
+  context.readGoalSession.mockResolvedValue(clarifySession)
+  const { state, goal } = setup()
+  await state.restoreSession()
+  expect(goal.value).toBe('栈的入栈出栈')
+  expect(state.goalSession.value?.id).toBe('session-1')
+  expect(state.understanding.value?.status).toBe('clarify')
 })

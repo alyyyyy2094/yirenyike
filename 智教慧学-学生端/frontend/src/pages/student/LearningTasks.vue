@@ -96,7 +96,7 @@ const diagnosisFocusText = computed(() => {
   if (focus === 'correct') return '本题规则判断正确，可继续下一个活动。'
   return ''
 })
-const { understanding, resolution, targetResolution, selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve, selectSection } = useLearningGoal(goal, courseId, error)
+const { understanding, goalSession, clarificationAnswer, resolution, targetResolution, selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve, startSession, clarify, restoreSession, selectSection } = useLearningGoal(goal, courseId, error)
 const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
   courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
 const sourceConfirm = ref(false)
@@ -146,7 +146,7 @@ const goalMessage = computed(() => {
     return resolution.value?.message ?? ''
   }
   if (current.status === 'reject') return '该请求不属于可执行的学习目标，已拒绝。'
-  if (current.status === 'clarify') return current.question
+  if (current.status === 'clarify') return '目标还需要补充说明，请在下方回答追问。'
   const conditions = current.constraints.map(item => item.text).filter(Boolean)
   const base = `已理解目标：${current.object} · ${current.action}${conditions.length ? `；条件：${conditions.join('；')}` : ''}`
   if (!source.value && targetResolution.value?.status === 'resolved' && targetResolution.value.candidates.length) {
@@ -201,6 +201,7 @@ function diagnosesFor(attemptId: string) { return (currentRun.value?.diagnoses ?
 const diagnosisLabels: Record<string, string> = { pending: '分析中，稍后刷新读取', completed: '分析已保存', deferred: '先处理记录或资源问题', failed: '分析暂未完成，可主动重试', stale: '证据已变化，可重新分析' }
 watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
 watch(courseId, () => { chapterSummary.value = null; chapterError.value = ''; closeSectionDiagnosis() })
+watch(courseId, async value => { if (value) { await nextTick(); void restoreSession() } })
 watch(view, () => { choice.value = '' })
 watch(lastResult, async value => {
   if (!value) return
@@ -437,7 +438,21 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <textarea id="real-learning-goal" v-model="goal" maxlength="400" rows="2" placeholder="例如：用计数器方案推演循环队列，或计算哈夫曼树的 WPL" />
         <div class="form-row"><label>课程 <select v-model="courseId" :disabled="sourceLoading"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
-        <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="resolve">{{ resolving ? '正在理解…' : '理解学习目标' }}</button></div>
+        <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="startSession">{{ resolving ? '正在理解…' : '理解学习目标' }}</button></div>
+        <div v-if="goalSession?.status === 'clarify'" class="message" aria-label="目标澄清">
+          <p>{{ goalSession.question }}</p>
+          <ul v-if="goalSession.turns.length" class="muted">
+            <li v-for="turn in goalSession.turns" :key="turn.id">
+              <template v-if="turn.answer">你：{{ turn.answer }}</template>
+              <template v-else>追问：{{ turn.question }}</template>
+            </li>
+          </ul>
+          <textarea v-model="clarificationAnswer" maxlength="1000" rows="2" placeholder="补充说明你的学习范围、动作或限制" :disabled="resolving" />
+          <div class="actions">
+            <button :disabled="resolving || !clarificationAnswer.trim()" @click="clarify">{{ resolving ? '正在继续理解…' : '补充说明' }}</button>
+            <span class="muted">还可补充 {{ goalSession.remaining_turns }} 轮</span>
+          </div>
+        </div>
         <div v-if="understanding || resolution || targetResolution" class="message"><p>{{ goalMessage }}</p>
           <div v-if="!source && sectionOptions.length" class="target-list">
             <p class="muted">该目标对应多个小节，请选择要学习的小节：</p>

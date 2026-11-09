@@ -232,3 +232,47 @@ class LearningSectionAsk(Base):
         CheckConstraint("intent IN ('question','errors')", name='ck_section_ask_intent'),
         Index('ix_learning_section_asks_stu_section_created', 'stu_id', 'section_uid', 'created_at'),
     )
+
+
+class LearningGoalSession(Base):
+    """目标澄清会话：原始目标、当前状态与最新理解结果；不写学习账本。"""
+    __tablename__ = 'learning_goal_sessions'
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey('students.stu_id'), nullable=False, index=True)
+    course_id = Column(BigInteger, ForeignKey('courses.course_id'), nullable=False)
+    request_id = Column(String(100), nullable=False)
+    original_goal = Column(Text, nullable=False)
+    status = Column(String(24), nullable=False, default='clarify')
+    current_turn = Column(Integer, nullable=False, default=0)
+    result = Column(JSON, nullable=True)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+    __table_args__ = (
+        UniqueConstraint('stu_id', 'request_id', name='uq_goal_session_request'),
+        CheckConstraint("status IN ('intent','clarify','reject','failed')", name='ck_goal_session_status'),
+    )
+
+
+class LearningGoalSessionTurn(Base):
+    """目标澄清会话的单轮追问/回答与模型审计；失败也保留额度占用。"""
+    __tablename__ = 'learning_goal_session_turns'
+    id = Column(String(64), primary_key=True)
+    session_id = Column(String(64), ForeignKey('learning_goal_sessions.id'), nullable=False, index=True)
+    stu_id = Column(BigInteger, ForeignKey('students.stu_id'), nullable=False, index=True)
+    request_id = Column(String(100), nullable=False)
+    turn_index = Column(Integer, nullable=False)
+    question = Column(Text, nullable=False, default='')
+    answer = Column(Text, nullable=False, default='')
+    status = Column(String(24), nullable=False, default='pending')
+    model_reserved = Column(Boolean, nullable=False, default=False)
+    result = Column(JSON, nullable=True)
+    call_record = Column(JSON, nullable=True)
+    error_code = Column(String(80), nullable=True)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    finished_at = Column(DateTime, nullable=True)
+    __table_args__ = (
+        UniqueConstraint('stu_id', 'request_id', name='uq_goal_turn_request'),
+        UniqueConstraint('session_id', 'turn_index', name='uq_goal_turn_index'),
+        CheckConstraint("status IN ('pending','completed','failed')", name='ck_goal_turn_status'),
+        Index('ix_learning_goal_session_turns_stu_created', 'stu_id', 'created_at'),
+    )

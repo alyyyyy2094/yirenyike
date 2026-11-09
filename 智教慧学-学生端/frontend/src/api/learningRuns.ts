@@ -173,6 +173,25 @@ export interface GoalUnderstanding extends GoalUnderstandingSummary {
     added: GoalSpan[]
   }
 }
+export interface GoalClarification { question: string; answer: string }
+export interface GoalSessionTurn {
+  id: string
+  index: number
+  question: string
+  answer: string
+  status: 'pending' | 'completed' | 'failed'
+  created_at: string | null
+}
+export interface GoalSession extends Omit<GoalUnderstandingSummary, 'status'> {
+  id: string
+  status: 'intent' | 'clarify' | 'reject' | 'failed'
+  original_goal: string
+  turns: GoalSessionTurn[]
+  remaining_turns: number
+  audit: GoalUnderstanding['audit']
+  model: string | null
+  message: string
+}
 export interface TargetReadiness {
   can_study: boolean
   can_practice: boolean
@@ -394,6 +413,16 @@ export const learningRunsApi = {
   resolve: (goal: string, courseId: number) => request.post<GoalResolution>('/learning/goals/resolve', { goal, course_id: courseId }),
   understand: (goal: string, courseId: number) => request.post<GoalUnderstanding>('/learning/goals/understand',
     { request_id: goalRequestId(), goal, course_id: courseId }, { timeout: 95000 }),
+  startGoalSession: (body: { course_id: number; goal: string; request_id?: string }) =>
+    request.post<GoalSession>('/learning/goals/sessions', {
+      request_id: body.request_id ?? goalRequestId(), goal: body.goal, course_id: body.course_id,
+    }, { timeout: 95000 }),
+  messageGoalSession: (sessionId: string, body: { message: string; request_id?: string }) =>
+    request.post<GoalSession>(`/learning/goals/sessions/${encodeURIComponent(sessionId)}/messages`, {
+      request_id: body.request_id ?? goalRequestId(), message: body.message,
+    }, { timeout: 95000 }),
+  readGoalSession: (sessionId: string) =>
+    request.get<GoalSession>(`/learning/goals/sessions/${encodeURIComponent(sessionId)}`, { timeout: 30000 }),
   resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
   chapterSummary: (courseId: number, chapter: string) => request.post<ChapterSummary>('/learning/chapters/summary', { course_id: courseId, chapter }, { timeout: 30000 }),
   diagnoseSection: (courseId: number, sectionUid: string, limit = 5) => request.post<SectionDiagnosis>(

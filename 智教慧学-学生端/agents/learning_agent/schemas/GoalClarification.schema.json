@@ -1,0 +1,23 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "question": {
+      "maxLength": 200,
+      "minLength": 4,
+      "title": "Question",
+      "type": "string"
+    },
+    "answer": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Answer",
+      "type": "string"
+    }
+  },
+  "required": [
+    "question",
+    "answer"
+  ],
+  "title": "GoalClarification",
+  "type": "object"
+}

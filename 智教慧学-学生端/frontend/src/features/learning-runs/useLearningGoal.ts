@@ -1,11 +1,17 @@
 import { computed, ref, watch, type Ref } from 'vue'
-import { learningRunsApi, type GoalResolution, type GoalUnderstanding, type TargetResolution } from '@/api/learningRuns'
+import {
+  learningRunsApi, type GoalResolution, type GoalSession, type GoalUnderstanding, type TargetResolution,
+} from '@/api/learningRuns'
 import { useAuthStore } from '@/stores/auth'
+
+const DEFAULT_GOAL = '独立完成二叉树的中序遍历'
 
 /** 先理解自由目标，再解析通用知识点/旧专题目录；Agent 不可用时逐级降级。 */
 export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>, error: Ref<string>) {
   const auth = useAuthStore()
   const understanding = ref<GoalUnderstanding | null>(null)
+  const goalSession = ref<GoalSession | null>(null)
+  const clarificationAnswer = ref('')
   const resolution = ref<GoalResolution | null>(null)
   const targetResolution = ref<TargetResolution | null>(null)
   const selectedScope = ref('')
@@ -23,6 +29,8 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   watch([goal, courseId, () => auth.token], () => {
     epoch += 1
     understanding.value = null
+    goalSession.value = null
+    clarificationAnswer.value = ''
     resolution.value = null
     targetResolution.value = null
     selectedScope.value = ''
@@ -35,6 +43,74 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   watch(selectedScope, () => { confirmedScope.value = false }, { flush: 'sync' })
   watch(selectedTargetUid, () => { targetConfirmed.value = false }, { flush: 'sync' })
   watch(selectedSectionUid, () => { targetConfirmed.value = false }, { flush: 'sync' })
+
+  function sessionUnderstanding(session: GoalSession): GoalUnderstanding {
+    return {
+      request_id: session.audit.request_id,
+      status: session.status === 'failed' ? 'reject' : session.status,
+      object: session.object,
+      action: session.action,
+      constraints: session.constraints,
+      uncovered: session.uncovered,
+      question: session.question,
+      audit: session.audit,
+    }
+  }
+
+  function rememberSession(session: GoalSession) {
+    try {
+      const who = auth.user?.id ?? auth.token ?? ''
+      sessionStorage.setItem(`goal-session:${who}:${courseId.value ?? ''}`, JSON.stringify({
+        id: session.id, goal: session.original_goal, course_id: courseId.value,
+      }))
+    } catch { /* 刷新恢复是增强能力，存储不可用不阻断目标理解。 */ }
+  }
+
+  async function applyUnderstanding(understood: GoalUnderstanding | null, started: number) {
+    understanding.value = understood
+    if (understood?.status === 'reject') {
+      resolution.value = null
+      targetResolution.value = null
+      selectedScope.value = ''
+      selectedTargetUid.value = ''
+      return
+    }
+
+    // 通用目标解析：已确认对象/动作/限制后落到稳定 UID、小节和能力。
+    let target: TargetResolution | null = null
+    if (!understood || understood.status === 'intent') {
+      try {
+        target = await learningRunsApi.resolveTarget({
+          course_id: courseId.value!,
+          goal: goal.value.trim(),
+          object: understood?.object ?? '',
+          action: understood?.action ?? '',
+          constraints: understood?.constraints.map(item => item.text) ?? [],
+        })
+      } catch {
+        target = null
+      }
+    }
+    if (started !== epoch) return
+    targetResolution.value = target
+
+    const query = understood?.status === 'intent'
+      ? `${understood.object} ${understood.action}`.trim()
+      : goal.value.trim()
+    const result = await learningRunsApi.resolve(query, courseId.value!)
+    if (started !== epoch) return
+    resolution.value = result
+    const resolvedTarget = target?.status === 'resolved' ? target.candidates[0] : undefined
+    if (resolvedTarget) {
+      selectedTargetUid.value = resolvedTarget.node_uid
+      selectedScope.value = ''
+    } else {
+      selectedTargetUid.value = ''
+      const autoSelect = !understood || understood.status === 'intent'
+      selectedScope.value = autoSelect && result.status === 'resolved' ? result.choices[0]?.scope ?? '' : ''
+    }
+  }
+
   async function resolve() {
     if (!courseId.value || !goal.value.trim() || resolving.value) return
     const started = ++epoch
@@ -50,51 +126,131 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
         understood = null
       }
       if (started !== epoch) return
-      understanding.value = understood
-      if (understood?.status === 'reject') {
-        resolution.value = null
-        targetResolution.value = null
-        selectedScope.value = ''
-        selectedTargetUid.value = ''
-        return
-      }
-
-      // 通用目标解析：已确认对象/动作/限制后落到稳定 UID、小节和能力。
-      let target: TargetResolution | null = null
-      if (!understood || understood.status === 'intent') {
-        try {
-          target = await learningRunsApi.resolveTarget({
-            course_id: courseId.value,
-            goal: goal.value.trim(),
-            object: understood?.object ?? '',
-            action: understood?.action ?? '',
-            constraints: understood?.constraints.map(item => item.text) ?? [],
-          })
-        } catch {
-          target = null
-        }
-      }
-      if (started !== epoch) return
-      targetResolution.value = target
-
-      const query = understood?.status === 'intent'
-        ? `${understood.object} ${understood.action}`.trim()
-        : goal.value.trim()
-      const result = await learningRunsApi.resolve(query, courseId.value)
-      if (started !== epoch) return
-      resolution.value = result
-      const resolvedTarget = target?.status === 'resolved' ? target.candidates[0] : undefined
-      if (resolvedTarget) {
-        selectedTargetUid.value = resolvedTarget.node_uid
-        selectedScope.value = ''
-      } else {
-        selectedTargetUid.value = ''
-        const autoSelect = !understood || understood.status === 'intent'
-        selectedScope.value = autoSelect && result.status === 'resolved' ? result.choices[0]?.scope ?? '' : ''
-      }
+      await applyUnderstanding(understood, started)
     } catch (failure: any) {
       if (started === epoch) error.value = typeof failure.response?.data?.detail === 'string' ? failure.response.data.detail : '目标范围读取失败，请重试。'
     } finally { if (started === epoch) resolving.value = false }
+  }
+
+  /** 开始可持久化的目标澄清会话；会话接口不可用时回退到单次理解。 */
+  async function startSession() {
+    if (!courseId.value || !goal.value.trim() || resolving.value) return
+    const started = ++epoch
+    resolving.value = true
+    error.value = ''
+    selectedSectionUid.value = ''
+    try {
+      let session: GoalSession | null = null
+      try {
+        session = await learningRunsApi.startGoalSession({ course_id: courseId.value, goal: goal.value.trim() })
+      } catch {
+        session = null
+      }
+      if (started !== epoch) return
+      if (!session) {
+        let understood: GoalUnderstanding | null = null
+        try {
+          understood = await learningRunsApi.understand(goal.value.trim(), courseId.value)
+        } catch {
+          understood = null
+        }
+        if (started !== epoch) return
+        await applyUnderstanding(understood, started)
+        return
+      }
+      goalSession.value = session
+      rememberSession(session)
+      if (session.status === 'failed') {
+        error.value = '目标理解暂不可用，请重新开始。'
+        return
+      }
+      const understood = sessionUnderstanding(session)
+      if (session.status === 'clarify') {
+        understanding.value = understood
+        resolution.value = null
+        targetResolution.value = null
+        return
+      }
+      await applyUnderstanding(understood, started)
+    } catch (failure: any) {
+      if (started === epoch) {
+        error.value = typeof failure.response?.data?.detail === 'string'
+          ? failure.response.data.detail
+          : '目标理解失败，请重试。'
+      }
+    } finally { if (started === epoch) resolving.value = false }
+  }
+
+  /** 回答当前澄清问题；只有变为 intent 时才进入目标解析。 */
+  async function clarify() {
+    const session = goalSession.value
+    const message = clarificationAnswer.value.trim()
+    if (!session || !message || resolving.value) return
+    const started = ++epoch
+    resolving.value = true
+    error.value = ''
+    try {
+      let updated: GoalSession | null = null
+      try {
+        updated = await learningRunsApi.messageGoalSession(session.id, { message })
+      } catch (failure: any) {
+        if (started === epoch) {
+          error.value = typeof failure.response?.data?.detail === 'string'
+            ? failure.response.data.detail
+            : '补充说明暂不可用，请重试。'
+        }
+        return
+      }
+      if (started !== epoch) return
+      goalSession.value = updated
+      rememberSession(updated)
+      clarificationAnswer.value = ''
+      if (updated.status === 'failed') {
+        error.value = '目标理解暂不可用，请重新开始。'
+        return
+      }
+      const understood = sessionUnderstanding(updated)
+      if (updated.status === 'clarify') {
+        understanding.value = understood
+        resolution.value = null
+        targetResolution.value = null
+        return
+      }
+      await applyUnderstanding(understood, started)
+    } catch (failure: any) {
+      if (started === epoch) {
+        error.value = typeof failure.response?.data?.detail === 'string'
+          ? failure.response.data.detail
+          : '补充说明失败，请重试。'
+      }
+    } finally { if (started === epoch) resolving.value = false }
+  }
+
+  /** 刷新后按本人/课程恢复最近一次目标会话；不改写用户已输入的其他目标。 */
+  async function restoreSession() {
+    if (!courseId.value) return
+    let saved: { id?: string; goal?: string } | null = null
+    try {
+      const who = auth.user?.id ?? auth.token ?? ''
+      const raw = sessionStorage.getItem(`goal-session:${who}:${courseId.value}`)
+      saved = raw ? JSON.parse(raw) : null
+    } catch { saved = null }
+    if (!saved?.id) return
+    const currentGoal = goal.value.trim()
+    if (currentGoal && currentGoal !== DEFAULT_GOAL && saved.goal && currentGoal !== saved.goal) return
+    try {
+      const session = await learningRunsApi.readGoalSession(saved.id)
+      if (session.status === 'failed') return
+      if (saved.goal) goal.value = saved.goal
+      const started = ++epoch
+      goalSession.value = session
+      const understood = sessionUnderstanding(session)
+      if (session.status === 'clarify') {
+        understanding.value = understood
+        return
+      }
+      await applyUnderstanding(understood, started)
+    } catch { /* 恢复失败不覆盖当前输入，用户仍可重新理解。 */ }
   }
 
   /** 学生在歧义列表里明确选择小节后，用该小节 UID 重新解析。 */
@@ -130,9 +286,9 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   }
 
   return {
-    understanding, resolution, targetResolution,
+    understanding, goalSession, clarificationAnswer, resolution, targetResolution,
     selectedScope, selectedTargetUid, selectedSectionUid,
     selectedTopic, selectedTarget, sectionOptions,
-    confirmedScope, targetConfirmed, resolving, resolve, selectSection,
+    confirmedScope, targetConfirmed, resolving, resolve, startSession, clarify, restoreSession, selectSection,
   }
 }

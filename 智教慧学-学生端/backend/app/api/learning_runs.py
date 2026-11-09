@@ -10,7 +10,7 @@ from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningTopic
 from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal, ResolveRunSource
-from app.schemas.learning_goal import UnderstandGoal
+from app.schemas.learning_goal import MessageGoalSession, StartGoalSession, UnderstandGoal
 from app.schemas.learning_target import ResolveTarget
 from app.schemas.learning_chapter import ChapterSummaryRequest
 from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionRequest, TutorSectionRequest
@@ -117,6 +117,28 @@ async def understand_goal(data: UnderstandGoal, user=Depends(get_current_user), 
     """自由目标理解：越权守卫、清单/摘要两段 Agent 调用与程序化 constraints 兜底。"""
     from app.services.learning_goal_service import LearningGoalService
     return await LearningGoalService().understand(db, user["id"], data)
+
+
+@router.post("/goals/sessions")
+async def start_goal_session(data: StartGoalSession, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """开始目标澄清会话；首轮立即执行目标理解并持久化。"""
+    from app.services.learning_goal_service import LearningGoalService
+    return await LearningGoalService().start_session(db, user["id"], data)
+
+
+@router.post("/goals/sessions/{session_id}/messages")
+async def message_goal_session(session_id: str, data: MessageGoalSession,
+                               user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """继续目标澄清；只接受本人 clarify 会话的补充说明。"""
+    from app.services.learning_goal_service import LearningGoalService
+    return await LearningGoalService().message(db, user["id"], session_id, data)
+
+
+@router.get("/goals/sessions/{session_id}")
+async def read_goal_session(session_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """只读读取本人目标会话、问答轮次与剩余轮次；不调用模型。"""
+    from app.services.learning_goal_service import LearningGoalService
+    return await LearningGoalService().read_session(db, user["id"], session_id)
 
 
 @router.post("/targets/resolve")

@@ -62,6 +62,49 @@ class GoalUnderstandingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(run.call_record.model_requests, 2)
         self.assertEqual(len(transport.calls), 2)
 
+    async def test_clarification_answer_can_supply_quotes(self):
+        text = "学习栈"
+        clarification = {"question": "你是要学习栈的定义，还是练习入栈出栈顺序？",
+                         "answer": "学习 3.1 栈的定义和基本操作，先手推再做题。"}
+        inventory = {"spans": [{"role": "condition", "text": "先手推再做题",
+                                "quote": "先手推再做题。"}]}
+        summary = {"status": "intent", "object": "栈结构", "action": "学习定义和基本操作",
+                   "constraints": [{"text": "先手推再做题", "quote": "先手推再做题。"}],
+                   "uncovered": [], "question": ""}
+        transport = FakeTransport([json.dumps(inventory, ensure_ascii=False),
+                                   json.dumps(summary, ensure_ascii=False)])
+        run = await GoalUnderstandingAgent(self.settings, transport).understand(
+            GoalUnderstandInput(text=text, clarifications=[clarification]), self.context)
+        self.assertTrue(run.success)
+        self.assertEqual(run.summary.status, "intent")
+        payload = json.loads(transport.calls[1][1]["content"])
+        self.assertEqual(payload["clarifications"][0]["answer"], clarification["answer"])
+
+    async def test_clarification_quote_outside_answers_fails(self):
+        summary = dict(self.summary, constraints=[{"text": "先手推再做题", "quote": "先手推再做题。"}])
+        transport = FakeTransport([json.dumps(self.inventory, ensure_ascii=False),
+                                   json.dumps(summary, ensure_ascii=False)])
+        run = await GoalUnderstandingAgent(self.settings, transport).understand(
+            GoalUnderstandInput(text="学习栈", clarifications=[
+                {"question": "你是要学习栈的哪一部分？", "answer": "学习栈的定义和基本操作。"}]),
+            self.context)
+        self.assertFalse(run.success)
+        self.assertEqual(run.error.code, "MODEL_GOAL_INVALID")
+
+    async def test_clarify_normalizes_question_and_ignores_irrelevant_fields(self):
+        summary = {"status": "clarify", "object": "栈", "action": "学习",
+                   "constraints": [{"text": "先学定义", "quote": "先学定义"}],
+                   "uncovered": ["先学定义"], "question": "你是要学定义还是练顺序。"}
+        transport = FakeTransport([json.dumps({"spans": []}, ensure_ascii=False),
+                                   json.dumps(summary, ensure_ascii=False)])
+        run = await GoalUnderstandingAgent(self.settings, transport).understand(
+            GoalUnderstandInput(text="学习栈"), self.context)
+        self.assertTrue(run.success, run)
+        self.assertEqual(run.summary.status, "clarify")
+        self.assertTrue(run.summary.question.endswith("？"))
+        self.assertNotIn("。？", run.summary.question)
+        self.assertEqual((run.summary.action, run.summary.constraints, run.summary.uncovered), ("", [], []))
+
     async def test_inventory_invalid_degrades_to_empty_list(self):
         transport = FakeTransport(["not-json", json.dumps(self.summary, ensure_ascii=False)])
         run = await GoalUnderstandingAgent(self.settings, transport).understand(
@@ -135,7 +178,7 @@ class GoalUnderstandingTests(unittest.IsolatedAsyncioTestCase):
 
 class GoalSchemaTests(unittest.TestCase):
     def test_goal_schemas_match_export(self):
-        names = ("GoalCallRecord", "GoalConstraint", "GoalInventory", "GoalSpan",
+        names = ("GoalCallRecord", "GoalClarification", "GoalConstraint", "GoalInventory", "GoalSpan",
                  "GoalSummaryDraft", "GoalUnderstandContext", "GoalUnderstandInput", "GoalUnderstandRun")
         root = Path(__file__).resolve().parents[1]
         with TemporaryDirectory() as directory:
