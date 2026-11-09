@@ -152,7 +152,7 @@ export interface GoalResolution { status: 'resolved' | 'needs_clarification' | '
 export interface GoalConstraint { text: string; quote: string }
 export interface GoalSpan { role: 'current' | 'condition' | 'excluded'; text: string; quote: string }
 export type GoalScopeStatus = 'resolved' | 'needs_clarification' | 'unsupported'
-export type GoalScopeKind = 'section' | 'chapter' | 'course' | 'unknown'
+export type GoalScopeKind = 'section' | 'chapter' | 'chapters' | 'course' | 'unknown'
 export interface GoalScopeOption { kind: 'section' | 'chapter'; uid: string; name: string }
 export interface GoalScope {
   status: GoalScopeStatus
@@ -497,8 +497,10 @@ export const learningRunsApi = {
   resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
   chapterSummary: (courseId: number, chapter: string, minutesPerSession = 20) => request.post<ChapterSummary>(
     '/learning/chapters/summary', { course_id: courseId, chapter, minutes_per_session: minutesPerSession }, { timeout: 30000 }),
-  courseRoute: (courseId: number, minutesPerSession = 20) => request.post<CourseRoute>(
-    '/learning/courses/route', { course_id: courseId, minutes_per_session: minutesPerSession }, { timeout: 30000 }),
+  courseRoute: (courseId: number, minutesPerSession = 20, chapterUids: string[] = []) => request.post<CourseRoute>(
+    '/learning/courses/route', {
+      course_id: courseId, minutes_per_session: minutesPerSession, chapter_uids: chapterUids,
+    }, { timeout: 30000 }),
   diagnoseSection: (courseId: number, sectionUid: string, limit = 5) => request.post<SectionDiagnosis>(
     '/learning/sections/diagnose', { course_id: courseId, section_uid: sectionUid, limit }, { timeout: 30000 }),
   askSection: (body: { request_id: string; course_id: number; section_uid: string; question: string }) =>

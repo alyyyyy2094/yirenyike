@@ -93,6 +93,14 @@ def _ambiguous_chapters(chapters: list[dict], reason: str, message: str) -> Goal
     )
 
 
+def _multi_chapters(chapters: list[dict]) -> GoalScope:
+    names = "、".join(str(row.get("name") or "") for row in chapters)
+    return GoalScope(
+        status="resolved", kind="chapters", options=_options(chapters, "chapter"),
+        reason="chapter_marker", message=f"已识别为多章目标：{names}。",
+    )
+
+
 def classify_goal_scope(
     index: GraphIndex, course_id: int, text: str, summary: GoalSummary,
 ) -> GoalScope:
@@ -119,10 +127,14 @@ def classify_goal_scope(
     numbers = {int(value) for value in CHAPTER_NUMBER.findall(text)}
     if numbers:
         chapters = _chapters_for_numbers(index, numbers)
-        if len(chapters) == 1:
+        if len(numbers) == 1 and len(chapters) == 1:
             return _chapter_scope(chapters[0], "chapter_marker")
-        if len(chapters) > 1:
-            return _ambiguous_chapters(chapters, "chapter_ambiguous", "目标对应多个章节，请选择一个。")
+        if chapters:
+            if len(chapters) == len(numbers):
+                return _multi_chapters(chapters)
+            return _ambiguous_chapters(
+                chapters, "chapter_ambiguous", "部分章节未找到，请选择要学习的章节。",
+            )
         return GoalScope(
             status="unsupported", kind="unknown", reason="chapter_missing",
             message="课程中没有找到该章节。",

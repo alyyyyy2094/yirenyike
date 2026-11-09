@@ -57,6 +57,14 @@ it('展示整门课路线、个人摘要与下一步', async () => {
   expect(html).toContain('每步仍是单节任务')
 })
 
+it('多章路线使用多章标题', async () => {
+  const html = await renderToString(createSSRApp({
+    render: () => h(CourseRoutePanel, { route, title: '多章学习路线' }),
+  }))
+  expect(html).toContain('多章学习路线')
+  expect(html).not.toContain('整门课路线')
+})
+
 it('没有下一步时明确提示且不渲染开始按钮', async () => {
   const empty = {
     ...route,

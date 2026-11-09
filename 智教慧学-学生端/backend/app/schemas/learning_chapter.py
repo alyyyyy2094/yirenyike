@@ -24,12 +24,13 @@ class ChapterSummaryRequest(BaseModel):
 
 
 class CourseRouteRequest(BaseModel):
-    """整门课路线只读请求；不传章节，一次汇总全部章。"""
+    """课程路线只读请求；chapter_uids 为空时汇总全部章，否则只汇总所选章。"""
 
     model_config = {"extra": "forbid", "strict": True}
 
     course_id: PositiveId
     minutes_per_session: int = Field(default=20, ge=10, le=120)
+    chapter_uids: list[str] = Field(default_factory=list, max_length=8)
 
 
 class ChapterEvidence(BaseModel):

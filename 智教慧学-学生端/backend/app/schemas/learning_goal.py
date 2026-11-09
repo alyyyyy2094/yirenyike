@@ -46,7 +46,7 @@ class GoalScope(GoalBody):
     """目标范围：具体小节、整章或整门课；由后端确定性判定。"""
 
     status: Literal["resolved", "needs_clarification", "unsupported"]
-    kind: Literal["section", "chapter", "course", "unknown"]
+    kind: Literal["section", "chapter", "chapters", "course", "unknown"]
     section_uid: Annotated[str, Field(max_length=160)] | None = None
     section_name: Annotated[str, Field(max_length=255)] | None = None
     chapter_uid: Annotated[str, Field(max_length=160)] | None = None

@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { CourseRoute, CourseRouteNextStep } from '@/api/learningRuns'
 
-const props = defineProps<{ route: CourseRoute; disabled?: boolean }>()
+const props = defineProps<{ route: CourseRoute; title?: string; disabled?: boolean }>()
 const emit = defineEmits<{
   start: [step: CourseRouteNextStep]
   'view-chapter': [chapterName: string]
@@ -23,10 +23,10 @@ function chapterSummary(chapter: CourseRoute['chapters'][number]) {
 </script>
 
 <template>
-  <section class="course-route" aria-label="整门课学习路线">
+  <section class="course-route" :aria-label="title || '整门课学习路线'">
     <div class="route-head">
       <div>
-        <p class="eyebrow">整门课路线</p>
+        <p class="eyebrow">{{ title || '整门课路线' }}</p>
         <h3>{{ route.course_name }} · {{ route.progress.total }} 个小节</h3>
       </div>
       <span class="muted">只读预览</span>

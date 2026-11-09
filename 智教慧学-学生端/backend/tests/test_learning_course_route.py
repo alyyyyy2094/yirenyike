@@ -3,6 +3,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from fastapi import HTTPException
+
 from app.schemas.learning_chapter import (
     ChapterEvidence,
     ChapterSectionProgress,
@@ -203,6 +205,44 @@ class CourseRouteServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(route.progress.total, 4)
         self.assertEqual(route.next_step.section_uid, "u-1.1")
         self.assertEqual(route.chapters[0].route.next_step.section_uid, "u-1.1")
+
+    async def test_course_route_can_limit_to_selected_chapters(self):
+        course = SimpleNamespace(course_id=1, course_name="数据结构", kg_id=6)
+        counts = {
+            "textbook_chunks": 1, "textbook_total": 1, "bank_questions": 1, "bank_total": 1,
+            "practice_questions": 1, "practice_total": 1,
+        }
+        evidence = _evidence()
+        fake_index = SimpleNamespace(
+            counts_for=lambda section, capability: counts,
+            evidence_for=lambda section, capability, runs: (evidence, 0.0),
+        )
+        with patch("app.services.learning_chapter_service.load_scope",
+                   new=AsyncMock(return_value=(course, _graph(), {}))), \
+             patch("app.services.learning_chapter_service.LearningRunService._course",
+                   new=AsyncMock(return_value=course)), \
+             patch("app.services.learning_chapter_service._load_runs",
+                   new=AsyncMock(return_value={})), \
+             patch("app.services.learning_chapter_service.build_course_data_index",
+                   new=AsyncMock(return_value=fake_index)):
+            route = await LearningChapterService().course_route(
+                None, 1, CourseRouteRequest(course_id=1, chapter_uids=["u-6"]),
+            )
+        self.assertEqual([chapter.chapter_name for chapter in route.chapters], ["第6章 图"])
+        self.assertEqual(route.progress.total, 2)
+        self.assertEqual(route.next_step.chapter_name, "第6章 图")
+
+    async def test_course_route_rejects_unknown_chapter(self):
+        course = SimpleNamespace(course_id=1, course_name="数据结构", kg_id=6)
+        with patch("app.services.learning_chapter_service.load_scope",
+                   new=AsyncMock(return_value=(course, _graph(), {}))), \
+             patch("app.services.learning_chapter_service.LearningRunService._course",
+                   new=AsyncMock(return_value=course)):
+            with self.assertRaises(HTTPException) as caught:
+                await LearningChapterService().course_route(
+                    None, 1, CourseRouteRequest(course_id=1, chapter_uids=["missing"]),
+                )
+        self.assertEqual(caught.exception.status_code, 409)
 
     async def test_course_route_rejects_empty_graph_chapters(self):
         course = SimpleNamespace(course_id=1, course_name="数据结构", kg_id=6)

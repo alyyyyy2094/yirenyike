@@ -69,11 +69,18 @@ class GoalScopeTests(unittest.TestCase):
         self.assertEqual(scope.kind, "course")
         self.assertEqual(scope.reason, "course_marker")
 
-    def test_multiple_chapters_need_clarification(self):
+    def test_multiple_chapters_resolve_as_multi_scope(self):
         scope = self.classify("第3章和第6章", _summary("栈和图", "复习"))
+        self.assertEqual(scope.status, "resolved")
+        self.assertEqual(scope.kind, "chapters")
+        self.assertEqual([item.name for item in scope.options], ["第3章 栈和队列", "第6章 图"])
+        self.assertIn("多章目标", scope.message)
+
+    def test_partially_missing_chapters_need_clarification(self):
+        scope = self.classify("第3章和第9章", _summary("栈和未知", "复习"))
         self.assertEqual(scope.status, "needs_clarification")
         self.assertEqual(scope.kind, "chapter")
-        self.assertEqual([item.name for item in scope.options], ["第3章 栈和队列", "第6章 图"])
+        self.assertEqual([item.name for item in scope.options], ["第3章 栈和队列"])
 
     def test_section_fallback_uses_existing_target_match(self):
         scope = self.classify("最短路径算法", _summary("最短路径算法", "计算"))

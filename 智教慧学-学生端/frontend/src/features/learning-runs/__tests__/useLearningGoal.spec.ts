@@ -261,6 +261,24 @@ it('整门课目标不调用目标解析，保留课程范围', async () => {
   expect(state.understanding.value?.scope?.reason).toBe('course_marker')
 })
 
+it('多章目标保留章节集合并跳过单节解析', async () => {
+  const { state } = setup()
+  const multiScope = {
+    ...chapterScope, kind: 'chapters', chapter_uid: null, chapter_name: null,
+    options: [
+      { kind: 'chapter', uid: 'u-3', name: '第3章 栈和队列' },
+      { kind: 'chapter', uid: 'u-6', name: '第6章 图' },
+    ],
+    message: '已识别为多章目标。',
+  }
+  context.understand.mockResolvedValue({ ...understood, object: '栈和图', action: '复习', scope: multiScope })
+  await state.resolve()
+  expect(state.goalScope.value?.kind).toBe('chapters')
+  expect(state.goalScope.value?.options.map(item => item.uid)).toEqual(['u-3', 'u-6'])
+  expect(context.resolveTarget).not.toHaveBeenCalled()
+  expect(context.resolve).not.toHaveBeenCalled()
+})
+
 it('刷新恢复会话时保留范围并跳过单节解析', async () => {
   sessionStorage.setItem('goal-session:A:1', JSON.stringify({
     id: 'session-course', goal: '复习完整本数据结构', course_id: 1,
