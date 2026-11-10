@@ -105,6 +105,26 @@ def direct_sections(index: GraphIndex, node: dict) -> list[dict]:
     return rows
 
 
+def explicit_section_titles(index: GraphIndex, text: str) -> list[dict]:
+    """只认原话中的完整课程节名，排除被完整长标题包含的短标题。"""
+    hits = []
+    for name, node in index.sections.items():
+        title = name.split(maxsplit=1)[-1]
+        pattern = re.escape(title)
+        if len(title) == 1:
+            # “串”可作节名，也常是量词或动词；必须有明确的目标边界。
+            pattern = (r"(?:(?<=复习)|(?<=学习)|(?<=[「“])|(?<!\w))" + pattern
+                       + r"(?=$|[\s，。；、！？」”]|(?:这一|这|该|本)小节|的定义|的概念)")
+        hits.extend((match.start(), match.end(), node) for match in re.finditer(pattern, text))
+    chosen = {}
+    for start, end, node in sorted(hits, key=lambda hit: hit[0]):
+        if any(left <= start and end <= right and (left, right) != (start, end)
+               for left, right, _ in hits):
+            continue
+        chosen[node["id"]] = node
+    return list(chosen.values())
+
+
 # 兼容既有测试与调用方的旧私有名；新代码使用 direct_sections。
 _direct_sections = direct_sections
 
@@ -230,6 +250,18 @@ def _section_match(index: GraphIndex, node: dict, capability: Capability | None)
     )
 
 
+def confirmed_section_match(index: GraphIndex, section_uid: str, node_uid: str) -> TargetMatch:
+    """确认版本绑定稳定 UID；节名与客户端展示文字都不参与动作匹配。"""
+    node = index.nodes_by_uid.get(node_uid)
+    section = next((row for row in direct_sections(index, node) if row.get("uid") == section_uid), None) if node else None
+    if section is None:
+        return TargetMatch("rejected", "确认的知识点与小节归属已变化，请重新核对目标。")
+    capability = capability_for_section(section["name"])
+    if not capability or not capability.reviewed:
+        return TargetMatch("unsupported_capability", "该小节缺少审核能力。", node=node, section=section)
+    return TargetMatch("resolved", "", node=node, section=section, capability=capability)
+
+
 def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
     """只读匹配：节点身份、小节、能力与近邻；不做数据库查询。"""
     text = _text(request)
@@ -257,7 +289,14 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
         if capability is None:
             capability = capability_for_section((section or {}).get("name"))
     else:
-        node, capability, ambiguous = _find_capability_node(index, request)
+        titles = explicit_section_titles(index, request.goal)
+        if len(titles) > 1:
+            return TargetMatch("needs_clarification", "原目标提到多个小节，请确认要学习的小节。",
+                               reasons=["section_ambiguous"], section_options=titles)
+        if titles:
+            node, capability, ambiguous = titles[0], capability_for_section(titles[0]["name"]), []
+        else:
+            node, capability, ambiguous = _find_capability_node(index, request)
         if node is None:
             if ambiguous:
                 names = "、".join(item.node_names[0] for item in ambiguous if item.node_names)
@@ -304,8 +343,12 @@ def match_target(index: GraphIndex, request: ResolveTarget) -> TargetMatch:
 
     action_hits = _hits(text, capability.action_keywords)
     method_hits = _hits(text, capability.method_keywords)
-    wrong_hits = _hits(text, capability.wrong_action_keywords)
-    near_hits = _hits(text, capability.near_miss_keywords)
+    # 完整节名用于定位；标题内的相邻能力不表示学生要求练该能力。
+    action_text = text
+    for title in capability.section_names:
+        action_text = action_text.replace(title, "").replace(title.split(maxsplit=1)[-1], "")
+    wrong_hits = _hits(action_text, capability.wrong_action_keywords)
+    near_hits = _hits(action_text, capability.near_miss_keywords)
 
     if wrong_hits and not action_hits:
         return TargetMatch(

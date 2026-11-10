@@ -1,0 +1,489 @@
+"""阶段 A 反例与 ASGI 闭环：只替换图服务、认证入口和模型，任务/SQL/判分走真实代码。"""
+import json
+from pathlib import Path
+import re
+import unittest
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4
+
+import httpx
+import test_mastery_batch
+import test_learning_general
+
+from app.core.account_scope import actor_id
+from app.core.database import get_db
+from app.core.deps import get_current_user
+from app.main import app
+from app.models.document_chunk import DocumentChunkRow
+from app.models.learning_run import LearningAttempt, LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun
+from app.models.mistake_pattern import MistakePattern
+from app.models.stuck_point import StuckPoint
+from app.models.user import Student
+from app.schemas.learning_goal import GoalSummary
+from app.services.learning_goal_plan import build_goal_plan, scope_refs
+from app.services.learning_target_service import build_index
+
+
+ROOT = Path(__file__).resolve().parents[2]
+CHAPTERS = {"ch3": "第3章 栈和队列", "ch6": "第6章 图"}
+SECTIONS = {"s31": "3.1 栈的定义与实现", "s63": "6.3 图的遍历", "s65": "6.5 最短路径"}
+GRAPH = {
+    "nodes": [{"id": uid, "uid": uid, "name": name, "type": "Chapter"}
+              for uid, name in {**CHAPTERS, **SECTIONS}.items()],
+    "edges": [{"source": chapter, "target": section, "relationship_name": "包含"}
+              for chapter, section in (("ch3", "s31"), ("ch6", "s63"), ("ch6", "s65"))],
+}
+
+
+def textbook_snapshot():
+    """从仓库导出的基准图读取节点、边和教材切片，不连接业务库。"""
+    def unescape(value):
+        controls = {"n": "\n", "t": "\t", "r": "\r"}
+        return re.sub(r"\\(.)", lambda match: controls.get(match[1], match[1]), value)
+
+    table_names = {
+        'kg_ds_textbook_f1504950."Entity"': "nodes",
+        'kg_ds_textbook_f1504950."RELATION"': "edges",
+        "public.document_chunks": "chunks",
+    }
+    nodes, edges, chunks = [], [], []
+    table = ""
+    with (ROOT / "local-run/db_dump.sql").open(encoding="utf-8") as dump:
+        for line in dump:
+            if line.startswith("COPY "):
+                table = table_names.get(line.split(" ", 2)[1], "")
+            elif line.startswith(r"\."):
+                table = ""
+            elif table == "nodes":
+                pk, data = line.split("\t", 1)
+                nodes.append(dict(json.loads(unescape(data)), id=pk))
+            elif table == "edges":
+                _, source, target, data = line.split("\t", 3)
+                edges.append(dict(json.loads(unescape(data)), source=source, target=target))
+            elif table == "chunks":
+                pk, body, metadata, graph, _ = line.split("\t", 4)
+                if graph == "6":
+                    chunks.append(DocumentChunkRow(id=10000 + int(pk), kg_graph_id=20, is_public=True,
+                        chunk_text=unescape(body), chunk_metadata=json.loads(unescape(metadata))))
+    return {"nodes": nodes, "edges": edges}, chunks
+
+
+class GoalDraftCases(unittest.TestCase):
+    def test_frozen_development_cases(self):
+        cases = json.loads((ROOT / "backend/tools/fixtures/learning_goal_phase_a_cases.json").read_text(encoding="utf-8"))
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                draft = build_goal_plan(build_index(GRAPH), 10, [case["goal"], *case["answers"]],
+                                        GoalSummary(status="intent", object="数据结构", action="复习"))
+                self.assertEqual([ref.uid for ref in scope_refs(draft.scope)], case["included"])
+                self.assertEqual([ref.uid for ref in draft.excluded], case["excluded"])
+                self.assertEqual((draft.ordered, draft.minutes, draft.method, draft.blockers),
+                                 (case["ordered"], None, case["method"], []))
+
+    def test_known_conflicts_do_not_create_a_generic_goal(self):
+        for text in ("用BFS手推6.5", "只练 BFS 代码实现", "用 Floyd 和 Dijkstra 算最短路径",
+                     "复习第3章，不做练习", "只练BFS手推，邻接点降序"):
+            with self.subTest(text=text):
+                draft = build_goal_plan(build_index(GRAPH), 10, [text],
+                                        GoalSummary(status="intent", object="数据结构", action="复习"))
+                self.assertTrue(draft.blockers)
+
+
+class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        test_learning_general.GeneralTaskTests.setUp(self)
+        for model in (LearningGoalSession, LearningGoalSessionTurn, StuckPoint, MistakePattern, DocumentChunkRow):
+            model.__table__.create(self.engine)
+        book = (ROOT / "corpus/数据结构教材.md").read_text(encoding="utf-8")
+        # 使用库导出中的实际切片形态（教材入库会合并段落边界）。
+        excerpts = {}
+        with (ROOT / "local-run/db_dump.sql").open(encoding="utf-8") as dump:
+            for line in dump:
+                if line.startswith(("151\t", "159\t")):
+                    number, body, _, _ = line.split("\t", 3)
+                    excerpts[number] = body
+                if len(excerpts) == 2:
+                    break
+        self.session.add(Student(stu_id=102, stu_name="合成乙"))
+        for i, name in enumerate(SECTIONS.values(), 1):
+            text = book.split("### " + name, 1)[1].split("\n### ", 1)[0].strip() if "### " + name in book else name
+            text = {"6.3": excerpts["151"], "6.5": excerpts["159"]}.get(name[:3], text)
+            self.session.add(DocumentChunkRow(id=i, kg_graph_id=20, is_public=True, chunk_text=text,
+                chunk_metadata={"source": "数据结构教材.md", "chapter_path": name}))
+        self.session.commit()
+        self.uid = 101
+
+        async def student():
+            token = actor_id.set(self.uid)
+            try:
+                yield {"id": self.uid, "user_type": "student"}
+            finally:
+                actor_id.reset(token)
+
+        async def db():
+            try:
+                yield self.db
+            finally:
+                self.session.rollback()
+
+        app.dependency_overrides.update({get_db: db, get_current_user: student})
+        self.addCleanup(app.dependency_overrides.clear)
+        for target in ("app.services.course_scope.load_scope", "app.services.learning_target_service.load_scope"):
+            stub = patch(target, new=AsyncMock(return_value=(None, GRAPH, {})))
+            stub.start()
+            self.addCleanup(stub.stop)
+        model = patch("app.services.learning_goal_service.PlanningClient.understand_goal",
+            new=AsyncMock(return_value={
+                "success": True, "inventory": [], "inventory_ok": True,
+                "summary": {"status": "intent", "object": "数据结构", "action": "复习"},
+                "call_record": {"model": "测试替身", "trace_id": "fixture",
+                                "model_requests": 2, "inventory_ok": True, "summary_ok": True},
+            }))
+        model.start()
+        self.addCleanup(model.stop)
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test/api/learning/")
+        self.addAsyncCleanup(self.client.aclose)
+
+    async def req(self, path, body=None, status=200):
+        response = await (self.client.get(path) if body is None else self.client.post(path, json=body))
+        self.assertEqual(response.status_code, status, response.text)
+        return response.json()
+
+    async def goal(self, text):
+        return await self.req("goals/sessions", dict(course_id=10, goal=text, request_id=str(uuid4())))
+
+    async def confirm(self, session, **options):
+        return await self.req(f"goals/sessions/{session['id']}/confirmation",
+                              dict(expected_turn=session["current_turn"], **options))
+
+    async def route(self, session, status=200):
+        return await self.req(f"goals/sessions/{session['id']}/route?version={session['current_turn']}", status=status)
+
+    def create_body(self, session, step, **options):
+        return dict(course_id=10, request_id=str(uuid4()), goal=step["title"],
+                    scope=step["scope"], scope_confirmed=True,
+                    confirmed_goal=dict(session_id=session["id"], version=session["current_turn"]), **options)
+
+    async def revise(self, session, message):
+        return await self.req(f"goals/sessions/{session['id']}/messages", dict(message=message, request_id=str(uuid4())))
+
+    def cmd(self, run, **changes):
+        return dict(request_id=str(uuid4()), expected_version=run["version"], **changes)
+
+    async def adopt(self, run, status=200):
+        return await self.req(f"runs/{run['id']}/commands", self.cmd(
+            run, action="confirm", decision_id=run["proposal"]["decision_id"]), status)
+
+    async def enter(self, run):
+        return await self.req(f"activities/{run['current_activity_id']}/enter", self.cmd(run))
+
+    async def ack(self, run):
+        return await self.req(f"activities/{run['current_activity_id']}/acknowledge", self.cmd(run))
+
+    async def answer(self, run, wrong=False, method="bfs"):
+        attempt = next(row["attempt"]["id"] for row in run["activities"] if row["id"] == run["current_activity_id"])
+        resource = self.session.get(LearningResource, self.session.get(LearningAttempt, attempt).resource_id)
+        if method:
+            self.assertEqual(resource.content["source"]["instance"]["method"], method)
+        correct = resource.content["question_answer"]
+        answer = next(key for key in "ABCD" if key != correct) if wrong else correct
+        return (await self.req(f"attempts/{attempt}/submit", self.cmd(run, answer=answer)))["run"]
+
+    async def test_order_beats_later_active_task_and_revision_rejects_old_proposal(self):
+        self.session.add(LearningRun(id=str(uuid4()), stu_id=101, course_id=10, kg_id=20, goal="旧栈任务",
+            scope="node:s31", node_uid="s31", node_name=SECTIONS["s31"], minutes=20,
+            version=1, goal_version=1, status="active", phase="activities", planning_requests=0, gaps=[]))
+        self.session.commit()
+        session = await self.goal("先复习第6章再复习第3章，只有15分钟")
+        await self.route(session, 409)
+        session = await self.confirm(session)
+        route = await self.route(session)
+        self.assertEqual(route["next_step"]["scope"], "node:s63")
+        later = next(step for step in route["steps"] if step["scope"] == "node:s31")
+        await self.req("runs", self.create_body(session, later), 409)
+        body = self.create_body(session, route["next_step"])
+        run = await self.req("runs", body)
+        self.assertEqual((await self.req("runs", body))["id"], run["id"])
+        recovered = await self.req(f"goals/sessions/{session['id']}")
+        self.assertEqual(recovered["confirmed"], session["confirmed"])
+        revised = await self.revise(session, "改成先复习第3章再复习第6章")
+        self.assertIsNone(revised["confirmed"])
+        await self.route(session, 409)
+        await self.adopt(run, 409)
+        revised = await self.confirm(revised)
+        self.assertEqual((await self.route(revised))["next_step"]["scope"], "node:s31")
+        self.assertIsNone(revised["confirmed"]["plan"]["minutes"])
+        self.uid = 102
+        await self.route(revised, 404)
+        await self.req(f"runs/{run['id']}", status=404)
+
+    async def test_exclusions_still_apply_when_minutes_are_ignored(self):
+        session = await self.confirm(await self.goal("只复习第3章，第6章不要，最多五分钟"), minutes=1)
+        route = await self.route(session)
+        self.assertEqual([step["scope"] for step in route["steps"]], ["node:s31"])
+        self.assertFalse(route["gaps"])
+        run = await self.req("runs", self.create_body(session, route["next_step"], minutes=2))
+        self.assertEqual((await self.adopt(run))["status"], "active")
+
+    async def test_bfs_replaces_wrong_check_with_new_bfs_and_only_then_completes(self):
+        session = await self.confirm(await self.goal("只练BFS手推，不做DFS"))
+        step = (await self.route(session))["next_step"]
+        run = await self.req("runs", self.create_body(session, step))
+        self.assertEqual([row["mode"] for row in run["proposal"]["activities"]],
+                         ["learn", "practice", "independent_check", "independent_check"])
+        run = await self.adopt(run)
+        entered = await self.enter(run)
+        self.assertIn("广度优先搜索", entered["content"]["body"])
+        self.assertNotIn("深度优先搜索", entered["content"]["body"])
+        run = await self.ack(entered["run"])
+        run = await self.answer((await self.enter(run))["run"])
+        run = await self.answer((await self.enter(run))["run"], wrong=True)
+        self.assertEqual(run["independent_passed"], 0)
+        run = (await self.enter(run))["run"]
+        attempt = next(row["attempt"]["id"] for row in run["activities"] if row["id"] == run["current_activity_id"])
+        run = (await self.req(f"attempts/{attempt}/help", self.cmd(run)))["run"]
+        run = await self.answer(run)
+        self.assertEqual(run["independent_passed"], 0)
+        run = await self.answer((await self.enter(run))["run"])
+        self.assertEqual(run["independent_passed"], 1)
+        run = await self.answer((await self.enter(run))["run"])
+        self.assertEqual((run["status"], run["phase"], run["independent_passed"]), ("completed", "verified", 2))
+        self.assertIsNone((await self.route(session))["next_step"])
+
+    async def test_bfs_replacement_ignores_minutes_and_direct_create_cannot_skip_review(self):
+        await self.req("runs", dict(request_id=str(uuid4()), course_id=10, goal="只练BFS手推",
+                        scope="node:s63", scope_confirmed=True, minutes=20), 409)
+        session = await self.confirm(await self.goal("只练BFS手推，不超过13分钟"), minutes=1)
+        step = (await self.route(session))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+        run = await self.ack((await self.enter(run))["run"])
+        run = await self.answer((await self.enter(run))["run"])
+        for _ in range(3):
+            run = await self.answer((await self.enter(run))["run"], wrong=True)
+        run = await self.answer((await self.enter(run))["run"])
+        self.assertEqual((run["status"], run["independent_passed"], len(run["activities"])), ("active", 1, 7))
+        run = await self.answer((await self.enter(run))["run"])
+        self.assertEqual((run["status"], run["phase"], run["independent_passed"]), ("completed", "verified", 2))
+        self.assertIsNone((await self.route(session))["next_step"])
+
+    async def test_floyd_partial_reading_never_counts_as_dijkstra_or_verified(self):
+        draft = await self.goal("用 Floyd 算各点对最短路径")
+        confirmed = await self.confirm(draft, accept_reading_only=True)
+        route = await self.route(confirmed)
+        self.assertEqual(route["gaps"], [])
+        run = await self.req("runs", self.create_body(confirmed, route["next_step"]))
+        self.assertEqual([row["mode"] for row in run["proposal"]["activities"]], ["learn"])
+        entered = await self.enter(await self.adopt(run))
+        self.assertIn("Floyd", entered["content"]["body"])
+        self.assertNotIn("Dijkstra", entered["content"]["body"])
+        run = await self.ack(entered["run"])
+        self.assertEqual((run["phase"], run["independent_passed"]), ("learned", 0))
+        self.assertIsNone((await self.route(confirmed))["next_step"])
+
+    def load_textbook_snapshot(self):
+        graph, chunks = textbook_snapshot()
+        self.session.query(DocumentChunkRow).delete()
+        self.session.add_all(chunks)
+        self.session.commit()
+        self.assertEqual(len(build_index(graph).sections), 47)
+        for target in ("app.services.course_scope.load_scope", "app.services.learning_target_service.load_scope"):
+            stub = patch(target, new=AsyncMock(return_value=(None, graph, {})))
+            stub.start()
+            self.addCleanup(stub.stop)
+        return build_index(graph)
+
+    async def test_colloquial_chapter_precedes_general_review_words(self):
+        self.load_textbook_snapshot()
+        for goal, chapter, count in (
+            ("帮我把线性表这章从头过一遍", "第2章", 8),
+            ("把排序这章系统复习一遍", "第8章", 8),
+        ):
+            session = await self.confirm(await self.goal(goal))
+            self.assertTrue(session["confirmed"]["plan"]["scope"]["chapter_name"].startswith(chapter))
+            self.assertEqual(len((await self.route(session))["steps"]), count)
+
+    async def test_specific_target_cannot_be_satisfied_by_neighbor_questions(self):
+        self.load_textbook_snapshot()
+        for goal, code, focus in (
+            ("复习栈的应用那一小节，主要看表达式求值", "3.2", "表达式求值"),
+            ("复习二叉树的先序遍历", "5.3", "指定的二叉树遍历顺序"),
+            ("我想练堆排序", "8.4", "堆排序"),
+        ):
+            with self.subTest(goal=goal):
+                draft = await self.goal(goal)
+                draft = await self.revise(draft, f"对，是 {code} 小节")
+                self.assertIn(focus, draft["plan"]["verification_gap"])
+                session = await self.confirm(draft)
+                route = await self.route(session)
+                self.assertIsNone(route["next_step"])
+                self.assertEqual(route["steps"][0]["state"], "blocked")
+                await self.req("runs", self.create_body(session, route["steps"][0]), 409)
+
+    async def test_full_section_title_uses_section_uid_instead_of_shared_knowledge_node(self):
+        self.load_textbook_snapshot()
+        session = await self.confirm(await self.goal("哈希表冲突那一小节，带我过一遍"))
+        plan = session["confirmed"]["plan"]
+        section_id = plan["scope"]["section_uid"]
+        self.assertIsNone(plan["node_uid"])
+        step = (await self.route(session))["next_step"]
+        self.assertEqual(step["scope"], f"node:{section_id}")
+        run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+        for activity in run["activities"]:
+            entered = await self.enter(run)
+            run = (await self.ack(entered["run"]) if activity["mode"] == "learn"
+                   else await self.answer(entered["run"], method=""))
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+        self.assertIsNone((await self.route(session))["next_step"])
+
+    async def test_exact_titles_precede_model_aliases_and_preserve_exclusion_and_order(self):
+        index = self.load_textbook_snapshot()
+        summary = GoalSummary(status="intent", object="存储结构", action="复习")
+        for goal, included, excluded in (
+            ("我想把图的存储结构这一小节捋一遍", ["6.2"], []),
+            ("逻辑结构与存储结构这一小节", ["1.2"], []),
+            ("先复习图的存储结构，再学逻辑结构与存储结构", ["6.2", "1.2"], []),
+            ("复习第6章，跳过图的存储结构", ["第6章"], ["6.2"]),
+        ):
+            with self.subTest(goal=goal):
+                plan = build_goal_plan(index, 10, [goal], summary)
+                self.assertEqual([ref.name.split()[0] for ref in scope_refs(plan.scope)], included)
+                self.assertEqual([ref.name.split()[0] for ref in plan.excluded], excluded)
+        plan = build_goal_plan(index, 10, ["图的存储结构和逻辑结构与存储结构，选哪个？"], summary)
+        self.assertEqual(plan.scope.status, "needs_clarification")
+        self.assertEqual([option.name.split()[0] for option in plan.scope.options], ["6.2", "1.2"])
+
+    async def test_huffman_code_rule_and_section_wpl_stay_separate(self):
+        self.load_textbook_snapshot()
+        session = await self.confirm(await self.goal("想练从哈夫曼树写出哈夫曼编码"))
+        self.assertEqual(session["confirmed"]["plan"]["method"], "huffman_code")
+        step = (await self.route(session))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+        while run["current_activity_id"]:
+            entered = await self.enter(run)
+            run = entered["run"]
+            if entered["content"].get("body"):
+                run = await self.ack(run)
+            else:
+                run = await self.answer(run, method="huffman_code")
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+        session = await self.confirm(await self.goal("复习 5.6 哈夫曼树与哈夫曼编码"))
+        self.assertEqual(session["confirmed"]["plan"]["method"], "")
+        step = (await self.route(session))["next_step"]
+        self.assertIn("WPL", step["reason"])
+        body = self.create_body(session, step)
+        body["goal"] = "客户端展示文字：练哈夫曼编码"
+        run = await self.adopt(await self.req("runs", body))
+        while run["current_activity_id"]:
+            entered = await self.enter(run)
+            run = entered["run"]
+            if entered["content"].get("body"):
+                run = await self.ack(run)
+            else:
+                run = await self.answer(run, method="")
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_fine_method_rules_can_complete(self):
+        self.load_textbook_snapshot()
+        for goal, method in (
+            ("复习栈的应用那一小节，主要看括号匹配", "bracket_match"),
+            ("我想练快速排序的第一次划分", "quick_partition"),
+            ("完全二叉树的编号和结点数我总搞混，带我算几遍", "binary_number"),
+            ("带我练 Prim 最小生成树", "prim"),
+            ("带我练希尔排序", "shell_sort"),
+            ("带我练折半插入排序", "binary_insert"),
+            ("用 Floyd 每一轮更新距离矩阵", "floyd_each"),
+        ):
+            with self.subTest(goal=goal):
+                session = await self.confirm(await self.goal(goal))
+                self.assertEqual(session["confirmed"]["plan"]["method"], method)
+                step = (await self.route(session))["next_step"]
+                run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+                while run["current_activity_id"]:
+                    entered = await self.enter(run)
+                    run = entered["run"]
+                    if entered["content"].get("body"):
+                        run = await self.ack(run)
+                    else:
+                        run = await self.answer(run, method=method)
+                self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_floyd_and_linked_joint_goal_keep_same_rule_after_failed_check(self):
+        self.load_textbook_snapshot()
+        for goal, method, phrases in (
+            ("我要练会用 Floyd 更新各点间的距离矩阵", "floyd", ("A 这一轮", "全部三轮")),
+            ("我想练 2.4 双链表插入和删除后的前驱、后继", "doubly_links", ("插到", "删除", "prev", "next")),
+        ):
+            with self.subTest(method=method):
+                session = await self.confirm(await self.goal(goal))
+                step = (await self.route(session))["next_step"]
+                self.assertIsNotNone(step)
+                run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+                seen, failed = set(), False
+                while run["current_activity_id"]:
+                    activity = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+                    entered = await self.enter(run)
+                    run = entered["run"]
+                    if activity["mode"] == "learn":
+                        run = await self.ack(run)
+                        continue
+                    attempt_id = next(item["attempt"]["id"] for item in run["activities"]
+                                      if item["id"] == activity["id"])
+                    attempt = self.session.get(LearningAttempt, attempt_id)
+                    resource = self.session.get(LearningResource, attempt.resource_id)
+                    for phrase in phrases:
+                        self.assertIn(phrase, resource.content["question_description"])
+                    signature = resource.content["variant_id"]
+                    self.assertNotIn(signature, seen)
+                    seen.add(signature)
+                    wrong = activity["mode"] == "independent_check" and not failed
+                    failed = failed or wrong
+                    run = await self.answer(run, wrong=wrong, method=method)
+                self.assertEqual((run["phase"], run["independent_passed"], len(seen)), ("verified", 2, 4))
+
+    async def test_textbook_snapshot_chapters_sections_and_algorithms(self):
+        self.load_textbook_snapshot()
+
+        for text, section_prefix, expected_steps, method in (
+            ("带我复习串、数组和广义表这一整章", "4.", 3, ""),
+            ("带我复习查找这一整章", "7.", 5, ""),
+            ("我想复习 5.7 并查集", "5.7 ", 1, ""),
+            ("带我复习 8.2 插入排序", "8.2 ", 1, ""),
+            ("带我复习二叉树这一小节", "5.2 ", 1, ""),
+            ("带我复习归并排序算法", "8.5 ", 1, ""),
+            ("带我复习 DFS 算法", "6.3 ", 1, "dfs"),
+            ("带我复习 Dijkstra 算法", "6.5 ", 1, "dijkstra"),
+        ):
+            with self.subTest(goal=text):
+                draft = await self.goal(text)
+                if text == "带我复习二叉树这一小节":
+                    options = draft["plan"]["scope"]["options"]
+                    self.assertEqual([row["name"].split()[0] for row in options], ["5.2"])
+                    session = await self.confirm(draft, option_uid=options[0]["uid"])
+                else:
+                    session = await self.confirm(draft)
+                route = await self.route(session)
+                self.assertEqual(len(route["steps"]), expected_steps)
+                self.assertTrue(all(step["title"].startswith(section_prefix) for step in route["steps"]))
+                if method:
+                    self.assertIsNone(route["next_step"])
+                    self.assertIn("暂无匹配练习和独立验证", " ".join(route["gaps"]))
+                    session = await self.confirm(await self.goal(text), accept_reading_only=True)
+                    route = await self.route(session)
+                for _ in range(expected_steps):
+                    step = route["next_step"]
+                    self.assertIsNotNone(step, route["gaps"])
+                    run = await self.adopt(await self.req("runs", self.create_body(session, step, minutes=1)))
+                    if not method:
+                        run = await self.req(f"runs/{run['id']}/commands", self.cmd(run, action="pause"))
+                        self.assertEqual((await self.route(session))["next_step"]["run_id"], run["id"])
+                        run = await self.req(f"runs/{run['id']}/commands", self.cmd(run, action="resume"))
+                    for activity in run["activities"]:
+                        entered = await self.enter(run)
+                        run = (await self.ack(entered["run"]) if activity["mode"] == "learn"
+                               else await self.answer(entered["run"], method=""))
+                    self.assertEqual((run["status"], run["phase"], run["independent_passed"]),
+                                     ("completed", "learned", 0) if method else ("completed", "verified", 2))
+                    route = await self.route(session)
+                self.assertIsNone(route["next_step"])
+                self.assertTrue(all(step["state"] == "done" for step in route["steps"]))

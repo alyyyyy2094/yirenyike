@@ -175,14 +175,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
       }
       if (started !== epoch) return
       if (!session) {
-        let understood: GoalUnderstanding | null = null
-        try {
-          understood = await learningRunsApi.understand(goal.value.trim(), courseId.value)
-        } catch {
-          understood = null
-        }
-        if (started !== epoch) return
-        await applyUnderstanding(understood, started)
+        error.value = '目标会话暂不可用，请重试；已有任务可从列表继续。'
         return
       }
       goalSession.value = session
@@ -192,7 +185,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
         return
       }
       const understood = sessionUnderstanding(session)
-      if (session.status === 'clarify') {
+      if (session.status === 'clarify' || session.plan) {
         understanding.value = understood
         resolution.value = null
         targetResolution.value = null
@@ -237,7 +230,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
         return
       }
       const understood = sessionUnderstanding(updated)
-      if (updated.status === 'clarify') {
+      if (updated.status === 'clarify' || updated.plan) {
         understanding.value = understood
         resolution.value = null
         targetResolution.value = null
@@ -271,12 +264,18 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
       const started = ++epoch
       goalSession.value = session
       const understood = sessionUnderstanding(session)
-      if (session.status === 'clarify') {
+      if (session.status === 'clarify' || session.plan) {
         understanding.value = understood
         return
       }
       await applyUnderstanding(understood, started)
     } catch { /* 恢复失败不覆盖当前输入，用户仍可重新理解。 */ }
+  }
+
+  function acceptConfirmedSession(session: GoalSession) {
+    if (goalSession.value?.id === session.id && goalSession.value.current_turn === session.current_turn) {
+      goalSession.value = session
+    }
   }
 
   /** 学生在歧义列表里明确选择小节后，用该小节 UID 重新解析。 */
@@ -312,7 +311,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   }
 
   return {
-    understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope,
+    understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope, acceptConfirmedSession,
     selectedScope, selectedTargetUid, selectedSectionUid,
     selectedTopic, selectedTarget, sectionOptions,
     confirmedScope, targetConfirmed, resolving, resolve, startSession, clarify, restoreSession, selectSection,

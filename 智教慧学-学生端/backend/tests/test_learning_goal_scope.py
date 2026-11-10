@@ -107,12 +107,12 @@ class GoalScopeTests(unittest.TestCase):
         self.assertEqual(scope.status, "unsupported")
         self.assertEqual(scope.reason, "sequence_mixed")
 
-    def test_section_fallback_uses_existing_target_match(self):
+    def test_section_title_wins_inside_algorithm_name(self):
         scope = self.classify("最短路径算法", _summary("最短路径算法", "计算"))
         self.assertEqual(scope.status, "resolved")
         self.assertEqual(scope.kind, "section")
         self.assertEqual(scope.section_name, "6.5 最短路径")
-        self.assertEqual(scope.reason, "section_match")
+        self.assertEqual(scope.reason, "section_title")
 
     def test_outside_outline_is_unsupported_without_expanding_chapter(self):
         scope = self.classify("二叉搜索树", _summary("二叉搜索树", "学习"))

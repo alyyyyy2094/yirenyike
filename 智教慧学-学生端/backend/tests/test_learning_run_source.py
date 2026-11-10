@@ -154,7 +154,7 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_legacy_create_fingerprint_and_idempotency_are_unchanged(self):
         body = CreateRun(request_id=self.key(), course_id=10, goal='中序遍历', scope='binary_tree.inorder', scope_confirmed=True)
-        old = body.model_dump(exclude={'source'})
+        old = body.model_dump(include={'request_id', 'course_id', 'goal', 'scope', 'scope_confirmed', 'minutes'})
         run = await self.service.create(self.db, 101, body)
         command = self.session.get(LearningCommand, (101, body.request_id))
         self.assertEqual(command.payload_hash, digest(dict(run_id=None, kind='create', body=old)))

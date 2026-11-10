@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from app.core.config import settings
 from app.models.learning_run import LearningGoalSession, LearningGoalSessionTurn
 from app.schemas.learning_goal import (
-    GoalAgentResult, GoalAudit, GoalClarification, GoalConstraint, GoalScope, GoalSession,
+    GoalAgentResult, GoalAudit, GoalClarification, GoalConstraint, GoalPlan, GoalScope, GoalSession,
     GoalSessionTurn, GoalSpan, GoalSummary, GoalUnderstanding, MessageGoalSession,
     StartGoalSession,
 )
@@ -165,11 +165,11 @@ class LearningGoalService:
         full_inventory = complete_inventory(source, [span.model_dump() for span in inventory])
         missing = missing_spans(summary, full_inventory)
         final, added = enforce(summary, missing)
-        scope = await self._classify_scope(db, course_id, source, final)
+        plan = await self._goal_plan(db, course_id, [goal, *(item.answer for item in clarifications)], final)
         return GoalUnderstanding(
             request_id=request_id, status=final.status, object=final.object,
             action=final.action, constraints=final.constraints, uncovered=final.uncovered,
-            question=final.question, scope=scope,
+            question=final.question, scope=plan.scope if plan else None, plan=plan,
             audit=GoalAudit(
                 request_id=request_id, guard="passed", fallback=fallback,
                 model=result.call_record.model, inventory_ok=inventory_ok,
@@ -179,18 +179,18 @@ class LearningGoalService:
             ),
         )
 
-    async def _classify_scope(self, db, course_id: int, source: str,
-                              summary: GoalSummary) -> GoalScope | None:
+    async def _goal_plan(self, db, course_id: int, texts: list[str],
+                         summary: GoalSummary) -> GoalPlan | None:
         """范围判定只读课程图；图不可用时省略 scope，不让目标理解整体失败。"""
         if db is None:
             return None
         from app.services.course_scope import load_scope
-        from app.services.learning_goal_scope import classify_goal_scope
+        from app.services.learning_goal_plan import build_goal_plan
         from app.services.learning_target_service import build_index
 
         try:
             _, graph_data, _ = await load_scope(db, course_id)
-            return classify_goal_scope(build_index(graph_data), course_id, source, summary)
+            return build_goal_plan(build_index(graph_data), course_id, texts, summary)
         except (RuntimeError, ValueError, KeyError, TypeError):
             return None
 
@@ -263,9 +263,16 @@ class LearningGoalService:
             if existing.session_id != session_id or existing.answer != body.message:
                 raise HTTPException(409, '请求标识已用于其他目标会话或补充说明')
             return await self._public_session(db, session)
-        if session.status != 'clarify':
-            raise HTTPException(409, '当前目标会话不需要继续澄清')
-        if session.current_turn >= settings.GOAL_SESSION_TURN_LIMIT:
+        if session.status not in ('clarify', 'intent'):
+            raise HTTPException(409, '当前目标会话不能修订，请重新开始')
+        from app.services.learning_confirmed_goal import session_pending
+        if await session_pending(db, session):
+            raise HTTPException(409, '上一轮目标理解尚未完成')
+        last_index = await db.scalar(select(func.max(LearningGoalSessionTurn.turn_index)).where(
+            LearningGoalSessionTurn.session_id == session.id,
+            LearningGoalSessionTurn.stu_id == student,
+        )) or 0
+        if last_index >= settings.GOAL_SESSION_TURN_LIMIT:
             raise HTTPException(409, f'目标澄清会话已用完（每会话最多 {settings.GOAL_SESSION_TURN_LIMIT} 轮）')
         if await self._daily_usage(db, student) >= settings.GOAL_SESSION_DAILY_TURN_LIMIT:
             raise HTTPException(409, f'目标澄清今日额度已用完（每天 {settings.GOAL_SESSION_DAILY_TURN_LIMIT} 轮）；失败也计入')
@@ -274,14 +281,18 @@ class LearningGoalService:
             LearningGoalSessionTurn.stu_id == student,
             LearningGoalSessionTurn.status == 'completed',
         ).order_by(LearningGoalSessionTurn.turn_index))).scalars().all()
-        current_question = str((session.result or {}).get('question') or '')
+        previous_result = session.result or {}
+        current_question = str(previous_result.get('question') or '这次需要修改哪些要求？')
         clarifications = build_clarifications(previous, current_question, body.message)
         turn = LearningGoalSessionTurn(
             id=uid(), session_id=session.id, stu_id=student, request_id=body.request_id,
-            turn_index=session.current_turn + 1, question=current_question,
+            turn_index=last_index + 1, question=current_question,
             answer=body.message, status='pending', model_reserved=True,
         )
         db.add(turn)
+        if previous_result.get("confirmed"):
+            # 提交修订即暂停旧建议的采纳；已执行任务仍保有自己的版本。
+            session.result = {key: value for key, value in previous_result.items() if key != "confirmed"}
         await db.commit()
         try:
             understanding = await self._understand_goal(
@@ -296,11 +307,25 @@ class LearningGoalService:
         await LearningRunService()._lock_student(db, student)
         turn = await db.get(LearningGoalSessionTurn, turn.id, populate_existing=True)
         session = await db.get(LearningGoalSession, session.id, populate_existing=True)
+        if understanding.plan and previous_result.get("plan"):
+            from app.schemas.learning_goal import ConfirmedGoal
+            from app.services.learning_goal_plan import ACTION, TIME, scope_refs
+            prior = (ConfirmedGoal.model_validate(previous_result["confirmed"])
+                     if previous_result.get("confirmed") else None)
+            previous_plan = prior.plan if prior else GoalPlan.model_validate(previous_result["plan"])
+            plan = understanding.plan
+            if (TIME.search(body.message) and not ACTION.search(body.message)
+                    and previous_plan.scope.reason == "confirmed_option"
+                    and plan.scope.status == "needs_clarification"
+                    and set(ref.uid for ref in scope_refs(previous_plan.scope)).issubset(
+                        ref.uid for ref in scope_refs(plan.scope))):
+                plan.scope = previous_plan.scope
+                understanding.scope = plan.scope
         turn.result = understanding.model_dump()
         turn.call_record = self._call_record(understanding)
         turn.status, turn.finished_at = 'completed', now()
         session.status = understanding.status
-        session.current_turn += 1
+        session.current_turn = turn.turn_index
         session.result = understanding.model_dump()
         await db.commit()
         return await self._public_session(db, session)
@@ -326,6 +351,7 @@ class LearningGoalService:
                     inventory_ok=understanding.audit.inventory_ok)
 
     async def _public_session(self, db, session: LearningGoalSession) -> GoalSession:
+        from app.schemas.learning_goal import ConfirmedGoal
         rows = (await db.execute(select(LearningGoalSessionTurn).where(
             LearningGoalSessionTurn.session_id == session.id,
             LearningGoalSessionTurn.stu_id == session.stu_id,
@@ -348,18 +374,23 @@ class LearningGoalService:
             scope = GoalScope.model_validate(raw_scope) if isinstance(raw_scope, dict) else None
         except ValidationError:
             scope = None
+        pending = any(row.status == 'pending' for row in rows)
         return GoalSession(
             id=session.id, status=session.status, original_goal=session.original_goal,
             object=str(result.get('object') or ''), action=str(result.get('action') or ''),
             constraints=[GoalConstraint(**item) for item in result.get('constraints', [])],
             uncovered=[str(item) for item in result.get('uncovered', [])],
             question=str(result.get('question') or ''), scope=scope,
+            current_turn=session.current_turn, pending=pending,
+            plan=GoalPlan.model_validate(result['plan']) if result.get('plan') else None,
+            confirmed=(ConfirmedGoal.model_validate(result['confirmed'])
+                       if result.get('confirmed') and not pending else None),
             turns=[GoalSessionTurn(
                 id=turn.id, index=turn.turn_index, question=turn.question, answer=turn.answer,
                 status=turn.status,
                 created_at=turn.created_at.isoformat() if turn.created_at else None,
             ) for turn in rows],
-            remaining_turns=max(0, settings.GOAL_SESSION_TURN_LIMIT - session.current_turn),
+            remaining_turns=max(0, settings.GOAL_SESSION_TURN_LIMIT - len(rows)),
             audit=audit, model=audit.model,
             message=messages.get(session.status, ''),
         )
