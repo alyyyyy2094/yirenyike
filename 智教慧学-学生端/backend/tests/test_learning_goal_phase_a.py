@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import httpx
+from fastapi import HTTPException
 import test_mastery_batch
 import test_learning_general
 
@@ -19,7 +20,8 @@ from app.models.learning_run import LearningAttempt, LearningGoalSession, Learni
 from app.models.mistake_pattern import MistakePattern
 from app.models.stuck_point import StuckPoint
 from app.models.user import Student
-from app.schemas.learning_goal import GoalSummary
+from app.schemas.learning_goal import ConfirmGoal, GoalSummary
+from app.services.learning_confirmed_goal import confirmed_from_plan
 from app.services.learning_goal_plan import build_goal_plan, scope_refs
 from app.services.learning_target_service import build_index
 
@@ -81,7 +83,7 @@ class GoalDraftCases(unittest.TestCase):
                                  (case["ordered"], None, case["method"], []))
 
     def test_known_conflicts_do_not_create_a_generic_goal(self):
-        for text in ("用BFS手推6.5", "只练 BFS 代码实现", "用 Floyd 和 Dijkstra 算最短路径",
+        for text in ("用BFS手推6.5", "只练 BFS 代码实现",
                      "复习第3章，不做练习", "只练BFS手推，邻接点降序"):
             with self.subTest(text=text):
                 draft = build_goal_plan(build_index(GRAPH), 10, [text],
@@ -102,7 +104,20 @@ class GoalDraftCases(unittest.TestCase):
         draft = build_goal_plan(build_index(GRAPH), 10, [text],
                                 GoalSummary(status="intent", object="BFS 和 DFS", action="手推"))
         self.assertEqual(draft.scope.section_name, "6.3 图的遍历")
-        self.assertTrue(draft.blockers)
+        self.assertEqual([item.method for item in draft.method_options], ["bfs", "dfs"])
+        self.assertEqual(draft.blockers, [])
+
+    def test_multiple_methods_require_explicit_choice(self):
+        text = "我想同时手推 BFS 和 DFS，重点看访问顺序。"
+        draft = build_goal_plan(build_index(GRAPH), 10, [text],
+                                GoalSummary(status="intent", object="BFS 和 DFS", action="手推"))
+        with self.assertRaises(HTTPException) as missing:
+            confirmed_from_plan(draft, ConfirmGoal(expected_turn=1))
+        self.assertIn("请选择本次使用的算法", missing.exception.detail)
+        confirmed = confirmed_from_plan(draft, ConfirmGoal(expected_turn=1, method="bfs"))
+        self.assertEqual(confirmed.plan.method, "bfs")
+        self.assertEqual(confirmed.plan.scope.section_name, "6.3 图的遍历")
+        self.assertEqual(confirmed.plan.method_options, [])
 
 
 class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
@@ -232,6 +247,19 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.uid = 102
         await self.route(revised, 404)
         await self.req(f"runs/{run['id']}", status=404)
+
+    async def test_old_version_active_task_is_not_offered_as_continue(self):
+        self.load_textbook_snapshot()
+        old = await self.confirm(await self.goal("复习3.1 栈的定义与实现"))
+        step = (await self.route(old))["next_step"]
+        self.assertTrue(step["title"].startswith("3.1 "))
+        old_run = await self.adopt(await self.req("runs", self.create_body(old, step)))
+        self.assertEqual(old_run["status"], "active")
+        new = await self.confirm(await self.goal("复习第3章"))
+        route = await self.route(new)
+        self.assertEqual(route["next_step"]["scope"], step["scope"])
+        self.assertIsNone(route["next_step"]["run_id"])
+        self.assertIn("旧目标版本", route["next_step"]["reason"])
 
     async def test_exclusions_still_apply_when_minutes_are_ignored(self):
         session = await self.confirm(await self.goal("只复习第3章，第6章不要，最多五分钟"), minutes=1)

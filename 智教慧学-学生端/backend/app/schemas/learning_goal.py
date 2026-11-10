@@ -56,6 +56,21 @@ class GoalScope(GoalBody):
     message: Annotated[str, Field(max_length=500)] = ""
 
 
+GoalMethod = Literal["bfs", "dfs", "floyd", "floyd_each", "dijkstra",
+                     "bracket_match", "binary_number", "quick_partition", "prim",
+                     "shell_sort", "binary_insert", "huffman_code",
+                     "doubly_insert", "doubly_delete", "doubly_links"]
+
+
+class GoalMethodOption(GoalBody):
+    """多方法目标待学生选择；只展示后端已审核的方法。"""
+
+    method: GoalMethod
+    name: Annotated[str, Field(min_length=1, max_length=64)]
+    section_uid: Annotated[str, Field(max_length=160)] | None = None
+    section_name: Annotated[str, Field(max_length=255)] | None = None
+
+
 class GoalPlan(GoalBody):
     """可核对的草案；只有会话内确认后的版本可约束任务。"""
 
@@ -64,10 +79,9 @@ class GoalPlan(GoalBody):
     ordered: bool = False
     object: str = ""
     action: str = ""
-    method: Literal["", "bfs", "dfs", "floyd", "floyd_each", "dijkstra",
-                    "bracket_match", "binary_number", "quick_partition", "prim",
-                    "shell_sort", "binary_insert", "huffman_code",
-                    "doubly_insert", "doubly_delete", "doubly_links"] = ""
+    method: GoalMethod | Literal[""] = ""
+    method_options: list[GoalMethodOption] = Field(default_factory=list, max_length=20)
+    method_question: str = ""
     excluded_methods: list[str] = Field(default_factory=list)
     node_uid: str | None = None
     conditions: list[str] = Field(default_factory=list)
@@ -83,6 +97,7 @@ class GoalPlan(GoalBody):
 class ConfirmGoal(GoalBody):
     expected_turn: Annotated[int, Field(ge=1)]
     option_uid: Annotated[str, Field(min_length=1, max_length=160)] | None = None
+    method: GoalMethod | None = None
     minutes: Annotated[int, Field(ge=1, le=120)] = 20
     accept_reading_only: bool = False
 

@@ -40,7 +40,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/goals/sessions', desc: '目标澄清会话：保存原话、问答及目标草案，最多 6 轮/会话、12 轮/24h；需确认后才能按该会话建任务', status: 'live' },
   { method: 'POST', path: '/learning/goals/sessions/{session_id}/messages', desc: '补充或修订本人目标；新版本需重新确认，旧建议不可采纳；同 request_id 幂等，失败也计额', status: 'live' },
   { method: 'GET', path: '/learning/goals/sessions/{session_id}', desc: '只读恢复本人会话、草案、确认版本和剩余轮次；不调用模型、不占额度', status: 'live' },
-  { method: 'POST', path: '/learning/goals/sessions/{session_id}/confirmation', desc: '按 expected_turn 确认本人目标范围和方法；无需填写时长，同版本重复确认幂等', status: 'live' },
+  { method: 'POST', path: '/learning/goals/sessions/{session_id}/confirmation', desc: '按 expected_turn 确认本人目标范围和方法；多方法时必须选择 method_options 中的 method；无需填写时长，同版本重复确认幂等', status: 'live' },
   { method: 'GET', path: '/learning/goals/sessions/{session_id}/route', desc: '按本人确认版本读取路线和唯一下一步；与建任务共用小节、审核能力、可见教材和未见题预检，缺口前置提示', status: 'live' },
   { method: 'POST', path: '/learning/targets/resolve', desc: '通用目标只读解析：课程图稳定 UID、小节、审核能力、可见资源就绪与目标卡本人证据 learner；近邻动作/方法拒绝；前端已接入目标选择、就绪与证据展示', status: 'live' },
   { method: 'POST', path: '/learning/chapters/summary', desc: '章节只读汇总与单节任务序列：小节就绪、本人证据、完成/进行中/未开始与推荐顺序；新增 route 阶段/时间估算/里程碑，每步仍是一个 node:<小节UID> 任务', status: 'live' },

@@ -10,8 +10,8 @@ from app.models.learning_run import LearningGoalSession, LearningGoalSessionTurn
 from app.schemas.learning_goal import ConfirmedGoal, ConfirmedGoalRoute, GoalPlan, GoalRouteStep, GoalScope
 from app.schemas.learning_target import TargetCandidate
 from app.services.learning_chapter_service import (
-    _chapter_rows, _load_runs, _section_summary, build_course_data_index, build_sequence,
-    section_progress, sections_for_chapter,
+    ACTIVE_RUN_STATUSES, _chapter_rows, _load_runs, _section_summary, build_course_data_index,
+    build_sequence, section_progress, sections_for_chapter,
 )
 from app.services.learning_general_resources import ConfirmedInputs, confirmed_inputs
 from app.services.learning_goal_focus import METHOD_NAMES, READABLE_METHODS, READING_ONLY_METHODS
@@ -45,16 +45,38 @@ async def current_confirmation(db, session, version: int) -> ConfirmedGoal:
 
 
 def confirmed_from_plan(plan: GoalPlan, body) -> ConfirmedGoal:
+    chosen_method = False
+    method = getattr(body, "method", None)
+    if plan.method_options:
+        if method is None:
+            raise HTTPException(409, plan.method_question or "请确认本次使用哪一种算法")
+        choice = next((item for item in plan.method_options if item.method == method), None)
+        if choice is None:
+            raise HTTPException(409, "所选算法不在当前候选内")
+        if choice.method in plan.excluded_methods:
+            raise HTTPException(409, "所选算法已被排除")
+        scope = plan.scope
+        if choice.section_uid and choice.section_name:
+            scope = GoalScope(status="resolved", kind="section", reason="confirmed_method",
+                              section_uid=choice.section_uid, section_name=choice.section_name,
+                              message=f"已确认方法：{choice.name}")
+        plan = plan.model_copy(update={
+            "method": choice.method, "method_options": [], "method_question": "",
+            "scope": scope, "node_uid": None,
+        })
+        chosen_method = True
+    elif method is not None:
+        raise HTTPException(409, "当前目标不需要选择算法")
     if plan.blockers:
         raise HTTPException(409, "；".join(plan.blockers))
-    if plan.scope.status == "needs_clarification" and body.option_uid:
+    if not chosen_method and plan.scope.status == "needs_clarification" and body.option_uid:
         choice = next((ref for ref in plan.scope.options if ref.uid == body.option_uid), None)
         if choice is None:
             raise HTTPException(409, "所选范围不在当前候选内")
         scope = GoalScope(status="resolved", kind=choice.kind, reason="confirmed_option",
                           **{f"{choice.kind}_uid": choice.uid, f"{choice.kind}_name": choice.name})
         plan = plan.model_copy(update={"scope": scope, "node_uid": None})
-    elif body.option_uid is not None:
+    elif not chosen_method and body.option_uid is not None:
         raise HTTPException(409, "当前目标范围已明确")
     if plan.scope.status != "resolved":
         raise HTTPException(409, plan.scope.message or "请先明确学习范围")
@@ -193,20 +215,29 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
             progress = section_progress(evidence_runs, capability, method_specific=bool(plan.method))
             summaries.append(_section_summary(section, capability, counts,
                                               evidence, priority, progress))
-            bindings[section_id] = (target_id, matching)
+            bindings[section_id] = (target_id, matching, runs)
         for item in build_sequence(summaries):
             section = next(row for row in summaries if row.section_uid == item.section_uid)
-            target_id, matching = bindings[item.section_uid]
+            target_id, matching, section_runs = bindings[item.section_uid]
             run = next((row for row in reversed(matching)
                         if row.status in ("awaiting_confirmation", "active", "paused", "blocked")), None)
+            matching_ids = {row.id for row in matching}
+            old_active = any(row.status in ACTIVE_RUN_STATUSES and row.id not in matching_ids
+                             for row in section_runs)
             complete = (item.progress.verification_status == "verified"
                         or (confirmed.reading_only and any(row.status == "completed" for row in matching)))
-            reason = (("阅读完成；未计独立通过" if confirmed.reading_only else "已独立验证本目标")
-                      if complete else "继续此确认版本的已有任务" if run else
-                      {"continue_active": "本人在本节有进行中的学习记录",
-                       "weak_evidence": "本人错题或卡点提示本节优先", "review_due": "本人复习已到期",
-                       "history_without_verification": "本人有学习记录，尚缺独立验证"}.get(
-                           item.reason, "本节尚待推进"))
+            if complete:
+                reason = "阅读完成；未计独立通过" if confirmed.reading_only else "已独立验证本目标"
+            elif run:
+                reason = "继续此确认版本的已有任务"
+            elif old_active and item.reason == "continue_active":
+                reason = "本人有该节旧目标版本的任务；本目标将新建任务"
+            else:
+                reason = {
+                    "continue_active": "本人在本节有进行中的学习记录",
+                    "weak_evidence": "本人错题或卡点提示本节优先", "review_due": "本人复习已到期",
+                    "history_without_verification": "本人有学习记录，尚缺独立验证",
+                }.get(item.reason, "本节尚待推进")
             if plan.ordered and not complete:
                 reason = "按已确认顺序；" + reason
             if section.capability_id == "tree.huffman_wpl":

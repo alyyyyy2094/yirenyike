@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import re
 
-from app.schemas.learning_goal import GoalPlan, GoalScope, GoalScopeOption, GoalSummary
+from app.schemas.learning_goal import (
+    GoalMethodOption, GoalPlan, GoalScope, GoalScopeOption, GoalSummary,
+)
 from app.services.learning_goal_focus import METHOD_NAMES, READING_ONLY_METHODS, doubly_method, focus_gap_message, known_focus_gaps
 from app.services.learning_goal_scope import (
     CHAPTER_MARKERS, CHAPTER_NUMBER, COURSE_MARKERS, _chapter_rows, _options,
@@ -191,8 +193,6 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         gap = "当前 Floyd 题核验指定一轮与最终矩阵，暂无逐轮提交并独立验证的题。"
     if linked and re.search(r"循环双链|哨兵|头结点|尾结点|表头|表尾|头部|尾部|空表", focus_text):
         gap = "当前双链表指针题核验中间结点，暂无该边界条件的独立验证题。"
-    if len(methods) > 1:
-        blockers.append("请确认本次使用哪一种算法；当前不能将不同方法混在同一个任务里。")
     if excluded_methods and not method:
         blockers.append("请明确保留的算法；小节通用活动可能使用已排除的方法。")
     if method:
@@ -227,9 +227,22 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         if (scope.section_name or "").startswith("5.6 ") else
         "完成小节活动及未受助独立验证"
     )
+    method_options = []
+    method_question = ""
+    if len(methods) > 1:
+        for name in sorted(methods):
+            section = _section_by_code(index, METHOD_SECTION[name])
+            method_options.append(GoalMethodOption(
+                method=name, name=METHOD_NAMES[name],
+                section_uid=(section or {}).get("uid"),
+                section_name=(section or {}).get("name"),
+            ))
+        method_question = "请选择本次使用的算法；当前不能将不同方法混在同一个任务里。"
     return GoalPlan(
         scope=scope, excluded=list(excluded.values()), ordered=scope.reason == "sequence",
-        object=summary.object, action=action, method=method, excluded_methods=sorted(excluded_methods),
+        object=summary.object, action=action, method=method,
+        method_options=method_options, method_question=method_question,
+        excluded_methods=sorted(excluded_methods),
         node_uid=node_uid,
         conditions=list(dict.fromkeys(
             item.quote for item in summary.constraints

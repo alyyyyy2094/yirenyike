@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { learningRunsApi, type ConfirmedGoalRoute, type ConfirmedGoalStep, type GoalSession } from '@/api/learningRuns'
+import { learningRunsApi, type ConfirmedGoalRoute, type ConfirmedGoalStep, type GoalMethod, type GoalSession } from '@/api/learningRuns'
 
 const props = defineProps<{ session: GoalSession; disabled: boolean }>()
 const emit = defineEmits<{
@@ -11,15 +11,20 @@ const busy = ref(false)
 const route = ref<ConfirmedGoalRoute | null>(null)
 const error = ref('')
 const option = ref('')
-const methodNames = {
+const methodChoice = ref<GoalMethod | ''>('')
+const methodNames: Record<string, string> = {
   bfs: 'BFS 手推', dfs: 'DFS', floyd: 'Floyd 距离矩阵', dijkstra: 'Dijkstra',
   doubly_insert: '双链表插入指针', doubly_delete: '双链表删除指针', doubly_links: '双链表插入和删除指针',
 }
 const states = { done: '已完成', continue: '可继续', start: '可开始', later: '后续', blocked: '暂不可安排' }
 const plan = computed(() => props.session.confirmed?.plan ?? props.session.plan)
-const method = computed(() => plan.value?.method ? methodNames[plan.value.method] : '')
-const partial = computed(() => plan.value?.method === 'dfs' || plan.value?.method === 'dijkstra')
-const optionalReading = computed(() => plan.value?.method === 'floyd')
+const methodOptions = computed(() => plan.value?.method_options ?? [])
+const selectedMethod = computed(() => plan.value?.method || methodChoice.value)
+const method = computed(() => selectedMethod.value
+  ? (methodNames[selectedMethod.value] ?? selectedMethod.value)
+  : '')
+const partial = computed(() => selectedMethod.value === 'dfs' || selectedMethod.value === 'dijkstra')
+const optionalReading = computed(() => selectedMethod.value === 'floyd')
 const scopeText = computed(() => {
   const scope = plan.value?.scope
   if (!scope) return ''
@@ -28,7 +33,8 @@ const scopeText = computed(() => {
     ?? (scope.status === 'resolved' ? scope.options.map(item => item.name).join(plan.value?.ordered ? ' → ' : '、') : '')
 })
 const canConfirm = computed(() => !!plan.value && !plan.value.blockers.length && !props.session.pending
-  && (plan.value.scope.status === 'resolved' || !!option.value))
+  && (plan.value.scope.status === 'resolved' || !!option.value)
+  && (!methodOptions.value.length || !!methodChoice.value))
 let epoch = 0
 
 function message(failure: unknown, fallback: string) {
@@ -63,6 +69,7 @@ async function confirm(readingOnly = partial.value) {
     const result = await learningRunsApi.confirmGoalSession(id, {
       expected_turn: current_turn,
       ...(option.value ? { option_uid: option.value } : {}),
+      ...(methodChoice.value ? { method: methodChoice.value } : {}),
       accept_reading_only: readingOnly,
     })
     if (started === epoch) emit('confirmed', result)
@@ -76,6 +83,7 @@ async function confirm(readingOnly = partial.value) {
 watch(() => [props.session.id, props.session.current_turn, props.session.confirmed?.version, props.session.pending], () => {
   ++epoch
   option.value = ''
+  methodChoice.value = ''
   route.value = null
   busy.value = false
   error.value = ''
@@ -95,6 +103,14 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
         <option v-for="item in plan.scope.options" :key="item.uid" :value="item.uid">{{ item.name }}</option>
       </select>
     </label>
+    <label v-if="!session.confirmed && plan.method_options?.length">
+      请选择本次使用的算法
+      <select v-model="methodChoice" :disabled="disabled || busy">
+        <option value="">请选择</option>
+        <option v-for="item in (plan.method_options ?? [])" :key="item.method" :value="item.method">{{ item.name }}</option>
+      </select>
+    </label>
+    <p v-if="!session.confirmed && plan.method_question" class="muted">{{ plan.method_question }}</p>
     <p v-if="plan.excluded.length">排除：{{ plan.excluded.map(item => item.name).join('、') }}</p>
     <p v-if="plan.excluded_methods.length">排除方法：{{ plan.excluded_methods.map(item => item.toUpperCase()).join('、') }}</p>
     <details v-if="plan.quotes.length">
