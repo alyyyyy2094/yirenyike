@@ -71,7 +71,7 @@ class LearningAgentDecisionService:
         diagnosis = await db.get(LearningDiagnosis, row.diagnosis_id, populate_existing=True)
         if not diagnosis or diagnosis.stu_id != run.stu_id or diagnosis.run_id != run.id or diagnosis.status != 'completed':
             raise HTTPException(409, '诊断尚未就绪')
-        resources = await self.control._resources(db, run.course_id, run.scope)
+        resources = await self.control._run_resources(db, run)
         used = {a.resource_id for a in activities}
         candidates = [dict(candidate_id=r.id, resource_version=r.version, title=r.title,
             modes=[m for m in r.modes if m in ('learn', 'practice')], minutes=r.estimated_minutes)

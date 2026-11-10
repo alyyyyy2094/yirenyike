@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-10）：目标驱动学习闭环阶段 A 接通确认版本、路线和任务校验；BFS 手推同方法验证，Floyd 缺验证时可另行确认仅阅读。
+
 - docs（2026-11-10）：新增[目标驱动学习闭环交付计划](docs/plans/一人一课-目标驱动学习闭环交付计划-2026-11-10.md)，明确目标约束、个性化学习样板、能力覆盖及分层验收。
 
 - feat（2026-11-09）：完成 P1 本人资料进入小节来源：小节诊断新增 `personal_material`，问答/辅导引用侧为 `personal`；只取本人、当前课程图、章节路径或正文匹配当前小节的切片，最多 1 条，与教材/规则合计最多 4 条。Agent `SectionQaSource`/`SectionTutoringSource` 支持 `textbook/personal/rule`，E 盘运行副本已同步并重启。后端 902 项、Agent 195 项、前端 231 项、`vue-tsc` 通过；真实 HTTP 诊断返回本人资料 437，`/sections/ask` 真实模型明确引用个人笔记，清理后删除本人切片；未用真实上传 API 造数、未单独测试多轮 tutor personal 引用。

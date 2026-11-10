@@ -1,0 +1,168 @@
+"""把目标会话收敛为可核对的安排依据；原话按轮次处理。"""
+from __future__ import annotations
+
+import re
+
+from app.schemas.learning_goal import GoalPlan, GoalScope, GoalScopeOption, GoalSummary
+from app.schemas.learning_target import ResolveTarget
+from app.services.learning_goal_scope import (
+    CHAPTER_MARKERS, CHAPTER_NUMBER, COURSE_MARKERS, _chapter_rows, _options,
+    _section_by_code, _section_codes, classify_goal_scope,
+)
+from app.services.learning_target_service import match_target
+
+METHODS = {
+    "bfs": re.compile(r"(?<![a-z0-9])BFS(?![a-z0-9])|广度优先(?:搜索|遍历)?", re.I),
+    "dfs": re.compile(r"(?<![a-z0-9])DFS(?![a-z0-9])|深度优先(?:搜索|遍历)?", re.I),
+    "floyd": re.compile(r"Floyd|弗洛伊德", re.I),
+    "dijkstra": re.compile(r"Dijkstra|迪杰斯特拉", re.I),
+}
+METHOD_NAMES = {"bfs": "BFS 手推", "dfs": "DFS", "floyd": "Floyd 各点对", "dijkstra": "Dijkstra"}
+METHOD_SECTION = {"bfs": "6.3", "dfs": "6.3", "floyd": "6.5", "dijkstra": "6.5"}
+TIME = re.compile(r"(\d+(?:\.\d+)?)\s*(分钟|小时|分(?!钟|钟数))")
+TIME_FILLER = re.compile(r"(?:这次|本次|今天|我|仅有|只有|最多|时间|时长|改成|改为|"
+                         r"用|还剩|大约|左右|以内|内|[:：\s])*")
+ACTION = re.compile(r"手推|推演|实现|编程|编写|复习|练习|练|学习|理解|计算|算")
+NEG = re.compile(r"不(?:要|学|看|做|练|复习|用|包括|包含|涉及)|排除|跳过|去掉")
+REINTRODUCE = re.compile(r"(?:重新|也|仍然|还是|保留)(?:要|学|练|复习|包含|加上)|(?:加回|恢复)")
+HARD_DETAIL = re.compile(
+    r"必须|不能|不得|一律|截止|明天|后天|每周|每天|降序|逆序|有向图|非连通|"
+    r"邻接矩阵|从(?:顶点|节点|结点)|初始状态|(?:[零一二两三四五六七八九十]+)分钟"
+    r"|(?:至少|不少于).*分钟|(?:\d+|[一二两三四五六七八九十]+)道"
+    r"|只(?:想|要)?(?:阅读|看|读)|(?:只|必须).*?(?:定义|概念)(?:$|即可)"
+)
+
+
+def _refs(index, text: str) -> list[GoalScopeOption]:
+    numbers = {int(value) for value in CHAPTER_NUMBER.findall(text)}
+    chapters = [row for number, _, row in _chapter_rows(index) if number in numbers]
+    sections, _ = _section_codes(index, text)
+    return [*_options(chapters, "chapter"), *_options(sections, "section")]
+
+
+def scope_refs(scope: GoalScope) -> list[GoalScopeOption]:
+    if scope.kind == "section" and scope.section_uid and scope.section_name:
+        return [GoalScopeOption(kind="section", uid=scope.section_uid, name=scope.section_name)]
+    if scope.kind == "chapter" and scope.chapter_uid and scope.chapter_name:
+        return [GoalScopeOption(kind="chapter", uid=scope.chapter_uid, name=scope.chapter_name)]
+    return scope.options
+
+
+def _parts(text: str) -> list[str]:
+    return [piece.strip() for piece in re.split(
+        r"[，,。；;！？!？\n]+|(?:却|但)(?=不)|(?<=章)(?=(?:不(?:要|学|练|复习)|跳过)\s*第)", text,
+    ) if piece.strip()]
+
+
+def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummary) -> GoalPlan:
+    scope_text = ""
+    action = summary.action
+    methods: set[str] = set()
+    excluded_methods: set[str] = set()
+    excluded: dict[str, GoalScopeOption] = {}
+    unhandled_exclusions: list[str] = []
+    details: list[str] = []
+    preferences: list[str] = []
+    minutes = None
+    for turn_index, text in enumerate(texts):
+        positive = []
+        current_methods: set[str] = set()
+        for part in _parts(text):
+            refs = _refs(index, part)
+            tokens = {name for name, pattern in METHODS.items() if pattern.search(part)}
+            if NEG.search(part) or part.endswith("除外"):
+                # 对混合表达宁可追问，不能把被排除对象变成安排。
+                if re.search(r"(?:但|而|只)(?:学|练|做|复习)", part):
+                    unhandled_exclusions.append(part)
+                    continue
+                excluded.update((ref.uid, ref) for ref in refs)
+                excluded_methods.update(tokens)
+                if not refs and not tokens:
+                    unhandled_exclusions.append(part)
+                continue
+            if REINTRODUCE.search(part):
+                for ref in refs:
+                    excluded.pop(ref.uid, None)
+                excluded_methods.difference_update(tokens)
+            if turn_index and re.search(r"改用|换成|改为", part):
+                excluded_methods.difference_update(tokens)
+            if HARD_DETAIL.search(part) and not re.fullmatch(r"必须(?:先|按)?\s*第\s*\d+\s*章", part):
+                if not part.startswith(("最好", "希望", "如果可以")):
+                    details.append(part)
+            if part.startswith(("最好", "希望", "如果可以", "尽量")):
+                preferences.append(part)
+                continue
+            time = TIME.search(part)
+            if time:
+                amount = float(time.group(1)) * (60 if time.group(2) == "小时" else 1)
+                minutes = int(amount)
+                part = TIME.sub("", part)
+                if TIME_FILLER.fullmatch(part):
+                    continue
+            positive.append(part)
+            current_methods.update(tokens)
+        effective = "，".join(positive)
+        explicit_scope = (CHAPTER_NUMBER.search(effective) or _section_codes(index, effective)[0]
+                          or any(word in effective for word in (*CHAPTER_MARKERS, *COURSE_MARKERS)))
+        if not turn_index or explicit_scope or (current_methods and not scope_text):
+            scope_text = effective
+        elif current_methods and re.search(r"改|换|改用|只", effective):
+            # 指定新方法可以替换方法；显式章/节范围仍保留，随后检查是否冲突。
+            if not (_refs(index, scope_text) or any(word in scope_text for word in COURSE_MARKERS)):
+                scope_text = effective
+        elif re.search(r"(?:改|换)(?:学|练|复习)|(?:改成|改为|换成)?只(?:学|练|复习)", effective):
+            scope_text = effective
+        explicit_action = ACTION.search(effective)
+        if explicit_action and (turn_index or not action):
+            action = explicit_action.group()
+        if current_methods:
+            methods = current_methods
+
+    methods.difference_update(excluded_methods)
+    blockers = [f"请明确如何处理排除要求：「{item}」。" for item in unhandled_exclusions]
+    blockers += [f"当前不能核验条件「{item}」，请明确或调整后再安排。" for item in details]
+    scope = classify_goal_scope(index, course_id, scope_text, summary)
+    method = next(iter(methods)) if len(methods) == 1 else ""
+    node_uid = None
+    if len(methods) > 1:
+        blockers.append("请确认本次使用哪一种算法；当前不能将不同方法混在同一个任务里。")
+    if excluded_methods and not method:
+        blockers.append("请明确保留的算法；小节通用活动可能使用已排除的方法。")
+    if method:
+        section = _section_by_code(index, METHOD_SECTION[method])
+        explicit = _refs(index, scope_text)
+        if (section is None or (explicit and any(
+                ref.kind != "section" or ref.uid != section.get("uid") for ref in explicit))
+                or scope.kind == "course"):
+            blockers.append("指定算法与章/节范围需要分开确认，当前不能安全地合并安排。")
+        else:
+            scope = classify_goal_scope(index, course_id, METHOD_SECTION[method], summary)
+        if method in ("bfs", "dfs") and "最短路径" in scope_text:
+            blockers.append("图遍历手推和最短路径是不同目标，请确认要做哪一种。")
+        if method == "bfs" and re.search(r"实现|编写|编程|代码", scope_text):
+            blockers.append("BFS 代码实现暂无可核验活动；本次开放的是手推访问顺序。")
+        if method == "dijkstra" and re.search(r"各点对|任意两点|负权", scope_text):
+            blockers.append("现有 Dijkstra 教材只覆盖非负边权图的单源方法，请明确适用条件。")
+    elif scope.kind == "section" and scope.reason == "section_match":
+        match = match_target(index, ResolveTarget(
+            course_id=course_id, goal=scope_text[:400], object=summary.object,
+            action=action, constraints=[item.text for item in summary.constraints][:8],
+        ))
+        if match.node and match.status == "resolved":
+            node_uid = str(match.node.get("uid") or "") or None
+    if minutes is not None and not 1 <= minutes <= 120:
+        blockers.append("本次可用时间需在 1–120 分钟内，请补充本次时长。")
+    if not method and re.search(r"实现|编写|编程|代码", action):
+        blockers.append("通用任务暂不能核验代码实现，请确认是否改为手推或概念学习。")
+    evidence = (
+        "两道不同且未受助的 BFS 新图访问顺序题" if method == "bfs" else
+        "可核对阅读完成；该方法暂无独立验证" if method else
+        "完成小节活动及未受助独立验证"
+    )
+    return GoalPlan(
+        scope=scope, excluded=list(excluded.values()), ordered=scope.reason == "sequence",
+        object=summary.object, action=action, method=method, excluded_methods=sorted(excluded_methods),
+        node_uid=node_uid,
+        conditions=[item.quote for item in summary.constraints], preferences=preferences,
+        quotes=texts, minutes=minutes, blockers=blockers, evidence=evidence,
+    )

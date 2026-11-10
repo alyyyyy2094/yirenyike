@@ -20,7 +20,7 @@ from app.services.daily_service import DailyService
 from app.services.learning_catalog import SCOPE, digest, resource_version, verify_catalog
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
-from app.services.learning_general_resources import prepare_general
+from app.services.learning_general_resources import exposed_rule_variants, prepare_general
 from app.services.mastery_service import MasteryService
 from app.services.plan_service import PlanService
 from app.services.planning_client import PlanningClient
@@ -102,7 +102,7 @@ class LearningRunService:
 
     async def _resources(self, db, course_id, scope=SCOPE):
         rows = list((await db.execute(select(LearningResource).where(LearningResource.course_id == course_id, LearningResource.scope == scope).order_by(LearningResource.code).execution_options(populate_existing=True))).scalars().all())
-        if not rows or len(rows) > 100:
+        if not rows or (not scope.startswith("node:") and len(rows) > 100):
             raise HTTPException(409, "本专题审核资源数量不符合接入要求")
         for row in rows:
             if not row.reviewed or row.scope != scope or resource_version(row) != row.version:
@@ -115,7 +115,47 @@ class LearningRunService:
             raise HTTPException(409, "活动资源已不可用")
         if row.version != activity.resource_version or row.version != resource_version(row):
             raise HTTPException(409, "活动资源版本已变化，请重新规划")
+        await self._validate_bound_resource(db, run, row)
         return row
+
+    async def _run_resources(self, db, run):
+        inputs = run.planning_input or {}
+        if "bound_resources" not in inputs:
+            return [row for row in await self._resources(db, run.course_id, run.scope)
+                    if not (row.content or {}).get("method")]
+        versions = inputs["bound_resources"]
+        return list((await db.execute(select(LearningResource).where(
+            LearningResource.id.in_(list(versions)), LearningResource.course_id == run.course_id,
+            LearningResource.scope == run.scope, LearningResource.reviewed.is_(True),
+        ).order_by(LearningResource.code).execution_options(populate_existing=True))).scalars().all())
+
+    async def _validate_bound_resource(self, db, run, row):
+        inputs = run.planning_input or {}
+        if "bound_resources" not in inputs:
+            if (row.content or {}).get("method"):
+                raise HTTPException(409, "活动资源不属于本任务方法")
+            return
+        method = inputs.get("general_method")
+        if (inputs["bound_resources"].get(row.id) != row.version or
+                (row.content or {}).get("method") != method or resource_version(row) != row.version):
+            raise HTTPException(409, "资源与本次确认的活动或方法不一致")
+        if method == "bfs" and row.kind == "question":
+            source = row.content.get("source", {})
+            if source.get("rule_id") != "section.6.3.v1" or source.get("instance", {}).get("method") != "bfs":
+                raise HTTPException(409, "此题不能用于 BFS 独立验证")
+        if row.kind == "material":
+            from app.models.document_chunk import DocumentChunkRow
+            from app.services.learning_general_resources import reading_excerpt
+            chunk = (await db.execute(select(DocumentChunkRow).where(
+                DocumentChunkRow.id == row.content.get("source", {}).get("chunk_id"),
+                DocumentChunkRow.kg_graph_id == run.kg_id,
+                visible(DocumentChunkRow, run.stu_id),
+            ).execution_options(populate_existing=True))).scalars().first()
+            metadata = (chunk.chunk_metadata or {}) if chunk else {}
+            if (not chunk or not str(metadata.get("source") or "").endswith("数据结构教材.md")
+                    or inputs["target"]["section_name"] not in str(metadata.get("chapter_path") or "")
+                    or reading_excerpt(chunk.chunk_text or "", method or "") != row.content.get("body")):
+                raise HTTPException(409, "教材不可见或内容已变化，请重新核对目标")
 
     async def _activities(self, db, run):
         return list((await db.execute(select(LearningActivity).where(LearningActivity.run_id == run.id,
@@ -126,8 +166,10 @@ class LearningRunService:
 
     async def _command(self, db, student, run_id, kind, body):
         content = body.model_dump()
-        if kind == 'create' and content.get('source') is None:
-            content.pop('source', None)
+        if kind == 'create':
+            for field in ('source', 'confirmed_goal'):
+                if content.get(field) is None:
+                    content.pop(field, None)
         # 新的可选前文不能改变历史独立提问的命令指纹。
         if kind.startswith('tutor:') and content.get('reply_to_id') is None:
             content.pop('reply_to_id', None)
@@ -168,7 +210,8 @@ class LearningRunService:
         decisions = await public_decisions(db, run)
         from app.services.learning_run_source import public_source
         source = await public_source(db, run)
-        return dict(source=source, agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
+        return dict(source=source, confirmed_goal=(run.planning_input or {}).get("confirmed_goal"),
+                    agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
                     version=run.version, status=run.status, phase=run.phase, gaps=run.gaps,
                     created_at=run.created_at.isoformat(), updated_at=run.updated_at.isoformat(),
                     proposal=dict(decision_id=run.proposal["decision_id"], goal_summary=run.proposal["goal_summary"],
@@ -219,7 +262,22 @@ class LearningRunService:
         if prior:
             return await self.read(db, student, prior.run_id)
         course = await self._course(db, student, body.course_id)
+        if body.confirmed_goal:
+            from app.services.learning_confirmed_goal import build_confirmed_route, current_confirmation, owned_session
+            ref = body.confirmed_goal
+            session = await owned_session(db, student, ref.session_id)
+            confirmed = await current_confirmation(db, session, ref.version)
+            if body.source or session.course_id != body.course_id or body.minutes != confirmed.minutes:
+                raise HTTPException(409, "任务课程、来源或时长与已确认目标不一致")
+            route = await build_confirmed_route(db, student, course, session.id, confirmed)
+            step = route.next_step
+            if not step or step.scope != body.scope or step.state != "start":
+                raise HTTPException(409, "当前范围不能开始新任务，请按已确认路线的下一步继续")
+            return await self._create_general(db, student, body, course, fingerprint, confirmed, step.title)
         if body.scope.startswith("node:"):
+            from app.services.learning_goal_plan import METHODS
+            if any(pattern.search(body.goal) for pattern in METHODS.values()):
+                raise HTTPException(409, "指定算法的方法目标请先在学习目标入口核对并确认")
             if body.source:
                 raise HTTPException(422, "通用目标暂不支持卡点/技能树/复习/计划项来源")
             return await self._create_general(db, student, body, course, fingerprint)
@@ -244,7 +302,8 @@ class LearningRunService:
         await self._call_planner(db, student, run.id, payload)
         return await self.read(db, student, run.id)
 
-    async def _create_general(self, db, student, body, course, fingerprint):
+    async def _create_general(self, db, student, body, course, fingerprint,
+                              confirmed=None, step_title: str = ""):
         """通用任务：已确认 UID + 教材/练习快照 + 确定性安排，不调用模型。"""
         from app.schemas.learning_target import ResolveTarget
         from app.services.learning_agent_budget import new_policy
@@ -261,9 +320,21 @@ class LearningRunService:
         candidate = resolution.candidates[0]
         if candidate.node_uid != node_uid:
             raise HTTPException(409, "目标节点与已确认范围不一致")
-        plan = await prepare_general(db, course, student, candidate, body.goal, body.minutes, body.request_id)
+        goal = body.goal
+        options = {}
+        if confirmed:
+            from app.services.learning_goal_plan import METHOD_NAMES
+            method = confirmed.plan.method
+            goal = f"{step_title} · {METHOD_NAMES[method] if method else confirmed.plan.action}"
+            options = {"method": method, "reading_only": confirmed.reading_only}
+        plan = await prepare_general(db, course, student, candidate, goal, body.minutes, body.request_id, **options)
+        if confirmed:
+            plan.planning_input["confirmed_goal"] = {
+                **confirmed.model_dump(), "session_id": body.confirmed_goal.session_id,
+            }
+            plan.planning_input["bound_resources"] = {row.id: row.version for row in plan.resources}
         run = LearningRun(
-            id=uid(), stu_id=student, course_id=body.course_id, goal=body.goal,
+            id=uid(), stu_id=student, course_id=body.course_id, goal=goal,
             scope=body.scope, agent_policy=new_policy(), minutes=body.minutes,
             kg_id=course.kg_id, node_name=candidate.node_name, node_uid=candidate.node_uid,
             version=1, goal_version=1, planning_requests=0,
@@ -426,7 +497,9 @@ class LearningRunService:
         modes = policy.get("prefix_modes", ["learn"]) + ["independent_check"] * required_checks(run)
         if [step.get("mode") for step in steps] != modes:
             raise HTTPException(409, "活动组成不符合通用学习策略")
-        resources = {row.id: row for row in await self._resources(db, run.course_id, run.scope)}
+        resources = {row.id: row for row in await self._run_resources(db, run)}
+        seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
+                         if (run.planning_input or {}).get("general_method") else set())
         used, suggestions, shapes, total = set(), set(), set(), 0
         for step in steps:
             resource = resources.get(step.get("candidate_id"))
@@ -435,11 +508,12 @@ class LearningRunService:
                     or step.get("suggestion_id") in suggestions or not step.get("suggestion_id")):
                 raise HTTPException(409, "通用候选身份、用途或版本不符合要求")
             used.add(resource.id)
+            await self._validate_bound_resource(db, run, resource)
             suggestions.add(step["suggestion_id"])
             total += resource.estimated_minutes
             if step.get("mode") == "independent_check":
                 exposure = await db.get(LearningExposure, (run.stu_id, resource.id))
-                if exposure or not variant(resource) or variant(resource) in shapes:
+                if exposure or not variant(resource) or variant(resource) in shapes or variant(resource) in seen_variants:
                     raise HTTPException(409, "通用验证题已见、用过帮助或变式重复")
                 shapes.add(variant(resource))
         if total > run.minutes:
@@ -458,6 +532,12 @@ class LearningRunService:
                 raise HTTPException(409, "没有可确认的当前建议")
             from app.services.learning_run_source import validate
             await validate(db, run)
+            ref = (run.planning_input or {}).get("confirmed_goal")
+            if ref:
+                from app.services.learning_confirmed_goal import route_for_version
+                route = await route_for_version(db, student, ref["session_id"], ref["version"])
+                if not route.next_step or route.next_step.run_id != run.id:
+                    raise HTTPException(409, "此建议已不属于确认路线的下一步")
             if self._is_general(run):
                 await self._validate_general_proposal(db, run, run.proposal)
             else:
@@ -517,7 +597,11 @@ class LearningRunService:
         resource = await self._resource(db, run, activity)
         if not prior:
             exposure = await db.get(LearningExposure, (student, resource.id))
-            if activity.mode == "independent_check" and exposure and exposure.activity_id != activity.id:
+            cross_mode_seen = (activity.mode == "independent_check"
+                               and (run.planning_input or {}).get("general_method")
+                               and variant(resource) in await exposed_rule_variants(
+                                   db, student, run.course_id, except_activity=activity.id))
+            if activity.mode == "independent_check" and (cross_mode_seen or (exposure and exposure.activity_id != activity.id)):
                 activity.status = "replaced"
                 await self._replacement(db, run, activity)
                 await self._advance(db, run)
@@ -721,11 +805,24 @@ class LearningRunService:
     async def _replacement(self, db, run, failed):
         activities = await self._activities(db, run)
         used = {a.resource_id for a in activities}
-        resources = await self._resources(db, run.course_id, run.scope)
+        resources = await self._run_resources(db, run)
         used_shapes = {variant(r) for r in resources if r.id in used}
         exposed = set((await db.execute(select(LearningExposure.resource_id).where(LearningExposure.stu_id == run.stu_id,
                     LearningExposure.resource_id.in_([r.id for r in resources])))).scalars().all())
-        replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed and variant(r) and variant(r) not in used_shapes), None)
+        seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
+                         if (run.planning_input or {}).get("general_method") else set())
+        replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed
+                            and variant(r) and variant(r) not in used_shapes | seen_variants), None)
+        if replacement and (run.planning_input or {}).get("confirmed_goal"):
+            by_id = {row.id: row for row in resources}
+            if any(activity.resource_id not in by_id for activity in activities):
+                replacement = None
+            elif sum(by_id[activity.resource_id].estimated_minutes for activity in activities
+                     ) + replacement.estimated_minutes > run.minutes:
+                run.gaps = ["剩余时间不足以追加未受助验证题，请确认新的时长；本次不降低验证要求。"]
+                return
+        if replacement:
+            await self._validate_bound_resource(db, run, replacement)
         if replacement:
             db.add(LearningActivity(id=uid(), stu_id=run.stu_id, run_id=run.id, position=max(a.position for a in activities) + 1,
                 resource_id=replacement.id, resource_version=replacement.version, mode="independent_check", status="pending"))
@@ -749,4 +846,4 @@ class LearningRunService:
             run.status, run.phase, run.gaps = "completed", "verified", []
         else:
             run.status, run.phase = "blocked", "needs_resources"
-            run.gaps = ["独立验证证据不足，请补齐新题；当前不判定任务完成"]
+            run.gaps = run.gaps or ["独立验证证据不足，请补齐新题；当前不判定任务完成"]

@@ -290,7 +290,8 @@ def rule_meta(capability_id: str) -> tuple[str, str]:
     return rule_id, version
 
 
-def generate_variants(capability_id: str, count: int, seed_prefix: str) -> list[VerificationInstance]:
+def generate_variants(capability_id: str, count: int, seed_prefix: str,
+                      method: str | None = None) -> list[VerificationInstance]:
     """生成至少 count 个结构签名不同的实例；同一 seed_prefix 可复现。"""
     rules = _all_rules()
     if capability_id not in rules:
@@ -298,8 +299,10 @@ def generate_variants(capability_id: str, count: int, seed_prefix: str) -> list[
     _, _, generator = rules[capability_id]
     result: list[VerificationInstance] = []
     seen: set[str] = set()
-    for index in range(max(count * 5, 10)):
+    for index in range(max(count * (12 if method else 5), 10)):
         instance = generator(f"{seed_prefix}:{index}", 2 if index % 3 else 3)
+        if method and instance.source.get("instance", {}).get("method") != method:
+            continue
         if instance.signature in seen:
             continue
         seen.add(instance.signature)

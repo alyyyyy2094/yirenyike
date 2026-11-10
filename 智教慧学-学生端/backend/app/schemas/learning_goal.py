@@ -56,6 +56,57 @@ class GoalScope(GoalBody):
     message: Annotated[str, Field(max_length=500)] = ""
 
 
+class GoalPlan(GoalBody):
+    """可核对的草案；只有会话内确认后的版本可约束任务。"""
+
+    scope: GoalScope
+    excluded: list[GoalScopeOption] = Field(default_factory=list)
+    ordered: bool = False
+    object: str = ""
+    action: str = ""
+    method: Literal["", "bfs", "dfs", "floyd", "dijkstra"] = ""
+    excluded_methods: list[str] = Field(default_factory=list)
+    node_uid: str | None = None
+    conditions: list[str] = Field(default_factory=list)
+    preferences: list[str] = Field(default_factory=list)
+    quotes: list[str] = Field(default_factory=list)
+    minutes: int | None = None
+    suggested_minutes: int | None = None
+    blockers: list[str] = Field(default_factory=list)
+    evidence: str = "完成小节活动及未受助独立验证"
+
+
+class ConfirmGoal(GoalBody):
+    expected_turn: Annotated[int, Field(ge=1)]
+    option_uid: Annotated[str, Field(min_length=1, max_length=160)] | None = None
+    minutes: Annotated[int, Field(ge=1, le=120)] = 20
+    accept_reading_only: bool = False
+
+
+class ConfirmedGoal(GoalBody):
+    version: int
+    plan: GoalPlan
+    minutes: int
+    reading_only: bool = False
+
+
+class GoalRouteStep(GoalBody):
+    section_uid: str
+    title: str
+    scope: str
+    reason: str
+    minutes: int
+    state: Literal["start", "continue", "done", "later", "blocked"]
+    run_id: str | None = None
+
+
+class ConfirmedGoalRoute(GoalBody):
+    version: int
+    steps: list[GoalRouteStep] = Field(default_factory=list)
+    next_step: GoalRouteStep | None = None
+    gaps: list[str] = Field(default_factory=list)
+
+
 class GoalSummary(GoalBody):
     status: Literal["intent", "clarify", "reject"]
     object: str = ""
@@ -142,6 +193,7 @@ class GoalUnderstanding(GoalBody):
     uncovered: list[str] = Field(default_factory=list)
     question: str = ""
     scope: GoalScope | None = None
+    plan: GoalPlan | None = None
     audit: GoalAudit
 
 
@@ -194,6 +246,10 @@ class GoalSession(GoalBody):
     uncovered: list[str] = Field(default_factory=list)
     question: str = ""
     scope: GoalScope | None = None
+    current_turn: int = 0
+    pending: bool = False
+    plan: GoalPlan | None = None
+    confirmed: ConfirmedGoal | None = None
     turns: list[GoalSessionTurn] = Field(default_factory=list)
     remaining_turns: Annotated[int, Field(ge=0)]
     audit: GoalAudit

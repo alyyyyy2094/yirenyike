@@ -5,10 +5,11 @@ import { tutoringAvailability, tutoringUnavailable } from '@/features/learning-r
 import LearningMarkdown from '@/features/learning-runs/LearningMarkdown.vue'
 import LearningDiagnosisTeaching from '@/features/learning-runs/LearningDiagnosisTeaching.vue'
 import CourseRoutePanel from '@/features/learning-runs/CourseRoutePanel.vue'
+import ConfirmedGoalPanel from '@/features/learning-runs/ConfirmedGoalPanel.vue'
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, BookOpen, CheckCircle2, Clock3, Lightbulb, RefreshCw, Target } from 'lucide-vue-next'
-import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type CourseRoute, type CourseRouteNextStep, type GoalScopeOption, type LearningRun, type LearningTutoring, type SectionDiagnosis, type SectionTutoringTurn } from '@/api/learningRuns'
+import { learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type ConfirmedGoalStep, type CourseRoute, type CourseRouteNextStep, type GoalScopeOption, type LearningRun, type LearningTutoring, type SectionDiagnosis, type SectionTutoringTurn } from '@/api/learningRuns'
 import { useLearningGoal } from '@/features/learning-runs/useLearningGoal'
 import { useLearningSourceGoal } from '@/features/learning-runs/useLearningSourceGoal'
 import { loadSkillSourceReturn } from '@/utils/skillPath'
@@ -102,7 +103,7 @@ const diagnosisFocusText = computed(() => {
   if (focus === 'correct') return '本题规则判断正确，可继续下一个活动。'
   return ''
 })
-const { understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope, selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve, startSession, clarify, restoreSession, selectSection } = useLearningGoal(goal, courseId, error)
+const { understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope, selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve, startSession, clarify, restoreSession, selectSection, acceptConfirmedSession } = useLearningGoal(goal, courseId, error)
 const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
   courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
 const sourceConfirm = ref(false)
@@ -252,6 +253,7 @@ watch(courseId, () => {
 })
 watch(courseId, async value => { if (value) { await nextTick(); void restoreSession() } })
 watch(goalScope, async scope => {
+  if (goalSession.value?.plan) { resetCourseRoute(); return }
   if (!scope) { resetCourseRoute(); return }
   if (scope.kind === 'chapter' && scope.status === 'resolved' && scope.chapter_name) {
     resetCourseRoute()
@@ -402,6 +404,17 @@ async function startCourseStep(step: CourseRouteNextStep) {
     `${step.chapter_name} · ${step.section_name}`,
     courseId.value, minutes.value, true, `node:${step.section_uid}`,
   )
+}
+async function startConfirmedStep(step: ConfirmedGoalStep) {
+  const session = goalSession.value
+  if (!session?.confirmed || !courseId.value || disabled.value || resolving.value) return
+  if (step.run_id) {
+    await router.push({ path: '/student/plan', query: { task: step.run_id } })
+    return
+  }
+  await tasks.create(step.title, courseId.value, step.minutes, true, step.scope, undefined, {
+    session_id: session.id, version: session.confirmed.version,
+  })
 }
 function chapterSection(uid: string) {
   return chapterSummary.value?.sections.find(section => section.section_uid === uid)
@@ -598,8 +611,8 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <div class="form-row"><label>课程 <select v-model="courseId" :disabled="sourceLoading"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
         <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="startSession">{{ resolving ? '正在理解…' : '理解学习目标' }}</button></div>
-        <div v-if="goalSession?.status === 'clarify'" class="message" aria-label="目标澄清">
-          <p>{{ goalSession.question }}</p>
+        <div v-if="goalSession?.status === 'clarify' || goalSession?.plan" class="message" aria-label="补充学习目标">
+          <p>{{ goalSession.question || '可以补充修改范围、顺序、方法或本次时长。' }}</p>
           <ul v-if="goalSession.turns.length" class="muted">
             <li v-for="turn in goalSession.turns" :key="turn.id">
               <template v-if="turn.answer">你：{{ turn.answer }}</template>
@@ -612,6 +625,9 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <span class="muted">还可补充 {{ goalSession.remaining_turns }} 轮</span>
           </div>
         </div>
+        <ConfirmedGoalPanel v-if="goalSession?.plan" :session="goalSession" :default-minutes="minutes"
+          :disabled="disabled || resolving" @confirmed="acceptConfirmedSession" @start="startConfirmedStep" />
+        <template v-else>
         <div v-if="understanding || resolution || targetResolution" class="message"><p>{{ goalMessage }}</p>
           <div v-if="scopeChapterOptions.length" class="target-list">
             <p class="muted">目标对应多个章节，请选择要查看的章节路线：</p>
@@ -675,9 +691,10 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <div v-if="!bigGoal" class="form-row"><p class="muted">先确认一个具体能力，再生成学习、练习与独立验证安排。</p>
           <button class="primary" :disabled="disabled || sourceLoading || sourceBlocked || !canStart" @click="start">{{ busy ? '正在生成安排…' : '生成学习安排' }}</button></div>
         <p v-else class="muted">{{ bigGoalHint }}</p>
+        </template>
         <p v-if="!catalogs.length && !loading && !catalogError" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
       </section>
-      <section ref="chapterPanel" class="card chapter-summary">
+      <section v-if="!goalSession?.plan" ref="chapterPanel" class="card chapter-summary">
         <div class="list-heading"><h2>章节复习</h2></div>
         <p class="muted">查看一章的小节就绪、本人证据与推荐顺序；每次只创建一个单节任务，不生成跨节巨型任务。独立验证仍是 2 道未受助变式。</p>
         <div class="form-row">
@@ -846,7 +863,8 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       <p v-if="currentRun.tutoring_budget" class="muted">本任务 AI 辅导还可请求 {{ currentRun.tutoring_budget.remaining }} 次<span v-if="currentRun.tutoring_budget.activity_limit">，每活动调用上限 {{ currentRun.tutoring_budget.activity_limit }} 次</span>；失败、超时及待确认请求均占调用额度。</p>
       <p v-if="currentRun.tutoring_budget?.reserved !== undefined" class="muted">已预留 {{ currentRun.tutoring_budget.reserved }} 次 · 已保存回答 {{ currentRun.tutoring_budget.completed }} 条 · 失败或过期 {{ currentRun.tutoring_budget.failed }} 次 · 待确认 {{ currentRun.tutoring_budget.pending }} 次。已知实际模型请求 {{ currentRun.tutoring_budget.known_model_requests }} 次，另有 {{ currentRun.tutoring_budget.unknown_reservations }} 次预留尚无可核验用量。已保存回答不代表已经掌握。</p>
       <label class="muted"><input v-model="relatedSources" type="checkbox" :disabled="disabled" /> 解释时补充相关资料并显示出处；未提交题仍只给提示</label>
-      <p v-if="currentRun.scope.startsWith('node:')" class="muted">通用任务辅导只使用当前活动、已提交回执和同图本人可见教材/审核资源；模型回答不代表已掌握，独立验证仍按 2 道未受助变式。</p>
+      <p v-if="currentRun.confirmed_goal" class="muted">按目标版本 {{ currentRun.confirmed_goal.version }} 安排：{{ currentRun.confirmed_goal.plan.evidence }}。</p>
+      <p v-else-if="currentRun.scope.startsWith('node:')" class="muted">通用任务辅导只使用当前活动、已提交回执和同图本人可见教材/审核资源；模型回答不代表已掌握，独立验证仍按 2 道未受助变式。</p>
       <section v-if="currentRun.status === 'awaiting_confirmation' && currentRun.proposal" class="card">
         <h2>本次安排</h2><p>{{ currentRun.proposal.goal_summary }}</p>
         <ol class="activity-list"><li v-for="(activity, index) in currentRun.proposal.activities" :key="index"><span>{{ modeLabels[activity.mode] }}</span>{{ activity.title }}</li></ol>

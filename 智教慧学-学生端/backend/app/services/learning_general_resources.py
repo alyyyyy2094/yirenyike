@@ -1,17 +1,15 @@
-"""全章节通用任务的资源快照与确定性安排（Phase 2）。
-
-只对三个已审核能力开放；阅读来自当前学生可见的教材切片，练习来自可见单选
-题库，按能力过滤近邻方法。资源写入 learning_resources 供现有活动/尝试控制器
-复用；不调用模型、不生成独立验证题。
-"""
+"""通用任务的可见教材、题库/规则资源快照与确定性安排。"""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from hashlib import sha256
+import re
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.core.account_scope import visible
 from app.models.document_chunk import DocumentChunkRow
 from app.models.learning_run import LearningCatalog, LearningExposure, LearningResource
 from app.models.question import Question
@@ -30,6 +28,17 @@ ALLOWED_CAPABILITY_IDS = frozenset(
     if item.reviewed and item.verification_rule and has_verification_rule(item.capability_id)
 )
 TEXTBOOK_SOURCE = "%数据结构教材.md"
+METHOD_PARAGRAPHS = {
+    "bfs": re.compile(r"\*\*广度优先搜索\*\*"),
+    "dfs": re.compile(r"\*\*深度优先搜索\*\*"),
+    "floyd": re.compile(r"\*\*多源最短路径[—\s-]*Floyd", re.I),
+    "dijkstra": re.compile(r"\*\*单源最短路径[—\s-]*Dijkstra", re.I),
+}
+METHOD_BOUNDARY = re.compile(
+    r"\n\s*\n|非连通图的遍历[:：]|无权图的单源最短路径|### "
+    r"|\*\*(?:广度优先搜索|深度优先搜索)\*\*"
+    r"|\*\*(?:多源|单源)最短路径[—\s-]*(?:Dijkstra|Floyd)", re.I
+)
 
 
 @dataclass
@@ -125,6 +134,11 @@ async def _upsert_resource(db, *, course, scope: str, code: str, title: str, kin
             LearningResource.code == code,
         )
     )).scalars().first()
+    if row is not None and row.scope != scope:
+        code = f"{code[:68]}:{sha256(scope.encode()).hexdigest()[:11]}"
+        row = (await db.execute(select(LearningResource).where(
+            LearningResource.course_id == course.course_id, LearningResource.code == code,
+        ))).scalars().first()
     if row is None:
         row = LearningResource(
             id=str(uuid5(NAMESPACE_URL, f"general:{course.course_id}:{scope}:{code}")),
@@ -139,34 +153,58 @@ async def _upsert_resource(db, *, course, scope: str, code: str, title: str, kin
     return row
 
 
-async def _reading_resources(db, course, candidate: TargetCandidate, limit: int) -> list[LearningResource]:
-    section_name = (candidate.section_name or "").strip()
-    if not section_name:
-        raise HTTPException(409, "目标小节不明确，不能准备通用阅读材料")
+async def textbook_rows(db, course, student: int, section_name: str, method: str = "") -> list:
+    """按可见性、小节和教材中的具体方法段落筛选。"""
     chunks = (await db.execute(
         select(DocumentChunkRow).where(
             DocumentChunkRow.kg_graph_id == course.kg_id,
+            visible(DocumentChunkRow, student),
             DocumentChunkRow.chunk_metadata["source"].astext.like(TEXTBOOK_SOURCE),
             DocumentChunkRow.chunk_metadata["chapter_path"].astext.like(f"%{section_name}%"),
         ).order_by(DocumentChunkRow.id).execution_options(populate_existing=True)
     )).scalars().all()
-    usable = [chunk for chunk in chunks if (chunk.chunk_text or "").strip()][:max(1, limit)]
+    rows = [(chunk, body) for chunk in chunks if (body := reading_excerpt(chunk.chunk_text or "", method))]
+    # 重叠切片优先用更完整的同方法段落，保留原切片身份用于重核。
+    return sorted(rows, key=lambda row: -len(row[1])) if method else rows
+
+
+def reading_excerpt(text: str, method: str = "") -> str:
+    if not method:
+        return text if text.strip() else ""
+    marker = METHOD_PARAGRAPHS[method].search(text)
+    if marker is None:
+        return ""
+    end = METHOD_BOUNDARY.search(text, marker.end())
+    excerpt = text[marker.start():end.start() if end else len(text)].strip()
+    # 切片末尾如果截在句中，只保留完整句；纯标题不视为匹配教材。
+    last_sentence = max(excerpt.rfind("。"), excerpt.rfind("！"), excerpt.rfind("？"))
+    return excerpt[:last_sentence + 1] if last_sentence >= 0 else ""
+
+
+async def _reading_resources(db, course, student: int, candidate: TargetCandidate, limit: int,
+                             method: str = "") -> list[LearningResource]:
+    section_name = (candidate.section_name or "").strip()
+    if not section_name:
+        raise HTTPException(409, "目标小节不明确，不能准备通用阅读材料")
+    usable = (await textbook_rows(db, course, student, section_name, method))[:max(1, limit)]
     if not usable:
         raise HTTPException(409, "本小节教材当前不可见或缺失，暂不能开始通用任务")
     result = []
-    for index, chunk in enumerate(usable, 1):
+    for index, (chunk, body) in enumerate(usable, 1):
         content = {
-            "body": chunk.chunk_text,
+            "body": body,
             "source": {
                 "kind": "textbook_chunk",
                 "chunk_id": chunk.id,
                 "chapter_path": (chunk.chunk_metadata or {}).get("chapter_path"),
             },
         }
+        if method:
+            content["method"] = method
         title = f"{section_name} · 教材" + (f" {index}/{len(usable)}" if len(usable) > 1 else "")
         result.append(await _upsert_resource(
             db, course=course, scope=f"node:{candidate.node_uid}",
-            code=f"general:{candidate.capability_id}:textbook:{chunk.id}",
+            code=f"general:{candidate.capability_id}:{method + ':' if method else ''}textbook:{chunk.id}",
             title=title, kind="material", content=content,
             modes=["learn"], difficulty=None, minutes=4, review_source="general-textbook-v1",
         ))
@@ -207,19 +245,27 @@ async def _practice_resources(db, course, candidate: TargetCandidate, capability
     return result
 
 
-async def _rule_resource(db, course, candidate: TargetCandidate, instance) -> LearningResource:
+async def _rule_resource(db, course, candidate: TargetCandidate, instance,
+                         method: str = "", mode: str = "independent_check") -> LearningResource:
     content = instance_content(instance)
+    suffix = "练习" if mode == "practice" else "验证"
+    code = f"general:{candidate.capability_id}:v:{instance.signature}"
+    if method:
+        content["method"] = method
+        content["hint"] = "从起点入队并标记，每次取队首，将未标记的邻接点按编号升序入队。"
+        code += f":{method}:{mode}"
     return await _upsert_resource(
         db, course=course, scope=f"node:{candidate.node_uid}",
-        code=f"general:{candidate.capability_id}:v:{instance.signature}",
-        title=f"{candidate.action or candidate.capability_id} · 验证 {instance.signature[:6]}",
-        kind="question", content=content, modes=["independent_check"],
+        code=code,
+        title=f"{'BFS 手推' if method else candidate.action or candidate.capability_id} · {suffix} {instance.signature[:6]}",
+        kind="question", content=content, modes=[mode],
         difficulty=instance.difficulty, minutes=3, review_source="general-rule-v1",
     )
 
 
 async def prepare_general(db, course, student: int, candidate: TargetCandidate,
-                          goal: str, minutes: int, request_seed: str = "") -> GeneralPlan:
+                          goal: str, minutes: int, request_seed: str = "", *,
+                          method: str = "", reading_only: bool = False) -> GeneralPlan:
     """为已确认的通用目标准备阅读/练习/验证快照与确定性安排；不调用模型。"""
     if candidate.capability_id not in ALLOWED_CAPABILITY_IDS:
         raise HTTPException(409, "该能力尚未接入通用任务，请先完成审核")
@@ -237,9 +283,12 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         reading_limit, practice_limit = 3, 3
     else:
         reading_limit, practice_limit = 3, 5
-    reading = await _reading_resources(db, course, candidate, reading_limit)
-    practice = await _practice_resources(db, course, candidate, capability, practice_limit)
-    verification = has_verification_rule(candidate.capability_id)
+    if method and not reading_only and (method != "bfs" or candidate.capability_id != "section.6.3"):
+        raise HTTPException(409, "所选方法没有匹配的验证规则")
+    reading = await _reading_resources(db, course, student, candidate, 1 if method else reading_limit, method)
+    practice = ([] if method or reading_only else
+                await _practice_resources(db, course, candidate, capability, practice_limit))
+    verification = not reading_only and has_verification_rule(candidate.capability_id)
     has_practice = bool(practice)
 
     rule_resources: list[LearningResource] = []
@@ -249,15 +298,20 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         variants = generate_variants(
             candidate.capability_id, 6,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
+            method=method or None,
         )
-        rule_resources = [await _rule_resource(db, course, candidate, item) for item in variants]
+        if method:
+            practice = [await _rule_resource(db, course, candidate, variants.pop(0), method, "practice")]
+        rule_resources = [await _rule_resource(db, course, candidate, item, method) for item in variants]
         exposed = set((await db.execute(
             select(LearningExposure.resource_id).where(
                 LearningExposure.stu_id == student,
                 LearningExposure.resource_id.in_([row.id for row in rule_resources]),
             )
         )).scalars().all())
-        unseen = [row for row in rule_resources if row.id not in exposed]
+        seen_variants = await exposed_rule_variants(db, student, course.course_id) if method else set()
+        unseen = [row for row in rule_resources if row.id not in exposed
+                  and row.content.get("variant_id") not in seen_variants]
         if len(unseen) < 2:
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
         selected_checks = unseen[:2]
@@ -265,14 +319,25 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     resources = [*reading, *practice, *rule_resources]
     proposal_resources = [*reading, *practice, *selected_checks]
     policy = general_policy(
-        capability, has_practice, verification,
+        capability, bool(practice), verification,
         reading_count=len(reading), practice_count=len(practice),
     )
     scope = f"node:{candidate.node_uid}"
     proposal = build_general_proposal(proposal_resources, goal, scope, policy)
+    planning_input = _planning_input(candidate, goal, minutes, policy)
+    if method:
+        planning_input["general_method"] = method
     return GeneralPlan(
         resources=resources,
         policy=policy,
         proposal=proposal,
-        planning_input=_planning_input(candidate, goal, minutes, policy),
+        planning_input=planning_input,
     )
+
+
+async def exposed_rule_variants(db, student: int, course_id: int, *, except_activity: str = "") -> set[str]:
+    rows = (await db.execute(select(LearningResource.content)
+        .join(LearningExposure, LearningExposure.resource_id == LearningResource.id)
+        .where(LearningExposure.stu_id == student, LearningExposure.activity_id != except_activity,
+               LearningResource.course_id == course_id))).scalars()
+    return {value for content in rows if (value := (content or {}).get("variant_id"))}

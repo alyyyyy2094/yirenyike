@@ -17,7 +17,10 @@ SECTION_CODE = re.compile(
 )
 CHAPTER_NUMBER = re.compile(r"第\s*(\d+)\s*章")
 CHAPTER_MARKERS = ("这一章", "本章", "整章", "全章")
-SEQUENCE_SPLIT = re.compile(r"(?:^|[，,；;。])\s*(?:先|再|然后|接着|之后)\s*")
+SEQUENCE_SPLIT = re.compile(
+    r"(?:^|[，,；;。])\s*先(?!修|级|前)\s*"
+    r"|[，,；;。]?\s*(?:再|然后|接着|之后)\s*(?=复习|学习|学|练习|练|看|做|第|\d)"
+)
 COURSE_MARKERS = (
     "整本", "全书", "全部章节", "所有章节", "整门课", "整门课程",
     "整个课程", "从头复习", "系统复习",
