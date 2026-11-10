@@ -133,6 +133,17 @@ class GoalDraftCases(unittest.TestCase):
                 self.assertEqual(confirmed.plan.method, method)
                 self.assertEqual(confirmed.plan.scope.section_name, section)
 
+    def test_chapter_with_multiple_methods_does_not_silently_narrow_scope(self):
+        text = "复习第6章，同时练 BFS 手推和 Floyd 距离矩阵。"
+        draft = build_goal_plan(build_index(GRAPH), 10, [text],
+                                GoalSummary(status="intent", object="第6章、BFS、Floyd", action="复习与练习"))
+        self.assertEqual(draft.scope.kind, "chapter")
+        self.assertEqual(draft.method_options, [])
+        self.assertTrue(any("多个方法" in item for item in draft.blockers))
+        with self.assertRaises(HTTPException) as blocked:
+            confirmed_from_plan(draft, ConfirmGoal(expected_turn=1, method="bfs"))
+        self.assertIn("多个方法", blocked.exception.detail)
+
 
 class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

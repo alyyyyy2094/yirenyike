@@ -235,14 +235,17 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     method_options = []
     method_question = ""
     if len(methods) > 1:
-        for name in sorted(methods):
-            section = _section_by_code(index, METHOD_SECTION[name])
-            method_options.append(GoalMethodOption(
-                method=name, name=METHOD_NAMES[name],
-                section_uid=(section or {}).get("uid"),
-                section_name=(section or {}).get("name"),
-            ))
-        method_question = "请选择本次使用的算法；当前不能将不同方法混在同一个任务里。"
+        if scope.kind in ("chapter", "chapters", "course", "sections"):
+            blockers.append("章节/多节目标同时包含多个方法；请分开确认方法，或先选择单个小节。")
+        else:
+            for name in sorted(methods):
+                section = _section_by_code(index, METHOD_SECTION[name])
+                method_options.append(GoalMethodOption(
+                    method=name, name=METHOD_NAMES[name],
+                    section_uid=(section or {}).get("uid"),
+                    section_name=(section or {}).get("name"),
+                ))
+            method_question = "请选择本次使用的算法；当前不能将不同方法混在同一个任务里。"
     return GoalPlan(
         scope=scope, excluded=list(excluded.values()), ordered=scope.reason == "sequence",
         object=summary.object, action=action, method=method,

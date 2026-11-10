@@ -66,6 +66,8 @@ def confirmed_from_plan(plan: GoalPlan, body) -> ConfirmedGoal:
         })
         chosen_method = True
     elif method is not None:
+        if plan.blockers:
+            raise HTTPException(409, "；".join(plan.blockers))
         raise HTTPException(409, "当前目标不需要选择算法")
     if plan.blockers:
         raise HTTPException(409, "；".join(plan.blockers))
