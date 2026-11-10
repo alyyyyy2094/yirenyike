@@ -514,7 +514,15 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <p v-if="selectedTarget" class="muted">{{ selectedTarget.readiness.can_verify ? '将安排阅读/练习和 2 道独立验证；答错或使用帮助会自动换新变式。' : '独立验证规则尚未接入，本次只完成阅读/练习。' }}</p>
           </div>
           <label v-if="!generalTargets.length && !sectionOptions.length && understanding?.status !== 'reject' && scopeChoices.length">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in scopeChoices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
-          <label v-if="!generalTargets.length && !sectionOptions.length && selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
+          <template v-if="!generalTargets.length && !sectionOptions.length && selectedTopic">
+            <p v-if="understanding?.constraints.length" id="topic-condition-note" class="topic-condition-note">
+              已识别的条件：{{ understanding.constraints.map(item => item.text).join('、') }}。当前可按既有专题生成安排，补充说明中的条件不会单独传给规划，请确认是否继续。
+            </p>
+            <label class="scope-check">
+              <input v-model="confirmedScope" type="checkbox" :aria-describedby="understanding?.constraints.length ? 'topic-condition-note' : undefined" />
+              确认本次范围：{{ selectedTopic.scope_label }}
+            </label>
+          </template>
           <p v-if="!generalTargets.length && !sectionOptions.length && selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
         </div>
         <div v-if="goalSession?.status !== 'clarify'" class="form-row">
@@ -832,6 +840,9 @@ textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 14px;
   .page-heading, .list-heading { align-items: flex-start; flex-wrap: wrap; gap: 12px; }
   .activity-list small, .diagnosis { margin-left: 0; }
   .form-row label, .form-row select { min-width: 0; max-width: 100%; }
+  .scope-check { align-items: flex-start; }
+  .scope-check input { flex: none; }
+  .chapter-summary input { max-width: 100%; }
   .option input { flex-shrink: 0; }
   button { max-width: 100%; }
 }
