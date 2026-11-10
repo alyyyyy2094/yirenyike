@@ -71,6 +71,23 @@ class GoalMethodOption(GoalBody):
     section_name: Annotated[str, Field(max_length=255)] | None = None
 
 
+class GoalActionOption(GoalBody):
+    """宽泛目标下可选择的已审核安排；确认后才会生成任务。"""
+
+    option_id: Annotated[str, Field(min_length=1, max_length=200)]
+    name: Annotated[str, Field(min_length=1, max_length=255)]
+    action: Annotated[str, Field(min_length=1, max_length=255)]
+    method: GoalMethod | Literal[""] = ""
+    node_uid: Annotated[str, Field(max_length=160)] | None = None
+    node_name: Annotated[str, Field(max_length=255)] = ""
+    section_uid: Annotated[str, Field(max_length=160)] | None = None
+    section_name: Annotated[str, Field(max_length=255)] | None = None
+    can_verify: bool = False
+    recommended: bool = False
+    reason: Annotated[str, Field(max_length=500)] = ""
+    evidence: Annotated[str, Field(max_length=500)] = ""
+
+
 class GoalPlan(GoalBody):
     """可核对的草案；只有会话内确认后的版本可约束任务。"""
 
@@ -80,6 +97,8 @@ class GoalPlan(GoalBody):
     object: str = ""
     action: str = ""
     method: GoalMethod | Literal[""] = ""
+    action_options: list[GoalActionOption] = Field(default_factory=list, max_length=10)
+    action_question: str = ""
     method_options: list[GoalMethodOption] = Field(default_factory=list, max_length=20)
     method_question: str = ""
     excluded_methods: list[str] = Field(default_factory=list)
@@ -97,6 +116,7 @@ class GoalPlan(GoalBody):
 class ConfirmGoal(GoalBody):
     expected_turn: Annotated[int, Field(ge=1)]
     option_uid: Annotated[str, Field(min_length=1, max_length=160)] | None = None
+    action_option_id: Annotated[str, Field(min_length=1, max_length=200)] | None = None
     method: GoalMethod | None = None
     minutes: Annotated[int, Field(ge=1, le=120)] = 20
     accept_reading_only: bool = False

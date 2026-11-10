@@ -222,6 +222,20 @@ export interface GoalMethodOption {
   section_uid: string | null
   section_name: string | null
 }
+export interface GoalActionOption {
+  option_id: string
+  name: string
+  action: string
+  method: '' | GoalMethod
+  node_uid: string | null
+  node_name: string
+  section_uid: string | null
+  section_name: string | null
+  can_verify: boolean
+  recommended: boolean
+  reason: string
+  evidence: string
+}
 export interface GoalPlan {
   scope: GoalScope
   excluded: GoalScopeOption[]
@@ -229,6 +243,8 @@ export interface GoalPlan {
   object: string
   action: string
   method: '' | GoalMethod
+  action_options: GoalActionOption[]
+  action_question: string
   method_options: GoalMethodOption[]
   method_question: string
   excluded_methods: string[]
@@ -246,6 +262,7 @@ export interface ConfirmedGoal { version: number; plan: GoalPlan; minutes: numbe
 export interface GoalConfirmation {
   expected_turn: number
   option_uid?: string
+  action_option_id?: string
   method?: GoalMethod
   accept_reading_only: boolean
 }

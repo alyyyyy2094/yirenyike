@@ -650,7 +650,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <textarea id="real-learning-goal" v-model="goal" maxlength="1000" rows="2" placeholder="例如：用计数器方案推演循环队列，或计算哈夫曼树的 WPL，也可以写“复习第6章 图”" />
         <div class="form-row"><label>课程 <select v-model="courseId" :disabled="sourceLoading"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
           <label v-if="!goalSession?.plan"><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
-        <div v-if="goalSession?.status === 'clarify' || goalSession?.plan" class="message" aria-label="补充学习目标">
+        <div v-if="(goalSession?.status === 'clarify' || goalSession?.plan) && !goalSession?.plan?.action_options?.length" class="message" aria-label="补充学习目标">
           <p>{{ goalSession.question || '可以补充修改范围、顺序或方法。' }}</p>
           <ul v-if="goalSession.turns.some(turn => turn.answer || turn.question)" class="muted">
             <template v-for="turn in goalSession.turns" :key="turn.id">

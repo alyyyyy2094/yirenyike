@@ -274,6 +274,24 @@ def classify_goal_scope(
     match = match_target(index, target_request(course_id, text, summary, summary.action))
     if match.status == "resolved" and match.section is not None:
         return _section_scope(match.section, "section_match")
+    if (match.section is not None and match.capability is not None
+            and match.status in ("needs_clarification", "unsupported_capability")):
+        # 宽泛动作（如“复习哈夫曼树”）不再直接判死：保留已定位的小节，
+        # 由计划层列出该节可审核安排，学生选择后再确认。
+        section = match.section
+        candidates = match.section_options
+        message = match.message
+        if not candidates and match.reasons == ["action_required"] and "这一小节" in text:
+            candidates = [section]
+            message = "请确认是否按该小节的复习要求安排。"
+        return GoalScope(
+            status="needs_clarification", kind="section",
+            section_uid=str(section.get("uid") or "").strip() or None,
+            section_name=str(section.get("name") or "").strip() or None,
+            options=_options(candidates, "section"),
+            reason=(match.reasons[0] if match.reasons else "action_required"),
+            message=message,
+        )
     if match.status == "needs_clarification":
         candidates = match.section_options
         message = match.message
