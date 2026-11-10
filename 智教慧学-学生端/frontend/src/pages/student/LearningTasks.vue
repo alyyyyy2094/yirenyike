@@ -103,13 +103,15 @@ const diagnosisFocusText = computed(() => {
   if (focus === 'correct') return '本题规则判断正确，可继续下一个活动。'
   return ''
 })
-const { understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope, selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve, startSession, clarify, restoreSession, selectSection, acceptConfirmedSession } = useLearningGoal(goal, courseId, error)
+const { understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope, selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions, targetCandidates, resolving, selectedTopic, confirmedScope, targetConfirmed, resolve, startSession, clarify, restoreSession, selectSection, acceptConfirmedSession } = useLearningGoal(goal, courseId, error)
 const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
   courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
 const sourceConfirm = ref(false)
 const courses = computed(() => catalogs.value.filter((c, i, all) => all.findIndex(other => other.course_id === c.course_id) === i))
 const scopeChoices = computed(() => resolution.value?.choices ?? courses.value)
-const generalTargets = computed(() => (!source.value && targetResolution.value?.status === 'resolved' ? targetResolution.value.candidates : []))
+const generalTargets = computed(() => (!source.value ? targetCandidates.value : []))
+const targetActionHint = computed(() => !source.value && !!targetResolution.value
+  && targetResolution.value.status === 'needs_clarification' && generalTargets.value.length > 0)
 const gapLabels: Record<string, string> = {
   textbook_missing: '缺少教材片段', textbook_not_visible: '教材当前账号不可见',
   practice_missing: '缺少匹配练习', practice_not_visible: '练习当前账号不可见',
@@ -645,23 +647,23 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <p v-if="resolving" class="muted">正在解析所选小节…</p>
           </div>
           <div v-if="generalTargets.length" class="target-list">
-            <p class="muted">选择要学习的具体知识点（解析结果，确认后才生成任务）：</p>
+            <p class="muted">{{ targetActionHint ? '该目标当前只开放以下审核动作/方法；确认后才会生成任务，不会自动扩大范围：' : '选择要学习的具体知识点（解析结果，确认后才生成任务）：' }}</p>
             <label v-for="target in generalTargets" :key="target.node_uid" class="target-choice" :class="{ checked: selectedTargetUid === target.node_uid }">
               <input v-model="selectedTargetUid" type="radio" :value="target.node_uid" :disabled="disabled || resolving" />
               <span><strong>{{ target.node_name }}</strong> · {{ target.section_name }}</span>
-              <small>{{ target.action }}；方法：{{ target.method }}</small>
+              <small>{{ target.action }}<template v-if="target.method">；方法：{{ target.method }}</template></small>
               <small>可学 {{ target.readiness.can_study ? '是' : '否' }} · 可练 {{ target.readiness.can_practice ? '是' : '否' }} · 独立验证 {{ target.readiness.can_verify ? '是' : '暂未开放' }}<template v-if="target.readiness.gaps.length">；缺口：{{ gapText(target.readiness.gaps) }}</template></small>
               <small v-if="target.learner">
                 本人证据：掌握 {{ target.learner.mastery_degree }} / 5 · 作答 {{ target.learner.answered }}（对 {{ target.learner.correct }}）· 错题 {{ target.learner.wrong_count }} · 卡点 {{ target.learner.open_stuck }} · 复习到期 {{ target.learner.review_due }} · 计划 {{ target.learner.plan_pending }}
                 <template v-if="target.learner.reason">；{{ chapterReasonLabels[target.learner.reason] ?? target.learner.reason }}</template>
               </small>
             </label>
-            <label v-if="selectedTarget" class="scope-check"><input v-model="targetConfirmed" type="checkbox" />确认按「{{ selectedTarget.node_name }} · {{ selectedTarget.section_name }}」安排</label>
+            <label v-if="selectedTarget" class="scope-check"><input v-model="targetConfirmed" type="checkbox" />确认按「{{ selectedTarget.node_name }} · {{ selectedTarget.section_name }}<template v-if="targetActionHint"> · {{ selectedTarget.action }}</template>」安排</label>
             <p v-if="selectedTarget" class="muted">{{ selectedTarget.readiness.can_verify ? '将安排阅读/练习和 2 道独立验证；答错或使用帮助会自动换新变式。' : '独立验证规则尚未接入，本次只完成阅读/练习。' }}</p>
           </div>
-          <label v-if="!bigGoal && !generalTargets.length && !sectionOptions.length && understanding?.status !== 'reject' && scopeChoices.length">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in scopeChoices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
-          <label v-if="!bigGoal && !generalTargets.length && !sectionOptions.length && selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
-          <p v-if="!bigGoal && !generalTargets.length && !sectionOptions.length && selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
+          <label v-if="!bigGoal && !generalTargets.length && !sectionOptions.length && !targetResolution && understanding?.status !== 'reject' && scopeChoices.length">选择本次专题 <select v-model="selectedScope"><option value="">请选择</option><option v-for="item in scopeChoices" :key="item.scope" :value="item.scope">{{ item.scope_label }}</option></select></label>
+          <label v-if="!bigGoal && !generalTargets.length && !sectionOptions.length && !targetResolution && selectedTopic" class="scope-check"><input v-model="confirmedScope" type="checkbox" />确认本次范围：{{ selectedTopic.scope_label }}</label>
+          <p v-if="!bigGoal && !generalTargets.length && !sectionOptions.length && !targetResolution && selectedTopic">{{ selectedTopic.completion_policy?.completion_description }}</p>
         </div>
         <template v-if="(goalScope?.kind === 'course' || goalScope?.kind === 'chapters') && goalScope.status === 'resolved'">
           <p v-if="courseRouteLoading" class="message" role="status">正在生成课程路线…</p>
