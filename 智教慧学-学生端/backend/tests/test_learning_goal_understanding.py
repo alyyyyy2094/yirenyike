@@ -6,7 +6,7 @@ from fastapi import HTTPException
 
 from app.schemas.learning_goal import GoalSummary, UnderstandGoal
 from app.services.learning_goal_service import (
-    LearningGoalService, clauses, complete_inventory, enforce, guard_reject, missing_spans,
+    LearningGoalService, clauses, complete_inventory, enforce, guard_reject, infer_role, missing_spans,
 )
 
 
@@ -21,6 +21,14 @@ class GoalPureFunctionsTests(unittest.TestCase):
         self.assertEqual(clauses("这次单独计数，所有格子可用；手推判满。"),
                          ["这次单独计数", "所有格子可用", "手推判满"])
         self.assertEqual(clauses("中序遍历"), ["中序遍历"])
+        self.assertEqual(infer_role("手推时总是搞不清队列变化"), "condition")
+
+    def test_complete_inventory_keeps_condition_when_current_quote_covers_sentence(self):
+        text = "我想学会图的广度优先遍历（BFS）手推过程，但总是搞不清队列变化和节点标记的时机。"
+        spans = [{"role": "current", "text": "学会图的广度优先遍历手推过程", "quote": text}]
+        result = complete_inventory(text, spans)
+        roles = {item["quote"]: item["role"] for item in result}
+        self.assertEqual(roles.get("但总是搞不清队列变化和节点标记的时机"), "condition")
 
     def test_complete_inventory_adds_missing_clause_with_role(self):
         text = "循环队列留空一格我会了。这次单独计数，所有格子可用。"
@@ -42,6 +50,33 @@ class GoalPureFunctionsTests(unittest.TestCase):
         self.assertEqual([item.text for item in final.constraints], ["所有格子可用", "单独计数"])
         self.assertEqual(added[0]["text"], "单独计数")
         self.assertEqual(final.uncovered, [])
+
+    def test_complete_inventory_adds_bfs_condition_when_model_only_quotes_bfs(self):
+        text = "我想学会图的广度优先遍历（BFS）手推过程，但总是搞不清队列变化和节点标记的时机。"
+        spans = [{"role": "current", "text": "学习使用 BFS 算法", "quote": "(BFS)"}]
+        full = complete_inventory(text, spans)
+        conditions = [item for item in full if item["role"] == "condition"]
+        self.assertTrue(any("队列变化" in item["quote"] for item in conditions))
+        summary = GoalSummary(status="intent", object="BFS 手推", action="学会")
+        final, added = enforce(summary, missing_spans(summary, full))
+        self.assertTrue(any("队列变化" in item.text and "节点标记" in item.text
+                            for item in final.constraints))
+        self.assertTrue(added)
+
+    def test_enforce_drops_current_fragment_and_merges_same_quote(self):
+        current = "我想学会图的广度优先遍历（BFS）手推过程"
+        condition = "总是搞不清队列变化和节点标记的时机"
+        summary = GoalSummary(status="intent", object="图的广度优先遍历（BFS）手推过程", action="学会",
+                              constraints=[
+                                  {"text": "手推过程", "quote": current},
+                                  {"text": "搞不清队列变化的时机", "quote": condition},
+                                  {"text": "搞不清节点标记的时机", "quote": condition},
+                              ])
+        final, added = enforce(summary, [], current_quotes={current})
+        self.assertEqual(len(final.constraints), 1)
+        self.assertIn("队列变化", final.constraints[0].text)
+        self.assertIn("节点标记", final.constraints[0].text)
+        self.assertEqual(final.constraints[0].quote, condition)
 
 
 class GoalServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -88,6 +123,28 @@ class GoalServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.audit.added)
         self.assertEqual(result.uncovered, [])
         call.assert_awaited_once()
+
+    async def test_duplicate_condition_quotes_are_merged_and_current_fragment_removed(self):
+        current = "我想学会图的广度优先遍历（BFS）手推过程"
+        condition = "总是搞不清队列变化和节点标记的时机"
+        response = self.response(
+            {"status": "intent", "object": "图的广度优先遍历（BFS）手推过程", "action": "学会",
+             "constraints": [
+                 {"text": "手推过程", "quote": current},
+                 {"text": "搞不清队列变化的时机", "quote": condition},
+                 {"text": "搞不清节点标记的时机", "quote": condition},
+             ], "uncovered": [], "question": ""},
+            [{"role": "current", "text": "学会图的广度优先遍历手推过程", "quote": current},
+             {"role": "condition", "text": "搞不清队列变化的时机", "quote": condition},
+             {"role": "condition", "text": "搞不清节点标记的时机", "quote": condition}],
+        )
+        result, _ = await self.run_service(response, self.body(
+            "我想学会图的广度优先遍历（BFS）手推过程，但总是搞不清队列变化和节点标记的时机。"
+        ))
+        self.assertEqual(len(result.constraints), 1)
+        self.assertIn("队列变化", result.constraints[0].text)
+        self.assertIn("节点标记", result.constraints[0].text)
+        self.assertNotIn("手推过程", [item.text for item in result.constraints])
 
     async def test_course_topic_reject_falls_back_to_intent(self):
         response = self.response(

@@ -225,7 +225,9 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         scope=scope, excluded=list(excluded.values()), ordered=scope.reason == "sequence",
         object=summary.object, action=action, method=method, excluded_methods=sorted(excluded_methods),
         node_uid=node_uid,
-        conditions=[item.quote for item in summary.constraints
-                    if not (TIME.search(item.quote) and TIME_FILLER.fullmatch(TIME.sub("", item.quote)))],
+        conditions=list(dict.fromkeys(
+            item.quote for item in summary.constraints
+            if not (TIME.search(item.quote) and TIME_FILLER.fullmatch(TIME.sub("", item.quote)))
+        )),
         preferences=preferences, quotes=texts, blockers=blockers, verification_gap=gap, evidence=evidence,
     )
