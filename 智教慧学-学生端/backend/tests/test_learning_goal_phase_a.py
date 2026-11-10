@@ -90,6 +90,12 @@ class GoalDraftCases(unittest.TestCase):
                                         GoalSummary(status="intent", object="数据结构", action="复习"))
                 self.assertTrue(draft.blockers)
 
+    def test_code_request_uses_method_name_without_handpush_suffix(self):
+        draft = build_goal_plan(build_index(GRAPH), 10, ["帮我写 BFS 代码。"],
+                                GoalSummary(status="intent", object="BFS", action="写代码"))
+        self.assertTrue(any("BFS 的代码实现" in item for item in draft.blockers))
+        self.assertFalse(any("BFS 手推 的代码实现" in item for item in draft.blockers))
+
     def test_colloquial_bfs_traversal_binds_to_section_6_3(self):
         """自然说法“广度优先遍历（BFS）手推”不能落到 6.5 的 BFS 最短路节点。"""
         text = "我想学会图的广度优先遍历（BFS）手推过程，但总是搞不清队列变化和节点标记的时机。"

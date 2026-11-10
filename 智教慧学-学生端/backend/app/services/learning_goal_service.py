@@ -97,6 +97,42 @@ def _current_fragment(item, summary, current_quotes):
     return text in (summary.object or "") or text in (summary.action or "") or text in quote
 
 
+EXCLUSION_PREFIXES = ("跳过", "不要", "不学", "不练", "排除", "去掉")
+CONJUNCTIONS = re.compile(r"以及|和|及|、|与")
+
+
+def _exclusion_parts(text):
+    raw = str(text or "").strip()
+    for prefix in EXCLUSION_PREFIXES:
+        if raw.startswith(prefix):
+            raw = raw[len(prefix):].strip()
+            break
+    parts = [part.strip() for part in CONJUNCTIONS.split(raw)]
+    return parts if len(parts) >= 2 and all(len(part) >= 2 for part in parts) else []
+
+
+def _dedupe_exclusion_constraints(constraints):
+    """“跳过 A 和 B”已由“跳过 A”“跳过 B”覆盖时，去掉合并重复项。"""
+    kept = []
+    for index, item in enumerate(constraints):
+        text = str(item.get("text") or "")
+        if not any(text.startswith(prefix) for prefix in EXCLUSION_PREFIXES):
+            kept.append(item)
+            continue
+        parts = _exclusion_parts(text)
+        if not parts:
+            kept.append(item)
+            continue
+        covered = all(any(
+            other_index != index
+            and (part in str(other.get("text") or "") or part in str(other.get("quote") or ""))
+            for other_index, other in enumerate(constraints)
+        ) for part in parts)
+        if not covered:
+            kept.append(item)
+    return kept
+
+
 def _merge_constraint(merged, item):
     """同一引文只保留一条；多个不同说明合并，避免条件重复或互相覆盖。"""
     quote = str(item.get("quote") or "")
@@ -141,7 +177,7 @@ def enforce(summary, spans, *, current_quotes=()):
             continue
         if _merge_constraint(merged, span):
             added.append(span)
-    constraints = list(merged.values())[:8]
+    constraints = _dedupe_exclusion_constraints(list(merged.values()))[:8]
     uncovered = [item for item in summary.uncovered
                  if not any(span["text"] in item or item in span["text"]
                             or span["quote"] in item or item in span["quote"] for span in added)]

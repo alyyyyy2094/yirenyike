@@ -63,6 +63,17 @@ class GoalPureFunctionsTests(unittest.TestCase):
                             for item in final.constraints))
         self.assertTrue(added)
 
+    def test_enforce_dedupes_combined_exclusion_when_parts_present(self):
+        summary = GoalSummary(status="intent", object="第6章", action="复习",
+                              constraints=[
+                                  {"text": "跳过最短路径", "quote": "跳过最短路径"},
+                                  {"text": "跳过最小生成树", "quote": "跳过最小生成树"},
+                                  {"text": "跳过最短路径和最小生成树", "quote": "跳过最短路径和最小生成树"},
+                              ])
+        final, _ = enforce(summary, [])
+        self.assertEqual([item.text for item in final.constraints],
+                         ["跳过最短路径", "跳过最小生成树"])
+
     def test_enforce_drops_current_fragment_and_merges_same_quote(self):
         current = "我想学会图的广度优先遍历（BFS）手推过程"
         condition = "总是搞不清队列变化和节点标记的时机"

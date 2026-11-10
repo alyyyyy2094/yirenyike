@@ -212,7 +212,8 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         if method in ("bfs", "dfs") and "最短路径" in scope_text:
             blockers.append("图遍历手推和最短路径是不同目标，请确认要做哪一种。")
         if re.search(r"实现|编写|编程|代码", focus_text):
-            blockers.append(f"{METHOD_NAMES[method]} 的代码实现暂无可核验活动；请确认是否改为手推。")
+            display = METHOD_NAMES[method].replace(" 手推", "")
+            blockers.append(f"{display} 的代码实现暂无可核验活动；请确认是否改为手推。")
         if method == "dijkstra" and re.search(r"各点对|任意两点|负权", scope_text):
             blockers.append("现有 Dijkstra 教材只覆盖非负边权图的单源方法，请明确适用条件。")
     elif scope.kind == "section" and scope.reason == "section_match":
