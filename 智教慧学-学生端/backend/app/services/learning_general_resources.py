@@ -187,7 +187,11 @@ def reading_excerpt(text: str, method: str = "") -> str:
         matches = ((method == "doubly_insert" or has_delete)
                    and (method == "doubly_delete" or has_insert))
         return text if matches else ""
-    marker = METHOD_PARAGRAPHS[method].search(text)
+    pattern = METHOD_PARAGRAPHS.get(method)
+    if pattern is None:
+        # 新方法规则尚未配置专门段落标记时，先用本节完整可见教材，避免误判为缺教材。
+        return text if text.strip() else ""
+    marker = pattern.search(text)
     if marker is None:
         return ""
     end = METHOD_BOUNDARY.search(text, marker.end())

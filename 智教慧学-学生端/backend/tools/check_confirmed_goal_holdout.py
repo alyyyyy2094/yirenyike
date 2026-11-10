@@ -25,9 +25,8 @@ def cases():
     codes = ["2.*", "8.*", "4.*", "5.2", "7.4", "3.2", "6.3", "6.5", "8.3",
              "5.*", "1.*", "3.*", "6.2", "2.6", "2.4", "4.1", "6.4", "8.2"]
     expected = ["verified"] * len(codes)
-    for position in (3, 5, 8, 16, 17):
-        expected[position] = "gap"
-    methods = {6: "bfs", 7: "floyd", 14: "doubly_links"}
+    methods = {3: "binary_number", 5: "bracket_match", 6: "bfs", 7: "floyd",
+               8: "quick_partition", 14: "doubly_links", 16: "prim", 17: "shell_sort"}
     original = [dict(id=f"R{position + 1:02}-{key}", goal=goal.strip(), sections=[code], result=result,
                      method=methods.get(position))
                 for position, ((key, goal), code, result) in enumerate(zip(rows, codes, expected, strict=True))]

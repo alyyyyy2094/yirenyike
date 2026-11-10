@@ -305,9 +305,9 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def test_specific_target_cannot_be_satisfied_by_neighbor_questions(self):
         self.load_textbook_snapshot()
         for goal, code, focus in (
-            ("复习栈的应用那一小节，主要看括号匹配", "3.2", "括号匹配"),
-            ("我想练快速排序的第一次划分", "8.3", "快速排序划分"),
-            ("完全二叉树的编号和结点数我总搞混，带我算几遍", "5.2", "二叉树编号"),
+            ("复习栈的应用那一小节，主要看表达式求值", "3.2", "表达式求值"),
+            ("复习二叉树的先序遍历", "5.3", "指定的二叉树遍历顺序"),
+            ("我想练堆排序", "8.4", "堆排序"),
         ):
             with self.subTest(goal=goal):
                 draft = await self.goal(goal)
@@ -352,13 +352,23 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan.scope.status, "needs_clarification")
         self.assertEqual([option.name.split()[0] for option in plan.scope.options], ["6.2", "1.2"])
 
-    async def test_huffman_section_binding_and_encoding_gap(self):
+    async def test_huffman_code_rule_and_section_wpl_stay_separate(self):
         self.load_textbook_snapshot()
-        gap = await self.confirm(await self.goal("想练从哈夫曼树写出哈夫曼编码"))
-        route = await self.route(gap)
-        self.assertIsNone(route["next_step"])
-        self.assertIn("前缀码", " ".join(route["gaps"]))
+        session = await self.confirm(await self.goal("想练从哈夫曼树写出哈夫曼编码"))
+        self.assertEqual(session["confirmed"]["plan"]["method"], "huffman_code")
+        step = (await self.route(session))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+        while run["current_activity_id"]:
+            entered = await self.enter(run)
+            run = entered["run"]
+            if entered["content"].get("body"):
+                run = await self.ack(run)
+            else:
+                run = await self.answer(run, method="huffman_code")
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
         session = await self.confirm(await self.goal("复习 5.6 哈夫曼树与哈夫曼编码"))
+        self.assertEqual(session["confirmed"]["plan"]["method"], "")
         step = (await self.route(session))["next_step"]
         self.assertIn("WPL", step["reason"])
         body = self.create_body(session, step)
@@ -372,6 +382,31 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             else:
                 run = await self.answer(run, method="")
         self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_fine_method_rules_can_complete(self):
+        self.load_textbook_snapshot()
+        for goal, method in (
+            ("复习栈的应用那一小节，主要看括号匹配", "bracket_match"),
+            ("我想练快速排序的第一次划分", "quick_partition"),
+            ("完全二叉树的编号和结点数我总搞混，带我算几遍", "binary_number"),
+            ("带我练 Prim 最小生成树", "prim"),
+            ("带我练希尔排序", "shell_sort"),
+            ("带我练折半插入排序", "binary_insert"),
+            ("用 Floyd 每一轮更新距离矩阵", "floyd_each"),
+        ):
+            with self.subTest(goal=goal):
+                session = await self.confirm(await self.goal(goal))
+                self.assertEqual(session["confirmed"]["plan"]["method"], method)
+                step = (await self.route(session))["next_step"]
+                run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+                while run["current_activity_id"]:
+                    entered = await self.enter(run)
+                    run = entered["run"]
+                    if entered["content"].get("body"):
+                        run = await self.ack(run)
+                    else:
+                        run = await self.answer(run, method=method)
+                self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
 
     async def test_floyd_and_linked_joint_goal_keep_same_rule_after_failed_check(self):
         self.load_textbook_snapshot()

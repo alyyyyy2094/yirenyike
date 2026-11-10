@@ -14,12 +14,25 @@ class FocusGap:
 
 METHOD_NAMES = {
     "bfs": "BFS 手推", "dfs": "DFS", "floyd": "Floyd 距离矩阵", "dijkstra": "Dijkstra",
+    "floyd_each": "Floyd 逐轮矩阵",
+    "bracket_match": "括号匹配", "binary_number": "二叉树编号与结点数",
+    "quick_partition": "快速排序划分", "prim": "Prim 最小生成树",
+    "shell_sort": "希尔排序", "binary_insert": "折半插入排序",
+    "huffman_code": "哈夫曼编码",
     "doubly_insert": "双链表插入指针", "doubly_delete": "双链表删除指针",
     "doubly_links": "双链表插入和删除指针",
 }
 METHOD_CAPABILITIES = {
     "bfs": "section.6.3",
     "floyd": "section.6.5",
+    "floyd_each": "section.6.5",
+    "bracket_match": "section.3.2",
+    "binary_number": "section.5.2",
+    "quick_partition": "section.8.3",
+    "prim": "section.6.4",
+    "shell_sort": "section.8.2",
+    "binary_insert": "section.8.2",
+    "huffman_code": "tree.huffman_wpl",
     "doubly_insert": "section.2.4",
     "doubly_delete": "section.2.4",
     "doubly_links": "section.2.4",
@@ -42,15 +55,9 @@ def doubly_method(text: str) -> str:
 
 # 基于现有小节规则的出题范围审查。仅标记缺口，不为未覆盖能力推断通过证据。
 _GAPS = tuple(FocusGap(section, title, re.compile(pattern, re.I)) for section, title, pattern in (
-    ("3.2", "括号匹配", r"括号(?:的)?匹配|括号(?:是否)?配对"),
     ("3.2", "表达式求值或数制转换", r"(?:表达式|后缀式)(?:的)?求值|数制转换"),
-    ("5.2", "指定的二叉树编号", r"(?:二叉树|[结节]点|父亲|双亲|孩子).{0,20}编号|编号.{0,15}(?:[结节]点|二叉树)"),
     ("5.3", "指定的二叉树遍历顺序", r"(?:先序|前序|中序|后序|层次)(?:的)?遍历"),
-    ("5.6", "生成哈夫曼编码或验证前缀码", r"哈夫曼编码|前缀(?:码|编码)"),
-    ("6.4", "Prim 最小生成树", r"(?<![a-z])prim(?![a-z])|普里姆"),
     ("7.4", "指定的哈希冲突处理方法", r"链地址法|拉链法|二次探测|平方探测|双重散列|再散列"),
-    ("8.2", "指定的插入排序方法", r"希尔排序|折半插入排序"),
-    ("8.3", "快速排序划分", r"快速排序|快排"),
     ("8.4", "堆排序", r"堆排序"),
 ))
 

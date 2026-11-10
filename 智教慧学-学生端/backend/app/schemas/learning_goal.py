@@ -64,7 +64,9 @@ class GoalPlan(GoalBody):
     ordered: bool = False
     object: str = ""
     action: str = ""
-    method: Literal["", "bfs", "dfs", "floyd", "dijkstra",
+    method: Literal["", "bfs", "dfs", "floyd", "floyd_each", "dijkstra",
+                    "bracket_match", "binary_number", "quick_partition", "prim",
+                    "shell_sort", "binary_insert", "huffman_code",
                     "doubly_insert", "doubly_delete", "doubly_links"] = ""
     excluded_methods: list[str] = Field(default_factory=list)
     node_uid: str | None = None

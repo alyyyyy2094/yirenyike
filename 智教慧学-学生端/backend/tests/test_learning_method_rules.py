@@ -1,0 +1,95 @@
+"""细方法确定性规则：目标路由、规则注册、变式签名与关键算法口径。"""
+import unittest
+
+from app.schemas.learning_goal import GoalSummary
+from app.services.learning_goal_focus import known_focus_gaps
+from app.services.learning_goal_plan import build_goal_plan
+from app.services.learning_section_rules import _partition_once
+from app.services.learning_target_service import build_index
+from app.services.learning_verification_rules import generate_variants, method_rule_id
+
+
+SECTIONS = (
+    "3.2 栈的应用",
+    "5.2 二叉树的定义、性质与存储",
+    "5.6 哈夫曼树与哈夫曼编码",
+    "6.4 最小生成树",
+    "6.5 最短路径",
+    "8.2 插入排序",
+    "8.3 交换排序",
+)
+GRAPH = {
+    "nodes": [
+        {"id": "chapter", "uid": "chapter", "name": "第1章 测试", "type": "Chapter"},
+        *[
+            {"id": f"s{index}", "uid": f"s{index}", "name": name, "type": "Chapter"}
+            for index, name in enumerate(SECTIONS)
+        ],
+    ],
+    "edges": [
+        {"source": "chapter", "target": f"s{index}", "relationship_name": "包含"}
+        for index in range(len(SECTIONS))
+    ],
+}
+METHOD_CASES = (
+    ("括号匹配", "bracket_match", "section.3.2", "3.2"),
+    ("完全二叉树的编号和结点数", "binary_number", "section.5.2", "5.2"),
+    ("快速排序第一次划分", "quick_partition", "section.8.3", "8.3"),
+    ("Prim 最小生成树", "prim", "section.6.4", "6.4"),
+    ("希尔排序", "shell_sort", "section.8.2", "8.2"),
+    ("折半插入排序", "binary_insert", "section.8.2", "8.2"),
+    ("生成哈夫曼编码", "huffman_code", "tree.huffman_wpl", "5.6"),
+    ("用 Floyd 每一轮更新距离矩阵", "floyd_each", "section.6.5", "6.5"),
+)
+
+
+class MethodRoutingTests(unittest.TestCase):
+    def test_fine_methods_route_to_reviewed_sections(self):
+        for text, method, _, section in METHOD_CASES:
+            with self.subTest(text=text):
+                draft = build_goal_plan(
+                    build_index(GRAPH), 10, [text],
+                    GoalSummary(status="intent", object="数据结构", action="练习"),
+                )
+                self.assertEqual(draft.method, method)
+                self.assertEqual(draft.scope.section_name.split()[0], section)
+                self.assertEqual(draft.verification_gap, "")
+                self.assertEqual(known_focus_gaps(text), [])
+
+    def test_floyd_each_and_single_round_are_distinct(self):
+        index = build_index(GRAPH)
+        summary = GoalSummary(status="intent", object="最短路径", action="练习")
+        each = build_goal_plan(index, 10, ["用 Floyd 每一轮更新距离矩阵"], summary)
+        single = build_goal_plan(index, 10, ["用 Floyd 指定一轮更新距离矩阵"], summary)
+        self.assertEqual(each.method, "floyd_each")
+        self.assertEqual(single.method, "floyd")
+
+
+class MethodRuleTests(unittest.TestCase):
+    def test_every_method_generates_three_unseen_style_variants(self):
+        for _, method, capability, _ in METHOD_CASES:
+            with self.subTest(method=method):
+                variants = generate_variants(capability, 3, f"test:{method}", method=method, minimum=3)
+                self.assertEqual(len(variants), 3)
+                self.assertEqual(len({item.signature for item in variants}), 3)
+                for item in variants:
+                    self.assertEqual(item.source["instance"]["method"], method)
+                    self.assertTrue(item.options[item.answer].strip())
+                    self.assertTrue(item.description)
+                    self.assertTrue(item.explanation)
+                    self.assertIn(item.answer, item.options)
+                replay = generate_variants(capability, 3, f"test:{method}", method=method, minimum=3)
+                self.assertEqual([item.signature for item in variants],
+                                 [item.signature for item in replay])
+
+    def test_method_rule_registry_matches_capability(self):
+        for _, method, capability, _ in METHOD_CASES:
+            with self.subTest(method=method):
+                self.assertTrue(method_rule_id(capability, method))
+
+    def test_quick_partition_uses_low_high_first_pivot(self):
+        self.assertEqual(_partition_once([5, 3, 8, 1, 9, 2]), [2, 3, 1, 5, 9, 8])
+
+
+if __name__ == "__main__":
+    unittest.main()

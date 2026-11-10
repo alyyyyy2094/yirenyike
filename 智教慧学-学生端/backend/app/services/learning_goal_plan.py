@@ -15,10 +15,29 @@ METHODS = {
     "bfs": re.compile(r"(?<![a-z0-9])BFS(?![a-z0-9])|广度优先(?:搜索|遍历)?", re.I),
     "dfs": re.compile(r"(?<![a-z0-9])DFS(?![a-z0-9])|深度优先(?:搜索|遍历)?", re.I),
     "floyd": re.compile(r"Floyd|弗洛伊德", re.I),
+    "floyd_each": re.compile(
+        r"(?:Floyd|弗洛伊德).{0,30}(?:每轮|每一轮|逐轮|各轮|每个中间|每一趟)"
+        r"|(?:每轮|每一轮|逐轮|各轮|每个中间|每一趟).{0,30}(?:Floyd|弗洛伊德)", re.I),
     "dijkstra": re.compile(r"Dijkstra|迪杰斯特拉", re.I),
+    "bracket_match": re.compile(r"括号(?:的)?匹配|括号(?:是否)?配对"),
+    "binary_number": re.compile(
+        r"(?:二叉树|[结节]点|父亲|双亲|孩子).{0,20}编号|编号.{0,15}(?:[结节]点|二叉树)"),
+    "quick_partition": re.compile(r"快速排序|快排"),
+    "prim": re.compile(r"(?<![a-z0-9])Prim(?![a-z0-9])|普里姆", re.I),
+    "shell_sort": re.compile(r"希尔排序"),
+    "binary_insert": re.compile(r"折半插入排序"),
+    "huffman_code": re.compile(
+        r"(?:哈夫曼编码|前缀(?:码|编码)).{0,12}(?:怎么|如何|生成|写|求|验证|编码)"
+        r"|(?:生成|写|求|验证|练|推).{0,12}(?:哈夫曼编码|前缀(?:码|编码))"),
 }
 METHOD_SECTION = {**dict.fromkeys(("bfs", "dfs"), "6.3"),
-                  **dict.fromkeys(("floyd", "dijkstra"), "6.5"),
+                  **dict.fromkeys(("floyd", "floyd_each", "dijkstra"), "6.5"),
+                  **dict.fromkeys(("bracket_match",), "3.2"),
+                  **dict.fromkeys(("binary_number",), "5.2"),
+                  **dict.fromkeys(("quick_partition",), "8.3"),
+                  **dict.fromkeys(("prim",), "6.4"),
+                  **dict.fromkeys(("shell_sort", "binary_insert"), "8.2"),
+                  **dict.fromkeys(("huffman_code",), "5.6"),
                   **dict.fromkeys(("doubly_insert", "doubly_delete", "doubly_links"), "2.4")}
 TIME = re.compile(
     r"(?:(?:控制在|安排|限时|不超过|不能超过|不多于|不低于|不少于|至少|最多|仅有|只有|"
@@ -95,6 +114,8 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
                     continue
             refs = _refs(index, part)
             tokens = {name for name, pattern in METHODS.items() if pattern.search(part)}
+            if "floyd_each" in tokens:
+                tokens.discard("floyd")
             if NEG.search(part) or part.endswith("除外"):
                 # 对混合表达宁可追问，不能把被排除对象变成安排。
                 if re.search(r"(?:但|而|只)(?:学|练|做|复习)", part):
@@ -194,8 +215,8 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         "当前无法核验指定细目标" if gap else
         "两道不同且未受助的 BFS 新图访问顺序题" if method == "bfs" else
         "两道不同且未受助的 Floyd 指定轮次与最终距离矩阵题" if method == "floyd" else
-        f"两道不同且未受助的{METHOD_NAMES[method]}题" if linked else
         "可核对阅读完成；该方法暂无独立验证" if method in READING_ONLY_METHODS else
+        f"两道不同且未受助的{METHOD_NAMES[method]}题" if method else
         "完成阅读及两道未受助的哈夫曼树 WPL 题；编码不计独立验证"
         if (scope.section_name or "").startswith("5.6 ") else
         "完成小节活动及未受助独立验证"
