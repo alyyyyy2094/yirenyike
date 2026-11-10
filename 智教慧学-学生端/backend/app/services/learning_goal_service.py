@@ -38,6 +38,9 @@ def clauses(text):
 def infer_role(clause):
     if any(word in clause for word in ("我会了", "我熟了", "我练过", "我写过", "不用", "不学", "不讲", "留空一格")):
         return "excluded"
+    if any(word in clause for word in ("搞不清", "分不清", "总是错", "容易错", "不会", "混淆",
+                                       "不明白", "不理解", "重点", "注意", "特别是", "尤其是")):
+        return "condition"
     if any(word in clause for word in ("算", "写", "手推", "解释", "实现", "判断", "比较",
                                        "复习", "学习", "练习", "理解", "掌握")):
         return "current"
@@ -45,8 +48,18 @@ def infer_role(clause):
 
 
 def clause_covered(clause, spans):
-    return any(span["quote"] in clause or clause in span["quote"]
-               or span["text"] in clause or clause in span["text"] for span in spans)
+    """只允许同角色的清单项覆盖子句，避免 current 引文吞掉条件子句。"""
+    role = infer_role(clause)
+    for span in spans:
+        if span.get("role") != role:
+            continue
+        quote = str(span.get("quote") or "")
+        text = str(span.get("text") or "")
+        if quote and (quote in clause or clause in quote):
+            return True
+        if text and (text in clause or clause in text):
+            return True
+    return False
 
 
 def complete_inventory(text, spans):
@@ -75,19 +88,96 @@ def missing_spans(summary, spans):
             and span["text"] not in blob and span["quote"] not in blob]
 
 
-def enforce(summary, spans):
-    """补写后仍缺失的条件/排除项强制追加到 constraints，并从 uncovered 移除。"""
+def _current_fragment(item, summary, current_quotes):
+    """模型把当前动作片段误塞进 constraints 时，按当前清单引文剔除。"""
+    quote = str(item.get("quote") or "")
+    text = str(item.get("text") or "")
+    if not quote or not text or quote not in current_quotes:
+        return False
+    return text in (summary.object or "") or text in (summary.action or "") or text in quote
+
+
+EXCLUSION_PREFIXES = ("跳过", "不要", "不学", "不练", "排除", "去掉")
+CONJUNCTIONS = re.compile(r"以及|和|及|、|与")
+
+
+def _exclusion_parts(text):
+    raw = str(text or "").strip()
+    for prefix in EXCLUSION_PREFIXES:
+        if raw.startswith(prefix):
+            raw = raw[len(prefix):].strip()
+            break
+    parts = [part.strip() for part in CONJUNCTIONS.split(raw)]
+    return parts if len(parts) >= 2 and all(len(part) >= 2 for part in parts) else []
+
+
+def _dedupe_exclusion_constraints(constraints):
+    """“跳过 A 和 B”已由“跳过 A”“跳过 B”覆盖时，去掉合并重复项。"""
+    kept = []
+    for index, item in enumerate(constraints):
+        text = str(item.get("text") or "")
+        if not any(text.startswith(prefix) for prefix in EXCLUSION_PREFIXES):
+            kept.append(item)
+            continue
+        parts = _exclusion_parts(text)
+        if not parts:
+            kept.append(item)
+            continue
+        covered = all(any(
+            other_index != index
+            and (part in str(other.get("text") or "") or part in str(other.get("quote") or ""))
+            for other_index, other in enumerate(constraints)
+        ) for part in parts)
+        if not covered:
+            kept.append(item)
+    return kept
+
+
+def _merge_constraint(merged, item):
+    """同一引文只保留一条；多个不同说明合并，避免条件重复或互相覆盖。"""
+    quote = str(item.get("quote") or "")
+    text = str(item.get("text") or "")
+    if not quote or not text:
+        return False
+    if quote not in merged:
+        merged[quote] = {"text": text, "quote": quote}
+        return True
+    previous = merged[quote]
+    if text in previous["text"]:
+        return False
+    if previous["text"] in text:
+        merged[quote] = {"text": text, "quote": quote}
+        return True
+    combined = f"{previous['text']}；{text}"
+    if len(combined) <= 120:
+        merged[quote] = {"text": combined, "quote": quote}
+        return True
+    if len(text) > len(previous["text"]):
+        merged[quote] = {"text": text, "quote": quote}
+        return True
+    return False
+
+
+def enforce(summary, spans, *, current_quotes=()):
+    """归一化 constraints，并强制追加缺失条件/排除项；同一引文不重复。"""
     if summary.status != "intent":
         return summary, []
-    constraints = [item.model_dump() for item in summary.constraints]
-    existing = {(item["text"], item["quote"]) for item in constraints}
+    current_quotes = set(current_quotes or ())
+    merged = {}
+    for item in summary.constraints:
+        data = item.model_dump()
+        if not _current_fragment(data, summary, current_quotes):
+            _merge_constraint(merged, data)
     added = []
     for span in spans:
-        key = (span["text"], span["quote"])
-        if key not in existing and len(constraints) < 8:
-            constraints.append({"text": span["text"], "quote": span["quote"]})
-            existing.add(key)
+        if span.get("role") == "current":
+            continue
+        quote = str(span.get("quote") or "")
+        if quote not in merged and len(merged) >= 8:
+            continue
+        if _merge_constraint(merged, span):
             added.append(span)
+    constraints = _dedupe_exclusion_constraints(list(merged.values()))[:8]
     uncovered = [item for item in summary.uncovered
                  if not any(span["text"] in item or item in span["text"]
                             or span["quote"] in item or item in span["quote"] for span in added)]
@@ -164,7 +254,8 @@ class LearningGoalService:
             )
         full_inventory = complete_inventory(source, [span.model_dump() for span in inventory])
         missing = missing_spans(summary, full_inventory)
-        final, added = enforce(summary, missing)
+        current_quotes = {span["quote"] for span in full_inventory if span["role"] == "current"}
+        final, added = enforce(summary, missing, current_quotes=current_quotes)
         plan = await self._goal_plan(db, course_id, [goal, *(item.answer for item in clarifications)], final)
         return GoalUnderstanding(
             request_id=request_id, status=final.status, object=final.object,

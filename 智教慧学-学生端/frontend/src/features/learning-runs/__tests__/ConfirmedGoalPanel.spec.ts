@@ -9,7 +9,8 @@ const plan: GoalPlan = {
     status: 'resolved', kind: 'section', section_uid: 's65', section_name: '6.5 最短路径',
     chapter_uid: null, chapter_name: null, options: [], reason: 'section_code', message: '',
   },
-  method: 'floyd', excluded: [], excluded_methods: ['dijkstra'],
+  method: 'floyd', method_options: [], method_question: '',
+  excluded: [], excluded_methods: ['dijkstra'],
   action: '算', object: '各点对', ordered: false, minutes: 15, blockers: [],
   preferences: [], quotes: ['用 Floyd 算各点对'], conditions: [],
   evidence: '两道不同且未受助的 Floyd 指定轮次与最终距离矩阵题',
@@ -45,4 +46,37 @@ it('未解决的约束阻止确认，不显示可执行路线', async () => {
   expect(html).toContain('当前不能核验指定的访问顺序')
   expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
   expect(html).not.toContain('开始路线下一步')
+})
+
+it('多方法目标要求选择算法后才可确认', async () => {
+  const html = await render({
+    method: '', blockers: [], method_question: '请选择本次使用的算法',
+    method_options: [
+      { method: 'bfs', name: 'BFS 手推', section_uid: 's63', section_name: '6.3 图的遍历' },
+      { method: 'dfs', name: 'DFS', section_uid: 's63', section_name: '6.3 图的遍历' },
+    ],
+  })
+  expect(html).toContain('请选择本次使用的算法')
+  expect(html).toContain('BFS 手推')
+  expect(html).toContain('DFS')
+  expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
+})
+
+it('跨节多方法先提示选择方法而不是显示错误小节', async () => {
+  const html = await render({
+    scope: {
+      status: 'needs_clarification', kind: 'unknown', section_uid: null, section_name: null,
+      chapter_uid: null, chapter_name: null, options: [], reason: 'method_section_ambiguous',
+      message: '不同方法对应不同小节，请先选择本次使用的方法。',
+    },
+    method: '', blockers: [], method_question: '请选择本次使用的算法',
+    method_options: [
+      { method: 'bfs', name: 'BFS 手推', section_uid: 's63', section_name: '6.3 图的遍历' },
+      { method: 'floyd', name: 'Floyd 距离矩阵', section_uid: 's65', section_name: '6.5 最短路径' },
+    ],
+  })
+  expect(html).toContain('不同方法对应不同小节')
+  expect(html).toContain('BFS 手推')
+  expect(html).toContain('Floyd 距离矩阵')
+  expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
 })

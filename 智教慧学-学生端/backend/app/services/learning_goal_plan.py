@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import re
 
-from app.schemas.learning_goal import GoalPlan, GoalScope, GoalScopeOption, GoalSummary
+from app.schemas.learning_goal import (
+    GoalMethodOption, GoalPlan, GoalScope, GoalScopeOption, GoalSummary,
+)
 from app.services.learning_goal_focus import METHOD_NAMES, READING_ONLY_METHODS, doubly_method, focus_gap_message, known_focus_gaps
 from app.services.learning_goal_scope import (
     CHAPTER_MARKERS, CHAPTER_NUMBER, COURSE_MARKERS, _chapter_rows, _options,
@@ -167,6 +169,17 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     blockers = [f"请明确如何处理排除要求：「{item}」。" for item in unhandled_exclusions]
     blockers += [f"当前不能核验条件「{item}」，请明确或调整后再安排。" for item in details]
     scope = classify_goal_scope(index, course_id, scope_text, summary)
+    if (len(methods) > 1 and not _refs(index, scope_text)
+            and scope.kind not in ("chapter", "chapters", "course", "sections")):
+        # 多方法待确认时，若它们同属一个小节，先把目标卡放回该小节，避免误显示 6.5 等相邻节点。
+        shared_sections = {METHOD_SECTION[name] for name in methods}
+        if len(shared_sections) == 1:
+            scope = classify_goal_scope(index, course_id, next(iter(shared_sections)), summary)
+        else:
+            scope = GoalScope(
+                status="needs_clarification", kind="unknown", reason="method_section_ambiguous",
+                message="不同方法对应不同小节，请先选择本次使用的方法。",
+            )
     linked = doubly_method(focus_text) if _doubly_scope(scope) else ""
     if linked:
         methods.add(linked)
@@ -185,8 +198,6 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         gap = "当前 Floyd 题核验指定一轮与最终矩阵，暂无逐轮提交并独立验证的题。"
     if linked and re.search(r"循环双链|哨兵|头结点|尾结点|表头|表尾|头部|尾部|空表", focus_text):
         gap = "当前双链表指针题核验中间结点，暂无该边界条件的独立验证题。"
-    if len(methods) > 1:
-        blockers.append("请确认本次使用哪一种算法；当前不能将不同方法混在同一个任务里。")
     if excluded_methods and not method:
         blockers.append("请明确保留的算法；小节通用活动可能使用已排除的方法。")
     if method:
@@ -201,7 +212,8 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         if method in ("bfs", "dfs") and "最短路径" in scope_text:
             blockers.append("图遍历手推和最短路径是不同目标，请确认要做哪一种。")
         if re.search(r"实现|编写|编程|代码", focus_text):
-            blockers.append(f"{METHOD_NAMES[method]} 的代码实现暂无可核验活动；请确认是否改为手推。")
+            display = METHOD_NAMES[method].replace(" 手推", "")
+            blockers.append(f"{display} 的代码实现暂无可核验活动；请确认是否改为手推。")
         if method == "dijkstra" and re.search(r"各点对|任意两点|负权", scope_text):
             blockers.append("现有 Dijkstra 教材只覆盖非负边权图的单源方法，请明确适用条件。")
     elif scope.kind == "section" and scope.reason == "section_match":
@@ -221,11 +233,29 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         if (scope.section_name or "").startswith("5.6 ") else
         "完成小节活动及未受助独立验证"
     )
+    method_options = []
+    method_question = ""
+    if len(methods) > 1:
+        if scope.kind in ("chapter", "chapters", "course", "sections"):
+            blockers.append("章节/多节目标同时包含多个方法；请分开确认方法，或先选择单个小节。")
+        else:
+            for name in sorted(methods):
+                section = _section_by_code(index, METHOD_SECTION[name])
+                method_options.append(GoalMethodOption(
+                    method=name, name=METHOD_NAMES[name],
+                    section_uid=(section or {}).get("uid"),
+                    section_name=(section or {}).get("name"),
+                ))
+            method_question = "请选择本次使用的算法；当前不能将不同方法混在同一个任务里。"
     return GoalPlan(
         scope=scope, excluded=list(excluded.values()), ordered=scope.reason == "sequence",
-        object=summary.object, action=action, method=method, excluded_methods=sorted(excluded_methods),
+        object=summary.object, action=action, method=method,
+        method_options=method_options, method_question=method_question,
+        excluded_methods=sorted(excluded_methods),
         node_uid=node_uid,
-        conditions=[item.quote for item in summary.constraints
-                    if not (TIME.search(item.quote) and TIME_FILLER.fullmatch(TIME.sub("", item.quote)))],
+        conditions=list(dict.fromkeys(
+            item.quote for item in summary.constraints
+            if not (TIME.search(item.quote) and TIME_FILLER.fullmatch(TIME.sub("", item.quote)))
+        )),
         preferences=preferences, quotes=texts, blockers=blockers, verification_gap=gap, evidence=evidence,
     )

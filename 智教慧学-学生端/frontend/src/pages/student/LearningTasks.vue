@@ -615,11 +615,13 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="startSession">{{ resolving ? '正在理解…' : '理解学习目标' }}</button></div>
         <div v-if="goalSession?.status === 'clarify' || goalSession?.plan" class="message" aria-label="补充学习目标">
           <p>{{ goalSession.question || '可以补充修改范围、顺序或方法。' }}</p>
-          <ul v-if="goalSession.turns.length" class="muted">
-            <li v-for="turn in goalSession.turns" :key="turn.id">
-              <template v-if="turn.answer">你：{{ turn.answer }}</template>
-              <template v-else>追问：{{ turn.question }}</template>
-            </li>
+          <ul v-if="goalSession.turns.some(turn => turn.answer || turn.question)" class="muted">
+            <template v-for="turn in goalSession.turns" :key="turn.id">
+              <li v-if="turn.answer || turn.question">
+                <template v-if="turn.answer">你：{{ turn.answer }}</template>
+                <template v-else>追问：{{ turn.question }}</template>
+              </li>
+            </template>
           </ul>
           <textarea v-model="clarificationAnswer" maxlength="1000" rows="2" placeholder="补充说明你的学习范围、动作或限制" :disabled="resolving" />
           <div class="actions">

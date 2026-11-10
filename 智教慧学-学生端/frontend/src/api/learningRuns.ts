@@ -212,13 +212,25 @@ export interface GoalSession extends Omit<GoalUnderstandingSummary, 'status'> {
   plan?: GoalPlan | null
   confirmed?: ConfirmedGoal | null
 }
+export type GoalMethod = 'bfs' | 'dfs' | 'floyd' | 'floyd_each' | 'dijkstra'
+  | 'bracket_match' | 'binary_number' | 'quick_partition' | 'prim'
+  | 'shell_sort' | 'binary_insert' | 'huffman_code'
+  | 'doubly_insert' | 'doubly_delete' | 'doubly_links'
+export interface GoalMethodOption {
+  method: GoalMethod
+  name: string
+  section_uid: string | null
+  section_name: string | null
+}
 export interface GoalPlan {
   scope: GoalScope
   excluded: GoalScopeOption[]
   ordered: boolean
   object: string
   action: string
-  method: '' | 'bfs' | 'dfs' | 'floyd' | 'dijkstra' | 'doubly_insert' | 'doubly_delete' | 'doubly_links'
+  method: '' | GoalMethod
+  method_options: GoalMethodOption[]
+  method_question: string
   excluded_methods: string[]
   conditions: string[]
   preferences: string[]
@@ -234,6 +246,7 @@ export interface ConfirmedGoal { version: number; plan: GoalPlan; minutes: numbe
 export interface GoalConfirmation {
   expected_turn: number
   option_uid?: string
+  method?: GoalMethod
   accept_reading_only: boolean
 }
 export interface ConfirmedGoalStep {
