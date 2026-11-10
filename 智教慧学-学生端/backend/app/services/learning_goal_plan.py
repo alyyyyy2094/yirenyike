@@ -167,6 +167,12 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     blockers = [f"请明确如何处理排除要求：「{item}」。" for item in unhandled_exclusions]
     blockers += [f"当前不能核验条件「{item}」，请明确或调整后再安排。" for item in details]
     scope = classify_goal_scope(index, course_id, scope_text, summary)
+    if (len(methods) > 1 and not _refs(index, scope_text)
+            and scope.kind not in ("chapter", "chapters", "course", "sections")):
+        # 多方法待确认时，若它们同属一个小节，先把目标卡放回该小节，避免误显示 6.5 等相邻节点。
+        shared_sections = {METHOD_SECTION[name] for name in methods}
+        if len(shared_sections) == 1:
+            scope = classify_goal_scope(index, course_id, next(iter(shared_sections)), summary)
     linked = doubly_method(focus_text) if _doubly_scope(scope) else ""
     if linked:
         methods.add(linked)

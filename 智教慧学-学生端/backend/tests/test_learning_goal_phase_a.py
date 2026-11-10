@@ -97,6 +97,13 @@ class GoalDraftCases(unittest.TestCase):
         self.assertEqual(draft.scope.section_name, "6.3 图的遍历")
         self.assertEqual(draft.blockers, [])
 
+    def test_two_methods_in_same_section_keep_section_context(self):
+        text = "我想同时手推 BFS 和 DFS，重点看访问顺序。"
+        draft = build_goal_plan(build_index(GRAPH), 10, [text],
+                                GoalSummary(status="intent", object="BFS 和 DFS", action="手推"))
+        self.assertEqual(draft.scope.section_name, "6.3 图的遍历")
+        self.assertTrue(draft.blockers)
+
 
 class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
