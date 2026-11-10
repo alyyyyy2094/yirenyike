@@ -10,6 +10,7 @@ const plan: GoalPlan = {
     chapter_uid: null, chapter_name: null, options: [], reason: 'section_code', message: '',
   },
   method: 'floyd', method_options: [], method_question: '',
+  action_options: [], action_question: '',
   excluded: [], excluded_methods: ['dijkstra'],
   action: '算', object: '各点对', ordered: false, minutes: 15, blockers: [],
   preferences: [], quotes: ['用 Floyd 算各点对'], conditions: [],
@@ -79,4 +80,37 @@ it('跨节多方法先提示选择方法而不是显示错误小节', async () =
   expect(html).toContain('BFS 手推')
   expect(html).toContain('Floyd 距离矩阵')
   expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
+})
+
+it('宽泛目标显示已审核安排并预选推荐项', async () => {
+  const html = await render({
+    scope: {
+      status: 'needs_clarification', kind: 'section', section_uid: 's56',
+      section_name: '5.6 哈夫曼树与哈夫曼编码', chapter_uid: null, chapter_name: null,
+      options: [], reason: 'action_required', message: '请补充具体动作；当前审核动作：计算哈夫曼树的带权路径长度 WPL。',
+    },
+    action: '复习', blockers: [], action_question: '这一节有以下可审核安排，请选择本次目标；确认后才会生成任务。',
+    action_options: [
+      {
+        option_id: 'tree.huffman_wpl', name: '计算哈夫曼树的带权路径长度 WPL',
+        action: '计算哈夫曼树的带权路径长度 WPL', method: '', node_uid: 'h', node_name: '哈夫曼树',
+        section_uid: 's56', section_name: '5.6 哈夫曼树与哈夫曼编码',
+        can_verify: true, recommended: true, reason: '本节推荐目标；已审核并接入独立验证',
+        evidence: '完成阅读及两道未受助的哈夫曼树 WPL 题',
+      },
+      {
+        option_id: 'tree.huffman_wpl:huffman_code', name: '哈夫曼编码',
+        action: '哈夫曼编码', method: 'huffman_code', node_uid: 'h', node_name: '哈夫曼树',
+        section_uid: 's56', section_name: '5.6 哈夫曼树与哈夫曼编码',
+        can_verify: true, recommended: false, reason: '本节可选方法；已审核并接入独立验证',
+        evidence: '完成阅读及两道未受助的哈夫曼编码题',
+      },
+    ],
+  })
+  expect(html).toContain('这一节有以下可审核安排')
+  expect(html).toContain('计算哈夫曼树的带权路径长度 WPL')
+  expect(html).toContain('哈夫曼编码')
+  expect(html).toContain('推荐')
+  expect(html).toContain('如果以上都不合适')
+  expect(html).not.toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
 })

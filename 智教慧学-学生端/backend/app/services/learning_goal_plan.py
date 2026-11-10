@@ -4,14 +4,16 @@ from __future__ import annotations
 import re
 
 from app.schemas.learning_goal import (
-    GoalMethodOption, GoalPlan, GoalScope, GoalScopeOption, GoalSummary,
+    GoalActionOption, GoalMethodOption, GoalPlan, GoalScope, GoalScopeOption, GoalSummary,
 )
+from app.services.learning_capabilities import capability_for_section
 from app.services.learning_goal_focus import METHOD_NAMES, READING_ONLY_METHODS, doubly_method, focus_gap_message, known_focus_gaps
 from app.services.learning_goal_scope import (
     CHAPTER_MARKERS, CHAPTER_NUMBER, COURSE_MARKERS, _chapter_rows, _options,
     _section_by_code, _section_codes, classify_goal_scope, target_request,
 )
-from app.services.learning_target_service import explicit_section_titles, match_target
+from app.services.learning_target_service import direct_sections, explicit_section_titles, match_target
+from app.services.learning_verification_rules import has_verification_rule, method_rule_id
 
 METHODS = {
     "bfs": re.compile(r"(?<![a-z0-9])BFS(?![a-z0-9])|广度优先(?:搜索|遍历)?", re.I),
@@ -94,6 +96,87 @@ def historical_focus_gap(plan: GoalPlan) -> str:
     if plan.verification_gap is not None:
         return plan.verification_gap
     return focus_gap_message(known_focus_gaps(text, broad=plan.scope.kind not in ("section", "unknown")))
+
+
+def _capability_node(index, capability, section_name: str):
+    """找到能力在当前小节下的稳定节点；节点名必须直接挂在该小节。"""
+    for name in capability.node_names:
+        node = index.nodes_by_name.get(name)
+        if node is None or not (node.get("uid") or "").strip():
+            continue
+        if any((row.get("name") or "").strip() == section_name for row in direct_sections(index, node)):
+            return node
+    return None
+
+
+def _section_action_options(index, scope: GoalScope, evidence: str,
+                            focus_text: str = "") -> tuple[list[GoalActionOption], str]:
+    """为宽泛目标生成已审核安排；只展示现有规则能支持的目标/方法。"""
+    section_name = (scope.section_name or "").strip()
+    if not section_name:
+        return [], ""
+    capability = capability_for_section(section_name)
+    if capability is None:
+        return [], ""
+    node = _capability_node(index, capability, section_name)
+    if node is None:
+        return [], ""
+    node_name = str(node.get("name") or "").strip()
+    code = section_name.split(" ", 1)[0]
+    preferred = ""
+    if scope.reason in ("action_required", "action_mismatch", "method_mismatch", "method_required"):
+        for method in sorted(METHOD_SECTION):
+            name = METHOD_NAMES.get(method, "")
+            if METHOD_SECTION[method] != code or not name:
+                continue
+            if name in focus_text or METHODS[method].search(focus_text):
+                if method_rule_id(capability.capability_id, method):
+                    preferred = method
+                break
+    base_verify = has_verification_rule(capability.capability_id)
+    options = [GoalActionOption(
+        option_id=capability.capability_id,
+        name=capability.action,
+        action=capability.action,
+        method="",
+        node_uid=None,
+        node_name=node_name,
+        section_uid=scope.section_uid,
+        section_name=section_name,
+        can_verify=base_verify,
+        recommended=not preferred,
+        reason=("本节推荐目标；已审核并接入独立验证" if base_verify
+                else "本节推荐目标；当前可安排阅读/练习"),
+        evidence=evidence,
+    )]
+    for method in sorted(METHOD_SECTION):
+        if METHOD_SECTION[method] != code:
+            continue
+        rule = method_rule_id(capability.capability_id, method)
+        if not rule:
+            continue
+        name = METHOD_NAMES.get(method, method)
+        options.append(GoalActionOption(
+            option_id=f"{capability.capability_id}:{method}",
+            name=name,
+            action=name,
+            method=method,
+            node_uid=None,
+            node_name=node_name,
+            section_uid=scope.section_uid,
+            section_name=section_name,
+            can_verify=True,
+            recommended=method == preferred,
+            reason=("本节明确方法；已审核并接入独立验证" if method == preferred
+                    else "本节可选方法；已审核并接入独立验证"),
+            evidence=f"完成阅读及两道未受助的{name}题",
+        ))
+    if not options:
+        return [], ""
+    question = ("这一节有以下可审核安排，请选择本次目标；确认后才会生成任务。"
+                if len(options) > 1 else
+                "这一节当前可安排以下目标，请确认后生成任务。")
+    return options, question
 
 
 def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummary) -> GoalPlan:
@@ -247,9 +330,14 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
                     section_name=(section or {}).get("name"),
                 ))
             method_question = "请选择本次使用的算法；当前不能将不同方法混在同一个任务里。"
+    action_options = []
+    action_question = ""
+    if not method and not method_options and not node_uid and scope.kind == "section" and scope.section_name:
+        action_options, action_question = _section_action_options(index, scope, evidence, focus_text)
     return GoalPlan(
         scope=scope, excluded=list(excluded.values()), ordered=scope.reason == "sequence",
         object=summary.object, action=action, method=method,
+        action_options=action_options, action_question=action_question,
         method_options=method_options, method_question=method_question,
         excluded_methods=sorted(excluded_methods),
         node_uid=node_uid,

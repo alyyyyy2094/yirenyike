@@ -46,6 +46,38 @@ async def current_confirmation(db, session, version: int) -> ConfirmedGoal:
 
 def confirmed_from_plan(plan: GoalPlan, body) -> ConfirmedGoal:
     chosen_method = False
+    action_option_id = getattr(body, "action_option_id", None)
+    if plan.action_options:
+        action_choice = (
+            next((item for item in plan.action_options if item.option_id == action_option_id), None)
+            if action_option_id is not None else
+            next((item for item in plan.action_options if item.recommended), None)
+        )
+        if action_choice is None:
+            if action_option_id is None:
+                raise HTTPException(409, plan.action_question or "请选择本次安排")
+            raise HTTPException(409, "所选安排不在当前候选内")
+        section_uid = action_choice.section_uid or plan.scope.section_uid
+        section_name = action_choice.section_name or plan.scope.section_name
+        if not section_uid or not section_name:
+            raise HTTPException(409, "所选安排缺少可确认的小节范围")
+        scope = GoalScope(
+            status="resolved", kind="section", reason="confirmed_action",
+            section_uid=section_uid, section_name=section_name,
+            message=f"已确认本节目标：{action_choice.name}。",
+        )
+        plan = plan.model_copy(update={
+            "scope": scope,
+            "node_uid": action_choice.node_uid,
+            "action": action_choice.action,
+            "method": action_choice.method,
+            "action_options": [], "action_question": "",
+            "method_options": [], "method_question": "",
+            "evidence": action_choice.evidence or plan.evidence,
+        })
+        chosen_method = True
+    elif action_option_id is not None:
+        raise HTTPException(409, "当前目标不需要选择具体安排")
     method = getattr(body, "method", None)
     if plan.method_options:
         if method is None:
@@ -65,7 +97,7 @@ def confirmed_from_plan(plan: GoalPlan, body) -> ConfirmedGoal:
             "scope": scope, "node_uid": None,
         })
         chosen_method = True
-    elif method is not None:
+    elif method is not None and not chosen_method:
         if plan.blockers:
             raise HTTPException(409, "；".join(plan.blockers))
         raise HTTPException(409, "当前目标不需要选择算法")
@@ -243,7 +275,10 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
             if plan.ordered and not complete:
                 reason = "按已确认顺序；" + reason
             if section.capability_id == "tree.huffman_wpl":
-                reason += "；独立验证范围为哈夫曼树带权路径长度（WPL）"
+                if plan.method == "huffman_code":
+                    reason += "；独立验证范围为哈夫曼编码"
+                elif not plan.method:
+                    reason += "；独立验证范围为哈夫曼树带权路径长度（WPL）"
             gap = ""
             if focus_gap and not confirmed.reading_only:
                 steps.append(GoalRouteStep(section_uid=item.section_uid, title=item.section_name,
