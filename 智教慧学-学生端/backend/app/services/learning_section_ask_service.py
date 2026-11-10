@@ -76,7 +76,8 @@ class LearningSectionAskService:
             raise HTTPException(409, diagnosis.message or '本节暂不能自由问答')
         sources = [
             dict(source_id=source.id, title=source.title,
-                 kind='textbook' if source.kind == 'textbook_chunk' else 'rule',
+                 kind=('textbook' if source.kind == 'textbook_chunk'
+                       else 'personal' if source.kind == 'personal_material' else 'rule'),
                  excerpt=source.excerpt)
             for source in diagnosis.tutoring.sources
         ][:4]

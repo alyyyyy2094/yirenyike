@@ -66,7 +66,7 @@ class SectionPrerequisite(BaseModel):
 class SectionSource(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
 
-    kind: Literal["textbook_chunk", "rule"]
+    kind: Literal["textbook_chunk", "personal_material", "rule"]
     id: str
     title: str
     excerpt: str
@@ -118,7 +118,7 @@ class SectionAskCitation(BaseModel):
 
     source_id: str
     title: str
-    kind: Literal["textbook", "rule"]
+    kind: Literal["textbook", "personal", "rule"]
     excerpt: str
 
 

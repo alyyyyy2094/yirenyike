@@ -23,6 +23,16 @@ class ChapterSummaryRequest(BaseModel):
     minutes_per_session: int = Field(default=20, ge=10, le=120)
 
 
+class CourseRouteRequest(BaseModel):
+    """课程路线只读请求；chapter_uids 为空时汇总全部章，否则只汇总所选章。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    course_id: PositiveId
+    minutes_per_session: int = Field(default=20, ge=10, le=120)
+    chapter_uids: list[str] = Field(default_factory=list, max_length=8)
+
+
 class ChapterEvidence(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
 
@@ -149,3 +159,51 @@ class ChapterSummary(BaseModel):
     sequence: list[ChapterSequenceStep] = Field(default_factory=list)
     route: ChapterRoute | None = None
     next_section_uid: str | None = None
+
+
+class CourseRouteLearner(BaseModel):
+    """课程路线的确定性个人证据摘要；不是教学结论。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    total_sections: int = Field(default=0, ge=0)
+    in_progress_sections: int = Field(default=0, ge=0)
+    weak_sections: int = Field(default=0, ge=0)
+    review_due_sections: int = Field(default=0, ge=0)
+    verified_sections: int = Field(default=0, ge=0)
+
+
+class CourseRouteNextStep(ChapterRouteStep):
+    """全局下一步：在章节步骤上补充章节身份。"""
+
+    chapter_uid: str
+    chapter_name: str
+
+
+class CourseRouteChapter(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    chapter_uid: str
+    chapter_name: str
+    progress: ChapterProgress = Field(default_factory=ChapterProgress)
+    route: ChapterRoute
+    message: str = ""
+
+
+class CourseRoute(BaseModel):
+    """整门课路线：章节自然序展示，下一步按阶段全局排序。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    status: Literal["resolved", "rejected"]
+    message: str
+    course_id: int
+    course_name: str
+    chapters: list[CourseRouteChapter] = Field(default_factory=list)
+    progress: ChapterProgress = Field(default_factory=ChapterProgress)
+    learner: CourseRouteLearner = Field(default_factory=CourseRouteLearner)
+    total_minutes: int = Field(default=0, ge=0)
+    estimated_sessions: int = Field(default=0, ge=0)
+    minutes_per_session: int = Field(default=20, ge=10, le=120)
+    next_step: CourseRouteNextStep | None = None
+    route_version: str = "course-route-v1"

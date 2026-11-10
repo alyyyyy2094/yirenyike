@@ -9,8 +9,9 @@ from sqlalchemy import func, select
 from app.core.config import settings
 from app.models.learning_run import LearningGoalSession, LearningGoalSessionTurn
 from app.schemas.learning_goal import (
-    GoalAgentResult, GoalAudit, GoalClarification, GoalConstraint, GoalSession, GoalSessionTurn,
-    GoalSpan, GoalSummary, GoalUnderstanding, MessageGoalSession, StartGoalSession,
+    GoalAgentResult, GoalAudit, GoalClarification, GoalConstraint, GoalScope, GoalSession,
+    GoalSessionTurn, GoalSpan, GoalSummary, GoalUnderstanding, MessageGoalSession,
+    StartGoalSession,
 )
 from app.services.planning_client import PlanningClient
 
@@ -164,10 +165,11 @@ class LearningGoalService:
         full_inventory = complete_inventory(source, [span.model_dump() for span in inventory])
         missing = missing_spans(summary, full_inventory)
         final, added = enforce(summary, missing)
+        scope = await self._classify_scope(db, course_id, source, final)
         return GoalUnderstanding(
             request_id=request_id, status=final.status, object=final.object,
             action=final.action, constraints=final.constraints, uncovered=final.uncovered,
-            question=final.question,
+            question=final.question, scope=scope,
             audit=GoalAudit(
                 request_id=request_id, guard="passed", fallback=fallback,
                 model=result.call_record.model, inventory_ok=inventory_ok,
@@ -176,6 +178,21 @@ class LearningGoalService:
                 added=[GoalSpan(**item) for item in added],
             ),
         )
+
+    async def _classify_scope(self, db, course_id: int, source: str,
+                              summary: GoalSummary) -> GoalScope | None:
+        """范围判定只读课程图；图不可用时省略 scope，不让目标理解整体失败。"""
+        if db is None:
+            return None
+        from app.services.course_scope import load_scope
+        from app.services.learning_goal_scope import classify_goal_scope
+        from app.services.learning_target_service import build_index
+
+        try:
+            _, graph_data, _ = await load_scope(db, course_id)
+            return classify_goal_scope(build_index(graph_data), course_id, source, summary)
+        except (RuntimeError, ValueError, KeyError, TypeError):
+            return None
 
     async def understand(self, db, student, body):
         """单次目标理解；保留旧接口，不持久化会话。"""
@@ -326,12 +343,17 @@ class LearningGoalService:
             'reject': '该请求不属于可执行的数据结构学习目标。',
             'failed': '目标理解暂不可用，请重新开始。',
         }
+        raw_scope = result.get('scope')
+        try:
+            scope = GoalScope.model_validate(raw_scope) if isinstance(raw_scope, dict) else None
+        except ValidationError:
+            scope = None
         return GoalSession(
             id=session.id, status=session.status, original_goal=session.original_goal,
             object=str(result.get('object') or ''), action=str(result.get('action') or ''),
             constraints=[GoalConstraint(**item) for item in result.get('constraints', [])],
             uncovered=[str(item) for item in result.get('uncovered', [])],
-            question=str(result.get('question') or ''),
+            question=str(result.get('question') or ''), scope=scope,
             turns=[GoalSessionTurn(
                 id=turn.id, index=turn.turn_index, question=turn.question, answer=turn.answer,
                 status=turn.status,

@@ -41,6 +41,26 @@ class TargetReadiness(TargetBody):
     gaps: list[str] = Field(default_factory=list)
 
 
+class TargetLearner(TargetBody):
+    """目标卡上的本人证据摘要；只读、不改变判分或掌握度。"""
+
+    mastery_degree: float = Field(default=0, ge=0, le=5)
+    answered: int = Field(default=0, ge=0)
+    correct: int = Field(default=0, ge=0)
+    wrong_count: int = Field(default=0, ge=0)
+    open_stuck: int = Field(default=0, ge=0)
+    active_mistakes: int = Field(default=0, ge=0)
+    review_total: int = Field(default=0, ge=0)
+    review_due: int = Field(default=0, ge=0)
+    plan_pending: int = Field(default=0, ge=0)
+    runs_completed: int = Field(default=0, ge=0)
+    runs_active: int = Field(default=0, ge=0)
+    progress_status: Literal["not_started", "in_progress", "completed"] = "not_started"
+    verification_status: Literal["not_available", "not_started", "learned", "verified"] = "not_started"
+    reason: str = ""
+    priority: float = Field(default=0, ge=0)
+
+
 class TargetCandidate(TargetBody):
     capability_id: str | None = None
     capability_version: str | None = None
@@ -52,6 +72,7 @@ class TargetCandidate(TargetBody):
     action: str = ""
     method: str = ""
     readiness: TargetReadiness
+    learner: TargetLearner | None = None
 
 
 class SectionOption(TargetBody):

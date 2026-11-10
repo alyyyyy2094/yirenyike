@@ -12,7 +12,7 @@ from app.models.learning_run import LearningTopic
 from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal, ResolveRunSource
 from app.schemas.learning_goal import MessageGoalSession, StartGoalSession, UnderstandGoal
 from app.schemas.learning_target import ResolveTarget
-from app.schemas.learning_chapter import ChapterSummaryRequest
+from app.schemas.learning_chapter import ChapterSummaryRequest, CourseRouteRequest
 from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionRequest, TutorSectionRequest
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
@@ -153,6 +153,13 @@ async def chapter_summary(data: ChapterSummaryRequest, user=Depends(get_current_
     """章节级只读汇总：小节就绪、本人掌握度/错题/卡点/复习项/任务状态；不建任务。"""
     from app.services.learning_chapter_service import LearningChapterService
     return await LearningChapterService().summary(db, user["id"], data)
+
+
+@router.post("/courses/route")
+async def course_route(data: CourseRouteRequest, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """整门课只读路线：8 章聚合、本人证据摘要与全局下一步；每步仍是单节任务。"""
+    from app.services.learning_chapter_service import LearningChapterService
+    return await LearningChapterService().course_route(db, user["id"], data)
 
 
 @router.post("/sections/diagnose")

@@ -48,6 +48,21 @@ def _resolution():
     )
 
 
+class GeneralPolicyTests(unittest.TestCase):
+    def test_policy_prefix_modes_match_multiple_reading_and_practice(self):
+        capability = capability_for_id("queue.circular_counter")
+        policy = general_policy(
+            capability, True, True, reading_count=3, practice_count=5,
+        )
+        self.assertEqual(policy["prefix_modes"], ["learn"] * 3 + ["practice"] * 5)
+        self.assertEqual(policy["required_distinct_new_variants"], 2)
+
+    def test_policy_without_practice_only_keeps_reading_modes(self):
+        capability = capability_for_id("queue.circular_counter")
+        policy = general_policy(capability, False, False, reading_count=2)
+        self.assertEqual(policy["prefix_modes"], ["learn", "learn"])
+
+
 class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.engine = create_engine("sqlite:///:memory:")

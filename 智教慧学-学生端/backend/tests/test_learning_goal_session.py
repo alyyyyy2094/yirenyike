@@ -69,6 +69,31 @@ class GoalSessionUnderstandingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.audit.guard, "rejected")
         call.assert_not_awaited()
 
+    async def test_intent_returns_chapter_scope_from_graph(self):
+        response = _response(
+            {"status": "intent", "object": "图", "action": "复习",
+             "constraints": [], "uncovered": [], "question": ""}, [],
+        )
+        graph = {
+            "nodes": [
+                {"id": "root", "name": "数据结构", "type": "Chapter", "uid": "u-root"},
+                {"id": "ch6", "name": "第6章 图", "type": "Chapter", "uid": "u-6"},
+            ],
+            "edges": [{"source": "root", "target": "ch6", "relationship_name": "包含"}],
+        }
+        with patch("app.services.learning_run_service.LearningRunService._course",
+                   new=AsyncMock(return_value=None)), \
+             patch("app.services.learning_goal_service.PlanningClient") as client, \
+             patch("app.services.course_scope.load_scope",
+                   new=AsyncMock(return_value=(None, graph, {}))):
+            client.return_value.understand_goal = AsyncMock(return_value=response)
+            result = await LearningGoalService()._understand_goal(
+                object(), 101, 10, "复习第6章 图", [], "goal-request-scope"
+            )
+        self.assertEqual(result.status, "intent")
+        self.assertEqual(result.scope.kind, "chapter")
+        self.assertEqual(result.scope.chapter_name, "第6章 图")
+
     async def test_quote_outside_goal_and_answers_is_rejected(self):
         response = _response(
             {"status": "intent", "object": "栈结构", "action": "学习定义和基本操作",
@@ -111,6 +136,25 @@ class GoalSessionPureTests(unittest.TestCase):
         self.assertEqual(public.remaining_turns, settings.GOAL_SESSION_TURN_LIMIT - 1)
         self.assertEqual(public.turns[0].answer, "先学定义。")
         self.assertEqual(public.model, "deepseek-flash")
+
+    def test_public_session_restores_scope(self):
+        db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(
+            scalars=lambda: SimpleNamespace(all=lambda: []))))
+        session = SimpleNamespace(
+            id="s2", stu_id=101, status="intent", original_goal="复习完整本数据结构",
+            current_turn=1, request_id="r2",
+            result={
+                "status": "intent", "object": "数据结构", "action": "复习",
+                "constraints": [], "uncovered": [], "question": "",
+                "scope": {"status": "resolved", "kind": "course", "options": [],
+                          "reason": "course_marker", "message": "已识别为整门课目标。"},
+                "audit": {"request_id": "r2", "guard": "passed", "model": "deepseek-flash"},
+            },
+        )
+        public = self._run(LearningGoalService()._public_session(db, session))
+        self.assertEqual(public.status, "intent")
+        self.assertEqual(public.scope.kind, "course")
+        self.assertEqual(public.scope.reason, "course_marker")
 
     def _run(self, coroutine):
         import asyncio

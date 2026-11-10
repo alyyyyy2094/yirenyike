@@ -34,6 +34,28 @@ class GoalConstraint(GoalBody):
     quote: Annotated[str, Field(min_length=2, max_length=300)]
 
 
+class GoalScopeOption(GoalBody):
+    """范围歧义时的可选章节/小节；只用于展示，不直接建任务。"""
+
+    kind: Literal["section", "chapter"]
+    uid: Annotated[str, Field(min_length=1, max_length=160)]
+    name: Annotated[str, Field(min_length=1, max_length=255)]
+
+
+class GoalScope(GoalBody):
+    """目标范围：具体小节、整章或整门课；由后端确定性判定。"""
+
+    status: Literal["resolved", "needs_clarification", "unsupported"]
+    kind: Literal["section", "chapter", "chapters", "sections", "course", "unknown"]
+    section_uid: Annotated[str, Field(max_length=160)] | None = None
+    section_name: Annotated[str, Field(max_length=255)] | None = None
+    chapter_uid: Annotated[str, Field(max_length=160)] | None = None
+    chapter_name: Annotated[str, Field(max_length=255)] | None = None
+    options: list[GoalScopeOption] = Field(default_factory=list, max_length=50)
+    reason: Annotated[str, Field(max_length=64)] = ""
+    message: Annotated[str, Field(max_length=500)] = ""
+
+
 class GoalSummary(GoalBody):
     status: Literal["intent", "clarify", "reject"]
     object: str = ""
@@ -119,6 +141,7 @@ class GoalUnderstanding(GoalBody):
     constraints: list[GoalConstraint] = Field(default_factory=list)
     uncovered: list[str] = Field(default_factory=list)
     question: str = ""
+    scope: GoalScope | None = None
     audit: GoalAudit
 
 
@@ -170,6 +193,7 @@ class GoalSession(GoalBody):
     constraints: list[GoalConstraint] = Field(default_factory=list)
     uncovered: list[str] = Field(default_factory=list)
     question: str = ""
+    scope: GoalScope | None = None
     turns: list[GoalSessionTurn] = Field(default_factory=list)
     remaining_turns: Annotated[int, Field(ge=0)]
     audit: GoalAudit
