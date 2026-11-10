@@ -92,15 +92,40 @@ def _options(rows) -> list[SectionOption]:
             for _, _, node in rows if node.get("uid") and node.get("name")]
 
 
+def _chapter_aliases(title: str) -> list[str]:
+    """章节标题可被学生直接说出的部分；不另造图谱节点归一化。"""
+    title = (title or "").strip()
+    parts = [title]
+    parts.extend(part.strip() for part in re.split(r"[、,，和与及/／\s]+", title))
+    return list(dict.fromkeys(part for part in parts if part))
+
+
+def _strip_chapter_query(raw: str) -> str:
+    """去掉“带我复习……这一章”这类口语壳，只留章节标题或编号。"""
+    compact = re.sub(r"\s+", "", raw or "")
+    for marker in ("这一整章", "这一章", "这章", "整章", "全章", "章节"):
+        compact = compact.replace(marker, "")
+    for prefix in (
+        "带我复习", "带我学习", "带我过一遍", "帮我复习", "帮我学习",
+        "我想复习", "我要复习", "我想学", "我要学", "请复习", "请学习",
+        "复习", "学习", "过一遍",
+    ):
+        if compact.startswith(prefix):
+            compact = compact[len(prefix):]
+            break
+    for suffix in ("怎么复习", "如何复习", "怎么学", "如何学", "要怎么学", "怎么安排", "怎么办"):
+        if compact.endswith(suffix):
+            compact = compact[:-len(suffix)]
+            break
+    return compact.strip("，,。；;：: ")
+
+
 def resolve_chapter(index, query: str) -> tuple[dict | None, list[dict], str | None]:
     """返回 (章节节点, 候选章节, 错误原因)；匹配标题/序号，不按知识节点猜。"""
     rows = _chapter_rows(index)
     raw = (query or "").strip()
-    compact = re.sub(r"\s+", "", raw)
-    for suffix in ("这一章", "这章", "章节"):
-        if compact.endswith(suffix):
-            compact = compact[:-len(suffix)]
-    exact = index.nodes_by_name.get(raw)
+    compact = _strip_chapter_query(raw)
+    exact = index.nodes_by_name.get(raw) or index.nodes_by_name.get(compact)
     if exact is not None and exact.get("type") == "Chapter" and CHAPTER_RE.match(exact.get("name", "")):
         return exact, rows, None
     match = re.match(r"^第?(\d+)章", compact)
@@ -110,11 +135,31 @@ def resolve_chapter(index, query: str) -> tuple[dict | None, list[dict], str | N
         if len(candidates) == 1:
             return candidates[0][2], rows, None
         return None, candidates, "chapter_ambiguous"
-    candidates = [row for row in rows if compact and (compact == row[1] or compact in row[1] or row[1] in compact)]
-    if len(candidates) == 1:
-        return candidates[0][2], rows, None
-    if len(candidates) > 1:
-        return None, candidates, "chapter_ambiguous"
+    matches: list[tuple[int, tuple[int, str, dict]]] = []
+    for row in rows:
+        for alias in _chapter_aliases(row[1]):
+            if compact == alias:
+                matches.append((len(alias), row))
+                break
+            # 单字章节名容易误伤“图书”“带过”等口语，只认整句或结尾命中。
+            if len(alias) == 1:
+                if compact.endswith(alias):
+                    matches.append((len(alias), row))
+                    break
+            elif alias in compact:
+                matches.append((len(alias), row))
+                break
+    if matches:
+        best_length = max(length for length, _ in matches)
+        candidates = []
+        seen = set()
+        for length, row in matches:
+            if length == best_length and row[0] not in seen:
+                candidates.append(row)
+                seen.add(row[0])
+        if len(candidates) == 1:
+            return candidates[0][2], rows, None
+        return None, [row[2] for row in candidates], "chapter_ambiguous"
     return None, rows, "chapter_missing"
 
 

@@ -10,6 +10,7 @@ def _graph():
     nodes = [
         {"id": "root", "name": "数据结构", "type": "Chapter", "uid": "u-root"},
         {"id": "ch3", "name": "第3章 栈和队列", "type": "Chapter", "uid": "u-3"},
+        {"id": "ch4", "name": "第4章 串、数组和广义表", "type": "Chapter", "uid": "u-4"},
         {"id": "ch6", "name": "第6章 图", "type": "Chapter", "uid": "u-6"},
         {"id": "s31", "name": "3.1 栈的定义与实现", "type": "Chapter", "uid": "u-3.1"},
     ]
@@ -62,6 +63,23 @@ class GoalScopeTests(unittest.TestCase):
         self.assertEqual(scope.status, "resolved")
         self.assertEqual(scope.kind, "chapter")
         self.assertEqual(scope.chapter_name, "第6章 图")
+
+    def test_chapter_title_component_resolves_chapter(self):
+        scope = self.classify("带我复习串这一章", _summary("串", "复习"))
+        self.assertEqual(scope.status, "resolved")
+        self.assertEqual(scope.kind, "chapter")
+        self.assertEqual(scope.chapter_name, "第4章 串、数组和广义表")
+
+    def test_chapter_uses_summary_object_when_sentence_has_no_title(self):
+        scope = self.classify("带我复习这一章", _summary("串", "复习"))
+        self.assertEqual(scope.status, "resolved")
+        self.assertEqual(scope.kind, "chapter")
+        self.assertEqual(scope.chapter_name, "第4章 串、数组和广义表")
+
+    def test_unrelated_phrase_is_not_forced_to_a_chapter(self):
+        scope = self.classify("图书这一章", _summary("图书", "复习"))
+        self.assertEqual(scope.status, "needs_clarification")
+        self.assertEqual(scope.reason, "chapter_ambiguous")
 
     def test_course_marker_resolves_course(self):
         scope = self.classify("两周复习完整本数据结构", _summary("数据结构", "复习"))
