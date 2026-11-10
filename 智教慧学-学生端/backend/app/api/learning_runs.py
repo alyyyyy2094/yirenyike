@@ -10,7 +10,7 @@ from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_run import LearningTopic
 from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal, ResolveRunSource
-from app.schemas.learning_goal import MessageGoalSession, StartGoalSession, UnderstandGoal
+from app.schemas.learning_goal import ConfirmGoal, MessageGoalSession, StartGoalSession, UnderstandGoal
 from app.schemas.learning_target import ResolveTarget
 from app.schemas.learning_chapter import ChapterSummaryRequest, CourseRouteRequest
 from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionRequest, TutorSectionRequest
@@ -139,6 +139,20 @@ async def read_goal_session(session_id: str, user=Depends(get_current_user), db:
     """只读读取本人目标会话、问答轮次与剩余轮次；不调用模型。"""
     from app.services.learning_goal_service import LearningGoalService
     return await LearningGoalService().read_session(db, user["id"], session_id)
+
+
+@router.post("/goals/sessions/{session_id}/confirmation")
+async def confirm_goal_session(session_id: str, data: ConfirmGoal, user=Depends(get_current_user),
+                               db: AsyncSession = Depends(get_db)):
+    from app.services.learning_confirmed_goal import confirm_goal
+    return await confirm_goal(db, user["id"], session_id, data)
+
+
+@router.get("/goals/sessions/{session_id}/route")
+async def confirmed_goal_route(session_id: str, version: int = Query(ge=1),
+                               user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.learning_confirmed_goal import route_for_version
+    return await route_for_version(db, user["id"], session_id, version)
 
 
 @router.post("/targets/resolve")

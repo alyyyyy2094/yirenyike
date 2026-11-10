@@ -1,0 +1,11 @@
+[
+  {"id":"a01","goal":"先复习第6章，再复习第3章","answers":[],"included":["ch6","ch3"],"excluded":[],"ordered":true,"minutes":null,"method":""},
+  {"id":"a02","goal":"先复习第6章再复习第3章","answers":[],"included":["ch6","ch3"],"excluded":[],"ordered":true,"minutes":null,"method":""},
+  {"id":"a03","goal":"只复习第3章，第6章不要","answers":[],"included":["ch3"],"excluded":["ch6"],"ordered":false,"minutes":null,"method":""},
+  {"id":"a04","goal":"先复习第6章，再复习第3章，只有15分钟","answers":["改成先复习第3章再复习第6章"],"included":["ch3","ch6"],"excluded":[],"ordered":true,"minutes":15,"method":""},
+  {"id":"a05","goal":"复习第3章和第6章","answers":["只复习第3章，不学第6章","时间改成5分钟"],"included":["ch3"],"excluded":["ch6"],"ordered":false,"minutes":5,"method":""},
+  {"id":"a06","goal":"只练 BFS 手推，不做 DFS","answers":[],"included":["s63"],"excluded":[],"ordered":false,"minutes":null,"method":"bfs"},
+  {"id":"a07","goal":"用 Floyd 算各点对的最短路径","answers":[],"included":["s65"],"excluded":[],"ordered":false,"minutes":null,"method":"floyd"},
+  {"id":"a08","goal":"先学6.3再学6.5","answers":["这次只有20分钟"],"included":["s63","s65"],"excluded":[],"ordered":true,"minutes":20,"method":""},
+  {"id":"a09","goal":"我只有15分钟，先复习第6章然后复习第3章","answers":[],"included":["ch6","ch3"],"excluded":[],"ordered":true,"minutes":15,"method":""}
+]

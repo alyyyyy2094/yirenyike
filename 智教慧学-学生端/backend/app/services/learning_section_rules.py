@@ -1598,6 +1598,458 @@ def _section_8_8(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
+def _doubly_pointer_instance(seed: str, difficulty: int, method: str) -> VerificationInstance:
+    """题面要求选出每一步涉及的全部指针；联合题不能只答对其中一步。"""
+    rng = random.Random(f"{method}:{seed}")
+    nodes = rng.sample(list("ABCDEFGH"), rng.randint(4, 7))
+    instructions, updates, wrong = [], [], []
+    order = nodes.copy()
+    if method != "doubly_delete":
+        offset = rng.randrange(1, len(order))
+        left, right = order[offset - 1:offset + 1]
+        instructions.append(f"把新结点 X 插到 {left} 和 {right} 之间")
+        updates.append(f"{left}.next=X，X.prev={left}，X.next={right}，{right}.prev=X")
+        wrong.append(f"{left}.next=X，X.prev={right}，X.next={left}，{right}.prev=X")
+        order.insert(offset, "X")
+    if method != "doubly_insert":
+        offset = rng.choice([i for i in range(1, len(order) - 1) if order[i] != "X"])
+        left, removed, right = order[offset - 1:offset + 2]
+        instructions.append(f"删除结点 {removed}")
+        updates.append(f"{left}.next={right}，{right}.prev={left}")
+        wrong.append(f"{left}.next={right}，{right}.prev={removed}")
+    correct = "；".join(updates)
+    if len(updates) == 2:
+        distractors = ["；".join(pair) for pair in (
+            [wrong[0], updates[1]], [updates[0], wrong[1]], wrong,
+        )]
+    else:
+        fields = updates[0].split("，")
+        distractors = [wrong[0], "，".join(fields[:-1]),
+                       "，".join(field.replace(".prev", ".next") if ".prev" in field else
+                                field.replace(".next", ".prev") for field in fields)]
+    rule_id = f"section.2.4.{method}.v1"
+    return _make(
+        rule_id, "section.2.4",
+        f"双链表从头到尾为 {' → '.join(nodes)}。{'，然后'.join(instructions)}。"
+        "按操作顺序，哪些 prev（前驱）和 next（后继）指针应更新、各指向哪里？不考虑被删除结点自身的清理。",
+        correct, distractors, f"每一步都要让相邻结点的两个方向互相对应：{correct}。",
+        "先找操作位置两侧的邻居，再分别写出向前和向后的连接。",
+        {"nodes": nodes, "operations": instructions, "method": method}, difficulty, seed,
+    )
+
+
+def _floyd_matrix_instance(seed: str, difficulty: int) -> VerificationInstance:
+    """从同一轮旧矩阵计算整轮，分别考一次更新和最终各点对结果。"""
+    rng = random.Random(f"floyd:{seed}")
+    ab, ac, cb = rng.randint(12, 22), rng.randint(1, 5), rng.randint(1, 5)
+    ba = rng.randint(1, 5)
+    bc = rng.choice([math.inf, rng.randint(ba + ac + 1, ba + ac + 9)])
+    ca = rng.choice([math.inf, rng.randint(1, 10)])
+    initial = [[0, ab, ac], [ba, 0, bc], [ca, cb, 0]]
+    distances = initial
+    rounds = []
+    for k in range(3):
+        distances = [[min(distances[i][j], distances[i][k] + distances[k][j])
+                      for j in range(3)] for i in range(3)]
+        rounds.append(distances)
+
+    def matrix(rows):
+        return " / ".join(" ".join("∞" if value == math.inf else str(value)
+                                   for value in row) for row in rows)
+
+    first, final, start = matrix(rounds[0]), matrix(rounds[-1]), matrix(initial)
+    correct = f"{first}；{final}"
+    return _make(
+        "section.6.5.floyd.v1", "section.6.5",
+        "有向带权图按 A、B、C 排列，初始距离矩阵各行为 "
+        f"{start}（/ 分行，∞ 表示无直接边）。按 A、B、C 为中间点执行 Floyd："
+        "仅完成 A 这一轮后及全部三轮结束后的距离矩阵，分别是什么？",
+        correct, [f"{start}；{final}", f"{first}；{first}", f"{final}；{final}"],
+        f"每轮比较旧距离与经本轮中间点的两段距离之和。经 A 后为 {first}；"
+        f"继续经 B、C 后为 {final}。",
+        "整轮都使用上轮矩阵，逐格比较 D[i,j] 和 D[i,k]+D[k,j]，无穷大表示当前不可达。",
+        {"initial": start, "intermediates": ["A", "B", "C"], "method": "floyd"}, difficulty, seed,
+    )
+
+
+def _bracket_match_instance(seed: str, difficulty: int) -> VerificationInstance:
+    """括号匹配：栈模拟，明确是合法、右括号多余还是左括号未闭合。"""
+    rng = random.Random(f"bracket:{seed}")
+    length = rng.choice([6, 8, 10])
+    sequence = "".join(rng.choice("()") for _ in range(length))
+    stack: list[int] = []
+    extra_close = None
+    for position, char in enumerate(sequence, 1):
+        if char == "(":
+            stack.append(position)
+        elif stack:
+            stack.pop()
+        else:
+            extra_close = position
+            break
+    if extra_close is not None:
+        kind = "extra_close"
+        correct = f"第 {extra_close} 个字符处右括号多余"
+        distractors = ["合法", "左括号多余 1 个", "无法判断"]
+        why = f"扫描到第 {extra_close} 个字符时栈为空，右括号没有可匹配的左括号。"
+    elif stack:
+        kind = "unclosed"
+        correct = f"左括号多余 {len(stack)} 个"
+        distractors = ["合法", "右括号多余", "无法判断"]
+        why = f"扫描结束后仍有 {len(stack)} 个左括号未闭合。"
+    else:
+        kind = "valid"
+        correct = "合法"
+        distractors = ["右括号多余", "左括号多余 1 个", "无法判断"]
+        why = "每个右括号都能与最近的未匹配左括号配对，结束时栈为空。"
+    question = f"括号序列 {sequence} 的匹配结果是（ ）。"
+    return _make(
+        "section.3.2.bracket_match.v1", "section.3.2", question, correct, distractors,
+        why, "遇左括号入栈；遇右括号时栈空则不合法，否则出栈；扫描结束栈必须为空。",
+        {"method": "bracket_match", "sequence": sequence, "kind": kind,
+         "extra_close": extra_close, "unclosed": len(stack)},
+        difficulty, seed,
+    )
+
+
+def _binary_number_instance(seed: str, difficulty: int) -> VerificationInstance:
+    """完全二叉树的编号与结点数联合核验：高度和双亲/孩子一起算。"""
+    rng = random.Random(f"binary-number:{seed}")
+    n = rng.randint(10, 30)
+    k = rng.randint(1, n)
+    height = math.ceil(math.log2(n + 1))
+    parent = k // 2 if k > 1 else None
+    left = 2 * k if 2 * k <= n else None
+    right = 2 * k + 1 if 2 * k + 1 <= n else None
+
+    def label(value):
+        return "无" if value is None else str(value)
+
+    correct = f"高度 {height}；双亲 {label(parent)}，左孩子 {label(left)}，右孩子 {label(right)}"
+    distractors = _distinct(correct, [
+        f"高度 {height}；双亲 {label(parent)}，左孩子 {label(right)}，右孩子 {label(left)}",
+        f"高度 {height - 1}；双亲 {label(parent)}，左孩子 {label(left)}，右孩子 {label(right)}",
+        f"高度 {height}；双亲 {label(k - 1 if k > 1 else None)}，"
+        f"左孩子 {label(2 * k + 1 if 2 * k + 1 <= n else None)}，右孩子 {label(2 * k if 2 * k <= n else None)}",
+    ], 3)
+    question = (
+        f"一棵有 {n} 个结点的完全二叉树按层编号（根为 1）。"
+        f"该树的高度，以及编号 {k} 的结点的双亲、左孩子、右孩子编号分别是什么？"
+    )
+    return _make(
+        "section.5.2.binary_number.v1", "section.5.2", question, correct, distractors,
+        f"完全二叉树高度为 ⌈log2(n+1)⌉={height}；结点 k 的双亲为 ⌊k/2⌋，孩子为 2k/2k+1，超出 n 的记为无。",
+        "先用 n 判断孩子是否存在，再套用双亲 ⌊k/2⌋、左孩子 2k、右孩子 2k+1。",
+        {"method": "binary_number", "n": n, "k": k, "height": height,
+         "parent": parent, "left": left, "right": right},
+        difficulty, seed,
+    )
+
+
+def _partition_once(values: list[int]) -> list[int]:
+    """教材口径：首元素为枢轴，low/high 指针交替移动完成一趟划分。"""
+    result = list(values)
+    pivot = result[0]
+    low, high = 0, len(result) - 1
+    while low < high:
+        while low < high and result[high] >= pivot:
+            high -= 1
+        result[low] = result[high]
+        while low < high and result[low] <= pivot:
+            low += 1
+        result[high] = result[low]
+    result[low] = pivot
+    return result
+
+
+def _quick_partition_instance(seed: str, difficulty: int) -> VerificationInstance:
+    """快速排序第一次划分：固定首元素枢轴和 low/high 指针口径。"""
+    rng = random.Random(f"quick-partition:{seed}")
+    values = rng.sample(range(10, 99), rng.randint(6, 8))
+    result = _partition_once(values)
+    correct = _seq(result)
+    distractors = _distinct(correct, [
+        _seq(values), _seq(sorted(values)), _seq(_bubble_pass(values)),
+        _seq(list(reversed(values))), _seq(_partition_once(list(reversed(values)))),
+    ], 3)
+    question = (
+        f"对序列 [{', '.join(map(str, values))}] 以第一个元素 {values[0]} 为枢轴，"
+        "按 low/high 指针交替移动做一趟快速排序划分，划分后的序列是（ ）。"
+    )
+    return _make(
+        "section.8.3.quick_partition.v1", "section.8.3", question, correct, distractors,
+        f"枢轴 {values[0]} 归位后，左侧都不大于它、右侧都不小于它，得到 {correct}。",
+        "先保存枢轴；high 从右向左找小于枢轴的元素填到 low，low 从左向右找大于枢轴的元素填到 high，最后放回枢轴。",
+        {"method": "quick_partition", "values": values, "pivot": values[0], "result": result},
+        difficulty, seed,
+    )
+
+
+def _prim_instance(seed: str, difficulty: int) -> VerificationInstance:
+    """Prim：从顶点 1 出发，按最小边依次扩张，答案包含选边顺序和总权值。"""
+    rng = random.Random(f"prim:{seed}")
+    size = rng.randint(5, 6)
+    used_weights: set[int] = set()
+    edges: list[tuple[int, int, int]] = []
+
+    def new_weight():
+        value = rng.choice([item for item in range(1, 40) if item not in used_weights])
+        used_weights.add(value)
+        return value
+
+    for node in range(2, size + 1):
+        edges.append((rng.randint(1, node - 1), node, new_weight()))
+    for _ in range(rng.randint(2, 4)):
+        a, b = rng.sample(range(1, size + 1), 2)
+        if a > b:
+            a, b = b, a
+        if any((x, y) == (a, b) for x, y, _ in edges):
+            continue
+        edges.append((a, b, new_weight()))
+    graph = {index: [] for index in range(1, size + 1)}
+    for a, b, weight in edges:
+        graph[a].append((b, weight))
+        graph[b].append((a, weight))
+    visited = {1}
+    selected: list[tuple[int, int, int]] = []
+    while len(visited) < size:
+        candidates = [(weight, a, b) for a in visited for b, weight in graph[a] if b not in visited]
+        weight, a, b = min(candidates)
+        visited.add(b)
+        selected.append((a, b, weight))
+    total = sum(weight for _, _, weight in selected)
+
+    def edge_text(rows):
+        return "，".join(f"{a}-{b}({weight})" for a, b, weight in rows)
+
+    correct = f"{edge_text(selected)}；总权值 {total}"
+    parent = list(range(size + 1))
+
+    def find(value):
+        while parent[value] != value:
+            parent[value] = parent[parent[value]]
+            value = parent[value]
+        return value
+
+    kruskal = []
+    for a, b, weight in sorted(edges, key=lambda item: (item[2], item[0], item[1])):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+            kruskal.append((a, b, weight))
+    distractors = _distinct(correct, [
+        f"{edge_text(kruskal)}；总权值 {total}",
+        f"总权值 {total}",
+        f"{edge_text(list(reversed(selected)))}；总权值 {total}",
+    ], 3)
+    question = (
+        f"无向带权图顶点 1～{size}，边为 {{{edge_text(edges)}}}。从顶点 1 出发，"
+        "按 Prim 算法（每次选连接已选集合与未选集合的最小边；权重互不相同）"
+        "依次选入的边及总权值是（ ）。"
+    )
+    return _make(
+        "section.6.4.prim.v1", "section.6.4", question, correct, distractors,
+        f"从顶点 1 开始，每轮加入连接已选集合的最小边，选入 {edge_text(selected)}，总权值 {total}。",
+        "维护已选顶点集合；每轮在跨集合的边中选权值最小的一条，直到加入 n-1 条边。",
+        {"method": "prim", "start": 1, "edges": edges,
+         "selected": selected, "total": total},
+        difficulty, seed,
+    )
+
+
+def _shell_pass(values: list[int], gap: int) -> list[int]:
+    result = list(values)
+    for index in range(gap, len(result)):
+        key = result[index]
+        position = index
+        while position >= gap and result[position - gap] > key:
+            result[position] = result[position - gap]
+            position -= gap
+        result[position] = key
+    return result
+
+
+def _shell_sort_instance(seed: str, difficulty: int) -> VerificationInstance:
+    """希尔排序：指定第一趟增量，核验分组插入后的序列。"""
+    rng = random.Random(f"shell-sort:{seed}")
+    values = rng.sample(range(10, 99), rng.randint(6, 8))
+    gap = len(values) // 2
+    result = _shell_pass(values, gap)
+    correct = _seq(result)
+    distractors = _distinct(correct, [
+        _seq(_insertion_pass(values, len(values) - 2)),
+        _seq(values), _seq(sorted(values)), _seq(_shell_pass(values, max(1, gap - 1))),
+    ], 3)
+    question = (
+        f"对序列 [{', '.join(map(str, values))}] 做希尔排序，第一趟增量 d={gap}，"
+        "完成这一趟后的序列是（ ）。"
+    )
+    return _make(
+        "section.8.2.shell_sort.v1", "section.8.2", question, correct, distractors,
+        f"按增量 {gap} 分成若干组分别做插入排序，得到 {correct}。",
+        "从第 d+1 个元素开始，以 d 为间隔向前比较并移动；每组的相对顺序保持稳定。",
+        {"method": "shell_sort", "values": values, "gap": gap, "result": result},
+        difficulty, seed,
+    )
+
+
+def _binary_insert_instance(seed: str, difficulty: int) -> VerificationInstance:
+    """折半插入排序：核验折半查找得到的插入位置和比较次数，而不是最终序列。"""
+    rng = random.Random(f"binary-insert:{seed}")
+    count = rng.randint(4, 6)
+    prefix = sorted(rng.sample(range(1, 60), count))
+    key = rng.choice([value for value in range(1, 70) if value not in prefix])
+    low, high = 0, len(prefix)
+    comparisons = 0
+    while low < high:
+        middle = (low + high) // 2
+        comparisons += 1
+        if prefix[middle] < key:
+            low = middle + 1
+        else:
+            high = middle
+    position = low + 1
+    correct = f"插入位置 {position}，比较 {comparisons} 次"
+    distractors = _distinct(correct, [
+        f"插入位置 {position}，比较 {comparisons + 1} 次",
+        f"插入位置 {position + 1}，比较 {comparisons} 次",
+        f"插入位置 {position}，比较 {comparisons - 1} 次",
+        f"插入位置 {position - 1 if position > 1 else position + 1}，比较 {comparisons} 次",
+    ], 3)
+    question = (
+        f"有序序列 [{', '.join(map(str, prefix))}]，用折半插入排序插入元素 {key}。"
+        "插入位置（第一个大于 key 的位置，从 1 开始）和比较次数分别是（ ）。"
+    )
+    return _make(
+        "section.8.2.binary_insert.v1", "section.8.2", question, correct, distractors,
+        f"折半查找在 {comparisons} 次比较后确定插入位置为 {position}。",
+        "用 low/high 维护有序区，比较中点与 key；key 小于中点时 high=mid，否则 low=mid+1。",
+        {"method": "binary_insert", "prefix": prefix, "key": key,
+         "position": position, "comparisons": comparisons},
+        difficulty, seed,
+    )
+
+
+def _huffman_codes(weights: list[int]) -> dict[str, str]:
+    """权重互不相同，取最小两个结点时较小者作左子树，编码固定。"""
+    heap = []
+    for index, weight in enumerate(weights):
+        heapq.heappush(heap, (weight, index, {"char": chr(ord("A") + index),
+                                               "left": None, "right": None}))
+    serial = len(weights)
+    while len(heap) > 1:
+        weight_a, _, left = heapq.heappop(heap)
+        weight_b, _, right = heapq.heappop(heap)
+        heapq.heappush(heap, (weight_a + weight_b, serial,
+                              {"char": None, "left": left, "right": right}))
+        serial += 1
+    codes: dict[str, str] = {}
+
+    def walk(node, prefix):
+        if node["char"] is not None:
+            codes[node["char"]] = prefix or "0"
+            return
+        walk(node["left"], prefix + "0")
+        walk(node["right"], prefix + "1")
+
+    walk(heap[0][2], "")
+    return codes
+
+
+def _huffman_code_instance(seed: str, difficulty: int) -> VerificationInstance:
+    """哈夫曼编码：固定左 0/右 1 和小权重在左的合并口径。"""
+    rng = random.Random(f"huffman-code:{seed}")
+    count = rng.randint(4, 6)
+    weights = [2 ** index for index in range(count)]
+    chars = [chr(ord("A") + index) for index in range(count)]
+    codes = _huffman_codes(weights)
+    target = rng.choice(chars)
+    correct = codes[target]
+    fixed_length = math.ceil(math.log2(count))
+    fixed = format(chars.index(target), f"0{fixed_length}b")
+    distractors = _distinct(correct, [
+        codes[char] for char in chars if char != target
+    ] + [correct[::-1], fixed, ("1" if correct.startswith("0") else "0") + correct[1:]], 3)
+    weight_text = "，".join(f"{char}:{weight}" for char, weight in zip(chars, weights))
+    question = (
+        f"字符及频率为 {{{weight_text}}}。按哈夫曼算法建树，每次取权重最小的两个结点，"
+        "较小者作左子树、较大者作右子树，左分支记 0、右分支记 1。"
+        f"字符 {target} 的哈夫曼编码是（ ）。"
+    )
+    return _make(
+        "tree.huffman_wpl.huffman_code.v1", "tree.huffman_wpl", question, correct, distractors,
+        f"按固定左右规则建树后，字符 {target} 的编码为 {correct}。",
+        "先合并权重最小的两个结点，再自底向上合并；编码从根到叶，左 0 右 1。",
+        {"method": "huffman_code", "weights": dict(zip(chars, weights)),
+         "codes": codes, "target": target},
+        difficulty, seed,
+    )
+
+
+def _floyd_each_instance(seed: str, difficulty: int) -> VerificationInstance:
+    """Floyd 逐轮：一次核验 A、B、C 三个中间点各自完成后的矩阵。"""
+    rng = random.Random(f"floyd-each:{seed}")
+    size = 3
+    initial = [[0 if row == column else math.inf for column in range(size)]
+               for row in range(size)]
+    for row in range(size - 1):
+        initial[row][row + 1] = rng.randint(1, 9)
+    for _ in range(rng.randint(1, 3)):
+        row, column = rng.sample(range(size), 2)
+        initial[row][column] = rng.randint(1, 9)
+
+    def matrix(rows):
+        return " / ".join(" ".join("∞" if value == math.inf else str(value)
+                                   for value in row) for row in rows)
+
+    distances = [row[:] for row in initial]
+    rounds = []
+    for middle in range(size):
+        distances = [[min(distances[row][column],
+                          distances[row][middle] + distances[middle][column])
+                      for column in range(size)] for row in range(size)]
+        rounds.append([row[:] for row in distances])
+    start = matrix(initial)
+    correct = "；".join(matrix(rows) for rows in rounds)
+    distractors = _distinct(correct, [
+        f"{matrix(rounds[0])}；{matrix(rounds[-1])}",
+        f"{start}；{start}；{start}",
+        f"{matrix(rounds[-1])}；{matrix(rounds[-1])}；{matrix(rounds[-1])}",
+    ], 3)
+    question = (
+        "有向带权图按 A、B、C 排列，初始距离矩阵各行为 "
+        f"{start}（/ 分行，∞ 表示无直接边）。按 A、B、C 依次作为中间点执行 Floyd，"
+        "逐轮松弛后的三个矩阵分别是什么？"
+    )
+    return _make(
+        "section.6.5.floyd_each.v1", "section.6.5", question, correct, distractors,
+        "每一轮都基于上一轮矩阵，逐格比较 D[i,j] 与 D[i,k]+D[k,j]；三个矩阵按 A、B、C 顺序给出。",
+        "不要在原矩阵上连续覆盖；每轮保存一份新矩阵，再用它进入下一轮。",
+        {"method": "floyd_each", "initial": start,
+         "rounds": [matrix(rows) for rows in rounds]},
+        difficulty, seed,
+    )
+
+
+def _doubly_generator(method: str):
+    return lambda seed, difficulty: _doubly_pointer_instance(seed, difficulty, method)
+
+
+METHOD_RULES = {
+    "floyd": ("section.6.5.floyd.v1", _floyd_matrix_instance),
+    "floyd_each": ("section.6.5.floyd_each.v1", _floyd_each_instance),
+    "bracket_match": ("section.3.2.bracket_match.v1", _bracket_match_instance),
+    "binary_number": ("section.5.2.binary_number.v1", _binary_number_instance),
+    "quick_partition": ("section.8.3.quick_partition.v1", _quick_partition_instance),
+    "prim": ("section.6.4.prim.v1", _prim_instance),
+    "shell_sort": ("section.8.2.shell_sort.v1", _shell_sort_instance),
+    "binary_insert": ("section.8.2.binary_insert.v1", _binary_insert_instance),
+    "huffman_code": ("tree.huffman_wpl.huffman_code.v1", _huffman_code_instance),
+    **{method: (f"section.2.4.{method}.v1", _doubly_generator(method))
+       for method in ("doubly_insert", "doubly_delete", "doubly_links")},
+}
+
+
 SECTION_RULES: dict[str, tuple[str, str, callable]] = {
     "section.1.1": ("section.1.1.v1", "v1", _section_1_1),
     "section.1.2": ("section.1.2.v1", "v1", _section_1_2),

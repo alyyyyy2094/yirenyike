@@ -329,6 +329,17 @@ class ResolutionTests(unittest.TestCase):
         self.assertEqual(result.candidates, [])
         self.assertEqual(len(result.section_options), 3)
 
+    def test_action_required_keeps_candidate_for_confirmation(self):
+        # “复习折半查找”只缺具体动作；后端仍要返回唯一审核候选，前端才能一键确认。
+        match = match_target(self.index, ResolveTarget(course_id=1, object="折半查找", goal="复习"))
+        result = build_resolution(match)
+        self.assertEqual(result.status, "needs_clarification")
+        self.assertIn("action_required", result.reasons)
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].capability_id, "search.binary_exit")
+        self.assertEqual(result.candidates[0].section_name, "7.2 线性表上的查找")
+        self.assertIn("low/high", result.candidates[0].action)
+
     def test_practice_filter_excludes_near_methods(self):
         queue = capability_for_node("循环队列")
         self.assertTrue(_practice_match("循环队列元素个数的计算公式", queue))

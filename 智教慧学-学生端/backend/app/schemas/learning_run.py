@@ -1,6 +1,6 @@
 """首条真实任务 API；客户端不能提交身份、评分、候选权限或完成结论。"""
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 PositiveId = Annotated[int, Field(gt=0, lt=2**63)]
 RequestId = Annotated[str, Field(min_length=8, max_length=100, pattern=r"^\S+$")]
@@ -36,15 +36,27 @@ class PlanRunSource(RunBody):
     version: Annotated[str, Field(pattern=r'^sha256:[a-f0-9]{64}$')]
 
 
+class ConfirmedGoalRef(RunBody):
+    session_id: Annotated[str, Field(min_length=1, max_length=80)]
+    version: Annotated[int, Field(ge=1)]
+
+
 class CreateRun(RunBody):
     request_id: RequestId
     course_id: PositiveId
     goal: Annotated[str, Field(min_length=1, max_length=400)]
     scope: Annotated[str, Field(min_length=1, max_length=80, pattern=r"^\S+$")]
     scope_confirmed: Literal[True]
-    minutes: Annotated[int, Field(ge=10, le=120)] = 20
+    minutes: Annotated[int, Field(ge=1, le=120)] = 20
     source: Annotated[StuckRunSource | SkillRunSource | ReviewRunSource | PlanRunSource,
                       Field(discriminator='kind')] | None = None
+    confirmed_goal: ConfirmedGoalRef | None = None
+
+    @model_validator(mode="after")
+    def legacy_minutes(self):
+        if self.confirmed_goal is None and self.minutes < 10:
+            raise ValueError("原任务入口至少需要 10 分钟")
+        return self
 
     @field_validator("goal")
     @classmethod

@@ -1,0 +1,12 @@
+[
+  {"id":"H01","goal":"树和二叉树这一整章都想跟着教材复盘，别跳过最后的小节。","sections":["5.1","5.2","5.3","5.4","5.5","5.6","5.7"],"result":"verified"},
+  {"id":"H02","goal":"图的存储结构和逻辑结构与存储结构，我没想好先看哪一节。","sections":["6.2","1.2"],"result":"clarify"},
+  {"id":"H03","goal":"先学图的存储结构，再复习图的遍历。","sections":["6.2","6.3"],"result":"verified","ordered":true},
+  {"id":"H04","goal":"带我按教材过一遍查找这章，跳过 7.2。","sections":["7.1","7.3","7.4","7.5"],"result":"verified"},
+  {"id":"H05","goal":"我想练如何从哈夫曼树写出每个字符的前缀码。","sections":["5.6"],"result":"verified","method":"huffman_code"},
+  {"id":"H06","goal":"双链表删掉中间结点以后，剩下的前驱后继要怎么接？带我练。","sections":["2.4"],"result":"verified","method":"doubly_delete"},
+  {"id":"H07","goal":"双链表在中间插一个结点，再删除一个结点，我想练每一步的 prev 和 next。","sections":["2.4"],"result":"verified","method":"doubly_links"},
+  {"id":"H08","goal":"用弗洛伊德算法手推每轮松弛后的距离矩阵，再给出最终矩阵。","sections":["6.5"],"result":"verified","method":"floyd_each"},
+  {"id":"H09","goal":"带我手推 Floyd 的距离矩阵，从中间点一轮更新到最后。","sections":["6.5"],"result":"verified","method":"floyd"},
+  {"id":"H10","goal":"带我做图遍历里的 BFS，从起点按层推出访问顺序。","sections":["6.3"],"result":"verified","method":"bfs"}
+]

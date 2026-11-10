@@ -27,6 +27,17 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   const sectionOptions = computed(() =>
     targetResolution.value?.status === 'needs_clarification' ? targetResolution.value.section_options : []
   )
+  /** 动作/方法需要确认时，后端仍给出唯一审核候选；不能把候选藏掉，否则页面只剩空下拉框。 */
+  function candidateTargets(target: TargetResolution | null) {
+    if (!target) return []
+    if (target.status === 'resolved') return target.candidates
+    if (target.status === 'needs_clarification'
+        && target.reasons.some(reason => reason === 'action_required' || reason === 'method_required')) {
+      return target.candidates
+    }
+    return []
+  }
+  const targetCandidates = computed(() => candidateTargets(targetResolution.value))
   const goalScope = computed<GoalScope | null>(() =>
     understanding.value?.scope ?? goalSession.value?.scope ?? null
   )
@@ -126,7 +137,8 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     const result = await learningRunsApi.resolve(query, courseId.value!)
     if (started !== epoch) return
     resolution.value = result
-    const resolvedTarget = target?.status === 'resolved' ? target.candidates[0] : undefined
+    // action_required/method_required 也只差一次确认，仍自动选中候选，由页面要求勾选确认。
+    const resolvedTarget = candidateTargets(target)[0]
     if (resolvedTarget) {
       selectedTargetUid.value = resolvedTarget.node_uid
       selectedScope.value = ''
@@ -174,14 +186,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
       }
       if (started !== epoch) return
       if (!session) {
-        let understood: GoalUnderstanding | null = null
-        try {
-          understood = await learningRunsApi.understand(goal.value.trim(), courseId.value)
-        } catch {
-          understood = null
-        }
-        if (started !== epoch) return
-        await applyUnderstanding(understood, started)
+        error.value = '目标会话暂不可用，请重试；已有任务可从列表继续。'
         return
       }
       goalSession.value = session
@@ -191,7 +196,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
         return
       }
       const understood = sessionUnderstanding(session)
-      if (session.status === 'clarify') {
+      if (session.status === 'clarify' || session.plan) {
         understanding.value = understood
         resolution.value = null
         targetResolution.value = null
@@ -236,7 +241,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
         return
       }
       const understood = sessionUnderstanding(updated)
-      if (updated.status === 'clarify') {
+      if (updated.status === 'clarify' || updated.plan) {
         understanding.value = understood
         resolution.value = null
         targetResolution.value = null
@@ -278,12 +283,18 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
       goalSession.value = session
       rememberSession(session)
       const understood = sessionUnderstanding(session)
-      if (session.status === 'clarify') {
+      if (session.status === 'clarify' || session.plan) {
         understanding.value = understood
         return
       }
       await applyUnderstanding(understood, started)
     } catch { /* 恢复失败不覆盖当前输入，用户仍可重新理解。 */ }
+  }
+
+  function acceptConfirmedSession(session: GoalSession) {
+    if (goalSession.value?.id === session.id && goalSession.value.current_turn === session.current_turn) {
+      goalSession.value = session
+    }
   }
 
   /** 学生在歧义列表里明确选择小节后，用该小节 UID 重新解析。 */
@@ -319,9 +330,9 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   }
 
   return {
-    understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope,
+    understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope, acceptConfirmedSession,
     selectedScope, selectedTargetUid, selectedSectionUid,
-    selectedTopic, selectedTarget, sectionOptions,
+    selectedTopic, selectedTarget, sectionOptions, targetCandidates,
     confirmedScope, targetConfirmed, resolving, resolve, startSession, clarify, restoreSession, selectSection,
   }
 }

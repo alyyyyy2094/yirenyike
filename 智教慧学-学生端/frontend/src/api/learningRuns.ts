@@ -93,6 +93,7 @@ export interface LearningDecision {
   proposal: null | { proposal_id: string; reason: string; status: string; activities: { mode: string; title: string }[] }
 }
 export interface LearningRun {
+  confirmed_goal?: (ConfirmedGoal & { session_id: string }) | null
   source?: LearningRunSource | null
   id: string
   course_id: number
@@ -206,6 +207,62 @@ export interface GoalSession extends Omit<GoalUnderstandingSummary, 'status'> {
   audit: GoalUnderstanding['audit']
   model: string | null
   message: string
+  current_turn?: number
+  pending?: boolean
+  plan?: GoalPlan | null
+  confirmed?: ConfirmedGoal | null
+}
+export type GoalMethod = 'bfs' | 'dfs' | 'floyd' | 'floyd_each' | 'dijkstra'
+  | 'bracket_match' | 'binary_number' | 'quick_partition' | 'prim'
+  | 'shell_sort' | 'binary_insert' | 'huffman_code'
+  | 'doubly_insert' | 'doubly_delete' | 'doubly_links'
+export interface GoalMethodOption {
+  method: GoalMethod
+  name: string
+  section_uid: string | null
+  section_name: string | null
+}
+export interface GoalPlan {
+  scope: GoalScope
+  excluded: GoalScopeOption[]
+  ordered: boolean
+  object: string
+  action: string
+  method: '' | GoalMethod
+  method_options: GoalMethodOption[]
+  method_question: string
+  excluded_methods: string[]
+  conditions: string[]
+  preferences: string[]
+  quotes: string[]
+  minutes: number | null
+  suggested_minutes?: number | null
+  blockers: string[]
+  verification_gap?: string | null
+  evidence: string
+}
+export interface ConfirmedGoalRef { session_id: string; version: number }
+export interface ConfirmedGoal { version: number; plan: GoalPlan; minutes: number; reading_only: boolean }
+export interface GoalConfirmation {
+  expected_turn: number
+  option_uid?: string
+  method?: GoalMethod
+  accept_reading_only: boolean
+}
+export interface ConfirmedGoalStep {
+  section_uid: string
+  scope: string
+  title: string
+  reason: string
+  minutes: number
+  state: 'start' | 'continue' | 'done' | 'later' | 'blocked'
+  run_id: string | null
+}
+export interface ConfirmedGoalRoute {
+  version: number
+  steps: ConfirmedGoalStep[]
+  next_step: ConfirmedGoalStep | null
+  gaps: string[]
 }
 export interface TargetReadiness {
   can_study: boolean
@@ -512,6 +569,10 @@ export const learningRunsApi = {
     }, { timeout: 95000 }),
   readGoalSession: (sessionId: string) =>
     request.get<GoalSession>(`/learning/goals/sessions/${encodeURIComponent(sessionId)}`, { timeout: 30000 }),
+  confirmGoalSession: (sessionId: string, body: GoalConfirmation) =>
+    request.post<GoalSession>(`/learning/goals/sessions/${encodeURIComponent(sessionId)}/confirmation`, body),
+  confirmedGoalRoute: (sessionId: string, version: number) =>
+    request.get<ConfirmedGoalRoute>(`/learning/goals/sessions/${encodeURIComponent(sessionId)}/route`, { params: { version } }),
   resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
   chapterSummary: (courseId: number, chapter: string, minutesPerSession = 20) => request.post<ChapterSummary>(
     '/learning/chapters/summary', { course_id: courseId, chapter, minutes_per_session: minutesPerSession }, { timeout: 30000 }),

@@ -1,0 +1,261 @@
+"""把目标会话收敛为可核对的安排依据；原话按轮次处理。"""
+from __future__ import annotations
+
+import re
+
+from app.schemas.learning_goal import (
+    GoalMethodOption, GoalPlan, GoalScope, GoalScopeOption, GoalSummary,
+)
+from app.services.learning_goal_focus import METHOD_NAMES, READING_ONLY_METHODS, doubly_method, focus_gap_message, known_focus_gaps
+from app.services.learning_goal_scope import (
+    CHAPTER_MARKERS, CHAPTER_NUMBER, COURSE_MARKERS, _chapter_rows, _options,
+    _section_by_code, _section_codes, classify_goal_scope, target_request,
+)
+from app.services.learning_target_service import explicit_section_titles, match_target
+
+METHODS = {
+    "bfs": re.compile(r"(?<![a-z0-9])BFS(?![a-z0-9])|广度优先(?:搜索|遍历)?", re.I),
+    "dfs": re.compile(r"(?<![a-z0-9])DFS(?![a-z0-9])|深度优先(?:搜索|遍历)?", re.I),
+    "floyd": re.compile(r"Floyd|弗洛伊德", re.I),
+    "floyd_each": re.compile(
+        r"(?:Floyd|弗洛伊德).{0,30}(?:每轮|每一轮|逐轮|各轮|每个中间|每一趟)"
+        r"|(?:每轮|每一轮|逐轮|各轮|每个中间|每一趟).{0,30}(?:Floyd|弗洛伊德)", re.I),
+    "dijkstra": re.compile(r"Dijkstra|迪杰斯特拉", re.I),
+    "bracket_match": re.compile(r"括号(?:的)?匹配|括号(?:是否)?配对"),
+    "binary_number": re.compile(
+        r"(?:二叉树|[结节]点|父亲|双亲|孩子).{0,20}编号|编号.{0,15}(?:[结节]点|二叉树)"),
+    "quick_partition": re.compile(r"快速排序|快排"),
+    "prim": re.compile(r"(?<![a-z0-9])Prim(?![a-z0-9])|普里姆", re.I),
+    "shell_sort": re.compile(r"希尔排序"),
+    "binary_insert": re.compile(r"折半插入排序"),
+    "huffman_code": re.compile(
+        r"(?:哈夫曼编码|前缀(?:码|编码)).{0,12}(?:怎么|如何|生成|写|求|验证|编码)"
+        r"|(?:生成|写|求|验证|练|推).{0,12}(?:哈夫曼编码|前缀(?:码|编码))"),
+}
+METHOD_SECTION = {**dict.fromkeys(("bfs", "dfs"), "6.3"),
+                  **dict.fromkeys(("floyd", "floyd_each", "dijkstra"), "6.5"),
+                  **dict.fromkeys(("bracket_match",), "3.2"),
+                  **dict.fromkeys(("binary_number",), "5.2"),
+                  **dict.fromkeys(("quick_partition",), "8.3"),
+                  **dict.fromkeys(("prim",), "6.4"),
+                  **dict.fromkeys(("shell_sort", "binary_insert"), "8.2"),
+                  **dict.fromkeys(("huffman_code",), "5.6"),
+                  **dict.fromkeys(("doubly_insert", "doubly_delete", "doubly_links"), "2.4")}
+TIME = re.compile(
+    r"(?:(?:控制在|安排|限时|不超过|不能超过|不多于|不低于|不少于|至少|最多|仅有|只有|"
+    r"只用|用时|还剩|大约|大概|改成|改为|有|用)\s*)*"
+    r"(?:\d+(?:\.\d+)?|[零一二两三四五六七八九十百半]+)\s*(?:分钟|个?小时)"
+    r"\s*(?:之内|以内|以上|以下|左右|内)?"
+)
+TIME_FILLER = re.compile(r"(?:这次|本次|今天|我|可用|时间|时长|改成|改为|控制在|"
+                         r"想|最好|希望|就好|即可|复习完|完成|[:：\s])*")
+ACTION = re.compile(r"手推|推演|实现|编程|编写|复习|练习|练|学习|理解|计算|算")
+NEG = re.compile(r"不(?:要|学|看|做|练|复习|用|包括|包含|涉及)(?!\s*跳过)|排除|(?<!别)(?<!不)(?<!不要)跳过|去掉")
+REINTRODUCE = re.compile(r"(?:重新|也|仍然|还是|保留)(?:要|学|练|复习|包含|加上)|(?:加回|恢复)")
+HARD_DETAIL = re.compile(
+    r"必须|不能|不得|一律|截止|明天|后天|每周|每天|降序|逆序|有向图|非连通|"
+    r"邻接矩阵|从(?:顶点|节点|结点)|初始状态|(?:\d+|[一二两三四五六七八九十]+)道"
+    r"|只(?:想|要)?(?:阅读|看|读)|(?:只|必须).*?(?:定义|概念)(?:$|即可)"
+)
+
+
+def _refs(index, text: str) -> list[GoalScopeOption]:
+    numbers = {int(value) for value in CHAPTER_NUMBER.findall(text)}
+    chapters = [row for number, _, row in _chapter_rows(index) if number in numbers]
+    sections, _ = _section_codes(index, text)
+    if not sections and not chapters and not any(word in text for word in (*CHAPTER_MARKERS, *COURSE_MARKERS)):
+        sections = explicit_section_titles(index, text)
+    return [*_options(chapters, "chapter"), *_options(sections, "section")]
+
+
+def scope_refs(scope: GoalScope) -> list[GoalScopeOption]:
+    if scope.kind == "section" and scope.section_uid and scope.section_name:
+        return [GoalScopeOption(kind="section", uid=scope.section_uid, name=scope.section_name)]
+    if scope.kind == "chapter" and scope.chapter_uid and scope.chapter_name:
+        return [GoalScopeOption(kind="chapter", uid=scope.chapter_uid, name=scope.chapter_name)]
+    return scope.options
+
+
+def _parts(text: str) -> list[str]:
+    return [piece.strip() for piece in re.split(
+        r"[，,。；;！？!？\n]+|(?:却|但)(?=不)|(?<=章)(?=(?:不(?:要|学|练|复习)|跳过)\s*第)", text,
+    ) if piece.strip()]
+
+
+def _doubly_scope(scope: GoalScope) -> bool:
+    return scope.kind == "section" and (scope.section_name or "").startswith("2.4 ")
+
+
+def historical_focus_gap(plan: GoalPlan) -> str:
+    """旧确认版本不能把通用双链表序列题当成指针验证。"""
+    text = "，".join(part for quote in plan.quotes for part in _parts(quote) if not NEG.search(part))
+    if _doubly_scope(plan.scope) and not plan.method and doubly_method(text):
+        return "该确认版本未绑定双链表指针验证；请补充确认后开始。"
+    if plan.verification_gap is not None:
+        return plan.verification_gap
+    return focus_gap_message(known_focus_gaps(text, broad=plan.scope.kind not in ("section", "unknown")))
+
+
+def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummary) -> GoalPlan:
+    scope_text = ""
+    action = summary.action
+    methods: set[str] = set()
+    excluded_methods: set[str] = set()
+    excluded: dict[str, GoalScopeOption] = {}
+    unhandled_exclusions: list[str] = []
+    details: list[str] = []
+    preferences: list[str] = []
+    focus_text = ""
+    for turn_index, text in enumerate(texts):
+        positive = []
+        current_methods: set[str] = set()
+        for part in _parts(text):
+            if TIME.search(part):
+                part = TIME.sub("", part).strip()
+                if TIME_FILLER.fullmatch(part):
+                    continue
+            refs = _refs(index, part)
+            tokens = {name for name, pattern in METHODS.items() if pattern.search(part)}
+            if "floyd_each" in tokens:
+                tokens.discard("floyd")
+            if NEG.search(part) or part.endswith("除外"):
+                # 对混合表达宁可追问，不能把被排除对象变成安排。
+                if re.search(r"(?:但|而|只)(?:学|练|做|复习)", part):
+                    unhandled_exclusions.append(part)
+                    continue
+                excluded.update((ref.uid, ref) for ref in refs)
+                excluded_methods.update(tokens)
+                if not refs and not tokens:
+                    unhandled_exclusions.append(part)
+                continue
+            if REINTRODUCE.search(part):
+                for ref in refs:
+                    excluded.pop(ref.uid, None)
+                excluded_methods.difference_update(tokens)
+            if turn_index and re.search(r"改用|换成|改为", part):
+                excluded_methods.difference_update(tokens)
+            if HARD_DETAIL.search(part) and not re.fullmatch(r"必须(?:先|按)?\s*第\s*\d+\s*章", part):
+                if not part.startswith(("最好", "希望", "如果可以")):
+                    details.append(part)
+            if part.startswith(("最好", "希望", "如果可以", "尽量")):
+                preferences.append(part)
+                continue
+            positive.append(part)
+            current_methods.update(tokens)
+        effective = "，".join(positive)
+        explicit_scope = (CHAPTER_NUMBER.search(effective) or _section_codes(index, effective)[0]
+                          or explicit_section_titles(index, effective)
+                          or any(word in effective for word in (*CHAPTER_MARKERS, *COURSE_MARKERS)))
+        changes_focus = re.search(r"改(?:成|为|学|练|复习|用)|换(?:成|学|练|复习)", effective)
+        if not turn_index or (changes_focus and (explicit_scope or current_methods or known_focus_gaps(effective))):
+            focus_text = effective
+        elif effective:
+            focus_text = "，".join(filter(None, (focus_text, effective)))
+        if not turn_index or explicit_scope or (current_methods and not scope_text):
+            scope_text = effective
+        elif current_methods and re.search(r"改|换|改用|只", effective):
+            # 指定新方法可以替换方法；显式章/节范围仍保留，随后检查是否冲突。
+            if not (_refs(index, scope_text) or any(word in scope_text for word in COURSE_MARKERS)):
+                scope_text = effective
+        elif re.search(r"(?:改|换)(?:学|练|复习)|(?:改成|改为|换成)?只(?:学|练|复习)", effective):
+            scope_text = effective
+        explicit_action = ACTION.search(effective)
+        if explicit_action and (turn_index or not action):
+            action = explicit_action.group()
+        if current_methods:
+            methods = current_methods
+
+    methods.difference_update(excluded_methods)
+    blockers = [f"请明确如何处理排除要求：「{item}」。" for item in unhandled_exclusions]
+    blockers += [f"当前不能核验条件「{item}」，请明确或调整后再安排。" for item in details]
+    scope = classify_goal_scope(index, course_id, scope_text, summary)
+    if (len(methods) > 1 and not _refs(index, scope_text)
+            and scope.kind not in ("chapter", "chapters", "course", "sections")):
+        # 多方法待确认时，若它们同属一个小节，先把目标卡放回该小节，避免误显示 6.5 等相邻节点。
+        shared_sections = {METHOD_SECTION[name] for name in methods}
+        if len(shared_sections) == 1:
+            scope = classify_goal_scope(index, course_id, next(iter(shared_sections)), summary)
+        else:
+            scope = GoalScope(
+                status="needs_clarification", kind="unknown", reason="method_section_ambiguous",
+                message="不同方法对应不同小节，请先选择本次使用的方法。",
+            )
+    linked = doubly_method(focus_text) if _doubly_scope(scope) else ""
+    if linked:
+        methods.add(linked)
+    method = next(iter(methods)) if len(methods) == 1 else ""
+    node_uid = None
+    focus = known_focus_gaps(focus_text, broad=scope.kind not in ("section", "unknown"))
+    if focus and not method and len({gap.section for gap in focus}) == 1 and not (
+            _refs(index, scope_text) or scope.kind in ("chapter", "chapters", "course", "sections")
+            or scope.reason == "section_title_ambiguous"):
+        # 具体方法所在的教材小节优先于图谱中仅提及它的其他章节。
+        code = focus[0].section
+        if _section_by_code(index, code):
+            scope = classify_goal_scope(index, course_id, code, summary)
+    gap = focus_gap_message(focus)
+    if method == "floyd" and re.search(r"(?:每|各)(?:一)?轮|逐轮|每个中间", focus_text):
+        gap = "当前 Floyd 题核验指定一轮与最终矩阵，暂无逐轮提交并独立验证的题。"
+    if linked and re.search(r"循环双链|哨兵|头结点|尾结点|表头|表尾|头部|尾部|空表", focus_text):
+        gap = "当前双链表指针题核验中间结点，暂无该边界条件的独立验证题。"
+    if excluded_methods and not method:
+        blockers.append("请明确保留的算法；小节通用活动可能使用已排除的方法。")
+    if method:
+        section = _section_by_code(index, METHOD_SECTION[method])
+        explicit = _refs(index, scope_text)
+        if (section is None or (explicit and any(
+                ref.kind != "section" or ref.uid != section.get("uid") for ref in explicit))
+                or scope.kind == "course"):
+            blockers.append("指定算法与章/节范围需要分开确认，当前不能安全地合并安排。")
+        else:
+            scope = classify_goal_scope(index, course_id, METHOD_SECTION[method], summary)
+        if method in ("bfs", "dfs") and "最短路径" in scope_text:
+            blockers.append("图遍历手推和最短路径是不同目标，请确认要做哪一种。")
+        if re.search(r"实现|编写|编程|代码", focus_text):
+            display = METHOD_NAMES[method].replace(" 手推", "")
+            blockers.append(f"{display} 的代码实现暂无可核验活动；请确认是否改为手推。")
+        if method == "dijkstra" and re.search(r"各点对|任意两点|负权", scope_text):
+            blockers.append("现有 Dijkstra 教材只覆盖非负边权图的单源方法，请明确适用条件。")
+    elif scope.kind == "section" and scope.reason == "section_match":
+        match = match_target(index, target_request(course_id, scope_text, summary, action))
+        if (match.node and match.section and match.status == "resolved"
+                and match.section.get("uid") == scope.section_uid):
+            node_uid = str(match.node.get("uid") or "") or None
+    if not method and re.search(r"实现|编写|编程|代码", action):
+        blockers.append("通用任务暂不能核验代码实现，请确认是否改为手推或概念学习。")
+    evidence = (
+        "当前无法核验指定细目标" if gap else
+        "两道不同且未受助的 BFS 新图访问顺序题" if method == "bfs" else
+        "两道不同且未受助的 Floyd 指定轮次与最终距离矩阵题" if method == "floyd" else
+        "可核对阅读完成；该方法暂无独立验证" if method in READING_ONLY_METHODS else
+        f"两道不同且未受助的{METHOD_NAMES[method]}题" if method else
+        "完成阅读及两道未受助的哈夫曼树 WPL 题；编码不计独立验证"
+        if (scope.section_name or "").startswith("5.6 ") else
+        "完成小节活动及未受助独立验证"
+    )
+    method_options = []
+    method_question = ""
+    if len(methods) > 1:
+        if scope.kind in ("chapter", "chapters", "course", "sections"):
+            blockers.append("章节/多节目标同时包含多个方法；请分开确认方法，或先选择单个小节。")
+        else:
+            for name in sorted(methods):
+                section = _section_by_code(index, METHOD_SECTION[name])
+                method_options.append(GoalMethodOption(
+                    method=name, name=METHOD_NAMES[name],
+                    section_uid=(section or {}).get("uid"),
+                    section_name=(section or {}).get("name"),
+                ))
+            method_question = "请选择本次使用的算法；当前不能将不同方法混在同一个任务里。"
+    return GoalPlan(
+        scope=scope, excluded=list(excluded.values()), ordered=scope.reason == "sequence",
+        object=summary.object, action=action, method=method,
+        method_options=method_options, method_question=method_question,
+        excluded_methods=sorted(excluded_methods),
+        node_uid=node_uid,
+        conditions=list(dict.fromkeys(
+            item.quote for item in summary.constraints
+            if not (TIME.search(item.quote) and TIME_FILLER.fullmatch(TIME.sub("", item.quote)))
+        )),
+        preferences=preferences, quotes=texts, blockers=blockers, verification_gap=gap, evidence=evidence,
+    )
