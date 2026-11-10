@@ -27,6 +27,17 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   const sectionOptions = computed(() =>
     targetResolution.value?.status === 'needs_clarification' ? targetResolution.value.section_options : []
   )
+  /** 动作/方法需要确认时，后端仍给出唯一审核候选；不能把候选藏掉，否则页面只剩空下拉框。 */
+  function candidateTargets(target: TargetResolution | null) {
+    if (!target) return []
+    if (target.status === 'resolved') return target.candidates
+    if (target.status === 'needs_clarification'
+        && target.reasons.some(reason => reason === 'action_required' || reason === 'method_required')) {
+      return target.candidates
+    }
+    return []
+  }
+  const targetCandidates = computed(() => candidateTargets(targetResolution.value))
   const goalScope = computed<GoalScope | null>(() =>
     understanding.value?.scope ?? goalSession.value?.scope ?? null
   )
@@ -127,7 +138,8 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     const result = await learningRunsApi.resolve(query, courseId.value!)
     if (started !== epoch) return
     resolution.value = result
-    const resolvedTarget = target?.status === 'resolved' ? target.candidates[0] : undefined
+    // action_required/method_required 也只差一次确认，仍自动选中候选，由页面要求勾选确认。
+    const resolvedTarget = candidateTargets(target)[0]
     if (resolvedTarget) {
       selectedTargetUid.value = resolvedTarget.node_uid
       selectedScope.value = ''
@@ -313,7 +325,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   return {
     understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope, acceptConfirmedSession,
     selectedScope, selectedTargetUid, selectedSectionUid,
-    selectedTopic, selectedTarget, sectionOptions,
+    selectedTopic, selectedTarget, sectionOptions, targetCandidates,
     confirmedScope, targetConfirmed, resolving, resolve, startSession, clarify, restoreSession, selectSection,
   }
 }

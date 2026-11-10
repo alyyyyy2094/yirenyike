@@ -95,6 +95,35 @@ it('通用目标解析成功后自动选中并需确认，切换目标撤销确�
   expect(state.targetConfirmed.value).toBe(false)
 })
 
+it('动作不具体时保留唯一审核动作候选并自动选中，仍需确认', async () => {
+  const { state } = setup()
+  const binaryTarget = {
+    ...generalTarget,
+    status: 'needs_clarification',
+    message: '请补充具体动作；当前审核动作：判断折半查找失败时 low/high 的退出边界。',
+    reasons: ['action_required'],
+    candidates: [{
+      ...generalTarget.candidates[0],
+      capability_id: 'search.binary_exit',
+      node_uid: 'uid-binary',
+      node_name: '折半查找',
+      section_uid: 'section-72',
+      section_name: '7.2 线性表上的查找',
+      action: '判断折半查找失败时 low/high 的退出边界',
+      method: '闭区间 low<=high 循环，退出时 low>high',
+    }],
+  }
+  context.understand.mockResolvedValue({ ...understood, object: '折半查找', action: '复习' })
+  context.resolveTarget.mockResolvedValue(binaryTarget)
+  context.resolve.mockResolvedValue({ ...result, status: 'needs_clarification', choices: [] })
+  await state.resolve()
+  expect(state.targetResolution.value?.status).toBe('needs_clarification')
+  expect(state.targetCandidates.value.map(item => item.node_uid)).toEqual(['uid-binary'])
+  expect(state.selectedTargetUid.value).toBe('uid-binary')
+  expect(state.selectedTarget.value?.action).toContain('low/high')
+  expect(state.targetConfirmed.value).toBe(false)
+})
+
 it('歧义目标展示小节选项，选择后重新解析为具体目标', async () => {
   const { state } = setup()
   const ambiguous = {
