@@ -25,8 +25,8 @@ function readableReason(reason: string) {
         <p>{{ readableReason(decision.proposal.reason) }}</p>
         <ol><li v-for="(activity, index) in decision.proposal.activities" :key="index">{{ activity.mode === 'learn' ? '阅读' : '练习' }}：{{ activity.title }}</li></ol>
         <p v-if="decision.proposal.activities.length">补习后返回原活动，独立验证要求保持不变。</p>
-        <div v-if="decision.status === 'awaiting_confirmation' && run.status === 'active'">
-          <button :disabled="disabled" @click="$emit('adjust', decision.id, decision.proposal.proposal_id, 'confirm')">确认补习安排</button>
+        <div v-if="decision.status === 'awaiting_confirmation' && run.status === 'active'" class="decision-actions">
+          <button class="confirm" :disabled="disabled" @click="$emit('adjust', decision.id, decision.proposal.proposal_id, 'confirm')">确认补习安排</button>
           <button :disabled="disabled" @click="$emit('adjust', decision.id, decision.proposal.proposal_id, 'dismiss')">继续原安排</button>
         </div>
       </template>
@@ -39,6 +39,13 @@ function readableReason(reason: string) {
 article + article { margin-top: 16px; }
 h3 { font-size: 15px; margin: 8px 0; }
 p, li { font-size: 13px; line-height: 1.7; }
-button { margin: 8px 12px 0 0; padding: 8px 12px; border: 1px solid var(--border-color, #64748b); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.decision-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border-color, #64748b); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+button.confirm { border-color: var(--color-primary); font-weight: 600; }
+button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 680px) {
+  .decision-actions { flex-direction: column; }
+  .decision-actions button { width: 100%; }
+}
 </style>

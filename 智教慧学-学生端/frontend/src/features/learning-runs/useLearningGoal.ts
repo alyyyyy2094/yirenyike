@@ -1,10 +1,10 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import {
   learningRunsApi, type GoalResolution, type GoalScope, type GoalSession,
   type GoalUnderstanding, type TargetResolution,
 } from '@/api/learningRuns'
 import { useAuthStore } from '@/stores/auth'
-import { accountStudentId } from '@/utils/accountSession'
+import { accountStorageKey } from '@/utils/accountSession'
 
 const DEFAULT_GOAL = '独立完成二叉树的中序遍历'
 
@@ -42,6 +42,7 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     understanding.value?.scope ?? goalSession.value?.scope ?? null
   )
   let epoch = 0
+  onScopeDispose(() => { epoch += 1 })
   watch([goal, courseId, () => auth.token], () => {
     epoch += 1
     understanding.value = null
@@ -74,13 +75,11 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     }
   }
 
-  function sessionOwner() {
-    return accountStudentId() ?? auth.user?.id ?? auth.token ?? ''
-  }
-
   function rememberSession(session: GoalSession) {
     try {
-      sessionStorage.setItem(`goal-session:${sessionOwner()}:${courseId.value ?? ''}`, JSON.stringify({
+      const key = accountStorageKey(`goal-session:${courseId.value ?? ''}`)
+      if (!key) return
+      sessionStorage.setItem(key, JSON.stringify({
         id: session.id, goal: session.original_goal, course_id: courseId.value,
       }))
     } catch { /* 刷新恢复是增强能力，存储不可用不阻断目标理解。 */ }
@@ -260,21 +259,29 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
 
   /** 刷新后按本人/课程恢复最近一次目标会话；不改写用户已输入的其他目标。 */
   async function restoreSession() {
-    if (!courseId.value) return
+    if (!courseId.value || resolving.value) return
     let saved: { id?: string; goal?: string } | null = null
     try {
-      const raw = sessionStorage.getItem(`goal-session:${sessionOwner()}:${courseId.value}`)
+      const key = accountStorageKey(`goal-session:${courseId.value}`)
+      if (!key) return
+      // 旧版可能用账号 ID 或当前令牌作为键，读取后统一写回账号分区。
+      const studentId = key.slice(key.lastIndexOf(':') + 1)
+      const raw = sessionStorage.getItem(key)
+        ?? sessionStorage.getItem(`goal-session:${studentId}:${courseId.value}`)
+        ?? (auth.token ? sessionStorage.getItem(`goal-session:${auth.token}:${courseId.value}`) : null)
       saved = raw ? JSON.parse(raw) : null
     } catch { saved = null }
     if (!saved?.id) return
     const currentGoal = goal.value.trim()
     if (currentGoal && currentGoal !== DEFAULT_GOAL && saved.goal && currentGoal !== saved.goal) return
+    const restoreEpoch = epoch
     try {
       const session = await learningRunsApi.readGoalSession(saved.id)
-      if (session.status === 'failed') return
+      if (restoreEpoch !== epoch || session.status === 'failed') return
       if (saved.goal) goal.value = saved.goal
       const started = ++epoch
       goalSession.value = session
+      rememberSession(session)
       const understood = sessionUnderstanding(session)
       if (session.status === 'clarify' || session.plan) {
         understanding.value = understood

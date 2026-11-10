@@ -1,5 +1,17 @@
 <template>
-  <div class="aly-page dotgrid kg-shell">
+  <div class="aly-page kg-shell">
+    <header class="learning-map-heading">
+      <div>
+        <h1>知识地图</h1>
+        <p v-if="skillTreeMode">从前置知识已具备的知识点开始练习。也可以点选一个目标，查看需要先补哪几站。</p>
+        <p v-else>按教材章节找到要学的内容，再查看可读材料、练习和验证要求。</p>
+      </div>
+      <nav v-if="store.graphData" class="map-views" aria-label="知识地图视图">
+        <router-link class="aly-btn-ghost" :aria-current="showChapters ? 'page' : undefined" :to="{ query: { graphId: selectedGraphId } }">教材目录</router-link>
+        <router-link class="aly-btn-ghost" :aria-current="!showChapters && !skillTreeMode ? 'page' : undefined" :to="{ query: { view: 'graph', graphId: selectedGraphId } }">关系图</router-link>
+        <router-link class="aly-btn-ghost" :aria-current="skillTreeMode ? 'page' : undefined" :to="{ query: { view: 'skill', graphId: selectedGraphId } }">前置路径</router-link>
+      </nav>
+    </header>
     <!-- 图谱选择器 -->
     <div class="kg-header">
       <el-select
@@ -49,6 +61,20 @@
         <button class="aly-btn" @click="$router.push('/student/library')">去知识库上传文档</button>
       </div>
 
+      <section v-else-if="store.graphData && showChapters" class="textbook-contents" aria-labelledby="textbook-title">
+        <h2 id="textbook-title">按章学习</h2>
+        <p v-if="!chapterOptions.length">这份图谱还没有教材章节。可切到关系图查找知识点。</p>
+        <p v-else-if="!currentCourseId">这份图谱还未绑定课程，可以浏览目录。</p>
+        <article v-for="chapter in chapterOptions" :key="chapter.value" class="textbook-chapter">
+          <div class="textbook-chapter-heading">
+            <h3>{{ chapter.label }}</h3>
+            <router-link v-if="currentCourseId" class="aly-btn-ghost" :to="{ path: '/student/plan', query: { chapter: chapter.label, course: currentCourseId } }">查看本章学习清单</router-link>
+          </div>
+          <ul v-if="chapter.children?.length">
+            <li v-for="section in chapter.children" :key="section.value">{{ section.label }}</li>
+          </ul>
+        </article>
+      </section>
       <!-- 图谱视图 -->
       <template v-else-if="store.graphData">
         <div class="kg-toolbar">
@@ -69,7 +95,7 @@
             <el-autocomplete
               v-model="store.searchQuery"
               :fetch-suggestions="querySearch"
-              placeholder="搜索实体..."
+              placeholder="查找知识点"
               :prefix-icon="Search"
               clearable
               size="small"
@@ -93,7 +119,7 @@
                 :type="skillTreeMode ? 'primary' : 'default'"
                 :plain="!skillTreeMode"
                 @click="toggleSkillTree"
-              >技能树</el-button>
+              >学习路径</el-button>
             </el-tooltip>
             <el-switch
               v-if="skillTreeMode"
@@ -263,7 +289,7 @@
           <!-- 技能树面板（M2）：闯关进度摘要 + 可学清单（左侧，避让右侧详情面板） -->
           <div v-if="skillTreeMode && skillSummary" class="skill-panel">
             <div class="skill-head">
-              <h3>{{ prereqPath ? '补齐路径' : '技能树 · 可学清单' }}</h3>
+              <h3>{{ prereqPath ? '学习顺序' : '现在可以学' }}</h3>
               <el-button text size="small" @click="toggleSkillTree">关闭</el-button>
             </div>
             <div class="skill-progress">
@@ -315,7 +341,7 @@
             </template>
             <template v-else>
             <p v-if="pathError" class="skill-note" role="alert">{{ pathError }}</p>
-            <p class="skill-note">视图按教材章序分层（第1章在上），层内按小节聚拢，行带下彩条 = 章内已掌握比例；解锁由依赖边决定：前置全部掌握（绿档 ≥70%）才解锁后继；依赖环上的节点不锁</p>
+            <p class="skill-note">清单按教材顺序列出可以开始练习的知识点。想学某个尚未解锁的知识点时，选中它查看需要先补的内容。</p>
             <div v-if="!skillGroups.length" class="skill-empty aly-empty">
               <span>暂无可学知识点——全部已掌握或被前置锁定</span>
             </div>
@@ -380,6 +406,7 @@ import { describeCourseGraphError, describeGraphError } from '@/utils/graphRoute
 import type { GraphNode, GraphData, NeighborsGraph } from '@/api/knowledge'
 
 const route = useRoute()
+const showChapters = computed(() => route.query.view !== 'graph' && route.query.view !== 'skill' && !route.query.skillTarget && !route.query.skillTargetUid)
 const $router = useRouter()
 const store = useKnowledgeStore()
 const graphRef2D = ref<InstanceType<typeof KnowledgeGraph2D>>()
@@ -487,7 +514,7 @@ watch(() => [store.graphData, route.query.skillTarget, route.query.skillTargetUi
     overviewMode.value = false
     weakUnlearnedOnly.value = false
     drillPath.value = []
-  }
+  } else if (route.query.view === 'graph' || showChapters.value) skillTreeMode.value = false
   const goal = pathGoal.value, data = store.graphData
   if (!goal || !data || selectedGraphId.value !== goal.graphId) return
   try {
@@ -669,7 +696,8 @@ const chapterOptions = computed<ChapterOption[]>(() => {
   const buildOption = (node: GraphNode, visited: Set<string>): ChapterOption => {
     if (visited.has(node.id)) return { value: node.id, label: node.name }
     const nextVisited = new Set(visited).add(node.id)
-    const children = (hierarchy.value?.chapterChildren.get(node.id) || [])
+    const children = [...(hierarchy.value?.chapterChildren.get(node.id) || [])]
+      .sort((a, b) => chapterOrderOf(a.name) - chapterOrderOf(b.name))
       .map(child => buildOption(child, nextVisited))
     return {
       value: node.id,
@@ -677,7 +705,9 @@ const chapterOptions = computed<ChapterOption[]>(() => {
       ...(children.length ? { children } : {}),
     }
   }
-  return hierarchy.value.topLevelChapters.map(node => buildOption(node, new Set()))
+  return [...hierarchy.value.topLevelChapters]
+    .sort((a, b) => chapterOrderOf(a.name) - chapterOrderOf(b.name))
+    .map(node => buildOption(node, new Set()))
 })
 
 function onChapterPathChange(value: string[] | string | null) {
@@ -1146,8 +1176,30 @@ onMounted(async () => {
   flex-direction: column;
 }
 
+.learning-map-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--bg-divider);
+}
+.learning-map-heading h1 { margin: 0 0 6px; font-size: 23px; }
+.learning-map-heading p { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
+.map-views, .textbook-chapter-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.map-views [aria-current="page"] { color: var(--color-primary); }
+.textbook-contents { max-width: 780px; width: 100%; margin: 0 auto; padding: 10px 16px 28px; overflow: auto; }
+.textbook-contents h2 { font-size: 19px; margin-bottom: 16px; }
+.textbook-chapter { padding: 16px 0; border-top: 1px solid var(--bg-divider); }
+.textbook-chapter-heading { justify-content: space-between; }
+.textbook-chapter h3 { margin: 0; font-size: 16px; }
+.textbook-chapter ul { margin: 10px 0 0; padding-left: 20px; color: var(--text-secondary); line-height: 1.9; }
+
 .kg-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 0 2px;

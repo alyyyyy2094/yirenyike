@@ -7,6 +7,9 @@ const context = vi.hoisted(() => ({
   startGoalSession: vi.fn(), messageGoalSession: vi.fn(), readGoalSession: vi.fn(),
 }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => context.auth }))
+vi.mock('@/utils/accountSession', () => ({
+  accountStorageKey: (prefix: string) => context.auth.token ? `${prefix}:student:${context.auth.token === 'A' ? 1 : 2}` : null,
+}))
 vi.mock('@/api/learningRuns', () => ({ learningRunsApi: {
   understand: context.understand, resolve: context.resolve, resolveTarget: context.resolveTarget,
   startGoalSession: context.startGoalSession, messageGoalSession: context.messageGoalSession,
@@ -352,4 +355,30 @@ it('刷新后按本人课程会话恢复追问', async () => {
   expect(goal.value).toBe('栈的入栈出栈')
   expect(state.goalSession.value?.id).toBe('session-1')
   expect(state.understanding.value?.status).toBe('clarify')
+})
+
+it('账号资料未加载时仍可恢复旧版按账号 ID 保存的会话', async () => {
+  sessionStorage.setItem('goal-session:1:1', JSON.stringify({ id: 'session-1', goal: '栈的入栈出栈' }))
+  context.readGoalSession.mockResolvedValue(clarifySession)
+  const { state } = setup()
+  await state.restoreSession()
+  expect(state.goalSession.value?.id).toBe('session-1')
+  expect(sessionStorage.getItem('goal-session:1:student:1')).toContain('session-1')
+})
+
+it.each(['改目标', '换课程', '切号', '离页'])('恢复旧会话时%s，迟到的追问不回填', async change => {
+  sessionStorage.setItem('goal-session:A:1', JSON.stringify({ id: 'session-1', goal: '栈的入栈出栈' }))
+  let finish!: (session: typeof clarifySession) => void
+  context.readGoalSession.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  const { state, goal, course } = setup()
+  const pending = state.restoreSession()
+  if (change === '改目标') goal.value = '二叉树遍历'
+  if (change === '换课程') course.value = 2
+  if (change === '切号') context.auth.token = 'B'
+  if (change === '离页') scope.stop()
+  finish(clarifySession)
+  await pending
+  expect(state.goalSession.value).toBeNull()
+  expect(state.understanding.value).toBeNull()
+  if (change === '改目标') expect(goal.value).toBe('二叉树遍历')
 })
