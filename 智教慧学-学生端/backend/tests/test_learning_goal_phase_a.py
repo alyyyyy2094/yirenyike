@@ -280,7 +280,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((run["phase"], run["independent_passed"]), ("learned", 0))
         self.assertIsNone((await self.route(confirmed))["next_step"])
 
-    async def test_textbook_snapshot_chapters_sections_and_algorithms(self):
+    def load_textbook_snapshot(self):
         graph, chunks = textbook_snapshot()
         self.session.query(DocumentChunkRow).delete()
         self.session.add_all(chunks)
@@ -290,6 +290,54 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             stub = patch(target, new=AsyncMock(return_value=(None, graph, {})))
             stub.start()
             self.addCleanup(stub.stop)
+        return build_index(graph)
+
+    async def test_colloquial_chapter_precedes_general_review_words(self):
+        self.load_textbook_snapshot()
+        for goal, chapter, count in (
+            ("帮我把线性表这章从头过一遍", "第2章", 8),
+            ("把排序这章系统复习一遍", "第8章", 8),
+        ):
+            session = await self.confirm(await self.goal(goal))
+            self.assertTrue(session["confirmed"]["plan"]["scope"]["chapter_name"].startswith(chapter))
+            self.assertEqual(len((await self.route(session))["steps"]), count)
+
+    async def test_specific_target_cannot_be_satisfied_by_neighbor_questions(self):
+        self.load_textbook_snapshot()
+        for goal, code, focus in (
+            ("复习栈的应用那一小节，主要看括号匹配", "3.2", "括号匹配"),
+            ("我想练快速排序的第一次划分", "8.3", "快速排序划分"),
+            ("完全二叉树的编号和结点数我总搞混，带我算几遍", "5.2", "二叉树编号"),
+        ):
+            with self.subTest(goal=goal):
+                draft = await self.goal(goal)
+                draft = await self.revise(draft, f"对，是 {code} 小节")
+                self.assertIn(focus, draft["plan"]["verification_gap"])
+                session = await self.confirm(draft)
+                route = await self.route(session)
+                self.assertIsNone(route["next_step"])
+                self.assertEqual(route["steps"][0]["state"], "blocked")
+                await self.req("runs", self.create_body(session, route["steps"][0]), 409)
+
+    async def test_shared_knowledge_node_creates_task_in_confirmed_section(self):
+        index = self.load_textbook_snapshot()
+        session = await self.confirm(await self.goal("哈希表冲突那一小节，带我过一遍"))
+        plan = session["confirmed"]["plan"]
+        section_id = plan["scope"]["section_uid"]
+        self.assertEqual(index.nodes_by_uid[plan["node_uid"]]["name"], "哈希表")
+        self.assertNotEqual(section_id, plan["node_uid"])
+        step = (await self.route(session))["next_step"]
+        self.assertEqual(step["scope"], f"node:{section_id}")
+        run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+        for activity in run["activities"]:
+            entered = await self.enter(run)
+            run = (await self.ack(entered["run"]) if activity["mode"] == "learn"
+                   else await self.answer(entered["run"], method=""))
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+        self.assertIsNone((await self.route(session))["next_step"])
+
+    async def test_textbook_snapshot_chapters_sections_and_algorithms(self):
+        self.load_textbook_snapshot()
 
         for text, section_prefix, expected_steps, method in (
             ("带我复习串、数组和广义表这一整章", "4.", 3, ""),

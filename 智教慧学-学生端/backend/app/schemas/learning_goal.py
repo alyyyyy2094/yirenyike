@@ -73,6 +73,7 @@ class GoalPlan(GoalBody):
     minutes: int | None = None
     suggested_minutes: int | None = None
     blockers: list[str] = Field(default_factory=list)
+    verification_gap: str | None = None
     evidence: str = "完成小节活动及未受助独立验证"
 
 

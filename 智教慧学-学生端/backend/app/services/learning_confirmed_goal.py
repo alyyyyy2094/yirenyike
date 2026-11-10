@@ -11,7 +11,7 @@ from app.services.learning_chapter_service import (
     _chapter_rows, _load_runs, _section_summary, build_course_data_index, build_sequence,
     section_progress, sections_for_chapter,
 )
-from app.services.learning_goal_plan import METHOD_NAMES, scope_refs
+from app.services.learning_goal_plan import METHOD_NAMES, historical_focus_gap, scope_refs
 from app.services.learning_target_service import build_index, direct_sections
 
 LEGACY_CONFIRMATION_MINUTES = 20  # 只用于兼容已有客户端和历史字段。
@@ -140,6 +140,7 @@ async def build_confirmed_route(db, student: int, course, session_id: str,
         raise HTTPException(503, "课程图谱暂不可用，请稍后重试") from None
     index = build_index(graph)
     plan = confirmed.plan
+    focus_gap = historical_focus_gap(plan)
     groups = section_groups(index, plan)
     data = await build_course_data_index(db, student, course)
     all_runs = await _load_runs(db, student, course, index)
@@ -147,6 +148,8 @@ async def build_confirmed_route(db, student: int, course, session_id: str,
     gaps: list[str] = []
     if plan.method and plan.method != "bfs":
         gaps.append(f"{METHOD_NAMES[plan.method]} 暂无匹配练习和独立验证。")
+    if focus_gap and not confirmed.reading_only:
+        gaps.append(focus_gap)
     if not any(groups):
         gaps.append("排除范围后没有可安排的章节或小节，请调整目标。")
     for group in groups:
@@ -154,10 +157,12 @@ async def build_confirmed_route(db, student: int, course, session_id: str,
         bindings = {}
         for section in group:
             section_id = section["uid"]
-            target_id = plan.node_uid or section_id
-            node = index.nodes_by_uid.get(target_id)
-            if not node or [row.get("uid") for row in direct_sections(index, node)] != [section_id]:
+            node = index.nodes_by_uid.get(plan.node_uid or section_id)
+            parents = {row.get("uid") for row in direct_sections(index, node)} if node else set()
+            if section_id not in parents:
                 raise HTTPException(409, "确认的知识点与小节归属已变化，请重新核对目标")
+            # 多小节共享节点使用已确认的小节 UID，任务与回执不会被算到其他小节。
+            target_id = plan.node_uid if plan.node_uid and len(parents) == 1 else section_id
             capability = capability_for_section(section["name"])
             runs = all_runs.get(section_id, [])
             matching = [run for run in runs if
@@ -188,6 +193,10 @@ async def build_confirmed_route(db, student: int, course, session_id: str,
             if plan.ordered and not complete:
                 reason = "按已确认顺序；" + reason
             gap = ""
+            if focus_gap and not confirmed.reading_only:
+                steps.append(GoalRouteStep(section_uid=item.section_uid, title=item.section_name,
+                    scope=f"node:{target_id}", minutes=confirmed.minutes, reason=focus_gap, state="blocked"))
+                continue
             if run and run.status == "blocked" and not complete:
                 gap = "本次任务受阻；请在任务列表查看缺口，或修订目标后再安排。"
             if not complete and not run:

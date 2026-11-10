@@ -838,6 +838,14 @@ class LearningRunService:
                 run.status, run.phase, run.gaps = "completed", "learned", []
             return
         passed = sum(a.mode == "independent_check" and a.status == "completed" for a in activities)
+        bound = (run.planning_input or {}).get("confirmed_goal")
+        if bound:
+            from app.schemas.learning_goal import GoalPlan
+            from app.services.learning_goal_plan import historical_focus_gap
+            focus_gap = historical_focus_gap(GoalPlan.model_validate(bound["plan"]))
+            if focus_gap:
+                run.status, run.phase, run.gaps = "blocked", "needs_resources", [focus_gap]
+                return
         if passed >= required_checks(run) and activities:
             run.status, run.phase, run.gaps = "completed", "verified", []
         else:

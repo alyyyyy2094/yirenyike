@@ -16,7 +16,7 @@ SECTION_CODE = re.compile(
     r"(?<!\d)(\d+)\.(\d+)(?!\d)(?!\s*(?:小时|分钟|天|周|年|版本|倍|分|秒|%))"
 )
 CHAPTER_NUMBER = re.compile(r"第\s*(\d+)\s*章")
-CHAPTER_MARKERS = ("这一章", "本章", "整章", "全章")
+CHAPTER_MARKERS = ("这一章", "这章", "那一章", "那章", "本章", "整章", "全章")
 NAMED_REVIEW = re.compile(r"\s*(?:请)?(?:带我|帮我|我想)?\s*复习\s*(.+?)\s*(?:这一小节|算法)?\s*")
 SEQUENCE_SPLIT = re.compile(
     r"(?:^|[，,；;。])\s*先(?!修|级|前)\s*"
@@ -24,7 +24,7 @@ SEQUENCE_SPLIT = re.compile(
 )
 COURSE_MARKERS = (
     "整本", "全书", "全部章节", "所有章节", "整门课", "整门课程",
-    "整个课程", "从头复习", "系统复习",
+    "整个课程",
 )
 
 

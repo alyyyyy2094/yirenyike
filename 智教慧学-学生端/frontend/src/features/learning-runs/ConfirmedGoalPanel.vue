@@ -99,6 +99,7 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
     </details>
     <p v-if="plan.preferences.length">偏好：{{ plan.preferences.join('；') }}</p>
     <p>完成依据：{{ plan.evidence }}</p>
+    <p v-if="!session.confirmed && plan.verification_gap">{{ plan.verification_gap }}</p>
     <ul v-if="plan.blockers.length"><li v-for="gap in plan.blockers" :key="gap">{{ gap }}</li></ul>
     <p v-if="session.confirmed">目标版本 {{ session.confirmed.version }} · 可以暂停，之后从进度继续。</p>
     <p v-if="partial && !session.confirmed">此方法暂无匹配练习和独立验证。你可以只安排匹配阅读，也可以补充修改目标。</p>

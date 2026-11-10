@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from app.schemas.learning_goal import GoalPlan, GoalScope, GoalScopeOption, GoalSummary
+from app.services.learning_goal_focus import focus_gap_message, known_focus_gaps
 from app.services.learning_goal_scope import (
     CHAPTER_MARKERS, CHAPTER_NUMBER, COURSE_MARKERS, _chapter_rows, _options,
     _section_by_code, _section_codes, classify_goal_scope, target_request,
@@ -57,6 +58,14 @@ def _parts(text: str) -> list[str]:
     ) if piece.strip()]
 
 
+def historical_focus_gap(plan: GoalPlan) -> str:
+    """旧确认快照无此字段；保守复核原话，不能直接沿用通用验证。"""
+    if plan.verification_gap is not None:
+        return plan.verification_gap
+    text = "，".join(part for quote in plan.quotes for part in _parts(quote) if not NEG.search(part))
+    return focus_gap_message(known_focus_gaps(text, broad=plan.scope.kind not in ("section", "unknown")))
+
+
 def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummary) -> GoalPlan:
     scope_text = ""
     action = summary.action
@@ -66,6 +75,7 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     unhandled_exclusions: list[str] = []
     details: list[str] = []
     preferences: list[str] = []
+    focus_text = ""
     for turn_index, text in enumerate(texts):
         positive = []
         current_methods: set[str] = set()
@@ -103,6 +113,11 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         effective = "，".join(positive)
         explicit_scope = (CHAPTER_NUMBER.search(effective) or _section_codes(index, effective)[0]
                           or any(word in effective for word in (*CHAPTER_MARKERS, *COURSE_MARKERS)))
+        changes_focus = re.search(r"改(?:成|为|学|练|复习|用)|换(?:成|学|练|复习)", effective)
+        if not turn_index or (changes_focus and (explicit_scope or current_methods or known_focus_gaps(effective))):
+            focus_text = effective
+        elif effective:
+            focus_text = "，".join(filter(None, (focus_text, effective)))
         if not turn_index or explicit_scope or (current_methods and not scope_text):
             scope_text = effective
         elif current_methods and re.search(r"改|换|改用|只", effective):
@@ -123,6 +138,14 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     scope = classify_goal_scope(index, course_id, scope_text, summary)
     method = next(iter(methods)) if len(methods) == 1 else ""
     node_uid = None
+    focus = known_focus_gaps(focus_text, broad=scope.kind not in ("section", "unknown"))
+    if focus and not method and len({gap.section for gap in focus}) == 1 and not (
+            _refs(index, scope_text) or scope.kind in ("chapter", "chapters", "course", "sections")):
+        # 具体方法所在的教材小节优先于图谱中仅提及它的其他章节。
+        code = focus[0].section
+        if _section_by_code(index, code):
+            scope = classify_goal_scope(index, course_id, code, summary)
+    gap = focus_gap_message(focus)
     if len(methods) > 1:
         blockers.append("请确认本次使用哪一种算法；当前不能将不同方法混在同一个任务里。")
     if excluded_methods and not method:
@@ -150,6 +173,7 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     if not method and re.search(r"实现|编写|编程|代码", action):
         blockers.append("通用任务暂不能核验代码实现，请确认是否改为手推或概念学习。")
     evidence = (
+        "当前无法核验指定细目标" if gap else
         "两道不同且未受助的 BFS 新图访问顺序题" if method == "bfs" else
         "可核对阅读完成；该方法暂无独立验证" if method else
         "完成小节活动及未受助独立验证"
@@ -160,5 +184,5 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         node_uid=node_uid,
         conditions=[item.quote for item in summary.constraints
                     if not (TIME.search(item.quote) and TIME_FILLER.fullmatch(TIME.sub("", item.quote)))],
-        preferences=preferences, quotes=texts, blockers=blockers, evidence=evidence,
+        preferences=preferences, quotes=texts, blockers=blockers, verification_gap=gap, evidence=evidence,
     )

@@ -226,6 +226,7 @@ export interface GoalPlan {
   minutes: number | null
   suggested_minutes?: number | null
   blockers: string[]
+  verification_gap?: string | null
   evidence: string
 }
 export interface ConfirmedGoalRef { session_id: string; version: number }
