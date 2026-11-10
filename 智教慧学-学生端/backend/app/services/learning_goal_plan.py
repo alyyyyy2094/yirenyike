@@ -175,6 +175,11 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         shared_sections = {METHOD_SECTION[name] for name in methods}
         if len(shared_sections) == 1:
             scope = classify_goal_scope(index, course_id, next(iter(shared_sections)), summary)
+        else:
+            scope = GoalScope(
+                status="needs_clarification", kind="unknown", reason="method_section_ambiguous",
+                message="不同方法对应不同小节，请先选择本次使用的方法。",
+            )
     linked = doubly_method(focus_text) if _doubly_scope(scope) else ""
     if linked:
         methods.add(linked)

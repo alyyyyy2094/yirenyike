@@ -119,6 +119,20 @@ class GoalDraftCases(unittest.TestCase):
         self.assertEqual(confirmed.plan.scope.section_name, "6.3 图的遍历")
         self.assertEqual(confirmed.plan.method_options, [])
 
+    def test_cross_section_methods_require_choice_and_bind_scope(self):
+        text = "我想同时练 BFS 手推和 Floyd 距离矩阵。"
+        draft = build_goal_plan(build_index(GRAPH), 10, [text],
+                                GoalSummary(status="intent", object="BFS 和 Floyd", action="练习"))
+        self.assertEqual(draft.scope.status, "needs_clarification")
+        self.assertEqual(draft.scope.options, [])
+        self.assertEqual([item.method for item in draft.method_options], ["bfs", "floyd"])
+        self.assertEqual(draft.blockers, [])
+        for method, section in (("bfs", "6.3 图的遍历"), ("floyd", "6.5 最短路径")):
+            with self.subTest(method=method):
+                confirmed = confirmed_from_plan(draft, ConfirmGoal(expected_turn=1, method=method))
+                self.assertEqual(confirmed.plan.method, method)
+                self.assertEqual(confirmed.plan.scope.section_name, section)
+
 
 class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

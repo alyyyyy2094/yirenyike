@@ -19,6 +19,7 @@ const methodNames: Record<string, string> = {
 const states = { done: '已完成', continue: '可继续', start: '可开始', later: '后续', blocked: '暂不可安排' }
 const plan = computed(() => props.session.confirmed?.plan ?? props.session.plan)
 const methodOptions = computed(() => plan.value?.method_options ?? [])
+const selectedOption = computed(() => methodOptions.value.find(item => item.method === methodChoice.value))
 const selectedMethod = computed(() => plan.value?.method || methodChoice.value)
 const method = computed(() => selectedMethod.value
   ? (methodNames[selectedMethod.value] ?? selectedMethod.value)
@@ -26,6 +27,7 @@ const method = computed(() => selectedMethod.value
 const partial = computed(() => selectedMethod.value === 'dfs' || selectedMethod.value === 'dijkstra')
 const optionalReading = computed(() => selectedMethod.value === 'floyd')
 const scopeText = computed(() => {
+  if (selectedOption.value?.section_name) return selectedOption.value.section_name
   const scope = plan.value?.scope
   if (!scope) return ''
   if (scope.kind === 'course') return '整门数据结构课程'
@@ -33,7 +35,7 @@ const scopeText = computed(() => {
     ?? (scope.status === 'resolved' ? scope.options.map(item => item.name).join(plan.value?.ordered ? ' → ' : '、') : '')
 })
 const canConfirm = computed(() => !!plan.value && !plan.value.blockers.length && !props.session.pending
-  && (plan.value.scope.status === 'resolved' || !!option.value)
+  && (plan.value.scope.status === 'resolved' || !!option.value || !!methodChoice.value)
   && (!methodOptions.value.length || !!methodChoice.value))
 let epoch = 0
 

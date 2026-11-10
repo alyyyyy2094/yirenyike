@@ -61,3 +61,22 @@ it('多方法目标要求选择算法后才可确认', async () => {
   expect(html).toContain('DFS')
   expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
 })
+
+it('跨节多方法先提示选择方法而不是显示错误小节', async () => {
+  const html = await render({
+    scope: {
+      status: 'needs_clarification', kind: 'unknown', section_uid: null, section_name: null,
+      chapter_uid: null, chapter_name: null, options: [], reason: 'method_section_ambiguous',
+      message: '不同方法对应不同小节，请先选择本次使用的方法。',
+    },
+    method: '', blockers: [], method_question: '请选择本次使用的算法',
+    method_options: [
+      { method: 'bfs', name: 'BFS 手推', section_uid: 's63', section_name: '6.3 图的遍历' },
+      { method: 'floyd', name: 'Floyd 距离矩阵', section_uid: 's65', section_name: '6.5 最短路径' },
+    ],
+  })
+  expect(html).toContain('不同方法对应不同小节')
+  expect(html).toContain('BFS 手推')
+  expect(html).toContain('Floyd 距离矩阵')
+  expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
+})
