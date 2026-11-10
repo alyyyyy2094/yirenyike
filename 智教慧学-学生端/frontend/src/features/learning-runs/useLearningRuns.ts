@@ -206,10 +206,10 @@ export function useLearningRuns() {
     if (!currentRun.value || pending.value || reading.value) return
     return mutate({ path, body: { request_id: crypto.randomUUID(), expected_version: currentRun.value.version, ...extra } })
   }
-  function create(goal: string, courseId: number, minutes: number, scopeConfirmed: boolean, scope = 'binary_tree.inorder', source?: LearningSourceRef, confirmedGoal?: ConfirmedGoalRef) {
+  function create(goal: string, courseId: number, minutes: number | undefined, scopeConfirmed: boolean, scope = 'binary_tree.inorder', source?: LearningSourceRef, confirmedGoal?: ConfirmedGoalRef) {
     if (pending.value || loading.value || catalogError.value || !goal.trim() || !scopeConfirmed) return
     return mutate({ path: '/learning/runs', body: { request_id: crypto.randomUUID(), course_id: courseId, goal: goal.trim(),
-      scope, scope_confirmed: true, minutes, ...(source ? { source } : {}),
+      scope, scope_confirmed: true, ...(minutes === undefined ? {} : { minutes }), ...(source ? { source } : {}),
       ...(confirmedGoal ? { confirmed_goal: confirmedGoal } : {}) } })
   }
   function resolveSource() {

@@ -232,7 +232,6 @@ export interface ConfirmedGoalRef { session_id: string; version: number }
 export interface ConfirmedGoal { version: number; plan: GoalPlan; minutes: number; reading_only: boolean }
 export interface GoalConfirmation {
   expected_turn: number
-  minutes: number
   option_uid?: string
   accept_reading_only: boolean
 }

@@ -1,6 +1,7 @@
 """阶段 A 反例与 ASGI 闭环：只替换图服务、认证入口和模型，任务/SQL/判分走真实代码。"""
 import json
 from pathlib import Path
+import re
 import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -34,6 +35,39 @@ GRAPH = {
 }
 
 
+def textbook_snapshot():
+    """从仓库导出的基准图读取节点、边和教材切片，不连接业务库。"""
+    def unescape(value):
+        controls = {"n": "\n", "t": "\t", "r": "\r"}
+        return re.sub(r"\\(.)", lambda match: controls.get(match[1], match[1]), value)
+
+    table_names = {
+        'kg_ds_textbook_f1504950."Entity"': "nodes",
+        'kg_ds_textbook_f1504950."RELATION"': "edges",
+        "public.document_chunks": "chunks",
+    }
+    nodes, edges, chunks = [], [], []
+    table = ""
+    with (ROOT / "local-run/db_dump.sql").open(encoding="utf-8") as dump:
+        for line in dump:
+            if line.startswith("COPY "):
+                table = table_names.get(line.split(" ", 2)[1], "")
+            elif line.startswith(r"\."):
+                table = ""
+            elif table == "nodes":
+                pk, data = line.split("\t", 1)
+                nodes.append(dict(json.loads(unescape(data)), id=pk))
+            elif table == "edges":
+                _, source, target, data = line.split("\t", 3)
+                edges.append(dict(json.loads(unescape(data)), source=source, target=target))
+            elif table == "chunks":
+                pk, body, metadata, graph, _ = line.split("\t", 4)
+                if graph == "6":
+                    chunks.append(DocumentChunkRow(id=10000 + int(pk), kg_graph_id=20, is_public=True,
+                        chunk_text=unescape(body), chunk_metadata=json.loads(unescape(metadata))))
+    return {"nodes": nodes, "edges": edges}, chunks
+
+
 class GoalDraftCases(unittest.TestCase):
     def test_frozen_development_cases(self):
         cases = json.loads((ROOT / "backend/tools/fixtures/learning_goal_phase_a_cases.json").read_text(encoding="utf-8"))
@@ -44,7 +78,7 @@ class GoalDraftCases(unittest.TestCase):
                 self.assertEqual([ref.uid for ref in scope_refs(draft.scope)], case["included"])
                 self.assertEqual([ref.uid for ref in draft.excluded], case["excluded"])
                 self.assertEqual((draft.ordered, draft.minutes, draft.method, draft.blockers),
-                                 (case["ordered"], case["minutes"], case["method"], []))
+                                 (case["ordered"], None, case["method"], []))
 
     def test_known_conflicts_do_not_create_a_generic_goal(self):
         for text in ("用BFS手推6.5", "只练 BFS 代码实现", "用 Floyd 和 Dijkstra 算最短路径",
@@ -125,10 +159,10 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def route(self, session, status=200):
         return await self.req(f"goals/sessions/{session['id']}/route?version={session['current_turn']}", status=status)
 
-    def create_body(self, session, step):
-        return dict(course_id=10, request_id=str(uuid4()), goal=step["title"], minutes=step["minutes"],
+    def create_body(self, session, step, **options):
+        return dict(course_id=10, request_id=str(uuid4()), goal=step["title"],
                     scope=step["scope"], scope_confirmed=True,
-                    confirmed_goal=dict(session_id=session["id"], version=session["current_turn"]))
+                    confirmed_goal=dict(session_id=session["id"], version=session["current_turn"]), **options)
 
     async def revise(self, session, message):
         return await self.req(f"goals/sessions/{session['id']}/messages", dict(message=message, request_id=str(uuid4())))
@@ -146,10 +180,11 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def ack(self, run):
         return await self.req(f"activities/{run['current_activity_id']}/acknowledge", self.cmd(run))
 
-    async def answer(self, run, wrong=False):
+    async def answer(self, run, wrong=False, method="bfs"):
         attempt = next(row["attempt"]["id"] for row in run["activities"] if row["id"] == run["current_activity_id"])
         resource = self.session.get(LearningResource, self.session.get(LearningAttempt, attempt).resource_id)
-        self.assertEqual(resource.content["source"]["instance"]["method"], "bfs")
+        if method:
+            self.assertEqual(resource.content["source"]["instance"]["method"], method)
         correct = resource.content["question_answer"]
         answer = next(key for key in "ABCD" if key != correct) if wrong else correct
         return (await self.req(f"attempts/{attempt}/submit", self.cmd(run, answer=answer)))["run"]
@@ -177,22 +212,18 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         await self.adopt(run, 409)
         revised = await self.confirm(revised)
         self.assertEqual((await self.route(revised))["next_step"]["scope"], "node:s31")
-        self.assertEqual(revised["confirmed"]["minutes"], 15)
+        self.assertIsNone(revised["confirmed"]["plan"]["minutes"])
         self.uid = 102
         await self.route(revised, 404)
         await self.req(f"runs/{run['id']}", status=404)
 
-    async def test_exclusions_and_insufficient_time_block_creation(self):
-        session = await self.confirm(await self.goal("只复习第3章，第6章不要，只有5分钟"))
+    async def test_exclusions_still_apply_when_minutes_are_ignored(self):
+        session = await self.confirm(await self.goal("只复习第3章，第6章不要，最多五分钟"), minutes=1)
         route = await self.route(session)
         self.assertEqual([step["scope"] for step in route["steps"]], ["node:s31"])
-        self.assertIn("至少需要 10 分钟", " ".join(route["gaps"]))
-        self.assertIsNone(route["next_step"])
-        await self.req("runs", self.create_body(session, route["steps"][0]), 409)
-        amended = await self.confirm(await self.revise(session, "时间改成10分钟"))
-        step = (await self.route(amended))["next_step"]
-        self.assertEqual(step["scope"], "node:s31")
-        self.assertEqual(step["minutes"], 10)
+        self.assertFalse(route["gaps"])
+        run = await self.req("runs", self.create_body(session, route["next_step"], minutes=2))
+        self.assertEqual((await self.adopt(run))["status"], "active")
 
     async def test_bfs_replaces_wrong_check_with_new_bfs_and_only_then_completes(self):
         session = await self.confirm(await self.goal("只练BFS手推，不做DFS"))
@@ -219,18 +250,20 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((run["status"], run["phase"], run["independent_passed"]), ("completed", "verified", 2))
         self.assertIsNone((await self.route(session))["next_step"])
 
-    async def test_bfs_replacement_respects_time_and_direct_create_cannot_skip_review(self):
+    async def test_bfs_replacement_ignores_minutes_and_direct_create_cannot_skip_review(self):
         await self.req("runs", dict(request_id=str(uuid4()), course_id=10, goal="只练BFS手推",
                         scope="node:s63", scope_confirmed=True, minutes=20), 409)
-        session = await self.confirm(await self.goal("只练BFS手推，只有13分钟"))
+        session = await self.confirm(await self.goal("只练BFS手推，不超过13分钟"), minutes=1)
         step = (await self.route(session))["next_step"]
         run = await self.adopt(await self.req("runs", self.create_body(session, step)))
         run = await self.ack((await self.enter(run))["run"])
         run = await self.answer((await self.enter(run))["run"])
-        run = await self.answer((await self.enter(run))["run"], wrong=True)
+        for _ in range(3):
+            run = await self.answer((await self.enter(run))["run"], wrong=True)
         run = await self.answer((await self.enter(run))["run"])
-        self.assertEqual((run["status"], run["independent_passed"], len(run["activities"])), ("blocked", 1, 4))
-        self.assertIn("剩余时间不足", " ".join(run["gaps"]))
+        self.assertEqual((run["status"], run["independent_passed"], len(run["activities"])), ("active", 1, 7))
+        run = await self.answer((await self.enter(run))["run"])
+        self.assertEqual((run["status"], run["phase"], run["independent_passed"]), ("completed", "verified", 2))
         self.assertIsNone((await self.route(session))["next_step"])
 
     async def test_floyd_partial_reading_never_counts_as_dijkstra_or_verified(self):
@@ -246,3 +279,58 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         run = await self.ack(entered["run"])
         self.assertEqual((run["phase"], run["independent_passed"]), ("learned", 0))
         self.assertIsNone((await self.route(confirmed))["next_step"])
+
+    async def test_textbook_snapshot_chapters_sections_and_algorithms(self):
+        graph, chunks = textbook_snapshot()
+        self.session.query(DocumentChunkRow).delete()
+        self.session.add_all(chunks)
+        self.session.commit()
+        self.assertEqual(len(build_index(graph).sections), 47)
+        for target in ("app.services.course_scope.load_scope", "app.services.learning_target_service.load_scope"):
+            stub = patch(target, new=AsyncMock(return_value=(None, graph, {})))
+            stub.start()
+            self.addCleanup(stub.stop)
+
+        for text, section_prefix, expected_steps, method in (
+            ("带我复习串、数组和广义表这一整章", "4.", 3, ""),
+            ("带我复习查找这一整章", "7.", 5, ""),
+            ("我想复习 5.7 并查集", "5.7 ", 1, ""),
+            ("带我复习 8.2 插入排序", "8.2 ", 1, ""),
+            ("带我复习二叉树这一小节", "5.2 ", 1, ""),
+            ("带我复习归并排序算法", "8.5 ", 1, ""),
+            ("带我复习 DFS 算法", "6.3 ", 1, "dfs"),
+            ("带我复习 Dijkstra 算法", "6.5 ", 1, "dijkstra"),
+        ):
+            with self.subTest(goal=text):
+                draft = await self.goal(text)
+                if text == "带我复习二叉树这一小节":
+                    options = draft["plan"]["scope"]["options"]
+                    self.assertEqual([row["name"].split()[0] for row in options], ["5.2"])
+                    session = await self.confirm(draft, option_uid=options[0]["uid"])
+                else:
+                    session = await self.confirm(draft)
+                route = await self.route(session)
+                self.assertEqual(len(route["steps"]), expected_steps)
+                self.assertTrue(all(step["title"].startswith(section_prefix) for step in route["steps"]))
+                if method:
+                    self.assertIsNone(route["next_step"])
+                    self.assertIn("暂无匹配练习和独立验证", " ".join(route["gaps"]))
+                    session = await self.confirm(await self.goal(text), accept_reading_only=True)
+                    route = await self.route(session)
+                for _ in range(expected_steps):
+                    step = route["next_step"]
+                    self.assertIsNotNone(step, route["gaps"])
+                    run = await self.adopt(await self.req("runs", self.create_body(session, step, minutes=1)))
+                    if not method:
+                        run = await self.req(f"runs/{run['id']}/commands", self.cmd(run, action="pause"))
+                        self.assertEqual((await self.route(session))["next_step"]["run_id"], run["id"])
+                        run = await self.req(f"runs/{run['id']}/commands", self.cmd(run, action="resume"))
+                    for activity in run["activities"]:
+                        entered = await self.enter(run)
+                        run = (await self.ack(entered["run"]) if activity["mode"] == "learn"
+                               else await self.answer(entered["run"], method=""))
+                    self.assertEqual((run["status"], run["phase"], run["independent_passed"]),
+                                     ("completed", "learned", 0) if method else ("completed", "verified", 2))
+                    route = await self.route(session)
+                self.assertIsNone(route["next_step"])
+                self.assertTrue(all(step["state"] == "done" for step in route["steps"]))

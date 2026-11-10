@@ -78,6 +78,9 @@ class LearningAgentDecisionService:
             for r in resources if (r.kind == 'material' or r.id not in used) and any(m in r.modes for m in ('learn', 'practice'))]
         costs = {r.id: r.estimated_minutes for r in resources}
         remaining = max(0, run.minutes - sum(costs[a.resource_id] for a in activities))
+        if (run.planning_input or {}).get("confirmed_goal"):
+            # 复用既有 Agent 契约，让允许的任意两项候选都能通过其预计时间校验。
+            remaining = sum(sorted((row['minutes'] for row in candidates), reverse=True)[:2])
         state = await db.get(LearnerCourseState, (run.stu_id, run.course_id), populate_existing=True)
         basis = dict(task_version=run.version, goal_version=run.goal_version,
             evidence_version=state.evidence_version if state else 0, snapshot_version=state.snapshot_version if state else 0,

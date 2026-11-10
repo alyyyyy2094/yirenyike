@@ -412,7 +412,7 @@ async function startConfirmedStep(step: ConfirmedGoalStep) {
     await router.push({ path: '/student/plan', query: { task: step.run_id } })
     return
   }
-  await tasks.create(step.title, courseId.value, step.minutes, true, step.scope, undefined, {
+  await tasks.create(step.title, courseId.value, undefined, true, step.scope, undefined, {
     session_id: session.id, version: session.confirmed.version,
   })
 }
@@ -609,10 +609,10 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <label for="real-learning-goal" class="section-title"><Target :size="17" />学习目标</label>
         <textarea id="real-learning-goal" v-model="goal" maxlength="1000" rows="2" placeholder="例如：用计数器方案推演循环队列，或计算哈夫曼树的 WPL，也可以写“复习第6章 图”" />
         <div class="form-row"><label>课程 <select v-model="courseId" :disabled="sourceLoading"><option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option></select></label>
-          <label><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
+          <label v-if="source"><Clock3 :size="14" />预计时间 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
         <div class="form-row"><button :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="startSession">{{ resolving ? '正在理解…' : '理解学习目标' }}</button></div>
         <div v-if="goalSession?.status === 'clarify' || goalSession?.plan" class="message" aria-label="补充学习目标">
-          <p>{{ goalSession.question || '可以补充修改范围、顺序、方法或本次时长。' }}</p>
+          <p>{{ goalSession.question || '可以补充修改范围、顺序或方法。' }}</p>
           <ul v-if="goalSession.turns.length" class="muted">
             <li v-for="turn in goalSession.turns" :key="turn.id">
               <template v-if="turn.answer">你：{{ turn.answer }}</template>
@@ -625,7 +625,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
             <span class="muted">还可补充 {{ goalSession.remaining_turns }} 轮</span>
           </div>
         </div>
-        <ConfirmedGoalPanel v-if="goalSession?.plan" :session="goalSession" :default-minutes="minutes"
+        <ConfirmedGoalPanel v-if="goalSession?.plan" :session="goalSession"
           :disabled="disabled || resolving" @confirmed="acceptConfirmedSession" @start="startConfirmedStep" />
         <template v-else>
         <div v-if="understanding || resolution || targetResolution" class="message"><p>{{ goalMessage }}</p>
@@ -695,7 +695,7 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
         <p v-if="!catalogs.length && !loading && !catalogError" class="message">当前没有已就绪的学习资源，请检查课程图谱与资源准备状态。</p>
       </section>
       <section v-if="!goalSession?.plan" ref="chapterPanel" class="card chapter-summary">
-        <div class="list-heading"><h2>章节复习</h2></div>
+        <div class="list-heading"><h2>章节复习</h2><label><Clock3 :size="14" />按时长查看 <select v-model="minutes"><option v-for="n in [20, 30, 40]" :key="n" :value="n">{{ n }} 分钟</option></select></label></div>
         <p class="muted">查看一章的小节就绪、本人证据与推荐顺序；每次只创建一个单节任务，不生成跨节巨型任务。独立验证仍是 2 道未受助变式。</p>
         <div class="form-row">
           <input v-model="chapterQuery" maxlength="120" placeholder="例如：第6章 图 / 图这一章" aria-label="章节名称" />
@@ -824,8 +824,8 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       <section class="task-list"><div class="list-heading"><h2>我的任务</h2><div class="actions"><button :class="{ selected: !finished }" @click="finished = false">进行中</button><button :class="{ selected: finished }" @click="finished = true">已完成 / 已结束</button></div></div>
         <p v-if="!visibleRuns.length && !loading && !listError" class="muted">这里还没有任务。</p>
         <button v-for="run in visibleRuns" :key="run.id" class="card task-card" @click="tasks.open(run)"><div><strong>{{ run.goal }}</strong><span>{{ statusLabel(run) }}</span></div>
-          <small v-if="run.completion_policy.completion_mode === 'learned'">阅读/练习完成 · {{ run.minutes }} 分钟</small>
-          <small v-else>独立验证 {{ run.independent_passed }} / {{ checkCount(run) }} · {{ run.minutes }} 分钟</small></button>
+          <small v-if="run.completion_policy.completion_mode === 'learned'">阅读/练习完成<span v-if="!run.confirmed_goal"> · {{ run.minutes }} 分钟</span></small>
+          <small v-else>独立验证 {{ run.independent_passed }} / {{ checkCount(run) }}<span v-if="!run.confirmed_goal"> · {{ run.minutes }} 分钟</span></small></button>
       </section>
     </template>
 

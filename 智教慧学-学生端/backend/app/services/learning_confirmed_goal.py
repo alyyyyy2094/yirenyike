@@ -14,9 +14,7 @@ from app.services.learning_chapter_service import (
 from app.services.learning_goal_plan import METHOD_NAMES, scope_refs
 from app.services.learning_target_service import build_index, direct_sections
 
-MINUTES_STANDARD = 10  # 至少一段教材（4）和两道独立验证（各 3）
-MINUTES_BFS = 13  # 另有一道与验证图不同的 BFS 普通练习（3）
-MINUTES_READING = 4
+LEGACY_CONFIRMATION_MINUTES = 20  # 只用于兼容已有客户端和历史字段。
 
 
 async def owned_session(db, student: int, session_id: str):
@@ -58,7 +56,7 @@ def confirmed_from_plan(plan: GoalPlan, body) -> ConfirmedGoal:
         raise HTTPException(409, plan.scope.message or "请先明确学习范围")
     if body.accept_reading_only and plan.method not in ("floyd", "dfs", "dijkstra"):
         raise HTTPException(409, "当前方法没有需要单独确认的仅阅读安排")
-    return ConfirmedGoal(version=body.expected_turn, plan=plan, minutes=plan.minutes or body.minutes,
+    return ConfirmedGoal(version=body.expected_turn, plan=plan, minutes=LEGACY_CONFIRMATION_MINUTES,
                          reading_only=body.accept_reading_only)
 
 
@@ -74,8 +72,10 @@ async def confirm_goal(db, student: int, session_id: str, body):
     if not data.get("plan"):
         raise HTTPException(409, "该历史会话没有可确认草案，请重新理解学习目标")
     confirmation = confirmed_from_plan(GoalPlan.model_validate(data["plan"]), body)
-    if data.get("confirmed") and data["confirmed"] != confirmation.model_dump():
-        raise HTTPException(409, "该版本已确认；请先补充修改，生成新版本")
+    if data.get("confirmed"):
+        saved = ConfirmedGoal.model_validate(data["confirmed"])
+        if saved.model_dump(exclude={"minutes"}) != confirmation.model_dump(exclude={"minutes"}):
+            raise HTTPException(409, "该版本已确认；请先补充修改，生成新版本")
     if not data.get("confirmed"):
         session.result = {**data, "confirmed": confirmation.model_dump()}
         await db.commit()
@@ -187,16 +187,12 @@ async def build_confirmed_route(db, student: int, course, session_id: str,
                            item.reason, "本节尚待推进"))
             if plan.ordered and not complete:
                 reason = "按已确认顺序；" + reason
-            required = MINUTES_BFS if plan.method == "bfs" else (
-                MINUTES_READING if confirmed.reading_only else MINUTES_STANDARD)
             gap = ""
             if run and run.status == "blocked" and not complete:
                 gap = "本次任务受阻；请在任务列表查看缺口，或修订目标后再安排。"
             if not complete and not run:
                 if plan.method and plan.method != "bfs" and not confirmed.reading_only:
                     gap = "可先核对是否只安排匹配教材阅读；该方法不能独立验证。"
-                elif confirmed.minutes < required:
-                    gap = f"本次只有 {confirmed.minutes} 分钟，此步至少需要 {required} 分钟；请调整本次时长或目标。"
                 elif not section.readiness.can_study or (plan.method and not await textbook_rows(
                         db, course, student, item.section_name, plan.method)):
                     gap = "缺少本人可见且匹配的教材。"

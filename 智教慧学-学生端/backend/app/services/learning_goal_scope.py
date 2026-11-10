@@ -17,6 +17,7 @@ SECTION_CODE = re.compile(
 )
 CHAPTER_NUMBER = re.compile(r"第\s*(\d+)\s*章")
 CHAPTER_MARKERS = ("这一章", "本章", "整章", "全章")
+NAMED_REVIEW = re.compile(r"\s*(?:请)?(?:带我|帮我|我想)?\s*复习\s*(.+?)\s*(?:这一小节|算法)?\s*")
 SEQUENCE_SPLIT = re.compile(
     r"(?:^|[，,；;。])\s*先(?!修|级|前)\s*"
     r"|[，,；;。]?\s*(?:再|然后|接着|之后)\s*(?=复习|学习|学|练习|练|看|做|第|\d)"
@@ -182,6 +183,17 @@ def _multi_chapters(chapters: list[dict]) -> GoalScope:
     )
 
 
+def target_request(course_id: int, text: str, summary: GoalSummary, action: str) -> ResolveTarget:
+    """泛化的课程名摘要不能盖过原话中的具体目标。"""
+    object_name = summary.object
+    if object_name in ("数据结构", "数据结构课程") and object_name not in text:
+        object_name = ""
+    return ResolveTarget(
+        course_id=course_id, goal=text[:400], object=object_name, action=action,
+        constraints=[item.text for item in summary.constraints][:8],
+    )
+
+
 def classify_goal_scope(
     index: GraphIndex, course_id: int, text: str, summary: GoalSummary,
 ) -> GoalScope:
@@ -245,20 +257,28 @@ def classify_goal_scope(
             message="已识别为整门课目标。",
         )
 
-    # 4. 没有显式范围词：沿用现有节点/能力/小节解析。
-    request = ResolveTarget(
-        course_id=course_id, goal=text[:400], object=summary.object,
-        action=summary.action,
-        constraints=[item.text for item in summary.constraints][:8],
-    )
-    match = match_target(index, request)
+    # 4. 纯复习请求中的完整小节标题，与输入小节编号同义。
+    review = NAMED_REVIEW.fullmatch(text)
+    if review:
+        title = review[1].strip()
+        rows = [node for name, node in index.sections.items() if name.split(maxsplit=1)[-1] == title]
+        if len(rows) == 1:
+            return _section_scope(rows[0], "section_title")
+
+    # 5. 没有显式范围词：沿用现有节点/能力/小节解析。
+    match = match_target(index, target_request(course_id, text, summary, summary.action))
     if match.status == "resolved" and match.section is not None:
         return _section_scope(match.section, "section_match")
     if match.status == "needs_clarification":
+        candidates = match.section_options
+        message = match.message
+        if not candidates and match.section and match.reasons == ["action_required"] and "这一小节" in text:
+            candidates = [match.section]
+            message = "请确认是否按该小节的复习要求安排。"
         return GoalScope(
             status="needs_clarification", kind="section",
-            options=_options(match.section_options, "section"),
-            reason="section_ambiguous", message=match.message,
+            options=_options(candidates, "section"),
+            reason="section_ambiguous", message=message,
         )
     section = match.section
     return GoalScope(

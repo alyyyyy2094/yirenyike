@@ -18,15 +18,15 @@ const plan: GoalPlan = {
 function render(changes: Partial<GoalPlan> = {}) {
   const session = { id: 'session', current_turn: 2, status: 'intent', plan: { ...plan, ...changes } } as GoalSession
   return renderToString(createSSRApp({ render: () => h(ConfirmedGoalPanel, {
-    session, disabled: false, defaultMinutes: 20,
+    session, disabled: false,
   }) }))
 }
 
-it('显示显式时长和方法缺口，Floyd 要单独确认只阅读', async () => {
+it('历史时长不显示，Floyd 仍须单独确认只阅读', async () => {
   const html = await render()
   expect(html).toContain('Floyd 各点对')
   expect(html).toContain('排除方法：DIJKSTRA')
-  expect(html).toContain('你指定的本次时间：15 分钟')
+  expect(html).not.toContain('分钟')
   expect(html).toContain('确认只安排阅读')
   expect(html).not.toContain('开始路线下一步')
 })

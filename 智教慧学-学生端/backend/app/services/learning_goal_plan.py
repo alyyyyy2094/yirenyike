@@ -4,10 +4,9 @@ from __future__ import annotations
 import re
 
 from app.schemas.learning_goal import GoalPlan, GoalScope, GoalScopeOption, GoalSummary
-from app.schemas.learning_target import ResolveTarget
 from app.services.learning_goal_scope import (
     CHAPTER_MARKERS, CHAPTER_NUMBER, COURSE_MARKERS, _chapter_rows, _options,
-    _section_by_code, _section_codes, classify_goal_scope,
+    _section_by_code, _section_codes, classify_goal_scope, target_request,
 )
 from app.services.learning_target_service import match_target
 
@@ -19,16 +18,20 @@ METHODS = {
 }
 METHOD_NAMES = {"bfs": "BFS 手推", "dfs": "DFS", "floyd": "Floyd 各点对", "dijkstra": "Dijkstra"}
 METHOD_SECTION = {"bfs": "6.3", "dfs": "6.3", "floyd": "6.5", "dijkstra": "6.5"}
-TIME = re.compile(r"(\d+(?:\.\d+)?)\s*(分钟|小时|分(?!钟|钟数))")
-TIME_FILLER = re.compile(r"(?:这次|本次|今天|我|仅有|只有|最多|时间|时长|改成|改为|"
-                         r"用|还剩|大约|左右|以内|内|[:：\s])*")
+TIME = re.compile(
+    r"(?:(?:控制在|安排|限时|不超过|不能超过|不多于|不低于|不少于|至少|最多|仅有|只有|"
+    r"只用|用时|还剩|大约|大概|改成|改为|有|用)\s*)*"
+    r"(?:\d+(?:\.\d+)?|[零一二两三四五六七八九十百半]+)\s*(?:分钟|个?小时)"
+    r"\s*(?:之内|以内|以上|以下|左右|内)?"
+)
+TIME_FILLER = re.compile(r"(?:这次|本次|今天|我|可用|时间|时长|改成|改为|控制在|"
+                         r"想|最好|希望|就好|即可|复习完|完成|[:：\s])*")
 ACTION = re.compile(r"手推|推演|实现|编程|编写|复习|练习|练|学习|理解|计算|算")
 NEG = re.compile(r"不(?:要|学|看|做|练|复习|用|包括|包含|涉及)|排除|跳过|去掉")
 REINTRODUCE = re.compile(r"(?:重新|也|仍然|还是|保留)(?:要|学|练|复习|包含|加上)|(?:加回|恢复)")
 HARD_DETAIL = re.compile(
     r"必须|不能|不得|一律|截止|明天|后天|每周|每天|降序|逆序|有向图|非连通|"
-    r"邻接矩阵|从(?:顶点|节点|结点)|初始状态|(?:[零一二两三四五六七八九十]+)分钟"
-    r"|(?:至少|不少于).*分钟|(?:\d+|[一二两三四五六七八九十]+)道"
+    r"邻接矩阵|从(?:顶点|节点|结点)|初始状态|(?:\d+|[一二两三四五六七八九十]+)道"
     r"|只(?:想|要)?(?:阅读|看|读)|(?:只|必须).*?(?:定义|概念)(?:$|即可)"
 )
 
@@ -63,11 +66,14 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     unhandled_exclusions: list[str] = []
     details: list[str] = []
     preferences: list[str] = []
-    minutes = None
     for turn_index, text in enumerate(texts):
         positive = []
         current_methods: set[str] = set()
         for part in _parts(text):
+            if TIME.search(part):
+                part = TIME.sub("", part).strip()
+                if TIME_FILLER.fullmatch(part):
+                    continue
             refs = _refs(index, part)
             tokens = {name for name, pattern in METHODS.items() if pattern.search(part)}
             if NEG.search(part) or part.endswith("除外"):
@@ -92,13 +98,6 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
             if part.startswith(("最好", "希望", "如果可以", "尽量")):
                 preferences.append(part)
                 continue
-            time = TIME.search(part)
-            if time:
-                amount = float(time.group(1)) * (60 if time.group(2) == "小时" else 1)
-                minutes = int(amount)
-                part = TIME.sub("", part)
-                if TIME_FILLER.fullmatch(part):
-                    continue
             positive.append(part)
             current_methods.update(tokens)
         effective = "，".join(positive)
@@ -144,14 +143,10 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         if method == "dijkstra" and re.search(r"各点对|任意两点|负权", scope_text):
             blockers.append("现有 Dijkstra 教材只覆盖非负边权图的单源方法，请明确适用条件。")
     elif scope.kind == "section" and scope.reason == "section_match":
-        match = match_target(index, ResolveTarget(
-            course_id=course_id, goal=scope_text[:400], object=summary.object,
-            action=action, constraints=[item.text for item in summary.constraints][:8],
-        ))
-        if match.node and match.status == "resolved":
+        match = match_target(index, target_request(course_id, scope_text, summary, action))
+        if (match.node and match.section and match.status == "resolved"
+                and match.section.get("uid") == scope.section_uid):
             node_uid = str(match.node.get("uid") or "") or None
-    if minutes is not None and not 1 <= minutes <= 120:
-        blockers.append("本次可用时间需在 1–120 分钟内，请补充本次时长。")
     if not method and re.search(r"实现|编写|编程|代码", action):
         blockers.append("通用任务暂不能核验代码实现，请确认是否改为手推或概念学习。")
     evidence = (
@@ -163,6 +158,7 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         scope=scope, excluded=list(excluded.values()), ordered=scope.reason == "sequence",
         object=summary.object, action=action, method=method, excluded_methods=sorted(excluded_methods),
         node_uid=node_uid,
-        conditions=[item.quote for item in summary.constraints], preferences=preferences,
-        quotes=texts, minutes=minutes, blockers=blockers, evidence=evidence,
+        conditions=[item.quote for item in summary.constraints
+                    if not (TIME.search(item.quote) and TIME_FILLER.fullmatch(TIME.sub("", item.quote)))],
+        preferences=preferences, quotes=texts, blockers=blockers, evidence=evidence,
     )

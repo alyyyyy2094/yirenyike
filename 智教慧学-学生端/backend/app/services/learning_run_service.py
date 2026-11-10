@@ -267,8 +267,8 @@ class LearningRunService:
             ref = body.confirmed_goal
             session = await owned_session(db, student, ref.session_id)
             confirmed = await current_confirmation(db, session, ref.version)
-            if body.source or session.course_id != body.course_id or body.minutes != confirmed.minutes:
-                raise HTTPException(409, "任务课程、来源或时长与已确认目标不一致")
+            if body.source or session.course_id != body.course_id:
+                raise HTTPException(409, "任务课程或来源与已确认目标不一致")
             route = await build_confirmed_route(db, student, course, session.id, confirmed)
             step = route.next_step
             if not step or step.scope != body.scope or step.state != "start":
@@ -326,7 +326,7 @@ class LearningRunService:
             from app.services.learning_goal_plan import METHOD_NAMES
             method = confirmed.plan.method
             goal = f"{step_title} · {METHOD_NAMES[method] if method else confirmed.plan.action}"
-            options = {"method": method, "reading_only": confirmed.reading_only}
+            options = {"method": method, "reading_only": confirmed.reading_only, "untimed": True}
         plan = await prepare_general(db, course, student, candidate, goal, body.minutes, body.request_id, **options)
         if confirmed:
             plan.planning_input["confirmed_goal"] = {
@@ -335,7 +335,7 @@ class LearningRunService:
             plan.planning_input["bound_resources"] = {row.id: row.version for row in plan.resources}
         run = LearningRun(
             id=uid(), stu_id=student, course_id=body.course_id, goal=goal,
-            scope=body.scope, agent_policy=new_policy(), minutes=body.minutes,
+            scope=body.scope, agent_policy=new_policy(), minutes=confirmed.minutes if confirmed else body.minutes,
             kg_id=course.kg_id, node_name=candidate.node_name, node_uid=candidate.node_uid,
             version=1, goal_version=1, planning_requests=0,
             status="awaiting_confirmation", phase="ready", gaps=[],
@@ -516,7 +516,7 @@ class LearningRunService:
                 if exposure or not variant(resource) or variant(resource) in shapes or variant(resource) in seen_variants:
                     raise HTTPException(409, "通用验证题已见、用过帮助或变式重复")
                 shapes.add(variant(resource))
-        if total > run.minutes:
+        if total > run.minutes and not (run.planning_input or {}).get("confirmed_goal"):
             raise HTTPException(409, "安排超出约定时间")
 
     async def control(self, db, student, run_id, body):
@@ -817,10 +817,6 @@ class LearningRunService:
             by_id = {row.id: row for row in resources}
             if any(activity.resource_id not in by_id for activity in activities):
                 replacement = None
-            elif sum(by_id[activity.resource_id].estimated_minutes for activity in activities
-                     ) + replacement.estimated_minutes > run.minutes:
-                run.gaps = ["剩余时间不足以追加未受助验证题，请确认新的时长；本次不降低验证要求。"]
-                return
         if replacement:
             await self._validate_bound_resource(db, run, replacement)
         if replacement:

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { learningRunsApi, type ConfirmedGoalRoute, type ConfirmedGoalStep, type GoalSession } from '@/api/learningRuns'
 
-const props = defineProps<{ session: GoalSession; disabled: boolean; defaultMinutes: number }>()
+const props = defineProps<{ session: GoalSession; disabled: boolean }>()
 const emit = defineEmits<{
   confirmed: [session: GoalSession]
   start: [step: ConfirmedGoalStep]
@@ -11,7 +11,6 @@ const busy = ref(false)
 const route = ref<ConfirmedGoalRoute | null>(null)
 const error = ref('')
 const option = ref('')
-const minutes = ref(props.defaultMinutes)
 const methodNames = { bfs: 'BFS 手推', dfs: 'DFS', floyd: 'Floyd 各点对', dijkstra: 'Dijkstra' }
 const states = { done: '已完成', continue: '可继续', start: '可开始', later: '后续', blocked: '暂不可安排' }
 const plan = computed(() => props.session.confirmed?.plan ?? props.session.plan)
@@ -25,8 +24,7 @@ const scopeText = computed(() => {
     ?? (scope.status === 'resolved' ? scope.options.map(item => item.name).join(plan.value?.ordered ? ' → ' : '、') : '')
 })
 const canConfirm = computed(() => !!plan.value && !plan.value.blockers.length && !props.session.pending
-  && (plan.value.scope.status === 'resolved' || !!option.value)
-  && Number.isInteger(minutes.value) && minutes.value >= 1 && minutes.value <= 120)
+  && (plan.value.scope.status === 'resolved' || !!option.value))
 let epoch = 0
 
 function message(failure: unknown, fallback: string) {
@@ -60,7 +58,6 @@ async function confirm() {
   try {
     const result = await learningRunsApi.confirmGoalSession(id, {
       expected_turn: current_turn,
-      minutes: minutes.value,
       ...(option.value ? { option_uid: option.value } : {}),
       accept_reading_only: partial.value,
     })
@@ -75,8 +72,6 @@ async function confirm() {
 watch(() => [props.session.id, props.session.current_turn, props.session.confirmed?.version, props.session.pending], () => {
   ++epoch
   option.value = ''
-  minutes.value = props.session.confirmed?.minutes ?? props.session.plan?.minutes
-    ?? props.session.plan?.suggested_minutes ?? props.defaultMinutes
   route.value = null
   busy.value = false
   error.value = ''
@@ -105,9 +100,7 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
     <p v-if="plan.preferences.length">偏好：{{ plan.preferences.join('；') }}</p>
     <p>完成依据：{{ plan.evidence }}</p>
     <ul v-if="plan.blockers.length"><li v-for="gap in plan.blockers" :key="gap">{{ gap }}</li></ul>
-    <p v-if="session.confirmed">本次可用 {{ session.confirmed.minutes }} 分钟 · 目标版本 {{ session.confirmed.version }}</p>
-    <p v-else-if="plan.minutes !== null">你指定的本次时间：{{ plan.minutes }} 分钟</p>
-    <label v-else>本次可用时间（分钟） <input v-model.number="minutes" type="number" min="1" max="120" :disabled="disabled || busy" /></label>
+    <p v-if="session.confirmed">目标版本 {{ session.confirmed.version }} · 可以暂停，之后从进度继续。</p>
     <p v-if="partial && !session.confirmed">此方法暂无匹配练习和独立验证。你可以只安排匹配阅读，也可以补充修改目标。</p>
     <button v-if="!session.confirmed" :disabled="disabled || busy || !canConfirm" @click="confirm">
       {{ partial ? '确认只安排阅读' : '确认目标并查看路线' }}
@@ -136,6 +129,5 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
 h3, h4, p, ul, ol { margin: 0; }
 ul, ol { padding-inline-start: 1.4rem; }
 button { justify-self: start; }
-input { max-width: 6rem; }
 summary { cursor: pointer; }
 </style>

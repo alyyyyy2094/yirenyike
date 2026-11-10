@@ -101,7 +101,7 @@ def build_general_proposal(resources: list[LearningResource], goal: str, scope: 
     }
 
 
-def _planning_input(candidate: TargetCandidate, goal: str, minutes: int, policy: dict) -> dict:
+def _planning_input(candidate: TargetCandidate, goal: str, minutes: int | None, policy: dict) -> dict:
     return {
         "model_input": {"schema_version": "learning-general.v0.1"},
         "context": {
@@ -265,7 +265,7 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
 
 async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                           goal: str, minutes: int, request_seed: str = "", *,
-                          method: str = "", reading_only: bool = False) -> GeneralPlan:
+                          method: str = "", reading_only: bool = False, untimed: bool = False) -> GeneralPlan:
     """为已确认的通用目标准备阅读/练习/验证快照与确定性安排；不调用模型。"""
     if candidate.capability_id not in ALLOWED_CAPABILITY_IDS:
         raise HTTPException(409, "该能力尚未接入通用任务，请先完成审核")
@@ -275,7 +275,10 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     catalog = await db.get(LearningCatalog, course.course_id)
     if catalog is None:
         raise HTTPException(409, "课程缺少学习目录，不能准备通用资源")
-    if minutes < 20:
+    if untimed:
+        # 以单节活动上限组织候选；实际安排取决于匹配资料与验收规则。
+        reading_limit, practice_limit = 3, 5
+    elif minutes < 20:
         reading_limit, practice_limit = 1, 0
     elif minutes < 30:
         reading_limit, practice_limit = 2, 2
@@ -324,7 +327,7 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     )
     scope = f"node:{candidate.node_uid}"
     proposal = build_general_proposal(proposal_resources, goal, scope, policy)
-    planning_input = _planning_input(candidate, goal, minutes, policy)
+    planning_input = _planning_input(candidate, goal, None if untimed else minutes, policy)
     if method:
         planning_input["general_method"] = method
     return GeneralPlan(

@@ -314,8 +314,6 @@ class LearningGoalService:
                      if previous_result.get("confirmed") else None)
             previous_plan = prior.plan if prior else GoalPlan.model_validate(previous_result["plan"])
             plan = understanding.plan
-            if plan.minutes is None:
-                plan.suggested_minutes = prior.minutes if prior else previous_plan.suggested_minutes
             if (TIME.search(body.message) and not ACTION.search(body.message)
                     and previous_plan.scope.reason == "confirmed_option"
                     and plan.scope.status == "needs_clarification"
