@@ -88,6 +88,15 @@ class GoalDraftCases(unittest.TestCase):
                                         GoalSummary(status="intent", object="数据结构", action="复习"))
                 self.assertTrue(draft.blockers)
 
+    def test_colloquial_bfs_traversal_binds_to_section_6_3(self):
+        """自然说法“广度优先遍历（BFS）手推”不能落到 6.5 的 BFS 最短路节点。"""
+        text = "我想学会图的广度优先遍历（BFS）手推过程，但总是搞不清队列变化和节点标记的时机。"
+        draft = build_goal_plan(build_index(GRAPH), 10, [text],
+                                GoalSummary(status="intent", object="数据结构", action="复习"))
+        self.assertEqual(draft.method, "bfs")
+        self.assertEqual(draft.scope.section_name, "6.3 图的遍历")
+        self.assertEqual(draft.blockers, [])
+
 
 class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -265,6 +274,29 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         run = await self.answer((await self.enter(run))["run"])
         self.assertEqual((run["status"], run["phase"], run["independent_passed"]), ("completed", "verified", 2))
         self.assertIsNone((await self.route(session))["next_step"])
+
+    async def test_colloquial_bfs_traversal_phrase_uses_bfs_reading_and_verification(self):
+        """复现盲测原句：确认 6.3，阅读/练习/验证均为 BFS，而不是 6.5 Dijkstra。"""
+        session = await self.confirm(await self.goal(
+            "我想学会图的广度优先遍历（BFS）手推过程，但总是搞不清队列变化和节点标记的时机。"
+        ))
+        plan = session["confirmed"]["plan"]
+        self.assertEqual(plan["method"], "bfs")
+        self.assertTrue(plan["scope"]["section_name"].startswith("6.3 "))
+        step = (await self.route(session))["next_step"]
+        self.assertEqual(step["scope"], "node:s63")
+        run = await self.req("runs", self.create_body(session, step))
+        self.assertEqual([row["mode"] for row in run["proposal"]["activities"]],
+                         ["learn", "practice", "independent_check", "independent_check"])
+        run = await self.adopt(run)
+        entered = await self.enter(run)
+        self.assertIn("广度优先搜索", entered["content"]["body"])
+        self.assertNotIn("深度优先搜索", entered["content"]["body"])
+        run = await self.ack(entered["run"])
+        for _ in range(3):
+            run = await self.answer((await self.enter(run))["run"], method="bfs")
+        self.assertEqual((run["status"], run["phase"], run["independent_passed"]),
+                         ("completed", "verified", 2))
 
     async def test_floyd_partial_reading_never_counts_as_dijkstra_or_verified(self):
         draft = await self.goal("用 Floyd 算各点对最短路径")
