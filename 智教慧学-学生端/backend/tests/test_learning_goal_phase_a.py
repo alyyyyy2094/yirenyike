@@ -270,7 +270,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         draft = await self.goal("用 Floyd 算各点对最短路径")
         confirmed = await self.confirm(draft, accept_reading_only=True)
         route = await self.route(confirmed)
-        self.assertIn("暂无匹配练习和独立验证", " ".join(route["gaps"]))
+        self.assertEqual(route["gaps"], [])
         run = await self.req("runs", self.create_body(confirmed, route["next_step"]))
         self.assertEqual([row["mode"] for row in run["proposal"]["activities"]], ["learn"])
         entered = await self.enter(await self.adopt(run))
@@ -319,13 +319,12 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(route["steps"][0]["state"], "blocked")
                 await self.req("runs", self.create_body(session, route["steps"][0]), 409)
 
-    async def test_shared_knowledge_node_creates_task_in_confirmed_section(self):
-        index = self.load_textbook_snapshot()
+    async def test_full_section_title_uses_section_uid_instead_of_shared_knowledge_node(self):
+        self.load_textbook_snapshot()
         session = await self.confirm(await self.goal("哈希表冲突那一小节，带我过一遍"))
         plan = session["confirmed"]["plan"]
         section_id = plan["scope"]["section_uid"]
-        self.assertEqual(index.nodes_by_uid[plan["node_uid"]]["name"], "哈希表")
-        self.assertNotEqual(section_id, plan["node_uid"])
+        self.assertIsNone(plan["node_uid"])
         step = (await self.route(session))["next_step"]
         self.assertEqual(step["scope"], f"node:{section_id}")
         run = await self.adopt(await self.req("runs", self.create_body(session, step)))
@@ -335,6 +334,77 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                    else await self.answer(entered["run"], method=""))
         self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
         self.assertIsNone((await self.route(session))["next_step"])
+
+    async def test_exact_titles_precede_model_aliases_and_preserve_exclusion_and_order(self):
+        index = self.load_textbook_snapshot()
+        summary = GoalSummary(status="intent", object="存储结构", action="复习")
+        for goal, included, excluded in (
+            ("我想把图的存储结构这一小节捋一遍", ["6.2"], []),
+            ("逻辑结构与存储结构这一小节", ["1.2"], []),
+            ("先复习图的存储结构，再学逻辑结构与存储结构", ["6.2", "1.2"], []),
+            ("复习第6章，跳过图的存储结构", ["第6章"], ["6.2"]),
+        ):
+            with self.subTest(goal=goal):
+                plan = build_goal_plan(index, 10, [goal], summary)
+                self.assertEqual([ref.name.split()[0] for ref in scope_refs(plan.scope)], included)
+                self.assertEqual([ref.name.split()[0] for ref in plan.excluded], excluded)
+        plan = build_goal_plan(index, 10, ["图的存储结构和逻辑结构与存储结构，选哪个？"], summary)
+        self.assertEqual(plan.scope.status, "needs_clarification")
+        self.assertEqual([option.name.split()[0] for option in plan.scope.options], ["6.2", "1.2"])
+
+    async def test_huffman_section_binding_and_encoding_gap(self):
+        self.load_textbook_snapshot()
+        gap = await self.confirm(await self.goal("想练从哈夫曼树写出哈夫曼编码"))
+        route = await self.route(gap)
+        self.assertIsNone(route["next_step"])
+        self.assertIn("前缀码", " ".join(route["gaps"]))
+        session = await self.confirm(await self.goal("复习 5.6 哈夫曼树与哈夫曼编码"))
+        step = (await self.route(session))["next_step"]
+        self.assertIn("WPL", step["reason"])
+        body = self.create_body(session, step)
+        body["goal"] = "客户端展示文字：练哈夫曼编码"
+        run = await self.adopt(await self.req("runs", body))
+        while run["current_activity_id"]:
+            entered = await self.enter(run)
+            run = entered["run"]
+            if entered["content"].get("body"):
+                run = await self.ack(run)
+            else:
+                run = await self.answer(run, method="")
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_floyd_and_linked_joint_goal_keep_same_rule_after_failed_check(self):
+        self.load_textbook_snapshot()
+        for goal, method, phrases in (
+            ("我要练会用 Floyd 更新各点间的距离矩阵", "floyd", ("A 这一轮", "全部三轮")),
+            ("我想练 2.4 双链表插入和删除后的前驱、后继", "doubly_links", ("插到", "删除", "prev", "next")),
+        ):
+            with self.subTest(method=method):
+                session = await self.confirm(await self.goal(goal))
+                step = (await self.route(session))["next_step"]
+                self.assertIsNotNone(step)
+                run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+                seen, failed = set(), False
+                while run["current_activity_id"]:
+                    activity = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+                    entered = await self.enter(run)
+                    run = entered["run"]
+                    if activity["mode"] == "learn":
+                        run = await self.ack(run)
+                        continue
+                    attempt_id = next(item["attempt"]["id"] for item in run["activities"]
+                                      if item["id"] == activity["id"])
+                    attempt = self.session.get(LearningAttempt, attempt_id)
+                    resource = self.session.get(LearningResource, attempt.resource_id)
+                    for phrase in phrases:
+                        self.assertIn(phrase, resource.content["question_description"])
+                    signature = resource.content["variant_id"]
+                    self.assertNotIn(signature, seen)
+                    seen.add(signature)
+                    wrong = activity["mode"] == "independent_check" and not failed
+                    failed = failed or wrong
+                    run = await self.answer(run, wrong=wrong, method=method)
+                self.assertEqual((run["phase"], run["independent_passed"], len(seen)), ("verified", 2, 4))
 
     async def test_textbook_snapshot_chapters_sections_and_algorithms(self):
         self.load_textbook_snapshot()

@@ -16,10 +16,13 @@ from app.models.question import Question
 from app.schemas.learning_target import TargetCandidate
 from app.services.learning_capabilities import CAPABILITIES, capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
+from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_verification_rules import (
+    VerificationInstance,
     generate_variants,
     has_verification_rule,
     instance_content,
+    method_rule_id,
 )
 
 ALLOWED_CAPABILITY_IDS = frozenset(
@@ -49,8 +52,14 @@ class GeneralPlan:
     planning_input: dict
 
 
+@dataclass(frozen=True)
+class ConfirmedInputs:
+    reading: list[tuple[DocumentChunkRow, str]]
+    variants: list[VerificationInstance]
+
+
 def general_policy(capability, has_practice: bool, has_verification: bool = False,
-                   reading_count: int = 1, practice_count: int = 1) -> dict:
+                   reading_count: int = 1, practice_count: int = 1, *, reading_only: bool = False) -> dict:
     prefix = ["learn"] * max(1, reading_count)
     if has_practice:
         prefix += ["practice"] * max(1, practice_count)
@@ -60,6 +69,8 @@ def general_policy(capability, has_practice: bool, has_verification: bool = Fals
             "完成本次阅读" + ("和练习" if has_practice else "") +
             "，并独立答对两道结构不同、未使用帮助的验证题；本次按独立验证完成。"
         )
+    elif reading_only:
+        completion = "按确认范围完成阅读，本次不计独立通过。"
     else:
         completion = (
             "完成本次阅读" + ("和练习" if has_practice else "") +
@@ -171,6 +182,11 @@ async def textbook_rows(db, course, student: int, section_name: str, method: str
 def reading_excerpt(text: str, method: str = "") -> str:
     if not method:
         return text if text.strip() else ""
+    if method.startswith("doubly_"):
+        has_insert, has_delete = "插入" in text, "删除" in text
+        matches = ((method == "doubly_insert" or has_delete)
+                   and (method == "doubly_delete" or has_insert))
+        return text if matches else ""
     marker = METHOD_PARAGRAPHS[method].search(text)
     if marker is None:
         return ""
@@ -182,11 +198,12 @@ def reading_excerpt(text: str, method: str = "") -> str:
 
 
 async def _reading_resources(db, course, student: int, candidate: TargetCandidate, limit: int,
-                             method: str = "") -> list[LearningResource]:
+                             method: str = "", *, prepared: ConfirmedInputs | None = None) -> list[LearningResource]:
     section_name = (candidate.section_name or "").strip()
     if not section_name:
         raise HTTPException(409, "目标小节不明确，不能准备通用阅读材料")
-    usable = (await textbook_rows(db, course, student, section_name, method))[:max(1, limit)]
+    usable = (prepared.reading if prepared else
+              await textbook_rows(db, course, student, section_name, method))[:max(1, limit)]
     if not usable:
         raise HTTPException(409, "本小节教材当前不可见或缺失，暂不能开始通用任务")
     result = []
@@ -252,20 +269,45 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
     code = f"general:{candidate.capability_id}:v:{instance.signature}"
     if method:
         content["method"] = method
-        content["hint"] = "从起点入队并标记，每次取队首，将未标记的邻接点按编号升序入队。"
+        if method == "bfs":
+            content["hint"] = "从起点入队并标记，每次取队首，将未标记的邻接点按编号升序入队。"
         code += f":{method}:{mode}"
     return await _upsert_resource(
         db, course=course, scope=f"node:{candidate.node_uid}",
         code=code,
-        title=f"{'BFS 手推' if method else candidate.action or candidate.capability_id} · {suffix} {instance.signature[:6]}",
+        title=f"{METHOD_NAMES[method] if method else candidate.action or candidate.capability_id} · {suffix} {instance.signature[:6]}",
         kind="question", content=content, modes=[mode],
         difficulty=instance.difficulty, minutes=3, review_source="general-rule-v1",
     )
 
 
+async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate, seed: str, *,
+                           method: str, reading_only: bool) -> ConfirmedInputs:
+    """路线和建任务共用只读预检，复用同批可见教材与未见规则变式。"""
+    if candidate.capability_id not in ALLOWED_CAPABILITY_IDS:
+        raise HTTPException(409, "该小节缺少已审核的验证规则")
+    if await db.get(LearningCatalog, course.course_id) is None:
+        raise HTTPException(409, "课程缺少学习目录，不能开始任务")
+    if method and not reading_only and not method_rule_id(candidate.capability_id, method):
+        raise HTTPException(409, "所选方法没有匹配的验证规则")
+    reading = await textbook_rows(db, course, student, candidate.section_name, method)
+    if not reading:
+        raise HTTPException(409, "缺少本人可见且匹配的教材")
+    if reading_only:
+        return ConfirmedInputs(reading, [])
+    seen = await exposed_rule_variants(db, student, course.course_id)
+    try:
+        variants = generate_variants(candidate.capability_id, 6, seed, method=method or None,
+                                     excluded=seen, minimum=3 if method else 2)
+    except ValueError:
+        raise HTTPException(409, "缺少足够的未见独立验证变式") from None
+    return ConfirmedInputs(reading, variants)
+
+
 async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                           goal: str, minutes: int, request_seed: str = "", *,
-                          method: str = "", reading_only: bool = False, untimed: bool = False) -> GeneralPlan:
+                          method: str = "", reading_only: bool = False, untimed: bool = False,
+                          prepared: ConfirmedInputs | None = None) -> GeneralPlan:
     """为已确认的通用目标准备阅读/练习/验证快照与确定性安排；不调用模型。"""
     if candidate.capability_id not in ALLOWED_CAPABILITY_IDS:
         raise HTTPException(409, "该能力尚未接入通用任务，请先完成审核")
@@ -286,9 +328,10 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         reading_limit, practice_limit = 3, 3
     else:
         reading_limit, practice_limit = 3, 5
-    if method and not reading_only and (method != "bfs" or candidate.capability_id != "section.6.3"):
+    if method and not reading_only and not method_rule_id(candidate.capability_id, method):
         raise HTTPException(409, "所选方法没有匹配的验证规则")
-    reading = await _reading_resources(db, course, student, candidate, 1 if method else reading_limit, method)
+    reading = await _reading_resources(db, course, student, candidate, 1 if method else reading_limit, method,
+                                       prepared=prepared)
     practice = ([] if method or reading_only else
                 await _practice_resources(db, course, candidate, capability, practice_limit))
     verification = not reading_only and has_verification_rule(candidate.capability_id)
@@ -298,7 +341,7 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     selected_checks: list[LearningResource] = []
     if verification:
         seed = request_seed or "dry-run"
-        variants = generate_variants(
+        variants = list(prepared.variants) if prepared else generate_variants(
             candidate.capability_id, 6,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
             method=method or None,
@@ -323,7 +366,7 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     proposal_resources = [*reading, *practice, *selected_checks]
     policy = general_policy(
         capability, bool(practice), verification,
-        reading_count=len(reading), practice_count=len(practice),
+        reading_count=len(reading), practice_count=len(practice), reading_only=reading_only,
     )
     scope = f"node:{candidate.node_uid}"
     proposal = build_general_proposal(proposal_resources, goal, scope, policy)

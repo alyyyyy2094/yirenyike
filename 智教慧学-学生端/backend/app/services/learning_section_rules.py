@@ -1598,6 +1598,91 @@ def _section_8_8(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
+def _doubly_pointer_instance(seed: str, difficulty: int, method: str) -> VerificationInstance:
+    """题面要求选出每一步涉及的全部指针；联合题不能只答对其中一步。"""
+    rng = random.Random(f"{method}:{seed}")
+    nodes = rng.sample(list("ABCDEFGH"), rng.randint(4, 7))
+    instructions, updates, wrong = [], [], []
+    order = nodes.copy()
+    if method != "doubly_delete":
+        offset = rng.randrange(1, len(order))
+        left, right = order[offset - 1:offset + 1]
+        instructions.append(f"把新结点 X 插到 {left} 和 {right} 之间")
+        updates.append(f"{left}.next=X，X.prev={left}，X.next={right}，{right}.prev=X")
+        wrong.append(f"{left}.next=X，X.prev={right}，X.next={left}，{right}.prev=X")
+        order.insert(offset, "X")
+    if method != "doubly_insert":
+        offset = rng.choice([i for i in range(1, len(order) - 1) if order[i] != "X"])
+        left, removed, right = order[offset - 1:offset + 2]
+        instructions.append(f"删除结点 {removed}")
+        updates.append(f"{left}.next={right}，{right}.prev={left}")
+        wrong.append(f"{left}.next={right}，{right}.prev={removed}")
+    correct = "；".join(updates)
+    if len(updates) == 2:
+        distractors = ["；".join(pair) for pair in (
+            [wrong[0], updates[1]], [updates[0], wrong[1]], wrong,
+        )]
+    else:
+        fields = updates[0].split("，")
+        distractors = [wrong[0], "，".join(fields[:-1]),
+                       "，".join(field.replace(".prev", ".next") if ".prev" in field else
+                                field.replace(".next", ".prev") for field in fields)]
+    rule_id = f"section.2.4.{method}.v1"
+    return _make(
+        rule_id, "section.2.4",
+        f"双链表从头到尾为 {' → '.join(nodes)}。{'，然后'.join(instructions)}。"
+        "按操作顺序，哪些 prev（前驱）和 next（后继）指针应更新、各指向哪里？不考虑被删除结点自身的清理。",
+        correct, distractors, f"每一步都要让相邻结点的两个方向互相对应：{correct}。",
+        "先找操作位置两侧的邻居，再分别写出向前和向后的连接。",
+        {"nodes": nodes, "operations": instructions, "method": method}, difficulty, seed,
+    )
+
+
+def _floyd_matrix_instance(seed: str, difficulty: int) -> VerificationInstance:
+    """从同一轮旧矩阵计算整轮，分别考一次更新和最终各点对结果。"""
+    rng = random.Random(f"floyd:{seed}")
+    ab, ac, cb = rng.randint(12, 22), rng.randint(1, 5), rng.randint(1, 5)
+    ba = rng.randint(1, 5)
+    bc = rng.choice([math.inf, rng.randint(ba + ac + 1, ba + ac + 9)])
+    ca = rng.choice([math.inf, rng.randint(1, 10)])
+    initial = [[0, ab, ac], [ba, 0, bc], [ca, cb, 0]]
+    distances = initial
+    rounds = []
+    for k in range(3):
+        distances = [[min(distances[i][j], distances[i][k] + distances[k][j])
+                      for j in range(3)] for i in range(3)]
+        rounds.append(distances)
+
+    def matrix(rows):
+        return " / ".join(" ".join("∞" if value == math.inf else str(value)
+                                   for value in row) for row in rows)
+
+    first, final, start = matrix(rounds[0]), matrix(rounds[-1]), matrix(initial)
+    correct = f"{first}；{final}"
+    return _make(
+        "section.6.5.floyd.v1", "section.6.5",
+        "有向带权图按 A、B、C 排列，初始距离矩阵各行为 "
+        f"{start}（/ 分行，∞ 表示无直接边）。按 A、B、C 为中间点执行 Floyd："
+        "仅完成 A 这一轮后及全部三轮结束后的距离矩阵，分别是什么？",
+        correct, [f"{start}；{final}", f"{first}；{first}", f"{final}；{final}"],
+        f"每轮比较旧距离与经本轮中间点的两段距离之和。经 A 后为 {first}；"
+        f"继续经 B、C 后为 {final}。",
+        "整轮都使用上轮矩阵，逐格比较 D[i,j] 和 D[i,k]+D[k,j]，无穷大表示当前不可达。",
+        {"initial": start, "intermediates": ["A", "B", "C"], "method": "floyd"}, difficulty, seed,
+    )
+
+
+def _doubly_generator(method: str):
+    return lambda seed, difficulty: _doubly_pointer_instance(seed, difficulty, method)
+
+
+METHOD_RULES = {
+    "floyd": ("section.6.5.floyd.v1", _floyd_matrix_instance),
+    **{method: (f"section.2.4.{method}.v1", _doubly_generator(method))
+       for method in ("doubly_insert", "doubly_delete", "doubly_links")},
+}
+
+
 SECTION_RULES: dict[str, tuple[str, str, callable]] = {
     "section.1.1": ("section.1.1.v1", "v1", _section_1_1),
     "section.1.2": ("section.1.2.v1", "v1", _section_1_2),

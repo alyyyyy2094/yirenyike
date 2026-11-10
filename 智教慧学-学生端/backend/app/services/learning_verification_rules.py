@@ -290,16 +290,31 @@ def rule_meta(capability_id: str) -> tuple[str, str]:
     return rule_id, version
 
 
+def method_rule_id(capability_id: str, method: str) -> str | None:
+    from app.services.learning_goal_focus import METHOD_CAPABILITIES
+    from app.services.learning_section_rules import METHOD_RULES
+    if METHOD_CAPABILITIES.get(method) != capability_id:
+        return None
+    return METHOD_RULES[method][0] if method in METHOD_RULES else rule_meta(capability_id)[0]
+
+
 def generate_variants(capability_id: str, count: int, seed_prefix: str,
-                      method: str | None = None) -> list[VerificationInstance]:
+                      method: str | None = None, *,
+                      excluded: set[str] | None = None, minimum: int | None = None) -> list[VerificationInstance]:
     """生成至少 count 个结构签名不同的实例；同一 seed_prefix 可复现。"""
     rules = _all_rules()
     if capability_id not in rules:
         raise ValueError(f"没有验证规则：{capability_id}")
     _, _, generator = rules[capability_id]
+    if method:
+        from app.services.learning_section_rules import METHOD_RULES
+        if not method_rule_id(capability_id, method):
+            raise ValueError("方法与审核能力不一致")
+        if method in METHOD_RULES:
+            generator = METHOD_RULES[method][1]
     result: list[VerificationInstance] = []
-    seen: set[str] = set()
-    for index in range(max(count * (12 if method else 5), 10)):
+    seen = {value.removeprefix("rule:") for value in (excluded or ())}
+    for index in range(max(count * (24 if excluded else 12 if method else 5), 10)):
         instance = generator(f"{seed_prefix}:{index}", 2 if index % 3 else 3)
         if method and instance.source.get("instance", {}).get("method") != method:
             continue
@@ -309,7 +324,7 @@ def generate_variants(capability_id: str, count: int, seed_prefix: str,
         result.append(instance)
         if len(result) >= count:
             break
-    if len(result) < count:
+    if len(result) < (count if minimum is None else minimum):
         raise ValueError("可生成的验证变式不足")
     return result
 

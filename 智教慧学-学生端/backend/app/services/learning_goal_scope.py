@@ -10,14 +10,13 @@ import re
 from app.schemas.learning_goal import GoalScope, GoalScopeOption, GoalSummary
 from app.schemas.learning_target import ResolveTarget
 from app.services.learning_chapter_service import _chapter_rows, resolve_chapter
-from app.services.learning_target_service import GraphIndex, match_target
+from app.services.learning_target_service import GraphIndex, explicit_section_titles, match_target
 
 SECTION_CODE = re.compile(
     r"(?<!\d)(\d+)\.(\d+)(?!\d)(?!\s*(?:小时|分钟|天|周|年|版本|倍|分|秒|%))"
 )
 CHAPTER_NUMBER = re.compile(r"第\s*(\d+)\s*章")
 CHAPTER_MARKERS = ("这一章", "这章", "那一章", "那章", "本章", "整章", "全章")
-NAMED_REVIEW = re.compile(r"\s*(?:请)?(?:带我|帮我|我想)?\s*复习\s*(.+?)\s*(?:这一小节|算法)?\s*")
 SEQUENCE_SPLIT = re.compile(
     r"(?:^|[，,；;。])\s*先(?!修|级|前)\s*"
     r"|[，,；;。]?\s*(?:再|然后|接着|之后)\s*(?=复习|学习|学|练习|练|看|做|第|\d)"
@@ -95,6 +94,9 @@ def _resolve_sequence_clause(index: GraphIndex, course_id: int, clause: str,
     if any(marker in clause for marker in CHAPTER_MARKERS):
         chapter, _, _ = resolve_chapter(index, clause)
         return ("chapter", chapter) if chapter is not None else None
+    titles = explicit_section_titles(index, clause)
+    if titles:
+        return ("section", titles[0]) if len(titles) == 1 else None
     match = match_target(index, ResolveTarget(
         course_id=course_id, goal=clause[:400], action=summary.action,
         constraints=[item.text for item in summary.constraints][:8],
@@ -257,13 +259,16 @@ def classify_goal_scope(
             message="已识别为整门课目标。",
         )
 
-    # 4. 纯复习请求中的完整小节标题，与输入小节编号同义。
-    review = NAMED_REVIEW.fullmatch(text)
-    if review:
-        title = review[1].strip()
-        rows = [node for name, node in index.sections.items() if name.split(maxsplit=1)[-1] == title]
-        if len(rows) == 1:
-            return _section_scope(rows[0], "section_title")
+    # 4. 原话中的完整节名优先于模型摘要和相邻知识点别名。
+    titles = explicit_section_titles(index, text)
+    if len(titles) == 1:
+        return _section_scope(titles[0], "section_title")
+    if titles:
+        return GoalScope(
+            status="needs_clarification", kind="section",
+            options=_options(titles, "section"), reason="section_title_ambiguous",
+            message="原目标提到多个小节，请选择一个，或说明学习顺序。",
+        )
 
     # 5. 没有显式范围词：沿用现有节点/能力/小节解析。
     match = match_target(index, target_request(course_id, text, summary, summary.action))

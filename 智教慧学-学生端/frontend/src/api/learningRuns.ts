@@ -218,7 +218,7 @@ export interface GoalPlan {
   ordered: boolean
   object: string
   action: string
-  method: '' | 'bfs' | 'dfs' | 'floyd' | 'dijkstra'
+  method: '' | 'bfs' | 'dfs' | 'floyd' | 'dijkstra' | 'doubly_insert' | 'doubly_delete' | 'doubly_links'
   excluded_methods: string[]
   conditions: string[]
   preferences: string[]

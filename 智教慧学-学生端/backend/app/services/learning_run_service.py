@@ -139,10 +139,12 @@ class LearningRunService:
         if (inputs["bound_resources"].get(row.id) != row.version or
                 (row.content or {}).get("method") != method or resource_version(row) != row.version):
             raise HTTPException(409, "资源与本次确认的活动或方法不一致")
-        if method == "bfs" and row.kind == "question":
+        if method and row.kind == "question":
+            from app.services.learning_verification_rules import method_rule_id
             source = row.content.get("source", {})
-            if source.get("rule_id") != "section.6.3.v1" or source.get("instance", {}).get("method") != "bfs":
-                raise HTTPException(409, "此题不能用于 BFS 独立验证")
+            rule_id = method_rule_id(inputs["target"]["capability_id"], method)
+            if not rule_id or source.get("rule_id") != rule_id or source.get("instance", {}).get("method") != method:
+                raise HTTPException(409, "此题不覆盖已确认的方法，不能用于练习或独立验证")
         if row.kind == "material":
             from app.models.document_chunk import DocumentChunkRow
             from app.services.learning_general_resources import reading_excerpt
@@ -263,21 +265,25 @@ class LearningRunService:
             return await self.read(db, student, prior.run_id)
         course = await self._course(db, student, body.course_id)
         if body.confirmed_goal:
-            from app.services.learning_confirmed_goal import build_confirmed_route, current_confirmation, owned_session
+            from app.services.learning_confirmed_goal import bind_confirmed_route, current_confirmation, owned_session
             ref = body.confirmed_goal
             session = await owned_session(db, student, ref.session_id)
             confirmed = await current_confirmation(db, session, ref.version)
             if body.source or session.course_id != body.course_id:
                 raise HTTPException(409, "任务课程或来源与已确认目标不一致")
-            route = await build_confirmed_route(db, student, course, session.id, confirmed)
-            step = route.next_step
+            binding = await bind_confirmed_route(db, student, course, session.id, confirmed)
+            step = binding.route.next_step
             if not step or step.scope != body.scope or step.state != "start":
                 raise HTTPException(409, "当前范围不能开始新任务，请按已确认路线的下一步继续")
-            return await self._create_general(db, student, body, course, fingerprint, confirmed, step.title)
+            return await self._create_general(db, student, body, course, fingerprint,
+                                              confirmed, binding.candidate, binding.inputs)
         if body.scope.startswith("node:"):
+            from app.services.learning_goal_focus import doubly_method, known_focus_gaps
             from app.services.learning_goal_plan import METHODS
-            if any(pattern.search(body.goal) for pattern in METHODS.values()):
-                raise HTTPException(409, "指定算法的方法目标请先在学习目标入口核对并确认")
+            if (any(pattern.search(body.goal) for pattern in METHODS.values())
+                    or known_focus_gaps(body.goal)
+                    or "双链表" in body.goal and doubly_method(body.goal)):
+                raise HTTPException(409, "细目标请先在学习目标入口核对并确认")
             if body.source:
                 raise HTTPException(422, "通用目标暂不支持卡点/技能树/复习/计划项来源")
             return await self._create_general(db, student, body, course, fingerprint)
@@ -303,7 +309,7 @@ class LearningRunService:
         return await self.read(db, student, run.id)
 
     async def _create_general(self, db, student, body, course, fingerprint,
-                              confirmed=None, step_title: str = ""):
+                              confirmed=None, candidate=None, prepared=None):
         """通用任务：已确认 UID + 教材/练习快照 + 确定性安排，不调用模型。"""
         from app.schemas.learning_target import ResolveTarget
         from app.services.learning_agent_budget import new_policy
@@ -312,21 +318,29 @@ class LearningRunService:
         node_uid = body.scope.split(":", 1)[1].strip()
         if not node_uid:
             raise HTTPException(422, "通用范围缺少节点 UID")
-        resolution = await LearningTargetService().resolve_course(
-            db, course, ResolveTarget(course_id=body.course_id, goal=body.goal, node_uid=node_uid)
-        )
-        if resolution.status != "resolved" or not resolution.candidates:
-            raise HTTPException(409, resolution.message or "当前目标不能安排通用任务")
-        candidate = resolution.candidates[0]
+        if confirmed is None:
+            resolution = await LearningTargetService().resolve_course(
+                db, course, ResolveTarget(course_id=body.course_id, goal=body.goal, node_uid=node_uid)
+            )
+            if resolution.status != "resolved" or not resolution.candidates:
+                raise HTTPException(409, resolution.message or "当前目标不能安排通用任务")
+            candidate = resolution.candidates[0]
+        if not candidate or confirmed and not prepared:
+            raise HTTPException(409, "缺少已确认任务的可执行安排")
         if candidate.node_uid != node_uid:
             raise HTTPException(409, "目标节点与已确认范围不一致")
+        if not confirmed and candidate.capability_id == "section.2.4":
+            from app.services.learning_goal_focus import doubly_method
+            if doubly_method(body.goal):
+                raise HTTPException(409, "双链表指针目标请先在学习目标入口核对并确认")
         goal = body.goal
         options = {}
         if confirmed:
-            from app.services.learning_goal_plan import METHOD_NAMES
+            from app.services.learning_goal_focus import METHOD_NAMES
             method = confirmed.plan.method
-            goal = f"{step_title} · {METHOD_NAMES[method] if method else confirmed.plan.action}"
-            options = {"method": method, "reading_only": confirmed.reading_only, "untimed": True}
+            goal = f"{candidate.section_name} · {METHOD_NAMES[method] if method else candidate.action}"
+            options = {"method": method, "reading_only": confirmed.reading_only, "untimed": True,
+                       "prepared": prepared}
         plan = await prepare_general(db, course, student, candidate, goal, body.minutes, body.request_id, **options)
         if confirmed:
             plan.planning_input["confirmed_goal"] = {

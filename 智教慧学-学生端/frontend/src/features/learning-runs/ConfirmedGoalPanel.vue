@@ -11,11 +11,15 @@ const busy = ref(false)
 const route = ref<ConfirmedGoalRoute | null>(null)
 const error = ref('')
 const option = ref('')
-const methodNames = { bfs: 'BFS 手推', dfs: 'DFS', floyd: 'Floyd 各点对', dijkstra: 'Dijkstra' }
+const methodNames = {
+  bfs: 'BFS 手推', dfs: 'DFS', floyd: 'Floyd 距离矩阵', dijkstra: 'Dijkstra',
+  doubly_insert: '双链表插入指针', doubly_delete: '双链表删除指针', doubly_links: '双链表插入和删除指针',
+}
 const states = { done: '已完成', continue: '可继续', start: '可开始', later: '后续', blocked: '暂不可安排' }
 const plan = computed(() => props.session.confirmed?.plan ?? props.session.plan)
 const method = computed(() => plan.value?.method ? methodNames[plan.value.method] : '')
-const partial = computed(() => !!plan.value?.method && plan.value.method !== 'bfs')
+const partial = computed(() => plan.value?.method === 'dfs' || plan.value?.method === 'dijkstra')
+const optionalReading = computed(() => plan.value?.method === 'floyd')
 const scopeText = computed(() => {
   const scope = plan.value?.scope
   if (!scope) return ''
@@ -49,7 +53,7 @@ async function readRoute() {
   }
 }
 
-async function confirm() {
+async function confirm(readingOnly = partial.value) {
   const { id, current_turn } = props.session
   if (!current_turn || !canConfirm.value || busy.value || props.disabled) return
   const started = ++epoch
@@ -59,7 +63,7 @@ async function confirm() {
     const result = await learningRunsApi.confirmGoalSession(id, {
       expected_turn: current_turn,
       ...(option.value ? { option_uid: option.value } : {}),
-      accept_reading_only: partial.value,
+      accept_reading_only: readingOnly,
     })
     if (started === epoch) emit('confirmed', result)
   } catch (failure) {
@@ -103,9 +107,12 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
     <ul v-if="plan.blockers.length"><li v-for="gap in plan.blockers" :key="gap">{{ gap }}</li></ul>
     <p v-if="session.confirmed">目标版本 {{ session.confirmed.version }} · 可以暂停，之后从进度继续。</p>
     <p v-if="partial && !session.confirmed">此方法暂无匹配练习和独立验证。你可以只安排匹配阅读，也可以补充修改目标。</p>
-    <button v-if="!session.confirmed" :disabled="disabled || busy || !canConfirm" @click="confirm">
+    <button v-if="!session.confirmed && (!optionalReading || !plan.verification_gap)"
+      :disabled="disabled || busy || !canConfirm" @click="confirm()">
       {{ partial ? '确认只安排阅读' : '确认目标并查看路线' }}
     </button>
+    <button v-if="!session.confirmed && optionalReading"
+      :disabled="disabled || busy || !canConfirm" @click="confirm(true)">只安排 Floyd 阅读</button>
     <p v-if="session.pending || busy" role="status">正在核对目标或读取路线…</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <button v-if="session.confirmed && error" :disabled="busy" @click="readRoute">重试读取路线</button>

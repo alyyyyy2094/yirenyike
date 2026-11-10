@@ -908,7 +908,8 @@ async function end() { await tasks.control('end'); endConfirm.value = false }
       </section>
       <section v-if="['completed', 'ended'].includes(currentRun.status)" class="card result"><CheckCircle2 v-if="currentRun.status === 'completed'" :size="32" />
         <h2>{{ currentRun.status === 'completed' ? (currentRun.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次范围独立验证通过') : '本次任务已结束' }}</h2>
-        <p v-if="currentRun.completion_policy.completion_mode === 'learned'">本次只完成阅读/练习；独立验证规则未接入，未判定独立验证通过。</p>
+        <p v-if="currentRun.confirmed_goal?.reading_only">已按确认范围完成阅读，本次不计独立通过。</p>
+        <p v-else-if="currentRun.completion_policy.completion_mode === 'learned'">本次只完成阅读/练习；独立验证规则未接入，未判定独立验证通过。</p>
         <p v-else>独立验证：{{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</p>
         <p class="muted">此结论保留本次学习证据，长期掌握仍需后续复习。</p></section>
       <section v-if="currentRun.activities.length" class="card"><h2>任务进度</h2><ol class="activity-list"><li v-for="activity in currentRun.activities" :key="activity.id">

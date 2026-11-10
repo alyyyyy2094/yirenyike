@@ -4,12 +4,12 @@ from __future__ import annotations
 import re
 
 from app.schemas.learning_goal import GoalPlan, GoalScope, GoalScopeOption, GoalSummary
-from app.services.learning_goal_focus import focus_gap_message, known_focus_gaps
+from app.services.learning_goal_focus import METHOD_NAMES, READING_ONLY_METHODS, doubly_method, focus_gap_message, known_focus_gaps
 from app.services.learning_goal_scope import (
     CHAPTER_MARKERS, CHAPTER_NUMBER, COURSE_MARKERS, _chapter_rows, _options,
     _section_by_code, _section_codes, classify_goal_scope, target_request,
 )
-from app.services.learning_target_service import match_target
+from app.services.learning_target_service import explicit_section_titles, match_target
 
 METHODS = {
     "bfs": re.compile(r"(?<![a-z0-9])BFS(?![a-z0-9])|广度优先(?:搜索|遍历)?", re.I),
@@ -17,8 +17,9 @@ METHODS = {
     "floyd": re.compile(r"Floyd|弗洛伊德", re.I),
     "dijkstra": re.compile(r"Dijkstra|迪杰斯特拉", re.I),
 }
-METHOD_NAMES = {"bfs": "BFS 手推", "dfs": "DFS", "floyd": "Floyd 各点对", "dijkstra": "Dijkstra"}
-METHOD_SECTION = {"bfs": "6.3", "dfs": "6.3", "floyd": "6.5", "dijkstra": "6.5"}
+METHOD_SECTION = {**dict.fromkeys(("bfs", "dfs"), "6.3"),
+                  **dict.fromkeys(("floyd", "dijkstra"), "6.5"),
+                  **dict.fromkeys(("doubly_insert", "doubly_delete", "doubly_links"), "2.4")}
 TIME = re.compile(
     r"(?:(?:控制在|安排|限时|不超过|不能超过|不多于|不低于|不少于|至少|最多|仅有|只有|"
     r"只用|用时|还剩|大约|大概|改成|改为|有|用)\s*)*"
@@ -28,7 +29,7 @@ TIME = re.compile(
 TIME_FILLER = re.compile(r"(?:这次|本次|今天|我|可用|时间|时长|改成|改为|控制在|"
                          r"想|最好|希望|就好|即可|复习完|完成|[:：\s])*")
 ACTION = re.compile(r"手推|推演|实现|编程|编写|复习|练习|练|学习|理解|计算|算")
-NEG = re.compile(r"不(?:要|学|看|做|练|复习|用|包括|包含|涉及)|排除|跳过|去掉")
+NEG = re.compile(r"不(?:要|学|看|做|练|复习|用|包括|包含|涉及)(?!\s*跳过)|排除|(?<!别)(?<!不)(?<!不要)跳过|去掉")
 REINTRODUCE = re.compile(r"(?:重新|也|仍然|还是|保留)(?:要|学|练|复习|包含|加上)|(?:加回|恢复)")
 HARD_DETAIL = re.compile(
     r"必须|不能|不得|一律|截止|明天|后天|每周|每天|降序|逆序|有向图|非连通|"
@@ -41,6 +42,8 @@ def _refs(index, text: str) -> list[GoalScopeOption]:
     numbers = {int(value) for value in CHAPTER_NUMBER.findall(text)}
     chapters = [row for number, _, row in _chapter_rows(index) if number in numbers]
     sections, _ = _section_codes(index, text)
+    if not sections and not chapters and not any(word in text for word in (*CHAPTER_MARKERS, *COURSE_MARKERS)):
+        sections = explicit_section_titles(index, text)
     return [*_options(chapters, "chapter"), *_options(sections, "section")]
 
 
@@ -58,11 +61,17 @@ def _parts(text: str) -> list[str]:
     ) if piece.strip()]
 
 
+def _doubly_scope(scope: GoalScope) -> bool:
+    return scope.kind == "section" and (scope.section_name or "").startswith("2.4 ")
+
+
 def historical_focus_gap(plan: GoalPlan) -> str:
-    """旧确认快照无此字段；保守复核原话，不能直接沿用通用验证。"""
+    """旧确认版本不能把通用双链表序列题当成指针验证。"""
+    text = "，".join(part for quote in plan.quotes for part in _parts(quote) if not NEG.search(part))
+    if _doubly_scope(plan.scope) and not plan.method and doubly_method(text):
+        return "该确认版本未绑定双链表指针验证；请补充确认后开始。"
     if plan.verification_gap is not None:
         return plan.verification_gap
-    text = "，".join(part for quote in plan.quotes for part in _parts(quote) if not NEG.search(part))
     return focus_gap_message(known_focus_gaps(text, broad=plan.scope.kind not in ("section", "unknown")))
 
 
@@ -112,6 +121,7 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
             current_methods.update(tokens)
         effective = "，".join(positive)
         explicit_scope = (CHAPTER_NUMBER.search(effective) or _section_codes(index, effective)[0]
+                          or explicit_section_titles(index, effective)
                           or any(word in effective for word in (*CHAPTER_MARKERS, *COURSE_MARKERS)))
         changes_focus = re.search(r"改(?:成|为|学|练|复习|用)|换(?:成|学|练|复习)", effective)
         if not turn_index or (changes_focus and (explicit_scope or current_methods or known_focus_gaps(effective))):
@@ -136,16 +146,24 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     blockers = [f"请明确如何处理排除要求：「{item}」。" for item in unhandled_exclusions]
     blockers += [f"当前不能核验条件「{item}」，请明确或调整后再安排。" for item in details]
     scope = classify_goal_scope(index, course_id, scope_text, summary)
+    linked = doubly_method(focus_text) if _doubly_scope(scope) else ""
+    if linked:
+        methods.add(linked)
     method = next(iter(methods)) if len(methods) == 1 else ""
     node_uid = None
     focus = known_focus_gaps(focus_text, broad=scope.kind not in ("section", "unknown"))
     if focus and not method and len({gap.section for gap in focus}) == 1 and not (
-            _refs(index, scope_text) or scope.kind in ("chapter", "chapters", "course", "sections")):
+            _refs(index, scope_text) or scope.kind in ("chapter", "chapters", "course", "sections")
+            or scope.reason == "section_title_ambiguous"):
         # 具体方法所在的教材小节优先于图谱中仅提及它的其他章节。
         code = focus[0].section
         if _section_by_code(index, code):
             scope = classify_goal_scope(index, course_id, code, summary)
     gap = focus_gap_message(focus)
+    if method == "floyd" and re.search(r"(?:每|各)(?:一)?轮|逐轮|每个中间", focus_text):
+        gap = "当前 Floyd 题核验指定一轮与最终矩阵，暂无逐轮提交并独立验证的题。"
+    if linked and re.search(r"循环双链|哨兵|头结点|尾结点|表头|表尾|头部|尾部|空表", focus_text):
+        gap = "当前双链表指针题核验中间结点，暂无该边界条件的独立验证题。"
     if len(methods) > 1:
         blockers.append("请确认本次使用哪一种算法；当前不能将不同方法混在同一个任务里。")
     if excluded_methods and not method:
@@ -161,8 +179,8 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
             scope = classify_goal_scope(index, course_id, METHOD_SECTION[method], summary)
         if method in ("bfs", "dfs") and "最短路径" in scope_text:
             blockers.append("图遍历手推和最短路径是不同目标，请确认要做哪一种。")
-        if method == "bfs" and re.search(r"实现|编写|编程|代码", scope_text):
-            blockers.append("BFS 代码实现暂无可核验活动；本次开放的是手推访问顺序。")
+        if re.search(r"实现|编写|编程|代码", focus_text):
+            blockers.append(f"{METHOD_NAMES[method]} 的代码实现暂无可核验活动；请确认是否改为手推。")
         if method == "dijkstra" and re.search(r"各点对|任意两点|负权", scope_text):
             blockers.append("现有 Dijkstra 教材只覆盖非负边权图的单源方法，请明确适用条件。")
     elif scope.kind == "section" and scope.reason == "section_match":
@@ -175,7 +193,11 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     evidence = (
         "当前无法核验指定细目标" if gap else
         "两道不同且未受助的 BFS 新图访问顺序题" if method == "bfs" else
-        "可核对阅读完成；该方法暂无独立验证" if method else
+        "两道不同且未受助的 Floyd 指定轮次与最终距离矩阵题" if method == "floyd" else
+        f"两道不同且未受助的{METHOD_NAMES[method]}题" if linked else
+        "可核对阅读完成；该方法暂无独立验证" if method in READING_ONLY_METHODS else
+        "完成阅读及两道未受助的哈夫曼树 WPL 题；编码不计独立验证"
+        if (scope.section_name or "").startswith("5.6 ") else
         "完成小节活动及未受助独立验证"
     )
     return GoalPlan(

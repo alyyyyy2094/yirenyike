@@ -12,7 +12,7 @@ const plan: GoalPlan = {
   method: 'floyd', excluded: [], excluded_methods: ['dijkstra'],
   action: '算', object: '各点对', ordered: false, minutes: 15, blockers: [],
   preferences: [], quotes: ['用 Floyd 算各点对'], conditions: [],
-  evidence: '可核对阅读完成；该方法暂无独立验证',
+  evidence: '两道不同且未受助的 Floyd 指定轮次与最终距离矩阵题',
 }
 
 function render(changes: Partial<GoalPlan> = {}) {
@@ -22,13 +22,21 @@ function render(changes: Partial<GoalPlan> = {}) {
   }) }))
 }
 
-it('历史时长不显示，Floyd 仍须单独确认只阅读', async () => {
+it('历史时长不显示，Floyd 默认可确认验证并可另选阅读', async () => {
   const html = await render()
-  expect(html).toContain('Floyd 各点对')
+  expect(html).toContain('Floyd 距离矩阵')
   expect(html).toContain('排除方法：DIJKSTRA')
   expect(html).not.toContain('分钟')
-  expect(html).toContain('确认只安排阅读')
+  expect(html).toContain('确认目标并查看路线')
+  expect(html).toContain('只安排 Floyd 阅读')
   expect(html).not.toContain('开始路线下一步')
+})
+
+it('要求 Floyd 逐轮验证时只提供明确接受的阅读选项', async () => {
+  const html = await render({ verification_gap: '暂无逐轮提交并独立验证的题' })
+  expect(html).toContain('暂无逐轮提交并独立验证的题')
+  expect(html).toContain('只安排 Floyd 阅读')
+  expect(html).not.toContain('确认目标并查看路线')
 })
 
 it('未解决的约束阻止确认，不显示可执行路线', async () => {
