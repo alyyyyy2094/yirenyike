@@ -169,6 +169,9 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
     </p>
     <p v-else-if="scopeText">{{ scopeText }}<template v-if="method"> · {{ method }}</template><template v-else-if="plan.action"> · {{ plan.action }}</template></p>
     <p v-else>{{ plan.scope.message }}</p>
+    <p v-if="plan.recall?.source === 'expanded'" class="muted">
+      已用相近说法扩展召回：{{ plan.recall.terms.join('、') }}；只用于找到候选，不改变原话、条件和排除项。
+    </p>
     <ul v-if="session.confirmed?.selections?.length" class="confirmed-selections">
       <li v-for="selection in session.confirmed.selections" :key="selection.action_option_id">
         {{ selection.section_name }} · {{ methodNames[selection.method] ?? selection.name }}

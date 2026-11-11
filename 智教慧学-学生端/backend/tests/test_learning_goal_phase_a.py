@@ -256,6 +256,28 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         answer = next(key for key in "ABCD" if key != correct) if wrong else correct
         return (await self.req(f"attempts/{attempt}/submit", self.cmd(run, answer=answer)))["run"]
 
+    async def test_fuzzy_goal_uses_search_terms_for_recall_audit(self):
+        self.load_textbook_snapshot()
+        response = {
+            "success": True, "inventory": [], "inventory_ok": True,
+            "summary": {
+                "status": "intent", "object": "哈夫曼树", "action": "计算",
+                "constraints": [], "uncovered": [], "question": "",
+                "search_terms": ["哈夫曼树", "带权路径长度"],
+            },
+            "call_record": {"model": "测试替身", "trace_id": "fixture",
+                            "model_requests": 2, "inventory_ok": True, "summary_ok": True},
+        }
+        with patch("app.services.learning_goal_service.PlanningClient.understand_goal",
+                   new=AsyncMock(return_value=response)):
+            session = await self.goal("树那章怎么算带权路径")
+        self.assertEqual(session["search_terms"], ["哈夫曼树", "带权路径长度"])
+        self.assertEqual(session["scope"]["status"], "needs_clarification")
+        self.assertEqual(session["scope"]["reason"], "expanded_recall")
+        self.assertIn("5.6 哈夫曼树与哈夫曼编码", [item["name"] for item in session["scope"]["options"]])
+        self.assertEqual(session["audit"]["recall"]["source"], "expanded")
+        self.assertIn("哈夫曼树", session["audit"]["recall"]["used_terms"])
+
     async def test_order_beats_later_active_task_and_revision_rejects_old_proposal(self):
         self.session.add(LearningRun(id=str(uuid4()), stu_id=101, course_id=10, kg_id=20, goal="旧栈任务",
             scope="node:s31", node_uid="s31", node_name=SECTIONS["s31"], minutes=20,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { ArrowRight, Clock3, RefreshCw, RotateCcw, Sparkles, Target } from 'lucide-vue-next'
 import { useLearningWorkspaceContext } from './workspaceContext'
 
@@ -8,12 +9,21 @@ const {
   sourceLoading, sourceError, sourceReady, source, sourceDraftLabel, returnDraftLabel,
   sourceBlocked, returnDraft, returning, readSource, detachSource,
   goalSession, clarificationAnswer, resolving, clarify, startSession,
-  understanding, resolution, targetResolution, goalMessage, scopeChapterOptions, selectGoalChapter,
+  understanding, resolution, targetResolution, goalMessage, goalScope,
+  scopeChapterOptions, selectGoalChapter,
   sectionOptions, selectedSectionUid, selectSection, generalTargets, targetActionHint,
   selectedTargetUid, selectedTarget, targetConfirmed, gapText, chapterReasonLabels,
   bigGoal, bigGoalHint, scopeChoices, selectedScope, selectedTopic, confirmedScope,
   canStart, hasGoalChoices, disabled, start, busy,
 } = ws
+
+const scopeSectionOptions = computed(() =>
+  goalScope.value?.status === 'needs_clarification' && goalScope.value.kind === 'section'
+    ? goalScope.value.options : []
+)
+const recallTerms = computed(() =>
+  understanding.value?.search_terms ?? goalSession.value?.search_terms ?? []
+)
 
 const examples = [
   '带我复习串这一章',
@@ -101,10 +111,20 @@ function useExample(text: string) {
     <template v-if="!goalSession?.plan">
       <div v-if="understanding || resolution || targetResolution" class="ws-note">
         <p>{{ goalMessage }}</p>
+        <p v-if="recallTerms.length && goalScope?.reason === 'expanded_recall'" class="ws-muted">
+          已用相近说法扩展召回：{{ recallTerms.join('、') }}；只用于找到候选，不改变原话、条件和排除项。
+        </p>
 
         <div v-if="scopeChapterOptions.length" class="ws-target-list">
           <p class="ws-muted">目标对应多个章节，请选择要查看的章节路线：</p>
           <button v-for="option in scopeChapterOptions" :key="option.uid" :disabled="disabled || resolving" @click="selectGoalChapter(option.name)">
+            {{ option.name }}
+          </button>
+        </div>
+
+        <div v-if="scopeSectionOptions.length" class="ws-target-list">
+          <p class="ws-muted">根据相近说法找到这些可能小节，请选择；原话和条件不变：</p>
+          <button v-for="option in scopeSectionOptions" :key="option.uid" :disabled="disabled || resolving" @click="selectSection(option.uid)">
             {{ option.name }}
           </button>
         </div>

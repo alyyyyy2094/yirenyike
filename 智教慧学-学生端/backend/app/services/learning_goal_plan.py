@@ -4,13 +4,13 @@ from __future__ import annotations
 import re
 
 from app.schemas.learning_goal import (
-    GoalActionOption, GoalMethodOption, GoalPlan, GoalScope, GoalScopeOption, GoalSummary,
+    GoalActionOption, GoalMethodOption, GoalPlan, GoalRecall, GoalScope, GoalScopeOption, GoalSummary,
 )
 from app.services.learning_capabilities import capability_for_section
 from app.services.learning_goal_focus import METHOD_NAMES, READING_ONLY_METHODS, doubly_method, focus_gap_message, known_focus_gaps
 from app.services.learning_goal_scope import (
     CHAPTER_MARKERS, CHAPTER_NUMBER, COURSE_MARKERS, _chapter_rows, _options,
-    _section_by_code, _section_codes, classify_goal_scope, target_request,
+    _section_by_code, _section_codes, classify_goal_scope_with_recall, target_request,
 )
 from app.services.learning_target_service import direct_sections, explicit_section_titles, match_target
 from app.services.learning_verification_rules import has_verification_rule, method_rule_id
@@ -179,6 +179,19 @@ def _section_action_options(index, scope: GoalScope, evidence: str,
     return options, question
 
 
+def _excluded_section_uids(index, excluded: dict[str, GoalScopeOption]) -> set[str]:
+    from app.services.learning_chapter_service import sections_for_chapter
+    result: set[str] = set()
+    for ref in excluded.values():
+        if ref.kind == "section":
+            result.add(ref.uid)
+        elif ref.kind == "chapter":
+            chapter = index.nodes_by_uid.get(ref.uid) or index.nodes_by_name.get(ref.name)
+            if chapter is not None:
+                result.update(str(row.get("uid") or "") for row in sections_for_chapter(index, chapter))
+    return {uid for uid in result if uid}
+
+
 def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummary) -> GoalPlan:
     scope_text = ""
     action = summary.action
@@ -249,20 +262,27 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
             methods = current_methods
 
     methods.difference_update(excluded_methods)
+    if re.search(r"实现|编写|编程|代码", action) and not re.search(r"实现|编写|编程|代码", focus_text):
+        # 模型可能把“每次选最小的”概括成“实现”；原话没有代码要求时不据此阻断。
+        action = "学习"
     blockers = [f"请明确如何处理排除要求：「{item}」。" for item in unhandled_exclusions]
     blockers += [f"当前不能核验条件「{item}」，请明确或调整后再安排。" for item in details]
-    scope = classify_goal_scope(index, course_id, scope_text, summary)
+    excluded_uids = _excluded_section_uids(index, excluded)
+    scope, recall = classify_goal_scope_with_recall(index, course_id, scope_text, summary, excluded_uids)
     if (len(methods) > 1 and not _refs(index, scope_text)
             and scope.kind not in ("chapter", "chapters", "course", "sections")):
         # 多方法待确认时，若它们同属一个小节，先把目标卡放回该小节，避免误显示 6.5 等相邻节点。
         shared_sections = {METHOD_SECTION[name] for name in methods}
         if len(shared_sections) == 1:
-            scope = classify_goal_scope(index, course_id, next(iter(shared_sections)), summary)
+            scope, recall = classify_goal_scope_with_recall(
+                index, course_id, next(iter(shared_sections)), summary, excluded_uids,
+            )
         else:
             scope = GoalScope(
                 status="needs_clarification", kind="unknown", reason="method_section_ambiguous",
                 message="不同方法对应不同小节，请先选择本次使用的方法。",
             )
+            recall = GoalRecall(source="none")
     linked = doubly_method(focus_text) if _doubly_scope(scope) else ""
     if linked:
         methods.add(linked)
@@ -275,7 +295,9 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         # 具体方法所在的教材小节优先于图谱中仅提及它的其他章节。
         code = focus[0].section
         if _section_by_code(index, code):
-            scope = classify_goal_scope(index, course_id, code, summary)
+            scope, recall = classify_goal_scope_with_recall(
+                index, course_id, code, summary, excluded_uids,
+            )
     gap = focus_gap_message(focus)
     if method == "floyd" and re.search(r"(?:每|各)(?:一)?轮|逐轮|每个中间", focus_text):
         gap = "当前 Floyd 题核验指定一轮与最终矩阵，暂无逐轮提交并独立验证的题。"
@@ -291,7 +313,9 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
                 or scope.kind == "course"):
             blockers.append("指定算法与章/节范围需要分开确认，当前不能安全地合并安排。")
         else:
-            scope = classify_goal_scope(index, course_id, METHOD_SECTION[method], summary)
+            scope, recall = classify_goal_scope_with_recall(
+                index, course_id, METHOD_SECTION[method], summary, excluded_uids,
+            )
         if method in ("bfs", "dfs") and "最短路径" in scope_text:
             blockers.append("图遍历手推和最短路径是不同目标，请确认要做哪一种。")
         if re.search(r"实现|编写|编程|代码", focus_text):
@@ -346,4 +370,5 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
             if not (TIME.search(item.quote) and TIME_FILLER.fullmatch(TIME.sub("", item.quote)))
         )),
         preferences=preferences, quotes=texts, blockers=blockers, verification_gap=gap, evidence=evidence,
+        recall=recall,
     )

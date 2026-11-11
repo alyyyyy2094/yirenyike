@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from app.schemas.learning_goal import GoalScope, GoalScopeOption, GoalSummary
+from app.schemas.learning_goal import GoalRecall, GoalScope, GoalScopeOption, GoalSummary
 from app.schemas.learning_target import ResolveTarget
 from app.services.learning_chapter_service import _chapter_rows, resolve_chapter
 from app.services.learning_target_service import GraphIndex, explicit_section_titles, match_target
@@ -24,6 +24,9 @@ SEQUENCE_SPLIT = re.compile(
 COURSE_MARKERS = (
     "整本", "全书", "全部章节", "所有章节", "整门课", "整门课程",
     "整个课程",
+)
+SPECIFIC_ACTION = re.compile(
+    r"算|计算|求|推|写|画|判断|匹配|编码|查找|插入|删除|遍历|排序|构建|构造|证明|比较|分析"
 )
 
 
@@ -196,7 +199,7 @@ def target_request(course_id: int, text: str, summary: GoalSummary, action: str)
     )
 
 
-def classify_goal_scope(
+def _classify_original_scope(
     index: GraphIndex, course_id: int, text: str, summary: GoalSummary,
 ) -> GoalScope:
     """按显式范围词判定目标范围；无范围词时复用现有目标解析。"""
@@ -314,3 +317,92 @@ def classify_goal_scope(
         reason=(match.reasons[0] if match.reasons else "unsupported"),
         message=match.message,
     )
+
+
+def _scope_labels(scope: GoalScope) -> list[str]:
+    if scope.section_name:
+        return [scope.section_name]
+    if scope.chapter_name:
+        return [scope.chapter_name]
+    return [item.name for item in scope.options if item.name]
+
+
+def _recall(source: str, terms: list[str], used: list[str], rejected: list[str],
+            before: list[str], after: list[str]) -> GoalRecall:
+    return GoalRecall(source=source, terms=terms, used_terms=used,
+                      rejected_terms=rejected, before=before, after=after)
+
+
+def classify_goal_scope_with_recall(
+    index: GraphIndex, course_id: int, text: str, summary: GoalSummary,
+    excluded_uids: set[str] | None = None,
+) -> tuple[GoalScope, GoalRecall]:
+    """原话优先；仅在模糊/口语目标上使用 search_terms 做确定性召回。"""
+    from app.services.learning_goal_recall import sanitize_search_terms
+
+    original = _classify_original_scope(index, course_id, text, summary)
+    terms = sanitize_search_terms(summary.search_terms)
+    before = _scope_labels(original)
+    if not terms:
+        return original, _recall("none", [], [], [], before, before)
+    if original.status == "resolved" and original.kind == "section":
+        return original, _recall("original", terms, [], [], before, before)
+
+    specific = bool(SPECIFIC_ACTION.search(summary.action or "") or SPECIFIC_ACTION.search(text or ""))
+    chapter_scope = original.status == "resolved" and original.kind in ("chapter", "chapters", "course")
+    soft = original.status == "needs_clarification" and original.reason in (
+        "object_missing", "action_required", "method_required", "method_mismatch",
+        "section_ambiguous", "object_ambiguous", "chapter_ambiguous", "expanded_recall",
+    )
+    unsupported = original.status == "unsupported" and original.reason == "capability_not_reviewed"
+    if not ((chapter_scope and specific) or soft or unsupported):
+        # 清晰范围（如“复习第5章”）或显式越界编号不因扩写改变。
+        return original, _recall("original", terms, [], terms, before, before)
+
+    sections: list[dict] = []
+    used: list[str] = []
+    rejected: list[str] = []
+    seen: set[str] = set()
+    excluded = excluded_uids or set()
+    for term in terms:
+        match = match_target(index, ResolveTarget(
+            course_id=course_id, goal=term, action=summary.action, constraints=[],
+        ))
+        section = match.section
+        uid = str(section.get("uid") or "").strip() if section else ""
+        if (section is None or match.status in ("rejected", "needs_resources")
+                or not uid or uid in excluded):
+            rejected.append(term)
+            continue
+        if uid not in seen:
+            sections.append(section)
+            seen.add(uid)
+        if term not in used:
+            used.append(term)
+    after = [str(section.get("name") or "") for section in sections]
+    if not sections:
+        return original, _recall("original", terms, [], terms, before, before)
+    if chapter_scope:
+        # 整章/整门课不静默缩小：给出小节候选，由学生确认。
+        return GoalScope(
+            status="needs_clarification", kind="section",
+            options=_options(sections, "section"), reason="expanded_recall",
+            message="根据相近说法找到这些可能小节，请选择；如果要整章/整门课，请直接说明。",
+        ), _recall("expanded", terms, used, rejected, before, after)
+    if len(sections) == 1:
+        scope = _section_scope(sections[0], "expanded_recall")
+        return scope.model_copy(update={
+            "message": f"根据相近说法召回 {scope.section_name}；请确认范围，原话和条件不变。",
+        }), _recall("expanded", terms, used, rejected, before, after)
+    return GoalScope(
+        status="needs_clarification", kind="section",
+        options=_options(sections, "section"), reason="expanded_recall",
+        message="根据相近说法找到多个可能小节，请选择；原话和条件不变。",
+    ), _recall("expanded", terms, used, rejected, before, after)
+
+
+def classify_goal_scope(
+    index: GraphIndex, course_id: int, text: str, summary: GoalSummary,
+) -> GoalScope:
+    """兼容旧调用：只返回范围，不返回召回审计。"""
+    return classify_goal_scope_with_recall(index, course_id, text, summary)[0]

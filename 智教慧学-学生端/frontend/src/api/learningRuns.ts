@@ -173,6 +173,7 @@ export interface GoalUnderstandingSummary {
   constraints: GoalConstraint[]
   uncovered: string[]
   question: string
+  search_terms?: string[]
   scope?: GoalScope | null
 }
 export interface GoalUnderstanding extends GoalUnderstandingSummary {
@@ -187,6 +188,8 @@ export interface GoalUnderstanding extends GoalUnderstandingSummary {
     original_summary: GoalUnderstandingSummary | null
     original_uncovered: string[]
     added: GoalSpan[]
+    search_terms?: string[]
+    recall?: GoalRecall
   }
 }
 export interface GoalClarification { question: string; answer: string }
@@ -222,6 +225,14 @@ export interface GoalMethodOption {
   section_uid: string | null
   section_name: string | null
 }
+export interface GoalRecall {
+  source: 'original' | 'expanded' | 'none'
+  terms: string[]
+  used_terms: string[]
+  rejected_terms: string[]
+  before: string[]
+  after: string[]
+}
 export interface GoalActionOption {
   option_id: string
   name: string
@@ -256,6 +267,7 @@ export interface GoalPlan {
   blockers: string[]
   verification_gap?: string | null
   evidence: string
+  recall?: GoalRecall
 }
 export interface ConfirmedGoalRef {
   session_id: string

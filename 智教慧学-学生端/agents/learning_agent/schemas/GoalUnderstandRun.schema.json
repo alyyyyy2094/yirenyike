@@ -168,6 +168,16 @@
           "default": "",
           "title": "Question",
           "type": "string"
+        },
+        "search_terms": {
+          "items": {
+            "maxLength": 40,
+            "minLength": 2,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Search Terms",
+          "type": "array"
         }
       },
       "required": [

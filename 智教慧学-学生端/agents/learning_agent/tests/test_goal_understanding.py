@@ -62,6 +62,26 @@ class GoalUnderstandingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(run.call_record.model_requests, 2)
         self.assertEqual(len(transport.calls), 2)
 
+    async def test_summary_accepts_search_terms_for_fuzzy_goal(self):
+        summary = dict(self.summary, search_terms=["哈夫曼树", "带权路径长度"])
+        transport = FakeTransport([json.dumps(self.inventory, ensure_ascii=False),
+                                   json.dumps(summary, ensure_ascii=False)])
+        run = await GoalUnderstandingAgent(self.settings, transport).understand(
+            GoalUnderstandInput(text=self.text), self.context)
+        self.assertTrue(run.success)
+        self.assertEqual(run.summary.search_terms, ["哈夫曼树", "带权路径长度"])
+
+    async def test_clarify_clears_search_terms(self):
+        summary = {"status": "clarify", "object": "排序", "question": "你想学哪一种排序？",
+                   "search_terms": ["选择排序"]}
+        transport = FakeTransport([json.dumps(self.inventory, ensure_ascii=False),
+                                   json.dumps(summary, ensure_ascii=False)])
+        run = await GoalUnderstandingAgent(self.settings, transport).understand(
+            GoalUnderstandInput(text="排序里每次选最小的"), self.context)
+        self.assertTrue(run.success)
+        self.assertEqual(run.summary.status, "clarify")
+        self.assertEqual(run.summary.search_terms, [])
+
     async def test_clarification_answer_can_supply_quotes(self):
         text = "学习栈"
         clarification = {"question": "你是要学习栈的定义，还是练习入栈出栈顺序？",
