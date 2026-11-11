@@ -7,7 +7,9 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.models.learning_run import LearningGoalSession, LearningGoalSessionTurn
-from app.schemas.learning_goal import ConfirmedGoal, ConfirmedGoalRoute, GoalPlan, GoalRouteStep, GoalScope
+from app.schemas.learning_goal import (
+    ConfirmedGoal, ConfirmedGoalRoute, ConfirmedGoalSelection, GoalPlan, GoalRouteStep, GoalScope,
+)
 from app.schemas.learning_target import TargetCandidate
 from app.services.learning_chapter_service import (
     ACTIVE_RUN_STATUSES, _chapter_rows, _load_runs, _section_summary, build_course_data_index,
@@ -44,40 +46,92 @@ async def current_confirmation(db, session, version: int) -> ConfirmedGoal:
     return ConfirmedGoal.model_validate(data)
 
 
+MAX_ACTION_SELECTIONS = 3
+
+
+def _requested_action_ids(body) -> list[str] | None:
+    """兼容旧 action_option_id 与新 action_option_ids；一次只接受一种写法。"""
+    ids = getattr(body, "action_option_ids", None)
+    single = getattr(body, "action_option_id", None)
+    if ids is not None:
+        if single is not None and list(ids) != [single]:
+            raise HTTPException(409, "请只提交 action_option_id 或 action_option_ids 其中一种")
+        return list(ids)
+    return [single] if single is not None else None
+
+
+def _action_selection(plan: GoalPlan, ids: list[str] | None):
+    """按计划顺序返回选中的安排；重复、越界和缺省推荐都在这里收敛。"""
+    options = plan.action_options
+    if not options:
+        if ids is not None:
+            raise HTTPException(409, "当前目标不需要选择具体安排")
+        return []
+    if ids is None:
+        recommended = next((item for item in options if item.recommended), None)
+        if recommended is None:
+            raise HTTPException(409, plan.action_question or "请选择本次安排")
+        return [recommended]
+    if not ids:
+        raise HTTPException(409, plan.action_question or "请选择本次安排")
+    if len(ids) > MAX_ACTION_SELECTIONS:
+        raise HTTPException(409, f"最多同时选择 {MAX_ACTION_SELECTIONS} 项安排")
+    if len(set(ids)) != len(ids):
+        raise HTTPException(409, "同一安排不能重复选择")
+    wanted = set(ids)
+    chosen = [item for item in options if item.option_id in wanted]
+    if len(chosen) != len(ids):
+        raise HTTPException(409, "所选安排不在当前候选内")
+    return chosen
+
+
+def selection_plan(plan: GoalPlan, choice) -> GoalPlan:
+    """把一条已审核安排折叠成可执行的小节计划；多选时逐项复用。"""
+    section_uid = choice.section_uid or plan.scope.section_uid
+    section_name = choice.section_name or plan.scope.section_name
+    if not section_uid or not section_name:
+        raise HTTPException(409, "所选安排缺少可确认的小节范围")
+    if choice.method and choice.method in plan.excluded_methods:
+        raise HTTPException(409, "所选方法已被排除")
+    scope = GoalScope(
+        status="resolved", kind="section", reason="confirmed_action",
+        section_uid=section_uid, section_name=section_name,
+        message=f"已确认本节目标：{choice.name}。",
+    )
+    return plan.model_copy(update={
+        "scope": scope,
+        "node_uid": choice.node_uid,
+        "action": choice.action,
+        "method": choice.method,
+        "action_options": [], "action_question": "",
+        "method_options": [], "method_question": "",
+        "evidence": choice.evidence or plan.evidence,
+    })
+
+
 def confirmed_from_plan(plan: GoalPlan, body) -> ConfirmedGoal:
+    requested_ids = _requested_action_ids(body)
+    chosen = _action_selection(plan, requested_ids)
+    if len(chosen) > 1:
+        if body.accept_reading_only:
+            raise HTTPException(409, "多选安排暂不支持只阅读")
+        if plan.blockers:
+            raise HTTPException(409, "；".join(plan.blockers))
+        plans = [selection_plan(plan, choice) for choice in chosen]
+        selections = [ConfirmedGoalSelection(
+            action_option_id=choice.option_id, name=choice.name, action=choice.action,
+            method=choice.method, node_uid=choice.node_uid, node_name=choice.node_name,
+            section_uid=choice.section_uid or plan.scope.section_uid,
+            section_name=choice.section_name or plan.scope.section_name,
+            evidence=choice.evidence,
+        ) for choice in chosen]
+        return ConfirmedGoal(version=body.expected_turn, plan=plans[0], selections=selections,
+                             minutes=LEGACY_CONFIRMATION_MINUTES, reading_only=False)
+
     chosen_method = False
-    action_option_id = getattr(body, "action_option_id", None)
-    if plan.action_options:
-        action_choice = (
-            next((item for item in plan.action_options if item.option_id == action_option_id), None)
-            if action_option_id is not None else
-            next((item for item in plan.action_options if item.recommended), None)
-        )
-        if action_choice is None:
-            if action_option_id is None:
-                raise HTTPException(409, plan.action_question or "请选择本次安排")
-            raise HTTPException(409, "所选安排不在当前候选内")
-        section_uid = action_choice.section_uid or plan.scope.section_uid
-        section_name = action_choice.section_name or plan.scope.section_name
-        if not section_uid or not section_name:
-            raise HTTPException(409, "所选安排缺少可确认的小节范围")
-        scope = GoalScope(
-            status="resolved", kind="section", reason="confirmed_action",
-            section_uid=section_uid, section_name=section_name,
-            message=f"已确认本节目标：{action_choice.name}。",
-        )
-        plan = plan.model_copy(update={
-            "scope": scope,
-            "node_uid": action_choice.node_uid,
-            "action": action_choice.action,
-            "method": action_choice.method,
-            "action_options": [], "action_question": "",
-            "method_options": [], "method_question": "",
-            "evidence": action_choice.evidence or plan.evidence,
-        })
+    if chosen:
+        plan = selection_plan(plan, chosen[0])
         chosen_method = True
-    elif action_option_id is not None:
-        raise HTTPException(409, "当前目标不需要选择具体安排")
     method = getattr(body, "method", None)
     if plan.method_options:
         if method is None:
@@ -191,6 +245,38 @@ def next_states(steps: list[GoalRouteStep], ordered: bool) -> GoalRouteStep | No
 
 
 @dataclass(frozen=True)
+class SelectionPlan:
+    plan: GoalPlan
+    action_option_id: str | None = None
+    label: str = ""
+
+
+def selection_plans(confirmed: ConfirmedGoal) -> list[SelectionPlan]:
+    """多选时按保存顺序展开逐项计划；单选取和旧确认继续只用 plan。"""
+    if not confirmed.selections:
+        return [SelectionPlan(confirmed.plan)]
+    plans = []
+    for selection in confirmed.selections:
+        if not selection.section_uid or not selection.section_name:
+            raise HTTPException(409, "已确认安排缺少小节范围，请重新核对目标")
+        plan = confirmed.plan.model_copy(update={
+            "scope": GoalScope(
+                status="resolved", kind="section", reason="confirmed_action",
+                section_uid=selection.section_uid, section_name=selection.section_name,
+                message=f"已确认本节目标：{selection.name}。",
+            ),
+            "node_uid": selection.node_uid,
+            "action": selection.action,
+            "method": selection.method,
+            "action_options": [], "action_question": "",
+            "method_options": [], "method_question": "",
+            "evidence": selection.evidence or confirmed.plan.evidence,
+        })
+        plans.append(SelectionPlan(plan, selection.action_option_id, selection.name))
+    return plans
+
+
+@dataclass(frozen=True)
 class RouteBinding:
     route: ConfirmedGoalRoute
     candidate: TargetCandidate | None = None
@@ -205,129 +291,186 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
     except RuntimeError:
         raise HTTPException(503, "课程图谱暂不可用，请稍后重试") from None
     index = build_index(graph)
-    plan = confirmed.plan
-    focus_gap = historical_focus_gap(plan)
-    groups = section_groups(index, plan)
+    base_plan = confirmed.plan
+    contexts = selection_plans(confirmed)
+    multi = len(contexts) > 1
+    focus_gap = historical_focus_gap(base_plan)
     data = await build_course_data_index(db, student, course)
     all_runs = await _load_runs(db, student, course, index)
     steps: list[GoalRouteStep] = []
     gaps: list[str] = []
     candidates: dict[str, TargetCandidate] = {}
-    if plan.method in READING_ONLY_METHODS:
-        gaps.append(f"{METHOD_NAMES[plan.method]} 暂无匹配练习和独立验证。")
+    step_candidates: dict[int, TargetCandidate] = {}
+
+    def add_gap(text: str):
+        if text not in gaps:
+            gaps.append(text)
+
+    def bound_of(run):
+        return (run.planning_input or {}).get("confirmed_goal") or {}
+
+    for context in contexts:
+        if context.plan.method in READING_ONLY_METHODS:
+            add_gap(f"{METHOD_NAMES[context.plan.method]} 暂无匹配练习和独立验证。")
     if focus_gap and not confirmed.reading_only:
-        gaps.append(focus_gap)
-    if not any(groups):
-        gaps.append("排除范围后没有可安排的章节或小节，请调整目标。")
-    for group in groups:
-        summaries = []
-        bindings = {}
-        for section in group:
-            section_id = section["uid"]
-            node = index.nodes_by_uid.get(plan.node_uid or section_id)
-            parents = {row.get("uid") for row in direct_sections(index, node)} if node else set()
-            if section_id not in parents:
-                raise HTTPException(409, "确认的知识点与小节归属已变化，请重新核对目标")
-            # 多小节共享节点使用已确认的小节 UID，任务与回执不会被算到其他小节。
-            target_id = plan.node_uid if plan.node_uid and len(parents) == 1 else section_id
-            match = confirmed_section_match(index, section_id, target_id)
-            capability = match.capability
-            counts = data.counts_for(section, capability)
-            resolution = build_resolution(match, counts)
-            if resolution.status == "resolved":
-                candidates[section_id] = resolution.candidates[0]
-            runs = all_runs.get(section_id, [])
-            matching = [run for run in runs if
-                        (run.planning_input or {}).get("confirmed_goal", {}).get("session_id") == session_id
-                        and (run.planning_input or {}).get("confirmed_goal", {}).get("version") == confirmed.version
-                        and run.scope == f"node:{target_id}"]
-            evidence_runs = matching if plan.method or plan.node_uid else [
-                run for run in runs
-                if not (run.planning_input or {}).get("general_method")
-            ]
-            evidence, priority = data.evidence_for(section, capability, runs)
-            progress = section_progress(evidence_runs, capability, method_specific=bool(plan.method))
-            summaries.append(_section_summary(section, capability, counts,
-                                              evidence, priority, progress))
-            bindings[section_id] = (target_id, matching, runs)
-        for item in build_sequence(summaries):
-            section = next(row for row in summaries if row.section_uid == item.section_uid)
-            target_id, matching, section_runs = bindings[item.section_uid]
-            run = next((row for row in reversed(matching)
-                        if row.status in ("awaiting_confirmation", "active", "paused", "blocked")), None)
-            matching_ids = {row.id for row in matching}
-            old_active = any(row.status in ACTIVE_RUN_STATUSES and row.id not in matching_ids
-                             for row in section_runs)
-            complete = (item.progress.verification_status == "verified"
-                        or (confirmed.reading_only and any(row.status == "completed" for row in matching)))
-            if complete:
-                reason = "阅读完成；未计独立通过" if confirmed.reading_only else "已独立验证本目标"
-            elif run:
-                reason = "继续此确认版本的已有任务"
-            elif old_active and item.reason == "continue_active":
-                reason = "本人有该节旧目标版本的任务；本目标将新建任务"
-            else:
-                reason = {
-                    "continue_active": "本人在本节有进行中的学习记录",
-                    "weak_evidence": "本人错题或卡点提示本节优先", "review_due": "本人复习已到期",
-                    "history_without_verification": "本人有学习记录，尚缺独立验证",
-                }.get(item.reason, "本节尚待推进")
-            if plan.ordered and not complete:
-                reason = "按已确认顺序；" + reason
-            if section.capability_id == "tree.huffman_wpl":
-                if plan.method == "huffman_code":
-                    reason += "；独立验证范围为哈夫曼编码"
-                elif not plan.method:
-                    reason += "；独立验证范围为哈夫曼树带权路径长度（WPL）"
-            gap = ""
-            if focus_gap and not confirmed.reading_only:
-                steps.append(GoalRouteStep(section_uid=item.section_uid, title=item.section_name,
-                    scope=f"node:{target_id}", minutes=confirmed.minutes, reason=focus_gap, state="blocked"))
-                continue
-            if run and run.status == "blocked" and not complete:
-                gap = "本次任务受阻；请在任务列表查看缺口，或修订目标后再安排。"
-            if not complete and not run:
-                if plan.method in READING_ONLY_METHODS and not confirmed.reading_only:
-                    gap = "可先核对是否只安排匹配教材阅读；该方法不能独立验证。"
-                elif not section.readiness.can_study:
-                    gap = "缺少本人可见且匹配的教材。"
-                elif item.section_uid not in candidates or not confirmed.reading_only and not section.readiness.can_verify:
-                    gap = "缺少对应的独立验证规则。"
-            if gap:
-                gaps.append(f"{item.section_name}：{gap}")
-            steps.append(GoalRouteStep(
-                section_uid=item.section_uid, title=item.section_name,
-                scope=f"node:{target_id}", minutes=confirmed.minutes, reason=gap or reason,
-                state="done" if complete else "blocked" if gap else "continue" if run else "start",
-                run_id=run.id if run and not complete else None,
-            ))
+        add_gap(focus_gap)
+
+    context_groups = []
+    for context in contexts:
+        groups = section_groups(index, context.plan)
+        if not any(groups):
+            add_gap("排除范围后没有可安排的章节或小节，请调整目标。")
+        context_groups.append((context, groups))
+
+    for context, groups in context_groups:
+        plan = context.plan
+        for group in groups:
+            summaries = []
+            bindings = {}
+            for section in group:
+                section_id = section["uid"]
+                node = index.nodes_by_uid.get(plan.node_uid or section_id)
+                parents = {row.get("uid") for row in direct_sections(index, node)} if node else set()
+                if section_id not in parents:
+                    raise HTTPException(409, "确认的知识点与小节归属已变化，请重新核对目标")
+                # 多小节共享节点使用已确认的小节 UID，任务与回执不会被算到其他小节。
+                target_id = plan.node_uid if plan.node_uid and len(parents) == 1 else section_id
+                match = confirmed_section_match(index, section_id, target_id)
+                capability = match.capability
+                counts = data.counts_for(section, capability)
+                resolution = build_resolution(match, counts)
+                if resolution.status == "resolved":
+                    candidates[section_id] = resolution.candidates[0]
+                runs = all_runs.get(section_id, [])
+                matching = []
+                for run in runs:
+                    data_bound = bound_of(run)
+                    if (data_bound.get("session_id") != session_id
+                            or data_bound.get("version") != confirmed.version
+                            or run.scope != f"node:{target_id}"):
+                        continue
+                    if context.action_option_id and data_bound.get("action_option_id") != context.action_option_id:
+                        continue
+                    if plan.method and (run.planning_input or {}).get("general_method") != plan.method:
+                        continue
+                    matching.append(run)
+                if multi:
+                    evidence_runs = matching
+                    evidence_source = matching
+                else:
+                    evidence_runs = matching if plan.method or plan.node_uid else [
+                        run for run in runs if not (run.planning_input or {}).get("general_method")
+                    ]
+                    evidence_source = runs
+                evidence, priority = data.evidence_for(section, capability, evidence_source)
+                progress = section_progress(evidence_runs, capability, method_specific=bool(plan.method))
+                summaries.append(_section_summary(section, capability, counts,
+                                                  evidence, priority, progress))
+                bindings[section_id] = (target_id, matching, runs)
+            for item in build_sequence(summaries):
+                section = next(row for row in summaries if row.section_uid == item.section_uid)
+                target_id, matching, section_runs = bindings[item.section_uid]
+                run = next((row for row in reversed(matching)
+                            if row.status in ("awaiting_confirmation", "active", "paused", "blocked")), None)
+                matching_ids = {row.id for row in matching}
+                same_version = {
+                    row.id for row in section_runs
+                    if bound_of(row).get("session_id") == session_id
+                    and bound_of(row).get("version") == confirmed.version
+                }
+                old_active = any(row.status in ACTIVE_RUN_STATUSES and row.id not in matching_ids
+                                 and row.id not in same_version for row in section_runs)
+                complete = (item.progress.verification_status == "verified"
+                            or (confirmed.reading_only and any(row.status == "completed" for row in matching)))
+                if complete:
+                    reason = "阅读完成；未计独立通过" if confirmed.reading_only else "已独立验证本目标"
+                elif run:
+                    reason = "继续此确认版本的已有任务"
+                elif old_active and item.reason == "continue_active":
+                    reason = "本人有该节旧目标版本的任务；本目标将新建任务"
+                else:
+                    reason = {
+                        "continue_active": "本人在本节有进行中的学习记录",
+                        "weak_evidence": "本人错题或卡点提示本节优先", "review_due": "本人复习已到期",
+                        "history_without_verification": "本人有学习记录，尚缺独立验证",
+                    }.get(item.reason, "本节尚待推进")
+                if plan.ordered and not complete:
+                    reason = "按已确认顺序；" + reason
+                if multi and plan.method:
+                    reason += f"；本次只验证{METHOD_NAMES[plan.method]}"
+                if section.capability_id == "tree.huffman_wpl":
+                    if plan.method == "huffman_code":
+                        reason += "；独立验证范围为哈夫曼编码"
+                    elif not plan.method:
+                        reason += "；独立验证范围为哈夫曼树带权路径长度（WPL）"
+                title = item.section_name
+                if multi:
+                    label = context.label or METHOD_NAMES.get(plan.method) or plan.action
+                    if label and label not in title:
+                        title = f"{title} · {label}"
+                gap = ""
+                if focus_gap and not confirmed.reading_only:
+                    blocked_step = GoalRouteStep(
+                        section_uid=item.section_uid, title=title, scope=f"node:{target_id}",
+                        minutes=confirmed.minutes, reason=focus_gap, state="blocked",
+                        action_option_id=context.action_option_id, method=plan.method,
+                        capability_id=section.capability_id,
+                    )
+                    steps.append(blocked_step)
+                    continue
+                if run and run.status == "blocked" and not complete:
+                    gap = "本次任务受阻；请在任务列表查看缺口，或修订目标后再安排。"
+                if not complete and not run:
+                    if plan.method in READING_ONLY_METHODS and not confirmed.reading_only:
+                        gap = "可先核对是否只安排匹配教材阅读；该方法不能独立验证。"
+                    elif not section.readiness.can_study:
+                        gap = "缺少本人可见且匹配的教材。"
+                    elif item.section_uid not in candidates or not confirmed.reading_only and not section.readiness.can_verify:
+                        gap = "缺少对应的独立验证规则。"
+                if gap:
+                    add_gap(f"{item.section_name}：{gap}")
+                step = GoalRouteStep(
+                    section_uid=item.section_uid, title=title,
+                    scope=f"node:{target_id}", minutes=confirmed.minutes, reason=gap or reason,
+                    state="done" if complete else "blocked" if gap else "continue" if run else "start",
+                    run_id=run.id if run and not complete else None,
+                    action_option_id=context.action_option_id, method=plan.method,
+                    capability_id=section.capability_id,
+                )
+                steps.append(step)
+                if item.section_uid in candidates:
+                    step_candidates[id(step)] = candidates[item.section_uid]
+
+    next_step = next_states(steps, base_plan.ordered)
     candidate, prepared = None, None
-    for step in steps:
-        if step.state == "done":
-            continue
-        if step.state == "blocked":
-            if plan.ordered:
-                break
-            continue
-        if step.state == "continue":
+    for _ in range(len(steps) + 1):
+        if next_step is None or next_step.state != "start":
             break
-        candidate = candidates[step.section_uid]
+        candidate = step_candidates.get(id(next_step))
+        if candidate is None:
+            next_step.state, next_step.reason = "blocked", "缺少可执行的审核安排"
+            add_gap(f"{next_step.title}：{next_step.reason}。")
+            next_step = next_states(steps, base_plan.ordered)
+            candidate = prepared = None
+            continue
+        seed = (f"{session_id}:{confirmed.version}:{next_step.scope}:"
+                f"{next_step.action_option_id or ''}:{next_step.method or ''}")
         try:
             prepared = await confirmed_inputs(
-                db, course, student, candidate, f"{session_id}:{confirmed.version}:{step.scope}",
-                method=plan.method, reading_only=confirmed.reading_only,
+                db, course, student, candidate,
+                seed if multi else f"{session_id}:{confirmed.version}:{next_step.scope}",
+                method=next_step.method, reading_only=confirmed.reading_only,
             )
             break
         except HTTPException as error:
             if error.status_code != 409:
                 raise
-            candidate = None
-            step.state, step.reason = "blocked", str(error.detail)
-            gaps.append(f"{step.title}：{step.reason}。")
-            if plan.ordered:
-                break
+            next_step.state, next_step.reason = "blocked", str(error.detail)
+            add_gap(f"{next_step.title}：{next_step.reason}。")
+            next_step = next_states(steps, base_plan.ordered)
+            candidate = prepared = None
     route = ConfirmedGoalRoute(version=confirmed.version, steps=steps,
-                               next_step=next_states(steps, plan.ordered), gaps=gaps)
+                               next_step=next_step, gaps=gaps)
     return RouteBinding(route, candidate, prepared)
 
 

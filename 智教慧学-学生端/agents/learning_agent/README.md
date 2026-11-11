@@ -8,6 +8,8 @@
 
 自由目标理解增量（2026-11-08）：8081 新增受保护 `POST /understand-goal`，先列 `current/condition/excluded` 清单，再生成摘要；每次委托固定两次模型请求、零工具、无重试。新增 8 份 Goal Schema（`GoalSpan`、`GoalConstraint`、`GoalInventory`、`GoalSummaryDraft`、`GoalUnderstandInput`、`GoalUnderstandContext`、`GoalCallRecord`、`GoalUnderstandRun`），清单失败降级为空清单，摘要失败返回 `success=false`。清单提示包含“JSON”字样以兼容 DeepSeek `response_format=json_object`；越权守卫、子句兜底、“缺失条件/排除项强制进 constraints”和“课程主题误拒兜底”在后端完成，审计返回 `added/fallback`，不把程序兜底算成模型能力。接口与边界见[自由目标理解服务端契约](../../docs/interfaces/自由目标理解服务端契约-2026-11-08.md)及[验收](../../docs/verification/自由目标理解服务端接入验收-2026-11-08.md)。
 
+扩写召回增量（2026-11-11）：`GoalSummaryDraft` 新增可选 `search_terms`（提示 1～3 个，契约最多 8 个），仅用于口语、模糊、错别字或同义说法的候选召回；清晰目标为空，`clarify/reject` 在契约层清空。该字段不进入条件、排除项、完成依据或新目标，不额外增加模型调用；后端清洗后只做确定性图谱/能力召回，并记录 `plan.recall`/`audit.recall`（source/terms/used/rejected/before/after）。接口见[目标确认贯穿执行](../../docs/interfaces/目标确认贯穿执行-2026-11-10.md)，验收见[LLM 扩写召回验收](../../docs/verification/LLM扩写召回验收-2026-11-11.md)。
+
 栈逆序表述增量：后进先出描述每次弹出当前栈顶；只有全部元素先入栈再连续出栈，整体输出才是整体输入的逆序。生成提示与两端有限词形拒绝同步保留此条件，沿用content/invalid_content及原失败占额，不改写旧回答。无新配置或Schema；容量条件的真实复验、教材仓库勘误及数据库快照暂缓边界见[本轮接口](../../docs/interfaces/Agent链栈容量复验与教材勘误-2026-11-06.md)。
 
 教学内容抽检轮的容量增量：栈资料中的“链栈不存在栈满上溢”不能作为无条件结论复述；生成提示要求保留内存充足的前提或节点分配失败的可能，Agent及后端对已观察到的无条件表述独立拒绝，不替换原文冒充成功。模型Schema/公开字段不变，无新增配置。该历史轮保持共享资料只读、修复后未追加真实抽样，边界见[教学抽检验收](../../docs/verification/Agent诊断方向与教学内容抽检验收-2026-11-06.md)；后续复验见上段。

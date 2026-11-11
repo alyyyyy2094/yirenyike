@@ -43,20 +43,23 @@ class GoalSummaryDraft(Contract):
     constraints: list[GoalConstraint] = Field(default_factory=list, max_length=8)
     uncovered: list[ShortText] = Field(default_factory=list, max_length=8)
     question: str = ""
+    search_terms: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(default_factory=list, max_length=8)
 
     @model_validator(mode="before")
     @classmethod
     def normalize_clarify(cls, data):
-        # 澄清只消费 object/question；模型夹带 action/constraints 或漏问号时做安全归一化。
-        if isinstance(data, dict) and data.get("status") == "clarify":
+        # 澄清只消费 object/question；模型夹带 action/constraints/search_terms 或漏问号时做安全归一化。
+        if isinstance(data, dict) and data.get("status") in ("clarify", "reject"):
             data = dict(data)
             data["action"] = ""
             data["constraints"] = []
             data["uncovered"] = []
-            question = str(data.get("question") or "").strip()
-            if question and not question.endswith(("？", "?")):
-                question = question.rstrip("。！!，,；;、 ") + "？"
-            data["question"] = question
+            data["search_terms"] = []
+            if data.get("status") == "clarify":
+                question = str(data.get("question") or "").strip()
+                if question and not question.endswith(("？", "?")):
+                    question = question.rstrip("。！!，,；;、 ") + "？"
+                data["question"] = question
         return data
 
     @model_validator(mode="after")
@@ -71,9 +74,9 @@ class GoalSummaryDraft(Contract):
                 raise ValueError("clarify 需要对象")
             if not (4 <= len(self.question.strip()) <= 120 and self.question.strip().endswith(("？", "?"))):
                 raise ValueError("clarify 需要具体追问")
-            if self.constraints or self.uncovered or self.action:
-                raise ValueError("clarify 不返回动作或条件")
-        elif any((self.object, self.action, self.constraints, self.uncovered, self.question)):
+            if self.constraints or self.uncovered or self.action or self.search_terms:
+                raise ValueError("clarify 不返回动作、条件或扩写词")
+        elif any((self.object, self.action, self.constraints, self.uncovered, self.question, self.search_terms)):
             raise ValueError("reject 不返回摘要字段")
         return self
 
@@ -139,7 +142,10 @@ A 是已会或排除项，必须写进 constraints，不要把它当成本次动
 constraints 每项必须有 text 和 quote，quote 必须逐字来自原话或某条澄清回答；清单是检查表，不是上限。
 清单中属于本次任务的条件必须进入 constraints；已会或排除项也进入 constraints，不能只放 uncovered。
 清单中有、摘要没有的条件放进 uncovered；已覆盖的条件不要重复列入 uncovered。
-没有明示的条件不补，不要用相近条件替换原话条件。"""
+没有明示的条件不补，不要用相近条件替换原话条件。
+search_terms 只用于候选召回：当原话口语、模糊、错别字或同义说法导致课程术语不明确时，给 1～3 个能映射到数据结构课程图谱/教材的短词（如“哈夫曼树”“带权路径长度”“选择排序”）。
+清晰目标（含明确小节编号、完整节名或具体方法）search_terms 必须为空。
+search_terms 不得写入条件、排除项、完成依据或新目标，也不得把范围从单节扩成整章/整门课；没有把握时留空。"""
 
 
 def parse_inventory(content: str, source_text: str):

@@ -164,6 +164,7 @@
         "kind": {
           "enum": [
             "textbook",
+            "personal",
             "rule"
           ],
           "title": "Kind",

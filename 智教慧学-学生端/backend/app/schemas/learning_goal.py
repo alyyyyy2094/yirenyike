@@ -88,6 +88,17 @@ class GoalActionOption(GoalBody):
     evidence: Annotated[str, Field(max_length=500)] = ""
 
 
+class GoalRecall(GoalBody):
+    """扩写只用于候选召回；原话、条件和排除项不因扩写改变。"""
+
+    source: Literal["original", "expanded", "none"] = "none"
+    terms: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(default_factory=list, max_length=8)
+    used_terms: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(default_factory=list, max_length=8)
+    rejected_terms: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(default_factory=list, max_length=8)
+    before: list[Annotated[str, Field(max_length=255)]] = Field(default_factory=list, max_length=20)
+    after: list[Annotated[str, Field(max_length=255)]] = Field(default_factory=list, max_length=20)
+
+
 class GoalPlan(GoalBody):
     """可核对的草案；只有会话内确认后的版本可约束任务。"""
 
@@ -111,20 +122,37 @@ class GoalPlan(GoalBody):
     blockers: list[str] = Field(default_factory=list)
     verification_gap: str | None = None
     evidence: str = "完成小节活动及未受助独立验证"
+    recall: GoalRecall = Field(default_factory=GoalRecall)
 
 
 class ConfirmGoal(GoalBody):
     expected_turn: Annotated[int, Field(ge=1)]
     option_uid: Annotated[str, Field(min_length=1, max_length=160)] | None = None
     action_option_id: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    action_option_ids: list[Annotated[str, Field(min_length=1, max_length=200)]] | None = None
     method: GoalMethod | None = None
     minutes: Annotated[int, Field(ge=1, le=120)] = 20
     accept_reading_only: bool = False
 
 
+class ConfirmedGoalSelection(GoalBody):
+    """多选确认时逐项保存的安排；单选取继续只用 plan 兼容旧客户端。"""
+
+    action_option_id: Annotated[str, Field(min_length=1, max_length=200)]
+    name: Annotated[str, Field(min_length=1, max_length=255)]
+    action: Annotated[str, Field(min_length=1, max_length=255)]
+    method: GoalMethod | Literal[""] = ""
+    node_uid: Annotated[str, Field(max_length=160)] | None = None
+    node_name: Annotated[str, Field(max_length=255)] = ""
+    section_uid: Annotated[str, Field(max_length=160)] | None = None
+    section_name: Annotated[str, Field(max_length=255)] | None = None
+    evidence: Annotated[str, Field(max_length=500)] = ""
+
+
 class ConfirmedGoal(GoalBody):
     version: int
     plan: GoalPlan
+    selections: list[ConfirmedGoalSelection] = Field(default_factory=list, max_length=3)
     minutes: int
     reading_only: bool = False
 
@@ -137,6 +165,9 @@ class GoalRouteStep(GoalBody):
     minutes: int
     state: Literal["start", "continue", "done", "later", "blocked"]
     run_id: str | None = None
+    action_option_id: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    method: GoalMethod | Literal[""] = ""
+    capability_id: str | None = None
 
 
 class ConfirmedGoalRoute(GoalBody):
@@ -153,6 +184,7 @@ class GoalSummary(GoalBody):
     constraints: list[GoalConstraint] = Field(default_factory=list, max_length=8)
     uncovered: list[Annotated[str, Field(min_length=2, max_length=120)]] = Field(default_factory=list, max_length=8)
     question: str = ""
+    search_terms: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(default_factory=list, max_length=8)
 
     @model_validator(mode="before")
     @classmethod
@@ -221,6 +253,8 @@ class GoalAudit(GoalBody):
     original_summary: GoalSummary | None = None
     original_uncovered: list[str] = Field(default_factory=list)
     added: list[GoalSpan] = Field(default_factory=list)
+    search_terms: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(default_factory=list, max_length=8)
+    recall: GoalRecall = Field(default_factory=GoalRecall)
 
 
 class GoalUnderstanding(GoalBody):
@@ -231,6 +265,7 @@ class GoalUnderstanding(GoalBody):
     constraints: list[GoalConstraint] = Field(default_factory=list)
     uncovered: list[str] = Field(default_factory=list)
     question: str = ""
+    search_terms: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(default_factory=list, max_length=8)
     scope: GoalScope | None = None
     plan: GoalPlan | None = None
     audit: GoalAudit
@@ -284,6 +319,7 @@ class GoalSession(GoalBody):
     constraints: list[GoalConstraint] = Field(default_factory=list)
     uncovered: list[str] = Field(default_factory=list)
     question: str = ""
+    search_terms: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(default_factory=list, max_length=8)
     scope: GoalScope | None = None
     current_turn: int = 0
     pending: bool = False

@@ -1,0 +1,83 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { PencilLine } from 'lucide-vue-next'
+import ConfirmedGoalPanel from './ConfirmedGoalPanel.vue'
+import { useLearningWorkspaceContext } from './workspaceContext'
+
+const props = defineProps<{ mode: 'confirm' | 'summary' }>()
+const ws = useLearningWorkspaceContext()
+const {
+  goalSession, disabled, resolving, acceptConfirmedSession, startConfirmedStep,
+  currentRun, statusLabel, checkCount, endConfirm, tasks, end, overview,
+} = ws
+
+const methodNames: Record<string, string> = {
+  bfs: 'BFS 手推', dfs: 'DFS', floyd: 'Floyd 距离矩阵', dijkstra: 'Dijkstra',
+  floyd_each: 'Floyd 逐轮矩阵', bracket_match: '括号匹配', binary_number: '二叉树编号与结点数',
+  quick_partition: '快速排序划分', prim: 'Prim 最小生成树', shell_sort: '希尔排序',
+  binary_insert: '折半插入排序', huffman_code: '哈夫曼编码',
+  doubly_insert: '双链表插入指针', doubly_delete: '双链表删除指针', doubly_links: '双链表插入和删除指针',
+}
+const plan = computed(() => currentRun.value?.confirmed_goal?.plan ?? null)
+const scopeText = computed(() => {
+  const scope = plan.value?.scope
+  if (!scope) return ''
+  if (scope.kind === 'course') return '整门数据结构课程'
+  if (scope.kind === 'chapter') return scope.chapter_name ?? '本章'
+  if (scope.kind === 'chapters') return scope.status === 'resolved' ? scope.options.map(item => item.name).join('、') : '多个章节'
+  if (scope.kind === 'sections') return scope.status === 'resolved' ? scope.options.map(item => item.name).join(' → ') : '多个小节'
+  return scope.section_name ?? scope.chapter_name ?? (scope.status === 'resolved' ? scope.options.map(item => item.name).join('、') : '')
+})
+const methodText = computed(() => plan.value?.method ? (methodNames[plan.value.method] ?? plan.value.method) : '')
+function editGoal() {
+  const input = document.getElementById('learning-goal')
+  if (input instanceof HTMLElement) input.focus()
+}
+</script>
+
+<template>
+  <section v-if="props.mode === 'confirm' && goalSession?.plan" class="ws-card goal-confirm-card" aria-label="确认学习目标">
+    <div class="ws-card-head">
+      <div>
+        <p class="ws-eyebrow">目标卡</p>
+        <h2>{{ goalSession.confirmed ? '目标已确认' : '核对后开始学习' }}</h2>
+      </div>
+      <button class="ws-btn small" :disabled="disabled || resolving" @click="editGoal"><PencilLine :size="13" />修改目标</button>
+    </div>
+    <ConfirmedGoalPanel :session="goalSession" :disabled="disabled || resolving"
+      @confirmed="acceptConfirmedSession" @start="startConfirmedStep" />
+  </section>
+
+  <section v-else-if="props.mode === 'summary' && currentRun" class="ws-card goal-card" aria-label="当前学习目标">
+    <div class="ws-card-head">
+      <div>
+        <p class="ws-eyebrow">当前目标</p>
+        <h2>{{ currentRun.goal }}</h2>
+      </div>
+      <span class="ws-badge accent">{{ statusLabel(currentRun) }}</span>
+    </div>
+    <p class="ws-muted">{{ currentRun.completion_policy.completion_description ?? '按当前安排完成活动，并满足服务端记录的验证要求。' }}</p>
+    <div class="goal-facts">
+      <span v-if="scopeText">范围：{{ scopeText }}</span>
+      <span v-if="methodText">方法：{{ methodText }}</span>
+      <span v-if="plan?.evidence">完成依据：{{ plan.evidence }}</span>
+      <span v-if="currentRun.confirmed_goal?.reading_only">本次只阅读，不计独立通过</span>
+      <span v-else-if="checkCount(currentRun) > 0">独立验证 {{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</span>
+      <span v-if="currentRun.confirmed_goal">目标版本 {{ currentRun.confirmed_goal.version }}</span>
+      <span v-else-if="currentRun.minutes">{{ currentRun.minutes }} 分钟</span>
+    </div>
+    <div class="ws-actions">
+      <button v-if="currentRun.status === 'active'" :disabled="disabled" @click="tasks.control('pause')">暂停</button>
+      <button v-if="currentRun.status === 'paused'" :disabled="disabled" @click="tasks.control('resume')">继续任务</button>
+      <button v-if="!['completed', 'ended'].includes(currentRun.status)" :disabled="disabled" @click="endConfirm = true">结束本次任务</button>
+      <button v-if="['completed', 'ended'].includes(currentRun.status)" @click="overview">开始新目标</button>
+    </div>
+    <div v-if="endConfirm" class="ws-note">
+      <p>结束后保留已完成的学习与作答，未验证部分仍显示未完成。</p>
+      <div class="ws-actions">
+        <button class="ws-btn primary" :disabled="disabled" @click="end">确认结束</button>
+        <button @click="endConfirm = false">继续学习</button>
+      </div>
+    </div>
+  </section>
+</template>

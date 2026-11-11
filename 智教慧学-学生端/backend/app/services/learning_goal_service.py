@@ -9,10 +9,11 @@ from sqlalchemy import func, select
 from app.core.config import settings
 from app.models.learning_run import LearningGoalSession, LearningGoalSessionTurn
 from app.schemas.learning_goal import (
-    GoalAgentResult, GoalAudit, GoalClarification, GoalConstraint, GoalPlan, GoalScope, GoalSession,
-    GoalSessionTurn, GoalSpan, GoalSummary, GoalUnderstanding, MessageGoalSession,
-    StartGoalSession,
+    GoalAgentResult, GoalAudit, GoalClarification, GoalConstraint, GoalPlan, GoalRecall,
+    GoalScope, GoalSession, GoalSessionTurn, GoalSpan, GoalSummary, GoalUnderstanding,
+    MessageGoalSession, StartGoalSession,
 )
+from app.services.learning_goal_recall import sanitize_search_terms
 from app.services.planning_client import PlanningClient
 
 
@@ -183,7 +184,7 @@ def enforce(summary, spans, *, current_quotes=()):
                             or span["quote"] in item or item in span["quote"] for span in added)]
     final = GoalSummary(status="intent", object=summary.object, action=summary.action,
                         constraints=[GoalConstraint(**item) for item in constraints],
-                        uncovered=uncovered, question="")
+                        uncovered=uncovered, question="", search_terms=summary.search_terms)
     return final, added
 
 
@@ -229,6 +230,9 @@ class LearningGoalService:
             message = result.error.message if result.error else "目标理解暂不可用"
             raise HTTPException(503, message)
         original = result.summary
+        original = original.model_copy(update={
+            "search_terms": sanitize_search_terms(original.search_terms),
+        })
         if any(item.quote not in source for item in original.constraints):
             raise HTTPException(503, "目标摘要引文不在原话或澄清回答中")
         inventory = [span for span in result.inventory if span.quote in source]
@@ -246,27 +250,32 @@ class LearningGoalService:
                 request_id=request_id, status=summary.status,
                 object=summary.object, action=summary.action,
                 constraints=summary.constraints, uncovered=summary.uncovered,
-                question=summary.question,
+                question=summary.question, search_terms=summary.search_terms,
                 audit=GoalAudit(request_id=request_id, guard="passed", fallback=fallback,
                                 model=result.call_record.model, inventory_ok=inventory_ok,
                                 inventory=inventory, original_summary=original,
-                                original_uncovered=original.uncovered),
+                                original_uncovered=original.uncovered,
+                                search_terms=summary.search_terms,
+                                recall=GoalRecall(source="none", terms=summary.search_terms)),
             )
         full_inventory = complete_inventory(source, [span.model_dump() for span in inventory])
         missing = missing_spans(summary, full_inventory)
         current_quotes = {span["quote"] for span in full_inventory if span["role"] == "current"}
         final, added = enforce(summary, missing, current_quotes=current_quotes)
         plan = await self._goal_plan(db, course_id, [goal, *(item.answer for item in clarifications)], final)
+        recall = plan.recall if plan is not None else GoalRecall(source="none", terms=final.search_terms)
         return GoalUnderstanding(
             request_id=request_id, status=final.status, object=final.object,
             action=final.action, constraints=final.constraints, uncovered=final.uncovered,
-            question=final.question, scope=plan.scope if plan else None, plan=plan,
+            question=final.question, search_terms=final.search_terms,
+            scope=plan.scope if plan else None, plan=plan,
             audit=GoalAudit(
                 request_id=request_id, guard="passed", fallback=fallback,
                 model=result.call_record.model, inventory_ok=inventory_ok,
                 inventory=[GoalSpan(**item) for item in full_inventory],
                 original_summary=original, original_uncovered=original.uncovered,
                 added=[GoalSpan(**item) for item in added],
+                search_terms=final.search_terms, recall=recall,
             ),
         )
 
@@ -472,6 +481,7 @@ class LearningGoalService:
             constraints=[GoalConstraint(**item) for item in result.get('constraints', [])],
             uncovered=[str(item) for item in result.get('uncovered', [])],
             question=str(result.get('question') or ''), scope=scope,
+            search_terms=[str(item) for item in result.get('search_terms', [])],
             current_turn=session.current_turn, pending=pending,
             plan=GoalPlan.model_validate(result['plan']) if result.get('plan') else None,
             confirmed=(ConfirmedGoal.model_validate(result['confirmed'])

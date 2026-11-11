@@ -275,8 +275,16 @@ class LearningRunService:
             step = binding.route.next_step
             if not step or step.scope != body.scope or step.state != "start":
                 raise HTTPException(409, "当前范围不能开始新任务，请按已确认路线的下一步继续")
+            requested_action = body.confirmed_goal.action_option_id
+            requested_method = body.confirmed_goal.method
+            if requested_action is not None and step.action_option_id != requested_action:
+                raise HTTPException(409, "当前不是所选安排的下一步")
+            if requested_method is not None and (step.method or "") != requested_method:
+                raise HTTPException(409, "当前不是所选方法的下一步")
+            if step.action_option_id and confirmed.selections and requested_action is None:
+                raise HTTPException(409, "请从已确认路线选择具体安排")
             return await self._create_general(db, student, body, course, fingerprint,
-                                              confirmed, binding.candidate, binding.inputs)
+                                              confirmed, binding.candidate, binding.inputs, step)
         if body.scope.startswith("node:"):
             from app.services.learning_goal_focus import doubly_method, known_focus_gaps
             from app.services.learning_goal_plan import METHODS
@@ -309,7 +317,7 @@ class LearningRunService:
         return await self.read(db, student, run.id)
 
     async def _create_general(self, db, student, body, course, fingerprint,
-                              confirmed=None, candidate=None, prepared=None):
+                              confirmed=None, candidate=None, prepared=None, step=None):
         """通用任务：已确认 UID + 教材/练习快照 + 确定性安排，不调用模型。"""
         from app.schemas.learning_target import ResolveTarget
         from app.services.learning_agent_budget import new_policy
@@ -335,17 +343,37 @@ class LearningRunService:
                 raise HTTPException(409, "双链表指针目标请先在学习目标入口核对并确认")
         goal = body.goal
         options = {}
+        method = ""
         if confirmed:
             from app.services.learning_goal_focus import METHOD_NAMES
-            method = confirmed.plan.method
+            from app.schemas.learning_goal import GoalScope
+            method = step.method if step is not None else confirmed.plan.method
             goal = f"{candidate.section_name} · {METHOD_NAMES[method] if method else candidate.action}"
             options = {"method": method, "reading_only": confirmed.reading_only, "untimed": True,
                        "prepared": prepared}
         plan = await prepare_general(db, course, student, candidate, goal, body.minutes, body.request_id, **options)
         if confirmed:
-            plan.planning_input["confirmed_goal"] = {
-                **confirmed.model_dump(), "session_id": body.confirmed_goal.session_id,
+            bound_plan = confirmed.plan
+            if step is not None:
+                bound_plan = bound_plan.model_copy(update={
+                    "scope": GoalScope(
+                        status="resolved", kind="section", reason="confirmed_step",
+                        section_uid=candidate.section_uid or step.section_uid,
+                        section_name=candidate.section_name or step.title,
+                        message=f"已确认本节目标：{goal}。",
+                    ),
+                    "method": method,
+                    "action": METHOD_NAMES.get(method) or candidate.action,
+                    "action_options": [], "action_question": "",
+                    "method_options": [], "method_question": "",
+                })
+            confirmed_payload = {
+                **confirmed.model_dump(), "plan": bound_plan.model_dump(),
+                "session_id": body.confirmed_goal.session_id,
             }
+            if step is not None and step.action_option_id:
+                confirmed_payload["action_option_id"] = step.action_option_id
+            plan.planning_input["confirmed_goal"] = confirmed_payload
             plan.planning_input["bound_resources"] = {row.id: row.version for row in plan.resources}
         run = LearningRun(
             id=uid(), stu_id=student, course_id=body.course_id, goal=goal,

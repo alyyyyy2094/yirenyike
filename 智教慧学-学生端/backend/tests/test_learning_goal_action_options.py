@@ -3,8 +3,8 @@ import unittest
 
 from fastapi import HTTPException
 
-from app.schemas.learning_goal import ConfirmGoal, GoalSummary
-from app.services.learning_confirmed_goal import confirmed_from_plan
+from app.schemas.learning_goal import ConfirmGoal, GoalActionOption, GoalSummary
+from app.services.learning_confirmed_goal import confirmed_from_plan, selection_plans
 from app.services.learning_goal_plan import build_goal_plan
 from app.services.learning_target_service import build_index
 
@@ -59,6 +59,79 @@ class GoalActionOptions(unittest.TestCase):
         self.assertEqual(confirmed.plan.action, "计算哈夫曼树的带权路径长度 WPL")
         self.assertEqual(confirmed.plan.method, "")
         self.assertEqual(confirmed.plan.action_options, [])
+        self.assertEqual(confirmed.selections, [])
+
+    def test_multi_selection_keeps_legacy_plan_and_selections(self):
+        plan = plan_for("带我复习哈夫曼树")
+        confirmed = confirmed_from_plan(plan, ConfirmGoal(
+            expected_turn=1,
+            action_option_ids=["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"],
+        ))
+        self.assertEqual(confirmed.plan.action, "计算哈夫曼树的带权路径长度 WPL")
+        self.assertEqual(confirmed.plan.method, "")
+        self.assertEqual(confirmed.plan.action_options, [])
+        self.assertEqual([item.action_option_id for item in confirmed.selections],
+                         ["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"])
+        self.assertEqual([item.method for item in confirmed.selections], ["", "huffman_code"])
+        self.assertEqual(confirmed.reading_only, False)
+
+    def test_multi_selection_order_is_stable(self):
+        plan = plan_for("带我复习哈夫曼树")
+        first = confirmed_from_plan(plan, ConfirmGoal(
+            expected_turn=1,
+            action_option_ids=["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"],
+        ))
+        second = confirmed_from_plan(plan, ConfirmGoal(
+            expected_turn=1,
+            action_option_ids=["tree.huffman_wpl:huffman_code", "tree.huffman_wpl"],
+        ))
+        self.assertEqual(first.model_dump(exclude={"minutes"}), second.model_dump(exclude={"minutes"}))
+
+    def test_multi_selection_rejects_duplicate_and_unknown(self):
+        plan = plan_for("带我复习哈夫曼树")
+        for ids in (
+            ["tree.huffman_wpl", "tree.huffman_wpl"],
+            ["tree.huffman_wpl", "not-in-plan"],
+        ):
+            with self.subTest(ids=ids), self.assertRaises(HTTPException) as failure:
+                confirmed_from_plan(plan, ConfirmGoal(expected_turn=1, action_option_ids=ids))
+            self.assertEqual(failure.exception.status_code, 409)
+
+    def test_multi_selection_rejects_more_than_three(self):
+        plan = plan_for("带我复习哈夫曼树")
+        options = [GoalActionOption(
+            option_id=f"test.option{i}", name=f"选项{i}", action=f"动作{i}",
+            section_uid="s56", section_name="5.6 哈夫曼树与哈夫曼编码",
+            recommended=i == 0, evidence=f"完成选项{i}",
+        ) for i in range(4)]
+        plan = plan.model_copy(update={"action_options": options})
+        with self.assertRaises(HTTPException) as failure:
+            confirmed_from_plan(plan, ConfirmGoal(
+                expected_turn=1, action_option_ids=[item.option_id for item in options],
+            ))
+        self.assertEqual(failure.exception.status_code, 409)
+
+    def test_multi_selection_rejects_reading_only(self):
+        plan = plan_for("带我复习哈夫曼树")
+        with self.assertRaises(HTTPException) as failure:
+            confirmed_from_plan(plan, ConfirmGoal(
+                expected_turn=1,
+                action_option_ids=["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"],
+                accept_reading_only=True,
+            ))
+        self.assertEqual(failure.exception.status_code, 409)
+
+    def test_selection_plans_expand_per_selected_method(self):
+        plan = plan_for("带我复习哈夫曼树")
+        confirmed = confirmed_from_plan(plan, ConfirmGoal(
+            expected_turn=1,
+            action_option_ids=["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"],
+        ))
+        plans = selection_plans(confirmed)
+        self.assertEqual([item.action_option_id for item in plans],
+                         ["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"])
+        self.assertEqual([item.plan.method for item in plans], ["", "huffman_code"])
+        self.assertTrue(all(item.plan.scope.section_name == "5.6 哈夫曼树与哈夫曼编码" for item in plans))
 
     def test_confirm_huffman_coding_option_keeps_method(self):
         plan = plan_for("带我复习哈夫曼树")

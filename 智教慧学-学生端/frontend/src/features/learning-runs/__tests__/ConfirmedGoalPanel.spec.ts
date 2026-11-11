@@ -114,3 +114,34 @@ it('宽泛目标显示已审核安排并预选推荐项', async () => {
   expect(html).toContain('如果以上都不合适')
   expect(html).not.toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
 })
+
+it('多选安排提供复选框、全选本节和最多三项提示', async () => {
+  const html = await render({
+    scope: {
+      status: 'needs_clarification', kind: 'section', section_uid: 's56',
+      section_name: '5.6 哈夫曼树与哈夫曼编码', chapter_uid: null, chapter_name: null,
+      options: [], reason: 'action_required', message: '',
+    },
+    action: '复习', blockers: [], action_question: '请选择本次目标。',
+    action_options: [
+      {
+        option_id: 'tree.huffman_wpl', name: '计算哈夫曼树的带权路径长度 WPL',
+        action: '计算哈夫曼树的带权路径长度 WPL', method: '', node_uid: 'h', node_name: '哈夫曼树',
+        section_uid: 's56', section_name: '5.6 哈夫曼树与哈夫曼编码',
+        can_verify: true, recommended: true, reason: '本节推荐目标', evidence: 'WPL',
+      },
+      {
+        option_id: 'tree.huffman_wpl:huffman_code', name: '哈夫曼编码',
+        action: '哈夫曼编码', method: 'huffman_code', node_uid: 'h', node_name: '哈夫曼树',
+        section_uid: 's56', section_name: '5.6 哈夫曼树与哈夫曼编码',
+        can_verify: true, recommended: false, reason: '本节可选方法', evidence: '哈夫曼编码',
+      },
+    ],
+  })
+  expect(html).toContain('type="checkbox"')
+  expect(html).toContain('全选本节')
+  expect(html).toContain('最多选择 3 项')
+  expect(html).toContain('如果以上都不合适')
+  expect(html).not.toContain('只安排 Floyd 阅读')
+  expect(html).not.toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
+})

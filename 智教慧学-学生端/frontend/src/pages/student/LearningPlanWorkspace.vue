@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
-import LearningTasks from './LearningTasks.vue'
+import LearningWorkspace from '@/features/learning-runs/LearningWorkspace.vue'
 
 const route = useRoute()
 const showExistingPlans = computed(() => route.query.view === 'plans')
@@ -19,7 +19,7 @@ const ExistingPlans = defineAsyncComponent(() => import('./LearningPlan.vue'))
     </nav>
     <div class="plan-content">
       <ExistingPlans v-if="showExistingPlans" />
-      <LearningTasks v-else />
+      <LearningWorkspace v-else />
     </div>
   </div>
 </template>
