@@ -241,7 +241,9 @@ def classify_goal_scope(
         )
 
     if any(marker in text for marker in CHAPTER_MARKERS):
-        chapter, candidates, _ = resolve_chapter(index, text)
+        chapter, candidates, reason = resolve_chapter(index, text)
+        if chapter is None and reason == "chapter_missing" and summary.object.strip():
+            chapter, candidates, reason = resolve_chapter(index, summary.object)
         if chapter is not None:
             return _chapter_scope(chapter, "chapter_marker")
         rows = [row[2] for row in candidates] if candidates else [row[2] for row in _chapter_rows(index)]
