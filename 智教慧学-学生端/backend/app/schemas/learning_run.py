@@ -39,6 +39,8 @@ class PlanRunSource(RunBody):
 class ConfirmedGoalRef(RunBody):
     session_id: Annotated[str, Field(min_length=1, max_length=80)]
     version: Annotated[int, Field(ge=1)]
+    action_option_id: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    method: Annotated[str, Field(max_length=64)] | None = None
 
 
 class CreateRun(RunBody):

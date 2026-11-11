@@ -1,0 +1,126 @@
+<script setup lang="ts">
+import { computed, provide } from 'vue'
+import { History, RefreshCw, Sparkles, Target, Wrench } from 'lucide-vue-next'
+import GoalConversation from '@/features/learning-runs/GoalConversation.vue'
+import GoalCard from '@/features/learning-runs/GoalCard.vue'
+import LearningRoute from '@/features/learning-runs/LearningRoute.vue'
+import ActivityWorkspace from '@/features/learning-runs/ActivityWorkspace.vue'
+import DiagnosisDrawer from '@/features/learning-runs/DiagnosisDrawer.vue'
+import TutoringDrawer from '@/features/learning-runs/TutoringDrawer.vue'
+import TaskHistoryDrawer from '@/features/learning-runs/TaskHistoryDrawer.vue'
+import { learningWorkspaceKey } from '@/features/learning-runs/workspaceContext'
+import { useLearningWorkspace } from '@/features/learning-runs/useLearningWorkspace'
+import { WORKSPACE_STAGES, type WorkspaceStage } from '@/features/learning-runs/workspaceStage'
+import '@/features/learning-runs/learningWorkspace.css'
+
+const workspace = useLearningWorkspace()
+provide(learningWorkspaceKey, workspace)
+const {
+  router, tasks, currentRun, goal, goalSession, error, catalogError, listError, notice,
+  busy, busyText, pending, loading, reading, requestedTask, runs, mobileTab, stage,
+  diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, selectMobileTab,
+  statusLabel,
+} = workspace
+
+const stageIndex = computed(() => WORKSPACE_STAGES.findIndex(item => item.id === (stage.value as WorkspaceStage)))
+const recentRuns = computed(() => runs.value.slice(0, 3))
+const tabs: { id: 'chat' | 'route' | 'study' | 'diagnosis'; label: string }[] = [
+  { id: 'chat', label: '对话' }, { id: 'route', label: '路线' },
+  { id: 'study', label: '学习' }, { id: 'diagnosis', label: '诊断' },
+]
+</script>
+
+<template>
+  <div class="learning-workspace" :data-mobile-tab="mobileTab">
+    <header class="ws-topbar">
+      <div>
+        <p class="ws-eyebrow"><Sparkles :size="13" /> 学习工作台</p>
+        <h1>{{ currentRun ? '专注当前学习' : '今天想学什么？' }}</h1>
+        <p class="ws-subtitle">{{ currentRun?.goal || (goal && goal !== '独立完成二叉树的中序遍历' ? goal : '用自己的话说目标，系统会先理解再请你确认。') }}</p>
+      </div>
+      <div class="ws-actions">
+        <button :disabled="busy || loading || reading" @click="tasks.load"><RefreshCw :size="14" />刷新</button>
+        <button @click="openHistory"><History :size="14" />历史任务</button>
+        <button @click="router.push('/student/practice')"><Wrench :size="14" />去练习</button>
+      </div>
+    </header>
+
+    <ol class="ws-stage-rail" aria-label="学习阶段">
+      <li v-for="(item, index) in WORKSPACE_STAGES" :key="item.id" :class="{ active: stage === item.id, done: stageIndex > index }">
+        <span class="stage-index">{{ index + 1 }}</span>
+        <div><strong>{{ item.label }}</strong><small>{{ item.hint }}</small></div>
+      </li>
+    </ol>
+
+    <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
+    <div v-if="catalogError || listError" class="ws-note" role="alert">
+      <p v-if="catalogError">{{ catalogError }}</p><p v-if="listError">{{ listError }}</p>
+      <button :disabled="busy || loading || reading" @click="tasks.load">重新读取目录和列表</button>
+    </div>
+    <p v-if="notice" class="ws-note" role="status">{{ notice }}</p>
+    <p v-if="busy" class="ws-note" role="status">{{ busyText }}</p>
+    <div v-if="pending && !busy" class="ws-note pending" role="alert">
+      <span>上一次操作尚未确认，重试会沿用同一个请求。</span>
+      <button :disabled="busy" @click="tasks.retry">{{ busy ? '正在处理…' : '重试未确认操作' }}</button>
+    </div>
+    <p v-if="loading || reading" class="ws-muted" role="status">正在读取服务端学习任务…</p>
+
+    <section v-if="requestedTask && !currentRun" class="ws-card">
+      <template v-if="!loading && !reading"><h2>暂时无法打开这个任务</h2><p>请重试读取，或返回目标重新开始。</p></template>
+      <div class="ws-actions">
+        <button :disabled="busy || loading || reading" @click="tasks.load">重新读取任务</button>
+        <button @click="router.push('/student/plan')">返回学习目标</button>
+      </div>
+    </section>
+
+    <main v-else-if="!currentRun" class="ws-grid discover">
+      <section class="ws-col conversation-col">
+        <GoalCard v-if="goalSession?.plan" mode="confirm" />
+        <GoalConversation />
+      </section>
+      <aside class="ws-col route-col">
+        <LearningRoute mode="discover" />
+        <section v-if="recentRuns.length" class="ws-card recent-tasks" aria-label="最近任务">
+          <div class="ws-card-head">
+            <div>
+              <p class="ws-eyebrow"><Target :size="13" /> 最近任务</p>
+              <h2>接着上次继续</h2>
+            </div>
+            <button class="ws-btn small" @click="openHistory">全部任务</button>
+          </div>
+          <button v-for="run in recentRuns" :key="run.id" class="ws-task-card" @click="tasks.open(run)">
+            <div><strong>{{ run.goal }}</strong><span class="ws-badge">{{ statusLabel(run) }}</span></div>
+            <small>{{ run.minutes }} 分钟</small>
+          </button>
+        </section>
+      </aside>
+      <section v-if="mobileTab === 'study' || mobileTab === 'diagnosis'" class="ws-card mobile-placeholder">
+        <p class="ws-eyebrow">{{ mobileTab === 'study' ? '学习' : '诊断' }}</p>
+        <p v-if="mobileTab === 'study'">先从对话确认目标，或从路线中选择一个小节开始学习。</p>
+        <p v-else>先在路线中选择“诊断本节”，或提交作答后在任务进度中查看诊断。</p>
+        <button class="ws-btn primary" @click="selectMobileTab('chat')">回到对话</button>
+      </section>
+    </main>
+
+    <main v-else class="ws-grid execute">
+      <aside class="ws-col side-col">
+        <GoalCard mode="summary" />
+        <LearningRoute mode="execute" />
+      </aside>
+      <section class="ws-col activity-col">
+        <ActivityWorkspace />
+      </section>
+    </main>
+
+    <nav class="ws-mobile-tabs" aria-label="工作台视图">
+      <button v-for="tab in tabs" :key="tab.id" :class="{ active: mobileTab === tab.id }" @click="selectMobileTab(tab.id)">
+        {{ tab.label }}
+      </button>
+    </nav>
+
+    <div v-if="diagnosisOpen || tutoringOpen || historyOpen" class="ws-backdrop" @click="closeDrawers" />
+    <DiagnosisDrawer v-if="diagnosisOpen" />
+    <TutoringDrawer v-if="tutoringOpen" />
+    <TaskHistoryDrawer v-if="historyOpen" />
+  </div>
+</template>

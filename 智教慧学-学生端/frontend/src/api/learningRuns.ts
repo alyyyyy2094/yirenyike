@@ -257,12 +257,35 @@ export interface GoalPlan {
   verification_gap?: string | null
   evidence: string
 }
-export interface ConfirmedGoalRef { session_id: string; version: number }
-export interface ConfirmedGoal { version: number; plan: GoalPlan; minutes: number; reading_only: boolean }
+export interface ConfirmedGoalRef {
+  session_id: string
+  version: number
+  action_option_id?: string
+  method?: GoalMethod | ''
+}
+export interface GoalConfirmedSelection {
+  action_option_id: string
+  name: string
+  action: string
+  method: GoalMethod | ''
+  node_uid: string | null
+  node_name: string
+  section_uid: string | null
+  section_name: string | null
+  evidence: string
+}
+export interface ConfirmedGoal {
+  version: number
+  plan: GoalPlan
+  selections?: GoalConfirmedSelection[]
+  minutes: number
+  reading_only: boolean
+}
 export interface GoalConfirmation {
   expected_turn: number
   option_uid?: string
   action_option_id?: string
+  action_option_ids?: string[]
   method?: GoalMethod
   accept_reading_only: boolean
 }
@@ -274,6 +297,9 @@ export interface ConfirmedGoalStep {
   minutes: number
   state: 'start' | 'continue' | 'done' | 'later' | 'blocked'
   run_id: string | null
+  action_option_id?: string | null
+  method?: GoalMethod | ''
+  capability_id?: string | null
 }
 export interface ConfirmedGoalRoute {
   version: number

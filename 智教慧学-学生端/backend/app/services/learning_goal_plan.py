@@ -312,7 +312,7 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         "两道不同且未受助的 Floyd 指定轮次与最终距离矩阵题" if method == "floyd" else
         "可核对阅读完成；该方法暂无独立验证" if method in READING_ONLY_METHODS else
         f"两道不同且未受助的{METHOD_NAMES[method]}题" if method else
-        "完成阅读及两道未受助的哈夫曼树 WPL 题；编码不计独立验证"
+        "完成阅读及两道未受助的哈夫曼树 WPL 题"
         if (scope.section_name or "").startswith("5.6 ") else
         "完成小节活动及未受助独立验证"
     )

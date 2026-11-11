@@ -222,9 +222,14 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         return await self.req(f"goals/sessions/{session['id']}/route?version={session['current_turn']}", status=status)
 
     def create_body(self, session, step, **options):
+        confirmed_goal = dict(session_id=session["id"], version=session["current_turn"])
+        if step.get("action_option_id"):
+            confirmed_goal["action_option_id"] = step["action_option_id"]
+        if step.get("method"):
+            confirmed_goal["method"] = step["method"]
         return dict(course_id=10, request_id=str(uuid4()), goal=step["title"],
                     scope=step["scope"], scope_confirmed=True,
-                    confirmed_goal=dict(session_id=session["id"], version=session["current_turn"]), **options)
+                    confirmed_goal=confirmed_goal, **options)
 
     async def revise(self, session, message):
         return await self.req(f"goals/sessions/{session['id']}/messages", dict(message=message, request_id=str(uuid4())))
@@ -480,6 +485,61 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             else:
                 run = await self.answer(run, method="")
         self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_multi_selection_creates_independent_wpl_and_coding_tasks(self):
+        self.load_textbook_snapshot()
+        session = await self.confirm(
+            await self.goal("全面学习哈夫曼树"),
+            action_option_ids=["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"],
+        )
+        self.assertEqual(
+            [item["action_option_id"] for item in session["confirmed"]["selections"]],
+            ["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"],
+        )
+        route = await self.route(session)
+        self.assertEqual(len(route["steps"]), 2)
+        self.assertEqual(route["next_step"]["action_option_id"], "tree.huffman_wpl")
+        first = await self.adopt(await self.req("runs", self.create_body(session, route["next_step"])))
+        self.assertEqual(first["confirmed_goal"]["plan"]["method"], "")
+        self.assertIn("WPL", first["goal"])
+        while first["current_activity_id"]:
+            entered = await self.enter(first)
+            first = entered["run"]
+            first = await self.ack(first) if entered["content"].get("body") else await self.answer(first, method="")
+        self.assertEqual((first["phase"], first["independent_passed"]), ("verified", 2))
+
+        route = await self.route(session)
+        self.assertEqual(route["steps"][0]["state"], "done")
+        self.assertEqual(route["next_step"]["action_option_id"], "tree.huffman_wpl:huffman_code")
+        second = await self.adopt(await self.req("runs", self.create_body(session, route["next_step"])))
+        self.assertEqual(second["confirmed_goal"]["plan"]["method"], "huffman_code")
+        self.assertIn("哈夫曼编码", second["goal"])
+        while second["current_activity_id"]:
+            entered = await self.enter(second)
+            second = entered["run"]
+            second = await self.ack(second) if entered["content"].get("body") else await self.answer(second, method="huffman_code")
+        self.assertEqual((second["phase"], second["independent_passed"]), ("verified", 2))
+        self.assertIsNone((await self.route(session))["next_step"])
+
+    async def test_multi_selection_confirmation_is_idempotent_and_rejects_bad_options(self):
+        self.load_textbook_snapshot()
+        session = await self.goal("全面学习哈夫曼树")
+        options = dict(action_option_ids=["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"])
+        first = await self.confirm(session, **options)
+        second = await self.confirm(session, **options)
+        self.assertEqual(first["confirmed"]["selections"], second["confirmed"]["selections"])
+        for bad in (
+            ["tree.huffman_wpl", "tree.huffman_wpl"],
+            ["tree.huffman_wpl", "not-in-plan"],
+            ["tree.huffman_wpl", "tree.huffman_wpl:huffman_code", "third", "fourth"],
+        ):
+            with self.subTest(bad=bad):
+                await self.req(f"goals/sessions/{session['id']}/confirmation",
+                               dict(expected_turn=session["current_turn"], action_option_ids=bad), 409)
+        route = await self.route(second)
+        later = next(step for step in route["steps"]
+                     if step["action_option_id"] == "tree.huffman_wpl:huffman_code")
+        await self.req("runs", self.create_body(second, later), 409)
 
     async def test_fine_method_rules_can_complete(self):
         self.load_textbook_snapshot()

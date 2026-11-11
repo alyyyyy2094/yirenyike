@@ -117,14 +117,30 @@ class ConfirmGoal(GoalBody):
     expected_turn: Annotated[int, Field(ge=1)]
     option_uid: Annotated[str, Field(min_length=1, max_length=160)] | None = None
     action_option_id: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    action_option_ids: list[Annotated[str, Field(min_length=1, max_length=200)]] | None = None
     method: GoalMethod | None = None
     minutes: Annotated[int, Field(ge=1, le=120)] = 20
     accept_reading_only: bool = False
 
 
+class ConfirmedGoalSelection(GoalBody):
+    """多选确认时逐项保存的安排；单选取继续只用 plan 兼容旧客户端。"""
+
+    action_option_id: Annotated[str, Field(min_length=1, max_length=200)]
+    name: Annotated[str, Field(min_length=1, max_length=255)]
+    action: Annotated[str, Field(min_length=1, max_length=255)]
+    method: GoalMethod | Literal[""] = ""
+    node_uid: Annotated[str, Field(max_length=160)] | None = None
+    node_name: Annotated[str, Field(max_length=255)] = ""
+    section_uid: Annotated[str, Field(max_length=160)] | None = None
+    section_name: Annotated[str, Field(max_length=255)] | None = None
+    evidence: Annotated[str, Field(max_length=500)] = ""
+
+
 class ConfirmedGoal(GoalBody):
     version: int
     plan: GoalPlan
+    selections: list[ConfirmedGoalSelection] = Field(default_factory=list, max_length=3)
     minutes: int
     reading_only: bool = False
 
@@ -137,6 +153,9 @@ class GoalRouteStep(GoalBody):
     minutes: int
     state: Literal["start", "continue", "done", "later", "blocked"]
     run_id: str | None = None
+    action_option_id: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    method: GoalMethod | Literal[""] = ""
+    capability_id: str | None = None
 
 
 class ConfirmedGoalRoute(GoalBody):
