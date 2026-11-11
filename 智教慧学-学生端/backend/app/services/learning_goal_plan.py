@@ -23,6 +23,10 @@ METHODS = {
         r"(?:Floyd|弗洛伊德).{0,30}(?:每轮|每一轮|逐轮|各轮|每个中间|每一趟)"
         r"|(?:每轮|每一轮|逐轮|各轮|每个中间|每一趟).{0,30}(?:Floyd|弗洛伊德)", re.I),
     "dijkstra": re.compile(r"Dijkstra|迪杰斯特拉", re.I),
+    "preorder": re.compile(r"(?:先序|前序)(?:的)?遍历"),
+    "inorder": re.compile(r"中序(?:的)?遍历"),
+    "postorder": re.compile(r"后序(?:的)?遍历"),
+    "levelorder": re.compile(r"层次(?:的)?遍历|层序(?:的)?遍历|按层遍历"),
     "bracket_match": re.compile(r"括号(?:的)?匹配|括号(?:是否)?配对"),
     "binary_number": re.compile(
         r"(?:二叉树|[结节]点|父亲|双亲|孩子).{0,20}编号|编号.{0,15}(?:[结节]点|二叉树)"),
@@ -36,6 +40,7 @@ METHODS = {
 }
 METHOD_SECTION = {**dict.fromkeys(("bfs", "dfs"), "6.3"),
                   **dict.fromkeys(("floyd", "floyd_each", "dijkstra"), "6.5"),
+                  **dict.fromkeys(("preorder", "inorder", "postorder", "levelorder"), "5.3"),
                   **dict.fromkeys(("bracket_match",), "3.2"),
                   **dict.fromkeys(("binary_number",), "5.2"),
                   **dict.fromkeys(("quick_partition",), "8.3"),

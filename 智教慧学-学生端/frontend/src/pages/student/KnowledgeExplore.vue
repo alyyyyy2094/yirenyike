@@ -68,7 +68,7 @@
         <article v-for="chapter in chapterOptions" :key="chapter.value" class="textbook-chapter">
           <div class="textbook-chapter-heading">
             <h3>{{ chapter.label }}</h3>
-            <router-link v-if="currentCourseId" class="aly-btn-ghost" :to="{ path: '/student/plan', query: { chapter: chapter.label, course: currentCourseId } }">查看本章学习清单</router-link>
+            <router-link v-if="currentCourseId" class="aly-btn-ghost" :to="{ path: '/student/plan', query: { chapter: chapter.label, course: currentCourseId } }">复习本章</router-link>
           </div>
           <ul v-if="chapter.children?.length">
             <li v-for="section in chapter.children" :key="section.value">{{ section.label }}</li>

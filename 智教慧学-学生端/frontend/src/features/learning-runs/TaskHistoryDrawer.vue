@@ -34,8 +34,8 @@ const {
           <strong>{{ run.goal }}</strong>
           <span class="ws-badge" :class="{ accent: run.id === currentRun?.id }">{{ statusLabel(run) }}</span>
         </div>
-        <small v-if="run.completion_policy.completion_mode === 'learned'">阅读/练习完成<span v-if="!run.confirmed_goal"> · {{ run.minutes }} 分钟</span></small>
-        <small v-else>独立验证 {{ run.independent_passed }} / {{ checkCount(run) }}<span v-if="!run.confirmed_goal"> · {{ run.minutes }} 分钟</span></small>
+        <small v-if="run.completion_policy.completion_mode === 'learned'">阅读/练习完成</small>
+        <small v-else>独立验证 {{ run.independent_passed }} / {{ checkCount(run) }}</small>
       </button>
     </div>
   </aside>

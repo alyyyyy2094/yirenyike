@@ -859,6 +859,20 @@ def _postorder(node):
     return _postorder(node.left) + _postorder(node.right) + [node.value]
 
 
+def _levelorder(node):
+    if node is None:
+        return []
+    result, queue = [], [node]
+    while queue:
+        current = queue.pop(0)
+        result.append(current.value)
+        if current.left is not None:
+            queue.append(current.left)
+        if current.right is not None:
+            queue.append(current.right)
+    return result
+
+
 def _tree_text(node) -> str:
     if node is None:
         return "空"
@@ -867,13 +881,16 @@ def _tree_text(node) -> str:
     return f"{node.value}({_tree_text(node.left)},{_tree_text(node.right)})"
 
 
-def _section_5_3(seed: str, difficulty: int) -> VerificationInstance:
+def _section_5_3(seed: str, difficulty: int, mode: str | None = None, *,
+                 method: str = "", rule_id: str = "section.5.3.v1") -> VerificationInstance:
     rng = random.Random(f"5.3:{seed}")
     values = rng.sample(range(10, 99), rng.randint(5, 8))
     tree = _build_bin(values, rng)
     modes = {"pre": _preorder(tree), "in": _inorder(tree), "post": _postorder(tree)}
-    mode = rng.choice(["pre", "in", "post"])
-    labels = {"pre": "先序", "in": "中序", "post": "后序"}
+    if mode == "level":
+        modes["level"] = _levelorder(tree)
+    mode = mode or rng.choice(["pre", "in", "post"])
+    labels = {"pre": "先序", "in": "中序", "post": "后序", "level": "层次"}
     correct = _seq(modes[mode])
     others = [_seq(value) for key, value in modes.items() if key != mode]
     distractors = _distinct(correct, others + [
@@ -884,13 +901,18 @@ def _section_5_3(seed: str, difficulty: int) -> VerificationInstance:
         f"二叉树的结构为 {tree_text}（括号内依次为左、右子树，空子树记为“空”）。"
         f"{labels[mode]}遍历序列是（ ）。"
     )
+    instance = {"values": values, "tree": tree_text, "mode": mode,
+                "pre": modes["pre"], "in": modes["in"], "post": modes["post"]}
+    if mode == "level":
+        instance["level"] = modes["level"]
+    if method:
+        instance["method"] = method
+    hint = ("层次：逐层从左到右；先序：根左右；中序：左根右；后序：左右根。"
+            if mode == "level" else "先序：根左右；中序：左根右；后序：左右根。")
     return _make(
-        "section.5.3.v1", "section.5.3", question, correct, distractors,
-        f"按{labels[mode]}遍历规则递归访问左右子树，得到 {correct}。",
-        "先序：根左右；中序：左根右；后序：左右根。",
-        {"values": values, "tree": tree_text, "mode": mode,
-         "pre": modes["pre"], "in": modes["in"], "post": modes["post"]},
-        difficulty, seed,
+        rule_id, "section.5.3", question, correct, distractors,
+        f"按{labels[mode]}遍历规则访问，得到 {correct}。", hint,
+        instance, difficulty, seed,
     )
 
 
@@ -2035,9 +2057,21 @@ def _doubly_generator(method: str):
     return lambda seed, difficulty: _doubly_pointer_instance(seed, difficulty, method)
 
 
+def _traversal_generator(method: str):
+    mode = {"preorder": "pre", "inorder": "in", "postorder": "post", "levelorder": "level"}[method]
+    rule_id = f"section.5.3.{method}.v1"
+    return lambda seed, difficulty: _section_5_3(
+        seed, difficulty, mode, method=method, rule_id=rule_id,
+    )
+
+
 METHOD_RULES = {
     "floyd": ("section.6.5.floyd.v1", _floyd_matrix_instance),
     "floyd_each": ("section.6.5.floyd_each.v1", _floyd_each_instance),
+    "preorder": ("section.5.3.preorder.v1", _traversal_generator("preorder")),
+    "inorder": ("section.5.3.inorder.v1", _traversal_generator("inorder")),
+    "postorder": ("section.5.3.postorder.v1", _traversal_generator("postorder")),
+    "levelorder": ("section.5.3.levelorder.v1", _traversal_generator("levelorder")),
     "bracket_match": ("section.3.2.bracket_match.v1", _bracket_match_instance),
     "binary_number": ("section.5.2.binary_number.v1", _binary_number_instance),
     "quick_partition": ("section.8.3.quick_partition.v1", _quick_partition_instance),

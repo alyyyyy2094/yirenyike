@@ -42,8 +42,22 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     understanding.value?.scope ?? goalSession.value?.scope ?? null
   )
   let epoch = 0
+  let goalWriteLocked = false
   onScopeDispose(() => { epoch += 1 })
+  /** 提交后清空输入框，但不触发“重新编辑目标”的会话重置。 */
+  function clearGoalInput() {
+    if (!goal.value) return
+    goalWriteLocked = true
+    goal.value = ''
+  }
+  /** 点“修改目标”时回填原话，同样不重置当前会话。 */
+  function restoreGoalInput(text: string) {
+    if (!text || goal.value === text) return
+    goalWriteLocked = true
+    goal.value = text
+  }
   watch([goal, courseId, () => auth.token], () => {
+    if (goalWriteLocked) { goalWriteLocked = false; return }
     epoch += 1
     understanding.value = null
     goalSession.value = null
@@ -209,7 +223,12 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
           ? failure.response.data.detail
           : '目标理解失败，请重试。'
       }
-    } finally { if (started === epoch) resolving.value = false }
+    } finally {
+      if (started === epoch) {
+        resolving.value = false
+        if (!error.value) clearGoalInput()
+      }
+    }
   }
 
   /** 回答当前澄清问题；只有变为 intent 时才进入目标解析。 */
@@ -278,17 +297,47 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     try {
       const session = await learningRunsApi.readGoalSession(saved.id)
       if (restoreEpoch !== epoch || session.status === 'failed') return
-      if (saved.goal) goal.value = saved.goal
+      if (saved.goal) restoreGoalInput(saved.goal)
       const started = ++epoch
       goalSession.value = session
       rememberSession(session)
       const understood = sessionUnderstanding(session)
       if (session.status === 'clarify' || session.plan) {
         understanding.value = understood
+        clearGoalInput()
         return
       }
       await applyUnderstanding(understood, started)
+      if (!error.value) clearGoalInput()
     } catch { /* 恢复失败不覆盖当前输入，用户仍可重新理解。 */ }
+  }
+
+  /** 点“开始新目标”时彻底清掉旧会话，避免旧目标卡在发现页重新出现。 */
+  function resetGoal() {
+    epoch += 1
+    goalWriteLocked = true
+    goal.value = ''
+    goalSession.value = null
+    understanding.value = null
+    resolution.value = null
+    targetResolution.value = null
+    selectedScope.value = ''
+    selectedTargetUid.value = ''
+    selectedSectionUid.value = ''
+    confirmedScope.value = false
+    targetConfirmed.value = false
+    clarificationAnswer.value = ''
+    error.value = ''
+    try {
+      const key = accountStorageKey(`goal-session:${courseId.value ?? ''}`)
+      if (key) sessionStorage.removeItem(key)
+    } catch { /* 存储不可用时不阻断新目标。 */ }
+  }
+
+  /** 点“修改目标”：清掉当前草案并把原话放回输入框，允许重新理解。 */
+  function editGoal(text: string) {
+    resetGoal()
+    if (text) goal.value = text
   }
 
   function acceptConfirmedSession(session: GoalSession) {
@@ -334,5 +383,6 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     selectedScope, selectedTargetUid, selectedSectionUid,
     selectedTopic, selectedTarget, sectionOptions, targetCandidates,
     confirmedScope, targetConfirmed, resolving, resolve, startSession, clarify, restoreSession, selectSection,
+    clearGoalInput, restoreGoalInput, resetGoal, editGoal,
   }
 }

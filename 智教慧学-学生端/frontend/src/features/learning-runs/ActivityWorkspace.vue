@@ -2,6 +2,7 @@
 import { nextTick, ref, watch } from 'vue'
 import chickOriginal from '@/assets/ip/chick-original.jpg'
 import { BookOpen, CheckCircle2, MessageCircle, RotateCcw, Stethoscope } from 'lucide-vue-next'
+import { displayActivityTitle } from './displayTitle'
 import LearningMarkdown from './LearningMarkdown.vue'
 import LearningDecisionHistory from './LearningDecisionHistory.vue'
 import ReadingPane from './ReadingPane.vue'
@@ -57,7 +58,7 @@ function tutoringCount(activityId: string) {
       </div>
       <p>{{ currentRun.proposal.goal_summary }}</p>
       <ol class="activity-list">
-        <li v-for="(activity, index) in currentRun.proposal.activities" :key="index"><span>{{ modeLabels[activity.mode] }}</span>{{ activity.title }}</li>
+        <li v-for="(activity, index) in currentRun.proposal.activities" :key="index"><span>{{ modeLabels[activity.mode] }}</span>{{ displayActivityTitle(activity.title) }}</li>
       </ol>
       <button class="ws-btn primary" :disabled="disabled" @click="tasks.control('confirm')"><CheckCircle2 :size="14" />确认并开始</button>
     </section>
@@ -80,7 +81,7 @@ function tutoringCount(activityId: string) {
     <section v-if="pendingEffects.length" class="ws-card">
       <h2>答案已保存，部分结果待同步</h2>
       <p>恢复只补齐缺失的学习记录与进度。</p>
-      <button v-for="activity in pendingEffects" :key="activity.id" :disabled="disabled" @click="tasks.recover(activity.attempt!.id)">恢复「{{ activity.title }}」结果</button>
+      <button v-for="activity in pendingEffects" :key="activity.id" :disabled="disabled" @click="tasks.recover(activity.attempt!.id)">恢复「{{ displayActivityTitle(activity.title) }}」结果</button>
     </section>
 
     <section v-if="lastResult" ref="resultElement" class="ws-card result-card" aria-live="polite">
@@ -88,7 +89,7 @@ function tutoringCount(activityId: string) {
         <h2>{{ lastResult.receipt.correct ? '本次作答正确' : '本次作答还需练习' }}</h2>
         <span class="ws-badge" :class="lastResult.receipt.correct ? 'green' : 'orange'">{{ lastResult.receipt.correct ? '正确' : '待练习' }}</span>
       </div>
-      <p v-if="resultActivity" class="ws-muted">对应活动：{{ resultActivity.title }}</p>
+      <p v-if="resultActivity" class="ws-muted">对应活动：{{ displayActivityTitle(resultActivity.title) }}</p>
       <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p>
       <LearningMarkdown :content="lastResult.explanation" />
       <div v-if="lastResult.diagnosis" class="diagnosis-block">
@@ -106,7 +107,7 @@ function tutoringCount(activityId: string) {
       <div class="ws-card-head">
         <div>
           <p class="ws-eyebrow"><BookOpen :size="13" /> {{ modeLabels[currentActivity.mode] }}</p>
-          <h2>{{ currentActivity.title }}</h2>
+          <h2>{{ displayActivityTitle(currentActivity.title) }}</h2>
         </div>
         <span class="ws-badge">{{ activityStatus[currentActivity.status] ?? currentActivity.status }}</span>
       </div>
@@ -162,19 +163,16 @@ function tutoringCount(activityId: string) {
     </section>
 
     <details v-if="currentRun && (currentRun.explanation || currentRun.agent_budget || currentRun.tutoring_budget || currentRun.decisions?.length || currentRun.scope.startsWith('node:'))" class="ws-card task-info">
-      <summary>任务信息、额度与补习建议</summary>
+      <summary>任务信息</summary>
       <template v-if="currentRun.explanation">
         <h3>规划依据与安排</h3>
         <p v-for="line in currentRun.explanation.analysis" :key="line">{{ line }}</p>
         <p>{{ currentRun.explanation.arrangement }}</p>
         <p>{{ currentRun.explanation.completion }}</p>
         <small class="ws-muted">{{ currentRun.explanation.basis_status }}</small>
-        <p v-if="currentRun.scope === 'stack.lifo'" class="ws-muted">这份安排不能确定具体卡点；作答后可在诊断中核验相关前置能力，再查看针对性建议。</p>
       </template>
       <LearningDecisionHistory :run="currentRun" :disabled="disabled" @adjust="tasks.adjust" />
-      <p v-if="currentRun.tutoring_budget" class="ws-muted">本任务 AI 辅导还可请求 {{ currentRun.tutoring_budget.remaining }} 次<span v-if="currentRun.tutoring_budget.activity_limit">，每活动调用上限 {{ currentRun.tutoring_budget.activity_limit }} 次</span>；失败、超时及待确认请求均占调用额度。</p>
-      <p v-if="currentRun.tutoring_budget?.reserved !== undefined" class="ws-muted">已预留 {{ currentRun.tutoring_budget.reserved }} 次 · 已保存回答 {{ currentRun.tutoring_budget.completed }} 条 · 失败或过期 {{ currentRun.tutoring_budget.failed }} 次 · 待确认 {{ currentRun.tutoring_budget.pending }} 次。已知实际模型请求 {{ currentRun.tutoring_budget.known_model_requests }} 次，另有 {{ currentRun.tutoring_budget.unknown_reservations }} 次预留尚无可核验用量。已保存回答不代表已经掌握。</p>
-      <p v-if="currentRun.scope.startsWith('node:')" class="ws-muted">通用任务辅导只使用当前活动、已提交回执和同图本人可见教材/审核资源；模型回答不代表已掌握，独立验证仍按 2 道未受助变式。</p>
+      <p v-if="currentRun.tutoring_budget" class="ws-muted">AI 辅导剩余 {{ currentRun.tutoring_budget.remaining }} 次。</p>
     </details>
   </div>
 </template>

@@ -156,6 +156,9 @@ async def _upsert_resource(db, *, course, scope: str, code: str, title: str, kin
             course_id=course.course_id, code=code, scope=scope,
         )
         db.add(row)
+    else:
+        # 标题只用于展示；保留既有标题，避免仅因去内部哈希让旧任务绑定版本失效。
+        title = row.title
     row.title, row.kind, row.content, row.modes = title, kind, content, modes
     row.tree_shape_id, row.difficulty, row.estimated_minutes = None, difficulty, minutes
     row.reviewed, row.review_source = True, review_source
@@ -201,6 +204,55 @@ def reading_excerpt(text: str, method: str = "") -> str:
     return excerpt[:last_sentence + 1] if last_sentence >= 0 else ""
 
 
+def _format_reading_text(text: str) -> str:
+    """整理教材里的紧贴列表和多余空行，让 Markdown 正常分段。"""
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = re.sub(r"：(\d+\.\s)", r"：\n\n\1", text)
+    text = re.sub(r"：(- )", r"：\n\n\1", text)
+    text = re.sub(r"([^\n])\n(- )", r"\1\n\n\2", text)
+    return text.strip()
+
+
+def _clean_textbook_body(text: str, section_name: str) -> str:
+    """去掉切片开头重复的小节标题；教材切片常把标题和正文连在同一行。"""
+    text = (text or "").strip()
+    if not text:
+        return ""
+    heading = re.match(r"^#{1,6}\s*", text)
+    if heading:
+        text = text[heading.end():].lstrip()
+        if text.startswith(section_name):
+            text = text[len(section_name):].lstrip()
+    elif text.startswith(section_name):
+        text = text[len(section_name):].lstrip()
+    return _format_reading_text(text)
+
+
+def _overlap_size(left: str, right: str, minimum: int = 12) -> int:
+    """教材切片是重叠窗口；返回相邻正文的最长后缀/前缀重叠。"""
+    for size in range(min(len(left), len(right)), minimum - 1, -1):
+        if left[-size:] == right[:size]:
+            return size
+    return 0
+
+
+def _merge_textbook_bodies(rows, section_name: str) -> str:
+    """合并同一小节的重叠切片，避免阅读活动出现重复段落。"""
+    bodies = [_clean_textbook_body(body, section_name) for _, body in rows]
+    merged = ""
+    for body in bodies:
+        if not body:
+            continue
+        if not merged:
+            merged = body
+            continue
+        overlap = _overlap_size(merged, body)
+        merged += body[overlap:] if overlap else f"\n\n{body}"
+    merged = _format_reading_text(merged)
+    return f"## {section_name}\n\n{merged}" if merged else ""
+
+
 async def _reading_resources(db, course, student: int, candidate: TargetCandidate, limit: int,
                              method: str = "", *, prepared: ConfirmedInputs | None = None) -> list[LearningResource]:
     section_name = (candidate.section_name or "").strip()
@@ -210,26 +262,41 @@ async def _reading_resources(db, course, student: int, candidate: TargetCandidat
               await textbook_rows(db, course, student, section_name, method))[:max(1, limit)]
     if not usable:
         raise HTTPException(409, "本小节教材当前不可见或缺失，暂不能开始通用任务")
-    result = []
-    for index, (chunk, body) in enumerate(usable, 1):
+    if method:
+        chunk, body = usable[0]
         content = {
-            "body": body,
+            "body": _clean_textbook_body(body, section_name),
             "source": {
                 "kind": "textbook_chunk",
                 "chunk_id": chunk.id,
                 "chapter_path": (chunk.chunk_metadata or {}).get("chapter_path"),
             },
+            "method": method,
         }
-        if method:
-            content["method"] = method
-        title = f"{section_name} · 教材" + (f" {index}/{len(usable)}" if len(usable) > 1 else "")
-        result.append(await _upsert_resource(
+        return [await _upsert_resource(
             db, course=course, scope=f"node:{candidate.node_uid}",
-            code=f"general:{candidate.capability_id}:{method + ':' if method else ''}textbook:{chunk.id}",
-            title=title, kind="material", content=content,
+            # v2 使用清洗后的正文；保留 v1 资源给已绑定旧任务，避免仅因排版更新使旧任务失效。
+            code=f"general:{candidate.capability_id}:textbook:v2:{chunk.id}",
+            title=f"{section_name} · 教材", kind="material", content=content,
             modes=["learn"], difficulty=None, minutes=4, review_source="general-textbook-v1",
-        ))
-    return result
+        )]
+    chunk_ids = [chunk.id for chunk, _ in usable]
+    digest = sha256(",".join(str(value) for value in chunk_ids).encode("utf-8")).hexdigest()[:12]
+    content = {
+        "body": _merge_textbook_bodies(usable, section_name),
+        "source": {
+            "kind": "textbook_chunk",
+            "chunk_id": chunk_ids[0],
+            "chunk_ids": chunk_ids,
+            "chapter_path": (usable[0][0].chunk_metadata or {}).get("chapter_path"),
+        },
+    }
+    return [await _upsert_resource(
+        db, course=course, scope=f"node:{candidate.node_uid}",
+        code=f"general:{candidate.capability_id}:textbook:merged:{digest}",
+        title=f"{section_name} · 教材", kind="material", content=content,
+        modes=["learn"], difficulty=None, minutes=8, review_source="general-textbook-v1",
+    )]
 
 
 async def _practice_resources(db, course, candidate: TargetCandidate, capability,
@@ -279,7 +346,7 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
     return await _upsert_resource(
         db, course=course, scope=f"node:{candidate.node_uid}",
         code=code,
-        title=f"{METHOD_NAMES[method] if method else candidate.action or candidate.capability_id} · {suffix} {instance.signature[:6]}",
+        title=f"{METHOD_NAMES[method] if method else candidate.action or candidate.capability_id} · {suffix}",
         kind="question", content=content, modes=[mode],
         difficulty=instance.difficulty, minutes=3, review_source="general-rule-v1",
     )

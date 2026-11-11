@@ -50,11 +50,10 @@ it('展示整门课路线、个人摘要与下一步', async () => {
   const html = await renderToString(createSSRApp({ render: () => h(CourseRoutePanel, { route }) }))
   expect(html).toContain('整门课路线')
   expect(html).toContain('数据结构 · 4 个小节')
-  expect(html).toContain('共 60 分钟、约 3 次')
+  expect(html).not.toContain('分钟')
   expect(html).toContain('开始路线下一步：第1章 绪论 1.1 数据结构的基本概念')
   expect(html).toContain('第6章 图')
   expect(html).toContain('查看本章路线')
-  expect(html).toContain('每步仍是单节任务')
 })
 
 it('多章路线使用多章标题', async () => {

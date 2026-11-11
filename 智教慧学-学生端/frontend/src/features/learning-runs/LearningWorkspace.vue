@@ -4,6 +4,7 @@ import { History, RefreshCw, Sparkles, Target, Wrench } from 'lucide-vue-next'
 import GoalConversation from '@/features/learning-runs/GoalConversation.vue'
 import GoalCard from '@/features/learning-runs/GoalCard.vue'
 import LearningRoute from '@/features/learning-runs/LearningRoute.vue'
+import ConfirmedRoutePanel from '@/features/learning-runs/ConfirmedRoutePanel.vue'
 import ActivityWorkspace from '@/features/learning-runs/ActivityWorkspace.vue'
 import DiagnosisDrawer from '@/features/learning-runs/DiagnosisDrawer.vue'
 import TutoringDrawer from '@/features/learning-runs/TutoringDrawer.vue'
@@ -36,7 +37,7 @@ const tabs: { id: 'chat' | 'route' | 'study' | 'diagnosis'; label: string }[] = 
       <div>
         <p class="ws-eyebrow"><Sparkles :size="13" /> 学习工作台</p>
         <h1>{{ currentRun ? '专注当前学习' : '今天想学什么？' }}</h1>
-        <p class="ws-subtitle">{{ currentRun?.goal || (goal && goal !== '独立完成二叉树的中序遍历' ? goal : '用自己的话说目标，系统会先理解再请你确认。') }}</p>
+        <p class="ws-subtitle">{{ currentRun?.goal || goalSession?.original_goal || goal || '用自己的话说目标，系统会先理解再请你确认。' }}</p>
       </div>
       <div class="ws-actions">
         <button :disabled="busy || loading || reading" @click="tasks.load"><RefreshCw :size="14" />刷新</button>
@@ -76,10 +77,7 @@ const tabs: { id: 'chat' | 'route' | 'study' | 'diagnosis'; label: string }[] = 
     <main v-else-if="!currentRun" class="ws-grid discover">
       <section class="ws-col conversation-col">
         <GoalCard v-if="goalSession?.plan" mode="confirm" />
-        <GoalConversation />
-      </section>
-      <aside class="ws-col route-col">
-        <LearningRoute mode="discover" />
+        <GoalConversation v-else />
         <section v-if="recentRuns.length" class="ws-card recent-tasks" aria-label="最近任务">
           <div class="ws-card-head">
             <div>
@@ -90,14 +88,14 @@ const tabs: { id: 'chat' | 'route' | 'study' | 'diagnosis'; label: string }[] = 
           </div>
           <button v-for="run in recentRuns" :key="run.id" class="ws-task-card" @click="tasks.open(run)">
             <div><strong>{{ run.goal }}</strong><span class="ws-badge">{{ statusLabel(run) }}</span></div>
-            <small>{{ run.minutes }} 分钟</small>
           </button>
         </section>
-      </aside>
-      <section v-if="mobileTab === 'study' || mobileTab === 'diagnosis'" class="ws-card mobile-placeholder">
-        <p class="ws-eyebrow">{{ mobileTab === 'study' ? '学习' : '诊断' }}</p>
-        <p v-if="mobileTab === 'study'">先从对话确认目标，或从路线中选择一个小节开始学习。</p>
-        <p v-else>先在路线中选择“诊断本节”，或提交作答后在任务进度中查看诊断。</p>
+      </section>
+      <section v-if="mobileTab === 'route' || mobileTab === 'study' || mobileTab === 'diagnosis'" class="ws-card mobile-placeholder">
+        <p class="ws-eyebrow">{{ mobileTab === 'route' ? '路线' : mobileTab === 'study' ? '学习' : '诊断' }}</p>
+        <p v-if="mobileTab === 'route'">确认目标后显示学习路线。</p>
+        <p v-else-if="mobileTab === 'study'">确认目标后进入学习活动。</p>
+        <p v-else>提交作答后可查看诊断。</p>
         <button class="ws-btn primary" @click="selectMobileTab('chat')">回到对话</button>
       </section>
     </main>
@@ -105,7 +103,8 @@ const tabs: { id: 'chat' | 'route' | 'study' | 'diagnosis'; label: string }[] = 
     <main v-else class="ws-grid execute">
       <aside class="ws-col side-col">
         <GoalCard mode="summary" />
-        <LearningRoute mode="execute" />
+        <ConfirmedRoutePanel />
+        <LearningRoute />
       </aside>
       <section class="ws-col activity-col">
         <ActivityWorkspace />

@@ -162,6 +162,7 @@ export function useLearningRuns() {
     error.value = ''
     pending.value = operation
     storePending()
+    let adopted: LearningRun | null = null
     try {
       const result = await learningRunsApi.mutate(operation.path, operation.body)
       if (started !== epoch) return
@@ -175,6 +176,7 @@ export function useLearningRuns() {
       const run = wrapped ? wrapped.run : result as LearningRun
       if (currentRun.value?.id === run.id && currentRun.value.version > run.version) return
       adopt(run)
+      adopted = run
       if (wrapped && 'content' in wrapped) {
         view.value = wrapped.content && run.current_activity_id ? { activityId: run.current_activity_id, content: wrapped.content } : null
         hint.value = ''
@@ -201,16 +203,24 @@ export function useLearningRuns() {
         if (started === epoch && navigation === startedNavigation && !error.value) error.value = conflict
       }
     } finally { if (started === epoch) busy.value = false }
+    return adopted
   }
   function command(path: string, extra: Record<string, unknown> = {}) {
     if (!currentRun.value || pending.value || reading.value) return
     return mutate({ path, body: { request_id: crypto.randomUUID(), expected_version: currentRun.value.version, ...extra } })
   }
-  function create(goal: string, courseId: number, minutes: number | undefined, scopeConfirmed: boolean, scope = 'binary_tree.inorder', source?: LearningSourceRef, confirmedGoal?: ConfirmedGoalRef) {
+  async function create(goal: string, courseId: number, scopeConfirmed: boolean, scope = 'binary_tree.inorder', source?: LearningSourceRef, confirmedGoal?: ConfirmedGoalRef) {
     if (pending.value || loading.value || catalogError.value || !goal.trim() || !scopeConfirmed) return
-    return mutate({ path: '/learning/runs', body: { request_id: crypto.randomUUID(), course_id: courseId, goal: goal.trim(),
-      scope, scope_confirmed: true, ...(minutes === undefined ? {} : { minutes }), ...(source ? { source } : {}),
+    const run = await mutate({ path: '/learning/runs', body: { request_id: crypto.randomUUID(), course_id: courseId, goal: goal.trim(),
+      scope, scope_confirmed: true, ...(source ? { source } : {}),
       ...(confirmedGoal ? { confirmed_goal: confirmedGoal } : {}) } })
+    if (confirmedGoal && run?.status === 'awaiting_confirmation' && run.proposal) {
+      // 目标已确认；本次安排直接落库并开始，避免再让学生确认一次。
+      await mutate({ path: `/learning/runs/${run.id}/commands`, body: {
+        request_id: crypto.randomUUID(), expected_version: run.version,
+        action: 'confirm', decision_id: run.proposal.decision_id,
+      } })
+    }
   }
   function resolveSource() {
     if (currentRun.value?.status === 'completed' && currentRun.value.source?.kind === 'stuck_point' && currentRun.value.source.can_resolve)

@@ -1,7 +1,10 @@
 """细方法确定性规则：目标路由、规则注册、变式签名与关键算法口径。"""
 import unittest
 
+from types import SimpleNamespace
+
 from app.schemas.learning_goal import GoalSummary
+from app.services.learning_general_resources import _merge_textbook_bodies
 from app.services.learning_goal_focus import known_focus_gaps
 from app.services.learning_goal_plan import build_goal_plan
 from app.services.learning_section_rules import _partition_once
@@ -12,6 +15,7 @@ from app.services.learning_verification_rules import generate_variants, method_r
 SECTIONS = (
     "3.2 栈的应用",
     "5.2 二叉树的定义、性质与存储",
+    "5.3 二叉树的遍历",
     "5.6 哈夫曼树与哈夫曼编码",
     "6.4 最小生成树",
     "6.5 最短路径",
@@ -32,6 +36,10 @@ GRAPH = {
     ],
 }
 METHOD_CASES = (
+    ("独立完成中序遍历", "inorder", "section.5.3", "5.3"),
+    ("独立完成先序遍历", "preorder", "section.5.3", "5.3"),
+    ("独立完成后序遍历", "postorder", "section.5.3", "5.3"),
+    ("按层次遍历二叉树", "levelorder", "section.5.3", "5.3"),
     ("括号匹配", "bracket_match", "section.3.2", "3.2"),
     ("完全二叉树的编号和结点数", "binary_number", "section.5.2", "5.2"),
     ("快速排序第一次划分", "quick_partition", "section.8.3", "8.3"),
@@ -89,6 +97,20 @@ class MethodRuleTests(unittest.TestCase):
 
     def test_quick_partition_uses_low_high_first_pivot(self):
         self.assertEqual(_partition_once([5, 3, 8, 1, 9, 2]), [2, 3, 1, 5, 9, 8])
+
+
+class TextbookMergeTests(unittest.TestCase):
+    def test_overlapping_chunks_merge_once_and_keep_one_heading(self):
+        rows = [
+            (SimpleNamespace(id=1), "### 5.6 哈夫曼树与哈夫曼编码**路径**是分支序列。**WPL** 是叶子带权路径长度之和。"),
+            (SimpleNamespace(id=2), "### 5.6 哈夫曼树与哈夫曼编码**WPL** 是叶子带权路径长度之和。**哈夫曼树**是 WPL 最小的二叉树。"),
+            (SimpleNamespace(id=3), "**哈夫曼树**是 WPL 最小的二叉树。哈夫曼编码把字符作为叶子。"),
+        ]
+        merged = _merge_textbook_bodies(rows, "5.6 哈夫曼树与哈夫曼编码")
+        self.assertTrue(merged.startswith("## 5.6 哈夫曼树与哈夫曼编码\n\n**路径**"))
+        self.assertEqual(merged.count("WPL** 是叶子带权路径长度之和"), 1)
+        self.assertEqual(merged.count("哈夫曼树**是 WPL 最小的二叉树"), 1)
+        self.assertNotIn("###", merged)
 
 
 if __name__ == "__main__":

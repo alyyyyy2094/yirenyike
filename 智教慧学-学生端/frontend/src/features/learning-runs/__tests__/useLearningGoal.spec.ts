@@ -329,6 +329,16 @@ it('顺序小节目标保留步骤并跳过单节解析', async () => {
   expect(context.resolve).not.toHaveBeenCalled()
 })
 
+it('修改目标清掉草案并回填原话', () => {
+  const { state, goal } = setup()
+  state.goalSession.value = { id: 'session', original_goal: '栈的入栈出栈' } as never
+  state.understanding.value = understood as never
+  state.editGoal('栈的入栈出栈')
+  expect(state.goalSession.value).toBeNull()
+  expect(state.understanding.value).toBeNull()
+  expect(goal.value).toBe('栈的入栈出栈')
+})
+
 it('刷新恢复会话时保留范围并跳过单节解析', async () => {
   sessionStorage.setItem('goal-session:A:1', JSON.stringify({
     id: 'session-course', goal: '复习完整本数据结构', course_id: 1,
@@ -352,7 +362,8 @@ it('刷新后按本人课程会话恢复追问', async () => {
   context.readGoalSession.mockResolvedValue(clarifySession)
   const { state, goal } = setup()
   await state.restoreSession()
-  expect(goal.value).toBe('栈的入栈出栈')
+  expect(goal.value).toBe('')
+  expect(state.goalSession.value?.original_goal).toBe('栈的入栈出栈')
   expect(state.goalSession.value?.id).toBe('session-1')
   expect(state.understanding.value?.status).toBe('clarify')
 })
