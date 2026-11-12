@@ -1,8 +1,14 @@
-"""静态角色说明，未实现的角色不会被自动调用；工具名称仅是待接适配口。"""
+"""一个 Agent 服务、三个产品角色、多个能力端点的静态注册表。
+
+这里只描述当前实现，不自动调用模型或工具。`/plan` 为旧规划协议，保留只读兼容，
+新调用应使用 `/v2/plan`；局部重规划是 planning 的 fallback 能力，不是独立角色。
+"""
 from dataclasses import asdict, dataclass
 from typing import Literal
 
 from .shared import RoleName
+
+CapabilityStatus = Literal["current", "specialized", "fallback", "deprecated"]
 
 
 @dataclass(frozen=True)
@@ -14,13 +20,105 @@ class RoleDefinition:
     declared_tool_ports: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class CapabilityDefinition:
+    capability_id: str
+    role: RoleName
+    method: Literal["GET", "POST"]
+    endpoint: str
+    status: CapabilityStatus
+    input_schema: str
+    output_schema: str
+    note: str = ""
+
+
 ROLE_DEFINITIONS = (
-    RoleDefinition("planning", "local_fixture_ready", "PlanningInput", "PlanningProposal", ("read_learner_snapshot", "list_legal_activities")),
-    RoleDefinition("diagnosis", "model_ready", "DiagnosisModelInput", "DiagnosisProposal", ("read_attempt_evidence", "read_resource_metadata")),
-    RoleDefinition("tutoring", "model_ready", "TutoringModelInput", "TutoringProposal", ("read_current_activity", "read_authorized_material")),
+    RoleDefinition("planning", "model_ready", "GenericModelInput", "GenericRun",
+                   ("read_learner_snapshot", "list_legal_activities")),
+    RoleDefinition("diagnosis", "model_ready", "DiagnosisModelInput", "DiagnosisProposal",
+                   ("read_attempt_evidence", "read_resource_metadata")),
+    RoleDefinition("tutoring", "model_ready", "TutoringModelInput", "TutoringProposal",
+                   ("read_current_activity", "read_authorized_material")),
+)
+
+CAPABILITY_DEFINITIONS = (
+    CapabilityDefinition(
+        "planning.understand_goal", "planning", "POST", "/understand-goal", "current",
+        "GoalUnderstandInput", "GoalUnderstandRun",
+        "规划前置能力：把原话整理为对象、动作、条件和范围，不决定学习目标。",
+    ),
+    CapabilityDefinition(
+        "planning.generic_plan", "planning", "POST", "/v2/plan", "current",
+        "GenericModelInput", "GenericRun",
+        "当前规划协议；新任务只走 v0.2，旧 v0.1 不再产生新流量。",
+    ),
+    CapabilityDefinition(
+        "planning.local_replan", "planning", "POST", "/replan-local", "fallback",
+        "LocalReplanInput", "LocalReplanRun",
+        "受阻后的局部补练建议，属于 planning fallback，不是独立角色。",
+    ),
+    CapabilityDefinition(
+        "planning.legacy_plan", "planning", "POST", "/plan", "deprecated",
+        "ModelPlanningInput", "ModelPlanningRun",
+        "旧 v0.1 规划协议，仅保留旧调用兼容；调用会记录 warning 和调用方。",
+    ),
+    CapabilityDefinition(
+        "diagnosis.attempt", "diagnosis", "POST", "/diagnose", "current",
+        "DiagnosisModelInput", "DiagnosisRun",
+        "按已提交证据生成待核验诊断，不直接改写任务状态。",
+    ),
+    CapabilityDefinition(
+        "tutoring.activity", "tutoring", "POST", "/tutor", "current",
+        "TutoringModelInput", "TutoringRun",
+        "任务内提示、资料解释和提交后讲解。",
+    ),
+    CapabilityDefinition(
+        "tutoring.section_qa", "tutoring", "POST", "/ask-section", "specialized",
+        "SectionQaInput", "SectionQaRun",
+        "小节单轮自由问答，来源由后端硬过滤。",
+    ),
+    CapabilityDefinition(
+        "tutoring.section_tutoring", "tutoring", "POST", "/tutor-section", "specialized",
+        "SectionTutoringInput", "SectionTutoringRun",
+        "小节多轮完整辅导，带本人错题与前置能力。",
+    ),
+)
+
+SERVICE_ENDPOINTS = (
+    {"method": "GET", "endpoint": "/health", "status": "ops", "note": "仅返回配置存在与否，不含凭据。"},
+    {"method": "GET", "endpoint": "/capabilities", "status": "ops", "note": "受服务令牌保护的角色—能力—端点注册表。"},
 )
 
 
+def _role_payload(item: RoleDefinition) -> dict:
+    return dict(asdict(item), tool_ports_status="declared_only",
+                model_status="implemented_requires_config",
+                capability_ids=[cap.capability_id for cap in CAPABILITY_DEFINITIONS
+                                if cap.role == item.role])
+
+
 def describe_roles() -> list[dict]:
-    return [dict(asdict(item), tool_ports_status="declared_only",
-                 model_status="implemented_requires_config") for item in ROLE_DEFINITIONS]
+    return [_role_payload(item) for item in ROLE_DEFINITIONS]
+
+
+def describe_capabilities() -> list[dict]:
+    return [dict(asdict(item), deprecated=item.status == "deprecated") for item in CAPABILITY_DEFINITIONS]
+
+
+def describe_service() -> dict:
+    return {
+        "service": "learning_agent",
+        "topology": "one_service_three_roles_multiple_capabilities",
+        "roles": describe_roles(),
+        "capabilities": describe_capabilities(),
+        "service_endpoints": [dict(item) for item in SERVICE_ENDPOINTS],
+        "fallbacks": [item["capability_id"] for item in describe_capabilities() if item["status"] == "fallback"],
+        "deprecated": [item["capability_id"] for item in describe_capabilities() if item["status"] == "deprecated"],
+    }
+
+
+def capability_for_endpoint(endpoint: str, method: str = "POST") -> dict | None:
+    for item in describe_capabilities():
+        if item["endpoint"] == endpoint and item["method"] == method.upper():
+            return item
+    return None

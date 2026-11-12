@@ -148,13 +148,41 @@ class RoleContractTests(unittest.TestCase):
         self.assertEqual(record.role, "planning")
         self.assertEqual(record.decision_id, proposal.decision_id)
 
-    def test_registry_marks_only_planning_as_runnable_fixture(self):
+    def test_registry_marks_three_roles_as_model_ready(self):
         roles = {item["role"]: item for item in describe_roles()}
         self.assertEqual(set(roles), {"planning", "diagnosis", "tutoring"})
-        self.assertEqual(roles["planning"]["status"], "local_fixture_ready")
-        self.assertEqual(roles['diagnosis']['status'], 'model_ready')
-        self.assertEqual(roles['tutoring']['status'], 'model_ready')
+        self.assertTrue(all(item["status"] == "model_ready" for item in roles.values()))
         self.assertTrue(all(item["tool_ports_status"] == "declared_only" for item in roles.values()))
+
+    def test_capability_registry_uses_three_roles_and_marks_fallbacks_and_deprecations(self):
+        from learning_agent.role_registry import capability_for_endpoint, describe_capabilities
+
+        capabilities = {item["capability_id"]: item for item in describe_capabilities()}
+        self.assertEqual({item["role"] for item in capabilities.values()},
+                         {"planning", "diagnosis", "tutoring"})
+        self.assertEqual(capabilities["planning.understand_goal"]["role"], "planning")
+        self.assertEqual(capabilities["planning.generic_plan"]["endpoint"], "/v2/plan")
+        self.assertEqual(capabilities["planning.legacy_plan"]["status"], "deprecated")
+        self.assertTrue(capabilities["planning.legacy_plan"]["deprecated"])
+        self.assertEqual(capabilities["planning.local_replan"]["status"], "fallback")
+        self.assertEqual(capabilities["tutoring.section_qa"]["role"], "tutoring")
+        self.assertEqual(capabilities["tutoring.section_tutoring"]["role"], "tutoring")
+        self.assertEqual(capability_for_endpoint("/v2/plan")["capability_id"], "planning.generic_plan")
+        self.assertIsNone(capability_for_endpoint("/plan", "GET"))
+
+    def test_service_registry_covers_every_http_route_once(self):
+        from learning_agent.role_registry import SERVICE_ENDPOINTS, describe_capabilities
+
+        registered = {(item["method"], item["endpoint"]) for item in describe_capabilities()}
+        registered.update((item["method"], item["endpoint"]) for item in SERVICE_ENDPOINTS)
+        expected = {
+            ("POST", "/plan"), ("POST", "/v2/plan"), ("POST", "/diagnose"),
+            ("POST", "/tutor"), ("POST", "/replan-local"), ("POST", "/understand-goal"),
+            ("POST", "/ask-section"), ("POST", "/tutor-section"),
+            ("GET", "/health"), ("GET", "/capabilities"),
+        }
+        self.assertEqual(registered, expected)
+        self.assertEqual(len(registered), len(describe_capabilities()) + len(SERVICE_ENDPOINTS))
 
     def test_all_new_schemas_match_exported_models(self):
         with TemporaryDirectory() as directory:

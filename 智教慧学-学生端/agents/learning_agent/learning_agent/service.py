@@ -1,12 +1,15 @@
 """后端专用的规划服务；独立于旧 SDK 样例入口，仅接受服务端可信委托。"""
 from .local_replanning import LocalReplanInput, LocalReplanContext, LocalReplanRun, LlmLocalReplanner
 import argparse
+from collections import deque
+from datetime import datetime, timezone
 import hmac
+import logging
 import os
 from pathlib import Path
 
 from dotenv import dotenv_values
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from pydantic import SecretStr
 
 from .llm_planning import LlmPlanningAgent, ModelPlanningInput, ModelPlanningRun
@@ -21,7 +24,11 @@ from .section_tutoring import (
 from .goal_understanding import (
     GoalUnderstandContext, GoalUnderstandInput, GoalUnderstandRun, GoalUnderstandingAgent,
 )
+from .role_registry import describe_service
 from .shared import CallBudget, CompletionPolicy, Contract, Identifier, ProposalBasis, TrustedContext
+
+
+logger = logging.getLogger("learning_agent.deprecation")
 
 
 class ServiceContext(ProposalBasis):
@@ -75,7 +82,8 @@ class GoalServiceRequest(Contract):
 
 
 def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_agent=None, tutoring_agent=None, goal_agent=None, section_qa_agent=None, section_tutoring_agent=None):
-    app = FastAPI(title="学习规划 Agent 服务")
+    app = FastAPI(title="学习 Agent 服务")
+    app.state.legacy_plan_calls = deque(maxlen=100)
     planner = agent or LlmPlanningAgent(settings)
     generic_planner = GenericPlanningAgent(settings)
     diagnostician = diagnosis_agent or LlmDiagnosisAgent(settings)
@@ -147,12 +155,35 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
     async def health():
         return {"status": "ok", "model_configured": bool(settings.api_key.get_secret_value()), "service_auth_configured": bool(token.get_secret_value())}
 
-    @app.post("/plan", response_model=ModelPlanningRun)
-    async def plan(payload: PlanningServiceRequest, x_service_token: str = Header(default=""), x_student_id: str = Header(default="")):
+    @app.get("/capabilities")
+    async def capabilities(x_service_token: str = Header(default="")):
+        if not token.get_secret_value() or not hmac.compare_digest(x_service_token, token.get_secret_value()):
+            raise HTTPException(401, "服务认证失败")
+        return {**describe_service(), "legacy_plan_calls": len(app.state.legacy_plan_calls)}
+
+    @app.post("/plan", response_model=ModelPlanningRun, deprecated=True)
+    async def plan(payload: PlanningServiceRequest, request: Request, response: Response,
+                   x_service_token: str = Header(default=""), x_student_id: str = Header(default="")):
         if not token.get_secret_value() or not hmac.compare_digest(x_service_token, token.get_secret_value()):
             raise HTTPException(401, "服务认证失败")
         if x_student_id != payload.context.student_id:
             raise HTTPException(403, "可信委托与调用账号不一致")
+        caller = (request.headers.get("x-caller") or request.headers.get("user-agent") or "unknown")[:200]
+        record = {
+            "endpoint": "/plan",
+            "student_id": payload.context.student_id,
+            "trace_id": payload.context.trace_id,
+            "caller": caller,
+            "user_agent": request.headers.get("user-agent", "")[:200],
+            "request_id": request.headers.get("x-request-id", "")[:100],
+            "called_at": datetime.now(timezone.utc).isoformat(),
+        }
+        app.state.legacy_plan_calls.append(record)
+        logger.warning("deprecated_endpoint_called endpoint=/plan student_id=%s trace_id=%s caller=%s",
+                       record["student_id"], record["trace_id"], record["caller"])
+        response.headers["Deprecation"] = "true"
+        response.headers["Warning"] = '299 - "POST /plan is deprecated; use /v2/plan"'
+        response.headers["X-Agent-Capability"] = "planning.legacy_plan"
         return await planner.plan(payload.model_input, payload.context.trusted())
 
     return app
