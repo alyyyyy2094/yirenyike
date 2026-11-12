@@ -7,13 +7,15 @@ import { useLearningWorkspaceContext } from './workspaceContext'
 const props = defineProps<{ mode: 'confirm' | 'summary' }>()
 const ws = useLearningWorkspaceContext()
 const {
-  goalSession, disabled, resolving, acceptConfirmedSession, startConfirmedStep,
+  goalSession, editGoal, disabled, resolving, acceptConfirmedSession, startConfirmedStep,
   currentRun, statusLabel, checkCount, endConfirm, tasks, end, overview,
 } = ws
 
 const methodNames: Record<string, string> = {
   bfs: 'BFS 手推', dfs: 'DFS', floyd: 'Floyd 距离矩阵', dijkstra: 'Dijkstra',
-  floyd_each: 'Floyd 逐轮矩阵', bracket_match: '括号匹配', binary_number: '二叉树编号与结点数',
+  floyd_each: 'Floyd 逐轮矩阵', preorder: '先序遍历', inorder: '中序遍历',
+  postorder: '后序遍历', levelorder: '层次遍历',
+  bracket_match: '括号匹配', binary_number: '二叉树编号与结点数',
   quick_partition: '快速排序划分', prim: 'Prim 最小生成树', shell_sort: '希尔排序',
   binary_insert: '折半插入排序', huffman_code: '哈夫曼编码',
   doubly_insert: '双链表插入指针', doubly_delete: '双链表删除指针', doubly_links: '双链表插入和删除指针',
@@ -29,7 +31,8 @@ const scopeText = computed(() => {
   return scope.section_name ?? scope.chapter_name ?? (scope.status === 'resolved' ? scope.options.map(item => item.name).join('、') : '')
 })
 const methodText = computed(() => plan.value?.method ? (methodNames[plan.value.method] ?? plan.value.method) : '')
-function editGoal() {
+function modifyGoal() {
+  editGoal(goalSession.value?.original_goal || currentRun.value?.goal || '')
   const input = document.getElementById('learning-goal')
   if (input instanceof HTMLElement) input.focus()
 }
@@ -42,7 +45,7 @@ function editGoal() {
         <p class="ws-eyebrow">目标卡</p>
         <h2>{{ goalSession.confirmed ? '目标已确认' : '核对后开始学习' }}</h2>
       </div>
-      <button class="ws-btn small" :disabled="disabled || resolving" @click="editGoal"><PencilLine :size="13" />修改目标</button>
+      <button class="ws-btn small" :disabled="disabled || resolving" @click="modifyGoal"><PencilLine :size="13" />修改目标</button>
     </div>
     <ConfirmedGoalPanel :session="goalSession" :disabled="disabled || resolving"
       @confirmed="acceptConfirmedSession" @start="startConfirmedStep" />
@@ -56,15 +59,12 @@ function editGoal() {
       </div>
       <span class="ws-badge accent">{{ statusLabel(currentRun) }}</span>
     </div>
-    <p class="ws-muted">{{ currentRun.completion_policy.completion_description ?? '按当前安排完成活动，并满足服务端记录的验证要求。' }}</p>
     <div class="goal-facts">
       <span v-if="scopeText">范围：{{ scopeText }}</span>
       <span v-if="methodText">方法：{{ methodText }}</span>
       <span v-if="plan?.evidence">完成依据：{{ plan.evidence }}</span>
       <span v-if="currentRun.confirmed_goal?.reading_only">本次只阅读，不计独立通过</span>
       <span v-else-if="checkCount(currentRun) > 0">独立验证 {{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</span>
-      <span v-if="currentRun.confirmed_goal">目标版本 {{ currentRun.confirmed_goal.version }}</span>
-      <span v-else-if="currentRun.minutes">{{ currentRun.minutes }} 分钟</span>
     </div>
     <div class="ws-actions">
       <button v-if="currentRun.status === 'active'" :disabled="disabled" @click="tasks.control('pause')">暂停</button>

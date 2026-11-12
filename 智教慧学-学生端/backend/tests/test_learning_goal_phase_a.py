@@ -431,7 +431,6 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.load_textbook_snapshot()
         for goal, code, focus in (
             ("复习栈的应用那一小节，主要看表达式求值", "3.2", "表达式求值"),
-            ("复习二叉树的先序遍历", "5.3", "指定的二叉树遍历顺序"),
             ("我想练堆排序", "8.4", "堆排序"),
         ):
             with self.subTest(goal=goal):

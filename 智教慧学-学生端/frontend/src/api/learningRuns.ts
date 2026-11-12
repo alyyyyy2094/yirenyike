@@ -216,6 +216,7 @@ export interface GoalSession extends Omit<GoalUnderstandingSummary, 'status'> {
   confirmed?: ConfirmedGoal | null
 }
 export type GoalMethod = 'bfs' | 'dfs' | 'floyd' | 'floyd_each' | 'dijkstra'
+  | 'preorder' | 'inorder' | 'postorder' | 'levelorder'
   | 'bracket_match' | 'binary_number' | 'quick_partition' | 'prim'
   | 'shell_sort' | 'binary_insert' | 'huffman_code'
   | 'doubly_insert' | 'doubly_delete' | 'doubly_links'
@@ -629,11 +630,11 @@ export const learningRunsApi = {
   confirmedGoalRoute: (sessionId: string, version: number) =>
     request.get<ConfirmedGoalRoute>(`/learning/goals/sessions/${encodeURIComponent(sessionId)}/route`, { params: { version } }),
   resolveTarget: (body: TargetResolveRequest) => request.post<TargetResolution>('/learning/targets/resolve', body, { timeout: 30000 }),
-  chapterSummary: (courseId: number, chapter: string, minutesPerSession = 20) => request.post<ChapterSummary>(
-    '/learning/chapters/summary', { course_id: courseId, chapter, minutes_per_session: minutesPerSession }, { timeout: 30000 }),
-  courseRoute: (courseId: number, minutesPerSession = 20, chapterUids: string[] = []) => request.post<CourseRoute>(
+  chapterSummary: (courseId: number, chapter: string) => request.post<ChapterSummary>(
+    '/learning/chapters/summary', { course_id: courseId, chapter }, { timeout: 30000 }),
+  courseRoute: (courseId: number, chapterUids: string[] = []) => request.post<CourseRoute>(
     '/learning/courses/route', {
-      course_id: courseId, minutes_per_session: minutesPerSession, chapter_uids: chapterUids,
+      course_id: courseId, chapter_uids: chapterUids,
     }, { timeout: 30000 }),
   diagnoseSection: (courseId: number, sectionUid: string, limit = 5) => request.post<SectionDiagnosis>(
     '/learning/sections/diagnose', { course_id: courseId, section_uid: sectionUid, limit }, { timeout: 30000 }),

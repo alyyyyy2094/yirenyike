@@ -38,7 +38,7 @@ it('创建任务持久保留来源版本，未确认请求重试不丢来源', a
   const state = start()
   context.api.mutate.mockRejectedValueOnce(new Error('响应丢失')).mockResolvedValueOnce(run)
   const source = { kind: 'stuck_point' as const, id: 12, version: 'sha256:' + 'a'.repeat(64) }
-  await state.create('栈', 1, 20, true, 'stack.lifo', source)
+  await state.create('栈', 1, true, 'stack.lifo', source)
   const original = context.api.mutate.mock.calls[0]
   expect(original[1].source).toEqual(source)
   const restored = start()
@@ -166,7 +166,7 @@ it('组件卸载后迟到的创建结果不能触发导航，未确认请求仍�
   const state = start()
   let resolve!: (value: LearningRun) => void
   context.api.mutate.mockImplementationOnce(() => new Promise(done => { resolve = done }))
-  const request = state.create('中序遍历', 1, 20, true)
+  const request = state.create('中序遍历', 1, true)
   scopes[0]!.stop()
   resolve(run)
   await request
@@ -320,7 +320,7 @@ it('未提交或不属于当前任务的尝试不请求解析', async () => {
 it('丢失回执后保留同一请求，刷新需手动重试', async () => {
   context.api.mutate.mockRejectedValueOnce(new Error('网络中断')).mockResolvedValueOnce(run)
   const state = start()
-  await state.create('中序遍历', 1, 20, true)
+  await state.create('中序遍历', 1, true)
   const original = context.api.mutate.mock.calls[0]
   expect(state.pending.value).not.toBeNull()
   const restored = start()
@@ -346,7 +346,7 @@ it('切号后旧请求即使返回也不能覆盖新账号', async () => {
   let resolve!: (value: LearningRun) => void
   context.api.mutate.mockImplementationOnce(() => new Promise<LearningRun>(done => { resolve = done }))
   const state = start()
-  const pending = state.create('中序遍历', 1, 20, true)
+  const pending = state.create('中序遍历', 1, true)
   context.auth.token = 'B'
   await nextTick()
   resolve(run)
@@ -508,7 +508,7 @@ it('技能树来源的未确认创建完整恢复重放，完成后不会调用�
   const state = start()
   const source = { kind: 'skill_tree' as const, graph_id: 6, target_uid: 'goal-uid', node_uid: 'node-uid', version: 'sha256:' + 'b'.repeat(64) }
   context.api.mutate.mockRejectedValueOnce(new Error('响应未知')).mockResolvedValueOnce(run)
-  await state.create('栈', 1, 20, true, 'stack.lifo', source)
+  await state.create('栈', 1, true, 'stack.lifo', source)
   const original = context.api.mutate.mock.calls[0]
   const restored = start()
   expect(restored.pending.value?.body.source).toEqual(source)

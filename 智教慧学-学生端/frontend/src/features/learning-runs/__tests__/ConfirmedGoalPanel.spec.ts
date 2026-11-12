@@ -29,7 +29,7 @@ it('历史时长不显示，Floyd 默认可确认验证并可另选阅读', asyn
   expect(html).toContain('Floyd 距离矩阵')
   expect(html).toContain('排除方法：DIJKSTRA')
   expect(html).not.toContain('分钟')
-  expect(html).toContain('确认目标并查看路线')
+  expect(html).toContain('确认并开始')
   expect(html).toContain('只安排 Floyd 阅读')
   expect(html).not.toContain('开始路线下一步')
 })
@@ -38,14 +38,14 @@ it('要求 Floyd 逐轮验证时只提供明确接受的阅读选项', async () 
   const html = await render({ verification_gap: '暂无逐轮提交并独立验证的题' })
   expect(html).toContain('暂无逐轮提交并独立验证的题')
   expect(html).toContain('只安排 Floyd 阅读')
-  expect(html).not.toContain('确认目标并查看路线')
+  expect(html).not.toContain('确认并开始')
 })
 
 it('未解决的约束阻止确认，不显示可执行路线', async () => {
   const html = await render({ method: 'bfs', blockers: ['当前不能核验指定的访问顺序'] })
   expect(html).toContain('BFS 手推')
   expect(html).toContain('当前不能核验指定的访问顺序')
-  expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
+  expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认并开始/)
   expect(html).not.toContain('开始路线下一步')
 })
 
@@ -60,7 +60,7 @@ it('多方法目标要求选择算法后才可确认', async () => {
   expect(html).toContain('请选择本次使用的算法')
   expect(html).toContain('BFS 手推')
   expect(html).toContain('DFS')
-  expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
+  expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认并开始/)
 })
 
 it('跨节多方法先提示选择方法而不是显示错误小节', async () => {
@@ -79,7 +79,7 @@ it('跨节多方法先提示选择方法而不是显示错误小节', async () =
   expect(html).toContain('不同方法对应不同小节')
   expect(html).toContain('BFS 手推')
   expect(html).toContain('Floyd 距离矩阵')
-  expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
+  expect(html).toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认并开始/)
 })
 
 it('宽泛目标显示已审核安排并预选推荐项', async () => {
@@ -107,12 +107,11 @@ it('宽泛目标显示已审核安排并预选推荐项', async () => {
       },
     ],
   })
-  expect(html).toContain('这一节有以下可审核安排')
+  expect(html).toContain('选择本次安排')
   expect(html).toContain('计算哈夫曼树的带权路径长度 WPL')
   expect(html).toContain('哈夫曼编码')
   expect(html).toContain('推荐')
-  expect(html).toContain('如果以上都不合适')
-  expect(html).not.toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
+  expect(html).not.toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认并开始/)
 })
 
 it('多选安排提供复选框、全选本节和最多三项提示', async () => {
@@ -140,8 +139,6 @@ it('多选安排提供复选框、全选本节和最多三项提示', async () =
   })
   expect(html).toContain('type="checkbox"')
   expect(html).toContain('全选本节')
-  expect(html).toContain('最多选择 3 项')
-  expect(html).toContain('如果以上都不合适')
   expect(html).not.toContain('只安排 Floyd 阅读')
-  expect(html).not.toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认目标并查看路线/)
+  expect(html).not.toMatch(/<button[^>]*\bdisabled\b[^>]*>\s*确认并开始/)
 })

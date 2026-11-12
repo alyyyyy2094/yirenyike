@@ -81,6 +81,7 @@
   max-width: 1400px;
   margin: 0 auto;
 }
+.ws-grid.discover { grid-template-columns: minmax(0, 860px); justify-content: center; }
 .ws-grid.execute { grid-template-columns: minmax(320px, 372px) minmax(0, 1fr); }
 .ws-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 
@@ -166,6 +167,12 @@
 .example-chips button { border-radius: 999px; padding: 6px 12px; color: var(--text-tertiary); background: var(--bg-container); }
 .example-chips button:hover:not(:disabled) { color: var(--color-primary); border-color: var(--accent-border); }
 
+.confirmed-route-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.confirmed-route-steps li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border: 1px solid var(--bg-divider); border-radius: 8px; }
+.confirmed-route-steps li.current { border-color: var(--accent-border); background: var(--accent-soft); }
+.confirmed-route-steps li > div { display: grid; gap: 2px; min-width: 0; }
+.confirmed-route-steps strong { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.confirmed-route-steps small { color: var(--text-tertiary); font-size: 11px; }
 .ws-muted { color: var(--text-tertiary); font-size: 12px; line-height: 1.7; }
 .ws-note {
   margin: 10px 0;
@@ -339,10 +346,9 @@
   .ws-grid.execute { display: block; }
   .ws-col { display: block; }
   .ws-col > * + * { margin-top: 16px; }
-  .ws-grid.discover .conversation-col,
-  .ws-grid.discover .route-col { display: none; }
+  .ws-grid.discover .conversation-col { display: none; }
   .learning-workspace[data-mobile-tab="chat"] .ws-grid.discover .conversation-col { display: block; }
-  .learning-workspace[data-mobile-tab="route"] .ws-grid.discover .route-col { display: block; }
+  .learning-workspace[data-mobile-tab="route"] .mobile-placeholder,
   .learning-workspace[data-mobile-tab="study"] .mobile-placeholder,
   .learning-workspace[data-mobile-tab="diagnosis"] .mobile-placeholder { display: block; }
   .ws-grid.execute .side-col,

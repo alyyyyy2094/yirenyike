@@ -147,16 +147,35 @@ class LearningRunService:
                 raise HTTPException(409, "此题不覆盖已确认的方法，不能用于练习或独立验证")
         if row.kind == "material":
             from app.models.document_chunk import DocumentChunkRow
-            from app.services.learning_general_resources import reading_excerpt
-            chunk = (await db.execute(select(DocumentChunkRow).where(
-                DocumentChunkRow.id == row.content.get("source", {}).get("chunk_id"),
+            from app.services.learning_general_resources import (
+                _clean_textbook_body, _merge_textbook_bodies, reading_excerpt,
+            )
+            source = row.content.get("source", {})
+            chunk_ids = source.get("chunk_ids") or [source.get("chunk_id")]
+            chunks = list((await db.execute(select(DocumentChunkRow).where(
+                DocumentChunkRow.id.in_(chunk_ids),
                 DocumentChunkRow.kg_graph_id == run.kg_id,
                 visible(DocumentChunkRow, run.stu_id),
-            ).execution_options(populate_existing=True))).scalars().first()
-            metadata = (chunk.chunk_metadata or {}) if chunk else {}
-            if (not chunk or not str(metadata.get("source") or "").endswith("数据结构教材.md")
-                    or inputs["target"]["section_name"] not in str(metadata.get("chapter_path") or "")
-                    or reading_excerpt(chunk.chunk_text or "", method or "") != row.content.get("body")):
+            ).order_by(DocumentChunkRow.id).execution_options(populate_existing=True))).scalars().all())
+            section_name = inputs["target"]["section_name"]
+            usable = []
+            for chunk in chunks:
+                metadata = chunk.chunk_metadata or {}
+                if (not str(metadata.get("source") or "").endswith("数据结构教材.md")
+                        or section_name not in str(metadata.get("chapter_path") or "")):
+                    raise HTTPException(409, "教材不可见或内容已变化，请重新核对目标")
+                body = reading_excerpt(chunk.chunk_text or "", method or "")
+                if not body:
+                    raise HTTPException(409, "教材不可见或内容已变化，请重新核对目标")
+                usable.append((chunk, body))
+            expected = (_merge_textbook_bodies(usable, section_name)
+                        if source.get("chunk_ids") and usable
+                        else _clean_textbook_body(usable[0][1], section_name) if usable else "")
+            # 兼容旧任务：旧单切片资源保存的是未清洗正文，不清洗也能继续。
+            accepted = {expected}
+            if usable and not source.get("chunk_ids"):
+                accepted.add(usable[0][1])
+            if len(chunks) != len([item for item in chunk_ids if item]) or row.content.get("body") not in accepted:
                 raise HTTPException(409, "教材不可见或内容已变化，请重新核对目标")
 
     async def _activities(self, db, run):

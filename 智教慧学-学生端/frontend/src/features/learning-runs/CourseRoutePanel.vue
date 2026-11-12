@@ -29,15 +29,12 @@ function chapterSummary(chapter: CourseRoute['chapters'][number]) {
         <p class="eyebrow">{{ title || '整门课路线' }}</p>
         <h3>{{ route.course_name }} · {{ route.progress.total }} 个小节</h3>
       </div>
-      <span class="muted">只读预览</span>
     </div>
 
     <p class="route-message">{{ route.message }}</p>
     <p class="muted">
-      当前进行中 {{ route.learner.in_progress_sections }} · 薄弱 {{ route.learner.weak_sections }} ·
-      到期复习 {{ route.learner.review_due_sections }} · 已验证 {{ route.learner.verified_sections }}；
-      按每次 {{ route.minutes_per_session }} 分钟估算，共 {{ route.total_minutes }} 分钟、约
-      {{ route.estimated_sessions }} 次。
+      进行中 {{ route.learner.in_progress_sections }} · 薄弱 {{ route.learner.weak_sections }} ·
+      到期复习 {{ route.learner.review_due_sections }} · 已验证 {{ route.learner.verified_sections }}
     </p>
 
     <button
@@ -67,7 +64,6 @@ function chapterSummary(chapter: CourseRoute['chapters'][number]) {
         </button>
       </article>
     </div>
-    <p v-if="nextStep" class="muted">每步仍是单节任务；点“开始路线下一步”后仍需确认安排，不会一次创建多个任务。</p>
   </section>
 </template>
 
