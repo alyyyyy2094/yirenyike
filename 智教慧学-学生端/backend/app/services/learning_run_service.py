@@ -374,6 +374,9 @@ class LearningRunService:
         if confirmed:
             bound_plan = confirmed.plan
             if step is not None:
+                # 多选路线按当前步骤取对应安排的完成依据，避免第二条任务沿用首项 WPL 文案。
+                selection = next((item for item in confirmed.selections
+                                  if item.action_option_id == step.action_option_id), None)
                 bound_plan = bound_plan.model_copy(update={
                     "scope": GoalScope(
                         status="resolved", kind="section", reason="confirmed_step",
@@ -383,6 +386,7 @@ class LearningRunService:
                     ),
                     "method": method,
                     "action": METHOD_NAMES.get(method) or candidate.action,
+                    "evidence": selection.evidence if selection and selection.evidence else bound_plan.evidence,
                     "action_options": [], "action_question": "",
                     "method_options": [], "method_question": "",
                 })
