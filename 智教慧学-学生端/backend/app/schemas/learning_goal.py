@@ -328,6 +328,8 @@ class GoalSession(GoalBody):
     confirmed: ConfirmedGoal | None = None
     turns: list[GoalSessionTurn] = Field(default_factory=list)
     remaining_turns: Annotated[int, Field(ge=0)]
+    remaining_daily: Annotated[int, Field(ge=0)] = 0
+    daily_limit: Annotated[int, Field(ge=0)] = 0
     audit: GoalAudit
     model: str | None = None
     message: str = ""

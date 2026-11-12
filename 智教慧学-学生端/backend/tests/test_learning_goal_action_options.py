@@ -75,7 +75,7 @@ class GoalActionOptions(unittest.TestCase):
         self.assertEqual([item.method for item in confirmed.selections], ["", "huffman_code"])
         self.assertEqual(confirmed.reading_only, False)
 
-    def test_multi_selection_order_is_stable(self):
+    def test_multi_selection_preserves_user_order(self):
         plan = plan_for("带我复习哈夫曼树")
         first = confirmed_from_plan(plan, ConfirmGoal(
             expected_turn=1,
@@ -85,7 +85,12 @@ class GoalActionOptions(unittest.TestCase):
             expected_turn=1,
             action_option_ids=["tree.huffman_wpl:huffman_code", "tree.huffman_wpl"],
         ))
-        self.assertEqual(first.model_dump(exclude={"minutes"}), second.model_dump(exclude={"minutes"}))
+        self.assertEqual([item.action_option_id for item in first.selections],
+                         ["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"])
+        self.assertEqual([item.action_option_id for item in second.selections],
+                         ["tree.huffman_wpl:huffman_code", "tree.huffman_wpl"])
+        self.assertEqual(first.plan.action, "计算哈夫曼树的带权路径长度 WPL")
+        self.assertEqual(second.plan.method, "huffman_code")
 
     def test_multi_selection_rejects_duplicate_and_unknown(self):
         plan = plan_for("带我复习哈夫曼树")

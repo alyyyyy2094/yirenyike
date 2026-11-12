@@ -207,6 +207,8 @@ export interface GoalSession extends Omit<GoalUnderstandingSummary, 'status'> {
   original_goal: string
   turns: GoalSessionTurn[]
   remaining_turns: number
+  remaining_daily: number
+  daily_limit: number
   audit: GoalUnderstanding['audit']
   model: string | null
   message: string
@@ -653,7 +655,8 @@ export const learningRunsApi = {
       params: { course_id: courseId, section_uid: sectionUid },
     }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
-  list: () => request.get<LearningRun[]>('/learning/runs'),
+  list: (params: { limit?: number; offset?: number } = {}) =>
+    request.get<LearningRun[]>('/learning/runs', { params: { summary: true, ...params } }),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
   result: (id: string) => request.get<LearningMutationResult>(`/learning/attempts/${encodeURIComponent(id)}/result`),
   explainGeneral: (id: string) => request.post<{ explanation: string; hint: string; method: string; source: Record<string, unknown> }>(

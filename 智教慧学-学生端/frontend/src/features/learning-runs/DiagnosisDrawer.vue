@@ -11,6 +11,7 @@ const {
   sectionTutorHistoryLoading, sectionTutorRemaining, sectionTutorError, tutoringActionLabels,
   prerequisiteLabels, sourceKindLabel, tutorSection, askSectionErrors, restartSectionTutoring,
   askSectionInChat, diagnosesFor, diagnosisLabels, disabled, tasks, closeDiagnosisDrawer,
+  openCurrentSectionDiagnosis,
 } = ws
 </script>
 
@@ -26,7 +27,10 @@ const {
 
     <div class="ws-drawer-body">
       <template v-if="diagnosisAttemptId">
-        <p v-if="!diagnosesFor(diagnosisAttemptId).length" class="ws-muted">这条作答还没有诊断记录。可在任务进度中点击“诊断”发起分析。</p>
+        <p v-if="!diagnosesFor(diagnosisAttemptId).length" class="ws-muted">这条作答还没有诊断记录。</p>
+        <button v-if="!diagnosesFor(diagnosisAttemptId).length" class="ws-btn primary" :disabled="disabled" @click="tasks.diagnose(diagnosisAttemptId)">
+          开始诊断
+        </button>
         <article v-for="diagnosis in diagnosesFor(diagnosisAttemptId)" :key="diagnosis.id" class="diagnosis-record" aria-live="polite">
           <div class="ws-card-head">
             <h3>作答诊断</h3>
@@ -140,8 +144,13 @@ const {
           </template>
         </template>
         <p v-if="!sectionDiagnosis && !sectionDiagnosisLoading && !sectionDiagnosisError" class="ws-muted">
-          先从路线中的“诊断本节”打开证据诊断，或提交作答后在任务进度中查看作答诊断。
+          提交作答后可查看作答诊断，或读取当前小节的证据诊断。
         </p>
+        <div v-if="!sectionDiagnosis && !sectionDiagnosisLoading" class="ws-actions">
+          <button class="ws-btn primary" :disabled="disabled || !currentRun?.scope.startsWith('node:')" @click="openCurrentSectionDiagnosis">
+            {{ sectionDiagnosisError ? '重试诊断本节' : '诊断本节' }}
+          </button>
+        </div>
       </template>
     </div>
   </aside>

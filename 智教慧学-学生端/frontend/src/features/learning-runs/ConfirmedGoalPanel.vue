@@ -191,7 +191,7 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
       <div class="action-options-head">
         <p v-if="actionOptions.length > 1">选择本次安排</p>
         <button v-if="actionOptions.length > 1" type="button" class="ws-btn small" :disabled="disabled || busy" @click="toggleAll">
-          {{ allSelected ? '取消全选' : '全选本节' }}
+          {{ allSelected ? '取消全选' : actionOptions.length > MAX_SELECTIONS ? `选择前 ${MAX_SELECTIONS} 项` : '全选本节' }}
         </button>
       </div>
       <label v-for="item in actionOptions" :key="item.option_id" class="action-option" :class="{ checked: actionChoices.includes(item.option_id) }">

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.account_scope import visible
 from app.models.course import Course
@@ -265,16 +265,48 @@ class LearningRunService:
                     answer_saved=attempt.status in ("graded", "synced"), correct=attempt.correct,
                     assisted=attempt.assisted, effects=attempt.effects)
 
-    async def list_runs(self, db, student):
+    async def list_runs(self, db, student, *, summary: bool = False, limit: int = 20, offset: int = 0):
+        """历史列表默认保持旧的全量读取；summary=True 返回轻量分页投影，避免逐条 read。"""
+        if not summary:
+            rows = (await db.execute(select(LearningRun).where(LearningRun.stu_id == student)
+                                    .order_by(LearningRun.created_at.desc()).limit(100))).scalars().all()
+            result = []
+            for row in rows:
+                try:
+                    result.append(await self.read(db, student, row.id))
+                except HTTPException as error:
+                    if error.status_code not in (404, 409):
+                        raise
+            return result
+
         rows = (await db.execute(select(LearningRun).where(LearningRun.stu_id == student)
-                                .order_by(LearningRun.created_at.desc()).limit(100))).scalars().all()
+                                .order_by(LearningRun.created_at.desc())
+                                .offset(offset).limit(limit))).scalars().all()
+        ids = [row.id for row in rows]
+        passed = {}
+        if ids:
+            counts = (await db.execute(select(LearningActivity.run_id, func.count()).where(
+                LearningActivity.stu_id == student,
+                LearningActivity.run_id.in_(ids),
+                LearningActivity.mode == "independent_check",
+                LearningActivity.status == "completed",
+            ).group_by(LearningActivity.run_id))).all()
+            passed = {run_id: int(count or 0) for run_id, count in counts}
         result = []
         for row in rows:
             try:
-                result.append(await self.read(db, student, row.id))
-            except HTTPException as error:
-                if error.status_code not in (404, 409):
-                    raise
+                completion = policy_for(row)
+            except HTTPException:
+                completion = {}
+            result.append(dict(
+                id=row.id, course_id=row.course_id, goal=row.goal, scope=row.scope,
+                minutes=row.minutes, version=row.version, status=row.status, phase=row.phase,
+                gaps=row.gaps, created_at=row.created_at.isoformat(), updated_at=row.updated_at.isoformat(),
+                planning_requests=row.planning_requests, completion_policy=completion,
+                current_activity_id=None, independent_passed=passed.get(row.id, 0),
+                proposal=None, activities=[], diagnoses=[], tutorings=[], decisions=[],
+                explanation=None, source=None, confirmed_goal=None,
+            ))
         return result
 
     async def create(self, db, student, body):
