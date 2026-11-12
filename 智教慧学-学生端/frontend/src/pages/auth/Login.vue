@@ -31,7 +31,7 @@
         </span>
         <p v-if="loginError" class="login-error" role="alert">{{ loginError }}</p>
         <button class="submit" type="submit" :disabled="loading">{{ loading ? '登录中…' : '登录' }}</button>
-        <span class="span">还没有账号？<router-link to="/register">注册</router-link></span>
+        <span class="span">还没有账号？<router-link :to="{ path: '/register', query: { redirect: route.query.redirect } }">注册</router-link></span>
       </form>
     </div>
   </main>
