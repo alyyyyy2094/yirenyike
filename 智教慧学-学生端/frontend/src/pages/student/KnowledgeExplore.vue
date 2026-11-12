@@ -63,9 +63,9 @@
 
       <section v-else-if="store.graphData && showChapters" class="textbook-contents" aria-labelledby="textbook-title">
         <h2 id="textbook-title">按章学习</h2>
-        <p v-if="!chapterOptions.length">这份图谱还没有教材章节。可切到关系图查找知识点。</p>
+        <p v-if="!textbookChapters.length">这份图谱还没有教材章节。可切到关系图查找知识点。</p>
         <p v-else-if="!currentCourseId">这份图谱还未绑定课程，可以浏览目录。</p>
-        <article v-for="chapter in chapterOptions" :key="chapter.value" class="textbook-chapter">
+        <article v-for="chapter in textbookChapters" :key="chapter.value" class="textbook-chapter">
           <div class="textbook-chapter-heading">
             <h3>{{ chapter.label }}</h3>
             <router-link v-if="currentCourseId" class="aly-btn-ghost" :to="{ path: '/student/plan', query: { chapter: chapter.label, course: currentCourseId } }">复习本章</router-link>
@@ -708,6 +708,14 @@ const chapterOptions = computed<ChapterOption[]>(() => {
   return [...hierarchy.value.topLevelChapters]
     .sort((a, b) => chapterOrderOf(a.name) - chapterOrderOf(b.name))
     .map(node => buildOption(node, new Set()))
+})
+
+const textbookChapters = computed(() => {
+  const isNumberedChapter = (option: ChapterOption) => /^第\s*\d+\s*章/.test(option.label)
+  return chapterOptions.value.flatMap(option => {
+    if (isNumberedChapter(option)) return [option]
+    return option.children?.filter(isNumberedChapter) ?? []
+  })
 })
 
 function onChapterPathChange(value: string[] | string | null) {
