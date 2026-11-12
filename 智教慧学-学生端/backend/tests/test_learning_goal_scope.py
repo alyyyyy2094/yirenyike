@@ -87,6 +87,12 @@ class GoalScopeTests(unittest.TestCase):
         self.assertEqual(scope.kind, "course")
         self.assertEqual(scope.reason, "course_marker")
 
+    def test_named_whole_course_takes_priority_over_summary_topic(self):
+        scope = self.classify(
+            "带我复习整门数据结构课程", _summary("数据结构的基本概念", "复习")
+        )
+        self.assertEqual((scope.status, scope.kind, scope.reason), ("resolved", "course", "course_marker"))
+
     def test_multiple_chapters_resolve_as_multi_scope(self):
         scope = self.classify("第3章和第6章", _summary("栈和图", "复习"))
         self.assertEqual(scope.status, "resolved")
