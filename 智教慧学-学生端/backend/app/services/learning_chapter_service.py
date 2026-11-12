@@ -214,9 +214,14 @@ def _latest(runs: list[RunSnapshot]) -> RunSnapshot:
     return max(runs, key=lambda run: run.updated_at or datetime.min)
 
 
-def section_progress(runs: list[RunSnapshot], capability, *, method_specific: bool = False) -> ChapterSectionProgress:
-    """单节进展只看本人任务状态；独立验证状态单独计算。"""
-    if not method_specific:
+def section_progress(runs: list[RunSnapshot], capability, *, method_specific: bool = False,
+                     include_method_runs: bool = False) -> ChapterSectionProgress:
+    """单节进展只看本人任务状态；独立验证状态单独计算。
+
+    5.6 的 WPL 与哈夫曼编码必须分开统计；其他小节的“整节”基础项可选择把
+    已完成的具体方法任务计入本节进展。
+    """
+    if not method_specific and not include_method_runs:
         runs = [run for run in runs if not (run.planning_input or {}).get("general_method")]
     available = bool(capability and has_verification_rule(capability.capability_id))
     active = [run for run in runs if run.status in ACTIVE_RUN_STATUSES]

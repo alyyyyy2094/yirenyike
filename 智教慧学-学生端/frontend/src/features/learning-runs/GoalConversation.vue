@@ -91,7 +91,10 @@ function useExample(text: string) {
         <button class="primary" :disabled="resolving || !goalSession.remaining_turns || !clarificationAnswer.trim()" @click="clarify">
           {{ resolving ? '正在继续理解…' : '补充说明' }}
         </button>
-        <span class="ws-muted">还可补充 {{ goalSession.remaining_turns }} 轮</span>
+        <span class="ws-muted">
+          还可补充 {{ goalSession.remaining_turns }} 轮
+          <template v-if="goalSession.daily_limit"> · 今日还可理解 {{ goalSession.remaining_daily }} 次</template>
+        </span>
       </div>
     </div>
 

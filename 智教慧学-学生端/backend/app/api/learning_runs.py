@@ -207,8 +207,9 @@ async def read_section_tutoring(course_id: int = Query(gt=0, lt=2**63),
 
 
 @router.get("/runs")
-async def runs(user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await LearningRunService().list_runs(db, user["id"])
+async def runs(summary: bool = Query(False), limit: int = Query(20, ge=1, le=100),
+               offset: int = Query(0, ge=0), user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().list_runs(db, user["id"], summary=summary, limit=limit, offset=offset)
 
 
 @router.post("/runs")

@@ -78,9 +78,9 @@ def _action_selection(plan: GoalPlan, ids: list[str] | None):
         raise HTTPException(409, f"最多同时选择 {MAX_ACTION_SELECTIONS} 项安排")
     if len(set(ids)) != len(ids):
         raise HTTPException(409, "同一安排不能重复选择")
-    wanted = set(ids)
-    chosen = [item for item in options if item.option_id in wanted]
-    if len(chosen) != len(ids):
+    by_id = {item.option_id: item for item in options}
+    chosen = [by_id.get(option_id) for option_id in ids]
+    if any(item is None for item in chosen):
         raise HTTPException(409, "所选安排不在当前候选内")
     return chosen
 
@@ -294,7 +294,6 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
     base_plan = confirmed.plan
     contexts = selection_plans(confirmed)
     multi = len(contexts) > 1
-    focus_gap = historical_focus_gap(base_plan)
     data = await build_course_data_index(db, student, course)
     all_runs = await _load_runs(db, student, course, index)
     steps: list[GoalRouteStep] = []
@@ -312,8 +311,9 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
     for context in contexts:
         if context.plan.method in READING_ONLY_METHODS:
             add_gap(f"{METHOD_NAMES[context.plan.method]} 暂无匹配练习和独立验证。")
-    if focus_gap and not confirmed.reading_only:
-        add_gap(focus_gap)
+        context_gap = historical_focus_gap(context.plan)
+        if context_gap and not confirmed.reading_only:
+            add_gap(context_gap)
 
     context_groups = []
     for context in contexts:
@@ -324,6 +324,7 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
 
     for context, groups in context_groups:
         plan = context.plan
+        context_gap = historical_focus_gap(plan)
         for group in groups:
             summaries = []
             bindings = {}
@@ -354,16 +355,22 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
                     if plan.method and (run.planning_input or {}).get("general_method") != plan.method:
                         continue
                     matching.append(run)
+                generic_base = (not multi and not plan.method and not plan.node_uid
+                                and capability.capability_id != "tree.huffman_wpl")
                 if multi:
                     evidence_runs = matching
                     evidence_source = matching
+                elif generic_base:
+                    evidence_runs = runs
+                    evidence_source = runs
                 else:
                     evidence_runs = matching if plan.method or plan.node_uid else [
                         run for run in runs if not (run.planning_input or {}).get("general_method")
                     ]
                     evidence_source = runs
                 evidence, priority = data.evidence_for(section, capability, evidence_source)
-                progress = section_progress(evidence_runs, capability, method_specific=bool(plan.method))
+                progress = section_progress(evidence_runs, capability, method_specific=bool(plan.method),
+                                            include_method_runs=generic_base)
                 summaries.append(_section_summary(section, capability, counts,
                                                   evidence, priority, progress))
                 bindings[section_id] = (target_id, matching, runs)
@@ -409,10 +416,10 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
                     if label and label not in title:
                         title = f"{title} · {label}"
                 gap = ""
-                if focus_gap and not confirmed.reading_only:
+                if context_gap and not confirmed.reading_only:
                     blocked_step = GoalRouteStep(
                         section_uid=item.section_uid, title=title, scope=f"node:{target_id}",
-                        minutes=confirmed.minutes, reason=focus_gap, state="blocked",
+                        minutes=confirmed.minutes, reason=context_gap, state="blocked",
                         action_option_id=context.action_option_id, method=plan.method,
                         capability_id=section.capability_id,
                     )

@@ -535,6 +535,8 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         second = await self.adopt(await self.req("runs", self.create_body(session, route["next_step"])))
         self.assertEqual(second["confirmed_goal"]["plan"]["method"], "huffman_code")
         self.assertIn("哈夫曼编码", second["goal"])
+        self.assertIn("哈夫曼编码", second["confirmed_goal"]["plan"]["evidence"])
+        self.assertNotIn("WPL", second["confirmed_goal"]["plan"]["evidence"])
         while second["current_activity_id"]:
             entered = await self.enter(second)
             second = entered["run"]

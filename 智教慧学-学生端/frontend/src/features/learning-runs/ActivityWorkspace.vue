@@ -15,7 +15,7 @@ const {
   currentRun, currentActivity, view, busy, reading, resultLoading, pendingEffects,
   lastResult, resultActivity, diagnosisFocusText, modeLabels, statusLabel, checkCount,
   effectLabels, disabled, tasks, end, endConfirm, readingActionLabel,
-  openTutoring, openDiagnosis, diagnosesFor, diagnosisLabels,
+  openTutoring, openDiagnosis, openCurrentSectionDiagnosis, diagnosesFor, diagnosisLabels,
   returnToSource, returnRunLabel, returning, sourceConfirm,
 } = ws
 
@@ -101,6 +101,9 @@ function tutoringCount(activityId: string) {
       <div class="effects">
         <span v-for="(state, effect) in lastResult.receipt.effects" :key="effect">{{ effectLabels[effect] ?? effect }}：{{ state === 'success' ? '已同步' : '待同步' }}</span>
       </div>
+      <button v-if="currentRun?.status === 'active' && currentActivity" class="ws-btn primary" :disabled="disabled" @click="tasks.enter">
+        {{ currentActivity.mode === 'independent_check' ? '进入下一题验证' : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
+      </button>
     </section>
 
     <section v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-card focus-card">
@@ -112,7 +115,7 @@ function tutoringCount(activityId: string) {
         <span class="ws-badge">{{ activityStatus[currentActivity.status] ?? currentActivity.status }}</span>
       </div>
       <template v-if="view && view.activityId === currentActivity.id">
-        <ReadingPane v-if="view.content.body" :body="view.content.body" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledge" />
+        <ReadingPane v-if="view.content.body" :body="view.content.body" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter" />
         <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" />
         <PracticePane v-else :activity="currentActivity" :content="view.content" :disabled="disabled" />
       </template>
@@ -122,6 +125,7 @@ function tutoringCount(activityId: string) {
       <div class="focus-actions">
         <button @click="openTutoring(currentActivity.id)"><MessageCircle :size="14" />问 AI / 查看辅导</button>
         <button v-if="currentActivity.attempt?.answer_saved" @click="openDiagnosis(currentActivity.attempt.id)"><Stethoscope :size="14" />查看诊断</button>
+        <button v-if="currentRun?.scope.startsWith('node:')" @click="openCurrentSectionDiagnosis"><Stethoscope :size="14" />诊断本节</button>
       </div>
     </section>
 

@@ -17,8 +17,9 @@ export function resolveWorkspaceStage(input: WorkspaceStageInput): WorkspaceStag
   if (input.hasRun) {
     if (input.runStatus === 'completed' || input.runStatus === 'ended') return 'complete'
     if (input.runStatus === 'planning' || input.runStatus === 'awaiting_confirmation') return 'confirm'
-    if (input.hasLastResult && input.currentActivityStatus
-      && !['pending', 'in_progress'].includes(input.currentActivityStatus)) return 'review'
+    // 提交后即使下一活动仍是 pending，也应进入复盘态展示本次结果；进入下一活动后回到执行。
+    if (input.hasLastResult && ['active', 'blocked'].includes(input.runStatus ?? '')
+      && input.currentActivityStatus !== 'in_progress') return 'review'
     return 'execute'
   }
   if (input.hasGoalPlan) return 'confirm'

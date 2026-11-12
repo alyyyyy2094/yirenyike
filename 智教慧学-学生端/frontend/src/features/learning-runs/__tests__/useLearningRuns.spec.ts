@@ -47,6 +47,38 @@ it('创建任务持久保留来源版本，未确认请求重试不丢来源', a
   expect(context.api.mutate.mock.calls[1]).toEqual(original)
 })
 
+it('阅读确认后自动进入下一活动，减少一次点击', async () => {
+  context.route.query.task = run.id
+  const reading = { id: '11111111-1111-1111-1111-111111111111', position: 0, mode: 'learn', status: 'in_progress', title: '教材', resource_version: 1, attempt: null }
+  const practice = { id: '22222222-2222-2222-2222-222222222222', position: 1, mode: 'practice', status: 'pending', title: '练习', resource_version: 1, attempt: null }
+  const initial = { ...run, activities: [reading, practice], current_activity_id: reading.id } as unknown as LearningRun
+  const acknowledged = { ...initial, version: 8, activities: [{ ...reading, status: 'completed' }, practice], current_activity_id: practice.id } as unknown as LearningRun
+  const entered = { ...acknowledged, version: 9 } as unknown as LearningRun
+  context.api.read.mockResolvedValue(initial)
+  context.api.mutate.mockResolvedValueOnce(acknowledged).mockResolvedValueOnce(entered)
+  const state = start()
+  await state.load()
+  await state.acknowledgeAndEnter()
+  expect(context.api.mutate.mock.calls[0][0]).toContain(`/activities/${reading.id}/acknowledge`)
+  expect(context.api.mutate.mock.calls[1][0]).toContain(`/activities/${practice.id}/enter`)
+})
+
+it('历史列表按轻量分页加载更多，不重复请求第一页', async () => {
+  const firstPage = Array.from({ length: 20 }, (_, index) => ({
+    ...run, id: `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`,
+  })) as LearningRun[]
+  const secondPage = [{ ...run, id: '00000000-0000-0000-0000-000000000020' }] as LearningRun[]
+  context.api.list.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(secondPage)
+  const state = start()
+  await state.load()
+  expect(context.api.list.mock.calls[0][0]).toEqual({ limit: 20, offset: 0 })
+  expect(state.runsHasMore.value).toBe(true)
+  await state.loadMore()
+  expect(context.api.list.mock.calls[1][0]).toEqual({ limit: 20, offset: 20 })
+  expect(state.runs.value).toHaveLength(21)
+  expect(state.runsHasMore.value).toBe(false)
+})
+
 it('完成后的明确解决命令可恢复重试，刷新不自动解决卡点', async () => {
   context.route.query.task = run.id
   const completed = { ...run, status: 'completed', source: { kind: 'stuck_point', can_resolve: true } } as LearningRun

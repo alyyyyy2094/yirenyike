@@ -26,6 +26,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         settings = ModelSettings(api_key=SecretStr("test-key"))
         self.transport = httpx.AsyncClient(transport=httpx.MockTransport(handle))
         app = create_app(settings, SecretStr("test-service"), LlmPlanningAgent(settings, DeepSeekTransport(settings, self.transport)))
+        self.app = app
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.headers = {"X-Service-Token": "test-service", "X-Student-ID": context.student_id}
 
@@ -56,3 +57,39 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls, 1)
         self.assertNotIn("test-key", result.text)
         self.assertNotIn("test-service", result.text)
+
+    async def test_capabilities_registry_is_service_protected_and_describes_roles(self):
+        denied = await self.client.get("/capabilities")
+        self.assertEqual(denied.status_code, 401)
+        result = await self.client.get("/capabilities", headers=self.headers)
+        self.assertEqual(result.status_code, 200, result.text)
+        data = result.json()
+        self.assertEqual(data["service"], "learning_agent")
+        self.assertEqual(data["topology"], "one_service_three_roles_multiple_capabilities")
+        self.assertEqual({item["role"] for item in data["roles"]}, {"planning", "diagnosis", "tutoring"})
+        capabilities = {item["capability_id"]: item for item in data["capabilities"]}
+        self.assertEqual(capabilities["planning.legacy_plan"]["status"], "deprecated")
+        self.assertEqual(capabilities["planning.generic_plan"]["endpoint"], "/v2/plan")
+        self.assertEqual(capabilities["planning.local_replan"]["status"], "fallback")
+        self.assertIn("tutoring.section_tutoring", capabilities)
+        self.assertEqual(data["deprecated"], ["planning.legacy_plan"])
+
+    async def test_legacy_plan_warns_and_records_caller(self):
+        self.app.state.legacy_plan_calls.clear()
+        headers = {**self.headers, "X-Caller": "legacy-test", "User-Agent": "agent-unit-test",
+                   "X-Request-ID": "req-legacy-1"}
+        with self.assertLogs("learning_agent.deprecation", level="WARNING") as logs:
+            result = await self.client.post("/plan", json=self.payload, headers=headers)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.headers["deprecation"], "true")
+        self.assertIn("/v2/plan", result.headers["warning"])
+        self.assertEqual(result.headers["x-agent-capability"], "planning.legacy_plan")
+        self.assertTrue(any("deprecated_endpoint_called" in line for line in logs.output))
+        self.assertEqual(len(self.app.state.legacy_plan_calls), 1)
+        record = self.app.state.legacy_plan_calls[0]
+        self.assertEqual(record["endpoint"], "/plan")
+        self.assertEqual(record["caller"], "legacy-test")
+        self.assertEqual(record["user_agent"], "agent-unit-test")
+        self.assertEqual(record["request_id"], "req-legacy-1")
+        self.assertEqual(record["student_id"], self.payload["context"]["student_id"])
+        self.assertEqual(record["trace_id"], self.payload["context"]["trace_id"])

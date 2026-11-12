@@ -475,6 +475,8 @@ class LearningGoalService:
         except ValidationError:
             scope = None
         pending = any(row.status == 'pending' for row in rows)
+        daily_limit = settings.GOAL_SESSION_DAILY_TURN_LIMIT
+        remaining_daily = max(0, daily_limit - await self._daily_usage(db, session.stu_id))
         return GoalSession(
             id=session.id, status=session.status, original_goal=session.original_goal,
             object=str(result.get('object') or ''), action=str(result.get('action') or ''),
@@ -492,6 +494,7 @@ class LearningGoalService:
                 created_at=turn.created_at.isoformat() if turn.created_at else None,
             ) for turn in rows],
             remaining_turns=max(0, settings.GOAL_SESSION_TURN_LIMIT - len(rows)),
+            remaining_daily=remaining_daily, daily_limit=daily_limit,
             audit=audit, model=audit.model,
             message=messages.get(session.status, ''),
         )

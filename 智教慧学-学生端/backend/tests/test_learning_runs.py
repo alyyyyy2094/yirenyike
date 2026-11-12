@@ -252,6 +252,17 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(caught.exception.status_code, 404)
         self.assertEqual(await self.service.list_runs(self.db, 102), [])
 
+    async def test_summary_list_is_lightweight_and_paginated(self):
+        run = await self.active()
+        page = await self.service.list_runs(self.db, 101, summary=True, limit=1, offset=0)
+        self.assertEqual(len(page), 1)
+        self.assertEqual(page[0]["id"], run["id"])
+        self.assertEqual(page[0]["activities"], [])
+        self.assertEqual(page[0]["tutorings"], [])
+        self.assertEqual(page[0]["independent_passed"], 0)
+        self.assertIn("completion_policy", page[0])
+        self.assertEqual(await self.service.list_runs(self.db, 101, summary=True, limit=1, offset=1), [])
+
     async def test_stale_version_and_pause_resume_end(self):
         run = await self.active()
         stale = self.body(run)
