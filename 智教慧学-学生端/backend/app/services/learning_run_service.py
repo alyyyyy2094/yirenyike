@@ -231,7 +231,12 @@ class LearningRunService:
         decisions = await public_decisions(db, run)
         from app.services.learning_run_source import public_source
         source = await public_source(db, run)
-        return dict(source=source, confirmed_goal=(run.planning_input or {}).get("confirmed_goal"),
+        planning = run.planning_input or {}
+        confirmed = planning.get("confirmed_goal") or {}
+        # 任务范围可能是知识点；诊断使用已确认小节或创建任务时解析出的归属。
+        section_uid = ((confirmed.get("plan") or {}).get("scope") or {}).get("section_uid") \
+            or (planning.get("target") or {}).get("section_uid")
+        return dict(source=source, confirmed_goal=confirmed or None, section_uid=section_uid,
                     agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
                     version=run.version, status=run.status, phase=run.phase, gaps=run.gaps,
                     created_at=run.created_at.isoformat(), updated_at=run.updated_at.isoformat(),
@@ -265,9 +270,10 @@ class LearningRunService:
                     answer_saved=attempt.status in ("graded", "synced"), correct=attempt.correct,
                     assisted=attempt.assisted, effects=attempt.effects)
 
-    async def list_runs(self, db, student, *, summary: bool = False, limit: int = 20, offset: int = 0):
+    async def list_runs(self, db, student, *, summary: bool = False, limit: int = 20, offset: int = 0,
+                        resumable: bool = False):
         """历史列表默认保持旧的全量读取；summary=True 返回轻量分页投影，避免逐条 read。"""
-        if not summary:
+        if not summary and not resumable:
             rows = (await db.execute(select(LearningRun).where(LearningRun.stu_id == student)
                                     .order_by(LearningRun.created_at.desc()).limit(100))).scalars().all()
             result = []
@@ -279,11 +285,15 @@ class LearningRunService:
                         raise
             return result
 
-        rows = (await db.execute(select(LearningRun).where(LearningRun.stu_id == student)
-                                .order_by(LearningRun.created_at.desc())
+        query = select(LearningRun).where(LearningRun.stu_id == student)
+        if resumable:
+            query = query.where(LearningRun.status.in_(("active", "paused", "awaiting_confirmation")))
+        order = LearningRun.updated_at if resumable else LearningRun.created_at
+        rows = (await db.execute(query.order_by(order.desc(), LearningRun.id.desc())
                                 .offset(offset).limit(limit))).scalars().all()
         ids = [row.id for row in rows]
         passed = {}
+        next_mode = {}
         if ids:
             counts = (await db.execute(select(LearningActivity.run_id, func.count()).where(
                 LearningActivity.stu_id == student,
@@ -292,6 +302,15 @@ class LearningRunService:
                 LearningActivity.status == "completed",
             ).group_by(LearningActivity.run_id))).all()
             passed = {run_id: int(count or 0) for run_id, count in counts}
+            if resumable:
+                activity = select(
+                    LearningActivity.run_id, LearningActivity.mode,
+                    func.row_number().over(partition_by=LearningActivity.run_id,
+                                           order_by=LearningActivity.position).label("row_num"),
+                ).where(LearningActivity.stu_id == student, LearningActivity.run_id.in_(ids),
+                        LearningActivity.status.in_(("pending", "in_progress"))).subquery()
+                next_mode = dict((await db.execute(select(activity.c.run_id, activity.c.mode)
+                                                   .where(activity.c.row_num == 1))).all())
         result = []
         for row in rows:
             try:
@@ -304,6 +323,7 @@ class LearningRunService:
                 gaps=row.gaps, created_at=row.created_at.isoformat(), updated_at=row.updated_at.isoformat(),
                 planning_requests=row.planning_requests, completion_policy=completion,
                 current_activity_id=None, independent_passed=passed.get(row.id, 0),
+                **({"next_activity_mode": next_mode.get(row.id)} if resumable else {}),
                 proposal=None, activities=[], diagnoses=[], tutorings=[], decisions=[],
                 explanation=None, source=None, confirmed_goal=None,
             ))

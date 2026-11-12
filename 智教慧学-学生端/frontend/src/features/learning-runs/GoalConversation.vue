@@ -8,7 +8,7 @@ const {
   goal, courseId, courses, catalogs, loading, catalogError,
   sourceLoading, sourceError, sourceReady, source, sourceDraftLabel, returnDraftLabel,
   sourceBlocked, returnDraft, returning, readSource, detachSource,
-  goalSession, clarificationAnswer, resolving, clarify, startSession,
+  goalSession, clarificationAnswer, resolving, clarify, startSession, restoreSession,
   understanding, resolution, targetResolution, goalMessage, goalScope,
   scopeChapterOptions, selectGoalChapter,
   sectionOptions, selectedSectionUid, selectSection, generalTargets, targetActionHint,
@@ -76,7 +76,11 @@ function useExample(text: string) {
       </div>
     </section>
 
-    <div v-if="goalSession?.status === 'clarify' && !goalSession?.plan" class="ws-note" aria-label="补充学习目标">
+    <div v-if="goalSession?.pending" class="ws-note" aria-label="正在理解目标">
+      <p role="status">目标已提交，正在等待结果。</p>
+      <button :disabled="resolving" @click="restoreSession">读取最新目标</button>
+    </div>
+    <div v-else-if="goalSession?.status === 'clarify' && !goalSession?.plan" class="ws-note" aria-label="补充学习目标">
       <p>{{ goalSession.question || '可以补充修改范围、顺序或方法。' }}</p>
       <ul v-if="goalSession.turns.some(turn => turn.answer || turn.question)" class="ws-muted">
         <template v-for="turn in goalSession.turns" :key="turn.id">
@@ -98,7 +102,7 @@ function useExample(text: string) {
       </div>
     </div>
 
-    <template v-if="!goalSession?.plan">
+    <template v-if="!goalSession?.plan && !goalSession?.pending">
       <div v-if="understanding || resolution || targetResolution" class="ws-note">
         <p>{{ goalMessage }}</p>
 

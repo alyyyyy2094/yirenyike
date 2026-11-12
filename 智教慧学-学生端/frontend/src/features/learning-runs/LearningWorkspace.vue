@@ -1,41 +1,54 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, watch } from 'vue'
-import { History, RefreshCw, Sparkles, Target, Wrench } from 'lucide-vue-next'
-import GoalConversation from '@/features/learning-runs/GoalConversation.vue'
-import GoalCard from '@/features/learning-runs/GoalCard.vue'
-import ConfirmedRoutePanel from '@/features/learning-runs/ConfirmedRoutePanel.vue'
-import ActivityWorkspace from '@/features/learning-runs/ActivityWorkspace.vue'
-import DiagnosisDrawer from '@/features/learning-runs/DiagnosisDrawer.vue'
-import TutoringDrawer from '@/features/learning-runs/TutoringDrawer.vue'
-import TaskHistoryDrawer from '@/features/learning-runs/TaskHistoryDrawer.vue'
-import { learningWorkspaceKey } from '@/features/learning-runs/workspaceContext'
-import { useLearningWorkspace } from '@/features/learning-runs/useLearningWorkspace'
-import { WORKSPACE_STAGES, type WorkspaceStage } from '@/features/learning-runs/workspaceStage'
-import '@/features/learning-runs/learningWorkspace.css'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { ArrowRight, History } from 'lucide-vue-next'
+import GoalConversation from './GoalConversation.vue'
+import GoalCard from './GoalCard.vue'
+import ConfirmedRoutePanel from './ConfirmedRoutePanel.vue'
+import ActivityWorkspace from './ActivityWorkspace.vue'
+import DiagnosisDrawer from './DiagnosisDrawer.vue'
+import TutoringDrawer from './TutoringDrawer.vue'
+import TaskHistoryDrawer from './TaskHistoryDrawer.vue'
+import { learningWorkspaceKey } from './workspaceContext'
+import { useLearningWorkspace } from './useLearningWorkspace'
+import { WORKSPACE_STAGES } from './workspaceStage'
+import './learningWorkspace.css'
 
 const workspace = useLearningWorkspace()
 provide(learningWorkspaceKey, workspace)
 const {
-  router, tasks, currentRun, goal, goalSession, error, catalogError, listError, notice,
-  busy, busyText, pending, loading, reading, requestedTask, runs, mobileTab, stage,
+  router, tasks, currentRun, goalSession, error, catalogError, listError, notice,
+  busy, busyText, pending, loading, reading, requestedTask, resumableRun, mobileTab, stage,
   diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, selectMobileTab,
   statusLabel,
 } = workspace
 
-const stageIndex = computed(() => WORKSPACE_STAGES.findIndex(item => item.id === (stage.value as WorkspaceStage)))
-const recentRuns = computed(() => runs.value.slice(0, 3))
-const tabs = computed<{ id: 'chat' | 'route' | 'study' | 'diagnosis'; label: string }[]>(() => [
-  { id: 'chat', label: currentRun.value ? '目标' : '对话' }, { id: 'route', label: '路线' },
-  { id: 'study', label: '学习' }, { id: 'diagnosis', label: '诊断' },
-])
+const stageIndex = computed(() => WORKSPACE_STAGES.findIndex(item => item.id === stage.value))
+const stageLabel = computed(() => WORKSPACE_STAGES[stageIndex.value]?.label)
+const resumeAction = computed(() => {
+  const run = resumableRun.value
+  if (run?.status === 'paused') return '恢复学习'
+  if (run?.status === 'awaiting_confirmation') return '确认学习安排'
+  return run?.next_activity_mode === 'learn' ? '继续阅读'
+    : run?.next_activity_mode === 'practice' ? '继续练习'
+    : run?.next_activity_mode === 'independent_check' ? '继续独立验证' : '继续当前活动'
+})
+const tabs = [{ id: 'chat', label: '目标' }, { id: 'route', label: '路线' }, { id: 'study', label: '学习' }] as const
 const drawerOpen = computed(() => diagnosisOpen.value || tutoringOpen.value || historyOpen.value)
+const root = ref<HTMLElement | null>(null)
+const drawerHost = ref<HTMLElement | null>(null)
+const focusable = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+let opener: HTMLElement | null = null
+let inertBackground: HTMLElement | null = null
+let previousInert = false
 
-function focusFirstDrawerControl() {
-  const drawer = document.querySelector('.ws-drawer')
-  const control = drawer?.querySelector<HTMLElement>(
-    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-  )
-  control?.focus()
+function releaseBackground() {
+  if (inertBackground) inertBackground.inert = previousInert
+  inertBackground = null
+}
+
+function drawerControls() {
+  return [...(drawerHost.value?.querySelectorAll<HTMLElement>(focusable) ?? [])]
+    .filter(element => element.getClientRects().length)
 }
 
 function onWorkspaceKeydown(event: KeyboardEvent) {
@@ -46,121 +59,120 @@ function onWorkspaceKeydown(event: KeyboardEvent) {
     return
   }
   if (event.key !== 'Tab') return
-  const drawer = document.querySelector('.ws-drawer')
-  if (!drawer) return
-  const controls = [...drawer.querySelectorAll<HTMLElement>(
-    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-  )]
+  const controls = drawerControls()
   if (!controls.length) return
   const first = controls[0]
   const last = controls[controls.length - 1]
-  if (event.shiftKey && document.activeElement === first) {
+  const active = document.activeElement
+  if (!drawerHost.value?.contains(active) || (event.shiftKey ? active === first : active === last)) {
     event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first.focus()
+    ;(event.shiftKey ? last : first).focus()
   }
 }
 
-watch([diagnosisOpen, tutoringOpen, historyOpen], async () => {
-  if (!drawerOpen.value) return
+watch(drawerOpen, async open => {
+  if (open) {
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    inertBackground = root.value?.closest<HTMLElement>('.shell') ?? root.value
+    previousInert = inertBackground?.inert ?? false
+    if (inertBackground) inertBackground.inert = true
+    await nextTick()
+    if (drawerOpen.value) drawerControls()[0]?.focus()
+    return
+  }
+  releaseBackground()
   await nextTick()
-  focusFirstDrawerControl()
+  if (drawerOpen.value) return
+  if (opener?.isConnected && opener.getClientRects().length) opener.focus({ preventScroll: true })
+  else root.value?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
+  opener = null
 })
 
 onMounted(() => window.addEventListener('keydown', onWorkspaceKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onWorkspaceKeydown))
+onBeforeUnmount(() => {
+  releaseBackground()
+  window.removeEventListener('keydown', onWorkspaceKeydown)
+})
 </script>
 
 <template>
-  <div class="learning-workspace" :data-mobile-tab="mobileTab">
-    <header class="ws-topbar">
-      <div>
-        <p class="ws-eyebrow"><Sparkles :size="13" /> 一人一课</p>
-        <h1>{{ currentRun ? '专注当前学习' : '学习工作台' }}</h1>
-        <p class="ws-subtitle">{{ currentRun?.goal || goalSession?.original_goal || goal || '用自己的话说目标，系统会先理解再请你确认。' }}</p>
+  <div ref="root" class="learning-workspace" :data-mobile-tab="mobileTab" :data-has-run="!!currentRun">
+    <div class="ws-content">
+      <header class="ws-topbar">
+        <div>
+          <h1 tabindex="-1">{{ currentRun ? (stage === 'ended' ? '已结束的学习任务' : stage === 'complete' ? '学习结果' : '专注当前学习') : '学习工作台' }}</h1>
+          <p class="ws-subtitle">{{ currentRun?.goal || goalSession?.original_goal || '说出想学的内容，核对范围后开始。' }}</p>
+        </div>
+        <button class="ws-btn" @click="openHistory"><History :size="14" />历史任务</button>
+      </header>
+
+      <ol v-if="stage !== 'ended'" class="ws-stage-rail" aria-label="学习阶段">
+        <li v-for="(item, index) in WORKSPACE_STAGES" :key="item.id" :aria-current="stage === item.id ? 'step' : undefined" :class="{ active: stage === item.id, done: stageIndex > index }">
+          <span class="stage-index">{{ index + 1 }}</span>
+          <div><strong>{{ item.label }}</strong><small>{{ item.hint }}</small></div>
+        </li>
+      </ol>
+      <p v-if="stageLabel" class="ws-stage-compact">当前：{{ stageLabel }}</p>
+
+      <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
+      <div v-if="catalogError || listError" class="ws-note" role="alert">
+        <p v-if="catalogError">{{ catalogError }}</p><p v-if="listError">{{ listError }}</p>
+        <button :disabled="busy || loading || reading" @click="tasks.load">重新读取目录和列表</button>
       </div>
-      <div class="ws-actions">
-        <button :disabled="busy || loading || reading" @click="tasks.load"><RefreshCw :size="14" />刷新</button>
-        <button @click="openHistory"><History :size="14" />历史任务</button>
-        <button @click="router.push('/student/practice')"><Wrench :size="14" />去练习</button>
+      <p v-if="notice" class="ws-note" role="status">{{ notice }}</p>
+      <p v-if="busy" class="ws-note" role="status">{{ busyText }}</p>
+      <div v-if="pending && !busy" class="ws-note pending" role="alert">
+        <span>上一次操作尚未确认，重试会沿用同一个请求。</span>
+        <button @click="tasks.retry">重试未确认操作</button>
       </div>
-    </header>
+      <p v-if="(loading || reading) && !currentRun" class="ws-muted" role="status">正在读取学习任务…</p>
 
-    <ol class="ws-stage-rail" aria-label="学习阶段">
-      <li v-for="(item, index) in WORKSPACE_STAGES" :key="item.id" :class="{ active: stage === item.id, done: stageIndex > index }">
-        <span class="stage-index">{{ index + 1 }}</span>
-        <div><strong>{{ item.label }}</strong><small>{{ item.hint }}</small></div>
-      </li>
-    </ol>
+      <section v-if="requestedTask && !currentRun && !loading && !reading" class="ws-card">
+        <h2>暂时无法打开这个任务</h2><p>请重试读取，或返回学习目标。</p>
+        <div class="ws-actions">
+          <button :disabled="busy" @click="tasks.load">重新读取任务</button>
+          <button @click="router.push('/student/plan')">返回学习目标</button>
+        </div>
+      </section>
 
-    <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
-    <div v-if="catalogError || listError" class="ws-note" role="alert">
-      <p v-if="catalogError">{{ catalogError }}</p><p v-if="listError">{{ listError }}</p>
-      <button :disabled="busy || loading || reading" @click="tasks.load">重新读取目录和列表</button>
-    </div>
-    <p v-if="notice" class="ws-note" role="status">{{ notice }}</p>
-    <p v-if="busy" class="ws-note" role="status">{{ busyText }}</p>
-    <div v-if="pending && !busy" class="ws-note pending" role="alert">
-      <span>上一次操作尚未确认，重试会沿用同一个请求。</span>
-      <button :disabled="busy" @click="tasks.retry">{{ busy ? '正在处理…' : '重试未确认操作' }}</button>
-    </div>
-    <p v-if="loading || reading" class="ws-muted" role="status">正在读取服务端学习任务…</p>
-
-    <section v-if="requestedTask && !currentRun" class="ws-card">
-      <template v-if="!loading && !reading"><h2>暂时无法打开这个任务</h2><p>请重试读取，或返回目标重新开始。</p></template>
-      <div class="ws-actions">
-        <button :disabled="busy || loading || reading" @click="tasks.load">重新读取任务</button>
-        <button @click="router.push('/student/plan')">返回学习目标</button>
-      </div>
-    </section>
-
-    <main v-else-if="!currentRun" class="ws-grid discover">
-      <section class="ws-col conversation-col">
-        <GoalCard v-if="goalSession?.plan" mode="confirm" />
-        <GoalConversation v-else />
-        <section v-if="recentRuns.length" class="ws-card recent-tasks" aria-label="最近任务">
-          <div class="ws-card-head">
+      <div v-else-if="!requestedTask && !currentRun" class="ws-grid discover">
+        <section class="ws-col conversation-col">
+          <section v-if="resumableRun && !goalSession?.plan" class="ws-card resume-task" aria-label="继续上次学习">
             <div>
-              <p class="ws-eyebrow"><Target :size="13" /> 最近任务</p>
-              <h2>接着上次继续</h2>
+              <p class="ws-eyebrow">继续上次学习 · {{ statusLabel(resumableRun) }}</p>
+              <h2>{{ resumableRun.goal }}</h2>
             </div>
-            <button class="ws-btn small" @click="openHistory">全部任务</button>
-          </div>
-          <button v-for="run in recentRuns" :key="run.id" class="ws-task-card" @click="tasks.open(run)">
-            <div><strong>{{ run.goal }}</strong><span class="ws-badge">{{ statusLabel(run) }}</span></div>
-          </button>
+            <button class="ws-btn primary" @click="tasks.open(resumableRun)">{{ resumeAction }}<ArrowRight :size="14" /></button>
+          </section>
+          <GoalCard v-if="goalSession?.plan" mode="confirm" />
+          <GoalConversation v-else />
         </section>
-      </section>
-      <section v-if="mobileTab === 'route' || mobileTab === 'study' || mobileTab === 'diagnosis'" class="ws-card mobile-placeholder">
-        <p class="ws-eyebrow">{{ mobileTab === 'route' ? '路线' : mobileTab === 'study' ? '学习' : '诊断' }}</p>
-        <p v-if="mobileTab === 'route'">确认目标后显示学习路线。</p>
-        <p v-else-if="mobileTab === 'study'">确认目标后进入学习活动。</p>
-        <p v-else>提交作答后可查看诊断。</p>
-        <button class="ws-btn primary" @click="selectMobileTab('chat')">回到对话</button>
-      </section>
-    </main>
+      </div>
 
-    <main v-else class="ws-grid execute">
-      <aside class="ws-col side-col">
-        <GoalCard mode="summary" />
-        <ConfirmedRoutePanel />
-      </aside>
-      <section class="ws-col activity-col">
-        <ActivityWorkspace />
-      </section>
-    </main>
+      <div v-else-if="currentRun" class="ws-grid execute">
+        <aside class="ws-col side-col" aria-label="目标与路线">
+          <GoalCard mode="summary" />
+          <ConfirmedRoutePanel />
+        </aside>
+        <section class="ws-col activity-col" aria-label="学习活动">
+          <ActivityWorkspace />
+        </section>
+      </div>
+    </div>
 
-    <nav class="ws-mobile-tabs" aria-label="工作台视图">
-      <button v-for="tab in tabs" :key="tab.id" :class="{ active: mobileTab === tab.id }" @click="selectMobileTab(tab.id)">
+    <nav v-if="currentRun" class="ws-mobile-tabs" aria-label="工作台视图">
+      <button v-for="tab in tabs" :key="tab.id" :aria-pressed="mobileTab === tab.id" :class="{ active: mobileTab === tab.id }" @click="selectMobileTab(tab.id)">
         {{ tab.label }}
       </button>
     </nav>
 
-    <div v-if="diagnosisOpen || tutoringOpen || historyOpen" class="ws-backdrop" @click="closeDrawers" />
-    <DiagnosisDrawer v-if="diagnosisOpen" />
-    <TutoringDrawer v-if="tutoringOpen" />
-    <TaskHistoryDrawer v-if="historyOpen" />
+    <Teleport to="body">
+      <div v-if="drawerOpen" ref="drawerHost" class="learning-workspace-layer">
+        <div class="ws-backdrop" @click="closeDrawers" />
+        <DiagnosisDrawer v-if="diagnosisOpen" />
+        <TutoringDrawer v-else-if="tutoringOpen" />
+        <TaskHistoryDrawer v-else-if="historyOpen" />
+      </div>
+    </Teleport>
   </div>
 </template>

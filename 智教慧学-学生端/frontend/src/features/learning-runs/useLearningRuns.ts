@@ -14,6 +14,7 @@ export function useLearningRuns() {
   const router = useRouter()
   const runs = ref<LearningRun[]>([])
   const runsHasMore = ref(false)
+  const resumeSuggestion = ref<LearningRun | null>(null)
   const loadingMore = ref(false)
   let runsLoaded = 0
   const catalogs = ref<LearningCatalog[]>([])
@@ -74,6 +75,9 @@ export function useLearningRuns() {
   function adopt(run: LearningRun) {
     if (currentRun.value?.id === run.id && currentRun.value.version > run.version) return
     currentRun.value = run
+    if (resumeSuggestion.value?.id === run.id && !['active', 'paused', 'awaiting_confirmation'].includes(run.status)) {
+      resumeSuggestion.value = null
+    }
     schedulePolling()
     const index = runs.value.findIndex(r => r.id === run.id)
     if (index < 0) runs.value.unshift(run)
@@ -132,6 +136,10 @@ export function useLearningRuns() {
         }, () => {
           if (current()) listError.value = '任务列表读取失败，请刷新重试；已打开的任务仍可继续。'
         }),
+        !requestedTask.value ? learningRunsApi.list({ limit: 1, resumable: true }).then(value => {
+          if (current()) resumeSuggestion.value = value.find(run =>
+            ['active', 'paused', 'awaiting_confirmation'].includes(run.status)) ?? null
+        }, () => { if (current()) resumeSuggestion.value = null }) : undefined,
         readCurrent(),
       ])
     } finally { if (current()) loading.value = false }
@@ -318,6 +326,7 @@ export function useLearningRuns() {
     stopPolling()
     epoch += 1
     runs.value = []
+    resumeSuggestion.value = null
     catalogs.value = []
     catalogError.value = ''
     listError.value = ''
@@ -336,7 +345,7 @@ export function useLearningRuns() {
     if (auth.token) void load()
   }, { flush: 'sync' })
   restorePending()
-  return { runs, runsHasMore, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
+  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
     load, loadMore, readCurrent, readResult, create, open, control, enter, acknowledge, acknowledgeAndEnter, help, submit, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

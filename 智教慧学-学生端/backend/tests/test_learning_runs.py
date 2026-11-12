@@ -262,6 +262,11 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(page[0]["independent_passed"], 0)
         self.assertIn("completion_policy", page[0])
         self.assertEqual(await self.service.list_runs(self.db, 101, summary=True, limit=1, offset=1), [])
+        resumable = await self.service.list_runs(self.db, 101, resumable=True, limit=1)
+        self.assertEqual(resumable[0]["id"], run["id"])
+        self.assertEqual(resumable[0]["activities"], [])
+        self.assertEqual(resumable[0]["next_activity_mode"], run["activities"][0]["mode"])
+        self.assertEqual(await self.service.list_runs(self.db, 102, resumable=True, limit=1), [])
 
     async def test_stale_version_and_pause_resume_end(self):
         run = await self.active()
@@ -272,6 +277,7 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(caught.exception.status_code, 409)
         resumed = await self.service.control(self.db, 101, run["id"], ControlRun(**self.body(paused).model_dump(), action="resume"))
         ended = await self.service.control(self.db, 101, run["id"], ControlRun(**self.body(resumed).model_dump(), action="end"))
+        self.assertEqual(await self.service.list_runs(self.db, 101, resumable=True, limit=1), [])
         self.assertEqual(ended["status"], "ended")
         self.assertEqual(ended["independent_passed"], 0)
 

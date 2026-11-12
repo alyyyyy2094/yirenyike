@@ -93,6 +93,8 @@ export interface LearningDecision {
   proposal: null | { proposal_id: string; reason: string; status: string; activities: { mode: string; title: string }[] }
 }
 export interface LearningRun {
+  section_uid?: string | null
+  next_activity_mode?: LearningActivity['mode'] | null
   confirmed_goal?: (ConfirmedGoal & { session_id: string }) | null
   source?: LearningRunSource | null
   id: string
@@ -604,7 +606,7 @@ export interface SectionTutoringHistory {
   turns: SectionTutoringTurn[]
   remaining: number
 }
-function goalRequestId() {
+export function goalRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `goal-${Date.now()}-${Math.random().toString(16).slice(2)}`
@@ -655,7 +657,7 @@ export const learningRunsApi = {
       params: { course_id: courseId, section_uid: sectionUid },
     }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
-  list: (params: { limit?: number; offset?: number } = {}) =>
+  list: (params: { limit?: number; offset?: number; resumable?: boolean } = {}) =>
     request.get<LearningRun[]>('/learning/runs', { params: { summary: true, ...params } }),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
   result: (id: string) => request.get<LearningMutationResult>(`/learning/attempts/${encodeURIComponent(id)}/result`),

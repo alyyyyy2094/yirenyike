@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { learningRunsApi, type ConfirmedGoalRoute, type ConfirmedGoalStep, type GoalMethod, type GoalSession } from '@/api/learningRuns'
 import { MAX_GOAL_SELECTIONS, allGoalOptionsSelected, selectAllGoalOptions, toggleGoalSelection } from './goalSelection'
 
@@ -27,10 +27,8 @@ const methodNames: Record<string, string> = {
 const states = { done: '已完成', continue: '可继续', start: '可开始', later: '后续', blocked: '暂不可安排' }
 const plan = computed(() => props.session.confirmed?.plan ?? props.session.plan)
 const actionOptions = computed(() => plan.value?.action_options ?? [])
-const selectedActions = computed(() => actionOptions.value.filter(item => actionChoices.value.includes(item.option_id)))
-const selectedMethods = computed(() => selectedActions.value
-  .map(item => item.method)
-  .filter((value): value is GoalMethod => !!value))
+const selectedActions = computed(() => actionChoices.value.flatMap(id => actionOptions.value.filter(item => item.option_id === id)))
+const unselectedActions = computed(() => actionOptions.value.filter(item => !actionChoices.value.includes(item.option_id)))
 const recommendedAction = computed(() => actionOptions.value.find(item => item.recommended) ?? actionOptions.value[0])
 const methodOptions = computed(() => plan.value?.method_options ?? [])
 const selectedOption = computed(() => methodOptions.value.find(item => item.method === methodChoice.value))
@@ -61,6 +59,7 @@ const overlapHint = computed(() => {
   return [...bySection.values()].some(item => item.base && item.method)
 })
 const selectionSummary = computed(() => selectedActions.value.map(item => item.name).join('、'))
+const selectionKey = computed(() => `learning-goal-selection:${props.session.id}:${props.session.current_turn}`)
 const scopeText = computed(() => {
   if (selectedActions.value.length > 1) {
     const sections = [...new Set(selectedActions.value
@@ -87,6 +86,25 @@ const canConfirm = computed(() => {
 })
 let epoch = 0
 let autoStartAfterConfirm = false
+onBeforeUnmount(() => { epoch++ })
+
+function restoreChoices() {
+  try {
+    const raw = sessionStorage.getItem(selectionKey.value)
+    if (raw !== null) {
+      const saved = JSON.parse(raw)
+      if (Array.isArray(saved)) {
+        const allowed = new Set(actionOptions.value.map(item => item.option_id))
+        return [...new Set(saved.filter((id): id is string => typeof id === 'string' && allowed.has(id)))].slice(0, MAX_SELECTIONS)
+      }
+    }
+  } catch { /* 浏览器禁止存储时仍可使用本页选择。 */ }
+  return recommendedAction.value ? [recommendedAction.value.option_id] : []
+}
+
+function saveChoices() {
+  try { sessionStorage.setItem(selectionKey.value, JSON.stringify(actionChoices.value)) } catch { /* 不影响本页确认。 */ }
+}
 
 function message(failure: unknown, fallback: string) {
   const detail = (failure as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
@@ -124,6 +142,7 @@ function toggleAction(optionId: string) {
     return
   }
   actionChoices.value = next
+  saveChoices()
 }
 
 function toggleAll() {
@@ -131,6 +150,7 @@ function toggleAll() {
   actionChoices.value = allSelected.value
     ? []
     : selectAllGoalOptions(actionOptions.value.map(item => item.option_id))
+  saveChoices()
 }
 
 async function confirm(readingOnly = partial.value) {
@@ -151,6 +171,7 @@ async function confirm(readingOnly = partial.value) {
     })
     if (started === epoch) {
       autoStartAfterConfirm = true
+      try { sessionStorage.removeItem(selectionKey.value) } catch { /* 已确认范围以服务端为准。 */ }
       emit('confirmed', result)
     }
   } catch (failure) {
@@ -171,15 +192,16 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
   if (props.session.confirmed) void readRoute()
   else {
     autoStartAfterConfirm = false
-    if (recommendedAction.value) actionChoices.value = [recommendedAction.value.option_id]
+    actionChoices.value = restoreChoices()
   }
 }, { immediate: true })
 </script>
 
 <template>
   <section v-if="plan" class="goal-confirmation" aria-label="确认学习目标">
-    <h3>{{ session.confirmed ? '已确认' : '确认目标' }}</h3>
-    <p v-if="selectedActions.length > 1">{{ selectedActions.length }} 项：{{ selectionSummary }}</p>
+    <p v-if="!session.confirmed && actionOptions.length">
+      本次学 <strong>{{ selectedActions.length }}/{{ actionOptions.length }} 项</strong><template v-if="selectionSummary">：{{ selectionSummary }}</template>
+    </p>
     <p v-else-if="scopeText">{{ scopeText }}<template v-if="method"> · {{ method }}</template><template v-else-if="plan.action"> · {{ plan.action }}</template></p>
     <p v-else>{{ plan.scope.message }}</p>
     <ul v-if="session.confirmed?.selections?.length" class="confirmed-selections">
@@ -202,6 +224,8 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
           <small>独立验证 {{ item.can_verify ? '可用' : '暂未开放' }}</small>
         </span>
       </label>
+      <p v-if="unselectedActions.length" class="muted">本次未选：{{ unselectedActions.map(item => item.name).join('、') }}。</p>
+      <p v-if="selectedActions.length > 1" class="muted">优先安排：{{ selectedActions[0].name }}；已完成或受阻项以路线为准。</p>
       <p v-if="overlapHint" class="muted">同一小节同时选整节和方法时会分别记录。</p>
     </div>
     <label v-if="!session.confirmed && !actionOptions.length && plan.scope.status === 'needs_clarification' && plan.scope.options.length">
@@ -226,20 +250,26 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
       <ol><li v-for="(quote, index) in plan.quotes" :key="index">{{ quote }}</li></ol>
     </details>
     <p v-if="plan.preferences.length">偏好：{{ plan.preferences.join('；') }}</p>
-    <p>{{ selectedActions.length > 1 ? '完成依据：每个安排分别完成阅读和独立验证。' : `完成依据：${plan.evidence}` }}</p>
+    <details v-if="!session.confirmed && selectedActions.length > 1">
+      <summary>查看各项完成依据</summary>
+      <ul><li v-for="item in selectedActions" :key="item.option_id">{{ item.name }}：{{ item.evidence }}</li></ul>
+    </details>
+    <p v-else-if="session.confirmed || !actionOptions.length || selectedActions.length">完成依据：{{ !session.confirmed && selectedActions[0]?.evidence || plan.evidence }}</p>
     <p v-if="!session.confirmed && plan.verification_gap" class="muted">{{ plan.verification_gap }}</p>
     <ul v-if="plan.blockers.length"><li v-for="gap in plan.blockers" :key="gap">{{ gap }}</li></ul>
     <p v-if="partial && !session.confirmed" class="muted">此方法暂无练习和独立验证，可只安排阅读。</p>
-    <button v-if="!session.confirmed && (!optionalReading || !plan.verification_gap)"
+    <div v-if="!session.confirmed" class="goal-confirm-actions">
+    <button v-if="!optionalReading || !plan.verification_gap"
       class="ws-btn primary"
       :disabled="disabled || busy || !canConfirm" @click="confirm()">
-      {{ partial ? '只安排阅读' : '确认并开始' }}
+      {{ partial ? '只安排阅读' : actionOptions.length ? `开始学习这 ${selectedActions.length} 项` : '确认并开始' }}
     </button>
-    <button v-if="!session.confirmed && optionalReading"
+    <button v-if="optionalReading"
       :disabled="disabled || busy || !canConfirm" @click="confirm(true)">只安排 Floyd 阅读</button>
+    </div>
     <p v-if="session.pending || busy" role="status">正在读取路线…</p>
     <p v-if="error" role="alert">{{ error }}</p>
-    <button v-if="session.confirmed && error" :disabled="busy" @click="readRoute">重试</button>
+    <button v-if="session.confirmed && error" :disabled="busy" @click="readRoute">重试读取路线</button>
     <div v-if="route" aria-label="按已确认目标安排">
       <ul v-if="route.gaps.length"><li v-for="gap in route.gaps" :key="gap">{{ gap }}</li></ul>
       <p v-if="!route.next_step && !route.gaps.length" class="muted">暂无可安排的下一步。</p>
@@ -278,4 +308,5 @@ summary { cursor: pointer; }
 .action-option em { margin-inline-start: .4rem; font-style: normal; font-size: .72rem; color: var(--color-primary, #ec4899); }
 .action-option small { color: var(--text-tertiary, #9ca3af); line-height: 1.5; }
 .confirmed-selections { padding-inline-start: 1.1rem; }
+.goal-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

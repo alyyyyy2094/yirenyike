@@ -12,6 +12,7 @@ const {
   prerequisiteLabels, sourceKindLabel, tutorSection, askSectionErrors, restartSectionTutoring,
   askSectionInChat, diagnosesFor, diagnosisLabels, disabled, tasks, closeDiagnosisDrawer,
   openCurrentSectionDiagnosis,
+  openDiagnosis, latestDiagnosableAttempt,
 } = ws
 </script>
 
@@ -63,7 +64,10 @@ const {
         <p v-if="sectionDiagnosisLoading" class="ws-muted" role="status">正在读取本节证据诊断…</p>
         <p v-if="sectionDiagnosisError" class="ws-note ws-danger" role="alert">{{ sectionDiagnosisError }}</p>
         <template v-if="sectionDiagnosis">
-          <p v-if="sectionDiagnosis.status !== 'resolved'" class="ws-muted">{{ sectionDiagnosis.message }}</p>
+          <template v-if="sectionDiagnosis.status !== 'resolved'">
+            <p class="ws-muted">这项任务暂时无法匹配到课程小节。</p>
+            <button v-if="latestDiagnosableAttempt" @click="openDiagnosis(latestDiagnosableAttempt)">查看本题诊断</button>
+          </template>
           <template v-else>
             <p>{{ sectionDiagnosis.message }}</p>
             <template v-if="sectionDiagnosis.tutoring">
@@ -146,8 +150,8 @@ const {
         <p v-if="!sectionDiagnosis && !sectionDiagnosisLoading && !sectionDiagnosisError" class="ws-muted">
           提交作答后可查看作答诊断，或读取当前小节的证据诊断。
         </p>
-        <div v-if="!sectionDiagnosis && !sectionDiagnosisLoading" class="ws-actions">
-          <button class="ws-btn primary" :disabled="disabled || !currentRun?.scope.startsWith('node:')" @click="openCurrentSectionDiagnosis">
+        <div v-if="!sectionDiagnosis && !sectionDiagnosisLoading && currentRun?.section_uid" class="ws-actions">
+          <button class="ws-btn primary" :disabled="disabled" @click="openCurrentSectionDiagnosis">
             {{ sectionDiagnosisError ? '重试诊断本节' : '诊断本节' }}
           </button>
         </div>
