@@ -24,6 +24,7 @@ from app.schemas.learning_target import (
 from app.services.course_scope import load_scope
 from app.services.learning_capabilities import (
     Capability,
+    SECTION_GOAL_ALIASES,
     capability_for_node,
     capability_for_section,
     descriptors_for_text,
@@ -35,6 +36,7 @@ from app.services.learning_run_service import LearningRunService
 SECTION_RE = re.compile(r"^(\d+)\.(\d+)\s+(.+)$")
 CONTAINS_RELATION = "包含"
 TEXTBOOK_SOURCE = "%数据结构教材.md"
+GOAL_ALIAS_PREFIX = r"(?:^|(?<=复习)|(?<=学习)|(?<=想学)|(?<=要学)|(?<=练习)|(?<=理解)|(?<=一下)|(?<=[和与及、，。！？；：「“（]))\s*"
 
 
 @dataclass
@@ -106,7 +108,7 @@ def direct_sections(index: GraphIndex, node: dict) -> list[dict]:
 
 
 def explicit_section_titles(index: GraphIndex, text: str) -> list[dict]:
-    """只认原话中的完整课程节名，排除被完整长标题包含的短标题。"""
+    """识别原话中的完整节名和已登记别称，保留显式多节歧义。"""
     hits = []
     for name, node in index.sections.items():
         title = name.split(maxsplit=1)[-1]
@@ -116,6 +118,10 @@ def explicit_section_titles(index: GraphIndex, text: str) -> list[dict]:
             pattern = (r"(?:(?<=复习)|(?<=学习)|(?<=[「“])|(?<!\w))" + pattern
                        + r"(?=$|[\s，。；、！？」”]|(?:这一|这|该|本)小节|的定义|的概念)")
         hits.extend((match.start(), match.end(), node) for match in re.finditer(pattern, text))
+        for alias in SECTION_GOAL_ALIASES.get(name, ()):
+            # 只在对象开头匹配，避免把“B 树遍历”一类专门对象当成通用树遍历。
+            pattern = GOAL_ALIAS_PREFIX + re.escape(alias)
+            hits.extend((match.end() - len(alias), match.end(), node) for match in re.finditer(pattern, text))
     chosen = {}
     for start, end, node in sorted(hits, key=lambda hit: hit[0]):
         if any(left <= start and end <= right and (left, right) != (start, end)

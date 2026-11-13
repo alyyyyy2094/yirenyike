@@ -99,6 +99,7 @@ class _SectionSpec:
     action: str
     method: str
     near_miss_keywords: tuple[str, ...] = ()
+    goal_aliases: tuple[str, ...] = ()
 
 
 _SECTION_SPECS: tuple[_SectionSpec, ...] = (
@@ -175,7 +176,8 @@ _SECTION_SPECS: tuple[_SectionSpec, ...] = (
                  "应用二叉树性质计算结点数、高度或编号", "n0=n2+1；第 i 层最多 2^(i-1)；孩子 2i/2i+1"),
     _SectionSpec("5.3", "二叉树的遍历", ("先序遍历", "后序遍历", "层次遍历", "中序遍历"),
                  ("中序遍历", "二叉树遍历", "先序遍历", "后序遍历", "层次遍历"),
-                 "推演二叉树的先序/中序/后序遍历序列", "先序根左右，中序左根右，后序左右根"),
+                 "推演二叉树的先序/中序/后序遍历序列", "先序根左右，中序左根右，后序左右根",
+                 goal_aliases=("树的遍历", "树遍历", "二叉树遍历")),
     _SectionSpec("5.4", "线索二叉树", ("中序线索二叉树", "线索"),
                  ("中序线索二叉树", "线索", "线索二叉树"),
                  "计算二叉树空指针域或线索条数", "n 个结点有 n+1 个空指针域"),
@@ -277,6 +279,8 @@ CAPABILITIES: tuple[Capability, ...] = CORE_CAPABILITIES + SECTION_CAPABILITIES
 CAPABILITY_BY_ID = {item.capability_id: item for item in CAPABILITIES}
 CAPABILITY_BY_NODE = {name: item for item in CAPABILITIES for name in item.node_names}
 CAPABILITY_BY_SECTION = {name: item for item in CAPABILITIES for name in item.section_names}
+# 只识别学生原话中的小节别称，不用来关联图节点、习题或持久来源。
+SECTION_GOAL_ALIASES = {f"{spec.code} {spec.title}": spec.goal_aliases for spec in _SECTION_SPECS if spec.goal_aliases}
 
 
 def capability_for_node(node_name: str | None) -> Capability | None:

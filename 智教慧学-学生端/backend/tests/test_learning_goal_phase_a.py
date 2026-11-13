@@ -494,6 +494,41 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan.scope.status, "needs_clarification")
         self.assertEqual([option.name.split()[0] for option in plan.scope.options], ["6.2", "1.2"])
 
+    async def test_tree_traversal_colloquial_goal_starts_section_5_3(self):
+        index = self.load_textbook_snapshot()
+        text = "带我复习树的遍历"
+        section = index.sections["5.3 二叉树的遍历"]
+        # 课程导出中该术语是独立知识点，不能用它的 UID 创建 5.3 任务。
+        self.assertNotEqual(index.nodes_by_name["树的遍历"]["uid"], section["uid"])
+        for obj in ("树的遍历", "树", "数据结构"):
+            plan = build_goal_plan(index, 10, [text], GoalSummary(status="intent", object=obj, action="复习"))
+            self.assertEqual(plan.scope.section_uid, section["uid"])
+            self.assertIsNone(plan.node_uid)
+        draft = await self.goal(text)
+        self.assertEqual(draft["plan"]["scope"]["section_name"], section["name"])
+        self.assertEqual({item["method"] for item in draft["plan"]["action_options"]},
+                         {"", "preorder", "inorder", "postorder", "levelorder"})
+        session = await self.confirm(draft)
+        step = (await self.route(session))["next_step"]
+        self.assertEqual(step["scope"], f"node:{section['uid']}")
+        run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+        reading = await self.enter(run)
+        self.assertEqual(reading["run"]["section_uid"], section["uid"])
+        self.assertEqual(reading["run"]["activities"][0]["mode"], "learn")
+
+    def test_tree_traversal_alias_keeps_scope_and_method_boundaries(self):
+        graph, _ = textbook_snapshot()
+        index = build_index(graph)
+        summary = GoalSummary(status="intent", object="数据结构", action="复习")
+        for text, method in (("想学二叉树遍历", ""), ("带我复习树遍历", ""),
+                             ("带我复习树的遍历，只练中序遍历", "inorder")):
+            with self.subTest(text=text):
+                plan = build_goal_plan(index, 10, [text], summary)
+                self.assertEqual((plan.scope.section_name, plan.method), ("5.3 二叉树的遍历", method))
+        for text in ("复习 B 树遍历", "复习树和二叉树这一章", "复习图的遍历"):
+            with self.subTest(text=text):
+                self.assertNotEqual(build_goal_plan(index, 10, [text], summary).scope.section_name, "5.3 二叉树的遍历")
+
     async def test_huffman_code_rule_completes_with_two_written_checks(self):
         self.load_textbook_snapshot()
         session = await self.confirm(await self.goal("想练从哈夫曼树写出哈夫曼编码"))
