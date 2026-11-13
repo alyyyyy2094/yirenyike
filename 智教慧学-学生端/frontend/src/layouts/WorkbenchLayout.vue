@@ -10,7 +10,7 @@
  * 兼容策略：route.meta.legacy 的旧页面（Element Plus 风格）包在浅色底上
  * 保持可读；新 aly 风格页面直接渲染在深色点阵底上。
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { theme, toggleTheme } from '@/theme'
@@ -34,11 +34,15 @@ const canGoBack = computed(() => {
 
 /** 展开状态（点击底部按钮切换，不随悬停变化） */
 const expanded = ref(localStorage.getItem('ui.sidenav') === 'pinned')
+const mobileNavOpen = ref(false)
 
 function toggleExpanded() {
   expanded.value = !expanded.value
   localStorage.setItem('ui.sidenav', expanded.value ? 'pinned' : 'collapsed')
 }
+
+function closeMobileNav() { mobileNavOpen.value = false }
+watch(() => route.fullPath, closeMobileNav)
 
 interface NavItem {
   path: string
@@ -121,9 +125,13 @@ function handleLogout() {
 
 <template>
   <div class="shell aly-font">
+    <button v-if="!mobileNavOpen" class="mobile-nav-toggle" aria-label="打开导航" @click="mobileNavOpen = true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+    </button>
+    <div v-if="mobileNavOpen" class="mobile-nav-backdrop" @click="closeMobileNav" />
     <!-- 折叠占位：宽度随展开状态变化（点击切换，不随悬停浮出） -->
     <div class="sidenav-slot" :class="{ pinned: expanded }">
-      <aside class="sidenav" :class="{ expanded }">
+      <aside class="sidenav" :class="{ expanded, 'mobile-open': mobileNavOpen }">
         <button class="nav_item back-btn" :disabled="!canGoBack" :title="practiceGoal ? '返回技能树' : '返回上一页'" @click="returnToSource">
           <svg viewBox="0 0 24 24" class="nav_icon" aria-hidden="true">
             <path d="M19 12H5M12 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
@@ -418,6 +426,67 @@ function handleLogout() {
 
   :deep(*) {
     font-family: var(--font-sans);
+  }
+}
+
+/* 移动端：全局侧栏改为抽屉，避免固定占宽挤压学习工作台。 */
+.mobile-nav-toggle,
+.mobile-nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 740px) {
+  .sidenav-slot,
+  .sidenav-slot.pinned {
+    width: 0;
+  }
+
+  .sidenav {
+    z-index: 90;
+    width: 210px;
+    transform: translateX(-100%);
+    transition: transform 0.25s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+
+  .sidenav.mobile-open {
+    transform: translateX(0);
+  }
+
+  .mobile-nav-toggle {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 80;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid var(--bg-divider);
+    border-radius: 10px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+
+  .mobile-nav-toggle svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .mobile-nav-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 85;
+    display: block;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  .main {
+    width: 100%;
+    padding-top: 52px;
+    box-sizing: border-box;
   }
 }
 </style>

@@ -40,6 +40,12 @@ describe('resolveWorkspaceStage', () => {
     })).toBe('review')
   })
 
+  it('提交后下一活动仍是 pending 时仍展示复盘', () => {
+    expect(resolveWorkspaceStage({
+      hasRun: true, runStatus: 'active', hasGoalPlan: false, hasLastResult: true, currentActivityStatus: 'pending',
+    })).toBe('review')
+  })
+
   it('进入新活动后从复盘回到执行', () => {
     expect(resolveWorkspaceStage({
       hasRun: true, runStatus: 'active', hasGoalPlan: false, hasLastResult: true, currentActivityStatus: 'in_progress',

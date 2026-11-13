@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+角色与能力注册表增量（2026-11-12）：本包仍是**一个服务、三个产品角色、多个能力端点**。`role_registry.py` 统一维护角色—能力—端点表；8081 新增受服务令牌保护的 `GET /capabilities`，返回 `service/topology/roles/capabilities/service_endpoints/fallbacks/deprecated/legacy_plan_calls`。`planning.understand_goal` 是 planning 的前置能力，`planning.local_replan` 是 planning fallback，`tutoring.section_qa`/`tutoring.section_tutoring` 是 tutoring 专用能力。旧 `/plan` 标记 deprecated：调用后记录 warning 和调用方（学生 ID、trace、caller、User-Agent、request_id，进程内最多 100 条），响应头返回 `Deprecation: true`、`Warning: 299 - "POST /plan is deprecated; use /v2/plan"` 和 `X-Agent-Capability: planning.legacy_plan`；新规划只走 `/v2/plan`。接口与验收见[角色与能力注册表](../../docs/interfaces/Agent角色与能力注册表-2026-11-12.md)与[验收](../../docs/verification/Agent角色与能力注册表验收-2026-11-12.md)。
+
 目标澄清会话增量（2026-11-09）：`GoalUnderstandInput` 新增可选 `clarifications`（最多 5 轮），原始目标与已保存回答共同作为引文池；`GoalSpan/GoalConstraint.quote` 必须逐字来自原目标或某条回答。澄清摘要只消费 `object/question`，单字对象（如“栈”）允许，漏问号时补齐且不产生“。？”；夹带的 `action/constraints/uncovered` 在契约层清空。Agent 仍为“清单 + 摘要”两次模型请求、零工具、无重试；会话持久化、轮次预算与幂等在后端 `learning_goal_sessions`/`learning_goal_session_turns`（迁移 040）完成。接口与验收见[目标澄清会话](../../docs/interfaces/目标澄清会话-2026-11-09.md)与[验收](../../docs/verification/目标澄清会话验收-2026-11-09.md)。
 
 小节完整辅导增量（2026-11-09）：8081 新增受保护 `POST /tutor-section`，在单轮问答之上支持多轮前文（最多 3 轮/12000 字符）、本人最近错题、前置能力与确定性证据摘要；输出 `answer/focus/check_question/error_analysis/error_refs/uncertainty/followup/citation_source_ids`。错题分析只作待核对假设，引用只能来自本次 `资料1…资料4`（来源 `kind` 支持 `textbook/personal/rule`），错题引用只能来自 `1…N`；一次委托固定 1 模型/0 工具/无重试。新增 `SectionTutoringInput/Context/Source/Error/Prerequisite/Turn/Proposal/CallRecord/Run` 9 份 Schema，调用记录角色 `section_tutoring`，旧契约兼容；需配套后端 039 迁移与 `/learning/sections/tutor`。接口与验收见[小节完整 Agent 辅导](../../docs/interfaces/小节完整Agent辅导-2026-11-09.md)与[验收](../../docs/verification/小节完整Agent辅导验收-2026-11-09.md)。
@@ -24,7 +26,7 @@
 
 有teaching_context的新栈诊断：运行时输出移除summary，模型证据移除assisted；Agent按可信观察及核验对错构造summary，后端逐字匹配，不以没有受助记录确认原因或排除审题。skill_gaps/hypotheses仍是待核验假设；旧自由请求和历史结果兼容，不改写既有审计。每次仍1模型/0工具，检索不提高答案权限或原调用额度。
 
-**运行契约（2026-11-05，2026-11-08 增加 `/understand-goal`，2026-11-09 增加 `/ask-section`、`/tutor-section`）**：8081提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`、`/understand-goal`、`/ask-section`、`/tutor-section`。每次局部委托固定1模型/0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。现行任务冻结额度见页首追问接口；036首版12/4/4/8及2/2只用于历史NULL任务。失败、stale、发送未知均占额，原4份LocalReplan及其他契约兼容；外环字段见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)。
+**运行契约（2026-11-05，2026-11-08 增加 `/understand-goal`，2026-11-09 增加 `/ask-section`、`/tutor-section`，2026-11-12 增加 `/capabilities`）**：8081提供受保护 `/v2/plan`、`/diagnose`、`/tutor`、`/replan-local`、`/understand-goal`、`/ask-section`、`/tutor-section`、`/capabilities`；旧 `/plan` 保留只读兼容但已 deprecated。每次局部委托固定1模型/0工具，不自动重试；自动触发、可靠待办和确认采纳在业务后端。现行任务冻结额度见页首追问接口；036首版12/4/4/8及2/2只用于历史NULL任务。失败、stale、发送未知均占额，原4份LocalReplan及其他契约兼容；外环字段见[自动调度接口](../../docs/interfaces/Agent自动受阻调度与局部重规划-2026-11-05.md)。
 
 栈教学核验增量：诊断v0.1新增可选 `teaching_context`（程序复算观察、审核能力/前置描述、本人背景及已保存核验结果），输出可选 `skill_gaps`（能力ID、具体待核验假设、实际错答引用与不确定性）。模型可组织解释；运行时输出Schema只列尚未通过的能力并要求skill_gaps字段，能力ID、错答引用、正确焦点及已通过核验能力均双端复核。前置描述为教学目录，不冒充图谱先修边；背景为软证据，不能确定本题错因。后端另行生成/复算2～3个不计分小题，答案键不进入模型或未回答公开结果；保存核验本身零模型、零学习账本，主动更新诊断仍用原预算。无新配置或迁移，需配套部署后端及DiagnosisModelInput/DiagnosisProposal/DiagnosisRun三份Schema。契约及历史兼容见[教学核验接口](../../docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md)，实际边界见[验收](../../docs/verification/Agent教学诊断与核验闭环验收-2026-11-05.md)。
 
@@ -63,6 +65,7 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 & 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli sample normal
 & 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli check-samples
 & 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli describe-roles
+& 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli describe-capabilities
 & 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli diagnosis-sample stuck_after_help
 & 'E:\agentarts\.venv\Scripts\python.exe' -m learning_agent.cli diagnosis-sample business_issue
 & 'E:\agentarts\.venv\Scripts\python.exe' -m unittest discover -s tests -v
@@ -108,7 +111,7 @@ Set-Location 'E:\agentarts\agents\learning_agent'
 
 `ExecutionBudget` 在请求前累计实际尝试次数，失败也占预算，可在同一可信委托的 HTTP 读取与多次模型调用间复用。调用记录同时含本次与累计次数、服务端报告的 token 数（未知为 null），不落业务库；跨进程持久预算和跨角色编排尚未实现。
 
-## 三个角色与共用层
+## 一个服务、三个角色、多个能力端点
 
 ```text
 learning_agent/
@@ -122,11 +125,22 @@ learning_agent/
 ├── adapters/backend_http.py JWT 只读事实 HTTP 客户端
 ├── roles/diagnosis.py       诊断输入输出、触发/证据校验及 Protocol
 ├── roles/tutoring.py        辅导输入输出、答案权限边界及 Protocol
-├── role_registry.py         三角色实现状态及待接工具口声明
+├── role_registry.py         角色—能力—端点注册表、fallback/弃用标记
 └── diagnosis_samples.py     两组人工编写的诊断契约示例
 ```
 
-三者共用一个运行包，不新增三个服务或 LLM 监督器。后端确定性控制器掌握角色调用和业务推进；注册表中的角色工具口仍只是声明，没有让模型自动调用 MCP。`PlanningAgent.plan_with_record` 保持离线零调用语义；新模型路径使用独立 `ModelCallRecord` 与实际计数，二者记录均不落库。
+| 角色 | 能力 | 端点 | 状态 |
+| --- | --- | --- | --- |
+| planning | `understand_goal` | `POST /understand-goal` | current（pre-planning） |
+| planning | `generic_plan` | `POST /v2/plan` | current |
+| planning | `local_replan` | `POST /replan-local` | fallback |
+| planning | `legacy_plan` | `POST /plan` | deprecated |
+| diagnosis | `attempt` | `POST /diagnose` | current |
+| tutoring | `activity` | `POST /tutor` | current |
+| tutoring | `section_qa` | `POST /ask-section` | specialized |
+| tutoring | `section_tutoring` | `POST /tutor-section` | specialized |
+
+服务级端点为 `GET /health` 与受服务令牌保护的 `GET /capabilities`。三者共用一个运行包，不新增三个服务或 LLM 监督器；局部重规划是 planning 的 fallback，不是独立角色。后端确定性控制器掌握角色调用和业务推进；注册表中的角色工具口仍只是声明，没有让模型自动调用 MCP。`PlanningAgent.plan_with_record` 保持离线零调用语义；新模型路径使用独立 `ModelCallRecord` 与实际计数，二者记录均不落库。`describe-roles` 查看三角色状态，`describe-capabilities` 查看完整注册表。
 
 ## 后端数据输入适配
 

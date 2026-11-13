@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, provide } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, watch } from 'vue'
 import { History, RefreshCw, Sparkles, Target, Wrench } from 'lucide-vue-next'
 import GoalConversation from '@/features/learning-runs/GoalConversation.vue'
 import GoalCard from '@/features/learning-runs/GoalCard.vue'
-import LearningRoute from '@/features/learning-runs/LearningRoute.vue'
 import ConfirmedRoutePanel from '@/features/learning-runs/ConfirmedRoutePanel.vue'
 import ActivityWorkspace from '@/features/learning-runs/ActivityWorkspace.vue'
 import DiagnosisDrawer from '@/features/learning-runs/DiagnosisDrawer.vue'
@@ -25,18 +24,61 @@ const {
 
 const stageIndex = computed(() => WORKSPACE_STAGES.findIndex(item => item.id === (stage.value as WorkspaceStage)))
 const recentRuns = computed(() => runs.value.slice(0, 3))
-const tabs: { id: 'chat' | 'route' | 'study' | 'diagnosis'; label: string }[] = [
-  { id: 'chat', label: '对话' }, { id: 'route', label: '路线' },
+const tabs = computed<{ id: 'chat' | 'route' | 'study' | 'diagnosis'; label: string }[]>(() => [
+  { id: 'chat', label: currentRun.value ? '目标' : '对话' }, { id: 'route', label: '路线' },
   { id: 'study', label: '学习' }, { id: 'diagnosis', label: '诊断' },
-]
+])
+const drawerOpen = computed(() => diagnosisOpen.value || tutoringOpen.value || historyOpen.value)
+
+function focusFirstDrawerControl() {
+  const drawer = document.querySelector('.ws-drawer')
+  const control = drawer?.querySelector<HTMLElement>(
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )
+  control?.focus()
+}
+
+function onWorkspaceKeydown(event: KeyboardEvent) {
+  if (!drawerOpen.value) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeDrawers()
+    return
+  }
+  if (event.key !== 'Tab') return
+  const drawer = document.querySelector('.ws-drawer')
+  if (!drawer) return
+  const controls = [...drawer.querySelectorAll<HTMLElement>(
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )]
+  if (!controls.length) return
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
+watch([diagnosisOpen, tutoringOpen, historyOpen], async () => {
+  if (!drawerOpen.value) return
+  await nextTick()
+  focusFirstDrawerControl()
+})
+
+onMounted(() => window.addEventListener('keydown', onWorkspaceKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onWorkspaceKeydown))
 </script>
 
 <template>
   <div class="learning-workspace" :data-mobile-tab="mobileTab">
     <header class="ws-topbar">
       <div>
-        <p class="ws-eyebrow"><Sparkles :size="13" /> 学习工作台</p>
-        <h1>{{ currentRun ? '专注当前学习' : '今天想学什么？' }}</h1>
+        <p class="ws-eyebrow"><Sparkles :size="13" /> 一人一课</p>
+        <h1>{{ currentRun ? '专注当前学习' : '学习工作台' }}</h1>
         <p class="ws-subtitle">{{ currentRun?.goal || goalSession?.original_goal || goal || '用自己的话说目标，系统会先理解再请你确认。' }}</p>
       </div>
       <div class="ws-actions">
@@ -104,7 +146,6 @@ const tabs: { id: 'chat' | 'route' | 'study' | 'diagnosis'; label: string }[] = 
       <aside class="ws-col side-col">
         <GoalCard mode="summary" />
         <ConfirmedRoutePanel />
-        <LearningRoute />
       </aside>
       <section class="ws-col activity-col">
         <ActivityWorkspace />

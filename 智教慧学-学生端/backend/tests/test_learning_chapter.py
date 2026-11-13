@@ -45,10 +45,11 @@ def _graph():
 
 
 def _run(scope: str, status: str, *, node_uid: str = "", node_name: str = "",
-         required: int = 2, mode: str = "verified", minute: int = 0) -> RunSnapshot:
+         required: int = 2, mode: str = "verified", minute: int = 0,
+         method: str = "") -> RunSnapshot:
     policy = {"context": {"completion_policy": {
         "required_distinct_new_variants": required, "completion_mode": mode,
-    }}}
+    }}, "general_method": method}
     return RunSnapshot(
         id=f"run-{scope}-{status}-{minute}", scope=scope, status=status,
         node_uid=node_uid, node_name=node_name, planning_input=policy,
@@ -163,6 +164,13 @@ class ChapterProgressTests(unittest.TestCase):
         self.assertEqual(progress.status, "not_started")
         self.assertEqual(progress.verification_status, "not_started")
         self.assertIsNone(progress.run_id)
+
+    def test_generic_base_can_include_method_runs(self):
+        method_run = _run("node:u-6.1", "completed", method="bfs")
+        self.assertEqual(section_progress([method_run], self.capability).status, "not_started")
+        progress = section_progress([method_run], self.capability, include_method_runs=True)
+        self.assertEqual(progress.status, "completed")
+        self.assertEqual(progress.verification_status, "verified")
 
 
 class ChapterSequenceTests(unittest.TestCase):

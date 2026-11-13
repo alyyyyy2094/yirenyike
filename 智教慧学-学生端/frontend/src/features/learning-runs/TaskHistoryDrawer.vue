@@ -5,8 +5,14 @@ import { useLearningWorkspaceContext } from './workspaceContext'
 const ws = useLearningWorkspaceContext()
 const {
   currentRun, visibleRuns, finished, statusLabel, checkCount, tasks, loading, busy,
-  reading, listError, catalogError, closeHistory,
+  reading, listError, catalogError, closeHistory, runsHasMore, loadingMore,
 } = ws
+
+function openRun(run: Parameters<typeof tasks.open>[0]) {
+  closeHistory()
+  void tasks.open(run)
+}
+
 </script>
 
 <template>
@@ -29,13 +35,16 @@ const {
       <p v-if="catalogError" class="ws-note ws-danger">{{ catalogError }}</p>
       <p v-if="listError" class="ws-note ws-danger">{{ listError }}</p>
       <p v-if="!visibleRuns.length && !loading" class="ws-muted">这里还没有任务。</p>
-      <button v-for="run in visibleRuns" :key="run.id" class="ws-task-card" :class="{ current: run.id === currentRun?.id }" @click="tasks.open(run)">
+      <button v-for="run in visibleRuns" :key="run.id" class="ws-task-card" :class="{ current: run.id === currentRun?.id }" @click="openRun(run)">
         <div>
           <strong>{{ run.goal }}</strong>
           <span class="ws-badge" :class="{ accent: run.id === currentRun?.id }">{{ statusLabel(run) }}</span>
         </div>
         <small v-if="run.completion_policy.completion_mode === 'learned'">阅读/练习完成</small>
         <small v-else>独立验证 {{ run.independent_passed }} / {{ checkCount(run) }}</small>
+      </button>
+      <button v-if="runsHasMore" class="ws-btn small" :disabled="loadingMore" @click="tasks.loadMore">
+        {{ loadingMore ? '正在加载…' : '加载更多任务' }}
       </button>
     </div>
   </aside>

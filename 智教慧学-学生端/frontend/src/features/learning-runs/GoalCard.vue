@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick } from 'vue'
 import { PencilLine } from 'lucide-vue-next'
 import ConfirmedGoalPanel from './ConfirmedGoalPanel.vue'
 import { useLearningWorkspaceContext } from './workspaceContext'
@@ -31,8 +31,9 @@ const scopeText = computed(() => {
   return scope.section_name ?? scope.chapter_name ?? (scope.status === 'resolved' ? scope.options.map(item => item.name).join('、') : '')
 })
 const methodText = computed(() => plan.value?.method ? (methodNames[plan.value.method] ?? plan.value.method) : '')
-function modifyGoal() {
+async function modifyGoal() {
   editGoal(goalSession.value?.original_goal || currentRun.value?.goal || '')
+  await nextTick()
   const input = document.getElementById('learning-goal')
   if (input instanceof HTMLElement) input.focus()
 }

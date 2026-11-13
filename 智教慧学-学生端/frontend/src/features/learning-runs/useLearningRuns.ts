@@ -13,6 +13,9 @@ export function useLearningRuns() {
   const route = useRoute()
   const router = useRouter()
   const runs = ref<LearningRun[]>([])
+  const runsHasMore = ref(false)
+  const loadingMore = ref(false)
+  let runsLoaded = 0
   const catalogs = ref<LearningCatalog[]>([])
   const catalogError = ref('')
   const listError = ref('')
@@ -77,6 +80,14 @@ export function useLearningRuns() {
     else runs.value[index] = run
     if (view.value && (view.value.activityId !== run.current_activity_id || currentActivity.value?.attempt?.answer_saved)) view.value = null
   }
+  function mergeRunPage(page: LearningRun[]) {
+    const known = new Map(runs.value.map(run => [run.id, run]))
+    for (const run of page) {
+      const previous = known.get(run.id)
+      if (!previous || previous.version <= run.version) known.set(run.id, run)
+    }
+    runs.value = [...known.values()]
+  }
   async function readCurrent() {
     const request = ++readRequest
     const id = typeof route.query.task === 'string' ? route.query.task : null
@@ -113,19 +124,34 @@ export function useLearningRuns() {
           catalogs.value = []
           catalogError.value = '专题目录读取失败，暂不能新建目标；已有任务仍可继续。'
         }),
-        learningRunsApi.list().then(value => {
+        learningRunsApi.list({ limit: 20, offset: 0 }).then(value => {
           if (!current()) return
-          const known = new Map(runs.value.map(run => [run.id, run]))
-          runs.value = value.map(run => {
-            const previous = known.get(run.id)
-            return previous && previous.version > run.version ? previous : run
-          })
+          mergeRunPage(value)
+          runsLoaded = value.length
+          runsHasMore.value = value.length === 20
         }, () => {
           if (current()) listError.value = '任务列表读取失败，请刷新重试；已打开的任务仍可继续。'
         }),
         readCurrent(),
       ])
     } finally { if (current()) loading.value = false }
+  }
+  async function loadMore() {
+    if (loadingMore.value || !runsHasMore.value) return
+    const started = epoch
+    loadingMore.value = true
+    listError.value = ''
+    try {
+      const page = await learningRunsApi.list({ limit: 20, offset: runsLoaded })
+      if (started !== epoch) return
+      mergeRunPage(page)
+      runsLoaded += page.length
+      runsHasMore.value = page.length === 20
+    } catch {
+      if (started === epoch) listError.value = '更多任务读取失败，请重试。'
+    } finally {
+      if (started === epoch) loadingMore.value = false
+    }
   }
   async function readResult(attemptId: string) {
     const taskId = currentRun.value?.id
@@ -247,6 +273,11 @@ export function useLearningRuns() {
   function acknowledge() {
     if (currentActivity.value) return command(`/learning/activities/${currentActivity.value.id}/acknowledge`)
   }
+  async function acknowledgeAndEnter() {
+    const run = await acknowledge()
+    if (!run || run.status !== 'active' || !run.current_activity_id) return run
+    return await enter()
+  }
   function help() {
     if (currentActivity.value?.attempt) return command(`/learning/attempts/${currentActivity.value.attempt.id}/help`)
   }
@@ -305,7 +336,7 @@ export function useLearningRuns() {
     if (auth.token) void load()
   }, { flush: 'sync' })
   restorePending()
-  return { runs, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
-    load, readCurrent, readResult, create, open, control, enter, acknowledge, help, submit, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
+  return { runs, runsHasMore, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
+    load, loadMore, readCurrent, readResult, create, open, control, enter, acknowledge, acknowledgeAndEnter, help, submit, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

@@ -1,12 +1,12 @@
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  learningRunsApi, type ChapterSequenceStep, type ChapterSummary, type ConfirmedGoalStep,
-  type CourseRoute, type CourseRouteNextStep, type GoalScopeOption, type LearningRun,
-  type LearningTutoring, type SectionDiagnosis, type SectionTutoringTurn,
+  learningRunsApi, type ConfirmedGoalStep, type LearningRun,
+  type LearningTutoring, type SectionDiagnosis,
 } from '@/api/learningRuns'
 import { useLearningGoal } from './useLearningGoal'
 import { useLearningSourceGoal } from './useLearningSourceGoal'
+import { useSectionTutoring } from './useSectionTutoring'
 import { loadSkillSourceReturn } from '@/utils/skillPath'
 import { useLearningRuns } from './useLearningRuns'
 import { tutoringUnavailable } from './tutoringFeedback'
@@ -26,7 +26,7 @@ export function useLearningWorkspace() {
   const auth = useAuthStore()
   const tasks = useLearningRuns()
   const {
-    runs, catalogs, catalogError, listError, currentRun, currentActivity, view,
+    runs, runsHasMore, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view,
     busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects,
     error, notice, hint, lastResult,
   } = tasks
@@ -84,28 +84,16 @@ export function useLearningWorkspace() {
     return router.push('/student/knowledge?view=skill')
   }
 
-  const chapterQuery = ref('第6章 图')
-  const chapterSummary = ref<ChapterSummary | null>(null)
-  const chapterLoading = ref(false)
-  const chapterError = ref('')
-  let chapterRequest = 0
-  const courseRoute = ref<CourseRoute | null>(null)
-  const courseRouteLoading = ref(false)
-  const courseRouteError = ref('')
-  let courseRouteEpoch = 0
-  onScopeDispose(() => { chapterRequest++; courseRouteEpoch++ })
-
   const sectionDiagnosis = ref<SectionDiagnosis | null>(null)
   const sectionDiagnosisLoading = ref(false)
   const sectionDiagnosisError = ref('')
   const diagnosisSectionUid = ref('')
-  const sectionTutorTurns = ref<SectionTutoringTurn[]>([])
-  const sectionTutorQuestion = ref('')
-  const sectionTutorLoading = ref(false)
-  const sectionTutorHistoryLoading = ref(false)
-  const sectionTutorError = ref('')
-  const sectionTutorRemaining = ref<number | null>(null)
-  let sectionTutorEpoch = 0
+  const {
+    sectionTutorTurns, sectionTutorQuestion, sectionTutorLoading, sectionTutorHistoryLoading,
+    sectionTutorError, sectionTutorRemaining,
+    resetSectionTutor, loadSectionTutoring, tutorSection, askSectionErrors,
+    restartSectionTutoring, askSectionInChat,
+  } = useSectionTutoring(courseId, diagnosisSectionUid, sectionDiagnosis, auth, router)
 
   const choice = ref('')
   const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
@@ -141,12 +129,6 @@ export function useLearningWorkspace() {
     source_unavailable: '来源不可用', section_ambiguous: '小节不唯一',
   }
   function gapText(gaps: string[]) { return gaps.map(gap => gapLabels[gap] ?? gap).join('；') }
-  const chapterProgressLabels: Record<string, string> = { not_started: '未开始', in_progress: '进行中', completed: '已完成' }
-  const chapterVerificationLabels: Record<string, string> = {
-    not_available: '独立验证未开放', not_started: '尚未独立验证',
-    learned: '已学未验证', verified: '独立验证已通过',
-  }
-  const chapterActionLabels: Record<string, string> = { continue: '继续本节', start: '开始本节', review: '再练一次' }
   const chapterReasonLabels: Record<string, string> = {
     continue_active: '继续上次任务', weak_evidence: '薄弱优先', review_due: '有到期复习项',
     history_without_verification: '有历史作答，未完成验证', verified: '已完成独立验证',
@@ -167,10 +149,6 @@ export function useLearningWorkspace() {
     goalScope.value?.status === 'needs_clarification' && goalScope.value.kind === 'chapter'
       ? goalScope.value.options : []
   )
-  const scopeSequence = computed(() =>
-    goalScope.value?.kind === 'sections' && goalScope.value.status === 'resolved'
-      ? goalScope.value.options : []
-  )
   const bigGoal = computed(() => !!goalScope.value && (
     goalScope.value.kind === 'chapter' || goalScope.value.kind === 'chapters'
     || goalScope.value.kind === 'sections' || goalScope.value.kind === 'course'
@@ -178,7 +156,7 @@ export function useLearningWorkspace() {
   ))
   const bigGoalHint = computed(() => goalScope.value?.status === 'unsupported'
     ? '当前目标不在可安排范围内，请按上方提示补充，或改用明确的小节/章节/整门课范围。'
-    : '已按多节/多章/整章/整门课识别，请使用路线中的本节开始，或继续补充具体小节。')
+    : '已按多节/多章/整章/整门课识别；确认目标后可在已确认路线中开始本节。')
   const canStart = computed(() => !bigGoal.value && !!courseId.value && !!goal.value.trim() && (targetReady.value || legacyReady.value))
   const hasGoalChoices = computed(() => Boolean(understanding.value || resolution.value || targetResolution.value)
     && understanding.value?.status !== 'reject'
@@ -222,18 +200,18 @@ export function useLearningWorkspace() {
     if (scope?.status === 'unsupported') return `${base}。${scope.message}`
     if (scope?.status === 'needs_clarification') return `${base}。${scope.message}`
     if (scope?.kind === 'chapter' && scope.status === 'resolved') {
-      return `${base}。已识别为整章目标：${scope.chapter_name ?? '本章'}；右侧已加载本章路线。`
+      return `${base}。已识别为整章目标：${scope.chapter_name ?? '本章'}；确认目标后生成本章路线。`
     }
     if (scope?.kind === 'chapters' && scope.status === 'resolved') {
       const names = scope.options.map(item => item.name).join('、')
-      return `${base}。已识别为多章目标：${names || '多个章节'}；已生成多章路线。`
+      return `${base}。已识别为多章目标：${names || '多个章节'}；确认目标后生成多章路线。`
     }
     if (scope?.kind === 'sections' && scope.status === 'resolved') {
       const names = scope.options.map(item => item.name).join(' → ')
-      return `${base}。已识别为顺序小节目标：${names || '多个小节'}；按顺序逐节开始。`
+      return `${base}。已识别为顺序小节目标：${names || '多个小节'}；确认目标后按顺序逐节开始。`
     }
     if (scope?.kind === 'course' && scope.status === 'resolved') {
-      return `${base}。已识别为整门课目标，已生成课程路线。`
+      return `${base}。已识别为整门课目标；确认目标后生成课程路线。`
     }
     if (!source.value && targetResolution.value?.status === 'resolved' && targetResolution.value.candidates.length) {
       return `${base}。已解析到可安排的通用知识点，请选择并确认。`
@@ -305,8 +283,6 @@ export function useLearningWorkspace() {
 
   watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
   watch(courseId, () => {
-    resetChapterSummary()
-    resetCourseRoute()
     resetSectionDiagnosis()
   })
   watch(courseId, async value => { if (value) { await nextTick(); void restoreSession() } })
@@ -345,104 +321,16 @@ export function useLearningWorkspace() {
       void tasks.create(goal.value, courseId.value, true, selectedScope.value, source.value?.source)
     }
   }
-  function resetChapterSummary() {
-    chapterRequest++
-    chapterLoading.value = false
-    chapterSummary.value = null
-    chapterError.value = ''
-  }
-  async function loadChapterSummary(replace = false) {
-    const course = courseId.value
-    const chapter = chapterQuery.value.trim()
-    const token = auth.token
-    if (!course || !chapter || (chapterLoading.value && !replace)) return
-    const request = ++chapterRequest
-    const isCurrent = () => request === chapterRequest && courseId.value === course && auth.token === token
-    chapterLoading.value = true
-    chapterError.value = ''
-    chapterSummary.value = null
-    resetSectionDiagnosis()
-    try {
-      const summary = await learningRunsApi.chapterSummary(course, chapter)
-      if (isCurrent()) chapterSummary.value = summary
-    } catch (failure: any) {
-      if (isCurrent()) chapterError.value = typeof failure.response?.data?.detail === 'string'
-        ? failure.response.data.detail
-        : '章节汇总读取失败，请重试。'
-    } finally { if (request === chapterRequest) chapterLoading.value = false }
-  }
-  function resetCourseRoute() {
-    courseRouteEpoch += 1
-    courseRoute.value = null
-    courseRouteError.value = ''
-    courseRouteLoading.value = false
-  }
-  async function loadCourseRoute(chapterUids: string[] = []) {
-    if (!courseId.value) return
-    const started = ++courseRouteEpoch
-    courseRouteLoading.value = true
-    courseRouteError.value = ''
-    try {
-      const result = await learningRunsApi.courseRoute(courseId.value, chapterUids)
-      if (started === courseRouteEpoch) courseRoute.value = result
-    } catch (failure: any) {
-      if (started === courseRouteEpoch) {
-        courseRoute.value = null
-        courseRouteError.value = typeof failure.response?.data?.detail === 'string'
-          ? failure.response.data.detail
-          : '整门课路线读取失败，请重试。'
-      }
-    } finally {
-      if (started === courseRouteEpoch) courseRouteLoading.value = false
-    }
-  }
   async function selectGoalChapter(name: string) {
-    chapterQuery.value = name
-    await loadChapterSummary(true)
-  }
-  async function viewCourseChapter(name: string) {
-    chapterQuery.value = name
-    await loadChapterSummary(true)
-  }
-  function courseRouteChapterUids() {
-    return goalScope.value?.kind === 'chapters'
-      ? goalScope.value.options.map(option => option.uid) : []
-  }
-  function refreshCourseRoute() {
-    void loadCourseRoute(courseRouteChapterUids())
-  }
-  function sequenceRun(uid: string) {
-    return runs.value.find(run => run.scope === `node:${uid}`)
-  }
-  function sequenceStatus(uid: string) {
-    const run = sequenceRun(uid)
-    if (!run) return '未开始'
-    if (run.status === 'completed') {
-      return run.completion_policy.completion_mode === 'learned' ? '已完成学习' : '已完成验证'
-    }
-    if (run.status === 'ended') return '已结束'
-    if (run.status === 'awaiting_confirmation') return '待确认'
-    return '进行中'
-  }
-  async function startSequenceStep(option: GoalScopeOption) {
-    if (!courseId.value || disabled.value) return
-    const existing = sequenceRun(option.uid)
-    if (existing) {
-      await router.push({ path: '/student/plan', query: { task: existing.id } })
+    const choice = name.trim()
+    if (!choice) return
+    if (goalSession.value && ['clarify', 'intent'].includes(goalSession.value.status)) {
+      clarificationAnswer.value = choice
+      await clarify()
       return
     }
-    await tasks.create(option.name, courseId.value, true, `node:${option.uid}`)
-  }
-  async function startCourseStep(step: CourseRouteNextStep) {
-    if (!courseId.value || disabled.value) return
-    if (step.action === 'continue' && step.progress.run_id) {
-      await router.push({ path: '/student/plan', query: { task: step.progress.run_id } })
-      return
-    }
-    await tasks.create(
-      `${step.chapter_name} · ${step.section_name}`,
-      courseId.value, true, `node:${step.section_uid}`,
-    )
+    goal.value = `${goal.value.trim()} ${choice}`.trim()
+    await startSession()
   }
   async function startConfirmedStep(step: ConfirmedGoalStep) {
     const session = goalSession.value
@@ -457,46 +345,18 @@ export function useLearningWorkspace() {
       ...(step.method ? { method: step.method } : {}),
     })
   }
-  function chapterSection(uid: string) {
-    return chapterSummary.value?.sections.find(section => section.section_uid === uid)
-  }
-  function chapterEvidenceText(uid: string) {
-    const section = chapterSection(uid)
-    if (!section) return ''
-    const { evidence } = section
-    return `掌握 ${evidence.mastery_degree} / 5 · 作答 ${evidence.answered}（对 ${evidence.correct}）· 错题 ${evidence.wrong_count} · 卡点 ${evidence.open_stuck} · 复习到期 ${evidence.review_due} · 任务 ${evidence.runs_completed} 完成 / ${evidence.runs_active} 进行中`
-  }
-  function chapterReadinessText(uid: string) {
-    const section = chapterSection(uid)
-    if (!section) return ''
-    const gaps = section.readiness.gaps.length ? `；缺口：${gapText(section.readiness.gaps)}` : ''
-    return `可学 ${section.readiness.can_study ? '是' : '否'} · 可练 ${section.readiness.can_practice ? '是' : '否'} · 独立验证 ${section.readiness.can_verify ? '是' : '暂未开放'}${gaps}`
-  }
-  async function startChapterStep(step: ChapterSequenceStep) {
-    if (!chapterSummary.value || !courseId.value || disabled.value) return
-    if (step.action === 'continue' && step.progress.run_id) {
-      await router.push({ path: '/student/plan', query: { task: step.progress.run_id } })
-      return
-    }
-    const prefix = chapterSummary.value.chapter_name ? `${chapterSummary.value.chapter_name} · ` : ''
-    await tasks.create(`${prefix}${step.section_name}`, courseId.value, true, `node:${step.section_uid}`)
-  }
-  function startRouteNext() {
-    const step = chapterSummary.value?.route?.next_step
-    if (step) void startChapterStep(step)
-  }
-  async function diagnoseChapterStep(step: ChapterSequenceStep) {
-    if (!courseId.value || sectionDiagnosisLoading.value) return
+  async function diagnoseSection(sectionUid: string) {
+    if (!courseId.value || !sectionUid || sectionDiagnosisLoading.value) return
     diagnosisAttemptId.value = ''
-    diagnosisSectionUid.value = step.section_uid
+    diagnosisSectionUid.value = sectionUid
     diagnosisOpen.value = true
     mobileTab.value = 'diagnosis'
     sectionDiagnosisLoading.value = true
     sectionDiagnosisError.value = ''
     resetSectionTutor()
     try {
-      sectionDiagnosis.value = await learningRunsApi.diagnoseSection(courseId.value, step.section_uid)
-      if (sectionDiagnosis.value?.status === 'resolved') void loadSectionTutoring(step.section_uid)
+      sectionDiagnosis.value = await learningRunsApi.diagnoseSection(courseId.value, sectionUid)
+      if (sectionDiagnosis.value?.status === 'resolved') void loadSectionTutoring(sectionUid)
     } catch (failure: any) {
       sectionDiagnosis.value = null
       sectionDiagnosisError.value = typeof failure.response?.data?.detail === 'string'
@@ -505,6 +365,11 @@ export function useLearningWorkspace() {
     } finally {
       sectionDiagnosisLoading.value = false
     }
+  }
+  function diagnoseCurrentSection() {
+    const scope = currentRun.value?.scope ?? ''
+    if (!scope.startsWith('node:')) return
+    return diagnoseSection(scope.slice('node:'.length))
   }
   function resetSectionDiagnosis() {
     sectionDiagnosis.value = null
@@ -515,103 +380,6 @@ export function useLearningWorkspace() {
   function closeSectionDiagnosis() {
     resetSectionDiagnosis()
     if (!diagnosisAttemptId.value) diagnosisOpen.value = false
-  }
-  function resetSectionTutor() {
-    sectionTutorEpoch++
-    sectionTutorTurns.value = []
-    sectionTutorQuestion.value = ''
-    sectionTutorLoading.value = false
-    sectionTutorHistoryLoading.value = false
-    sectionTutorError.value = ''
-    sectionTutorRemaining.value = null
-  }
-  async function loadSectionTutoring(uid: string) {
-    const course = courseId.value
-    if (!course) return
-    const started = ++sectionTutorEpoch
-    const token = auth.token
-    sectionTutorLoading.value = false
-    sectionTutorHistoryLoading.value = true
-    try {
-      const history = await learningRunsApi.sectionTutoringHistory(course, uid)
-      if (started !== sectionTutorEpoch || token !== auth.token || diagnosisSectionUid.value !== uid) return
-      sectionTutorTurns.value = history.turns
-      sectionTutorRemaining.value = history.remaining
-    } catch {
-      // 历史读取失败不阻断本节诊断；用户仍可开始新的辅导。
-    } finally {
-      if (started === sectionTutorEpoch) sectionTutorHistoryLoading.value = false
-    }
-  }
-  function askRequestId() {
-    return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `ask-${Date.now()}-${Math.random().toString(16).slice(2)}`
-  }
-  async function tutorSection(intent: 'question' | 'errors' = 'question') {
-    const diagnosis = sectionDiagnosis.value
-    const course = courseId.value
-    const question = sectionTutorQuestion.value.trim()
-    if (!diagnosis || !course || !question || sectionTutorLoading.value) return
-    const started = ++sectionTutorEpoch
-    const token = auth.token
-    const sectionUid = diagnosis.section_uid
-    const lastTurn = sectionTutorTurns.value.length
-      ? sectionTutorTurns.value[sectionTutorTurns.value.length - 1]
-      : null
-    sectionTutorHistoryLoading.value = false
-    sectionTutorLoading.value = true
-    sectionTutorError.value = ''
-    try {
-      const result = await learningRunsApi.tutorSection({
-        request_id: askRequestId(), course_id: course, section_uid: sectionUid,
-        question, intent, reply_to_id: lastTurn?.id ?? null,
-      })
-      if (started !== sectionTutorEpoch || token !== auth.token || diagnosisSectionUid.value !== sectionUid) return
-      sectionTutorRemaining.value = result.remaining
-      if (result.status !== 'completed') {
-        sectionTutorError.value = result.message || '本节辅导暂不可用，请稍后重试。'
-        return
-      }
-      const turn: SectionTutoringTurn = {
-        id: result.id, question: result.question, intent: result.intent,
-        answer: result.answer, focus: result.focus, check_question: result.check_question,
-        error_analysis: result.error_analysis, error_refs: result.error_refs,
-        uncertainty: result.uncertainty, followup: result.followup,
-        citations: result.citations, created_at: result.created_at,
-      }
-      sectionTutorTurns.value = [...sectionTutorTurns.value.filter(item => item.id !== turn.id), turn]
-      sectionTutorQuestion.value = ''
-    } catch (failure: any) {
-      if (started !== sectionTutorEpoch) return
-      sectionTutorError.value = typeof failure.response?.data?.detail === 'string'
-        ? failure.response.data.detail
-        : '本节辅导暂不可用，请稍后重试。'
-    } finally {
-      if (started === sectionTutorEpoch) sectionTutorLoading.value = false
-    }
-  }
-  function askSectionErrors() {
-    if (sectionTutorLoading.value) return
-    sectionTutorQuestion.value = '请结合我最近的错题，分析我可能卡在哪里，并给我一个可核对的学习步骤。'
-    void tutorSection('errors')
-  }
-  function restartSectionTutoring() {
-    sectionTutorEpoch++
-    sectionTutorTurns.value = []
-    sectionTutorQuestion.value = ''
-    sectionTutorError.value = ''
-    sectionTutorLoading.value = false
-    sectionTutorHistoryLoading.value = false
-  }
-  function askSectionInChat() {
-    const diagnosis = sectionDiagnosis.value
-    if (!diagnosis) return
-    const error = diagnosis.recent_errors[0]
-    const question = error
-      ? `请解释 ${diagnosis.section_name} 的这道错题：${error.question_description}（我选了 ${error.student_answer}，正确答案是 ${error.correct_answer}）`
-      : `请解释 ${diagnosis.section_name} 的核心规则和常见易错点`
-    void router.push({ path: '/student/chat', query: { q: question.slice(0, 500) } })
   }
   function overview() {
     resetGoal()
@@ -651,16 +419,20 @@ export function useLearningWorkspace() {
   }
   function selectMobileTab(tab: WorkspaceMobileTab) {
     mobileTab.value = tab
-    if (tab === 'diagnosis') diagnosisOpen.value = true
+    if (tab === 'diagnosis') {
+      diagnosisOpen.value = true
+      if (!diagnosisAttemptId.value && !sectionDiagnosis.value && !sectionDiagnosisLoading.value) {
+        void diagnoseCurrentSection()
+      }
+    }
   }
 
   return {
     router, route, tasks,
-    runs, catalogs, catalogError, listError, currentRun, currentActivity, view,
+    runs, runsHasMore, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view,
     busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects,
     error, notice, hint, lastResult, resultActivity, diagnosisFocusText,
-    goal, courseId, chapterQuery, chapterSummary, chapterLoading, chapterError,
-    courseRoute, courseRouteLoading, courseRouteError,
+    goal, courseId,
     sectionDiagnosis, sectionDiagnosisLoading, sectionDiagnosisError, diagnosisSectionUid,
     sectionTutorTurns, sectionTutorQuestion, sectionTutorLoading, sectionTutorHistoryLoading,
     sectionTutorError, sectionTutorRemaining,
@@ -671,22 +443,20 @@ export function useLearningWorkspace() {
     selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions,
     targetCandidates, resolving, selectedTopic, confirmedScope, targetConfirmed,
     courses, scopeChoices, generalTargets, targetActionHint, targetReady, legacyReady,
-    scopeChapterOptions, scopeSequence, bigGoal, bigGoalHint, canStart, hasGoalChoices,
+    scopeChapterOptions, bigGoal, bigGoalHint, canStart, hasGoalChoices,
     readingActionLabel, activityOptions, goalMessage, disabled, busyText,
-    gapLabels, gapText, chapterProgressLabels, chapterVerificationLabels, chapterActionLabels,
-    chapterReasonLabels, prerequisiteLabels, tutoringActionLabels, labels, modeLabels, effectLabels,
+    gapLabels, gapText, chapterReasonLabels, prerequisiteLabels, tutoringActionLabels, labels, modeLabels, effectLabels,
     diagnosisLabels, statusLabel, checkCount,
     diagnosisOpen, diagnosisAttemptId, tutoringOpen, tutoringActivityId, tutoringActivity, historyOpen, mobileTab, stage,
     readSource, detachSource, returnToSource, returnDraft, start, resolve, startSession, clarify,
     restoreSession, selectSection, acceptConfirmedSession, clearGoalInput, restoreGoalInput, resetGoal, editGoal,
-    startConfirmedStep, startSequenceStep,
-    startCourseStep, startChapterStep, startRouteNext, refreshCourseRoute, viewCourseChapter,
-    selectGoalChapter, loadChapterSummary, diagnoseChapterStep, closeSectionDiagnosis,
+    startConfirmedStep, selectGoalChapter,
+    diagnoseSection, diagnoseCurrentSection, openCurrentSectionDiagnosis: diagnoseCurrentSection,
+    closeSectionDiagnosis,
     loadSectionTutoring, tutorSection, askSectionErrors, restartSectionTutoring, askSectionInChat,
     tutorsFor, tutorDisabled, askCurrent, askActivity, explainAttempt, followup, retryTutoring, diagnosesFor,
     overview, end, openDiagnosis, closeDiagnosisDrawer, openTutoring, closeTutoringDrawer,
     openHistory, closeHistory, closeDrawers, selectMobileTab, sourceKindLabel,
-    sequenceRun, sequenceStatus, chapterEvidenceText, chapterReadinessText, courseRouteChapterUids,
   }
 }
 

@@ -123,7 +123,8 @@ class GoalSessionPureTests(unittest.TestCase):
         turn = SimpleNamespace(id="t1", turn_index=1, question="先学定义还是先做题？",
                                answer="先学定义。", status="completed", created_at=None)
         db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(
-            scalars=lambda: SimpleNamespace(all=lambda: [turn]))))
+            scalars=lambda: SimpleNamespace(all=lambda: [turn]))),
+            scalar=AsyncMock(return_value=1))
         session = SimpleNamespace(
             id="s1", stu_id=101, status="clarify", original_goal="学习栈", current_turn=1,
             request_id="r1",
@@ -134,12 +135,15 @@ class GoalSessionPureTests(unittest.TestCase):
         public = self._run(LearningGoalService()._public_session(db, session))
         self.assertEqual(public.status, "clarify")
         self.assertEqual(public.remaining_turns, settings.GOAL_SESSION_TURN_LIMIT - 1)
+        self.assertEqual(public.daily_limit, settings.GOAL_SESSION_DAILY_TURN_LIMIT)
+        self.assertEqual(public.remaining_daily, settings.GOAL_SESSION_DAILY_TURN_LIMIT - 1)
         self.assertEqual(public.turns[0].answer, "先学定义。")
         self.assertEqual(public.model, "deepseek-flash")
 
     def test_public_session_restores_scope(self):
         db = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(
-            scalars=lambda: SimpleNamespace(all=lambda: []))))
+            scalars=lambda: SimpleNamespace(all=lambda: []))),
+            scalar=AsyncMock(return_value=0))
         session = SimpleNamespace(
             id="s2", stu_id=101, status="intent", original_goal="复习完整本数据结构",
             current_turn=1, request_id="r2",
