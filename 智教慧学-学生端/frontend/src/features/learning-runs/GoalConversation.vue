@@ -50,7 +50,7 @@ function useExample(text: string) {
 
     <label for="learning-goal" class="field-label"><Target :size="15" /> 学习目标</label>
     <textarea id="learning-goal" v-model="goal" maxlength="1000" rows="3" :disabled="disabled || resolving"
-      placeholder="例如：用计数器方案推演循环队列，或计算哈夫曼树的 WPL，也可以写“复习第6章 图”" />
+      placeholder="例如：我基础不好，想学会写哈夫曼编码，先讲一个例子。" />
 
     <div class="form-row">
       <label>课程

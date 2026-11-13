@@ -5,7 +5,7 @@ import { learningRunsApi, type ActivityContent, type ConfirmedGoalRef, type Gene
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
-const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|source\/resolve|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor)|diagnoses\/[a-f0-9-]{36}\/checks)$/
+const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|source\/resolve|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor|retry-practice)|diagnoses\/[a-f0-9-]{36}\/checks)$/
 
 /** 服务端是进度来源；本机只暂存未确认请求，刷新与切号不会重放学习行为。 */
 export function useLearningRuns() {
@@ -30,7 +30,7 @@ export function useLearningRuns() {
   const error = ref('')
   const notice = ref('')
   const hint = ref('')
-  const lastResult = ref<{ receipt: LearningReceipt; explanation: string; diagnosis?: GeneralDiagnosis } | null>(null)
+  const lastResult = ref<{ receipt: LearningReceipt; explanation: string; diagnosis?: GeneralDiagnosis; canRetryPractice?: boolean } | null>(null)
   const currentActivity = computed(() => currentRun.value?.activities.find(a => a.id === currentRun.value?.current_activity_id) ?? null)
   const pendingEffects = computed(() => currentRun.value?.activities.filter(a => a.attempt?.status === 'graded') ?? [])
   let disposed = false
@@ -174,7 +174,8 @@ export function useLearningRuns() {
       if (started !== epoch || startedNavigation !== navigation || request !== resultRequest || currentRun.value?.id !== taskId) return
       // 查看历史回执不回写任务版本、不改变当前活动或重放学习行为。
       if (result.run.id === taskId && result.receipt?.id === attemptId) {
-        lastResult.value = { receipt: result.receipt, explanation: result.explanation ?? '', diagnosis: result.diagnosis }
+        lastResult.value = { receipt: result.receipt, explanation: result.explanation ?? '', diagnosis: result.diagnosis,
+          ...(result.can_retry_practice ? { canRetryPractice: true } : {}) }
       }
     } catch (failure: any) {
       if (started === epoch && startedNavigation === navigation && request === resultRequest) {
@@ -216,7 +217,9 @@ export function useLearningRuns() {
         hint.value = ''
       }
       if (wrapped?.hint) hint.value = wrapped.hint
-      if (wrapped?.receipt) lastResult.value = { receipt: wrapped.receipt, explanation: wrapped.explanation ?? '', diagnosis: wrapped.diagnosis }
+      if (wrapped?.receipt) lastResult.value = { receipt: wrapped.receipt, explanation: wrapped.explanation ?? '', diagnosis: wrapped.diagnosis,
+        ...(wrapped.can_retry_practice ? { canRetryPractice: true } : {}) }
+      if (operation.path.endsWith('/retry-practice')) lastResult.value = null
       if (wrapped?.notice) notice.value = wrapped.notice
       if (route.query.task !== run.id) await router.push({ path: '/student/plan', query: { task: run.id } })
     } catch (failure: any) {
@@ -292,6 +295,10 @@ export function useLearningRuns() {
   function submit(answer: string) {
     if (currentActivity.value?.attempt && answer) return command(`/learning/attempts/${currentActivity.value.attempt.id}/submit`, { answer })
   }
+  async function retryPractice(attemptId: string) {
+    const run = await command(`/learning/attempts/${attemptId}/retry-practice`)
+    if (run?.status === 'active' && run.current_activity_id) await enter()
+  }
   function recover(attemptId: string) {
     if (pending.value) return
     return mutate({ path: `/learning/attempts/${attemptId}/recover`, body: {} })
@@ -346,6 +353,6 @@ export function useLearningRuns() {
   }, { flush: 'sync' })
   restorePending()
   return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
-    load, loadMore, readCurrent, readResult, create, open, control, enter, acknowledge, acknowledgeAndEnter, help, submit, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
+    load, loadMore, readCurrent, readResult, create, open, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

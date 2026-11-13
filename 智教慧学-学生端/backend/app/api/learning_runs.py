@@ -255,6 +255,11 @@ async def attempt_result(attempt_id: str, user=Depends(get_current_user), db: As
     return await LearningRunService().attempt_result(db, user["id"], attempt_id)
 
 
+@router.post("/attempts/{attempt_id}/retry-practice")
+async def retry_practice(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().retry_practice(db, user["id"], attempt_id, data)
+
+
 @router.post("/attempts/{attempt_id}/explain")
 async def explain_attempt(attempt_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """通用任务的规则讲解：只对已提交作答返回受控资源说明，不调用模型。"""

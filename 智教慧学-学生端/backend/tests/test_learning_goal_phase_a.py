@@ -253,7 +253,10 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         if method:
             self.assertEqual(resource.content["source"]["instance"]["method"], method)
         correct = resource.content["question_answer"]
-        answer = next(key for key in "ABCD" if key != correct) if wrong else correct
+        if wrong and resource.content.get("answer_fields"):
+            answer = ",".join("0" if value != "0" else "1" for value in correct.split(","))
+        else:
+            answer = next(key for key in "ABCD" if key != correct) if wrong else correct
         return (await self.req(f"attempts/{attempt}/submit", self.cmd(run, answer=answer)))["run"]
 
     async def test_fuzzy_goal_uses_search_terms_for_recall_audit(self):
@@ -476,7 +479,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan.scope.status, "needs_clarification")
         self.assertEqual([option.name.split()[0] for option in plan.scope.options], ["6.2", "1.2"])
 
-    async def test_huffman_code_rule_and_section_wpl_stay_separate(self):
+    async def test_huffman_code_rule_completes_with_two_written_checks(self):
         self.load_textbook_snapshot()
         session = await self.confirm(await self.goal("想练从哈夫曼树写出哈夫曼编码"))
         self.assertEqual(session["confirmed"]["plan"]["method"], "huffman_code")
@@ -491,6 +494,35 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 run = await self.answer(run, method="huffman_code")
         self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
 
+    async def test_huffman_wrong_practice_can_insert_one_unseen_noncredit_remediation(self):
+        self.load_textbook_snapshot()
+        session = await self.confirm(await self.goal("想练从哈夫曼树写出哈夫曼编码"))
+        run = await self.adopt(await self.req("runs", self.create_body(session, (await self.route(session))["next_step"])))
+        reading = await self.enter(run)
+        self.assertEqual(len(reading["content"]["worked_example"]["paths"]), 3)
+        run = (await self.enter(await self.ack(reading["run"])))["run"]
+        practice = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+        attempt = practice["attempt"]["id"]
+        reply = await self.req(f"attempts/{attempt}/submit", self.cmd(run, answer="111111,111111,111111"))
+        self.assertTrue(reply["can_retry_practice"])
+        self.assertEqual(len(reply["diagnosis"]["path_feedback"]), 3)
+        self.assertEqual(reply["run"]["independent_passed"], 0)
+        retry = self.cmd(reply["run"])
+        remedial = await self.req(f"attempts/{attempt}/retry-practice", retry)
+        self.assertEqual(await self.req(f"attempts/{attempt}/retry-practice", retry), remedial)
+        await self.req(f"attempts/{attempt}/retry-practice", self.cmd(remedial), status=409)
+        new_activity = next(row for row in remedial["activities"] if row["id"] == remedial["current_activity_id"])
+        self.assertEqual(new_activity["mode"], "practice")
+        self.assertNotEqual(new_activity["id"], practice["id"])
+        opened = await self.enter(remedial)
+        self.assertNotIn("question_answer", opened["content"])
+        self.assertNotIn("paths", opened["content"])
+        after = await self.answer(opened["run"], method="huffman_code")
+        self.assertEqual(after["independent_passed"], 0)
+        self.assertEqual(next(row["mode"] for row in after["activities"] if row["id"] == after["current_activity_id"]), "independent_check")
+
+    async def test_section_wpl_does_not_follow_client_huffman_code_label(self):
+        self.load_textbook_snapshot()
         session = await self.confirm(await self.goal("复习 5.6 哈夫曼树与哈夫曼编码"))
         self.assertEqual(session["confirmed"]["plan"]["method"], "")
         step = (await self.route(session))["next_step"]

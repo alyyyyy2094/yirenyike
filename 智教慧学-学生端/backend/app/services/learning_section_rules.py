@@ -12,6 +12,7 @@ import json
 import math
 import random
 from dataclasses import dataclass
+from app.services.learning_diagrams import binary_tree_diagram
 
 from app.services.learning_verification_rules import VerificationInstance, _optionize, _sig
 
@@ -1979,33 +1980,35 @@ def _huffman_codes(weights: list[int]) -> dict[str, str]:
 
 
 def _huffman_code_instance(seed: str, difficulty: int) -> VerificationInstance:
-    """哈夫曼编码：固定左 0/右 1 和小权重在左的合并口径。"""
+    """给定树填写多个编码；同一结构换字符、换权重都不能算新变式。"""
     rng = random.Random(f"huffman-code:{seed}")
-    count = rng.randint(4, 6)
-    weights = [2 ** index for index in range(count)]
+    count = rng.randint(4, 8)
+    weights = rng.sample(range(1, 70), count)
     chars = [chr(ord("A") + index) for index in range(count)]
     codes = _huffman_codes(weights)
-    target = rng.choice(chars)
-    correct = codes[target]
-    fixed_length = math.ceil(math.log2(count))
-    fixed = format(chars.index(target), f"0{fixed_length}b")
-    distractors = _distinct(correct, [
-        codes[char] for char in chars if char != target
-    ] + [correct[::-1], fixed, ("1" if correct.startswith("0") else "0") + correct[1:]], 3)
-    weight_text = "，".join(f"{char}:{weight}" for char, weight in zip(chars, weights))
-    question = (
-        f"字符及频率为 {{{weight_text}}}。按哈夫曼算法建树，每次取权重最小的两个结点，"
-        "较小者作左子树、较大者作右子树，左分支记 0、右分支记 1。"
-        f"字符 {target} 的哈夫曼编码是（ ）。"
+    targets = tuple(sorted(rng.sample(chars, 3)))
+    rule = "tree.huffman_wpl.huffman_code.v2"
+    return VerificationInstance(
+        rule_id=rule, rule_version="v2", capability_id="tree.huffman_wpl",
+        signature=_sig({"rule": rule, "leaf_paths": sorted(codes.values())}),
+        description=f"根据图中的哈夫曼树，从根走到叶子，分别写出字符 {'、'.join(targets)} 的编码。左 0，右 1。",
+        options={}, answer=",".join(codes[char] for char in targets),
+        explanation="从根开始逐边读出 0 或 1：" + "；".join(
+            f"{char} 的路径是 {' → '.join(codes[char])}，编码为 {codes[char]}" for char in targets) + "。",
+        hint="每个字符从根重新出发，沿途每走一条边就记一位，到它自己的叶子时停下。",
+        difficulty=difficulty,
+        source={"kind": "verified_variant", "rule_id": rule, "rule_version": "v2",
+                "instance": {"method": "huffman_code", "weights": dict(zip(chars, weights)),
+                             "codes": codes, "targets": list(targets)}},
+        answer_fields=targets, diagram=binary_tree_diagram(codes),
     )
-    return _make(
-        "tree.huffman_wpl.huffman_code.v1", "tree.huffman_wpl", question, correct, distractors,
-        f"按固定左右规则建树后，字符 {target} 的编码为 {correct}。",
-        "先合并权重最小的两个结点，再自底向上合并；编码从根到叶，左 0 右 1。",
-        {"method": "huffman_code", "weights": dict(zip(chars, weights)),
-         "codes": codes, "target": target},
-        difficulty, seed,
-    )
+
+
+def huffman_worked_example(seed: str) -> dict:
+    """三叶树独立于四叶起的题库，因此不会提前曝光任何验证变式。"""
+    rng = random.Random(f"huffman-worked-example:{seed}")
+    codes = _huffman_codes(rng.sample(range(1, 16), 3))
+    return {"diagram": binary_tree_diagram(codes), "paths": dict(sorted(codes.items()))}
 
 
 def _floyd_each_instance(seed: str, difficulty: int) -> VerificationInstance:
@@ -2078,7 +2081,7 @@ METHOD_RULES = {
     "prim": ("section.6.4.prim.v1", _prim_instance),
     "shell_sort": ("section.8.2.shell_sort.v1", _shell_sort_instance),
     "binary_insert": ("section.8.2.binary_insert.v1", _binary_insert_instance),
-    "huffman_code": ("tree.huffman_wpl.huffman_code.v1", _huffman_code_instance),
+    "huffman_code": ("tree.huffman_wpl.huffman_code.v2", _huffman_code_instance),
     **{method: (f"section.2.4.{method}.v1", _doubly_generator(method))
        for method in ("doubly_insert", "doubly_delete", "doubly_links")},
 }

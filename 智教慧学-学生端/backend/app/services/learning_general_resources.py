@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from hashlib import sha256
+import json
 import re
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
@@ -343,6 +344,12 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         if method == "bfs":
             content["hint"] = "从起点入队并标记，每次取队首，将未标记的邻接点按编号升序入队。"
         code += f":{method}:{mode}"
+    elif mode == "practice":
+        code += ":practice"
+    if instance.answer_fields:
+        # 树形用于曝光去重；展示与难度也进入资源身份，避免生成同形题时覆盖原任务。
+        presentation = sha256(json.dumps([content, instance.difficulty], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:24]
+        code = f"general:{candidate.capability_id}:form:{presentation}:{mode}"
     return await _upsert_resource(
         db, course=course, scope=f"node:{candidate.node_uid}",
         code=code,
@@ -406,9 +413,9 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     practice = ([] if method or reading_only else
                 await _practice_resources(db, course, candidate, capability, practice_limit))
     verification = not reading_only and has_verification_rule(candidate.capability_id)
-    has_practice = bool(practice)
 
     rule_resources: list[LearningResource] = []
+    practice_reserve: LearningResource | None = None
     selected_checks: list[LearningResource] = []
     if verification:
         seed = request_seed or "dry-run"
@@ -417,6 +424,16 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
             method=method or None,
         )
+        if practice or method:
+            excluded = await exposed_rule_variants(db, student, course.course_id)
+            excluded.update(item.signature for item in variants)
+            try:
+                reserve = generate_variants(candidate.capability_id, 1, f"{course.course_id}:{candidate.node_uid}:{seed}:practice",
+                                            method=method or None, excluded=excluded)[0]
+            except ValueError:
+                reserve = None
+            if reserve:
+                practice_reserve = await _rule_resource(db, course, candidate, reserve, method, "practice")
         if method:
             practice = [await _rule_resource(db, course, candidate, variants.pop(0), method, "practice")]
         rule_resources = [await _rule_resource(db, course, candidate, item, method) for item in variants]
@@ -433,7 +450,7 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
         selected_checks = unseen[:2]
 
-    resources = [*reading, *practice, *rule_resources]
+    resources = [*reading, *practice, *rule_resources] + ([practice_reserve] if practice_reserve else [])
     proposal_resources = [*reading, *practice, *selected_checks]
     policy = general_policy(
         capability, bool(practice), verification,
@@ -444,6 +461,8 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     planning_input = _planning_input(candidate, goal, None if untimed else minutes, policy)
     if method:
         planning_input["general_method"] = method
+    if practice_reserve:
+        planning_input["practice_reserve_id"] = practice_reserve.id
     return GeneralPlan(
         resources=resources,
         policy=policy,

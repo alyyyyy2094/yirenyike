@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { X } from 'lucide-vue-next'
 import LearningMarkdown from './LearningMarkdown.vue'
 import LearningDiagnosisTeaching from './LearningDiagnosisTeaching.vue'
@@ -12,8 +13,15 @@ const {
   prerequisiteLabels, sourceKindLabel, tutorSection, askSectionErrors, restartSectionTutoring,
   askSectionInChat, diagnosesFor, diagnosisLabels, disabled, tasks, closeDiagnosisDrawer,
   openCurrentSectionDiagnosis,
-  openDiagnosis, latestDiagnosableAttempt,
+  openDiagnosis, latestDiagnosableAttempt, error,
 } = ws
+const latestDiagnosis = computed(() => {
+  const records = diagnosesFor(diagnosisAttemptId.value)
+  return records[records.length - 1]
+})
+const canRetry = computed(() => ['failed', 'stale'].includes(latestDiagnosis.value?.status ?? '')
+  && (currentRun.value?.agent_budget?.roles.diagnosis ?? 1) > 0
+  && ['active', 'blocked', 'completed'].includes(currentRun.value?.status ?? ''))
 </script>
 
 <template>
@@ -57,6 +65,8 @@ const {
           <p v-if="diagnosis.status === 'pending'">无需重复发起；可刷新读取。超过 90 秒仍未完成时可主动再次请求。</p>
           <p v-if="['failed', 'stale'].includes(diagnosis.status)">本次未形成可用结论；需要时主动再请求，失败也占用诊断预算。</p>
         </article>
+        <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
+        <button v-if="canRetry" class="ws-btn primary" :disabled="disabled" @click="tasks.diagnose(diagnosisAttemptId)">重新诊断</button>
         <p class="ws-muted">诊断只读，不改变掌握度或任务；独立验证仍以 2 道未受助变式为准。</p>
       </template>
 

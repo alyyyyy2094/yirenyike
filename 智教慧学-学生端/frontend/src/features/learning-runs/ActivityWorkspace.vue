@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import chickOriginal from '@/assets/ip/chick-original.jpg'
 import { BookOpen, CheckCircle2, MessageCircle, RotateCcw, Stethoscope } from 'lucide-vue-next'
 import { displayActivityTitle } from './displayTitle'
@@ -8,6 +8,7 @@ import LearningDecisionHistory from './LearningDecisionHistory.vue'
 import ReadingPane from './ReadingPane.vue'
 import PracticePane from './PracticePane.vue'
 import VerificationPane from './VerificationPane.vue'
+import LearningTree from './LearningTree.vue'
 import { useLearningWorkspaceContext } from './workspaceContext'
 
 const ws = useLearningWorkspaceContext()
@@ -21,11 +22,29 @@ const {
 } = ws
 
 const resultElement = ref<HTMLElement | null>(null)
+const completionElement = ref<HTMLElement | null>(null)
+const wrongPath = ref('')
+const focusedPath = computed(() => {
+  const paths = lastResult.value?.diagnosis?.path_feedback
+  return paths?.find(item => item.label === wrongPath.value) ?? paths?.[0]
+})
+const reviewRequested = ref(false)
+const lastWrong = computed(() => {
+  const wrong = currentRun.value?.activities.filter(item => item.attempt?.correct === false) ?? []
+  return wrong[wrong.length - 1]?.attempt
+})
+async function readResult(attemptId: string) {
+  reviewRequested.value = true
+  try { await tasks.readResult(attemptId) } finally { reviewRequested.value = false }
+}
 watch(() => ws.lastResult.value, async value => {
   if (!value) return
+  wrongPath.value = ''
+  const focusCompletion = !reviewRequested.value && currentRun.value?.status === 'completed'
   await nextTick()
-  resultElement.value?.focus({ preventScroll: true })
-  resultElement.value?.scrollIntoView({ block: 'start' })
+  const target = focusCompletion ? completionElement.value : resultElement.value
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: 'start' })
 })
 
 const activityStatus: Record<string, string> = { completed: '已完成', replaced: '已换题', in_progress: '当前活动', pending: '待完成' }
@@ -86,6 +105,27 @@ function tutoringCount(activityId: string) {
       <button v-for="activity in pendingEffects" :key="activity.id" :disabled="disabled" @click="tasks.recover(activity.attempt!.id)">恢复「{{ displayActivityTitle(activity.title) }}」结果</button>
     </section>
 
+    <section v-if="currentRun && ['completed', 'ended'].includes(currentRun.status)" ref="completionElement" tabindex="-1" class="ws-card completion-card">
+      <div>
+        <p class="ws-eyebrow">{{ currentRun.status === 'completed' ? '本次完成' : '已结束' }}</p>
+        <h2>{{ currentRun.status === 'completed' ? (currentRun.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次范围独立验证通过') : '本次任务已结束' }}</h2>
+        <p v-if="currentRun.status === 'ended'">已保留这次的学习和作答记录；未完成的活动不会计为完成。</p>
+        <p v-else-if="currentRun.completion_policy.completion_mode === 'learned'">已完成安排的阅读或练习，本次不计独立验证通过。</p>
+        <template v-else>
+          <p>{{ currentRun.confirmed_goal?.plan?.evidence || currentRun.goal }}</p>
+          <p>独立验证：{{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</p>
+          <p class="ws-muted">这是本次的作答结果。过一段时间再做一次，检查是否还记得方法。</p>
+        </template>
+        <div class="ws-actions">
+          <button v-if="currentRun.status === 'completed' && lastWrong" class="ws-btn primary" :disabled="busy || resultLoading" @click="readResult(lastWrong.id)">回看易错题</button>
+          <router-link v-if="currentRun.status === 'completed'" class="ws-btn" :class="{ primary: !lastWrong }" to="/student/review">查看复习</router-link>
+          <button v-if="boundGoal" class="ws-btn" @click="showRoute">查看学习路线</button>
+          <button class="ws-btn" @click="overview">开始新目标</button>
+        </div>
+      </div>
+      <img v-if="currentRun.status === 'completed'" class="completion-chick" :src="chickOriginal" alt="" />
+    </section>
+
     <section v-if="lastResult" ref="resultElement" tabindex="-1" class="ws-card result-card" aria-live="polite">
       <div class="ws-card-head">
         <h2>{{ lastResult.receipt.correct ? '本次作答正确' : '本次作答还需练习' }}</h2>
@@ -96,8 +136,19 @@ function tutoringCount(activityId: string) {
       <LearningMarkdown :content="lastResult.explanation" />
       <div v-if="lastResult.diagnosis" class="diagnosis-block">
         <h3>规则诊断</h3>
-        <p>{{ diagnosisFocusText }}</p>
-        <p v-if="lastResult.diagnosis.focus !== 'correct'">你的答案：{{ lastResult.diagnosis.student_answer || '—' }}；正确答案：{{ lastResult.diagnosis.correct_answer || '—' }}</p>
+        <p v-if="lastResult.diagnosis.question">{{ lastResult.diagnosis.question }}</p>
+        <p v-if="lastResult.diagnosis.focus !== 'correct'">你的答案：{{ lastResult.diagnosis.student_answer_text || lastResult.diagnosis.student_answer || '—' }}；正确答案：{{ lastResult.diagnosis.correct_answer_text || lastResult.diagnosis.correct_answer || '—' }}</p>
+        <LearningTree v-if="lastResult.diagnosis.diagram && focusedPath"
+          :diagram="lastResult.diagnosis.diagram"
+          :paths="[focusedPath.expected]" :chosen="focusedPath.chosen"
+          label="题目原图：高亮正确路径，虚线标出你的不同路径" />
+        <p v-if="focusedPath" class="ws-muted">粉色是正确路径，虚线是你的不同路径。走到叶子就停止。</p>
+        <div v-if="lastResult.diagnosis.path_feedback?.length" class="ws-actions">
+          <button v-for="item in lastResult.diagnosis.path_feedback" :key="item.label" :aria-pressed="focusedPath?.label === item.label" @click="wrongPath = item.label">
+            {{ item.label }}：{{ item.chosen }} → {{ item.expected }}
+          </button>
+        </div>
+        <p v-if="lastResult.diagnosis.focus !== 'correct'">{{ lastResult.canRetryPractice ? '可以先用另一道练习题试试，再开始独立验证。' : resultActivity?.mode === 'practice' ? '对照解析，核对本题哪里出错，再继续当前安排。' : diagnosisFocusText }}</p>
         <p>方法：{{ lastResult.diagnosis.method || '见上方解析' }}</p>
       </div>
       <p v-if="lastResult.receipt.status === 'synced'" class="ws-muted">已保存</p>
@@ -105,9 +156,13 @@ function tutoringCount(activityId: string) {
         <summary>已保存答案，部分进度待同步</summary>
         <span v-for="(state, effect) in lastResult.receipt.effects" :key="effect">{{ effectLabels[effect] ?? effect }}：{{ state === 'success' ? '已同步' : '待同步' }}</span>
       </details>
-      <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn primary" :disabled="disabled" @click="tasks.enter">
-        {{ currentActivity.mode === 'independent_check' ? '进入下一题验证' : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
-      </button>
+      <div class="ws-actions">
+        <button v-if="lastResult.canRetryPractice && currentRun?.status === 'active'" class="ws-btn primary" :disabled="disabled" @click="tasks.retryPractice(lastResult.receipt.id)">再练一题</button>
+        <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn" :class="{ primary: !lastResult.canRetryPractice }" :disabled="disabled" @click="tasks.enter">
+          {{ currentActivity.mode === 'independent_check' ? (lastResult.canRetryPractice ? '直接去验证' : '进入下一题验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
+        </button>
+        <button v-if="lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
+      </div>
     </section>
 
     <section v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length && !lastResult" class="ws-card focus-card">
@@ -119,7 +174,7 @@ function tutoringCount(activityId: string) {
         <span class="ws-badge">{{ activityStatus[currentActivity.status] ?? currentActivity.status }}</span>
       </div>
       <template v-if="view && view.activityId === currentActivity.id">
-        <ReadingPane v-if="view.content.body" :body="view.content.body" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter" />
+        <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body" :example="view.content.worked_example" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter" />
         <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" />
         <PracticePane v-else :activity="currentActivity" :content="view.content" :disabled="disabled" />
       </template>
@@ -131,24 +186,6 @@ function tutoringCount(activityId: string) {
         <button v-if="currentActivity.attempt?.answer_saved" @click="openDiagnosis(currentActivity.attempt.id)"><Stethoscope :size="14" />查看诊断</button>
         <button v-if="canOpenRunDiagnosis" @click="openCurrentSectionDiagnosis"><Stethoscope :size="14" />{{ currentRun.section_uid ? '诊断本节' : '查看上次作答诊断' }}</button>
       </div>
-    </section>
-
-    <section v-if="currentRun && ['completed', 'ended'].includes(currentRun.status)" class="ws-card completion-card">
-      <div>
-        <p class="ws-eyebrow">{{ currentRun.status === 'completed' ? '本次完成' : '已结束' }}</p>
-        <h2>{{ currentRun.status === 'completed' ? (currentRun.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次范围独立验证通过') : '本次任务已结束' }}</h2>
-        <p v-if="currentRun.status === 'ended'">已保留这次的学习和作答记录；未完成的活动不会计为完成。</p>
-        <p v-else-if="currentRun.confirmed_goal?.reading_only">已按确认范围完成阅读，本次不计独立通过。</p>
-        <p v-else-if="currentRun.completion_policy.completion_mode === 'learned'">本次只完成阅读/练习；独立验证规则未接入，未判定独立验证通过。</p>
-        <p v-else>独立验证：{{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</p>
-        <p class="ws-muted">此结论保留本次学习证据，长期掌握仍需后续复习。</p>
-        <div class="ws-actions">
-          <button v-if="boundGoal" class="ws-btn primary" @click="showRoute">查看学习路线</button>
-          <button v-else class="ws-btn primary" @click="overview">开始新目标</button>
-          <button v-if="canOpenRunDiagnosis" @click="openCurrentSectionDiagnosis">{{ currentRun.section_uid ? '诊断本节' : '查看本题诊断' }}</button>
-        </div>
-      </div>
-      <img v-if="currentRun.status === 'completed'" class="completion-chick" :src="chickOriginal" alt="" />
     </section>
 
     <section v-if="currentRun?.activities.length" class="ws-card task-progress">
@@ -164,13 +201,13 @@ function tutoringCount(activityId: string) {
             <small v-if="activity.attempt?.answer_saved">{{ activity.attempt.assisted ? '使用过帮助' : '未使用本题帮助' }} · {{ activity.attempt.correct ? '正确' : '需练习' }}</small>
           </div>
           <div class="ws-actions">
-            <button v-if="activity.attempt?.answer_saved" :disabled="busy || reading || resultLoading" @click="tasks.readResult(activity.attempt.id)">
+            <button v-if="activity.attempt?.answer_saved" :disabled="busy || reading || resultLoading" @click="readResult(activity.attempt.id)">
               {{ resultLoading ? '正在读取…' : '查看结果' }}
             </button>
-            <button v-if="activity.attempt?.answer_saved" :disabled="disabled" @click="openDiagnosis(activity.attempt.id)">
+            <button v-if="activity.attempt?.answer_saved && activity.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(activity.attempt.id)">
               诊断{{ diagnosesFor(activity.attempt.id).length ? ` (${diagnosesFor(activity.attempt.id).length})` : '' }}
             </button>
-            <button @click="openTutoring(activity.id)">辅导{{ tutoringCount(activity.id) ? ` (${tutoringCount(activity.id)})` : '' }}</button>
+            <button v-if="!activity.attempt?.answer_saved || activity.answer_format !== 'fields'" @click="openTutoring(activity.id)">辅导{{ tutoringCount(activity.id) ? ` (${tutoringCount(activity.id)})` : '' }}</button>
           </div>
         </li>
       </ol>

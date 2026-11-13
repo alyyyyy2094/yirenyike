@@ -71,7 +71,8 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/attempts/{attempt_id}/diagnose', desc: '本人已提交证据的按需真实诊断；通用 node:<小节UID> 任务已接通暂定假设/核验问题，持久幂等、独立预算，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/diagnosis', desc: '后端已实现只读本人诊断；页面从任务读口恢复，此独立读口未直接接入', status: 'planned' },
   { method: 'POST', path: '/learning/diagnoses/{diagnosis_id}/checks', desc: '本人栈诊断能力小题核验；幂等保存、版本校验，不调模型、不写判分或掌握度账本', status: 'live' },
-  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答回执与解析；刷新后可按需只读获取，不重放作答', status: 'live' },
+  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答、实际答案、解析和可用补练；不重放作答', status: 'live' },
+  { method: 'POST', path: '/learning/attempts/{attempt_id}/retry-practice', desc: '已同步错练习可插入一次不同变式补练；幂等，不计独立验证', status: 'live' },
 ]
 
 /* ---------------- 概览 / 主页 ---------------- */
