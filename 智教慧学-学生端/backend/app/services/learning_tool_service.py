@@ -28,6 +28,8 @@ class ExampleInput(ToolInput):
     start: Vertex | None = None
     mode: Literal["demonstrate", "practice"] = "demonstrate"
     prediction: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None
+    comparison: Literal["late_marking"] | None = None
+    challenge: Literal["next_vertex"] | None = None
 
 
 def find_reference(args: ReferenceInput) -> dict:
@@ -37,6 +39,10 @@ def find_reference(args: ReferenceInput) -> dict:
 def simulate_example(args: ExampleInput) -> dict:
     if args.prediction is not None and args.mode != "practice":
         raise ValueError("请先进入自测，再提交答案。")
+    if args.comparison and (args.algorithm != "bfs" or args.mode != "demonstrate"):
+        raise ValueError("延迟标记只用于 BFS 对照演示。")
+    if args.challenge and (args.algorithm != "bfs" or args.mode != "practice"):
+        raise ValueError("预测下一个出队点只用于 BFS 自测。")
     if args.algorithm == "huffman":
         if args.edges is not None or args.start is not None or args.weights is None:
             raise ValueError("哈夫曼演算需要 3 到 6 个正整数权值。")
@@ -51,8 +57,13 @@ def simulate_example(args: ExampleInput) -> dict:
         vertices = sorted({v for edge in edges for v in edge} | {args.start})
         if any(a == b for a, b in edges) or len(vertices) > 6:
             raise ValueError("请使用最多 6 个顶点，边的两端不能是同一个顶点。")
-        order, steps = bfs_trace(edges, args.start)
+        order, steps = bfs_trace(edges, args.start, late_marking=args.comparison == 'late_marking')
         question, expected = f"从 {args.start} 出发，访问顺序是什么？", "".join(order)
+        if args.challenge == 'next_vertex':
+            if len(order) < 3:
+                raise ValueError("预测下一步需要从起点至少能访问 3 个顶点。")
+            question = f"{'、'.join(order[:2])} 已依次出队，接下来哪个顶点出队？"
+            expected = order[2]
         base = {"algorithm": args.algorithm, "description": f"起点：{args.start}；无向边："
                 + "、".join(f"{a}–{b}" for a, b in edges),
                 "graph": {"vertices": vertices, "edges": edges}}

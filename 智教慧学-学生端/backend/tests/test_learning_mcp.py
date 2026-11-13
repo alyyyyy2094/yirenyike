@@ -60,6 +60,18 @@ def test_learning_mcp_workflow():
         assert "E、F 无法从 A 到达" in demo["steps"][-1]["text"]
         assert read("simulate_example", algorithm="bfs", edges=cycle, start="A", mode="practice",
                     prediction="a → b, c、d")["feedback"]["correct"]
+        diamond = {"algorithm": "bfs", "start": "A", "edges": [("A", "B"), ("A", "C"), ("B", "D"), ("C", "D")]}
+        normal = read("simulate_example", **diamond)["steps"]
+        late = read("simulate_example", **diamond, comparison="late_marking")["steps"]
+        assert all(step["queue"].count("D") <= 1 for step in normal)
+        assert any(step["queue"] == ["D", "D"] for step in late)
+        assert late[-1]["order"] == normal[-1]["order"] == list("ABCD")
+        practice = {**diamond, "mode": "practice", "challenge": "next_vertex"}
+        item = read("simulate_example", **practice)
+        assert "A、B 已依次出队" in item["question"] and "steps" not in item and "feedback" not in item
+        assert read("simulate_example", **practice, prediction="Ｄ")["feedback"] == {"correct": False, "expected": "C"}
+        assert read("simulate_example", **practice, prediction="C")["feedback"]["correct"]
+        assert call("simulate_example", **practice, comparison="late_marking")["isError"]
         assert call("simulate_example", algorithm="huffman", weights=[1, "2", 3])["isError"]
         assert call("simulate_example", algorithm="bfs", edges=[("A", "A")], start="A")["isError"]
     finally:

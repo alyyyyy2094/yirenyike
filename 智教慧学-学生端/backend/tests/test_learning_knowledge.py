@@ -213,3 +213,26 @@ class KnowledgeTests(unittest.IsolatedAsyncioTestCase):
         self.session.commit()
         with self.assertRaises(ValueError):
             await self.knowledge.validate(self.db, run, data)
+
+    async def test_bfs_curated_sources_are_question_specific_and_local(self):
+        run = SimpleNamespace(scope='node:u-6.3', node_name='6.3 图的遍历', kg_id=20, stu_id=101,
+                              planning_input={'general_method': 'bfs'})
+        question = '为什么要入队就标记？出队再标不行吗？'
+        discovery = await self.knowledge.collect(self.db, run, question)
+        queue = await self.knowledge.collect(self.db, run, '为什么用队列一层层往外走？')
+        self.assertEqual(discovery['sources'][0]['resource_id'], 'public:bfs-discovery')
+        self.assertIn('［D，D］', discovery['sources'][0]['body'])
+        self.assertEqual(queue['sources'][0]['resource_id'], 'public:bfs-queue')
+        self.assertIn('［C，D］', queue['sources'][0]['body'])
+        self.assertEqual(queue['public_status'], 'retrieved')
+        await self.knowledge.validate(self.db, run, discovery)
+        tampered = deepcopy(discovery)
+        tampered['sources'][0]['url'] = 'https://example.invalid'
+        with self.assertRaises(ValueError):
+            await self.knowledge.validate(self.db, run, tampered)
+        self.assertEqual((await self.knowledge.collect(self.db, run, 'DFS 为什么也要标记？'))['sources'], [])
+        run.planning_input['general_method'] = 'dfs'
+        self.assertEqual((await self.knowledge.collect(self.db, run, question))['sources'], [])
+        with self.assertRaises(ValueError):
+            await self.knowledge.validate(self.db, run, discovery)
+        self.knowledge._public.assert_not_awaited()

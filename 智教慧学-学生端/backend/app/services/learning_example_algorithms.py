@@ -44,21 +44,33 @@ def _leaf_codes(heap_entry) -> dict[str, str]:
     return codes
 
 
-def bfs_trace(edges: list[tuple[str, str]], start: str) -> tuple[list[str], list[dict]]:
+def bfs_trace(edges: list[tuple[str, str]], start: str, *, late_marking: bool = False) -> tuple[list[str], list[dict]]:
     neighbors: dict[str, set[str]] = {start: set()}
     for a, b in edges:
         neighbors.setdefault(a, set()).add(b)
         neighbors.setdefault(b, set()).add(a)
-    queue, discovered, order = deque([start]), {start}, []
-    steps = [{"text": f"把起点 {start} 入队，并标记为已发现。", "queue": [start], "order": []}]
+    queue, discovered, order = deque([start]), set() if late_marking else {start}, []
+    initial = "先不标记，等出队再标记。" if late_marking else "并标记为已发现。"
+    steps = [{"text": f"把起点 {start} 入队，{initial}", "queue": [start], "order": []}]
     while queue:
         vertex = queue.popleft()
+        if late_marking and vertex in discovered:
+            steps.append({"text": f"重复的 {vertex} 出队，已访问过，跳过。", "queue": list(queue), "order": list(order)})
+            continue
         order.append(vertex)
+        if late_marking:
+            discovered.add(vertex)
         added = sorted(neighbors[vertex] - discovered)
-        discovered.update(added)
+        if not late_marking:
+            discovered.update(added)
         queue.extend(added)
-        action = f"把未发现的邻点 {'、'.join(added)} 按字母顺序入队，并立即标记。" if added else "没有新的邻点可以入队。"
-        steps.append({"text": f"{vertex} 出队并访问。{action}", "active": vertex,
+        if added:
+            timing = "入队，暂不标记。" if late_marking else "入队，并立即标记。"
+            action = f"把未标记的邻点 {'、'.join(added)} 按字母顺序{timing}"
+        else:
+            action = "没有新的邻点可以入队。"
+        visit = "访问并标记" if late_marking else "访问"
+        steps.append({"text": f"{vertex} 出队并{visit}。{action}", "active": vertex,
                       "queue": list(queue), "order": list(order)})
     if remaining := sorted(neighbors.keys() - discovered):
         steps.append({"text": f"队列已空；{'、'.join(remaining)} 无法从 {start} 到达。",

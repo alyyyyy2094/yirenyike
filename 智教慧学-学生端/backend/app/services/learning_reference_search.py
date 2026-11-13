@@ -22,6 +22,35 @@ _REFERENCES = {
 }
 
 
+# 公开出处与自写导读分别保存。主题检索和辅导共用 OpenDSA 的原文地址。
+BFS_READING = {
+    "queue": (
+        "Hello 算法：图的遍历 · 广度优先遍历",
+        "https://www.hello-algo.com/chapter_graph/graph_traversal/",
+        "用先进先出队列，是为了让先发现的一层先处理。假设 A 先发现 B、C，B 又发现 D。处理 B 后，"
+        "队列是［C，D］：同层的 C 先出队，再轮到下一层的 D。若总是先取最新放入的点，D 就可能抢在 C 前面。"
+        "按层指从起点经过的边数；同层内的先后还取决于枚举邻点的顺序。",
+    ),
+    "discovery": (
+        "OpenDSA：图的遍历 · 广度优先搜索",
+        _REFERENCES["traversal"][2],
+        "入队时标记的意思是「已经发现」，不等于「已经出队处理」。设 A 连着 B、C，B、C 都连着 D。"
+        "按 B、C 的顺序出队，B 先把 D 入队并标记；C 再遇到 D 就会跳过。若只在出队时标记，"
+        "又不另外记录哪些点已在队列里，那么 C 看见的 D 还没被标记，就会再入队一次，队列变成［D，D］。"
+        "即便出队时跳过重复项，也已经多排了一次队。",
+    ),
+}
+
+
+def bfs_reading_topic(question: str) -> str | None:
+    query = unicodedata.normalize("NFKC", question).casefold()
+    if re.search(r"标记|去重|重复(?:入队|访问|排队)|同一个[点顶]|公共邻点|\bvisited\b|\bmark(?:ing)?\b", query):
+        return "discovery"
+    if re.search(r"队列|先进先出|排队|逐层|按层|一层一层|一层层|由近及远|从近到远|\bfifo\b|\bqueue\b", query):
+        return "queue"
+    return None
+
+
 def _terms(*terms: str) -> re.Pattern:
     alternatives = []
     for term in dict.fromkeys(terms):

@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+BFS 精选辅导（2026-11-14）：后端筛选公开教材导读，阅读沿用 `/tutor` 的 `supplementary_sources` 和审核方向，提交后沿用补充讲解。Agent 不访问外部站点，模型 Schema 与服务配置不变。见[接口](../../docs/interfaces/学习工作台MCP工具-2026-11-13.md#bfs-对话式辅导)。
+
 目标理解提示（2026-11-13）：区分学生背景、教学偏好与学习对象；只有背景时追问学什么。保持原 Schema、调用额度及引文校验。工作台树图和判题由业务端规则生成，当前未通过 MCP 或外部搜索生成，见[目标确认贯穿执行](../../docs/interfaces/目标确认贯穿执行-2026-11-10.md)。
 
 角色与能力注册表增量（2026-11-12）：本包仍是**一个服务、三个产品角色、多个能力端点**。`role_registry.py` 统一维护角色—能力—端点表；8081 新增受服务令牌保护的 `GET /capabilities`，返回 `service/topology/roles/capabilities/service_endpoints/fallbacks/deprecated/legacy_plan_calls`。`planning.understand_goal` 是 planning 的前置能力，`planning.local_replan` 是 planning fallback，`tutoring.section_qa`/`tutoring.section_tutoring` 是 tutoring 专用能力。旧 `/plan` 标记 deprecated：调用后记录 warning 和调用方（学生 ID、trace、caller、User-Agent、request_id，进程内最多 100 条），响应头返回 `Deprecation: true`、`Warning: 299 - "POST /plan is deprecated; use /v2/plan"` 和 `X-Agent-Capability: planning.legacy_plan`；新规划只走 `/v2/plan`。接口与验收见[角色与能力注册表](../../docs/interfaces/Agent角色与能力注册表-2026-11-12.md)与[验收](../../docs/verification/Agent角色与能力注册表验收-2026-11-12.md)。

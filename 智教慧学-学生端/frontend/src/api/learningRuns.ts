@@ -30,6 +30,7 @@ export interface LearningTutoring {
   result: null | { text: string; model?: string; citations?: { resource_id: string; title: string; resource_version: string }[];
     supplementary_text?: string;
     supplementary_verified?: boolean;
+    bfs_example?: 'queue' | 'discovery';
     supplementary_citations?: { resource_id: string; title: string; resource_version: string; source_kind: 'document' | 'public'; url: string | null }[];
     retrieval?: { status: string; public_status: string; retrieved_at: string } }
   created_at: string

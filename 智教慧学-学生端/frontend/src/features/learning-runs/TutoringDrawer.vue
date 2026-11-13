@@ -134,6 +134,7 @@ async function retry(record: LearningTutoring) {
           mode === 'submitted' ? '可以一起回顾这次作答。你想先看哪里？' :
           mode === 'reading' ? '我们一起看这段内容。哪一步让你卡住了？' : '这个活动还没有辅导记录。' }}</p>
         <LearningTutoringHistory :records="records" :replyable="compatible" :disabled="!canCompose || sending"
+          :show-examples="mode === 'reading' || mode === 'submitted'"
           @followup="replyTo" @retry="retry" />
         <p v-if="outgoing" class="tutor-outgoing"><small>你</small>{{ outgoing }}</p>
         <p v-if="sending && !pendingFresh" class="tutor-empty" role="status">正在准备回复…</p>
