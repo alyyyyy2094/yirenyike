@@ -37,6 +37,9 @@ def test_learning_mcp_workflow():
         refs = read("find_reference", query="我基础不好，为什么哈夫曼要先合并最小的两个权值？")
         assert [entry["url"].split("/")[-1] for entry in refs["sources"]] == ["HuffProof.html", "Huffman.html"]
         assert read("find_reference", query="怎么学ＢＦＳ？")["sources"][0]["url"].endswith("/GraphTraversal.html")
+        assert read("find_reference", query="图里一层一层往外走，应该怎么排队？")["sources"][0]["url"].endswith("/GraphTraversal.html")
+        uncertain = read("find_reference", query="图里怎么走？")
+        assert uncertain["sources"] == [] and uncertain["clarification"].endswith("？")
         assert read("find_reference", query="TCP 拥塞控制") == {"sources": []}
 
         demo = read("simulate_example", algorithm="huffman", weights=[2, 2, 4])

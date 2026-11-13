@@ -209,7 +209,7 @@ npm run dev
 
 ## 常用接口
 
-工作台的「查教材、看演算」通过 `POST /api/learning/mcp` 调用两个登录后可用的只读工具，见[接口](docs/interfaces/学习工作台MCP工具-2026-11-13.md)。
+工作台的「查教材、看演算」通过 `POST /api/learning/mcp` 调用两个登录后可用的只读工具。可用口语查公开教材；主题不清楚时，页面提示补充问题。见[接口](docs/interfaces/学习工作台MCP工具-2026-11-13.md)。
 
 刷题流`GET /api/practice/next-question`、`GET /api/practice/question-status`要求有效学生JWT；核对当前课程图与最新作答归属，分数题按六分线进入三态，未判分不记错题。参数、空态与C联调边界见[刷题流联调接口](docs/interfaces/B刷题流联调接口.md)。
 

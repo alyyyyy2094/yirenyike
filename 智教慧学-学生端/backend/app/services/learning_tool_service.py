@@ -6,28 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.services.learning_example_algorithms import bfs_trace, huffman_trace
-
-
-# 只索引章节元数据与自写导读，避免复制网页正文或将学生问题发送给站外。
-REFERENCES = (
-    ("哈夫曼编码树", "Huffman Coding Trees",
-     "https://opendsa.org/OpenDSA/Books/CS3/html/Huffman.html",
-     "从合并最小权值开始，分步演示如何建树、给边标 0/1、读编码和解码。",
-     ("哈夫曼", "霍夫曼", "huffman", "前缀编码", "前缀码", "解码", "huffman tree", "建树")),
-    ("哈夫曼编码的最优性", "Proof of Optimality for Huffman Coding",
-     "https://opendsa.org/OpenDSA/Books/CS3/html/HuffProof.html",
-     "适合在会建树后阅读：为什么可以让最小的两个权值成为兄弟节点，以及如何逐层归约。",
-     ("最小", "最优", "贪心", "带权路径", "wpl", "optimality")),
-    ("图的遍历", "Graph Traversals",
-     "https://opendsa.org/OpenDSA/Books/Catalog/html/GraphTraversal.html",
-     "定位到 Breadth-First Search，结合动画观察先入队的顶点先被访问，并对照深度优先遍历。",
-     ("图的遍历", "图遍历", "bfs", "广度优先", "宽度优先", "breadth first search",
-      "深度优先", "dfs", "入队", "出队")),
-    ("图的基本概念", "Graphs Chapter Introduction",
-     "https://opendsa.org/OpenDSA/Books/CS3/html/GraphIntro.html",
-     "回顾顶点、边、有向图和无向图，再进入遍历算法。",
-     ("无向图", "有向图", "邻接", "顶点", "graph")),
-)
+from app.services.learning_reference_search import search_references
 
 
 class ToolInput(BaseModel):
@@ -51,23 +30,8 @@ class ExampleInput(ToolInput):
     prediction: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None
 
 
-def _keyword(text: str) -> str:
-    return re.sub(r"[^a-z0-9\u3400-\u9fff]+", "", unicodedata.normalize("NFKC", text).casefold())
-
-
 def find_reference(args: ReferenceInput) -> dict:
-    query = _keyword(args.query)
-    scores = [sum(len(word) for term in row[4] if (word := _keyword(term)) in query) for row in REFERENCES]
-    # 最优性是哈夫曼的进阶资料；只有用户同时问到该主题才召回。
-    if not scores[0]:
-        scores[1] = 0
-    elif scores[1] and "为什么" in query:
-        scores[1] += 3
-    order = sorted(range(len(scores)), key=lambda i: -scores[i])
-    return {"sources": [{"title": title, "original_title": original, "url": url,
-                         "guide": guide, "publisher": "OpenDSA · Virginia Tech", "language": "英文"}
-                        for i in order[:3] if scores[i]
-                        for title, original, url, guide, _ in [REFERENCES[i]]]}
+    return search_references(args.query)
 
 
 def simulate_example(args: ExampleInput) -> dict:

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { BookOpen, GitBranch } from 'lucide-vue-next'
-import { findReference, simulateExample, type Algorithm, type ExampleInput, type ExampleResult, type PublicReference } from '@/api/learningTools'
+import { findReference, simulateExample, type Algorithm, type ExampleInput, type ExampleResult, type ReferenceResult } from '@/api/learningTools'
 import LearningExampleGraph from './LearningExampleGraph.vue'
 import LearningTree from './LearningTree.vue'
 
@@ -15,7 +15,7 @@ const index = ref(0)
 const prediction = ref('')
 const highlight = ref('')
 const query = ref('')
-const sources = ref<PublicReference[] | null>(null)
+const reference = ref<ReferenceResult | null>(null)
 const result = ref<ExampleResult | null>(null)
 const practiceInput = ref<ExampleInput | null>(null)
 const searching = ref(false)
@@ -48,9 +48,9 @@ async function search(topic = query.value) {
   query.value = topic
   searching.value = true
   referenceError.value = ''
-  sources.value = null
+  reference.value = null
   try {
-    sources.value = (await findReference(topic.trim())).sources
+    reference.value = await findReference(topic.trim())
   } catch (error) { referenceError.value = errorText(error) }
   finally { searching.value = false }
 }
@@ -126,7 +126,7 @@ async function run(nextMode: 'demonstrate' | 'practice', submit = false) {
         <h3><BookOpen :size="16" /> 查公开教材</h3>
         <form @submit.prevent="search()">
           <label class="tool-field">输入知识点或问题
-            <input v-model="query" maxlength="120" placeholder="例如：为什么哈夫曼要合并最小权值？" />
+            <input v-model="query" maxlength="120" placeholder="例如：图里一层一层往外走，应该怎么排队？" />
           </label>
           <div class="tool-actions">
             <button class="ws-btn primary" :disabled="searching || !query.trim()">查教材</button>
@@ -135,9 +135,11 @@ async function run(nextMode: 'demonstrate' | 'practice', submit = false) {
         </form>
         <p v-if="searching" role="status">正在查找章节…</p>
         <p v-if="referenceError" role="alert">{{ referenceError }}</p>
-        <p v-if="sources?.length === 0" role="status">暂未找到匹配的公开章节。试试「哈夫曼编码」或「广度优先遍历」。</p>
-        <ul v-if="sources?.length" class="tool-sources" aria-label="公开教材搜索结果">
-          <li v-for="source in sources" :key="source.url">
+        <p v-if="reference?.sources.length === 0" role="status">
+          {{ reference.clarification ?? '暂未找到匹配的公开章节。目前可查哈夫曼编码、图的基本概念和图的遍历。' }}
+        </p>
+        <ul v-if="reference?.sources.length" class="tool-sources" aria-label="公开教材搜索结果">
+          <li v-for="source in reference.sources" :key="source.url">
             <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }} ↗</a>
             <small>{{ source.publisher }} · {{ source.language }}原文</small>
             <p>{{ source.guide }}</p>
