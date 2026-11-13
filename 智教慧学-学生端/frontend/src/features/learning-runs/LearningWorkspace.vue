@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } f
 import { ArrowRight, History } from 'lucide-vue-next'
 import GoalConversation from './GoalConversation.vue'
 import GoalCard from './GoalCard.vue'
+import LearningToolPanel from './LearningToolPanel.vue'
 import ConfirmedRoutePanel from './ConfirmedRoutePanel.vue'
 import ActivityWorkspace from './ActivityWorkspace.vue'
 import DiagnosisDrawer from './DiagnosisDrawer.vue'
@@ -146,6 +147,7 @@ onBeforeUnmount(() => {
           </section>
           <GoalCard v-if="goalSession?.plan" mode="confirm" />
           <GoalConversation v-else />
+          <LearningToolPanel />
         </section>
       </div>
 

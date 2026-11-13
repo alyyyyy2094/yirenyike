@@ -7,12 +7,12 @@
 from __future__ import annotations
 
 import hashlib
-import heapq
 import json
 import math
 import random
 from dataclasses import dataclass
 from app.services.learning_diagrams import binary_tree_diagram
+from app.services.learning_example_algorithms import huffman_trace
 
 from app.services.learning_verification_rules import VerificationInstance, _optionize, _sig
 
@@ -1954,29 +1954,7 @@ def _binary_insert_instance(seed: str, difficulty: int) -> VerificationInstance:
 
 
 def _huffman_codes(weights: list[int]) -> dict[str, str]:
-    """权重互不相同，取最小两个结点时较小者作左子树，编码固定。"""
-    heap = []
-    for index, weight in enumerate(weights):
-        heapq.heappush(heap, (weight, index, {"char": chr(ord("A") + index),
-                                               "left": None, "right": None}))
-    serial = len(weights)
-    while len(heap) > 1:
-        weight_a, _, left = heapq.heappop(heap)
-        weight_b, _, right = heapq.heappop(heap)
-        heapq.heappush(heap, (weight_a + weight_b, serial,
-                              {"char": None, "left": left, "right": right}))
-        serial += 1
-    codes: dict[str, str] = {}
-
-    def walk(node, prefix):
-        if node["char"] is not None:
-            codes[node["char"]] = prefix or "0"
-            return
-        walk(node["left"], prefix + "0")
-        walk(node["right"], prefix + "1")
-
-    walk(heap[0][2], "")
-    return codes
+    return huffman_trace(weights)[0]
 
 
 def _huffman_code_instance(seed: str, difficulty: int) -> VerificationInstance:

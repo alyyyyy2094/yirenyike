@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import type { ActivityContent } from '@/api/learningRuns'
 import LearningMarkdown from './LearningMarkdown.vue'
 import LearningTree from './LearningTree.vue'
+import LearningToolPanel from './LearningToolPanel.vue'
 
 defineProps<{ body: string; label: string; disabled: boolean; example?: ActivityContent['worked_example'] }>()
 const emit = defineEmits<{ acknowledge: [] }>()
@@ -22,6 +23,7 @@ const highlighted = ref('')
       <LearningTree :diagram="example.diagram" :paths="[example.paths[highlighted] || '']" label="哈夫曼编码示例树" />
       <p v-if="highlighted" aria-live="polite">{{ highlighted }}：{{ example.paths[highlighted].split('').join(' → ') }}，编码是 {{ example.paths[highlighted] }}。</p>
     </div>
+    <LearningToolPanel v-if="example" initial-algorithm="huffman" />
     <div class="ws-actions">
       <button class="ws-btn primary" :disabled="disabled" @click="emit('acknowledge')">{{ label }}</button>
     </div>
