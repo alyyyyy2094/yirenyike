@@ -246,21 +246,8 @@ export function useLearningWorkspace() {
 
   const questions = ref<Record<string, string>>({})
   const relatedSources = ref(true)
-  function tutorsFor(activityId: string, submitted = false) { return (currentRun.value?.tutorings ?? []).filter(t => t.activity_id === activityId && (t.target_kind === 'submitted_attempt') === submitted) }
+  function tutorsFor(activityId: string) { return (currentRun.value?.tutorings ?? []).filter(t => t.activity_id === activityId) }
   function tutorDisabled(activityId: string) { return disabled.value || tutoringUnavailable(currentRun.value, activityId) }
-  function askCurrent() {
-    const activity = currentActivity.value
-    if (activity) return askActivity(activity.id)
-  }
-  function askActivity(activityId: string) {
-    const activity = currentRun.value?.activities.find(item => item.id === activityId)
-    if (!activity) return
-    const question = questions.value[activity.id]?.trim() || (activity.attempt ? '这一步应该关注什么？请给一个思考方向。' : '请解释这段资料的核心规则和容易混淆之处。')
-    return tasks.tutor(activity.attempt?.id ?? activity.id, activity.attempt ? 'attempts' : 'activities', activity.attempt ? 'hint' : 'explanation', question, relatedSources.value)
-  }
-  function explainAttempt(activityId: string, attemptId: string) {
-    return tasks.tutor(attemptId, 'attempts', 'explanation', questions.value['submitted:' + activityId]?.trim() || '请结合这一次作答解释解题过程和易错点。', relatedSources.value)
-  }
   function followup(record: LearningTutoring, question: string) {
     return tasks.tutor(record.attempt_id ?? record.activity_id, record.attempt_id ? 'attempts' : 'activities', record.request_kind, question, relatedSources.value, record.id)
   }
@@ -316,6 +303,8 @@ export function useLearningWorkspace() {
   watch(() => auth.token, () => {
     goal.value = ''
     choice.value = ''
+    questions.value = {}
+    relatedSources.value = true
     confirmedScope.value = false
     endConfirm.value = false
     resetSectionDiagnosis()
@@ -467,7 +456,7 @@ export function useLearningWorkspace() {
     startConfirmedStep, selectGoalChapter, boundGoal, showRoute, canOpenRunDiagnosis, latestDiagnosableAttempt,
     diagnoseSection, diagnoseCurrentSection, openCurrentSectionDiagnosis: diagnoseCurrentSection,
     loadSectionTutoring, tutorSection, askSectionErrors, restartSectionTutoring, askSectionInChat,
-    tutorsFor, tutorDisabled, askCurrent, askActivity, explainAttempt, followup, retryTutoring, diagnosesFor,
+    tutorsFor, tutorDisabled, followup, retryTutoring, diagnosesFor,
     overview, end, openDiagnosis, closeDiagnosisDrawer, openTutoring, closeTutoringDrawer,
     openHistory, closeHistory, closeDrawers, selectMobileTab, sourceKindLabel,
   }

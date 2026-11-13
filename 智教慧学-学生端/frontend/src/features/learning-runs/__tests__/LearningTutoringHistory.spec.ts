@@ -9,13 +9,14 @@ it('只有允许的目标开放追问，失败需要学生主动新请求', asyn
     { id: 'first', status: 'completed', target_kind: 'current_activity', student_question: '前一问', result: { text: '已保存回答' } },
     { id: 'second', status: 'failed', target_kind: 'current_activity', student_question: '后一问', result: null },
   ] as LearningTutoring[]
-  const render = (canReply: boolean, disabled = false) => renderToString(createSSRApp({ render: () => h(LearningTutoringHistory, { records, canReply, disabled }) }))
-  const readonly = await render(false)
-  expect(readonly).not.toContain('继续追问这条回答')
-  expect(readonly).not.toContain('主动发起新请求')
-  const allowed = await render(true, true)
-  expect(allowed).toContain('继续追问这条回答')
-  expect(allowed).toContain('主动发起新请求')
+  const render = (replyable: LearningTutoring[], disabled = false) => renderToString(createSSRApp({ render: () => h(LearningTutoringHistory, { records, replyable, disabled }) }))
+  const readonly = await render([])
+  expect(readonly).not.toContain('追问这条')
+  expect(readonly).not.toContain('重新请求')
+  const allowed = await render(records, true)
+  expect(allowed).toContain('追问这条')
+  expect(allowed).toContain('重新请求')
+  expect(allowed).not.toContain('<textarea')
   expect(allowed).toContain('disabled')
 })
 
@@ -28,6 +29,7 @@ it('分开显示当前讲解与补充来源，安全展示出处及读取失败'
       ], retrieval: { status: 'retrieved', public_status: 'unavailable' } } } as LearningTutoring
   const html = await renderToString(createSSRApp({ render: () => h(LearningTutoringHistory, { records: [record] }) }))
   expect(html).toContain('当前参考解法。')
+  expect(html).toContain('查看依据')
   expect(html).toContain('<strong>补充</strong>')
   expect(html).toContain('href="https://algs4.cs.princeton.edu/13stacks/"')
   expect(html).toContain('rel="noopener noreferrer"')

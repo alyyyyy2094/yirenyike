@@ -1,4 +1,20 @@
-import type { LearningRun } from '@/api/learningRuns'
+import type { LearningActivity, LearningRun, LearningTutoring } from '@/api/learningRuns'
+
+export type TutoringMode = 'reading' | 'hint' | 'submitted'
+
+export function tutoringMode(run: LearningRun, activity: LearningActivity): TutoringMode | null {
+  if (activity.attempt?.status === 'synced' && activity.answer_format !== 'fields'
+    && ['active', 'completed', 'blocked'].includes(run.status)) return 'submitted'
+  if (run.status !== 'active' || run.current_activity_id !== activity.id || activity.status !== 'in_progress') return null
+  if (activity.attempt?.status === 'open') return 'hint'
+  return activity.mode === 'learn' && !activity.attempt ? 'reading' : null
+}
+
+export function matchesTutoringMode(record: LearningTutoring, activity: LearningActivity, mode: TutoringMode | null): boolean {
+  if (!mode || record.activity_id !== activity.id || record.attempt_id !== (activity.attempt?.id ?? null)) return false
+  return record.target_kind === (mode === 'submitted' ? 'submitted_attempt' : 'current_activity')
+    && record.request_kind === (mode === 'hint' ? 'hint' : 'explanation')
+}
 
 export function tutoringAvailability(run: LearningRun | null, activityId: string): string {
   if (!run) return '请先读取任务。'

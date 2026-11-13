@@ -318,9 +318,6 @@
 .diagnosis-record:last-child { border-bottom: 0; }
 .diagnosis-row { padding: 9px 0; border-top: 1px solid var(--bg-divider); }
 .tutoring-thread { display: grid; gap: 4px; }
-.tutor-form { display: grid; gap: 8px; margin: 14px 0; padding: 12px 14px; border: 1px solid var(--bg-divider); border-radius: 10px; background: var(--bg-container); }
-.tutor-form label { color: var(--text-secondary); font-size: 12px; }
-.tutor-form button { justify-self: start; }
 .section-ask { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--bg-divider); }
 .section-ask .ws-actions { margin-top: 8px; }
 .history-toolbar { justify-content: space-between; margin-bottom: 12px; }

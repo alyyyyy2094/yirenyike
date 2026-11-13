@@ -172,6 +172,8 @@ function tutoringCount(activityId: string) {
           {{ currentActivity.mode === 'independent_check' ? (lastResult.canRetryPractice ? '直接去验证' : '进入下一题验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
         </button>
         <button v-if="lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
+        <button v-if="lastResult.receipt.status === 'synced' && resultActivity && resultActivity.answer_format !== 'fields'"
+          @click="openTutoring(resultActivity.id)"><MessageCircle :size="14" />问 AI 讲解这次作答</button>
       </div>
     </section>
 
