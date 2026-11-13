@@ -29,7 +29,7 @@
         </span>
         <p v-if="registerError" class="login-error" role="alert">{{ registerError }}</p>
         <button class="submit" type="submit" :disabled="loading">{{ loading ? '注册中…' : '注册' }}</button>
-        <span class="span">已有账号？<router-link to="/login">去登录</router-link></span>
+        <span class="span">已有账号？<router-link :to="loginDestination">去登录</router-link></span>
       </form>
     </div>
   </main>
@@ -37,11 +37,13 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 
 const router = useRouter()
+const route = useRoute()
+const loginDestination = { path: '/login', query: { redirect: route.query.redirect } }
 
 const stuName = ref('')
 const email = ref('')
@@ -71,7 +73,7 @@ const handleRegister = async () => {
       stu_gender: gender.value || null,
     })
     ElMessage.success('注册成功，请登录')
-    await router.push('/login')
+    await router.push(loginDestination)
   } catch (err: any) {
     const detail = err?.response?.data?.detail
     let msg = '注册失败，请重试'
