@@ -129,6 +129,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
                         "budget": {"model_requests": 0, "tool_calls": 0}},
             "goal": {"text": goal, "scope": f"node:{candidate.node_uid}",
                      "scope_confirmed": True, "time_budget_minutes": minutes},
+            "target": {"section_uid": candidate.section_uid},
         }
         return GeneralPlan(resources=[material], policy=policy, proposal=proposal, planning_input=planning_input)
 
@@ -141,6 +142,8 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
             run = await self.service.create(self.db, 101, self._body())
             self.assertEqual(run["status"], "awaiting_confirmation")
             self.assertEqual(run["phase"], "ready")
+            self.assertEqual(run["section_uid"], "fixture:section")
+            self.assertNotEqual(run["scope"], f"node:{run['section_uid']}")
             self.assertEqual([a["mode"] for a in run["proposal"]["activities"]], ["learn"])
 
             confirm = ControlRun(

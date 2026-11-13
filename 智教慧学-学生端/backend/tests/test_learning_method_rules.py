@@ -52,6 +52,18 @@ METHOD_CASES = (
 
 
 class MethodRoutingTests(unittest.TestCase):
+    def test_background_and_compatible_teaching_request_do_not_block_real_goal(self):
+        index = build_index(GRAPH)
+        summary = GoalSummary(status="intent", object="哈夫曼编码", action="写编码",
+                              constraints=[{"text": "基础不好", "quote": "我基础不好"}])
+        goal = "我基础不好，想学会写哈夫曼编码。先讲一个例子，再让我做两道新题。"
+        plan = build_goal_plan(index, 10, [goal], summary)
+        self.assertEqual(plan.method, "huffman_code")
+        self.assertEqual(plan.preferences, ["我基础不好", "先讲一个例子"])
+        self.assertFalse(plan.conditions)
+        self.assertFalse(plan.blockers)
+        self.assertTrue(build_goal_plan(index, 10, [goal.replace("两道", "三道")], summary).blockers)
+
     def test_fine_methods_route_to_reviewed_sections(self):
         for text, method, _, section in METHOD_CASES:
             with self.subTest(text=text):
@@ -82,10 +94,14 @@ class MethodRuleTests(unittest.TestCase):
                 self.assertEqual(len({item.signature for item in variants}), 3)
                 for item in variants:
                     self.assertEqual(item.source["instance"]["method"], method)
-                    self.assertTrue(item.options[item.answer].strip())
+                    if method == "huffman_code":
+                        facts = item.source["instance"]
+                        self.assertEqual(item.answer.split(","), [facts["codes"][label] for label in item.answer_fields])
+                    else:
+                        self.assertTrue(item.options[item.answer].strip())
+                        self.assertIn(item.answer, item.options)
                     self.assertTrue(item.description)
                     self.assertTrue(item.explanation)
-                    self.assertIn(item.answer, item.options)
                 replay = generate_variants(capability, 3, f"test:{method}", method=method, minimum=3)
                 self.assertEqual([item.signature for item in variants],
                                  [item.signature for item in replay])
@@ -94,6 +110,24 @@ class MethodRuleTests(unittest.TestCase):
         for _, method, capability, _ in METHOD_CASES:
             with self.subTest(method=method):
                 self.assertTrue(method_rule_id(capability, method))
+
+    def test_huffman_variant_identity_uses_tree_shape_not_letters_or_weights(self):
+        variants = generate_variants("tree.huffman_wpl", 10, "different-trees", method="huffman_code")
+        shapes = set()
+        for item in variants:
+            graph = item.diagram
+            leaves = {node["id"]: node["label"] for node in graph["nodes"] if node["label"] not in ("", "根")}
+            branches = {edge["to"]: (edge["from"], edge["label"]) for edge in graph["edges"]}
+            paths = {}
+            for leaf, label in leaves.items():
+                path = ""
+                while leaf != graph["root"]:
+                    leaf, bit = branches[leaf]
+                    path = bit + path
+                paths[label] = path
+            self.assertEqual(paths, item.source["instance"]["codes"])
+            shapes.add(tuple(sorted(paths.values())))
+        self.assertEqual(len(shapes), len(variants))
 
     def test_quick_partition_uses_low_high_first_pivot(self):
         self.assertEqual(_partition_once([5, 3, 8, 1, 9, 2]), [2, 3, 1, 5, 9, 8])

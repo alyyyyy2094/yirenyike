@@ -1,0 +1,63 @@
+"""验证 MCP 学习工具能被发现、正确演算，以及自测提交前不回传答案。"""
+from fastapi.testclient import TestClient
+
+from app.core.deps import get_current_user
+from app.main import app
+
+
+def test_learning_mcp_workflow():
+    url = "/api/learning/mcp"
+    client = TestClient(app)
+    headers = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+
+    def rpc(method, params=None, *, origin=None):
+        return client.post(url, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}},
+                           headers={**headers, **({"Origin": origin} if origin else {})})
+
+    assert rpc("tools/list").status_code in (401, 403)
+    app.dependency_overrides[get_current_user] = lambda: {"id": 1, "user_type": "student"}
+    try:
+        assert rpc("tools/list", origin="https://untrusted.example").status_code == 403
+        result = rpc("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
+                                    "clientInfo": {"name": "test", "version": "0.1"}}).json()
+        assert result["result"]["protocolVersion"] == "2025-11-25"
+        assert client.post(url, json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+                           headers=headers).status_code == 202
+        assert client.get(url).status_code == 405
+        assert {item["name"] for item in rpc("tools/list").json()["result"]["tools"]} == {
+            "find_reference", "simulate_example",
+        }
+
+        def call(name, **arguments):
+            return rpc("tools/call", {"name": name, "arguments": arguments}).json()["result"]
+
+        def read(name, **arguments):
+            return call(name, **arguments)["structuredContent"]
+
+        refs = read("find_reference", query="我基础不好，为什么哈夫曼要先合并最小的两个权值？")
+        assert [entry["url"].split("/")[-1] for entry in refs["sources"]] == ["HuffProof.html", "Huffman.html"]
+        assert read("find_reference", query="怎么学ＢＦＳ？")["sources"][0]["url"].endswith("/GraphTraversal.html")
+        assert read("find_reference", query="TCP 拥塞控制") == {"sources": []}
+
+        demo = read("simulate_example", algorithm="huffman", weights=[2, 2, 4])
+        assert demo["steps"][1]["queue"] == ["C（4）", "AB（4）"]
+        assert demo["steps"][-1]["codes"] == {"A": "10", "B": "11", "C": "0"}
+        practice = {"algorithm": "huffman", "mode": "practice", "weights": [2, 3, 7, 9]}
+        item = read("simulate_example", **practice)
+        assert set(item) == {"algorithm", "description", "question"}
+        wrong = read("simulate_example", **practice, prediction="0")
+        assert wrong["feedback"] == {"correct": False, "expected": "100"}
+        assert wrong["steps"][-1]["codes"]["A"] == wrong["feedback"]["expected"]
+        assert read("simulate_example", **practice, prediction="１００")["feedback"]["correct"]
+
+        cycle = [("A", "C"), ("A", "B"), ("C", "B"), ("C", "D"), ("E", "F")]
+        demo = read("simulate_example", algorithm="bfs", edges=cycle, start="A")
+        assert demo["steps"][1]["queue"] == ["B", "C"]
+        assert [step.get("active") for step in demo["steps"] if "active" in step] == list("ABCD")
+        assert "E、F 无法从 A 到达" in demo["steps"][-1]["text"]
+        assert read("simulate_example", algorithm="bfs", edges=cycle, start="A", mode="practice",
+                    prediction="a → b, c、d")["feedback"]["correct"]
+        assert call("simulate_example", algorithm="huffman", weights=[1, "2", 3])["isError"]
+        assert call("simulate_example", algorithm="bfs", edges=[("A", "A")], start="A")["isError"]
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)

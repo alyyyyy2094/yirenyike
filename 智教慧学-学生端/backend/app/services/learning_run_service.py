@@ -1,6 +1,7 @@
 """确定性任务控制器：可信规划、事务采纳、首次曝光和可恢复的原账本写回。"""
 from datetime import datetime, timedelta, timezone
 from copy import deepcopy
+import re
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -143,7 +144,8 @@ class LearningRunService:
             from app.services.learning_verification_rules import method_rule_id
             source = row.content.get("source", {})
             rule_id = method_rule_id(inputs["target"]["capability_id"], method)
-            if not rule_id or source.get("rule_id") != rule_id or source.get("instance", {}).get("method") != method:
+            allowed_rules = {rule_id, "tree.huffman_wpl.huffman_code.v1"} if method == "huffman_code" else {rule_id}
+            if not rule_id or source.get("rule_id") not in allowed_rules or source.get("instance", {}).get("method") != method:
                 raise HTTPException(409, "此题不覆盖已确认的方法，不能用于练习或独立验证")
         if row.kind == "material":
             from app.models.document_chunk import DocumentChunkRow
@@ -231,7 +233,12 @@ class LearningRunService:
         decisions = await public_decisions(db, run)
         from app.services.learning_run_source import public_source
         source = await public_source(db, run)
-        return dict(source=source, confirmed_goal=(run.planning_input or {}).get("confirmed_goal"),
+        planning = run.planning_input or {}
+        confirmed = planning.get("confirmed_goal") or {}
+        # 任务范围可能是知识点；诊断使用已确认小节或创建任务时解析出的归属。
+        section_uid = ((confirmed.get("plan") or {}).get("scope") or {}).get("section_uid") \
+            or (planning.get("target") or {}).get("section_uid")
+        return dict(source=source, confirmed_goal=confirmed or None, section_uid=section_uid,
                     agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
                     version=run.version, status=run.status, phase=run.phase, gaps=run.gaps,
                     created_at=run.created_at.isoformat(), updated_at=run.updated_at.isoformat(),
@@ -246,6 +253,7 @@ class LearningRunService:
                     activities=[dict(id=a.id, position=a.position, mode=a.mode, status=a.status,
                                      title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",
                                      resource_version=a.resource_version,
+                                     answer_format="fields" if a.resource_id in resources and resources[a.resource_id].content.get("answer_fields") else None,
                                      attempt=self._receipt(attempts[a.id]) if a.id in attempts else None) for a in activities])
 
     def _explanation(self, run):
@@ -265,9 +273,10 @@ class LearningRunService:
                     answer_saved=attempt.status in ("graded", "synced"), correct=attempt.correct,
                     assisted=attempt.assisted, effects=attempt.effects)
 
-    async def list_runs(self, db, student, *, summary: bool = False, limit: int = 20, offset: int = 0):
+    async def list_runs(self, db, student, *, summary: bool = False, limit: int = 20, offset: int = 0,
+                        resumable: bool = False):
         """历史列表默认保持旧的全量读取；summary=True 返回轻量分页投影，避免逐条 read。"""
-        if not summary:
+        if not summary and not resumable:
             rows = (await db.execute(select(LearningRun).where(LearningRun.stu_id == student)
                                     .order_by(LearningRun.created_at.desc()).limit(100))).scalars().all()
             result = []
@@ -279,11 +288,15 @@ class LearningRunService:
                         raise
             return result
 
-        rows = (await db.execute(select(LearningRun).where(LearningRun.stu_id == student)
-                                .order_by(LearningRun.created_at.desc())
+        query = select(LearningRun).where(LearningRun.stu_id == student)
+        if resumable:
+            query = query.where(LearningRun.status.in_(("active", "paused", "awaiting_confirmation")))
+        order = LearningRun.updated_at if resumable else LearningRun.created_at
+        rows = (await db.execute(query.order_by(order.desc(), LearningRun.id.desc())
                                 .offset(offset).limit(limit))).scalars().all()
         ids = [row.id for row in rows]
         passed = {}
+        next_mode = {}
         if ids:
             counts = (await db.execute(select(LearningActivity.run_id, func.count()).where(
                 LearningActivity.stu_id == student,
@@ -292,6 +305,15 @@ class LearningRunService:
                 LearningActivity.status == "completed",
             ).group_by(LearningActivity.run_id))).all()
             passed = {run_id: int(count or 0) for run_id, count in counts}
+            if resumable:
+                activity = select(
+                    LearningActivity.run_id, LearningActivity.mode,
+                    func.row_number().over(partition_by=LearningActivity.run_id,
+                                           order_by=LearningActivity.position).label("row_num"),
+                ).where(LearningActivity.stu_id == student, LearningActivity.run_id.in_(ids),
+                        LearningActivity.status.in_(("pending", "in_progress"))).subquery()
+                next_mode = dict((await db.execute(select(activity.c.run_id, activity.c.mode)
+                                                   .where(activity.c.row_num == 1))).all())
         result = []
         for row in rows:
             try:
@@ -304,6 +326,7 @@ class LearningRunService:
                 gaps=row.gaps, created_at=row.created_at.isoformat(), updated_at=row.updated_at.isoformat(),
                 planning_requests=row.planning_requests, completion_policy=completion,
                 current_activity_id=None, independent_passed=passed.get(row.id, 0),
+                **({"next_activity_mode": next_mode.get(row.id)} if resumable else {}),
                 proposal=None, activities=[], diagnoses=[], tutorings=[], decisions=[],
                 explanation=None, source=None, confirmed_goal=None,
             ))
@@ -726,6 +749,12 @@ class LearningRunService:
         # 任何内容发出前，首次曝光事务已经提交；独立题绝不附答案、解析或提示。
         content = {"body": resource.content["body"]} if resource.kind == "material" else {
             "question_description": resource.content["question_description"], "question_options": resource.content["question_options"]}
+        if resource.kind == "material" and (run.planning_input or {}).get("general_method") == "huffman_code":
+            from app.services.learning_section_rules import huffman_worked_example
+            content["worked_example"] = huffman_worked_example(run.id)
+        if resource.kind == "question" and resource.content.get("answer_fields"):
+            content["answer_fields"] = resource.content["answer_fields"]
+            content["diagram"] = resource.content.get("diagram")
         return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
 
     async def acknowledge(self, db, student, activity_id, body):
@@ -785,7 +814,13 @@ class LearningRunService:
             await self._catalog(db, run)
             resource = await self._resource(db, run, activity)
             answer = body.answer.strip().upper()
-            if answer not in ("A", "B", "C", "D"):
+            fields = resource.content.get("answer_fields")
+            if fields:
+                answers = [part.strip() for part in answer.split(",")]
+                if len(answers) != len(fields) or any(not re.fullmatch(r"[01]{1,16}", part) for part in answers):
+                    raise HTTPException(422, "请为每个字符填写一串由 0 和 1 组成的编码")
+                answer = ",".join(answers)
+            elif answer not in ("A", "B", "C", "D"):
                 raise HTTPException(422, "请选择一个有效选项")
             prior_question = (await db.execute(select(LearningAttempt.question_id).where(LearningAttempt.stu_id == student,
                 LearningAttempt.resource_id == resource.id, LearningAttempt.question_id.is_not(None)).limit(1))).scalar_one_or_none()
@@ -805,7 +840,8 @@ class LearningRunService:
                 question_difficulty=question.question_difficulty, do_stu_answer=answer, hint_level=1 if assisted else 0, used_lecture=False)
             record = await PracticeService().submit_exercise(student, data, db, commit=False, apply_effects=False)
             attempt.question_id, attempt.exercise_record_id = question.question_id, record.do_id
-            attempt.answer, attempt.correct, attempt.score, attempt.assisted = answer, record.do_isTrue, record.do_score, assisted
+            correct = record.do_score == 10.0 if fields else record.do_isTrue
+            attempt.answer, attempt.correct, attempt.score, attempt.assisted = answer, correct, record.do_score, assisted
             attempt.status, attempt.submitted_at = "graded", now()
             attempt.effects = {"answer_saved": "success", "grading": "success", **{name: "pending" for name in EFFECTS}}
             run.version += 1
@@ -824,8 +860,10 @@ class LearningRunService:
         if attempt.status in ("graded", "synced"):
             resource = await db.get(LearningResource, activity.resource_id)
             result["explanation"] = resource.content["question_explanation"] if resource and resource.version == attempt.resource_version else "原资源已更新，保留当次判分回执"
-            if resource is not None and self._is_general(run):
+            if resource is not None and resource.version == attempt.resource_version and self._is_general(run):
                 result["diagnosis"] = self._general_diagnosis(resource, attempt)
+            if activity.mode == "practice" and attempt.correct is False and attempt.status == "synced":
+                result["can_retry_practice"] = bool(await self._practice_reserve(db, run, activity))
         return result
 
     @staticmethod
@@ -833,17 +871,86 @@ class LearningRunService:
         """通用任务的确定性规则诊断；不调用模型，不替代教学审校。"""
         content = resource.content or {}
         focus = "wrong" if attempt.correct is False else ("assisted" if attempt.assisted else "correct")
+        options = content.get("question_options") or {}
+        fields = content.get("answer_fields") or []
+        def display(answer):
+            if not answer:
+                return answer
+            if fields:
+                return "；".join(f"{label} = {value}" for label, value in zip(fields, answer.split(",")))
+            if isinstance(options, dict):
+                return options.get(answer, answer)
+            if isinstance(options, list) and answer in ("A", "B", "C", "D") and len(options) > ord(answer) - ord("A"):
+                return re.sub(r"^\s*[A-D][.、:)：]\s*", "", options[ord(answer) - ord("A")])
+            return answer
         return {
             "kind": "rule_variant",
             "focus": focus,
             "student_answer": attempt.answer,
             "correct_answer": content.get("question_answer"),
+            "student_answer_text": display(attempt.answer),
+            "correct_answer_text": display(content.get("question_answer")),
+            "question": content.get("question_description"),
+            "diagram": content.get("diagram"),
+            "path_feedback": LearningRunService._path_feedback(content, attempt),
             "assisted": bool(attempt.assisted),
             "method": content.get("hint", ""),
             "explanation": content.get("question_explanation", ""),
             "source": content.get("source", {}),
             "next_action": "review_rule" if focus != "correct" else "continue",
         }
+
+    @staticmethod
+    def _path_feedback(content, attempt):
+        instance = (content.get("source") or {}).get("instance") or {}
+        codes = instance.get("codes", {})
+        return [
+            {"label": char, "chosen": answer, "expected": codes[char]}
+            for char, answer in zip(content.get("answer_fields", []), (attempt.answer or "").split(","))
+            if char in codes and answer != codes[char]
+        ]
+
+    async def _practice_reserve(self, db, run, activity):
+        """只有刚做错的练习、还没打开下一活动时，可以插入一次已绑定的补练。"""
+        planning = run.planning_input or {}
+        reserve_id = planning.get("practice_reserve_id")
+        if run.status != "active" or not reserve_id:
+            return None
+        activities = await self._activities(db, run)
+        current = next((item for item in activities if item.status in ("pending", "in_progress")), None)
+        if (not current or current.status != "pending" or current.position != activity.position + 1
+                or any(item.resource_id == reserve_id for item in activities)):
+            return None
+        row = next((resource for resource in await self._run_resources(db, run)
+                    if resource.id == reserve_id and "practice" in resource.modes), None)
+        if row and (await db.get(LearningExposure, (run.stu_id, row.id))
+                    or variant(row) in await exposed_rule_variants(db, run.stu_id, run.course_id)):
+            return None
+        return row
+
+    async def retry_practice(self, db, student, attempt_id, body):
+        await self._lock_student(db, student)
+        attempt, run, activity = await self._attempt(db, student, attempt_id, True)
+        kind = "retry-practice:" + attempt_id
+        prior, fingerprint = await self._command(db, student, run.id, kind, body)
+        if not prior:
+            self._version(run, body.expected_version)
+            reserve = (await self._practice_reserve(db, run, activity)
+                       if activity.mode == "practice" and attempt.status == "synced" and attempt.correct is False else None)
+            if reserve is None:
+                raise HTTPException(409, "这次作答已不能追加补练，请继续当前安排")
+            await self._catalog(db, run)
+            await self._validate_bound_resource(db, run, reserve)
+            for item in reversed(await self._activities(db, run)):
+                if item.position > activity.position:
+                    item.position += 1
+                    await db.flush()
+            db.add(LearningActivity(id=uid(), stu_id=student, run_id=run.id, position=activity.position + 1,
+                resource_id=reserve.id, resource_version=reserve.version, mode="practice", status="pending"))
+            run.version += 1
+            self._save_command(db, student, run, kind, body, fingerprint)
+            await db.commit()
+        return await self.read(db, student, run.id)
 
     async def explain_general(self, db, student, attempt_id):
         """通用任务的规则讲解：只对已提交作答返回受控资源说明，不调用模型。"""
@@ -873,7 +980,7 @@ class LearningRunService:
                 return
             await self._catalog(db, run)
             resource = await self._resource(db, run, activity)
-            await MasteryService().update_knowledge_mastery(student, run.course_id, run.node_name, "single_choice",
+            await MasteryService().update_knowledge_mastery(student, run.course_id, run.node_name, resource.content["question_type"],
                 attempt.score, attempt.correct, db, kg_id=run.kg_id, kg_node_uid=run.node_uid,
                 difficulty=resource.difficulty, commit=False, strict=True)
             await ReviewService().enqueue(student, db, question_id=attempt.question_id, kg_node_name=run.node_name,

@@ -7,7 +7,7 @@ import { useLearningWorkspaceContext } from './workspaceContext'
 const props = defineProps<{ mode: 'confirm' | 'summary' }>()
 const ws = useLearningWorkspaceContext()
 const {
-  goalSession, editGoal, disabled, resolving, acceptConfirmedSession, startConfirmedStep,
+  goalSession, editGoal, disabled, resolving, acceptConfirmedSession, startConfirmedStep, restoreSession,
   currentRun, statusLabel, checkCount, endConfirm, tasks, end, overview,
 } = ws
 
@@ -50,6 +50,7 @@ async function modifyGoal() {
     </div>
     <ConfirmedGoalPanel :session="goalSession" :disabled="disabled || resolving"
       @confirmed="acceptConfirmedSession" @start="startConfirmedStep" />
+    <button v-if="goalSession.pending" :disabled="resolving" @click="restoreSession">读取最新目标</button>
   </section>
 
   <section v-else-if="props.mode === 'summary' && currentRun" class="ws-card goal-card" aria-label="当前学习目标">

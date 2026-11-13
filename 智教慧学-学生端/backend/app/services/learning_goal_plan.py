@@ -64,6 +64,19 @@ HARD_DETAIL = re.compile(
     r"邻接矩阵|从(?:顶点|节点|结点)|初始状态|(?:\d+|[一二两三四五六七八九十]+)道"
     r"|只(?:想|要)?(?:阅读|看|读)|(?:只|必须).*?(?:定义|概念)(?:$|即可)"
 )
+LEARNER_BACKGROUND = re.compile(
+    r"(?:我(?:的)?|本人)?(?:对.{1,30}的)?(?:基础|底子|入门水平)(?:比较|很|有点|还|太)*"
+    r"(?:不(?:太|怎么|够)?(?:好|牢|扎实)|一般|较?弱|差|薄弱|扎实|好|零基础)"
+    r"|(?:我(?:是|属于|还)?|本人)?(?:零基础|新手|初学者|刚入门|刚开始学)"
+)
+LESSON_PREFERENCE = re.compile(
+    r"(?:能不能|可以|请|最好|希望)?(?:先)?(?:给我|带我|帮我|用|拿)?"
+    r"(?:讲|讲解|举|看|做|演示|画)(?:一下|个|一个|一遍)?(?:小)?(?:例题|例子|示例|图解|图)(?:再练习|再做题)?"
+)
+STANDARD_CHECK_REQUEST = re.compile(
+    r"(?:然后|再|最后)?(?:请)?(?:让我|给我|我想)?(?:独立)?(?:做|答|练|出)"
+    r"(?:两|二|2)\s*道(?:不同的?|没做过的?|未见的?)?(?:新题|验证题|独立验证题)"
+)
 
 
 def _refs(index, text: str) -> list[GoalScopeOption]:
@@ -211,6 +224,9 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         positive = []
         current_methods: set[str] = set()
         for part in _parts(text):
+            if LEARNER_BACKGROUND.fullmatch(part) or LESSON_PREFERENCE.fullmatch(part):
+                preferences.append(part)
+                continue
             if TIME.search(part):
                 part = TIME.sub("", part).strip()
                 if TIME_FILLER.fullmatch(part):
@@ -271,7 +287,6 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         # 模型可能把“每次选最小的”概括成“实现”；原话没有代码要求时不据此阻断。
         action = "学习"
     blockers = [f"请明确如何处理排除要求：「{item}」。" for item in unhandled_exclusions]
-    blockers += [f"当前不能核验条件「{item}」，请明确或调整后再安排。" for item in details]
     excluded_uids = _excluded_section_uids(index, excluded)
     scope, recall = classify_goal_scope_with_recall(index, course_id, scope_text, summary, excluded_uids)
     if (len(methods) > 1 and not _refs(index, scope_text)
@@ -339,6 +354,7 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         "当前无法核验指定细目标" if gap else
         "两道不同且未受助的 BFS 新图访问顺序题" if method == "bfs" else
         "两道不同且未受助的 Floyd 指定轮次与最终距离矩阵题" if method == "floyd" else
+        "在两棵结构不同的树上，独立写出指定字符的编码" if method == "huffman_code" else
         "可核对阅读完成；该方法暂无独立验证" if method in READING_ONLY_METHODS else
         f"两道不同且未受助的{METHOD_NAMES[method]}题" if method else
         "完成阅读及两道未受助的哈夫曼树 WPL 题"
@@ -363,6 +379,14 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     action_question = ""
     if not method and not method_options and not node_uid and scope.kind == "section" and scope.section_name:
         action_options, action_question = _section_action_options(index, scope, evidence, focus_text)
+    capability = capability_for_section(scope.section_name or "") if scope.kind == "section" else None
+    has_standard_check = bool(capability and (method_rule_id(capability.capability_id, method)
+                              if method else has_verification_rule(capability.capability_id))
+                              and not method_options and not gap)
+    for item in details:
+        if has_standard_check and STANDARD_CHECK_REQUEST.fullmatch(item):
+            continue  # 已由两道未受助验证覆盖；不能把更多题量或附加约束静默吞掉。
+        blockers.append(f"当前不能核验条件「{item}」，请明确或调整后再安排。")
     return GoalPlan(
         scope=scope, excluded=list(excluded.values()), ordered=scope.reason == "sequence",
         object=summary.object, action=action, method=method,
@@ -373,7 +397,8 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         conditions=list(dict.fromkeys(
             item.quote for item in summary.constraints
             if not (TIME.search(item.quote) and TIME_FILLER.fullmatch(TIME.sub("", item.quote)))
+            and not (LEARNER_BACKGROUND.fullmatch(item.quote) or LESSON_PREFERENCE.fullmatch(item.quote))
         )),
-        preferences=preferences, quotes=texts, blockers=blockers, verification_gap=gap, evidence=evidence,
+        preferences=list(dict.fromkeys(preferences)), quotes=texts, blockers=blockers, verification_gap=gap, evidence=evidence,
         recall=recall,
     )

@@ -1,5 +1,7 @@
 # 学习 Agent 本地运行包
 
+目标理解提示（2026-11-13）：区分学生背景、教学偏好与学习对象；只有背景时追问学什么。保持原 Schema、调用额度及引文校验。工作台树图和判题由业务端规则生成，当前未通过 MCP 或外部搜索生成，见[目标确认贯穿执行](../../docs/interfaces/目标确认贯穿执行-2026-11-10.md)。
+
 角色与能力注册表增量（2026-11-12）：本包仍是**一个服务、三个产品角色、多个能力端点**。`role_registry.py` 统一维护角色—能力—端点表；8081 新增受服务令牌保护的 `GET /capabilities`，返回 `service/topology/roles/capabilities/service_endpoints/fallbacks/deprecated/legacy_plan_calls`。`planning.understand_goal` 是 planning 的前置能力，`planning.local_replan` 是 planning fallback，`tutoring.section_qa`/`tutoring.section_tutoring` 是 tutoring 专用能力。旧 `/plan` 标记 deprecated：调用后记录 warning 和调用方（学生 ID、trace、caller、User-Agent、request_id，进程内最多 100 条），响应头返回 `Deprecation: true`、`Warning: 299 - "POST /plan is deprecated; use /v2/plan"` 和 `X-Agent-Capability: planning.legacy_plan`；新规划只走 `/v2/plan`。接口与验收见[角色与能力注册表](../../docs/interfaces/Agent角色与能力注册表-2026-11-12.md)与[验收](../../docs/verification/Agent角色与能力注册表验收-2026-11-12.md)。
 
 目标澄清会话增量（2026-11-09）：`GoalUnderstandInput` 新增可选 `clarifications`（最多 5 轮），原始目标与已保存回答共同作为引文池；`GoalSpan/GoalConstraint.quote` 必须逐字来自原目标或某条回答。澄清摘要只消费 `object/question`，单字对象（如“栈”）允许，漏问号时补齐且不产生“。？”；夹带的 `action/constraints/uncovered` 在契约层清空。Agent 仍为“清单 + 摘要”两次模型请求、零工具、无重试；会话持久化、轮次预算与幂等在后端 `learning_goal_sessions`/`learning_goal_session_turns`（迁移 040）完成。接口与验收见[目标澄清会话](../../docs/interfaces/目标澄清会话-2026-11-09.md)与[验收](../../docs/verification/目标澄清会话验收-2026-11-09.md)。

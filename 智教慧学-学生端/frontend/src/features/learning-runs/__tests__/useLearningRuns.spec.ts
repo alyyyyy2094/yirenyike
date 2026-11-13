@@ -63,18 +63,21 @@ it('阅读确认后自动进入下一活动，减少一次点击', async () => {
   expect(context.api.mutate.mock.calls[1][0]).toContain(`/activities/${practice.id}/enter`)
 })
 
-it('历史列表按轻量分页加载更多，不重复请求第一页', async () => {
+it('历史分页独立于续学推荐，前二十条已结束也能推荐更早的任务', async () => {
   const firstPage = Array.from({ length: 20 }, (_, index) => ({
-    ...run, id: `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`,
+    ...run, status: 'ended', id: `00000000-0000-0000-0000-${String(index).padStart(12, '0')}`,
   })) as LearningRun[]
   const secondPage = [{ ...run, id: '00000000-0000-0000-0000-000000000020' }] as LearningRun[]
-  context.api.list.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(secondPage)
+  context.api.list.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(secondPage).mockResolvedValueOnce(secondPage)
   const state = start()
   await state.load()
   expect(context.api.list.mock.calls[0][0]).toEqual({ limit: 20, offset: 0 })
+  expect(context.api.list.mock.calls[1][0]).toEqual({ limit: 1, resumable: true })
+  expect(state.resumeSuggestion.value?.id).toBe(secondPage[0].id)
+  expect(state.runs.value).toHaveLength(20)
   expect(state.runsHasMore.value).toBe(true)
   await state.loadMore()
-  expect(context.api.list.mock.calls[1][0]).toEqual({ limit: 20, offset: 20 })
+  expect(context.api.list.mock.calls[2][0]).toEqual({ limit: 20, offset: 20 })
   expect(state.runs.value).toHaveLength(21)
   expect(state.runsHasMore.value).toBe(false)
 })

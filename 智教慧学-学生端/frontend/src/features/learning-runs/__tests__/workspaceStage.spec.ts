@@ -25,13 +25,13 @@ describe('resolveWorkspaceStage', () => {
     })).toBe('confirm')
   })
 
-  it('已完成或已结束任务进入完成', () => {
+  it('区分完成和主动结束，未完成任务不能高亮完成', () => {
     expect(resolveWorkspaceStage({
       hasRun: true, runStatus: 'completed', hasGoalPlan: false, hasLastResult: true, currentActivityStatus: 'completed',
     })).toBe('complete')
     expect(resolveWorkspaceStage({
       hasRun: true, runStatus: 'ended', hasGoalPlan: false, hasLastResult: false, currentActivityStatus: null,
-    })).toBe('complete')
+    })).toBe('ended')
   })
 
   it('当前活动已提交且仍在看结果时进入复盘', () => {
