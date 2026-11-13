@@ -208,8 +208,11 @@ async def read_section_tutoring(course_id: int = Query(gt=0, lt=2**63),
 
 @router.get("/runs")
 async def runs(summary: bool = Query(False), limit: int = Query(20, ge=1, le=100),
-               offset: int = Query(0, ge=0), user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await LearningRunService().list_runs(db, user["id"], summary=summary, limit=limit, offset=offset)
+               offset: int = Query(0, ge=0), resumable: bool = Query(False),
+               user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().list_runs(
+        db, user["id"], summary=summary or resumable, limit=limit, offset=offset, resumable=resumable,
+    )
 
 
 @router.post("/runs")
@@ -250,6 +253,11 @@ async def submit_attempt(attempt_id: str, data: SubmitAttempt, user=Depends(get_
 @router.get("/attempts/{attempt_id}/result")
 async def attempt_result(attempt_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await LearningRunService().attempt_result(db, user["id"], attempt_id)
+
+
+@router.post("/attempts/{attempt_id}/retry-practice")
+async def retry_practice(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().retry_practice(db, user["id"], attempt_id, data)
 
 
 @router.post("/attempts/{attempt_id}/explain")

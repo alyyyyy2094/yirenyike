@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { X } from 'lucide-vue-next'
 import LearningMarkdown from './LearningMarkdown.vue'
 import LearningDiagnosisTeaching from './LearningDiagnosisTeaching.vue'
@@ -12,7 +13,15 @@ const {
   prerequisiteLabels, sourceKindLabel, tutorSection, askSectionErrors, restartSectionTutoring,
   askSectionInChat, diagnosesFor, diagnosisLabels, disabled, tasks, closeDiagnosisDrawer,
   openCurrentSectionDiagnosis,
+  openDiagnosis, latestDiagnosableAttempt, error,
 } = ws
+const latestDiagnosis = computed(() => {
+  const records = diagnosesFor(diagnosisAttemptId.value)
+  return records[records.length - 1]
+})
+const canRetry = computed(() => ['failed', 'stale'].includes(latestDiagnosis.value?.status ?? '')
+  && (currentRun.value?.agent_budget?.roles.diagnosis ?? 1) > 0
+  && ['active', 'blocked', 'completed'].includes(currentRun.value?.status ?? ''))
 </script>
 
 <template>
@@ -56,6 +65,8 @@ const {
           <p v-if="diagnosis.status === 'pending'">无需重复发起；可刷新读取。超过 90 秒仍未完成时可主动再次请求。</p>
           <p v-if="['failed', 'stale'].includes(diagnosis.status)">本次未形成可用结论；需要时主动再请求，失败也占用诊断预算。</p>
         </article>
+        <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
+        <button v-if="canRetry" class="ws-btn primary" :disabled="disabled" @click="tasks.diagnose(diagnosisAttemptId)">重新诊断</button>
         <p class="ws-muted">诊断只读，不改变掌握度或任务；独立验证仍以 2 道未受助变式为准。</p>
       </template>
 
@@ -63,7 +74,10 @@ const {
         <p v-if="sectionDiagnosisLoading" class="ws-muted" role="status">正在读取本节证据诊断…</p>
         <p v-if="sectionDiagnosisError" class="ws-note ws-danger" role="alert">{{ sectionDiagnosisError }}</p>
         <template v-if="sectionDiagnosis">
-          <p v-if="sectionDiagnosis.status !== 'resolved'" class="ws-muted">{{ sectionDiagnosis.message }}</p>
+          <template v-if="sectionDiagnosis.status !== 'resolved'">
+            <p class="ws-muted">这项任务暂时无法匹配到课程小节。</p>
+            <button v-if="latestDiagnosableAttempt" @click="openDiagnosis(latestDiagnosableAttempt)">查看本题诊断</button>
+          </template>
           <template v-else>
             <p>{{ sectionDiagnosis.message }}</p>
             <template v-if="sectionDiagnosis.tutoring">
@@ -146,8 +160,8 @@ const {
         <p v-if="!sectionDiagnosis && !sectionDiagnosisLoading && !sectionDiagnosisError" class="ws-muted">
           提交作答后可查看作答诊断，或读取当前小节的证据诊断。
         </p>
-        <div v-if="!sectionDiagnosis && !sectionDiagnosisLoading" class="ws-actions">
-          <button class="ws-btn primary" :disabled="disabled || !currentRun?.scope.startsWith('node:')" @click="openCurrentSectionDiagnosis">
+        <div v-if="!sectionDiagnosis && !sectionDiagnosisLoading && currentRun?.section_uid" class="ws-actions">
+          <button class="ws-btn primary" :disabled="disabled" @click="openCurrentSectionDiagnosis">
             {{ sectionDiagnosisError ? '重试诊断本节' : '诊断本节' }}
           </button>
         </div>

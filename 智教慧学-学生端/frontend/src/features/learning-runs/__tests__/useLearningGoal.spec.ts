@@ -10,7 +10,7 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: () => context.auth }))
 vi.mock('@/utils/accountSession', () => ({
   accountStorageKey: (prefix: string) => context.auth.token ? `${prefix}:student:${context.auth.token === 'A' ? 1 : 2}` : null,
 }))
-vi.mock('@/api/learningRuns', () => ({ learningRunsApi: {
+vi.mock('@/api/learningRuns', () => ({ goalRequestId: () => crypto.randomUUID(), learningRunsApi: {
   understand: context.understand, resolve: context.resolve, resolveTarget: context.resolveTarget,
   startGoalSession: context.startGoalSession, messageGoalSession: context.messageGoalSession,
   readGoalSession: context.readGoalSession,
@@ -42,6 +42,21 @@ function setup() {
   const state = scope.run(() => useLearningGoal(goal, course, error))!
   return { goal, course, error, state }
 }
+
+it('首次目标请求超时后刷新，重试复用请求标识和原话', async () => {
+  const first = setup()
+  context.startGoalSession.mockRejectedValue(new Error('timeout'))
+  await first.state.startSession()
+  const request = context.startGoalSession.mock.calls[0][0]
+  scope.stop()
+  scope = effectScope()
+  const second = setup()
+  second.goal.value = ''
+  await second.state.restoreSession()
+  expect(second.goal.value).toBe(first.goal.value)
+  await second.state.startSession()
+  expect(context.startGoalSession.mock.calls[1][0]).toEqual(request)
+})
 const result = { status: 'resolved', choices: [{ course_id: 1, scope: 'stack.lifo', scope_label: '栈顺序' }], message: '请确认' }
 const understood = {
   status: 'intent', object: '栈的入栈出栈', action: '手推入栈出栈', constraints: [], uncovered: [], question: '',

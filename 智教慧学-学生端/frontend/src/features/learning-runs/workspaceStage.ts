@@ -1,5 +1,5 @@
 /** 学习工作台的唯一主状态：目标发现 → 目标确认 → 执行 → 复盘 → 完成。 */
-export type WorkspaceStage = 'discover' | 'confirm' | 'execute' | 'review' | 'complete'
+export type WorkspaceStage = 'discover' | 'confirm' | 'execute' | 'review' | 'complete' | 'ended'
 
 export interface WorkspaceStageInput {
   hasRun: boolean
@@ -15,7 +15,8 @@ export interface WorkspaceStageInput {
  */
 export function resolveWorkspaceStage(input: WorkspaceStageInput): WorkspaceStage {
   if (input.hasRun) {
-    if (input.runStatus === 'completed' || input.runStatus === 'ended') return 'complete'
+    if (input.runStatus === 'ended') return 'ended'
+    if (input.runStatus === 'completed') return 'complete'
     if (input.runStatus === 'planning' || input.runStatus === 'awaiting_confirmation') return 'confirm'
     // 提交后即使下一活动仍是 pending，也应进入复盘态展示本次结果；进入下一活动后回到执行。
     if (input.hasLastResult && ['active', 'blocked'].includes(input.runStatus ?? '')

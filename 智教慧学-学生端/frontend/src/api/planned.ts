@@ -49,15 +49,16 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/sections/ask', desc: '小节自由问答：硬过滤当前小节可见教材/规则/本人资料与本人最近错题，独立预算 24h 12/6、失败也计入；`(stu_id,request_id)` 幂等，不写学习账本', status: 'live' },
   { method: 'POST', path: '/learning/sections/tutor', desc: '小节完整辅导：多轮前文最多 3 轮/12000 字符，只带本节可见教材/规则/本人资料来源、本人错题与前置；错题分析仅作待核对假设，独立预算 24h 12/6 与幂等，不改变任务/掌握度/独立验证', status: 'live' },
   { method: 'GET', path: '/learning/sections/tutor', desc: '读取本人该小节最近一条完整辅导线程；只读、零模型、不占额度', status: 'live' },
+  { method: 'POST', path: '/learning/mcp', desc: '登录学生的只读 MCP 工具：检索 OpenDSA 索引、哈夫曼/BFS 分步演算与自测；不写学习记录', status: 'live' },
   { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
-  { method: 'GET', path: '/learning/runs', desc: '本人任务列表；`summary=true` 返回轻量分页投影（limit/offset），历史抽屉分页加载；详情仍走单任务读取，无未提交题目正文或答案', status: 'live' },
+  { method: 'GET', path: '/learning/runs', desc: '本人任务列表；summary=true 轻量分页；resumable=true 仅返回可继续的任务及下一活动类型，无未提交题目正文或答案', status: 'live' },
   { method: 'GET', path: '/learning/sources/stuck-points/{source_id}', desc: '核对本人未解决卡点、当前课程图及已接入专题，返回来源版本；只读零模型', status: 'live' },
   { method: 'GET', path: '/learning/sources/skill-tree', desc: '核对本人课程图、原目标/当前站UID及完整先修结构，返回已有专题来源版本；只读零模型', status: 'live' },
   { method: 'GET', path: '/learning/sources/review-items/{item_id}', desc: '核对本人SM-2复习项、课程图名字唯一UID及已接入专题，返回来源版本；只读零模型、不评分', status: 'live' },
   { method: 'GET', path: '/learning/sources/plan-items/{item_id}', desc: '核对本人未完成计划项、计划图绑定及已接入专题，返回来源版本；只读零模型、不核销', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/source/resolve', desc: '本人任务独立验证完成后明确确认解决原卡点；版本/身份核验、幂等且不改学习账本', status: 'live' },
   { method: 'POST', path: '/learning/runs', desc: '确认专题或通用 node:<uid> 后创建任务；通用任务 20 分钟默认 2 段阅读+2 道练习+2 道规则验证，30/40 分钟按容量扩展练习，未受助通过后 completed/verified；可带卡点或技能树来源，预留前复核身份/版本，相同请求幂等', status: 'live' },
-  { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、来源状态与剩余额度；技能树保留原目标/当前站，按UID返回原目标', status: 'live' },
+  { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、来源状态与剩余额度；用任务绑定的确认版本读路线、用 section_uid 定位诊断小节', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；校验当前版本', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/confirm', desc: '本人确认局部补习；校验依据摘要和版本，幂等插入未开始后缀', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/dismiss', desc: '本人拒绝本次局部建议，幂等保留原安排', status: 'live' },
@@ -71,7 +72,8 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/attempts/{attempt_id}/diagnose', desc: '本人已提交证据的按需真实诊断；通用 node:<小节UID> 任务已接通暂定假设/核验问题，持久幂等、独立预算，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/diagnosis', desc: '后端已实现只读本人诊断；页面从任务读口恢复，此独立读口未直接接入', status: 'planned' },
   { method: 'POST', path: '/learning/diagnoses/{diagnosis_id}/checks', desc: '本人栈诊断能力小题核验；幂等保存、版本校验，不调模型、不写判分或掌握度账本', status: 'live' },
-  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答回执与解析；刷新后可按需只读获取，不重放作答', status: 'live' },
+  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答、实际答案、解析和可用补练；不重放作答', status: 'live' },
+  { method: 'POST', path: '/learning/attempts/{attempt_id}/retry-practice', desc: '已同步错练习可插入一次不同变式补练；幂等，不计独立验证', status: 'live' },
 ]
 
 /* ---------------- 概览 / 主页 ---------------- */

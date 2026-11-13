@@ -1,6 +1,6 @@
 """全章节通用任务的三个可复算验证规则族（Phase 3）。
 
-规则只生成单选题，答案由程序模拟/计算；题型与现有 A/B/C/D 控制器兼容。
+答案由程序模拟/计算，兼容单选和确定性填空。
 每个实例带结构签名，供 learning_resources 的 variant_id 与曝光去重使用。
 不调用模型，不为单个样例手写固定题包。
 """
@@ -26,6 +26,8 @@ class VerificationInstance:
     hint: str
     difficulty: int
     source: dict
+    answer_fields: tuple[str, ...] = ()
+    diagram: dict | None = None
 
 
 def _sig(value) -> str:
@@ -330,7 +332,7 @@ def generate_variants(capability_id: str, count: int, seed_prefix: str,
 
 
 def instance_content(instance: VerificationInstance) -> dict:
-    return {
+    content = {
         "question_description": instance.description,
         "question_options": instance.options,
         "question_answer": instance.answer,
@@ -340,3 +342,9 @@ def instance_content(instance: VerificationInstance) -> dict:
         "variant_id": f"rule:{instance.signature}",
         "source": instance.source,
     }
+    if instance.answer_fields:
+        content.update(question_type="Fill_blanks", question_options={},
+                       answer_fields=list(instance.answer_fields))
+    if instance.diagram:
+        content["diagram"] = instance.diagram
+    return content

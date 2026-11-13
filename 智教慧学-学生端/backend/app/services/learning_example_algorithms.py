@@ -1,0 +1,66 @@
+"""演示与核对共用的确定性数据结构算法。"""
+from collections import deque
+import heapq
+
+from app.services.learning_diagrams import binary_tree_diagram
+
+
+def huffman_trace(weights: list[int]) -> tuple[dict[str, str], list[dict]]:
+    # 权值相同则先取较早入队者；每次先取左孩子，再取右孩子。
+    heap = [(weight, i, chr(65 + i), None, None) for i, weight in enumerate(weights)]
+    heapq.heapify(heap)
+    serial = len(heap)
+
+    def queue():
+        return [f"{label}（{weight}）" for weight, _, label, *_ in sorted(heap)]
+
+    steps = [{"text": "把每个字符看成一棵只有根的树，按权值从小到大排队。", "queue": queue()}]
+    while len(heap) > 1:
+        left, right = heapq.heappop(heap), heapq.heappop(heap)
+        weight, label = left[0] + right[0], left[2] + right[2]
+        parent = (weight, serial, label, left, right)
+        heapq.heappush(heap, parent)
+        serial += 1
+        steps.append({"text": f"取最小的 {left[2]}（{left[0]}）和 {right[2]}（{right[0]}），"
+                              f"分别接在左、右，合并后把 {label}（{weight}）放回队列。",
+                      "queue": queue(), "diagram": binary_tree_diagram(_leaf_codes(parent))})
+    codes = _leaf_codes(heap[0])
+    steps.append({"text": "从根出发，左边记 0、右边记 1；走到字符所在的叶子时停下。",
+                  "diagram": binary_tree_diagram(codes), "codes": dict(sorted(codes.items()))})
+    return codes, steps
+
+
+def _leaf_codes(heap_entry) -> dict[str, str]:
+    codes = {}
+
+    def walk(node, path):
+        if node[3] is None:
+            codes[node[2]] = path or "0"
+        else:
+            walk(node[3], path + "0")
+            walk(node[4], path + "1")
+
+    walk(heap_entry, "")
+    return codes
+
+
+def bfs_trace(edges: list[tuple[str, str]], start: str) -> tuple[list[str], list[dict]]:
+    neighbors: dict[str, set[str]] = {start: set()}
+    for a, b in edges:
+        neighbors.setdefault(a, set()).add(b)
+        neighbors.setdefault(b, set()).add(a)
+    queue, discovered, order = deque([start]), {start}, []
+    steps = [{"text": f"把起点 {start} 入队，并标记为已发现。", "queue": [start], "order": []}]
+    while queue:
+        vertex = queue.popleft()
+        order.append(vertex)
+        added = sorted(neighbors[vertex] - discovered)
+        discovered.update(added)
+        queue.extend(added)
+        action = f"把未发现的邻点 {'、'.join(added)} 按字母顺序入队，并立即标记。" if added else "没有新的邻点可以入队。"
+        steps.append({"text": f"{vertex} 出队并访问。{action}", "active": vertex,
+                      "queue": list(queue), "order": list(order)})
+    if remaining := sorted(neighbors.keys() - discovered):
+        steps.append({"text": f"队列已空；{'、'.join(remaining)} 无法从 {start} 到达。",
+                      "queue": [], "order": list(order)})
+    return order, steps

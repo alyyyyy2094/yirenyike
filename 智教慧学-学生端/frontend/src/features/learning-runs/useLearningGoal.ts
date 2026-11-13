@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import {
-  learningRunsApi, type GoalResolution, type GoalScope, type GoalSession,
+  goalRequestId, learningRunsApi, type GoalResolution, type GoalScope, type GoalSession,
   type GoalUnderstanding, type TargetResolution,
 } from '@/api/learningRuns'
 import { useAuthStore } from '@/stores/auth'
@@ -43,6 +43,24 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   )
   let epoch = 0
   let goalWriteLocked = false
+  let initialRequest: { key: string | null; text: string; id: string } | null = null
+  let clarificationRequest: { sessionId: string; turn: number | undefined; text: string; id: string } | null = null
+
+  function pendingGoalKey() { return accountStorageKey(`goal-start-pending:${courseId.value ?? ''}`) }
+  function savedInitial(key: string | null) {
+    try {
+      const item = key ? JSON.parse(sessionStorage.getItem(key) ?? 'null') : null
+      return typeof item?.id === 'string' && typeof item?.text === 'string' ? item as { id: string; text: string } : null
+    } catch { return null }
+  }
+  function clearInitial(key: string | null) {
+    initialRequest = null
+    try { if (key) sessionStorage.removeItem(key) } catch { /* 存储不可用时仍可重试。 */ }
+  }
+  function canRetryUnknown(failure: unknown) {
+    const status = (failure as { response?: { status?: number } })?.response?.status
+    return !status || status >= 500
+  }
   onScopeDispose(() => { epoch += 1 })
   /** 提交后清空输入框，但不触发“重新编辑目标”的会话重置。 */
   function clearGoalInput() {
@@ -58,6 +76,8 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   }
   watch([goal, courseId, () => auth.token], () => {
     if (goalWriteLocked) { goalWriteLocked = false; return }
+    initialRequest = null
+    clarificationRequest = null
     epoch += 1
     understanding.value = null
     goalSession.value = null
@@ -184,25 +204,23 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     } finally { if (started === epoch) resolving.value = false }
   }
 
-  /** 开始可持久化的目标澄清会话；会话接口不可用时回退到单次理解。 */
+  /** 请求结果未知时沿用原标识；服务端已受理的请求不会重复计额。 */
   async function startSession() {
     if (!courseId.value || !goal.value.trim() || resolving.value) return
     const started = ++epoch
     resolving.value = true
     error.value = ''
     selectedSectionUid.value = ''
+    const key = pendingGoalKey()
+    const text = goal.value.trim()
+    const remembered = initialRequest?.key === key ? initialRequest : savedInitial(key)
+    const requestId = remembered?.text === text ? remembered.id : goalRequestId()
+    initialRequest = { key, text, id: requestId }
+    try { if (key) sessionStorage.setItem(key, JSON.stringify({ text, id: requestId })) } catch { /* 保留内存重试。 */ }
     try {
-      let session: GoalSession | null = null
-      try {
-        session = await learningRunsApi.startGoalSession({ course_id: courseId.value, goal: goal.value.trim() })
-      } catch {
-        session = null
-      }
+      const session = await learningRunsApi.startGoalSession({ course_id: courseId.value, goal: text, request_id: requestId })
       if (started !== epoch) return
-      if (!session) {
-        error.value = '目标会话暂不可用，请重试；已有任务可从列表继续。'
-        return
-      }
+      clearInitial(key)
       goalSession.value = session
       rememberSession(session)
       if (session.status === 'failed') {
@@ -219,9 +237,10 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
       await applyUnderstanding(understood, started)
     } catch (failure: any) {
       if (started === epoch) {
-        error.value = typeof failure.response?.data?.detail === 'string'
+        if (!canRetryUnknown(failure)) clearInitial(key)
+        error.value = !canRetryUnknown(failure) && typeof failure.response?.data?.detail === 'string'
           ? failure.response.data.detail
-          : '目标理解失败，请重试。'
+          : '暂未收到目标理解结果。再次点击将读取或重试同一次提交。'
       }
     } finally {
       if (started === epoch) {
@@ -235,23 +254,29 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   async function clarify() {
     const session = goalSession.value
     const message = clarificationAnswer.value.trim()
-    if (!session || !message || resolving.value) return
+    if (!session || !message || resolving.value || session.pending) return
     const started = ++epoch
     resolving.value = true
     error.value = ''
     try {
-      let updated: GoalSession | null = null
+      const previous = clarificationRequest
+      const requestId = previous?.sessionId === session.id && previous.turn === session.current_turn && previous.text === message
+        ? previous.id : goalRequestId()
+      clarificationRequest = { sessionId: session.id, turn: session.current_turn, text: message, id: requestId }
+      let updated: GoalSession
       try {
-        updated = await learningRunsApi.messageGoalSession(session.id, { message })
+        updated = await learningRunsApi.messageGoalSession(session.id, { message, request_id: requestId })
       } catch (failure: any) {
         if (started === epoch) {
-          error.value = typeof failure.response?.data?.detail === 'string'
+          if (!canRetryUnknown(failure)) clarificationRequest = null
+          error.value = !canRetryUnknown(failure) && typeof failure.response?.data?.detail === 'string'
             ? failure.response.data.detail
-            : '补充说明暂不可用，请重试。'
+            : '暂未收到补充说明的结果。重试将沿用同一次提交。'
         }
         return
       }
       if (started !== epoch) return
+      clarificationRequest = null
       goalSession.value = updated
       rememberSession(updated)
       clarificationAnswer.value = ''
@@ -279,6 +304,12 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   /** 刷新后按本人/课程恢复最近一次目标会话；不改写用户已输入的其他目标。 */
   async function restoreSession() {
     if (!courseId.value || resolving.value) return
+    const pending = savedInitial(pendingGoalKey())
+    if (pending && !goal.value.trim() && !goalSession.value) {
+      restoreGoalInput(pending.text)
+      error.value = '上次目标提交的结果尚未确认，再次点击会沿用同一次提交。'
+      return
+    }
     let saved: { id?: string; goal?: string } | null = null
     try {
       const key = accountStorageKey(`goal-session:${courseId.value}`)
@@ -294,11 +325,20 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     const currentGoal = goal.value.trim()
     if (currentGoal && currentGoal !== DEFAULT_GOAL && saved.goal && currentGoal !== saved.goal) return
     const restoreEpoch = epoch
+    resolving.value = true
     try {
       const session = await learningRunsApi.readGoalSession(saved.id)
-      if (restoreEpoch !== epoch || session.status === 'failed') return
+      if (restoreEpoch !== epoch) return
+      if (session.status === 'failed') {
+        if (goalSession.value?.pending) {
+          goalSession.value = null
+          restoreGoalInput(session.original_goal)
+          error.value = '上次目标理解未完成，可重新提交。'
+        }
+        return
+      }
       if (saved.goal) restoreGoalInput(saved.goal)
-      const started = ++epoch
+      const started = epoch
       goalSession.value = session
       rememberSession(session)
       const understood = sessionUnderstanding(session)
@@ -309,14 +349,19 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
       }
       await applyUnderstanding(understood, started)
       if (!error.value) clearGoalInput()
-    } catch { /* 恢复失败不覆盖当前输入，用户仍可重新理解。 */ }
+    } catch {
+      if (restoreEpoch === epoch && goalSession.value?.pending) error.value = '暂时无法读取目标结果，请稍后重试。'
+    } finally {
+      if (restoreEpoch === epoch) resolving.value = false
+    }
   }
 
   /** 点“开始新目标”时彻底清掉旧会话，避免旧目标卡在发现页重新出现。 */
   function resetGoal() {
     epoch += 1
-    goalWriteLocked = true
-    goal.value = ''
+    clearInitial(pendingGoalKey())
+    clarificationRequest = null
+    clearGoalInput()
     goalSession.value = null
     understanding.value = null
     resolution.value = null

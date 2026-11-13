@@ -68,6 +68,11 @@ export interface GeneralDiagnosis {
   focus: 'correct' | 'wrong' | 'assisted'
   student_answer: string | null
   correct_answer: string | null
+  student_answer_text?: string | null
+  correct_answer_text?: string | null
+  question?: string
+  diagram?: LearningTreeDiagram | null
+  path_feedback?: { label: string; chosen: string; expected: string }[]
   assisted: boolean
   method: string
   explanation: string
@@ -81,6 +86,7 @@ export interface LearningActivity {
   status: 'pending' | 'in_progress' | 'completed' | 'replaced'
   title: string
   resource_version: string
+  answer_format?: 'fields' | null
   attempt: LearningReceipt | null
 }
 export interface LearningDecision {
@@ -93,6 +99,8 @@ export interface LearningDecision {
   proposal: null | { proposal_id: string; reason: string; status: string; activities: { mode: string; title: string }[] }
 }
 export interface LearningRun {
+  section_uid?: string | null
+  next_activity_mode?: LearningActivity['mode'] | null
   confirmed_goal?: (ConfirmedGoal & { session_id: string }) | null
   source?: LearningRunSource | null
   id: string
@@ -138,7 +146,20 @@ export interface LearningCatalog {
   completion_policy?: LearningRun['completion_policy']
   scope_label: string
 }
-export interface ActivityContent { body?: string; question_description?: string; question_options?: string[] | Record<string, string> }
+export interface LearningTreeDiagram {
+  kind: 'binary_tree'
+  root: string
+  nodes: { id: string; label: string }[]
+  edges: { from: string; to: string; label: string }[]
+}
+export interface ActivityContent {
+  body?: string
+  question_description?: string
+  question_options?: string[] | Record<string, string>
+  answer_fields?: string[]
+  diagram?: LearningTreeDiagram | null
+  worked_example?: { diagram: LearningTreeDiagram; paths: Record<string, string> }
+}
 export interface LearningMutationResult {
   run: LearningRun
   content?: ActivityContent | null
@@ -147,6 +168,7 @@ export interface LearningMutationResult {
   receipt?: LearningReceipt
   explanation?: string
   diagnosis?: GeneralDiagnosis
+  can_retry_practice?: boolean
 }
 
 export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
@@ -604,7 +626,7 @@ export interface SectionTutoringHistory {
   turns: SectionTutoringTurn[]
   remaining: number
 }
-function goalRequestId() {
+export function goalRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `goal-${Date.now()}-${Math.random().toString(16).slice(2)}`
@@ -655,7 +677,7 @@ export const learningRunsApi = {
       params: { course_id: courseId, section_uid: sectionUid },
     }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
-  list: (params: { limit?: number; offset?: number } = {}) =>
+  list: (params: { limit?: number; offset?: number; resumable?: boolean } = {}) =>
     request.get<LearningRun[]>('/learning/runs', { params: { summary: true, ...params } }),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
   result: (id: string) => request.get<LearningMutationResult>(`/learning/attempts/${encodeURIComponent(id)}/result`),

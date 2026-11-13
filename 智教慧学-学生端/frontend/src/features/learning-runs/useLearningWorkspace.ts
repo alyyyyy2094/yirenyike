@@ -13,7 +13,7 @@ import { tutoringUnavailable } from './tutoringFeedback'
 import { useAuthStore } from '@/stores/auth'
 import { resolveWorkspaceStage, type WorkspaceStage } from './workspaceStage'
 
-export type WorkspaceMobileTab = 'chat' | 'route' | 'study' | 'diagnosis'
+export type WorkspaceMobileTab = 'chat' | 'route' | 'study'
 
 /**
  * 学习工作台的共享状态层。
@@ -88,12 +88,13 @@ export function useLearningWorkspace() {
   const sectionDiagnosisLoading = ref(false)
   const sectionDiagnosisError = ref('')
   const diagnosisSectionUid = ref('')
+  let sectionDiagnosisEpoch = 0
   const {
     sectionTutorTurns, sectionTutorQuestion, sectionTutorLoading, sectionTutorHistoryLoading,
     sectionTutorError, sectionTutorRemaining,
     resetSectionTutor, loadSectionTutoring, tutorSection, askSectionErrors,
     restartSectionTutoring, askSectionInChat,
-  } = useSectionTutoring(courseId, diagnosisSectionUid, sectionDiagnosis, auth, router)
+  } = useSectionTutoring(computed(() => currentRun.value?.course_id ?? courseId.value), diagnosisSectionUid, sectionDiagnosis, auth, router)
 
   const choice = ref('')
   const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
@@ -226,6 +227,9 @@ export function useLearningWorkspace() {
   function checkCount(run: LearningRun) { return run.completion_policy.required_distinct_new_variants ?? run.completion_policy.required_distinct_new_trees ?? 2 }
   const endConfirm = ref(false)
   const finished = ref(false)
+  const resumableRun = computed(() => tasks.resumeSuggestion.value ?? runs.value
+    .filter(run => ['active', 'paused', 'awaiting_confirmation'].includes(run.status))
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0] ?? null)
   const visibleRuns = computed(() => runs.value.filter(r => finished.value === ['completed', 'ended'].includes(r.status)))
   const disabled = computed(() => busy.value || reading.value || (!currentRun.value && loading.value) || !!pending.value)
   const busyText = computed(() => {
@@ -280,6 +284,19 @@ export function useLearningWorkspace() {
     hasLastResult: !!lastResult.value,
     currentActivityStatus: currentActivity.value?.status ?? null,
   }))
+  const boundGoal = computed(() => currentRun.value
+    ? (currentRun.value.confirmed_goal ? {
+        id: currentRun.value.confirmed_goal.session_id,
+        version: currentRun.value.confirmed_goal.version,
+        courseId: currentRun.value.course_id,
+      } : null)
+    : goalSession.value?.confirmed && courseId.value ? {
+        id: goalSession.value.id, version: goalSession.value.confirmed.version, courseId: courseId.value,
+      } : null)
+  const latestDiagnosableAttempt = computed(() => currentRun.value?.activities.reduce<string | null>(
+    (previous, activity) => activity.attempt?.answer_saved ? activity.attempt.id : previous, null,
+  ) ?? null)
+  const canOpenRunDiagnosis = computed(() => !!(currentRun.value?.section_uid || latestDiagnosableAttempt.value))
 
   watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
   watch(courseId, () => {
@@ -292,7 +309,8 @@ export function useLearningWorkspace() {
     sourceConfirm.value = false
     choice.value = ''
     questions.value = {}
-    if (value) { mobileTab.value = 'study'; closeSectionDiagnosis() }
+    if (value) { mobileTab.value = 'study'; closeDrawers() }
+    else { mobileTab.value = 'chat'; closeDrawers() }
     if (!value) void tasks.load()
   })
   watch(() => auth.token, () => {
@@ -333,53 +351,52 @@ export function useLearningWorkspace() {
     await startSession()
   }
   async function startConfirmedStep(step: ConfirmedGoalStep) {
-    const session = goalSession.value
-    if (!session?.confirmed || !courseId.value || disabled.value || resolving.value) return
+    const binding = boundGoal.value
+    if (!binding || disabled.value || resolving.value) return
     if (step.run_id) {
+      if (step.run_id === currentRun.value?.id) return showStudy()
       await router.push({ path: '/student/plan', query: { task: step.run_id } })
       return
     }
-    await tasks.create(step.title, courseId.value, true, step.scope, undefined, {
-      session_id: session.id, version: session.confirmed.version,
+    await tasks.create(step.title, binding.courseId, true, step.scope, undefined, {
+      session_id: binding.id, version: binding.version,
       ...(step.action_option_id ? { action_option_id: step.action_option_id } : {}),
       ...(step.method ? { method: step.method } : {}),
     })
   }
-  async function diagnoseSection(sectionUid: string) {
-    if (!courseId.value || !sectionUid || sectionDiagnosisLoading.value) return
+  async function diagnoseSection(sectionUid: string, course = currentRun.value?.course_id ?? courseId.value) {
+    if (!course || !sectionUid) return
+    const epoch = ++sectionDiagnosisEpoch
     diagnosisAttemptId.value = ''
     diagnosisSectionUid.value = sectionUid
     diagnosisOpen.value = true
-    mobileTab.value = 'diagnosis'
     sectionDiagnosisLoading.value = true
     sectionDiagnosisError.value = ''
+    sectionDiagnosis.value = null
     resetSectionTutor()
     try {
-      sectionDiagnosis.value = await learningRunsApi.diagnoseSection(courseId.value, sectionUid)
-      if (sectionDiagnosis.value?.status === 'resolved') void loadSectionTutoring(sectionUid)
-    } catch (failure: any) {
-      sectionDiagnosis.value = null
-      sectionDiagnosisError.value = typeof failure.response?.data?.detail === 'string'
-        ? failure.response.data.detail
-        : '本节诊断读取失败，请重试。'
+      const diagnosis = await learningRunsApi.diagnoseSection(course, sectionUid)
+      if (epoch !== sectionDiagnosisEpoch) return
+      sectionDiagnosis.value = diagnosis
+      if (diagnosis.status === 'resolved') void loadSectionTutoring(sectionUid)
+    } catch {
+      if (epoch === sectionDiagnosisEpoch) sectionDiagnosisError.value = '本节诊断读取失败，请重试。'
     } finally {
-      sectionDiagnosisLoading.value = false
+      if (epoch === sectionDiagnosisEpoch) sectionDiagnosisLoading.value = false
     }
   }
   function diagnoseCurrentSection() {
-    const scope = currentRun.value?.scope ?? ''
-    if (!scope.startsWith('node:')) return
-    return diagnoseSection(scope.slice('node:'.length))
+    const sectionUid = currentRun.value?.section_uid
+    if (sectionUid) return diagnoseSection(sectionUid)
+    if (latestDiagnosableAttempt.value) openDiagnosis(latestDiagnosableAttempt.value)
   }
   function resetSectionDiagnosis() {
+    ++sectionDiagnosisEpoch
+    sectionDiagnosisLoading.value = false
     sectionDiagnosis.value = null
     sectionDiagnosisError.value = ''
     diagnosisSectionUid.value = ''
     resetSectionTutor()
-  }
-  function closeSectionDiagnosis() {
-    resetSectionDiagnosis()
-    if (!diagnosisAttemptId.value) diagnosisOpen.value = false
   }
   function overview() {
     resetGoal()
@@ -391,13 +408,11 @@ export function useLearningWorkspace() {
     diagnosisAttemptId.value = attemptId
     resetSectionDiagnosis()
     diagnosisOpen.value = true
-    mobileTab.value = 'diagnosis'
   }
   function closeDiagnosisDrawer() {
     diagnosisOpen.value = false
     diagnosisAttemptId.value = ''
     resetSectionDiagnosis()
-    if (mobileTab.value === 'diagnosis') mobileTab.value = currentRun.value ? 'study' : 'chat'
   }
   function openTutoring(activityId: string) {
     tutoringActivityId.value = activityId
@@ -410,21 +425,20 @@ export function useLearningWorkspace() {
   function openHistory() { historyOpen.value = true }
   function closeHistory() { historyOpen.value = false }
   function closeDrawers() {
-    diagnosisOpen.value = false
-    diagnosisAttemptId.value = ''
-    tutoringOpen.value = false
-    tutoringActivityId.value = ''
-    historyOpen.value = false
-    if (mobileTab.value === 'diagnosis') mobileTab.value = currentRun.value ? 'study' : 'chat'
+    closeDiagnosisDrawer()
+    closeTutoringDrawer()
+    closeHistory()
   }
-  function selectMobileTab(tab: WorkspaceMobileTab) {
+  async function selectMobileTab(tab: WorkspaceMobileTab) {
+    if (mobileTab.value === tab) return
     mobileTab.value = tab
-    if (tab === 'diagnosis') {
-      diagnosisOpen.value = true
-      if (!diagnosisAttemptId.value && !sectionDiagnosis.value && !sectionDiagnosisLoading.value) {
-        void diagnoseCurrentSection()
-      }
-    }
+    await nextTick()
+    document.querySelector('.learning-workspace')?.scrollTo({ top: 0 })
+  }
+  function showStudy() { return selectMobileTab('study') }
+  async function showRoute() {
+    await selectMobileTab('route')
+    document.getElementById('workspace-route')?.focus()
   }
 
   return {
@@ -436,7 +450,7 @@ export function useLearningWorkspace() {
     sectionDiagnosis, sectionDiagnosisLoading, sectionDiagnosisError, diagnosisSectionUid,
     sectionTutorTurns, sectionTutorQuestion, sectionTutorLoading, sectionTutorHistoryLoading,
     sectionTutorError, sectionTutorRemaining,
-    choice, endConfirm, finished, visibleRuns, questions, relatedSources,
+    choice, endConfirm, finished, visibleRuns, resumableRun, questions, relatedSources,
     sourceLoading, sourceError, sourceReady, source, sourceRequested, sourceKind, sourceDraftLabel,
     returnDraftLabel, returnRunLabel, returning, sourceConfirm, sourceBlocked,
     understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope,
@@ -450,9 +464,8 @@ export function useLearningWorkspace() {
     diagnosisOpen, diagnosisAttemptId, tutoringOpen, tutoringActivityId, tutoringActivity, historyOpen, mobileTab, stage,
     readSource, detachSource, returnToSource, returnDraft, start, resolve, startSession, clarify,
     restoreSession, selectSection, acceptConfirmedSession, clearGoalInput, restoreGoalInput, resetGoal, editGoal,
-    startConfirmedStep, selectGoalChapter,
+    startConfirmedStep, selectGoalChapter, boundGoal, showRoute, canOpenRunDiagnosis, latestDiagnosableAttempt,
     diagnoseSection, diagnoseCurrentSection, openCurrentSectionDiagnosis: diagnoseCurrentSection,
-    closeSectionDiagnosis,
     loadSectionTutoring, tutorSection, askSectionErrors, restartSectionTutoring, askSectionInChat,
     tutorsFor, tutorDisabled, askCurrent, askActivity, explainAttempt, followup, retryTutoring, diagnosesFor,
     overview, end, openDiagnosis, closeDiagnosisDrawer, openTutoring, closeTutoringDrawer,
