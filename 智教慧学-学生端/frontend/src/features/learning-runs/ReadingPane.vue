@@ -24,6 +24,7 @@ const highlighted = ref('')
       <p v-if="highlighted" aria-live="polite">{{ highlighted }}：{{ example.paths[highlighted].split('').join(' → ') }}，编码是 {{ example.paths[highlighted] }}。</p>
     </div>
     <LearningToolPanel v-if="example" initial-algorithm="huffman" />
+    <slot />
     <div class="ws-actions">
       <button class="ws-btn primary" :disabled="disabled" @click="emit('acknowledge')">{{ label }}</button>
     </div>

@@ -8,6 +8,7 @@ import LearningDecisionHistory from './LearningDecisionHistory.vue'
 import ReadingPane from './ReadingPane.vue'
 import PracticePane from './PracticePane.vue'
 import VerificationPane from './VerificationPane.vue'
+import BfsActivitySupport from './BfsActivitySupport.vue'
 import LearningTree from './LearningTree.vue'
 import { useLearningWorkspaceContext } from './workspaceContext'
 
@@ -23,6 +24,14 @@ const {
 
 const resultElement = ref<HTMLElement | null>(null)
 const completionElement = ref<HTMLElement | null>(null)
+const isBfsTask = computed(() => {
+  const plan = currentRun.value?.confirmed_goal?.plan
+  return plan?.method === 'bfs' && plan.scope.kind === 'section' && /^6\.3\s/.test(plan.scope.section_name ?? '')
+})
+const showBfsReview = computed(() => isBfsTask.value && currentRun.value?.status === 'active'
+  && resultActivity.value?.mode === 'practice' && lastResult.value?.receipt.correct === false
+  && lastResult.value.receipt.status === 'synced' && currentActivity.value?.status === 'pending'
+  && currentActivity.value.position === resultActivity.value.position + 1)
 const wrongPath = ref('')
 const focusedPath = computed(() => {
   const paths = lastResult.value?.diagnosis?.path_feedback
@@ -156,6 +165,7 @@ function tutoringCount(activityId: string) {
         <summary>已保存答案，部分进度待同步</summary>
         <span v-for="(state, effect) in lastResult.receipt.effects" :key="effect">{{ effectLabels[effect] ?? effect }}：{{ state === 'success' ? '已同步' : '待同步' }}</span>
       </details>
+      <BfsActivitySupport v-if="showBfsReview" :key="lastResult.receipt.id" review />
       <div class="ws-actions">
         <button v-if="lastResult.canRetryPractice && currentRun?.status === 'active'" class="ws-btn primary" :disabled="disabled" @click="tasks.retryPractice(lastResult.receipt.id)">再练一题</button>
         <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn" :class="{ primary: !lastResult.canRetryPractice }" :disabled="disabled" @click="tasks.enter">
@@ -174,7 +184,9 @@ function tutoringCount(activityId: string) {
         <span class="ws-badge">{{ activityStatus[currentActivity.status] ?? currentActivity.status }}</span>
       </div>
       <template v-if="view && view.activityId === currentActivity.id">
-        <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body" :example="view.content.worked_example" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter" />
+        <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body" :example="view.content.worked_example" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter">
+          <BfsActivitySupport v-if="isBfsTask && currentActivity.mode === 'learn'" />
+        </ReadingPane>
         <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" />
         <PracticePane v-else :activity="currentActivity" :content="view.content" :disabled="disabled" />
       </template>

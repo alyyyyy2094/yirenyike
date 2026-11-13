@@ -389,7 +389,22 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("广度优先搜索", entered["content"]["body"])
         self.assertNotIn("深度优先搜索", entered["content"]["body"])
         run = await self.ack(entered["run"])
-        for _ in range(3):
+        run = (await self.enter(run))["run"]
+        practice = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
+        self.assertEqual(practice["mode"], "practice")
+        attempt_id = practice["attempt"]["id"]
+        run = await self.answer(run, wrong=True)
+        result = await self.req(f"attempts/{attempt_id}/result")
+        self.assertTrue(result["can_retry_practice"])
+        self.assertEqual(run["independent_passed"], 0)
+
+        run = await self.req(f"attempts/{attempt_id}/retry-practice", self.cmd(run))
+        retry = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
+        self.assertEqual(retry["mode"], "practice")
+        self.assertNotEqual(retry["resource_version"], practice["resource_version"])
+        run = await self.answer((await self.enter(run))["run"], method="bfs")
+        self.assertEqual(run["independent_passed"], 0)
+        for _ in range(2):
             run = await self.answer((await self.enter(run))["run"], method="bfs")
         self.assertEqual((run["status"], run["phase"], run["independent_passed"]),
                          ("completed", "verified", 2))
