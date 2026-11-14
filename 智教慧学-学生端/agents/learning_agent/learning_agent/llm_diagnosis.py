@@ -322,6 +322,17 @@ class LlmDiagnosisAgent:
                     '不得把假设写成“你不会/你未掌握”等确定结论。核验问题由后端提供，不编造学生已回答。'
                     'assessment若存在，按已保存的小测结果选择继续核验的步骤：已通过的小问题不得列入skill_gaps；均通过时status必须为insufficient_evidence、hypotheses=[]、skill_gaps=[]，继续采证。'
                     '一次核验通过不代表长期掌握，建议应指向具体待核验步骤或返回原独立验证，不改分数或通过要求。')
+                if request.teaching_context.schema_version != 'stack-teaching.v1':
+                    # 小测直接观察具体步骤。原题选项只能确认这次答错，避免模型从终值猜推演步骤。
+                    payload['teaching_context'].pop('observation')
+                    payload['evidence'] = [dict(evidence_id=item['evidence_id'], correct=item['correct'])
+                                           for item in payload['evidence']]
+                    system += (
+                        '\n树图小测的错答证据仅给出编号与对错，用于确认原题已作答。'
+                        '具体分析只根据已保存的 assessment，不另猜原题为什么答错。'
+                        'statement 和 suggestion 围绕未通过的具体小测步骤。不要要求重学已经通过的步骤。'
+                        '例如队列题通过、发现标记题答错时，说明何时标记以及如何处理已经入队的公共邻点。'
+                    )
             if choices:
                 # 事实与文字来自可信后端；模型只选核验方向，不能重写序列或位置。
                 directions = []

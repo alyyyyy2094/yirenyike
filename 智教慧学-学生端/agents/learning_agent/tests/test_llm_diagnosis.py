@@ -113,6 +113,8 @@ class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result.success, success, result)
             payload = json.loads(self.transport.complete.call_args.args[0][1]['content'])
             self.assertEqual(payload['eligible_skill_gap_ids'], ['bfs_discovery'])
+            self.assertNotIn('observation', payload['teaching_context'])
+            self.assertEqual(payload['evidence'], [{'evidence_id': '证据1', 'correct': False}])
 
     async def test_teaching_rejects_unknown_duplicate_passed_or_hard_claim_gap_once(self):
         self.teaching(True)
