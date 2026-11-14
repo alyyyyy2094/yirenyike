@@ -13,7 +13,7 @@
  * 每个功能页面通过 <ApiPanel :endpoints="..."> 把清单展示在界面上，
  * 便于后续添加与维护；新增接口时先在这里登记，再写调用。
  *
- * /student/plan 默认真实中序遍历任务，?view=plans 保留原计划。
+ * /student/plan 保留学习目标及已有计划，?view=conversation 可预览同一任务的对话式工作台。
  * ?from_stuck经服务端来源口核对本人卡点及课程；创建保留来源版本，完成后明确确认解决。
  * /preview/learning 继续使用独立演示数据；真实进度只从后端读取。
  */

@@ -12,6 +12,12 @@ export function useLearningRuns() {
   const auth = useAuthStore()
   const route = useRoute()
   const router = useRouter()
+  function taskLocation(task?: string) {
+    return { path: '/student/plan', query: {
+      ...(route.query.view === 'conversation' ? { view: 'conversation' } : {}),
+      ...(task ? { task } : {}),
+    } }
+  }
   const runs = ref<LearningRun[]>([])
   const runsHasMore = ref(false)
   const resumeSuggestion = ref<LearningRun | null>(null)
@@ -221,7 +227,7 @@ export function useLearningRuns() {
         ...(wrapped.can_retry_practice ? { canRetryPractice: true } : {}) }
       if (operation.path.endsWith('/retry-practice')) lastResult.value = null
       if (wrapped?.notice) notice.value = wrapped.notice
-      if (route.query.task !== run.id) await router.push({ path: '/student/plan', query: { task: run.id } })
+      if (route.query.task !== run.id) await router.push(taskLocation(run.id))
     } catch (failure: any) {
       if (started !== epoch) return
       const status = failure.response?.status
@@ -269,7 +275,7 @@ export function useLearningRuns() {
     lastResult.value = null
     resultRequest += 1
     resultLoading.value = false
-    await router.push({ path: '/student/plan', query: { task: run.id } })
+    await router.push(taskLocation(run.id))
     await readCurrent()
   }
   function control(action: 'confirm' | 'pause' | 'resume' | 'end' | 'replan') {
@@ -352,7 +358,7 @@ export function useLearningRuns() {
     if (auth.token) void load()
   }, { flush: 'sync' })
   restorePending()
-  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
+  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult, taskLocation,
     load, loadMore, readCurrent, readResult, create, open, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

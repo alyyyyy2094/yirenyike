@@ -8,6 +8,7 @@ import TutoringDiagnosticCheck from './TutoringDiagnosticCheck.vue'
 import { matchesTutoringMode, tutoringAvailability, tutoringMode } from './tutoringFeedback'
 import { useLearningWorkspaceContext } from './workspaceContext'
 
+const props = defineProps<{ inline?: boolean }>()
 const {
   currentRun, tutoringActivity, questions, relatedSources, tutorDisabled,
   followup, retryTutoring, tutorsFor, pending, busy, reading, error,
@@ -71,7 +72,7 @@ const localError = ref('')
 watch(draftKey, () => { replyId.value = null; newQuestion.value = false; localError.value = '' })
 watch(() => [records.value.length, records.value[records.value.length - 1]?.status, sending.value], async () => {
   await nextTick()
-  if (scroll.value) scroll.value.scrollTop = scroll.value.scrollHeight
+  if (scroll.value && !props.inline) scroll.value.scrollTop = scroll.value.scrollHeight
 }, { immediate: true, flush: 'post' })
 
 function replyTo(record: LearningTutoring) {
@@ -118,7 +119,9 @@ async function retry(record: LearningTutoring) {
 </script>
 
 <template>
-  <aside class="ws-drawer tutor-drawer" role="dialog" aria-modal="true" aria-label="AI 辅导">
+  <section :class="inline ? 'ws-card inline-tutor' : 'ws-drawer tutor-drawer'"
+    :role="inline ? undefined : 'dialog'" :aria-modal="inline ? undefined : true"
+    :tabindex="inline ? -1 : undefined" aria-label="AI 辅导">
     <header class="ws-drawer-head">
       <div class="tutor-heading">
         <p class="ws-eyebrow">AI 辅导</p>
@@ -137,7 +140,7 @@ async function retry(record: LearningTutoring) {
         <LearningTutoringHistory :records="records" :replyable="compatible" :disabled="!canCompose || sending"
           :show-examples="mode === 'reading' || mode === 'submitted'"
           @followup="replyTo" @retry="retry" />
-        <TutoringDiagnosticCheck v-if="mode === 'submitted' && activity.diagnostic_check && activity.attempt"
+        <TutoringDiagnosticCheck v-if="!inline && mode === 'submitted' && activity.diagnostic_check && activity.attempt"
           :key="activity.attempt.id" :attempt-id="activity.attempt.id" />
         <p v-if="outgoing" class="tutor-outgoing"><small>你</small>{{ outgoing }}</p>
         <p v-if="sending && !pendingFresh" class="tutor-empty" role="status">正在准备回复…</p>
@@ -180,7 +183,7 @@ async function retry(record: LearningTutoring) {
         <small v-if="availability">{{ availability }}</small>
       </div>
     </form>
-  </aside>
+  </section>
 </template>
 
 <style scoped>
@@ -202,6 +205,10 @@ async function retry(record: LearningTutoring) {
 .tutor-link, .tutor-starter { font: inherit; cursor: pointer; color: var(--color-primary); }
 .tutor-link { padding: 0; border: 0; background: transparent; white-space: nowrap; }
 .tutor-starter { justify-self: start; padding: 5px 9px; border: 1px solid var(--bg-divider); background: var(--bg-container); border-radius: 8px; font-size: 12px; text-align: left; }
+.inline-tutor { margin: 14px 0; scroll-margin-top: 16px; }
+.inline-tutor .ws-drawer-head { padding: 0 0 12px; }
+.inline-tutor .tutor-scroll { padding: 12px 0; }
+.inline-tutor .tutor-composer { background: transparent; padding: 10px 0 0; }
 @media (max-width: 600px) {
   .tutor-composer { padding-inline: 12px; }
   .tutor-input-row textarea { font-size: 16px; }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { ArrowRight, History } from 'lucide-vue-next'
+import { ArrowRight, History, ListChecks, Sparkles } from 'lucide-vue-next'
 import GoalConversation from './GoalConversation.vue'
 import GoalCard from './GoalCard.vue'
 import LearningToolPanel from './LearningToolPanel.vue'
@@ -9,6 +9,7 @@ import ActivityWorkspace from './ActivityWorkspace.vue'
 import DiagnosisDrawer from './DiagnosisDrawer.vue'
 import TutoringDrawer from './TutoringDrawer.vue'
 import TaskHistoryDrawer from './TaskHistoryDrawer.vue'
+import WorkspaceActivityHistory from './WorkspaceActivityHistory.vue'
 import { learningWorkspaceKey } from './workspaceContext'
 import { useLearningWorkspace } from './useLearningWorkspace'
 import { WORKSPACE_STAGES } from './workspaceStage'
@@ -20,7 +21,7 @@ const {
   router, tasks, currentRun, goalSession, error, catalogError, listError, notice,
   busy, busyText, pending, loading, reading, requestedTask, resumableRun, mobileTab, stage,
   diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, selectMobileTab,
-  statusLabel,
+  statusLabel, currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer,
 } = workspace
 
 const stageIndex = computed(() => WORKSPACE_STAGES.findIndex(item => item.id === stage.value))
@@ -34,9 +35,60 @@ const resumeAction = computed(() => {
     : run?.next_activity_mode === 'independent_check' ? '继续独立验证' : '继续当前活动'
 })
 const tabs = [{ id: 'chat', label: '目标' }, { id: 'route', label: '路线' }, { id: 'study', label: '学习' }] as const
-const drawerOpen = computed(() => diagnosisOpen.value || tutoringOpen.value || historyOpen.value)
+const conversation = computed(() => router.currentRoute.value.query.view === 'conversation')
+const drawerOpen = computed(() => diagnosisOpen.value || (!conversation.value && tutoringOpen.value) || historyOpen.value)
+const routePanel = ref<HTMLElement | null>(null)
+const routeToggle = ref<HTMLButtonElement | null>(null)
+const goalOriginal = computed(() => {
+  if (!currentRun.value) return goalSession.value?.original_goal
+  const binding = currentRun.value.confirmed_goal
+  if (binding?.session_id && goalSession.value?.id === binding.session_id) return goalSession.value.original_goal
+  return binding?.plan?.quotes?.[0] || currentRun.value.goal
+})
+const statusSteps = computed(() => {
+  if (!currentRun.value) return []
+  return currentRun.value.activities.filter(item =>
+    item.id === currentActivity.value?.id || item.status === 'completed')
+})
+const conversationStatus = computed(() => {
+  if (resolving.value) return '正在理解目标'
+  if (busy.value) return busyText.value
+  if (currentRun.value?.status === 'completed') return '查看学习结果'
+  if (currentRun.value?.status === 'paused') return '任务已暂停'
+  if (lastResult.value?.receipt.correct === false && resultActivity.value?.diagnostic_check === 'bfs') return '核对这次作答'
+  if (currentActivity.value?.mode === 'learn') return '阅读教材'
+  if (currentActivity.value?.mode === 'practice') return '完成练习'
+  if (currentActivity.value?.mode === 'independent_check') return '进行独立验证'
+  return goalSession.value?.plan ? '核对学习目标' : '确定学习目标'
+})
+async function showConversationRoute() {
+  if (mobileTab.value === 'route') return selectMobileTab('study')
+  await selectMobileTab('route')
+  routePanel.value?.focus()
+}
+async function showConversationResult(attemptId: string) {
+  await selectMobileTab('study')
+  await tasks.readResult(attemptId)
+}
 const root = ref<HTMLElement | null>(null)
 const drawerHost = ref<HTMLElement | null>(null)
+let inlineOpener: HTMLElement | null = null
+watch(conversation, active => {
+  if (active && currentRun.value) void selectMobileTab('study')
+})
+watch(tutoringOpen, async open => {
+  if (!conversation.value) return
+  if (!open) {
+    await nextTick()
+    if (inlineOpener?.isConnected && inlineOpener.getClientRects().length) inlineOpener.focus({ preventScroll: true })
+    inlineOpener = null
+    return
+  }
+  inlineOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  await selectMobileTab('study')
+  await nextTick()
+  root.value?.querySelector<HTMLElement>('.inline-tutor')?.focus()
+})
 const focusable = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
 let opener: HTMLElement | null = null
 let inertBackground: HTMLElement | null = null
@@ -53,7 +105,17 @@ function drawerControls() {
 }
 
 function onWorkspaceKeydown(event: KeyboardEvent) {
-  if (!drawerOpen.value) return
+  if (!drawerOpen.value) {
+    if (event.key !== 'Escape' || !conversation.value) return
+    if (tutoringOpen.value) {
+      event.preventDefault()
+      closeTutoringDrawer()
+    } else if (mobileTab.value === 'route') {
+      event.preventDefault()
+      void selectMobileTab('study').then(() => routeToggle.value?.focus())
+    }
+    return
+  }
   if (event.key === 'Escape') {
     event.preventDefault()
     closeDrawers()
@@ -97,23 +159,36 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="learning-workspace" :data-mobile-tab="mobileTab" :data-has-run="!!currentRun">
+  <div ref="root" class="learning-workspace" :class="{ 'conversation-workspace': conversation }"
+    :data-mobile-tab="mobileTab" :data-has-run="!!currentRun">
     <div class="ws-content">
       <header class="ws-topbar">
         <div>
-          <h1 tabindex="-1">{{ currentRun ? (stage === 'ended' ? '已结束的学习任务' : stage === 'complete' ? '学习结果' : '专注当前学习') : '学习工作台' }}</h1>
-          <p class="ws-subtitle">{{ currentRun?.goal || goalSession?.original_goal || '说出想学的内容，核对范围后开始。' }}</p>
+          <template v-if="conversation">
+            <p class="ws-eyebrow">学习工作台</p>
+            <h1 tabindex="-1">学习对话</h1>
+          </template>
+          <template v-else>
+            <h1 tabindex="-1">{{ currentRun ? (stage === 'ended' ? '已结束的学习任务' : stage === 'complete' ? '学习结果' : '专注当前学习') : '学习工作台' }}</h1>
+            <p class="ws-subtitle">{{ currentRun?.goal || goalSession?.original_goal || '说出想学的内容，核对范围后开始。' }}</p>
+          </template>
         </div>
-        <button class="ws-btn" @click="openHistory"><History :size="14" />历史任务</button>
+        <div class="workspace-header-actions">
+          <button v-if="conversation && currentRun" ref="routeToggle" class="ws-btn conversation-route-toggle"
+            aria-controls="conversation-route-panel" :aria-expanded="mobileTab === 'route'" @click="showConversationRoute">
+            <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '路线' }}
+          </button>
+          <button class="ws-btn" @click="openHistory"><History :size="14" />历史任务</button>
+        </div>
       </header>
 
-      <ol v-if="stage !== 'ended'" class="ws-stage-rail" aria-label="学习阶段">
+      <ol v-if="!conversation && stage !== 'ended'" class="ws-stage-rail" aria-label="学习阶段">
         <li v-for="(item, index) in WORKSPACE_STAGES" :key="item.id" :aria-current="stage === item.id ? 'step' : undefined" :class="{ active: stage === item.id, done: stageIndex > index }">
           <span class="stage-index">{{ index + 1 }}</span>
           <div><strong>{{ item.label }}</strong><small>{{ item.hint }}</small></div>
         </li>
       </ol>
-      <p v-if="stageLabel" class="ws-stage-compact">当前：{{ stageLabel }}</p>
+      <p v-if="!conversation && stageLabel" class="ws-stage-compact">当前：{{ stageLabel }}</p>
 
       <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
       <div v-if="catalogError || listError" class="ws-note" role="alert">
@@ -121,7 +196,7 @@ onBeforeUnmount(() => {
         <button :disabled="busy || loading || reading" @click="tasks.load">重新读取目录和列表</button>
       </div>
       <p v-if="notice" class="ws-note" role="status">{{ notice }}</p>
-      <p v-if="busy" class="ws-note" role="status">{{ busyText }}</p>
+      <p v-if="busy && !conversation" class="ws-note" role="status">{{ busyText }}</p>
       <div v-if="pending && !busy" class="ws-note pending" role="alert">
         <span>上一次操作尚未确认，重试会沿用同一个请求。</span>
         <button @click="tasks.retry">重试未确认操作</button>
@@ -132,9 +207,61 @@ onBeforeUnmount(() => {
         <h2>暂时无法打开这个任务</h2><p>请重试读取，或返回学习目标。</p>
         <div class="ws-actions">
           <button :disabled="busy" @click="tasks.load">重新读取任务</button>
-          <button @click="router.push('/student/plan')">返回学习目标</button>
+          <button @click="router.push(tasks.taskLocation())">返回学习目标</button>
         </div>
       </section>
+
+      <div v-else-if="conversation && (currentRun || !requestedTask)" class="conversation-grid">
+        <section class="conversation-thread" aria-label="学习对话">
+          <div v-if="!currentRun && !goalOriginal && !resolving" class="conversation-welcome">
+            <span class="conversation-avatar"><Sparkles :size="21" /></span>
+            <div>
+              <h2>今天想学什么？</h2>
+              <p>说一个目标，我会陪你读教材、做练习，再验证你能否自己完成。</p>
+            </div>
+          </div>
+          <div v-if="!currentRun && resumableRun && !goalSession" class="ws-card resume-task">
+            <div>
+              <p class="ws-eyebrow">上次的学习</p>
+              <h2>{{ resumableRun.goal }}</h2>
+            </div>
+            <button class="ws-btn" @click="tasks.open(resumableRun)">{{ resumeAction }}<ArrowRight :size="14" /></button>
+          </div>
+          <div v-if="goalOriginal" class="conversation-user">
+            <span>你</span>
+            <p>{{ goalOriginal }}</p>
+          </div>
+          <div v-if="currentRun || goalSession?.plan || resolving" class="conversation-agent">
+            <span class="conversation-avatar"><Sparkles :size="15" /></span>
+            <div class="conversation-agent-label">
+              <strong>学习助手</strong>
+              <span :role="busy || resolving ? 'status' : undefined">{{ conversationStatus }}</span>
+            </div>
+          </div>
+          <details v-if="statusSteps.length" class="conversation-trace">
+            <summary>查看学习过程</summary>
+            <ul>
+              <li v-for="item in statusSteps" :key="item.id">
+                <span>{{ item.status === 'completed' ? '已完成' : '当前' }}</span>
+                {{ item.title }}
+              </li>
+            </ul>
+          </details>
+          <ActivityWorkspace v-if="currentRun" conversation>
+            <template #tutoring>
+              <TutoringDrawer v-if="tutoringOpen" inline />
+            </template>
+          </ActivityWorkspace>
+          <GoalCard v-else-if="goalSession?.plan" mode="confirm" />
+          <GoalConversation v-else conversation />
+        </section>
+        <aside v-if="currentRun" id="conversation-route-panel" ref="routePanel" class="conversation-sidebar"
+          tabindex="-1" aria-label="目标与路线">
+          <GoalCard mode="summary" />
+          <ConfirmedRoutePanel />
+          <WorkspaceActivityHistory compact @result="showConversationResult" />
+        </aside>
+      </div>
 
       <div v-else-if="!requestedTask && !currentRun" class="ws-grid discover">
         <section class="ws-col conversation-col">
@@ -162,7 +289,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <nav v-if="currentRun" class="ws-mobile-tabs" aria-label="工作台视图">
+    <nav v-if="currentRun && !conversation" class="ws-mobile-tabs" aria-label="工作台视图">
       <button v-for="tab in tabs" :key="tab.id" :aria-pressed="mobileTab === tab.id" :class="{ active: mobileTab === tab.id }" @click="selectMobileTab(tab.id)">
         {{ tab.label }}
       </button>

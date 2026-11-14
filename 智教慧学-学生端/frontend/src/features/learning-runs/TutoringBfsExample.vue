@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { simulateExample, type ExampleInput, type ExampleResult } from '@/api/learningTools'
 import LearningExampleGraph from './LearningExampleGraph.vue'
 
-const props = defineProps<{ topic: 'queue' | 'discovery'; targeted?: boolean }>()
+const props = defineProps<{ topic: 'queue' | 'discovery'; targeted?: boolean; continueLabel?: string }>()
 const emit = defineEmits<{ finish: [] }>()
 const view = ref<'normal' | 'late' | 'practice' | null>(null)
 const result = ref<ExampleResult>()
@@ -100,7 +100,9 @@ async function close() {
         {{ !targeted ? '下一个出队的是 ' + result.feedback.expected + '。' :
           topic === 'queue' ? '队列为 ' + result.feedback.expected + '。' : '已经入队并标记的顶点保留原位置。' }}
       </p>
-      <button v-if="targeted && result?.feedback" class="ws-btn primary" type="button" @click="emit('finish')">回到原学习路线</button>
+      <button v-if="targeted && result?.feedback" class="ws-btn primary" type="button" @click="emit('finish')">
+        {{ continueLabel || '回到原学习路线' }}
+      </button>
       <template v-if="step">
         <div class="ws-actions" aria-label="BFS 演算步骤">
           <button type="button" :disabled="index === 0" @click="index--">上一步</button>

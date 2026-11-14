@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useLearningWorkspaceContext } from './workspaceContext'
 import TutoringBfsExample from './TutoringBfsExample.vue'
 
-const props = defineProps<{ attemptId: string }>()
+const props = defineProps<{ attemptId: string; inline?: boolean }>()
+const emit = defineEmits<{ finish: [] }>()
 const { tasks, diagnosesFor, busy, disabled, error, pending, currentRun, closeTutoringDrawer } = useLearningWorkspaceContext()
 const records = computed(() => diagnosesFor(props.attemptId))
 const quiz = computed(() => records.value.find(item => item.result?.status === 'awaiting_checks'))
@@ -39,12 +40,17 @@ function submit() {
     void tasks.checkSkills(quiz.value.id, { ...answers.value })
   }
 }
+function finish() {
+  if (props.inline) emit('finish')
+  else closeTutoringDrawer()
+}
 </script>
 
 <template>
   <section class="diagnostic-check" aria-label="对话内小测">
     <template v-if="!quiz">
-      <button class="ws-btn" type="button" :disabled="disabled" @click="tasks.diagnose(attemptId)">
+      <p v-if="inline">我们先用两道小题看看你卡在哪一步。</p>
+      <button class="ws-btn" :class="{ primary: inline }" type="button" :disabled="disabled" @click="tasks.diagnose(attemptId)">
         {{ latest?.status === 'deferred' ? '重新读取小测' : '做个小测，找出卡点' }}
       </button>
       <p v-if="latest?.status === 'deferred'">{{ latest.result?.summary }}</p>
@@ -71,7 +77,8 @@ function submit() {
       </ul>
       <div v-if="bfsTopic">
         <h3>下一步补练</h3>
-        <TutoringBfsExample :key="bfsTopic" :topic="bfsTopic" targeted @finish="closeTutoringDrawer" />
+        <TutoringBfsExample :key="bfsTopic" :topic="bfsTopic" targeted :continue-label="inline ? '继续独立验证' : undefined"
+          @finish="finish" />
       </div>
       <template v-if="analysis?.result">
         <h3>AI 建议</h3>

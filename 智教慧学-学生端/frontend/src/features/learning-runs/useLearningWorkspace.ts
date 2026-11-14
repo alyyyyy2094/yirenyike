@@ -344,7 +344,7 @@ export function useLearningWorkspace() {
     if (!binding || disabled.value || resolving.value) return
     if (step.run_id) {
       if (step.run_id === currentRun.value?.id) return showStudy()
-      await router.push({ path: '/student/plan', query: { task: step.run_id } })
+      await router.push(tasks.taskLocation(step.run_id))
       return
     }
     await tasks.create(step.title, binding.courseId, true, step.scope, undefined, {
@@ -389,7 +389,7 @@ export function useLearningWorkspace() {
   }
   function overview() {
     resetGoal()
-    void router.push('/student/plan')
+    void router.push(tasks.taskLocation())
   }
   async function end() { await tasks.control('end'); endConfirm.value = false }
 

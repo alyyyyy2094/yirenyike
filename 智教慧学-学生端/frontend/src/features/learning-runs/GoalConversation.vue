@@ -4,6 +4,7 @@ import { ArrowRight, RefreshCw, RotateCcw, Sparkles, Target } from 'lucide-vue-n
 import { useLearningWorkspaceContext } from './workspaceContext'
 
 const ws = useLearningWorkspaceContext()
+const props = defineProps<{ conversation?: boolean }>()
 const {
   goal, courseId, courses, catalogs, loading, catalogError,
   sourceLoading, sourceError, sourceReady, source, sourceDraftLabel, returnDraftLabel,
@@ -28,31 +29,35 @@ const examples = [
   '用 BFS 手推第 6 章',
   '我不知道学什么',
 ]
+const promptExamples = computed(() => props.conversation
+  ? ['带我手推图的 BFS', '带我复习树的遍历', '我不知道学什么']
+  : examples)
 function useExample(text: string) {
   goal.value = text
+  if (props.conversation) document.getElementById('learning-goal')?.focus()
 }
 </script>
 
 <template>
   <section class="ws-card goal-conversation" aria-label="学习目标对话">
-    <div class="ws-card-head">
+    <div v-if="!conversation" class="ws-card-head">
       <div>
         <p class="ws-eyebrow"><Sparkles :size="13" /> 学习目标</p>
         <h2>今天想学什么？</h2>
       </div>
     </div>
 
-    <div class="example-chips" aria-label="示例目标">
-      <button v-for="example in examples" :key="example" type="button" :disabled="disabled || resolving" @click="useExample(example)">
+    <div v-if="!conversation || !goalSession" class="example-chips" aria-label="示例目标">
+      <button v-for="example in promptExamples" :key="example" type="button" :disabled="disabled || resolving" @click="useExample(example)">
         {{ example }}
       </button>
     </div>
 
     <label for="learning-goal" class="field-label"><Target :size="15" /> 学习目标</label>
-    <textarea id="learning-goal" v-model="goal" maxlength="1000" rows="3" :disabled="disabled || resolving"
-      placeholder="例如：我基础不好，想学会写哈夫曼编码，先讲一个例子。" />
+    <textarea id="learning-goal" v-model="goal" maxlength="1000" :rows="conversation ? 2 : 3" :disabled="disabled || resolving"
+      :placeholder="conversation ? '例如：我想学会手推 BFS' : '例如：我基础不好，想学会写哈夫曼编码，先讲一个例子。'" />
 
-    <div class="form-row">
+    <div v-if="!conversation || courses.length > 1" class="form-row">
       <label>课程
         <select v-model="courseId" :disabled="sourceLoading || resolving">
           <option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option>
@@ -177,7 +182,7 @@ function useExample(text: string) {
           {{ sourceBlocked ? '请先处理学习来源。' : '请选择范围并确认。' }}
         </p>
         <button v-else class="ws-btn primary" :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="startSession">
-          {{ resolving ? '正在理解…' : '理解学习目标' }}<ArrowRight :size="15" />
+          {{ resolving ? '正在理解…' : conversation ? '发送目标' : '理解学习目标' }}<ArrowRight :size="15" />
         </button>
       </div>
       <p v-if="bigGoal" class="ws-muted">{{ bigGoalHint }}</p>
