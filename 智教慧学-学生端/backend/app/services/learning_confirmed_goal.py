@@ -110,6 +110,10 @@ def selection_plan(plan: GoalPlan, choice) -> GoalPlan:
 
 
 def confirmed_from_plan(plan: GoalPlan, body) -> ConfirmedGoal:
+    if plan.clauses and plan.scope.status != "resolved":
+        raise HTTPException(409, plan.scope.message)
+    if plan.scope.reason == "focused_target" and plan.verification_gap:
+        raise HTTPException(409, plan.verification_gap)
     requested_ids = _requested_action_ids(body)
     chosen = _action_selection(plan, requested_ids)
     if len(chosen) > 1:

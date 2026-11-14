@@ -277,6 +277,14 @@ export interface GoalPlan {
   scope: GoalScope
   excluded: GoalScopeOption[]
   ordered: boolean
+  clauses?: {
+    quote: string
+    action: string
+    method: '' | GoalMethod
+    scope: GoalScope
+    verification_gap: string
+    blockers: string[]
+  }[]
   object: string
   action: string
   method: '' | GoalMethod

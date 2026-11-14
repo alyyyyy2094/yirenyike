@@ -138,11 +138,12 @@ class GoalScopeTests(unittest.TestCase):
         self.assertEqual(scope.section_name, "6.5 最短路径")
         self.assertEqual(scope.reason, "section_title")
 
-    def test_outside_outline_is_unsupported_without_expanding_chapter(self):
+    def test_unlocated_course_node_is_not_outside_the_course(self):
         scope = self.classify("二叉搜索树", _summary("二叉搜索树", "学习"))
-        self.assertEqual(scope.status, "unsupported")
+        self.assertEqual(scope.status, "needs_clarification")
+        self.assertEqual(scope.reason, "section_unlocated")
         self.assertNotEqual(scope.kind, "chapter")
-        self.assertIn("47", scope.message)
+        self.assertIn("课程图谱", scope.message)
 
     def test_missing_section_code_reports_outline_boundary(self):
         scope = self.classify("9.9 不存在的章节", _summary("不存在", "学习"))

@@ -78,6 +78,7 @@ const scopeText = computed(() => {
 })
 const canConfirm = computed(() => {
   if (!plan.value || plan.value.blockers.length || props.session.pending) return false
+  if (plan.value.scope.reason === 'focused_target' && plan.value.verification_gap) return false
   if (actionOptions.value.length) {
     return actionChoices.value.length > 0 && actionChoices.value.length <= MAX_SELECTIONS
   }
@@ -204,6 +205,18 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
     </p>
     <p v-else-if="scopeText">{{ scopeText }}<template v-if="method"> · {{ method }}</template><template v-else-if="plan.action"> · {{ plan.action }}</template></p>
     <p v-else>{{ plan.scope.message }}</p>
+    <ol v-if="plan.clauses?.length" aria-label="按原顺序识别的步骤">
+      <li v-for="(step, index) in plan.clauses" :key="index">
+        <strong>{{ step.quote }}</strong>
+        <span class="muted"> · {{ step.scope.section_name || step.scope.chapter_name || step.scope.message }}</span>
+        <span v-if="step.method"> · {{ methodNames[step.method] }}</span>
+        <p v-if="step.scope.options.length && step.scope.status === 'needs_clarification'" class="muted">
+          可能是：{{ step.scope.options.map(item => item.name).join('、') }}
+        </p>
+        <p v-for="blocker in step.blockers" :key="blocker" class="muted">{{ blocker }}</p>
+        <p v-if="step.verification_gap && step.verification_gap !== plan.verification_gap" class="muted">{{ step.verification_gap }}</p>
+      </li>
+    </ol>
     <ul v-if="session.confirmed?.selections?.length" class="confirmed-selections">
       <li v-for="selection in session.confirmed.selections" :key="selection.action_option_id">
         {{ selection.section_name }} · {{ methodNames[selection.method] ?? selection.name }}
@@ -254,11 +267,13 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
       <summary>查看各项完成依据</summary>
       <ul><li v-for="item in selectedActions" :key="item.option_id">{{ item.name }}：{{ item.evidence }}</li></ul>
     </details>
-    <p v-else-if="session.confirmed || !actionOptions.length || selectedActions.length">完成依据：{{ !session.confirmed && selectedActions[0]?.evidence || plan.evidence }}</p>
+    <p v-else-if="session.confirmed || (canConfirm && !plan.verification_gap)">完成依据：{{ !session.confirmed && selectedActions[0]?.evidence || plan.evidence }}</p>
     <p v-if="!session.confirmed && plan.verification_gap" class="muted">{{ plan.verification_gap }}</p>
     <ul v-if="plan.blockers.length"><li v-for="gap in plan.blockers" :key="gap">{{ gap }}</li></ul>
     <p v-if="partial && !session.confirmed" class="muted">此方法暂无练习和独立验证，可只安排阅读。</p>
-    <div v-if="!session.confirmed" class="goal-confirm-actions">
+    <div v-if="!session.confirmed && (canConfirm || actionOptions.length || methodOptions.length || plan.scope.options.length
+      || (plan.scope.status === 'resolved' && plan.scope.reason !== 'focused_target'))"
+      class="goal-confirm-actions">
     <button v-if="!optionalReading || !plan.verification_gap"
       class="ws-btn primary"
       :disabled="disabled || busy || !canConfirm" @click="confirm()">

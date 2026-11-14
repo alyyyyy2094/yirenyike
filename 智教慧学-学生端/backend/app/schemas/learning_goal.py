@@ -100,12 +100,24 @@ class GoalRecall(GoalBody):
     after: list[Annotated[str, Field(max_length=255)]] = Field(default_factory=list, max_length=20)
 
 
+class GoalClause(GoalBody):
+    """顺序目标的一步。仅用于核对草案，不能独立授权开始任务。"""
+
+    quote: str
+    action: str = ""
+    method: GoalMethod | Literal[""] = ""
+    scope: GoalScope
+    verification_gap: str = ""
+    blockers: list[str] = Field(default_factory=list)
+
+
 class GoalPlan(GoalBody):
     """可核对的草案；只有会话内确认后的版本可约束任务。"""
 
     scope: GoalScope
     excluded: list[GoalScopeOption] = Field(default_factory=list)
     ordered: bool = False
+    clauses: list[GoalClause] = Field(default_factory=list)
     object: str = ""
     action: str = ""
     method: GoalMethod | Literal[""] = ""

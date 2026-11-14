@@ -71,6 +71,27 @@ def textbook_snapshot():
 
 
 class GoalDraftCases(unittest.TestCase):
+    def test_chapter_level_concept_can_recall_a_section_but_invalid_codes_cannot(self):
+        graph, _ = textbook_snapshot()
+        index = build_index(graph)
+        summary = GoalSummary(status="intent", object="树的遍历", action="复习",
+                              search_terms=["二叉树的遍历", "图的存储结构"])
+        with patch("app.services.learning_target_service.SECTION_GOAL_ALIASES", {}):
+            recovered = build_goal_plan(index, 10, ["带我复习树的遍历"], summary)
+            self.assertEqual(recovered.scope.section_name, "5.3 二叉树的遍历")
+            self.assertEqual(recovered.recall.used_terms, ["二叉树的遍历"])
+            self.assertEqual(recovered.recall.rejected_terms, ["图的存储结构"])
+            not_located = build_goal_plan(index, 10, ["带我复习树的遍历"], summary.model_copy(
+                update={"search_terms": []},
+            ))
+            self.assertEqual(not_located.scope.reason, "section_unlocated")
+        for text in ("手推 BFS 9.1", "复习5.3和9.1", "先复习5.3，再手推 BFS 9.1"):
+            with self.subTest(text=text):
+                invalid = build_goal_plan(index, 10, [text], summary)
+                self.assertEqual(invalid.scope.reason, "section_not_in_outline")
+                self.assertIn("9.1", invalid.scope.message)
+                self.assertFalse(invalid.method_options or invalid.action_options)
+
     def test_frozen_development_cases(self):
         cases = json.loads((ROOT / "backend/tools/fixtures/learning_goal_phase_a_cases.json").read_text(encoding="utf-8"))
         for case in cases:
@@ -213,6 +234,47 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
 
     async def goal(self, text):
         return await self.req("goals/sessions", dict(course_id=10, goal=text, request_id=str(uuid4())))
+
+    async def test_clarifying_one_step_preserves_the_other_method_and_order(self):
+        self.load_textbook_snapshot()
+        response = {
+            "success": True, "inventory": [], "inventory_ok": True,
+            "summary": {"status": "clarify", "object": "队列", "question": "想复习队列的哪个部分？"},
+            "call_record": {"model": "测试替身", "trace_id": "fixture",
+                            "model_requests": 2, "inventory_ok": True, "summary_ok": True},
+        }
+        with patch("app.services.learning_goal_service.PlanningClient.understand_goal", return_value=response):
+            session = await self.goal("先复习队列，再手推图的 BFS")
+            self.assertEqual(session["plan"]["scope"]["reason"], "sequence_ambiguous")
+            steps = session["plan"]["clauses"]
+            self.assertEqual([step["quote"] for step in steps], ["复习队列", "手推图的 BFS"])
+            self.assertEqual((steps[1]["method"], steps[1]["scope"]["section_name"]), ("bfs", "6.3 图的遍历"))
+            confirmed = await self.req(f"goals/sessions/{session['id']}/confirmation",
+                                       {"expected_turn": session["current_turn"], "option_uid": steps[1]["scope"]["section_uid"]},
+                                       status=409)
+            self.assertIn("第 1 步", confirmed["detail"])
+            updated = await self.revise(session, "第1步补充3.3")
+            self.assertEqual(updated["plan"]["scope"]["reason"], "sequence_methods")
+            self.assertEqual(updated["plan"]["clauses"][0]["scope"]["section_name"], "3.3 队列的定义与实现")
+            self.assertEqual(updated["plan"]["clauses"][1], steps[1])
+
+    async def test_focused_targets_show_a_gap_and_cannot_confirm_adjacent_rules(self):
+        self.load_textbook_snapshot()
+        for goal, name in (
+            ("给我讲森林的遍历", "5.5 树、森林与二叉树的转换"),
+            ("带我比较一般树的先根遍历", "5.5 树、森林与二叉树的转换"),
+            ("复习 DFS 的递归栈空间复杂度", "1.5 空间复杂度"),
+            ("我想用 BFS 算无权图的最短路径", "6.5 最短路径"),
+        ):
+            with self.subTest(goal=goal):
+                draft = await self.goal(goal)
+                plan = draft["plan"]
+                self.assertEqual(plan["scope"]["section_name"], name)
+                self.assertIn("独立验证题", plan["verification_gap"])
+                self.assertFalse(plan["action_options"] or plan["method"] or plan["blockers"])
+                failed = await self.req(f"goals/sessions/{draft['id']}/confirmation",
+                                        {"expected_turn": draft["current_turn"]}, status=409)
+                self.assertIn("独立验证题", failed["detail"])
 
     async def confirm(self, session, **options):
         return await self.req(f"goals/sessions/{session['id']}/confirmation",

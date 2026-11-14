@@ -226,7 +226,7 @@ def _section_match(index: GraphIndex, node: dict, capability: Capability | None)
     if not sections:
         return TargetMatch(
             "unsupported_capability",
-            "该知识点不在八章 47 小节的直接结构中，暂不能安排通用任务。",
+            "课程图谱中有这个知识点，但暂未定位到可安排任务的小节。",
             node=node,
             capability=capability,
             reasons=["section_not_in_outline"],

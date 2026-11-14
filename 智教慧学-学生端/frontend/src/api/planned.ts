@@ -37,7 +37,7 @@ export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
 export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/goals/resolve', desc: '本人课程内有限目录的目标范围识别/澄清；只读，不调用模型', status: 'live' },
   { method: 'POST', path: '/learning/goals/understand', desc: '自由目标理解：越权守卫、清单/摘要两段 Agent、缺失条件/排除项强制进 constraints 并返回审计；前端已接入理解入口，未接入专题只展示理解结果并允许手动选可用专题', status: 'live' },
-  { method: 'POST', path: '/learning/goals/sessions', desc: '目标澄清会话：保存原话、问答及目标草案，最多 6 轮/会话、12 轮/24h；需确认后才能按该会话建任务', status: 'live' },
+  { method: 'POST', path: '/learning/goals/sessions', desc: '目标澄清会话：保存原话、问答及目标草案，顺序目标用 plan.clauses 保留每步；最多 6 轮/会话、12 轮/24h；需确认后才能按该会话建任务', status: 'live' },
   { method: 'POST', path: '/learning/goals/sessions/{session_id}/messages', desc: '补充或修订本人目标；新版本需重新确认，旧建议不可采纳；同 request_id 幂等，失败也计额', status: 'live' },
   { method: 'GET', path: '/learning/goals/sessions/{session_id}', desc: '只读恢复本人会话、草案、确认版本和剩余轮次；不调用模型、不占额度', status: 'live' },
   { method: 'POST', path: '/learning/goals/sessions/{session_id}/confirmation', desc: '按 expected_turn 确认本人目标范围和方法；多方法时必须选择 method_options 中的 method；无需填写时长，同版本重复确认幂等', status: 'live' },

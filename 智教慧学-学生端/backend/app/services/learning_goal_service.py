@@ -245,6 +245,12 @@ class LearningGoalService:
                 summary = GoalSummary(status="intent", object=topic, action=action,
                                       constraints=[], uncovered=[], question="")
                 fallback = "course_topic"
+        texts = [goal, *(item.answer for item in clarifications)]
+        if summary.status == "clarify":
+            from app.services.learning_goal_plan import _sequence_parts
+            if any(_sequence_parts(text) for text in texts):
+                # 已有顺序结构时保持完整草案，由后端针对具体步骤追问。
+                summary = GoalSummary(status="intent", object="顺序学习目标", action="学习")
         if summary.status != "intent":
             return GoalUnderstanding(
                 request_id=request_id, status=summary.status,
@@ -262,7 +268,13 @@ class LearningGoalService:
         missing = missing_spans(summary, full_inventory)
         current_quotes = {span["quote"] for span in full_inventory if span["role"] == "current"}
         final, added = enforce(summary, missing, current_quotes=current_quotes)
-        plan = await self._goal_plan(db, course_id, [goal, *(item.answer for item in clarifications)], final)
+        plan = await self._goal_plan(db, course_id, texts, final)
+        if original.status == "clarify" and not (plan and plan.clauses):
+            return GoalUnderstanding(
+                request_id=request_id, status="clarify", object=original.object, question=original.question,
+                audit=GoalAudit(request_id=request_id, guard="passed", model=result.call_record.model,
+                                inventory_ok=inventory_ok, inventory=inventory, original_summary=original),
+            )
         recall = plan.recall if plan is not None else GoalRecall(source="none", terms=final.search_terms)
         return GoalUnderstanding(
             request_id=request_id, status=final.status, object=final.object,
@@ -382,7 +394,9 @@ class LearningGoalService:
             LearningGoalSessionTurn.status == 'completed',
         ).order_by(LearningGoalSessionTurn.turn_index))).scalars().all()
         previous_result = session.result or {}
-        current_question = str(previous_result.get('question') or '这次需要修改哪些要求？')
+        previous_scope = previous_result.get("scope") or {}
+        scope_question = previous_scope.get("message") if previous_scope.get("status") == "needs_clarification" else ""
+        current_question = str(previous_result.get('question') or scope_question or '这次需要修改哪些要求？')[:200]
         clarifications = build_clarifications(previous, current_question, body.message)
         turn = LearningGoalSessionTurn(
             id=uid(), session_id=session.id, stu_id=student, request_id=body.request_id,

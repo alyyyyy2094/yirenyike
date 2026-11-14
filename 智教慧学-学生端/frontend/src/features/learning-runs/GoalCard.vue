@@ -8,6 +8,7 @@ const props = defineProps<{ mode: 'confirm' | 'summary' }>()
 const ws = useLearningWorkspaceContext()
 const {
   goalSession, editGoal, disabled, resolving, acceptConfirmedSession, startConfirmedStep, restoreSession,
+  clarificationAnswer, clarify,
   currentRun, statusLabel, checkCount, endConfirm, tasks, end, overview,
 } = ws
 
@@ -31,6 +32,23 @@ const scopeText = computed(() => {
   return scope.section_name ?? scope.chapter_name ?? (scope.status === 'resolved' ? scope.options.map(item => item.name).join('、') : '')
 })
 const methodText = computed(() => plan.value?.method ? (methodNames[plan.value.method] ?? plan.value.method) : '')
+const stepToClarify = computed(() => {
+  const draft = goalSession.value?.plan
+  if (draft?.scope.reason !== 'sequence_ambiguous') return 0
+  return (draft.clauses?.findIndex(step => step.scope.status !== 'resolved') ?? -1) + 1
+})
+const stepAnswer = computed({
+  get: () => clarificationAnswer.value.replace(/^第\d+步补充/, ''),
+  set: (value: string) => { clarificationAnswer.value = value.trim() ? `第${stepToClarify.value}步补充${value}` : '' },
+})
+const needsDetail = computed(() => goalSession.value?.plan?.scope.reason === 'section_unlocated')
+const detailAnswer = computed({
+  get: () => stepToClarify.value ? stepAnswer.value : clarificationAnswer.value,
+  set: (value: string) => {
+    if (stepToClarify.value) stepAnswer.value = value
+    else clarificationAnswer.value = value
+  },
+})
 async function modifyGoal() {
   editGoal(goalSession.value?.original_goal || currentRun.value?.goal || '')
   await nextTick()
@@ -50,6 +68,13 @@ async function modifyGoal() {
     </div>
     <ConfirmedGoalPanel :session="goalSession" :disabled="disabled || resolving"
       @confirmed="acceptConfirmedSession" @start="startConfirmedStep" />
+    <form v-if="(stepToClarify || needsDetail) && !goalSession.confirmed && !goalSession.pending" class="ws-note" @submit.prevent="clarify">
+      <label for="learning-goal-detail">{{ stepToClarify ? `补充第 ${stepToClarify} 步` : '补充学习范围' }}</label>
+      <input id="learning-goal-detail" v-model="detailAnswer" maxlength="980"
+        placeholder="填写知识点或小节编号" :disabled="disabled || resolving" />
+      <button type="submit" class="ws-btn" :disabled="disabled || resolving || !detailAnswer.trim() || !goalSession.remaining_turns
+        || (!!goalSession.daily_limit && !goalSession.remaining_daily)">{{ stepToClarify ? '保留其余步骤并更新' : '更新目标' }}</button>
+    </form>
     <button v-if="goalSession.pending" :disabled="resolving" @click="restoreSession">读取最新目标</button>
   </section>
 

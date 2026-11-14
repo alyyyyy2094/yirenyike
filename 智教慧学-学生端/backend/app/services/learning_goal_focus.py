@@ -65,6 +65,15 @@ _GAPS = tuple(FocusGap(section, title, re.compile(pattern, re.I)) for section, t
     ("8.4", "堆排序", r"堆排序"),
 ))
 
+_TRAVERSAL = r"(?:广度优先(?:搜索|遍历)?|深度优先(?:搜索|遍历)?|(?<![a-z0-9])(?:BFS|DFS)(?![a-z0-9]))"
+FOCUSED_TARGETS = tuple(FocusGap(section, title, re.compile(pattern, re.I)) for section, title, pattern in (
+    ("5.5", "一般树或森林的遍历", r"森林(?:的|怎么|如何|怎样|[先中后]序)*遍历|"
+     r"(?:一般树|普通树|多叉树)(?:的|怎么|如何|怎样|先序|后序)*遍历|[先后]根(?:的)?遍历"),
+    ("1.5", "遍历算法的空间复杂度", rf"{_TRAVERSAL}.{{0,30}}空间复杂度|空间复杂度.{{0,20}}{_TRAVERSAL}"),
+    ("6.5", "用 BFS 求最短路径", r"(?:广度优先(?:搜索|遍历)?|(?<![a-z0-9])BFS(?![a-z0-9]))"
+     r".{0,30}最短(?:路径|路)|最短(?:路径|路).{0,30}(?:广度优先(?:搜索|遍历)?|(?<![a-z0-9])BFS(?![a-z0-9]))"),
+))
+
 _NARROW = re.compile(r"(?:主要|重点|专门)(?:看|学|练|掌握|复习|是)|只(?:做|练|学)")
 _MIXED = re.compile(r"空间复杂度|时间复杂度|稳定性|选型|算法比较")
 

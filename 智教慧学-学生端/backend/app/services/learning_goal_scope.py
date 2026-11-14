@@ -9,7 +9,7 @@ import re
 
 from app.schemas.learning_goal import GoalRecall, GoalScope, GoalScopeOption, GoalSummary
 from app.schemas.learning_target import ResolveTarget
-from app.services.learning_chapter_service import _chapter_rows, resolve_chapter
+from app.services.learning_chapter_service import _chapter_rows, resolve_chapter, sections_for_chapter
 from app.services.learning_target_service import GraphIndex, explicit_section_titles, match_target
 
 SECTION_CODE = re.compile(
@@ -19,8 +19,10 @@ CHAPTER_NUMBER = re.compile(r"第\s*(\d+)\s*章")
 CHAPTER_MARKERS = ("这一章", "这章", "那一章", "那章", "本章", "整章", "全章")
 SEQUENCE_SPLIT = re.compile(
     r"(?:^|[，,；;。])\s*先(?!修|级|前)\s*"
-    r"|[，,；;。]?\s*(?:再|然后|接着|之后)\s*(?=复习|学习|学|练习|练|看|做|第|\d)"
+    r"|[，,；;。]?\s*(?:再|然后|接着|之后|最后)\s*"
+    r"(?=复习|学习|学|练习|练|看|做|手推|推演|理解|比较|分析|掌握|计算|用|讲|第|\d)"
 )
+INVALID_RANGE = frozenset({"section_not_in_outline", "chapter_missing"})
 COURSE_MARKERS = (
     "整本", "全书", "全部章节", "所有章节", "整门课", "整门课程",
     "整个课程", "整门数据结构课程",
@@ -74,11 +76,18 @@ def _chapters_for_numbers(index: GraphIndex, numbers: set[int]) -> list[dict]:
 
 
 def _sequence_clauses(text: str) -> list[str]:
-    if not any(marker in text for marker in ("先", "再", "然后", "接着", "之后")):
+    if not any(marker in text for marker in ("先", "再", "然后", "接着", "之后", "最后")):
         return []
     parts = [part.strip(" ，,；;。") for part in SEQUENCE_SPLIT.split(text)]
     parts = [part for part in parts if part]
     return parts if len(parts) >= 2 else []
+
+
+def _missing_section_scope(codes: list[str]) -> GoalScope:
+    return GoalScope(
+        status="unsupported", kind="unknown", reason="section_not_in_outline",
+        message=f"本课程没有小节 {'、'.join(code[:24] for code in codes[:8])}。请改正编号，或用知识点名称描述目标。",
+    )
 
 
 def _resolve_sequence_clause(index: GraphIndex, course_id: int, clause: str,
@@ -200,18 +209,22 @@ def target_request(course_id: int, text: str, summary: GoalSummary, action: str)
 
 
 def _classify_original_scope(
-    index: GraphIndex, course_id: int, text: str, summary: GoalSummary,
+    index: GraphIndex, course_id: int, text: str, summary: GoalSummary, *, allow_sequence: bool,
 ) -> GoalScope:
     """按显式范围词判定目标范围；无范围词时复用现有目标解析。"""
     text = text or ""
 
+    # 显式越界编号不能被有效编号、图谱命中或模型扩写覆盖。
+    sections, missing_codes = _section_codes(index, text)
+    if missing_codes:
+        return _missing_section_scope(missing_codes)
+
     # 0. 明确的“先…再…”顺序目标；歧义或混排不猜。
-    sequence = _sequence_scope(index, course_id, text, summary)
+    sequence = _sequence_scope(index, course_id, text, summary) if allow_sequence else None
     if sequence is not None:
         return sequence
 
     # 1. 小节编号优先：第6章 6.5 仍按 6.5 处理。
-    sections, missing_codes = _section_codes(index, text)
     if len(sections) == 1:
         return _section_scope(sections[0], "section_code")
     if len(sections) > 1:
@@ -219,11 +232,6 @@ def _classify_original_scope(
             status="needs_clarification", kind="section",
             options=_options(sections, "section"), reason="section_ambiguous",
             message="目标对应多个小节，请选择一个。",
-        )
-    if missing_codes:
-        return GoalScope(
-            status="unsupported", kind="unknown", reason="section_not_in_outline",
-            message="目标小节不在八章 47 小节内，暂不能安排通用任务。",
         )
 
     # 2. 显式章节标记。
@@ -277,6 +285,11 @@ def _classify_original_scope(
 
     # 5. 没有显式范围词：沿用现有节点/能力/小节解析。
     match = match_target(index, target_request(course_id, text, summary, summary.action))
+    if match.node is not None and match.reasons == ["section_not_in_outline"]:
+        return GoalScope(
+            status="needs_clarification", kind="unknown", reason="section_unlocated",
+            message="已在课程图谱找到这个知识点，但还没定位到可学习的小节。请补充想学的内容或小节编号。",
+        )
     if match.status == "resolved" and match.section is not None:
         return _section_scope(match.section, "section_match")
     if (match.section is not None and match.capability is not None
@@ -306,7 +319,7 @@ def _classify_original_scope(
         return GoalScope(
             status="needs_clarification", kind="section",
             options=_options(candidates, "section"),
-            reason="section_ambiguous", message=message,
+            reason=match.reasons[0] if match.reasons else "section_ambiguous", message=message,
         )
     section = match.section
     return GoalScope(
@@ -336,11 +349,12 @@ def _recall(source: str, terms: list[str], used: list[str], rejected: list[str],
 def classify_goal_scope_with_recall(
     index: GraphIndex, course_id: int, text: str, summary: GoalSummary,
     excluded_uids: set[str] | None = None,
+    *, allow_sequence: bool = True,
 ) -> tuple[GoalScope, GoalRecall]:
     """原话优先；仅在模糊/口语目标上使用 search_terms 做确定性召回。"""
     from app.services.learning_goal_recall import sanitize_search_terms
 
-    original = _classify_original_scope(index, course_id, text, summary)
+    original = _classify_original_scope(index, course_id, text, summary, allow_sequence=allow_sequence)
     terms = sanitize_search_terms(summary.search_terms)
     before = _scope_labels(original)
     if not terms:
@@ -353,6 +367,7 @@ def classify_goal_scope_with_recall(
     soft = original.status == "needs_clarification" and original.reason in (
         "object_missing", "action_required", "method_required", "method_mismatch",
         "section_ambiguous", "object_ambiguous", "chapter_ambiguous", "expanded_recall",
+        "section_unlocated",
     )
     unsupported = original.status == "unsupported" and original.reason == "capability_not_reviewed"
     if not ((chapter_scope and specific) or soft or unsupported):
@@ -364,6 +379,15 @@ def classify_goal_scope_with_recall(
     rejected: list[str] = []
     seen: set[str] = set()
     excluded = excluded_uids or set()
+    allowed: set[str] | None = None
+    if original.reason == "section_unlocated":
+        # 有章级包含证据时，不允许扩写把课内概念跳接到其他章。
+        original_match = match_target(index, target_request(course_id, text, summary, summary.action))
+        parents = index.parents.get(str((original_match.node or {}).get("name") or ""), [])
+        anchored = [row for _, _, row in _chapter_rows(index) if row in parents]
+        if anchored:
+            allowed = {str(section.get("uid") or "")
+                       for chapter in anchored for section in sections_for_chapter(index, chapter)}
     for term in terms:
         match = match_target(index, ResolveTarget(
             course_id=course_id, goal=term, action=summary.action, constraints=[],
@@ -371,7 +395,7 @@ def classify_goal_scope_with_recall(
         section = match.section
         uid = str(section.get("uid") or "").strip() if section else ""
         if (section is None or match.status in ("rejected", "needs_resources")
-                or not uid or uid in excluded):
+                 or not uid or uid in excluded or (allowed is not None and uid not in allowed)):
             rejected.append(term)
             continue
         if uid not in seen:
@@ -389,7 +413,7 @@ def classify_goal_scope_with_recall(
             options=_options(sections, "section"), reason="expanded_recall",
             message="根据相近说法找到这些可能小节，请选择；如果要整章/整门课，请直接说明。",
         ), _recall("expanded", terms, used, rejected, before, after)
-    if len(sections) == 1:
+    if len(sections) == 1 and (original.reason != "section_unlocated" or allowed is not None):
         scope = _section_scope(sections[0], "expanded_recall")
         return scope.model_copy(update={
             "message": f"根据相近说法召回 {scope.section_name}；请确认范围，原话和条件不变。",
