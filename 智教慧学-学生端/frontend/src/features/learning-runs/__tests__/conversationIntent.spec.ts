@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { conversationAnswer, conversationIntent } from '../conversationIntent'
+import { conversationAnswer, conversationIntent, exampleSubject } from '../conversationIntent'
 
 describe('工作台消息分流', () => {
   it('识别教材、演算、阅读、换题、补练和提示', () => {
@@ -9,6 +9,18 @@ describe('工作台消息分流', () => {
     expect(conversationIntent('给我一道新题')).toBe('next')
     expect(conversationIntent('再练一题')).toBe('practice')
     expect(conversationIntent('能给我一个提示吗？')).toBe('help')
+  })
+
+  it('识别口语画图请求，并将图解问题留给辅导', () => {
+    for (const request of ['能给我画图吗', '能给我画个图吗？', '可以帮我画一下吗？', '能不能给我画个 BFS 的图？',
+      '请帮我演示一下广度优先搜索', '帮我画一棵哈夫曼树', '我想要看一下队列变化']) {
+      expect(conversationIntent(request), request).toBe('example')
+    }
+    expect(exampleSubject('给我画个 BFS 图')).toBe('bfs')
+    expect(exampleSubject('帮我画一棵哈夫曼树')).toBe('huffman')
+    expect(exampleSubject('能给我画图吗')).toBeUndefined()
+    expect(conversationIntent('为什么这张图会重复入队？')).toBe('question')
+    expect(conversationIntent('这个图为什么画成这样？')).toBe('question')
   })
 
   it('用当前题的选项与字段核对作答，保留疑问作为对话', () => {

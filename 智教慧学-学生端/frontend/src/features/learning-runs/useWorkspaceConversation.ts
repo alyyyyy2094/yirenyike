@@ -3,7 +3,7 @@ import type { LearningActivity, LearningTutoring } from '@/api/learningRuns'
 import { findReference, type ReferenceResult } from '@/api/learningTools'
 import { useAuthStore } from '@/stores/auth'
 import { accountStorageKey, isCurrentAccount, accountSnapshot } from '@/utils/accountSession'
-import { conversationAnswer, conversationIntent } from './conversationIntent'
+import { conversationAnswer, conversationIntent, exampleSubject } from './conversationIntent'
 import { matchesTutoringMode, tutoringAvailability, tutoringMode } from './tutoringFeedback'
 import type { LearningWorkspaceContext } from './useLearningWorkspace'
 
@@ -13,7 +13,7 @@ type LocalTurn = {
   text: string
   reply?: string
   reference?: ReferenceResult
-  example?: 'queue' | 'discovery'
+  example?: 'queue' | 'discovery' | 'huffman'
 }
 
 export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: Ref<boolean>,
@@ -86,12 +86,18 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
     selectedActivityId.value = ''
   })
 
-  const isBfs = computed(() => currentRun.value?.confirmed_goal?.plan?.method === 'bfs')
+  const activityExample = computed(() => {
+    const binding = currentRun.value?.confirmed_goal?.plan
+    if (binding?.method === 'bfs') return 'bfs'
+    if (binding?.method === 'huffman_code' || /^5\.6\s/.test(binding?.scope.section_name ?? '')) return 'huffman'
+    if (!binding?.method && /^6\.3\s/.test(binding?.scope.section_name ?? currentRun.value?.goal ?? '')) return 'bfs'
+    return exampleSubject(currentRun.value?.goal ?? goalSession.value?.original_goal ?? '')
+  })
   const placeholder = computed(() => {
-    if (!currentRun.value) return clarifying.value ? '补充你的学习范围…' : '说出你的学习目标，或查教材…'
+    if (!currentRun.value) return clarifying.value ? '补充你的学习范围…' : '说出你的学习目标，或看一个演算…'
     if (activeQuestion.value && !lastResult.value) return '输入答案，或说说你卡在哪一步…'
     if (lastResult.value) return '追问刚才的答案，或继续下一题…'
-    return '问当前内容、查教材，或说「继续」…'
+    return '问当前内容、看图演算，或说「继续」…'
   })
 
   function addTurn(text: string, result: Omit<LocalTurn, 'id' | 'at' | 'text'>, at: string) {
@@ -102,8 +108,13 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
     } catch { /* 存储失败时仍显示当前对话。 */ }
   }
 
-  function showMessages() {
-    void nextTick(() => messages.value?.scrollIntoView({ block: 'end' }))
+  function showMessages(waiting = false) {
+    void nextTick(() => {
+      const latest = messages.value?.querySelector('.conversation-messages')?.lastElementChild
+      const target = waiting ? messages.value?.querySelector('.conversation-waiting')
+        : latest
+      target?.scrollIntoView({ block: 'start' })
+    })
   }
   function showActivity() {
     void nextTick(() => questionCard.value?.scrollIntoView({ block: 'start' }))
@@ -213,10 +224,11 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
     const answer = hasQuestion ? conversationAnswer(text, activityOptions.value.map(option => option.key),
       view.value?.content.answer_fields?.length ?? 0) : undefined
     const intent = conversationIntent(text)
+    const example = intent === 'example' ? exampleSubject(text) ?? activityExample.value : undefined
     const target = tutorActivity()
     error.value = ''
     if (!confirmedHelp && validation.value && !validation.value.attempt?.assisted && (
-      intent === 'help' || intent === 'reference' || (intent === 'example' && isBfs.value) ||
+      intent === 'help' || intent === 'reference' || !!example ||
       (intent === 'question' && !answer && target?.id === validation.value.id)
     )) {
       helpRequest.value = { activityId: validation.value.id, text }
@@ -238,22 +250,25 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
         if (sent) localReply = { reply: '已提交作答。' }
         next = sent
       } else if (intent === 'reference' || intent === 'example') {
-        if (intent === 'example' && !isBfs.value) {
-          error.value = '这里可以展开 BFS 演算。其他内容可以说「查教材」或直接提问。'
-          return
-        }
-        if (validation.value && !validation.value.attempt?.assisted) {
+        if ((intent === 'reference' || example) && validation.value && !validation.value.attempt?.assisted) {
           if (!await tasks.help() || !current()) return
         }
         if (intent === 'reference') {
           sendState.value = '正在查找公开教材…'
-          showMessages()
+          showMessages(true)
           const topic = /^(?:请)?(?:(?:帮我|给我)?(?:查找|查一下|查一查|查|搜|找|看看|看一下)(?:一下)?|参考)(?:本节|这节|的|一下|一下本节)*(?:教材|参考资料|公开资料)$/.test(text.replace(/[。！!？?]+$/, ''))
             ? run?.confirmed_goal?.plan.scope.section_name ?? run?.goal ?? goalSession.value?.plan?.scope.section_name ?? '' : text
           if (!topic) { error.value = '请说一下要查的知识点，例如「查一下 BFS 的教材」。'; return }
           localReply = { reference: await findReference(topic.slice(0, 120)) }
+        } else if (example === 'bfs') {
+          localReply = {
+            reply: '这张示例图从 A 开始。试着跟踪队列，留意 D 第一次入队后，另一个邻点再次遇到 D 时会发生什么。',
+            example: 'discovery',
+          }
+        } else if (example === 'huffman') {
+          localReply = { reply: '用四个字符走一遍。每一步取出权值最小的两个结点合并，直到得到整棵树。', example }
         } else {
-          localReply = { reply: '跟着这张示意图看一遍，留意顶点第一次入队的时机。', example: 'discovery' }
+          localReply = { reply: '想看 BFS 遍历图，还是哈夫曼树？你可以说「画一张 BFS 图」或「画一棵哈夫曼树」。' }
         }
         sent = true
       } else if (!run) {
@@ -321,14 +336,14 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
         if (sent && ws.hint.value) localReply = { reply: ws.hint.value }
       } else if (target) {
         sendState.value = '学习助手正在准备回复…'
-        showMessages()
+        showMessages(true)
         sent = await ask(target, text)
       } else {
         error.value = '可以用「继续」打开当前活动，或输入要查的教材主题。'
       }
       if (!current() || !sent) return
       if (localReply) addTurn(text, localReply, turnAt)
-      if (draft.value === submittedDraft) draft.value = ''
+      if (submittedDraft.trim() === text && draft.value === submittedDraft) draft.value = ''
       if (next) showActivity()
       else showMessages()
     } catch {
@@ -403,6 +418,6 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
   watch([context, () => auth.token], () => { restoredActivity.value = ''; restoredResult.value = '' })
 
   return { compose: draft, blocked, error, input, messages, questionCard, timeline, sessionTurns,
-    placeholder, validation, helpRequest, selectedReply, sendState,
+    placeholder, validation, helpRequest, selectedReply, sendState, activityExample,
     fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply }
 }

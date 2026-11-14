@@ -1,10 +1,29 @@
 export type ConversationIntent = 'reference' | 'example' | 'next' | 'practice' | 'read' | 'help' | 'question'
 
+function requestsExample(command: string) {
+  const request = command.replace(/^(?:你)?(?:能不能|可不可以|能否|可以|能)?(?:你)?(?:给我|帮我|为我)?\s*/, '')
+    .replace(/(?:可以吗|行吗|好吗|吗|吧)$/, '').trim()
+  if (/^(?:再)?(?:画|绘制)(?:一下)?$/.test(request)) return true
+  const subject = request.replace(/^(?:再)?(?:看看|看|画|绘制|展示|演示|来)\s*/, '')
+    .replace(/^(?:一下\s*)?(?:一个|一张|一棵|个|张|棵)?\s*/, '')
+    .replace(/(?:演示|一下)$/, '').trim()
+  if (!subject) return false
+  if (/^(?:分步演示|演算|图解|图示|图例|示意图|队列变化|图|(?:这|那)(?:张|个)图)$/.test(subject)) return true
+  return /^(?:BFS|广度优先(?:遍历|搜索)?|哈夫曼(?:树|编码)?)\s*(?:的?\s*(?:图解|图示|图例|示意图|图|分步演算|演算|队列变化))?$/i.test(subject)
+    && (request !== subject || /图|演算|队列变化$/.test(subject))
+}
+
+export function exampleSubject(text: string): 'bfs' | 'huffman' | undefined {
+  const value = text.normalize('NFKC')
+  if (/\bBFS\b|广度优先/i.test(value)) return 'bfs'
+  if (/哈夫曼/.test(value)) return 'huffman'
+}
+
 export function conversationIntent(text: string): ConversationIntent {
   const phrase = text.normalize('NFKC').trim().replace(/[。！!？?]+$/, '')
-  const command = phrase.replace(/^(?:请|麻烦)(?:你)?|^(?:我想|我想要)/, '').trim()
+  const command = phrase.replace(/^(?:请|麻烦)(?:你)?|^我想要?/, '').trim()
   if (/^(?:(?:帮我|给我)?(?:查找|查一下|查一查|查|搜|找|看看|看一下)(?:一下)?|参考).{0,8}(?:教材|参考资料|公开资料)/.test(command)) return 'reference'
-  if (/^(?:给我|帮我|给我看|我想看)?(?:看看|看一下|看|来个|画个|演示一下|演示)?(?:一个|一张|个)?(?:BFS\s*)?(?:演算|图示|图例|图|分步演示|队列变化)(?:演示|一下)?$/i.test(command)) return 'example'
+  if (requestsExample(command)) return 'example'
   if (/^(?:再练(?:一)?(?:道)?题|再来一道练习题|来一道补练|做个补练)$/.test(command)) return 'practice'
   if (/^(?:继续(?:学习|做题|下一步|下一题|验证|独立验证)?|下一(?:题|道|步)|(?:给我|来|换|再来|再做|换成)(?:一)?(?:道|个|题|张)?(?:新题|题|图)(?:吧)?|开始(?:学习|做题|验证|练习)|进入(?:活动|练习|验证|独立验证)|确认(?:并开始)?|接着学|恢复学习|我准备好了)$/.test(command)) return 'next'
   if (/^(?:(?:教材|内容|这一段)?我?(?:已?读完|已?看完|读过)(?:了)?|(?:已|完成)阅读)(?:[，, ]*(?:继续|进入)(?:下一步|练习|验证|独立验证|学习)?)?$/.test(command)) return 'read'

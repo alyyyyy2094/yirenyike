@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { ArrowRight, ArrowUp, History, ListChecks, Sparkles } from 'lucide-vue-next'
+import { ArrowDown, ArrowRight, ArrowUp, BookOpen, GitBranch, History, ListChecks, Sparkles } from 'lucide-vue-next'
 import GoalConversation from './GoalConversation.vue'
 import GoalCard from './GoalCard.vue'
 import LearningToolPanel from './LearningToolPanel.vue'
@@ -13,6 +13,7 @@ import WorkspaceActivityHistory from './WorkspaceActivityHistory.vue'
 import LearningTutoringHistory from './LearningTutoringHistory.vue'
 import LearningMarkdown from './LearningMarkdown.vue'
 import TutoringBfsExample from './TutoringBfsExample.vue'
+import ConversationHuffmanExample from './ConversationHuffmanExample.vue'
 import { learningWorkspaceKey } from './workspaceContext'
 import { useLearningWorkspace } from './useLearningWorkspace'
 import { WORKSPACE_STAGES } from './workspaceStage'
@@ -43,13 +44,20 @@ const conversation = computed(() => router.currentRoute.value.query.view === 'co
 const conversationGoalCard = ref<InstanceType<typeof GoalCard> | null>(null)
 const {
   compose, blocked: composerBlocked, error: composerError, input: conversationInput, messages: conversationMessages,
-  questionCard, timeline, sessionTurns, placeholder, validation, helpRequest, selectedReply, sendState,
+  questionCard, timeline, sessionTurns, placeholder, validation, helpRequest, selectedReply, sendState, activityExample,
   fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply,
 } = useWorkspaceConversation(workspace, conversation, () => conversationGoalCard.value?.confirm())
 function submitMessage(event?: KeyboardEvent) {
   if (event?.isComposing || event?.shiftKey || event?.keyCode === 229) return
   event?.preventDefault()
   if (!helpRequest.value) void send()
+}
+function sendSuggestion(text: string) {
+  if (helpRequest.value) return
+  void send(text)
+}
+function showCurrentActivity() {
+  questionCard.value?.scrollIntoView({ block: 'start' })
 }
 const drawerOpen = computed(() => diagnosisOpen.value || (!conversation.value && tutoringOpen.value) || historyOpen.value)
 const routePanel = ref<HTMLElement | null>(null)
@@ -170,23 +178,25 @@ onBeforeUnmount(() => {
   <div ref="root" class="learning-workspace" :class="{ 'conversation-workspace': conversation }"
     :data-mobile-tab="mobileTab" :data-has-run="!!currentRun">
     <div class="ws-content">
+      <header v-if="conversation" class="conversation-heading">
+        <div class="conversation-heading-inner">
+          <h1 tabindex="-1">学习对话</h1>
+          <div class="workspace-header-actions">
+            <button v-if="currentRun" ref="routeToggle" class="ws-btn conversation-route-toggle"
+              aria-controls="conversation-route-panel" :aria-expanded="mobileTab === 'route'" @click="showConversationRoute">
+              <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '路线' }}
+            </button>
+            <button class="ws-btn" @click="openHistory"><History :size="14" />历史任务</button>
+          </div>
+        </div>
+      </header>
       <div :class="{ 'conversation-scroll': conversation }">
-      <header class="ws-topbar">
+      <header v-if="!conversation" class="ws-topbar">
         <div>
-          <template v-if="conversation">
-            <p class="ws-eyebrow">学习工作台</p>
-            <h1 tabindex="-1">学习对话</h1>
-          </template>
-          <template v-else>
-            <h1 tabindex="-1">{{ currentRun ? (stage === 'ended' ? '已结束的学习任务' : stage === 'complete' ? '学习结果' : '专注当前学习') : '学习工作台' }}</h1>
-            <p class="ws-subtitle">{{ currentRun?.goal || goalSession?.original_goal || '说出想学的内容，核对范围后开始。' }}</p>
-          </template>
+          <h1 tabindex="-1">{{ currentRun ? (stage === 'ended' ? '已结束的学习任务' : stage === 'complete' ? '学习结果' : '专注当前学习') : '学习工作台' }}</h1>
+          <p class="ws-subtitle">{{ currentRun?.goal || goalSession?.original_goal || '说出想学的内容，核对范围后开始。' }}</p>
         </div>
         <div class="workspace-header-actions">
-          <button v-if="conversation && currentRun" ref="routeToggle" class="ws-btn conversation-route-toggle"
-            aria-controls="conversation-route-panel" :aria-expanded="mobileTab === 'route'" @click="showConversationRoute">
-            <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '路线' }}
-          </button>
           <button class="ws-btn" @click="openHistory"><History :size="14" />历史任务</button>
         </div>
       </header>
@@ -222,14 +232,14 @@ onBeforeUnmount(() => {
 
       <div v-else-if="conversation && (currentRun || !requestedTask)" class="conversation-grid">
         <section class="conversation-thread" aria-label="学习对话">
-          <div v-if="!currentRun && !goalOriginal && !resolving" class="conversation-welcome">
+          <div v-if="!currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-welcome">
             <span class="conversation-avatar"><Sparkles :size="21" /></span>
             <div>
               <h2>今天想学什么？</h2>
               <p>说一个目标，我们一起读教材、做练习，再用新题验证。</p>
             </div>
           </div>
-          <div v-if="!currentRun && !goalOriginal && !resolving" class="example-chips conversation-starters" aria-label="示例目标">
+          <div v-if="!currentRun && !goalOriginal && !resolving && !timeline.length" class="example-chips conversation-starters" aria-label="示例目标">
             <button v-for="example in ['带我手推图的 BFS', '带我复习树的遍历']" :key="example"
               type="button" :disabled="composerBlocked" @click="fill(example)">{{ example }}</button>
           </div>
@@ -248,16 +258,17 @@ onBeforeUnmount(() => {
             <div v-if="turn.answer" class="conversation-user"><span>你</span><p>{{ turn.answer }}</p></div>
             <div v-if="turn.question && turn.question !== goalSession?.question" class="conversation-reply"><p>{{ turn.question }}</p></div>
           </template>
+          <div ref="conversationMessages" class="conversation-feed">
           <div v-if="timeline.length" class="conversation-messages" role="log" aria-label="学习对话记录">
-            <template v-for="turn in timeline" :key="turn.id">
+            <template v-for="(turn, index) in timeline" :key="turn.id">
               <LearningTutoringHistory v-if="turn.record" :records="[turn.record]"
                 :replyable="canReply(turn.record) ? [turn.record] : []"
-                :disabled="composerBlocked" show-examples expand-examples
+                :disabled="composerBlocked" show-examples :expand-examples="index === timeline.length - 1" conversation
                 @followup="selectReply" @retry="retryReply" />
               <article v-else-if="turn.local" class="conversation-turn">
                 <div class="conversation-user"><span>你</span><p>{{ turn.local.text }}</p></div>
-                <div class="conversation-reply">
-                  <span>学习助手</span>
+                <div class="conversation-reply" :class="{ 'conversation-resource-reply': turn.local.example || turn.local.reference }">
+                  <div class="conversation-reply-label"><Sparkles :size="14" />学习助手</div>
                   <LearningMarkdown v-if="turn.local.reply" :content="turn.local.reply" />
                   <template v-if="turn.local.reference">
                     <p v-if="!turn.local.reference.sources.length">{{ turn.local.reference.clarification || '暂未找到匹配的公开教材。' }}</p>
@@ -269,13 +280,14 @@ onBeforeUnmount(() => {
                       </li>
                     </ul>
                   </template>
-                  <TutoringBfsExample v-if="turn.local.example" :topic="turn.local.example" expanded />
+                  <ConversationHuffmanExample v-if="turn.local.example === 'huffman'" />
+                  <TutoringBfsExample v-else-if="turn.local.example" :topic="turn.local.example" :expanded="index === timeline.length - 1" />
                 </div>
               </article>
             </template>
           </div>
-          <p v-if="sendState" class="conversation-reply" role="status">{{ sendState }}</p>
-          <div ref="conversationMessages" class="conversation-anchor" />
+          <p v-if="sendState" class="conversation-reply conversation-waiting" role="status">{{ sendState }}</p>
+          </div>
           <div v-if="currentRun || goalSession?.plan || resolving" class="conversation-agent">
             <span class="conversation-avatar"><Sparkles :size="15" /></span>
             <div class="conversation-agent-label">
@@ -355,7 +367,18 @@ onBeforeUnmount(() => {
             :disabled="composerBlocked || !!helpRequest || !compose.trim()"><ArrowUp :size="17" /></button>
         </div>
         <div class="conversation-input-meta">
-          <label v-if="currentRun && !validation"><input v-model="relatedSources" type="checkbox" :disabled="composerBlocked" /> 参考相关资料</label>
+          <div v-if="!validation" class="conversation-tools" aria-label="对话工具">
+            <button type="button" :disabled="composerBlocked" @click="sendSuggestion(activityExample ? '能给我画图吗' : '画一张 BFS 图')">
+              <GitBranch :size="14" />{{ activityExample ? '看示例图' : '看 BFS 图' }}
+            </button>
+            <button type="button" :disabled="composerBlocked" @click="sendSuggestion(activityExample || currentRun ? '查一下教材' : '查 BFS 教材')">
+              <BookOpen :size="14" />查教材
+            </button>
+            <label v-if="currentRun"><input v-model="relatedSources" type="checkbox" :disabled="composerBlocked" /> 参考相关资料</label>
+          </div>
+          <button v-if="currentRun && timeline.length" type="button" class="conversation-current-link" @click="showCurrentActivity">
+            <ArrowDown :size="14" />当前活动
+          </button>
           <span v-if="validation && !validation.attempt?.assisted && !helpRequest">独立验证中，求助前会让你确认</span>
         </div>
       </form>

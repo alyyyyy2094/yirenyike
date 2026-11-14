@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { simulateExample, type ExampleInput, type ExampleResult } from '@/api/learningTools'
 import LearningExampleGraph from './LearningExampleGraph.vue'
 
@@ -57,7 +57,13 @@ async function show(kind: NonNullable<typeof view.value>, answer?: string, focus
     waiting.value = false
   }
 }
-onMounted(() => { if (props.expanded) void show('normal', undefined, false) })
+watch(() => props.expanded, expanded => {
+  if (expanded) {
+    if (!view.value) void show('normal', undefined, false)
+  } else if (view.value) {
+    view.value = null
+  }
+}, { immediate: true })
 
 async function close() {
   view.value = null
@@ -72,18 +78,35 @@ async function close() {
     <button v-if="!view" ref="trigger" class="ws-btn" type="button" @click="show('normal')">
       {{ targeted ? (topic === 'queue' ? '看队列怎样更新' : '看入队时怎样标记') : '逐步看队列' }}
     </button>
-    <section v-else ref="panel" tabindex="-1" aria-label="BFS 队列演算">
-      <div class="ws-actions">
+    <section v-else ref="panel" tabindex="-1" class="conversation-example" aria-label="BFS 队列演算">
+      <header class="conversation-example-head">
+        <div>
+          <h3>BFS 队列演算</h3>
+          <p v-if="result">{{ result.description }}</p>
+        </div>
+        <button type="button" class="ws-btn" :disabled="waiting" @click="close">收起演算</button>
+      </header>
+      <div class="ws-actions conversation-example-modes" aria-label="演算模式">
         <button type="button" :disabled="waiting" :aria-pressed="view === 'normal'" @click="show('normal')">入队时标记</button>
         <button v-if="topic === 'discovery'" type="button" :disabled="waiting" :aria-pressed="view === 'late'" @click="show('late')">出队时才标记</button>
         <button type="button" :disabled="waiting" :aria-pressed="view === 'practice'" @click="show('practice')">换张图试一题</button>
-        <button type="button" :disabled="waiting" @click="close">收起演算</button>
       </div>
       <p v-if="waiting" role="status">正在计算队列…</p>
-      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="error" role="alert">{{ error }} <button class="ws-btn" type="button" @click="show(view || 'normal')">重试</button></p>
       <p v-if="view === 'late'">对照做法：出队才标记，不另外记录已入队的点；重复项出队时跳过。</p>
-      <p v-if="result">{{ result.description }}</p>
-      <LearningExampleGraph v-if="result?.graph" :graph="result.graph" :step="step" />
+      <div v-if="result?.graph" class="conversation-example-body">
+        <div class="conversation-example-figure">
+          <LearningExampleGraph :graph="result.graph" :step="step" />
+        </div>
+        <div v-if="step" class="conversation-example-state" aria-live="polite">
+          <p class="conversation-step-count">第 {{ index + 1 }} / {{ count }} 步</p>
+          <p>{{ step.text }}</p>
+          <dl>
+            <div><dt>队列</dt><dd>{{ step.queue?.join(' → ') || '空' }}</dd></div>
+            <div><dt>已访问</dt><dd>{{ step.order?.join(' → ') || '还未访问' }}</dd></div>
+          </dl>
+        </div>
+      </div>
       <form v-if="view === 'practice' && result?.question && !result.feedback" @submit.prevent="show('practice', prediction.trim())">
         <p v-if="targeted && topic === 'discovery'">{{ result.question }}</p>
         <div v-if="targeted && topic === 'discovery'" class="ws-actions">
@@ -104,24 +127,16 @@ async function close() {
       <button v-if="targeted && result?.feedback" class="ws-btn primary" type="button" @click="emit('finish')">
         {{ continueLabel || '回到原学习路线' }}
       </button>
-      <template v-if="step">
-        <div class="ws-actions" aria-label="BFS 演算步骤">
-          <button type="button" :disabled="index === 0" @click="index--">上一步</button>
-          <button type="button" :disabled="index + 1 >= count" @click="index++">下一步</button>
-        </div>
-        <div aria-live="polite">
-          <p>第 {{ index + 1 }} / {{ count }} 步：{{ step.text }}</p>
-          <p>队列：{{ step.queue?.join(' → ') || '空' }}；已访问：{{ step.order?.join(' → ') || '还未访问' }}</p>
-        </div>
-      </template>
+      <div v-if="step" class="conversation-example-navigation" aria-label="BFS 演算步骤">
+        <button type="button" :disabled="index === 0" @click="index--">上一步</button>
+        <button class="primary" type="button" :disabled="index + 1 >= count" @click="index++">下一步</button>
+      </div>
     </section>
   </div>
 </template>
 
 <style scoped>
-.tutor-bfs { margin-top: 8px; }
-.tutor-bfs section { padding: 8px; border: 1px solid var(--bg-divider); border-radius: 8px; }
-.tutor-bfs p { margin: 6px 0; }
+.tutor-bfs { margin-top: 10px; min-width: 0; }
 .tutor-bfs form { display: flex; align-items: end; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .tutor-bfs input { display: block; width: 12ch; margin-top: 4px; }
 </style>

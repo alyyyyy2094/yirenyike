@@ -3,7 +3,7 @@ import type { LearningTutoring } from '@/api/learningRuns'
 import LearningMarkdown from './LearningMarkdown.vue'
 import TutoringBfsExample from './TutoringBfsExample.vue'
 
-defineProps<{ records: LearningTutoring[]; disabled?: boolean; replyable?: LearningTutoring[]; showExamples?: boolean; expandExamples?: boolean }>()
+defineProps<{ records: LearningTutoring[]; disabled?: boolean; replyable?: LearningTutoring[]; showExamples?: boolean; expandExamples?: boolean; conversation?: boolean }>()
 const emit = defineEmits<{ followup: [record: LearningTutoring]; retry: [record: LearningTutoring] }>()
 const statusText: Partial<Record<LearningTutoring['status'], string>> = {
   pending: '正在生成回复。可以先继续学习，稍后回来查看。',
@@ -17,12 +17,12 @@ function sourceUrl(url: string | null) {
 </script>
 
 <template>
-  <article v-for="record in records" :key="record.id" class="tutor-turn">
+  <article v-for="record in records" :key="record.id" class="tutor-turn" :class="{ 'conversation-turn': conversation }">
     <div class="tutor-message user-message">
       <small>你<span v-if="record.reply_to_id"> · 追问</span></small>
       <p>{{ record.student_question }}</p>
     </div>
-    <div class="tutor-message">
+    <div class="tutor-message" :class="{ 'conversation-resource-reply': conversation && record.result?.bfs_example }">
       <small>AI 辅导 · {{ record.target_kind === 'submitted_attempt' ? '作答讲解' : record.request_kind === 'hint' ? '思路提示' : '阅读讲解' }}</small>
       <p v-if="statusText[record.status]">{{ statusText[record.status] }}</p>
       <LearningMarkdown v-if="record.result" :content="record.result.text" />
@@ -30,7 +30,7 @@ function sourceUrl(url: string | null) {
         <strong>结合相关资料补充</strong>
         <LearningMarkdown :content="record.result.supplementary_text" />
       </section>
-      <TutoringBfsExample v-if="showExamples && (expandExamples || replyable?.includes(record)) && record.result?.bfs_example"
+      <TutoringBfsExample v-if="showExamples && (conversation || replyable?.includes(record)) && record.result?.bfs_example"
         :topic="record.result.bfs_example" :expanded="expandExamples" />
       <details v-if="record.result?.citations?.length || record.result?.supplementary_citations?.length || record.result?.retrieval">
         <summary>查看依据</summary>
