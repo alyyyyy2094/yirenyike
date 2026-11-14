@@ -58,7 +58,7 @@ export interface LearningDiagnosis {
 export interface LearningReceipt {
   id: string
   activity_id: string
-  status: 'open' | 'graded' | 'synced'
+  status: 'open' | 'graded' | 'synced' | 'replaced'
   answer_saved: boolean
   correct: boolean | null
   assisted: boolean

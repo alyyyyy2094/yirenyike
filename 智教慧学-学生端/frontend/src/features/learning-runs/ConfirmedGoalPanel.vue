@@ -196,6 +196,8 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
     actionChoices.value = restoreChoices()
   }
 }, { immediate: true })
+
+defineExpose({ confirm: () => partial.value ? undefined : confirm(false) })
 </script>
 
 <template>

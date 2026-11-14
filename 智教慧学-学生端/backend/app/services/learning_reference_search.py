@@ -44,7 +44,7 @@ BFS_READING = {
 
 def bfs_reading_topic(question: str) -> str | None:
     query = unicodedata.normalize("NFKC", question).casefold()
-    if re.search(r"标记|去重|重复(?:入队|访问|排队)|同一个[点顶]|公共邻点|\bvisited\b|\bmark(?:ing)?\b", query):
+    if re.search(r"标记|去重|(?:重复|再(?:次)?|又)入队|重复(?:访问|排队)|同一个[点顶]|公共邻点|\bvisited\b|\bmark(?:ing)?\b", query):
         return "discovery"
     if re.search(r"队列|先进先出|排队|逐层|按层|一层一层|一层层|由近及远|从近到远|\bfifo\b|\bqueue\b", query):
         return "queue"

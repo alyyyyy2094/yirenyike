@@ -219,20 +219,19 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body" :example="view.content.worked_example" :guide="view.content.public_guide" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter">
           <BfsActivitySupport v-if="isBfsTask && currentActivity.mode === 'learn'" />
         </ReadingPane>
-        <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" />
-        <PracticePane v-else :activity="currentActivity" :content="view.content" :disabled="disabled" />
+        <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" :conversation="conversation" />
+        <PracticePane v-else :activity="currentActivity" :content="view.content" :disabled="disabled" :conversation="conversation" />
       </template>
       <button v-else class="ws-btn primary" :disabled="disabled" @click="tasks.enter">
         {{ currentActivity.status === 'in_progress' ? '继续当前活动' : '进入活动' }}
       </button>
       <div class="focus-actions">
-        <button @click="openTutoring(currentActivity.id)"><MessageCircle :size="14" />问 AI / 查看辅导</button>
+        <button v-if="!conversation" @click="openTutoring(currentActivity.id)"><MessageCircle :size="14" />问 AI / 查看辅导</button>
         <button v-if="currentActivity.attempt?.answer_saved" @click="openDiagnosis(currentActivity.attempt.id)"><Stethoscope :size="14" />查看诊断</button>
         <button v-if="canOpenRunDiagnosis && !conversation" @click="openCurrentSectionDiagnosis"><Stethoscope :size="14" />{{ currentRun.section_uid ? '诊断本节' : '查看上次作答诊断' }}</button>
       </div>
     </section>
 
-    <slot name="tutoring" />
     <WorkspaceActivityHistory v-if="!conversation" @result="readResult" />
 
     <details v-if="currentRun && (currentRun.explanation || currentRun.agent_budget || currentRun.tutoring_budget || currentRun.decisions?.length || currentRun.scope.startsWith('node:'))" class="ws-card task-info">

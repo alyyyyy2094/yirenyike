@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { PencilLine } from 'lucide-vue-next'
 import ConfirmedGoalPanel from './ConfirmedGoalPanel.vue'
 import { useLearningWorkspaceContext } from './workspaceContext'
 
-const props = defineProps<{ mode: 'confirm' | 'summary' }>()
+const props = defineProps<{ mode: 'confirm' | 'summary'; conversation?: boolean }>()
+const confirmation = ref<InstanceType<typeof ConfirmedGoalPanel> | null>(null)
+defineExpose({ confirm: () => confirmation.value?.confirm() })
 const ws = useLearningWorkspaceContext()
 const {
   goalSession, editGoal, disabled, resolving, acceptConfirmedSession, startConfirmedStep, restoreSession,
@@ -66,15 +68,18 @@ async function modifyGoal() {
       </div>
       <button class="ws-btn small" :disabled="disabled || resolving" @click="modifyGoal"><PencilLine :size="13" />修改目标</button>
     </div>
-    <ConfirmedGoalPanel :session="goalSession" :disabled="disabled || resolving"
+    <ConfirmedGoalPanel ref="confirmation" :session="goalSession" :disabled="disabled || resolving"
       @confirmed="acceptConfirmedSession" @start="startConfirmedStep" />
-    <form v-if="(stepToClarify || needsDetail) && !goalSession.confirmed && !goalSession.pending" class="ws-note" @submit.prevent="clarify">
+    <form v-if="!conversation && (stepToClarify || needsDetail) && !goalSession.confirmed && !goalSession.pending" class="ws-note" @submit.prevent="clarify">
       <label for="learning-goal-detail">{{ stepToClarify ? `补充第 ${stepToClarify} 步` : '补充学习范围' }}</label>
       <input id="learning-goal-detail" v-model="detailAnswer" maxlength="980"
         placeholder="填写知识点或小节编号" :disabled="disabled || resolving" />
       <button type="submit" class="ws-btn" :disabled="disabled || resolving || !detailAnswer.trim() || !goalSession.remaining_turns
         || (!!goalSession.daily_limit && !goalSession.remaining_daily)">{{ stepToClarify ? '保留其余步骤并更新' : '更新目标' }}</button>
     </form>
+    <p v-if="conversation && (stepToClarify || needsDetail) && !goalSession.confirmed && !goalSession.pending" class="ws-muted">
+      {{ stepToClarify ? '在下方补充第 ' + stepToClarify + ' 步的范围。' : '在下方补充知识点或小节编号。' }}
+    </p>
     <button v-if="goalSession.pending" :disabled="resolving" @click="restoreSession">读取最新目标</button>
   </section>
 

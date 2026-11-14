@@ -5,7 +5,7 @@ import { learningRunsApi, type ActivityContent, type ConfirmedGoalRef, type Gene
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
-const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|source\/resolve|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor|retry-practice)|diagnoses\/[a-f0-9-]{36}\/checks)$/
+const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|source\/resolve|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor|retry-practice|replace)|diagnoses\/[a-f0-9-]{36}\/checks)$/
 
 /** 服务端是进度来源；本机只暂存未确认请求，刷新与切号不会重放学习行为。 */
 export function useLearningRuns() {
@@ -219,6 +219,7 @@ export function useLearningRuns() {
       adopt(run)
       adopted = run
       if (wrapped && 'content' in wrapped) {
+        if (operation.path.endsWith('/enter')) lastResult.value = null
         view.value = wrapped.content && run.current_activity_id ? { activityId: run.current_activity_id, content: wrapped.content } : null
         hint.value = ''
       }
@@ -284,7 +285,6 @@ export function useLearningRuns() {
   }
   function enter() {
     if (!currentActivity.value) return
-    lastResult.value = null
     return command(`/learning/activities/${currentActivity.value.id}/enter`)
   }
   function acknowledge() {
@@ -303,7 +303,11 @@ export function useLearningRuns() {
   }
   async function retryPractice(attemptId: string) {
     const run = await command(`/learning/attempts/${attemptId}/retry-practice`)
-    if (run?.status === 'active' && run.current_activity_id) await enter()
+    if (run?.status === 'active' && run.current_activity_id) return await enter()
+    return run
+  }
+  function replaceAssistedCheck(attemptId: string) {
+    return command(`/learning/attempts/${attemptId}/replace`)
   }
   function recover(attemptId: string) {
     if (pending.value) return
@@ -359,6 +363,6 @@ export function useLearningRuns() {
   }, { flush: 'sync' })
   restorePending()
   return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult, taskLocation,
-    load, loadMore, readCurrent, readResult, create, open, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
+    load, loadMore, readCurrent, readResult, create, open, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, replaceAssistedCheck, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

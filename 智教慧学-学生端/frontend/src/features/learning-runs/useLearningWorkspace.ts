@@ -429,7 +429,8 @@ export function useLearningWorkspace() {
     if (mobileTab.value === tab) return
     mobileTab.value = tab
     await nextTick()
-    document.querySelector('.learning-workspace')?.scrollTo({ top: 0 })
+    const scrollArea = document.querySelector('.conversation-scroll') ?? document.querySelector('.learning-workspace')
+    scrollArea?.scrollTo({ top: 0 })
   }
   function showStudy() { return selectMobileTab('study') }
   async function showRoute() {

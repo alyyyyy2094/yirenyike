@@ -65,6 +65,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/activities/{activity_id}/enter', desc: '先保存曝光再返回学习正文或无答案题干', status: 'live' },
   { method: 'POST', path: '/learning/activities/{activity_id}/acknowledge', desc: '确认读完当前资料，不增加作答分数', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/help', desc: '记录帮助后返回通用提示；本次不能作为独立通过', status: 'live' },
+  { method: 'POST', path: '/learning/attempts/{attempt_id}/replace', desc: '更换当前已受助且未提交的独立验证题并保留曝光和求助历史', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/submit', desc: '原服务判分并保存答案，返回各账本同步回执', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/recover', desc: '对已保存尝试补齐同步效果，不重复判分计分', status: 'live' },
   { method: 'POST', path: '/learning/activities/{activity_id}/tutor', desc: '已进入资料解释与同权限reply_to_id追问；相关来源取当前小节可见教材，6.3 BFS 可追加精选公开导读和演算入口；任务额度及持久成本/回答分列', status: 'live' },

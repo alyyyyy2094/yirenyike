@@ -30,7 +30,8 @@ const shown = computed(() => props.compact ? finished.value : currentRun.value?.
         <div class="activity-main">
           <span>{{ currentRun.status === 'ended' && ['in_progress', 'pending'].includes(activity.status) ? '未完成' : activityStatus[activity.status] }}</span>
           <strong>{{ displayActivityTitle(activity.title) }}</strong>
-          <small v-if="activity.attempt?.answer_saved">{{ activity.attempt.assisted ? '使用过帮助' : '未使用本题帮助' }} · {{ activity.attempt.correct ? '正确' : '需练习' }}</small>
+          <small v-if="activity.attempt?.status === 'replaced'">使用过帮助 · 未提交</small>
+          <small v-else-if="activity.attempt?.answer_saved">{{ activity.attempt.assisted ? '使用过帮助' : '未使用本题帮助' }} · {{ activity.attempt.correct ? '正确' : '需练习' }}</small>
         </div>
         <div class="ws-actions">
           <button v-if="activity.attempt?.answer_saved" :disabled="busy || reading || resultLoading" @click="emit('result', activity.attempt.id)">

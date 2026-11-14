@@ -125,7 +125,7 @@ class LearningTutoringService:
             values['knowledge_status'] = 'retrieved' if knowledge_snapshot['sources'] else 'unavailable'
             supplemental_choices = verified_supplementary_choices(run.scope, knowledge_snapshot['sources'])
             curated_topic = curated_bfs_topic(run, question)
-            if permission == 'material_only' and curated_topic:
+            if curated_topic:
                 curated = next((item for item in knowledge_snapshot['sources']
                                if item['resource_id'] == f'public:bfs-{curated_topic}'), None)
                 if curated:

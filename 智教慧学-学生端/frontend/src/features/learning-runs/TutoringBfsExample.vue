@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { simulateExample, type ExampleInput, type ExampleResult } from '@/api/learningTools'
 import LearningExampleGraph from './LearningExampleGraph.vue'
 
-const props = defineProps<{ topic: 'queue' | 'discovery'; targeted?: boolean; continueLabel?: string }>()
+const props = defineProps<{ topic: 'queue' | 'discovery'; targeted?: boolean; continueLabel?: string; expanded?: boolean }>()
 const emit = defineEmits<{ finish: [] }>()
 const view = ref<'normal' | 'late' | 'practice' | null>(null)
 const result = ref<ExampleResult>()
@@ -34,7 +34,7 @@ function input(kind: NonNullable<typeof view.value>): ExampleInput {
   }
 }
 
-async function show(kind: NonNullable<typeof view.value>, answer?: string) {
+async function show(kind: NonNullable<typeof view.value>, answer?: string, focus = true) {
   if (waiting.value) return
   const focusPanel = !view.value
   view.value = kind
@@ -45,7 +45,7 @@ async function show(kind: NonNullable<typeof view.value>, answer?: string) {
     index.value = 0
   }
   waiting.value = true
-  if (focusPanel) {
+  if (focus && focusPanel) {
     await nextTick()
     panel.value?.focus()
   }
@@ -57,6 +57,7 @@ async function show(kind: NonNullable<typeof view.value>, answer?: string) {
     waiting.value = false
   }
 }
+onMounted(() => { if (props.expanded) void show('normal', undefined, false) })
 
 async function close() {
   view.value = null

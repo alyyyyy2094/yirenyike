@@ -3,7 +3,7 @@ import type { LearningTutoring } from '@/api/learningRuns'
 import LearningMarkdown from './LearningMarkdown.vue'
 import TutoringBfsExample from './TutoringBfsExample.vue'
 
-defineProps<{ records: LearningTutoring[]; disabled?: boolean; replyable?: LearningTutoring[]; showExamples?: boolean }>()
+defineProps<{ records: LearningTutoring[]; disabled?: boolean; replyable?: LearningTutoring[]; showExamples?: boolean; expandExamples?: boolean }>()
 const emit = defineEmits<{ followup: [record: LearningTutoring]; retry: [record: LearningTutoring] }>()
 const statusText: Partial<Record<LearningTutoring['status'], string>> = {
   pending: '正在生成回复。可以先继续学习，稍后回来查看。',
@@ -30,8 +30,8 @@ function sourceUrl(url: string | null) {
         <strong>结合相关资料补充</strong>
         <LearningMarkdown :content="record.result.supplementary_text" />
       </section>
-      <TutoringBfsExample v-if="showExamples && replyable?.includes(record) && record.result?.bfs_example"
-        :topic="record.result.bfs_example" />
+      <TutoringBfsExample v-if="showExamples && (expandExamples || replyable?.includes(record)) && record.result?.bfs_example"
+        :topic="record.result.bfs_example" :expanded="expandExamples" />
       <details v-if="record.result?.citations?.length || record.result?.supplementary_citations?.length || record.result?.retrieval">
         <summary>查看依据</summary>
         <ul v-if="record.result?.citations?.length">

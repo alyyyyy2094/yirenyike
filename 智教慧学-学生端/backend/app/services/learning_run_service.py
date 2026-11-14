@@ -899,6 +899,26 @@ class LearningRunService:
         await self.recover(db, student, attempt_id)
         return await self.attempt_result(db, student, attempt_id)
 
+    async def replace_assisted_check(self, db, student, attempt_id, body):
+        await self._lock_student(db, student)
+        attempt, run, activity = await self._attempt(db, student, attempt_id, True)
+        kind = "replace:" + attempt_id
+        prior, fingerprint = await self._command(db, student, run.id, kind, body)
+        if not prior:
+            self._version(run, body.expected_version)
+            current = await self._current(db, run)
+            if (run.status != "active" or current is None or current.id != activity.id
+                    or activity.mode != "independent_check" or attempt.status != "open" or not attempt.assisted):
+                raise HTTPException(409, "只有当前已使用帮助的独立验证题可以直接换题")
+            await self._catalog(db, run)
+            activity.status = attempt.status = "replaced"
+            await self._replacement(db, run, activity)
+            await self._advance(db, run)
+            run.version += 1
+            self._save_command(db, student, run, kind, body, fingerprint, attempt_id=attempt.id)
+            await db.commit()
+        return await self.read(db, student, run.id)
+
     async def attempt_result(self, db, student, attempt_id):
         attempt, run, activity = await self._attempt(db, student, attempt_id)
         result = {"run": await self.read(db, student, run.id), "receipt": self._receipt(attempt)}

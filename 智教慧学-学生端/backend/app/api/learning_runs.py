@@ -255,6 +255,11 @@ async def attempt_result(attempt_id: str, user=Depends(get_current_user), db: As
     return await LearningRunService().attempt_result(db, user["id"], attempt_id)
 
 
+@router.post("/attempts/{attempt_id}/replace")
+async def replace_assisted_check(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().replace_assisted_check(db, user["id"], attempt_id, data)
+
+
 @router.post("/attempts/{attempt_id}/retry-practice")
 async def retry_practice(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await LearningRunService().retry_practice(db, user["id"], attempt_id, data)

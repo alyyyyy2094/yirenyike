@@ -219,8 +219,10 @@ class KnowledgeTests(unittest.IsolatedAsyncioTestCase):
                               planning_input={'general_method': 'bfs'})
         question = '为什么要入队就标记？出队再标不行吗？'
         discovery = await self.knowledge.collect(self.db, run, question)
+        repeat = await self.knowledge.collect(self.db, run, 'P 为什么不能再入队？')
         queue = await self.knowledge.collect(self.db, run, '为什么用队列一层层往外走？')
         self.assertEqual(discovery['sources'][0]['resource_id'], 'public:bfs-discovery')
+        self.assertEqual(repeat['sources'][0]['resource_id'], 'public:bfs-discovery')
         self.assertIn('［D，D］', discovery['sources'][0]['body'])
         self.assertEqual(queue['sources'][0]['resource_id'], 'public:bfs-queue')
         self.assertIn('［C，D］', queue['sources'][0]['body'])

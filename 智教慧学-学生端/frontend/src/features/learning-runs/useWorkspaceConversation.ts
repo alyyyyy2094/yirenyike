@@ -1,0 +1,408 @@
+import { computed, nextTick, onScopeDispose, ref, watch, type Ref } from 'vue'
+import type { LearningActivity, LearningTutoring } from '@/api/learningRuns'
+import { findReference, type ReferenceResult } from '@/api/learningTools'
+import { useAuthStore } from '@/stores/auth'
+import { accountStorageKey, isCurrentAccount, accountSnapshot } from '@/utils/accountSession'
+import { conversationAnswer, conversationIntent } from './conversationIntent'
+import { matchesTutoringMode, tutoringAvailability, tutoringMode } from './tutoringFeedback'
+import type { LearningWorkspaceContext } from './useLearningWorkspace'
+
+type LocalTurn = {
+  id: string
+  at: string
+  text: string
+  reply?: string
+  reference?: ReferenceResult
+  example?: 'queue' | 'discovery'
+}
+
+export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: Ref<boolean>,
+  confirmGoal: () => Promise<void> | undefined) {
+  const {
+    currentRun, currentActivity, resultActivity, lastResult, view, goal, goalSession, courseId,
+    resolving, clarificationAnswer, disabled, sourceLoading, sourceBlocked, busy, reading, pending,
+    requestedTask, startSession, restoreGoalInput, clarify, tasks, activityOptions, tutorsFor, tutorDisabled,
+    followup, retryTutoring, relatedSources, tutoringActivity, closeTutoringDrawer, selectMobileTab,
+  } = ws
+  const auth = useAuthStore()
+  const draft = ref('')
+  const local = ref<LocalTurn[]>([])
+  const error = ref('')
+  const sendingText = ref('')
+  const sendState = ref('')
+  const selectedReply = ref<LearningTutoring>()
+  const selectedActivityId = ref('')
+  const input = ref<HTMLTextAreaElement | null>(null)
+  const messages = ref<HTMLElement | null>(null)
+  const questionCard = ref<HTMLElement | null>(null)
+  const context = computed(() => currentRun.value?.id ?? (!requestedTask.value && courseId.value ? 'goal:' + courseId.value : ''))
+  const storageKey = () => context.value ? accountStorageKey('workspace-conversation:v1:' + context.value) : null
+  let generation = 0
+  onScopeDispose(() => { generation++ })
+
+  watch([enabled, context, () => auth.token], () => {
+    generation++
+    draft.value = !currentRun.value ? goal.value : ''
+    error.value = ''
+    sendingText.value = ''
+    sendState.value = ''
+    selectedReply.value = undefined
+    selectedActivityId.value = ''
+    local.value = []
+    if (!enabled.value) return
+    try {
+      const key = storageKey()
+      const history = JSON.parse(key ? sessionStorage.getItem(key) ?? '[]' : '[]')
+      if (Array.isArray(history)) local.value = history.slice(-30)
+    } catch { /* 仍可读取服务端保存的辅导和任务。 */ }
+  }, { immediate: true, flush: 'sync' })
+
+  const records = computed(() => currentRun.value?.tutorings ?? [])
+  const timeline = computed(() => [
+    ...records.value.map(record => ({ id: record.id, at: record.created_at, record, local: null })),
+    ...local.value.map(turn => ({ id: turn.id, at: turn.at, record: null, local: turn })),
+  ].sort((a, b) => a.at.localeCompare(b.at)))
+  const clarifying = computed(() => {
+    const session = goalSession.value
+    if (!session || session.confirmed || session.pending || currentRun.value) return false
+    const reason = session.plan?.scope.reason
+    return session.status === 'clarify' && !session.plan || reason === 'sequence_ambiguous' || reason === 'section_unlocated'
+  })
+  const sessionTurns = computed(() => currentRun.value ? [] : goalSession.value?.turns ?? [])
+  watch(goal, value => {
+    if (enabled.value && !currentRun.value && !requestedTask.value) draft.value = value
+  })
+  const blocked = computed(() => !!sendingText.value || disabled.value || resolving.value
+    || sourceLoading.value || (!!requestedTask.value && !currentRun.value))
+  const activeQuestion = computed(() => {
+    const activity = currentActivity.value
+    return activity?.attempt?.status === 'open' && currentRun.value?.status === 'active' ? activity : null
+  })
+  const validation = computed(() => activeQuestion.value?.mode === 'independent_check' ? activeQuestion.value : null)
+  const helpRequest = ref<{ activityId: string; text: string }>()
+  watch([context, () => currentActivity.value?.id, enabled], () => {
+    helpRequest.value = undefined
+    selectedReply.value = undefined
+    selectedActivityId.value = ''
+  })
+
+  const isBfs = computed(() => currentRun.value?.confirmed_goal?.plan?.method === 'bfs')
+  const placeholder = computed(() => {
+    if (!currentRun.value) return clarifying.value ? '补充你的学习范围…' : '说出你的学习目标，或查教材…'
+    if (activeQuestion.value && !lastResult.value) return '输入答案，或说说你卡在哪一步…'
+    if (lastResult.value) return '追问刚才的答案，或继续下一题…'
+    return '问当前内容、查教材，或说「继续」…'
+  })
+
+  function addTurn(text: string, result: Omit<LocalTurn, 'id' | 'at' | 'text'>, at: string) {
+    local.value = [...local.value, { id: crypto.randomUUID(), at, text, ...result }].slice(-30)
+    try {
+      const key = storageKey()
+      if (key) sessionStorage.setItem(key, JSON.stringify(local.value))
+    } catch { /* 存储失败时仍显示当前对话。 */ }
+  }
+
+  function showMessages() {
+    void nextTick(() => messages.value?.scrollIntoView({ block: 'end' }))
+  }
+  function showActivity() {
+    void nextTick(() => questionCard.value?.scrollIntoView({ block: 'start' }))
+  }
+  function fill(text: string) {
+    draft.value = text
+    input.value?.focus()
+  }
+
+  function tutorActivity() {
+    const run = currentRun.value
+    if (!run) return null
+    if (validation.value) return validation.value
+    const selected = run.activities.find(item => item.id === selectedActivityId.value)
+    if (selected && tutoringMode(run, selected)) return selected
+    return resultActivity.value ?? currentActivity.value ?? [...run.activities].reverse().find(item => item.attempt?.status === 'synced') ?? null
+  }
+
+  async function ask(activity: LearningActivity, text: string) {
+    const run = currentRun.value
+    const mode = run && tutoringMode(run, activity)
+    if (!mode || !run) {
+      error.value = activity.answer_format === 'fields' && activity.attempt?.answer_saved
+        ? '可以回看这道填空题的规则解析，也可以输入「查教材」。'
+        : '请先进入当前活动，再问这一步。'
+      return false
+    }
+    if (tutorDisabled(activity.id)) {
+      error.value = tutoringAvailability(run, activity.id) || '当前操作未结束，请稍后再发。'
+      return false
+    }
+    const compatible = tutorsFor(activity.id).filter(record => matchesTutoringMode(record, activity, mode))
+    if (compatible.some(row => row.status === 'pending' && Date.parse(row.created_at) + 90_000 > Date.now())) {
+      error.value = '上一条辅导正在生成，可以读取最新对话。'
+      return false
+    }
+    const parent = compatible.find(record => record.id === selectedReply.value?.id)
+      ?? [...compatible].reverse().find(record => record.status === 'completed' && record.result)
+    const result = parent ? await followup(parent, text) : await tasks.tutor(
+      activity.attempt?.id ?? activity.id, activity.attempt ? 'attempts' : 'activities',
+      mode === 'hint' ? 'hint' : 'explanation', text, relatedSources.value)
+    if (result) {
+      selectedReply.value = undefined
+      selectedActivityId.value = ''
+    }
+    return !!result
+  }
+
+  async function openActivity() {
+    closeTutoringDrawer()
+    const run = await tasks.enter()
+    if (run && run.status === 'active' && run.current_activity_id && !view.value && !pending.value) {
+      // 服务端可能在发现已曝光验证题后返回新的活动。只读取实际当前活动。
+      return await tasks.enter()
+    }
+    return run
+  }
+
+  async function nextActivity() {
+    const run = currentRun.value
+    const activity = currentActivity.value
+    if (!run) return false
+    selectedReply.value = undefined
+    selectedActivityId.value = ''
+    if (run.status === 'paused') {
+      if (!await tasks.control('resume')) return false
+      return !!await openActivity()
+    }
+    if (run.status === 'awaiting_confirmation') {
+      if (!await tasks.control('confirm')) return false
+      return !!await openActivity()
+    }
+    if (run.status !== 'active' || !activity) {
+      error.value = '当前任务没有下一项活动，可以查看学习结果或开始新目标。'
+      return false
+    }
+    if (activeQuestion.value) {
+      if (validation.value?.attempt?.assisted && validation.value.attempt.id) {
+        const replaced = await tasks.replaceAssistedCheck(validation.value.attempt.id)
+        if (!replaced) return false
+        if (replaced.status === 'active') await openActivity()
+        return true
+      }
+      if (!view.value || lastResult.value) return !!await openActivity()
+      error.value = '请先作答。选择题可以直接输入「我选 B」。'
+      return false
+    }
+    if (view.value?.activityId === activity.id && activity.mode === 'learn') {
+      error.value = '读完后说「我读完了」，就可以继续。'
+      return false
+    }
+    return !!await openActivity()
+  }
+
+  async function send(text = draft.value, confirmedHelp = false) {
+    text = text.trim()
+    if (!text || blocked.value) return
+    let account: ReturnType<typeof accountSnapshot>
+    try { account = accountSnapshot() } catch { return }
+    const started = generation
+    const current = () => started === generation && isCurrentAccount(account)
+    const submittedDraft = draft.value
+    const turnAt = new Date().toISOString()
+    const run = currentRun.value
+    const activity = currentActivity.value
+    const hasQuestion = !!activeQuestion.value && view.value?.activityId === activity?.id && !lastResult.value
+    const answer = hasQuestion ? conversationAnswer(text, activityOptions.value.map(option => option.key),
+      view.value?.content.answer_fields?.length ?? 0) : undefined
+    const intent = conversationIntent(text)
+    const target = tutorActivity()
+    error.value = ''
+    if (!confirmedHelp && validation.value && !validation.value.attempt?.assisted && (
+      intent === 'help' || intent === 'reference' || (intent === 'example' && isBfs.value) ||
+      (intent === 'question' && !answer && target?.id === validation.value.id)
+    )) {
+      helpRequest.value = { activityId: validation.value.id, text }
+      return
+    }
+    helpRequest.value = undefined
+    sendingText.value = text
+    sendState.value = '正在处理…'
+    if (run) await selectMobileTab('study')
+    if (!current()) return
+    try {
+      let sent = false
+      let next = false
+      let localReply: Omit<LocalTurn, 'id' | 'at' | 'text'> | undefined
+      if (answer) {
+        selectedReply.value = undefined
+        selectedActivityId.value = ''
+        sent = !!await tasks.submit(answer)
+        if (sent) localReply = { reply: '已提交作答。' }
+        next = sent
+      } else if (intent === 'reference' || intent === 'example') {
+        if (intent === 'example' && !isBfs.value) {
+          error.value = '这里可以展开 BFS 演算。其他内容可以说「查教材」或直接提问。'
+          return
+        }
+        if (validation.value && !validation.value.attempt?.assisted) {
+          if (!await tasks.help() || !current()) return
+        }
+        if (intent === 'reference') {
+          sendState.value = '正在查找公开教材…'
+          showMessages()
+          const topic = /^(?:请)?(?:(?:帮我|给我)?(?:查找|查一下|查一查|查|搜|找|看看|看一下)(?:一下)?|参考)(?:本节|这节|的|一下|一下本节)*(?:教材|参考资料|公开资料)$/.test(text.replace(/[。！!？?]+$/, ''))
+            ? run?.confirmed_goal?.plan.scope.section_name ?? run?.goal ?? goalSession.value?.plan?.scope.section_name ?? '' : text
+          if (!topic) { error.value = '请说一下要查的知识点，例如「查一下 BFS 的教材」。'; return }
+          localReply = { reference: await findReference(topic.slice(0, 120)) }
+        } else {
+          localReply = { reply: '跟着这张示意图看一遍，留意顶点第一次入队的时机。', example: 'discovery' }
+        }
+        sent = true
+      } else if (!run) {
+        if (intent === 'next' && !goalSession.value?.plan && ws.resumableRun.value) {
+          await tasks.open(ws.resumableRun.value)
+          return
+        }
+        if (!courseId.value || sourceBlocked.value || goalSession.value?.pending) {
+          error.value = '请先核对学习来源，或读取上次提交的目标。'
+          return
+        }
+        if (goalSession.value?.plan && intent === 'next') {
+          if (goalSession.value.confirmed || goalSession.value.plan.reading_offer || clarifying.value) {
+            error.value = '请在目标卡核对范围，再选择要继续的安排。'
+            return
+          }
+          await confirmGoal()
+          if (current()) {
+            if (goalSession.value?.confirmed) {
+              if (draft.value === submittedDraft) draft.value = ''
+            } else error.value = '请在目标卡核对范围和安排。'
+          }
+        } else if (clarifying.value) {
+          const session = goalSession.value!
+          if (!session.remaining_turns || (session.daily_limit && !session.remaining_daily)) {
+            error.value = '本次澄清次数已用完，可以从目标卡修改目标。'
+            return
+          }
+          clarificationAnswer.value = text
+          if (session.plan?.scope.reason === 'sequence_ambiguous' && !/^第\d+步补充/.test(text)) {
+            const step = (session.plan.clauses?.findIndex(item => item.scope.status !== 'resolved') ?? -1) + 1
+            if (step) clarificationAnswer.value = '第' + step + '步补充' + text
+          }
+          await clarify()
+          if (current() && !clarificationAnswer.value && draft.value === submittedDraft) draft.value = ''
+        } else {
+          restoreGoalInput(text)
+          await startSession()
+          if (current() && draft.value === submittedDraft && !ws.error.value) draft.value = ''
+        }
+        return
+      } else if (intent === 'next') {
+        sent = await nextActivity()
+        next = sent
+        if (sent) localReply = { reply: currentRun.value?.status === 'active' ? '继续当前学习安排。' : '请看当前任务结果。' }
+      } else if (intent === 'practice') {
+        if (lastResult.value?.canRetryPractice && run.status === 'active' && !pending.value) {
+          selectedReply.value = undefined
+          selectedActivityId.value = ''
+          sent = !!await tasks.retryPractice(lastResult.value.receipt.id)
+          next = sent
+        } else {
+          error.value = '当前没有可追加的练习，可以输入「继续」查看当前安排。'
+        }
+      } else if (intent === 'read') {
+        if (activity?.mode !== 'learn' || view.value?.activityId !== activity.id) {
+          error.value = '请先进入阅读，再回复「我读完了」。'
+          return
+        }
+        sent = !!await tasks.acknowledgeAndEnter()
+        next = sent
+        if (sent) localReply = { reply: '已记录阅读完成。' }
+      } else if (intent === 'help' && activeQuestion.value) {
+        sent = !!await tasks.help()
+        if (sent && ws.hint.value) localReply = { reply: ws.hint.value }
+      } else if (target) {
+        sendState.value = '学习助手正在准备回复…'
+        showMessages()
+        sent = await ask(target, text)
+      } else {
+        error.value = '可以用「继续」打开当前活动，或输入要查的教材主题。'
+      }
+      if (!current() || !sent) return
+      if (localReply) addTurn(text, localReply, turnAt)
+      if (draft.value === submittedDraft) draft.value = ''
+      if (next) showActivity()
+      else showMessages()
+    } catch {
+      if (current()) error.value = '这次没有收到学习工具的结果，可以再试一次。'
+    } finally {
+      if (current()) { sendingText.value = ''; sendState.value = '' }
+    }
+  }
+
+  async function confirmHelp() {
+    const request = helpRequest.value
+    if (request && request.activityId === validation.value?.id) await send(request.text, true)
+  }
+  function cancelHelp(restoreFocus = true) {
+    helpRequest.value = undefined
+    if (restoreFocus) input.value?.focus({ preventScroll: true })
+  }
+  function selectReply(record: LearningTutoring) {
+    selectedActivityId.value = record.activity_id
+    selectedReply.value = record
+    input.value?.focus({ preventScroll: true })
+  }
+  function canReply(record: LearningTutoring) {
+    const run = currentRun.value
+    const activity = run?.activities.find(item => item.id === record.activity_id)
+    return !!run && !!activity && (!validation.value || activity.id === validation.value.id)
+      && matchesTutoringMode(record, activity, tutoringMode(run, activity))
+  }
+  function focusTutor() {
+    const activity = tutoringActivity.value
+    if (!activity) return
+    selectedActivityId.value = activity.id
+    selectedReply.value = undefined
+    const record = [...tutorsFor(activity.id)].reverse().find(item => item.status === 'completed')
+    if (record && canReply(record)) selectReply(record)
+    else input.value?.focus({ preventScroll: true })
+  }
+  async function retryReply(record: LearningTutoring) {
+    if (!canReply(record) || blocked.value || tutorDisabled(record.activity_id)) return
+    const started = generation
+    sendingText.value = record.student_question
+    sendState.value = '学习助手正在准备回复…'
+    try {
+      await retryTutoring(record)
+      if (started === generation) showMessages()
+    } finally {
+      if (started === generation) { sendingText.value = ''; sendState.value = '' }
+    }
+  }
+
+  // 刷新优先恢复已经进入的活动。待开始的后续题留在原回执下，由学生继续。
+  const restoredActivity = ref('')
+  const restoredResult = ref('')
+  watch([enabled, () => currentRun.value?.id, busy, reading], async ([active, runId, writing, fetching]) => {
+    if (!active || !runId || writing || fetching || pending.value || view.value || lastResult.value || sendingText.value) return
+    const run = currentRun.value!
+    const activity = currentActivity.value
+    if (run.status === 'active' && activity && (activity.status === 'in_progress'
+      || (activity.position === 0 && activity.mode === 'learn'))) {
+      const key = runId + ':' + activity.id
+      if (restoredActivity.value === key) return
+      restoredActivity.value = key
+      await openActivity()
+      return
+    }
+    const previous = [...run.activities].reverse().find(item => item.attempt?.answer_saved)
+    if (!previous || (activity && activity.position !== previous.position + 1)
+      || restoredResult.value === previous.attempt?.id) return
+    restoredResult.value = previous.attempt!.id
+    await tasks.readResult(previous.attempt!.id)
+  }, { flush: 'post' })
+  watch([context, () => auth.token], () => { restoredActivity.value = ''; restoredResult.value = '' })
+
+  return { compose: draft, blocked, error, input, messages, questionCard, timeline, sessionTurns,
+    placeholder, validation, helpRequest, selectedReply, sendState,
+    fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply }
+}
