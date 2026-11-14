@@ -171,9 +171,9 @@ function tutoringCount(activityId: string) {
         <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn" :class="{ primary: !lastResult.canRetryPractice }" :disabled="disabled" @click="tasks.enter">
           {{ currentActivity.mode === 'independent_check' ? (lastResult.canRetryPractice ? '直接去验证' : '进入下一题验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
         </button>
-        <button v-if="lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
+        <button v-if="!resultActivity?.diagnostic_check && lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
         <button v-if="lastResult.receipt.status === 'synced' && resultActivity && resultActivity.answer_format !== 'fields'"
-          @click="openTutoring(resultActivity.id)"><MessageCircle :size="14" />问 AI 讲解这次作答</button>
+          @click="openTutoring(resultActivity.id)"><MessageCircle :size="14" />{{ resultActivity.diagnostic_check ? '问 AI 找卡点' : '问 AI 讲解这次作答' }}</button>
       </div>
     </section>
 
@@ -218,10 +218,10 @@ function tutoringCount(activityId: string) {
             <button v-if="activity.attempt?.answer_saved" :disabled="busy || reading || resultLoading" @click="readResult(activity.attempt.id)">
               {{ resultLoading ? '正在读取…' : '查看结果' }}
             </button>
-            <button v-if="activity.attempt?.answer_saved && activity.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(activity.attempt.id)">
+            <button v-if="activity.attempt?.answer_saved && activity.answer_format !== 'fields' && !activity.diagnostic_check" :disabled="disabled" @click="openDiagnosis(activity.attempt.id)">
               诊断{{ diagnosesFor(activity.attempt.id).length ? ` (${diagnosesFor(activity.attempt.id).length})` : '' }}
             </button>
-            <button v-if="!activity.attempt?.answer_saved || activity.answer_format !== 'fields'" @click="openTutoring(activity.id)">辅导{{ tutoringCount(activity.id) ? ` (${tutoringCount(activity.id)})` : '' }}</button>
+            <button v-if="!activity.attempt?.answer_saved || activity.answer_format !== 'fields'" @click="openTutoring(activity.id)">{{ activity.diagnostic_check ? '辅导和小测' : '辅导' }}{{ tutoringCount(activity.id) ? ` (${tutoringCount(activity.id)})` : '' }}</button>
           </div>
         </li>
       </ol>

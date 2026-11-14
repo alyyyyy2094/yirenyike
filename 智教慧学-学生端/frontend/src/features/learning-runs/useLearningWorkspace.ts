@@ -394,6 +394,11 @@ export function useLearningWorkspace() {
   async function end() { await tasks.control('end'); endConfirm.value = false }
 
   function openDiagnosis(attemptId: string) {
+    const activity = currentRun.value?.activities.find(item => item.attempt?.id === attemptId)
+    if (activity?.diagnostic_check) {
+      openTutoring(activity.id)
+      return
+    }
     diagnosisAttemptId.value = attemptId
     resetSectionDiagnosis()
     diagnosisOpen.value = true
@@ -404,6 +409,8 @@ export function useLearningWorkspace() {
     resetSectionDiagnosis()
   }
   function openTutoring(activityId: string) {
+    if (diagnosisOpen.value) closeDiagnosisDrawer()
+    historyOpen.value = false
     tutoringActivityId.value = activityId
     tutoringOpen.value = true
   }

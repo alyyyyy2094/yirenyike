@@ -88,6 +88,7 @@ export interface LearningActivity {
   title: string
   resource_version: string
   answer_format?: 'fields' | null
+  diagnostic_check?: 'bfs' | 'tree' | null
   attempt: LearningReceipt | null
 }
 export interface LearningDecision {

@@ -237,6 +237,7 @@ class LearningRunService:
         current = next((a.id for a in activities if a.status in ("pending", "in_progress")), None)
         from app.services.learning_diagnosis_service import public_diagnosis
         from app.services.learning_tutoring_service import public_tutoring
+        from app.services.learning_traversal_diagnosis import traversal_family
         tutorings = (await db.execute(select(LearningTutoring).where(LearningTutoring.stu_id == student,
             LearningTutoring.run_id == run.id).order_by(LearningTutoring.started_at).execution_options(populate_existing=True))).scalars().all()
         diagnoses = (await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id == student,
@@ -268,6 +269,14 @@ class LearningRunService:
                                      title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",
                                      resource_version=a.resource_version,
                                      answer_format="fields" if a.resource_id in resources and resources[a.resource_id].content.get("answer_fields") else None,
+                                     diagnostic_check=(
+                                         traversal_family(resources[a.resource_id].content)
+                                         if run.scope.startswith("node:") and a.resource_id in resources
+                                         and resources[a.resource_id].reviewed
+                                         and resources[a.resource_id].version == a.resource_version
+                                         and a.id in attempts and attempts[a.id].status == "synced"
+                                         and attempts[a.id].correct is False else None
+                                     ),
                                      attempt=self._receipt(attempts[a.id]) if a.id in attempts else None) for a in activities])
 
     def _explanation(self, run):

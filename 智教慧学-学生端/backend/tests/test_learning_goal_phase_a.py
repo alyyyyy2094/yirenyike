@@ -21,8 +21,10 @@ from app.models.learning_run import LearningAttempt, LearningGoalSession, Learni
 from app.models.mistake_pattern import MistakePattern
 from app.models.stuck_point import StuckPoint
 from app.models.user import Student
+from app.models import ExerciseRecord
 from app.schemas.learning_goal import ConfirmGoal, GoalSummary
 from app.services.learning_confirmed_goal import confirmed_from_plan
+from app.services.learning_stack_diagnosis import teaching_summary
 from app.services.learning_goal_plan import build_goal_plan, scope_refs
 from app.services.learning_target_service import build_index
 from app.services.learning_verification_rules import generate_variants
@@ -317,6 +319,72 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("未计独立通过", route["steps"][0]["reason"])
                     generic = await self.confirm(await self.goal(f"复习 {sections[0]}"))
                     self.assertEqual((await self.route(generic))["steps"][0]["state"], "start")
+
+    async def test_traversal_quiz_automatically_diagnoses_only_saved_answers(self):
+        from test_learning_diagnosis import DiagnosisStub
+        self.load_textbook_snapshot()
+        for goal, method, keys, available in (
+            ("手推 BFS 遍历", "bfs", ("bfs_queue", "bfs_discovery"), True),
+            ("练二叉树的中序遍历", "inorder", ("tree_order", "tree_trace"), True),
+            ("练二叉树的后序遍历", "postorder", ("tree_order", "tree_trace"), False),
+        ):
+            with self.subTest(method=method):
+                planned = await self.confirm(await self.goal(goal))
+                step = (await self.route(planned))["next_step"]
+                run = await self.adopt(await self.req("runs", self.create_body(planned, step)))
+                run = await self.ack((await self.enter(run))["run"])
+                run = (await self.enter(run))["run"]
+                attempt = next(a["attempt"]["id"] for a in run["activities"] if a["attempt"])
+                await self.req(f"attempts/{attempt}/diagnose", self.cmd(run), 409)
+                run = await self.answer(run, wrong=True, method=method)
+                self.assertTrue(next(a["diagnostic_check"] for a in run["activities"] if a["attempt"]))
+                before = (run["current_activity_id"], run["independent_passed"],
+                          self.session.query(ExerciseRecord).count())
+                stub = DiagnosisStub()
+
+                async def reply(payload):
+                    result = await stub.diagnose(payload)
+                    if not available:
+                        return None
+                    teaching = payload["model_input"]["teaching_context"]
+                    result["proposal"].update(summary=teaching_summary(teaching), skill_gaps=[dict(
+                        skill_id=keys[1], statement="可能需要核对这一步的操作。",
+                        supporting_evidence_ids=[attempt], uncertainty="单次作答仍需再核对。", confidence="low",
+                    )])
+                    return result
+
+                with patch("app.services.learning_diagnosis_service.PlanningClient.diagnose", side_effect=reply):
+                    run = (await self.req(f"attempts/{attempt}/diagnose", self.cmd(run)))["run"]
+                    item = run["diagnoses"][0]
+                    checks = item["result"]["skill_checks"]
+                    self.assertEqual([row["id"] for row in checks], list(keys))
+                    self.assertTrue(all(set(row) == {"id", "skill_id", "question", "options"}
+                                        and len({opt["text"] for opt in row["options"]}) == 4 for row in checks))
+                    self.assertEqual(stub.payloads, [])
+                    from app.models.learning_run import LearningDiagnosis
+                    private = self.session.get(LearningDiagnosis, item["id"]).model_input["skill_checks"]
+                    body = self.cmd(run, answers={keys[0]: private[0]["expected"], keys[1]:
+                        next(value for value in "ABCD" if value != private[1]["expected"])})
+                    endpoint = f"diagnoses/{item['id']}/checks"
+                    self.uid = 102
+                    await self.req(endpoint, body, 404)
+                    self.uid = 101
+                    await self.req(endpoint, dict(body, answers={keys[0]: "A", "unknown": "B"}), 409)
+                    returned = (await self.req(endpoint, body))["run"]
+                    self.assertEqual((await self.req(endpoint, body))["run"]["diagnoses"], returned["diagnoses"])
+                    self.assertEqual(len(stub.payloads), 1)
+                context = stub.payloads[0]["model_input"]["teaching_context"]
+                self.assertEqual([row["correct"] for row in context["assessment"]["skills"]], [True, False])
+                self.assertNotIn("skill_checks", stub.payloads[0])
+                self.assertEqual([row["evidence_id"] for row in stub.payloads[0]["model_input"]["evidence"]], [attempt])
+                self.assertEqual([row["correct"] for row in returned["diagnoses"][0]["result"]["assessment"]["skills"]],
+                                 [True, False])
+                if available:
+                    self.assertTrue(returned["diagnoses"][-1]["result"]["analysis_after_checks"])
+                else:
+                    self.assertEqual(returned["diagnoses"][-1]["status"], "failed")
+                self.assertEqual((returned["current_activity_id"], returned["independent_passed"],
+                                  self.session.query(ExerciseRecord).count()), before)
 
     async def test_pilot_skips_related_material_not_visible_to_this_student(self):
         self.load_textbook_snapshot()

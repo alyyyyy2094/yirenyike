@@ -4,6 +4,7 @@ import { Send, X } from 'lucide-vue-next'
 import type { LearningTutoring } from '@/api/learningRuns'
 import { displayActivityTitle } from './displayTitle'
 import LearningTutoringHistory from './LearningTutoringHistory.vue'
+import TutoringDiagnosticCheck from './TutoringDiagnosticCheck.vue'
 import { matchesTutoringMode, tutoringAvailability, tutoringMode } from './tutoringFeedback'
 import { useLearningWorkspaceContext } from './workspaceContext'
 
@@ -136,6 +137,8 @@ async function retry(record: LearningTutoring) {
         <LearningTutoringHistory :records="records" :replyable="compatible" :disabled="!canCompose || sending"
           :show-examples="mode === 'reading' || mode === 'submitted'"
           @followup="replyTo" @retry="retry" />
+        <TutoringDiagnosticCheck v-if="mode === 'submitted' && activity.diagnostic_check && activity.attempt"
+          :key="activity.attempt.id" :attempt-id="activity.attempt.id" />
         <p v-if="outgoing" class="tutor-outgoing"><small>你</small>{{ outgoing }}</p>
         <p v-if="sending && !pendingFresh" class="tutor-empty" role="status">正在准备回复…</p>
       </template>
