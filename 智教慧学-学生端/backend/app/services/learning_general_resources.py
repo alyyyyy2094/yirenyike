@@ -14,6 +14,7 @@ from app.core.account_scope import visible
 from app.models.document_chunk import DocumentChunkRow
 from app.models.learning_run import LearningCatalog, LearningExposure, LearningResource
 from app.models.question import Question
+from app.schemas.learning_goal import GoalCapabilityStep, GoalMaterialAnchor
 from app.schemas.learning_target import TargetCandidate
 from app.services.learning_capabilities import CAPABILITIES, capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
@@ -24,6 +25,7 @@ from app.services.learning_verification_rules import (
     has_verification_rule,
     instance_content,
     method_rule_id,
+    rule_meta,
 )
 
 ALLOWED_CAPABILITY_IDS = frozenset(
@@ -57,6 +59,7 @@ class GeneralPlan:
 class ConfirmedInputs:
     reading: list[tuple[DocumentChunkRow, str]]
     variants: list[VerificationInstance]
+    materials: tuple[tuple[GoalMaterialAnchor, list[tuple[DocumentChunkRow, str]]], ...] = ()
 
 
 def general_policy(capability, has_practice: bool, has_verification: bool = False,
@@ -168,7 +171,7 @@ async def _upsert_resource(db, *, course, scope: str, code: str, title: str, kin
     return row
 
 
-async def textbook_rows(db, course, student: int, section_name: str, method: str = "") -> list:
+async def textbook_rows(db, course, student: int, section_name: str, method: str = "", *, excerpt: str | None = None) -> list:
     """按可见性、小节和教材中的具体方法段落筛选。"""
     chunks = (await db.execute(
         select(DocumentChunkRow).where(
@@ -178,7 +181,9 @@ async def textbook_rows(db, course, student: int, section_name: str, method: str
             DocumentChunkRow.chunk_metadata["chapter_path"].astext.like(f"%{section_name}%"),
         ).order_by(DocumentChunkRow.id).execution_options(populate_existing=True)
     )).scalars().all()
-    rows = [(chunk, body) for chunk in chunks if (body := reading_excerpt(chunk.chunk_text or "", method))]
+    from app.services.learning_goal_capabilities import select_excerpt
+    rows = [(chunk, body) for chunk in chunks if (body := select_excerpt(chunk.chunk_text or "", excerpt)
+            if excerpt is not None else reading_excerpt(chunk.chunk_text or "", method))]
     # 重叠切片优先用更完整的同方法段落，保留原切片身份用于重核。
     return sorted(rows, key=lambda row: -len(row[1])) if method else rows
 
@@ -360,7 +365,7 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
 
 
 async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate, seed: str, *,
-                           method: str, reading_only: bool) -> ConfirmedInputs:
+                           method: str, reading_only: bool, capability_step: GoalCapabilityStep | None = None) -> ConfirmedInputs:
     """路线和建任务共用只读预检，复用同批可见教材与未见规则变式。"""
     if candidate.capability_id not in ALLOWED_CAPABILITY_IDS:
         raise HTTPException(409, "该小节缺少已审核的验证规则")
@@ -368,18 +373,55 @@ async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate,
         raise HTTPException(409, "课程缺少学习目录，不能开始任务")
     if method and not reading_only and not method_rule_id(candidate.capability_id, method):
         raise HTTPException(409, "所选方法没有匹配的验证规则")
-    reading = await textbook_rows(db, course, student, candidate.section_name, method)
+    materials = []
+    if capability_step:
+        current_rule = (method_rule_id(candidate.capability_id, method) if method else
+                        rule_meta(candidate.capability_id)[0] if has_verification_rule(candidate.capability_id) else None)
+        if not reading_only and (not capability_step.rule_id or current_rule != capability_step.rule_id):
+            raise HTTPException(409, "独立验证规则与确认版本不一致，请重新核对目标")
+        for anchor in capability_step.materials:
+            rows = await textbook_rows(db, course, student, anchor.section_name, method, excerpt=anchor.excerpt)
+            if anchor.role == "primary" and not rows:
+                raise HTTPException(409, "缺少本人可见且匹配的主教材")
+            if rows:
+                materials.append((anchor, rows))
+        reading = materials[0][1] if materials else []
+    else:
+        reading = await textbook_rows(db, course, student, candidate.section_name, method)
     if not reading:
         raise HTTPException(409, "缺少本人可见且匹配的教材")
     if reading_only:
-        return ConfirmedInputs(reading, [])
+        return ConfirmedInputs(reading, [], tuple(materials))
     seen = await exposed_rule_variants(db, student, course.course_id)
     try:
         variants = generate_variants(candidate.capability_id, 6, seed, method=method or None,
                                      excluded=seen, minimum=3 if method else 2)
     except ValueError:
         raise HTTPException(409, "缺少足够的未见独立验证变式") from None
-    return ConfirmedInputs(reading, variants)
+    return ConfirmedInputs(reading, variants, tuple(materials))
+
+
+async def _capability_readings(db, course, candidate, prepared: ConfirmedInputs, method: str, limit: int):
+    result = []
+    for anchor, rows in prepared.materials:
+        selected = rows[:limit]
+        chunk_ids = [chunk.id for chunk, _ in selected]
+        content = {
+            "body": _merge_textbook_bodies(selected, anchor.section_name),
+            "source": {"kind": "textbook_chunk", "chunk_id": chunk_ids[0], "chunk_ids": chunk_ids,
+                       "chapter_path": (selected[0][0].chunk_metadata or {}).get("chapter_path"),
+                       "anchor": anchor.model_dump()},
+        }
+        if method:
+            content["method"] = method
+        digest = sha256(json.dumps(content, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:28]
+        result.append(await _upsert_resource(
+            db, course=course, scope=f"node:{candidate.node_uid}", code=f"goal-reading:{digest}",
+            title=f"{anchor.section_name} · {'主教材' if anchor.role == 'primary' else '相关教材'}",
+            kind="material", content=content, modes=["learn"], difficulty=None, minutes=4,
+            review_source="general-textbook-v1",
+        ))
+    return result
 
 
 async def prepare_general(db, course, student: int, candidate: TargetCandidate,
@@ -408,8 +450,10 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         reading_limit, practice_limit = 3, 5
     if method and not reading_only and not method_rule_id(candidate.capability_id, method):
         raise HTTPException(409, "所选方法没有匹配的验证规则")
-    reading = await _reading_resources(db, course, student, candidate, 1 if method else reading_limit, method,
-                                       prepared=prepared)
+    limit = 1 if method else reading_limit
+    reading = (await _capability_readings(db, course, candidate, prepared, method, limit)
+               if prepared and prepared.materials else
+               await _reading_resources(db, course, student, candidate, limit, method, prepared=prepared))
     practice = ([] if method or reading_only else
                 await _practice_resources(db, course, candidate, capability, practice_limit))
     verification = not reading_only and has_verification_rule(candidate.capability_id)

@@ -302,7 +302,8 @@ class LearningGoalService:
 
         try:
             _, graph_data, _ = await load_scope(db, course_id)
-            return build_goal_plan(build_index(graph_data), course_id, texts, summary)
+            return build_goal_plan(build_index(graph_data), course_id, texts, summary,
+                                   capability_mode=settings.GOAL_CAPABILITY_MODE)
         except (RuntimeError, ValueError, KeyError, TypeError):
             return None
 

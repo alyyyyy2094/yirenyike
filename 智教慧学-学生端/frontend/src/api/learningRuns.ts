@@ -277,6 +277,8 @@ export interface GoalPlan {
   scope: GoalScope
   excluded: GoalScopeOption[]
   ordered: boolean
+  reading_offer?: boolean
+  focus_capability?: string | null
   clauses?: {
     quote: string
     action: string
@@ -324,6 +326,7 @@ export interface ConfirmedGoal {
   version: number
   plan: GoalPlan
   selections?: GoalConfirmedSelection[]
+  capability_steps?: GoalCapabilityStep[]
   minutes: number
   reading_only: boolean
 }
@@ -346,6 +349,16 @@ export interface ConfirmedGoalStep {
   action_option_id?: string | null
   method?: GoalMethod | ''
   capability_id?: string | null
+  capability?: GoalCapabilityStep | null
+}
+
+export interface GoalCapabilityStep {
+  capability_id: string
+  version: string
+  label: string
+  rule_id: string | null
+  reading_only: boolean
+  materials: { section_uid: string; section_name: string; role: 'primary' | 'related' }[]
 }
 export interface ConfirmedGoalRoute {
   version: number

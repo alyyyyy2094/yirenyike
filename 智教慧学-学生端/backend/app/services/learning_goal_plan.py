@@ -228,7 +228,7 @@ def _sequence_parts(text: str) -> list[str]:
 
 
 def _plan_sequence(index, course_id: int, parts: list[str], summary: GoalSummary,
-                   excluded_uids: set[str]) -> tuple[GoalScope, list[GoalClause], str]:
+                   excluded_uids: set[str], capability_mode: str) -> tuple[GoalScope, list[GoalClause], str]:
     clauses = []
     for part in parts:
         action = CLAUSE_ACTION.search(part)
@@ -238,7 +238,8 @@ def _plan_sequence(index, course_id: int, parts: list[str], summary: GoalSummary
             "object": "", "action": action, "search_terms": [],
             "constraints": [item for item in summary.constraints if item.quote in part],
         })
-        draft = build_goal_plan(index, course_id, [part], sub_summary, _split_sequence=False)
+        draft = build_goal_plan(index, course_id, [part], sub_summary, _split_sequence=False,
+                                capability_mode=capability_mode)
         eligible = [ref for ref in scope_refs(draft.scope) if ref.uid not in excluded_uids]
         scope = draft.scope
         if scope.status == "resolved" and any(ref.uid in excluded_uids for ref in scope_refs(scope)):
@@ -248,7 +249,7 @@ def _plan_sequence(index, course_id: int, parts: list[str], summary: GoalSummary
             scope = scope.model_copy(update={"options": eligible})
         method_blockers = [draft.method_question] if draft.method_options else []
         clauses.append(GoalClause(quote=part, action=action, method=draft.method, scope=scope,
-                                  verification_gap=draft.verification_gap or "",
+                                  verification_gap=draft.verification_gap or "", focus_capability=draft.focus_capability,
                                   blockers=[*draft.blockers, *method_blockers]))
     for number, clause in enumerate(clauses, 1):
         scope = clause.scope
@@ -267,11 +268,16 @@ def _plan_sequence(index, course_id: int, parts: list[str], summary: GoalSummary
                              message=f"第 {number} 步的独立验证暂未开放。"), clauses, clause.verification_gap
     kinds = {clause.scope.kind for clause in clauses}
     refs = [ref for clause in clauses for ref in scope_refs(clause.scope)]
+    modern = capability_mode == "course" and kinds == {"section"}
+    distinct = {(clause.scope.section_uid, clause.method, clause.focus_capability) for clause in clauses}
+    if len(refs) > 50:
+        return GoalScope(status="unsupported", kind="unknown", reason="sequence_too_long",
+                         message="本次顺序目标最多安排 50 步，请拆成几次确认。"), clauses, ""
     if (len(kinds) != 1 or not kinds <= {"chapter", "section"}
-            or len(refs) != len({ref.uid for ref in refs})):
+            or (len(distinct) != len(clauses) if modern else len(refs) != len({ref.uid for ref in refs}))):
         return GoalScope(status="unsupported", kind="unknown", reason="sequence_mixed",
                          message="暂不能按原顺序执行章、节混排或同一小节的重复步骤。"), clauses, ""
-    if any(clause.method for clause in clauses):
+    if any(clause.method for clause in clauses) and not modern:
         return GoalScope(status="unsupported", kind="unknown", reason="sequence_methods",
                          message="两步以上的目标已保留。逐步指定算法的路线暂未开放；如需现在开始，可分别提交。"), clauses, ""
     return GoalScope(
@@ -281,7 +287,7 @@ def _plan_sequence(index, course_id: int, parts: list[str], summary: GoalSummary
 
 
 def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummary,
-                    *, _split_sequence: bool = True) -> GoalPlan:
+                    *, _split_sequence: bool = True, capability_mode: str = "off") -> GoalPlan:
     scope_text = ""
     action = summary.action
     methods: set[str] = set()
@@ -380,9 +386,10 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     blockers = [f"请明确如何处理排除要求：「{item}」。" for item in unhandled_exclusions]
     excluded_uids = _excluded_section_uids(index, excluded)
     goal_clauses: list[GoalClause] = []
+    focus_capability = None
     gap = ""
     if sequence_parts:
-        scope, goal_clauses, gap = _plan_sequence(index, course_id, sequence_parts, summary, excluded_uids)
+        scope, goal_clauses, gap = _plan_sequence(index, course_id, sequence_parts, summary, excluded_uids, capability_mode)
         recall = GoalRecall()
         methods.clear()
     else:
@@ -403,7 +410,13 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
                 scope = scope.model_copy(update={"reason": "focused_target"})
                 methods.clear()
                 gap = focus_gap_message(focused)
-                if item.section == "6.5" and not re.search(r"无权|等权|等长|边权相同|权值相同", focus_text):
+                from app.services.learning_goal_capabilities import FOCUS_BY_SECTION
+                if capability_mode != "off" and item.section in FOCUS_BY_SECTION:
+                    focus_capability = FOCUS_BY_SECTION[item.section].capability_id
+                if item.section == "6.5" and (
+                    not re.search(r"无权|不带权|等权|等长|边权相同|权值相同", focus_text)
+                    or re.search(r"负权|非等权|不等权|权值不同|边权不同|各边权重不同", focus_text)
+                ):
                     blockers.append("用 BFS 求最短路径适用于无权或等权图，请明确边权条件。")
     if (len(methods) > 1 and not _refs(index, scope_text)
             and scope.kind not in ("chapter", "chapters", "course", "sections")):
@@ -508,6 +521,8 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     return GoalPlan(
         scope=scope, excluded=list(excluded.values()), ordered=bool(goal_clauses) or scope.reason == "sequence",
         clauses=goal_clauses,
+        capability_mode=capability_mode, focus_capability=focus_capability,
+        reading_offer=bool(focus_capability and not blockers),
         object=summary.object, action=action, method=method,
         action_options=action_options, action_question=action_question,
         method_options=method_options, method_question=method_question,

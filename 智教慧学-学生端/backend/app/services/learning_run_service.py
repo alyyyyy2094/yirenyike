@@ -137,10 +137,17 @@ class LearningRunService:
                 raise HTTPException(409, "活动资源不属于本任务方法")
             return
         method = inputs.get("general_method")
+        capability = inputs.get("goal_capability")
         if (inputs["bound_resources"].get(row.id) != row.version or
                 (row.content or {}).get("method") != method or resource_version(row) != row.version):
             raise HTTPException(409, "资源与本次确认的活动或方法不一致")
-        if method and row.kind == "question":
+        if capability and row.kind == "question" and (
+                "independent_check" in row.modes or method):
+            source = row.content.get("source", {})
+            if (not capability.get("rule_id") or source.get("rule_id") != capability["rule_id"]
+                    or method and source.get("instance", {}).get("method") != method):
+                raise HTTPException(409, "此题不覆盖已确认能力的验证规则")
+        elif method and row.kind == "question":
             from app.services.learning_verification_rules import method_rule_id
             source = row.content.get("source", {})
             rule_id = method_rule_id(inputs["target"]["capability_id"], method)
@@ -153,20 +160,27 @@ class LearningRunService:
                 _clean_textbook_body, _merge_textbook_bodies, reading_excerpt,
             )
             source = row.content.get("source", {})
+            anchor = source.get("anchor")
+            if capability and anchor not in capability.get("materials", []):
+                raise HTTPException(409, "教材不属于已确认能力的来源")
             chunk_ids = source.get("chunk_ids") or [source.get("chunk_id")]
             chunks = list((await db.execute(select(DocumentChunkRow).where(
                 DocumentChunkRow.id.in_(chunk_ids),
                 DocumentChunkRow.kg_graph_id == run.kg_id,
                 visible(DocumentChunkRow, run.stu_id),
             ).order_by(DocumentChunkRow.id).execution_options(populate_existing=True))).scalars().all())
-            section_name = inputs["target"]["section_name"]
+            section_name = anchor["section_name"] if anchor else inputs["target"]["section_name"]
             usable = []
             for chunk in chunks:
                 metadata = chunk.chunk_metadata or {}
                 if (not str(metadata.get("source") or "").endswith("数据结构教材.md")
                         or section_name not in str(metadata.get("chapter_path") or "")):
                     raise HTTPException(409, "教材不可见或内容已变化，请重新核对目标")
-                body = reading_excerpt(chunk.chunk_text or "", method or "")
+                if anchor:
+                    from app.services.learning_goal_capabilities import select_excerpt
+                    body = select_excerpt(chunk.chunk_text or "", anchor["excerpt"])
+                else:
+                    body = reading_excerpt(chunk.chunk_text or "", method or "")
                 if not body:
                     raise HTTPException(409, "教材不可见或内容已变化，请重新核对目标")
                 usable.append((chunk, body))
@@ -355,15 +369,15 @@ class LearningRunService:
                 raise HTTPException(409, "当前不是所选安排的下一步")
             if requested_method is not None and (step.method or "") != requested_method:
                 raise HTTPException(409, "当前不是所选方法的下一步")
-            if step.action_option_id and confirmed.selections and requested_action is None:
+            if step.action_option_id and (confirmed.selections or step.capability) and requested_action is None:
                 raise HTTPException(409, "请从已确认路线选择具体安排")
             return await self._create_general(db, student, body, course, fingerprint,
                                               confirmed, binding.candidate, binding.inputs, step)
         if body.scope.startswith("node:"):
-            from app.services.learning_goal_focus import doubly_method, known_focus_gaps
+            from app.services.learning_goal_focus import FOCUSED_TARGETS, doubly_method, known_focus_gaps
             from app.services.learning_goal_plan import METHODS
             if (any(pattern.search(body.goal) for pattern in METHODS.values())
-                    or known_focus_gaps(body.goal)
+                    or known_focus_gaps(body.goal) or any(item.pattern.search(body.goal) for item in FOCUSED_TARGETS)
                     or "双链表" in body.goal and doubly_method(body.goal)):
                 raise HTTPException(409, "细目标请先在学习目标入口核对并确认")
             if body.source:
@@ -422,7 +436,9 @@ class LearningRunService:
             from app.services.learning_goal_focus import METHOD_NAMES
             from app.schemas.learning_goal import GoalScope
             method = step.method if step is not None else confirmed.plan.method
-            goal = f"{candidate.section_name} · {METHOD_NAMES[method] if method else candidate.action}"
+            capability = step.capability if step else None
+            label = capability.label if capability else METHOD_NAMES[method] if method else candidate.action
+            goal = f"{candidate.section_name} · {label}"
             options = {"method": method, "reading_only": confirmed.reading_only, "untimed": True,
                        "prepared": prepared}
         plan = await prepare_general(db, course, student, candidate, goal, body.minutes, body.request_id, **options)
@@ -440,19 +456,27 @@ class LearningRunService:
                         message=f"已确认本节目标：{goal}。",
                     ),
                     "method": method,
-                    "action": METHOD_NAMES.get(method) or candidate.action,
-                    "evidence": selection.evidence if selection and selection.evidence else bound_plan.evidence,
+                    "action": label,
+                    "evidence": (
+                        "阅读完成；未计独立通过" if capability and capability.reading_only else
+                        selection.evidence if selection and selection.evidence else
+                        f"两道不同且未受助的{capability.label}题"
+                        if capability and method and bound_plan.clauses else bound_plan.evidence
+                    ),
                     "action_options": [], "action_question": "",
                     "method_options": [], "method_question": "",
                 })
             confirmed_payload = {
-                **confirmed.model_dump(), "plan": bound_plan.model_dump(),
+                **confirmed.model_dump(exclude={"plan", "capability_steps"}), "plan": bound_plan.model_dump(),
+                "capability_steps": [capability.model_dump()] if capability else [],
                 "session_id": body.confirmed_goal.session_id,
             }
             if step is not None and step.action_option_id:
                 confirmed_payload["action_option_id"] = step.action_option_id
             plan.planning_input["confirmed_goal"] = confirmed_payload
             plan.planning_input["bound_resources"] = {row.id: row.version for row in plan.resources}
+            if capability:
+                plan.planning_input["goal_capability"] = capability.model_dump()
         run = LearningRun(
             id=uid(), stu_id=student, course_id=body.course_id, goal=goal,
             scope=body.scope, agent_policy=new_policy(), minutes=confirmed.minutes if confirmed else body.minutes,

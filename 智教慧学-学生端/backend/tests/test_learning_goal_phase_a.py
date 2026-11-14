@@ -12,6 +12,7 @@ import test_mastery_batch
 import test_learning_general
 
 from app.core.account_scope import actor_id
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.main import app
@@ -24,6 +25,7 @@ from app.schemas.learning_goal import ConfirmGoal, GoalSummary
 from app.services.learning_confirmed_goal import confirmed_from_plan
 from app.services.learning_goal_plan import build_goal_plan, scope_refs
 from app.services.learning_target_service import build_index
+from app.services.learning_verification_rules import generate_variants
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -254,7 +256,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                                        status=409)
             self.assertIn("第 1 步", confirmed["detail"])
             updated = await self.revise(session, "第1步补充3.3")
-            self.assertEqual(updated["plan"]["scope"]["reason"], "sequence_methods")
+            self.assertEqual(updated["plan"]["scope"]["reason"], "sequence")
             self.assertEqual(updated["plan"]["clauses"][0]["scope"]["section_name"], "3.3 队列的定义与实现")
             self.assertEqual(updated["plan"]["clauses"][1], steps[1])
 
@@ -275,6 +277,102 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 failed = await self.req(f"goals/sessions/{draft['id']}/confirmation",
                                         {"expected_turn": draft["current_turn"]}, status=409)
                 self.assertIn("独立验证题", failed["detail"])
+
+    async def test_pilot_reads_two_textbook_anchors_without_borrowing_verification(self):
+        self.load_textbook_snapshot()
+        with patch.object(settings, "GOAL_CAPABILITY_MODE", "pilot"):
+            bfs = await self.confirm(await self.goal("只练BFS手推，不做DFS"))
+            run = await self.adopt(await self.req("runs", self.create_body(bfs, (await self.route(bfs))["next_step"])))
+            run = await self.ack((await self.enter(run))["run"])
+            for _ in range(3):
+                run = await self.answer((await self.enter(run))["run"])
+            self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+            again = await self.confirm(await self.goal("只练BFS手推，不做DFS"))
+            self.assertEqual((await self.route(again))["steps"][0]["state"], "done")
+
+            for goal, identity, sections, phrases in (
+                ("给我讲森林的遍历", "tree.forest.traversal", ("5.5", "5.3"), ("遍历对应关系", "先序遍历")),
+                ("我想用 BFS 算无权图的最短路径", "graph.bfs.unweighted_shortest_path",
+                 ("6.5", "6.3"), ("无权图的单源最短路径", "广度优先搜索")),
+            ):
+                with self.subTest(goal=goal):
+                    draft = await self.goal(goal)
+                    self.assertTrue(draft["plan"]["reading_offer"])
+                    session = await self.confirm(draft, accept_reading_only=True)
+                    step = (await self.route(session))["next_step"]
+                    capability = step["capability"]
+                    self.assertEqual((capability["capability_id"], capability["rule_id"]), (identity, None))
+                    self.assertEqual([(row["section_name"].split()[0], row["role"]) for row in capability["materials"]],
+                                     list(zip(sections, ("primary", "related"))))
+                    run = await self.req("runs", self.create_body(session, step))
+                    self.assertEqual([row["mode"] for row in run["proposal"]["activities"]], ["learn", "learn"])
+                    run = await self.adopt(run)
+                    for phrase in phrases:
+                        reading = await self.enter(run)
+                        self.assertIn(phrase, reading["content"]["body"])
+                        run = await self.ack(reading["run"])
+                    self.assertEqual((run["status"], run["phase"], run["independent_passed"]), ("completed", "learned", 0))
+                    route = await self.route(session)
+                    self.assertIsNone(route["next_step"])
+                    self.assertIn("未计独立通过", route["steps"][0]["reason"])
+                    generic = await self.confirm(await self.goal(f"复习 {sections[0]}"))
+                    self.assertEqual((await self.route(generic))["steps"][0]["state"], "start")
+
+    async def test_pilot_skips_related_material_not_visible_to_this_student(self):
+        self.load_textbook_snapshot()
+        for row in self.session.query(DocumentChunkRow):
+            if "5.3 二叉树的遍历" in str(row.chunk_metadata.get("chapter_path")):
+                row.is_public = False
+                row.owner_id = 102
+        self.session.commit()
+        with patch.object(settings, "GOAL_CAPABILITY_MODE", "pilot"):
+            session = await self.confirm(await self.goal("给我讲森林的遍历"), accept_reading_only=True)
+            step = (await self.route(session))["next_step"]
+            run = await self.req("runs", self.create_body(session, step))
+            self.assertEqual([row["mode"] for row in run["proposal"]["activities"]], ["learn"])
+            run = await self.adopt(run)
+            self.assertIn("遍历对应关系", (await self.enter(run))["content"]["body"])
+
+    async def test_course_freezes_all_47_sections_and_existing_rules(self):
+        index = self.load_textbook_snapshot()
+        session = await self.confirm(await self.goal("带我复习整门数据结构课程"))
+        frozen = session["confirmed"]["capability_steps"]
+        self.assertEqual(len(frozen), 47)
+        self.assertEqual({row["section_uid"] for row in frozen}, {row["uid"] for row in index.sections.values()})
+        self.assertEqual(len({row["capability_id"] for row in frozen}), 47)
+        for row in frozen:
+            with self.subTest(section=row["section_uid"]):
+                self.assertEqual(len(row["materials"]), 1)
+                self.assertEqual((row["materials"][0]["section_uid"], row["materials"][0]["role"]),
+                                 (row["section_uid"], "primary"))
+                variants = generate_variants(row["capability_id"], 2, "course-capability-coverage")
+                self.assertEqual({variant.rule_id for variant in variants}, {row["rule_id"]})
+                self.assertEqual(len({variant.signature for variant in variants}), 2)
+        route = await self.route(session)
+        self.assertEqual(len(route["steps"]), 47)
+        self.assertFalse(route["gaps"])
+        frozen_by_uid = {row["section_uid"]: row for row in frozen}
+        self.assertTrue(all(row["capability"] == frozen_by_uid[row["section_uid"]] for row in route["steps"]))
+
+    async def test_course_sequences_keep_method_and_order_without_evidence_bleed(self):
+        self.load_textbook_snapshot()
+        cross = await self.confirm(await self.goal("先复习3.3，再手推图的 BFS"))
+        self.assertEqual([(row["title"].split()[0], row["method"]) for row in (await self.route(cross))["steps"]],
+                         [("3.3", ""), ("6.3", "bfs")])
+
+        same = await self.confirm(await self.goal("先练二叉树的中序遍历，再练二叉树的先序遍历"))
+        route = await self.route(same)
+        self.assertEqual([(row["title"].split()[0], row["method"], row["state"]) for row in route["steps"]],
+                         [("5.3", "inorder", "start"), ("5.3", "preorder", "later")])
+        await self.req("runs", self.create_body(same, route["steps"][1]), status=409)
+        run = await self.adopt(await self.req("runs", self.create_body(same, route["next_step"])))
+        run = await self.ack((await self.enter(run))["run"])
+        for _ in range(3):
+            run = await self.answer((await self.enter(run))["run"], method="inorder")
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+        route = await self.route(same)
+        self.assertEqual([row["state"] for row in route["steps"]], ["done", "start"])
+        self.assertNotEqual(route["steps"][0]["capability"]["capability_id"], route["steps"][1]["capability"]["capability_id"])
 
     async def confirm(self, session, **options):
         return await self.req(f"goals/sessions/{session['id']}/confirmation",
