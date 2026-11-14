@@ -71,6 +71,13 @@ def test_learning_mcp_workflow():
         assert "A、B 已依次出队" in item["question"] and "steps" not in item and "feedback" not in item
         assert read("simulate_example", **practice, prediction="Ｄ")["feedback"] == {"correct": False, "expected": "C"}
         assert read("simulate_example", **practice, prediction="C")["feedback"]["correct"]
+        queue = {**diamond, "mode": "practice", "challenge": "queue_state"}
+        discovery = {**diamond, "mode": "practice", "challenge": "discovery"}
+        assert "队首到队尾" in read("simulate_example", **queue)["question"]
+        assert "再次入队吗" in read("simulate_example", **discovery)["question"]
+        assert all("steps" not in read("simulate_example", **item) for item in (queue, discovery))
+        assert read("simulate_example", **queue, prediction="C → D")["feedback"]["correct"]
+        assert read("simulate_example", **discovery, prediction="否")["feedback"]["correct"]
         assert call("simulate_example", **practice, comparison="late_marking")["isError"]
         assert call("simulate_example", algorithm="huffman", weights=[1, "2", 3])["isError"]
         assert call("simulate_example", algorithm="bfs", edges=[("A", "A")], start="A")["isError"]

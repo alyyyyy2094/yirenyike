@@ -413,11 +413,13 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
                 from app.services.learning_goal_capabilities import FOCUS_BY_SECTION
                 if capability_mode != "off" and item.section in FOCUS_BY_SECTION:
                     focus_capability = FOCUS_BY_SECTION[item.section].capability_id
+                    if capability_mode == "course":
+                        gap = ""
                 if item.section == "6.5" and (
                     not re.search(r"无权|不带权|等权|等长|边权相同|权值相同", focus_text)
-                    or re.search(r"负权|非等权|不等权|权值不同|边权不同|各边权重不同", focus_text)
+                    or re.search(r"负权|非等权|不等权|权值不同|边权不同|各边权重不同|有向|所有点对", focus_text)
                 ):
-                    blockers.append("用 BFS 求最短路径适用于无权或等权图，请明确边权条件。")
+                    blockers.append("当前验证使用无权或等权无向图的单源最短路径，请核对图的条件。")
     if (len(methods) > 1 and not _refs(index, scope_text)
             and scope.kind not in ("chapter", "chapters", "course", "sections")):
         # 多方法待确认时，若它们同属一个小节，先把目标卡放回该小节，避免误显示 6.5 等相邻节点。
@@ -483,6 +485,7 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         blockers.append("通用任务暂不能核验代码实现，请确认是否改为手推或概念学习。")
     evidence = (
         "当前无法核验指定细目标" if gap else
+        "完成教材阅读，并独立答对两道不同的本目标验证题" if focus_capability else
         "两道不同且未受助的 BFS 新图访问顺序题" if method == "bfs" else
         "两道不同且未受助的 Floyd 指定轮次与最终距离矩阵题" if method == "floyd" else
         "在两棵结构不同的树上，独立写出指定字符的编码" if method == "huffman_code" else
@@ -508,7 +511,7 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
             method_question = "请选择本次使用的算法；当前不能将不同方法混在同一个任务里。"
     action_options = []
     action_question = ""
-    if not gap and not method and not method_options and not node_uid and scope.kind == "section" and scope.section_name:
+    if not gap and not focus_capability and not method and not method_options and not node_uid and scope.kind == "section" and scope.section_name:
         action_options, action_question = _section_action_options(index, scope, evidence, focus_text)
     capability = capability_for_section(scope.section_name or "") if scope.kind == "section" else None
     has_standard_check = bool(capability and (method_rule_id(capability.capability_id, method)
@@ -522,7 +525,7 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
         scope=scope, excluded=list(excluded.values()), ordered=bool(goal_clauses) or scope.reason == "sequence",
         clauses=goal_clauses,
         capability_mode=capability_mode, focus_capability=focus_capability,
-        reading_offer=bool(focus_capability and not blockers),
+        reading_offer=bool(focus_capability and gap and not blockers),
         object=summary.object, action=action, method=method,
         action_options=action_options, action_question=action_question,
         method_options=method_options, method_question=method_question,

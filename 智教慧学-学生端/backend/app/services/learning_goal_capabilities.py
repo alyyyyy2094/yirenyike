@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from app.schemas.learning_goal import GoalCapabilityStep, GoalMaterialAnchor
 from app.services.learning_capabilities import capability_for_section
 from app.services.learning_goal_focus import METHOD_NAMES
+from app.services.learning_focus_rules import FOREST_CAPABILITY, SHORTEST_CAPABILITY
 from app.services.learning_verification_rules import has_verification_rule, method_rule_id, rule_meta
 
 
@@ -21,9 +22,9 @@ class FocusCapability:
 
 
 FOCUS_BY_SECTION = {
-    "5.5": FocusCapability("tree.forest.traversal", "一般树与森林遍历",
+    "5.5": FocusCapability(FOREST_CAPABILITY, "一般树与森林遍历",
                             (("5.5", "forest"), ("5.3", "tree_orders"))),
-    "6.5": FocusCapability("graph.bfs.unweighted_shortest_path", "用 BFS 求无权图最短路径",
+    "6.5": FocusCapability(SHORTEST_CAPABILITY, "用 BFS 求无权图最短路径",
                             (("6.5", "unweighted"), ("6.3", "bfs"))),
 }
 FOCUS_BY_ID = {item.capability_id: item for item in FOCUS_BY_SECTION.values()}
@@ -79,6 +80,9 @@ def freeze_step(index, section: dict, plan, *, action_option_id: str | None = No
             raise HTTPException(409, "缺少当前课程中的主教材")
         identity, label, rule = focus.capability_id, focus.label, None
         version = focus.version
+        if mode == "course" and not plan.verification_gap:
+            rule = rule_meta(identity)[0]
+            version = "v2"
     else:
         anchors = [GoalMaterialAnchor(section_uid=section["uid"], section_name=name, excerpt=method)]
         identity = METHOD_IDS.get(method, f"{base.capability_id}:{method}") if method else base.capability_id

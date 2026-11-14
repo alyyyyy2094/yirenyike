@@ -141,8 +141,9 @@ class LearningRunService:
         if (inputs["bound_resources"].get(row.id) != row.version or
                 (row.content or {}).get("method") != method or resource_version(row) != row.version):
             raise HTTPException(409, "资源与本次确认的活动或方法不一致")
+        from app.services.learning_goal_capabilities import FOCUS_BY_ID
         if capability and row.kind == "question" and (
-                "independent_check" in row.modes or method):
+                "independent_check" in row.modes or method or capability["capability_id"] in FOCUS_BY_ID):
             source = row.content.get("source", {})
             if (not capability.get("rule_id") or source.get("rule_id") != capability["rule_id"]
                     or method and source.get("instance", {}).get("method") != method):
@@ -651,8 +652,11 @@ class LearningRunService:
         if [step.get("mode") for step in steps] != modes:
             raise HTTPException(409, "活动组成不符合通用学习策略")
         resources = {row.id: row for row in await self._run_resources(db, run)}
+        planning = run.planning_input or {}
+        scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
+        from app.services.learning_goal_capabilities import FOCUS_BY_ID
         seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
-                         if (run.planning_input or {}).get("general_method") else set())
+                         if planning.get("general_method") or scoped_rule in FOCUS_BY_ID else set())
         used, suggestions, shapes, total = set(), set(), set(), 0
         for step in steps:
             resource = resources.get(step.get("candidate_id"))
@@ -750,8 +754,11 @@ class LearningRunService:
         resource = await self._resource(db, run, activity)
         if not prior:
             exposure = await db.get(LearningExposure, (student, resource.id))
+            from app.services.learning_goal_capabilities import FOCUS_BY_ID
+            planning = run.planning_input or {}
+            scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
             cross_mode_seen = (activity.mode == "independent_check"
-                               and (run.planning_input or {}).get("general_method")
+                               and (planning.get("general_method") or scoped_rule in FOCUS_BY_ID)
                                and variant(resource) in await exposed_rule_variants(
                                    db, student, run.course_id, except_activity=activity.id))
             if activity.mode == "independent_check" and (cross_mode_seen or (exposure and exposure.activity_id != activity.id)):
@@ -785,6 +792,11 @@ class LearningRunService:
         if resource.kind == "material" and (run.planning_input or {}).get("general_method") == "huffman_code":
             from app.services.learning_section_rules import huffman_worked_example
             content["worked_example"] = huffman_worked_example(run.id)
+        if resource.kind == "material" and resource.content.get("source", {}).get("anchor", {}).get("role") == "primary":
+            from app.services.learning_focus_guides import FOCUS_GUIDES
+            focus_id = ((run.planning_input or {}).get("goal_capability") or {}).get("capability_id")
+            if focus_id in FOCUS_GUIDES:
+                content["public_guide"] = FOCUS_GUIDES[focus_id]
         if resource.kind == "question" and resource.content.get("answer_fields"):
             content["answer_fields"] = resource.content["answer_fields"]
             content["diagram"] = resource.content.get("diagram")

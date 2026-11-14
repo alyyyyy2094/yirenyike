@@ -3,7 +3,7 @@ import type { LearningTreeDiagram } from './learningRuns'
 
 export type Algorithm = 'huffman' | 'bfs'
 export type ExampleInput = { algorithm: 'huffman'; weights: number[] }
-  | { algorithm: 'bfs'; edges: [string, string][]; start: string; comparison?: 'late_marking'; challenge?: 'next_vertex' }
+  | { algorithm: 'bfs'; edges: [string, string][]; start: string; comparison?: 'late_marking'; challenge?: 'next_vertex' | 'queue_state' | 'discovery' }
 export interface PublicReference {
   title: string; original_title: string; url: string; guide: string; publisher: string; language: string
 }

@@ -3,7 +3,8 @@ import { computed, nextTick, ref } from 'vue'
 import { simulateExample, type ExampleInput, type ExampleResult } from '@/api/learningTools'
 import LearningExampleGraph from './LearningExampleGraph.vue'
 
-const props = defineProps<{ topic: 'queue' | 'discovery' }>()
+const props = defineProps<{ topic: 'queue' | 'discovery'; targeted?: boolean }>()
+const emit = defineEmits<{ finish: [] }>()
 const view = ref<'normal' | 'late' | 'practice' | null>(null)
 const result = ref<ExampleResult>()
 const waiting = ref(false)
@@ -17,6 +18,12 @@ const count = computed(() => result.value?.steps?.length ?? 0)
 
 function input(kind: NonNullable<typeof view.value>): ExampleInput {
   if (kind === 'practice') {
+    if (props.targeted && props.topic === 'discovery') {
+      return { algorithm: 'bfs', start: 'G', edges: [['G', 'H'], ['G', 'J'], ['H', 'L'], ['J', 'L']], challenge: 'discovery' }
+    }
+    if (props.targeted) {
+      return { algorithm: 'bfs', start: 'M', edges: [['M', 'J'], ['M', 'K'], ['J', 'L'], ['L', 'N']], challenge: 'queue_state' }
+    }
     return { algorithm: 'bfs', start: 'M', edges: [['M', 'J'], ['M', 'K'], ['J', 'L'], ['J', 'N'], ['K', 'N']], challenge: 'next_vertex' }
   }
   return {
@@ -61,7 +68,9 @@ async function close() {
 
 <template>
   <div class="tutor-bfs">
-    <button v-if="!view" ref="trigger" class="ws-btn" type="button" @click="show('normal')">逐步看队列</button>
+    <button v-if="!view" ref="trigger" class="ws-btn" type="button" @click="show('normal')">
+      {{ targeted ? (topic === 'queue' ? '看队列怎样更新' : '看入队时怎样标记') : '逐步看队列' }}
+    </button>
     <section v-else ref="panel" tabindex="-1" aria-label="BFS 队列演算">
       <div class="ws-actions">
         <button type="button" :disabled="waiting" :aria-pressed="view === 'normal'" @click="show('normal')">入队时标记</button>
@@ -75,13 +84,23 @@ async function close() {
       <p v-if="result">{{ result.description }}</p>
       <LearningExampleGraph v-if="result?.graph" :graph="result.graph" :step="step" />
       <form v-if="view === 'practice' && result?.question && !result.feedback" @submit.prevent="show('practice', prediction.trim())">
-        <label>
+        <p v-if="targeted && topic === 'discovery'">{{ result.question }}</p>
+        <div v-if="targeted && topic === 'discovery'" class="ws-actions">
+          <button class="ws-btn" type="button" :disabled="waiting" @click="show('practice', '是')">再次入队</button>
+          <button class="ws-btn" type="button" :disabled="waiting" @click="show('practice', '否')">保留原队列</button>
+        </div>
+        <label v-else>
           {{ result.question }}（相邻顶点按字母顺序入队）
-          <input v-model="prediction" class="ws-input" aria-label="下一个出队的顶点" maxlength="1" required autocomplete="off" />
+          <input v-model="prediction" class="ws-input" :aria-label="targeted ? '当前队列' : '下一个出队的顶点'" :maxlength="targeted ? 24 : 1" required autocomplete="off" />
         </label>
-        <button class="ws-btn" type="submit" :disabled="waiting || !prediction.trim()">核对</button>
+        <button v-if="!targeted || topic === 'queue'" class="ws-btn" type="submit" :disabled="waiting || !prediction.trim()">核对</button>
       </form>
-      <p v-if="result?.feedback" role="status">{{ result.feedback.correct ? '答对了。' : '再对照一下队列。' }}下一个出队的是 {{ result.feedback.expected }}。</p>
+      <p v-if="result?.feedback" role="status">
+        {{ result.feedback.correct ? '答对了。' : '再对照一下队列。' }}
+        {{ !targeted ? '下一个出队的是 ' + result.feedback.expected + '。' :
+          topic === 'queue' ? '队列为 ' + result.feedback.expected + '。' : '已经入队并标记的顶点保留原位置。' }}
+      </p>
+      <button v-if="targeted && result?.feedback" class="ws-btn primary" type="button" @click="emit('finish')">回到原学习路线</button>
       <template v-if="step">
         <div class="ws-actions" aria-label="BFS 演算步骤">
           <button type="button" :disabled="index === 0" @click="index--">上一步</button>
@@ -101,5 +120,5 @@ async function close() {
 .tutor-bfs section { padding: 8px; border: 1px solid var(--bg-divider); border-radius: 8px; }
 .tutor-bfs p { margin: 6px 0; }
 .tutor-bfs form { display: flex; align-items: end; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.tutor-bfs input { display: block; width: 5ch; margin-top: 4px; }
+.tutor-bfs input { display: block; width: 12ch; margin-top: 4px; }
 </style>

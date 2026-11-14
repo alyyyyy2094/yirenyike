@@ -265,10 +265,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def test_focused_targets_show_a_gap_and_cannot_confirm_adjacent_rules(self):
         self.load_textbook_snapshot()
         for goal, name in (
-            ("给我讲森林的遍历", "5.5 树、森林与二叉树的转换"),
-            ("带我比较一般树的先根遍历", "5.5 树、森林与二叉树的转换"),
             ("复习 DFS 的递归栈空间复杂度", "1.5 空间复杂度"),
-            ("我想用 BFS 算无权图的最短路径", "6.5 最短路径"),
         ):
             with self.subTest(goal=goal):
                 draft = await self.goal(goal)
@@ -279,6 +276,51 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 failed = await self.req(f"goals/sessions/{draft['id']}/confirmation",
                                         {"expected_turn": draft["current_turn"]}, status=409)
                 self.assertIn("独立验证题", failed["detail"])
+
+    async def test_course_focused_rules_use_guides_and_distinct_independent_questions(self):
+        self.load_textbook_snapshot()
+        weighted = await self.goal("用 BFS 求边权不同的图的最短路径")
+        self.assertTrue(weighted["plan"]["blockers"])
+        await self.req(f"goals/sessions/{weighted['id']}/confirmation",
+                       {"expected_turn": weighted["current_turn"]}, 409)
+        for target, capability, url_piece, section in (
+            ("给我讲森林的遍历", "tree.forest.traversal", "GenTreeImplement", "5.5"),
+            ("我想用 BFS 算无权图的最短路径", "graph.bfs.unweighted_shortest_path", "ocw.mit.edu", "6.5"),
+        ):
+            with self.subTest(target=target):
+                with patch.object(settings, "GOAL_CAPABILITY_MODE", "pilot"):
+                    old = await self.confirm(await self.goal(target), accept_reading_only=True)
+                old_step = (await self.route(old))["next_step"]
+                saved = await self.adopt(await self.req("runs", self.create_body(old, old_step)))
+                for _ in range(2):
+                    saved = await self.ack((await self.enter(saved))["run"])
+                self.assertEqual(saved["phase"], "learned")
+
+                session = await self.confirm(await self.goal(target))
+                step = (await self.route(session))["next_step"]
+                self.assertEqual((step["capability_id"], step["capability"]["version"]), (capability, "v2"))
+                self.assertEqual(step["capability"]["rule_id"], f"{capability}.v1")
+                run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+                reading = await self.enter(run)
+                self.assertIn(url_piece, reading["content"]["public_guide"]["url"])
+                run = await self.ack(reading["run"])
+                related = await self.enter(run)
+                self.assertNotIn("public_guide", related["content"])
+                run = await self.ack(related["run"])
+                seen = set()
+                for wrong in (False, True, False, False):
+                    run = (await self.enter(run))["run"]
+                    item = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
+                    attempt = self.session.get(LearningAttempt, item["attempt"]["id"])
+                    resource = self.session.get(LearningResource, attempt.resource_id)
+                    self.assertEqual(resource.content["source"]["rule_id"], f"{capability}.v1")
+                    self.assertNotIn(resource.content["variant_id"], seen)
+                    seen.add(resource.content["variant_id"])
+                    run = await self.answer(run, wrong=wrong, method="")
+                self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+                self.assertIsNone((await self.route(session))["next_step"])
+                section_goal = await self.confirm(await self.goal(f"复习 {section}"))
+                self.assertEqual((await self.route(section_goal))["next_step"]["state"], "start")
 
     async def test_pilot_reads_two_textbook_anchors_without_borrowing_verification(self):
         self.load_textbook_snapshot()

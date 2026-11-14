@@ -186,7 +186,7 @@ function tutoringCount(activityId: string) {
         <span class="ws-badge">{{ activityStatus[currentActivity.status] ?? currentActivity.status }}</span>
       </div>
       <template v-if="view && view.activityId === currentActivity.id">
-        <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body" :example="view.content.worked_example" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter">
+        <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body" :example="view.content.worked_example" :guide="view.content.public_guide" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter">
           <BfsActivitySupport v-if="isBfsTask && currentActivity.mode === 'learn'" />
         </ReadingPane>
         <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" />

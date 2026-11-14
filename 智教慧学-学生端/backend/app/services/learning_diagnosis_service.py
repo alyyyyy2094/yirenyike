@@ -97,7 +97,8 @@ class LearningDiagnosisService:
                 assessed = next((r for r in previous if (r.result or {}).get('assessment') and
                     (r.model_input or {}).get('skill_checks')==checks),None)
                 if assessed:
-                    teaching['assessment'] = deepcopy(assessed.result['assessment'])
+                    assessment = assessed.result['assessment']
+                    teaching['assessment'] = {key: deepcopy(assessment[key]) for key in ('summary', 'suggestion', 'skills')}
         except (HTTPException, IndexError, KeyError, StopIteration, TypeError, ValueError):
             problem = '资源、判分或学习记录尚未就绪，请先恢复记录或核对资源；本次不做学习困难判断。'
         stamps.update(evidence=evidence, problem=problem)

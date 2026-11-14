@@ -470,7 +470,7 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
                     elif not plan.method:
                         reason += "；独立验证范围为哈夫曼树带权路径长度（WPL）"
                 title = item.section_name
-                if frozen and frozen.rule_id is None and plan.focus_capability:
+                if frozen and plan.focus_capability:
                     title = f"{title} · {frozen.label}"
                 if multi:
                     label = context.label or METHOD_NAMES.get(plan.method) or plan.action

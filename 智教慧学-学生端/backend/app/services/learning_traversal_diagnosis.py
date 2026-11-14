@@ -113,4 +113,7 @@ def assess_traversal_checks(checks, answers):
     summary = ("本轮小测两项都答对。" if not missed else
                f"本轮优先复习{'、'.join(SKILLS[key][0] for key in missed)}。")
     suggestion = SKILLS[missed[0]][1] if missed else "回到原安排，下一题可以先在草稿上写出关键状态。"
-    return dict(summary=summary, suggestion=suggestion, skills=skills)
+    result = dict(summary=summary, suggestion=suggestion, skills=skills)
+    if missed and missed[0] in ("bfs_queue", "bfs_discovery"):
+        result["followup_practice"] = "queue" if missed[0] == "bfs_queue" else "discovery"
+    return result

@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useLearningWorkspaceContext } from './workspaceContext'
+import TutoringBfsExample from './TutoringBfsExample.vue'
 
 const props = defineProps<{ attemptId: string }>()
-const { tasks, diagnosesFor, busy, disabled, error, pending, currentRun } = useLearningWorkspaceContext()
+const { tasks, diagnosesFor, busy, disabled, error, pending, currentRun, closeTutoringDrawer } = useLearningWorkspaceContext()
 const records = computed(() => diagnosesFor(props.attemptId))
 const quiz = computed(() => records.value.find(item => item.result?.status === 'awaiting_checks'))
 const checks = computed(() => quiz.value?.result?.skill_checks ?? [])
 const assessment = computed(() => quiz.value?.result?.assessment)
+const bfsTopic = computed(() => {
+  if (assessment.value?.followup_practice) return assessment.value.followup_practice
+  // 历史小测由已保存的作答恢复安排。
+  const missed = assessment.value?.skills.find(item => !item.correct)
+  if (missed?.skill_id === 'bfs_queue') return 'queue'
+  if (missed?.skill_id === 'bfs_discovery') return 'discovery'
+  return null
+})
 const analysis = computed(() => [...records.value].reverse().find(item => item.result?.analysis_after_checks))
 const latest = computed(() => records.value[records.value.length - 1])
 const waiting = ref(false)
@@ -60,6 +69,10 @@ function submit() {
       <ul>
         <li v-for="item in assessment.skills" :key="item.skill_id">{{ item.feedback }}</li>
       </ul>
+      <div v-if="bfsTopic">
+        <h3>下一步补练</h3>
+        <TutoringBfsExample :key="bfsTopic" :topic="bfsTopic" targeted @finish="closeTutoringDrawer" />
+      </div>
       <template v-if="analysis?.result">
         <h3>AI 建议</h3>
         <p v-for="gap in analysis.result.skill_gaps" :key="gap.skill_id">{{ gap.statement }} {{ gap.uncertainty }}</p>
