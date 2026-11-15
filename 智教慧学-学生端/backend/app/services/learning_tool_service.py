@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.services.learning_example_algorithms import bfs_trace, huffman_trace
+from app.services.learning_external_exercises import exercise_candidates
 from app.services.learning_reference_search import search_references
 
 
@@ -15,6 +16,15 @@ class ToolInput(BaseModel):
 
 class ReferenceInput(ToolInput):
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class ExerciseInput(ToolInput):
+    section_code: Annotated[str, StringConstraints(pattern=r"^\d{1,2}\.\d{1,2}$")]
+    method: Annotated[str, StringConstraints(strip_whitespace=True, max_length=32)] = ""
+
+
+def find_exercise(args: ExerciseInput) -> dict:
+    return {"exercises": exercise_candidates(args.section_code, args.method)}
 
 
 Vertex = Annotated[str, StringConstraints(pattern=r"^[A-Z]$")]
@@ -100,5 +110,6 @@ def simulate_example(args: ExampleInput) -> dict:
 
 TOOLS = {
     "find_reference": ("在数据结构课程的公开 OpenDSA 索引中检索章节。", ReferenceInput, find_reference),
+    "find_exercise": ("按小节和方法查找已核对来源的外部练习题型。", ExerciseInput, find_exercise),
     "simulate_example": ("演算哈夫曼树或无向图的 BFS，提供分步图与自测。", ExampleInput, simulate_example),
 }

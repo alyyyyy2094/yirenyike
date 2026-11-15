@@ -800,6 +800,8 @@ class LearningRunService:
         if resource.kind == "question" and resource.content.get("answer_fields"):
             content["answer_fields"] = resource.content["answer_fields"]
             content["diagram"] = resource.content.get("diagram")
+        if resource.kind == "question" and resource.content.get("external_exercise"):
+            content["external_exercise"] = resource.content["external_exercise"]
         return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
 
     async def acknowledge(self, db, student, activity_id, body):

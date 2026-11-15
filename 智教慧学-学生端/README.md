@@ -209,7 +209,7 @@ npm run dev
 
 ## 常用接口
 
-工作台的「查教材、看演算」通过 `POST /api/learning/mcp` 调用两个登录后可用的只读工具。可用口语查公开教材；主题不清楚时，页面提示补充问题。6.3 BFS 的活动辅导可按疑问引用精选公开教材，并在对话内对照标记时机、换图预测下一步。见[接口](docs/interfaces/学习工作台MCP工具-2026-11-13.md#bfs-对话式辅导)。
+工作台通过 `POST /api/learning/mcp` 提供登录后的只读教材检索、外部题型查询和分步演算。6.3 BFS 正式活动可在首练和独立验证中使用源自 OpenDSA 的读图题型。辅导可按疑问引用精选公开教材，并在对话内对照标记时机、换图预测下一步。见[接口](docs/interfaces/学习工作台MCP工具-2026-11-13.md)。
 
 刷题流`GET /api/practice/next-question`、`GET /api/practice/question-status`要求有效学生JWT；核对当前课程图与最新作答归属，分数题按六分线进入三态，未判分不记错题。参数、空态与C联调边界见[刷题流联调接口](docs/interfaces/B刷题流联调接口.md)。
 
@@ -235,6 +235,7 @@ npm run dev
 | 卡点任务来源 | `GET /api/learning/sources/stuck-points/{source_id}`（本人open、当前课程图/专题及摘要；只读）；创建任务可带source，任务GET含持久来源/状态；`POST /api/learning/runs/{run_id}/source/resolve`（request_id/expected_version/confirmed=true，独立验证完成后学生确认解决；不额外记分）；卡点列表支持item_id精确过滤补读原卡，见[接口](docs/interfaces/卡点任务来源与返回-2026-11-06.md) |
 | 技能树任务来源 | `GET /api/learning/sources/skill-tree`（JWT本人，course_id/graph_id/target_uid/node_uid，只读零模型）；创建source支持skill_tree或原stuck_point，采纳/重规划复核版本，任务读口保留原目标/当前站；AI受保护`GET /kg/graph/skill-context`提供原始结构事实，见[接口](docs/interfaces/技能树任务来源与返回-2026-11-06.md) |
 | 活动辅导 | `POST /api/learning/activities/{id}/tutor`、`POST /api/learning/attempts/{id}/tutor`（JWT/request_id/expected_version/request_kind/student_question，可选knowledge_scope及reply_to_id；同目标/权限连续追问、提示零补充检索、分开展示来源；通用 `node:<小节UID>` 任务已接通受控提示/讲解与按需诊断，相关来源取当前小节本人可见教材，6.3 BFS 另可引用公开导读并返回演算入口；先记帮助及持久复核，GET含前文父节点和任务冻结额度/成功回答/未知成本，见[追问接口](docs/interfaces/Agent连续追问与可配置额度-2026-11-05.md)、[通用辅导验收](docs/verification/通用任务Agent辅导验收-2026-11-09.md)与[通用诊断验收](docs/verification/通用诊断模型与自由问答入口验收-2026-11-09.md)） |
+| 工作台 MCP | `POST /api/learning/mcp`（JWT；`find_reference` 查教材，`find_exercise` 查外部题型，`simulate_example` 分步演算） |
 | 受助验证题换题 | `POST /api/learning/attempts/{id}/replace`（JWT、request_id、expected_version；仅本人当前已受助未提交的独立验证题；保留曝光，沿用新变式规则，不产生作答成绩） |
 | 作答诊断 | `POST /api/learning/attempts/{id}/diagnose`（request_id/expected_version；已提交本人证据→真实模型→暂定解释/核验与建议，持久幂等、每尝试2次/每任务4次诊断预算）；`GET /api/learning/attempts/{id}/diagnosis`（只读）；前端 `/student/plan` 任务进度可主动分析，刷新从任务读口恢复；见[接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[开发交接](docs/engineering/Agent开发交接-2026-11-03.md) |
 | 能力小测 | `POST /api/learning/diagnoses/{id}/checks`（request_id/expected_version/answers，本人锁、幂等及资源复核）。二叉树遍历与 BFS 小测提交后自动发起诊断，栈核验仍可主动更新诊断。沿用诊断预算，小测不计成绩或独立通过。见[教学核验接口](docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md) |

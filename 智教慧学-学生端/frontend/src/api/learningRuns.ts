@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import type { ExampleGraph } from './learningTools'
 
 export interface StuckSourceRef { kind: 'stuck_point'; id: number; version: string }
 export interface SkillSourceRef { kind: 'skill_tree'; graph_id: number; target_uid: string; node_uid: string; version: string }
@@ -160,6 +161,12 @@ export interface ActivityContent {
   question_options?: string[] | Record<string, string>
   answer_fields?: string[]
   diagram?: LearningTreeDiagram | null
+  external_exercise?: {
+    source: { title: string; publisher: string; url: string; license: string }
+    form: 'next_vertex' | 'queue_state' | 'visit_order'
+    graph: ExampleGraph
+    visited: string[]
+  }
   worked_example?: { diagram: LearningTreeDiagram; paths: Record<string, string> }
   public_guide?: { title: string; body: string; source_title: string; url: string }
 }

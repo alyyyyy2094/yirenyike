@@ -18,7 +18,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.main import app
 from app.models.document_chunk import DocumentChunkRow
-from app.models.learning_run import LearningAttempt, LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun
+from app.models.learning_run import LearningAttempt, LearningDiagnosis, LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun
 from app.models.mistake_pattern import MistakePattern
 from app.models.stuck_point import StuckPoint
 from app.models.user import Student
@@ -27,6 +27,7 @@ from app.schemas.learning_goal import ConfirmGoal, GoalSummary
 from app.services.learning_confirmed_goal import confirmed_from_plan
 from app.services.learning_stack_diagnosis import teaching_summary
 from app.services.learning_goal_plan import build_goal_plan, scope_refs
+from app.services.learning_example_algorithms import bfs_trace
 from app.services.learning_target_service import build_index
 from app.services.learning_verification_rules import generate_variants
 
@@ -660,9 +661,14 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("广度优先搜索", entered["content"]["body"])
         self.assertNotIn("深度优先搜索", entered["content"]["body"])
         run = await self.ack(entered["run"])
-        run = (await self.enter(run))["run"]
+        first_practice = await self.enter(run)
+        run = first_practice["run"]
         practice = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
         self.assertEqual(practice["mode"], "practice")
+        pilot = first_practice["content"]["external_exercise"]
+        self.assertEqual(pilot["form"], "next_vertex")
+        self.assertEqual(pilot["source"]["publisher"], "OpenDSA")
+        graphs = [pilot["graph"]["edges"]]
         attempt_id = practice["attempt"]["id"]
         run = await self.answer(run, wrong=True)
         result = await self.req(f"attempts/{attempt_id}/result")
@@ -675,10 +681,50 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(retry["resource_version"], practice["resource_version"])
         run = await self.answer((await self.enter(run))["run"], method="bfs")
         self.assertEqual(run["independent_passed"], 0)
-        for _ in range(2):
-            run = await self.answer((await self.enter(run))["run"], method="bfs")
+        for form in ("queue_state", "visit_order"):
+            check = await self.enter(run)
+            content = check["content"]
+            pilot = content["external_exercise"]
+            self.assertEqual(pilot["form"], form)
+            self.assertNotIn(pilot["graph"]["edges"], graphs)
+            self.assertEqual(set(content), {"question_description", "question_options", "external_exercise"})
+            graphs.append(pilot["graph"]["edges"])
+            order, steps = bfs_trace(pilot["graph"]["edges"], "1")
+            expected = " → ".join(steps[2]["queue"]) if form == "queue_state" else " ".join(order)
+            key = next(letter for letter, option in content["question_options"].items() if option == expected)
+            active = next(a for a in check["run"]["activities"] if a["id"] == check["run"]["current_activity_id"])
+            submitted = await self.req(f"attempts/{active['attempt']['id']}/submit", self.cmd(check["run"], answer=key))
+            run = submitted["run"]
         self.assertEqual((run["status"], run["phase"], run["independent_passed"]),
                          ("completed", "verified", 2))
+
+    async def test_bfs_first_practice_reuses_only_own_saved_queue_evidence(self):
+        async def new_practice():
+            session = await self.confirm(await self.goal("带我手推图的 BFS"))
+            step = (await self.route(session))["next_step"]
+            run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+            run = await self.ack((await self.enter(run))["run"])
+            return await self.enter(run)
+
+        previous = await new_practice()
+        run = previous["run"]
+        attempt = next(activity["attempt"]["id"] for activity in run["activities"] if activity["attempt"])
+        run = await self.answer(run, wrong=True)
+        run = (await self.req(f"attempts/{attempt}/diagnose", self.cmd(run)))["run"]
+        diagnosis = self.session.get(LearningDiagnosis, run["diagnoses"][-1]["id"])
+        queue, discovery = diagnosis.model_input["skill_checks"]
+        answers = {"bfs_queue": next(key for key in "ABCD" if key != queue["expected"]),
+                   "bfs_discovery": discovery["expected"]}
+        with patch("app.services.learning_diagnosis_service.PlanningClient.diagnose", new=AsyncMock(return_value=None)):
+            run = (await self.req(f"diagnoses/{diagnosis.id}/checks", self.cmd(run, answers=answers)))["run"]
+        await self.req(f"runs/{run['id']}/commands", self.cmd(run, action="end"))
+
+        targeted = await new_practice()
+        self.assertEqual(targeted["content"]["external_exercise"]["form"], "queue_state")
+        self.assertNotEqual(targeted["content"]["external_exercise"]["graph"], previous["content"]["external_exercise"]["graph"])
+        self.uid = 102
+        default = await new_practice()
+        self.assertEqual(default["content"]["external_exercise"]["form"], "next_vertex")
 
     async def test_bfs_curated_tutoring_includes_submitted_answer_and_reference(self):
         session = await self.confirm(await self.goal("带我手推图的 BFS"))

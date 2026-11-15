@@ -12,12 +12,13 @@ from sqlalchemy import select
 
 from app.core.account_scope import visible
 from app.models.document_chunk import DocumentChunkRow
-from app.models.learning_run import LearningCatalog, LearningExposure, LearningResource
+from app.models.learning_run import LearningCatalog, LearningDiagnosis, LearningExposure, LearningResource, LearningRun
 from app.models.question import Question
 from app.schemas.learning_goal import GoalCapabilityStep, GoalMaterialAnchor
 from app.schemas.learning_target import TargetCandidate
 from app.services.learning_capabilities import CAPABILITIES, capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
+from app.services.learning_external_exercises import adapt_bfs_exercise
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_verification_rules import (
     VerificationInstance,
@@ -341,7 +342,8 @@ async def _practice_resources(db, course, candidate: TargetCandidate, capability
 
 
 async def _rule_resource(db, course, candidate: TargetCandidate, instance,
-                         method: str = "", mode: str = "independent_check", *, focus_label: str = "") -> LearningResource:
+                         method: str = "", mode: str = "independent_check", *, focus_label: str = "",
+                         exercise_form: str = "") -> LearningResource:
     content = instance_content(instance)
     suffix = "练习" if mode == "practice" else "验证"
     code = f"general:{candidate.capability_id}:v:{instance.signature}"
@@ -354,8 +356,10 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         code += ":practice"
     if focus_label:
         code = f"focus:{instance.signature}:{mode}"
-    if instance.answer_fields:
-        # 树形用于曝光去重；展示与难度也进入资源身份，避免生成同形题时覆盖原任务。
+    if exercise_form:
+        adapt_bfs_exercise(instance, content, exercise_form)
+    if instance.answer_fields or exercise_form:
+        # 结构用于曝光去重；展示与难度也进入资源身份，避免覆盖原任务冻结的题目。
         presentation = sha256(json.dumps([content, instance.difficulty], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:24]
         code = f"general:{candidate.capability_id}:form:{presentation}:{mode}"
     return await _upsert_resource(
@@ -365,6 +369,20 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         kind="question", content=content, modes=[mode],
         difficulty=instance.difficulty, minutes=3, review_source="general-rule-v1",
     )
+
+
+async def _bfs_practice_form(db, course, student: int, candidate: TargetCandidate) -> str:
+    assessment = LearningDiagnosis.result["assessment"]
+    latest = (await db.execute(
+        select(assessment).join(LearningRun, LearningRun.id == LearningDiagnosis.run_id)
+        .where(LearningDiagnosis.stu_id == student, LearningRun.stu_id == student,
+               LearningRun.course_id == course.course_id, LearningRun.kg_id == course.kg_id,
+               LearningRun.node_uid == candidate.node_uid,
+               LearningDiagnosis.result["teaching"]["schema_version"].as_string() == "bfs-traversal-teaching.v1",
+               assessment["summary"].as_string().is_not(None))
+        .order_by(LearningDiagnosis.started_at.desc(), LearningDiagnosis.id.desc()).limit(1)
+    )).scalar_one_or_none()
+    return "queue_state" if (latest or {}).get("followup_practice") == "queue" else "next_vertex"
 
 
 async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate, seed: str, *,
@@ -473,12 +491,14 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     practice = ([] if method or reading_only or focus_id else
                 await _practice_resources(db, course, candidate, capability, practice_limit))
     verification = not reading_only and has_verification_rule(candidate.capability_id)
+    external_bfs = candidate.capability_id == "section.6.3" and method == "bfs"
 
     rule_resources: list[LearningResource] = []
     practice_reserve: LearningResource | None = None
     selected_checks: list[LearningResource] = []
     if verification:
         seed = request_seed or "dry-run"
+        practice_form = await _bfs_practice_form(db, course, student, candidate) if external_bfs else ""
         variants = list(prepared.variants) if prepared else generate_variants(
             candidate.capability_id, 6,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
@@ -493,10 +513,19 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
             except ValueError:
                 reserve = None
             if reserve:
-                practice_reserve = await _rule_resource(db, course, candidate, reserve, method, "practice", focus_label=focus_label)
+                practice_reserve = await _rule_resource(
+                    db, course, candidate, reserve, method, "practice", focus_label=focus_label,
+                    exercise_form=practice_form,
+                )
         if method or focus_id:
-            practice = [await _rule_resource(db, course, candidate, variants.pop(0), method, "practice", focus_label=focus_label)]
-        rule_resources = [await _rule_resource(db, course, candidate, item, method, focus_label=focus_label) for item in variants]
+            practice = [await _rule_resource(
+                db, course, candidate, variants.pop(0), method, "practice", focus_label=focus_label,
+                exercise_form=practice_form,
+            )]
+        rule_resources = [await _rule_resource(
+            db, course, candidate, item, method, focus_label=focus_label,
+            exercise_form=("queue_state" if index % 2 == 0 else "visit_order") if external_bfs else "",
+        ) for index, item in enumerate(variants)]
         exposed = set((await db.execute(
             select(LearningExposure.resource_id).where(
                 LearningExposure.stu_id == student,

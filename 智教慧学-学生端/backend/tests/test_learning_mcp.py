@@ -25,7 +25,7 @@ def test_learning_mcp_workflow():
                            headers=headers).status_code == 202
         assert client.get(url).status_code == 405
         assert {item["name"] for item in rpc("tools/list").json()["result"]["tools"]} == {
-            "find_reference", "simulate_example",
+            "find_reference", "find_exercise", "simulate_example",
         }
 
         def call(name, **arguments):
@@ -41,6 +41,14 @@ def test_learning_mcp_workflow():
         uncertain = read("find_reference", query="图里怎么走？")
         assert uncertain["sources"] == [] and uncertain["clarification"].endswith("？")
         assert read("find_reference", query="TCP 拥塞控制") == {"sources": []}
+
+        exercise, = read("find_exercise", section_code="6.3", method="bfs")["exercises"]
+        assert exercise["id"] == "opendsa.bfs-trace.v1"
+        assert exercise["license"] == "MIT" and exercise["catalog_url"].endswith("/13485")
+        assert "graph" not in exercise and "answer" not in exercise
+        assert read("find_exercise", section_code="6.3", method="dfs") == {"exercises": []}
+        assert read("find_exercise", section_code="6.5", method="bfs") == {"exercises": []}
+        assert call("find_exercise", section_code="6.3", student_id=1)["isError"]
 
         demo = read("simulate_example", algorithm="huffman", weights=[2, 2, 4])
         assert demo["steps"][1]["queue"] == ["C（4）", "AB（4）"]

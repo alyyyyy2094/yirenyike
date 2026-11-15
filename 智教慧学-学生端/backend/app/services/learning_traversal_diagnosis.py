@@ -2,6 +2,7 @@
 from random import Random
 
 from app.services.learning_example_algorithms import bfs_trace
+from app.services.learning_external_exercises import bfs_exercise_answer
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_section_rules import _BinNode, _inorder, _levelorder, _postorder, _preorder
 
@@ -81,18 +82,20 @@ def traversal_context(content, evidence):
     focus = evidence[-1]
     rng = Random(f"traversal-diagnosis.v1:{focus['evidence_id']}")
     if family == "bfs":
-        order, _ = bfs_trace([tuple(map(str, edge)) for edge in instance["edges"]], "1")
+        order, steps = bfs_trace([tuple(map(str, edge)) for edge in instance["edges"]], "1")
+        form = (content.get("external_exercise") or {}).get("form", "visit_order")
+        recomputed = bfs_exercise_answer(form, order, steps)
         checks = _bfs_checks(rng)
     else:
         mode = instance["mode"]
-        order = list(map(str, instance[mode]))
+        recomputed = " ".join(map(str, instance[mode]))
         checks = _tree_checks(rng, mode)
     options = content["question_options"]
-    expected = options[focus["reference_answer"]].split()
-    if order != expected:
-        raise ValueError("遍历记录与参考序列不一致")
-    selected = options[focus["answer"]].split()
-    observation = f"原题选择 {' → '.join(selected)}，参考序列 {' → '.join(expected)}。"
+    expected = recomputed.replace(" → ", " ").split()
+    if expected != options[focus["reference_answer"]].replace(" → ", " ").split():
+        raise ValueError("遍历记录与参考答案不一致")
+    selected = options[focus["answer"]].replace(" → ", " ").split()
+    observation = f"原题选择 {' → '.join(selected)}，参考答案 {' → '.join(expected)}。"
     difference = next((i for i, (a, b) in enumerate(zip(selected, expected), 1) if a != b), None)
     if difference:
         observation += f"两者在第 {difference} 个位置首次不同。"
