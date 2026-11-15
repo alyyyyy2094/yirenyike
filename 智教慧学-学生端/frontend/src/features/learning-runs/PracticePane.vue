@@ -83,6 +83,7 @@ function submit() {
     </div>
     <label v-for="option in activityOptions" :key="option.key" class="option" :class="{ checked: choice === option.key }">
       <input v-model="choice" type="radio" name="learning-answer" :value="option.key" :disabled="disabled" />
+      <span class="option-key" aria-hidden="true">{{ option.key }}</span>
       <span>{{ option.text }}</span>
     </label>
     <p v-if="hint && !conversation" class="ws-note hint"><Lightbulb :size="16" />{{ hint }}</p>

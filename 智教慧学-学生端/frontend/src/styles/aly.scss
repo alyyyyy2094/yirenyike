@@ -23,8 +23,11 @@ html[data-theme='dark'] {
 
   --text-primary: #e3e3e3;
   --text-secondary: #b1b1b1;
-  --text-tertiary: #7a7f88;
+  --text-tertiary: #9aa0aa;
   --color-disabled: #8f8f8f;
+  --color-on-primary: #1a0b12;
+  --border-subtle: rgba(255, 255, 255, .07);
+  --border-strong: rgba(255, 255, 255, .13);
 
   --green: #45d09e;
   --orange: #d8664d;
@@ -41,7 +44,7 @@ html[data-theme='dark'] {
 
   --scrollbar-thumb: #2b323c;
 
-  --radius-lg: 15px;
+  --radius-lg: 16px;
   --radius-md: 12px;
   --radius-sm: 10px;
 
@@ -65,8 +68,11 @@ html[data-theme='light'] {
 
   --text-primary: #2d282b;
   --text-secondary: #5d565a;
-  --text-tertiary: #918a8e;
+  --text-tertiary: #6f666c;
   --color-disabled: #b5adb1;
+  --color-on-primary: #ffffff;
+  --border-subtle: rgba(45, 40, 43, .08);
+  --border-strong: rgba(45, 40, 43, .14);
 
   --green: #199d76;
   --orange: #d8664d;

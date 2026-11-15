@@ -150,7 +150,8 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
       <img v-if="currentRun.status === 'completed'" class="completion-chick" :src="chickOriginal" alt="" />
     </section>
 
-    <section v-if="lastResult" ref="resultElement" tabindex="-1" class="ws-card result-card" aria-live="polite">
+    <section v-if="lastResult" ref="resultElement" tabindex="-1" class="ws-card result-card"
+      :class="lastResult.receipt.correct ? 'result-correct' : 'result-wrong'" aria-live="polite">
       <div class="ws-card-head">
         <h2>{{ lastResult.receipt.correct ? '本次作答正确' : '本次作答还需练习' }}</h2>
         <span class="ws-badge" :class="lastResult.receipt.correct ? 'green' : 'orange'">{{ lastResult.receipt.correct ? '正确' : '待练习' }}</span>

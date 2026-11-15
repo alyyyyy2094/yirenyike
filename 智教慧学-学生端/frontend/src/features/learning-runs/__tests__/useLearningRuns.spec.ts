@@ -5,7 +5,7 @@ import type { LearningRun } from '@/api/learningRuns'
 
 const context = vi.hoisted(() => ({
   auth: { token: 'A' }, route: { query: {} as Record<string, string> }, push: vi.fn(),
-  api: { catalogs: vi.fn(), list: vi.fn(), read: vi.fn(), mutate: vi.fn(), result: vi.fn() },
+  api: { catalogs: vi.fn(), list: vi.fn(), read: vi.fn(), mutate: vi.fn(), result: vi.fn(), deleteRun: vi.fn() },
 }))
 vi.mock('vue-router', () => ({ useRoute: () => context.route, useRouter: () => ({ push: context.push }) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => context.auth }))
@@ -61,6 +61,30 @@ it('阅读确认后自动进入下一活动，减少一次点击', async () => {
   await state.acknowledgeAndEnter()
   expect(context.api.mutate.mock.calls[0][0]).toContain(`/activities/${reading.id}/acknowledge`)
   expect(context.api.mutate.mock.calls[1][0]).toContain(`/activities/${practice.id}/enter`)
+})
+
+it('彻底删除历史后从列表移除并清空当前任务', async () => {
+  context.route.query.task = run.id
+  context.api.list.mockResolvedValue([run])
+  context.api.deleteRun.mockResolvedValue({ deleted: true, run_id: run.id })
+  const state = start()
+  await state.load()
+  expect(state.runs.value).toHaveLength(1)
+  await state.remove(run)
+  expect(context.api.deleteRun).toHaveBeenCalledWith(run.id)
+  expect(state.runs.value).toHaveLength(0)
+  expect(state.currentRun.value).toBeNull()
+  expect(context.push).toHaveBeenCalledWith({ path: '/student/plan' })
+})
+
+it('删除失败时保留任务并显示原因', async () => {
+  context.api.list.mockResolvedValue([run])
+  context.api.deleteRun.mockRejectedValue({ response: { data: { detail: '进行中的任务请先结束' } } })
+  const state = start()
+  await state.load()
+  expect(await state.remove(run)).toBe(false)
+  expect(state.runs.value).toHaveLength(1)
+  expect(state.deleteError.value).toBe('进行中的任务请先结束')
 })
 
 it('历史分页独立于续学推荐，前二十条已结束也能推荐更早的任务', async () => {

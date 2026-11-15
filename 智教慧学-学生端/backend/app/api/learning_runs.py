@@ -232,6 +232,11 @@ async def read_run(run_id: str, user=Depends(get_current_user), db: AsyncSession
     return await LearningRunService().read(db, user["id"], run_id)
 
 
+@router.delete("/runs/{run_id}")
+async def delete_run(run_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().delete_run(db, user["id"], run_id)
+
+
 @router.post("/runs/{run_id}/commands")
 async def control_run(run_id: str, data: ControlRun, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await LearningRunService().control(db, user["id"], run_id, data)

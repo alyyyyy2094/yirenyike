@@ -34,6 +34,8 @@ export function useLearningRuns() {
   const notice = ref('')
   const hint = ref('')
   const lastResult = ref<{ receipt: LearningReceipt; explanation: string; diagnosis?: GeneralDiagnosis; canRetryPractice?: boolean } | null>(null)
+  const deletingId = ref('')
+  const deleteError = ref('')
   const currentActivity = computed(() => currentRun.value?.activities.find(a => a.id === currentRun.value?.current_activity_id) ?? null)
   const pendingEffects = computed(() => currentRun.value?.activities.filter(a => a.attempt?.status === 'graded') ?? [])
   let disposed = false
@@ -280,6 +282,30 @@ export function useLearningRuns() {
     await router.push(taskLocation(run.id))
     await readCurrent()
   }
+  async function remove(run: LearningRun) {
+    if (deletingId.value) return false
+    deletingId.value = run.id
+    deleteError.value = ''
+    try {
+      await learningRunsApi.deleteRun(run.id)
+      runs.value = runs.value.filter(row => row.id !== run.id)
+      runsLoaded = Math.max(0, runsLoaded - 1)
+      if (resumeSuggestion.value?.id === run.id) resumeSuggestion.value = null
+      if (currentRun.value?.id === run.id) {
+        currentRun.value = null
+        view.value = null
+        lastResult.value = null
+        if (route.query.task === run.id) await router.push({ path: '/student/plan' })
+      }
+      return true
+    } catch (failure: any) {
+      deleteError.value = typeof failure.response?.data?.detail === 'string'
+        ? failure.response.data.detail : '删除失败，请重试。'
+      return false
+    } finally {
+      deletingId.value = ''
+    }
+  }
   function control(action: 'confirm' | 'pause' | 'resume' | 'end' | 'replan') {
     if (!currentRun.value) return
     return command(`/learning/runs/${currentRun.value.id}/commands`, { action, decision_id: action === 'confirm' ? currentRun.value.proposal?.decision_id : null })
@@ -363,7 +389,7 @@ export function useLearningRuns() {
     if (auth.token) void load()
   }, { flush: 'sync' })
   restorePending()
-  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult, taskLocation,
-    load, loadMore, readCurrent, readResult, create, open, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, replaceAssistedCheck, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
+  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult, taskLocation, deletingId, deleteError,
+    load, loadMore, readCurrent, readResult, create, open, remove, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, replaceAssistedCheck, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

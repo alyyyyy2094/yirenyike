@@ -25,7 +25,7 @@ export function useLearningWorkspace() {
   const tasks = useLearningRuns()
   const {
     runs, runsHasMore, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view,
-    busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects,
+    busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects, deletingId, deleteError,
     error, notice, hint, lastResult,
   } = tasks
 
@@ -364,7 +364,7 @@ export function useLearningWorkspace() {
   return {
     router, route, tasks,
     runs, runsHasMore, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view,
-    busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects,
+    busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects, deletingId, deleteError,
     error, notice, hint, lastResult, resultActivity, diagnosisFocusText,
     goal, courseId,
     choice, endConfirm, finished, visibleRuns, resumableRun, relatedSources,

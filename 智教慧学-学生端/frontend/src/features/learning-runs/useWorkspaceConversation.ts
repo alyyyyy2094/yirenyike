@@ -425,6 +425,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
       if (restoredActivity.value === key) return
       restoredActivity.value = key
       await openActivity()
+      showActivity()
       return
     }
     const previous = [...run.activities].reverse().find(item => item.attempt?.answer_saved)

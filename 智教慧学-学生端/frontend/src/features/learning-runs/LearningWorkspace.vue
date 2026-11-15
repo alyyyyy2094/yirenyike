@@ -25,9 +25,15 @@ const {
   router, tasks, currentRun, goalSession, error, catalogError, listError, notice,
   busy, busyText, pending, loading, reading, requestedTask, resumableRun, mobileTab,
   diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, selectMobileTab,
-  currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources,
+  currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources, statusLabel,
 } = workspace
 
+const goalTitle = computed(() => currentRun.value?.goal || goalSession.value?.original_goal || '学习对话')
+const starters = [
+  { goal: '带我手推图的 BFS', title: '手推 BFS', desc: '从一张小图开始，跟一遍队列和访问顺序' },
+  { goal: '带我复习树的遍历', title: '树的遍历', desc: '先序、中序、后序分别怎么走' },
+  { goal: '带我复习哈夫曼树', title: '哈夫曼树', desc: '建树、带权路径长度与编码' },
+]
 const resumeAction = computed(() => {
   const run = resumableRun.value
   if (run?.status === 'paused') return '恢复学习'
@@ -172,13 +178,21 @@ onBeforeUnmount(() => {
     <div class="ws-content">
       <header class="conversation-heading">
         <div class="conversation-heading-inner">
-          <h1 tabindex="-1">学习对话</h1>
+          <div class="conversation-title">
+            <h1 tabindex="-1" :title="goalTitle">{{ goalTitle }}</h1>
+            <span v-if="currentRun" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
+              {{ statusLabel(currentRun) }}
+            </span>
+          </div>
           <div class="workspace-header-actions">
+            <router-link class="ws-btn ws-plan-link" :to="{ path: '/student/plan', query: { view: 'plans' } }">
+              已有计划
+            </router-link>
             <button v-if="currentRun" ref="routeToggle" class="ws-btn conversation-route-toggle"
               aria-controls="conversation-route-panel" :aria-expanded="mobileTab === 'route'" @click="showConversationRoute">
               <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '路线' }}
             </button>
-            <button class="ws-btn" @click="openHistory"><History :size="14" />历史任务</button>
+            <button class="ws-btn" @click="openHistory"><History :size="14" />历史</button>
           </div>
         </div>
       </header>
@@ -213,9 +227,12 @@ onBeforeUnmount(() => {
               <p>说一个目标，我们一起读教材、做练习，再用新题验证。</p>
             </div>
           </div>
-          <div v-if="!currentRun && !goalOriginal && !resolving && !timeline.length" class="example-chips conversation-starters" aria-label="示例目标">
-            <button v-for="example in ['带我手推图的 BFS', '带我复习树的遍历']" :key="example"
-              type="button" :disabled="composerBlocked" @click="fill(example)">{{ example }}</button>
+          <div v-if="!currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-starters" aria-label="示例目标">
+            <button v-for="item in starters" :key="item.goal" type="button" :disabled="composerBlocked"
+              @click="fill(item.goal)">
+              <strong>{{ item.title }}</strong>
+              <span>{{ item.desc }}</span>
+            </button>
           </div>
           <div v-if="!currentRun && resumableRun && !goalSession" class="ws-card resume-task">
             <div>
@@ -232,6 +249,25 @@ onBeforeUnmount(() => {
             <div v-if="turn.answer" class="conversation-user"><span>你</span><p>{{ turn.answer }}</p></div>
             <div v-if="turn.question && turn.question !== goalSession?.question" class="conversation-reply"><p>{{ turn.question }}</p></div>
           </template>
+          <div v-if="currentRun" ref="questionCard" class="conversation-activity">
+            <ActivityWorkspace conversation />
+          </div>
+          <div v-if="currentRun || goalSession?.plan || resolving" class="conversation-agent">
+            <span class="conversation-avatar"><Sparkles :size="15" /></span>
+            <div class="conversation-agent-label">
+              <strong>学习助手</strong>
+              <span :role="busy || resolving ? 'status' : undefined">{{ conversationStatus }}</span>
+            </div>
+          </div>
+          <details v-if="statusSteps.length" class="conversation-trace">
+            <summary>查看学习过程</summary>
+            <ul>
+              <li v-for="item in statusSteps" :key="item.id">
+                <span>{{ item.status === 'completed' ? '已完成' : '当前' }}</span>
+                {{ item.title }}
+              </li>
+            </ul>
+          </details>
           <div ref="conversationMessages" class="conversation-feed">
           <div v-if="timeline.length" class="conversation-messages" role="log" aria-label="学习对话记录">
             <template v-for="(turn, index) in timeline" :key="turn.id">
@@ -265,27 +301,8 @@ onBeforeUnmount(() => {
           </div>
           <p v-if="sendState" class="conversation-reply conversation-waiting" role="status">{{ sendState }}</p>
           </div>
-          <div v-if="currentRun || goalSession?.plan || resolving" class="conversation-agent">
-            <span class="conversation-avatar"><Sparkles :size="15" /></span>
-            <div class="conversation-agent-label">
-              <strong>学习助手</strong>
-              <span :role="busy || resolving ? 'status' : undefined">{{ conversationStatus }}</span>
-            </div>
-          </div>
-          <details v-if="statusSteps.length" class="conversation-trace">
-            <summary>查看学习过程</summary>
-            <ul>
-              <li v-for="item in statusSteps" :key="item.id">
-                <span>{{ item.status === 'completed' ? '已完成' : '当前' }}</span>
-                {{ item.title }}
-              </li>
-            </ul>
-          </details>
-          <div v-if="currentRun" ref="questionCard" class="conversation-activity">
-            <ActivityWorkspace conversation />
-          </div>
-          <GoalCard v-else-if="goalSession?.plan" ref="conversationGoalCard" mode="confirm" conversation />
-          <GoalConversation v-else conversation />
+          <GoalCard v-if="!currentRun && goalSession?.plan" ref="conversationGoalCard" mode="confirm" conversation />
+          <GoalConversation v-else-if="!currentRun" conversation />
         </section>
         <aside v-if="currentRun" id="conversation-route-panel" ref="routePanel" class="conversation-sidebar"
           tabindex="-1" aria-label="目标与路线">
@@ -312,6 +329,9 @@ onBeforeUnmount(() => {
           <button v-if="currentRun && !busy && !pending" type="button" class="conversation-read-reply" @click="tasks.readCurrent">读取最新对话</button>
         </p>
         <p v-if="selectedReply" class="conversation-composer-note conversation-reply-preview">追问这条 · {{ selectedReply.student_question }}</p>
+        <p v-if="currentRun" class="conversation-context">
+          正在学 · {{ currentActivity?.title || currentRun.goal }}
+        </p>
         <div class="conversation-input-row">
           <textarea id="learning-goal" ref="conversationInput" v-model="compose" aria-label="输入学习消息" :placeholder="placeholder"
             rows="1" maxlength="1000" @input="cancelHelp(false)" @keydown.enter="submitMessage" />
@@ -332,6 +352,7 @@ onBeforeUnmount(() => {
             <ArrowDown :size="14" />当前活动
           </button>
           <span v-if="validation && !validation.attempt?.assisted && !helpRequest">独立验证中，求助前会让你确认</span>
+          <span class="conversation-keyhint">Enter 发送 · Shift+Enter 换行</span>
         </div>
       </form>
     </div>
