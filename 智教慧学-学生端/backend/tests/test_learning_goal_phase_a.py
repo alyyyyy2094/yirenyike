@@ -429,14 +429,15 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(returned["diagnoses"][-1]["status"], "failed")
                 self.assertEqual((returned["current_activity_id"], returned["independent_passed"],
                                   self.session.query(ExerciseRecord).count()), before)
-                if method == "bfs":
+                if method in ("bfs", "inorder"):
                     await self.req(f"runs/{returned['id']}/commands", self.cmd(returned, action="end"))
                     next_goal = await self.confirm(await self.goal(goal))
                     next_step = (await self.route(next_goal))["next_step"]
                     next_run = await self.adopt(await self.req("runs", self.create_body(next_goal, next_step)))
                     points = (await self.enter(next_run))["content"]["study_points"]
-                    self.assertEqual([(point["id"], point["recommended"]) for point in points],
-                                     [("discovery", True), ("queue", False)])
+                    expected = ([("discovery", True), ("queue", False)] if method == "bfs" else
+                                [("tree_trace", True), ("tree_order", False)])
+                    self.assertEqual([(point["id"], point["recommended"]) for point in points], expected)
 
     async def test_pilot_skips_related_material_not_visible_to_this_student(self):
         self.load_textbook_snapshot()
@@ -896,7 +897,36 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         run = await self.adopt(await self.req("runs", self.create_body(session, step)))
         reading = await self.enter(run)
         self.assertEqual(reading["run"]["section_uid"], section["uid"])
-        self.assertEqual(reading["run"]["activities"][0]["mode"], "learn")
+        self.assertEqual([item["mode"] for item in reading["run"]["activities"]],
+                         ["learn", "practice", "independent_check", "independent_check"])
+        points = reading["content"]["study_points"]
+        self.assertEqual([point["id"] for point in points], ["tree_order", "tree_trace"])
+        entered = await self.enter(await self.ack(reading["run"]))
+        run = entered["run"]
+        active = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+        attempt = self.session.get(LearningAttempt, active["attempt"]["id"])
+        content = self.session.get(LearningResource, attempt.resource_id).content
+        instance = content["source"]["instance"]
+        root = str(instance["pre"][0])
+        reference = content["question_options"][content["question_answer"]].split()
+        wrong = next(key for key, value in content["question_options"].items()
+                     if root in value.split() and value.split().index(root) != reference.index(root))
+        result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=wrong))
+        self.assertEqual(result["diagnosis"]["study_point"], points[0])
+        self.assertEqual(result["run"]["independent_passed"], 0)
+        graphs = {instance["tree"]}
+        run = result["run"]
+        for _ in range(2):
+            entered = await self.enter(run)
+            self.assertNotIn("study_points", entered["content"])
+            run = entered["run"]
+            active = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+            attempt = self.session.get(LearningAttempt, active["attempt"]["id"])
+            instance = self.session.get(LearningResource, attempt.resource_id).content["source"]["instance"]
+            self.assertNotIn(instance["tree"], graphs)
+            graphs.add(instance["tree"])
+            run = await self.answer(run, method="")
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
 
     def test_tree_traversal_alias_keeps_scope_and_method_boundaries(self):
         graph, _ = textbook_snapshot()
@@ -932,12 +962,18 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         run = await self.adopt(await self.req("runs", self.create_body(session, (await self.route(session))["next_step"])))
         reading = await self.enter(run)
         self.assertEqual(len(reading["content"]["worked_example"]["paths"]), 3)
+        points = reading["content"]["study_points"]
+        self.assertEqual([point["id"] for point in points], ["huffman_edges", "huffman_leaf"])
         run = (await self.enter(await self.ack(reading["run"])))["run"]
         practice = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
         attempt = practice["attempt"]["id"]
-        reply = await self.req(f"attempts/{attempt}/submit", self.cmd(run, answer="111111,111111,111111"))
+        resource = self.session.get(LearningResource, self.session.get(LearningAttempt, attempt).resource_id)
+        reference = resource.content["question_answer"].split(",")
+        answer = ",".join(value + "0" for value in reference)
+        reply = await self.req(f"attempts/{attempt}/submit", self.cmd(run, answer=answer))
         self.assertTrue(reply["can_retry_practice"])
         self.assertEqual(len(reply["diagnosis"]["path_feedback"]), 3)
+        self.assertEqual(reply["diagnosis"]["study_point"], points[1])
         self.assertEqual(reply["run"]["independent_passed"], 0)
         retry = self.cmd(reply["run"])
         remedial = await self.req(f"attempts/{attempt}/retry-practice", retry)
@@ -952,6 +988,31 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         after = await self.answer(opened["run"], method="huffman_code")
         self.assertEqual(after["independent_passed"], 0)
         self.assertEqual(next(row["mode"] for row in after["activities"] if row["id"] == after["current_activity_id"]), "independent_check")
+
+    async def test_huffman_study_order_uses_own_latest_submitted_path(self):
+        self.load_textbook_snapshot()
+
+        async def new_task():
+            session = await self.confirm(await self.goal("想练从哈夫曼树写出哈夫曼编码"))
+            step = (await self.route(session))["next_step"]
+            return await self.adopt(await self.req("runs", self.create_body(session, step)))
+
+        for student, topic in ((101, "huffman_leaf"), (102, "huffman_edges")):
+            self.uid = student
+            reading = await self.enter(await new_task())
+            self.assertFalse(any(point["recommended"] for point in reading["content"]["study_points"]))
+            run = (await self.enter(await self.ack(reading["run"])))["run"]
+            activity = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+            attempt = self.session.get(LearningAttempt, activity["attempt"]["id"])
+            resource = self.session.get(LearningResource, attempt.resource_id)
+            reference = resource.content["question_answer"].split(",")
+            first = reference[0]
+            reference[0] = first + "0" if topic == "huffman_leaf" else str(1 - int(first[0])) + first[1:]
+            result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=",".join(reference)))
+            self.assertEqual(result["diagnosis"]["study_point"]["id"], topic)
+            await self.req(f"runs/{run['id']}/commands", self.cmd(result["run"], action="end"))
+            points = (await self.enter(await new_task()))["content"]["study_points"]
+            self.assertEqual((points[0]["id"], points[0]["recommended"]), (topic, True))
 
     async def test_section_wpl_does_not_follow_client_huffman_code_label(self):
         self.load_textbook_snapshot()

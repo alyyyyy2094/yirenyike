@@ -22,7 +22,7 @@ from app.services.learning_catalog import SCOPE, digest, resource_version, verif
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import exposed_rule_variants, prepare_general
-from app.services.learning_focus_guides import bfs_review_point
+from app.services.learning_focus_guides import study_review_point
 from app.services.mastery_service import MasteryService
 from app.services.plan_service import PlanService
 from app.services.planning_client import PlanningClient
@@ -657,7 +657,8 @@ class LearningRunService:
         scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
         from app.services.learning_goal_capabilities import FOCUS_BY_ID
         seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
-                         if planning.get("general_method") or scoped_rule in FOCUS_BY_ID else set())
+                         if planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID
+                         else set())
         used, suggestions, shapes, total = set(), set(), set(), 0
         for step in steps:
             resource = resources.get(step.get("candidate_id"))
@@ -759,7 +760,7 @@ class LearningRunService:
             planning = run.planning_input or {}
             scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
             cross_mode_seen = (activity.mode == "independent_check"
-                               and (planning.get("general_method") or scoped_rule in FOCUS_BY_ID)
+                               and (planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID)
                                and variant(resource) in await exposed_rule_variants(
                                    db, student, run.course_id, except_activity=activity.id))
             if activity.mode == "independent_check" and (cross_mode_seen or (exposure and exposure.activity_id != activity.id)):
@@ -934,9 +935,9 @@ class LearningRunService:
             if resource is not None and resource.version == attempt.resource_version and self._is_general(run):
                 diagnosis = self._general_diagnosis(resource, attempt)
                 if attempt.correct is False:
-                    point = bfs_review_point(
+                    point = study_review_point(
                         (run.planning_input or {}).get("study_points", []), resource.content,
-                        diagnosis["student_answer_text"],
+                        attempt.answer or "", diagnosis["student_answer_text"] or "",
                     )
                     if point:
                         diagnosis["study_point"] = point
@@ -1092,8 +1093,9 @@ class LearningRunService:
         used_shapes = {variant(r) for r in resources if r.id in used}
         exposed = set((await db.execute(select(LearningExposure.resource_id).where(LearningExposure.stu_id == run.stu_id,
                     LearningExposure.resource_id.in_([r.id for r in resources])))).scalars().all())
+        planning = run.planning_input or {}
         seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
-                         if (run.planning_input or {}).get("general_method") else set())
+                         if planning.get("general_method") or planning.get("study_points") else set())
         replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed
                             and variant(r) and variant(r) not in used_shapes | seen_variants), None)
         if replacement and (run.planning_input or {}).get("confirmed_goal"):
