@@ -5,6 +5,10 @@ import { resolveDrawing, type DrawingResult } from '@/api/learningDrawing'
 import { useAuthStore } from '@/stores/auth'
 import { accountStorageKey, isCurrentAccount, accountSnapshot } from '@/utils/accountSession'
 import { conversationAnswer, conversationIntent, exampleSubject, explicitDrawing } from './conversationIntent'
+import {
+  answerProcess, drawingProcess, exampleProcess, helpProcess, nextProcess, practiceProcess,
+  readProcess, referenceProcess, type ProcessStep,
+} from './conversationProcess'
 import { matchesTutoringMode, tutoringAvailability, tutoringMode } from './tutoringFeedback'
 import type { LearningWorkspaceContext } from './useLearningWorkspace'
 
@@ -16,6 +20,7 @@ type LocalTurn = {
   reference?: ReferenceResult
   example?: 'queue' | 'discovery' | 'huffman' | 'circular_queue'
   drawing?: DrawingResult
+  process?: ProcessStep[]
 }
 
 export function useWorkspaceConversation(ws: LearningWorkspaceContext,
@@ -251,7 +256,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
         selectedReply.value = undefined
         selectedActivityId.value = ''
         sent = !!await tasks.submit(answer)
-        if (sent) localReply = { reply: '已提交作答。' }
+        if (sent) localReply = { reply: '已提交作答。', process: answerProcess() }
         next = sent
       } else if (intent === 'reference' || intent === 'example' || drawing) {
         if ((intent === 'reference' || example || drawing) && validation.value && !validation.value.attempt?.assisted) {
@@ -265,9 +270,9 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
             ...(run ? { run_id: run.id } : {}),
             ...(activity ? { activity_id: activity.id } : {}),
           })
-          localReply = result.status === 'clarify' ? { reply: result.clarification }
-            : result.status === 'rejected' ? { reply: result.reply }
-              : { reply: result.reply, drawing: result }
+          localReply = result.status === 'clarify' ? { reply: result.clarification, process: drawingProcess(result.status) }
+            : result.status === 'rejected' ? { reply: result.reply, process: drawingProcess(result.status) }
+              : { reply: result.reply, drawing: result, process: drawingProcess(result.status) }
           sent = true
         } else if (intent === 'reference') {
           sendState.value = '正在查找公开教材…'
@@ -275,18 +280,19 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
           const topic = /^(?:请)?(?:(?:帮我|给我)?(?:查找|查一下|查一查|查|搜|找|看看|看一下)(?:一下)?|参考)(?:本节|这节|的|一下|一下本节)*(?:教材|参考资料|公开资料)$/.test(text.replace(/[。！!？?]+$/, ''))
             ? run?.confirmed_goal?.plan.scope.section_name ?? run?.goal ?? goalSession.value?.plan?.scope.section_name ?? '' : text
           if (!topic) { error.value = '请说一下要查的知识点，例如「查一下 BFS 的教材」。'; return }
-          localReply = { reference: await findReference(topic.slice(0, 120)) }
+          localReply = { reference: await findReference(topic.slice(0, 120)), process: referenceProcess() }
         } else if (example === 'bfs') {
           localReply = {
             reply: '这张示例图从 A 开始。试着跟踪队列，留意 D 第一次入队后，另一个邻点再次遇到 D 时会发生什么。',
             example: 'discovery',
+            process: exampleProcess('BFS 图'),
           }
         } else if (example === 'huffman') {
-          localReply = { reply: '用四个字符走一遍。每一步取出权值最小的两个结点合并，直到得到整棵树。', example }
+          localReply = { reply: '用四个字符走一遍。每一步取出权值最小的两个结点合并，直到得到整棵树。', example, process: exampleProcess('哈夫曼树') }
         } else if (example === 'circular_queue') {
-          localReply = { example }
+          localReply = { example, process: exampleProcess('循环队列') }
         } else {
-          localReply = { reply: '想看 BFS 遍历图，还是哈夫曼树？你可以说「画一张 BFS 图」或「画一棵哈夫曼树」。' }
+          localReply = { reply: '想看 BFS 遍历图，还是哈夫曼树？你可以说「画一张 BFS 图」或「画一棵哈夫曼树」。', process: exampleProcess('待确认') }
         }
         sent = true
       } else if (!run) {
@@ -331,13 +337,14 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
       } else if (intent === 'next') {
         sent = await nextActivity()
         next = sent
-        if (sent) localReply = { reply: currentRun.value?.status === 'active' ? '继续当前学习安排。' : '请看当前任务结果。' }
+        if (sent) localReply = { reply: currentRun.value?.status === 'active' ? '继续当前学习安排。' : '请看当前任务结果。', process: nextProcess() }
       } else if (intent === 'practice') {
         if (lastResult.value?.canRetryPractice && run.status === 'active' && !pending.value) {
           selectedReply.value = undefined
           selectedActivityId.value = ''
           sent = !!await tasks.retryPractice(lastResult.value.receipt.id)
           next = sent
+          if (sent) localReply = { reply: '已安排一道补练。', process: practiceProcess() }
         } else {
           error.value = '当前没有可追加的练习，可以输入「继续」查看当前安排。'
         }
@@ -348,10 +355,10 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
         }
         sent = !!await tasks.acknowledgeAndEnter()
         next = sent
-        if (sent) localReply = { reply: '已记录阅读完成。' }
+        if (sent) localReply = { reply: '已记录阅读完成。', process: readProcess() }
       } else if (intent === 'help' && activeQuestion.value) {
         sent = !!await tasks.help()
-        if (sent && ws.hint.value) localReply = { reply: ws.hint.value }
+        if (sent && ws.hint.value) localReply = { reply: ws.hint.value, process: helpProcess() }
       } else if (target) {
         sendState.value = '学习助手正在准备回复…'
         showMessages(true)

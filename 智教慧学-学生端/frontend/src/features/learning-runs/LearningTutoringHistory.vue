@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { LearningTutoring } from '@/api/learningRuns'
 import LearningMarkdown from './LearningMarkdown.vue'
+import ConversationProcess from './ConversationProcess.vue'
+import { tutoringProcess } from './conversationProcess'
 import TutoringBfsExample from './TutoringBfsExample.vue'
 
 defineProps<{ records: LearningTutoring[]; disabled?: boolean; replyable?: LearningTutoring[]; showExamples?: boolean; expandExamples?: boolean; conversation?: boolean }>()
@@ -52,6 +54,7 @@ function sourceUrl(url: string | null) {
         <button v-if="record.status === 'completed' && record.result" type="button" :disabled="disabled" @click="emit('followup', record)">追问这条</button>
         <button v-else-if="['failed', 'stale'].includes(record.status)" type="button" :disabled="disabled" @click="emit('retry', record)">重新请求</button>
       </div>
+      <ConversationProcess :steps="tutoringProcess(record)" :open="expandExamples" />
     </div>
   </article>
 </template>

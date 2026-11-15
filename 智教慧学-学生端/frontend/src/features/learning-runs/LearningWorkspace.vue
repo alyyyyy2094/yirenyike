@@ -11,6 +11,7 @@ import TaskHistoryDrawer from './TaskHistoryDrawer.vue'
 import WorkspaceActivityHistory from './WorkspaceActivityHistory.vue'
 import LearningTutoringHistory from './LearningTutoringHistory.vue'
 import LearningMarkdown from './LearningMarkdown.vue'
+import ConversationProcess from './ConversationProcess.vue'
 import TutoringBfsExample from './TutoringBfsExample.vue'
 import ConversationBfsDrawing from './ConversationBfsDrawing.vue'
 import ConversationHuffmanExample from './ConversationHuffmanExample.vue'
@@ -295,6 +296,8 @@ onBeforeUnmount(() => {
                   <ConversationHuffmanExample v-else-if="turn.local.example === 'huffman'" />
                   <CircularQueueExample v-else-if="turn.local.example === 'circular_queue'" />
                   <TutoringBfsExample v-else-if="turn.local.example" :topic="turn.local.example" :expanded="index === timeline.length - 1" />
+                  <ConversationProcess v-if="turn.local.process?.length" :steps="turn.local.process"
+                    :open="index === timeline.length - 1" />
                 </div>
               </article>
             </template>

@@ -579,6 +579,32 @@
   border-radius: 10px;
   padding: 8px 12px;
 }
+.conversation-process { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle, var(--bg-divider)); }
+.conversation-process summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  list-style: none;
+}
+.conversation-process summary::-webkit-details-marker { display: none; }
+.conversation-process summary::after { content: '⌄'; margin-left: auto; color: var(--text-tertiary); transition: transform .16s ease; }
+.conversation-process[open] summary::after { transform: rotate(180deg); }
+.process-spark { color: var(--color-primary); }
+.process-count { color: var(--text-tertiary); font-size: 11px; }
+.conversation-process ol { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.conversation-process li { position: relative; display: flex; gap: 9px; min-width: 0; }
+.conversation-process li::before { content: ''; position: absolute; top: 14px; bottom: -8px; left: 5px; width: 1px; background: var(--bg-divider); }
+.conversation-process li:last-child::before { display: none; }
+.process-dot { flex: none; width: 11px; height: 11px; margin-top: 4px; border: 2px solid var(--bg-divider); border-radius: 50%; background: var(--bg-secondary); }
+.conversation-process li.done .process-dot { border-color: var(--green); background: var(--green); }
+.conversation-process li.active .process-dot { border-color: var(--color-primary); background: var(--color-primary); box-shadow: 0 0 0 3px var(--accent-soft); }
+.conversation-process li.error .process-dot { border-color: var(--red); background: var(--red); }
+.conversation-process li.pending .process-dot { background: transparent; }
+.conversation-process strong { display: block; color: var(--text-secondary); font-size: 12px; font-weight: 500; line-height: 1.45; }
+.conversation-process small { display: block; margin-top: 2px; color: var(--text-tertiary); font-size: 11.5px; line-height: 1.5; }
 .conversation-result-details { margin: 12px 0; }
 .conversation-trace summary, .conversation-result-details summary, .conversation-history summary {
   cursor: pointer; color: var(--text-primary); font-size: 13px;
