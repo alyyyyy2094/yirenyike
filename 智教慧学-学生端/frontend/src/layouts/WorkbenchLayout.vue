@@ -10,7 +10,7 @@
  * 兼容策略：route.meta.legacy 的旧页面（Element Plus 风格）包在浅色底上
  * 保持可读；新 aly 风格页面直接渲染在深色点阵底上。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { theme, toggleTheme } from '@/theme'
@@ -20,6 +20,20 @@ import { readSkillPathGoal, skillReturnRoute } from '@/utils/skillPath'
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+
+// 弱动效偏好下完全跳过路由过渡，避免 transition:none 不触发 transitionend 时
+// mode="out-in" 的离开回调挂起（表现为 URL 已变、页面仍停在旧组件）。
+const reducedMotion = ref(false)
+let motionQuery: MediaQueryList | null = null
+function syncMotionPreference() {
+  reducedMotion.value = motionQuery?.matches ?? false
+}
+onMounted(() => {
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  syncMotionPreference()
+  motionQuery.addEventListener('change', syncMotionPreference)
+})
+onBeforeUnmount(() => motionQuery?.removeEventListener('change', syncMotionPreference))
 const practiceGoal = computed(() => route.path === '/student/practice/panel' ? readSkillPathGoal(route.query) : null)
 function returnToSource() {
   if (practiceGoal.value) router.push(skillReturnRoute(practiceGoal.value))
@@ -196,10 +210,11 @@ function handleLogout() {
 
     <main class="main" :class="route.meta.legacy ? 'main-legacy' : 'main-aly dotgrid'">
       <RouterView v-slot="{ Component }">
-        <!-- duration 显式给定：prefers-reduced-motion 下 transition:none 不触发 transitionend，
-             mode="out-in" 的离开回调会永久挂起，导致"URL 已变、页面不切换" -->
-        <Transition name="page" mode="out-in" :duration="{ enter: 260, leave: 140 }">
-          <!-- 目标练习切站重新挂载，旧题目/问答响应仅留在旧实例，不能覆盖新站。 -->
+        <!-- 弱动效偏好下直接切换组件，不依赖 transitionend；正常偏好保留过渡。
+             目标练习切站重新挂载，旧题目/问答响应仅留在旧实例，不能覆盖新站。 -->
+        <component v-if="reducedMotion" :is="Component"
+          :key="practiceGoal ? route.fullPath : route.path" />
+        <Transition v-else name="page" mode="out-in" :duration="{ enter: 260, leave: 140 }">
           <component :is="Component" :key="practiceGoal ? route.fullPath : route.path" />
         </Transition>
       </RouterView>
