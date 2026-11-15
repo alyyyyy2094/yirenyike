@@ -1,0 +1,69 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { enterReviewRecall, submitReviewRecall, type RecallQuestion, type RecallReceipt, type ReviewItem } from '@/api/consolidation'
+import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
+import { formatUtcDate } from '@/utils/datetime'
+
+const { item } = defineProps<{ item: ReviewItem }>()
+const emit = defineEmits<{ done: [] }>()
+const question = ref<RecallQuestion>()
+const receipt = ref<RecallReceipt>()
+const choice = ref('')
+const busy = ref(false)
+const error = ref('')
+
+async function act(submit = false) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const account = accountSnapshot()
+    if (submit && question.value) {
+      const response = await submitReviewRecall(item.id, question.value.attempt_id, choice.value)
+      if (isCurrentAccount(account)) receipt.value = response
+    } else {
+      const response = await enterReviewRecall(item.id)
+      if (isCurrentAccount(account)) question.value = response
+    }
+  } catch (err) {
+    const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+    error.value = typeof detail === 'string' ? detail : '复习暂时无法完成，请再试一次。'
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <article class="recall-card">
+    <h3>{{ item.card_meta?.title }}</h3>
+    <p>你在 {{ formatUtcDate(item.card_meta?.verified_at) }} 通过了独立验证。今天换一组操作，看看还能否自己推演。</p>
+    <p v-if="item.last_result">上次复习{{ item.last_result === 'good' ? '独立答对' : '需要再练' }}。</p>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <div v-if="receipt" role="status">
+      <p><strong>{{ receipt.correct ? '本次独立答对' : '本次还需要复习' }}</strong>。正确结果是 {{ receipt.expected }}。</p>
+      <p>{{ receipt.explanation }}</p>
+      <p>下次到期 {{ formatUtcDate(receipt.due_date) }}</p>
+      <button class="aly-btn" @click="emit('done')">完成</button>
+    </div>
+    <form v-else-if="question" @submit.prevent="act(true)">
+      <fieldset>
+        <legend>{{ question.question }}</legend>
+        <label v-for="(text, key) in question.options" :key="key">
+          <input v-model="choice" type="radio" :name="`recall-${item.id}`" :value="key" :disabled="busy" />
+          {{ text }}
+        </label>
+      </fieldset>
+      <button class="aly-btn" :disabled="!choice || busy">提交复习答案</button>
+    </form>
+    <button v-else class="aly-btn" :disabled="busy" @click="act()">开始独立复习</button>
+  </article>
+</template>
+
+<style scoped>
+.recall-card { padding: 16px; border: 1px solid var(--bg-divider); border-radius: 10px; margin-bottom: 10px; overflow-wrap: anywhere; }
+h3 { margin: 0 0 6px; }
+.recall-card p { margin: 6px 0; }
+fieldset { display: grid; gap: 8px; margin: 10px 0; border: 1px solid var(--bg-divider); }
+label { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+</style>

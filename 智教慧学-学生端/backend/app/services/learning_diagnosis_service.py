@@ -72,10 +72,17 @@ class LearningDiagnosisService:
                 if (attempt.resource_id, attempt.resource_version) != (resource.id, resource.version):
                     raise HTTPException(409, '作答资源版本不一致')
                 answer = content['question_answer']
-                if type(attempt.correct) is not bool or attempt.answer not in ('A', 'B', 'C', 'D') or attempt.correct != (attempt.answer == answer):
+                tree_order = family == 'tree' and (content.get('external_exercise') or {}).get('form') == 'tree_order'
+                if tree_order:
+                    selected = (attempt.answer or '').split(',')
+                    labels = answer.split(',')
+                    valid = len(selected) == len(labels) and set(selected) == set(labels)
+                else:
+                    valid = attempt.answer in ('A', 'B', 'C', 'D')
+                if type(attempt.correct) is not bool or not valid or attempt.correct != (attempt.answer == answer):
                     raise HTTPException(409, '判分回执不一致')
                 options = content.get('question_options')
-                if family:
+                if family and not tree_order:
                     options = {key: options[key] for key in 'ABCD'}
                 evidence.append(dict(evidence_id=attempt.id, resource_id=resource.id, resource_version=resource.version,
                     capability_id=run.node_uid, body=content['question_description'], options=normalize_options(options),

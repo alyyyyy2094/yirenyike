@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.services.learning_example_algorithms import bfs_trace, huffman_trace
+from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace, huffman_trace
 from app.services.learning_external_exercises import exercise_candidates
 from app.services.learning_reference_search import search_references
 
@@ -32,10 +32,12 @@ Weight = Annotated[int, Field(strict=True, ge=1, le=99)]
 
 
 class ExampleInput(ToolInput):
-    algorithm: Literal["huffman", "bfs"]
+    algorithm: Literal["huffman", "bfs", "circular_queue"]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
     start: Vertex | None = None
+    capacity: Annotated[int, Field(strict=True, ge=2, le=9)] | None = None
+    operations: Annotated[list[Weight | None], Field(min_length=1, max_length=12)] | None = None
     mode: Literal["demonstrate", "practice"] = "demonstrate"
     prediction: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None
     comparison: Literal["late_marking"] | None = None
@@ -53,6 +55,24 @@ def simulate_example(args: ExampleInput) -> dict:
         raise ValueError("延迟标记只用于 BFS 对照演示。")
     if args.challenge and (args.algorithm != "bfs" or args.mode != "practice"):
         raise ValueError("这类题只用于 BFS 自测。")
+    if args.algorithm == "circular_queue":
+        if args.capacity is None or args.operations is None or any(
+            value is not None for value in (args.weights, args.edges, args.start)
+        ):
+            raise ValueError("请输入容量和操作序列，正整数表示入队，null 表示出队。")
+        steps = circular_queue_trace(args.capacity, args.operations)
+        moves = "、".join("出队" if value is None else f"入队 {value}" for value in args.operations)
+        base = dict(algorithm=args.algorithm, description=f"容量 {args.capacity}。{moves}。")
+        if args.mode == "demonstrate":
+            return {**base, "steps": steps}
+        base["question"] = f"执行第 {len(steps)} 步后，依次填写 front、rear、count。"
+        if args.prediction is None:
+            return base
+        prediction = re.sub(r"[\s,、]+", ",", unicodedata.normalize("NFKC", args.prediction))
+        expected = ",".join(str(steps[-1][field]) for field in ("front", "rear", "count"))
+        return {**base, "feedback": {"correct": prediction == expected, "expected": expected}, "steps": steps}
+    if args.capacity is not None or args.operations is not None:
+        raise ValueError("容量与操作序列只用于循环队列。")
     if args.algorithm == "huffman":
         if args.edges is not None or args.start is not None or args.weights is None:
             raise ValueError("哈夫曼演算需要 3 到 6 个正整数权值。")
@@ -111,5 +131,5 @@ def simulate_example(args: ExampleInput) -> dict:
 TOOLS = {
     "find_reference": ("在数据结构课程的公开 OpenDSA 索引中检索章节。", ReferenceInput, find_reference),
     "find_exercise": ("按小节和方法查找已核对来源的外部练习题型。", ExerciseInput, find_exercise),
-    "simulate_example": ("演算哈夫曼树或无向图的 BFS，提供分步图与自测。", ExampleInput, simulate_example),
+    "simulate_example": ("分步演算哈夫曼树、无向图 BFS 或循环队列计数器。", ExampleInput, simulate_example),
 }

@@ -9,14 +9,15 @@ function requestsExample(command: string) {
     .replace(/(?:演示|一下)$/, '').trim()
   if (!subject) return false
   if (/^(?:分步演示|演算|图解|图示|图例|示意图|队列变化|图|(?:这|那)(?:张|个)图)$/.test(subject)) return true
-  return /^(?:BFS|广度优先(?:遍历|搜索)?|哈夫曼(?:树|编码)?)\s*(?:的?\s*(?:图解|图示|图例|示意图|图|分步演算|演算|队列变化))?$/i.test(subject)
+  return /^(?:BFS|广度优先(?:遍历|搜索)?|哈夫曼(?:树|编码)?|循环队列)\s*(?:的?\s*(?:图解|图示|图例|示意图|图|分步演算|演算|队列变化))?$/i.test(subject)
     && (request !== subject || /图|演算|队列变化$/.test(subject))
 }
 
-export function exampleSubject(text: string): 'bfs' | 'huffman' | undefined {
+export function exampleSubject(text: string): 'bfs' | 'huffman' | 'circular_queue' | undefined {
   const value = text.normalize('NFKC')
   if (/\bBFS\b|广度优先/i.test(value)) return 'bfs'
   if (/哈夫曼/.test(value)) return 'huffman'
+  if (/循环队列/.test(value)) return 'circular_queue'
 }
 
 export function conversationIntent(text: string): ConversationIntent {
@@ -31,11 +32,12 @@ export function conversationIntent(text: string): ConversationIntent {
   return 'question'
 }
 
-export function conversationAnswer(text: string, options: string[], fieldCount: number): string | undefined {
+export function conversationAnswer(text: string, options: string[], fieldCount: number, numericFields = false): string | undefined {
   const value = text.normalize('NFKC').trim().replace(/[。！!]+$/, '')
   if (fieldCount) {
     const fields = value.replace(/^(?:我填|我写|(?:我的)?(?:答案|编码)(?:是|为|[:：])?)\s*/, '').split(/[\s,，、]+/)
-    if (fields.length === fieldCount && fields.every(field => /^[01]{1,16}$/.test(field))) return fields.join(',')
+    const pattern = numericFields ? /^[0-9]{1,2}$/ : /^[01]{1,16}$/
+    if (fields.length === fieldCount && fields.every(field => pattern.test(field))) return fields.join(',')
     return
   }
   const option = value.match(/^(?:(?:我(?:觉得|选|选择|猜)|选(?:择)?|(?:我(?:的)?|正确)?答案)\s*(?:是|为|:)?\s*(?:选|选择)?)?\s*([A-D])(?:\s*(?:选项|项|吧|。))?$/i)?.[1]?.toUpperCase()

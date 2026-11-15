@@ -83,6 +83,9 @@ export interface ReviewCardMeta {
   description: string | null
   chapter_path: string | null
   source: string | null
+  kind?: 'learning_recall'
+  title?: string
+  verified_at?: string
 }
 
 export interface ReviewItem {
@@ -113,6 +116,12 @@ export const fetchReviewForecast = (days = 7): Promise<{ date: string; count: nu
 export const gradeReviewItem = (id: number, rating: 'forget' | 'hard' | 'good'): Promise<ReviewItem> => {
   return request.post(`/review/${id}/grade`, { rating })
 }
+
+export interface RecallQuestion { attempt_id: string; question: string; options: Record<string, string> }
+export interface RecallReceipt { attempt_id: string; answer: string; correct: boolean; expected: string; explanation: string; due_date: string }
+export const enterReviewRecall = (id: number): Promise<RecallQuestion> => request.post(`/review/${id}/recall/enter`)
+export const submitReviewRecall = (id: number, attempt_id: string, answer: string): Promise<RecallReceipt> =>
+  request.post(`/review/${id}/recall/submit`, { attempt_id, answer })
 
 export const removeReviewItem = (id: number): Promise<{ deleted: boolean }> => {
   return request.delete(`/review/${id}`)

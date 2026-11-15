@@ -11,6 +11,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.account_scope import visible
+from app.models.consolidation import ReviewItem
+from app.services.consolidation_service import LEARNING_RECALL
 from app.models.document_chunk import DocumentChunkRow
 from app.models.learning_run import LearningAttempt, LearningCatalog, LearningDiagnosis, LearningExposure, LearningResource, LearningRun
 from app.models.question import Question
@@ -18,7 +20,7 @@ from app.schemas.learning_goal import GoalCapabilityStep, GoalMaterialAnchor
 from app.schemas.learning_target import TargetCandidate
 from app.services.learning_capabilities import CAPABILITIES, capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
-from app.services.learning_external_exercises import adapt_bfs_exercise
+from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_queue_exercise, adapt_tree_exercise
 from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_verification_rules import (
@@ -359,7 +361,11 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         code = f"focus:{instance.signature}:{mode}"
     if exercise_form:
         adapt_bfs_exercise(instance, content, exercise_form)
-    if instance.answer_fields or exercise_form or instance.rule_id in ("queue.circular_counter.v1", "section.4.1.v1"):
+    if instance.capability_id == "queue.circular_counter" and mode == "practice":
+        adapt_queue_exercise(content)
+    if study_track(instance.capability_id, method) == "tree":
+        adapt_tree_exercise(content)
+    if content.get("answer_fields") or exercise_form or instance.rule_id in ("queue.circular_counter.v1", "section.4.1.v1"):
         # 结构用于曝光去重；展示与难度也进入资源身份，避免覆盖原任务冻结的题目。
         presentation = sha256(json.dumps([content, instance.difficulty], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:24]
         code = f"general:{candidate.capability_id}:form:{presentation}:{mode}"
@@ -598,4 +604,12 @@ async def exposed_rule_variants(db, student: int, course_id: int, *, except_acti
         .join(LearningExposure, LearningExposure.resource_id == LearningResource.id)
         .where(LearningExposure.stu_id == student, LearningExposure.activity_id != except_activity,
                LearningResource.course_id == course_id))).scalars()
-    return {value for content in rows if (value := (content or {}).get("variant_id"))}
+    seen = {value for content in rows if (value := (content or {}).get("variant_id"))}
+    recalls = (await db.execute(select(ReviewItem.card_meta["seen"]).where(
+        ReviewItem.stu_id == student, ReviewItem.target_type == "card",
+        ReviewItem.card_meta["kind"].as_string() == LEARNING_RECALL,
+        ReviewItem.card_meta["course_id"].as_integer() == course_id,
+    ))).scalars()
+    for values in recalls:
+        seen.update(values or [])
+    return seen

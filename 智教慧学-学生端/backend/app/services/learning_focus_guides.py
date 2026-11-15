@@ -1,4 +1,5 @@
 """知识点的原创讲解与公开教材出处。"""
+from app.services.learning_external_exercises import queue_deviation
 from app.services.learning_focus_rules import FOREST_CAPABILITY, SHORTEST_CAPABILITY
 from app.services.learning_reference_search import BFS_READING
 
@@ -198,13 +199,18 @@ def study_review_topic(question: dict, answer: str) -> str | None:
     source = question.get("source") or {}
     instance = source.get("instance") or {}
     displayed = (question.get("question_options") or {}).get(answer, answer)
-    if exercise := question.get("external_exercise"):
+    exercise = question.get("external_exercise") or {}
+    if "graph" in exercise:
         return _bfs_review_topic(exercise, displayed)
+    if exercise.get("form") == "circular_trace":
+        deviation = queue_deviation(question, answer)
+        if deviation:
+            return "circular_count" if deviation[0].endswith(" count") else "circular_index"
     if instance.get("method") == "huffman_code":
         return _huffman_review_topic(question, answer)
     if (mode := instance.get("mode")) in ("pre", "in", "post") and instance.get("pre") and instance.get(mode):
         root = str(instance["pre"][0])
-        selected = displayed.split()
+        selected = answer.split(",") if exercise.get("form") == "tree_order" else displayed.split()
         root_matches = root in selected and selected.index(root) == instance[mode].index(instance["pre"][0])
         return "tree_trace" if root_matches else "tree_order"
     rule_id = source.get("rule_id")

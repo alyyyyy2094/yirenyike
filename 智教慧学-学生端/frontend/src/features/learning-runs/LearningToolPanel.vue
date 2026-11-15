@@ -4,6 +4,7 @@ import { BookOpen, GitBranch } from 'lucide-vue-next'
 import { findReference, simulateExample, type Algorithm, type ExampleInput, type ExampleResult, type ReferenceResult } from '@/api/learningTools'
 import LearningExampleGraph from './LearningExampleGraph.vue'
 import LearningTree from './LearningTree.vue'
+import CircularQueueExample from './CircularQueueExample.vue'
 
 const props = defineProps<{ initialAlgorithm?: Algorithm }>()
 const algorithm = ref<Algorithm>(props.initialAlgorithm ?? 'huffman')
@@ -200,6 +201,7 @@ async function run(nextMode: 'demonstrate' | 'practice', submit = false) {
         </div>
       </section>
     </div>
+    <CircularQueueExample />
   </details>
 </template>
 

@@ -162,6 +162,10 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
       </div>
       <p v-if="resultActivity" class="ws-muted">对应活动：{{ displayActivityTitle(resultActivity.title) }}</p>
       <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p>
+      <p v-if="lastResult.diagnosis?.checkpoint_deviation" class="ws-note">
+        首个有偏差的检查值是 <strong>{{ lastResult.diagnosis.checkpoint_deviation.label }}</strong>。
+        你填的是 {{ lastResult.diagnosis.checkpoint_deviation.chosen }}，应为 {{ lastResult.diagnosis.checkpoint_deviation.expected }}。
+      </p>
       <details v-if="lastResult.diagnosis?.study_point" :key="lastResult.receipt.id" class="conversation-result-details">
         <summary>回看教材 · {{ lastResult.diagnosis.study_point.title }}</summary>
         <LearningStudyPointCard :point="lastResult.diagnosis.study_point" />

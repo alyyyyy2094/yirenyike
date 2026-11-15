@@ -8,7 +8,7 @@ defineProps<{ point: LearningStudyPoint }>()
   <article class="study-point-card" :class="{ recommended: point.recommended }">
     <header>
       <h4>{{ point.title }}</h4>
-      <span v-if="point.recommended">根据小测优先复习</span>
+      <span v-if="point.recommended">按近期作答优先复习</span>
     </header>
     <dl>
       <dt>重点</dt><dd>{{ point.key_point }}</dd>

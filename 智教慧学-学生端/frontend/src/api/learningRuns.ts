@@ -87,6 +87,7 @@ export interface GeneralDiagnosis {
   question?: string
   diagram?: LearningTreeDiagram | null
   path_feedback?: { label: string; chosen: string; expected: string }[]
+  checkpoint_deviation?: { label: string; chosen: string; expected: string } | null
   assisted: boolean
   method: string
   explanation: string
@@ -100,7 +101,7 @@ export interface LearningActivity {
   status: 'pending' | 'in_progress' | 'completed' | 'replaced'
   title: string
   resource_version: string
-  answer_format?: 'fields' | null
+  answer_format?: 'fields' | 'tree_order' | null
   diagnostic_check?: 'bfs' | 'tree' | null
   attempt: LearningReceipt | null
 }
@@ -174,12 +175,11 @@ export interface ActivityContent {
   question_options?: string[] | Record<string, string>
   answer_fields?: string[]
   diagram?: LearningTreeDiagram | null
-  external_exercise?: {
-    source: { title: string; publisher: string; url: string; license: string }
-    form: 'next_vertex' | 'queue_state' | 'visit_order'
-    graph: ExampleGraph
-    visited: string[]
-  }
+  external_exercise?: (
+    { form: 'next_vertex' | 'queue_state' | 'visit_order'; graph: ExampleGraph; visited: string[] }
+    | { form: 'circular_trace'; capacity: number; operations: (number | null)[]; checkpoints: number[] }
+    | { form: 'tree_order' }
+  ) & { source: { title: string; publisher: string; url: string; license: string } }
   worked_example?: { diagram: LearningTreeDiagram; paths: Record<string, string> }
   public_guide?: { title: string; body: string; source_title: string; url: string }
 }

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowRight, ArrowUp, BookOpen, GitBranch, History, ListCheck
 import GoalConversation from './GoalConversation.vue'
 import GoalCard from './GoalCard.vue'
 import LearningToolPanel from './LearningToolPanel.vue'
+import CircularQueueExample from './CircularQueueExample.vue'
 import ConfirmedRoutePanel from './ConfirmedRoutePanel.vue'
 import ActivityWorkspace from './ActivityWorkspace.vue'
 import DiagnosisDrawer from './DiagnosisDrawer.vue'
@@ -281,6 +282,7 @@ onBeforeUnmount(() => {
                     </ul>
                   </template>
                   <ConversationHuffmanExample v-if="turn.local.example === 'huffman'" />
+                  <CircularQueueExample v-else-if="turn.local.example === 'circular_queue'" />
                   <TutoringBfsExample v-else-if="turn.local.example" :topic="turn.local.example" :expanded="index === timeline.length - 1" />
                 </div>
               </article>

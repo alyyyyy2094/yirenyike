@@ -22,6 +22,7 @@ from app.services.learning_catalog import SCOPE, digest, resource_version, verif
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import exposed_rule_variants, prepare_general
+from app.services.learning_external_exercises import queue_deviation
 from app.services.learning_focus_guides import study_review_point
 from app.services.mastery_service import MasteryService
 from app.services.plan_service import PlanService
@@ -270,7 +271,7 @@ class LearningRunService:
                     activities=[dict(id=a.id, position=a.position, mode=a.mode, status=a.status,
                                      title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",
                                      resource_version=a.resource_version,
-                                     answer_format="fields" if a.resource_id in resources and resources[a.resource_id].content.get("answer_fields") else None,
+                                     answer_format=self._answer_format(resources.get(a.resource_id)),
                                      diagnostic_check=(
                                          traversal_family(resources[a.resource_id].content)
                                          if run.scope.startswith("node:") and a.resource_id in resources
@@ -869,7 +870,16 @@ class LearningRunService:
             fields = resource.content.get("answer_fields")
             if fields:
                 answers = [part.strip() for part in answer.split(",")]
-                if len(answers) != len(fields) or any(not re.fullmatch(r"[01]{1,16}", part) for part in answers):
+                exercise = resource.content.get("external_exercise") or {}
+                form = exercise.get("form")
+                if form == "circular_trace":
+                    if len(answers) != len(fields) or any(not re.fullmatch(r"[0-9]", part) for part in answers):
+                        raise HTTPException(422, "请为每个检查点填写三个 0 到 9 的整数")
+                elif form == "tree_order":
+                    nodes = {node["id"] for node in resource.content["diagram"]["nodes"]}
+                    if len(answers) != len(nodes) or set(answers) != nodes:
+                        raise HTTPException(422, "请按访问顺序填写所有节点，每个节点一次")
+                elif len(answers) != len(fields) or any(not re.fullmatch(r"[01]{1,16}", part) for part in answers):
                     raise HTTPException(422, "请为每个字符填写一串由 0 和 1 组成的编码")
                 answer = ",".join(answers)
             elif answer not in ("A", "B", "C", "D"):
@@ -947,6 +957,14 @@ class LearningRunService:
         return result
 
     @staticmethod
+    def _answer_format(resource):
+        if resource and resource.content.get("answer_fields"):
+            if (resource.content.get("external_exercise") or {}).get("form") == "tree_order":
+                return "tree_order"
+            return "fields"
+        return None
+
+    @staticmethod
     def _general_diagnosis(resource, attempt):
         """通用任务的确定性规则诊断；不调用模型，不替代教学审校。"""
         content = resource.content or {}
@@ -963,6 +981,9 @@ class LearningRunService:
             if isinstance(options, list) and answer in ("A", "B", "C", "D") and len(options) > ord(answer) - ord("A"):
                 return re.sub(r"^\s*[A-D][.、:)：]\s*", "", options[ord(answer) - ord("A")])
             return answer
+        exercise = content.get("external_exercise") or {}
+        deviation = (queue_deviation(content, attempt.answer or "")
+                     if attempt.correct is False and exercise.get("form") == "circular_trace" else None)
         return {
             "kind": "rule_variant",
             "focus": focus,
@@ -973,6 +994,7 @@ class LearningRunService:
             "question": content.get("question_description"),
             "diagram": content.get("diagram"),
             "path_feedback": LearningRunService._path_feedback(content, attempt),
+            "checkpoint_deviation": dict(zip(("label", "expected", "chosen"), deviation)) if deviation else None,
             "assisted": bool(attempt.assisted),
             "method": content.get("hint", ""),
             "explanation": content.get("question_explanation", ""),
@@ -1133,6 +1155,9 @@ class LearningRunService:
                 return
         if passed >= required_checks(run) and activities:
             run.status, run.phase, run.gaps = "completed", "verified", []
+            if self._is_general(run) and policy_for(run).get("capability_id") == "queue.circular_counter":
+                from app.services.learning_recall import schedule_queue_recall
+                await schedule_queue_recall(db, run)
         else:
             run.status, run.phase = "blocked", "needs_resources"
             run.gaps = run.gaps or ["独立验证证据不足，请补齐新题；当前不判定任务完成"]

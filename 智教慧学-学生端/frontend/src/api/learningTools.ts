@@ -4,6 +4,7 @@ import type { LearningTreeDiagram } from './learningRuns'
 export type Algorithm = 'huffman' | 'bfs'
 export type ExampleInput = { algorithm: 'huffman'; weights: number[] }
   | { algorithm: 'bfs'; edges: [string, string][]; start: string; comparison?: 'late_marking'; challenge?: 'next_vertex' | 'queue_state' | 'discovery' }
+  | { algorithm: 'circular_queue'; capacity: number; operations: (number | null)[] }
 export interface PublicReference {
   title: string; original_title: string; url: string; guide: string; publisher: string; language: string
 }
@@ -12,6 +13,7 @@ export interface ExampleGraph { vertices: string[]; edges: [string, string][] }
 export interface ExampleStep {
   text: string; queue?: string[]; diagram?: LearningTreeDiagram; codes?: Record<string, string>
   order?: string[]; active?: string
+  front?: number; rear?: number; count?: number; slots?: (number | null)[]
 }
 export interface ExampleResult {
   description: string; graph?: ExampleGraph; steps?: ExampleStep[]; question?: string

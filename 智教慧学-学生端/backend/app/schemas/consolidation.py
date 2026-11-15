@@ -73,6 +73,26 @@ class ReviewGradeRequest(BaseModel):
     rating: Literal["forget", "hard", "good"]
 
 
+class ReviewRecallAnswer(BaseModel):
+    attempt_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    answer: Literal["A", "B", "C", "D"]
+
+
+class ReviewRecallQuestion(BaseModel):
+    attempt_id: str
+    question: str
+    options: dict[str, str]
+
+
+class ReviewRecallReceipt(BaseModel):
+    attempt_id: str
+    answer: str
+    correct: bool
+    expected: str
+    explanation: str
+    due_date: datetime
+
+
 # ---------------- 偏好设置 ----------------
 
 class PreferenceOut(BaseModel):

@@ -48,6 +48,10 @@ def test_learning_mcp_workflow():
         assert "graph" not in exercise and "answer" not in exercise
         assert read("find_exercise", section_code="6.3", method="dfs") == {"exercises": []}
         assert read("find_exercise", section_code="6.5", method="bfs") == {"exercises": []}
+        assert [row["method"] for row in read("find_exercise", section_code="5.3")["exercises"]] == [
+            "preorder", "inorder", "postorder",
+        ]
+        assert read("find_exercise", section_code="3.3")["exercises"][0]["license"] == "MIT"
         assert call("find_exercise", section_code="6.3", student_id=1)["isError"]
 
         demo = read("simulate_example", algorithm="huffman", weights=[2, 2, 4])
@@ -89,5 +93,12 @@ def test_learning_mcp_workflow():
         assert call("simulate_example", **practice, comparison="late_marking")["isError"]
         assert call("simulate_example", algorithm="huffman", weights=[1, "2", 3])["isError"]
         assert call("simulate_example", algorithm="bfs", edges=[("A", "A")], start="A")["isError"]
+        ring = dict(algorithm="circular_queue", capacity=3, operations=[None, 1, 2, 3, 8, None, 4])
+        steps = read("simulate_example", **ring)["steps"]
+        assert steps[0]["count"] == 0 and steps[4]["count"] == 3
+        assert steps[-1]["slots"] == [4, 2, 3]
+        assert set(read("simulate_example", **ring, mode="practice")) == {"algorithm", "description", "question"}
+        assert read("simulate_example", **ring, mode="practice", prediction="１，１，３")["feedback"]["correct"]
+        assert call("simulate_example", **{**ring, "capacity": 0})["isError"]
     finally:
         app.dependency_overrides.pop(get_current_user, None)

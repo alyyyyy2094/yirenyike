@@ -99,7 +99,9 @@ export const INSIGHTS_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 今日复习（SM-2 间隔重复队列，落地方案·方向四） ---------------- */
 
 export const REVIEW_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/review/due', desc: '到期复习项清单（题 + 知识点 + 概念闪卡三类，闪卡附 card_meta 内容快照）', status: 'live' },
+  { method: 'GET', path: '/review/due', desc: '到期复习项清单，独立复习卡仅返回标题及上次验证时间', status: 'live' },
+  { method: 'POST', path: '/review/{item_id}/recall/enter', desc: '打开本人已到期的独立复习题，刷新返回同题，题面不带答案', status: 'live' },
+  { method: 'POST', path: '/review/{item_id}/recall/submit', desc: '提交本人独立复习作答，规则核对后更新 SM-2，重复提交不重复排期', status: 'live' },
   { method: 'POST', path: '/review/cards/generate', desc: '知识点闪卡批量生成（单次≤10；节点存在性以 ai 图数据为准，模板组卡零 LLM；身份冲突返回 skipped.identity_conflict 保留原卡，新卡次日到期）', status: 'live' },
   { method: 'POST', path: '/review/{item_id}/grade', desc: '三档回忆自评：忘了(重置明天) / 费劲(间隔微增) / 顺利(1→6→×EF)；同事务写评分流水（周报数据源）', status: 'live' },
   { method: 'GET', path: '/review/forecast?days=7', desc: '未来 7 天到期量前瞻', status: 'live' },

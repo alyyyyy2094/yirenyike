@@ -90,11 +90,16 @@ def traversal_context(content, evidence):
         mode = instance["mode"]
         recomputed = " ".join(map(str, instance[mode]))
         checks = _tree_checks(rng, mode)
-    options = content["question_options"]
     expected = recomputed.replace(" → ", " ").split()
-    if expected != options[focus["reference_answer"]].replace(" → ", " ").split():
+    if (content.get("external_exercise") or {}).get("form") == "tree_order":
+        reference = focus["reference_answer"].split(",")
+        selected = focus["answer"].split(",")
+    else:
+        options = content["question_options"]
+        reference = options[focus["reference_answer"]].replace(" → ", " ").split()
+        selected = options[focus["answer"]].replace(" → ", " ").split()
+    if expected != reference:
         raise ValueError("遍历记录与参考答案不一致")
-    selected = options[focus["answer"]].replace(" → ", " ").split()
     observation = f"原题选择 {' → '.join(selected)}，参考答案 {' → '.join(expected)}。"
     difference = next((i for i, (a, b) in enumerate(zip(selected, expected), 1) if a != b), None)
     if difference:

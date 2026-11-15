@@ -1,5 +1,6 @@
 """阶段 A 反例与 ASGI 闭环：只替换图服务、认证入口和模型，任务/SQL/判分走真实代码。"""
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 import re
 import unittest
@@ -18,6 +19,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.main import app
 from app.models.document_chunk import DocumentChunkRow
+from app.models.consolidation import ReviewGradeLog, ReviewItem
 from app.models.learning_run import LearningAttempt, LearningDiagnosis, LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun
 from app.models.mistake_pattern import MistakePattern
 from app.models.stuck_point import StuckPoint
@@ -181,7 +183,7 @@ class GoalDraftCases(unittest.TestCase):
 class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         test_learning_general.GeneralTaskTests.setUp(self)
-        for model in (LearningGoalSession, LearningGoalSessionTurn, StuckPoint, MistakePattern, DocumentChunkRow):
+        for model in (LearningGoalSession, LearningGoalSessionTurn, StuckPoint, MistakePattern, DocumentChunkRow, ReviewGradeLog):
             model.__table__.create(self.engine)
         book = (ROOT / "corpus/数据结构教材.md").read_text(encoding="utf-8")
         # 使用库导出中的实际切片形态（教材入库会合并段落边界）。
@@ -535,7 +537,11 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(resource.content["source"]["instance"]["method"], method)
         correct = resource.content["question_answer"]
         if wrong and resource.content.get("answer_fields"):
-            answer = ",".join("0" if value != "0" else "1" for value in correct.split(","))
+            values = correct.split(",")
+            if (resource.content.get("external_exercise") or {}).get("form") == "tree_order":
+                answer = ",".join(values[1:] + values[:1])
+            else:
+                answer = ",".join("0" if value != "0" else "1" for value in values)
         else:
             answer = next(key for key in "ABCD" if key != correct) if wrong else correct
         return (await self.req(f"attempts/{attempt}/submit", self.cmd(run, answer=answer)))["run"]
@@ -908,9 +914,12 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         content = self.session.get(LearningResource, attempt.resource_id).content
         instance = content["source"]["instance"]
         root = str(instance["pre"][0])
-        reference = content["question_options"][content["question_answer"]].split()
-        wrong = next(key for key, value in content["question_options"].items()
-                     if root in value.split() and value.split().index(root) != reference.index(root))
+        self.assertEqual(entered["content"]["external_exercise"]["form"], "tree_order")
+        self.assertNotIn("question_answer", entered["content"])
+        self.assertEqual({node["id"] for node in entered["content"]["diagram"]["nodes"]}, set(map(str, instance["values"])))
+        reference = content["question_answer"].split(",")
+        wrong = ",".join(reference[1:] + reference[:1])
+        self.assertNotEqual(wrong.split(",").index(root), reference.index(root))
         result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=wrong))
         self.assertEqual(result["diagnosis"]["study_point"], points[0])
         self.assertEqual(result["run"]["independent_passed"], 0)
@@ -1047,7 +1056,11 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                         wrong = next(key for key, option in resource["question_options"].items() if option == "右括号多余")
                     expected = "bracket_end" if instance["kind"] == "unclosed" else "bracket_close"
                 elif section == "3.3":
-                    expected = "circular_count" if instance["ask"] == "count" else "circular_index"
+                    self.assertEqual(first["content"]["external_exercise"]["form"], "circular_trace")
+                    values = resource["question_answer"].split(",")
+                    values[0] = str((int(values[0]) + 1) % 10)
+                    wrong = ",".join(values)
+                    expected = "circular_index"
                 else:
                     lengths = " ".join(["0", *(str(value - 1) for value in instance["next"][1:])])
                     wrong = next(key for key, option in resource["question_options"].items() if option == lengths)
@@ -1055,6 +1068,8 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=wrong))
                 review = result["diagnosis"]["study_point"]
                 self.assertEqual(review["id"], expected)
+                if section == "3.3":
+                    self.assertEqual(result["diagnosis"]["checkpoint_deviation"]["label"], resource["answer_fields"][0])
                 self.assertEqual((await self.req(f"attempts/{attempt.id}/result"))["diagnosis"]["study_point"], review)
                 await self.req(f"runs/{run['id']}/commands", self.cmd(result["run"], action="end"))
 
@@ -1080,6 +1095,55 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                     seen.add(question["question_description"])
                     run = await self.answer(run, method="")
                 self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_queue_recall_is_due_unseen_and_replayable_without_self_rating(self):
+        self.load_textbook_snapshot()
+        session = await self.confirm(await self.goal("手推 3.3 循环队列的入队和出队，用 count 计数器"))
+        step = (await self.route(session))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+        seen = set()
+        while run["current_activity_id"]:
+            opened = await self.enter(run)
+            run = opened["run"]
+            if opened["content"].get("body"):
+                run = await self.ack(run)
+                continue
+            current = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+            attempt = self.session.get(LearningAttempt, current["attempt"]["id"])
+            seen.add(self.session.get(LearningResource, attempt.resource_id).content["variant_id"])
+            run = await self.answer(run, method="")
+        self.assertEqual(run["phase"], "verified")
+        item = next(row for row in self.session.query(ReviewItem).all() if (row.card_meta or {}).get("kind") == "learning_recall")
+        path = f"http://test/api/review/{item.id}"
+        future = await self.client.post(f"{path}/recall/enter")
+        self.assertEqual(future.status_code, 409)
+        item.due_date = datetime(2000, 1, 1)
+        self.session.commit()
+        entered = (await self.client.post(f"{path}/recall/enter")).json()
+        self.assertEqual(set(entered), {"attempt_id", "question", "options"})
+        self.assertEqual((await self.client.post(f"{path}/recall/enter")).json(), entered)
+        cards = (await self.client.get("http://test/api/review/due")).json()["items"]
+        public = next(row["card_meta"] for row in cards if row["id"] == item.id)
+        self.assertEqual(set(public), {"kind", "title", "verified_at"})
+        question = self.session.get(ReviewItem, item.id, populate_existing=True).card_meta["active"]["content"]
+        self.assertNotIn(question["variant_id"], seen)
+        self.assertEqual((await self.client.post(f"{path}/grade", json={"rating": "good"})).status_code, 409)
+        body = {"attempt_id": entered["attempt_id"], "answer": question["question_answer"]}
+        self.uid = 102
+        self.assertEqual((await self.client.post(f"{path}/recall/submit", json=body)).status_code, 404)
+        self.uid = 101
+        response = await self.client.post(f"{path}/recall/submit", json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIs(response.json()["correct"], True)
+        self.assertEqual((await self.client.post(f"{path}/recall/submit", json=body)).json(), response.json())
+        self.assertEqual(self.session.query(ReviewGradeLog).filter_by(review_item_id=item.id).count(), 1)
+        item = self.session.get(ReviewItem, item.id, populate_existing=True)
+        item.due_date = datetime(2000, 1, 1) + timedelta(days=1)
+        self.session.commit()
+        new_question = (await self.client.post(f"{path}/recall/enter")).json()
+        self.assertNotEqual(new_question["attempt_id"], entered["attempt_id"])
+        resource = self.session.get(ReviewItem, item.id, populate_existing=True).card_meta["active"]["content"]
+        self.assertNotEqual(resource["variant_id"], question["variant_id"])
 
     async def test_section_wpl_does_not_follow_client_huffman_code_label(self):
         self.load_textbook_snapshot()

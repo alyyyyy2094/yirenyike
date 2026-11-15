@@ -5,7 +5,7 @@
  * 到期清单与闪卡分区呈现（拍板：做题跳练习面板、翻卡在本页闭环，交互不同不混排）。
  * 入队来源：做题判分后自动入队（错题立即到期）/ 图谱节点「加入复习」生成概念卡（次日到期）。
  */
-import { computed, onActivated, onMounted, ref } from 'vue'
+import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useStudyTimer } from '@/composables/useStudyTimer'
@@ -17,12 +17,16 @@ import {
   type ReviewItem,
 } from '@/api/consolidation'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
+import ReviewRecallCard from '@/features/learning-runs/ReviewRecallCard.vue'
+import { useAuthStore } from '@/stores/auth'
+import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
 import { reviewTaskRoute } from '@/utils/learningSourceRoutes'
 
 // 学习时长埋点（time-on-task）：页面可见时长近似，卸载/隐藏时安静上报
 useStudyTimer('review')
 
 const router = useRouter()
+const auth = useAuthStore()
 
 const loading = ref(true)
 const items = ref<ReviewItem[]>([])
@@ -31,7 +35,8 @@ const gradingId = ref<number | null>(null)
 
 /** 拍板：卡与题分区——题/知识点跳练习，卡在复习页翻卡闭环 */
 const practiceItems = computed(() => items.value.filter((i) => i.target_type !== 'card'))
-const cardItems = computed(() => items.value.filter((i) => i.target_type === 'card'))
+const cardItems = computed(() => items.value.filter(i => i.target_type === 'card' && i.card_meta?.kind !== 'learning_recall'))
+const recallItems = computed(() => items.value.filter(i => i.card_meta?.kind === 'learning_recall'))
 const flippedIds = ref<Set<number>>(new Set())
 
 function toggleFlip(id: number) {
@@ -43,26 +48,40 @@ function toggleFlip(id: number) {
 
 async function load() {
   loading.value = true
+  let account: ReturnType<typeof accountSnapshot> | undefined
   try {
+    account = accountSnapshot()
     const [due, fc] = await Promise.all([
       fetchReviewDue(),
       fetchReviewForecast(7).catch(() => []),
     ])
+    if (!isCurrentAccount(account)) return
     items.value = due.items
     forecast.value = fc
     const dueIds = new Set(due.items.map((i) => i.id))
     flippedIds.value = new Set([...flippedIds.value].filter((id) => dueIds.has(id)))
   } catch (e: any) {
+    if (account && !isCurrentAccount(account)) return
     const detail = e?.response?.data?.detail
     ElMessage.error(typeof detail === 'string' ? detail : '复习队列获取失败')
   } finally {
-    loading.value = false
+    if (!account || isCurrentAccount(account)) loading.value = false
   }
 }
 onMounted(load)
 onActivated(() => {
   if (!loading.value) load()
 })
+watch(() => auth.token, token => {
+  items.value = []
+  forecast.value = []
+  flippedIds.value = new Set()
+  if (token) {
+    queueMicrotask(() => { if (auth.token === token) void load() })
+  } else {
+    loading.value = false
+  }
+}, { flush: 'sync' })
 
 function itemTitle(it: ReviewItem): string {
   if (it.target_type === 'question') return it.question_stem || `题目 #${it.question_id}`
@@ -146,9 +165,14 @@ function goPractice(it: ReviewItem) {
       <header class="page-head">
         <div>
           <h1 class="page-title">今日复习</h1>
-          <p class="page-sub">做错的题、薄弱知识点与概念闪卡共用一套 SM-2 队列——按三档回忆自评驱动间隔调度</p>
+          <p class="page-sub">错题、知识点与复习卡共用 SM-2 排期。</p>
         </div>
       </header>
+
+      <section v-if="recallItems.length" class="section">
+        <h2 class="aly-section-title">到期独立复习</h2>
+        <ReviewRecallCard v-for="item in recallItems" :key="item.id" :item="item" @done="load" />
+      </section>
 
       <section class="section">
         <div class="aly-section-title">到期项（{{ practiceItems.length }}）</div>

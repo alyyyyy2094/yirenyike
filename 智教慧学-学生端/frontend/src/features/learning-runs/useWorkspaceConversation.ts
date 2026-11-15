@@ -13,7 +13,7 @@ type LocalTurn = {
   text: string
   reply?: string
   reference?: ReferenceResult
-  example?: 'queue' | 'discovery' | 'huffman'
+  example?: 'queue' | 'discovery' | 'huffman' | 'circular_queue'
 }
 
 export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: Ref<boolean>,
@@ -90,6 +90,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
     const binding = currentRun.value?.confirmed_goal?.plan
     if (binding?.method === 'bfs') return 'bfs'
     if (binding?.method === 'huffman_code' || /^5\.6\s/.test(binding?.scope.section_name ?? '')) return 'huffman'
+    if (/^3\.3\s/.test(binding?.scope.section_name ?? '')) return 'circular_queue'
     if (!binding?.method && /^6\.3\s/.test(binding?.scope.section_name ?? currentRun.value?.goal ?? '')) return 'bfs'
     return exampleSubject(currentRun.value?.goal ?? goalSession.value?.original_goal ?? '')
   })
@@ -221,8 +222,9 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
     const run = currentRun.value
     const activity = currentActivity.value
     const hasQuestion = !!activeQuestion.value && view.value?.activityId === activity?.id && !lastResult.value
+    const form = view.value?.content.external_exercise?.form
     const answer = hasQuestion ? conversationAnswer(text, activityOptions.value.map(option => option.key),
-      view.value?.content.answer_fields?.length ?? 0) : undefined
+      view.value?.content.answer_fields?.length ?? 0, form === 'circular_trace' || form === 'tree_order') : undefined
     const intent = conversationIntent(text)
     const example = intent === 'example' ? exampleSubject(text) ?? activityExample.value : undefined
     const target = tutorActivity()
@@ -267,6 +269,8 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
           }
         } else if (example === 'huffman') {
           localReply = { reply: '用四个字符走一遍。每一步取出权值最小的两个结点合并，直到得到整棵树。', example }
+        } else if (example === 'circular_queue') {
+          localReply = { example }
         } else {
           localReply = { reply: '想看 BFS 遍历图，还是哈夫曼树？你可以说「画一张 BFS 图」或「画一棵哈夫曼树」。' }
         }

@@ -1,7 +1,8 @@
-"""外部题型目录及经本地规则复算的 BFS 题目适配。"""
+"""外部题型目录及经本站规则复算的练习适配。"""
 from random import Random
+import re
 
-from app.services.learning_example_algorithms import bfs_trace
+from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace
 from app.services.learning_verification_rules import VerificationInstance, _optionize
 
 
@@ -17,11 +18,98 @@ _BFS_EXERCISE = {
     "license_url": "https://github.com/OpenDSA/OpenDSA/blob/master/MIT-license.txt",
 }
 
+_QUEUE_EXERCISE = {
+    **_BFS_EXERCISE,
+    "id": "opendsa.circular-queue-trace.v1",
+    "title": "循环队列操作推演",
+    "section_code": "3.3",
+    "method": "circular_counter",
+    "url": "https://splice.cs.vt.edu/catalog/item/13274",
+    "catalog_url": "https://splice.cs.vt.edu/catalog/item/13274",
+}
+_TREE_EXERCISES = {
+    mode: {
+        **_BFS_EXERCISE, "id": f"opendsa.tree-{method}.v1", "title": f"二叉树{label}点选",
+        "section_code": "5.3", "method": method,
+        "url": f"https://opendsa-server.cs.vt.edu/OpenDSA/AV/Binary/{exercise}",
+        "catalog_url": "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/BinaryTreeTraversal.html",
+    }
+    for mode, method, label, exercise in (
+        ("pre", "preorder", "先序", "btTravPreorderPRO.html"),
+        ("in", "inorder", "中序", "btTravInorderPRO.html"),
+        ("post", "postorder", "后序", "btTravPostorderPRO.html"),
+    )
+}
+
 
 def exercise_candidates(section_code: str, method: str = "") -> list[dict]:
-    if section_code == "6.3" and method in ("", "bfs"):
-        return [_BFS_EXERCISE.copy()]
-    return []
+    return [entry.copy() for entry in (_BFS_EXERCISE, _QUEUE_EXERCISE, *_TREE_EXERCISES.values())
+            if entry["section_code"] == section_code and method in ("", entry["method"])]
+
+
+QUEUE_FIELDS = ("front", "rear", "count")
+
+
+def adapt_queue_exercise(content: dict) -> None:
+    problem = content["source"]["instance"]
+    operations = [value for _, value in problem["operations"]]
+    steps = circular_queue_trace(problem["capacity"], operations)
+    checkpoints = [step for step in steps if step["number"] in (len(steps) // 3, len(steps) * 2 // 3, len(steps))]
+    labels = [f"第 {step['number']} 步 {field}" for step in checkpoints for field in QUEUE_FIELDS]
+    values = [str(step[field]) for step in checkpoints for field in QUEUE_FIELDS]
+    moves = "、".join(f"{i}) " + ("出队" if value is None else f"入队 {value}")
+                      for i, value in enumerate(operations, 1))
+    content.update(
+        question_type="Fill_blanks", answer_fields=labels, question_options={},
+        question_answer=",".join(values),
+        question_description=f"容量 {problem['capacity']}，从空队列开始。队满跳过入队，队空跳过出队。"
+                             "front 指向队头，rear 指向下一写入位置。请预测各检查点的三个值。",
+        question_explanation="\n\n".join(
+            f"第 {step['number']} 步：{step['text']} front={step['front']}，rear={step['rear']}，count={step['count']}。"
+            for step in steps
+        ),
+        external_exercise=dict(source=_QUEUE_EXERCISE.copy(), form="circular_trace", capacity=problem["capacity"],
+                               operations=operations, checkpoints=[step["number"] for step in checkpoints]),
+    )
+    # 普通练习记录也保留完整的题面，活动页已用结构化操作列表显示。
+    content["question_description"] += f" 操作顺序：{moves}。"
+
+
+def queue_deviation(question: dict, answer: str) -> tuple[str, str, str] | None:
+    for label, expected, chosen in zip(question["answer_fields"], question["question_answer"].split(","), answer.split(",")):
+        if expected != chosen:
+            return label, expected, chosen
+    return None
+
+
+def adapt_tree_exercise(content: dict) -> None:
+    problem = content["source"]["instance"]
+    mode = problem["mode"]
+    tokens = iter(re.findall(r"\d+|空|[(),]", problem["tree"]))
+    root = next(tokens)
+    nodes, edges = [], []
+
+    def walk(node, following):
+        nodes.append(dict(id=node, label=node))
+        if following != "(":
+            return following
+        for bit in ("0", "1"):
+            child = next(tokens)
+            following = next(tokens, None)
+            if child != "空":
+                edges.append(dict(**{"from": node, "to": child}, label=bit))
+                walk(child, following)
+        return next(tokens, None)
+
+    walk(root, next(tokens, None))
+    correct = [str(value) for value in problem[mode]]
+    content.update(
+        question_type="Fill_blanks", question_options={}, question_answer=",".join(correct),
+        answer_fields=[f"第 {i} 个节点" for i in range(1, len(correct) + 1)],
+        diagram=dict(root=root, nodes=nodes, edges=edges),
+        external_exercise=dict(source=_TREE_EXERCISES[mode].copy(), form="tree_order"),
+    )
+    content["question_description"] = content["question_description"].replace("序列是（ ）。", "序列是什么？请按顺序点选节点。")
 
 
 def bfs_exercise_answer(form: str, order: list[str], steps: list[dict]) -> str:

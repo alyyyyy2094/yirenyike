@@ -2,7 +2,11 @@
 import { computed } from 'vue'
 import type { LearningTreeDiagram } from '@/api/learningRuns'
 
-const props = defineProps<{ diagram: LearningTreeDiagram; paths?: string[]; chosen?: string; label: string }>()
+const props = defineProps<{ diagram: LearningTreeDiagram; paths?: string[]; chosen?: string; label: string; visitOrder?: string[]; disabled?: boolean }>()
+const emit = defineEmits<{ visit: [node: string] }>()
+function visit(node: string) {
+  if (props.visitOrder && !props.disabled && !props.visitOrder.includes(node)) emit('visit', node)
+}
 const tree = computed(() => {
   const points: Record<string, { x: number; y: number; path: string }> = {}
   const branch = new Map(props.diagram.edges.map(edge => [edge.from + ':' + edge.label, edge.to]))
@@ -28,16 +32,19 @@ const chosen = (path: string) => !!path && props.chosen?.startsWith(path)
 <template>
   <figure class="learning-tree">
     <svg :viewBox="`0 0 ${tree.width} ${tree.height}`" :style="{ maxWidth: tree.width + 'px' }"
-      role="img" :aria-label="label">
+      :role="visitOrder ? 'group' : 'img'" :aria-label="label">
       <g v-for="edge in diagram.edges" :key="edge.to" :class="{ lit: lit(tree.points[edge.to].path), chosen: chosen(tree.points[edge.to].path) }">
         <line :x1="tree.points[edge.from].x" :y1="tree.points[edge.from].y"
           :x2="tree.points[edge.to].x" :y2="tree.points[edge.to].y" />
         <text class="bit" :x="(tree.points[edge.from].x + tree.points[edge.to].x) / 2 + (edge.label === '0' ? -8 : 8)"
-          :y="(tree.points[edge.from].y + tree.points[edge.to].y) / 2 - 1">{{ edge.label }}</text>
+          :y="(tree.points[edge.from].y + tree.points[edge.to].y) / 2 - 1">{{ visitOrder ? (edge.label === '0' ? '左' : '右') : edge.label }}</text>
       </g>
-      <g v-for="node in diagram.nodes" :key="node.id" :class="{ lit: lit(tree.points[node.id].path) }"
-        :transform="`translate(${tree.points[node.id].x} ${tree.points[node.id].y})`">
-        <circle :r="node.label ? 13 : 7" />
+      <g v-for="node in diagram.nodes" :key="node.id" :class="{ lit: lit(tree.points[node.id].path) || visitOrder?.includes(node.id) }"
+        :transform="`translate(${tree.points[node.id].x} ${tree.points[node.id].y})`"
+        :role="visitOrder ? 'button' : undefined" :tabindex="visitOrder && !disabled ? 0 : undefined"
+        :aria-label="visitOrder ? `节点 ${node.label}` : undefined" :aria-pressed="visitOrder ? visitOrder.includes(node.id) : undefined"
+        @click="visit(node.id)" @keydown.enter.prevent="visit(node.id)" @keydown.space.prevent="visit(node.id)">
+        <circle :r="visitOrder ? 18 : node.label ? 13 : 7" />
         <text y="4">{{ node.label }}</text>
       </g>
     </svg>
@@ -63,6 +70,9 @@ const chosen = (path: string) => !!path && props.chosen?.startsWith(path)
 .learning-tree .bit { paint-order: stroke; stroke: var(--bg-primary); stroke-width: 3px; stroke-linejoin: round; }
 .learning-tree .lit { color: var(--color-primary); }
 .learning-tree .lit line { stroke-width: 2.5; }
+.learning-tree g[role="button"] { cursor: pointer; }
+.learning-tree g[role="button"]:focus-visible circle { stroke-width: 3; }
+.learning-tree g[aria-pressed="true"] circle { fill: var(--accent-soft); stroke-width: 2; }
 .learning-tree .chosen:not(.lit) line { stroke-dasharray: 4 3; stroke-width: 2; }
 .learning-tree details { font-size: 12px; }
 </style>

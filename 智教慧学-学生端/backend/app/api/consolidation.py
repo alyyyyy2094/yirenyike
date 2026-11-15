@@ -22,6 +22,9 @@ from app.schemas.consolidation import (
     ReviewForecastDay,
     ReviewGradeRequest,
     ReviewItemOut,
+    ReviewRecallAnswer,
+    ReviewRecallQuestion,
+    ReviewRecallReceipt,
     StuckPointCreate,
     StuckPointItem,
     StuckPointRedo,
@@ -32,6 +35,7 @@ from app.services.consolidation_service import (
     ReviewService,
     StuckPointService,
 )
+from app.services.learning_recall import queue_recall
 
 router = APIRouter()
 
@@ -157,6 +161,18 @@ async def review_grade(item_id: int, data: ReviewGradeRequest,
         from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="复习项不存在")
     return ReviewItemOut.model_validate(item, from_attributes=True)
+
+
+@router.post("/review/{item_id}/recall/enter", response_model=ReviewRecallQuestion)
+async def review_recall_enter(item_id: int, user: dict = Depends(get_current_user),
+                              db: AsyncSession = Depends(get_db)):
+    return await queue_recall(db, user["id"], item_id)
+
+
+@router.post("/review/{item_id}/recall/submit", response_model=ReviewRecallReceipt)
+async def review_recall_submit(item_id: int, data: ReviewRecallAnswer, user: dict = Depends(get_current_user),
+                               db: AsyncSession = Depends(get_db)):
+    return await queue_recall(db, user["id"], item_id, attempt_id=data.attempt_id, answer=data.answer)
 
 
 @router.delete("/review/{item_id}")
