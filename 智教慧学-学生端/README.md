@@ -236,6 +236,7 @@ npm run dev
 | 技能树任务来源 | `GET /api/learning/sources/skill-tree`（JWT本人，course_id/graph_id/target_uid/node_uid，只读零模型）；创建source支持skill_tree或原stuck_point，采纳/重规划复核版本，任务读口保留原目标/当前站；AI受保护`GET /kg/graph/skill-context`提供原始结构事实，见[接口](docs/interfaces/技能树任务来源与返回-2026-11-06.md) |
 | 活动辅导 | `POST /api/learning/activities/{id}/tutor`、`POST /api/learning/attempts/{id}/tutor`（JWT/request_id/expected_version/request_kind/student_question，可选knowledge_scope及reply_to_id；同目标/权限连续追问、提示零补充检索、分开展示来源；通用 `node:<小节UID>` 任务已接通受控提示/讲解与按需诊断，相关来源取当前小节本人可见教材，6.3 BFS 另可引用公开导读并返回演算入口；先记帮助及持久复核，GET含前文父节点和任务冻结额度/成功回答/未知成本，见[追问接口](docs/interfaces/Agent连续追问与可配置额度-2026-11-05.md)、[通用辅导验收](docs/verification/通用任务Agent辅导验收-2026-11-09.md)与[通用诊断验收](docs/verification/通用诊断模型与自由问答入口验收-2026-11-09.md)） |
 | 工作台 MCP | `POST /api/learning/mcp`（JWT；`find_reference` 查教材，`find_exercise` 查外部题型，`simulate_example` 分步演算） |
+| 对话绘图 | `POST /api/learning/examples/resolve`（JWT；Agent 只提取 BFS 边、起点和目标步骤，后端校验后调用 `simulate_example`；独立验证须先记受助；不写学习账本、无迁移） |
 | 到期独立复习 | `GET /api/review/due` 返回到期卡片，`POST /api/review/{item_id}/recall/enter` 打开未见题，`POST /api/review/{item_id}/recall/submit` 核对结果并更新原 SM-2 排期。首批覆盖循环队列计数器。 |
 | 知识点教材 | `POST /api/learning/activities/{activity_id}/enter` 在接入教材专题的首次阅读返回重点、易错点、例子和自查。错答提交及 `GET /api/learning/attempts/{attempt_id}/result` 可返回对应条目。覆盖括号匹配、循环队列计数器、KMP next 数组、二叉树遍历、哈夫曼编码和 BFS。见[接口](docs/interfaces/学习工作台MCP工具-2026-11-13.md#栈队列与串的知识点教材)。 |
 | 受助验证题换题 | `POST /api/learning/attempts/{id}/replace`（JWT、request_id、expected_version；仅本人当前已受助未提交的独立验证题；保留曝光，沿用新变式规则，不产生作答成绩） |

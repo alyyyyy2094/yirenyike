@@ -5,19 +5,16 @@ import LearningWorkspace from '@/features/learning-runs/LearningWorkspace.vue'
 
 const route = useRoute()
 const showExistingPlans = computed(() => route.query.view === 'plans')
-const showConversation = computed(() => route.query.view === 'conversation')
 const taskQuery = computed(() => typeof route.query.task === 'string' ? { task: route.query.task } : {})
-// 仅用户打开已有计划时挂载，避免进入目标页就触发旧页的自动生成。
+// 仅用户打开已有计划时挂载，避免进入对话页就触发旧页的自动生成。
 const ExistingPlans = defineAsyncComponent(() => import('./LearningPlan.vue'))
 </script>
 
 <template>
   <div class="plan-workspace">
     <nav class="plan-tabs" aria-label="学习计划视图">
-      <router-link :to="{ path: '/student/plan', query: taskQuery }" :class="{ active: !showExistingPlans && !showConversation }"
-        :aria-current="!showExistingPlans && !showConversation ? 'page' : undefined">学习目标</router-link>
-      <router-link :to="{ path: '/student/plan', query: { ...taskQuery, view: 'conversation' } }" :class="{ active: showConversation }"
-        :aria-current="showConversation ? 'page' : undefined">对话工作台</router-link>
+      <router-link :to="{ path: '/student/plan', query: taskQuery }" :class="{ active: !showExistingPlans }"
+        :aria-current="!showExistingPlans ? 'page' : undefined">对话工作台</router-link>
       <router-link :to="{ path: '/student/plan', query: { view: 'plans' } }" :class="{ active: showExistingPlans }"
         :aria-current="showExistingPlans ? 'page' : undefined">已有计划</router-link>
     </nav>

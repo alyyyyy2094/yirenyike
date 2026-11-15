@@ -1,0 +1,31 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "vertex": {
+      "pattern": "^[A-Z]$",
+      "title": "Vertex",
+      "type": "string"
+    },
+    "event": {
+      "default": "enqueue",
+      "enum": [
+        "enqueue",
+        "dequeue"
+      ],
+      "title": "Event",
+      "type": "string"
+    },
+    "occurrence": {
+      "default": 1,
+      "maximum": 3,
+      "minimum": 1,
+      "title": "Occurrence",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "vertex"
+  ],
+  "title": "DrawingTarget",
+  "type": "object"
+}

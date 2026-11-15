@@ -34,6 +34,10 @@ def export_schemas(destination: Path) -> None:
         GoalCallRecord, GoalClarification, GoalConstraint, GoalInventory, GoalSpan, GoalSummaryDraft,
         GoalUnderstandContext, GoalUnderstandInput, GoalUnderstandRun,
     )
+    from .drawing_intent import (
+        DrawingCallRecord, DrawingIntentContext, DrawingIntentDraft, DrawingIntentInput, DrawingIntentRun,
+        DrawingTarget,
+    )
     destination.mkdir(parents=True, exist_ok=True)
     for model in (LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun, PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord,
                   ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun,
@@ -46,7 +50,9 @@ def export_schemas(destination: Path) -> None:
                   SectionTutoringSource, SectionTutoringError, SectionTutoringPrerequisite, SectionTutoringTurn,
                   SectionTutoringCallRecord,
                   GoalSpan, GoalConstraint, GoalInventory, GoalSummaryDraft,
-                  GoalClarification, GoalUnderstandInput, GoalUnderstandContext, GoalCallRecord, GoalUnderstandRun):
+                  GoalClarification, GoalUnderstandInput, GoalUnderstandContext, GoalCallRecord, GoalUnderstandRun,
+                  DrawingTarget, DrawingIntentDraft, DrawingIntentInput, DrawingIntentContext,
+                  DrawingCallRecord, DrawingIntentRun):
         (destination / f"{model.__name__}.schema.json").write_text(
             json.dumps(model.model_json_schema(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )

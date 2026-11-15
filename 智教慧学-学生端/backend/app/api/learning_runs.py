@@ -17,6 +17,7 @@ from app.schemas.learning_section import AskSectionRequest, DiagnoseSectionReque
 from app.schemas.learning_adjustment import AdjustmentCommand
 from app.schemas.learning_tutoring import RequestTutoring
 from app.schemas.learning_diagnosis import SubmitSkillChecks
+from app.schemas.learning_drawing import ResolveDrawing
 from app.services.learning_tutoring_service import LearningTutoringService
 from app.services.learning_topics import TOPICS, topic, resolve_goal
 from app.services.learning_catalog import verify_catalog
@@ -75,6 +76,12 @@ async def tutor_activity(activity_id: str, data: RequestTutoring, user=Depends(g
 @router.post('/attempts/{attempt_id}/tutor')
 async def tutor_attempt(attempt_id: str, data: RequestTutoring, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
     return await LearningTutoringService().request(db,user['id'],attempt_id,'attempt',data)
+
+
+@router.post('/examples/resolve')
+async def resolve_drawing(data: ResolveDrawing, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    from app.services.learning_drawing_service import LearningDrawingService
+    return await LearningDrawingService().resolve(db, user['id'], data)
 
 
 @router.get('/attempts/{attempt_id}/diagnosis')

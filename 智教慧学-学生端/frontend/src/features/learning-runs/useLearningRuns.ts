@@ -13,10 +13,7 @@ export function useLearningRuns() {
   const route = useRoute()
   const router = useRouter()
   function taskLocation(task?: string) {
-    return { path: '/student/plan', query: {
-      ...(route.query.view === 'conversation' ? { view: 'conversation' } : {}),
-      ...(task ? { task } : {}),
-    } }
+    return { path: '/student/plan', query: task ? { task } : {} }
   }
   const runs = ref<LearningRun[]>([])
   const runsHasMore = ref(false)

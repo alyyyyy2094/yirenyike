@@ -13,16 +13,6 @@
 .learning-workspace *::after, .learning-workspace-layer *::after { box-sizing: border-box; }
 .ws-content { container: workspace / inline-size; }
 
-.ws-topbar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 22px;
-  max-width: 1400px;
-  margin: 0 auto 18px;
-}
-.ws-topbar h1 { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.25; color: var(--text-primary); }
-.ws-subtitle { margin: 7px 0 0; max-width: 820px; color: var(--text-tertiary); font-size: 13px; line-height: 1.7; }
 .ws-eyebrow {
   display: flex;
   align-items: center;
@@ -35,58 +25,8 @@
   text-transform: uppercase;
 }
 
-/* 阶段轨道：让学生始终知道自己在哪一步 */
-.ws-stage-rail {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-  max-width: 1400px;
-  margin: 0 auto 22px;
-  padding: 0;
-  list-style: none;
-}
-.ws-stage-rail li {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 10px 12px;
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-sm);
-  background: var(--bg-secondary);
-  opacity: .58;
-  transition: opacity .2s ease, border-color .2s ease, background .2s ease;
-}
-.ws-stage-rail li.active { opacity: 1; border-color: var(--color-primary); background: var(--accent-soft); }
-.ws-stage-rail li.done { opacity: .86; }
-.ws-stage-rail li strong { display: block; color: var(--text-primary); font-size: 12px; font-weight: 600; }
-.ws-stage-rail li small { display: block; margin-top: 2px; color: var(--text-tertiary); font-size: 10.5px; line-height: 1.45; }
-.stage-index {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--bg-container);
-  color: var(--text-tertiary);
-  font-size: 11px;
-  font-weight: 700;
-}
-.ws-stage-rail li.active .stage-index { background: var(--color-primary); color: #fff; }
-
 /* 双栏：左对话/目标，右路线/活动 */
-.ws-grid {
-  display: grid;
-  grid-template-columns: minmax(320px, 1.02fr) minmax(320px, .98fr);
-  gap: 20px;
-  align-items: start;
-  max-width: 1400px;
-  margin: 0 auto;
-}
-.ws-grid.discover { grid-template-columns: minmax(0, 860px); justify-content: center; }
-.ws-grid.execute { grid-template-columns: minmax(320px, 372px) minmax(0, 1fr); }
 .resume-task { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.ws-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 
 .ws-card {
   padding: 20px 22px;
@@ -233,27 +173,6 @@
 .ws-choice-body small { color: var(--text-tertiary); font-size: 11.5px; line-height: 1.55; }
 .ws-confirm-check { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; color: var(--text-secondary); font-size: 13px; line-height: 1.65; cursor: pointer; }
 
-/* 章节路线 */
-.chapter-progress { margin: 10px 0 6px; padding: 9px 11px; border: 1px solid var(--bg-divider); border-radius: 8px; background: var(--bg-container); font-size: 12px; line-height: 1.7; }
-.chapter-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 12px 0; border-top: 1px solid var(--bg-divider); }
-.chapter-row.recommended { padding-left: 10px; border-left: 2px solid var(--color-primary); }
-.chapter-main { display: grid; flex: 1; gap: 3px; min-width: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.65; }
-.chapter-main small { color: var(--text-tertiary); font-size: 11.5px; line-height: 1.6; }
-.chapter-order { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 50%; background: var(--bg-container); color: var(--color-primary); font-size: 11px; vertical-align: 1px; }
-.chapter-state { margin-left: 8px; color: var(--color-primary); font-size: 11.5px; font-weight: 400; }
-.sequence-route ol { margin: 10px 0 0; padding-left: 18px; }
-.sequence-route li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--bg-divider); font-size: 13px; }
-.sequence-route li small { margin-right: auto; }
-
-/* 本次任务步骤 */
-.run-steps { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
-.run-steps li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border: 1px solid transparent; border-radius: 8px; }
-.run-steps li.current { border-color: var(--accent-border); background: var(--accent-soft); }
-.run-steps li.completed .step-dot { background: var(--green, #4ade80); }
-.run-steps li strong { display: block; color: var(--text-secondary); font-size: 12.5px; font-weight: 500; line-height: 1.55; }
-.run-steps li small { display: block; margin-top: 2px; color: var(--text-tertiary); font-size: 11px; }
-.step-dot { flex: none; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: var(--bg-divider); }
-
 /* 活动区 */
 .focus-card { border-color: var(--accent-border); box-shadow: inset 0 0 0 1px var(--accent-soft); }
 .focus-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--bg-divider); }
@@ -317,68 +236,21 @@
 .diagnosis-record { padding: 12px 0 16px; border-bottom: 1px solid var(--bg-divider); }
 .diagnosis-record:last-child { border-bottom: 0; }
 .diagnosis-row { padding: 9px 0; border-top: 1px solid var(--bg-divider); }
-.tutoring-thread { display: grid; gap: 4px; }
-.section-ask { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--bg-divider); }
-.section-ask .ws-actions { margin-top: 8px; }
 .history-toolbar { justify-content: space-between; margin-bottom: 12px; }
 .segmented { display: inline-flex; overflow: hidden; border: 1px solid var(--bg-divider); border-radius: 8px; }
 .segmented button { border: 0; border-radius: 0; background: transparent; }
 .segmented button.active { background: var(--accent-soft); color: var(--color-primary); }
 
 .goal-confirm-card .goal-confirmation { border: 0 !important; padding: 0 !important; }
-.ws-mobile-tabs, .ws-stage-compact { display: none; }
-
-@media (max-width: 1200px) {
-  .ws-stage-rail li small { display: none; }
-}
-@container workspace (max-width: 760px) {
-  .ws-grid.execute { grid-template-columns: minmax(0, 1fr); }
-  .ws-grid.execute .activity-col { grid-row: 1; }
-}
 
 @media (max-width: 740px) {
-  .learning-workspace { padding: 14px 16px 36px; }
-  .learning-workspace[data-has-run="true"] { padding-bottom: 84px; }
-  .ws-topbar { gap: 10px; align-items: flex-start; margin-bottom: 10px; }
-  .ws-topbar button { flex-shrink: 0; }
-  .ws-topbar h1 { font-size: 23px; }
-  .ws-stage-rail { display: none; }
-  .ws-stage-compact { display: block; margin: 0 0 12px; color: var(--text-secondary); font-size: 12px; }
-  .ws-grid,
-  .ws-grid.execute { display: block; }
-  .ws-col { display: block; }
-  .ws-col > * + * { margin-top: 16px; }
-  .ws-grid.execute .side-col,
-  .ws-grid.execute .activity-col { display: none; }
-  .learning-workspace[data-mobile-tab="chat"] .ws-grid.execute .side-col,
-  .learning-workspace[data-mobile-tab="route"] .ws-grid.execute .side-col { display: block; }
-  .learning-workspace[data-mobile-tab="study"] .ws-grid.execute .activity-col { display: block; }
-  .learning-workspace[data-mobile-tab="chat"] .side-col > .confirmed-route,
-  .learning-workspace[data-mobile-tab="route"] .side-col > .goal-card { display: none; }
-  .learning-workspace[data-mobile-tab="route"] .side-col > .confirmed-route { margin-top: 0; }
   .goal-confirm-actions { position: sticky; bottom: env(safe-area-inset-bottom, 0px); z-index: 2; padding: 8px 0; background: var(--bg-secondary); }
   .goal-confirm-actions .primary { flex: 1; }
-  .ws-mobile-tabs {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 50;
-    display: flex;
-    gap: 4px;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--bg-divider);
-    background: var(--bg-secondary);
-  }
-  .ws-mobile-tabs button { flex: 1; padding: 9px 0; border: 0; background: transparent; border-radius: 8px; }
-  .ws-mobile-tabs button.active { background: var(--accent-soft); color: var(--color-primary); }
   .ws-card { padding: 17px 16px; }
   .ws-card-head,
-  .chapter-row,
   .activity-list li,
   .completion-card { flex-direction: column; align-items: flex-start; }
   .ws-actions { width: 100%; }
-  .chapter-row .ws-actions,
   .activity-list .ws-actions { width: auto; }
   .ws-drawer { width: 100%; }
 }
@@ -389,7 +261,6 @@
 
 @media (max-width: 520px) {
   .ws-card { padding: 15px 14px; }
-  .ws-topbar h1 { font-size: 21px; }
   .form-row { align-items: flex-start; flex-direction: column; }
   .form-row input { width: 100%; }
   .ws-drawer-head { padding: 16px 16px 12px; }

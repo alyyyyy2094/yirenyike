@@ -1,17 +1,15 @@
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  learningRunsApi, type ConfirmedGoalStep, type LearningRun,
-  type LearningTutoring, type SectionDiagnosis,
+  type ConfirmedGoalStep, type LearningRun,
+  type LearningTutoring,
 } from '@/api/learningRuns'
 import { useLearningGoal } from './useLearningGoal'
 import { useLearningSourceGoal } from './useLearningSourceGoal'
-import { useSectionTutoring } from './useSectionTutoring'
 import { loadSkillSourceReturn } from '@/utils/skillPath'
 import { useLearningRuns } from './useLearningRuns'
 import { tutoringUnavailable } from './tutoringFeedback'
 import { useAuthStore } from '@/stores/auth'
-import { resolveWorkspaceStage, type WorkspaceStage } from './workspaceStage'
 
 export type WorkspaceMobileTab = 'chat' | 'route' | 'study'
 
@@ -84,18 +82,6 @@ export function useLearningWorkspace() {
     return router.push('/student/knowledge?view=skill')
   }
 
-  const sectionDiagnosis = ref<SectionDiagnosis | null>(null)
-  const sectionDiagnosisLoading = ref(false)
-  const sectionDiagnosisError = ref('')
-  const diagnosisSectionUid = ref('')
-  let sectionDiagnosisEpoch = 0
-  const {
-    sectionTutorTurns, sectionTutorQuestion, sectionTutorLoading, sectionTutorHistoryLoading,
-    sectionTutorError, sectionTutorRemaining,
-    resetSectionTutor, loadSectionTutoring, tutorSection, askSectionErrors,
-    restartSectionTutoring, askSectionInChat,
-  } = useSectionTutoring(computed(() => currentRun.value?.course_id ?? courseId.value), diagnosisSectionUid, sectionDiagnosis, auth, router)
-
   const choice = ref('')
   const resultActivity = computed(() => currentRun.value?.activities.find(a => a.id === lastResult.value?.receipt.activity_id))
   const diagnosisFocusText = computed(() => {
@@ -134,15 +120,6 @@ export function useLearningWorkspace() {
     continue_active: '继续上次任务', weak_evidence: '薄弱优先', review_due: '有到期复习项',
     history_without_verification: '有历史作答，未完成验证', verified: '已完成独立验证',
     learned: '已完成学习', not_started: '尚未开始',
-  }
-  const prerequisiteLabels: Record<string, string> = { unseen: '未学', weak: '薄弱', developing: '发展中', mastered: '已掌握' }
-  function sourceKindLabel(kind: string) {
-    if (kind === 'textbook_chunk' || kind === 'textbook') return '教材'
-    if (kind === 'personal_material' || kind === 'personal') return '我的资料'
-    return '规则'
-  }
-  const tutoringActionLabels: Record<string, string> = {
-    start_task: '先开始本节', review_rule: '对照规则复习', practice_more: '继续练习', verified: '已验证，可复习',
   }
   const targetReady = computed(() => !source.value && !!selectedTarget.value && targetConfirmed.value)
   const legacyReady = computed(() => !!selectedTopic.value && confirmedScope.value)
@@ -244,7 +221,6 @@ export function useLearningWorkspace() {
     return '正在更新任务状态，请稍候。'
   })
 
-  const questions = ref<Record<string, string>>({})
   const relatedSources = ref(true)
   function tutorsFor(activityId: string) { return (currentRun.value?.tutorings ?? []).filter(t => t.activity_id === activityId) }
   function tutorDisabled(activityId: string) { return disabled.value || tutoringUnavailable(currentRun.value, activityId) }
@@ -264,13 +240,6 @@ export function useLearningWorkspace() {
   const historyOpen = ref(false)
   const mobileTab = ref<WorkspaceMobileTab>('chat')
   const tutoringActivity = computed(() => currentRun.value?.activities.find(a => a.id === tutoringActivityId.value) ?? null)
-  const stage = computed<WorkspaceStage>(() => resolveWorkspaceStage({
-    hasRun: !!currentRun.value,
-    runStatus: currentRun.value?.status ?? null,
-    hasGoalPlan: !!goalSession.value?.plan,
-    hasLastResult: !!lastResult.value,
-    currentActivityStatus: currentActivity.value?.status ?? null,
-  }))
   const boundGoal = computed(() => currentRun.value
     ? (currentRun.value.confirmed_goal ? {
         id: currentRun.value.confirmed_goal.session_id,
@@ -280,22 +249,14 @@ export function useLearningWorkspace() {
     : goalSession.value?.confirmed && courseId.value ? {
         id: goalSession.value.id, version: goalSession.value.confirmed.version, courseId: courseId.value,
       } : null)
-  const latestDiagnosableAttempt = computed(() => currentRun.value?.activities.reduce<string | null>(
-    (previous, activity) => activity.attempt?.answer_saved ? activity.attempt.id : previous, null,
-  ) ?? null)
-  const canOpenRunDiagnosis = computed(() => !!(currentRun.value?.section_uid || latestDiagnosableAttempt.value))
 
   watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
-  watch(courseId, () => {
-    resetSectionDiagnosis()
-  })
   watch(courseId, async value => { if (value) { await nextTick(); void restoreSession() } })
   watch(view, () => { choice.value = '' })
   watch(() => currentRun.value?.id, value => {
     endConfirm.value = false
     sourceConfirm.value = false
     choice.value = ''
-    questions.value = {}
     if (value) { mobileTab.value = 'study'; closeDrawers() }
     else { mobileTab.value = 'chat'; closeDrawers() }
     if (!value) void tasks.load()
@@ -303,11 +264,9 @@ export function useLearningWorkspace() {
   watch(() => auth.token, () => {
     goal.value = ''
     choice.value = ''
-    questions.value = {}
     relatedSources.value = true
     confirmedScope.value = false
     endConfirm.value = false
-    resetSectionDiagnosis()
     closeDrawers()
     mobileTab.value = 'chat'
   }, { flush: 'sync' })
@@ -353,40 +312,6 @@ export function useLearningWorkspace() {
       ...(step.method ? { method: step.method } : {}),
     })
   }
-  async function diagnoseSection(sectionUid: string, course = currentRun.value?.course_id ?? courseId.value) {
-    if (!course || !sectionUid) return
-    const epoch = ++sectionDiagnosisEpoch
-    diagnosisAttemptId.value = ''
-    diagnosisSectionUid.value = sectionUid
-    diagnosisOpen.value = true
-    sectionDiagnosisLoading.value = true
-    sectionDiagnosisError.value = ''
-    sectionDiagnosis.value = null
-    resetSectionTutor()
-    try {
-      const diagnosis = await learningRunsApi.diagnoseSection(course, sectionUid)
-      if (epoch !== sectionDiagnosisEpoch) return
-      sectionDiagnosis.value = diagnosis
-      if (diagnosis.status === 'resolved') void loadSectionTutoring(sectionUid)
-    } catch {
-      if (epoch === sectionDiagnosisEpoch) sectionDiagnosisError.value = '本节诊断读取失败，请重试。'
-    } finally {
-      if (epoch === sectionDiagnosisEpoch) sectionDiagnosisLoading.value = false
-    }
-  }
-  function diagnoseCurrentSection() {
-    const sectionUid = currentRun.value?.section_uid
-    if (sectionUid) return diagnoseSection(sectionUid)
-    if (latestDiagnosableAttempt.value) openDiagnosis(latestDiagnosableAttempt.value)
-  }
-  function resetSectionDiagnosis() {
-    ++sectionDiagnosisEpoch
-    sectionDiagnosisLoading.value = false
-    sectionDiagnosis.value = null
-    sectionDiagnosisError.value = ''
-    diagnosisSectionUid.value = ''
-    resetSectionTutor()
-  }
   function overview() {
     resetGoal()
     void router.push(tasks.taskLocation())
@@ -400,13 +325,11 @@ export function useLearningWorkspace() {
       return
     }
     diagnosisAttemptId.value = attemptId
-    resetSectionDiagnosis()
     diagnosisOpen.value = true
   }
   function closeDiagnosisDrawer() {
     diagnosisOpen.value = false
     diagnosisAttemptId.value = ''
-    resetSectionDiagnosis()
   }
   function openTutoring(activityId: string) {
     if (diagnosisOpen.value) closeDiagnosisDrawer()
@@ -444,10 +367,7 @@ export function useLearningWorkspace() {
     busy, loading, reading, resultLoading, requestedTask, pending, pendingEffects,
     error, notice, hint, lastResult, resultActivity, diagnosisFocusText,
     goal, courseId,
-    sectionDiagnosis, sectionDiagnosisLoading, sectionDiagnosisError, diagnosisSectionUid,
-    sectionTutorTurns, sectionTutorQuestion, sectionTutorLoading, sectionTutorHistoryLoading,
-    sectionTutorError, sectionTutorRemaining,
-    choice, endConfirm, finished, visibleRuns, resumableRun, questions, relatedSources,
+    choice, endConfirm, finished, visibleRuns, resumableRun, relatedSources,
     sourceLoading, sourceError, sourceReady, source, sourceRequested, sourceKind, sourceDraftLabel,
     returnDraftLabel, returnRunLabel, returning, sourceConfirm, sourceBlocked,
     understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope,
@@ -456,17 +376,15 @@ export function useLearningWorkspace() {
     courses, scopeChoices, generalTargets, targetActionHint, targetReady, legacyReady,
     scopeChapterOptions, bigGoal, bigGoalHint, canStart, hasGoalChoices,
     readingActionLabel, activityOptions, goalMessage, disabled, busyText,
-    gapLabels, gapText, chapterReasonLabels, prerequisiteLabels, tutoringActionLabels, labels, modeLabels, effectLabels,
+    gapLabels, gapText, chapterReasonLabels, labels, modeLabels, effectLabels,
     diagnosisLabels, statusLabel, checkCount,
-    diagnosisOpen, diagnosisAttemptId, tutoringOpen, tutoringActivityId, tutoringActivity, historyOpen, mobileTab, stage,
+    diagnosisOpen, diagnosisAttemptId, tutoringOpen, tutoringActivityId, tutoringActivity, historyOpen, mobileTab,
     readSource, detachSource, returnToSource, returnDraft, start, resolve, startSession, clarify,
     restoreSession, selectSection, acceptConfirmedSession, clearGoalInput, restoreGoalInput, resetGoal, editGoal,
-    startConfirmedStep, selectGoalChapter, boundGoal, showRoute, canOpenRunDiagnosis, latestDiagnosableAttempt,
-    diagnoseSection, diagnoseCurrentSection, openCurrentSectionDiagnosis: diagnoseCurrentSection,
-    loadSectionTutoring, tutorSection, askSectionErrors, restartSectionTutoring, askSectionInChat,
+    startConfirmedStep, selectGoalChapter, boundGoal, showRoute,
     tutorsFor, tutorDisabled, followup, retryTutoring, diagnosesFor,
     overview, end, openDiagnosis, closeDiagnosisDrawer, openTutoring, closeTutoringDrawer,
-    openHistory, closeHistory, closeDrawers, selectMobileTab, sourceKindLabel,
+    openHistory, closeHistory, closeDrawers, selectMobileTab,
   }
 }
 

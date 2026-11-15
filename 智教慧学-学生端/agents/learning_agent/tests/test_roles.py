@@ -178,7 +178,7 @@ class RoleContractTests(unittest.TestCase):
         expected = {
             ("POST", "/plan"), ("POST", "/v2/plan"), ("POST", "/diagnose"),
             ("POST", "/tutor"), ("POST", "/replan-local"), ("POST", "/understand-goal"),
-            ("POST", "/ask-section"), ("POST", "/tutor-section"),
+            ("POST", "/ask-section"), ("POST", "/tutor-section"), ("POST", "/extract-drawing-intent"),
             ("GET", "/health"), ("GET", "/capabilities"),
         }
         self.assertEqual(registered, expected)

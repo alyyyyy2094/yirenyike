@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "learning-drawing-intent.v0.1",
+      "default": "learning-drawing-intent.v0.1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "text": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "title": "DrawingIntentInput",
+  "type": "object"
+}

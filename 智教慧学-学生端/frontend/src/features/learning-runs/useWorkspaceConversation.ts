@@ -1,9 +1,10 @@
-import { computed, nextTick, onScopeDispose, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import type { LearningActivity, LearningTutoring } from '@/api/learningRuns'
 import { findReference, type ReferenceResult } from '@/api/learningTools'
+import { resolveDrawing, type DrawingResult } from '@/api/learningDrawing'
 import { useAuthStore } from '@/stores/auth'
 import { accountStorageKey, isCurrentAccount, accountSnapshot } from '@/utils/accountSession'
-import { conversationAnswer, conversationIntent, exampleSubject } from './conversationIntent'
+import { conversationAnswer, conversationIntent, exampleSubject, explicitDrawing } from './conversationIntent'
 import { matchesTutoringMode, tutoringAvailability, tutoringMode } from './tutoringFeedback'
 import type { LearningWorkspaceContext } from './useLearningWorkspace'
 
@@ -14,9 +15,10 @@ type LocalTurn = {
   reply?: string
   reference?: ReferenceResult
   example?: 'queue' | 'discovery' | 'huffman' | 'circular_queue'
+  drawing?: DrawingResult
 }
 
-export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: Ref<boolean>,
+export function useWorkspaceConversation(ws: LearningWorkspaceContext,
   confirmGoal: () => Promise<void> | undefined) {
   const {
     currentRun, currentActivity, resultActivity, lastResult, view, goal, goalSession, courseId,
@@ -40,7 +42,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
   let generation = 0
   onScopeDispose(() => { generation++ })
 
-  watch([enabled, context, () => auth.token], () => {
+  watch([context, () => auth.token], () => {
     generation++
     draft.value = !currentRun.value ? goal.value : ''
     error.value = ''
@@ -49,7 +51,6 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
     selectedReply.value = undefined
     selectedActivityId.value = ''
     local.value = []
-    if (!enabled.value) return
     try {
       const key = storageKey()
       const history = JSON.parse(key ? sessionStorage.getItem(key) ?? '[]' : '[]')
@@ -70,7 +71,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
   })
   const sessionTurns = computed(() => currentRun.value ? [] : goalSession.value?.turns ?? [])
   watch(goal, value => {
-    if (enabled.value && !currentRun.value && !requestedTask.value) draft.value = value
+    if (!currentRun.value && !requestedTask.value) draft.value = value
   })
   const blocked = computed(() => !!sendingText.value || disabled.value || resultLoading.value || resolving.value
     || sourceLoading.value || (!!requestedTask.value && !currentRun.value))
@@ -80,7 +81,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
   })
   const validation = computed(() => activeQuestion.value?.mode === 'independent_check' ? activeQuestion.value : null)
   const helpRequest = ref<{ activityId: string; text: string }>()
-  watch([context, () => currentActivity.value?.id, enabled], () => {
+  watch([context, () => currentActivity.value?.id], () => {
     helpRequest.value = undefined
     selectedReply.value = undefined
     selectedActivityId.value = ''
@@ -226,11 +227,12 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
     const answer = hasQuestion ? conversationAnswer(text, activityOptions.value.map(option => option.key),
       view.value?.content.answer_fields?.length ?? 0, form === 'circular_trace' || form === 'tree_order') : undefined
     const intent = conversationIntent(text)
+    const drawing = explicitDrawing(text)
     const example = intent === 'example' ? exampleSubject(text) ?? activityExample.value : undefined
     const target = tutorActivity()
     error.value = ''
     if (!confirmedHelp && validation.value && !validation.value.attempt?.assisted && (
-      intent === 'help' || intent === 'reference' || !!example ||
+      intent === 'help' || intent === 'reference' || !!example || drawing ||
       (intent === 'question' && !answer && target?.id === validation.value.id)
     )) {
       helpRequest.value = { activityId: validation.value.id, text }
@@ -251,11 +253,23 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
         sent = !!await tasks.submit(answer)
         if (sent) localReply = { reply: '已提交作答。' }
         next = sent
-      } else if (intent === 'reference' || intent === 'example') {
-        if ((intent === 'reference' || example) && validation.value && !validation.value.attempt?.assisted) {
+      } else if (intent === 'reference' || intent === 'example' || drawing) {
+        if ((intent === 'reference' || example || drawing) && validation.value && !validation.value.attempt?.assisted) {
           if (!await tasks.help() || !current()) return
         }
-        if (intent === 'reference') {
+        if (drawing) {
+          sendState.value = '学习助手正在读图…'
+          showMessages(true)
+          const result = await resolveDrawing({
+            message: text,
+            ...(run ? { run_id: run.id } : {}),
+            ...(activity ? { activity_id: activity.id } : {}),
+          })
+          localReply = result.status === 'clarify' ? { reply: result.clarification }
+            : result.status === 'rejected' ? { reply: result.reply }
+              : { reply: result.reply, drawing: result }
+          sent = true
+        } else if (intent === 'reference') {
           sendState.value = '正在查找公开教材…'
           showMessages(true)
           const topic = /^(?:请)?(?:(?:帮我|给我)?(?:查找|查一下|查一查|查|搜|找|看看|看一下)(?:一下)?|参考)(?:本节|这节|的|一下|一下本节)*(?:教材|参考资料|公开资料)$/.test(text.replace(/[。！!？?]+$/, ''))
@@ -401,8 +415,8 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
   // 刷新优先恢复已经进入的活动。待开始的后续题留在原回执下，由学生继续。
   const restoredActivity = ref('')
   const restoredResult = ref('')
-  watch([enabled, () => currentRun.value?.id, busy, reading], async ([active, runId, writing, fetching]) => {
-    if (!active || !runId || writing || fetching || pending.value || view.value || lastResult.value || sendingText.value) return
+  watch([() => currentRun.value?.id, busy, reading], async ([runId, writing, fetching]) => {
+    if (!runId || writing || fetching || pending.value || view.value || lastResult.value || sendingText.value) return
     const run = currentRun.value!
     const activity = currentActivity.value
     if (run.status === 'active' && activity && (activity.status === 'in_progress'

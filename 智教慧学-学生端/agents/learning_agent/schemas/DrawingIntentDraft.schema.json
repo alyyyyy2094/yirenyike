@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "DrawingTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "vertex": {
+          "pattern": "^[A-Z]$",
+          "title": "Vertex",
+          "type": "string"
+        },
+        "event": {
+          "default": "enqueue",
+          "enum": [
+            "enqueue",
+            "dequeue"
+          ],
+          "title": "Event",
+          "type": "string"
+        },
+        "occurrence": {
+          "default": 1,
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Occurrence",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "vertex"
+      ],
+      "title": "DrawingTarget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "enum": [
+        "intent",
+        "clarify",
+        "reject"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "edges": {
+      "items": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
+            "pattern": "^[A-Z]$",
+            "type": "string"
+          },
+          {
+            "pattern": "^[A-Z]$",
+            "type": "string"
+          }
+        ],
+        "type": "array"
+      },
+      "maxItems": 12,
+      "title": "Edges",
+      "type": "array"
+    },
+    "start": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Z]$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Start"
+    },
+    "target": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DrawingTarget"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "question": {
+      "default": "",
+      "title": "Question",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "title": "DrawingIntentDraft",
+  "type": "object"
+}
