@@ -732,6 +732,8 @@ class LearningCourseStatusService:
             if found is None:
                 raise HTTPException(409, "小节不在当前课程图或身份已变化")
             chapter, section = found
+            if chapter_uid and chapter.chapter_uid != chapter_uid:
+                raise HTTPException(409, "章节与小节归属不一致，请重新选择")
             if data.capability_id and section.capability_id != data.capability_id:
                 raise HTTPException(409, "计划中的能力与当前小节不一致，请重新生成草案")
             recommendation = section.recommendation
