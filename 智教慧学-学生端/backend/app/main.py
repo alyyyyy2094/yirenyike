@@ -6,6 +6,7 @@ from app.api import mistakes
 from app.api import agent_facts
 from app.api import learning_runs
 from app.api import learning_mcp
+from app.api import study_plan
 from app.api import mistake_patterns
 from app.api import stuck_points
 from fastapi.middleware.cors import CORSMiddleware
@@ -60,6 +61,7 @@ app.include_router(knowledge.router, prefix="/api/knowledge", tags=["知识图�
 app.include_router(learning.router, prefix="/api/learning", tags=["学习管理"], dependencies=protected)
 app.include_router(agent_facts.router, prefix="/api/learning", tags=["Agent 规划准备"], dependencies=protected)
 app.include_router(learning_runs.router, prefix="/api/learning", tags=["持续学习任务"], dependencies=protected)
+app.include_router(study_plan.router, prefix="/api/learning", tags=["课程学情与学习路线"], dependencies=protected)
 app.include_router(learning_mcp.router, prefix="/api/learning", tags=["学习工具"])
 app.include_router(plan.router, prefix="/api/learning", tags=["学习计划"], dependencies=protected)
 app.include_router(practice.router, prefix="/api/practice", tags=["题目练习"], dependencies=protected)

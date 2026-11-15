@@ -28,3 +28,4 @@ from app.models.mistake_pattern import MistakePattern  # noqa: F401
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, LearningTopic, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
                                      LearningSectionAsk, LearningGoalSession, LearningGoalSessionTurn)  # noqa: F401
+from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep  # noqa: F401

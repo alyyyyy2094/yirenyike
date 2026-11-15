@@ -1,0 +1,122 @@
+import type {
+  CourseStatusLearner, NavigationAction, NavigationStage, PlanStatus,
+  SectionStatusKind, StudyPlanRead, StudyPlanStep,
+} from '@/api/studyPlan'
+
+export const statusLabels: Record<SectionStatusKind, string> = {
+  verified: '已独立验证',
+  in_progress: '进行中',
+  observed_difficulty: '观察到困难',
+  pending_verification: '待独立验证',
+  unevaluated: '尚未评估',
+}
+
+export const actionLabels: Record<NavigationAction, string> = {
+  start: '开始学习',
+  continue: '继续学习',
+  review: '复习巩固',
+  verify: '完成独立验证',
+}
+
+export const stageLabels: Record<NavigationStage, string> = {
+  continue: '继续进行中',
+  weak: '薄弱与到期优先',
+  new: '新小节',
+  verify: '巩固验证',
+}
+
+export const planStatusLabels: Record<PlanStatus, string> = {
+  draft: '草案',
+  active: '当前路线',
+  superseded: '已被新草案替代',
+  archived: '已归档',
+}
+
+export interface CategoryCard {
+  key: keyof Pick<CourseStatusLearner,
+    'verified' | 'in_progress' | 'observed_difficulty' | 'pending_verification' | 'unevaluated'>
+  label: string
+  value: number
+  tone: 'green' | 'pink' | 'orange' | 'blue' | 'muted'
+}
+
+export function categoryCards(learner: CourseStatusLearner): CategoryCard[] {
+  return [
+    { key: 'verified', label: '已独立验证', value: learner.verified, tone: 'green' },
+    { key: 'in_progress', label: '进行中', value: learner.in_progress, tone: 'pink' },
+    { key: 'observed_difficulty', label: '观察到困难', value: learner.observed_difficulty, tone: 'orange' },
+    { key: 'pending_verification', label: '待独立验证', value: learner.pending_verification, tone: 'blue' },
+    { key: 'unevaluated', label: '尚无记录', value: learner.unevaluated, tone: 'muted' },
+  ]
+}
+
+export function formatCapturedAt(value: string | null | undefined): string {
+  if (!value) return '尚未读取'
+  const date = new Date(value.endsWith('Z') ? value : `${value}Z`)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('zh-CN', {
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).format(date)
+}
+
+export function planProgressText(plan: StudyPlanRead | null): string {
+  if (!plan) return '尚未生成学习路线'
+  return `${plan.progress.completed}/${plan.progress.total} 步已完成`
+}
+
+export function planNextStepText(plan: StudyPlanRead | null): string {
+  if (!plan) return '先看课程学情，再生成一条可确认的路线。'
+  if (plan.next_step) return `${plan.next_step.chapter_name} · ${plan.next_step.section_name}`
+  if (plan.progress.total > 0) return '这条路线的小节都已完成独立验证。'
+  return '草案里还没有可安排的小节。'
+}
+
+export function stepReadinessText(step: StudyPlanStep): string {
+  if (!step.available) return '小节已不在当前课程图，需重新生成草案'
+  if (step.completed) return '已完成独立验证'
+  if (step.progress.status === 'in_progress') return '已有进行中的任务，可继续'
+  if (step.flags.observed_difficulty) return '本人错题、卡点或到期复习集中在这里'
+  if (step.flags.pending_verification) return '有学习记录，尚未独立验证'
+  return step.reason_text || '按当前证据安排'
+}
+
+export function hasAnyRecords(learner: CourseStatusLearner): boolean {
+  return learner.has_records || learner.answered > 0 || learner.wrong_total > 0
+    || learner.open_stuck > 0 || learner.active_mistakes > 0 || learner.review_due > 0
+}
+
+export function weeklyMinutesLabel(minutes: number): string {
+  if (minutes < 60) return `每周 ${minutes} 分钟`
+  const hours = Math.round((minutes / 60) * 10) / 10
+  return `每周约 ${hours} 小时`
+}
+
+export function navigationLocation(plan: StudyPlanRead, step: StudyPlanStep) {
+  return {
+    path: '/student/plan',
+    query: {
+      course_id: String(plan.course_id),
+      plan_id: String(plan.plan_id),
+      step_id: String(step.id),
+      chapter_uid: step.chapter_uid,
+      section_uid: step.section_uid,
+      ...(step.capability_id ? { capability_id: step.capability_id } : {}),
+    },
+  }
+}
+
+export function sectionNavigationLocation(courseId: number, section: {
+  section_uid: string
+  chapter_uid: string
+  capability_id?: string | null
+}) {
+  return {
+    path: '/student/plan',
+    query: {
+      course_id: String(courseId),
+      chapter_uid: section.chapter_uid,
+      section_uid: section.section_uid,
+      ...(section.capability_id ? { capability_id: section.capability_id } : {}),
+    },
+  }
+}

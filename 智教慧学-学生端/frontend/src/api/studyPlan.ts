@@ -1,0 +1,257 @@
+import request from '@/utils/request'
+
+export type SectionStatusKind =
+  | 'verified' | 'in_progress' | 'observed_difficulty'
+  | 'pending_verification' | 'unevaluated'
+export type NavigationAction = 'start' | 'continue' | 'review' | 'verify'
+export type NavigationStage = 'continue' | 'weak' | 'new' | 'verify'
+export type PlanStatus = 'draft' | 'active' | 'superseded' | 'archived'
+
+export interface EvidenceFlags {
+  verified: boolean
+  in_progress: boolean
+  observed_difficulty: boolean
+  pending_verification: boolean
+  missing_records: boolean
+}
+
+export interface SectionEvidence {
+  answered: number
+  correct: number
+  wrong_total: number
+  wrong_recent: number
+  open_stuck: number
+  active_mistakes: number
+  review_total: number
+  review_due: number
+  mastery_degree: number
+  last_evidence_at: string | null
+  run_ids: string[]
+  refs: string[]
+  sources: string[]
+}
+
+export interface SectionRecommendation {
+  action: NavigationAction
+  stage: NavigationStage
+  reason_code: string
+  reason_text: string
+  priority: number
+  estimated_minutes: number
+  can_verify: boolean
+}
+
+export interface SectionStatus {
+  section_uid: string
+  section_name: string
+  chapter_uid: string
+  chapter_name: string
+  capability_id: string | null
+  readiness: {
+    can_study: boolean
+    can_practice: boolean
+    can_verify: boolean
+    textbook_chunks: number
+    textbook_total: number
+    bank_questions: number
+    bank_total: number
+    practice_questions: number
+    practice_total: number
+    verification_rule: string | null
+    planned_verification_rule: string | null
+    gaps: string[]
+  }
+  status: SectionStatusKind
+  flags: EvidenceFlags
+  evidence: SectionEvidence
+  progress: {
+    status: 'not_started' | 'in_progress' | 'completed'
+    verification_status: 'not_available' | 'not_started' | 'learned' | 'verified'
+    run_id: string | null
+    run_status: string | null
+    completion_mode: string | null
+    independent_passed: number
+    required_checks: number
+  }
+  recommendation: SectionRecommendation | null
+}
+
+export interface StudyCategoryCounts {
+  total: number
+  verified: number
+  in_progress: number
+  observed_difficulty: number
+  pending_verification: number
+  unevaluated: number
+}
+
+export interface CourseStatusLearner extends StudyCategoryCounts {
+  answered: number
+  correct: number
+  wrong_total: number
+  wrong_recent: number
+  open_stuck: number
+  active_mistakes: number
+  review_due: number
+  has_records: boolean
+}
+
+export interface EvidenceSource {
+  id: string
+  label: string
+  count: number
+  last_at: string | null
+}
+
+export interface ChapterStatus {
+  chapter_uid: string
+  chapter_name: string
+  progress: {
+    total: number
+    completed: number
+    in_progress: number
+    not_started: number
+    verified: number
+  }
+  counts: StudyCategoryCounts
+  sections: SectionStatus[]
+  recommended_section_uid: string | null
+}
+
+export interface CourseStatus {
+  status: 'resolved' | 'rejected'
+  message: string
+  course_id: number
+  course_name: string
+  captured_at: string
+  evidence_version: string
+  window_days: number
+  learner: CourseStatusLearner
+  sources: EvidenceSource[]
+  chapters: ChapterStatus[]
+  suggestions: SectionStatus[]
+  next_step: SectionStatus | null
+  route_version: string
+}
+
+export interface NavigationSection {
+  section_uid: string
+  section_name: string
+  status: SectionStatusKind
+  capability_id: string | null
+  progress: SectionStatus['progress']
+  has_run: boolean
+  run_id: string | null
+}
+
+export interface NavigationTarget {
+  section_uid: string
+  section_name: string
+  chapter_uid: string
+  chapter_name: string
+  capability_id: string | null
+  action: NavigationAction
+  goal_text: string
+}
+
+export interface NavigationResponse {
+  status: 'resolved' | 'needs_selection' | 'rejected'
+  message: string
+  course_id: number
+  course_name: string
+  chapter_uid: string | null
+  chapter_name: string | null
+  section: NavigationSection | null
+  chapter_sections: NavigationSection[]
+  target: NavigationTarget | null
+  existing_run: { id: string; status: string; updated_at: string | null } | null
+}
+
+export interface StudyPlanStep {
+  id: number
+  position: number
+  chapter_uid: string
+  chapter_name: string
+  section_uid: string
+  section_name: string
+  capability_id: string | null
+  action: NavigationAction
+  stage: NavigationStage
+  reason_code: string
+  reason_text: string
+  estimated_minutes: number
+  status: SectionStatusKind
+  flags: EvidenceFlags
+  progress: SectionStatus['progress']
+  run_id: string | null
+  completed: boolean
+  available: boolean
+  evidence_snapshot: {
+    captured_at: string
+    status: SectionStatusKind
+    flags: EvidenceFlags
+    evidence: SectionEvidence
+  } | null
+}
+
+export interface StudyPlanProgress {
+  total: number
+  completed: number
+  in_progress: number
+  pending: number
+}
+
+export interface StudyPlanRead {
+  plan_id: number
+  status: PlanStatus
+  plan_version: number | null
+  course_id: number
+  course_name: string
+  goal_text: string
+  deadline: string | null
+  weekly_minutes: number
+  summary: string
+  rationale: string
+  evidence_version: string
+  evidence_captured_at: string | null
+  confirmed_at: string | null
+  evidence_changed: boolean
+  steps: StudyPlanStep[]
+  progress: StudyPlanProgress
+  this_week: StudyPlanStep[]
+  later: StudyPlanStep[]
+  next_step: StudyPlanStep | null
+  message: string
+  plan_version_label: string
+}
+
+export interface StudyPlanListResponse {
+  status: 'resolved' | 'none'
+  message: string
+  current: StudyPlanRead | null
+  draft: StudyPlanRead | null
+}
+
+export interface StudyPlanDraftRequest {
+  course_id: number
+  goal?: string
+  deadline?: string | null
+  weekly_minutes?: number
+}
+
+export const studyPlanApi = {
+  courseStatus: (courseId: number, windowDays = 30) => request.post<CourseStatus>(
+    '/learning/courses/status', { course_id: courseId, window_days: windowDays }, { timeout: 30000 }),
+  navigation: (body: { course_id: number; chapter_uid?: string | null; section_uid?: string | null; capability_id?: string | null }) =>
+    request.post<NavigationResponse>('/learning/navigation/resolve', body, { timeout: 30000 }),
+  draft: (body: StudyPlanDraftRequest) => request.post<StudyPlanRead>(
+    '/learning/study-plans/draft', body, { timeout: 30000 }),
+  confirm: (planId: number) => request.post<StudyPlanRead>(
+    `/learning/study-plans/${planId}/confirm`, {}, { timeout: 30000 }),
+  current: (courseId: number) => request.get<StudyPlanListResponse>(
+    '/learning/study-plans/current', { params: { course_id: courseId }, timeout: 30000 }),
+  read: (planId: number) => request.get<StudyPlanRead>(
+    `/learning/study-plans/${planId}`, { timeout: 30000 }),
+  archive: (planId: number) => request.post<StudyPlanRead>(
+    `/learning/study-plans/${planId}/archive`, {}, { timeout: 30000 }),
+}

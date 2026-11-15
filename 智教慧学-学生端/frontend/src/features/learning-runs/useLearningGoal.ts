@@ -391,6 +391,40 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     }
   }
 
+  /** 从课程学情/学习路线进入指定小节：只解析目标身份，不自动建任务。 */
+  async function resolveSectionTarget(sectionUid: string, text: string) {
+    if (!courseId.value || !sectionUid) return
+    const started = ++epoch
+    resolving.value = true
+    error.value = ''
+    targetResolution.value = null
+    selectedSectionUid.value = sectionUid
+    try {
+      const target = await learningRunsApi.resolveTarget({
+        course_id: courseId.value, goal: text.trim(), node_uid: sectionUid,
+      })
+      if (started !== epoch) return
+      targetResolution.value = target
+      const resolved = candidateTargets(target)[0]
+      if (resolved) {
+        selectedTargetUid.value = resolved.node_uid
+        selectedScope.value = ''
+        selectedSectionUid.value = resolved.section_uid || sectionUid
+      } else {
+        selectedTargetUid.value = ''
+        error.value = target.message || '该小节暂不能安排任务。'
+      }
+    } catch (failure: any) {
+      if (started === epoch) {
+        error.value = typeof failure.response?.data?.detail === 'string'
+          ? failure.response.data.detail
+          : '所选小节解析失败，请重试。'
+      }
+    } finally {
+      if (started === epoch) resolving.value = false
+    }
+  }
+
   /** 学生在歧义列表里明确选择小节后，用该小节 UID 重新解析。 */
   async function selectSection(sectionUid: string) {
     if (!courseId.value || !sectionUid || resolving.value) return
@@ -427,7 +461,8 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
     understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope, acceptConfirmedSession,
     selectedScope, selectedTargetUid, selectedSectionUid,
     selectedTopic, selectedTarget, sectionOptions, targetCandidates,
-    confirmedScope, targetConfirmed, resolving, resolve, startSession, clarify, restoreSession, selectSection,
+    confirmedScope, targetConfirmed, resolving, resolve, startSession, clarify, restoreSession,
+    selectSection, resolveSectionTarget,
     clearGoalInput, restoreGoalInput, resetGoal, editGoal,
   }
 }

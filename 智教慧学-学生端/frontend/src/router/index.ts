@@ -42,6 +42,8 @@ const router = createRouter({
         // 概览（主页已合并原学习仪表盘，旧路径重定向防书签失效）
         { path: 'home', component: () => import('@/pages/student/HomeHub.vue') },
         { path: 'dashboard', redirect: '/student/home' },
+        // 课程学情与学习路线：先看整课证据，再确认导航路线；任务仍进 /student/plan 对话工作台。
+        { path: 'study', component: () => import('@/pages/student/StudyStatus.vue') },
         // 默认进入双专题任务与提交后的按需诊断；?view=plans 保留原计划，公开预览仍独立。
         // 同一路由通过 view 切换原工作台、对话预览和已有计划。
         { path: 'plan', component: () => import('@/pages/student/LearningPlanWorkspace.vue') },
