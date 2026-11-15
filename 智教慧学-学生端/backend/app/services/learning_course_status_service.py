@@ -799,9 +799,17 @@ class LearningStudyPlanService:
             )
             .values(status="superseded")
         )
+        week_count = 0
+        week_minutes = 0
+        for step in steps:
+            if week_count == 0 or week_minutes + step.estimated_minutes <= weekly:
+                week_count += 1
+                week_minutes += step.estimated_minutes
+            else:
+                break
         summary = (
             f"按「{scope_label}」生成 {len(steps)} 步路线；"
-            f"每周可用 {weekly} 分钟，本周先推进前 {sum(1 for step in steps if step.position <= max(1, weekly // STEP_MINUTES))} 步。"
+            f"每周可用 {weekly} 分钟，本周建议先推进 {week_count} 步（约 {week_minutes} 分钟）。"
         )
         rationale = (
             "依据当前掌握度、错题、开放卡点、错题共性、到期复习与任务状态生成；"

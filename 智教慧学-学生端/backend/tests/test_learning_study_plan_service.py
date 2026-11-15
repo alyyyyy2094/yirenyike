@@ -138,6 +138,7 @@ class StudyPlanServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(first.steps), 1)
         self.assertGreater(first.steps[0].id, 0)
         self.assertEqual(first.steps[0].section_uid, "u-6.3")
+        self.assertIn("本周建议先推进 1 步", first.summary)
         second = await self._draft()
         self.assertNotEqual(second.plan_id, first.plan_id)
         rows = self.session.query(LearningStudyPlan).order_by(LearningStudyPlan.id).all()
