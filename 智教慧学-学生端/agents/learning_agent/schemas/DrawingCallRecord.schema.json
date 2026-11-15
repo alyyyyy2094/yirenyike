@@ -1,0 +1,58 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "model": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Model",
+      "type": "string"
+    },
+    "trace_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "model_requests": {
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Model Requests",
+      "type": "integer"
+    },
+    "prompt_tokens": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prompt Tokens"
+    },
+    "completion_tokens": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Completion Tokens"
+    }
+  },
+  "required": [
+    "model",
+    "trace_id",
+    "model_requests"
+  ],
+  "title": "DrawingCallRecord",
+  "type": "object"
+}

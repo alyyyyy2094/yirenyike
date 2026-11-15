@@ -82,6 +82,11 @@ CAPABILITY_DEFINITIONS = (
         "SectionTutoringInput", "SectionTutoringRun",
         "小节多轮完整辅导，带本人错题与前置能力。",
     ),
+    CapabilityDefinition(
+        "tutoring.example_intent", "tutoring", "POST", "/extract-drawing-intent", "specialized",
+        "DrawingIntentInput", "DrawingIntentRun",
+        "从学生消息提取 BFS 无向图边、起点和目标步骤；后端校验后调用确定性演算。",
+    ),
 )
 
 SERVICE_ENDPOINTS = (

@@ -293,6 +293,34 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(resumable[0]["next_activity_mode"], run["activities"][0]["mode"])
         self.assertEqual(await self.service.list_runs(self.db, 102, resumable=True, limit=1), [])
 
+    async def test_delete_run_requires_ended_and_removes_dependents(self):
+        run = await self.active()
+        with self.assertRaises(HTTPException) as caught:
+            await self.service.delete_run(self.db, 101, run["id"])
+        self.assertEqual(caught.exception.status_code, 409)
+
+        run = await self.finish_current(run)
+        run = await self.service.control(self.db, 101, run["id"], ControlRun(
+            **self.body(run).model_dump(), action="end"))
+        activity_ids = [row.id for row in self.session.query(LearningActivity).filter(
+            LearningActivity.run_id == run["id"]).all()]
+
+        result = await self.service.delete_run(self.db, 101, run["id"])
+        self.assertTrue(result["deleted"])
+        self.assertIsNone(self.session.get(LearningRun, run["id"]))
+        for model in (LearningActivity, LearningAttempt, LearningTutoring,
+                      LearningDiagnosis, LearningAgentCall, LearningAgentDecision, LearningCommand):
+            count = self.session.execute(select(func.count()).select_from(model).where(
+                model.run_id == run["id"])).scalar_one()
+            self.assertEqual(count, 0, model.__name__)
+        if activity_ids:
+            exposures = self.session.execute(select(func.count()).select_from(LearningExposure).where(
+                LearningExposure.activity_id.in_(activity_ids))).scalar_one()
+            self.assertEqual(exposures, 0)
+        with self.assertRaises(HTTPException) as missing:
+            await self.service.delete_run(self.db, 101, run["id"])
+        self.assertEqual(missing.exception.status_code, 404)
+
     async def test_stale_version_and_pause_resume_end(self):
         run = await self.active()
         stale = self.body(run)

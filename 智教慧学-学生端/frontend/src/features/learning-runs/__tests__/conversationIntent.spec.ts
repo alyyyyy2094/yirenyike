@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { conversationAnswer, conversationIntent, exampleSubject } from '../conversationIntent'
+import { conversationAnswer, conversationIntent, exampleSubject, explicitDrawing } from '../conversationIntent'
 
 describe('工作台消息分流', () => {
   it('识别教材、演算、阅读、换题、补练和提示', () => {
@@ -21,6 +21,13 @@ describe('工作台消息分流', () => {
     expect(exampleSubject('能给我画图吗')).toBeUndefined()
     expect(conversationIntent('为什么这张图会重复入队？')).toBe('question')
     expect(conversationIntent('这个图为什么画成这样？')).toBe('question')
+  })
+
+  it('把带边表和起点的长句交给绘图提取，不误判普通疑问', () => {
+    expect(explicitDrawing('A–B、A–C、B–D、C–D，从 A 开始，画到 D 第一次入队')).toBe(true)
+    expect(explicitDrawing('画一下 A-B、A-C、B-D，从 A 开始')).toBe(true)
+    expect(explicitDrawing('为什么 A-B 这条边会重复入队？')).toBe(false)
+    expect(explicitDrawing('A–B、A–C，从 A 开始')).toBe(false)
   })
 
   it('用当前题的选项与字段核对作答，保留疑问作为对话', () => {

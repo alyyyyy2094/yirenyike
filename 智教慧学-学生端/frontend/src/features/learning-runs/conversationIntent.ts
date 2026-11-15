@@ -20,6 +20,14 @@ export function exampleSubject(text: string): 'bfs' | 'huffman' | 'circular_queu
   if (/循环队列/.test(value)) return 'circular_queue'
 }
 
+/** 学生在消息里直接给出边表并要求画图时，交给 Agent 提取参数。 */
+export function explicitDrawing(text: string): boolean {
+  const value = text.normalize('NFKC')
+  const edges = value.match(/[A-Za-z]\s*[-–—~至到]\s*[A-Za-z]/g) ?? []
+  if (!edges.length) return false
+  return /画|绘制|演示|演算|画到|看图|看看图/.test(value)
+}
+
 export function conversationIntent(text: string): ConversationIntent {
   const phrase = text.normalize('NFKC').trim().replace(/[。！!？?]+$/, '')
   const command = phrase.replace(/^(?:请|麻烦)(?:你)?|^我想要?/, '').trim()

@@ -68,6 +68,8 @@ async function modifyGoal() {
       </div>
       <button class="ws-btn small" :disabled="disabled || resolving" @click="modifyGoal"><PencilLine :size="13" />修改目标</button>
     </div>
+    <button v-if="!goalSession.confirmed && !goalSession.pending && confirmation?.ready" class="ws-btn primary small"
+      :disabled="disabled || resolving" @click="confirmation?.confirm()">开始学习</button>
     <ConfirmedGoalPanel ref="confirmation" :session="goalSession" :disabled="disabled || resolving"
       @confirmed="acceptConfirmedSession" @start="startConfirmedStep" />
     <form v-if="!conversation && (stepToClarify || needsDetail) && !goalSession.confirmed && !goalSession.pending" class="ws-note" @submit.prevent="clarify">

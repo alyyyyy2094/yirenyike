@@ -28,7 +28,6 @@ const states = { done: '已完成', continue: '可继续', start: '可开始', l
 const plan = computed(() => props.session.confirmed?.plan ?? props.session.plan)
 const actionOptions = computed(() => plan.value?.action_options ?? [])
 const selectedActions = computed(() => actionChoices.value.flatMap(id => actionOptions.value.filter(item => item.option_id === id)))
-const unselectedActions = computed(() => actionOptions.value.filter(item => !actionChoices.value.includes(item.option_id)))
 const recommendedAction = computed(() => actionOptions.value.find(item => item.recommended) ?? actionOptions.value[0])
 const methodOptions = computed(() => plan.value?.method_options ?? [])
 const selectedOption = computed(() => methodOptions.value.find(item => item.method === methodChoice.value))
@@ -197,7 +196,7 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
   }
 }, { immediate: true })
 
-defineExpose({ confirm: () => partial.value ? undefined : confirm(false) })
+defineExpose({ confirm: () => partial.value ? undefined : confirm(false), ready: computed(() => canConfirm.value && !partial.value) })
 </script>
 
 <template>
@@ -236,10 +235,9 @@ defineExpose({ confirm: () => partial.value ? undefined : confirm(false) })
         <span>
           <strong>{{ item.name }}</strong><em v-if="item.recommended">推荐</em>
           <small v-if="item.method && methodNames[item.method] !== item.name">方法：{{ methodNames[item.method] ?? item.method }}</small>
-          <small>独立验证 {{ item.can_verify ? '可用' : '暂未开放' }}</small>
+          <small v-if="!item.can_verify" class="unavailable">独立验证暂未开放</small>
         </span>
       </label>
-      <p v-if="unselectedActions.length" class="muted">本次未选：{{ unselectedActions.map(item => item.name).join('、') }}。</p>
       <p v-if="selectedActions.length > 1" class="muted">优先安排：{{ selectedActions[0].name }}；已完成或受阻项以路线为准。</p>
       <p v-if="overlapHint" class="muted">同一小节同时选整节和方法时会分别记录。</p>
     </div>
@@ -313,21 +311,34 @@ defineExpose({ confirm: () => partial.value ? undefined : confirm(false) })
 </template>
 
 <style scoped>
-.goal-confirmation { display: grid; gap: .65rem; padding: 1rem; border: 1px solid var(--color-border, #414558); border-radius: 12px; }
+.goal-confirmation { display: grid; gap: .7rem; padding: 1rem; border: 1px solid var(--bg-divider); border-radius: 14px; }
 h3, h4, p, ul, ol { margin: 0; }
 ul, ol { padding-inline-start: 1.4rem; }
 button { justify-self: start; }
 summary { cursor: pointer; }
-.action-options { display: grid; gap: .5rem; }
-.action-options-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.action-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.action-options-head { grid-column: 1 / -1; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .action-options-head p { margin: 0; }
-.action-option { display: flex; align-items: flex-start; gap: .6rem; padding: .7rem .8rem; border: 1px solid var(--color-border, #414558); border-radius: 10px; cursor: pointer; }
-.action-option.checked { border-color: var(--color-primary, #ec4899); }
-.action-option input { margin-top: .2rem; flex: none; }
-.action-option span { display: grid; gap: .15rem; }
-.action-option strong { font-size: .9rem; }
-.action-option em { margin-inline-start: .4rem; font-style: normal; font-size: .72rem; color: var(--color-primary, #ec4899); }
-.action-option small { color: var(--text-tertiary, #9ca3af); line-height: 1.5; }
+.action-option { display: flex; align-items: flex-start; gap: .6rem; min-height: 64px; padding: .7rem .8rem; border: 1px solid var(--border-subtle, var(--bg-divider)); border-radius: 11px; background: var(--bg-primary); cursor: pointer; }
+.action-option:first-of-type { grid-column: 1 / -1; }
+.action-option.checked { border-color: var(--color-primary); background: var(--accent-soft); }
+.action-option input { margin-top: .2rem; flex: none; accent-color: var(--color-primary); }
+.action-option span { display: grid; gap: .15rem; min-width: 0; }
+.action-option strong { font-size: .9rem; color: var(--text-primary); line-height: 1.45; }
+.action-option em { margin-inline-start: .4rem; font-style: normal; font-size: 12px; font-weight: 600; color: var(--color-primary); }
+.action-option small { color: var(--text-tertiary); font-size: 12px; line-height: 1.5; }
+.action-option small.unavailable { color: var(--orange); }
 .confirmed-selections { padding-inline-start: 1.1rem; }
-.goal-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.goal-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: .2rem;
+  padding-top: 10px;
+  border-top: 1px solid var(--bg-divider);
+}
+@media (max-width: 620px) {
+  .action-options { grid-template-columns: minmax(0, 1fr); }
+  .action-option:first-of-type { grid-column: auto; }
+}
 </style>

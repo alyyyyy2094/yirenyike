@@ -1,0 +1,221 @@
+{
+  "$defs": {
+    "DrawingCallRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Model",
+          "type": "string"
+        },
+        "trace_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Trace Id",
+          "type": "string"
+        },
+        "model_requests": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Model Requests",
+          "type": "integer"
+        },
+        "prompt_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Tokens"
+        },
+        "completion_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completion Tokens"
+        }
+      },
+      "required": [
+        "model",
+        "trace_id",
+        "model_requests"
+      ],
+      "title": "DrawingCallRecord",
+      "type": "object"
+    },
+    "DrawingIntentDraft": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "intent",
+            "clarify",
+            "reject"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "edges": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "pattern": "^[A-Z]$",
+                "type": "string"
+              },
+              {
+                "pattern": "^[A-Z]$",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 12,
+          "title": "Edges",
+          "type": "array"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DrawingTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "question": {
+          "default": "",
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "DrawingIntentDraft",
+      "type": "object"
+    },
+    "DrawingTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "vertex": {
+          "pattern": "^[A-Z]$",
+          "title": "Vertex",
+          "type": "string"
+        },
+        "event": {
+          "default": "enqueue",
+          "enum": [
+            "enqueue",
+            "dequeue"
+          ],
+          "title": "Event",
+          "type": "string"
+        },
+        "occurrence": {
+          "default": 1,
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Occurrence",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "vertex"
+      ],
+      "title": "DrawingTarget",
+      "type": "object"
+    },
+    "ModelRunError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ModelRunError",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "success": {
+      "title": "Success",
+      "type": "boolean"
+    },
+    "draft": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DrawingIntentDraft"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelRunError"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "call_record": {
+      "$ref": "#/$defs/DrawingCallRecord"
+    }
+  },
+  "required": [
+    "success",
+    "call_record"
+  ],
+  "title": "DrawingIntentRun",
+  "type": "object"
+}

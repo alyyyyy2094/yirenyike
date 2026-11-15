@@ -729,4 +729,6 @@ export const learningRunsApi = {
     `/learning/attempts/${encodeURIComponent(id)}/explain`, {}),
   // 同一次操作的 request_id 与请求体由调用方保留；网络重试不能生成新标识。
   mutate: (path: string, body: Record<string, unknown>) => request.post<LearningRun | LearningMutationResult>(path, body, { timeout: 65000 }),
+  deleteRun: (id: string) => request.delete<{ deleted: boolean; run_id: string }>(
+    `/learning/runs/${encodeURIComponent(id)}`, { timeout: 30000 }),
 }

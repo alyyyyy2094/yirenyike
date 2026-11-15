@@ -11,6 +11,8 @@ const archived = ref(false)
 const showAll = ref(false)
 const states = { done: '已完成', continue: '可继续', start: '待开始', later: '后续', blocked: '暂不可安排' }
 const steps = computed(() => route.value?.steps ?? [])
+const doneCount = computed(() => steps.value.filter(item => item.state === 'done').length)
+const progress = computed(() => steps.value.length ? Math.round(doneCount.value / steps.value.length * 100) : 0)
 const visibleSteps = computed(() => {
   const all = steps.value
   if (showAll.value || all.length <= 4) return all
@@ -57,8 +59,9 @@ onBeforeUnmount(() => { epoch++ })
   <section id="workspace-route" tabindex="-1" class="ws-card confirmed-route" aria-label="学习路线">
     <div class="ws-card-head">
       <h2>学习路线</h2>
-      <span v-if="steps.length" class="ws-badge">{{ steps.filter(item => item.state === 'done').length }} / {{ steps.length }}</span>
+      <span v-if="steps.length" class="ws-badge">{{ doneCount }} / {{ steps.length }}</span>
     </div>
+    <div v-if="steps.length" class="route-progress" aria-hidden="true"><span :style="{ width: progress + '%' }"></span></div>
     <p v-if="loading && !steps.length" class="ws-muted" role="status">正在读取本任务的路线…</p>
     <template v-else-if="error">
       <p class="ws-note ws-danger" role="alert">{{ error }}</p>
@@ -73,7 +76,7 @@ onBeforeUnmount(() => { epoch++ })
     <p v-else-if="!boundGoal" class="ws-muted">这是独立任务，没有关联的学习路线。可在「学习」查看活动与结果。</p>
     <p v-else-if="!steps.length" class="ws-muted">这条路线暂无可展示的步骤。</p>
     <ol v-else class="confirmed-route-steps">
-      <li v-for="step in visibleSteps" :key="[step.section_uid, step.action_option_id, step.method].join(':')" :class="{ current: step.run_id && step.run_id === currentRun?.id }">
+      <li v-for="step in visibleSteps" :key="[step.section_uid, step.action_option_id, step.method].join(':')" :class="['state-' + step.state, { current: step.run_id && step.run_id === currentRun?.id }]">
         <div>
           <strong>{{ step.title }}</strong>
           <small>{{ step.run_id && step.run_id === currentRun?.id ? '当前任务' : states[step.state] }}</small>

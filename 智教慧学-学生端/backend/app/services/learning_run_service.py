@@ -6,13 +6,14 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.core.account_scope import visible
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_run import (LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
-                                     LearningActivity, LearningExposure, LearningAttempt, LearningCommand)
+                                     LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
+                                     LearningAgentCall, LearningAgentDecision)
 from app.models.question import Question
 from app.models.user import Student
 from app.schemas.practice import ExerciseRecordCreate
@@ -357,6 +358,28 @@ class LearningRunService:
                 explanation=None, source=None, confirmed_goal=None,
             ))
         return result
+
+    async def delete_run(self, db, student, run_id):
+        """彻底删除一次学习历史；只允许已结束的任务，保持学习中的状态不被误删。"""
+        run = (await db.execute(select(LearningRun).where(
+            LearningRun.id == run_id, LearningRun.stu_id == student).with_for_update())).scalar_one_or_none()
+        if run is None:
+            raise HTTPException(404, "学习任务不存在。")
+        if run.status in ("planning", "awaiting_confirmation", "active", "paused"):
+            raise HTTPException(409, "进行中的任务请先结束，再从历史彻底删除。")
+        activity_ids = (await db.execute(select(LearningActivity.id).where(
+            LearningActivity.run_id == run.id, LearningActivity.stu_id == student))).scalars().all()
+        # 先删引用活动和作答的子记录，再删活动与任务本身；不依赖数据库级联。
+        for model in (LearningTutoring, LearningDiagnosis, LearningAgentDecision,
+                      LearningAgentCall, LearningCommand):
+            await db.execute(delete(model).where(model.run_id == run.id))
+        if activity_ids:
+            await db.execute(delete(LearningExposure).where(LearningExposure.activity_id.in_(activity_ids)))
+        await db.execute(delete(LearningAttempt).where(LearningAttempt.run_id == run.id))
+        await db.execute(delete(LearningActivity).where(LearningActivity.run_id == run.id))
+        await db.delete(run)
+        await db.commit()
+        return {"deleted": True, "run_id": run_id}
 
     async def create(self, db, student, body):
         await self._lock_student(db, student)

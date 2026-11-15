@@ -6,6 +6,9 @@ import httpx
 from pydantic import SecretStr
 
 from learning_agent.contracts import PlanDraft
+from learning_agent.drawing_intent import (
+    DrawingCallRecord, DrawingIntentDraft, DrawingIntentRun,
+)
 from learning_agent.llm_planning import DeepSeekTransport, LlmPlanningAgent
 from learning_agent.llm_samples import load_model_sample
 from learning_agent.planner import PlanningAgent
@@ -93,3 +96,31 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(record["request_id"], "req-legacy-1")
         self.assertEqual(record["student_id"], self.payload["context"]["student_id"])
         self.assertEqual(record["trace_id"], self.payload["context"]["trace_id"])
+
+    async def test_drawing_endpoint_is_service_protected_and_returns_structured_draft(self):
+        class FixedDrawing:
+            async def extract(self, request, context):
+                return DrawingIntentRun(
+                    success=True,
+                    draft=DrawingIntentDraft(status="intent", edges=[("A", "B")], start="A"),
+                    call_record=DrawingCallRecord(model="fake", trace_id=context.trace_id, model_requests=1),
+                )
+
+        app = create_app(ModelSettings(api_key=SecretStr("test-key")), SecretStr("test-service"),
+                         drawing_agent=FixedDrawing())
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            payload = {
+                "model_input": {"text": "A–B，从 A 开始画"},
+                "context": {"student_id": "101", "trace_id": "drawing:trace",
+                            "budget": {"model_requests": 1, "tool_calls": 0}},
+            }
+            denied = await client.post("/extract-drawing-intent", json=payload)
+            self.assertEqual(denied.status_code, 401)
+            mismatch = await client.post("/extract-drawing-intent", json=payload,
+                                         headers={"X-Service-Token": "test-service", "X-Student-ID": "999"})
+            self.assertEqual(mismatch.status_code, 403)
+            result = await client.post("/extract-drawing-intent", json=payload,
+                                       headers={"X-Service-Token": "test-service", "X-Student-ID": "101"})
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertTrue(result.json()["success"])
+            self.assertEqual(result.json()["draft"]["start"], "A")
