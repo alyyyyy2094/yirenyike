@@ -22,6 +22,8 @@ from app.services.learning_catalog import SCOPE, digest, resource_version, verif
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import exposed_rule_variants, prepare_general
+from app.services.learning_external_exercises import queue_deviation
+from app.services.learning_focus_guides import study_review_point
 from app.services.mastery_service import MasteryService
 from app.services.plan_service import PlanService
 from app.services.planning_client import PlanningClient
@@ -269,7 +271,7 @@ class LearningRunService:
                     activities=[dict(id=a.id, position=a.position, mode=a.mode, status=a.status,
                                      title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",
                                      resource_version=a.resource_version,
-                                     answer_format="fields" if a.resource_id in resources and resources[a.resource_id].content.get("answer_fields") else None,
+                                     answer_format=self._answer_format(resources.get(a.resource_id)),
                                      diagnostic_check=(
                                          traversal_family(resources[a.resource_id].content)
                                          if run.scope.startswith("node:") and a.resource_id in resources
@@ -656,7 +658,8 @@ class LearningRunService:
         scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
         from app.services.learning_goal_capabilities import FOCUS_BY_ID
         seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
-                         if planning.get("general_method") or scoped_rule in FOCUS_BY_ID else set())
+                         if planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID
+                         else set())
         used, suggestions, shapes, total = set(), set(), set(), 0
         for step in steps:
             resource = resources.get(step.get("candidate_id"))
@@ -758,7 +761,7 @@ class LearningRunService:
             planning = run.planning_input or {}
             scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
             cross_mode_seen = (activity.mode == "independent_check"
-                               and (planning.get("general_method") or scoped_rule in FOCUS_BY_ID)
+                               and (planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID)
                                and variant(resource) in await exposed_rule_variants(
                                    db, student, run.course_id, except_activity=activity.id))
             if activity.mode == "independent_check" and (cross_mode_seen or (exposure and exposure.activity_id != activity.id)):
@@ -797,9 +800,14 @@ class LearningRunService:
             focus_id = ((run.planning_input or {}).get("goal_capability") or {}).get("capability_id")
             if focus_id in FOCUS_GUIDES:
                 content["public_guide"] = FOCUS_GUIDES[focus_id]
+        study_points = (run.planning_input or {}).get("study_points")
+        if resource.kind == "material" and activity.position == 0 and study_points:
+            content["study_points"] = study_points
         if resource.kind == "question" and resource.content.get("answer_fields"):
             content["answer_fields"] = resource.content["answer_fields"]
             content["diagram"] = resource.content.get("diagram")
+        if resource.kind == "question" and resource.content.get("external_exercise"):
+            content["external_exercise"] = resource.content["external_exercise"]
         return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
 
     async def acknowledge(self, db, student, activity_id, body):
@@ -862,7 +870,16 @@ class LearningRunService:
             fields = resource.content.get("answer_fields")
             if fields:
                 answers = [part.strip() for part in answer.split(",")]
-                if len(answers) != len(fields) or any(not re.fullmatch(r"[01]{1,16}", part) for part in answers):
+                exercise = resource.content.get("external_exercise") or {}
+                form = exercise.get("form")
+                if form == "circular_trace":
+                    if len(answers) != len(fields) or any(not re.fullmatch(r"[0-9]", part) for part in answers):
+                        raise HTTPException(422, "请为每个检查点填写三个 0 到 9 的整数")
+                elif form == "tree_order":
+                    nodes = {node["id"] for node in resource.content["diagram"]["nodes"]}
+                    if len(answers) != len(nodes) or set(answers) != nodes:
+                        raise HTTPException(422, "请按访问顺序填写所有节点，每个节点一次")
+                elif len(answers) != len(fields) or any(not re.fullmatch(r"[01]{1,16}", part) for part in answers):
                     raise HTTPException(422, "请为每个字符填写一串由 0 和 1 组成的编码")
                 answer = ",".join(answers)
             elif answer not in ("A", "B", "C", "D"):
@@ -926,10 +943,26 @@ class LearningRunService:
             resource = await db.get(LearningResource, activity.resource_id)
             result["explanation"] = resource.content["question_explanation"] if resource and resource.version == attempt.resource_version else "原资源已更新，保留当次判分回执"
             if resource is not None and resource.version == attempt.resource_version and self._is_general(run):
-                result["diagnosis"] = self._general_diagnosis(resource, attempt)
+                diagnosis = self._general_diagnosis(resource, attempt)
+                if attempt.correct is False:
+                    point = study_review_point(
+                        (run.planning_input or {}).get("study_points", []), resource.content,
+                        attempt.answer or "",
+                    )
+                    if point:
+                        diagnosis["study_point"] = point
+                result["diagnosis"] = diagnosis
             if activity.mode == "practice" and attempt.correct is False and attempt.status == "synced":
                 result["can_retry_practice"] = bool(await self._practice_reserve(db, run, activity))
         return result
+
+    @staticmethod
+    def _answer_format(resource):
+        if resource and resource.content.get("answer_fields"):
+            if (resource.content.get("external_exercise") or {}).get("form") == "tree_order":
+                return "tree_order"
+            return "fields"
+        return None
 
     @staticmethod
     def _general_diagnosis(resource, attempt):
@@ -948,6 +981,9 @@ class LearningRunService:
             if isinstance(options, list) and answer in ("A", "B", "C", "D") and len(options) > ord(answer) - ord("A"):
                 return re.sub(r"^\s*[A-D][.、:)：]\s*", "", options[ord(answer) - ord("A")])
             return answer
+        exercise = content.get("external_exercise") or {}
+        deviation = (queue_deviation(content, attempt.answer or "")
+                     if attempt.correct is False and exercise.get("form") == "circular_trace" else None)
         return {
             "kind": "rule_variant",
             "focus": focus,
@@ -958,6 +994,7 @@ class LearningRunService:
             "question": content.get("question_description"),
             "diagram": content.get("diagram"),
             "path_feedback": LearningRunService._path_feedback(content, attempt),
+            "checkpoint_deviation": dict(zip(("label", "expected", "chosen"), deviation)) if deviation else None,
             "assisted": bool(attempt.assisted),
             "method": content.get("hint", ""),
             "explanation": content.get("question_explanation", ""),
@@ -1078,8 +1115,9 @@ class LearningRunService:
         used_shapes = {variant(r) for r in resources if r.id in used}
         exposed = set((await db.execute(select(LearningExposure.resource_id).where(LearningExposure.stu_id == run.stu_id,
                     LearningExposure.resource_id.in_([r.id for r in resources])))).scalars().all())
+        planning = run.planning_input or {}
         seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
-                         if (run.planning_input or {}).get("general_method") else set())
+                         if planning.get("general_method") or planning.get("study_points") else set())
         replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed
                             and variant(r) and variant(r) not in used_shapes | seen_variants), None)
         if replacement and (run.planning_input or {}).get("confirmed_goal"):
@@ -1117,6 +1155,9 @@ class LearningRunService:
                 return
         if passed >= required_checks(run) and activities:
             run.status, run.phase, run.gaps = "completed", "verified", []
+            if self._is_general(run) and policy_for(run).get("capability_id") == "queue.circular_counter":
+                from app.services.learning_recall import schedule_queue_recall
+                await schedule_queue_recall(db, run)
         else:
             run.status, run.phase = "blocked", "needs_resources"
             run.gaps = run.gaps or ["独立验证证据不足，请补齐新题；当前不判定任务完成"]

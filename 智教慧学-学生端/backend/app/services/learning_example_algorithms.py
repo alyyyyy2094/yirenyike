@@ -76,3 +76,26 @@ def bfs_trace(edges: list[tuple[str, str]], start: str, *, late_marking: bool = 
         steps.append({"text": f"队列已空；{'、'.join(remaining)} 无法从 {start} 到达。",
                       "queue": [], "order": list(order)})
     return order, steps
+def circular_queue_trace(capacity: int, operations: list[int | None]) -> list[dict]:
+    """用计数器区分空满，None 表示出队。每一步保留独立的环形槽位快照。"""
+    slots = [None] * capacity
+    front = rear = count = 0
+    steps = []
+    for number, value in enumerate(operations, 1):
+        if value is None:
+            if count == 0:
+                text = "队空，跳过出队。"
+            else:
+                text = f"从下标 {front} 移出 {slots[front]}，队头下标向前移动。"
+                slots[front] = None
+                front = (front + 1) % capacity
+                count -= 1
+        elif count == capacity:
+            text = f"队满，跳过入队 {value}。"
+        else:
+            text = f"在下标 {rear} 写入 {value}，下一写入位置向前移动。"
+            slots[rear] = value
+            rear = (rear + 1) % capacity
+            count += 1
+        steps.append(dict(number=number, text=text, front=front, rear=rear, count=count, slots=slots.copy()))
+    return steps

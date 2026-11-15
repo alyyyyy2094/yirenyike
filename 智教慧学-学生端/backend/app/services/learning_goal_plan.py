@@ -486,7 +486,7 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
     evidence = (
         "当前无法核验指定细目标" if gap else
         "完成教材阅读，并独立答对两道不同的本目标验证题" if focus_capability else
-        "两道不同且未受助的 BFS 新图访问顺序题" if method == "bfs" else
+        "两道结构不同且未受助的 BFS 新图推演题" if method == "bfs" else
         "两道不同且未受助的 Floyd 指定轮次与最终距离矩阵题" if method == "floyd" else
         "在两棵结构不同的树上，独立写出指定字符的编码" if method == "huffman_code" else
         "可核对阅读完成；该方法暂无独立验证" if method in READING_ONLY_METHODS else

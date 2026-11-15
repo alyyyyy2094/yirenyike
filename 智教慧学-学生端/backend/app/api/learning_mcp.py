@@ -1,4 +1,4 @@
-"""两个只读工具的 MCP Streamable HTTP 入口（JSON 响应，不建立服务器会话）。"""
+"""学习工作台只读 MCP Streamable HTTP 入口。"""
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -83,7 +83,7 @@ async def learning_mcp(request: Request):
             value = run(schema.model_validate(params.get("arguments", {})))
             result = {"structuredContent": value, "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
         except ValidationError:
-            result = {"isError": True, "content": [{"type": "text", "text": "输入格式不符合要求，请检查主题、权值、无向边或起点。"}]}
+            result = {"isError": True, "content": [{"type": "text", "text": "输入格式不符合要求，请检查工具参数。"}]}
         except ValueError as exc:
             result = {"isError": True, "content": [{"type": "text", "text": str(exc)}]}
     else:

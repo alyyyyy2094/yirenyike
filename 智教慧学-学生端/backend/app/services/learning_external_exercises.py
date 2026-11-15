@@ -1,0 +1,169 @@
+"""外部题型目录及经本站规则复算的练习适配。"""
+from random import Random
+import re
+
+from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace
+from app.services.learning_verification_rules import VerificationInstance, _optionize
+
+
+_BFS_EXERCISE = {
+    "id": "opendsa.bfs-trace.v1",
+    "title": "BFS 读图推演",
+    "section_code": "6.3",
+    "method": "bfs",
+    "publisher": "OpenDSA",
+    "url": "https://opendsax.cs.vt.edu/OpenDSA/AV/Graph/BFSPE.html",
+    "catalog_url": "https://splice.cs.vt.edu/catalog/item/13485",
+    "license": "MIT",
+    "license_url": "https://github.com/OpenDSA/OpenDSA/blob/master/MIT-license.txt",
+}
+
+_QUEUE_EXERCISE = {
+    **_BFS_EXERCISE,
+    "id": "opendsa.circular-queue-trace.v1",
+    "title": "循环队列操作推演",
+    "section_code": "3.3",
+    "method": "circular_counter",
+    "url": "https://splice.cs.vt.edu/catalog/item/13274",
+    "catalog_url": "https://splice.cs.vt.edu/catalog/item/13274",
+}
+_TREE_EXERCISES = {
+    mode: {
+        **_BFS_EXERCISE, "id": f"opendsa.tree-{method}.v1", "title": f"二叉树{label}点选",
+        "section_code": "5.3", "method": method,
+        "url": f"https://opendsa-server.cs.vt.edu/OpenDSA/AV/Binary/{exercise}",
+        "catalog_url": "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/BinaryTreeTraversal.html",
+    }
+    for mode, method, label, exercise in (
+        ("pre", "preorder", "先序", "btTravPreorderPRO.html"),
+        ("in", "inorder", "中序", "btTravInorderPRO.html"),
+        ("post", "postorder", "后序", "btTravPostorderPRO.html"),
+    )
+}
+
+
+def exercise_candidates(section_code: str, method: str = "") -> list[dict]:
+    return [entry.copy() for entry in (_BFS_EXERCISE, _QUEUE_EXERCISE, *_TREE_EXERCISES.values())
+            if entry["section_code"] == section_code and method in ("", entry["method"])]
+
+
+QUEUE_FIELDS = ("front", "rear", "count")
+
+
+def adapt_queue_exercise(content: dict) -> None:
+    problem = content["source"]["instance"]
+    operations = [value for _, value in problem["operations"]]
+    steps = circular_queue_trace(problem["capacity"], operations)
+    checkpoints = [step for step in steps if step["number"] in (len(steps) // 3, len(steps) * 2 // 3, len(steps))]
+    labels = [f"第 {step['number']} 步 {field}" for step in checkpoints for field in QUEUE_FIELDS]
+    values = [str(step[field]) for step in checkpoints for field in QUEUE_FIELDS]
+    moves = "、".join(f"{i}) " + ("出队" if value is None else f"入队 {value}")
+                      for i, value in enumerate(operations, 1))
+    content.update(
+        question_type="Fill_blanks", answer_fields=labels, question_options={},
+        question_answer=",".join(values),
+        question_description=f"容量 {problem['capacity']}，从空队列开始。队满跳过入队，队空跳过出队。"
+                             "front 指向队头，rear 指向下一写入位置。请预测各检查点的三个值。",
+        question_explanation="\n\n".join(
+            f"第 {step['number']} 步：{step['text']} front={step['front']}，rear={step['rear']}，count={step['count']}。"
+            for step in steps
+        ),
+        external_exercise=dict(source=_QUEUE_EXERCISE.copy(), form="circular_trace", capacity=problem["capacity"],
+                               operations=operations, checkpoints=[step["number"] for step in checkpoints]),
+    )
+    # 普通练习记录也保留完整的题面，活动页已用结构化操作列表显示。
+    content["question_description"] += f" 操作顺序：{moves}。"
+
+
+def queue_deviation(question: dict, answer: str) -> tuple[str, str, str] | None:
+    for label, expected, chosen in zip(question["answer_fields"], question["question_answer"].split(","), answer.split(",")):
+        if expected != chosen:
+            return label, expected, chosen
+    return None
+
+
+def adapt_tree_exercise(content: dict) -> None:
+    problem = content["source"]["instance"]
+    mode = problem["mode"]
+    tokens = iter(re.findall(r"\d+|空|[(),]", problem["tree"]))
+    root = next(tokens)
+    nodes, edges = [], []
+
+    def walk(node, following):
+        nodes.append(dict(id=node, label=node))
+        if following != "(":
+            return following
+        for bit in ("0", "1"):
+            child = next(tokens)
+            following = next(tokens, None)
+            if child != "空":
+                edges.append(dict(**{"from": node, "to": child}, label=bit))
+                walk(child, following)
+        return next(tokens, None)
+
+    walk(root, next(tokens, None))
+    correct = [str(value) for value in problem[mode]]
+    content.update(
+        question_type="Fill_blanks", question_options={}, question_answer=",".join(correct),
+        answer_fields=[f"第 {i} 个节点" for i in range(1, len(correct) + 1)],
+        diagram=dict(root=root, nodes=nodes, edges=edges),
+        external_exercise=dict(source=_TREE_EXERCISES[mode].copy(), form="tree_order"),
+    )
+    content["question_description"] = content["question_description"].replace("序列是（ ）。", "序列是什么？请按顺序点选节点。")
+
+
+def bfs_exercise_answer(form: str, order: list[str], steps: list[dict]) -> str:
+    if form == "next_vertex":
+        return steps[2]["queue"][0]
+    if form == "queue_state":
+        return " → ".join(steps[2]["queue"])
+    return " ".join(order)
+
+
+def adapt_bfs_exercise(instance: VerificationInstance, content: dict, form: str) -> None:
+    """保留审核规则和图的曝光签名，只改变同一实例的提问方式。"""
+    graph = instance.source["instance"]
+    edges = [(str(a), str(b)) for a, b in graph["edges"]]
+    vertices = [str(node) for node in range(1, graph["size"] + 1)]
+    order, steps = bfs_trace(edges, "1")
+    introduction = (
+        "从顶点 1 开始做 BFS。取队首进行访问，把尚未标记的邻点按编号升序入队，入队时标记。"
+        f"无向边为 {'、'.join(f'{a}–{b}' for a, b in edges)}。"
+    )
+    visited = []
+    answer = bfs_exercise_answer(form, order, steps)
+    if form == "visit_order":
+        question = "完整访问顺序是什么？"
+        distractors = sorted(instance.options.values())
+    else:
+        checkpoint = steps[2]
+        visited = checkpoint["order"]
+        queue = checkpoint["queue"]
+        prefix = "、".join(visited)
+        if form == "next_vertex":
+            question = f"已依次访问 {prefix}，并处理了它们的邻点。下一步应访问哪个顶点？"
+            distractors = [*queue[1:], *(vertex for vertex in vertices if vertex not in visited), *visited]
+        else:
+            question = f"访问 {prefix} 并处理完它们的邻点后，队列从队首到队尾是什么？"
+            distractors = [
+                " → ".join(queue[::-1]), " → ".join([*queue, visited[-1]]),
+                " → ".join(queue[1:]) or "空队列", " → ".join([visited[-1], *queue]),
+            ]
+
+    options, key = _optionize(answer, distractors, Random(f"{_BFS_EXERCISE['id']}:{form}:{instance.signature}"))
+    explanation = "\n\n".join(
+        f"访问 {step['active']} 后，队列是 {' → '.join(step['queue']) or '空队列'}。"
+        for step in steps[1:]
+    )
+    content.update(
+        question_description=introduction + question,
+        question_options=options,
+        question_answer=key,
+        question_explanation=f"**{answer}**\n\n{explanation}",
+        external_exercise={
+            "source": _BFS_EXERCISE.copy(),
+            "form": form,
+            "graph": {"vertices": vertices, "edges": edges},
+            "visited": visited,
+        },
+    )

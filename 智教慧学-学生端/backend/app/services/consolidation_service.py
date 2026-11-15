@@ -17,6 +17,7 @@ from app.core.account_scope import service_headers
 from datetime import datetime, timedelta, timezone
 
 import httpx
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,6 +39,7 @@ EASE_MIN = 1.3
 EASE_MAX = 2.8
 # 概念闪卡（知识点闪卡立项）：target_type 扩展值与批量上限（拍板：单次 ≤10 提示分批）
 CARD_TARGET = "card"
+LEARNING_RECALL = "learning_recall"
 CARD_BATCH_LIMIT = 10
 
 logger = logging.getLogger(__name__)
@@ -125,13 +127,10 @@ class ReviewService:
             for i in range(days)
         ]
 
-    async def grade(self, stu_id: int, item_id: int, data: ReviewGradeRequest, db: AsyncSession) -> ReviewItem | None:
-        item = await self._get_owned(stu_id, item_id, db)
-        if item is None:
-            return None
-        now = _utcnow()
+    @staticmethod
+    def schedule_rating(item: ReviewItem, rating: str, now: datetime) -> None:
         ef = item.ease_factor
-        if data.rating == "good":
+        if rating == "good":
             item.reps += 1
             if item.reps == 1:
                 item.interval_days = 1
@@ -140,7 +139,7 @@ class ReviewService:
             else:
                 item.interval_days = max(1, round(item.interval_days * ef))
             ef = min(EASE_MAX, ef + 0.02)
-        elif data.rating == "hard":
+        elif rating == "hard":
             item.reps += 1
             item.interval_days = max(item.interval_days, 1)
             ef = max(EASE_MIN, ef - 0.15)
@@ -149,9 +148,17 @@ class ReviewService:
             item.interval_days = 1
             ef = max(EASE_MIN, ef - 0.20)
         item.ease_factor = ef
-        item.last_result = data.rating
-        next_days = 1 if data.rating == "forget" else max(item.interval_days, 1)
+        item.last_result = rating
+        next_days = 1 if rating == "forget" else max(item.interval_days, 1)
         item.due_date = now + timedelta(days=next_days)
+
+    async def grade(self, stu_id: int, item_id: int, data: ReviewGradeRequest, db: AsyncSession) -> ReviewItem | None:
+        item = await self._get_owned(stu_id, item_id, db)
+        if item is None:
+            return None
+        if (item.card_meta or {}).get("kind") == LEARNING_RECALL:
+            raise HTTPException(409, "这张复习卡需要作答才能更新排期")
+        self.schedule_rating(item, data.rating, _utcnow())
         # P4 复习自评回流掌握度：只调整已存在账本、不动做题次数；失败不阻断评分主链路
         node_name = item.kg_node_name
         if node_name is None and item.target_type == "question" and item.question_id:
@@ -396,13 +403,16 @@ class ReviewService:
 
     def _to_out(self, r: ReviewItem, now: datetime) -> dict:
         overdue = max(0, (now - r.due_date).days)
+        meta = r.card_meta if r.target_type == CARD_TARGET else None
+        if meta and meta.get("kind") == LEARNING_RECALL:
+            meta = {key: meta[key] for key in ("kind", "title", "verified_at")}
         return {
             "id": r.id,
             "target_type": r.target_type,
             "question_id": r.question_id,
             "kg_node_name": r.kg_node_name,
             "question_stem": getattr(r, "question_stem", None),
-            "card_meta": r.card_meta if r.target_type == CARD_TARGET else None,
+            "card_meta": meta,
             "interval_days": r.interval_days,
             "reps": r.reps,
             "ease_factor": r.ease_factor,

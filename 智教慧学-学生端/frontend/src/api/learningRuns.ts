@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import type { ExampleGraph } from './learningTools'
 
 export interface StuckSourceRef { kind: 'stuck_point'; id: number; version: string }
 export interface SkillSourceRef { kind: 'skill_tree'; graph_id: number; target_uid: string; node_uid: string; version: string }
@@ -64,9 +65,21 @@ export interface LearningReceipt {
   assisted: boolean
   effects: Record<string, 'success' | 'pending'>
 }
+export interface LearningStudyPoint {
+  id: string
+  title: string
+  key_point: string
+  common_error: string
+  example: string
+  check: string
+  source_title: string
+  url: string
+  recommended: boolean
+}
 export interface GeneralDiagnosis {
   kind: 'rule_variant'
   focus: 'correct' | 'wrong' | 'assisted'
+  study_point?: LearningStudyPoint
   student_answer: string | null
   correct_answer: string | null
   student_answer_text?: string | null
@@ -74,6 +87,7 @@ export interface GeneralDiagnosis {
   question?: string
   diagram?: LearningTreeDiagram | null
   path_feedback?: { label: string; chosen: string; expected: string }[]
+  checkpoint_deviation?: { label: string; chosen: string; expected: string } | null
   assisted: boolean
   method: string
   explanation: string
@@ -87,7 +101,7 @@ export interface LearningActivity {
   status: 'pending' | 'in_progress' | 'completed' | 'replaced'
   title: string
   resource_version: string
-  answer_format?: 'fields' | null
+  answer_format?: 'fields' | 'tree_order' | null
   diagnostic_check?: 'bfs' | 'tree' | null
   attempt: LearningReceipt | null
 }
@@ -156,10 +170,16 @@ export interface LearningTreeDiagram {
 }
 export interface ActivityContent {
   body?: string
+  study_points?: LearningStudyPoint[]
   question_description?: string
   question_options?: string[] | Record<string, string>
   answer_fields?: string[]
   diagram?: LearningTreeDiagram | null
+  external_exercise?: (
+    { form: 'next_vertex' | 'queue_state' | 'visit_order'; graph: ExampleGraph; visited: string[] }
+    | { form: 'circular_trace'; capacity: number; operations: (number | null)[]; checkpoints: number[] }
+    | { form: 'tree_order' }
+  ) & { source: { title: string; publisher: string; url: string; license: string } }
   worked_example?: { diagram: LearningTreeDiagram; paths: Record<string, string> }
   public_guide?: { title: string; body: string; source_title: string; url: string }
 }

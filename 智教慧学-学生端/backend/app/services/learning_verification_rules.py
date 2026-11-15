@@ -12,6 +12,7 @@ import json
 import random
 from dataclasses import dataclass
 
+from app.services.learning_example_algorithms import circular_queue_trace
 
 @dataclass(frozen=True)
 class VerificationInstance:
@@ -66,37 +67,25 @@ def _queue_instance(seed: str, difficulty: int) -> VerificationInstance:
         else:
             operations.append(("dequeue", None))
 
-    queue = [None] * capacity
-    front = rear = count = 0
-    ok_enqueue = ok_dequeue = 0
-    for action, value in operations:
-        if action == "enqueue":
-            if count == capacity:
-                continue
-            queue[rear] = value
-            rear = (rear + 1) % capacity
-            count += 1
-            ok_enqueue += 1
-        else:
-            if count == 0:
-                continue
-            front = (front + 1) % capacity
-            count -= 1
-            ok_dequeue += 1
+    steps = circular_queue_trace(capacity, [value for _, value in operations])
+    last = steps[-1]
+    queue, front, rear, count = (last[key] for key in ("slots", "front", "rear", "count"))
 
     ask = rng.choice(["count", "front", "contents"])
+    enqueued_values = [value for action, value in operations if action == "enqueue"]
     if ask == "count":
         correct = count
         question = "执行完后，队列中元素个数（count）是多少？"
-        distractors = [count - 1, count + 1, capacity, ok_enqueue, ok_dequeue]
-        explanation = f"count 初值 0；成功入队 {ok_enqueue} 次、成功出队 {ok_dequeue} 次，最终 count={count}。"
+        attempted_balance = sum(1 if action == "enqueue" else -1 for action, _ in operations)
+        distractors = [value for value in (attempted_balance, count - 1, count + 1, capacity)
+                       if 0 <= value <= capacity]
+        explanation = f"count 初值为 0，每次成功入队加 1、成功出队减 1，最终 count={count}。"
     elif ask == "front":
         correct = queue[front] if count else "空"
         question = "执行完后，队头元素是什么？"
-        if count:
-            distractors = [queue[(front + 1) % capacity], queue[(front - 1) % capacity], "空", "队尾"]
-        else:
-            distractors = ["队尾", "不存在", "未定义", capacity]
+        distractors = [value for value in (queue[(front + 1) % capacity], queue[(front - 1) % capacity])
+                       if value is not None]
+        distractors.extend(["空", *enqueued_values])
         explanation = f"front 指向下标 {front}，当前队头为 {correct}；count={count}。"
     else:
         values = [queue[(front + i) % capacity] for i in range(count)] if count else []
@@ -111,16 +100,16 @@ def _queue_instance(seed: str, difficulty: int) -> VerificationInstance:
                 "队头 队尾",
             ]
         else:
-            distractors = ["队头", "队尾", "不存在", "未定义"]
-        explanation = f"按 front 到 rear 顺序读取，count={count}，序列为 {correct}。"
+            distractors = enqueued_values
+        explanation = f"从 front 起按环形下标读取 count={count} 个元素，序列为 {correct}。"
 
     ops_text = "；".join(
         f"{index + 1}) 入队 {value}" if action == "enqueue" else f"{index + 1}) 出队"
         for index, (action, value) in enumerate(operations)
     )
     description = (
-        f"循环队列容量 M={capacity}，采用 count 计数器方案（入队 count+1、出队 count-1，"
-        f"front/rear 对 M 取模）。依次执行：{ops_text}。{question}"
+        f"循环队列容量 M={capacity}，初始 front=rear=count=0。front 指向队头，rear 指向下一入队位置，"
+        f"下标对 M 取模。队满时跳过入队，队空时跳过出队。依次执行：{ops_text}。{question}"
     )
     options, answer = _optionize(correct, distractors, rng)
     signature = _sig({"capacity": capacity, "operations": operations, "ask": ask, "answer": correct})

@@ -11,13 +11,17 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.account_scope import visible
+from app.models.consolidation import ReviewItem
+from app.services.consolidation_service import LEARNING_RECALL
 from app.models.document_chunk import DocumentChunkRow
-from app.models.learning_run import LearningCatalog, LearningExposure, LearningResource
+from app.models.learning_run import LearningAttempt, LearningCatalog, LearningDiagnosis, LearningExposure, LearningResource, LearningRun
 from app.models.question import Question
 from app.schemas.learning_goal import GoalCapabilityStep, GoalMaterialAnchor
 from app.schemas.learning_target import TargetCandidate
 from app.services.learning_capabilities import CAPABILITIES, capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
+from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_queue_exercise, adapt_tree_exercise
+from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_verification_rules import (
     VerificationInstance,
@@ -341,7 +345,8 @@ async def _practice_resources(db, course, candidate: TargetCandidate, capability
 
 
 async def _rule_resource(db, course, candidate: TargetCandidate, instance,
-                         method: str = "", mode: str = "independent_check", *, focus_label: str = "") -> LearningResource:
+                         method: str = "", mode: str = "independent_check", *, focus_label: str = "",
+                         exercise_form: str = "") -> LearningResource:
     content = instance_content(instance)
     suffix = "练习" if mode == "practice" else "验证"
     code = f"general:{candidate.capability_id}:v:{instance.signature}"
@@ -354,8 +359,14 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         code += ":practice"
     if focus_label:
         code = f"focus:{instance.signature}:{mode}"
-    if instance.answer_fields:
-        # 树形用于曝光去重；展示与难度也进入资源身份，避免生成同形题时覆盖原任务。
+    if exercise_form:
+        adapt_bfs_exercise(instance, content, exercise_form)
+    if instance.capability_id == "queue.circular_counter" and mode == "practice":
+        adapt_queue_exercise(content)
+    if study_track(instance.capability_id, method) == "tree":
+        adapt_tree_exercise(content)
+    if content.get("answer_fields") or exercise_form or instance.rule_id in ("queue.circular_counter.v1", "section.4.1.v1"):
+        # 结构用于曝光去重；展示与难度也进入资源身份，避免覆盖原任务冻结的题目。
         presentation = sha256(json.dumps([content, instance.difficulty], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:24]
         code = f"general:{candidate.capability_id}:form:{presentation}:{mode}"
     return await _upsert_resource(
@@ -365,6 +376,43 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         kind="question", content=content, modes=[mode],
         difficulty=instance.difficulty, minutes=3, review_source="general-rule-v1",
     )
+
+
+async def _preferred_study_point(db, course, student: int, candidate: TargetCandidate, track: str) -> str | None:
+    same_target = (
+        LearningRun.stu_id == student, LearningRun.course_id == course.course_id,
+        LearningRun.kg_id == course.kg_id, LearningRun.node_uid == candidate.node_uid,
+    )
+    if track == "huffman" or track in STUDY_ATTEMPT_RULES:
+        source = LearningResource.content["source"]
+        same_rule = (source["instance"]["method"].as_string() == "huffman_code" if track == "huffman" else
+                     source["rule_id"].as_string() == STUDY_ATTEMPT_RULES[track])
+        latest = (await db.execute(
+            select(LearningAttempt.answer, LearningAttempt.correct, LearningResource.content)
+            .select_from(LearningAttempt)
+            .join(LearningRun, LearningRun.id == LearningAttempt.run_id)
+            .join(LearningResource, LearningResource.id == LearningAttempt.resource_id)
+            .where(*same_target, LearningAttempt.stu_id == student, LearningAttempt.status == "synced",
+                   LearningAttempt.resource_version == LearningResource.version, same_rule)
+            .order_by(LearningAttempt.submitted_at.desc(), LearningAttempt.id.desc()).limit(1)
+        )).one_or_none()
+        if latest is not None and latest.correct is False and latest.answer:
+            return study_review_topic(latest.content, latest.answer)
+        return None
+
+    assessment = LearningDiagnosis.result["assessment"]
+    latest = (await db.execute(
+        select(assessment).join(LearningRun, LearningRun.id == LearningDiagnosis.run_id)
+        .where(*same_target, LearningDiagnosis.stu_id == student,
+               LearningDiagnosis.result["teaching"]["schema_version"].as_string() == f"{track}-traversal-teaching.v1",
+               assessment["summary"].as_string().is_not(None))
+        .order_by(LearningDiagnosis.started_at.desc(), LearningDiagnosis.id.desc()).limit(1)
+    )).scalar_one_or_none()
+    # 已保存小测和后续诊断都保留逐项结果，使用这个共同字段确定复习顺序。
+    missed = {skill["skill_id"] for skill in (latest or {}).get("skills", []) if skill.get("correct") is False}
+    if track == "bfs":
+        return next((topic for topic in ("queue", "discovery") if f"bfs_{topic}" in missed), None)
+    return next((topic for topic in ("tree_order", "tree_trace") if topic in missed), None)
 
 
 async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate, seed: str, *,
@@ -405,8 +453,9 @@ async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate,
         return ConfirmedInputs(reading, [], tuple(materials))
     seen = await exposed_rule_variants(db, student, course.course_id)
     try:
+        needs_rule_practice = method or focus_id or study_track(candidate.capability_id, method)
         variants = generate_variants(focus_id or candidate.capability_id, 6, seed, method=method or None,
-                                     excluded=seen, minimum=3 if method or focus_id else 2)
+                                     excluded=seen, minimum=3 if needs_rule_practice else 2)
     except ValueError:
         raise HTTPException(409, "缺少足够的未见独立验证变式") from None
     return ConfirmedInputs(reading, variants, tuple(materials), focus_id)
@@ -470,21 +519,26 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     if focus_id:
         from app.services.learning_goal_capabilities import FOCUS_BY_ID
         focus_label = FOCUS_BY_ID[focus_id].label
-    practice = ([] if method or reading_only or focus_id else
+    track = study_track(candidate.capability_id, method)
+    needs_rule_practice = method or focus_id or track
+    practice = ([] if needs_rule_practice or reading_only else
                 await _practice_resources(db, course, candidate, capability, practice_limit))
     verification = not reading_only and has_verification_rule(candidate.capability_id)
+    external_bfs = track == "bfs"
+    study_focus = await _preferred_study_point(db, course, student, candidate, track) if track else None
 
     rule_resources: list[LearningResource] = []
     practice_reserve: LearningResource | None = None
     selected_checks: list[LearningResource] = []
     if verification:
         seed = request_seed or "dry-run"
+        practice_form = ("queue_state" if study_focus == "queue" else "next_vertex") if external_bfs else ""
         variants = list(prepared.variants) if prepared else generate_variants(
             candidate.capability_id, 6,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
             method=method or None,
         )
-        if practice or method or focus_id:
+        if practice or needs_rule_practice:
             excluded = await exposed_rule_variants(db, student, course.course_id)
             excluded.update(item.signature for item in variants)
             try:
@@ -493,17 +547,26 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
             except ValueError:
                 reserve = None
             if reserve:
-                practice_reserve = await _rule_resource(db, course, candidate, reserve, method, "practice", focus_label=focus_label)
-        if method or focus_id:
-            practice = [await _rule_resource(db, course, candidate, variants.pop(0), method, "practice", focus_label=focus_label)]
-        rule_resources = [await _rule_resource(db, course, candidate, item, method, focus_label=focus_label) for item in variants]
+                practice_reserve = await _rule_resource(
+                    db, course, candidate, reserve, method, "practice", focus_label=focus_label,
+                    exercise_form=practice_form,
+                )
+        if needs_rule_practice:
+            practice = [await _rule_resource(
+                db, course, candidate, variants.pop(0), method, "practice", focus_label=focus_label,
+                exercise_form=practice_form,
+            )]
+        rule_resources = [await _rule_resource(
+            db, course, candidate, item, method, focus_label=focus_label,
+            exercise_form=("queue_state" if index % 2 == 0 else "visit_order") if external_bfs else "",
+        ) for index, item in enumerate(variants)]
         exposed = set((await db.execute(
             select(LearningExposure.resource_id).where(
                 LearningExposure.stu_id == student,
                 LearningExposure.resource_id.in_([row.id for row in rule_resources]),
             )
         )).scalars().all())
-        seen_variants = await exposed_rule_variants(db, student, course.course_id) if method or focus_id else set()
+        seen_variants = await exposed_rule_variants(db, student, course.course_id) if needs_rule_practice else set()
         unseen = [row for row in rule_resources if row.id not in exposed
                   and row.content.get("variant_id") not in seen_variants]
         if len(unseen) < 2:
@@ -526,6 +589,8 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         planning_input["general_method"] = method
     if practice_reserve:
         planning_input["practice_reserve_id"] = practice_reserve.id
+    if track:
+        planning_input["study_points"] = study_points(track, study_focus)
     return GeneralPlan(
         resources=resources,
         policy=policy,
@@ -539,4 +604,12 @@ async def exposed_rule_variants(db, student: int, course_id: int, *, except_acti
         .join(LearningExposure, LearningExposure.resource_id == LearningResource.id)
         .where(LearningExposure.stu_id == student, LearningExposure.activity_id != except_activity,
                LearningResource.course_id == course_id))).scalars()
-    return {value for content in rows if (value := (content or {}).get("variant_id"))}
+    seen = {value for content in rows if (value := (content or {}).get("variant_id"))}
+    recalls = (await db.execute(select(ReviewItem.card_meta["seen"]).where(
+        ReviewItem.stu_id == student, ReviewItem.target_type == "card",
+        ReviewItem.card_meta["kind"].as_string() == LEARNING_RECALL,
+        ReviewItem.card_meta["course_id"].as_integer() == course_id,
+    ))).scalars()
+    for values in recalls:
+        seen.update(values or [])
+    return seen

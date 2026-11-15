@@ -49,7 +49,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/sections/ask', desc: '小节自由问答：硬过滤当前小节可见教材/规则/本人资料与本人最近错题，独立预算 24h 12/6、失败也计入；`(stu_id,request_id)` 幂等，不写学习账本', status: 'live' },
   { method: 'POST', path: '/learning/sections/tutor', desc: '小节完整辅导：多轮前文最多 3 轮/12000 字符，只带本节可见教材/规则/本人资料来源、本人错题与前置；错题分析仅作待核对假设，独立预算 24h 12/6 与幂等，不改变任务/掌握度/独立验证', status: 'live' },
   { method: 'GET', path: '/learning/sections/tutor', desc: '读取本人该小节最近一条完整辅导线程；只读、零模型、不占额度', status: 'live' },
-  { method: 'POST', path: '/learning/mcp', desc: '登录学生的只读 MCP 工具，提供公开教材检索与分步演算。BFS 另有队列状态和入队标记的定向补练', status: 'live' },
+  { method: 'POST', path: '/learning/mcp', desc: '登录学生的只读 MCP 工具，提供公开教材检索、外部练习题型查询及分步演算', status: 'live' },
   { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
   { method: 'GET', path: '/learning/runs', desc: '本人任务列表；summary=true 轻量分页；resumable=true 仅返回可继续的任务及下一活动类型，无未提交题目正文或答案', status: 'live' },
   { method: 'GET', path: '/learning/sources/stuck-points/{source_id}', desc: '核对本人未解决卡点、当前课程图及已接入专题，返回来源版本；只读零模型', status: 'live' },
@@ -62,7 +62,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；校验当前版本', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/confirm', desc: '本人确认局部补习；校验依据摘要和版本，幂等插入未开始后缀', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/dismiss', desc: '本人拒绝本次局部建议，幂等保留原安排', status: 'live' },
-  { method: 'POST', path: '/learning/activities/{activity_id}/enter', desc: '先保存曝光再返回学习正文或无答案题干', status: 'live' },
+  { method: 'POST', path: '/learning/activities/{activity_id}/enter', desc: '先保存曝光再返回学习正文或无答案题干，已接入专题的首次阅读附知识点教材', status: 'live' },
   { method: 'POST', path: '/learning/activities/{activity_id}/acknowledge', desc: '确认读完当前资料，不增加作答分数', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/help', desc: '记录帮助后返回通用提示；本次不能作为独立通过', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/replace', desc: '更换当前已受助且未提交的独立验证题并保留曝光和求助历史', status: 'live' },
@@ -73,7 +73,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/attempts/{attempt_id}/diagnose', desc: '本人已提交证据的按需诊断，树图错题可先保存对话内小测，持久幂等并沿用诊断预算', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/diagnosis', desc: '后端已实现只读本人诊断；页面从任务读口恢复，此独立读口未直接接入', status: 'planned' },
   { method: 'POST', path: '/learning/diagnoses/{diagnosis_id}/checks', desc: '本人能力小题核验，校验版本及幂等，树图小测保存后自动发起诊断，小测不计成绩', status: 'live' },
-  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答、实际答案、解析和可用补练；不重放作答', status: 'live' },
+  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答、解析、教材回看及可用补练；不重放作答', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/retry-practice', desc: '已同步错练习可插入一次不同变式补练；幂等，不计独立验证', status: 'live' },
 ]
 
@@ -99,7 +99,9 @@ export const INSIGHTS_ENDPOINTS: EndpointSpec[] = [
 /* ---------------- 今日复习（SM-2 间隔重复队列，落地方案·方向四） ---------------- */
 
 export const REVIEW_ENDPOINTS: EndpointSpec[] = [
-  { method: 'GET', path: '/review/due', desc: '到期复习项清单（题 + 知识点 + 概念闪卡三类，闪卡附 card_meta 内容快照）', status: 'live' },
+  { method: 'GET', path: '/review/due', desc: '到期复习项清单，独立复习卡仅返回标题及上次验证时间', status: 'live' },
+  { method: 'POST', path: '/review/{item_id}/recall/enter', desc: '打开本人已到期的独立复习题，刷新返回同题，题面不带答案', status: 'live' },
+  { method: 'POST', path: '/review/{item_id}/recall/submit', desc: '提交本人独立复习作答，规则核对后更新 SM-2，重复提交不重复排期', status: 'live' },
   { method: 'POST', path: '/review/cards/generate', desc: '知识点闪卡批量生成（单次≤10；节点存在性以 ai 图数据为准，模板组卡零 LLM；身份冲突返回 skipped.identity_conflict 保留原卡，新卡次日到期）', status: 'live' },
   { method: 'POST', path: '/review/{item_id}/grade', desc: '三档回忆自评：忘了(重置明天) / 费劲(间隔微增) / 顺利(1→6→×EF)；同事务写评分流水（周报数据源）', status: 'live' },
   { method: 'GET', path: '/review/forecast?days=7', desc: '未来 7 天到期量前瞻', status: 'live' },

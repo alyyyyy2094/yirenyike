@@ -4,14 +4,24 @@ import type { ActivityContent } from '@/api/learningRuns'
 import LearningMarkdown from './LearningMarkdown.vue'
 import LearningTree from './LearningTree.vue'
 import LearningToolPanel from './LearningToolPanel.vue'
+import LearningStudyPointCard from './LearningStudyPointCard.vue'
 
-defineProps<{ body: string; label: string; disabled: boolean; example?: ActivityContent['worked_example']; guide?: ActivityContent['public_guide'] }>()
+defineProps<{
+  body: string; label: string; disabled: boolean; example?: ActivityContent['worked_example']
+  guide?: ActivityContent['public_guide']; studyPoints?: ActivityContent['study_points']
+}>()
 const emit = defineEmits<{ acknowledge: [] }>()
 const highlighted = ref('')
 </script>
 
 <template>
   <div class="reading-pane">
+    <section v-if="studyPoints?.length" class="study-points" aria-label="重点与易错点">
+      <h3>重点与易错点</h3>
+      <div class="study-point-grid">
+        <LearningStudyPointCard v-for="point in studyPoints" :key="point.id" :point="point" />
+      </div>
+    </section>
     <LearningMarkdown :content="body" />
     <div v-if="guide" class="diagnosis-block">
       <h3>{{ guide.title }}</h3>
@@ -35,3 +45,9 @@ const highlighted = ref('')
     </div>
   </div>
 </template>
+
+<style scoped>
+.study-points { margin-bottom: 20px; }
+.study-points h3 { margin: 0 0 10px; font-size: 15px; }
+.study-point-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(276px, 100%), 1fr)); gap: 10px; }
+</style>

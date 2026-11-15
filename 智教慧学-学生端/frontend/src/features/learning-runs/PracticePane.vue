@@ -1,30 +1,84 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { Lightbulb, Send } from 'lucide-vue-next'
 import type { ActivityContent, LearningActivity } from '@/api/learningRuns'
 import { useLearningWorkspaceContext } from './workspaceContext'
 import LearningTree from './LearningTree.vue'
+import LearningExampleGraph from './LearningExampleGraph.vue'
 
 const props = defineProps<{ activity: LearningActivity; content: ActivityContent; disabled: boolean; verification?: boolean; conversation?: boolean }>()
 const ws = useLearningWorkspaceContext()
 const { choice, activityOptions, hint, tasks } = ws
-const codes = reactive<Record<string, string>>({})
-const validCodes = computed(() => props.content.answer_fields?.every(label => /^[01]{1,16}$/.test(codes[label]?.trim() || '')))
+const fields = reactive<Record<string, string>>({})
+const visited = ref<string[]>([])
+const slotField = ref('')
+const exercise = computed(() => props.content.external_exercise)
+const bfs = computed(() => exercise.value && 'graph' in exercise.value ? exercise.value : undefined)
+const trace = computed(() => exercise.value?.form === 'circular_trace' ? exercise.value : undefined)
+const treeOrder = computed(() => exercise.value?.form === 'tree_order')
+const validFields = computed(() => {
+  if (treeOrder.value) return visited.value.length === props.content.answer_fields?.length
+  const pattern = trace.value ? /^[0-9]$/ : /^[01]{1,16}$/
+  return props.content.answer_fields?.every(label => pattern.test(fields[label]?.trim() || ''))
+})
+const graphChoices = computed(() => props.content.external_exercise?.form === 'next_vertex' && !props.disabled
+  ? activityOptions.value.map(option => option.text) : undefined)
+const selectedVertex = computed(() => activityOptions.value.find(option => option.key === choice.value)?.text)
+function selectVertex(vertex: string) {
+  const option = activityOptions.value.find(option => option.text === vertex)
+  if (option) choice.value = option.key
+}
+function visitNode(node: string) {
+  if (!props.disabled && !visited.value.includes(node)) visited.value = [...visited.value, node]
+}
 function submit() {
-  const fields = props.content.answer_fields
-  if (fields?.length && validCodes.value) return tasks.submit(fields.map(label => codes[label].trim()).join(','))
-  if (!fields?.length) return tasks.submit(choice.value)
+  const labels = props.content.answer_fields
+  if (labels?.length && validFields.value) {
+    return tasks.submit((treeOrder.value ? visited.value : labels.map(label => fields[label].trim())).join(','))
+  }
+  if (!labels?.length) return tasks.submit(choice.value)
 }
 </script>
 
 <template>
   <div class="practice-pane">
     <p class="question">{{ content.question_description }}</p>
-    <LearningTree v-if="content.diagram" :diagram="content.diagram" label="本题给出的哈夫曼树" />
-    <div v-if="content.answer_fields?.length" class="ws-actions">
+    <figure v-if="exercise" class="exercise-graph">
+      <LearningExampleGraph v-if="bfs" :graph="bfs.graph"
+        :step="{ text: '', order: bfs.visited }"
+        :choices="graphChoices" :selected="graphChoices && selectedVertex" @select="selectVertex" />
+      <figcaption>
+        <span v-if="bfs?.visited.length">已访问 {{ bfs.visited.join(' → ') }} · </span>
+        题型参考 {{ exercise.source.publisher }}
+        <a v-if="activity.mode === 'practice'" :href="exercise.source.url"
+          target="_blank" rel="noopener noreferrer">查看原练习 ↗</a>
+      </figcaption>
+    </figure>
+    <LearningTree v-if="content.diagram" :diagram="content.diagram" :label="treeOrder ? '点选二叉树节点' : '本题给出的哈夫曼树'"
+      :visit-order="treeOrder ? visited : undefined" :disabled="disabled" @visit="visitNode" />
+    <div v-if="treeOrder" class="ws-actions">
+      <p aria-live="polite">已选择 {{ visited.join(' → ') || '暂无' }}</p>
+      <button type="button" class="ws-btn" :disabled="disabled || !visited.length" @click="visited = visited.slice(0, -1)">撤销上一步</button>
+    </div>
+    <template v-else-if="trace">
+      <fieldset v-for="(step, index) in trace.checkpoints" :key="step" class="trace-checkpoint">
+        <legend>第 {{ step }} 步后</legend>
+        <label v-for="(label, offset) in content.answer_fields?.slice(index * 3, index * 3 + 3)" :key="label">
+          {{ ['front', 'rear', 'count'][offset] }}
+          <input v-model="fields[label]" :aria-label="label" type="text" inputmode="numeric" maxlength="1"
+            autocomplete="off" :disabled="disabled" @focus="slotField = offset < 2 ? label : ''" />
+        </label>
+      </fieldset>
+      <div v-if="slotField" class="ws-actions" :aria-label="`点选槽位填写 ${slotField}`">
+        <span>{{ slotField }}</span>
+        <button v-for="slot in trace.capacity" :key="slot" type="button" class="ws-btn" :disabled="disabled"
+          :aria-label="`下标 ${slot - 1}`" @click="fields[slotField] = String(slot - 1)">{{ slot - 1 }}</button>
+      </div>
+    </template>
+    <div v-else-if="content.answer_fields?.length" class="ws-actions">
       <label v-for="label in content.answer_fields" :key="label" class="field-label">
         {{ label }} 的编码
-        <input v-model="codes[label]" type="text" size="9" inputmode="numeric" maxlength="16" autocomplete="off" :disabled="disabled" />
+        <input v-model="fields[label]" type="text" size="9" inputmode="numeric" maxlength="16" autocomplete="off" :disabled="disabled" />
       </label>
     </div>
     <label v-for="option in activityOptions" :key="option.key" class="option" :class="{ checked: choice === option.key }">
@@ -33,7 +87,7 @@ function submit() {
     </label>
     <p v-if="hint && !conversation" class="ws-note hint"><Lightbulb :size="16" />{{ hint }}</p>
     <div class="ws-actions">
-      <button class="ws-btn primary" :disabled="disabled || !(content.answer_fields?.length ? validCodes : choice)" @click="submit">
+      <button class="ws-btn primary" :disabled="disabled || !(content.answer_fields?.length ? validFields : choice)" @click="submit">
         <Send :size="14" />提交答案
       </button>
       <button v-if="!conversation" :disabled="disabled" @click="tasks.help">通用提示</button>
@@ -42,3 +96,12 @@ function submit() {
     <p v-if="verification" class="ws-muted">使用提示后，本题会作为辅助练习，系统将另选新题验证。</p>
   </div>
 </template>
+
+<style scoped>
+.exercise-graph { margin: 12px 0; text-align: center; border: 1px solid var(--bg-divider); border-radius: 12px; padding: 4px 12px 12px; }
+figcaption { color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+figcaption a { margin-left: 8px; color: var(--color-primary); }
+.trace-checkpoint { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; border: 1px solid var(--bg-divider); }
+.trace-checkpoint label { display: grid; gap: 4px; }
+.trace-checkpoint input { width: 3.5em; min-height: 38px; text-align: center; color: inherit; background: var(--bg-primary); border: 1px solid var(--bg-divider); border-radius: 6px; }
+</style>

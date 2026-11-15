@@ -6,6 +6,7 @@ import { displayActivityTitle } from './displayTitle'
 import LearningMarkdown from './LearningMarkdown.vue'
 import LearningDecisionHistory from './LearningDecisionHistory.vue'
 import ReadingPane from './ReadingPane.vue'
+import LearningStudyPointCard from './LearningStudyPointCard.vue'
 import PracticePane from './PracticePane.vue'
 import VerificationPane from './VerificationPane.vue'
 import BfsActivitySupport from './BfsActivitySupport.vue'
@@ -161,6 +162,14 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
       </div>
       <p v-if="resultActivity" class="ws-muted">对应活动：{{ displayActivityTitle(resultActivity.title) }}</p>
       <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p>
+      <p v-if="lastResult.diagnosis?.checkpoint_deviation" class="ws-note">
+        首个有偏差的检查值是 <strong>{{ lastResult.diagnosis.checkpoint_deviation.label }}</strong>。
+        你填的是 {{ lastResult.diagnosis.checkpoint_deviation.chosen }}，应为 {{ lastResult.diagnosis.checkpoint_deviation.expected }}。
+      </p>
+      <details v-if="lastResult.diagnosis?.study_point" :key="lastResult.receipt.id" class="conversation-result-details">
+        <summary>回看教材 · {{ lastResult.diagnosis.study_point.title }}</summary>
+        <LearningStudyPointCard :point="lastResult.diagnosis.study_point" />
+      </details>
       <component :is="conversation ? 'details' : 'div'" class="conversation-result-details"
         v-bind="conversation && openResult === lastResult.receipt.id ? { open: true } : {}">
         <summary v-if="conversation">查看本题解析</summary>
@@ -216,7 +225,9 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <TutoringDiagnosticCheck :key="previousBfsQuiz.id" :attempt-id="previousBfsQuiz.id" inline @finish="continueActivity" />
       </details>
       <template v-if="view && view.activityId === currentActivity.id">
-        <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body" :example="view.content.worked_example" :guide="view.content.public_guide" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter">
+        <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body"
+          :example="view.content.worked_example" :guide="view.content.public_guide" :study-points="view.content.study_points"
+          :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter">
           <BfsActivitySupport v-if="isBfsTask && currentActivity.mode === 'learn'" />
         </ReadingPane>
         <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" :conversation="conversation" />
