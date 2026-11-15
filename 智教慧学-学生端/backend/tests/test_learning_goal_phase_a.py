@@ -10,6 +10,7 @@ import httpx
 from fastapi import HTTPException
 import test_mastery_batch
 import test_learning_general
+from test_learning_tutoring import TutorStub
 
 from app.core.account_scope import actor_id
 from app.core.config import settings
@@ -678,6 +679,41 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             run = await self.answer((await self.enter(run))["run"], method="bfs")
         self.assertEqual((run["status"], run["phase"], run["independent_passed"]),
                          ("completed", "verified", 2))
+
+    async def test_bfs_curated_tutoring_includes_submitted_answer_and_reference(self):
+        session = await self.confirm(await self.goal("带我手推图的 BFS"))
+        step = (await self.route(session))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+        run = await self.ack((await self.enter(run))["run"])
+        run = (await self.enter(run))["run"]
+        activity = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
+        attempt_id = activity["attempt"]["id"]
+        run = await self.answer(run, wrong=True)
+
+        stub = TutorStub()
+
+        async def tutor(payload):
+            values = payload["model_input"]
+            receipt = values["receipt"]
+            choice, = values["guidance_choices"]
+            supplement, = values["supplementary_choices"]
+            self.assertFalse(receipt["correct"])
+            self.assertIn(f"本次选择 {receipt['answer']}，参考答案为 {receipt['reference_answer']}。", choice["text"])
+            self.assertIn(receipt["reference_explanation"], choice["text"])
+            self.assertEqual(choice["citation_resource_ids"], [values["source"]["resource_id"]])
+            self.assertEqual(supplement["citation_resource_ids"], ["public:bfs-discovery"])
+            result = await stub.tutor(payload)
+            result["proposal"].update(supplementary_text=supplement["text"],
+                                      supplementary_citation_ids=supplement["citation_resource_ids"])
+            return result
+
+        with patch("app.services.learning_tutoring_service.PlanningClient.tutor", side_effect=tutor):
+            reply = await self.req(f"attempts/{attempt_id}/tutor", self.cmd(run, request_kind="explanation",
+                student_question="我这道题哪里错了？为什么入队时就要标记？", knowledge_scope="related_sources"))
+        record = reply["run"]["tutorings"][-1]
+        self.assertEqual((record["status"], record["target_kind"]), ("completed", "submitted_attempt"))
+        self.assertEqual(record["result"]["bfs_example"], "discovery")
+        self.assertEqual(reply["run"]["independent_passed"], 0)
 
     async def test_floyd_partial_reading_never_counts_as_dijkstra_or_verified(self):
         draft = await self.goal("用 Floyd 算各点对最短路径")

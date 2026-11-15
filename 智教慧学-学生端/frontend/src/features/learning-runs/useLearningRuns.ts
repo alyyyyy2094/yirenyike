@@ -271,6 +271,10 @@ export function useLearningRuns() {
       return command(`/learning/runs/${currentRun.value.id}/source/resolve`, { confirmed: true })
   }
   async function open(run: LearningRun) {
+    if (currentRun.value?.id === run.id && requestedTask.value === run.id) {
+      await readCurrent()
+      return
+    }
     view.value = null
     hint.value = ''
     lastResult.value = null

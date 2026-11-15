@@ -137,6 +137,15 @@ class LearningTutoringService:
                     values['guidance_choices'] = [dict(choice_id='material',title='结合补充教材理解',
                         text='下面结合补充教材说明相关规则、前置概念和适用条件，可与本活动的学习资料对照。',
                         citation_resource_ids=[source['resource_id']])]
+                elif receipt is not None and not values['guidance_choices']:
+                    text = f"本次选择 {receipt['answer']}，参考答案为 {receipt['reference_answer']}。"
+                    explanation = receipt['reference_explanation']
+                    if explanation and len(text) + 1 + len(explanation) <= 3000:
+                        text += '\n' + explanation
+                    values['guidance_choices'] = [dict(
+                        choice_id='receipt', title='核对本题的作答和参考解法', text=text,
+                        citation_resource_ids=[source['resource_id']],
+                    )]
         if reply_to_id:
             from app.services.learning_tutoring_conversation import conversation
             values['conversation'] = await conversation(db, run, activity, attempt, values, reply_to_id, self.knowledge)

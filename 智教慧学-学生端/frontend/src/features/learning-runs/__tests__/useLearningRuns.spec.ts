@@ -82,6 +82,24 @@ it('历史分页独立于续学推荐，前二十条已结束也能推荐更早�
   expect(state.runsHasMore.value).toBe(false)
 })
 
+it('从历史重新打开当前任务时保留已展开的教材', async () => {
+  context.route.query = { view: 'conversation', task: run.id }
+  const reading = { id: '11111111-1111-1111-1111-111111111111', mode: 'learn', status: 'in_progress', attempt: null }
+  const active = { ...run, activities: [reading], current_activity_id: reading.id } as LearningRun
+  context.api.read.mockResolvedValue(active)
+  context.api.mutate.mockResolvedValue({ run: active, content: { body: '教材正文' } })
+  const state = start()
+  await state.readCurrent()
+  await state.enter()
+
+  await state.open(active)
+
+  expect(state.view.value?.content.body).toBe('教材正文')
+  expect(context.api.read).toHaveBeenCalledTimes(2)
+  expect(context.api.mutate).toHaveBeenCalledTimes(1)
+  expect(context.push).not.toHaveBeenCalled()
+})
+
 it('完成后的明确解决命令可恢复重试，刷新不自动解决卡点', async () => {
   context.route.query.task = run.id
   const completed = { ...run, status: 'completed', source: { kind: 'stuck_point', can_resolve: true } } as LearningRun

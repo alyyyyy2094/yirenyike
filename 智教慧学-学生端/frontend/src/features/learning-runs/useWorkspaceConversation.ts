@@ -20,7 +20,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
   confirmGoal: () => Promise<void> | undefined) {
   const {
     currentRun, currentActivity, resultActivity, lastResult, view, goal, goalSession, courseId,
-    resolving, clarificationAnswer, disabled, sourceLoading, sourceBlocked, busy, reading, pending,
+    resolving, clarificationAnswer, disabled, sourceLoading, sourceBlocked, busy, reading, resultLoading, pending,
     requestedTask, startSession, restoreGoalInput, clarify, tasks, activityOptions, tutorsFor, tutorDisabled,
     followup, retryTutoring, relatedSources, tutoringActivity, closeTutoringDrawer, selectMobileTab,
   } = ws
@@ -72,7 +72,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext, enabled: 
   watch(goal, value => {
     if (enabled.value && !currentRun.value && !requestedTask.value) draft.value = value
   })
-  const blocked = computed(() => !!sendingText.value || disabled.value || resolving.value
+  const blocked = computed(() => !!sendingText.value || disabled.value || resultLoading.value || resolving.value
     || sourceLoading.value || (!!requestedTask.value && !currentRun.value))
   const activeQuestion = computed(() => {
     const activity = currentActivity.value
