@@ -30,6 +30,7 @@ export interface LearningTutoring {
   result: null | { text: string; model?: string; citations?: { resource_id: string; title: string; resource_version: string }[];
     supplementary_text?: string;
     supplementary_verified?: boolean;
+    bfs_example?: 'queue' | 'discovery';
     supplementary_citations?: { resource_id: string; title: string; resource_version: string; source_kind: 'document' | 'public'; url: string | null }[];
     retrieval?: { status: string; public_status: string; retrieved_at: string } }
   created_at: string
@@ -48,7 +49,7 @@ export interface LearningDiagnosis {
     skill_gaps?: { skill_id: string; statement: string; supporting_evidence_ids: string[]; uncertainty: string; confidence: string }[];
     analysis_after_checks?: boolean;
     skill_checks?: { id: string; skill_id: string; question: string; options: { value: string; text: string }[] }[];
-    assessment?: { summary: string; suggestion: string; skills: { skill_id: string; correct: boolean; answer: string; feedback: string }[] };
+    assessment?: { summary: string; suggestion: string; followup_practice?: 'queue' | 'discovery'; skills: { skill_id: string; correct: boolean; answer: string; feedback: string }[] };
     hypotheses?: { statement: string; supporting_evidence_ids: string[]; uncertainty: string; confidence: string }[];
     verification_needs?: string[]; suggestion?: string; next_action?: string;
     observations?: { evidence_id: string; correct: boolean; assisted: boolean; answer: string; reference_answer: string }[] }
@@ -57,7 +58,7 @@ export interface LearningDiagnosis {
 export interface LearningReceipt {
   id: string
   activity_id: string
-  status: 'open' | 'graded' | 'synced'
+  status: 'open' | 'graded' | 'synced' | 'replaced'
   answer_saved: boolean
   correct: boolean | null
   assisted: boolean
@@ -87,6 +88,7 @@ export interface LearningActivity {
   title: string
   resource_version: string
   answer_format?: 'fields' | null
+  diagnostic_check?: 'bfs' | 'tree' | null
   attempt: LearningReceipt | null
 }
 export interface LearningDecision {
@@ -159,6 +161,7 @@ export interface ActivityContent {
   answer_fields?: string[]
   diagram?: LearningTreeDiagram | null
   worked_example?: { diagram: LearningTreeDiagram; paths: Record<string, string> }
+  public_guide?: { title: string; body: string; source_title: string; url: string }
 }
 export interface LearningMutationResult {
   run: LearningRun
@@ -276,6 +279,16 @@ export interface GoalPlan {
   scope: GoalScope
   excluded: GoalScopeOption[]
   ordered: boolean
+  reading_offer?: boolean
+  focus_capability?: string | null
+  clauses?: {
+    quote: string
+    action: string
+    method: '' | GoalMethod
+    scope: GoalScope
+    verification_gap: string
+    blockers: string[]
+  }[]
   object: string
   action: string
   method: '' | GoalMethod
@@ -315,6 +328,7 @@ export interface ConfirmedGoal {
   version: number
   plan: GoalPlan
   selections?: GoalConfirmedSelection[]
+  capability_steps?: GoalCapabilityStep[]
   minutes: number
   reading_only: boolean
 }
@@ -337,6 +351,16 @@ export interface ConfirmedGoalStep {
   action_option_id?: string | null
   method?: GoalMethod | ''
   capability_id?: string | null
+  capability?: GoalCapabilityStep | null
+}
+
+export interface GoalCapabilityStep {
+  capability_id: string
+  version: string
+  label: string
+  rule_id: string | null
+  reading_only: boolean
+  materials: { section_uid: string; section_name: string; role: 'primary' | 'related' }[]
 }
 export interface ConfirmedGoalRoute {
   version: number

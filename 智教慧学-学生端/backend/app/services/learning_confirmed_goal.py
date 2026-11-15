@@ -16,6 +16,7 @@ from app.services.learning_chapter_service import (
     build_sequence, section_progress, sections_for_chapter,
 )
 from app.services.learning_general_resources import ConfirmedInputs, confirmed_inputs
+from app.services.learning_goal_capabilities import freeze_step, matching_evidence
 from app.services.learning_goal_focus import METHOD_NAMES, READABLE_METHODS, READING_ONLY_METHODS
 from app.services.learning_goal_plan import historical_focus_gap, scope_refs
 from app.services.learning_target_service import build_index, build_resolution, confirmed_section_match, direct_sections
@@ -110,6 +111,11 @@ def selection_plan(plan: GoalPlan, choice) -> GoalPlan:
 
 
 def confirmed_from_plan(plan: GoalPlan, body) -> ConfirmedGoal:
+    if plan.clauses and plan.scope.status != "resolved":
+        raise HTTPException(409, plan.scope.message)
+    if plan.scope.reason == "focused_target" and plan.verification_gap and not (
+            plan.reading_offer and body.accept_reading_only):
+        raise HTTPException(409, plan.verification_gap)
     requested_ids = _requested_action_ids(body)
     chosen = _action_selection(plan, requested_ids)
     if len(chosen) > 1:
@@ -168,7 +174,7 @@ def confirmed_from_plan(plan: GoalPlan, body) -> ConfirmedGoal:
         raise HTTPException(409, "当前目标范围已明确")
     if plan.scope.status != "resolved":
         raise HTTPException(409, plan.scope.message or "请先明确学习范围")
-    if body.accept_reading_only and plan.method not in READABLE_METHODS:
+    if body.accept_reading_only and plan.method not in READABLE_METHODS and not plan.reading_offer:
         raise HTTPException(409, "当前方法没有需要单独确认的仅阅读安排")
     return ConfirmedGoal(version=body.expected_turn, plan=plan, minutes=LEGACY_CONFIRMATION_MINUTES,
                          reading_only=body.accept_reading_only)
@@ -188,9 +194,16 @@ async def confirm_goal(db, student: int, session_id: str, body):
     confirmation = confirmed_from_plan(GoalPlan.model_validate(data["plan"]), body)
     if data.get("confirmed"):
         saved = ConfirmedGoal.model_validate(data["confirmed"])
-        if saved.model_dump(exclude={"minutes"}) != confirmation.model_dump(exclude={"minutes"}):
+        if saved.model_dump(exclude={"minutes", "capability_steps"}) != confirmation.model_dump(exclude={"minutes", "capability_steps"}):
             raise HTTPException(409, "该版本已确认；请先补充修改，生成新版本")
     if not data.get("confirmed"):
+        if confirmation.plan.capability_mode != "off":
+            from app.services.course_scope import load_scope
+            try:
+                _, graph, _ = await load_scope(db, session.course_id)
+            except RuntimeError:
+                raise HTTPException(503, "课程图谱暂不可用，请稍后重试") from None
+            confirmation.capability_steps = freeze_route(build_index(graph), confirmation)
         session.result = {**data, "confirmed": confirmation.model_dump()}
         await db.commit()
     return await LearningGoalService()._public_session(db, session)
@@ -254,6 +267,14 @@ class SelectionPlan:
 def selection_plans(confirmed: ConfirmedGoal) -> list[SelectionPlan]:
     """多选时按保存顺序展开逐项计划；单选取和旧确认继续只用 plan。"""
     if not confirmed.selections:
+        if confirmed.plan.capability_mode == "course" and confirmed.plan.scope.kind == "sections" and confirmed.plan.clauses:
+            return [SelectionPlan(
+                confirmed.plan.model_copy(update={
+                    "scope": clause.scope, "node_uid": None, "method": clause.method,
+                    "action": clause.action, "focus_capability": clause.focus_capability,
+                    "verification_gap": clause.verification_gap,
+                }), f"step:{number}", clause.quote,
+            ) for number, clause in enumerate(confirmed.plan.clauses, 1)]
         return [SelectionPlan(confirmed.plan)]
     plans = []
     for selection in confirmed.selections:
@@ -276,6 +297,18 @@ def selection_plans(confirmed: ConfirmedGoal) -> list[SelectionPlan]:
     return plans
 
 
+def freeze_route(index, confirmed: ConfirmedGoal):
+    steps = []
+    for context in selection_plans(confirmed):
+        for group in section_groups(index, context.plan):
+            for section in group:
+                frozen = freeze_step(index, section, context.plan, action_option_id=context.action_option_id)
+                if frozen:
+                    frozen.reading_only = confirmed.reading_only
+                    steps.append(frozen)
+    return steps
+
+
 @dataclass(frozen=True)
 class RouteBinding:
     route: ConfirmedGoalRoute
@@ -296,6 +329,12 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
     multi = len(contexts) > 1
     data = await build_course_data_index(db, student, course)
     all_runs = await _load_runs(db, student, course, index)
+    frozen_by_anchor = {(item.section_uid, item.action_option_id): item for item in confirmed.capability_steps}
+    sections_by_uid = {row.get("uid"): row["name"] for row in index.sections.values()}
+    for item in confirmed.capability_steps:
+        if (sections_by_uid.get(item.section_uid) != item.materials[0].section_name or
+                any(sections_by_uid.get(anchor.section_uid) != anchor.section_name for anchor in item.materials)):
+            raise HTTPException(409, "已确认教材锚点已变化，请重新核对目标")
     steps: list[GoalRouteStep] = []
     gaps: list[str] = []
     candidates: dict[str, TargetCandidate] = {}
@@ -316,11 +355,18 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
             add_gap(context_gap)
 
     context_groups = []
+    restored_anchors = set()
     for context in contexts:
         groups = section_groups(index, context.plan)
+        if base_plan.capability_mode == "course":
+            groups = [[row for row in group if (row["uid"], context.action_option_id) in frozen_by_anchor]
+                      for group in groups]
+            restored_anchors.update((row["uid"], context.action_option_id) for group in groups for row in group)
         if not any(groups):
             add_gap("排除范围后没有可安排的章节或小节，请调整目标。")
         context_groups.append((context, groups))
+    if base_plan.capability_mode == "course" and restored_anchors != frozen_by_anchor.keys():
+        raise HTTPException(409, "已确认教材范围已变化，请重新核对目标")
 
     for context, groups in context_groups:
         plan = context.plan
@@ -330,6 +376,7 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
             bindings = {}
             for section in group:
                 section_id = section["uid"]
+                frozen = frozen_by_anchor.get((section_id, context.action_option_id))
                 node = index.nodes_by_uid.get(plan.node_uid or section_id)
                 parents = {row.get("uid") for row in direct_sections(index, node)} if node else set()
                 if section_id not in parents:
@@ -354,29 +401,39 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
                         continue
                     if plan.method and (run.planning_input or {}).get("general_method") != plan.method:
                         continue
+                    if frozen and not matching_evidence(run, frozen):
+                        continue
                     matching.append(run)
                 generic_base = (not multi and not plan.method and not plan.node_uid
                                 and capability.capability_id != "tree.huffman_wpl")
-                if multi:
+                if frozen:
+                    equivalent = [run for run in runs if matching_evidence(run, frozen)]
+                    evidence_runs = [*matching, *(run for run in equivalent if run.status == "completed"
+                                                   and run not in matching)]
+                    evidence_source = equivalent
+                elif multi:
                     evidence_runs = matching
                     evidence_source = matching
-                elif generic_base:
-                    evidence_runs = runs
-                    evidence_source = runs
                 else:
-                    evidence_runs = matching if plan.method or plan.node_uid else [
-                        run for run in runs if not (run.planning_input or {}).get("general_method")
-                    ]
-                    evidence_source = runs
+                    # 旧路线保留原来的口径，不用新能力证据反填历史整节完成状态。
+                    evidence_source = [run for run in runs if not (run.planning_input or {}).get("goal_capability")]
+                    if generic_base:
+                        evidence_runs = evidence_source
+                    elif plan.method or plan.node_uid:
+                        evidence_runs = matching
+                    else:
+                        evidence_runs = [
+                            run for run in evidence_source if not (run.planning_input or {}).get("general_method")
+                        ]
                 evidence, priority = data.evidence_for(section, capability, evidence_source)
                 progress = section_progress(evidence_runs, capability, method_specific=bool(plan.method),
-                                            include_method_runs=generic_base)
+                                            include_method_runs=generic_base and frozen is None)
                 summaries.append(_section_summary(section, capability, counts,
                                                   evidence, priority, progress))
-                bindings[section_id] = (target_id, matching, runs)
+                bindings[section_id] = (target_id, matching, runs, frozen)
             for item in build_sequence(summaries):
                 section = next(row for row in summaries if row.section_uid == item.section_uid)
-                target_id, matching, section_runs = bindings[item.section_uid]
+                target_id, matching, section_runs, frozen = bindings[item.section_uid]
                 run = next((row for row in reversed(matching)
                             if row.status in ("awaiting_confirmation", "active", "paused", "blocked")), None)
                 matching_ids = {row.id for row in matching}
@@ -387,13 +444,15 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
                 }
                 old_active = any(row.status in ACTIVE_RUN_STATUSES and row.id not in matching_ids
                                  and row.id not in same_version for row in section_runs)
-                complete = (item.progress.verification_status == "verified"
-                            or (confirmed.reading_only and any(row.status == "completed" for row in matching)))
+                reading_only = frozen.reading_only if frozen else confirmed.reading_only
+                complete = ((item.progress.verification_status == "verified" and not reading_only)
+                            or (reading_only and item.progress.status == "completed" and frozen is not None)
+                            or (reading_only and any(row.status == "completed" for row in matching)))
                 if complete:
-                    reason = "阅读完成；未计独立通过" if confirmed.reading_only else "已独立验证本目标"
+                    reason = "阅读完成；未计独立通过" if reading_only else "已独立验证本目标"
                 elif run:
                     reason = "继续此确认版本的已有任务"
-                elif old_active and item.reason == "continue_active":
+                elif old_active:
                     reason = "本人有该节旧目标版本的任务；本目标将新建任务"
                 else:
                     reason = {
@@ -411,6 +470,8 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
                     elif not plan.method:
                         reason += "；独立验证范围为哈夫曼树带权路径长度（WPL）"
                 title = item.section_name
+                if frozen and plan.focus_capability:
+                    title = f"{title} · {frozen.label}"
                 if multi:
                     label = context.label or METHOD_NAMES.get(plan.method) or plan.action
                     if label and label not in title:
@@ -421,7 +482,7 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
                         section_uid=item.section_uid, title=title, scope=f"node:{target_id}",
                         minutes=confirmed.minutes, reason=context_gap, state="blocked",
                         action_option_id=context.action_option_id, method=plan.method,
-                        capability_id=section.capability_id,
+                        capability_id=frozen.capability_id if frozen else section.capability_id, capability=frozen,
                     )
                     steps.append(blocked_step)
                     continue
@@ -442,7 +503,7 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
                     state="done" if complete else "blocked" if gap else "continue" if run else "start",
                     run_id=run.id if run and not complete else None,
                     action_option_id=context.action_option_id, method=plan.method,
-                    capability_id=section.capability_id,
+                    capability_id=frozen.capability_id if frozen else section.capability_id, capability=frozen,
                 )
                 steps.append(step)
                 if item.section_uid in candidates:
@@ -466,7 +527,7 @@ async def bind_confirmed_route(db, student: int, course, session_id: str,
             prepared = await confirmed_inputs(
                 db, course, student, candidate,
                 seed if multi else f"{session_id}:{confirmed.version}:{next_step.scope}",
-                method=next_step.method, reading_only=confirmed.reading_only,
+                method=next_step.method, reading_only=confirmed.reading_only, capability_step=next_step.capability,
             )
             break
         except HTTPException as error:

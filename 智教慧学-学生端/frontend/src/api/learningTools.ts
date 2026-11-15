@@ -3,10 +3,11 @@ import type { LearningTreeDiagram } from './learningRuns'
 
 export type Algorithm = 'huffman' | 'bfs'
 export type ExampleInput = { algorithm: 'huffman'; weights: number[] }
-  | { algorithm: 'bfs'; edges: [string, string][]; start: string }
+  | { algorithm: 'bfs'; edges: [string, string][]; start: string; comparison?: 'late_marking'; challenge?: 'next_vertex' | 'queue_state' | 'discovery' }
 export interface PublicReference {
   title: string; original_title: string; url: string; guide: string; publisher: string; language: string
 }
+export interface ReferenceResult { sources: PublicReference[]; clarification?: string }
 export interface ExampleGraph { vertices: string[]; edges: [string, string][] }
 export interface ExampleStep {
   text: string; queue?: string[]; diagram?: LearningTreeDiagram; codes?: Record<string, string>
@@ -56,6 +57,6 @@ async function call<T>(name: string, args: object) {
   return result.structuredContent
 }
 
-export const findReference = (query: string) => call<{ sources: PublicReference[] }>('find_reference', { query })
+export const findReference = (query: string) => call<ReferenceResult>('find_reference', { query })
 export const simulateExample = (input: ExampleInput, mode: 'demonstrate' | 'practice', prediction?: string) =>
   call<ExampleResult>('simulate_example', { ...input, mode, prediction })

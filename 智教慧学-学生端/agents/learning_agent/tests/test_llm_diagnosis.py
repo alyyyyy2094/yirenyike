@@ -94,6 +94,28 @@ class DiagnosisTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload['output_schema']['properties']['skill_gaps']['maxItems'],0)
         self.assertEqual(payload['output_schema']['properties']['status']['enum'],['insufficient_evidence'])
 
+    async def test_bfs_diagnosis_accepts_saved_checks_and_rejects_a_passed_step(self):
+        self.teaching(True)
+        self.raw['scope'] = 'node:section-6-3'
+        context = self.raw['teaching_context']
+        context.update(schema_version='bfs-traversal-teaching.v1', observation='原题的访问次序有一处差异。')
+        for index, key in enumerate(('bfs_queue', 'bfs_discovery')):
+            context['skills'][index]['skill_id'] = key
+            context['assessment']['skills'][index]['skill_id'] = key
+        missing = deepcopy(self.raw)
+        missing['teaching_context']['assessment'] = None
+        with self.assertRaises(ValidationError):
+            DiagnosisModelInput.model_validate(missing)
+        for key, success in (('bfs_discovery', True), ('bfs_queue', False)):
+            self.draft['skill_gaps'][0]['skill_id'] = key
+            self.transport.complete.return_value = Completion(json.dumps(self.draft, ensure_ascii=False), 100, 70)
+            result = await self.invoke()
+            self.assertEqual(result.success, success, result)
+            payload = json.loads(self.transport.complete.call_args.args[0][1]['content'])
+            self.assertEqual(payload['eligible_skill_gap_ids'], ['bfs_discovery'])
+            self.assertNotIn('observation', payload['teaching_context'])
+            self.assertEqual(payload['evidence'], [{'evidence_id': '证据1', 'correct': False}])
+
     async def test_teaching_rejects_unknown_duplicate_passed_or_hard_claim_gap_once(self):
         self.teaching(True)
         valid=deepcopy(self.draft)

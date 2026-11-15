@@ -4,6 +4,7 @@ import { ArrowRight, RefreshCw, RotateCcw, Sparkles, Target } from 'lucide-vue-n
 import { useLearningWorkspaceContext } from './workspaceContext'
 
 const ws = useLearningWorkspaceContext()
+const props = defineProps<{ conversation?: boolean }>()
 const {
   goal, courseId, courses, catalogs, loading, catalogError,
   sourceLoading, sourceError, sourceReady, source, sourceDraftLabel, returnDraftLabel,
@@ -28,31 +29,31 @@ const examples = [
   '用 BFS 手推第 6 章',
   '我不知道学什么',
 ]
-function useExample(text: string) {
-  goal.value = text
-}
 </script>
 
 <template>
-  <section class="ws-card goal-conversation" aria-label="学习目标对话">
-    <div class="ws-card-head">
+  <section v-if="!props.conversation || sourceLoading || sourceError || sourceReady || goalSession || understanding || resolution || targetResolution || courses.length > 1 || (!catalogs.length && !loading && !catalogError)"
+    class="goal-conversation" :class="{ 'ws-card': !conversation }" aria-label="学习目标对话">
+    <div v-if="!conversation" class="ws-card-head">
       <div>
         <p class="ws-eyebrow"><Sparkles :size="13" /> 学习目标</p>
         <h2>今天想学什么？</h2>
       </div>
     </div>
 
-    <div class="example-chips" aria-label="示例目标">
-      <button v-for="example in examples" :key="example" type="button" :disabled="disabled || resolving" @click="useExample(example)">
+    <div v-if="!conversation" class="example-chips" aria-label="示例目标">
+      <button v-for="example in examples" :key="example" type="button" :disabled="disabled || resolving" @click="goal = example">
         {{ example }}
       </button>
     </div>
 
-    <label for="learning-goal" class="field-label"><Target :size="15" /> 学习目标</label>
-    <textarea id="learning-goal" v-model="goal" maxlength="1000" rows="3" :disabled="disabled || resolving"
-      placeholder="例如：我基础不好，想学会写哈夫曼编码，先讲一个例子。" />
+    <template v-if="!conversation">
+      <label for="learning-goal" class="field-label"><Target :size="15" /> 学习目标</label>
+      <textarea id="learning-goal" v-model="goal" maxlength="1000" rows="3" :disabled="disabled || resolving"
+        placeholder="例如：我基础不好，想学会写哈夫曼编码，先讲一个例子。" />
+    </template>
 
-    <div class="form-row">
+    <div v-if="!conversation || courses.length > 1" class="form-row">
       <label>课程
         <select v-model="courseId" :disabled="sourceLoading || resolving">
           <option v-for="catalog in courses" :key="catalog.course_id" :value="catalog.course_id">{{ catalog.course_name }}</option>
@@ -80,9 +81,9 @@ function useExample(text: string) {
       <p role="status">目标已提交，正在等待结果。</p>
       <button :disabled="resolving" @click="restoreSession">读取最新目标</button>
     </div>
-    <div v-else-if="goalSession?.status === 'clarify' && !goalSession?.plan" class="ws-note" aria-label="补充学习目标">
+    <div v-else-if="goalSession?.status === 'clarify' && !goalSession?.plan" :class="conversation ? 'conversation-reply' : 'ws-note'" aria-label="补充学习目标">
       <p>{{ goalSession.question || '可以补充修改范围、顺序或方法。' }}</p>
-      <ul v-if="goalSession.turns.some(turn => turn.answer || turn.question)" class="ws-muted">
+      <ul v-if="!conversation && goalSession.turns.some(turn => turn.answer || turn.question)" class="ws-muted">
         <template v-for="turn in goalSession.turns" :key="turn.id">
           <li v-if="turn.answer || turn.question">
             <template v-if="turn.answer">你：{{ turn.answer }}</template>
@@ -90,9 +91,9 @@ function useExample(text: string) {
           </li>
         </template>
       </ul>
-      <textarea v-model="clarificationAnswer" maxlength="1000" rows="2" placeholder="补充说明你的学习范围、动作或限制" :disabled="resolving" />
+      <textarea v-if="!conversation" v-model="clarificationAnswer" maxlength="1000" rows="2" placeholder="补充说明你的学习范围、动作或限制" :disabled="resolving" />
       <div class="ws-actions">
-        <button class="primary" :disabled="resolving || !goalSession.remaining_turns || !clarificationAnswer.trim()" @click="clarify">
+        <button v-if="!conversation" class="primary" :disabled="resolving || !goalSession.remaining_turns || !clarificationAnswer.trim()" @click="clarify">
           {{ resolving ? '正在继续理解…' : '补充说明' }}
         </button>
         <span class="ws-muted">
@@ -176,7 +177,7 @@ function useExample(text: string) {
         <p v-else-if="hasGoalChoices" class="ws-muted" role="status">
           {{ sourceBlocked ? '请先处理学习来源。' : '请选择范围并确认。' }}
         </p>
-        <button v-else class="ws-btn primary" :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="startSession">
+        <button v-else-if="!conversation" class="ws-btn primary" :disabled="disabled || sourceLoading || resolving || !courseId || !goal.trim()" @click="startSession">
           {{ resolving ? '正在理解…' : '理解学习目标' }}<ArrowRight :size="15" />
         </button>
       </div>

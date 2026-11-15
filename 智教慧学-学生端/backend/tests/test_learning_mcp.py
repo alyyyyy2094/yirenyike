@@ -37,6 +37,9 @@ def test_learning_mcp_workflow():
         refs = read("find_reference", query="我基础不好，为什么哈夫曼要先合并最小的两个权值？")
         assert [entry["url"].split("/")[-1] for entry in refs["sources"]] == ["HuffProof.html", "Huffman.html"]
         assert read("find_reference", query="怎么学ＢＦＳ？")["sources"][0]["url"].endswith("/GraphTraversal.html")
+        assert read("find_reference", query="图里一层一层往外走，应该怎么排队？")["sources"][0]["url"].endswith("/GraphTraversal.html")
+        uncertain = read("find_reference", query="图里怎么走？")
+        assert uncertain["sources"] == [] and uncertain["clarification"].endswith("？")
         assert read("find_reference", query="TCP 拥塞控制") == {"sources": []}
 
         demo = read("simulate_example", algorithm="huffman", weights=[2, 2, 4])
@@ -57,6 +60,25 @@ def test_learning_mcp_workflow():
         assert "E、F 无法从 A 到达" in demo["steps"][-1]["text"]
         assert read("simulate_example", algorithm="bfs", edges=cycle, start="A", mode="practice",
                     prediction="a → b, c、d")["feedback"]["correct"]
+        diamond = {"algorithm": "bfs", "start": "A", "edges": [("A", "B"), ("A", "C"), ("B", "D"), ("C", "D")]}
+        normal = read("simulate_example", **diamond)["steps"]
+        late = read("simulate_example", **diamond, comparison="late_marking")["steps"]
+        assert all(step["queue"].count("D") <= 1 for step in normal)
+        assert any(step["queue"] == ["D", "D"] for step in late)
+        assert late[-1]["order"] == normal[-1]["order"] == list("ABCD")
+        practice = {**diamond, "mode": "practice", "challenge": "next_vertex"}
+        item = read("simulate_example", **practice)
+        assert "A、B 已依次出队" in item["question"] and "steps" not in item and "feedback" not in item
+        assert read("simulate_example", **practice, prediction="Ｄ")["feedback"] == {"correct": False, "expected": "C"}
+        assert read("simulate_example", **practice, prediction="C")["feedback"]["correct"]
+        queue = {**diamond, "mode": "practice", "challenge": "queue_state"}
+        discovery = {**diamond, "mode": "practice", "challenge": "discovery"}
+        assert "队首到队尾" in read("simulate_example", **queue)["question"]
+        assert "再次入队吗" in read("simulate_example", **discovery)["question"]
+        assert all("steps" not in read("simulate_example", **item) for item in (queue, discovery))
+        assert read("simulate_example", **queue, prediction="C → D")["feedback"]["correct"]
+        assert read("simulate_example", **discovery, prediction="否")["feedback"]["correct"]
+        assert call("simulate_example", **practice, comparison="late_marking")["isError"]
         assert call("simulate_example", algorithm="huffman", weights=[1, "2", 3])["isError"]
         assert call("simulate_example", algorithm="bfs", edges=[("A", "A")], start="A")["isError"]
     finally:

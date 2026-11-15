@@ -211,6 +211,31 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(run["independent_passed"], 0)
         self.assertEqual(run["status"], "active")
 
+    async def test_replace_unanswered_assisted_check_without_grading_and_replay(self):
+        run = await self.finish_current(await self.finish_current(await self.active()))
+        run = (await self.current(run))["run"]
+        activity = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
+        attempt_id = activity["attempt"]["id"]
+        with self.assertRaises(HTTPException) as untouched:
+            await self.service.replace_assisted_check(self.db, 101, attempt_id, self.body(run))
+        self.assertEqual(untouched.exception.status_code, 409)
+        run = (await self.service.help(self.db, 101, attempt_id, self.body(run)))["run"]
+        count = self.session.scalar(select(func.count()).select_from(ExerciseRecord))
+        command = self.body(run)
+        with self.assertRaises(HTTPException) as other_owner:
+            await self.service.replace_assisted_check(self.db, 102, attempt_id, command)
+        self.assertEqual(other_owner.exception.status_code, 404)
+        replaced = await self.service.replace_assisted_check(self.db, 101, attempt_id, command)
+        replay = await self.service.replace_assisted_check(self.db, 101, attempt_id, command)
+        self.assertEqual(replaced, replay)
+        self.assertNotEqual(replaced["current_activity_id"], activity["id"])
+        self.assertEqual(replaced["independent_passed"], 0)
+        receipt = next(a["attempt"] for a in replaced["activities"] if a["id"] == activity["id"])
+        self.assertEqual((receipt["status"], receipt["assisted"], receipt["answer_saved"]), ("replaced", True, False))
+        self.assertEqual(self.session.scalar(select(func.count()).select_from(ExerciseRecord)), count)
+        result = await self.finish_current(await self.finish_current(replaced))
+        self.assertEqual((result["status"], result["independent_passed"]), ("completed", 2))
+
     async def test_submit_response_loss_replays_saved_receipt_without_duplicate_effect(self):
         run = await self.finish_current(await self.active())
         entered = await self.current(run)

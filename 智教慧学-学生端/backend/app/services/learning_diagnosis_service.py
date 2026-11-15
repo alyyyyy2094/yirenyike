@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.models.learning_run import LearningDiagnosis, LearningAttempt, LearningActivity, LearnerCourseState
 from app.schemas.learning_diagnosis import DiagnosisContent
+from app.schemas.learning_run import RunCommand
 from app.services.learning_catalog import digest
 from app.services.learning_options import normalize_options
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
@@ -15,6 +16,7 @@ from app.services.planning_client import PlanningClient
 from app.services.learning_diagnosis_guidance import diagnosis_choices
 from app.services.learning_blockage import remediation_context
 from app.services.learning_stack_diagnosis import stack_context, personal_background, public_checks, assess_checks
+from app.services.learning_traversal_diagnosis import traversal_family, traversal_context, assess_traversal_checks
 
 
 def public_diagnosis(row):
@@ -57,11 +59,14 @@ class LearningDiagnosisService:
         try:
             catalog = await self.control._catalog(db, run)
             stamps['catalog_version'] = catalog.revision
-            for attempt in rows:
+            focus_resource = await self.control._resource(db, run, activity)
+            family = traversal_family(focus_resource.content) if run.scope.startswith("node:") and focus.correct is False else None
+            # 树图小测只跟当前错答对齐，避免宽泛任务中其他遍历方法混入。
+            for attempt in [focus] if family else rows:
                 if attempt.status != 'synced' or any(attempt.effects.get(k) != 'success' for k in ('grading', 'mastery', 'review', 'plan', 'profile', 'task_progress')):
                     raise HTTPException(409, '判分或学习记录同步未完成')
                 source = next(a for a in activities if a.id == attempt.activity_id)
-                resource = await self.control._resource(db, run, source)
+                resource = focus_resource if attempt.id == focus.id else await self.control._resource(db, run, source)
                 resources.append(resource)
                 content = resource.content
                 if (attempt.resource_id, attempt.resource_version) != (resource.id, resource.version):
@@ -69,8 +74,11 @@ class LearningDiagnosisService:
                 answer = content['question_answer']
                 if type(attempt.correct) is not bool or attempt.answer not in ('A', 'B', 'C', 'D') or attempt.correct != (attempt.answer == answer):
                     raise HTTPException(409, '判分回执不一致')
+                options = content.get('question_options')
+                if family:
+                    options = {key: options[key] for key in 'ABCD'}
                 evidence.append(dict(evidence_id=attempt.id, resource_id=resource.id, resource_version=resource.version,
-                    capability_id=run.node_uid, body=content['question_description'], options=normalize_options(content.get('question_options')),
+                    capability_id=run.node_uid, body=content['question_description'], options=normalize_options(options),
                     answer=attempt.answer, reference_answer=answer, reference_explanation=content['question_explanation'],
                     correct=attempt.correct, score=float(attempt.score) if attempt.score is not None else None, assisted=attempt.assisted))
             if run.scope == 'binary_tree.inorder':
@@ -80,20 +88,24 @@ class LearningDiagnosisService:
                 teaching, checks = stack_context(evidence)
                 await self.control._state(db,run.stu_id,run.course_id)
                 teaching['background'] = await personal_background(db,run)
+            if family:
+                teaching, checks = traversal_context(focus_resource.content, evidence)
+            if teaching:
                 previous = (await db.execute(select(LearningDiagnosis).where(LearningDiagnosis.stu_id==run.stu_id,
                     LearningDiagnosis.run_id==run.id,LearningDiagnosis.attempt_id==focus.id,
                     LearningDiagnosis.status=='completed').order_by(LearningDiagnosis.started_at.desc()).limit(10))).scalars().all()
                 assessed = next((r for r in previous if (r.result or {}).get('assessment') and
                     (r.model_input or {}).get('skill_checks')==checks),None)
                 if assessed:
-                    teaching['assessment'] = deepcopy(assessed.result['assessment'])
-        except (HTTPException, KeyError, StopIteration, TypeError, ValueError):
+                    assessment = assessed.result['assessment']
+                    teaching['assessment'] = {key: deepcopy(assessment[key]) for key in ('summary', 'suggestion', 'skills')}
+        except (HTTPException, IndexError, KeyError, StopIteration, TypeError, ValueError):
             problem = '资源、判分或学习记录尚未就绪，请先恢复记录或核对资源；本次不做学习困难判断。'
         stamps.update(evidence=evidence, problem=problem)
         if run.scope == 'binary_tree.inorder':
             stamps['diagnosis_choices'] = choices
             stamps['remediation_context'] = support
-        if run.scope == 'stack.lifo':
+        if teaching or run.scope == 'stack.lifo':
             stamps['teaching_context'] = teaching
         return evidence, digest(stamps), catalog, problem, choices, support, teaching, checks
 
@@ -122,6 +134,18 @@ class LearningDiagnosisService:
             and r.evidence_digest == signature and r.status in ('completed', 'pending', 'deferred')), None)
         if existing:
             self.control._save_command(db, student, run, kind, body, fingerprint, diagnosis_id=existing.id)
+            await db.commit()
+            return dict(run=await self.control.read(db, student, run.id))
+        if (not problem and teaching and teaching['schema_version'] != 'stack-teaching.v1'
+                and not teaching['assessment']):
+            if run.status not in ('active', 'blocked', 'completed'):
+                raise HTTPException(409, '请先恢复任务再开始小测')
+            row = LearningDiagnosis(id=uid(), stu_id=student, run_id=run.id, attempt_id=focus.id,
+                evidence_digest=signature, status='completed', model_reserved=False, started_at=now(), finished_at=now(),
+                model_input=dict(skill_checks=checks), result=dict(status='awaiting_checks',
+                    summary=teaching['observation'], teaching=teaching, skill_checks=public_checks(checks)))
+            db.add(row)
+            self.control._save_command(db, student, run, kind, body, fingerprint, diagnosis_id=row.id)
             await db.commit()
             return dict(run=await self.control.read(db, student, run.id))
         from app.services.learning_agent_budget import policy
@@ -243,9 +267,10 @@ class LearningDiagnosisService:
         if teaching and ((content['status']=='hypotheses' and not gaps) or
             (source['evidence'][-1]['correct'] and content['status']!='insufficient_evidence')):
             raise ValueError('教学诊断缺少具体核验能力或错误归因')
-        if teaching and teaching.get('assessment') and set(gaps) & {
-            r['skill_id'] for r in teaching['assessment']['skills'] if r['correct']}:
-            raise ValueError('已通过的本次核验不能继续列为能力缺口')
+        if teaching and teaching.get('assessment'):
+            passed = {r['skill_id'] for r in teaching['assessment']['skills'] if r['correct']}
+            if set(gaps) & passed or (passed == skills and content['status'] != 'insufficient_evidence'):
+                raise ValueError('已通过的本次核验不能继续列为能力缺口')
         return dict(**content, engine='llm', model=proposal['model'], observations=[dict(evidence_id=e['evidence_id'],
             correct=e['correct'], assisted=e['assisted'], answer=e['answer'], reference_answer=e['reference_answer']) for e in source['evidence']]), record
 
@@ -258,24 +283,44 @@ class LearningDiagnosisService:
         run,focus=await self._focus(db,student,row.attempt_id)
         kind='skill-check:'+row.id
         prior,fingerprint=await self.control._command(db,student,run.id,kind,body)
+        teaching = (row.result or {}).get('teaching') or {}
+        inline = teaching.get('schema_version') in ('bfs-traversal-teaching.v1', 'tree-traversal-teaching.v1')
         if prior:
+            if inline and (version := prior.result.get('auto_diagnosis_version')) is not None:
+                await db.commit()
+                return await self._diagnose_after_checks(db, student, run.id, focus.id, row.id, version)
             return dict(run=await self.control.read(db,student,run.id))
         self.control._version(run,body.expected_version)
         if run.status not in ('active','blocked','completed') or row.status!='completed':
             raise HTTPException(409,'请恢复任务并等待诊断完成后再核验')
         checks=(row.model_input or {}).get('skill_checks')
-        if run.scope!='stack.lifo' or not checks or (row.result or {}).get('assessment'):
+        if ((run.scope!='stack.lifo' and not inline) or not checks or (row.result or {}).get('assessment')):
             raise HTTPException(409,'本次诊断无可提交核验，或已保存回答')
         _,_,_,problem,_,_,_,current_checks=await self._snapshot(db,run,focus)
         if problem or current_checks!=checks or set(body.answers)!={c['id'] for c in checks}:
             raise HTTPException(409,'核验内容或资源已变化，请重新读取诊断')
         result=deepcopy(row.result)
-        result['assessment']=assess_checks(checks,body.answers)
+        result['assessment'] = (assess_traversal_checks if inline else assess_checks)(checks, body.answers)
         row.result=result
         run.version+=1
         state=await self.control._state(db,student,run.course_id)
         state.evidence_version+=1
         state.snapshot_version+=1
-        self.control._save_command(db,student,run,kind,body,fingerprint,diagnosis_id=row.id)
+        extra = dict(auto_diagnosis_version=run.version) if inline else {}
+        self.control._save_command(db,student,run,kind,body,fingerprint,diagnosis_id=row.id,**extra)
         await db.commit()
+        if inline:
+            return await self._diagnose_after_checks(db, student, run.id, focus.id, row.id, run.version)
         return dict(run=await self.control.read(db,student,run.id),notice='核验已保存，不计分；可根据核验结果更新分析。')
+
+    async def _diagnose_after_checks(self, db, student, run_id, attempt_id, diagnosis_id, version):
+        # 保存小测与模型调用分开，沿用原诊断预算和不可重放的服务端预留。
+        try:
+            return await self.request(db, student, attempt_id, RunCommand(
+                request_id="traversal-check:" + diagnosis_id, expected_version=version), source="skill_check")
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+            await db.rollback()
+            return dict(run=await self.control.read(db, student, run_id),
+                        notice="小测已保存，可以查看逐题反馈。Agent 暂未生成分析。")

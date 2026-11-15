@@ -8,33 +8,64 @@ import LearningDecisionHistory from './LearningDecisionHistory.vue'
 import ReadingPane from './ReadingPane.vue'
 import PracticePane from './PracticePane.vue'
 import VerificationPane from './VerificationPane.vue'
+import BfsActivitySupport from './BfsActivitySupport.vue'
 import LearningTree from './LearningTree.vue'
+import TutoringDiagnosticCheck from './TutoringDiagnosticCheck.vue'
+import WorkspaceActivityHistory from './WorkspaceActivityHistory.vue'
 import { useLearningWorkspaceContext } from './workspaceContext'
 
 const ws = useLearningWorkspaceContext()
+const props = defineProps<{ conversation?: boolean }>()
 const {
-  currentRun, currentActivity, view, busy, reading, resultLoading, pendingEffects,
-  lastResult, resultActivity, diagnosisFocusText, modeLabels, statusLabel, checkCount,
-  effectLabels, disabled, tasks, end, endConfirm, readingActionLabel,
-  openTutoring, openDiagnosis, openCurrentSectionDiagnosis, diagnosesFor, diagnosisLabels,
+  currentRun, currentActivity, view, busy, resultLoading, pendingEffects,
+  lastResult, resultActivity, diagnosisFocusText, modeLabels, checkCount,
+  effectLabels, disabled, tasks, readingActionLabel,
+  openTutoring, openDiagnosis, openCurrentSectionDiagnosis, tutoringOpen, closeTutoringDrawer,
   returnToSource, returnRunLabel, returning, sourceConfirm,
   canOpenRunDiagnosis, boundGoal, showRoute, overview,
 } = ws
 
 const resultElement = ref<HTMLElement | null>(null)
 const completionElement = ref<HTMLElement | null>(null)
+const isBfsTask = computed(() => {
+  const plan = currentRun.value?.confirmed_goal?.plan
+  return plan?.method === 'bfs' && plan.scope.kind === 'section' && /^6\.3\s/.test(plan.scope.section_name ?? '')
+})
+const showBfsReview = computed(() => !props.conversation && isBfsTask.value && currentRun.value?.status === 'active'
+  && resultActivity.value?.mode === 'practice' && lastResult.value?.receipt.correct === false
+  && lastResult.value.receipt.status === 'synced' && currentActivity.value?.status === 'pending'
+  && currentActivity.value.position === resultActivity.value.position + 1)
 const wrongPath = ref('')
 const focusedPath = computed(() => {
   const paths = lastResult.value?.diagnosis?.path_feedback
   return paths?.find(item => item.label === wrongPath.value) ?? paths?.[0]
 })
 const reviewRequested = ref(false)
+const openResult = ref<string>()
+const showInlineQuiz = computed(() => props.conversation
+  && currentRun.value?.status === 'active' && lastResult.value?.receipt.status === 'synced'
+  && lastResult.value.receipt.correct === false && resultActivity.value?.diagnostic_check === 'bfs')
+const previousBfsQuiz = computed(() => {
+  if (!props.conversation || !isBfsTask.value || lastResult.value || view.value || tutoringOpen.value
+    || currentRun.value?.status !== 'active') return null
+  const previous = currentRun.value.activities.find(item => item.position === (currentActivity.value?.position ?? 0) - 1)
+  return previous?.diagnostic_check === 'bfs' ? previous.attempt : null
+})
+async function continueActivity() {
+  closeTutoringDrawer()
+  const result = await tasks.enter()
+  if (result && props.conversation) {
+    await nextTick()
+    document.getElementById('conversation-current-activity')?.focus()
+  }
+}
 const lastWrong = computed(() => {
   const wrong = currentRun.value?.activities.filter(item => item.attempt?.correct === false) ?? []
   return wrong[wrong.length - 1]?.attempt
 })
 async function readResult(attemptId: string) {
   reviewRequested.value = true
+  openResult.value = attemptId
   try { await tasks.readResult(attemptId) } finally { reviewRequested.value = false }
 }
 watch(() => ws.lastResult.value, async value => {
@@ -48,9 +79,6 @@ watch(() => ws.lastResult.value, async value => {
 })
 
 const activityStatus: Record<string, string> = { completed: '已完成', replaced: '已换题', in_progress: '当前活动', pending: '待完成' }
-function tutoringCount(activityId: string) {
-  return (currentRun.value?.tutorings ?? []).filter(item => item.activity_id === activityId).length
-}
 </script>
 
 <template>
@@ -133,8 +161,11 @@ function tutoringCount(activityId: string) {
       </div>
       <p v-if="resultActivity" class="ws-muted">对应活动：{{ displayActivityTitle(resultActivity.title) }}</p>
       <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p>
-      <LearningMarkdown :content="lastResult.explanation" />
-      <div v-if="lastResult.diagnosis" class="diagnosis-block">
+      <component :is="conversation ? 'details' : 'div'" class="conversation-result-details"
+        v-bind="conversation && openResult === lastResult.receipt.id ? { open: true } : {}">
+        <summary v-if="conversation">查看本题解析</summary>
+        <LearningMarkdown :content="lastResult.explanation" />
+        <div v-if="lastResult.diagnosis" class="diagnosis-block">
         <h3>规则诊断</h3>
         <p v-if="lastResult.diagnosis.question">{{ lastResult.diagnosis.question }}</p>
         <p v-if="lastResult.diagnosis.focus !== 'correct'">你的答案：{{ lastResult.diagnosis.student_answer_text || lastResult.diagnosis.student_answer || '—' }}；正确答案：{{ lastResult.diagnosis.correct_answer_text || lastResult.diagnosis.correct_answer || '—' }}</p>
@@ -150,22 +181,29 @@ function tutoringCount(activityId: string) {
         </div>
         <p v-if="lastResult.diagnosis.focus !== 'correct'">{{ lastResult.canRetryPractice ? '可以先用另一道练习题试试，再开始独立验证。' : resultActivity?.mode === 'practice' ? '对照解析，核对本题哪里出错，再继续当前安排。' : diagnosisFocusText }}</p>
         <p>方法：{{ lastResult.diagnosis.method || '见上方解析' }}</p>
-      </div>
+        </div>
+      </component>
       <p v-if="lastResult.receipt.status === 'synced'" class="ws-muted">已保存</p>
       <details v-else class="effects">
         <summary>已保存答案，部分进度待同步</summary>
         <span v-for="(state, effect) in lastResult.receipt.effects" :key="effect">{{ effectLabels[effect] ?? effect }}：{{ state === 'success' ? '已同步' : '待同步' }}</span>
       </details>
+      <BfsActivitySupport v-if="showBfsReview" :key="lastResult.receipt.id" review />
+      <TutoringDiagnosticCheck v-if="showInlineQuiz" :key="lastResult.receipt.id" :attempt-id="lastResult.receipt.id"
+        inline @finish="continueActivity" />
       <div class="ws-actions">
-        <button v-if="lastResult.canRetryPractice && currentRun?.status === 'active'" class="ws-btn primary" :disabled="disabled" @click="tasks.retryPractice(lastResult.receipt.id)">再练一题</button>
-        <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn" :class="{ primary: !lastResult.canRetryPractice }" :disabled="disabled" @click="tasks.enter">
-          {{ currentActivity.mode === 'independent_check' ? (lastResult.canRetryPractice ? '直接去验证' : '进入下一题验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
+        <button v-if="lastResult.canRetryPractice && currentRun?.status === 'active' && !showInlineQuiz" class="ws-btn primary" :disabled="disabled" @click="tasks.retryPractice(lastResult.receipt.id)">再练一题</button>
+        <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn" :class="{ primary: !lastResult.canRetryPractice && !showInlineQuiz }" :disabled="disabled" @click="continueActivity">
+          {{ currentActivity.mode === 'independent_check' ? (showInlineQuiz ? '直接去验证' : conversation ? '继续独立验证' : lastResult.canRetryPractice ? '直接去验证' : '进入下一题验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
         </button>
-        <button v-if="lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
+        <button v-if="!resultActivity?.diagnostic_check && lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
+        <button v-if="lastResult.receipt.status === 'synced' && resultActivity && resultActivity.answer_format !== 'fields'"
+          @click="openTutoring(resultActivity.id)"><MessageCircle :size="14" />{{ conversation ? '问 AI' : resultActivity.diagnostic_check ? '问 AI 找卡点' : '问 AI 讲解这次作答' }}</button>
       </div>
     </section>
 
-    <section v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length && !lastResult" class="ws-card focus-card">
+    <section v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length && !lastResult"
+      id="conversation-current-activity" tabindex="-1" class="ws-card focus-card">
       <div class="ws-card-head">
         <div>
           <p class="ws-eyebrow"><BookOpen :size="13" /> {{ modeLabels[currentActivity.mode] }}</p>
@@ -173,45 +211,28 @@ function tutoringCount(activityId: string) {
         </div>
         <span class="ws-badge">{{ activityStatus[currentActivity.status] ?? currentActivity.status }}</span>
       </div>
+      <details v-if="previousBfsQuiz" class="conversation-result-details">
+        <summary>继续上一题的小测和补练</summary>
+        <TutoringDiagnosticCheck :key="previousBfsQuiz.id" :attempt-id="previousBfsQuiz.id" inline @finish="continueActivity" />
+      </details>
       <template v-if="view && view.activityId === currentActivity.id">
-        <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body" :example="view.content.worked_example" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter" />
-        <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" />
-        <PracticePane v-else :activity="currentActivity" :content="view.content" :disabled="disabled" />
+        <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body" :example="view.content.worked_example" :guide="view.content.public_guide" :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter">
+          <BfsActivitySupport v-if="isBfsTask && currentActivity.mode === 'learn'" />
+        </ReadingPane>
+        <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" :conversation="conversation" />
+        <PracticePane v-else :activity="currentActivity" :content="view.content" :disabled="disabled" :conversation="conversation" />
       </template>
       <button v-else class="ws-btn primary" :disabled="disabled" @click="tasks.enter">
         {{ currentActivity.status === 'in_progress' ? '继续当前活动' : '进入活动' }}
       </button>
       <div class="focus-actions">
-        <button @click="openTutoring(currentActivity.id)"><MessageCircle :size="14" />问 AI / 查看辅导</button>
+        <button v-if="!conversation" @click="openTutoring(currentActivity.id)"><MessageCircle :size="14" />问 AI / 查看辅导</button>
         <button v-if="currentActivity.attempt?.answer_saved" @click="openDiagnosis(currentActivity.attempt.id)"><Stethoscope :size="14" />查看诊断</button>
-        <button v-if="canOpenRunDiagnosis" @click="openCurrentSectionDiagnosis"><Stethoscope :size="14" />{{ currentRun.section_uid ? '诊断本节' : '查看上次作答诊断' }}</button>
+        <button v-if="canOpenRunDiagnosis && !conversation" @click="openCurrentSectionDiagnosis"><Stethoscope :size="14" />{{ currentRun.section_uid ? '诊断本节' : '查看上次作答诊断' }}</button>
       </div>
     </section>
 
-    <section v-if="currentRun?.activities.length" class="ws-card task-progress">
-      <div class="ws-card-head">
-        <h2>任务进度</h2>
-        <span class="ws-badge">{{ currentRun.activities.filter(item => item.status === 'completed').length }} / {{ currentRun.activities.length }}</span>
-      </div>
-      <ol class="activity-list">
-        <li v-for="activity in currentRun.activities" :key="activity.id">
-          <div class="activity-main">
-            <span>{{ currentRun.status === 'ended' && ['in_progress', 'pending'].includes(activity.status) ? '未完成' : activityStatus[activity.status] }}</span>
-            <strong>{{ displayActivityTitle(activity.title) }}</strong>
-            <small v-if="activity.attempt?.answer_saved">{{ activity.attempt.assisted ? '使用过帮助' : '未使用本题帮助' }} · {{ activity.attempt.correct ? '正确' : '需练习' }}</small>
-          </div>
-          <div class="ws-actions">
-            <button v-if="activity.attempt?.answer_saved" :disabled="busy || reading || resultLoading" @click="readResult(activity.attempt.id)">
-              {{ resultLoading ? '正在读取…' : '查看结果' }}
-            </button>
-            <button v-if="activity.attempt?.answer_saved && activity.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(activity.attempt.id)">
-              诊断{{ diagnosesFor(activity.attempt.id).length ? ` (${diagnosesFor(activity.attempt.id).length})` : '' }}
-            </button>
-            <button v-if="!activity.attempt?.answer_saved || activity.answer_format !== 'fields'" @click="openTutoring(activity.id)">辅导{{ tutoringCount(activity.id) ? ` (${tutoringCount(activity.id)})` : '' }}</button>
-          </div>
-        </li>
-      </ol>
-    </section>
+    <WorkspaceActivityHistory v-if="!conversation" @result="readResult" />
 
     <details v-if="currentRun && (currentRun.explanation || currentRun.agent_budget || currentRun.tutoring_budget || currentRun.decisions?.length || currentRun.scope.startsWith('node:'))" class="ws-card task-info">
       <summary>任务信息</summary>

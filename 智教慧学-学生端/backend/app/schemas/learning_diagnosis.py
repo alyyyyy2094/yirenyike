@@ -26,7 +26,8 @@ class Hypothesis(BaseModel):
 
 
 class SkillGap(Hypothesis):
-    skill_id: Literal['stack_top', 'state_tracking', 'sequence_feasibility']
+    skill_id: Literal['stack_top', 'state_tracking', 'sequence_feasibility',
+                      'bfs_queue', 'bfs_discovery', 'tree_order', 'tree_trace']
 
     @model_validator(mode='after')
     def tentative_skill(self):

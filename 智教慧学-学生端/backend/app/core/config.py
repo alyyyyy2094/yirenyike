@@ -1,6 +1,7 @@
 """应用配置 — 从环境变量加载"""
 
 from pathlib import Path
+from typing import Literal
 
 # 支持从环境变量或.env文件读取字符串形式的DEBUG配置，兼容多种常用真假标识格式并自动转换为布尔值
 from pydantic import field_validator, Field
@@ -52,6 +53,7 @@ class Settings(BaseSettings):
     SECTION_ASK_SECTION_LIMIT: int = Field(default=6, ge=1, le=50)
     GOAL_SESSION_TURN_LIMIT: int = Field(default=6, ge=1, le=20)
     GOAL_SESSION_DAILY_TURN_LIMIT: int = Field(default=12, ge=1, le=100)
+    GOAL_CAPABILITY_MODE: Literal["off", "pilot", "course"] = "course"
 
     # 本地模型（vLLM）
     LOCAL_MODEL_URL: str

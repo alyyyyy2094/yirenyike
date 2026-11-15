@@ -43,6 +43,7 @@ const router = createRouter({
         { path: 'home', component: () => import('@/pages/student/HomeHub.vue') },
         { path: 'dashboard', redirect: '/student/home' },
         // 默认进入双专题任务与提交后的按需诊断；?view=plans 保留原计划，公开预览仍独立。
+        // 同一路由通过 view 切换原工作台、对话预览和已有计划。
         { path: 'plan', component: () => import('@/pages/student/LearningPlanWorkspace.vue') },
         // 知识：知识库负责导入（图谱随导入形成），知识图谱负责查看
         { path: 'library', component: () => import('@/pages/student/KnowledgeLibrary.vue') },

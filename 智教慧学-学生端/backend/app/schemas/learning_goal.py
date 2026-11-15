@@ -100,12 +100,50 @@ class GoalRecall(GoalBody):
     after: list[Annotated[str, Field(max_length=255)]] = Field(default_factory=list, max_length=20)
 
 
+class GoalClause(GoalBody):
+    """顺序目标的一步。仅用于核对草案，不能独立授权开始任务。"""
+
+    quote: str
+    action: str = ""
+    method: GoalMethod | Literal[""] = ""
+    scope: GoalScope
+    verification_gap: str = ""
+    focus_capability: str | None = None
+    blockers: list[str] = Field(default_factory=list)
+
+
+class GoalMaterialAnchor(GoalBody):
+    section_uid: str
+    section_name: str
+    role: Literal["primary", "related"] = "primary"
+    excerpt: str = ""
+
+
+class GoalCapabilityStep(GoalBody):
+    """确认时冻结的教学能力；小节只提供教材和执行锚点。"""
+
+    capability_id: str
+    version: str
+    label: str
+    section_uid: str
+    method: GoalMethod | Literal[""] = ""
+    rule_id: str | None = None
+    action_option_id: str | None = None
+    node_uid: str | None = None
+    reading_only: bool = False
+    materials: list[GoalMaterialAnchor] = Field(min_length=1)
+
+
 class GoalPlan(GoalBody):
     """可核对的草案；只有会话内确认后的版本可约束任务。"""
 
     scope: GoalScope
     excluded: list[GoalScopeOption] = Field(default_factory=list)
     ordered: bool = False
+    clauses: list[GoalClause] = Field(default_factory=list)
+    capability_mode: Literal["off", "pilot", "course"] = "off"
+    focus_capability: str | None = None
+    reading_offer: bool = False
     object: str = ""
     action: str = ""
     method: GoalMethod | Literal[""] = ""
@@ -156,6 +194,7 @@ class ConfirmedGoal(GoalBody):
     selections: list[ConfirmedGoalSelection] = Field(default_factory=list, max_length=3)
     minutes: int
     reading_only: bool = False
+    capability_steps: list[GoalCapabilityStep] = Field(default_factory=list)
 
 
 class GoalRouteStep(GoalBody):
@@ -169,6 +208,7 @@ class GoalRouteStep(GoalBody):
     action_option_id: Annotated[str, Field(min_length=1, max_length=200)] | None = None
     method: GoalMethod | Literal[""] = ""
     capability_id: str | None = None
+    capability: GoalCapabilityStep | None = None
 
 
 class ConfirmedGoalRoute(GoalBody):

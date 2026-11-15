@@ -434,7 +434,11 @@
           "enum": [
             "stack_top",
             "state_tracking",
-            "sequence_feasibility"
+            "sequence_feasibility",
+            "bfs_queue",
+            "bfs_discovery",
+            "tree_order",
+            "tree_trace"
           ],
           "title": "Skill Id",
           "type": "string"

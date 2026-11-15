@@ -41,8 +41,8 @@ const selectedMethod = computed(() => {
 const method = computed(() => selectedMethod.value
   ? (methodNames[selectedMethod.value] ?? selectedMethod.value)
   : '')
-const partial = computed(() => selectedActions.value.length <= 1
-  && (selectedMethod.value === 'dfs' || selectedMethod.value === 'dijkstra'))
+const partial = computed(() => !!plan.value?.reading_offer || (selectedActions.value.length <= 1
+  && (selectedMethod.value === 'dfs' || selectedMethod.value === 'dijkstra')))
 const optionalReading = computed(() => selectedActions.value.length <= 1 && selectedMethod.value === 'floyd')
 const allSelected = computed(() => allGoalOptionsSelected(
   actionOptions.value.map(item => item.option_id), actionChoices.value,
@@ -78,6 +78,7 @@ const scopeText = computed(() => {
 })
 const canConfirm = computed(() => {
   if (!plan.value || plan.value.blockers.length || props.session.pending) return false
+  if (plan.value.scope.reason === 'focused_target' && plan.value.verification_gap && !plan.value.reading_offer) return false
   if (actionOptions.value.length) {
     return actionChoices.value.length > 0 && actionChoices.value.length <= MAX_SELECTIONS
   }
@@ -195,6 +196,8 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
     actionChoices.value = restoreChoices()
   }
 }, { immediate: true })
+
+defineExpose({ confirm: () => partial.value ? undefined : confirm(false) })
 </script>
 
 <template>
@@ -204,6 +207,18 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
     </p>
     <p v-else-if="scopeText">{{ scopeText }}<template v-if="method"> · {{ method }}</template><template v-else-if="plan.action"> · {{ plan.action }}</template></p>
     <p v-else>{{ plan.scope.message }}</p>
+    <ol v-if="plan.clauses?.length" aria-label="按原顺序识别的步骤">
+      <li v-for="(step, index) in plan.clauses" :key="index">
+        <strong>{{ step.quote }}</strong>
+        <span class="muted"> · {{ step.scope.section_name || step.scope.chapter_name || step.scope.message }}</span>
+        <span v-if="step.method"> · {{ methodNames[step.method] }}</span>
+        <p v-if="step.scope.options.length && step.scope.status === 'needs_clarification'" class="muted">
+          可能是：{{ step.scope.options.map(item => item.name).join('、') }}
+        </p>
+        <p v-for="blocker in step.blockers" :key="blocker" class="muted">{{ blocker }}</p>
+        <p v-if="step.verification_gap && step.verification_gap !== plan.verification_gap" class="muted">{{ step.verification_gap }}</p>
+      </li>
+    </ol>
     <ul v-if="session.confirmed?.selections?.length" class="confirmed-selections">
       <li v-for="selection in session.confirmed.selections" :key="selection.action_option_id">
         {{ selection.section_name }} · {{ methodNames[selection.method] ?? selection.name }}
@@ -254,15 +269,17 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
       <summary>查看各项完成依据</summary>
       <ul><li v-for="item in selectedActions" :key="item.option_id">{{ item.name }}：{{ item.evidence }}</li></ul>
     </details>
-    <p v-else-if="session.confirmed || !actionOptions.length || selectedActions.length">完成依据：{{ !session.confirmed && selectedActions[0]?.evidence || plan.evidence }}</p>
+    <p v-else-if="session.confirmed || (canConfirm && !plan.verification_gap)">完成依据：{{ !session.confirmed && selectedActions[0]?.evidence || plan.evidence }}</p>
     <p v-if="!session.confirmed && plan.verification_gap" class="muted">{{ plan.verification_gap }}</p>
     <ul v-if="plan.blockers.length"><li v-for="gap in plan.blockers" :key="gap">{{ gap }}</li></ul>
-    <p v-if="partial && !session.confirmed" class="muted">此方法暂无练习和独立验证，可只安排阅读。</p>
-    <div v-if="!session.confirmed" class="goal-confirm-actions">
+    <p v-if="partial && !session.confirmed" class="muted">可以先读相关教材，本次不计独立通过。</p>
+    <div v-if="!session.confirmed && (canConfirm || actionOptions.length || methodOptions.length || plan.scope.options.length
+      || (plan.scope.status === 'resolved' && plan.scope.reason !== 'focused_target'))"
+      class="goal-confirm-actions">
     <button v-if="!optionalReading || !plan.verification_gap"
       class="ws-btn primary"
       :disabled="disabled || busy || !canConfirm" @click="confirm()">
-      {{ partial ? '只安排阅读' : actionOptions.length ? `开始学习这 ${selectedActions.length} 项` : '确认并开始' }}
+      {{ plan.reading_offer ? '先学习，暂不验证' : partial ? '只安排阅读' : actionOptions.length ? `开始学习这 ${selectedActions.length} 项` : '确认并开始' }}
     </button>
     <button v-if="optionalReading"
       :disabled="disabled || busy || !canConfirm" @click="confirm(true)">只安排 Floyd 阅读</button>
@@ -275,6 +292,10 @@ watch(() => [props.session.id, props.session.current_turn, props.session.confirm
       <p v-if="!route.next_step && !route.gaps.length" class="muted">暂无可安排的下一步。</p>
       <template v-if="route.next_step">
         <p><strong>{{ route.next_step.title }}</strong><span class="muted"> · {{ route.next_step.reason }}</span></p>
+        <p v-if="route.next_step.capability?.materials.length && route.next_step.capability.materials.length > 1" class="muted">
+          主教材：{{ route.next_step.capability.materials[0]?.section_name }}；
+          相关小节：{{ route.next_step.capability.materials.slice(1).map(item => item.section_name).join('、') }}
+        </p>
         <button class="ws-btn primary" :disabled="disabled || busy" @click="emit('start', route.next_step)">
           {{ route.next_step.run_id ? '继续学习' : '开始学习' }}
         </button>

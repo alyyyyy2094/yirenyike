@@ -5,13 +5,19 @@ import { learningRunsApi, type ActivityContent, type ConfirmedGoalRef, type Gene
 import { accountStorageKey } from '@/utils/accountSession'
 
 interface PendingMutation { path: string; body: Record<string, unknown> }
-const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|source\/resolve|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor|retry-practice)|diagnoses\/[a-f0-9-]{36}\/checks)$/
+const allowedPath = /^\/learning\/(runs(?:\/[a-f0-9-]{36}\/(commands|source\/resolve|adjustments\/[a-f0-9-]{36}\/(confirm|dismiss)))?|activities\/[a-f0-9-]{36}\/(enter|acknowledge|tutor)|attempts\/[a-f0-9-]{36}\/(submit|help|recover|diagnose|tutor|retry-practice|replace)|diagnoses\/[a-f0-9-]{36}\/checks)$/
 
 /** 服务端是进度来源；本机只暂存未确认请求，刷新与切号不会重放学习行为。 */
 export function useLearningRuns() {
   const auth = useAuthStore()
   const route = useRoute()
   const router = useRouter()
+  function taskLocation(task?: string) {
+    return { path: '/student/plan', query: {
+      ...(route.query.view === 'conversation' ? { view: 'conversation' } : {}),
+      ...(task ? { task } : {}),
+    } }
+  }
   const runs = ref<LearningRun[]>([])
   const runsHasMore = ref(false)
   const resumeSuggestion = ref<LearningRun | null>(null)
@@ -213,6 +219,7 @@ export function useLearningRuns() {
       adopt(run)
       adopted = run
       if (wrapped && 'content' in wrapped) {
+        if (operation.path.endsWith('/enter')) lastResult.value = null
         view.value = wrapped.content && run.current_activity_id ? { activityId: run.current_activity_id, content: wrapped.content } : null
         hint.value = ''
       }
@@ -221,7 +228,7 @@ export function useLearningRuns() {
         ...(wrapped.can_retry_practice ? { canRetryPractice: true } : {}) }
       if (operation.path.endsWith('/retry-practice')) lastResult.value = null
       if (wrapped?.notice) notice.value = wrapped.notice
-      if (route.query.task !== run.id) await router.push({ path: '/student/plan', query: { task: run.id } })
+      if (route.query.task !== run.id) await router.push(taskLocation(run.id))
     } catch (failure: any) {
       if (started !== epoch) return
       const status = failure.response?.status
@@ -269,7 +276,7 @@ export function useLearningRuns() {
     lastResult.value = null
     resultRequest += 1
     resultLoading.value = false
-    await router.push({ path: '/student/plan', query: { task: run.id } })
+    await router.push(taskLocation(run.id))
     await readCurrent()
   }
   function control(action: 'confirm' | 'pause' | 'resume' | 'end' | 'replan') {
@@ -278,7 +285,6 @@ export function useLearningRuns() {
   }
   function enter() {
     if (!currentActivity.value) return
-    lastResult.value = null
     return command(`/learning/activities/${currentActivity.value.id}/enter`)
   }
   function acknowledge() {
@@ -297,7 +303,11 @@ export function useLearningRuns() {
   }
   async function retryPractice(attemptId: string) {
     const run = await command(`/learning/attempts/${attemptId}/retry-practice`)
-    if (run?.status === 'active' && run.current_activity_id) await enter()
+    if (run?.status === 'active' && run.current_activity_id) return await enter()
+    return run
+  }
+  function replaceAssistedCheck(attemptId: string) {
+    return command(`/learning/attempts/${attemptId}/replace`)
   }
   function recover(attemptId: string) {
     if (pending.value) return
@@ -352,7 +362,7 @@ export function useLearningRuns() {
     if (auth.token) void load()
   }, { flush: 'sync' })
   restorePending()
-  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult,
-    load, loadMore, readCurrent, readResult, create, open, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
+  return { runs, runsHasMore, resumeSuggestion, loadingMore, catalogs, catalogError, listError, currentRun, currentActivity, view, pending, pendingEffects, busy, loading, reading, resultLoading, requestedTask, error, notice, hint, lastResult, taskLocation,
+    load, loadMore, readCurrent, readResult, create, open, control, enter, acknowledge, acknowledgeAndEnter, help, submit, retryPractice, replaceAssistedCheck, recover, diagnose, checkSkills, tutor, adjust, resolveSource,
     retry: () => pending.value ? mutate(pending.value) : undefined }
 }

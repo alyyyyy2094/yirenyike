@@ -280,7 +280,8 @@ _RULES = {
 def _all_rules() -> dict[str, tuple[str, str, callable]]:
     """延迟合并小节规则，避免模块导入环。"""
     from app.services.learning_section_rules import SECTION_RULES
-    return {**_RULES, **SECTION_RULES}
+    from app.services.learning_focus_rules import FOCUS_RULES
+    return {**_RULES, **SECTION_RULES, **FOCUS_RULES}
 
 
 def has_verification_rule(capability_id: str | None) -> bool:

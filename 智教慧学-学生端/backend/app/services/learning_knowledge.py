@@ -12,6 +12,7 @@ from app.models.document_chunk import DocumentChunkRow
 from app.models.source_document import SourceDocument
 from app.services.learning_capabilities import capability_for_node
 from app.services.learning_catalog import digest
+from app.services.learning_reference_search import BFS_READING, bfs_reading_topic
 
 TEXTBOOK_SOURCE = '%数据结构教材.md'
 SECTION_RE = re.compile(r'^\d+\.\d+\s+')
@@ -117,6 +118,25 @@ def section_name_for_run(run) -> str | None:
     return None
 
 
+def curated_bfs_source(run, topic):
+    name = section_name_for_run(run) or ''
+    method = (getattr(run, 'planning_input', None) or {}).get('general_method')
+    if (not str(getattr(run, 'scope', '')).startswith('node:') or not name.startswith('6.3 ')
+            or method not in (None, 'bfs') or topic not in BFS_READING):
+        return None
+    title, url, body = BFS_READING[topic]
+    return dict(resource_id=f'public:bfs-{topic}', resource_version=digest([title, url, body]),
+                title=title, url=url, body=body, options=[], source_kind='public')
+
+
+def curated_bfs_topic(run, question):
+    # 整节任务也可提问 BFS；明确切到其他算法时不套用 BFS 的队列规则。
+    if re.search(r'深度优先|\bDFS\b|迪杰斯特拉|弗洛伊德|二叉树|循环队列|优先队列|\bdijkstra\b|\bfloyd\b', question, re.I):
+        return None
+    topic = bfs_reading_topic(question)
+    return topic if curated_bfs_source(run, topic) else None
+
+
 def textbook_chunk_title(row) -> str:
     metadata = row.chunk_metadata or {}
     heading = metadata.get('heading_path') or metadata.get('chapter_path')
@@ -159,7 +179,7 @@ class LearningKnowledgeService:
     async def collect(self, db, run, question):
         retrieved_at = datetime.now(timezone.utc).isoformat()
         if str(getattr(run, 'scope', '')).startswith('node:'):
-            # 通用任务只取当前小节可见教材，不再套用旧双专题关键词或公网教材。
+            # 精选导读离线可用；其他通用任务沿用当前小节可见教材。
             section_name = section_name_for_run(run)
             if not section_name:
                 return dict(sources=[], public_status='not_available', retrieved_at=retrieved_at)
@@ -176,7 +196,11 @@ class LearningKnowledgeService:
                 body=str(row.chunk_text or ''),
                 options=[], source_kind='document', url=None,
             ) for row in rows if (row.chunk_text or '').strip()]
-            return dict(sources=sources, public_status='not_available', retrieved_at=retrieved_at)
+            curated = curated_bfs_source(run, curated_bfs_topic(run, question))
+            if curated:
+                sources.append(curated)
+            return dict(sources=sources, public_status='retrieved' if curated else 'not_available',
+                        retrieved_at=retrieved_at)
         keywords = terms(question, run.scope)
         rows = (await db.execute(select(SourceDocument).where(SourceDocument.kg_graph_id == run.kg_id,
             visible(SourceDocument, run.stu_id), SourceDocument.content.is_not(None),
@@ -221,8 +245,15 @@ class LearningKnowledgeService:
                     .execution_options(populate_existing=True))).scalars().first()
                 if not row or document_version(row) != source['resource_version']:
                     raise ValueError('补充资料内容或可见性已变化')
+            elif source['resource_id'].startswith('public:bfs-'):
+                topic = source['resource_id'].removeprefix('public:bfs-')
+                if source != curated_bfs_source(run, topic):
+                    raise ValueError('精选资料已变化或不属于本小节')
             else:
-                key, _, url = PUBLIC_SOURCES[run.scope]
+                entry = PUBLIC_SOURCES.get(run.scope)
+                if not entry:
+                    raise ValueError('公开教材来源不属于本专题')
+                key, _, url = entry
                 if (source['resource_id'] != 'public:' + key or source['url'] != url or
                     source['resource_version'] != digest(source['body'])):
                     raise ValueError('公开教材来源不属于本专题')

@@ -11,7 +11,7 @@ from app.services.learning_options import normalize_options
 from app.services.learning_tutoring_guidance import guidance_choices
 from app.services.learning_run_service import LearningRunService, now, uid, EFFECTS
 from app.services.planning_client import PlanningClient
-from app.services.learning_knowledge import LearningKnowledgeService, verified_supplementary_choices
+from app.services.learning_knowledge import LearningKnowledgeService, curated_bfs_topic, verified_supplementary_choices
 
 
 def public_tutoring(row):
@@ -124,6 +124,13 @@ class LearningTutoringService:
             values['supplementary_sources'] = deepcopy(knowledge_snapshot['sources'])
             values['knowledge_status'] = 'retrieved' if knowledge_snapshot['sources'] else 'unavailable'
             supplemental_choices = verified_supplementary_choices(run.scope, knowledge_snapshot['sources'])
+            curated_topic = curated_bfs_topic(run, question)
+            if curated_topic:
+                curated = next((item for item in knowledge_snapshot['sources']
+                               if item['resource_id'] == f'public:bfs-{curated_topic}'), None)
+                if curated:
+                    supplemental_choices = [dict(choice_id=curated_topic, title=curated['title'], text=curated['body'],
+                                                 citation_resource_ids=[curated['resource_id']])]
             if supplemental_choices:
                 values['supplementary_choices'] = supplemental_choices
                 if permission == 'material_only':
@@ -165,7 +172,10 @@ class LearningTutoringService:
             if saved:
                 try:
                     await self.knowledge.validate(db, run, saved.model_input['knowledge_snapshot'])
-                    knowledge_snapshot = deepcopy(saved.model_input['knowledge_snapshot'])
+                    frozen = saved.model_input['knowledge_snapshot']
+                    curated_topic = curated_bfs_topic(run, body.student_question)
+                    if not curated_topic or any(s['resource_id'] == f'public:bfs-{curated_topic}' for s in frozen['sources']):
+                        knowledge_snapshot = deepcopy(frozen)
                 except ValueError:
                     pass
             if knowledge_snapshot is None:
@@ -249,6 +259,9 @@ class LearningTutoringService:
                 if knowledge_snapshot is not None:
                     row.result['retrieval'] = {k: knowledge_snapshot[k] for k in ('public_status', 'retrieved_at')}
                     row.result['retrieval']['status'] = values.get('knowledge_status', 'not_requested')
+                curated_topic = curated_bfs_topic(run, body.student_question) if knowledge_snapshot else None
+                if curated_topic and f'public:bfs-{curated_topic}' in row.result['supplementary_citation_ids']:
+                    row.result['bfs_example'] = curated_topic
                 row.status = 'completed'
             except (ValueError,TypeError,KeyError):
                 row.status,row.error_code = 'failed','TUTORING_UNAVAILABLE'
