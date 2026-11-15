@@ -77,18 +77,81 @@ _HUFFMAN_STUDY_POINTS = {
     ),
 }
 
+_BRACKET_STUDY_POINTS = {
+    "bracket_close": dict(
+        title="遇到右括号先看栈",
+        key_point="从左向右扫描，左括号入栈。遇到右括号时，先检查栈里是否还有未匹配的左括号，有就弹出最近的一个。",
+        common_error="只比较左右括号总数，漏掉某个右括号出现时栈已经空了。",
+        example="序列 )( 的左右括号各有一个。扫到第 1 个字符时栈为空，这个右括号没有可匹配的左括号。",
+        check="从左往右扫描 ())(，第几个字符第一次遇到空栈却要弹出？",
+    ),
+    "bracket_end": dict(
+        title="扫描结束再检查余栈",
+        key_point="每个右括号都配上以后，还要检查扫描结束时的栈。剩下几个左括号，就有几个左括号未闭合。",
+        common_error="看到每个右括号都能弹栈就判断合法，漏掉末尾还在栈里的左括号。",
+        example="扫描序列 (()，最后一个右括号配掉第 2 个左括号，栈里还剩第 1 个左括号。",
+        check="扫描 (()(() 时，每个右括号都能匹配。最后栈里还剩几个左括号？",
+    ),
+}
+
+_CIRCULAR_QUEUE_STUDY_POINTS = {
+    "circular_count": dict(
+        title="只给成功的入队和出队计数",
+        key_point="容量为 M 的计数器方案中，count 等于 0 表示空，等于 M 表示满。成功入队加 1，成功出队减 1。",
+        common_error="队满时仍加 1、队空时仍减 1，或看到 front 和 rear 相等就判断为空。",
+        example="容量为 3，当前 count 为 3。先尝试入队，再出队，最后入队。第一次入队被跳过，count 依次是 3、2、3。",
+        check="空队列执行出队、入队 7、出队，三步之后的 count 各是多少？",
+    ),
+    "circular_index": dict(
+        title="从队头取模读出有效元素",
+        key_point="非空时，front 指向队头。rear 指向下一次入队的写入位置。移动下标时对容量取模，从 front 起读取 count 个元素。",
+        common_error="从数组下标 0 开始读，或把 rear 所指的槽位当成队尾元素。",
+        example="容量为 4，front 为 3，count 为 2。下标 3 存 7，下标 0 存 8，队列顺序是 7 → 8。",
+        check="上例再成功入队 9 后，front 和 rear 各指向哪里？",
+    ),
+}
+
+_KMP_STUDY_POINTS = {
+    "kmp_border": dict(
+        title="只找失配位置之前的最长相等前后缀",
+        key_point="求 next[j] 时先截出 P[1..j-1]。找这个串最长的相等前缀与后缀，前后缀长度都必须小于截出的串长，允许重叠。",
+        common_error="把第 j 个字符算进去，或把整段自身当成前缀和后缀。",
+        example="模式串 ABABA，求 next[5] 时先取 ABAB。最长的相等前后缀是 AB，长度为 2。",
+        check="求 ABABA 的 next[4] 时，应比较哪一段？最长的相等前后缀有多长？",
+    ),
+    "kmp_index": dict(
+        title="把前后缀长度换成教材的 next 值",
+        key_point="本课用 1 起始下标，规定 next[1]=0。对 j>1，将 P[1..j-1] 的最长相等前后缀长度加 1，得到 next[j]。",
+        common_error="直接把前后缀长度写进 next[j]，特别是没有相等前后缀时误写 0。",
+        example="模式串 ABABA 的 next[5] 对应长度为 2，教材的 next[5] 是 3。next[3] 对应 AB，长度为 0，所以填 1。",
+        check="求得失配前一段的最长相等前后缀长度为 3，按本课口径 next[j] 应填几？",
+    ),
+}
+
 _STUDY_POINTS = {
     "bfs": _BFS_STUDY_POINTS,
     "tree": _TREE_STUDY_POINTS,
     "huffman": _HUFFMAN_STUDY_POINTS,
+    "brackets": _BRACKET_STUDY_POINTS,
+    "circular_queue": _CIRCULAR_QUEUE_STUDY_POINTS,
+    "kmp": _KMP_STUDY_POINTS,
 }
 
 _STUDY_SOURCES = {
     "tree": ("OpenDSA：二叉树遍历",
              "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/BinaryTreeTraversal.html"),
     "huffman": ("OpenDSA：哈夫曼编码树", "https://github.com/OpenDSA/OpenDSA/blob/master/RST/en/Binary/Huffman.rst"),
+    "brackets": ("Runestone：括号匹配",
+                 "https://runestone.academy/ns/books/published/pythonds3/BasicDS/SimpleBalancedParentheses.html"),
+    "circular_queue": ("JMU CS240：循环数组与计数器", "https://w3.cs.jmu.edu/spragunr/CS240_F12/ConciseNotes.pdf#page=33"),
+    "kmp": ("UBC CPSC 445：KMP 前缀函数", "https://www.cs.ubc.ca/labs/algorithms/Courses/CPSC445-08/Handouts/kmp.pdf"),
 }
 
+STUDY_ATTEMPT_RULES = {
+    "brackets": "section.3.2.bracket_match.v1",
+    "circular_queue": "queue.circular_counter.v1",
+    "kmp": "section.4.1.v1",
+}
 
 def study_track(capability: str, method: str) -> str | None:
     if capability == "section.6.3" and method == "bfs":
@@ -97,6 +160,12 @@ def study_track(capability: str, method: str) -> str | None:
         return "tree"
     if capability == "tree.huffman_wpl" and method == "huffman_code":
         return "huffman"
+    if capability == "section.3.2" and method == "bracket_match":
+        return "brackets"
+    if capability == "queue.circular_counter" and not method:
+        return "circular_queue"
+    if capability == "section.4.1" and not method:
+        return "kmp"
     return None
 
 
@@ -115,7 +184,7 @@ def _bfs_review_topic(exercise: dict, selected: str) -> str:
     return "discovery" if includes_seen or repeats else "queue"
 
 
-def huffman_review_topic(question: dict, answer: str) -> str | None:
+def _huffman_review_topic(question: dict, answer: str) -> str | None:
     expected = question["question_answer"].split(",")
     for chosen, reference in zip(answer.split(","), expected):
         if chosen != reference:
@@ -124,20 +193,36 @@ def huffman_review_topic(question: dict, answer: str) -> str | None:
     return None
 
 
-def study_review_point(points: list[dict], question: dict, answer: str, displayed: str) -> dict | None:
+def study_review_topic(question: dict, answer: str) -> str | None:
     """用已提交的操作匹配相关规则，不从一次作答推断思考过程。"""
-    if not points:
-        return None
-    instance = question.get("source", {}).get("instance", {})
+    source = question.get("source") or {}
+    instance = source.get("instance") or {}
+    displayed = (question.get("question_options") or {}).get(answer, answer)
     if exercise := question.get("external_exercise"):
-        topic = _bfs_review_topic(exercise, displayed)
-    elif instance.get("method") == "huffman_code":
-        topic = huffman_review_topic(question, answer)
-    elif (mode := instance.get("mode")) in ("pre", "in", "post") and instance.get("pre") and instance.get(mode):
+        return _bfs_review_topic(exercise, displayed)
+    if instance.get("method") == "huffman_code":
+        return _huffman_review_topic(question, answer)
+    if (mode := instance.get("mode")) in ("pre", "in", "post") and instance.get("pre") and instance.get(mode):
         root = str(instance["pre"][0])
         selected = displayed.split()
         root_matches = root in selected and selected.index(root) == instance[mode].index(instance["pre"][0])
-        topic = "tree_trace" if root_matches else "tree_order"
-    else:
+        return "tree_trace" if root_matches else "tree_order"
+    rule_id = source.get("rule_id")
+    if rule_id == STUDY_ATTEMPT_RULES["brackets"]:
+        kind = instance["kind"]
+        missed_empty_stack = kind == "extra_close" or (kind == "valid" and "右括号多余" in displayed)
+        return "bracket_close" if missed_empty_stack else "bracket_end"
+    if rule_id == STUDY_ATTEMPT_RULES["circular_queue"]:
+        return "circular_count" if instance["ask"] == "count" else "circular_index"
+    if rule_id == STUDY_ATTEMPT_RULES["kmp"]:
+        lengths = [0] + [value - 1 for value in instance["next"][1:]]
+        without_offset = " ".join(str(value) for value in lengths)
+        return "kmp_index" if displayed == without_offset else "kmp_border"
+    return None
+
+
+def study_review_point(points: list[dict], question: dict, answer: str) -> dict | None:
+    if not points:
         return None
+    topic = study_review_topic(question, answer)
     return next((point for point in points if point["id"] == topic), None)

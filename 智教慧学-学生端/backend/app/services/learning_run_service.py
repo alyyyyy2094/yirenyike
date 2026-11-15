@@ -937,7 +937,7 @@ class LearningRunService:
                 if attempt.correct is False:
                     point = study_review_point(
                         (run.planning_input or {}).get("study_points", []), resource.content,
-                        attempt.answer or "", diagnosis["student_answer_text"] or "",
+                        attempt.answer or "",
                     )
                     if point:
                         diagnosis["study_point"] = point

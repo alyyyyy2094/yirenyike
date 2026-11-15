@@ -62,7 +62,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；校验当前版本', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/confirm', desc: '本人确认局部补习；校验依据摘要和版本，幂等插入未开始后缀', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/dismiss', desc: '本人拒绝本次局部建议，幂等保留原安排', status: 'live' },
-  { method: 'POST', path: '/learning/activities/{activity_id}/enter', desc: '先保存曝光再返回学习正文或无答案题干，BFS、二叉树遍历和哈夫曼编码的首次阅读可带知识点教材', status: 'live' },
+  { method: 'POST', path: '/learning/activities/{activity_id}/enter', desc: '先保存曝光再返回学习正文或无答案题干，已接入专题的首次阅读附知识点教材', status: 'live' },
   { method: 'POST', path: '/learning/activities/{activity_id}/acknowledge', desc: '确认读完当前资料，不增加作答分数', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/help', desc: '记录帮助后返回通用提示；本次不能作为独立通过', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/replace', desc: '更换当前已受助且未提交的独立验证题并保留曝光和求助历史', status: 'live' },

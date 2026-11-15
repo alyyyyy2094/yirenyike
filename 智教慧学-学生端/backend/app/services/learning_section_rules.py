@@ -638,9 +638,9 @@ def _section_4_1(seed: str, difficulty: int) -> VerificationInstance:
     failure = [0] + [1] * (length - 1)
     shift = [0] + list(range(1, length))
     zeros = [0] * length
-    prefix = [0, 0] + [1] * max(0, length - 2)
+    lengths_without_offset = [0] + [value - 1 for value in nxt[1:]]
     distractors = _distinct(correct, [
-        _seq(failure), _seq(shift), _seq(zeros), _seq(prefix), _seq(list(reversed(nxt))),
+        _seq(lengths_without_offset), _seq(failure), _seq(shift), _seq(zeros), _seq(list(reversed(nxt))),
     ], 3)
     question = (
         f"模式串 P='{pattern}'，按教材口径（下标从 1 起，next[1]=0）的 next 数组是（ ）。"

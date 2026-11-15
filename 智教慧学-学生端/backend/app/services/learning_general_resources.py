@@ -19,7 +19,7 @@ from app.schemas.learning_target import TargetCandidate
 from app.services.learning_capabilities import CAPABILITIES, capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
 from app.services.learning_external_exercises import adapt_bfs_exercise
-from app.services.learning_focus_guides import huffman_review_topic, study_points, study_track
+from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_verification_rules import (
     VerificationInstance,
@@ -359,7 +359,7 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         code = f"focus:{instance.signature}:{mode}"
     if exercise_form:
         adapt_bfs_exercise(instance, content, exercise_form)
-    if instance.answer_fields or exercise_form:
+    if instance.answer_fields or exercise_form or instance.rule_id in ("queue.circular_counter.v1", "section.4.1.v1"):
         # 结构用于曝光去重；展示与难度也进入资源身份，避免覆盖原任务冻结的题目。
         presentation = sha256(json.dumps([content, instance.difficulty], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:24]
         code = f"general:{candidate.capability_id}:form:{presentation}:{mode}"
@@ -377,19 +377,21 @@ async def _preferred_study_point(db, course, student: int, candidate: TargetCand
         LearningRun.stu_id == student, LearningRun.course_id == course.course_id,
         LearningRun.kg_id == course.kg_id, LearningRun.node_uid == candidate.node_uid,
     )
-    if track == "huffman":
+    if track == "huffman" or track in STUDY_ATTEMPT_RULES:
+        source = LearningResource.content["source"]
+        same_rule = (source["instance"]["method"].as_string() == "huffman_code" if track == "huffman" else
+                     source["rule_id"].as_string() == STUDY_ATTEMPT_RULES[track])
         latest = (await db.execute(
             select(LearningAttempt.answer, LearningAttempt.correct, LearningResource.content)
             .select_from(LearningAttempt)
             .join(LearningRun, LearningRun.id == LearningAttempt.run_id)
             .join(LearningResource, LearningResource.id == LearningAttempt.resource_id)
             .where(*same_target, LearningAttempt.stu_id == student, LearningAttempt.status == "synced",
-                   LearningAttempt.resource_version == LearningResource.version,
-                   LearningResource.content["source"]["instance"]["method"].as_string() == "huffman_code")
+                   LearningAttempt.resource_version == LearningResource.version, same_rule)
             .order_by(LearningAttempt.submitted_at.desc(), LearningAttempt.id.desc()).limit(1)
         )).one_or_none()
         if latest is not None and latest.correct is False and latest.answer:
-            return huffman_review_topic(latest.content, latest.answer)
+            return study_review_topic(latest.content, latest.answer)
         return None
 
     assessment = LearningDiagnosis.result["assessment"]
@@ -445,7 +447,7 @@ async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate,
         return ConfirmedInputs(reading, [], tuple(materials))
     seen = await exposed_rule_variants(db, student, course.course_id)
     try:
-        needs_rule_practice = method or focus_id or study_track(candidate.capability_id, method) == "tree"
+        needs_rule_practice = method or focus_id or study_track(candidate.capability_id, method)
         variants = generate_variants(focus_id or candidate.capability_id, 6, seed, method=method or None,
                                      excluded=seen, minimum=3 if needs_rule_practice else 2)
     except ValueError:
@@ -512,7 +514,7 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         from app.services.learning_goal_capabilities import FOCUS_BY_ID
         focus_label = FOCUS_BY_ID[focus_id].label
     track = study_track(candidate.capability_id, method)
-    needs_rule_practice = method or focus_id or track == "tree"
+    needs_rule_practice = method or focus_id or track
     practice = ([] if needs_rule_practice or reading_only else
                 await _practice_resources(db, course, candidate, capability, practice_limit))
     verification = not reading_only and has_verification_rule(candidate.capability_id)

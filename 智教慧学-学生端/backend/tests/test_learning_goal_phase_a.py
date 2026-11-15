@@ -1014,6 +1014,73 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             points = (await self.enter(await new_task()))["content"]["study_points"]
             self.assertEqual((points[0]["id"], points[0]["recommended"]), (topic, True))
 
+    async def test_expanded_study_points_follow_own_wrong_answer_and_use_new_checks(self):
+        self.load_textbook_snapshot()
+
+        async def start(goal, section):
+            session = await self.confirm(await self.goal(goal))
+            self.assertEqual(session["confirmed"]["plan"]["scope"]["section_name"].split()[0], section)
+            step = (await self.route(session))["next_step"]
+            return await self.adopt(await self.req("runs", self.create_body(session, step)))
+
+        for goal, section, expected_points in (
+            ("复习栈的应用那一小节，主要看括号匹配", "3.2", ["bracket_close", "bracket_end"]),
+            ("手推 3.3 循环队列的入队和出队，用 count 计数器", "3.3", ["circular_count", "circular_index"]),
+            ("带我练 4.1 KMP 的 next 数组", "4.1", ["kmp_border", "kmp_index"]),
+        ):
+            with self.subTest(section=section):
+                self.uid = 101
+                reading = await self.enter(await start(goal, section))
+                points = reading["content"]["study_points"]
+                self.assertEqual([point["id"] for point in points], expected_points)
+                self.assertFalse(any(point["recommended"] for point in points))
+                first = await self.enter(await self.ack(reading["run"]))
+                run = first["run"]
+                activity = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+                self.assertEqual(activity["mode"], "practice")
+                attempt = self.session.get(LearningAttempt, activity["attempt"]["id"])
+                resource = self.session.get(LearningResource, attempt.resource_id).content
+                instance = resource["source"]["instance"]
+                wrong = next(key for key in "ABCD" if key != resource["question_answer"])
+                if section == "3.2":
+                    if instance["kind"] == "valid":
+                        wrong = next(key for key, option in resource["question_options"].items() if option == "右括号多余")
+                    expected = "bracket_end" if instance["kind"] == "unclosed" else "bracket_close"
+                elif section == "3.3":
+                    expected = "circular_count" if instance["ask"] == "count" else "circular_index"
+                else:
+                    lengths = " ".join(["0", *(str(value - 1) for value in instance["next"][1:])])
+                    wrong = next(key for key, option in resource["question_options"].items() if option == lengths)
+                    expected = "kmp_index"
+                result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=wrong))
+                review = result["diagnosis"]["study_point"]
+                self.assertEqual(review["id"], expected)
+                self.assertEqual((await self.req(f"attempts/{attempt.id}/result"))["diagnosis"]["study_point"], review)
+                await self.req(f"runs/{run['id']}/commands", self.cmd(result["run"], action="end"))
+
+                self.uid = 102
+                separate = await self.enter(await start(goal, section))
+                self.assertEqual(separate["content"]["study_points"], points)
+                await self.req(f"attempts/{attempt.id}/result", status=404)
+                await self.req(f"runs/{separate['run']['id']}/commands", self.cmd(separate["run"], action="end"))
+
+                self.uid = 101
+                reading = await self.enter(await start(goal, section))
+                recommended = reading["content"]["study_points"][0]
+                self.assertEqual((recommended["id"], recommended["recommended"]), (expected, True))
+                run = await self.ack(reading["run"])
+                seen = {first["content"]["question_description"]}
+                for mode in ("practice", "independent_check", "independent_check"):
+                    opened = await self.enter(run)
+                    run, question = opened["run"], opened["content"]
+                    current = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+                    self.assertEqual(current["mode"], mode)
+                    self.assertFalse({"question_answer", "question_explanation", "study_points"} & question.keys())
+                    self.assertNotIn(question["question_description"], seen)
+                    seen.add(question["question_description"])
+                    run = await self.answer(run, method="")
+                self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
     async def test_section_wpl_does_not_follow_client_huffman_code_label(self):
         self.load_textbook_snapshot()
         session = await self.confirm(await self.goal("复习 5.6 哈夫曼树与哈夫曼编码"))
