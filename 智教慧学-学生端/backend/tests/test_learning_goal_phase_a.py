@@ -429,6 +429,14 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(returned["diagnoses"][-1]["status"], "failed")
                 self.assertEqual((returned["current_activity_id"], returned["independent_passed"],
                                   self.session.query(ExerciseRecord).count()), before)
+                if method == "bfs":
+                    await self.req(f"runs/{returned['id']}/commands", self.cmd(returned, action="end"))
+                    next_goal = await self.confirm(await self.goal(goal))
+                    next_step = (await self.route(next_goal))["next_step"]
+                    next_run = await self.adopt(await self.req("runs", self.create_body(next_goal, next_step)))
+                    points = (await self.enter(next_run))["content"]["study_points"]
+                    self.assertEqual([(point["id"], point["recommended"]) for point in points],
+                                     [("discovery", True), ("queue", False)])
 
     async def test_pilot_skips_related_material_not_visible_to_this_student(self):
         self.load_textbook_snapshot()
@@ -660,6 +668,11 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         entered = await self.enter(run)
         self.assertIn("广度优先搜索", entered["content"]["body"])
         self.assertNotIn("深度优先搜索", entered["content"]["body"])
+        points = entered["content"]["study_points"]
+        self.assertEqual([point["id"] for point in points], ["queue", "discovery"])
+        self.assertTrue(all(point["key_point"] and point["common_error"] and point["example"]
+                            and point["check"] and point["url"].startswith("https://")
+                            and not point["recommended"] for point in points))
         run = await self.ack(entered["run"])
         first_practice = await self.enter(run)
         run = first_practice["run"]
@@ -670,9 +683,13 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pilot["source"]["publisher"], "OpenDSA")
         graphs = [pilot["graph"]["edges"]]
         attempt_id = practice["attempt"]["id"]
-        run = await self.answer(run, wrong=True)
+        _, steps = bfs_trace(pilot["graph"]["edges"], "1")
+        wrong = next(key for key, value in first_practice["content"]["question_options"].items()
+                     if value != steps[2]["queue"][0] and value not in pilot["visited"])
+        run = (await self.req(f"attempts/{attempt_id}/submit", self.cmd(run, answer=wrong)))["run"]
         result = await self.req(f"attempts/{attempt_id}/result")
         self.assertTrue(result["can_retry_practice"])
+        self.assertEqual(result["diagnosis"]["study_point"], points[0])
         self.assertEqual(run["independent_passed"], 0)
 
         run = await self.req(f"attempts/{attempt_id}/retry-practice", self.cmd(run))
@@ -703,10 +720,11 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             session = await self.confirm(await self.goal("带我手推图的 BFS"))
             step = (await self.route(session))["next_step"]
             run = await self.adopt(await self.req("runs", self.create_body(session, step)))
-            run = await self.ack((await self.enter(run))["run"])
-            return await self.enter(run)
+            reading = await self.enter(run)
+            run = await self.ack(reading["run"])
+            return reading["content"]["study_points"], await self.enter(run)
 
-        previous = await new_practice()
+        _, previous = await new_practice()
         run = previous["run"]
         attempt = next(activity["attempt"]["id"] for activity in run["activities"] if activity["attempt"])
         run = await self.answer(run, wrong=True)
@@ -719,11 +737,23 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             run = (await self.req(f"diagnoses/{diagnosis.id}/checks", self.cmd(run, answers=answers)))["run"]
         await self.req(f"runs/{run['id']}/commands", self.cmd(run, action="end"))
 
-        targeted = await new_practice()
+        points, targeted = await new_practice()
+        self.assertEqual([(point["id"], point["recommended"]) for point in points],
+                         [("queue", True), ("discovery", False)])
         self.assertEqual(targeted["content"]["external_exercise"]["form"], "queue_state")
         self.assertNotEqual(targeted["content"]["external_exercise"]["graph"], previous["content"]["external_exercise"]["graph"])
+        question = targeted["content"]
+        visited = set(question["external_exercise"]["visited"])
+        wrong = next(key for key, value in question["question_options"].items()
+                     if visited.intersection(value.replace("→", " ").split()))
+        run = targeted["run"]
+        attempt = next(activity["attempt"]["id"] for activity in run["activities"]
+                       if activity["id"] == run["current_activity_id"])
+        feedback = await self.req(f"attempts/{attempt}/submit", self.cmd(run, answer=wrong))
+        self.assertEqual(feedback["diagnosis"]["study_point"], points[1])
         self.uid = 102
-        default = await new_practice()
+        points, default = await new_practice()
+        self.assertFalse(any(point["recommended"] for point in points))
         self.assertEqual(default["content"]["external_exercise"]["form"], "next_vertex")
 
     async def test_bfs_curated_tutoring_includes_submitted_answer_and_reference(self):

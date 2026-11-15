@@ -22,6 +22,7 @@ from app.services.learning_catalog import SCOPE, digest, resource_version, verif
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import exposed_rule_variants, prepare_general
+from app.services.learning_focus_guides import bfs_review_point
 from app.services.mastery_service import MasteryService
 from app.services.plan_service import PlanService
 from app.services.planning_client import PlanningClient
@@ -797,6 +798,9 @@ class LearningRunService:
             focus_id = ((run.planning_input or {}).get("goal_capability") or {}).get("capability_id")
             if focus_id in FOCUS_GUIDES:
                 content["public_guide"] = FOCUS_GUIDES[focus_id]
+        study_points = (run.planning_input or {}).get("study_points")
+        if resource.kind == "material" and activity.position == 0 and study_points:
+            content["study_points"] = study_points
         if resource.kind == "question" and resource.content.get("answer_fields"):
             content["answer_fields"] = resource.content["answer_fields"]
             content["diagram"] = resource.content.get("diagram")
@@ -928,7 +932,15 @@ class LearningRunService:
             resource = await db.get(LearningResource, activity.resource_id)
             result["explanation"] = resource.content["question_explanation"] if resource and resource.version == attempt.resource_version else "原资源已更新，保留当次判分回执"
             if resource is not None and resource.version == attempt.resource_version and self._is_general(run):
-                result["diagnosis"] = self._general_diagnosis(resource, attempt)
+                diagnosis = self._general_diagnosis(resource, attempt)
+                if attempt.correct is False:
+                    point = bfs_review_point(
+                        (run.planning_input or {}).get("study_points", []), resource.content,
+                        diagnosis["student_answer_text"],
+                    )
+                    if point:
+                        diagnosis["study_point"] = point
+                result["diagnosis"] = diagnosis
             if activity.mode == "practice" and attempt.correct is False and attempt.status == "synced":
                 result["can_retry_practice"] = bool(await self._practice_reserve(db, run, activity))
         return result

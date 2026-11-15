@@ -62,7 +62,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；校验当前版本', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/confirm', desc: '本人确认局部补习；校验依据摘要和版本，幂等插入未开始后缀', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/dismiss', desc: '本人拒绝本次局部建议，幂等保留原安排', status: 'live' },
-  { method: 'POST', path: '/learning/activities/{activity_id}/enter', desc: '先保存曝光再返回学习正文或无答案题干', status: 'live' },
+  { method: 'POST', path: '/learning/activities/{activity_id}/enter', desc: '先保存曝光再返回学习正文或无答案题干，BFS 首次阅读可带知识点教材', status: 'live' },
   { method: 'POST', path: '/learning/activities/{activity_id}/acknowledge', desc: '确认读完当前资料，不增加作答分数', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/help', desc: '记录帮助后返回通用提示；本次不能作为独立通过', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/replace', desc: '更换当前已受助且未提交的独立验证题并保留曝光和求助历史', status: 'live' },
@@ -73,7 +73,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/attempts/{attempt_id}/diagnose', desc: '本人已提交证据的按需诊断，树图错题可先保存对话内小测，持久幂等并沿用诊断预算', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/diagnosis', desc: '后端已实现只读本人诊断；页面从任务读口恢复，此独立读口未直接接入', status: 'planned' },
   { method: 'POST', path: '/learning/diagnoses/{diagnosis_id}/checks', desc: '本人能力小题核验，校验版本及幂等，树图小测保存后自动发起诊断，小测不计成绩', status: 'live' },
-  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答、实际答案、解析和可用补练；不重放作答', status: 'live' },
+  { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答、解析、教材回看及可用补练；不重放作答', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/retry-practice', desc: '已同步错练习可插入一次不同变式补练；幂等，不计独立验证', status: 'live' },
 ]
 

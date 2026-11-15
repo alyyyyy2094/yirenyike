@@ -19,6 +19,7 @@ from app.schemas.learning_target import TargetCandidate
 from app.services.learning_capabilities import CAPABILITIES, capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
 from app.services.learning_external_exercises import adapt_bfs_exercise
+from app.services.learning_focus_guides import bfs_study_points
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_verification_rules import (
     VerificationInstance,
@@ -371,7 +372,7 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
     )
 
 
-async def _bfs_practice_form(db, course, student: int, candidate: TargetCandidate) -> str:
+async def _bfs_study_focus(db, course, student: int, candidate: TargetCandidate) -> str | None:
     assessment = LearningDiagnosis.result["assessment"]
     latest = (await db.execute(
         select(assessment).join(LearningRun, LearningRun.id == LearningDiagnosis.run_id)
@@ -382,7 +383,9 @@ async def _bfs_practice_form(db, course, student: int, candidate: TargetCandidat
                assessment["summary"].as_string().is_not(None))
         .order_by(LearningDiagnosis.started_at.desc(), LearningDiagnosis.id.desc()).limit(1)
     )).scalar_one_or_none()
-    return "queue_state" if (latest or {}).get("followup_practice") == "queue" else "next_vertex"
+    # 已保存小测和后续诊断都保留逐项结果，使用这个共同字段确定复习顺序。
+    missed = {skill["skill_id"] for skill in (latest or {}).get("skills", []) if skill.get("correct") is False}
+    return next((topic for topic in ("queue", "discovery") if f"bfs_{topic}" in missed), None)
 
 
 async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate, seed: str, *,
@@ -492,13 +495,14 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                 await _practice_resources(db, course, candidate, capability, practice_limit))
     verification = not reading_only and has_verification_rule(candidate.capability_id)
     external_bfs = candidate.capability_id == "section.6.3" and method == "bfs"
+    study_focus = await _bfs_study_focus(db, course, student, candidate) if external_bfs else None
 
     rule_resources: list[LearningResource] = []
     practice_reserve: LearningResource | None = None
     selected_checks: list[LearningResource] = []
     if verification:
         seed = request_seed or "dry-run"
-        practice_form = await _bfs_practice_form(db, course, student, candidate) if external_bfs else ""
+        practice_form = ("queue_state" if study_focus == "queue" else "next_vertex") if external_bfs else ""
         variants = list(prepared.variants) if prepared else generate_variants(
             candidate.capability_id, 6,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
@@ -555,6 +559,8 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         planning_input["general_method"] = method
     if practice_reserve:
         planning_input["practice_reserve_id"] = practice_reserve.id
+    if external_bfs:
+        planning_input["study_points"] = bfs_study_points(study_focus)
     return GeneralPlan(
         resources=resources,
         policy=policy,

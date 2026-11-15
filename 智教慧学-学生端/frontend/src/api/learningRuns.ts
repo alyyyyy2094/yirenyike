@@ -65,9 +65,21 @@ export interface LearningReceipt {
   assisted: boolean
   effects: Record<string, 'success' | 'pending'>
 }
+export interface LearningStudyPoint {
+  id: string
+  title: string
+  key_point: string
+  common_error: string
+  example: string
+  check: string
+  source_title: string
+  url: string
+  recommended: boolean
+}
 export interface GeneralDiagnosis {
   kind: 'rule_variant'
   focus: 'correct' | 'wrong' | 'assisted'
+  study_point?: LearningStudyPoint
   student_answer: string | null
   correct_answer: string | null
   student_answer_text?: string | null
@@ -157,6 +169,7 @@ export interface LearningTreeDiagram {
 }
 export interface ActivityContent {
   body?: string
+  study_points?: LearningStudyPoint[]
   question_description?: string
   question_options?: string[] | Record<string, string>
   answer_fields?: string[]
