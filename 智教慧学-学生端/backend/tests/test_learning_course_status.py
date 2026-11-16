@@ -5,17 +5,17 @@ from types import SimpleNamespace
 
 from app.schemas.learning_chapter import ChapterSectionProgress
 from app.schemas.learning_course_status import (
-    CourseStatusRequest, EvidenceFlags, NavigationRequest, SectionEvidence,
-    StudyPlanDraftRequest,
+    CourseStatusRequest, EvidenceFlags, EvidenceItem, NavigationRequest,
+    SectionEvidence, StudyPlanDraftRequest,
 )
 from app.schemas.learning_target import TargetReadiness
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
 from app.services.learning_capabilities import capability_for_section
 from app.services.learning_chapter_service import _chapter_rows, sections_for_chapter
 from app.services.learning_course_status_service import (
-    CourseContext, _category_counts, _filter_sections, _ordered_recommendations,
-    _plan_read, build_course_status, build_plan_steps, build_section_status,
-    summary_progress,
+    CourseContext, _category_counts, _chapter_conclusion, _chapter_metrics,
+    _filter_sections, _ordered_recommendations, _plan_read, build_course_status,
+    build_plan_steps, build_section_status, summary_progress,
 )
 from app.services.learning_target_service import build_index
 from app.schemas.learning_course_status import ChapterStatus
@@ -92,13 +92,17 @@ def _course_status(evidence_by_uid=None, progress_by_uid=None):
             )
             sections.append(status)
         ordered = _ordered_recommendations(sections)
+        chapter_name = str(chapter.get("name") or "")
+        metrics = _chapter_metrics(sections)
         chapters.append(ChapterStatus(
             chapter_uid=str(chapter.get("uid") or ""),
-            chapter_name=str(chapter.get("name") or ""),
+            chapter_name=chapter_name,
             progress=summary_progress(sections),
             counts=_category_counts(sections),
             sections=sections,
             recommended_section_uid=ordered[0].section_uid if ordered else None,
+            **metrics,
+            conclusion=_chapter_conclusion(chapter_name, sections, metrics),
         ))
     return build_course_status(COURSE, chapters, CAPTURED, 30), index
 
@@ -164,6 +168,33 @@ class CourseStatusTests(unittest.TestCase):
         self.assertEqual(steps[0].stage, "continue")
         self.assertTrue(any(step.section_uid == "u-6.2" and step.action == "verify" for step in steps))
         self.assertFalse(any(step.completed for step in steps))
+
+    def test_section_and_course_conclusions_explain_evidence(self):
+        rich = _evidence(
+            answered=12, correct=9, wrong_total=3, wrong_recent=2,
+            recent_answered=8, recent_correct=6, recent_accuracy=0.75,
+            open_stuck=1, active_mistakes=1, review_total=3, review_due=1,
+            mastery_degree=3.4, mastery_band="solid", mastery_label="基本掌握",
+            wrong_items=[EvidenceItem(id="wrong:1", title="BFS 入队标记判断错误", detail="答错 2 次", count=2)],
+            mistake_items=[EvidenceItem(id="mistake:1", title="把访问标记与入队标记混用", detail="先讲清两者区别", count=1)],
+            run_ids=["run-63"], sources=["mastery", "exercise_record", "learning_run"],
+        )
+        status, _ = _course_status(
+            evidence_by_uid={"u-6.3": rich},
+            progress_by_uid={"u-6.3": _progress("in_progress", "not_started", "run-63")},
+        )
+        section = next(item for chapter in status.chapters for item in chapter.sections
+                      if item.section_uid == "u-6.3")
+        self.assertIn("掌握度 3.4/5（基本掌握）", section.conclusion)
+        self.assertIn("仍需留意", section.conclusion)
+        self.assertIn("访问标记与入队标记", section.conclusion)
+        self.assertEqual(section.evidence.evidence_strength, "medium")
+        self.assertIn("近期正确率 75%", section.conclusion)
+        self.assertTrue(status.conclusions)
+        self.assertIn("75%", status.conclusions[1])
+        self.assertEqual(status.learner.recent_accuracy, 0.75)
+        self.assertEqual(status.learner.average_mastery, 3.4)
+        self.assertEqual(status.learner.evidence_coverage, 1)
 
     def test_steps_use_current_evidence_snapshot(self):
         status, index = _course_status(

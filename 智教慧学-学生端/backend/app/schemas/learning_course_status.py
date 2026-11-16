@@ -27,6 +27,8 @@ SectionStatusKind = Literal[
 NavigationAction = Literal["start", "continue", "review", "verify"]
 NavigationStage = Literal["continue", "weak", "new", "verify"]
 PlanStatus = Literal["draft", "active", "superseded", "archived"]
+MasteryBand = Literal["untracked", "weak", "developing", "solid", "proficient"]
+EvidenceStrength = Literal["strong", "medium", "weak", "insufficient"]
 
 
 class CourseStatusRequest(BaseModel):
@@ -46,6 +48,17 @@ class EvidenceFlags(BaseModel):
     missing_records: bool = False
 
 
+class EvidenceItem(BaseModel):
+    """可展示的一条证据摘要；只带本人记录，标题截断，不展开作答正文。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    id: str
+    title: str
+    detail: str = ""
+    count: int = Field(default=1, ge=1)
+
+
 class SectionEvidence(BaseModel):
     """单节证据摘要；引用只带本人数据，不展开作答正文。"""
 
@@ -55,11 +68,20 @@ class SectionEvidence(BaseModel):
     correct: int = Field(default=0, ge=0)
     wrong_total: int = Field(default=0, ge=0)
     wrong_recent: int = Field(default=0, ge=0)
+    recent_answered: int = Field(default=0, ge=0)
+    recent_correct: int = Field(default=0, ge=0)
+    recent_accuracy: float | None = Field(default=None, ge=0, le=1)
     open_stuck: int = Field(default=0, ge=0)
     active_mistakes: int = Field(default=0, ge=0)
     review_total: int = Field(default=0, ge=0)
     review_due: int = Field(default=0, ge=0)
     mastery_degree: float = Field(default=0, ge=0, le=5)
+    mastery_band: MasteryBand = "untracked"
+    mastery_label: str = "暂无掌握度记录"
+    evidence_strength: EvidenceStrength = "insufficient"
+    wrong_items: list[EvidenceItem] = Field(default_factory=list)
+    stuck_items: list[EvidenceItem] = Field(default_factory=list)
+    mistake_items: list[EvidenceItem] = Field(default_factory=list)
     last_evidence_at: datetime | None = None
     run_ids: list[str] = Field(default_factory=list)
     refs: list[str] = Field(default_factory=list)
@@ -91,6 +113,7 @@ class SectionStatus(BaseModel):
     flags: EvidenceFlags
     evidence: SectionEvidence
     progress: ChapterSectionProgress = Field(default_factory=ChapterSectionProgress)
+    conclusion: str = ""
     recommendation: SectionRecommendation | None = None
 
 
@@ -110,9 +133,18 @@ class CourseStatusLearner(StudyCategoryCounts):
     correct: int = Field(default=0, ge=0)
     wrong_total: int = Field(default=0, ge=0)
     wrong_recent: int = Field(default=0, ge=0)
+    recent_answered: int = Field(default=0, ge=0)
+    recent_correct: int = Field(default=0, ge=0)
+    recent_accuracy: float | None = Field(default=None, ge=0, le=1)
     open_stuck: int = Field(default=0, ge=0)
     active_mistakes: int = Field(default=0, ge=0)
+    review_total: int = Field(default=0, ge=0)
     review_due: int = Field(default=0, ge=0)
+    review_stability: float | None = Field(default=None, ge=0, le=1)
+    evidence_coverage: int = Field(default=0, ge=0)
+    average_mastery: float | None = Field(default=None, ge=0, le=5)
+    mastery_sections: int = Field(default=0, ge=0)
+    evidence_strength: EvidenceStrength = "insufficient"
     has_records: bool = False
 
 
@@ -134,6 +166,15 @@ class ChapterStatus(BaseModel):
     counts: StudyCategoryCounts = Field(default_factory=StudyCategoryCounts)
     sections: list[SectionStatus] = Field(default_factory=list)
     recommended_section_uid: str | None = None
+    evidence_sections: int = Field(default=0, ge=0)
+    recent_answered: int = Field(default=0, ge=0)
+    recent_correct: int = Field(default=0, ge=0)
+    recent_accuracy: float | None = Field(default=None, ge=0, le=1)
+    average_mastery: float | None = Field(default=None, ge=0, le=5)
+    mastery_sections: int = Field(default=0, ge=0)
+    evidence_strength: EvidenceStrength = "insufficient"
+    focus_items: list[str] = Field(default_factory=list)
+    conclusion: str = ""
 
 
 class CourseStatus(BaseModel):
@@ -149,9 +190,10 @@ class CourseStatus(BaseModel):
     learner: CourseStatusLearner = Field(default_factory=CourseStatusLearner)
     sources: list[EvidenceSource] = Field(default_factory=list)
     chapters: list[ChapterStatus] = Field(default_factory=list)
+    conclusions: list[str] = Field(default_factory=list)
     suggestions: list[SectionStatus] = Field(default_factory=list)
     next_step: SectionStatus | None = None
-    route_version: str = "course-status-v1"
+    route_version: str = "course-status-v2"
 
 
 class NavigationRequest(BaseModel):

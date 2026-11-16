@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
             </span>
           </div>
           <div class="workspace-header-actions">
-            <router-link class="ws-btn ws-plan-link" to="/student/study">
+            <router-link class="ws-btn ws-plan-link" to="/student/route">
               学习路线
             </router-link>
             <button v-if="currentRun" ref="routeToggle" class="ws-btn conversation-route-toggle"

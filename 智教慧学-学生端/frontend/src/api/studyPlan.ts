@@ -6,6 +6,8 @@ export type SectionStatusKind =
 export type NavigationAction = 'start' | 'continue' | 'review' | 'verify'
 export type NavigationStage = 'continue' | 'weak' | 'new' | 'verify'
 export type PlanStatus = 'draft' | 'active' | 'superseded' | 'archived'
+export type MasteryBand = 'untracked' | 'weak' | 'developing' | 'solid' | 'proficient'
+export type EvidenceStrength = 'strong' | 'medium' | 'weak' | 'insufficient'
 
 export interface EvidenceFlags {
   verified: boolean
@@ -15,16 +17,32 @@ export interface EvidenceFlags {
   missing_records: boolean
 }
 
+export interface EvidenceItem {
+  id: string
+  title: string
+  detail: string
+  count: number
+}
+
 export interface SectionEvidence {
   answered: number
   correct: number
   wrong_total: number
   wrong_recent: number
+  recent_answered: number
+  recent_correct: number
+  recent_accuracy: number | null
   open_stuck: number
   active_mistakes: number
   review_total: number
   review_due: number
   mastery_degree: number
+  mastery_band: MasteryBand
+  mastery_label: string
+  evidence_strength: EvidenceStrength
+  wrong_items: EvidenceItem[]
+  stuck_items: EvidenceItem[]
+  mistake_items: EvidenceItem[]
   last_evidence_at: string | null
   run_ids: string[]
   refs: string[]
@@ -73,6 +91,7 @@ export interface SectionStatus {
     independent_passed: number
     required_checks: number
   }
+  conclusion: string
   recommendation: SectionRecommendation | null
 }
 
@@ -90,9 +109,18 @@ export interface CourseStatusLearner extends StudyCategoryCounts {
   correct: number
   wrong_total: number
   wrong_recent: number
+  recent_answered: number
+  recent_correct: number
+  recent_accuracy: number | null
   open_stuck: number
   active_mistakes: number
+  review_total: number
   review_due: number
+  review_stability: number | null
+  evidence_coverage: number
+  average_mastery: number | null
+  mastery_sections: number
+  evidence_strength: EvidenceStrength
   has_records: boolean
 }
 
@@ -116,6 +144,15 @@ export interface ChapterStatus {
   counts: StudyCategoryCounts
   sections: SectionStatus[]
   recommended_section_uid: string | null
+  evidence_sections: number
+  recent_answered: number
+  recent_correct: number
+  recent_accuracy: number | null
+  average_mastery: number | null
+  mastery_sections: number
+  evidence_strength: EvidenceStrength
+  focus_items: string[]
+  conclusion: string
 }
 
 export interface CourseStatus {
@@ -129,6 +166,7 @@ export interface CourseStatus {
   learner: CourseStatusLearner
   sources: EvidenceSource[]
   chapters: ChapterStatus[]
+  conclusions: string[]
   suggestions: SectionStatus[]
   next_step: SectionStatus | null
   route_version: string

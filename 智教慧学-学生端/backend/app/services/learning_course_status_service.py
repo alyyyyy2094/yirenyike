@@ -19,12 +19,14 @@ from app.models.exercise_record import ExerciseRecord
 from app.models.learning import StudentKnowledgeMastery
 from app.models.learning_run import LearningRun
 from app.models.mistake_pattern import MistakePattern
+from app.models.question import Question
 from app.models.stuck_point import StuckPoint
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
+from app.core.account_scope import visible
 from app.schemas.learning_chapter import ChapterEvidence, ChapterProgress, ChapterSectionProgress
 from app.schemas.learning_course_status import (
     ChapterStatus, CourseStatus, CourseStatusLearner, CourseStatusRequest,
-    EvidenceFlags, EvidenceSource, NavigationAction, NavigationExistingRun,
+    EvidenceFlags, EvidenceItem, EvidenceSource, NavigationAction, NavigationExistingRun,
     NavigationRequest, NavigationResponse, NavigationSection, NavigationStage,
     NavigationTarget, SectionEvidence, SectionRecommendation,
     SectionStatus, StudyCategoryCounts, StudyPlanDraftRequest, StudyPlanListResponse,
@@ -74,12 +76,16 @@ def _iso(value: datetime | None) -> str | None:
 
 @dataclass
 class EvidenceRowSet:
-    """一次性读取的整课证据明细；按节点名字分组，保留少量可核对引用。"""
+    """一次性读取的整课证据明细；按节点名字分组，保留少量可核对引用。
+
+    `records` 为全部已判分作答（不只错题），用于近期正确率；`wrong` 等明细只保留
+    展示所需的截断标题/说明，不返回作答正文。
+    """
 
     mastery: dict[str, list[tuple[int, int, float, datetime | None, datetime | None]]] = field(default_factory=dict)
-    wrong: dict[str, list[tuple[int, datetime | None]]] = field(default_factory=dict)
-    stuck: dict[str, list[tuple[int, datetime | None, datetime | None]]] = field(default_factory=dict)
-    mistakes: dict[str, list[tuple[int, datetime | None, datetime | None]]] = field(default_factory=dict)
+    records: dict[str, list[tuple[int, int, str, bool | None, datetime | None]]] = field(default_factory=dict)
+    stuck: dict[str, list[tuple[int, str, datetime | None, datetime | None]]] = field(default_factory=dict)
+    mistakes: dict[str, list[tuple[int, str, str, datetime | None, datetime | None]]] = field(default_factory=dict)
     review: dict[str, list[tuple[int, datetime | None, datetime | None]]] = field(default_factory=dict)
 
 
@@ -113,44 +119,50 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
                  _naive(last_answered), _naive(updated))
             )
 
-    wrong_rows = (await db.execute(select(
-        ExerciseRecord.do_id, ExerciseRecord.kg_node_name, ExerciseRecord.created_at,
-    ).where(
+    record_rows = (await db.execute(select(
+        ExerciseRecord.do_id, ExerciseRecord.question_id, ExerciseRecord.kg_node_name,
+        ExerciseRecord.do_isTrue, ExerciseRecord.created_at, Question.question_description,
+    ).join(Question, Question.question_id == ExerciseRecord.question_id).where(
         ExerciseRecord.stu_id == student,
         ExerciseRecord.course_id == course.course_id,
-        ExerciseRecord.do_isTrue.is_(False),
+        visible(Question, student),
     ).order_by(ExerciseRecord.do_id.desc()))).all()
-    wrong: dict[str, list[tuple[int, datetime | None]]] = {}
-    for do_id, name, created in wrong_rows:
+    records: dict[str, list[tuple[int, int, str, bool | None, datetime | None]]] = {}
+    for do_id, question_id, name, is_true, created, description in record_rows:
         if name:
-            wrong.setdefault(str(name), []).append((int(do_id), _naive(created)))
+            records.setdefault(str(name), []).append(
+                (int(do_id), int(question_id), str(description or "")[:160],
+                 is_true, _naive(created))
+            )
 
     stuck_rows = (await db.execute(select(
-        StuckPoint.id, StuckPoint.kg_node_name, StuckPoint.created_at, StuckPoint.updated_at,
+        StuckPoint.id, StuckPoint.kg_node_name, StuckPoint.description,
+        StuckPoint.created_at, StuckPoint.updated_at,
     ).where(
         StuckPoint.stu_id == student,
         StuckPoint.status == "open",
     ).order_by(StuckPoint.id.desc()))).all()
-    stuck: dict[str, list[tuple[int, datetime | None, datetime | None]]] = {}
-    for stuck_id, name, created, updated in stuck_rows:
+    stuck: dict[str, list[tuple[int, str, datetime | None, datetime | None]]] = {}
+    for stuck_id, name, description, created, updated in stuck_rows:
         if name:
             stuck.setdefault(str(name), []).append(
-                (int(stuck_id), _naive(created), _naive(updated))
+                (int(stuck_id), str(description or "")[:160], _naive(created), _naive(updated))
             )
 
     mistake_rows = (await db.execute(select(
-        MistakePattern.id, MistakePattern.kg_node_name,
-        MistakePattern.created_at, MistakePattern.updated_at,
+        MistakePattern.id, MistakePattern.kg_node_name, MistakePattern.description,
+        MistakePattern.suggestion, MistakePattern.created_at, MistakePattern.updated_at,
     ).where(
         MistakePattern.stu_id == student,
         MistakePattern.course_id == course.course_id,
         MistakePattern.status == "active",
     ).order_by(MistakePattern.id.desc()))).all()
-    mistakes: dict[str, list[tuple[int, datetime | None, datetime | None]]] = {}
-    for mistake_id, name, created, updated in mistake_rows:
+    mistakes: dict[str, list[tuple[int, str, str, datetime | None, datetime | None]]] = {}
+    for mistake_id, name, description, suggestion, created, updated in mistake_rows:
         if name:
             mistakes.setdefault(str(name), []).append(
-                (int(mistake_id), _naive(created), _naive(updated))
+                (int(mistake_id), str(description or "")[:160],
+                 str(suggestion or "")[:160], _naive(created), _naive(updated))
             )
 
     review_rows = (await db.execute(select(
@@ -162,7 +174,94 @@ async def _load_evidence_rows(db, student: int, course) -> EvidenceRowSet:
             review.setdefault(str(name), []).append(
                 (int(item_id), _naive(due), _naive(created))
             )
-    return EvidenceRowSet(mastery=mastery, wrong=wrong, stuck=stuck, mistakes=mistakes, review=review)
+    return EvidenceRowSet(mastery=mastery, records=records, stuck=stuck,
+                          mistakes=mistakes, review=review)
+
+
+def _mastery_band(degree: float, tracked: bool) -> tuple[str, str]:
+    """5 分制账本分档；只作证据解释，不是教学判定。"""
+    if not tracked:
+        return "untracked", "暂无掌握度记录"
+    if degree < 1.5:
+        return "weak", "薄弱"
+    if degree < 3.0:
+        return "developing", "发展中"
+    if degree < 4.0:
+        return "solid", "基本掌握"
+    return "proficient", "熟练"
+
+
+def _pct(value: float | None) -> str:
+    return f"{round(value * 100)}%" if value is not None else "暂无"
+
+
+def _recent_accuracy(answered: int, correct: int) -> float | None:
+    return round(correct / answered, 4) if answered > 0 else None
+
+
+def _problem_counts(evidence: SectionEvidence) -> str:
+    parts = []
+    if evidence.wrong_total:
+        parts.append(f"错题 {evidence.wrong_total}")
+    if evidence.open_stuck:
+        parts.append(f"开放卡点 {evidence.open_stuck}")
+    if evidence.active_mistakes:
+        parts.append(f"错题共性 {evidence.active_mistakes}")
+    if evidence.review_due:
+        parts.append(f"到期复习 {evidence.review_due}")
+    return "；".join(parts)
+
+
+def _top_problem(evidence: SectionEvidence) -> str:
+    # 错题共性/卡点是已归纳的“为什么错”，优先于单道题的题干。
+    for items in (evidence.mistake_items, evidence.stuck_items, evidence.wrong_items):
+        if items:
+            return items[0].title
+    return ""
+
+
+def _section_conclusion(evidence: SectionEvidence, flags: EvidenceFlags,
+                        progress: ChapterSectionProgress) -> str:
+    """把状态和证据转成一句可核对的结论；不写回掌握度或评级。"""
+    if flags.missing_records:
+        return "证据不足：当前没有该小节的作答、任务或复习记录，暂不能判断掌握程度。"
+    mastery = f"掌握度 {evidence.mastery_degree}/5（{evidence.mastery_label}）"
+    recent = (f"近期正确率 {_pct(evidence.recent_accuracy)}"
+              f"（{evidence.recent_answered} 题）" if evidence.recent_answered
+              else "近期无判分作答")
+    problem = _problem_counts(evidence)
+    top = _top_problem(evidence)
+    if flags.verified:
+        text = f"已独立通过，{mastery}；{recent}。"
+        if problem:
+            text += f"仍需留意：{top + '；' if top else ''}{problem}。"
+        return text
+    if flags.in_progress:
+        text = f"有进行中的任务，尚未形成独立验证证据；{mastery}；{recent}。"
+        if progress.status == "completed":
+            text = f"任务已完成但尚未独立验证；{mastery}；{recent}。"
+        if problem:
+            text += f"仍需留意：{top + '；' if top else ''}{problem}。"
+        return text
+    if flags.observed_difficulty:
+        text = f"主要问题集中在「{top or '当前薄弱小节'}」；{problem}；{mastery}；{recent}。"
+        return text
+    if flags.pending_verification:
+        return f"有练习/阅读记录，但缺少独立验证；{mastery}；{recent}。目前只能说明接触过，不能判定已掌握。"
+    if evidence.mastery_band != "untracked":
+        return f"{mastery}；有少量记录，证据强度不足，建议完成一次练习或任务后再判断。"
+    return "有少量记录，证据强度不足，暂不能判断掌握程度。"
+
+
+def _evidence_strength(evidence: SectionEvidence, flags: EvidenceFlags,
+                       progress: ChapterSectionProgress) -> str:
+    if flags.missing_records:
+        return "insufficient"
+    if flags.verified:
+        return "strong"
+    if evidence.recent_answered >= 3 or evidence.mastery_degree >= 3.0 or progress.status == "completed":
+        return "medium"
+    return "weak"
 
 
 def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capability | None,
@@ -171,29 +270,70 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
     """把节点级来源聚合为单节证据；同一记录只按自身主键计一次。"""
     nodes = _node_names(section, capability)
     mastery_rows = [row for name in nodes for row in rows.mastery.get(name, [])]
-    answered = sum(row[0] for row in mastery_rows)
-    correct = sum(row[1] for row in mastery_rows)
+    records = [row for name in nodes for row in rows.records.get(name, [])]
+    graded = [row for row in records if row[3] is not None]
+    answered = sum(row[0] for row in mastery_rows) or len(graded)
+    correct = sum(row[1] for row in mastery_rows) if mastery_rows else sum(1 for row in graded if row[3] is True)
     degree = round(sum(row[2] for row in mastery_rows) / len(mastery_rows), 2) if mastery_rows else 0.0
+    band, label = _mastery_band(degree, bool(mastery_rows))
+
+    recent_cut = _naive(captured_at) - timedelta(days=window_days)
+    recent = [row for row in graded if row[4] is not None and row[4] >= recent_cut]
+    recent_answered = len(recent)
+    recent_correct = sum(1 for row in recent if row[3] is True)
+    recent_accuracy = _recent_accuracy(recent_answered, recent_correct)
 
     wrong_rows = sorted(
-        [row for name in nodes for row in rows.wrong.get(name, [])],
-        key=lambda item: item[1] or datetime.min, reverse=True,
+        [row for row in graded if row[3] is False],
+        key=lambda item: item[4] or datetime.min, reverse=True,
     )
     wrong_total = len(wrong_rows)
-    recent_cut = _naive(captured_at) - timedelta(days=window_days)
-    wrong_recent = sum(1 for _, created in wrong_rows if created and created >= recent_cut)
+    wrong_recent = sum(1 for row in wrong_rows if row[4] is not None and row[4] >= recent_cut)
 
-    stuck_rows = [row for name in nodes for row in rows.stuck.get(name, [])]
-    mistake_rows = [row for name in nodes for row in rows.mistakes.get(name, [])]
+    # 同一道题多次答错合并成一条，保留最近一次 do_id 作为引用。
+    grouped_wrong: dict[int, dict] = {}
+    for do_id, question_id, description, _, created in wrong_rows:
+        row = grouped_wrong.setdefault(question_id, {
+            "id": do_id, "title": description or "未命名错题",
+            "count": 0, "last": created,
+        })
+        row["count"] += 1
+        if created and (row["last"] is None or created > row["last"]):
+            row["last"] = created
+    wrong_items = [
+        EvidenceItem(id=f"wrong:{row['id']}", title=row["title"][:80],
+                     detail=f"答错 {row['count']} 次", count=row["count"])
+        for row in sorted(grouped_wrong.values(),
+                          key=lambda item: (-item["count"], item["last"] or datetime.min))[:MAX_REFS_PER_KIND]
+    ]
+
+    stuck_rows = sorted(
+        [row for name in nodes for row in rows.stuck.get(name, [])],
+        key=lambda item: (item[3] or item[2] or datetime.min), reverse=True,
+    )
+    stuck_items = [
+        EvidenceItem(id=f"stuck:{row[0]}", title=row[1][:80] or "开放卡点",
+                     detail="开放卡点")
+        for row in stuck_rows[:MAX_REFS_PER_KIND]
+    ]
+    mistake_rows = sorted(
+        [row for name in nodes for row in rows.mistakes.get(name, [])],
+        key=lambda item: (item[4] or item[3] or datetime.min), reverse=True,
+    )
+    mistake_items = [
+        EvidenceItem(id=f"mistake:{row[0]}", title=row[1][:80] or "错题共性",
+                     detail=row[2][:100] or "活跃错题共性")
+        for row in mistake_rows[:MAX_REFS_PER_KIND]
+    ]
     review_rows = [row for name in nodes for row in rows.review.get(name, [])]
     review_due = sum(1 for _, due, _ in review_rows if due is not None and due <= captured_at)
 
     run_last = _max_dt([run.updated_at for run in runs])
     last_at = _max_dt([
         *[row[4] or row[3] for row in mastery_rows],
-        *[created for _, created in wrong_rows],
-        *[updated or created for _, created, updated in stuck_rows],
-        *[updated or created for _, created, updated in mistake_rows],
+        *[row[4] for row in records],
+        *[updated or created for _, _, created, updated in stuck_rows],
+        *[updated or created for _, _, _, created, updated in mistake_rows],
         *[created for _, _, created in review_rows],
         run_last,
     ])
@@ -201,19 +341,17 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
     refs: list[str] = []
     for run in sorted(runs, key=lambda item: item.updated_at or datetime.min, reverse=True)[:MAX_REFS_PER_KIND]:
         refs.append(f"run:{run.id}")
-    for do_id, _ in wrong_rows[:MAX_REFS_PER_KIND]:
-        refs.append(f"wrong:{do_id}")
+    for item in wrong_items:
+        refs.append(item.id)
     for item_id, _, _ in review_rows[:MAX_REFS_PER_KIND]:
         refs.append(f"review:{item_id}")
-    for stuck_id, _, _ in stuck_rows[:MAX_REFS_PER_KIND]:
-        refs.append(f"stuck:{stuck_id}")
-    for mistake_id, _, _ in mistake_rows[:MAX_REFS_PER_KIND]:
-        refs.append(f"mistake:{mistake_id}")
+    refs.extend(item.id for item in stuck_items)
+    refs.extend(item.id for item in mistake_items)
 
     sources = []
     if mastery_rows:
         sources.append("mastery")
-    if wrong_rows:
+    if records:
         sources.append("exercise_record")
     if stuck_rows:
         sources.append("stuck_point")
@@ -226,16 +364,20 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
 
     evidence = SectionEvidence(
         answered=answered, correct=correct, wrong_total=wrong_total,
-        wrong_recent=wrong_recent, open_stuck=len(stuck_rows),
-        active_mistakes=len(mistake_rows), review_total=len(review_rows),
-        review_due=review_due, mastery_degree=degree, last_evidence_at=last_at,
-        run_ids=[run.id for run in runs], refs=refs, sources=sources,
+        wrong_recent=wrong_recent, recent_answered=recent_answered,
+        recent_correct=recent_correct, recent_accuracy=recent_accuracy,
+        open_stuck=len(stuck_rows), active_mistakes=len(mistake_rows),
+        review_total=len(review_rows), review_due=review_due,
+        mastery_degree=degree, mastery_band=band, mastery_label=label,
+        wrong_items=wrong_items, stuck_items=stuck_items, mistake_items=mistake_items,
+        last_evidence_at=last_at, run_ids=[run.id for run in runs],
+        refs=refs, sources=sources,
     )
     flags = EvidenceFlags(
         verified=False, in_progress=False,
         observed_difficulty=bool(wrong_total or stuck_rows or mistake_rows or review_due),
         pending_verification=bool(answered or runs),
-        missing_records=not bool(mastery_rows or wrong_rows or stuck_rows or mistake_rows or review_rows or runs),
+        missing_records=not bool(mastery_rows or records or stuck_rows or mistake_rows or review_rows or runs),
     )
     priority = round((1 - min(degree / 5, 1)) * 2 + wrong_total * 2
                      + len(stuck_rows) * 3 + len(mistake_rows) * 2 + review_due, 2)
@@ -305,6 +447,9 @@ def build_section_status(section: dict, chapter: dict, capability: Capability | 
                          progress: ChapterSectionProgress, priority: float) -> SectionStatus:
     """纯函数：把单节来源证据、任务进展和能力就绪组装为可展示状态。"""
     status, flags = _status_and_flags(evidence, progress)
+    evidence = evidence.model_copy(update={
+        "evidence_strength": _evidence_strength(evidence, flags, progress),
+    })
     recommendation = _recommendation(flags, progress, evidence, readiness.can_verify)
     if recommendation is not None:
         recommendation = recommendation.model_copy(update={"priority": round(priority, 2)})
@@ -315,7 +460,8 @@ def build_section_status(section: dict, chapter: dict, capability: Capability | 
         chapter_name=str(chapter.get("name") or ""),
         capability_id=capability.capability_id if capability else None,
         readiness=readiness, status=status, flags=flags, evidence=evidence,
-        progress=progress, recommendation=recommendation,
+        progress=progress, conclusion=_section_conclusion(evidence, flags, progress),
+        recommendation=recommendation,
     )
 
 
@@ -343,21 +489,147 @@ def _ordered_recommendations(sections: list[SectionStatus]) -> list[SectionStatu
     return [section for _, section in with_rec]
 
 
+def _focus_label(section: SectionStatus) -> str:
+    parts = []
+    if section.evidence.wrong_total:
+        parts.append(f"错题 {section.evidence.wrong_total}")
+    if section.evidence.open_stuck:
+        parts.append(f"卡点 {section.evidence.open_stuck}")
+    if section.evidence.active_mistakes:
+        parts.append(f"错题共性 {section.evidence.active_mistakes}")
+    if section.evidence.review_due:
+        parts.append(f"到期复习 {section.evidence.review_due}")
+    if not parts and section.flags.in_progress:
+        parts.append("任务进行中")
+    return f"{section.section_name}：{' / '.join(parts)}" if parts else section.section_name
+
+
+def _chapter_metrics(sections: list[SectionStatus]) -> dict:
+    evidence_sections = sum(not section.flags.missing_records for section in sections)
+    recent_answered = sum(section.evidence.recent_answered for section in sections)
+    recent_correct = sum(section.evidence.recent_correct for section in sections)
+    recent_accuracy = _recent_accuracy(recent_answered, recent_correct)
+    tracked = [section for section in sections if section.evidence.mastery_band != "untracked"]
+    average_mastery = (round(sum(section.evidence.mastery_degree for section in tracked) / len(tracked), 2)
+                       if tracked else None)
+    verified = sum(section.flags.verified for section in sections)
+    if not evidence_sections:
+        strength = "insufficient"
+    elif verified:
+        strength = "strong"
+    elif evidence_sections >= max(1, len(sections) // 2):
+        strength = "medium"
+    else:
+        strength = "weak"
+    recorded = [section for section in sections if not section.flags.missing_records]
+    focus = [_focus_label(section) for section in _ordered_recommendations(recorded)
+             if section.flags.observed_difficulty or section.flags.in_progress][:3]
+    if not focus:
+        focus = [_focus_label(section) for section in _ordered_recommendations(recorded)[:3]]
+    return {
+        "evidence_sections": evidence_sections,
+        "recent_answered": recent_answered,
+        "recent_correct": recent_correct,
+        "recent_accuracy": recent_accuracy,
+        "average_mastery": average_mastery,
+        "mastery_sections": len(tracked),
+        "evidence_strength": strength,
+        "focus_items": focus,
+    }
+
+
+def _chapter_conclusion(chapter_name: str, sections: list[SectionStatus], metrics: dict) -> str:
+    if not metrics["evidence_sections"]:
+        return "本章尚无作答、任务或复习记录，暂不能判断掌握程度。"
+    verified = sum(section.flags.verified for section in sections)
+    total = len(sections)
+    recent = (f"近期正确率 {_pct(metrics['recent_accuracy'])}（{metrics['recent_answered']} 题）"
+              if metrics["recent_answered"] else "近期无判分作答")
+    mastery = (f"掌握度账本覆盖 {metrics['mastery_sections']} 节，平均 {metrics['average_mastery']}/5"
+               if metrics["average_mastery"] is not None else "暂无掌握度记录")
+    head = (f"本章 {metrics['evidence_sections']}/{total} 节有记录，{verified} 节独立通过；"
+            f"{mastery}；{recent}。")
+    if metrics["focus_items"]:
+        head += f"主要问题：{'；'.join(metrics['focus_items'][:2])}。"
+    if verified == total and not metrics["focus_items"]:
+        head += "整章已有独立验证证据，可做综合题巩固。"
+    elif not verified:
+        head += "目前有学习记录，但还没有独立通过证据，不能据此判定已掌握。"
+    return head
+
+
+def _course_strength(learner: CourseStatusLearner) -> str:
+    if not learner.has_records:
+        return "insufficient"
+    if learner.verified:
+        return "strong"
+    if learner.total and learner.evidence_coverage >= max(1, learner.total // 2):
+        return "medium"
+    if learner.evidence_coverage:
+        return "weak"
+    return "insufficient"
+
+
+def _course_conclusions(learner: CourseStatusLearner, chapters: list[ChapterStatus]) -> list[str]:
+    if not learner.has_records:
+        return [
+            "整门课尚无作答、任务或复习记录，暂时不能判断任何小节的掌握程度。",
+            "这不是“基础差”，而是证据不足；先完成一次阅读/练习或从学习路线开始。",
+        ]
+    conclusions = [
+        f"独立验证覆盖 {learner.verified}/{learner.total} 个小节；"
+        + ("目前还不能确认任何小节的稳定掌握。" if not learner.verified
+           else "已通过的小节可作为当前掌握依据，其余仍需补证据。"),
+        f"有记录的小节 {learner.evidence_coverage}/{learner.total}；"
+        f"近期作答 {learner.recent_answered} 题，正确率 {_pct(learner.recent_accuracy)}。",
+    ]
+    if learner.mastery_sections:
+        conclusions.append(
+            f"掌握度账本覆盖 {learner.mastery_sections} 节，平均 {learner.average_mastery}/5；"
+            "这是账本口径，不等于教学结论。"
+        )
+    else:
+        conclusions.append("暂无可用的掌握度账本记录；现有作答只能说明接触过，不能判定掌握。")
+    focus = []
+    for chapter in chapters:
+        if chapter.focus_items:
+            focus.append(f"{chapter.chapter_name}（{chapter.focus_items[0]}）")
+    if focus:
+        conclusions.append("主要问题集中在：" + "；".join(focus[:3]) + "。")
+    if learner.unevaluated:
+        conclusions.append(f"仍有 {learner.unevaluated} 个小节证据不足，暂不能评估。")
+    return conclusions[:4]
+
+
 def build_course_status(course, chapters: list[ChapterStatus], captured_at: datetime,
                         window_days: int) -> CourseStatus:
     """纯函数：聚合章节为整课学情；证据版本只依赖状态和计数。"""
     sections = [section for chapter in chapters for section in chapter.sections]
+    tracked = [section for section in sections if section.evidence.mastery_band != "untracked"]
+    recent_answered = sum(section.evidence.recent_answered for section in sections)
+    recent_correct = sum(section.evidence.recent_correct for section in sections)
+    review_total = sum(section.evidence.review_total for section in sections)
+    review_due = sum(section.evidence.review_due for section in sections)
     learner = CourseStatusLearner(
         **_category_counts(sections).model_dump(),
         answered=sum(section.evidence.answered for section in sections),
         correct=sum(section.evidence.correct for section in sections),
         wrong_total=sum(section.evidence.wrong_total for section in sections),
         wrong_recent=sum(section.evidence.wrong_recent for section in sections),
+        recent_answered=recent_answered, recent_correct=recent_correct,
+        recent_accuracy=_recent_accuracy(recent_answered, recent_correct),
         open_stuck=sum(section.evidence.open_stuck for section in sections),
         active_mistakes=sum(section.evidence.active_mistakes for section in sections),
-        review_due=sum(section.evidence.review_due for section in sections),
+        review_total=review_total, review_due=review_due,
+        review_stability=(round((review_total - review_due) / review_total, 4)
+                          if review_total else None),
+        evidence_coverage=sum(not section.flags.missing_records for section in sections),
+        average_mastery=(round(sum(section.evidence.mastery_degree for section in tracked) / len(tracked), 2)
+                         if tracked else None),
+        mastery_sections=len(tracked),
         has_records=any(section.evidence.sources for section in sections),
     )
+    learner.evidence_strength = _course_strength(learner)
     suggestions = _ordered_recommendations(sections)[:MAX_SUGGESTIONS]
     version_payload = [
         {
@@ -366,8 +638,10 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
             "counts": [
                 section.evidence.answered, section.evidence.correct,
                 section.evidence.wrong_total, section.evidence.wrong_recent,
+                section.evidence.recent_answered, section.evidence.recent_correct,
                 section.evidence.open_stuck, section.evidence.active_mistakes,
                 section.evidence.review_total, section.evidence.review_due,
+                section.evidence.mastery_band, section.evidence.evidence_strength,
                 section.evidence.run_ids,
             ],
             "last": _iso(section.evidence.last_evidence_at),
@@ -383,8 +657,8 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
                        count=learner.answered,
                        last_at=_max_dt([section.evidence.last_evidence_at for section in sections
                                         if "mastery" in section.evidence.sources])),
-        EvidenceSource(id="exercise_record", label="错题记录",
-                       count=learner.wrong_total,
+        EvidenceSource(id="exercise_record", label="作答记录",
+                       count=learner.answered,
                        last_at=_max_dt([section.evidence.last_evidence_at for section in sections
                                         if "exercise_record" in section.evidence.sources])),
         EvidenceSource(id="stuck_point", label="开放卡点",
@@ -412,22 +686,22 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
             window_days=window_days, learner=learner, sources=sources,
         )
     next_step = suggestions[0] if suggestions else None
+    conclusions = _course_conclusions(learner, chapters)
     message = (
         f"已读取 {len(chapters)} 章 {len(sections)} 个小节；"
         f"已验证 {learner.verified}、进行中 {learner.in_progress}、"
         f"观察到困难 {learner.observed_difficulty}、待验证 {learner.pending_verification}、"
         f"尚无记录 {learner.unevaluated}。"
     )
-    if next_step:
-        message += f"下一步建议：{next_step.section_name}。"
-    else:
-        message += "当前没有待推进的小节。"
+    if conclusions:
+        message += conclusions[0]
     return CourseStatus(
         status="resolved", message=message,
         course_id=int(course.course_id), course_name=str(course.course_name),
         captured_at=captured_at, evidence_version=evidence_version,
         window_days=window_days, learner=learner, sources=sources,
-        chapters=chapters, suggestions=suggestions, next_step=next_step,
+        chapters=chapters, conclusions=conclusions,
+        suggestions=suggestions, next_step=next_step,
     )
 
 
@@ -483,12 +757,16 @@ async def _load_context(db, student: int, course_id: int,
 
         counts = _category_counts(chapter_sections)
         recommended = _ordered_recommendations(chapter_sections)
+        metrics = _chapter_metrics(chapter_sections)
+        chapter_name = str(chapter.get("name") or "")
         chapter_status = ChapterStatus(
             chapter_uid=str(chapter.get("uid") or ""),
-            chapter_name=str(chapter.get("name") or ""),
+            chapter_name=chapter_name,
             progress=summary_progress(chapter_sections),
             counts=counts, sections=chapter_sections,
             recommended_section_uid=recommended[0].section_uid if recommended else None,
+            **metrics,
+            conclusion=_chapter_conclusion(chapter_name, chapter_sections, metrics),
         )
         chapters.append(chapter_status)
         chapter_map[chapter_status.chapter_uid] = chapter_status

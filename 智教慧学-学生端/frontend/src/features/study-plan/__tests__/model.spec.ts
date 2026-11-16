@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { CourseStatusLearner, StudyPlanRead, StudyPlanStep } from '@/api/studyPlan'
 import {
-  categoryCards, hasAnyRecords, navigationLocation, planNextStepText,
-  planProgressText, sectionNavigationLocation, stepReadinessText, weeklyMinutesLabel,
+  bandForScore, categoryCards, evidenceCoverageText, evidenceStrengthLabels,
+  formatPercent, hasAnyRecords, masteryBandLabels, masteryScore,
+  navigationLocation, planNextStepText, planProgressText,
+  sectionNavigationLocation, stepReadinessText, verificationCoverageText,
+  weeklyMinutesLabel,
 } from '../model'
 
 function learner(overrides: Partial<CourseStatusLearner> = {}): CourseStatusLearner {
   return {
     total: 47, verified: 2, in_progress: 1, observed_difficulty: 3,
     pending_verification: 4, unevaluated: 37, answered: 12, correct: 8,
-    wrong_total: 4, wrong_recent: 2, open_stuck: 1, active_mistakes: 1,
-    review_due: 2, has_records: true, ...overrides,
+    wrong_total: 4, wrong_recent: 2, recent_answered: 8, recent_correct: 6,
+    recent_accuracy: 0.75, open_stuck: 1, active_mistakes: 1,
+    review_total: 5, review_due: 2, review_stability: 0.6,
+    evidence_coverage: 10, average_mastery: 2.8, mastery_sections: 6,
+    evidence_strength: 'weak', has_records: true, ...overrides,
   }
 }
 
@@ -95,5 +101,21 @@ describe('study plan model', () => {
       has_records: false, answered: 0, wrong_total: 0, open_stuck: 0,
       active_mistakes: 0, review_due: 0,
     }))).toBe(false)
+  })
+
+  it('explains mastery, evidence strength and coverage without fake precision', () => {
+    expect(bandForScore(0.8)).toBe('weak')
+    expect(bandForScore(2.1)).toBe('developing')
+    expect(bandForScore(3.2)).toBe('solid')
+    expect(bandForScore(4.4)).toBe('proficient')
+    expect(bandForScore(null)).toBe('untracked')
+    expect(masteryBandLabels.solid).toBe('基本掌握')
+    expect(evidenceStrengthLabels.insufficient).toBe('证据不足')
+    expect(formatPercent(0.756)).toBe('76%')
+    expect(formatPercent(null)).toBe('—')
+    expect(masteryScore(3.2)).toBe('3.2 / 5')
+    expect(masteryScore(null)).toBe('—')
+    expect(evidenceCoverageText(learner())).toBe('10/47 节有记录')
+    expect(verificationCoverageText(learner())).toBe('2/47 节独立通过')
   })
 })

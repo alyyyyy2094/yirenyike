@@ -1,44 +1,21 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import StudyPlanPanel from '@/features/study-plan/StudyPlanPanel.vue'
 import CourseStatusPanel from '@/features/study-plan/CourseStatusPanel.vue'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
-import { formatCapturedAt, planProgressText } from '@/features/study-plan/model'
+import { formatCapturedAt } from '@/features/study-plan/model'
 
 const {
-  courses, courseId, status, visiblePlan, activePlan, capturedAt, loading, statusError,
-  planError, generating, confirming, loadCourses, loadStatus, loadPlan, loadAll,
-  generateDraft, confirmPlan, archiveDraft, openPlanStep, openSection,
+  router, courses, courseId, status, capturedAt, loading, statusError,
+  loadCourses, loadStatus,
 } = useStudyPlan()
 
 async function refresh() {
-  await loadAll()
-}
-
-async function generate(payload: { goal: string; weeklyMinutes: number; deadline: string | null }) {
-  const result = await generateDraft(payload.goal, payload.weeklyMinutes, payload.deadline)
-  if (result) ElMessage.success('已生成学习路线草案，请核对后确认。')
-}
-
-async function confirm() {
-  const result = await confirmPlan()
-  if (result) ElMessage.success('学习路线已确认；可以从任一步进入对话工作台。')
-}
-
-async function archive() {
-  const result = await archiveDraft()
-  if (result) ElMessage.success('草案已归档，当前学习路线不受影响。')
-}
-
-function openStep(stepId: number) {
-  if (visiblePlan.value) openPlanStep(visiblePlan.value, stepId)
+  await loadStatus()
 }
 
 onMounted(async () => {
   await loadCourses()
-  if (!courseId.value) return
-  await loadAll()
+  if (courseId.value) await loadStatus()
 })
 </script>
 
@@ -49,13 +26,14 @@ onMounted(async () => {
         <div>
           <h1 class="page-title">课程学情</h1>
           <p class="page-sub">
-            先看整门课的证据，再确认一条学习路线；计划只做导航，学习仍从对话工作台开始。
+            这一页只回答“我现在处于什么状态、哪里会、哪里不会、证据够不够”。
+            开始、继续、复习和本周安排在学习路线页。
           </p>
         </div>
         <div class="page-actions">
           <label v-if="courses.length" class="course-select">
             <span>课程</span>
-            <select v-model="courseId" @change="loadAll">
+            <select v-model="courseId" @change="loadStatus">
               <option v-for="course in courses" :key="course.course_id" :value="course.course_id">
                 {{ course.course_name }}
               </option>
@@ -65,7 +43,7 @@ onMounted(async () => {
           <button class="aly-btn-ghost" :disabled="loading" @click="refresh">
             {{ loading ? '刷新中…' : '刷新学情' }}
           </button>
-          <router-link class="aly-btn-ghost" to="/student/plan">进入对话工作台</router-link>
+          <button class="aly-btn" @click="router.push('/student/route')">查看学习路线</button>
         </div>
       </header>
 
@@ -74,40 +52,22 @@ onMounted(async () => {
         <router-link class="aly-btn-ghost" to="/student/library">去知识库</router-link>
       </section>
 
-      <div v-else class="study-grid">
+      <template v-else>
         <CourseStatusPanel
           :status="status"
           :loading="loading"
           :error="statusError"
-          @section="openSection"
           @retry="loadStatus"
+          @route="router.push('/student/route')"
         />
-        <div class="plan-column">
-          <StudyPlanPanel
-            :status="status"
-            :plan="visiblePlan"
-            :loading="loading"
-            :generating="generating"
-            :confirming="confirming"
-            :error="planError"
-            @generate="generate"
-            @confirm="confirm"
-            @archive="archive"
-            @step="openStep($event.id)"
-            @retry="loadPlan"
-          />
-          <section class="aly-panel plan-tip">
-            <h3>路线怎么用</h3>
-            <ul>
-              <li>章级入口先展示该章可选小节；节级入口直接定位到具体小节和建议动作。</li>
-              <li>已有匹配任务时进入「继续学习」；没有匹配任务时展示目标确认入口，不自动建任务。</li>
-              <li>独立验证通过后，路线和首页会按同一批学习证据更新；BFS 通过不会把第 6 章整章标为完成。</li>
-              <li>旧版「已有计划」仍可查看；旧计划项不参与新路线的启动、判分或完成校验。</li>
-            </ul>
-            <p v-if="activePlan" class="tip-progress">{{ planProgressText(activePlan) }}</p>
-          </section>
-        </div>
-      </div>
+        <section class="aly-panel study-next">
+          <div>
+            <h3>学情看完之后</h3>
+            <p>路线页会根据这份学情生成可确认的章节/小节安排；计划只导航，不绑定任务。</p>
+          </div>
+          <button class="aly-btn" @click="router.push('/student/route')">去学习路线</button>
+        </section>
+      </template>
     </div>
   </div>
 </template>
@@ -116,19 +76,13 @@ onMounted(async () => {
 .study-page { display: flex; flex-direction: column; gap: 18px; }
 .page-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .page-title { margin: 0; font-size: 22px; font-weight: 800; color: var(--text-primary); }
-.page-sub { margin: 6px 0 0; font-size: 12px; line-height: 1.7; color: var(--text-tertiary); max-width: 720px; }
+.page-sub { margin: 6px 0 0; font-size: 12px; line-height: 1.7; color: var(--text-tertiary); max-width: 760px; }
 .page-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .course-select { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-secondary); }
 .course-select select { border: 1px solid var(--bg-divider); border-radius: var(--radius-sm); padding: 5px 8px; background: var(--bg-content); color: var(--text-primary); font: inherit; }
 .captured { font-size: 10px; color: var(--text-tertiary); }
-.study-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.plan-column { display: flex; flex-direction: column; gap: 16px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 20px; color: var(--text-secondary); }
-.plan-tip h3 { margin: 0 0 8px; font-size: 13px; color: var(--text-primary); }
-.plan-tip ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
-.plan-tip li { font-size: 11px; line-height: 1.7; color: var(--text-secondary); }
-.tip-progress { margin: 10px 0 0; font-size: 11px; color: var(--color-primary); font-weight: 700; }
-@media (max-width: 980px) {
-  .study-grid { grid-template-columns: 1fr; }
-}
+.study-next { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.study-next h3 { margin: 0 0 4px; font-size: 13px; color: var(--text-primary); }
+.study-next p { margin: 0; font-size: 11px; line-height: 1.7; color: var(--text-tertiary); }
 </style>

@@ -45,7 +45,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/targets/resolve', desc: '通用目标只读解析：课程图稳定 UID、小节、审核能力、可见资源就绪与目标卡本人证据 learner；近邻动作/方法拒绝；前端已接入目标选择、就绪与证据展示', status: 'live' },
   { method: 'POST', path: '/learning/chapters/summary', desc: '章节只读汇总与单节任务序列：小节就绪、本人证据、完成/进行中/未开始与推荐顺序；新增 route 阶段/时间估算/里程碑，每步仍是一个 node:<小节UID> 任务', status: 'live' },
   { method: 'POST', path: '/learning/courses/route', desc: '课程只读路线：批量聚合全章或 chapter_uids 所选章、个人证据摘要、总分钟/预计次数与全局下一步；接口保留，当前工作台在确认目标后使用已确认路线，每步仍是单节任务', status: 'live' },
-  { method: 'POST', path: '/learning/courses/status', desc: '整课学情：按本人掌握度/错题/卡点/错题共性/到期复习/任务状态分类为已验证、进行中、观察到困难、待验证、尚无记录；带采集时间、来源、少量引用与证据版本；零模型、不写账本', status: 'live' },
+  { method: 'POST', path: '/learning/courses/status', desc: '整课学情：按本人掌握度/错题/卡点/错题共性/到期复习/任务状态分类为已验证、进行中、观察到困难、待验证、尚无记录；补充掌握度分档、近期正确率、证据强度、错题/卡点摘要和整课/章节/小节结论；零模型、不写账本', status: 'live' },
   { method: 'POST', path: '/learning/navigation/resolve', desc: '学习路线导航：章级展示可选小节，节级定位稳定 UID 与建议动作；有匹配任务返回 run_id，未匹配只返回目标确认入口；不建任务、不自动换节', status: 'live' },
   { method: 'POST', path: '/learning/study-plans/draft', desc: '按课程学情生成确定性路线草案：排除已独立验证小节，按继续/薄弱/新内容/验证排序，保存生成时证据快照；不建任务、不写学习账本', status: 'live' },
   { method: 'POST', path: '/learning/study-plans/{plan_id}/confirm', desc: '确认本人路线草案为当前计划；旧 active 版本保留 superseded，同版本重复确认幂等；计划只导航，不绑定任务', status: 'live' },

@@ -1,6 +1,6 @@
 import type {
-  CourseStatusLearner, NavigationAction, NavigationStage, PlanStatus,
-  SectionStatusKind, StudyPlanRead, StudyPlanStep,
+  CourseStatusLearner, EvidenceStrength, MasteryBand, NavigationAction,
+  NavigationStage, PlanStatus, SectionStatusKind, StudyPlanRead, StudyPlanStep,
 } from '@/api/studyPlan'
 
 export const statusLabels: Record<SectionStatusKind, string> = {
@@ -30,6 +30,60 @@ export const planStatusLabels: Record<PlanStatus, string> = {
   active: '当前路线',
   superseded: '已被新草案替代',
   archived: '已归档',
+}
+
+export const masteryBandLabels: Record<MasteryBand, string> = {
+  untracked: '暂无记录',
+  weak: '薄弱',
+  developing: '发展中',
+  solid: '基本掌握',
+  proficient: '熟练',
+}
+
+export const masteryBandTones: Record<MasteryBand, string> = {
+  untracked: 'muted',
+  weak: 'orange',
+  developing: 'blue',
+  solid: 'pink',
+  proficient: 'green',
+}
+
+export const evidenceStrengthLabels: Record<EvidenceStrength, string> = {
+  strong: '证据强',
+  medium: '证据中',
+  weak: '证据弱',
+  insufficient: '证据不足',
+}
+
+export const evidenceStrengthTones: Record<EvidenceStrength, string> = {
+  strong: 'green',
+  medium: 'pink',
+  weak: 'orange',
+  insufficient: 'muted',
+}
+
+export function formatPercent(value: number | null | undefined): string {
+  return value == null ? '—' : `${Math.round(value * 100)}%`
+}
+
+export function bandForScore(value: number | null | undefined): MasteryBand {
+  if (value == null) return 'untracked'
+  if (value < 1.5) return 'weak'
+  if (value < 3) return 'developing'
+  if (value < 4) return 'solid'
+  return 'proficient'
+}
+
+export function masteryScore(value: number | null | undefined): string {
+  return value == null ? '—' : `${value} / 5`
+}
+
+export function evidenceCoverageText(learner: CourseStatusLearner): string {
+  return `${learner.evidence_coverage}/${learner.total} 节有记录`
+}
+
+export function verificationCoverageText(learner: CourseStatusLearner): string {
+  return `${learner.verified}/${learner.total} 节独立通过`
 }
 
 export interface CategoryCard {
@@ -89,6 +143,12 @@ export function weeklyMinutesLabel(minutes: number): string {
   if (minutes < 60) return `每周 ${minutes} 分钟`
   const hours = Math.round((minutes / 60) * 10) / 10
   return `每周约 ${hours} 小时`
+}
+
+export const studyRoutePath = '/student/route'
+
+export function routePlanLocation() {
+  return { path: studyRoutePath }
 }
 
 export function navigationLocation(plan: StudyPlanRead, step: StudyPlanStep) {
