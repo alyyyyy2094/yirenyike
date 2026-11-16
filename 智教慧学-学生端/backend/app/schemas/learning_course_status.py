@@ -136,6 +136,13 @@ class SectionRecommendation(BaseModel):
     can_verify: bool = False
 
 
+class MethodProgress(BaseModel):
+    method: str
+    label: str
+    capability_id: str
+    progress: ChapterSectionProgress
+
+
 class SectionStatus(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
 
@@ -149,6 +156,7 @@ class SectionStatus(BaseModel):
     flags: EvidenceFlags
     evidence: SectionEvidence
     progress: ChapterSectionProgress = Field(default_factory=ChapterSectionProgress)
+    methods: list[MethodProgress] = Field(default_factory=list)
     conclusion: str = ""
     recommendation: SectionRecommendation | None = None
 

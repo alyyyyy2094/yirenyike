@@ -62,6 +62,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/mcp', desc: '登录学生的只读 MCP 工具，提供公开教材检索、外部练习题型查询及分步演算', status: 'live' },
   { method: 'POST', path: '/learning/examples/resolve', desc: '对话绘图：Agent 只提取 BFS 边、起点和目标步骤，后端校验后调用 simulate_example；独立验证需先记受助，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
+  { method: 'POST', path: '/learning/workspace/copilot', desc: '可选学习副驾：核对 BFS、计数器循环队列、二叉树中序遍历的已给步骤；读取本人已提交回执和公开教材索引，返回已有任务或待确认目标；不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/runs', desc: '本人任务列表；summary=true 轻量分页；resumable=true 仅返回可继续的任务及下一活动类型，无未提交题目正文或答案', status: 'live' },
   { method: 'GET', path: '/learning/sources/stuck-points/{source_id}', desc: '核对本人未解决卡点、当前课程图及已接入专题，返回来源版本；只读零模型', status: 'live' },
   { method: 'GET', path: '/learning/sources/skill-tree', desc: '核对本人课程图、原目标/当前站UID及完整先修结构，返回已有专题来源版本；只读零模型', status: 'live' },

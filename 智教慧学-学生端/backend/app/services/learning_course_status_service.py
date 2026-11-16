@@ -27,7 +27,7 @@ from app.core.account_scope import visible
 from app.schemas.learning_chapter import ChapterEvidence, ChapterProgress, ChapterSectionProgress
 from app.schemas.learning_course_status import (
     ChapterStatus, CourseStatus, CourseStatusLearner, CourseStatusRequest,
-    EvidenceFlags, EvidenceItem, EvidenceSource, NavigationAction, NavigationExistingRun,
+    EvidenceFlags, EvidenceItem, EvidenceSource, MethodProgress, NavigationAction, NavigationExistingRun,
     NavigationRequest, NavigationResponse, NavigationSection, NavigationStage,
     NavigationTarget, NodeMastery, SectionEvidence, SectionRecommendation,
     SectionStatus, StudyCategoryCounts, StudyPlanDiff, StudyPlanDraftRequest,
@@ -45,10 +45,12 @@ from app.services.learning_chapter_service import (
     sections_for_chapter,
 )
 from app.services.learning_run_service import LearningRunService, now
+from app.services.learning_goal_capabilities import METHOD_IDS
+from app.services.learning_goal_focus import METHOD_CAPABILITIES, METHOD_NAMES
 from app.services.learning_target_service import (
     GraphIndex, build_index, explicit_section_titles,
 )
-from app.services.learning_verification_rules import has_verification_rule
+from app.services.learning_verification_rules import has_verification_rule, method_rule_id
 
 STAGE_RANK: dict[str, int] = {"continue": 0, "weak": 1, "new": 2, "verify": 3}
 WEEKLY_DEFAULT = 120
@@ -499,6 +501,31 @@ def _recommendation(flags: EvidenceFlags, progress: ChapterSectionProgress,
     )
 
 
+def method_progress(section_uid: str, capability: Capability | None, runs: list[RunSnapshot]) -> list[MethodProgress]:
+    """方法证据按冻结身份核对，小节汇总仍保持原口径。"""
+    if not capability:
+        return []
+    result = []
+    for method, parent in METHOD_CAPABILITIES.items():
+        if parent != capability.capability_id:
+            continue
+        rule = method_rule_id(parent, method)
+        if not rule:
+            continue
+        identity = METHOD_IDS.get(method, f"{parent}:{method}")
+        matched = []
+        for run in runs:
+            data = run.planning_input or {}
+            frozen = data.get("goal_capability") or {}
+            if (data.get("general_method") == method and
+                tuple(frozen.get(key) for key in ("capability_id", "version", "section_uid", "method", "rule_id", "reading_only"))
+                    == (identity, capability.version, section_uid, method, rule, False)):
+                matched.append(run)
+        result.append(MethodProgress(method=method, label=METHOD_NAMES[method], capability_id=identity,
+                                     progress=section_progress(matched, capability, method_specific=True)))
+    return result
+
+
 def build_section_status(section: dict, chapter: dict, capability: Capability | None,
                          readiness: TargetReadiness, evidence: SectionEvidence,
                          progress: ChapterSectionProgress, priority: float) -> SectionStatus:
@@ -833,6 +860,7 @@ async def _load_context(db, student: int, course_id: int,
             status = build_section_status(
                 section, chapter, capability, summary.readiness, evidence, progress, priority,
             )
+            status.methods = method_progress(section_uid, capability, section_runs)
             chapter_sections.append(status)
             section_map[status.section_uid] = (ChapterStatus(
                 chapter_uid=str(chapter.get("uid") or ""),

@@ -5,6 +5,23 @@ from app.core.config import settings
 
 
 class PlanningClient:
+    async def workspace_step(self, student: int, payload: dict) -> dict:
+        if not settings.PLANNING_AGENT_URL:
+            raise HTTPException(503, "副驾 Agent 尚未配置")
+        try:
+            async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=12) as client:
+                response = await client.post(settings.PLANNING_AGENT_URL.rstrip("/") + "/workspace/step",
+                    json={**payload, "student_id": str(student)},
+                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)})
+                if response.status_code != 200 or len(response.content) > 30_000:
+                    raise ValueError
+                result = response.json()
+                if not isinstance(result, dict) or not isinstance(result.get("decision"), dict):
+                    raise ValueError
+                return result
+        except (httpx.HTTPError, ValueError, TypeError):
+            raise HTTPException(503, "副驾模型暂不可用；正式学习仍可继续。") from None
+
     async def replan_local(self, payload):
         if not settings.PLANNING_AGENT_URL:
             raise HTTPException(503, '局部规划未配置')

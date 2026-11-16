@@ -28,6 +28,8 @@ from .drawing_intent import (
     DrawingIntentContext, DrawingIntentInput, DrawingIntentRun, LlmDrawingIntentAgent,
 )
 from .role_registry import describe_service
+from .workspace_step import WorkspaceStepInput, decide_workspace_step
+from .shared import RoleRejected
 from .shared import CallBudget, CompletionPolicy, Contract, Identifier, ProposalBasis, TrustedContext
 
 
@@ -168,6 +170,20 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
         if x_student_id != payload.context.student_id:
             raise HTTPException(403, '可信委托与调用账号不一致')
         return await drawer.extract(payload.model_input, payload.context)
+
+    @app.post("/workspace/step")
+    async def workspace_step(payload: WorkspaceStepInput, x_service_token: str = Header(default=""),
+                             x_student_id: str = Header(default="")):
+        if not token.get_secret_value() or not hmac.compare_digest(x_service_token, token.get_secret_value()):
+            raise HTTPException(401, "服务认证失败")
+        if x_student_id != payload.student_id:
+            raise HTTPException(403, "可信委托与调用账号不一致")
+        if not settings.api_key.get_secret_value():
+            raise HTTPException(503, "模型尚未配置")
+        try:
+            return await decide_workspace_step(settings, payload)
+        except (RoleRejected, ValueError):
+            raise HTTPException(503, "副驾模型暂不可用或未返回有效动作。") from None
 
     @app.get("/health")
     async def health():

@@ -5,7 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import ValidationError
 
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.services.learning_tool_access import require_answer_tool_access
 from app.services.learning_tool_service import TOOLS
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -30,7 +32,7 @@ async def no_stream(request: Request):
 
 
 @router.post("/mcp")
-async def learning_mcp(request: Request):
+async def learning_mcp(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     _check_origin(request)
     if request.headers.get("mcp-protocol-version", VERSION) not in SUPPORTED_VERSIONS:
         raise HTTPException(400, "不支持此 MCP 版本。")
@@ -80,7 +82,10 @@ async def learning_mcp(request: Request):
             return error(-32602, "找不到此学习工具。")
         _, schema, run = TOOLS[name]
         try:
-            value = run(schema.model_validate(params.get("arguments", {})))
+            args = schema.model_validate(params.get("arguments", {}))
+            if name == "simulate_example":
+                await require_answer_tool_access(db, user["id"])
+            value = run(args)
             result = {"structuredContent": value, "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
         except ValidationError:
             result = {"isError": True, "content": [{"type": "text", "text": "输入格式不符合要求，请检查工具参数。"}]}

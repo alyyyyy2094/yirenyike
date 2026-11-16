@@ -312,6 +312,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
                   </span>
                 </div>
                 <p class="section-conclusion">{{ section.conclusion }}</p>
+                <div v-if="section.methods?.some(item => item.progress.run_id)" class="focus-row" aria-label="方法级进展">
+                  <template v-for="item in section.methods" :key="item.capability_id">
+                    <span v-if="item.progress.run_id" class="focus-chip">
+                      {{ item.label }} · {{ item.progress.verification_status === 'verified' ? '已独立验证' : '进行中' }}
+                    </span>
+                  </template>
+                </div>
                 <ul v-if="hasItems(section)" class="evidence-items">
                   <li v-for="item in sectionItems(section)" :key="item.id">
                     <span class="evidence-title">{{ item.title }}</span>

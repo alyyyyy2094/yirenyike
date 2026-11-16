@@ -17,6 +17,12 @@ def parse_tree(body):
         if not match or match[1] in nodes:
             raise ValueError('节点格式错误或重复定义')
         nodes[match[1]] = tuple(None if value == '空' else value for value in match.groups()[1:])
+    validate_tree(root, nodes)
+    return root, nodes
+
+
+def validate_tree(root, nodes):
+    """验证有根二叉树，供审核题干和学生树结构复用。"""
     if root not in nodes:
         raise ValueError('根节点未定义')
     parents = {name: 0 for name in nodes}
@@ -42,7 +48,6 @@ def parse_tree(body):
     check(root)
     if visited != nodes.keys():
         raise ValueError('存在根不可达的节点')
-    return root, nodes
 
 
 def inorder_problem(source, receipt):

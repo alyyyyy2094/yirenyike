@@ -53,7 +53,7 @@ const conversationGoalCard = ref<InstanceType<typeof GoalCard> | null>(null)
 const {
   compose, blocked: composerBlocked, error: composerError, input: conversationInput, messages: conversationMessages,
   questionCard, timeline, sessionTurns, placeholder, validation, helpRequest, selectedReply, sendState, activityExample,
-  fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply,
+  fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply, copilotMode, openCopilotProposal,
 } = useWorkspaceConversation(workspace, () => conversationGoalCard.value?.confirm())
 function submitMessage(event?: KeyboardEvent) {
   if (event?.isComposing || event?.shiftKey || event?.keyCode === 229) return
@@ -314,7 +314,12 @@ onBeforeUnmount(() => {
                 <div class="conversation-user"><span>你</span><p>{{ turn.local.text }}</p></div>
                 <div class="conversation-reply" :class="{ 'conversation-resource-reply': turn.local.example || turn.local.reference }">
                   <div class="conversation-reply-label"><Sparkles :size="14" />学习助手</div>
-                  <LearningMarkdown v-if="turn.local.reply" :content="turn.local.reply" />
+                  <p v-if="turn.local.copilot">{{ turn.local.reply }}</p>
+                  <LearningMarkdown v-else-if="turn.local.reply" :content="turn.local.reply" />
+                  <button v-if="turn.local.proposal" type="button" class="ws-btn" :disabled="composerBlocked"
+                    @click="openCopilotProposal(turn.local.proposal)">
+                    {{ turn.local.proposal.kind === 'resume' ? '继续已有任务' : '核对正式学习安排' }}
+                  </button>
                   <template v-if="turn.local.reference">
                     <p v-if="!turn.local.reference.sources.length">{{ turn.local.reference.clarification || '暂未找到匹配的公开教材。' }}</p>
                     <ul v-else class="conversation-sources" aria-label="公开教材搜索结果">
@@ -383,7 +388,17 @@ onBeforeUnmount(() => {
             <button type="button" :disabled="composerBlocked" @click="sendSuggestion(activityExample || currentRun ? '查一下教材' : '查 BFS 教材')">
               <BookOpen :size="14" />查教材
             </button>
+            <button type="button" class="ws-btn" :aria-pressed="copilotMode" :disabled="composerBlocked"
+              @click="copilotMode = !copilotMode">{{ copilotMode ? '切回正式学习' : '问学习副驾' }}</button>
             <label v-if="currentRun"><input v-model="relatedSources" type="checkbox" :disabled="composerBlocked" /> 参考相关资料</label>
+          </div>
+          <div v-if="copilotMode && !validation" class="conversation-tools" aria-label="步骤核对模板">
+            <button type="button" :disabled="composerBlocked"
+              @click="fill('核对步骤 BFS\n边：A-B,A-C,B-D,C-D\n起点：A\n邻点 A：C,B\n第3步：C')">填入 BFS 核对模板</button>
+            <button type="button" :disabled="composerBlocked"
+              @click="fill('核对步骤 循环队列\n容量：3\n操作：1,2,出队,4\n第4步：front=1,rear=0,count=2')">填入循环队列核对模板</button>
+            <button type="button" class="aly-btn"
+              @click="fill('核对步骤 中序遍历\n根：A\n孩子 A：B,C\n孩子 B：空,D\n第2步：节点=B；栈=[A,B]；已访问=空')">填入中序遍历核对模板</button>
           </div>
           <button v-if="currentRun && timeline.length" type="button" class="conversation-current-link" @click="showCurrentActivity">
             <ArrowDown :size="14" />当前活动
