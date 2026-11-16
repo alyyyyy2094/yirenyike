@@ -1,8 +1,7 @@
-"""复习项与已有计划项来源核验；名字只经当前课程图出口解析，不另建归一化规则。
+"""复习来源核验；名字只经当前课程图出口解析，不另建归一化规则。
 
-两类来源都缺少完整图身份（复习项无图/课程列，计划项只有名字和生成时的 kg_id），
-因此必须先按当前课程图做唯一名字解析；解析不唯一或不在图中一律拒绝，不按名字猜挂。
-完成语义保持原样：复习自评与任务独立验证分开，计划项仍只由掌握度钩子核销。
+复习项缺少完整图身份，必须先按当前课程图做唯一名字解析；解析不唯一或不在图中一律拒绝，
+不按名字猜挂。复习自评与任务独立验证分开。旧版计划项来源已删除。
 """
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -11,7 +10,6 @@ from app.core.account_scope import visible
 from app.models.consolidation import ReviewItem
 from app.models.course import Course
 from app.models.learning_run import LearningTopic
-from app.models.plan import LearningPlan, PlanItem
 from app.models.question import Question
 from app.services.course_scope import load_scope
 from app.services.learning_catalog import digest, verify_catalog
@@ -94,40 +92,6 @@ async def review_prepare(db, student, item_id, course_id=None, verify=True):
         goal=f'我想学会{catalog.node_name}。'[:400]), binding
 
 
-async def _plan_pair(db, student, item_id):
-    item = (await db.execute(select(PlanItem).where(PlanItem.id == item_id)
-        .execution_options(populate_existing=True))).scalars().first()
-    plan = (await db.execute(select(LearningPlan).where(LearningPlan.id == item.plan_id,
-        LearningPlan.stu_id == student).execution_options(populate_existing=True))).scalars().first() \
-        if item is not None else None
-    if item is None or plan is None:
-        raise HTTPException(404, '计划项不存在或不可访问')
-    return plan, item
-
-
-def _plan_binding(plan, item, course, catalog):
-    binding = dict(kind='plan_item', plan_id=plan.id, id=item.id, course_id=course.course_id,
-        kg_id=catalog.kg_id, node_uid=catalog.node_uid, node_name=catalog.node_name, scope=catalog.scope)
-    binding['version'] = 'sha256:' + digest(dict(binding, plan_status=plan.status, item_status=item.status))
-    return binding
-
-
-async def plan_prepare(db, student, item_id, course_id=None, verify=True):
-    """生成计划项来源草稿；不核销计划项、不改掌握度。"""
-    plan, item = await _plan_pair(db, student, item_id)
-    if plan.status != 'active' or item.status != 'pending':
-        raise HTTPException(409, '该计划项已完成或计划已更新，请查看最新学习计划')
-    if course_id is not None and course_id != plan.course_id:
-        raise HTTPException(409, '计划项课程与本次目标不一致，请重新核对')
-    course, catalog = await _resolve(db, student, plan.course_id, item.kg_node_name, verify)
-    if plan.kg_id is not None and plan.kg_id != course.kg_id:
-        raise HTTPException(409, '计划生成时的课程图已变化，请重新生成学习计划')
-    binding = _plan_binding(plan, item, course, catalog)
-    return dict(source={key: binding[key] for key in ('kind', 'id', 'version')}, course_id=course.course_id,
-        scope=catalog.scope, node_name=catalog.node_name,
-        goal=f'我想学会{catalog.node_name}。'[:400]), binding
-
-
 def _state(binding, state, message):
     return dict(**binding, state=state, message=message, can_resolve=False)
 
@@ -145,22 +109,4 @@ async def review_public(db, run, binding):
     return _state(binding, 'available', '复习来源仍有效；复习自评与本次任务验证分别记录。')
 
 
-async def plan_public(db, run, binding):
-    """只读展示计划项来源状态；核销仍只由掌握度钩子完成。"""
-    try:
-        plan, item = await _plan_pair(db, run.stu_id, binding['id'])
-    except HTTPException as error:
-        if error.status_code not in (404, 409):
-            raise
-        return _state(binding, 'unavailable', '原计划项不存在或当前身份无法核验；任务历史保留，请查看最新学习计划。')
-    if item.status == 'done' or plan.status != 'active':
-        return _state(binding, 'resolved', '原计划项已完成或计划已更新；任务历史保留。')
-    try:
-        _, current = await plan_prepare(db, run.stu_id, binding['id'], run.course_id, verify=False)
-    except HTTPException as error:
-        if error.status_code not in (404, 409, 422, 503):
-            raise
-        return _state(binding, 'unavailable', '原计划项暂时无法核验；任务历史保留，请查看最新学习计划。')
-    if current != binding:
-        return _state(binding, 'changed', '计划项或知识点身份已变化；任务历史保留，请查看最新学习计划。')
-    return _state(binding, 'available', '计划项来源仍有效；完成与否仍由掌握度规则核销。')
+

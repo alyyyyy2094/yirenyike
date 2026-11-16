@@ -2,12 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, reactive, ref, type EffectScope } from 'vue'
 import { useLearningSourceGoal } from '../useLearningSourceGoal'
 
-const mocks = vi.hoisted(() => ({ route: { query: {} as Record<string, unknown> }, auth: { token: 'A' }, read: vi.fn(), stuck: vi.fn(), review: vi.fn(), plan: vi.fn(), replace: vi.fn() }))
+const mocks = vi.hoisted(() => ({ route: { query: {} as Record<string, unknown> }, auth: { token: 'A' }, read: vi.fn(), stuck: vi.fn(), review: vi.fn(), replace: vi.fn() }))
 vi.mock('vue-router', () => ({ useRoute: () => mocks.route, useRouter: () => ({ replace: mocks.replace }) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => mocks.auth }))
 vi.mock('@/api/learningRuns', () => ({ learningRunsApi: {
   skillSource: (params: unknown) => mocks.read(params), stuckSource: mocks.stuck,
-  reviewSource: mocks.review, planSource: mocks.plan } }))
+  reviewSource: mocks.review } }))
 const query = () => ({ from_skill: '1', module: '7', graphId: '6', skillTargetUid: 'target:uid', skillNodeUid: 'station:uid' })
 const source = { source: { kind: 'skill_tree', graph_id: 6, target_uid: 'target:uid', node_uid: 'station:uid', version: 'sha256:'+'a'.repeat(64) },
   course_id: 7, scope: 'stack.lifo', node_name: '栈', target_name: '原目标', target_id: 'target', goal: '我想学会栈。' }
@@ -15,7 +15,7 @@ let scope: EffectScope
 beforeEach(() => {
   mocks.route = reactive({ query: query() }); mocks.auth = reactive({ token: 'A' })
   mocks.read.mockReset().mockResolvedValue(source); mocks.stuck.mockReset()
-  mocks.review.mockReset(); mocks.plan.mockReset()
+  mocks.review.mockReset()
   mocks.replace.mockReset().mockImplementation(async value => { mocks.route.query = value.query })
   scope = effectScope()
 })
@@ -61,7 +61,7 @@ it('切号与变更目标后迟到来源不得回填，离页不回填', async (
   const request = state.readSource(); scope.stop(); done(source); await request
   expect(state.source.value).toBeNull()
 })
-it('复习与计划来源按参数读取，草稿与返回保留原入口', async () => {
+it('复习来源按参数读取，草稿与返回保留原入口', async () => {
   const reviewDraft = { source: { kind: 'review_item', id: 41, version: 'sha256:'+'b'.repeat(64) },
     course_id: 7, scope: 'binary_tree.inorder', node_name: '中序遍历', goal: '我想学会中序遍历。' }
   mocks.review.mockResolvedValue(reviewDraft)
@@ -71,20 +71,15 @@ it('复习与计划来源按参数读取，草稿与返回保留原入口', asyn
   expect(state.sourceKind.value).toBe('review_item')
   expect(state.goal.value).toBe('我想学会中序遍历。')
   expect(state.course.value).toBe(7)
-  mocks.plan.mockResolvedValue({ ...reviewDraft, source: { kind: 'plan_item', id: 7, version: 'sha256:'+'c'.repeat(64) } })
-  mocks.route.query = { from_plan: '7' }; await settle()
-  expect(mocks.plan).toHaveBeenCalledWith(7)
-  expect(state.sourceKind.value).toBe('plan_item')
-  expect(state.goal.value).toBe('我想学会中序遍历。')
 })
-it('复习/计划来源缺id、id非法或与其他来源混用时拒绝读取', async () => {
+it('复习来源缺id、id非法或与其他来源混用时拒绝读取', async () => {
   const state = start()
-  for (const bad of [{ from_review: '0' }, { from_review: 'x' }, { from_plan: '' },
-    { from_review: '1', from_plan: '2' }, { from_stuck: '3', from_review: '1' }]) {
+  for (const bad of [{ from_review: '0' }, { from_review: 'x' },
+    { from_stuck: '3', from_review: '1' }]) {
     mocks.route.query = bad; await settle()
     expect(state.sourceError.value, JSON.stringify(bad)).toContain('无效')
   }
-  expect(mocks.review).not.toHaveBeenCalled(); expect(mocks.plan).not.toHaveBeenCalled()
+  expect(mocks.review).not.toHaveBeenCalled()
 })
 it('编辑文字或改变UID时，旧响应不得覆盖当前输入/来源', async () => {
   let done!: (value: unknown) => void

@@ -82,13 +82,12 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
     <section v-if="currentRun?.source" class="ws-card run-source-card" aria-label="任务学习来源">
       <p v-if="currentRun.source.kind === 'skill_tree'">原目标：{{ currentRun.source.target_name }} · 当前站：{{ currentRun.source.node_name }}。{{ currentRun.source.message }}</p>
       <p v-else-if="currentRun.source.kind === 'review_item'">来源复习项：{{ currentRun.source.node_name }}。{{ currentRun.source.message }}</p>
-      <p v-else-if="currentRun.source.kind === 'plan_item'">来源计划项：{{ currentRun.source.node_name }}。{{ currentRun.source.message }}</p>
       <p v-else>来源卡点：{{ currentRun.source.node_name }}。{{ currentRun.source.message }}</p>
       <div class="ws-actions">
         <button :disabled="returning" @click="returnToSource"><RotateCcw :size="13" />{{ returning ? '正在核对原目标…' : returnRunLabel }}</button>
       </div>
       <p v-if="currentRun.source.kind === 'skill_tree' && currentRun.status === 'completed'" class="ws-muted">本次当前站验证通过；整条路径是否达标，以返回后的最新掌握度为准。</p>
-      <p v-if="['review_item', 'plan_item'].includes(currentRun.source.kind) && currentRun.status === 'completed'" class="ws-muted">本次验证通过；复习进度与计划核销仍以对应页面为准。</p>
+      <p v-if="currentRun.source.kind === 'review_item' && currentRun.status === 'completed'" class="ws-muted">本次验证通过；复习进度仍以今日复习页面为准。</p>
       <template v-if="currentRun.source.kind === 'stuck_point' && currentRun.source.can_resolve">
         <p>本次验证通过。请根据自己的理解，确认原来的困惑是否已经解决。</p>
         <label class="ws-confirm-check"><input v-model="sourceConfirm" type="checkbox" :disabled="disabled" />我确认原卡点已解决</label>

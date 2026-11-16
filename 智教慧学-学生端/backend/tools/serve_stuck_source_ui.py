@@ -17,7 +17,7 @@ from sqlalchemy import text
 PUBLIC_DIGEST_TABLES = ('learning_runs', 'learning_commands', 'learning_activities', 'learning_attempts',
     'learning_agent_calls', 'learning_agent_decisions', 'learning_resources', 'learning_topics', 'stuck_points',
     'exercise_records', 'student_knowledge_mastery', 'student_course_mastery', 'review_items',
-    'review_grade_log', 'plan_items', 'daily_profiles')
+    'review_grade_log', 'daily_profiles')
 
 
 async def business_digest(lab):

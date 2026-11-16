@@ -100,7 +100,7 @@ const capabilityNotes: { name: string; note: string }[] = [
             <label class="form-label">目标</label>
             <div class="form-body">
               <input v-model="form.goal" type="text" maxlength="255" class="form-input" placeholder="如：期末数据结构 90 分以上 / 吃透第 1-8 章核心考点" />
-              <span class="form-hint">开启AI个性化后，新规划会参考目标，不改写已有计划</span>
+              <span class="form-hint">开启AI个性化后，对话会参考目标，不改写现有学习路线</span>
             </div>
           </div>
 

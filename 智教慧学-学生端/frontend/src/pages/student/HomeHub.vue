@@ -11,7 +11,6 @@ import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { fetchDashboardProgress } from '@/api/learning'
 import { fetchReviewDue, fetchStuckPoints } from '@/api/consolidation'
-import { fetchCurrentPlans } from '@/api/plans'
 import { fetchDailyToday, type DailyToday, type DailyCourseSnapshot } from '@/api/daily'
 import { fetchLearningCalendar, fetchWeeklyReport, type LearningCalendar, type WeeklyReport } from '@/api/insights'
 import { fetchCourses, fetchDashboardNewQuestion, fetchDashboardRecordQuestion, type Course } from '@/api/practice'
@@ -42,10 +41,6 @@ const graphCount = ref<number | null>(null)
 const avgProgress = ref<number | null>(null)
 const dueCount = ref<number | null>(null)
 const openStuckCount = ref<number | null>(null)
-/** 学习计划进度 "done/total"（方向五；无计划或无计划项显示 "--"） */
-const planDoneText = ref<string | null>(null)
-const planDone = ref<number | null>(null)
-const planTotal = ref<number | null>(null)
 // 是否有过任何作答记录（区分提醒横幅"全部完成"与"从未开始"两态；
 // 不用 avgProgress 判断——全错作答掌握度为 0，课程进度聚合也覆盖不到树外知识点）
 const hasAnswerRecord = ref<boolean | null>(null)
@@ -421,12 +416,11 @@ const navigateToPractice = (subject: any, mode: 'new' | 'record') => {
 onMounted(async () => {
   await loadUserInfo()
   // 学科卡片复用统计卡的 dashboard-progress 结果，少打一次接口
-  const [graphs, progress, due, stuck, plans, answerRecords, daily, calendar, weekly] = await Promise.allSettled([
+  const [graphs, progress, due, stuck, answerRecords, daily, calendar, weekly] = await Promise.allSettled([
     request.get<GraphInfo[]>('/knowledge/graphs'),
     fetchDashboardProgress(),
     fetchReviewDue(),
     fetchStuckPoints(),
-    fetchCurrentPlans(),
     request.get<{ knowledge_mastery: any[] }>('/learning/progress'),
     fetchDailyToday(),
     fetchLearningCalendar(26),
@@ -451,20 +445,6 @@ onMounted(async () => {
   }
   if (stuck.status === 'fulfilled' && Array.isArray(stuck.value)) {
     openStuckCount.value = stuck.value.filter((it: any) => it.status === 'open').length
-  }
-  if (plans.status === 'fulfilled' && Array.isArray(plans.value?.plans) && plans.value.plans.length > 0) {
-    const totals = plans.value.plans.reduce(
-      (acc: { done: number; total: number }, p: any) => ({
-        done: acc.done + (p?.progress?.done ?? 0),
-        total: acc.total + (p?.progress?.total ?? 0),
-      }),
-      { done: 0, total: 0 },
-    )
-    if (totals.total > 0) {
-      planDone.value = totals.done
-      planTotal.value = totals.total
-      planDoneText.value = `${totals.done}/${totals.total}`
-    }
   }
   if (answerRecords.status === 'fulfilled' && answerRecords.value) {
     hasAnswerRecord.value = (answerRecords.value.knowledge_mastery?.length ?? 0) > 0
@@ -507,7 +487,7 @@ const stats = computed<StatCard[]>(() => [
   { label: '学科平均进度', value: avgProgress.value === null ? '--' : `${Math.round(avgProgress.value * 100)}%`, icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
   { label: '今日待复习', value: dueCount.value === null ? '--' : String(dueCount.value), icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6', to: '/student/review', nudge: (dueCount.value ?? 0) > 0 },
   { label: '未解决卡点', value: openStuckCount.value === null ? '--' : String(openStuckCount.value), icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z', to: '/student/stuck', nudge: (openStuckCount.value ?? 0) > 0 },
-  { label: '学习路线', value: studyPlanLabel.value, icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', to: '/student/route', nudge: Boolean(studyNextStep.value) || ((planTotal.value ?? 0) > 0 && (planDone.value ?? 0) < (planTotal.value ?? 0)) },
+  { label: '学习路线', value: studyPlanLabel.value, icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', to: '/student/route', nudge: Boolean(studyNextStep.value) },
   { label: '今日专注', value: todayFocusMinutes.value === null ? '--' : `${todayFocusMinutes.value} 分`, icon: 'M12 8v4l3 3M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z' },
 ])
 
@@ -534,8 +514,6 @@ const nudgeTasks = computed<NudgeTask[]>(() => {
   if ((openStuckCount.value ?? 0) > 0) tasks.push({ text: `${openStuckCount.value} 个卡点待解决`, to: '/student/stuck', action: '看卡点' })
   if (activeStudyPlan.value?.next_step) {
     tasks.push({ text: `学习路线下一步：${activeStudyPlan.value.next_step.section_name}`, to: '/student/route', action: '看路线' })
-  } else if ((planTotal.value ?? 0) > 0 && (planDone.value ?? 0) < (planTotal.value ?? 0)) {
-    tasks.push({ text: `旧版学习计划已核销 ${planDone.value}/${planTotal.value}`, to: '/student/plan?view=plans', action: '看旧计划' })
   }
   return tasks
 })
@@ -565,7 +543,6 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
       { path: '/student/study', title: '课程学情', icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
       { path: '/student/route', title: '学习路线', icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
       { path: '/student/plan', title: '对话学习', icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
-      { path: '/student/plan?view=plans', title: '已有计划', icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
     ],
   },
   {

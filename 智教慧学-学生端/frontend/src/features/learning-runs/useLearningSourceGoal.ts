@@ -3,13 +3,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { learningRunsApi, type LearningSourceDraft } from '@/api/learningRuns'
 
-type SourceKind = 'stuck_point' | 'skill_tree' | 'review_item' | 'plan_item'
-const PARAMS: Record<string, SourceKind> = { from_stuck: 'stuck_point', from_skill: 'skill_tree', from_review: 'review_item', from_plan: 'plan_item' }
+type SourceKind = 'stuck_point' | 'skill_tree' | 'review_item'
+const PARAMS: Record<string, SourceKind> = { from_stuck: 'stuck_point', from_skill: 'skill_tree', from_review: 'review_item' }
 const INVALID: Record<SourceKind, string> = {
   skill_tree: '技能树链接无效，请返回原入口重新选择。',
   stuck_point: '卡点链接无效，请返回卡点本重新选择。',
   review_item: '复习链接无效，请返回今日复习重新选择。',
-  plan_item: '计划链接无效，请返回学习计划重新选择。',
 }
 
 /** 来源只填草稿；task优先，身份由服务端核对，生成仍由学生明确操作。 */
@@ -45,7 +44,6 @@ export function useLearningSourceGoal(goal: Ref<string>, courseId?: Ref<number |
       const result = skill
         ? await learningRunsApi.skillSource({ course_id: Number(q.module), graph_id: Number(q.graphId), target_uid: q.skillTargetUid as string, node_uid: q.skillNodeUid as string })
         : sourceKind.value === 'review_item' ? await learningRunsApi.reviewSource(Number(q.from_review))
-        : sourceKind.value === 'plan_item' ? await learningRunsApi.planSource(Number(q.from_plan))
         : await learningRunsApi.stuckSource(Number(q.from_stuck))
       if (started !== epoch) return
       if (goal.value !== originalGoal) { sourceError.value = '你已修改学习目标，未覆盖输入；可按需重新读取来源。'; return }
@@ -57,7 +55,7 @@ export function useLearningSourceGoal(goal: Ref<string>, courseId?: Ref<number |
         ? failure.response.data.detail : '来源读取失败，请重试或返回原入口。'
     } finally { if (started === epoch) sourceLoading.value = false }
   }
-  watch(() => [route.query.from_stuck, route.query.from_skill, route.query.from_review, route.query.from_plan,
+  watch(() => [route.query.from_stuck, route.query.from_skill, route.query.from_review,
     route.query.module, route.query.graphId, route.query.skillTargetUid, route.query.skillNodeUid, route.query.task, auth.token],
     () => { void readSource() }, { immediate: true, flush: 'sync' })
   function detachSource() {

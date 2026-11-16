@@ -13,7 +13,7 @@
  * 每个功能页面通过 <ApiPanel :endpoints="..."> 把清单展示在界面上，
  * 便于后续添加与维护；新增接口时先在这里登记，再写调用。
  *
- * /student/plan 保留学习目标及已有计划，?view=conversation 可预览同一任务的对话式工作台。
+ * /student/plan 保留学习目标及对话工作台，?view=conversation 可预览同一任务。
  * ?from_stuck经服务端来源口核对本人卡点及课程；创建保留来源版本，完成后明确确认解决。
  * /preview/learning 继续使用独立演示数据；真实进度只从后端读取。
  */
@@ -66,7 +66,6 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/sources/stuck-points/{source_id}', desc: '核对本人未解决卡点、当前课程图及已接入专题，返回来源版本；只读零模型', status: 'live' },
   { method: 'GET', path: '/learning/sources/skill-tree', desc: '核对本人课程图、原目标/当前站UID及完整先修结构，返回已有专题来源版本；只读零模型', status: 'live' },
   { method: 'GET', path: '/learning/sources/review-items/{item_id}', desc: '核对本人SM-2复习项、课程图名字唯一UID及已接入专题，返回来源版本；只读零模型、不评分', status: 'live' },
-  { method: 'GET', path: '/learning/sources/plan-items/{item_id}', desc: '核对本人未完成计划项、计划图绑定及已接入专题，返回来源版本；只读零模型、不核销', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/source/resolve', desc: '本人任务独立验证完成后明确确认解决原卡点；版本/身份核验、幂等且不改学习账本', status: 'live' },
   { method: 'POST', path: '/learning/runs', desc: '确认专题或通用 node:<uid> 后创建任务；通用任务 20 分钟默认 2 段阅读+2 道练习+2 道规则验证，30/40 分钟按容量扩展练习，未受助通过后 completed/verified；可带卡点或技能树来源，预留前复核身份/版本，相同请求幂等', status: 'live' },
   { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、来源状态与剩余额度；用任务绑定的确认版本读路线、用 section_uid 定位诊断小节', status: 'live' },
@@ -247,9 +246,6 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/practice/coverage', desc: '题库覆盖度全景（红=零题/黄=1~2/绿≥3 题源口径；章节聚合复用掌握度层级口径；priority_gaps 低掌握零题置顶；实时查询，2026-10-11 落地）', status: 'live' },
   { method: 'POST', path: '/practice/questions/coverage-generate', desc: '缺口补题草稿（双锚定：教材切片锚内容 + 同课程近题锚风格；kg_node_name 服务端强制为缺口节点；草稿不入库走 ingest 确认制，2026-10-11 落地）', status: 'live' },
   { method: 'POST', path: '/practice/questions/ingest', desc: 'AI 出题草稿确认入库（pending_confirm 落库口，视频笔记出题/覆盖缺口补题共用；服务端二次净化，2026-10-11 落地）', status: 'live' },
-  { method: 'POST', path: '/ai/analysis/learning_plan', desc: '本人学习规划，stu_id可省略/跨学生403；服务端读取已开启的日期目标偏好；三维准入及plan_persisted.reason不变；查看走 /learning/plans/current', status: 'live' },
-  { method: 'GET', path: '/learning/plans/current', desc: '当前学习计划（结构化计划项+进度+live 掌握度，需登录）', status: 'live' },
-  { method: 'DELETE', path: '/learning/plans/items/{id}', desc: '移除计划项（条目可增删纪律，仅本人计划内可删，需登录）', status: 'live' },
   { method: 'GET', path: '/daily/today', desc: '每日触达：当日画像快照+每日一题（需登录；当日行缺失惰性生成）', status: 'live' },
   { method: 'POST', path: '/internal/daily/refresh', desc: '每日触达定时预热（ai APScheduler 回调，X-Service-Token 认证，幂等）', status: 'live' },
 ]

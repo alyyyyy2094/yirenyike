@@ -150,8 +150,6 @@ onBeforeUnmount(() => document.removeEventListener('click', closeMenu))
         <button v-if="runsHasMore" class="ws-btn small" :disabled="loadingMore" @click="tasks.loadMore">
           {{ loadingMore ? '正在加载…' : '加载更多任务' }}
         </button>
-        <router-link class="ws-btn small ws-history-plans" :to="{ path: '/student/plan', query: { view: 'plans' } }"
-          @click="closeHistory">查看已有计划</router-link>
       </template>
     </div>
   </aside>

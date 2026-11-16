@@ -45,9 +45,8 @@ const router = createRouter({
         // 课程学情只做证据解释；学习路线独立成页；任务仍进 /student/plan 对话工作台。
         { path: 'study', component: () => import('@/pages/student/StudyStatus.vue') },
         { path: 'route', component: () => import('@/pages/student/StudyRoute.vue') },
-        // 默认进入双专题任务与提交后的按需诊断；?view=plans 保留原计划，公开预览仍独立。
-        // 同一路由通过 view 切换原工作台、对话预览和已有计划。
-        { path: 'plan', component: () => import('@/pages/student/LearningPlanWorkspace.vue') },
+        // 默认进入双专题任务与提交后的按需诊断；公开预览仍独立。
+        { path: 'plan', component: () => import('@/features/learning-runs/LearningWorkspace.vue') },
         // 知识：知识库负责导入（图谱随导入形成），知识图谱负责查看
         { path: 'library', component: () => import('@/pages/student/KnowledgeLibrary.vue') },
         // view=skill + graphId/skillTarget 只保存目标身份；从练习返回时重新读取掌握度。

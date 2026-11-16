@@ -36,17 +36,16 @@ export function useLearningWorkspace() {
   const returning = ref(false)
   const sourceDraftLabel = computed(() => ({
     skill_tree: '技能树目标草稿', stuck_point: '卡点目标草稿',
-    review_item: '复习目标草稿', plan_item: '计划目标草稿',
+    review_item: '复习目标草稿',
   }[sourceKind.value]))
   const returnDraftLabel = computed(() => ({
     skill_tree: '返回技能树', stuck_point: '返回卡点本',
-    review_item: '返回今日复习', plan_item: '返回学习计划',
+    review_item: '返回今日复习',
   }[sourceKind.value]))
   const returnRunLabel = computed(() => {
     const kind = currentRun.value?.source?.kind
     if (kind === 'skill_tree') return '返回原目标技能树'
     if (kind === 'review_item') return '返回今日复习'
-    if (kind === 'plan_item') return '返回学习计划'
     return '返回原卡点'
   })
   let returnEpoch = 0
@@ -58,7 +57,6 @@ export function useLearningWorkspace() {
     if (!binding || returning.value) return
     if (binding.kind === 'stuck_point') { await router.push({ path: '/student/stuck', query: { focus_stuck: String(binding.id) } }); return }
     if (binding.kind === 'review_item') { await router.push('/student/review'); return }
-    if (binding.kind === 'plan_item') { await router.push('/student/plan?view=plans'); return }
     await returnToSkill(binding)
   }
   async function returnToSkill(binding: { course_id: number; graph_id: number; target_uid: string }) {
@@ -73,7 +71,6 @@ export function useLearningWorkspace() {
   function returnDraft() {
     const draft = source.value
     if (draft?.source.kind === 'review_item') return router.push('/student/review')
-    if (draft?.source.kind === 'plan_item') return router.push('/student/plan?view=plans')
     if (draft?.source.kind === 'skill_tree') return returnToSkill({ ...draft.source, course_id: draft.course_id })
     const q = route.query
     if (typeof q.skillTargetUid === 'string' && Number.isSafeInteger(Number(q.module)) && Number(q.module) > 0
@@ -166,7 +163,7 @@ export function useLearningWorkspace() {
   })
   const labels: Record<string, string> = { planning: '正在生成安排', awaiting_confirmation: '待确认安排', active: '进行中', paused: '已暂停', completed: '本次验证通过', ended: '已主动结束', blocked: '需要处理' }
   const modeLabels: Record<string, string> = { learn: '学习', practice: '练习', independent_check: '独立验证' }
-  const effectLabels: Record<string, string> = { answer_saved: '答案保存', grading: '判分', mastery: '掌握度', review: '复习队列', plan: '已有计划核对', profile: '学习画像刷新', task_progress: '任务推进' }
+  const effectLabels: Record<string, string> = { answer_saved: '答案保存', grading: '判分', mastery: '掌握度', review: '复习队列', plan: '旧版计划核对', profile: '学习画像刷新', task_progress: '任务推进' }
   function statusLabel(run: LearningRun) {
     if (run.status === 'completed') return run.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次验证通过'
     return labels[run.status]

@@ -6,9 +6,8 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from app.models import Course, Question, ReviewItem, ReviewGradeLog
 from app.models.learning_run import LearningCommand, LearningTopic, LearningRun
-from app.models.plan import LearningPlan, PlanItem
 from app.schemas.learning_run import ControlRun, CreateRun
-from app.services.learning_personal_source import plan_prepare, review_prepare
+from app.services.learning_personal_source import review_prepare
 import test_learning_runs as fixtures
 
 
@@ -40,16 +39,6 @@ class PersonalSourceTests(unittest.IsolatedAsyncioTestCase):
         self.session.add(item)
         self.session.commit()
         return item
-
-    def plan(self, *, status='active', item_status='pending', name='中序遍历', kg_id=20, stu=101):
-        plan = LearningPlan(stu_id=stu, course_id=10, kg_id=kg_id, week_label='2026-W45', status=status)
-        self.session.add(plan)
-        self.session.commit()
-        item = PlanItem(plan_id=plan.id, kg_node_name=name, current_mastery=0.1, target_mastery=0.7,
-            status=item_status)
-        self.session.add(item)
-        self.session.commit()
-        return plan, item
 
     async def test_review_source_resolves_unique_name_without_grading(self):
         item = self.review()
@@ -92,22 +81,6 @@ class PersonalSourceTests(unittest.IsolatedAsyncioTestCase):
             await review_prepare(self.db, 101, gone.id)
         self.assertEqual(raised.exception.status_code, 409)
 
-    async def test_plan_item_done_or_superseded_is_rejected(self):
-        _, done = self.plan(item_status='done')
-        with self.assertRaises(HTTPException) as raised:
-            await plan_prepare(self.db, 101, done.id)
-        self.assertEqual(raised.exception.status_code, 409)
-        _, pending = self.plan(status='superseded')
-        with self.assertRaises(HTTPException) as raised:
-            await plan_prepare(self.db, 101, pending.id)
-        self.assertEqual(raised.exception.status_code, 409)
-
-    async def test_plan_item_graph_change_is_rejected(self):
-        _, item = self.plan(kg_id=999)
-        with self.assertRaises(HTTPException) as raised:
-            await plan_prepare(self.db, 101, item.id)
-        self.assertEqual(raised.exception.status_code, 409)
-
     async def test_create_with_review_source_binds_without_resolve_action(self):
         item = self.review()
         draft, _ = await review_prepare(self.db, 101, item.id)
@@ -135,19 +108,6 @@ class PersonalSourceTests(unittest.IsolatedAsyncioTestCase):
             await self.service.control(self.db, 101, run['id'], ControlRun(
                 **self.body(run).model_dump(), action='confirm', decision_id=run['proposal']['decision_id']))
         self.assertEqual(len(self.model.calls), 1)
-
-    async def test_plan_source_reports_resolved_after_mastery_writeoff(self):
-        plan, item = self.plan()
-        draft, _ = await plan_prepare(self.db, 101, item.id)
-        run = await self.service.create(self.db, 101, CreateRun(**dict(request_id=self.key(), course_id=10,
-            goal=draft['goal'], scope=draft['scope'], scope_confirmed=True, minutes=20, source=draft['source'])))
-        self.assertEqual(run['source']['kind'], 'plan_item')
-        self.assertFalse(run['source']['can_resolve'])
-        item.status, item.done_reason = 'done', 'mastery_reached'
-        self.session.commit()
-        read = await self.service.read(self.db, 101, run['id'])
-        self.assertEqual(read['source']['state'], 'resolved')
-        self.assertEqual(self.session.scalar(select(func.count()).select_from(LearningCommand)), 1)
 
     async def test_create_rejects_source_from_another_course(self):
         item = self.review()

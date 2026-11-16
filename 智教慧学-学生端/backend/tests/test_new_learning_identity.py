@@ -10,13 +10,11 @@ from app.models.kg_graph import KgGraph
 from app.models.learning import StudentKnowledgeMastery, StudentCourseMastery
 from app.models.question import Question
 from app.models.operation import OperationQuestion, OperationRecord
-from app.models.plan import LearningPlan, PlanItem
 from app.models.consolidation import ReviewItem, ReviewGradeLog
 from app.models.document_chunk import DocumentChunkRow
 from app.services.practice_service import PracticeService
 from app.services.coverage_service import CoverageService
 from app.services.operation_service import OperationService
-from app.services.plan_service import PlanService
 from app.services.insights_service import _correct
 from app.services.consolidation_service import ReviewService
 from test_review_cards import make_db
@@ -26,7 +24,7 @@ class NewIdentityTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.engine = create_engine("sqlite:///:memory:")
         for model in (Course, KgGraph, StudentKnowledgeMastery, StudentCourseMastery,
-                      Question, OperationQuestion, OperationRecord, LearningPlan, PlanItem,
+                      Question, OperationQuestion, OperationRecord,
                       ReviewItem, ReviewGradeLog, DocumentChunkRow):
             model.__table__.create(self.engine)
         self.session = Session(self.engine)
@@ -79,23 +77,6 @@ class NewIdentityTests(unittest.IsolatedAsyncioTestCase):
             result = await svc.coverage(1, 1, self.db)
             self.assertEqual(result["summary"]["uncovered"], 1)
             self.assertIsNone(result["priority_gaps"][0]["mastery"])
-
-    async def test_plan_uid_recreation_and_generation_rebind(self):
-        svc = PlanService()
-        subjects = [{"status": "ok", "course_id": 1, "plan": {
-            "plan_items": [{"node": "栈", "target_mastery": .8}]}}]
-        await svc.save_generated(1, subjects, self.db)
-        self.session.add(StudentKnowledgeMastery(stu_id=1, course_id=1, kg_id=7,
-            kg_node_name="栈", kg_node_uid="replacement", kg_degree=5, answered_count=1))
-        self.session.commit()
-        self.data["nodes"][1]["uid"] = "replacement"
-        self.assertIsNone((await svc.get_current(1, self.db))["plans"][0]["items"][0]["live_mastery"])
-        self.assertEqual(await svc.check_and_complete(1, 1, "栈", self.db), 0)
-        self.assertEqual(await svc.pending_nodes(1, self.db), [])
-        self.assertEqual((await svc.save_generated(1, subjects, self.db, expected_graph_ids={1:8}))["plans_saved"], 0)
-        self.assertEqual(self.session.query(LearningPlan).count(), 1)
-        self.assertEqual((await svc.save_generated(1, subjects, self.db,
-            expected_node_uids={1:{"栈":"stack"}}))["plans_saved"], 0)
 
     async def test_operation_stale_anchor_does_not_write_mastery(self):
         self.session.add(OperationQuestion(id=1, course_id=1, structure_type="stack", title="入栈",

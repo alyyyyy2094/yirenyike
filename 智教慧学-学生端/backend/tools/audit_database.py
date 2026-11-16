@@ -55,8 +55,8 @@ async def collect(conn):
     # 数量仅针对业务关键表；限定常量表名，避免客户端标识符拼接。
     report["row_counts"] = {}
     for table in ("students", "courses", "kg_graphs", "questions", "exercise_records",
-                  "student_knowledge_mastery", "stuck_points", "review_items", "learning_plans",
-                  "plan_items", "daily_profiles", "daily_questions", "video_notes",
+                  "student_knowledge_mastery", "stuck_points", "review_items",
+                  "daily_profiles", "daily_questions", "video_notes",
                   "review_grade_log", "study_time_log", "operation_questions", "operation_records",
                   "teachers", "classes", "teacher_class", "teacher_course", "interaction_messages",
                   "interaction_answers", "learning_nodes", "node_answer_events", "node_learning_states"):

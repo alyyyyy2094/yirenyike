@@ -49,13 +49,6 @@ async def review_source(item_id: int = Path(gt=0), user=Depends(get_current_user
     return result
 
 
-@router.get('/sources/plan-items/{item_id}')
-async def plan_source(item_id: int = Path(gt=0), user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
-    from app.services.learning_personal_source import plan_prepare
-    result, _ = await plan_prepare(db, user['id'], item_id)
-    return result
-
-
 @router.post('/runs/{run_id}/source/resolve')
 async def resolve_source(run_id: str, data: ResolveRunSource, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
     from app.services.learning_run_source import resolve_source as resolve

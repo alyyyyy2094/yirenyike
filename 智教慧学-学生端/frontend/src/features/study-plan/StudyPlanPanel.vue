@@ -88,7 +88,6 @@ function stepClass(step: StudyPlanStep) {
           {{ planStatusLabels[shown.status] }}
         </span>
         <span v-if="shown?.plan_version" class="aly-badge">版本 {{ shown.plan_version }}</span>
-        <router-link class="aly-btn-ghost" to="/student/plan?view=plans">旧版已有计划</router-link>
       </div>
     </div>
 

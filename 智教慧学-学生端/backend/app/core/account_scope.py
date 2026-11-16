@@ -34,7 +34,6 @@ def install_account_filters():
     """覆盖ORM读、聚合、别名及批量更新；无请求的离线迁移保持显式管理员语义。"""
     from app.core.database import Base
     from app.models.exam import ExamPaper, ExamQuestion
-    from app.models.plan import LearningPlan, PlanItem
 
     @event.listens_for(Session, 'do_orm_execute')
     def scope_query(state):
@@ -50,8 +49,6 @@ def install_account_filters():
                     state.statement = state.statement.options(with_loader_criteria(model, model.stu_id == uid, include_aliases=True))
             paper_ids = select(ExamPaper.id).where(visible(ExamPaper, uid))
             state.statement = state.statement.options(with_loader_criteria(ExamQuestion, ExamQuestion.paper_id.in_(paper_ids), include_aliases=True))
-            plan_ids = select(LearningPlan.id).where(LearningPlan.stu_id == uid)
-            state.statement = state.statement.options(with_loader_criteria(PlanItem, PlanItem.plan_id.in_(plan_ids), include_aliases=True))
         elif state.is_update or state.is_delete:
             model = state.bind_arguments.get('mapper')
             if model and issubclass(model.class_, OwnedResource):
@@ -60,8 +57,6 @@ def install_account_filters():
                 state.statement = state.statement.where(model.class_.stu_id == uid)
             elif model and model.class_ is ExamQuestion:
                 state.statement = state.statement.where(ExamQuestion.paper_id.in_(select(ExamPaper.id).where(ExamPaper.owner_id == uid, ExamPaper.is_public.is_(False))))
-            elif model and model.class_ is PlanItem:
-                state.statement = state.statement.where(PlanItem.plan_id.in_(select(LearningPlan.id).where(LearningPlan.stu_id == uid)))
 
     @event.listens_for(Session, 'before_flush')
     def scope_writes(session, context, instances):
@@ -69,13 +64,12 @@ def install_account_filters():
         if uid is None:
             return
         for obj in set(session.new) | set(session.dirty) | set(session.deleted):
-            if isinstance(obj, (ExamQuestion, PlanItem)):
-                parent = ExamPaper if isinstance(obj, ExamQuestion) else LearningPlan
-                parent_id = obj.paper_id if isinstance(obj, ExamQuestion) else obj.plan_id
-                column = parent.owner_id if parent is ExamPaper else parent.stu_id
-                owner = session.connection().execute(select(column).where(parent.id == parent_id)).scalar_one_or_none()
+            if isinstance(obj, ExamQuestion):
+                owner = session.connection().execute(
+                    select(ExamPaper.owner_id).where(ExamPaper.id == obj.paper_id)
+                ).scalar_one_or_none()
                 if owner != uid:
-                    raise HTTPException(403, '不能改写其他账号的试卷题目或计划项')
+                    raise HTTPException(403, '不能改写其他账号的试卷题目')
         for obj in session.new:
             if isinstance(obj, OwnedResource):
                 obj.owner_id, obj.is_public = uid, False

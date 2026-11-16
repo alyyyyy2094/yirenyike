@@ -36,7 +36,6 @@ async def check(args):
              QUICK_MODEL_URL='http://127.0.0.1:1',KG_MODEL_BASE_URL='http://127.0.0.1:1',KG_MODEL_API_KEY='')
     from app.models import KgGraph,Course,Question,StudentKnowledgeMastery
     from app.models.consolidation import ReviewItem
-    from app.services.plan_service import PlanService
     # 直接服务调用也要使用同一真实AGE上游；配置在应用导入前已设置。
     from app.core.config import settings
     settings.AI_SERVICE_URL=env['AI_SERVICE_URL']
@@ -143,9 +142,6 @@ async def check(args):
             assert cold['masteries']=={}
             report['checks'].append('双JWT冷启动')
             async with sessions() as db:
-                saved=await PlanService().save_generated(students[0],[{'status':'ok','course_id':cid,
-                    'plan':{'overall_goal':'原创规则计划候选','plan_items':[{'node':'栈','target_mastery':.5,'actions':[]}]}}],db)
-                assert saved['plans_saved']==1
                 # 固定今日题的原创夹具，确定性验收作答实时状态；随机抽题由对照号另验。
                 from app.models.daily import DailyQuestion
                 db.add(DailyQuestion(stu_id=students[0],question_date=datetime.now(timezone.utc).date(),
@@ -175,15 +171,12 @@ async def check(args):
             mastery=await req('POST','/api/learning/mastery/batch',json={'course_id':cid,'node_names':['栈']})
             assert mastery['masteries']['栈']==.5
             assert (await req('POST','/api/learning/mastery/batch',1,json={'course_id':cid,'node_names':['栈']}))['masteries']=={}
-            plans=await req('GET','/api/learning/plans/current')
-            assert plans['plans'][0]['progress']['done']==1
             daily=await req('GET','/api/daily/today')
             assert daily['question']['question_id']==before_daily['question']['question_id']
             assert daily['question']['answered_today'] is True
             assert daily['profile']['courses'][0]['answered_today']==1
             assert (await req('GET','/api/daily/today'))==daily
-            assert (await req('GET','/api/learning/plans/current',1))['plans']==[]
-            report['checks'].append('答错入队→SM2评分→重做改对→掌握度.5→计划核销→每日快照更新/一题固定/学生隔离')
+            report['checks'].append('答错入队→SM2评分→重做改对→掌握度.5→每日快照更新/一题固定/学生隔离')
             fill=await submit(qfill,'C,X')
             assert fill['do_score']==5
             assert (await submit(qfill,'C,B'))['do_score']==10
