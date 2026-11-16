@@ -225,7 +225,8 @@ def _section_conclusion(evidence: SectionEvidence, flags: EvidenceFlags,
     """把状态和证据转成一句可核对的结论；不写回掌握度或评级。"""
     if flags.missing_records:
         return "证据不足：当前没有该小节的作答、任务或复习记录，暂不能判断掌握程度。"
-    mastery = f"掌握度 {evidence.mastery_degree}/5（{evidence.mastery_label}）"
+    mastery = (f"掌握度 {evidence.mastery_degree}/5（{evidence.mastery_label}）"
+               if evidence.mastery_band != "untracked" else "暂无掌握度记录")
     recent = (f"近期正确率 {_pct(evidence.recent_accuracy)}"
               f"（{evidence.recent_answered} 题）" if evidence.recent_answered
               else "近期无判分作答")
