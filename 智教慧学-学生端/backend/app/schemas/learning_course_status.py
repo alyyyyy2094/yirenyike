@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.learning_chapter import ChapterProgress, ChapterSectionProgress
 from app.schemas.learning_run import PositiveId
@@ -26,7 +26,7 @@ SectionStatusKind = Literal[
 ]
 NavigationAction = Literal["start", "continue", "review", "verify"]
 NavigationStage = Literal["continue", "weak", "new", "verify"]
-PlanStatus = Literal["draft", "active", "superseded", "archived"]
+PlanStatus = Literal["draft", "active", "superseded", "archived", "ended"]
 MasteryBand = Literal["untracked", "weak", "developing", "solid", "proficient"]
 EvidenceStrength = Literal["strong", "medium", "weak", "insufficient"]
 
@@ -36,6 +36,20 @@ class CourseStatusRequest(BaseModel):
 
     course_id: PositiveId
     window_days: int = Field(default=30, ge=1, le=365)
+
+
+class StudyStatusExplainRequest(CourseStatusRequest):
+    """请求 AI 解释已有学情；只解释，不写回。"""
+
+
+class StudyStatusExplanation(BaseModel):
+    """AI 解释结果；只读展示，不是新的评级或掌握度。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    explanation: str
+    model: str = ""
+    read_only: bool = True
 
 
 class EvidenceFlags(BaseModel):
@@ -59,6 +73,21 @@ class EvidenceItem(BaseModel):
     count: int = Field(default=1, ge=1)
 
 
+class NodeMastery(BaseModel):
+    """单个知识点的账本掌握度；只展示本人节点，不回写。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    node_name: str
+    mastery_degree: float = Field(default=0, ge=0, le=5)
+    mastery_band: MasteryBand = "untracked"
+    mastery_label: str = "暂无掌握度记录"
+    answered: int = Field(default=0, ge=0)
+    correct: int = Field(default=0, ge=0)
+    accuracy: float | None = Field(default=None, ge=0, le=1)
+    last_answered_at: datetime | None = None
+
+
 class SectionEvidence(BaseModel):
     """单节证据摘要；引用只带本人数据，不展开作答正文。"""
 
@@ -71,6 +100,10 @@ class SectionEvidence(BaseModel):
     recent_answered: int = Field(default=0, ge=0)
     recent_correct: int = Field(default=0, ge=0)
     recent_accuracy: float | None = Field(default=None, ge=0, le=1)
+    previous_answered: int = Field(default=0, ge=0)
+    previous_correct: int = Field(default=0, ge=0)
+    previous_accuracy: float | None = Field(default=None, ge=0, le=1)
+    accuracy_delta: float | None = Field(default=None, ge=-1, le=1)
     open_stuck: int = Field(default=0, ge=0)
     active_mistakes: int = Field(default=0, ge=0)
     review_total: int = Field(default=0, ge=0)
@@ -79,6 +112,9 @@ class SectionEvidence(BaseModel):
     mastery_band: MasteryBand = "untracked"
     mastery_label: str = "暂无掌握度记录"
     evidence_strength: EvidenceStrength = "insufficient"
+    nodes: list[NodeMastery] = Field(default_factory=list)
+    weak_nodes: list[NodeMastery] = Field(default_factory=list)
+    strong_nodes: list[NodeMastery] = Field(default_factory=list)
     wrong_items: list[EvidenceItem] = Field(default_factory=list)
     stuck_items: list[EvidenceItem] = Field(default_factory=list)
     mistake_items: list[EvidenceItem] = Field(default_factory=list)
@@ -136,6 +172,10 @@ class CourseStatusLearner(StudyCategoryCounts):
     recent_answered: int = Field(default=0, ge=0)
     recent_correct: int = Field(default=0, ge=0)
     recent_accuracy: float | None = Field(default=None, ge=0, le=1)
+    previous_answered: int = Field(default=0, ge=0)
+    previous_correct: int = Field(default=0, ge=0)
+    previous_accuracy: float | None = Field(default=None, ge=0, le=1)
+    accuracy_delta: float | None = Field(default=None, ge=-1, le=1)
     open_stuck: int = Field(default=0, ge=0)
     active_mistakes: int = Field(default=0, ge=0)
     review_total: int = Field(default=0, ge=0)
@@ -170,6 +210,10 @@ class ChapterStatus(BaseModel):
     recent_answered: int = Field(default=0, ge=0)
     recent_correct: int = Field(default=0, ge=0)
     recent_accuracy: float | None = Field(default=None, ge=0, le=1)
+    previous_answered: int = Field(default=0, ge=0)
+    previous_correct: int = Field(default=0, ge=0)
+    previous_accuracy: float | None = Field(default=None, ge=0, le=1)
+    accuracy_delta: float | None = Field(default=None, ge=-1, le=1)
     average_mastery: float | None = Field(default=None, ge=0, le=5)
     mastery_sections: int = Field(default=0, ge=0)
     evidence_strength: EvidenceStrength = "insufficient"
@@ -262,6 +306,19 @@ class StudyPlanDraftRequest(BaseModel):
     goal: str = Field(default="", max_length=400)
     deadline: date | None = None
     weekly_minutes: int = Field(default=120, ge=20, le=1200)
+    # 前端双击/重试幂等键；同一学生同一课程相同键只生成一份草案。
+    request_id: str | None = Field(default=None, max_length=80)
+
+    @field_validator("deadline", mode="before")
+    @classmethod
+    def _parse_deadline(cls, value):
+        """strict 模式下 JSON 日期字符串不会自动转 date；这里只接受 ISO 日期。"""
+        if isinstance(value, str) and value.strip():
+            try:
+                return date.fromisoformat(value.strip())
+            except ValueError:
+                raise ValueError("deadline 必须是 YYYY-MM-DD") from None
+        return value or None
 
 
 class StudyPlanStepEvidence(BaseModel):
@@ -306,6 +363,34 @@ class StudyPlanProgress(BaseModel):
     pending: int = Field(default=0, ge=0)
 
 
+class StudyScheduleWeek(BaseModel):
+    """按每周可用分钟数切分的一周安排；只做预测，不写任务。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    week: int = Field(ge=1)
+    start_date: date
+    minutes: int = Field(default=0, ge=0)
+    step_positions: list[int] = Field(default_factory=list)
+    focus: list[str] = Field(default_factory=list)
+
+
+class StudySchedule(BaseModel):
+    """剩余路线的期限推算；不改变步骤顺序或完成判定。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    remaining_steps: int = Field(default=0, ge=0)
+    remaining_minutes: int = Field(default=0, ge=0)
+    weeks_needed: int = Field(default=0, ge=0)
+    estimated_finish_date: date | None = None
+    deadline: date | None = None
+    on_time: bool | None = None
+    margin_days: int | None = None
+    weeks: list[StudyScheduleWeek] = Field(default_factory=list)
+    note: str = ""
+
+
 class StudyPlanRead(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
 
@@ -322,9 +407,11 @@ class StudyPlanRead(BaseModel):
     evidence_version: str = ""
     evidence_captured_at: datetime | None = None
     confirmed_at: datetime | None = None
+    ended_at: datetime | None = None
     evidence_changed: bool = False
     steps: list[StudyPlanStep] = Field(default_factory=list)
     progress: StudyPlanProgress = Field(default_factory=StudyPlanProgress)
+    schedule: StudySchedule = Field(default_factory=StudySchedule)
     this_week: list[StudyPlanStep] = Field(default_factory=list)
     later: list[StudyPlanStep] = Field(default_factory=list)
     next_step: StudyPlanStep | None = None
@@ -339,3 +426,41 @@ class StudyPlanListResponse(BaseModel):
     message: str = ""
     current: StudyPlanRead | None = None
     draft: StudyPlanRead | None = None
+
+
+class StudyPlanDiff(BaseModel):
+    """相邻两个路线版本的步骤差异；只比较小节身份，不比较完成状态。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    against_plan_id: int | None = None
+    against_version: int | None = None
+    added: list[str] = Field(default_factory=list)
+    removed: list[str] = Field(default_factory=list)
+    kept: int = Field(default=0, ge=0)
+    summary: str = ""
+
+
+class StudyPlanHistoryItem(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    plan_id: int
+    status: PlanStatus
+    plan_version: int | None = None
+    goal_text: str = ""
+    deadline: date | None = None
+    weekly_minutes: int = Field(default=120, ge=20, le=1200)
+    created_at: datetime | None = None
+    confirmed_at: datetime | None = None
+    ended_at: datetime | None = None
+    step_count: int = Field(default=0, ge=0)
+    completed_count: int = Field(default=0, ge=0)
+    diff: StudyPlanDiff = Field(default_factory=StudyPlanDiff)
+
+
+class StudyPlanHistoryResponse(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    status: Literal["resolved", "none"]
+    message: str = ""
+    items: list[StudyPlanHistoryItem] = Field(default_factory=list)

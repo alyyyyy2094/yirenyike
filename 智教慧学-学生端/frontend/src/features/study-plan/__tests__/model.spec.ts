@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { CourseStatusLearner, StudyPlanRead, StudyPlanStep } from '@/api/studyPlan'
 import {
   bandForScore, categoryCards, evidenceCoverageText, evidenceStrengthLabels,
-  formatPercent, hasAnyRecords, masteryBandLabels, masteryScore,
-  navigationLocation, planNextStepText, planProgressText,
-  sectionNavigationLocation, stepReadinessText, verificationCoverageText,
-  weeklyMinutesLabel,
+  formatPercent, formatPoints, hasAnyRecords, masteryBandLabels, masteryScore,
+  navigationLocation, planNextStepText, planProgressText, planStatusLabels,
+  scheduleTone, sectionNavigationLocation, stepReadinessText, trendTone,
+  verificationCoverageText, weeklyMinutesLabel,
 } from '../model'
 
 function learner(overrides: Partial<CourseStatusLearner> = {}): CourseStatusLearner {
@@ -13,7 +13,9 @@ function learner(overrides: Partial<CourseStatusLearner> = {}): CourseStatusLear
     total: 47, verified: 2, in_progress: 1, observed_difficulty: 3,
     pending_verification: 4, unevaluated: 37, answered: 12, correct: 8,
     wrong_total: 4, wrong_recent: 2, recent_answered: 8, recent_correct: 6,
-    recent_accuracy: 0.75, open_stuck: 1, active_mistakes: 1,
+    recent_accuracy: 0.75, previous_answered: 6, previous_correct: 3,
+    previous_accuracy: 0.5, accuracy_delta: 0.25,
+    open_stuck: 1, active_mistakes: 1,
     review_total: 5, review_due: 2, review_stability: 0.6,
     evidence_coverage: 10, average_mastery: 2.8, mastery_sections: 6,
     evidence_strength: 'weak', has_records: true, ...overrides,
@@ -46,8 +48,16 @@ function plan(overrides: Partial<StudyPlanRead> = {}): StudyPlanRead {
     plan_id: 5, status: 'active', plan_version: 2, course_id: 1,
     course_name: '数据结构', goal_text: '', deadline: null, weekly_minutes: 120,
     summary: '', rationale: '', evidence_version: 'sha256:x',
-    evidence_captured_at: null, confirmed_at: null, evidence_changed: false,
+    evidence_captured_at: null, confirmed_at: null, ended_at: null,
+    evidence_changed: false,
     steps: [first], progress: { total: 1, completed: 0, in_progress: 0, pending: 1 },
+    schedule: {
+      remaining_steps: 1, remaining_minutes: 20, weeks_needed: 1,
+      estimated_finish_date: '2026-11-23', deadline: null, on_time: null,
+      margin_days: null,
+      weeks: [{ week: 1, start_date: '2026-11-16', minutes: 20, step_positions: [1], focus: ['6.3 图的遍历'] }],
+      note: '未设置期限；按每周 120 分钟预计 1 周完成。',
+    },
     this_week: [first], later: [], next_step: first, message: '', plan_version_label: 'study-plan-v1',
     ...overrides,
   }
@@ -117,5 +127,18 @@ describe('study plan model', () => {
     expect(masteryScore(null)).toBe('—')
     expect(evidenceCoverageText(learner())).toBe('10/47 节有记录')
     expect(verificationCoverageText(learner())).toBe('2/47 节独立通过')
+  })
+
+  it('explains trend and schedule without overclaiming', () => {
+    expect(formatPoints(0.25)).toBe('较上一时段提升 25 个百分点')
+    expect(formatPoints(-0.1)).toBe('较上一时段下降 10 个百分点')
+    expect(formatPoints(0.004)).toBe('与上一时段持平')
+    expect(formatPoints(null)).toBe('暂无对比')
+    expect(trendTone(0.25)).toBe('green')
+    expect(trendTone(-0.1)).toBe('orange')
+    expect(scheduleTone(true)).toBe('green')
+    expect(scheduleTone(false)).toBe('orange')
+    expect(scheduleTone(null)).toBe('muted')
+    expect(planStatusLabels.ended).toBe('已结束')
   })
 })

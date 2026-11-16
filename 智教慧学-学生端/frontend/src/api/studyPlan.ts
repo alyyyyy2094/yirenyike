@@ -5,7 +5,7 @@ export type SectionStatusKind =
   | 'pending_verification' | 'unevaluated'
 export type NavigationAction = 'start' | 'continue' | 'review' | 'verify'
 export type NavigationStage = 'continue' | 'weak' | 'new' | 'verify'
-export type PlanStatus = 'draft' | 'active' | 'superseded' | 'archived'
+export type PlanStatus = 'draft' | 'active' | 'superseded' | 'archived' | 'ended'
 export type MasteryBand = 'untracked' | 'weak' | 'developing' | 'solid' | 'proficient'
 export type EvidenceStrength = 'strong' | 'medium' | 'weak' | 'insufficient'
 
@@ -24,6 +24,17 @@ export interface EvidenceItem {
   count: number
 }
 
+export interface NodeMastery {
+  node_name: string
+  mastery_degree: number
+  mastery_band: MasteryBand
+  mastery_label: string
+  answered: number
+  correct: number
+  accuracy: number | null
+  last_answered_at: string | null
+}
+
 export interface SectionEvidence {
   answered: number
   correct: number
@@ -32,6 +43,10 @@ export interface SectionEvidence {
   recent_answered: number
   recent_correct: number
   recent_accuracy: number | null
+  previous_answered: number
+  previous_correct: number
+  previous_accuracy: number | null
+  accuracy_delta: number | null
   open_stuck: number
   active_mistakes: number
   review_total: number
@@ -40,6 +55,9 @@ export interface SectionEvidence {
   mastery_band: MasteryBand
   mastery_label: string
   evidence_strength: EvidenceStrength
+  nodes: NodeMastery[]
+  weak_nodes: NodeMastery[]
+  strong_nodes: NodeMastery[]
   wrong_items: EvidenceItem[]
   stuck_items: EvidenceItem[]
   mistake_items: EvidenceItem[]
@@ -112,6 +130,10 @@ export interface CourseStatusLearner extends StudyCategoryCounts {
   recent_answered: number
   recent_correct: number
   recent_accuracy: number | null
+  previous_answered: number
+  previous_correct: number
+  previous_accuracy: number | null
+  accuracy_delta: number | null
   open_stuck: number
   active_mistakes: number
   review_total: number
@@ -148,6 +170,10 @@ export interface ChapterStatus {
   recent_answered: number
   recent_correct: number
   recent_accuracy: number | null
+  previous_answered: number
+  previous_correct: number
+  previous_accuracy: number | null
+  accuracy_delta: number | null
   average_mastery: number | null
   mastery_sections: number
   evidence_strength: EvidenceStrength
@@ -239,6 +265,26 @@ export interface StudyPlanProgress {
   pending: number
 }
 
+export interface StudyScheduleWeek {
+  week: number
+  start_date: string
+  minutes: number
+  step_positions: number[]
+  focus: string[]
+}
+
+export interface StudySchedule {
+  remaining_steps: number
+  remaining_minutes: number
+  weeks_needed: number
+  estimated_finish_date: string | null
+  deadline: string | null
+  on_time: boolean | null
+  margin_days: number | null
+  weeks: StudyScheduleWeek[]
+  note: string
+}
+
 export interface StudyPlanRead {
   plan_id: number
   status: PlanStatus
@@ -253,9 +299,11 @@ export interface StudyPlanRead {
   evidence_version: string
   evidence_captured_at: string | null
   confirmed_at: string | null
+  ended_at: string | null
   evidence_changed: boolean
   steps: StudyPlanStep[]
   progress: StudyPlanProgress
+  schedule: StudySchedule
   this_week: StudyPlanStep[]
   later: StudyPlanStep[]
   next_step: StudyPlanStep | null
@@ -270,16 +318,56 @@ export interface StudyPlanListResponse {
   draft: StudyPlanRead | null
 }
 
+export interface StudyStatusExplanation {
+  explanation: string
+  model: string
+  read_only: boolean
+}
+
 export interface StudyPlanDraftRequest {
   course_id: number
   goal?: string
   deadline?: string | null
   weekly_minutes?: number
+  request_id?: string | null
+}
+
+export interface StudyPlanDiff {
+  against_plan_id: number | null
+  against_version: number | null
+  added: string[]
+  removed: string[]
+  kept: number
+  summary: string
+}
+
+export interface StudyPlanHistoryItem {
+  plan_id: number
+  status: PlanStatus
+  plan_version: number | null
+  goal_text: string
+  deadline: string | null
+  weekly_minutes: number
+  created_at: string | null
+  confirmed_at: string | null
+  ended_at: string | null
+  step_count: number
+  completed_count: number
+  diff: StudyPlanDiff
+}
+
+export interface StudyPlanHistoryResponse {
+  status: 'resolved' | 'none'
+  message: string
+  items: StudyPlanHistoryItem[]
 }
 
 export const studyPlanApi = {
   courseStatus: (courseId: number, windowDays = 30) => request.post<CourseStatus>(
     '/learning/courses/status', { course_id: courseId, window_days: windowDays }, { timeout: 30000 }),
+  explainStatus: (courseId: number, windowDays = 30) => request.post<StudyStatusExplanation>(
+    '/learning/courses/status/explain', { course_id: courseId, window_days: windowDays },
+    { timeout: 60000 }),
   navigation: (body: { course_id: number; chapter_uid?: string | null; section_uid?: string | null; capability_id?: string | null }) =>
     request.post<NavigationResponse>('/learning/navigation/resolve', body, { timeout: 30000 }),
   draft: (body: StudyPlanDraftRequest) => request.post<StudyPlanRead>(
@@ -290,6 +378,10 @@ export const studyPlanApi = {
     '/learning/study-plans/current', { params: { course_id: courseId }, timeout: 30000 }),
   read: (planId: number) => request.get<StudyPlanRead>(
     `/learning/study-plans/${planId}`, { timeout: 30000 }),
+  history: (courseId: number, limit = 20) => request.get<StudyPlanHistoryResponse>(
+    '/learning/study-plans/history', { params: { course_id: courseId, limit }, timeout: 30000 }),
   archive: (planId: number) => request.post<StudyPlanRead>(
     `/learning/study-plans/${planId}/archive`, {}, { timeout: 30000 }),
+  end: (planId: number) => request.post<StudyPlanRead>(
+    `/learning/study-plans/${planId}/end`, {}, { timeout: 30000 }),
 }

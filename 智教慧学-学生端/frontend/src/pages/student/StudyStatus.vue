@@ -2,12 +2,19 @@
 import { onMounted } from 'vue'
 import CourseStatusPanel from '@/features/study-plan/CourseStatusPanel.vue'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
-import { formatCapturedAt } from '@/features/study-plan/model'
+import { formatCapturedAt, sectionNavigationLocation } from '@/features/study-plan/model'
+import type { SectionStatus } from '@/api/studyPlan'
 
 const {
-  router, courses, courseId, status, capturedAt, loading, statusError,
-  loadCourses, loadStatus,
+  router, courses, courseId, status, capturedAt, loading, statusError, windowDays,
+  explanation, explaining, explainError,
+  loadCourses, loadStatus, setWindowDays, explainStatus,
 } = useStudyPlan()
+
+function openSection(section: SectionStatus) {
+  if (!courseId.value) return
+  void router.push(sectionNavigationLocation(courseId.value, section))
+}
 
 async function refresh() {
   await loadStatus()
@@ -57,8 +64,15 @@ onMounted(async () => {
           :status="status"
           :loading="loading"
           :error="statusError"
+          :window-days="windowDays"
+          :explanation="explanation"
+          :explaining="explaining"
+          :explain-error="explainError"
           @retry="loadStatus"
           @route="router.push('/student/route')"
+          @window="setWindowDays"
+          @open="openSection"
+          @explain="explainStatus"
         />
         <section class="aly-panel study-next">
           <div>

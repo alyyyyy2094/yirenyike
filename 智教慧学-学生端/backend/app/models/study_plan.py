@@ -7,7 +7,7 @@
 """
 from sqlalchemy import (
     BigInteger, CheckConstraint, Column, Date, DateTime, ForeignKey, Index,
-    Integer, JSON, String, Text, UniqueConstraint, func,
+    Integer, JSON, String, Text, UniqueConstraint, func, text,
 )
 
 from app.core.database import Base
@@ -34,17 +34,25 @@ class LearningStudyPlan(Base):
     rationale = Column(Text, nullable=False, default="", server_default="")
     evidence_version = Column(String(80), nullable=False, default="", server_default="")
     evidence_captured_at = Column(DateTime, nullable=True)
+    request_id = Column(String(80), nullable=True)
     confirmed_at = Column(DateTime, nullable=True)
+    ended_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (
-        CheckConstraint("status IN ('draft','active','superseded','archived')",
+        CheckConstraint("status IN ('draft','active','superseded','archived','ended')",
                         name="ck_study_plan_status"),
         CheckConstraint("weekly_minutes >= 20 AND weekly_minutes <= 1200",
                         name="ck_study_plan_weekly_minutes"),
+        UniqueConstraint("stu_id", "course_id", "request_id",
+                         name="uq_study_plan_request"),
         Index("ix_learning_study_plans_stu_course_status",
               "stu_id", "course_id", "status"),
+        # 同一学生/课程最多一份 active；并发确认由数据库兜底。
+        Index("uq_learning_study_plans_active", "stu_id", "course_id", unique=True,
+              postgresql_where=text("status = 'active'"),
+              sqlite_where=text("status = 'active'")),
     )
 
 

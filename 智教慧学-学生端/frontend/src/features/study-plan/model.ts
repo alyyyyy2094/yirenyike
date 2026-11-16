@@ -30,6 +30,7 @@ export const planStatusLabels: Record<PlanStatus, string> = {
   active: '当前路线',
   superseded: '已被新草案替代',
   archived: '已归档',
+  ended: '已结束',
 }
 
 export const masteryBandLabels: Record<MasteryBand, string> = {
@@ -76,6 +77,34 @@ export function bandForScore(value: number | null | undefined): MasteryBand {
 
 export function masteryScore(value: number | null | undefined): string {
   return value == null ? '—' : `${value} / 5`
+}
+
+export function formatPoints(delta: number | null | undefined): string {
+  if (delta == null) return '暂无对比'
+  const points = Math.round(delta * 100)
+  if (Math.abs(points) < 1) return '与上一时段持平'
+  return `较上一时段${points > 0 ? '提升' : '下降'} ${Math.abs(points)} 个百分点`
+}
+
+export function trendTone(delta: number | null | undefined): string {
+  if (delta == null) return 'muted'
+  const points = Math.round(delta * 100)
+  if (Math.abs(points) < 1) return 'muted'
+  return points > 0 ? 'green' : 'orange'
+}
+
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return '未设置'
+  const date = new Date(value.includes('T') ? value : `${value}T00:00:00`)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(date)
+}
+
+export function scheduleTone(onTime: boolean | null | undefined): string {
+  if (onTime == null) return 'muted'
+  return onTime ? 'green' : 'orange'
 }
 
 export function evidenceCoverageText(learner: CourseStatusLearner): string {

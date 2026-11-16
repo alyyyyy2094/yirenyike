@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.models.consolidation import ReviewItem
 from app.models.exercise_record import ExerciseRecord
@@ -28,9 +29,11 @@ from app.schemas.learning_course_status import (
     ChapterStatus, CourseStatus, CourseStatusLearner, CourseStatusRequest,
     EvidenceFlags, EvidenceItem, EvidenceSource, NavigationAction, NavigationExistingRun,
     NavigationRequest, NavigationResponse, NavigationSection, NavigationStage,
-    NavigationTarget, SectionEvidence, SectionRecommendation,
-    SectionStatus, StudyCategoryCounts, StudyPlanDraftRequest, StudyPlanListResponse,
+    NavigationTarget, NodeMastery, SectionEvidence, SectionRecommendation,
+    SectionStatus, StudyCategoryCounts, StudyPlanDiff, StudyPlanDraftRequest,
+    StudyPlanHistoryItem, StudyPlanHistoryResponse, StudyPlanListResponse,
     StudyPlanProgress, StudyPlanRead, StudyPlanStep, StudyPlanStepEvidence,
+    StudySchedule, StudyScheduleWeek,
 )
 from app.schemas.learning_target import TargetReadiness
 from app.services.course_scope import load_scope
@@ -199,6 +202,16 @@ def _recent_accuracy(answered: int, correct: int) -> float | None:
     return round(correct / answered, 4) if answered > 0 else None
 
 
+def _trend_suffix(delta: float | None) -> str:
+    """把正确率变化写成可核对的中文；不足 1 个百分点按持平处理。"""
+    if delta is None:
+        return ""
+    points = round(delta * 100)
+    if abs(points) < 1:
+        return "，较前一时段基本持平"
+    return f"，较前一时段{'提升' if points > 0 else '下降'} {abs(points)} 个百分点"
+
+
 def _problem_counts(evidence: SectionEvidence) -> str:
     parts = []
     if evidence.wrong_total:
@@ -228,8 +241,8 @@ def _section_conclusion(evidence: SectionEvidence, flags: EvidenceFlags,
     mastery = (f"掌握度 {evidence.mastery_degree}/5（{evidence.mastery_label}）"
                if evidence.mastery_band != "untracked" else "暂无掌握度记录")
     recent = (f"近期正确率 {_pct(evidence.recent_accuracy)}"
-              f"（{evidence.recent_answered} 题）" if evidence.recent_answered
-              else "近期无判分作答")
+              f"（{evidence.recent_answered} 题）{_trend_suffix(evidence.accuracy_delta)}"
+              if evidence.recent_answered else "近期无判分作答")
     problem = _problem_counts(evidence)
     top = _top_problem(evidence)
     if flags.verified:
@@ -279,10 +292,50 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
     band, label = _mastery_band(degree, bool(mastery_rows))
 
     recent_cut = _naive(captured_at) - timedelta(days=window_days)
+    previous_cut = recent_cut - timedelta(days=window_days)
     recent = [row for row in graded if row[4] is not None and row[4] >= recent_cut]
+    previous = [row for row in graded
+                if row[4] is not None and previous_cut <= row[4] < recent_cut]
     recent_answered = len(recent)
     recent_correct = sum(1 for row in recent if row[3] is True)
     recent_accuracy = _recent_accuracy(recent_answered, recent_correct)
+    previous_answered = len(previous)
+    previous_correct = sum(1 for row in previous if row[3] is True)
+    previous_accuracy = _recent_accuracy(previous_answered, previous_correct)
+    accuracy_delta = (round(recent_accuracy - previous_accuracy, 4)
+                      if recent_accuracy is not None and previous_accuracy is not None else None)
+
+    # 知识点级账本：同一节点名只保留一行，展示掌握度、作答与最近作答时间。
+    node_entries: list[NodeMastery] = []
+    for name in nodes:
+        node_mastery = rows.mastery.get(name, [])
+        node_records = [row for row in rows.records.get(name, []) if row[3] is not None]
+        if not node_mastery and not node_records:
+            continue
+        n_answered = sum(row[0] for row in node_mastery) or len(node_records)
+        n_correct = (sum(row[1] for row in node_mastery) if node_mastery
+                     else sum(1 for row in node_records if row[3] is True))
+        n_degree = (round(sum(row[2] for row in node_mastery) / len(node_mastery), 2)
+                    if node_mastery else 0.0)
+        n_band, n_label = _mastery_band(n_degree, bool(node_mastery))
+        n_last = _max_dt([
+            *[row[3] or row[4] for row in node_mastery],
+            *[row[4] for row in node_records],
+        ])
+        node_entries.append(NodeMastery(
+            node_name=name, mastery_degree=n_degree, mastery_band=n_band,
+            mastery_label=n_label, answered=n_answered, correct=n_correct,
+            accuracy=_recent_accuracy(n_answered, n_correct),
+            last_answered_at=n_last,
+        ))
+    node_entries.sort(key=lambda item: (item.mastery_degree, -item.answered, item.node_name))
+    weak_nodes = [item for item in node_entries
+                  if item.mastery_band in ("weak", "developing")
+                  or (item.mastery_band == "untracked" and item.answered > 0)][:3]
+    strong_nodes = sorted(
+        [item for item in node_entries if item.mastery_band in ("solid", "proficient")],
+        key=lambda item: (-item.mastery_degree, -item.answered),
+    )[:3]
 
     wrong_rows = sorted(
         [row for row in graded if row[3] is False],
@@ -367,9 +420,12 @@ def _section_evidence(rows: EvidenceRowSet, section: dict, capability: Capabilit
         answered=answered, correct=correct, wrong_total=wrong_total,
         wrong_recent=wrong_recent, recent_answered=recent_answered,
         recent_correct=recent_correct, recent_accuracy=recent_accuracy,
+        previous_answered=previous_answered, previous_correct=previous_correct,
+        previous_accuracy=previous_accuracy, accuracy_delta=accuracy_delta,
         open_stuck=len(stuck_rows), active_mistakes=len(mistake_rows),
         review_total=len(review_rows), review_due=review_due,
         mastery_degree=degree, mastery_band=band, mastery_label=label,
+        nodes=node_entries, weak_nodes=weak_nodes, strong_nodes=strong_nodes,
         wrong_items=wrong_items, stuck_items=stuck_items, mistake_items=mistake_items,
         last_evidence_at=last_at, run_ids=[run.id for run in runs],
         refs=refs, sources=sources,
@@ -510,6 +566,11 @@ def _chapter_metrics(sections: list[SectionStatus]) -> dict:
     recent_answered = sum(section.evidence.recent_answered for section in sections)
     recent_correct = sum(section.evidence.recent_correct for section in sections)
     recent_accuracy = _recent_accuracy(recent_answered, recent_correct)
+    previous_answered = sum(section.evidence.previous_answered for section in sections)
+    previous_correct = sum(section.evidence.previous_correct for section in sections)
+    previous_accuracy = _recent_accuracy(previous_answered, previous_correct)
+    accuracy_delta = (round(recent_accuracy - previous_accuracy, 4)
+                      if recent_accuracy is not None and previous_accuracy is not None else None)
     tracked = [section for section in sections if section.evidence.mastery_band != "untracked"]
     average_mastery = (round(sum(section.evidence.mastery_degree for section in tracked) / len(tracked), 2)
                        if tracked else None)
@@ -532,6 +593,10 @@ def _chapter_metrics(sections: list[SectionStatus]) -> dict:
         "recent_answered": recent_answered,
         "recent_correct": recent_correct,
         "recent_accuracy": recent_accuracy,
+        "previous_answered": previous_answered,
+        "previous_correct": previous_correct,
+        "previous_accuracy": previous_accuracy,
+        "accuracy_delta": accuracy_delta,
         "average_mastery": average_mastery,
         "mastery_sections": len(tracked),
         "evidence_strength": strength,
@@ -544,7 +609,8 @@ def _chapter_conclusion(chapter_name: str, sections: list[SectionStatus], metric
         return "本章尚无作答、任务或复习记录，暂不能判断掌握程度。"
     verified = sum(section.flags.verified for section in sections)
     total = len(sections)
-    recent = (f"近期正确率 {_pct(metrics['recent_accuracy'])}（{metrics['recent_answered']} 题）"
+    recent = (f"近期正确率 {_pct(metrics['recent_accuracy'])}"
+              f"（{metrics['recent_answered']} 题）{_trend_suffix(metrics['accuracy_delta'])}"
               if metrics["recent_answered"] else "近期无判分作答")
     mastery = (f"掌握度账本覆盖 {metrics['mastery_sections']} 节，平均 {metrics['average_mastery']}/5"
                if metrics["average_mastery"] is not None else "暂无掌握度记录")
@@ -582,7 +648,8 @@ def _course_conclusions(learner: CourseStatusLearner, chapters: list[ChapterStat
         + ("目前还不能确认任何小节的稳定掌握。" if not learner.verified
            else "已通过的小节可作为当前掌握依据，其余仍需补证据。"),
         f"有记录的小节 {learner.evidence_coverage}/{learner.total}；"
-        f"近期作答 {learner.recent_answered} 题，正确率 {_pct(learner.recent_accuracy)}。",
+        f"近期作答 {learner.recent_answered} 题，正确率 {_pct(learner.recent_accuracy)}"
+        f"{_trend_suffix(learner.accuracy_delta)}。",
     ]
     if learner.mastery_sections:
         conclusions.append(
@@ -593,10 +660,17 @@ def _course_conclusions(learner: CourseStatusLearner, chapters: list[ChapterStat
         conclusions.append("暂无可用的掌握度账本记录；现有作答只能说明接触过，不能判定掌握。")
     focus = []
     for chapter in chapters:
+        # 只有真正出现错题/卡点/错题共性/到期复习或进行中任务，才算“集中问题”；
+        # 仅因共享知识点带出掌握度的小节留在章节画像里，不冒充整课主要问题。
+        if not any(section.flags.observed_difficulty or section.flags.in_progress
+                   for section in chapter.sections):
+            continue
         if chapter.focus_items:
             focus.append(f"{chapter.chapter_name}（{chapter.focus_items[0]}）")
     if focus:
         conclusions.append("主要问题集中在：" + "；".join(focus[:3]) + "。")
+    elif learner.mastery_sections:
+        conclusions.append("目前没有集中的错题、卡点或到期复习；可优先补齐掌握度较低的小节。")
     if learner.unevaluated:
         conclusions.append(f"仍有 {learner.unevaluated} 个小节证据不足，暂不能评估。")
     return conclusions[:4]
@@ -609,6 +683,10 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
     tracked = [section for section in sections if section.evidence.mastery_band != "untracked"]
     recent_answered = sum(section.evidence.recent_answered for section in sections)
     recent_correct = sum(section.evidence.recent_correct for section in sections)
+    previous_answered = sum(section.evidence.previous_answered for section in sections)
+    previous_correct = sum(section.evidence.previous_correct for section in sections)
+    previous_accuracy = _recent_accuracy(previous_answered, previous_correct)
+    recent_accuracy = _recent_accuracy(recent_answered, recent_correct)
     review_total = sum(section.evidence.review_total for section in sections)
     review_due = sum(section.evidence.review_due for section in sections)
     learner = CourseStatusLearner(
@@ -618,7 +696,11 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
         wrong_total=sum(section.evidence.wrong_total for section in sections),
         wrong_recent=sum(section.evidence.wrong_recent for section in sections),
         recent_answered=recent_answered, recent_correct=recent_correct,
-        recent_accuracy=_recent_accuracy(recent_answered, recent_correct),
+        recent_accuracy=recent_accuracy,
+        previous_answered=previous_answered, previous_correct=previous_correct,
+        previous_accuracy=previous_accuracy,
+        accuracy_delta=(round(recent_accuracy - previous_accuracy, 4)
+                        if recent_accuracy is not None and previous_accuracy is not None else None),
         open_stuck=sum(section.evidence.open_stuck for section in sections),
         active_mistakes=sum(section.evidence.active_mistakes for section in sections),
         review_total=review_total, review_due=review_due,
@@ -714,7 +796,8 @@ async def _load_context(db, student: int, course_id: int,
     except RuntimeError:
         raise HTTPException(503, "课程图谱暂不可用，稍后重试") from None
     index = build_index(graph_data)
-    data_index = await build_course_data_index(db, student, course)
+    # 证据明细已单独读取；这里只取教材/题库可见性，避免同一批账本查询跑两遍。
+    data_index = await build_course_data_index(db, student, course, include_evidence=False)
     runs_by_section = await _load_runs(db, student, course, index)
     rows = await _load_evidence_rows(db, student, course)
     captured_at = now()
@@ -896,6 +979,56 @@ def build_plan_steps(status: CourseStatus, index: GraphIndex, goal: str,
     return steps, scope_label
 
 
+def _plan_schedule(remaining: list[StudyPlanStep], weekly_minutes: int,
+                    deadline: date | None, today: date) -> StudySchedule:
+    """按每周可用时间推算剩余路线；只预测，不改步骤或完成状态。"""
+    total_minutes = sum(step.estimated_minutes for step in remaining)
+    if not remaining:
+        return StudySchedule(
+            deadline=deadline,
+            note="当前路线没有待推进步骤。",
+        )
+    weekly = max(1, int(weekly_minutes))
+    weeks: list[StudyScheduleWeek] = []
+    buckets: list[list[StudyPlanStep]] = []
+    current: list[StudyPlanStep] = []
+    used = 0
+    for step in remaining:
+        if current and used + step.estimated_minutes > weekly:
+            buckets.append(current)
+            current = []
+            used = 0
+        current.append(step)
+        used += step.estimated_minutes
+    if current:
+        buckets.append(current)
+    for index, bucket in enumerate(buckets, start=1):
+        weeks.append(StudyScheduleWeek(
+            week=index, start_date=today + timedelta(days=7 * (index - 1)),
+            minutes=sum(step.estimated_minutes for step in bucket),
+            step_positions=[step.position for step in bucket],
+            focus=[step.section_name for step in bucket[:3]],
+        ))
+    finish = today + timedelta(days=7 * len(weeks))
+    on_time = finish <= deadline if deadline is not None else None
+    margin = (deadline - finish).days if deadline is not None else None
+    if deadline is None:
+        note = (f"未设置期限；按每周 {weekly_minutes} 分钟预计 {len(weeks)} 周完成"
+                f"（约 {finish.isoformat()}）。")
+    elif on_time:
+        note = (f"按每周 {weekly_minutes} 分钟预计 {finish.isoformat()} 完成，"
+                f"比期限早 {max(0, margin or 0)} 天。")
+    else:
+        note = (f"按当前每周时间，预计 {finish.isoformat()} 完成，"
+                f"比期限晚 {abs(margin or 0)} 天；可增加每周时间或调整期限。")
+    return StudySchedule(
+        remaining_steps=len(remaining), remaining_minutes=total_minutes,
+        weeks_needed=len(weeks), estimated_finish_date=finish,
+        deadline=deadline, on_time=on_time, margin_days=margin,
+        weeks=weeks, note=note,
+    )
+
+
 def _step_evidence_snapshot(raw: dict | None) -> StudyPlanStepEvidence | None:
     if not isinstance(raw, dict):
         return None
@@ -958,6 +1091,7 @@ def _plan_read(plan: LearningStudyPlan, rows: list[LearningStudyPlanStep],
         else:
             later.append(step)
 
+    schedule = _plan_schedule(remaining, plan.weekly_minutes, plan.deadline, now().date())
     evidence_changed = bool(plan.evidence_version and plan.evidence_version != context.status.evidence_version)
     if plan.status == "active":
         message = (
@@ -969,7 +1103,7 @@ def _plan_read(plan: LearningStudyPlan, rows: list[LearningStudyPlanStep],
     elif plan.status == "draft":
         message = f"已生成 {total} 步学习路线草案；确认后才会保存为当前计划。"
     else:
-        message = f"该计划已{ {'superseded': '被新草案替代', 'archived': '归档'}.get(plan.status, '不可用') }。"
+        message = f"该计划已{ {'superseded': '被新草案替代', 'archived': '归档', 'ended': '结束'}.get(plan.status, '不可用') }。"
     if any(not step.available for step in steps):
         message += "部分小节已不在当前课程图，需重新生成草案。"
     return StudyPlanRead(
@@ -980,10 +1114,67 @@ def _plan_read(plan: LearningStudyPlan, rows: list[LearningStudyPlanStep],
         weekly_minutes=plan.weekly_minutes, summary=plan.summary,
         rationale=plan.rationale, evidence_version=plan.evidence_version,
         evidence_captured_at=plan.evidence_captured_at,
-        confirmed_at=plan.confirmed_at, evidence_changed=evidence_changed,
-        steps=steps, progress=progress, this_week=this_week, later=later,
+        confirmed_at=plan.confirmed_at, ended_at=plan.ended_at,
+        evidence_changed=evidence_changed,
+        steps=steps, progress=progress, schedule=schedule,
+        this_week=this_week, later=later,
         next_step=next_step, message=message,
     )
+
+
+def build_explanation_payload(status: CourseStatus) -> dict:
+    """把学情压成模型解释所需的最小证据；不含作答正文，不写回。"""
+    learner = status.learner
+    chapters = []
+    for chapter in status.chapters:
+        if not chapter.evidence_sections:
+            continue
+        sections = []
+        for section in chapter.sections:
+            if section.flags.missing_records:
+                continue
+            issues = [item.title for item in (
+                section.evidence.mistake_items + section.evidence.stuck_items
+                + section.evidence.wrong_items
+            )][:2]
+            sections.append({
+                "name": section.section_name,
+                "status": section.status,
+                "mastery": section.evidence.mastery_degree,
+                "mastery_label": section.evidence.mastery_label,
+                "recent_accuracy": section.evidence.recent_accuracy,
+                "recent_answered": section.evidence.recent_answered,
+                "evidence_strength": section.evidence.evidence_strength,
+                "issues": issues,
+                "weak_nodes": [node.node_name for node in section.evidence.weak_nodes],
+                "conclusion": section.conclusion,
+            })
+        chapters.append({
+            "name": chapter.chapter_name,
+            "conclusion": chapter.conclusion,
+            "focus_items": chapter.focus_items,
+            "sections": sections[:4],
+        })
+        if len(chapters) >= 8:
+            break
+    return {
+        "course_name": status.course_name,
+        "window_days": status.window_days,
+        "conclusions": status.conclusions[:6],
+        "learner": {
+            "total": learner.total,
+            "verified": learner.verified,
+            "evidence_coverage": learner.evidence_coverage,
+            "recent_answered": learner.recent_answered,
+            "recent_accuracy": learner.recent_accuracy,
+            "previous_accuracy": learner.previous_accuracy,
+            "average_mastery": learner.average_mastery,
+            "mastery_sections": learner.mastery_sections,
+            "review_stability": learner.review_stability,
+            "evidence_strength": learner.evidence_strength,
+        },
+        "chapters": chapters,
+    }
 
 
 class LearningCourseStatusService:
@@ -1067,6 +1258,19 @@ class LearningStudyPlanService:
 
     async def draft(self, db, student: int, data: StudyPlanDraftRequest) -> StudyPlanRead:
         weekly = max(WEEKLY_MIN, min(int(data.weekly_minutes), WEEKLY_MAX))
+        request_id = (data.request_id or "").strip() or None
+        if request_id:
+            existing = (await db.execute(select(LearningStudyPlan).where(
+                LearningStudyPlan.stu_id == student,
+                LearningStudyPlan.course_id == data.course_id,
+                LearningStudyPlan.request_id == request_id,
+            ))).scalars().first()
+            if existing is not None:
+                rows = (await db.execute(select(LearningStudyPlanStep).where(
+                    LearningStudyPlanStep.plan_id == existing.id,
+                ).order_by(LearningStudyPlanStep.position))).scalars().all()
+                context = await _load_context(db, student, data.course_id)
+                return _plan_read(existing, list(rows), context)
         context = await _load_context(db, student, data.course_id)
         steps, scope_label = build_plan_steps(context.status, context.index, data.goal, weekly)
         if not steps:
@@ -1102,6 +1306,7 @@ class LearningStudyPlanService:
             weekly_minutes=weekly, summary=summary, rationale=rationale,
             evidence_version=context.status.evidence_version,
             evidence_captured_at=context.status.captured_at,
+            request_id=request_id,
         )
         db.add(plan)
         await db.flush()
@@ -1129,7 +1334,7 @@ class LearningStudyPlanService:
     async def confirm(self, db, student: int, plan_id: int) -> StudyPlanRead:
         plan = (await db.execute(select(LearningStudyPlan).where(
             LearningStudyPlan.id == plan_id,
-        ))).scalars().first()
+        ).with_for_update())).scalars().first()
         if plan is None or plan.stu_id != student:
             raise HTTPException(404, "学习路线不存在或无权访问")
         rows = (await db.execute(select(LearningStudyPlanStep).where(
@@ -1155,6 +1360,12 @@ class LearningStudyPlanService:
             LearningStudyPlan.status.in_(("active", "superseded")),
             LearningStudyPlan.plan_version.isnot(None),
         ).order_by(LearningStudyPlan.plan_version.desc()).limit(1))).scalar()
+        # 锁住当前 active 行，避免并发确认产生两条 active；数据库部分唯一索引兜底。
+        (await db.execute(select(LearningStudyPlan.id).where(
+            LearningStudyPlan.stu_id == student,
+            LearningStudyPlan.course_id == plan.course_id,
+            LearningStudyPlan.status == "active",
+        ).with_for_update())).all()
         await db.execute(
             LearningStudyPlan.__table__.update()
             .where(
@@ -1167,7 +1378,11 @@ class LearningStudyPlanService:
         plan.status = "active"
         plan.plan_version = int(previous or 0) + 1
         plan.confirmed_at = now()
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(409, "当前课程已有其他路线生效；请刷新后重试") from None
         await db.refresh(plan)
         for row in rows:
             await db.refresh(row)
@@ -1203,6 +1418,87 @@ class LearningStudyPlanService:
         if current is None and draft_read is None:
             return StudyPlanListResponse(status="none", message="尚未生成学习路线。")
         return StudyPlanListResponse(status="resolved", current=current, draft=draft_read)
+
+    async def history(self, db, student: int, course_id: int,
+                      limit: int = 20) -> StudyPlanHistoryResponse:
+        """读取路线版本历史与相邻版本步骤差异；只读，不改变当前路线。"""
+        await LearningRunService()._course(db, student, course_id)
+        plans = (await db.execute(select(LearningStudyPlan).where(
+            LearningStudyPlan.stu_id == student,
+            LearningStudyPlan.course_id == course_id,
+        ).order_by(LearningStudyPlan.id.desc()).limit(max(1, min(limit, 50))))).scalars().all()
+        if not plans:
+            return StudyPlanHistoryResponse(status="none", message="尚无学习路线版本。")
+        plan_ids = [plan.id for plan in plans]
+        rows = (await db.execute(select(LearningStudyPlanStep).where(
+            LearningStudyPlanStep.plan_id.in_(plan_ids),
+        ).order_by(LearningStudyPlanStep.plan_id, LearningStudyPlanStep.position))).scalars().all()
+        grouped: dict[int, list[LearningStudyPlanStep]] = {}
+        for row in rows:
+            grouped.setdefault(row.plan_id, []).append(row)
+        context = await _load_context(db, student, course_id)
+        # 按创建顺序比较相邻版本；草案没有版本号，不能按 plan_version=0 排到最前。
+        chronological = sorted(plans, key=lambda item: item.id)
+        items: list[StudyPlanHistoryItem] = []
+        for index, plan in enumerate(chronological):
+            steps = grouped.get(plan.id, [])
+            completed = 0
+            for row in steps:
+                found = context.section_map.get(row.section_uid)
+                if found is not None and _is_step_complete(found[1]):
+                    completed += 1
+            previous = chronological[index - 1] if index > 0 else None
+            previous_steps = grouped.get(previous.id, []) if previous is not None else []
+            current_uids = {row.section_uid for row in steps}
+            previous_uids = {row.section_uid for row in previous_steps}
+            added = [row.section_name for row in steps
+                     if row.section_uid not in previous_uids]
+            removed = [row.section_name for row in previous_steps
+                       if row.section_uid not in current_uids]
+            kept = len(current_uids & previous_uids)
+            if previous is None:
+                diff_summary = "首个版本"
+            elif not added and not removed:
+                diff_summary = "与上一版本步骤一致"
+            else:
+                diff_summary = (f"较上一版本新增 {len(added)} 节、"
+                                f"移除 {len(removed)} 节、保留 {kept} 节")
+            items.append(StudyPlanHistoryItem(
+                plan_id=plan.id, status=plan.status, plan_version=plan.plan_version,
+                goal_text=plan.goal_text or "", deadline=plan.deadline,
+                weekly_minutes=plan.weekly_minutes, created_at=plan.created_at,
+                confirmed_at=plan.confirmed_at, ended_at=plan.ended_at,
+                step_count=len(steps), completed_count=completed,
+                diff=StudyPlanDiff(
+                    against_plan_id=previous.id if previous is not None else None,
+                    against_version=previous.plan_version if previous is not None else None,
+                    added=added[:12], removed=removed[:12], kept=kept,
+                    summary=diff_summary,
+                ),
+            ))
+        items.reverse()
+        return StudyPlanHistoryResponse(
+            status="resolved", message=f"共 {len(items)} 个路线版本。", items=items,
+        )
+
+    async def end(self, db, student: int, plan_id: int) -> StudyPlanRead:
+        """结束当前 active 路线；不删除版本，历史中保留。"""
+        plan = (await db.execute(select(LearningStudyPlan).where(
+            LearningStudyPlan.id == plan_id,
+        ).with_for_update())).scalars().first()
+        if plan is None or plan.stu_id != student:
+            raise HTTPException(404, "学习路线不存在或无权访问")
+        if plan.status != "active":
+            raise HTTPException(409, "只有当前使用中的路线可以结束")
+        plan.status = "ended"
+        plan.ended_at = now()
+        await db.commit()
+        await db.refresh(plan)
+        rows = (await db.execute(select(LearningStudyPlanStep).where(
+            LearningStudyPlanStep.plan_id == plan.id,
+        ).order_by(LearningStudyPlanStep.position))).scalars().all()
+        context = await _load_context(db, student, plan.course_id)
+        return _plan_read(plan, list(rows), context)
 
     async def read(self, db, student: int, plan_id: int) -> StudyPlanRead:
         plan = (await db.execute(select(LearningStudyPlan).where(

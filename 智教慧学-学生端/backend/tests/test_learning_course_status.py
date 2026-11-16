@@ -1,6 +1,6 @@
 """课程学情与学习路线：分类、建议顺序、计划进展与导航边界。"""
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from app.schemas.learning_chapter import ChapterSectionProgress
@@ -13,8 +13,9 @@ from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
 from app.services.learning_capabilities import capability_for_section
 from app.services.learning_chapter_service import _chapter_rows, sections_for_chapter
 from app.services.learning_course_status_service import (
-    CourseContext, _category_counts, _chapter_conclusion, _chapter_metrics,
-    _filter_sections, _ordered_recommendations, _plan_read, build_course_status,
+    CourseContext, EvidenceRowSet, _category_counts, _chapter_conclusion,
+    _chapter_metrics, _filter_sections, _ordered_recommendations, _plan_read,
+    _section_evidence, build_course_status, build_explanation_payload,
     build_plan_steps, build_section_status, summary_progress,
 )
 from app.services.learning_target_service import build_index
@@ -107,6 +108,18 @@ def _course_status(evidence_by_uid=None, progress_by_uid=None):
     return build_course_status(COURSE, chapters, CAPTURED, 30), index
 
 
+def _context_for(status):
+    chapter_by_uid = {chapter.chapter_uid: chapter for chapter in status.chapters}
+    section_map = {}
+    for chapter in status.chapters:
+        for section in chapter.sections:
+            section_map[section.section_uid] = (chapter, section)
+    return CourseContext(
+        course=COURSE, index=build_index(_graph()), status=status,
+        section_map=section_map, chapter_map=chapter_by_uid,
+    )
+
+
 class CourseStatusTests(unittest.TestCase):
     def test_two_students_get_different_evidence_based_suggestions(self):
         bfs_wrong = _evidence(
@@ -196,6 +209,81 @@ class CourseStatusTests(unittest.TestCase):
         self.assertEqual(status.learner.average_mastery, 3.4)
         self.assertEqual(status.learner.evidence_coverage, 1)
 
+    def test_section_evidence_adds_node_mastery_and_trend(self):
+        name = "6.3 图的遍历"
+        rows = EvidenceRowSet(
+            mastery={name: [(4, 3, 2.2, CAPTURED - timedelta(days=2), CAPTURED)]},
+            records={name: [
+                (5, 451, "BFS 入队标记", False, CAPTURED - timedelta(days=2)),
+                (4, 450, "BFS 访问序列", True, CAPTURED - timedelta(days=5)),
+                (3, 449, "BFS 邻接点顺序", False, CAPTURED - timedelta(days=8)),
+                (2, 448, "BFS 队列变化", True, CAPTURED - timedelta(days=35)),
+                (1, 447, "BFS 标记时机", True, CAPTURED - timedelta(days=40)),
+            ]},
+        )
+        evidence, flags, _ = _section_evidence(
+            rows, {"uid": "u-6.3", "name": name}, None, [], CAPTURED, 30,
+        )
+        self.assertEqual(evidence.recent_answered, 3)
+        self.assertEqual(evidence.recent_accuracy, 0.3333)
+        self.assertEqual(evidence.previous_answered, 2)
+        self.assertEqual(evidence.previous_accuracy, 1.0)
+        self.assertEqual(evidence.accuracy_delta, -0.6667)
+        self.assertEqual(len(evidence.nodes), 1)
+        self.assertEqual(evidence.nodes[0].mastery_band, "developing")
+        self.assertEqual(evidence.weak_nodes[0].node_name, name)
+        self.assertFalse(flags.missing_records)
+
+    def test_explanation_payload_only_carries_summary_evidence(self):
+        status, _ = _course_status(
+            evidence_by_uid={"u-6.3": _evidence(
+                answered=4, correct=2, wrong_total=2, recent_answered=3,
+                recent_correct=1, recent_accuracy=0.3333, mastery_degree=2.1,
+                mastery_band="developing", mastery_label="发展中",
+                wrong_items=[EvidenceItem(id="wrong:9", title="入队标记混淆", detail="答错 2 次", count=2)],
+                sources=["mastery", "exercise_record"],
+            )},
+        )
+        payload = build_explanation_payload(status)
+        self.assertEqual(payload["course_name"], "数据结构")
+        self.assertEqual(len(payload["conclusions"]), len(status.conclusions))
+        chapter = next(item for item in payload["chapters"] if "第6章" in item["name"])
+        self.assertTrue(chapter["sections"])
+        section = next(item for item in chapter["sections"] if item["name"] == "6.3 图的遍历")
+        self.assertEqual(section["issues"], ["入队标记混淆"])
+        self.assertNotIn("refs", section)
+        self.assertNotIn("run_ids", section)
+
+    def test_schedule_projects_finish_and_lateness(self):
+        status, index = _course_status()
+        steps, _ = build_plan_steps(status, index, "第6章", 20)
+        plan = LearningStudyPlan(
+            id=9, stu_id=1, course_id=1, kg_id=6, status="draft",
+            plan_version=None, weekly_minutes=20, summary="", rationale="",
+            deadline=datetime.now().date() + timedelta(days=1),
+            evidence_version=status.evidence_version,
+            evidence_captured_at=status.captured_at,
+        )
+        rows = [
+            LearningStudyPlanStep(
+                id=index, plan_id=9, position=step.position,
+                chapter_uid=step.chapter_uid, chapter_name=step.chapter_name,
+                section_uid=step.section_uid, section_name=step.section_name,
+                capability_id=step.capability_id, action=step.action, stage=step.stage,
+                reason_code=step.reason_code, reason_text=step.reason_text,
+                estimated_minutes=step.estimated_minutes,
+                evidence_snapshot=None,
+            )
+            for index, step in enumerate(steps, start=1)
+        ]
+        read = _plan_read(plan, rows, _context_for(status))
+        self.assertEqual(read.schedule.remaining_steps, len(steps))
+        self.assertGreaterEqual(read.schedule.weeks_needed, len(steps))
+        self.assertFalse(read.schedule.on_time)
+        self.assertIsNotNone(read.schedule.estimated_finish_date)
+        self.assertIn("比期限晚", read.schedule.note)
+        self.assertEqual(len(read.schedule.weeks), read.schedule.weeks_needed)
+
     def test_steps_use_current_evidence_snapshot(self):
         status, index = _course_status(
             evidence_by_uid={"u-6.3": _evidence(wrong_total=2, mastery_degree=1.0)},
@@ -210,15 +298,7 @@ class CourseStatusTests(unittest.TestCase):
 
 class PlanReadTests(unittest.TestCase):
     def _context(self, status):
-        chapter_by_uid = {chapter.chapter_uid: chapter for chapter in status.chapters}
-        section_map = {}
-        for chapter in status.chapters:
-            for section in chapter.sections:
-                section_map[section.section_uid] = (chapter, section)
-        return CourseContext(
-            course=COURSE, index=build_index(_graph()), status=status,
-            section_map=section_map, chapter_map=chapter_by_uid,
-        )
+        return _context_for(status)
 
     def test_verified_step_completes_and_next_step_moves(self):
         first, _ = _course_status(
@@ -292,12 +372,15 @@ class ApiRegistrationTests(unittest.TestCase):
         paths = app.openapi()["paths"]
         for path in (
             "/api/learning/courses/status",
+            "/api/learning/courses/status/explain",
             "/api/learning/navigation/resolve",
             "/api/learning/study-plans/draft",
             "/api/learning/study-plans/{plan_id}/confirm",
             "/api/learning/study-plans/current",
+            "/api/learning/study-plans/history",
             "/api/learning/study-plans/{plan_id}",
             "/api/learning/study-plans/{plan_id}/archive",
+            "/api/learning/study-plans/{plan_id}/end",
         ):
             self.assertIn(path, paths)
 
@@ -308,6 +391,12 @@ class RequestValidationTests(unittest.TestCase):
             CourseStatusRequest(course_id=1, extra=1)
         with self.assertRaises(Exception):
             StudyPlanDraftRequest(course_id=1, weekly_minutes=10)
+        with self.assertRaises(Exception):
+            StudyPlanDraftRequest(course_id=1, request_id="x" * 81)
+        request = StudyPlanDraftRequest(course_id=1, deadline="2026-12-20")
+        self.assertEqual(request.deadline, datetime(2026, 12, 20).date())
+        with self.assertRaises(Exception):
+            StudyPlanDraftRequest(course_id=1, deadline="2026/12/20")
         with self.assertRaises(Exception):
             NavigationRequest(course_id=1, section_uid="x" * 200)
 

@@ -194,6 +194,54 @@ class StudyPlanServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(current.current)
         self.assertIsNone(current.draft)
 
+    async def test_draft_request_id_is_idempotent(self):
+        with patch("app.services.learning_course_status_service._load_context",
+                   new=AsyncMock(return_value=_context())):
+            first = await LearningStudyPlanService().draft(
+                self.db, 1,
+                StudyPlanDraftRequest(course_id=1, request_id="retry-1"),
+            )
+            second = await LearningStudyPlanService().draft(
+                self.db, 1,
+                StudyPlanDraftRequest(course_id=1, request_id="retry-1"),
+            )
+        self.assertEqual(first.plan_id, second.plan_id)
+        self.assertEqual(self.session.query(LearningStudyPlan).count(), 1)
+
+    async def test_history_diff_and_end_active_plan(self):
+        draft = await self._draft()
+        with patch("app.services.learning_course_status_service._load_context",
+                   new=AsyncMock(return_value=_context())):
+            await LearningStudyPlanService().confirm(self.db, 1, draft.plan_id)
+        newer = await self._draft()
+        with patch("app.services.learning_course_status_service._load_context",
+                   new=AsyncMock(return_value=_context())):
+            await LearningStudyPlanService().confirm(self.db, 1, newer.plan_id)
+        with patch("app.services.learning_course_status_service._load_context",
+                   new=AsyncMock(return_value=_context())), \
+             patch("app.services.learning_run_service.LearningRunService._course",
+                   new=AsyncMock(return_value=COURSE)):
+            history = await LearningStudyPlanService().history(self.db, 1, 1)
+        self.assertEqual(history.status, "resolved")
+        self.assertEqual([item.plan_version for item in history.items], [2, 1])
+        self.assertEqual(history.items[0].status, "active")
+        self.assertEqual(history.items[1].status, "superseded")
+        self.assertEqual(history.items[0].diff.summary, "与上一版本步骤一致")
+        with patch("app.services.learning_course_status_service._load_context",
+                   new=AsyncMock(return_value=_context())):
+            ended = await LearningStudyPlanService().end(self.db, 1, newer.plan_id)
+        self.assertEqual(ended.status, "ended")
+        self.assertIsNotNone(ended.ended_at)
+        current = await self._current()
+        self.assertIsNone(current.current)
+        self.assertIsNone(current.draft)
+        with patch("app.services.learning_course_status_service._load_context",
+                   new=AsyncMock(return_value=_context())), \
+             patch("app.services.learning_run_service.LearningRunService._course",
+                   new=AsyncMock(return_value=COURSE)):
+            after = await LearningStudyPlanService().history(self.db, 1, 1)
+        self.assertEqual(after.items[0].status, "ended")
+
 
 class NavigationServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_section_navigation_returns_target_and_sections(self):

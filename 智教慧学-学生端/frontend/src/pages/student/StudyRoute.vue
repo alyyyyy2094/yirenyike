@@ -1,18 +1,39 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { onMounted, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import StudyPlanPanel from '@/features/study-plan/StudyPlanPanel.vue'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
 import {
-  evidenceCoverageText, formatCapturedAt, formatPercent, masteryScore,
-  planProgressText, verificationCoverageText,
+  evidenceCoverageText, formatCapturedAt, formatPercent, formatPoints,
+  masteryScore, planProgressText, verificationCoverageText,
 } from '@/features/study-plan/model'
 
 const {
-  router, courses, courseId, status, visiblePlan, activePlan, capturedAt, loading,
-  planError, generating, confirming, loadCourses, loadAll, loadPlan,
-  generateDraft, confirmPlan, archiveDraft, openPlanStep,
+  router, courses, courseId, status, visiblePlan, activePlan, history, capturedAt,
+  loading, planError, generating, confirming, loadCourses, loadAll, loadPlan,
+  generateDraft, confirmPlan, archiveDraft, endPlan: endCurrentPlan, openPlanStep,
 } = useStudyPlan()
+const ending = ref(false)
+
+async function endPlan() {
+  if (!activePlan.value || ending.value) return
+  try {
+    await ElMessageBox.confirm(
+      '结束后当前路线会保留在版本历史中，首页不再把它作为当前路线。确定结束吗？',
+      '结束当前路线',
+      { confirmButtonText: '结束路线', cancelButtonText: '保留', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  ending.value = true
+  try {
+    const result = await endCurrentPlan(activePlan.value)
+    if (result) ElMessage.success('当前路线已结束，可在版本历史中查看。')
+  } finally {
+    ending.value = false
+  }
+}
 
 async function generate(payload: { goal: string; weeklyMinutes: number; deadline: string | null }) {
   const result = await generateDraft(payload.goal, payload.weeklyMinutes, payload.deadline)
@@ -76,6 +97,7 @@ onMounted(async () => {
           <span>{{ verificationCoverageText(status.learner) }}</span>
           <span>掌握度 {{ masteryScore(status.learner.average_mastery) }}</span>
           <span>近期正确率 {{ formatPercent(status.learner.recent_accuracy) }}</span>
+          <span>趋势 {{ formatPoints(status.learner.accuracy_delta) }}</span>
           <span v-if="activePlan">{{ planProgressText(activePlan) }}</span>
         </div>
       </section>
@@ -89,13 +111,16 @@ onMounted(async () => {
         <StudyPlanPanel
           :status="status"
           :plan="visiblePlan"
+          :history="history"
           :loading="loading"
           :generating="generating"
           :confirming="confirming"
+          :ending="ending"
           :error="planError"
           @generate="generate"
           @confirm="confirm"
           @archive="archive"
+          @end="endPlan"
           @step="openStep($event.id)"
           @retry="loadPlan"
         />

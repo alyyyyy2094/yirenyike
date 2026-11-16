@@ -948,7 +948,7 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
             </section>
 
               <details class="legacy-analysis">
-                <summary>旧版 AI 分析（保留）</summary>
+                <summary>旧版 AI 分析（历史，仅供参考）</summary>
                 <div class="ai-panel legacy-ai">
                   <div class="aly-section-title">AI 助学建议</div>
 
@@ -1932,6 +1932,23 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+@media (max-width: 520px) {
+  .study-overview-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .study-detail-btn,
+  .study-route-actions .aly-btn,
+  .study-route-actions .aly-btn-ghost {
+    width: 100%;
+  }
+
+  .study-metric-row span {
+    flex: 1 1 100%;
+  }
 }
 
 .legacy-analysis {

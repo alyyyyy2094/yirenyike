@@ -468,72 +468,82 @@ class CourseDataIndex:
         ), priority
 
 
-async def build_course_data_index(db, student: int, course) -> CourseDataIndex:
-    """一次读取整门课证据与资源可见性；只读、不写账本。"""
-    mastery_rows = (await db.execute(select(
-        StudentKnowledgeMastery.kg_node_name,
-        StudentKnowledgeMastery.answered_count,
-        StudentKnowledgeMastery.correct_count,
-        StudentKnowledgeMastery.kg_degree,
-    ).where(
-        StudentKnowledgeMastery.stu_id == student,
-        StudentKnowledgeMastery.course_id == course.course_id,
-    ))).all()
+async def build_course_data_index(db, student: int, course,
+                                  include_evidence: bool = True) -> CourseDataIndex:
+    """一次读取整门课证据与资源可见性；只读、不写账本。
+
+    `include_evidence=False` 只取教材/题库可见性，供已单独读取证据明细的
+    课程学情复用，避免掌握度/错题/卡点/复习重复查询。
+    """
     mastery: dict[str, list[tuple[int, int, float]]] = {}
-    for name, answered, correct, degree in mastery_rows:
-        if name:
-            mastery.setdefault(str(name), []).append(
-                (int(answered or 0), int(correct or 0), float(degree or 0))
-            )
-
-    wrong_rows = (await db.execute(select(
-        ExerciseRecord.kg_node_name, func.count(),
-    ).where(
-        ExerciseRecord.stu_id == student,
-        ExerciseRecord.course_id == course.course_id,
-        ExerciseRecord.do_isTrue.is_(False),
-    ).group_by(ExerciseRecord.kg_node_name))).all()
-    wrong = {str(name): int(count) for name, count in wrong_rows if name}
-
-    stuck_rows = (await db.execute(select(
-        StuckPoint.kg_node_name, func.count(),
-    ).where(
-        StuckPoint.stu_id == student, StuckPoint.status == "open",
-    ).group_by(StuckPoint.kg_node_name))).all()
-    stuck = {str(name): int(count) for name, count in stuck_rows if name}
-
-    mistake_rows = (await db.execute(select(
-        MistakePattern.kg_node_name, func.count(),
-    ).where(
-        MistakePattern.stu_id == student,
-        MistakePattern.course_id == course.course_id,
-        MistakePattern.status == "active",
-    ).group_by(MistakePattern.kg_node_name))).all()
-    mistakes = {str(name): int(count) for name, count in mistake_rows if name}
-
-    review_rows = (await db.execute(select(
-        ReviewItem.kg_node_name, ReviewItem.due_date,
-    ).where(ReviewItem.stu_id == student))).all()
+    wrong: dict[str, int] = {}
+    stuck: dict[str, int] = {}
+    mistakes: dict[str, int] = {}
     review_total: dict[str, int] = {}
     review_due: dict[str, int] = {}
-    current = now()
-    for name, due_date in review_rows:
-        if not name:
-            continue
-        key = str(name)
-        review_total[key] = review_total.get(key, 0) + 1
-        if due_date is not None and due_date <= current:
-            review_due[key] = review_due.get(key, 0) + 1
+    plan_pending: dict[str, int] = {}
+    if include_evidence:
+        mastery_rows = (await db.execute(select(
+            StudentKnowledgeMastery.kg_node_name,
+            StudentKnowledgeMastery.answered_count,
+            StudentKnowledgeMastery.correct_count,
+            StudentKnowledgeMastery.kg_degree,
+        ).where(
+            StudentKnowledgeMastery.stu_id == student,
+            StudentKnowledgeMastery.course_id == course.course_id,
+        ))).all()
+        for name, answered, correct, degree in mastery_rows:
+            if name:
+                mastery.setdefault(str(name), []).append(
+                    (int(answered or 0), int(correct or 0), float(degree or 0))
+                )
 
-    plan_rows = (await db.execute(select(
-        PlanItem.kg_node_name, func.count(),
-    ).join(LearningPlan, LearningPlan.id == PlanItem.plan_id).where(
-        LearningPlan.stu_id == student,
-        LearningPlan.course_id == course.course_id,
-        LearningPlan.status == "active",
-        PlanItem.status == "pending",
-    ).group_by(PlanItem.kg_node_name))).all()
-    plan_pending = {str(name): int(count) for name, count in plan_rows if name}
+        wrong_rows = (await db.execute(select(
+            ExerciseRecord.kg_node_name, func.count(),
+        ).where(
+            ExerciseRecord.stu_id == student,
+            ExerciseRecord.course_id == course.course_id,
+            ExerciseRecord.do_isTrue.is_(False),
+        ).group_by(ExerciseRecord.kg_node_name))).all()
+        wrong = {str(name): int(count) for name, count in wrong_rows if name}
+
+        stuck_rows = (await db.execute(select(
+            StuckPoint.kg_node_name, func.count(),
+        ).where(
+            StuckPoint.stu_id == student, StuckPoint.status == "open",
+        ).group_by(StuckPoint.kg_node_name))).all()
+        stuck = {str(name): int(count) for name, count in stuck_rows if name}
+
+        mistake_rows = (await db.execute(select(
+            MistakePattern.kg_node_name, func.count(),
+        ).where(
+            MistakePattern.stu_id == student,
+            MistakePattern.course_id == course.course_id,
+            MistakePattern.status == "active",
+        ).group_by(MistakePattern.kg_node_name))).all()
+        mistakes = {str(name): int(count) for name, count in mistake_rows if name}
+
+        review_rows = (await db.execute(select(
+            ReviewItem.kg_node_name, ReviewItem.due_date,
+        ).where(ReviewItem.stu_id == student))).all()
+        current = now()
+        for name, due_date in review_rows:
+            if not name:
+                continue
+            key = str(name)
+            review_total[key] = review_total.get(key, 0) + 1
+            if due_date is not None and due_date <= current:
+                review_due[key] = review_due.get(key, 0) + 1
+
+        plan_rows = (await db.execute(select(
+            PlanItem.kg_node_name, func.count(),
+        ).join(LearningPlan, LearningPlan.id == PlanItem.plan_id).where(
+            LearningPlan.stu_id == student,
+            LearningPlan.course_id == course.course_id,
+            LearningPlan.status == "active",
+            PlanItem.status == "pending",
+        ).group_by(PlanItem.kg_node_name))).all()
+        plan_pending = {str(name): int(count) for name, count in plan_rows if name}
 
     visible_paths = [str(path or "") for path in (await db.execute(select(
         DocumentChunkRow.chunk_metadata["chapter_path"].astext,
