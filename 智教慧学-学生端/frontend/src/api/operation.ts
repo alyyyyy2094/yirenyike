@@ -1,3 +1,4 @@
+import type { LearningWriteReceipt } from './learningReliability'
 import request from '@/utils/request'
 
 /** 结构操作交互题（过程性知识载体 M1：栈/队列），判分以后端状态机复算为准 */
@@ -66,6 +67,7 @@ export interface StuckCandidatePayload {
 }
 
 export interface OperationSubmitResult {
+  receipt?: LearningWriteReceipt
   record_id: number
   is_correct: boolean
   perfect: boolean
@@ -98,8 +100,8 @@ export const fetchOperationStatus = (): Promise<OperationStatus> => {
   return request.get<OperationStatus>('/operation/status')
 }
 
-export const submitOperation = (questionId: number, actions: OpAction[]): Promise<OperationSubmitResult> => {
-  return request.post<OperationSubmitResult>(`/operation/questions/${questionId}/submit`, { actions })
+export const submitOperation = (questionId: number, actions: OpAction[], requestId?: string): Promise<OperationSubmitResult> => {
+  return request.post<OperationSubmitResult>(`/operation/questions/${questionId}/submit`, { actions }, requestId ? { headers: { 'Idempotency-Key': requestId } } : undefined)
 }
 
 /** AI 出题草稿（确认制第一步：草稿不入库；LLM 生成约需 1~2 分钟） */

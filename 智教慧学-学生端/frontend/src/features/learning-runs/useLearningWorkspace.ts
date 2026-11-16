@@ -46,6 +46,7 @@ export function useLearningWorkspace() {
     const kind = currentRun.value?.source?.kind
     if (kind === 'skill_tree') return '返回原目标技能树'
     if (kind === 'review_item') return '返回今日复习'
+    if (kind === 'operation_record') return '返回操作练习'
     return '返回原卡点'
   })
   let returnEpoch = 0
@@ -57,6 +58,7 @@ export function useLearningWorkspace() {
     if (!binding || returning.value) return
     if (binding.kind === 'stuck_point') { await router.push({ path: '/student/stuck', query: { focus_stuck: String(binding.id) } }); return }
     if (binding.kind === 'review_item') { await router.push('/student/review'); return }
+    if (binding.kind === 'operation_record') { await router.push('/student/practice/operation'); return }
     await returnToSkill(binding)
   }
   async function returnToSkill(binding: { course_id: number; graph_id: number; target_uid: string }) {

@@ -178,7 +178,7 @@ class MasteryService:
             await db.commit()
 
     async def apply_review_feedback(self, stu_id: int, kg_node_name: str | None, rating: str,
-                                    db: AsyncSession) -> int:
+                                    db: AsyncSession, *, identity: tuple[int, int, str] | None = None) -> int:
         """SM-2 复习自评回流掌握度（P4；决策记录豁免"入账源唯一＝做题判分"）。
 
         只调整**已存在**的账本行（不为从未做过的知识点凭空造账本），不动 `answered_count`，
@@ -188,10 +188,16 @@ class MasteryService:
         """
         if not kg_node_name:
             return 0
-        rows = (await db.scalars(select(StudentKnowledgeMastery).where(
+        query = select(StudentKnowledgeMastery).where(
             StudentKnowledgeMastery.stu_id == stu_id,
             StudentKnowledgeMastery.kg_node_name == kg_node_name,
-        ))).all()
+        )
+        if identity is not None:
+            course_id, graph_id, node_uid = identity
+            query = query.where(StudentKnowledgeMastery.course_id == course_id,
+                                StudentKnowledgeMastery.kg_id == graph_id,
+                                StudentKnowledgeMastery.kg_node_uid == node_uid)
+        rows = (await db.scalars(query)).all()
         if not rows:
             return 0
         now = _utcnow()

@@ -50,6 +50,13 @@ MAX_LIST_NODES = 8   # 链表初始节点上限
 MAX_TREE_NODES = 7   # 树规模上限（拍板记录 2）
 MAX_ACTIONS = 200    # 单次提交动作数上限（含错步重试），防异常超长
 
+
+def operation_question_version(question):
+    from app.services.learning_catalog import digest
+    fields = ("id", "course_id", "kg_node_name", "structure_type", "initial_state", "expected_ops", "difficulty",
+              "title", "description", "values_pool", "hint", "enabled")
+    return digest({field: getattr(question, field) for field in fields})
+
 # ---- 文案常量：与 operationMachine.ts 逐字一致，fixture 回归同时断言文案 ----
 MSG_STACK_FULL = "栈满，无法再 push"
 MSG_POP_EMPTY = "对空栈执行 pop"
@@ -480,6 +487,10 @@ class OperationService:
                 node = nodes.get(q.kg_node_name)
                 valid_identity = bool(node and identity.get("kg_id") == course.kg_id and
                     (not identity.get("uid") or not node.get("uid") or identity["uid"] == node["uid"]))
+                if valid_identity and identity.get("uid") and identity["uid"] == node.get("uid"):
+                    record.learning_source = dict(course_id=course.course_id, kg_id=course.kg_id,
+                                                  node_uid=identity["uid"], node_name=q.kg_node_name,
+                                                  question_version=operation_question_version(q))
             except (ValueError, RuntimeError):
                 pass
         if result["first_wrong_idx"] is not None and valid_identity:

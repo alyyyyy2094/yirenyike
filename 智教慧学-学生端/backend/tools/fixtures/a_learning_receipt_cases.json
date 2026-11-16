@@ -1,0 +1,65 @@
+{
+  "schema_version": "a-receipts.v1",
+  "description": "仅用于隔离测试的合成学生101/102、课程10、图20、题90；业务环境需替换为可见真实ID",
+  "cases": [
+    {
+      "name": "正常提交",
+      "method": "POST",
+      "path": "/practice/submit",
+      "body": {
+        "question_id": 90,
+        "course_id": 10,
+        "question_type": "single_choice",
+        "question_difficulty": 2,
+        "do_stu_answer": "B"
+      },
+      "key": "a-contract-practice-0001",
+      "status": 200,
+      "receipt_status": "synced"
+    },
+    {
+      "name": "同号重放",
+      "method": "POST",
+      "path": "/practice/submit",
+      "body": {
+        "question_id": 90,
+        "course_id": 10,
+        "question_type": "single_choice",
+        "question_difficulty": 2,
+        "do_stu_answer": "B"
+      },
+      "key": "a-contract-practice-0001",
+      "status": 200,
+      "receipt_status": "synced"
+    },
+    {
+      "name": "同号异体",
+      "method": "POST",
+      "path": "/practice/submit",
+      "body": {
+        "question_id": 90,
+        "course_id": 10,
+        "question_type": "single_choice",
+        "question_difficulty": 2,
+        "do_stu_answer": "A"
+      },
+      "key": "a-contract-practice-0001",
+      "status": 409
+    },
+    {
+      "name": "他人回执",
+      "method": "GET",
+      "path": "/learning/receipts/a-contract-practice-0001",
+      "student": 102,
+      "status": 404
+    },
+    {
+      "name": "本人恢复",
+      "method": "POST",
+      "path": "/learning/receipts/a-contract-practice-0001/recover",
+      "body": {},
+      "status": 200,
+      "receipt_status": "synced"
+    }
+  ]
+}

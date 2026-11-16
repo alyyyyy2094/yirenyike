@@ -20,6 +20,7 @@ from app.schemas.practice import ExerciseRecordCreate
 from app.services.consolidation_service import PreferenceService, ReviewService
 from app.services.daily_service import DailyService
 from app.services.learning_catalog import SCOPE, digest, resource_version, verify_catalog
+from app.services.learning_inorder_recall import exposed_review_resources
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import exposed_rule_variants, prepare_general
@@ -211,6 +212,8 @@ class LearningRunService:
             for field in ('source', 'confirmed_goal'):
                 if content.get(field) is None:
                     content.pop(field, None)
+            if content.get("planning_mode") == "agent":
+                content.pop("planning_mode", None)
         # 新的可选前文不能改变历史独立提问的命令指纹。
         if kind.startswith('tutor:') and content.get('reply_to_id') is None:
             content.pop('reply_to_id', None)
@@ -258,6 +261,7 @@ class LearningRunService:
         section_uid = ((confirmed.get("plan") or {}).get("scope") or {}).get("section_uid") \
             or (planning.get("target") or {}).get("section_uid")
         return dict(source=source, confirmed_goal=confirmed or None, section_uid=section_uid,
+                    planning_mode=(run.planning_input or {}).get("planning_mode", "rules" if self._is_general(run) else "agent"),
                     agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
                     version=run.version, status=run.status, phase=run.phase, gaps=run.gaps,
                     created_at=run.created_at.isoformat(), updated_at=run.updated_at.isoformat(),
@@ -434,9 +438,10 @@ class LearningRunService:
         db.add(run)
         await db.flush()
         self._save_command(db, student, run, "create", body, fingerprint, **({'source': source} if source else {}))
-        payload = await self._prepare(db, run, body.request_id)
+        payload = await self._prepare(db, run, body.request_id, mode=body.planning_mode)
         await db.commit()
-        await self._call_planner(db, student, run.id, payload)
+        if payload is not None:
+            await self._call_planner(db, student, run.id, payload)
         return await self.read(db, student, run.id)
 
     async def _create_general(self, db, student, body, course, fingerprint,
@@ -533,9 +538,9 @@ class LearningRunService:
             (run.planning_input or {}).get("model_input", {}).get("schema_version") == "learning-general.v0.1"
         )
 
-    async def _prepare(self, db, run, request_id):
+    async def _prepare(self, db, run, request_id, *, mode="agent"):
         from app.services.learning_agent_budget import policy
-        if run.planning_requests >= policy(run)['planning']:
+        if mode == "agent" and run.planning_requests >= policy(run)['planning']:
             raise HTTPException(409, "本任务规划请求预算已用完")
         catalog = await self._catalog(db, run)
         state = await self._state(db, run.stu_id, run.course_id)
@@ -543,12 +548,13 @@ class LearningRunService:
         ids = [r.id for r in resources]
         exposures = {e.resource_id: e for e in (await db.execute(select(LearningExposure).where(
             LearningExposure.stu_id == run.stu_id, LearningExposure.resource_id.in_(ids)))).scalars().all()}
+        seen = set(exposures) | await exposed_review_resources(db, run.stu_id, run.course_id)
         snapshot = dict(student_id=str(run.stu_id), course_id=str(run.course_id), snapshot_version=state.snapshot_version,
                         evidence_version=state.evidence_version, history_available=bool(exposures), personalization_enabled=state.personalization,
-                        seen_resource_ids=list(exposures), assisted_resource_ids=[key for key, e in exposures.items() if e.helped])
+                        seen_resource_ids=sorted(seen), assisted_resource_ids=[key for key, e in exposures.items() if e.helped])
         candidates = [dict(candidate_id=r.id, resource_id=r.id, resource_version=r.version, course_id=str(run.course_id),
                            scope=run.scope, kind=r.kind, visibility="shared", owner_id=None, reviewed=True, allowed_modes=r.modes,
-                           novelty="seen" if r.id in exposures else "unseen", tree_shape_id=r.tree_shape_id,
+                           novelty="seen" if r.id in seen else "unseen", tree_shape_id=r.tree_shape_id,
                            estimated_minutes=r.estimated_minutes) for r in resources]
         course = await self._course(db, run.stu_id, run.course_id)
         if not course.is_public:
@@ -571,6 +577,12 @@ class LearningRunService:
                                    summary=r.title + "；" + topic(run.scope)["focus"], difficulty=r.difficulty) for r in resources],
             facts=facts, facts_digest=facts_digest, policy=policy),
             context=dict(**basis, trace_id="learning:" + uid(), completion_policy=policy, budget=dict(model_requests=1, tool_calls=0)))
+        if mode == "rules":
+            payload["planning_mode"] = "rules"
+            payload["context"]["budget"]["model_requests"] = 0
+            run.planning_input = payload
+            await self._prepare_rules_proposal(db, run, candidates, basis, payload)
+            return None
         from app.services.learning_agent_budget import reserve
         await reserve(db, run, "planning", "plan:" + request_id)
         run.planning_requests += 1
@@ -578,6 +590,42 @@ class LearningRunService:
         run.planning_started_at = now()
         run.status, run.phase, run.proposal, run.gaps = "planning", "planning", None, []
         return payload
+
+    async def _prepare_rules_proposal(self, db, run, candidates, basis, payload):
+        """从审核目录安排活动，独立题只选未见过的不同变式。"""
+        policy = policy_for(run)
+        modes = policy["prefix_modes"] + ["independent_check"] * required_checks(run)
+        available = sorted(candidates, key=lambda candidate: candidate["estimated_minutes"])
+        chosen, variants, steps = set(), set(), []
+        minutes = 0
+        for mode in modes:
+            candidate = next((item for item in available if item["candidate_id"] not in chosen
+                              and mode in item["allowed_modes"] and (mode != "independent_check" or
+                              (item["novelty"] == "unseen" and item["variant_id"]
+                               and item["variant_id"] not in variants))), None)
+            if candidate is None:
+                break
+            chosen.add(candidate["candidate_id"])
+            if mode == "independent_check":
+                variants.add(candidate["variant_id"])
+            minutes += candidate["estimated_minutes"]
+            steps.append(dict(suggestion_id=uid(), candidate_id=candidate["candidate_id"],
+                              resource_version=candidate["resource_version"], mode=mode))
+        reason = None
+        if len(steps) != len(modes):
+            reason = "审核资源或未曝光独立题不足"
+        elif minutes > run.minutes:
+            reason = "当前时长不足以完成该专题的必要活动"
+        proposal = dict(engine="rules", decision_id=uid(), trace_id=payload["context"]["trace_id"],
+                        based_on=basis, scope=run.scope, completion_policy=policy, goal_summary=topic(run.scope)["label"],
+                        status="needs_resources" if reason else "proposed", activities=[] if reason else steps,
+                        reasons=[reason] if reason else [], schema_version="learning-planning-model.v0.2",
+                        facts_digest=payload["model_input"]["facts_digest"], strategy="follow_topic_policy",
+                        evidence_ids=["scope:boundary", "evidence:limits"])
+        await self._validate_proposal(db, run, proposal)
+        run.proposal, run.call_record, run.planning_started_at = proposal, None, None
+        run.status, run.phase = ("blocked", "needs_resources") if reason else ("awaiting_confirmation", "ready")
+        run.gaps = [reason] if reason else []
 
     async def _call_planner(self, db, student, run_id, payload):
         try:
@@ -614,7 +662,8 @@ class LearningRunService:
         await db.commit()
 
     async def _validate_proposal(self, db, run, proposal):
-        if not isinstance(proposal, dict) or proposal.get("status") not in ("proposed", "needs_resources", "needs_clarification") or proposal.get("engine") != "llm":
+        engine = "rules" if (run.planning_input or {}).get("planning_mode") == "rules" else "llm"
+        if not isinstance(proposal, dict) or proposal.get("status") not in ("proposed", "needs_resources", "needs_clarification") or proposal.get("engine") != engine:
             raise HTTPException(409, "MODEL_PLAN_INVALID")
         payload = run.planning_input
         expected = {k: v for k, v in payload["context"].items() if k not in ("trace_id", "completion_policy", "budget")}
@@ -660,7 +709,7 @@ class LearningRunService:
             total += resource.estimated_minutes
             if step["mode"] == "independent_check":
                 exposure = await db.get(LearningExposure, (run.stu_id, resource.id))
-                if exposure or not variant(resource) or variant(resource) in shapes:
+                if exposure or resource.id in await exposed_review_resources(db, run.stu_id, run.course_id) or not variant(resource) or variant(resource) in shapes:
                     raise HTTPException(409, "独立验证题已见、用过帮助或变式重复")
                 shapes.add(variant(resource))
         if total > run.minutes:
@@ -746,8 +795,10 @@ class LearningRunService:
                 raise HTTPException(409, "规划仍在进行，请稍后读取结果")
             if await self._activities(db, run):
                 raise HTTPException(409, "此任务保留已执行证据；请结束后新建目标或补齐资源")
-            run.version += 1
-            payload = await self._prepare(db, run, body.request_id)
+            mode = (run.planning_input or {}).get("planning_mode", "agent")
+            if mode == "agent":
+                run.version += 1
+            payload = await self._prepare(db, run, body.request_id, mode=mode)
         else:
             raise HTTPException(409, "当前任务状态不允许此操作")
         if payload is None:
@@ -787,7 +838,8 @@ class LearningRunService:
                                and (planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID)
                                and variant(resource) in await exposed_rule_variants(
                                    db, student, run.course_id, except_activity=activity.id))
-            if activity.mode == "independent_check" and (cross_mode_seen or (exposure and exposure.activity_id != activity.id)):
+            review_seen = resource.id in await exposed_review_resources(db, student, run.course_id)
+            if activity.mode == "independent_check" and (review_seen or cross_mode_seen or (exposure and exposure.activity_id != activity.id)):
                 activity.status = "replaced"
                 await self._replacement(db, run, activity)
                 await self._advance(db, run)
@@ -1123,8 +1175,9 @@ class LearningRunService:
             run.version += 1
             run.phase = "activities"
             await self._advance(db, run)
-            from app.services.learning_agent_decision_service import enqueue
-            await enqueue(db, run)
+            if (run.planning_input or {}).get("planning_mode") != "rules":
+                from app.services.learning_agent_decision_service import enqueue
+                await enqueue(db, run)
             await db.commit()
         except Exception:
             # 答案/判分已在前一事务保存；本事务所有效果一起回滚，恢复不重新判分。
@@ -1137,6 +1190,7 @@ class LearningRunService:
         used_shapes = {variant(r) for r in resources if r.id in used}
         exposed = set((await db.execute(select(LearningExposure.resource_id).where(LearningExposure.stu_id == run.stu_id,
                     LearningExposure.resource_id.in_([r.id for r in resources])))).scalars().all())
+        exposed.update(await exposed_review_resources(db, run.stu_id, run.course_id))
         planning = run.planning_input or {}
         seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
                          if planning.get("general_method") or planning.get("study_points") else set())
@@ -1177,6 +1231,9 @@ class LearningRunService:
                 return
         if passed >= required_checks(run) and activities:
             run.status, run.phase, run.gaps = "completed", "verified", []
+            if run.scope == SCOPE:
+                from app.services.learning_inorder_recall import schedule_inorder_recall
+                await schedule_inorder_recall(db, run)
             if self._is_general(run) and policy_for(run).get("capability_id") == "queue.circular_counter":
                 from app.services.learning_recall import schedule_queue_recall
                 await schedule_queue_recall(db, run)

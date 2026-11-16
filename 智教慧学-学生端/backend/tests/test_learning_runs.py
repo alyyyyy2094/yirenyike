@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.models import Student, Course, KgGraph, Question, ExerciseRecord, StudentKnowledgeMastery, StudentCourseMastery
 from app.models.consolidation import ReviewItem, UserPreference
 from app.models.daily import DailyProfile
+from app.models.learning_receipt import LearningReviewExposure
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
 from app.schemas.learning_run import CreateRun, ControlRun, RunCommand, SubmitAttempt
@@ -61,7 +62,7 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_engine("sqlite:///:memory:")
         models = (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, Student, Course, KgGraph, Question, ExerciseRecord, UserPreference, StudentKnowledgeMastery,
                   StudentCourseMastery, ReviewItem, DailyProfile, LearningCatalog,
-                  LearningResource, LearnerCourseState, LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
+                  LearningResource, LearnerCourseState, LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic, LearningReviewExposure)
         for model in models:
             model.__table__.create(self.engine)
         self.session = Session(self.engine, expire_on_commit=False)
@@ -174,7 +175,8 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         mastery = self.session.get(StudentKnowledgeMastery, (101, 10, "中序遍历"))
         self.assertEqual((mastery.answered_count, mastery.correct_count), (3, 3))
         self.assertEqual(self.session.scalar(select(func.count()).select_from(ExerciseRecord)), 3)
-        self.assertEqual(self.session.scalar(select(func.count()).select_from(ReviewItem)), 3)
+        # 三道原题复习项，加一张次日中序独立复测卡。
+        self.assertEqual(self.session.scalar(select(func.count()).select_from(ReviewItem)), 4)
         self.assertTrue(all(a["attempt"]["status"] == "synced" for a in run["activities"] if a["attempt"]))
         self.assertEqual(len(self.model.calls), 1)
         restored = await LearningRunService(self.model).read(self.db, 101, run["id"])

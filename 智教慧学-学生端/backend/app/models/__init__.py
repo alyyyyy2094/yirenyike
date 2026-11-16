@@ -27,3 +27,4 @@ from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, L
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
                                      LearningSectionAsk, LearningGoalSession, LearningGoalSessionTurn)  # noqa: F401
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep  # noqa: F401
+from app.models.learning_receipt import LearningReceipt, LearningReviewExposure  # noqa: F401

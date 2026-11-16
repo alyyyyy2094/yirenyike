@@ -31,7 +31,7 @@ def tutoring_usage(run, rows, activities, state):
     known = [r.call_record['usage']['model_requests'] for r in rows if r.model_reserved and
              isinstance(r.call_record, dict) and isinstance(r.call_record.get('usage'), dict) and
              type(r.call_record['usage'].get('model_requests')) is int and r.call_record['usage']['model_requests'] in (0, 1)]
-    return dict(limit=limits['tutoring'], activity_limit=limits['tutoring_activity'], reserved=reserved,
+    return dict(limit=state['role_limits']['tutoring'], activity_limit=min(limits['tutoring_activity'], state['role_limits']['tutoring']), reserved=reserved,
         completed=sum(r.status == 'completed' for r in rows), failed=sum(r.status in ('failed', 'stale') for r in rows),
         pending=sum(r.status == 'pending' for r in rows), known_model_requests=sum(known),
         unknown_reservations=reserved-len(known), remaining=remaining,
@@ -40,6 +40,9 @@ def tutoring_usage(run, rows, activities, state):
 
 
 async def usage(db, run):
+    if (getattr(run, "planning_input", None) or {}).get("planning_mode") == "rules":
+        roles = dict(planning=0, diagnosis=0, tutoring=0)
+        return dict(limit=0, reserved=0, remaining=0, role_limits=roles, roles=roles), []
     limits = policy(run)
     calls = list((await db.execute(select(LearningAgentCall).where(
         LearningAgentCall.run_id == run.id, LearningAgentCall.stu_id == run.stu_id)

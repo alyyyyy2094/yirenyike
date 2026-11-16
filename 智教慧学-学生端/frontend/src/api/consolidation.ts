@@ -1,3 +1,4 @@
+import type { LearningWriteReceipt } from './learningReliability'
 import request from '@/utils/request'
 
 // ==================== 卡点本（P1 巩固闭环） ====================
@@ -89,6 +90,7 @@ export interface ReviewCardMeta {
 }
 
 export interface ReviewItem {
+  receipt?: LearningWriteReceipt
   id: number
   target_type: 'question' | 'node' | 'card'
   question_id: number | null
@@ -113,8 +115,9 @@ export const fetchReviewForecast = (days = 7): Promise<{ date: string; count: nu
 }
 
 /** 三档回忆自评：forget=忘了重置明天 / hard=费劲间隔微增 / good=顺利进阶（EF 下限 1.3） */
-export const gradeReviewItem = (id: number, rating: 'forget' | 'hard' | 'good'): Promise<ReviewItem> => {
-  return request.post(`/review/${id}/grade`, { rating })
+export const gradeReviewItem = (id: number, rating: 'forget' | 'hard' | 'good', submission?: { requestId: string; expectedDueDate: string }): Promise<ReviewItem> => {
+  return request.post(`/review/${id}/grade`, { rating, ...(submission ? { expected_due_date: submission.expectedDueDate } : {}) },
+    submission ? { headers: { 'Idempotency-Key': submission.requestId } } : undefined)
 }
 
 export interface RecallQuestion { attempt_id: string; question: string; options: Record<string, string> }
@@ -158,3 +161,10 @@ export const fetchPreferences = (): Promise<Preference> => {
 export const updatePreferences = (data: Partial<Preference>): Promise<Preference> => {
   return request.put('/preferences', data)
 }
+
+export interface ReviewStudy {
+  item_id: number; stage: 'recall' | 'check' | 'reference_unavailable'; due_date: string
+  prompt: string; reference: null | { text?: string; explanation?: string; source?: unknown; chapter_path?: string }
+}
+export const readReviewStudy = (id: number, reveal = false): Promise<ReviewStudy> =>
+  request.get(`/review/${id}/study`, { params: { reveal } })

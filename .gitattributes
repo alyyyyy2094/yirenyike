@@ -1,0 +1,2 @@
+# Shell 脚本在 Windows 检出时保留 LF，供 WSL 直接执行。
+*.sh text eol=lf

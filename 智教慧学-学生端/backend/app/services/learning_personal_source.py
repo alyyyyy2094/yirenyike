@@ -10,6 +10,7 @@ from app.core.account_scope import visible
 from app.models.consolidation import ReviewItem
 from app.models.course import Course
 from app.models.learning_run import LearningTopic
+from app.models.operation import OperationQuestion, OperationRecord
 from app.models.question import Question
 from app.services.course_scope import load_scope
 from app.services.learning_catalog import digest, verify_catalog
@@ -58,18 +59,19 @@ async def _review_item(db, student, item_id):
     return item
 
 
-async def _review_node_name(db, item):
+async def _review_target(db, student, item):
     if item.target_type != 'question':
         if not item.kg_node_name:
             raise HTTPException(409, '复习项缺少知识点身份，请返回今日复习核对')
-        return item.kg_node_name
+        return item.kg_node_name, (item.card_meta or {}).get("identity")
     question = None
     if item.question_id:
-        query = select(Question).where(Question.question_id == item.question_id).execution_options(populate_existing=True)
+        query = select(Question).where(Question.question_id == item.question_id,
+                                       visible(Question, student)).execution_options(populate_existing=True)
         question = (await db.execute(query)).scalars().first()
     if question is None or not question.kg_node_name:
         raise HTTPException(409, '复习题目已不可用，请返回今日复习核对')
-    return question.kg_node_name
+    return question.kg_node_name, dict(course_id=question.course_id, kg_id=question.kg_id, uid=question.kg_node_uid)
 
 
 def _review_binding(item, course, catalog, node_name):
@@ -82,10 +84,18 @@ def _review_binding(item, course, catalog, node_name):
 async def review_prepare(db, student, item_id, course_id=None, verify=True):
     """生成复习项来源草稿；不评复习分、不改 SM-2 调度。"""
     item = await _review_item(db, student, item_id)
-    node_name = await _review_node_name(db, item)
-    if course_id is None:
+    node_name, anchor = await _review_target(db, student, item)
+    if anchor is not None:
+        if not all(anchor.get(field) for field in ("course_id", "kg_id", "uid")):
+            raise HTTPException(409, "复习来源缺少稳定图谱身份")
+        if course_id is not None and course_id != anchor["course_id"]:
+            raise HTTPException(409, "复习来源课程与任务不一致")
+        course_id = anchor["course_id"]
+    elif course_id is None:
         course_id = (await _only_course(db, student)).course_id
     course, catalog = await _resolve(db, student, course_id, node_name, verify)
+    if anchor is not None and (anchor["kg_id"], anchor["uid"]) != (catalog.kg_id, catalog.node_uid):
+        raise HTTPException(409, "复习来源的图谱或节点已有变化")
     binding = _review_binding(item, course, catalog, node_name)
     return dict(source={key: binding[key] for key in ('kind', 'id', 'version')}, course_id=course.course_id,
         scope=catalog.scope, node_name=catalog.node_name,
@@ -94,6 +104,44 @@ async def review_prepare(db, student, item_id, course_id=None, verify=True):
 
 def _state(binding, state, message):
     return dict(**binding, state=state, message=message, can_resolve=False)
+
+
+async def operation_prepare(db, student, record_id, course_id=None, verify=True):
+    from app.services.operation_service import operation_question_version
+    pair = (await db.execute(select(OperationRecord, OperationQuestion).join(
+        OperationQuestion, OperationQuestion.id == OperationRecord.question_id).where(
+        OperationRecord.id == record_id, OperationRecord.stu_id == student,
+        visible(OperationQuestion, student)).execution_options(populate_existing=True))).first()
+    if pair is None:
+        raise HTTPException(404, "操作题作答不存在或不可访问")
+    record, question = pair
+    if not question.enabled or question.course_id is None or not question.kg_node_name:
+        raise HTTPException(409, "操作题停用或缺少可核验的课程知识点")
+    if course_id is not None and course_id != question.course_id:
+        raise HTTPException(409, "操作题课程与任务不一致")
+    course, catalog = await _resolve(db, student, question.course_id, question.kg_node_name, verify)
+    expected = dict(course_id=course.course_id, kg_id=catalog.kg_id, node_uid=catalog.node_uid,
+                    node_name=catalog.node_name, question_version=operation_question_version(question))
+    if record.learning_source != expected:
+        raise HTTPException(409, "原作答缺少可信快照，或操作题与当前专题的身份已有变化")
+    binding = dict(kind="operation_record", id=record.id, question_id=question.id, course_id=course.course_id,
+                   kg_id=catalog.kg_id, node_uid=catalog.node_uid, node_name=catalog.node_name, scope=catalog.scope)
+    binding["version"] = "sha256:" + digest(dict(binding=binding, snapshot=record.learning_source,
+        action_log=record.action_log, steps=record.step_results, correct=record.is_correct))
+    return dict(source={key: binding[key] for key in ("kind", "id", "version")}, course_id=course.course_id,
+                scope=catalog.scope, node_name=catalog.node_name, goal=f"我想练习{catalog.node_name}，并用新题检验。"), binding
+
+
+async def operation_public(db, run, binding):
+    try:
+        _, current = await operation_prepare(db, run.stu_id, binding["id"], run.course_id, verify=False)
+    except HTTPException as error:
+        if error.status_code not in (404, 409, 422, 503):
+            raise
+        return _state(binding, "unavailable", "原操作题作答或题目已不可用，保留任务历史。")
+    if current != binding:
+        return _state(binding, "changed", "操作题或课程知识点已有变化，请回到原练习核对。")
+    return _state(binding, "available", "操作题结果和本任务独立验证分别保存。")
 
 
 async def review_public(db, run, binding):

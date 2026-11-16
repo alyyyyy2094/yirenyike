@@ -4,16 +4,18 @@ import type { ExampleGraph } from './learningTools'
 export interface StuckSourceRef { kind: 'stuck_point'; id: number; version: string }
 export interface SkillSourceRef { kind: 'skill_tree'; graph_id: number; target_uid: string; node_uid: string; version: string }
 export interface ReviewSourceRef { kind: 'review_item'; id: number; version: string }
-export type LearningSourceRef = StuckSourceRef | SkillSourceRef | ReviewSourceRef
+export interface OperationSourceRef { kind: 'operation_record'; id: number; version: string }
+export type LearningSourceRef = StuckSourceRef | SkillSourceRef | ReviewSourceRef | OperationSourceRef
 export interface StuckLearningSource { source: StuckSourceRef; course_id: number; scope: string; node_name: string; goal: string }
 export interface SkillLearningSource { source: SkillSourceRef; course_id: number; scope: string; node_name: string; target_name: string; target_id: string; goal: string }
 export interface ReviewLearningSource { source: ReviewSourceRef; course_id: number; scope: string; node_name: string; goal: string }
-export type LearningSourceDraft = StuckLearningSource | SkillLearningSource | ReviewLearningSource
+export interface OperationLearningSource { source: OperationSourceRef; course_id: number; scope: string; node_name: string; goal: string }
+export type LearningSourceDraft = StuckLearningSource | SkillLearningSource | ReviewLearningSource | OperationLearningSource
 export type LearningRunSource = LearningSourceRef & {
   course_id: number; kg_id: number; node_uid: string; node_name: string; scope: string
   state: 'available' | 'changed' | 'resolved' | 'unavailable'; message: string; can_resolve: boolean
 } & ({ kind: 'stuck_point' } | { kind: 'skill_tree'; target_name: string; target_id: string; node_id: string; path_version: string }
-  | { kind: 'review_item'; target_type: string })
+  | { kind: 'review_item'; target_type: string } | { kind: 'operation_record' })
 
 export interface LearningTutoring {
   id: string
@@ -113,6 +115,7 @@ export interface LearningDecision {
   proposal: null | { proposal_id: string; reason: string; status: string; activities: { mode: string; title: string }[] }
 }
 export interface LearningRun {
+  planning_mode?: 'agent' | 'rules'
   section_uid?: string | null
   next_activity_mode?: LearningActivity['mode'] | null
   confirmed_goal?: (ConfirmedGoal & { session_id: string }) | null
@@ -717,6 +720,11 @@ export const learningRunsApi = {
     request.get<SectionTutoringHistory>('/learning/sections/tutor', {
       params: { course_id: courseId, section_uid: sectionUid },
     }),
+  operationSource: (id: number) => request.get<OperationLearningSource>(`/learning/sources/operation-records/${id}`),
+  readiness: (courseId: number, scope: string) => request.get<{
+    course_id: number; kg_id: number; node_uid: string; scope: string; catalog_version: string
+    ready: boolean; gaps: string[]; counts: Record<string, number> | null
+  }>(`/learning/catalogs/${courseId}/readiness`, { params: { scope } }),
   catalogs: () => request.get<LearningCatalog[]>('/learning/catalogs'),
   list: (params: { limit?: number; offset?: number; resumable?: boolean } = {}) =>
     request.get<LearningRun[]>('/learning/runs', { params: { summary: true, ...params } }),

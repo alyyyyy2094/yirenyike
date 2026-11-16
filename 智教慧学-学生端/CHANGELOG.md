@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-16）：A 线新增普通练习不可变回执、分项恢复、操作/自评幂等及稳定来源、本人掌握度证据和审核资源就绪；中序/栈支持 rules，中序增加先修讲解与次日新题复测。迁移 044，不恢复主线已删除的旧计划服务；目标库/云/新增页面另行启用与验收。
+
 - refactor（2026-11-16）：彻底删除旧版 AI 规划：移除前端旧规划页/`?view=plans`、`api/learningPlan.ts`、`api/plans.ts`，backend `/api/ai/analysis/learning_plan` 与 `/api/learning/plans*`、AI 规划 Agent/工具、旧计划项任务来源和做题自动核销；迁移 043 删除 `learning_plans`、`plan_items`、`evaluation_analysis`。
 - refactor（2026-11-16）：彻底删除旧版 AI 分析：首页折叠块、前端 API 封装、backend `/api/ai/analysis/stu_analysis`、AI 服务分析 Agent 与数据库查询工具全部移除；历史 `evaluation_analysis` 数据保留供学习规划读取。
 - feat（2026-11-16）：学情诊断继续增强：前一时段正确率与趋势、知识点级掌握、整课热力图、30/90/365 天窗口、状态筛选、小节证据抽屉和只读 AI 解释；AI 失败保留规则结论，不写回评级。

@@ -6,13 +6,15 @@
 
 from app.core.account_scope import service_headers
 import httpx
-from fastapi import APIRouter, Depends, Query, Path
+from fastapi import APIRouter, Depends, HTTPException, Query, Path, Response
 from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.stuck_point import Description, Evidence, NodeName
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.schemas.learning_receipt import ReceiptKey, WriteReceiptOut
+from app.services.learning_receipt_service import LearningReceiptService
 from app.schemas.consolidation import (
     PreferenceOut,
     PreferenceUpdate,
@@ -152,13 +154,39 @@ async def review_forecast(days: int = Query(default=7, ge=1, le=30),
     return await ReviewService().forecast(user["id"], db, days)
 
 
-@router.post("/review/{item_id}/grade", response_model=ReviewItemOut)
+class ReviewGradeOut(ReviewItemOut):
+    receipt: WriteReceiptOut | None = None
+
+
+@router.get("/review/{item_id}/study")
+async def review_study(item_id: int, response: Response, reveal: bool = False,
+                       user: dict = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await ReviewService().study(user["id"], item_id, db, reveal=reveal)
+
+
+@router.post("/review/{item_id}/grade", response_model=ReviewGradeOut, response_model_exclude_unset=True)
 async def review_grade(item_id: int, data: ReviewGradeRequest,
                        user: dict = Depends(get_current_user),
-                       db: AsyncSession = Depends(get_db)):
-    item = await ReviewService().grade(user["id"], item_id, data, db)
+                       db: AsyncSession = Depends(get_db), request_id: ReceiptKey = None):
+    if request_id is not None:
+        if data.expected_due_date is None:
+            raise HTTPException(422, "使用回执自评时须提交当前复习项的 expected_due_date")
+
+        async def execute(session):
+            item, count = await ReviewService().grade_with_effects(user["id"], item_id, data, session)
+            if item is None:
+                raise HTTPException(404, "复习项不存在")
+            result = ReviewItemOut.model_validate(item).model_dump(mode="json")
+            effects = dict(review="success", mastery="success" if count else "not_applicable",
+                           grading="not_applicable", plan="not_applicable", task_progress="not_applicable")
+            return result, effects
+
+        outcome = await LearningReceiptService().atomic(
+            db, user["id"], request_id, "review_grade", dict(item_id=item_id, **data.model_dump(mode="json")), execute)
+        return {**outcome["result"], "receipt": outcome["receipt"]}
+    item, _ = await ReviewService().grade_with_effects(user["id"], item_id, data, db)
     if item is None:
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="复习项不存在")
     return ReviewItemOut.model_validate(item, from_attributes=True)
 

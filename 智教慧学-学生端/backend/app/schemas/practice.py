@@ -2,6 +2,7 @@
 from datetime import datetime
 from typing import Optional, Any
 from pydantic import BaseModel
+from app.schemas.learning_receipt import WriteReceiptOut
 
 
 class QuestionCreate(BaseModel):
@@ -65,6 +66,10 @@ class ExerciseRecordResponse(BaseModel):
     created_at: datetime
     class Config:
         from_attributes = True
+
+
+class ExerciseSubmissionResponse(ExerciseRecordResponse):
+    receipt: WriteReceiptOut | None = None
 
 
 class ExerciseRecordListResponse(BaseModel):

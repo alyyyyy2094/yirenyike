@@ -1,5 +1,6 @@
 """学习管理路由"""
-from fastapi import APIRouter, Depends, Query
+from typing import Annotated
+from fastapi import APIRouter, Depends, Path, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import get_current_user
@@ -8,8 +9,34 @@ from app.schemas.learning import (
 )
 from app.services.learning_service import LearningService
 from app.services.mastery_service import MasteryService
+from app.services.learning_receipt_service import LearningReceiptService
+from app.schemas.learning_run import RunBody
 
 router = APIRouter()
+ReceiptPath = Annotated[str, Path(min_length=8, max_length=100, pattern=r"^[a-zA-Z0-9._:-]+$")]
+
+
+@router.get("/receipts/{request_id}")
+async def get_learning_receipt(request_id: ReceiptPath, response: Response,
+                               user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await LearningReceiptService().read(db, user["id"], request_id)
+
+
+@router.post("/receipts/{request_id}/recover")
+async def recover_learning_receipt(request_id: ReceiptPath, response: Response, data: RunBody,
+                                   user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await LearningReceiptService().recover(db, user["id"], request_id)
+
+
+@router.get("/mastery/evidence")
+async def mastery_evidence(response: Response, course_id: int = Query(gt=0, lt=2**63),
+                           node_uid: str = Query(min_length=1, max_length=160), limit: int = Query(20, ge=1, le=50),
+                           user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.mastery_evidence import read_mastery_evidence
+    response.headers["Cache-Control"] = "private, no-store"
+    return await read_mastery_evidence(db, user["id"], course_id, node_uid, limit)
 
 
 @router.get("/progress")
