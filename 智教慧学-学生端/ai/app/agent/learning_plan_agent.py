@@ -713,7 +713,7 @@ class LearningPlanAgent:
         return {"raw_response": text}
 
 
-# 便捷函数（保持与 stu_analysis_agent 一致的调用方式）
+# 便捷函数（保持与其他 Agent 一致的调用方式）
 async def generate_learning_plan(
     stu_id: int, pending_nodes: list[str] | None = None,
     preferences: PlanPreferences | None = None,

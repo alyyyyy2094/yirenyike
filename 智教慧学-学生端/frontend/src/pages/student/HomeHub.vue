@@ -2,7 +2,7 @@
 /**
  * 主页 —— 工作台枢纽（aly 风格）。已合并原"学习仪表盘"页（2026-10-09）：
  * Hero（首字符头像 + 问候 + 评级 + 座右铭 + 编辑入口）→ 统计卡 →
- * 学习概览（AI 助学建议 + 学科进度与"为你推荐"/巩固跳转）→ 功能地图。
+ * 学习概览（课程学情 + 学习路线 + 学科进度与"为你推荐"/巩固跳转）→ 功能地图。
  * 统计卡全部拉真实接口取数（复习队列/卡点本/学习计划均已上线），失败安静降级为 "--"。
  */
 import { ref, computed, onMounted } from 'vue'
@@ -16,7 +16,6 @@ import { fetchDailyToday, type DailyToday, type DailyCourseSnapshot } from '@/ap
 import { fetchLearningCalendar, fetchWeeklyReport, type LearningCalendar, type WeeklyReport } from '@/api/insights'
 import { fetchCourses, fetchDashboardNewQuestion, fetchDashboardRecordQuestion, type Course } from '@/api/practice'
 import { fetchCurrentUser, updateProfile } from '@/api/auth'
-import { fetchStuAnalysis, type StuAnalysisResult } from '@/api/analysis'
 import { learningRunsApi } from '@/api/learningRuns'
 import { studyPlanApi, type CourseStatus, type StudyPlanRead } from '@/api/studyPlan'
 import {
@@ -190,62 +189,6 @@ const ratingColor = computed(() => {
   const key = stuLevel.value.toUpperCase()
   return ratingColorMap[key] || 'var(--text-tertiary)'
 })
-
-const getRatingColor = (rating: string): string => {
-  const key = rating.toUpperCase()
-  return ratingColorMap[key] || 'var(--text-tertiary)'
-}
-
-// ========== AI 助学建议（原学习仪表盘） ==========
-const analysisLoading = ref(false)
-const analysisResult = ref<StuAnalysisResult | null>(null)
-const analysisError = ref('')
-
-/** 维度标签与可用性 */
-const dimensionLabels = computed(() => {
-  const detail = analysisResult.value?.dimensions_detail
-  return [
-    { key: 'level', label: '个人评级', available: !!detail?.level?.available },
-    { key: 'mastery', label: '知识图谱', available: !!detail?.mastery?.available },
-    { key: 'wrong', label: '错题记录', available: !!detail?.wrong_exercises?.available },
-  ]
-})
-
-/** 触发 AI 分析 */
-const triggerAnalysis = async () => {
-  const userId = authStore.user?.id
-  if (!userId) {
-    ElMessage.warning('无法获取用户信息，请重新登录')
-    return
-  }
-
-  analysisLoading.value = true
-  analysisResult.value = null
-  analysisError.value = ''
-
-  try {
-    const result = await fetchStuAnalysis(userId)
-    if (result.error) {
-      analysisError.value = result.error
-    } else {
-      analysisResult.value = result
-      // 分析完成后刷新个人信息，同步展示最新评级（stu_level 已写回数据库）
-      await loadUserInfo()
-    }
-  } catch (err: any) {
-    console.error('AI 分析失败:', err)
-    let msg = 'AI 分析请求失败，请稍后重试'
-    const detail = err?.response?.data?.detail
-    if (typeof detail === 'string') {
-      msg = detail
-    } else if (err?.message) {
-      msg = err.message
-    }
-    analysisError.value = msg
-  } finally {
-    analysisLoading.value = false
-  }
-}
 
 /** 加载当前用户信息 */
 const loadUserInfo = async () => {
@@ -834,7 +777,7 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
         </div>
       </section>
 
-      <!-- 学习概览（原学习仪表盘）：学科进度为主内容，AI 助学建议收为右侧栏 -->
+      <!-- 学习概览：学科进度为主内容，课程学情与学习路线为右侧栏 -->
       <section class="section">
         <div class="aly-section-title">学习概览</div>
         <div class="dash-layout">
@@ -890,7 +833,7 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
             </section>
           </div>
 
-          <!-- 侧栏：课程学情 + 已确认路线；旧版 AI 分析折叠保留 -->
+          <!-- 侧栏：课程学情 + 已确认路线 -->
           <div class="side-col">
             <section class="aly-panel study-overview-panel">
               <div class="study-overview-head">
@@ -946,82 +889,6 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
                 <button class="aly-btn" @click="router.push('/student/route')">生成学习路线</button>
               </template>
             </section>
-
-              <details class="legacy-analysis">
-                <summary>旧版 AI 分析（历史，仅供参考）</summary>
-                <div class="ai-panel legacy-ai">
-                  <div class="aly-section-title">AI 助学建议</div>
-
-                  <!-- 未分析：维度预览 + 通栏按钮（撑起面板，不留大片空白） -->
-                  <div v-if="!analysisResult && !analysisLoading && !analysisError" class="ai-idle">
-                    <p class="ai-desc">综合以下三个维度，生成你的专属学习分析报告：</p>
-                    <div class="dim-preview">
-                      <span class="aly-badge">个人评级</span>
-                      <span class="aly-badge">知识图谱掌握</span>
-                      <span class="aly-badge">错题记录</span>
-                    </div>
-                    <button class="aly-btn ai-cta" @click="triggerAnalysis">开始 AI 分析</button>
-                  </div>
-
-                  <!-- 加载中 -->
-                  <div v-if="analysisLoading" class="ai-loading">
-                    <span class="spinner" />
-                    <p class="ai-desc">AI 正在分析你的学习数据...</p>
-                    <p class="ai-sub">正在综合评估知识图谱、错题记录与个人评级</p>
-                  </div>
-
-                  <!-- 出错 -->
-                  <div v-if="analysisError && !analysisLoading" class="ai-error">
-                    <p class="ai-err-text">{{ analysisError }}</p>
-                    <button class="aly-btn-ghost" @click="triggerAnalysis">重试</button>
-                  </div>
-
-                  <!-- 结果 -->
-                  <div v-if="analysisResult && !analysisLoading" class="ai-result">
-                    <div class="rating-row">
-                      <span class="rating-label">综合评级</span>
-                      <span class="rating-value" :style="{ color: getRatingColor(analysisResult.analysis?.comprehensive_rating || '') }">
-                        {{ analysisResult.analysis?.comprehensive_rating || 'N/A' }}
-                      </span>
-                      <button class="aly-btn-ghost re-run" @click="triggerAnalysis">重新分析</button>
-                    </div>
-
-                    <div class="dim-row">
-                      <span
-                        v-for="dim in dimensionLabels"
-                        :key="dim.key"
-                        class="aly-badge"
-                        :class="dim.available ? 'aly-badge-green' : 'aly-badge-orange'"
-                      >
-                        {{ dim.label }}
-                      </span>
-                    </div>
-
-                    <div v-if="analysisResult.analysis" class="ai-sections">
-                      <div class="ai-section">
-                        <h4 class="ai-sec-title">总体概述</h4>
-                        <p class="ai-sec-text">{{ analysisResult.analysis.summary }}</p>
-                      </div>
-                      <div class="ai-section">
-                        <h4 class="ai-sec-title">薄弱环节</h4>
-                        <p class="ai-sec-text">{{ analysisResult.analysis.weakness_analysis }}</p>
-                      </div>
-                      <div class="ai-section">
-                        <h4 class="ai-sec-title">改进建议</h4>
-                        <p class="ai-sec-text">{{ analysisResult.analysis.improvement_suggestions }}</p>
-                      </div>
-                      <div v-if="analysisResult.analysis.priority_focus?.length" class="ai-section">
-                        <h4 class="ai-sec-title">优先攻克知识点</h4>
-                        <div class="chip-list">
-                          <span v-for="(item, idx) in analysisResult.analysis.priority_focus" :key="idx" class="aly-badge aly-badge-accent chip">
-                            {{ idx + 1 }}. {{ item }}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </details>
           </div>
         </div>
       </section>
@@ -1705,145 +1572,12 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   align-items: stretch;
 }
 
-/* AI 助学建议 */
-.ai-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.ai-idle,
-.ai-loading,
-.ai-error {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-start;
-  justify-content: center;
-}
-
-/* 未分析态：维度预览 + 通栏按钮（按钮贴面板底部，内容垂直居中不留头重脚轻空白） */
-.dim-preview {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.ai-cta {
-  width: 100%;
-  justify-content: center;
-  margin-top: auto;
-}
-
-.ai-desc {
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.7;
-  margin: 0;
-}
-
-.ai-sub {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  margin: 0;
-}
-
-.spinner {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px solid var(--bg-divider);
-  border-top-color: var(--color-primary);
-  animation: spin 0.9s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.ai-error .ai-err-text {
-  font-size: 12px;
-  color: var(--orange);
-  margin: 0;
-}
-
-.ai-result {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.rating-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-
-  .rating-label {
-    font-size: 12px;
-    color: var(--text-tertiary);
-  }
-
-  .rating-value {
-    font-size: 18px;
-    font-weight: 700;
-  }
-
-  .re-run {
-    margin-left: auto;
-    padding: 4px 12px;
-    font-size: 11px;
-  }
-}
-
-.dim-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.ai-sections {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.ai-section {
-  .ai-sec-title {
-    margin: 0 0 4px;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-
-  .ai-sec-text {
-    margin: 0;
-    font-size: 12px;
-    color: var(--text-secondary);
-    line-height: 1.7;
-    white-space: pre-wrap;
-  }
-}
-
-.chip-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-
-  .chip {
-    font-size: 11px;
-  }
-}
 
 /* 侧栏 AI 建议（面板拉伸到与主列等高） */
 .side-col {
   display: flex;
   flex-direction: column;
   gap: 16px;
-
-  .ai-panel {
-    flex: 1;
-  }
 }
 
 /* 课程学情 + 学习路线：首页主入口 */
@@ -1948,21 +1682,6 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 
   .study-metric-row span {
     flex: 1 1 100%;
-  }
-}
-
-.legacy-analysis {
-  border-top: 1px dashed var(--bg-divider);
-  padding-top: 10px;
-
-  summary {
-    cursor: pointer;
-    font-size: 11px;
-    color: var(--text-tertiary);
-  }
-
-  .legacy-ai {
-    margin-top: 10px;
   }
 }
 

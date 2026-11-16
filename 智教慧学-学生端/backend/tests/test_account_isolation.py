@@ -122,7 +122,7 @@ class AccountIsolationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_analysis_rejects_forged_student_before_upstream_or_writes(self):
         with patch('app.api.ai_gateway.httpx.AsyncClient') as upstream:
-            for path in ('stu_analysis', 'learning_plan', 'question'):
+            for path in ('learning_plan', 'question'):
                 response = await self.client.post('/api/ai/analysis/' + path,
                     json={'stu_id': 8, 'question_id': 1})
                 self.assertEqual(response.status_code, 403)
@@ -172,4 +172,4 @@ class AccountIsolationTests(unittest.IsolatedAsyncioTestCase):
         for path in ('/api/materials', '/api/practice/questions', '/api/knowledge/graphs',
                      '/api/ocr/tasks/guess', '/api/video/notes', '/api/exam/papers'):
             self.assertIn((await self.client.get(path)).status_code, (401, 403))
-        self.assertIn((await self.client.post('/api/ai/analysis/stu_analysis', json={'stu_id': 8})).status_code, (401, 403))
+        self.assertIn((await self.client.post('/api/ai/analysis/learning_plan', json={})).status_code, (401, 403))

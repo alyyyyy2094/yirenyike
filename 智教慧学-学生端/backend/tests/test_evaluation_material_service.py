@@ -1,4 +1,4 @@
-"""EvaluationAnalysisService / material_service 回归：AI 助学建议 upsert 契约、资料清单过滤与删除语义（切片删除 mock，不碰真实文件/JSONB 路径）。不用本机业务数据。"""
+"""material_service 回归：资料清单过滤与删除语义（切片删除 mock，不碰真实文件/JSONB 路径）。不用本机业务数据。"""
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -7,9 +7,7 @@ import test_mastery_batch  # noqa: F401  复用测试环境变量引导
 from sqlalchemy import BigInteger, Integer, MetaData, create_engine
 from sqlalchemy.orm import Session
 
-from app.models.evaluation_analysis import EvaluationAnalysis
 from app.models.source_document import SourceDocument
-from app.services.evaluation_service import EvaluationAnalysisService
 from app.services import material_service
 
 
@@ -31,7 +29,6 @@ def _create_table(engine, model):
 
 def make_engine():
     engine = create_engine("sqlite:///:memory:")
-    _create_table(engine, EvaluationAnalysis)
     _create_table(engine, SourceDocument)
     return engine
 
@@ -45,38 +42,6 @@ def make_db(session: Session):
         commit=AsyncMock(side_effect=session.commit),
         refresh=AsyncMock(side_effect=session.refresh),
     )
-
-
-class EvaluationServiceTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
-        self.engine = make_engine()
-        self.session = Session(self.engine)
-        self.db = make_db(self.session)
-        self.svc = EvaluationAnalysisService()
-
-    async def asyncTearDown(self):
-        self.session.close()
-
-    async def test_upsert_inserts_then_updates_same_row(self):
-        first = await self.svc.upsert_ai_analysis(1, "第一版建议", self.db)
-        self.assertEqual(first.publisher_name, "AI")
-        self.assertIsNone(first.publisher_id)
-
-        second = await self.svc.upsert_ai_analysis(1, "第二版建议", self.db)
-        self.assertEqual(second.ea_id, first.ea_id)          # 同学生同发布者 = 更新同一行
-        rows = self.session.query(EvaluationAnalysis).all()
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0].ea_description, "第二版建议")
-
-        # 学生隔离：另一学生各自一条
-        await self.svc.upsert_ai_analysis(2, "他人建议", self.db)
-        self.assertEqual(len(self.session.query(EvaluationAnalysis).all()), 2)
-
-    async def test_get_returns_none_for_missing(self):
-        self.assertIsNone(await self.svc.get_ai_analysis(42, self.db))
-        await self.svc.upsert_ai_analysis(1, "建议", self.db)
-        got = await self.svc.get_ai_analysis(1, self.db)
-        self.assertEqual(got.ea_description, "建议")
 
 
 class MaterialServiceTests(unittest.IsolatedAsyncioTestCase):
