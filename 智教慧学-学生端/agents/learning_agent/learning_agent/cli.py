@@ -16,6 +16,7 @@ from .shared import CallRecord
 
 
 def export_schemas(destination: Path) -> None:
+    from .tool_decision import ToolDecision, ToolDecisionContext, ToolDecisionRequest
     from .llm_planning import ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun
     from .generic_planning import GenericModelInput, GenericProposal, GenericRun, GenericContext
     from .llm_diagnosis import DiagnosisModelInput, DiagnosisProposal, DiagnosisRun, DiagnosisContext
@@ -39,7 +40,7 @@ def export_schemas(destination: Path) -> None:
         DrawingTarget,
     )
     destination.mkdir(parents=True, exist_ok=True)
-    for model in (LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun, PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord,
+    for model in (ToolDecision, ToolDecisionContext, ToolDecisionRequest, LocalReplanInput, LocalReplanContext, LocalReplanProposal, LocalReplanRun, PlanningInput, PlanningProposal, DiagnosisInput, DiagnosisResult, TutoringInput, TutoringResult, CallRecord,
                   ModelPlanningInput, ModelPlanningProposal, ModelCallRecord, ModelPlanningRun,
                   GenericModelInput, GenericProposal, GenericRun, GenericContext,
                   DiagnosisModelInput, DiagnosisProposal, DiagnosisRun, DiagnosisContext,

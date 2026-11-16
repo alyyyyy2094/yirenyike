@@ -81,6 +81,7 @@ const navGroups: NavGroup[] = [
       { path: '/student/home', label: '主页', match: ['/student/home', '/student/dashboard'], icon: 'M3 10.5L12 3l9 7.5M5 9.5V21h5v-6h4v6h5V9.5' },
       { path: '/student/study', label: '课程学情', match: ['/student/study'], icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
       { path: '/student/route', label: '学习路线', match: ['/student/route'], icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
+      { path: '/student/agent', label: 'Agent 学习助手', match: ['/student/agent'], icon: 'M12 3v3m0 12v3M3 12h3m12 0h3M8 8h8v8H8z' },
       { path: '/student/plan', label: '对话工作台', match: ['/student/plan', '/preview/learning'], icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
     ],
   },

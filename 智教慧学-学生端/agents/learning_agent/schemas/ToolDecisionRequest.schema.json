@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "ToolDecisionContext": {
+      "additionalProperties": false,
+      "properties": {
+        "student_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Student Id",
+          "type": "string"
+        },
+        "trace_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Trace Id",
+          "type": "string"
+        },
+        "step": {
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Step",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "student_id",
+        "trace_id",
+        "step"
+      ],
+      "title": "ToolDecisionContext",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "context": {
+      "$ref": "#/$defs/ToolDecisionContext"
+    },
+    "question": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+    },
+    "binding": {
+      "additionalProperties": true,
+      "title": "Binding",
+      "type": "object"
+    },
+    "tools": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "maxItems": 12,
+      "minItems": 1,
+      "title": "Tools",
+      "type": "array"
+    },
+    "observations": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "maxItems": 6,
+      "title": "Observations",
+      "type": "array"
+    },
+    "actions": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "maxItems": 15,
+      "title": "Actions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "context",
+    "question",
+    "binding",
+    "tools",
+    "observations",
+    "actions"
+  ],
+  "title": "ToolDecisionRequest",
+  "type": "object"
+}

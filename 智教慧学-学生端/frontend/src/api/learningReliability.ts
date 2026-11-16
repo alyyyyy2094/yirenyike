@@ -2,7 +2,7 @@ import request from '@/utils/request'
 
 export interface LearningWriteReceipt {
   request_id: string
-  kind: 'practice' | 'operation' | 'review_grade'
+  kind: 'practice' | 'operation' | 'review_grade' | 'assistant' | 'assistant_probe'
   status: 'synced' | 'pending' | 'blocked'
   effects: Record<string, 'success' | 'pending' | 'blocked' | 'not_applicable'>
   reason?: 'source_changed' | null

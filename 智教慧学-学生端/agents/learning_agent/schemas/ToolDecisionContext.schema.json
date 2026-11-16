@@ -1,0 +1,32 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "student_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Student Id",
+      "type": "string"
+    },
+    "trace_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^\\S+$",
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "step": {
+      "maximum": 4,
+      "minimum": 1,
+      "title": "Step",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "student_id",
+    "trace_id",
+    "step"
+  ],
+  "title": "ToolDecisionContext",
+  "type": "object"
+}

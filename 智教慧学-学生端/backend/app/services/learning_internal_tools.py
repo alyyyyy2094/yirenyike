@@ -26,18 +26,18 @@ async def read_learning_evidence(args, db, student):
             "tutoring": True,
             "recent_errors": {"__all__": {
                 "question_description", "question_options", "student_answer",
-                "correct_answer", "explanation", "source",
+                "correct_answer", "explanation", "source", "method",
             }},
         }),
     }
 
 
-async def list_resumable_runs(args, db, student):
+async def list_resumable_runs(args, db, student, allowed_node_uids=None):
     service = LearningRunService()
     course = await service._course(db, student, args.course_id)
     rows = await service.list_runs(
         db, student, resumable=True, course_id=args.course_id, kg_id=course.kg_id,
-        node_uid=args.node_uid, limit=args.limit,
+        node_uid=args.node_uid, node_uids=allowed_node_uids, limit=args.limit,
     )
     fields = ("id", "goal", "scope", "status", "phase", "version",
               "next_activity_mode", "independent_passed", "updated_at")

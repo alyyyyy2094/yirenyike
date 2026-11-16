@@ -11,7 +11,7 @@ EffectStatus = Literal["success", "pending", "blocked", "not_applicable"]
 
 class WriteReceiptOut(BaseModel):
     request_id: str
-    kind: Literal["practice", "operation", "review_grade"]
+    kind: Literal["practice", "operation", "review_grade", "assistant", "assistant_probe"]
     status: Literal["synced", "pending", "blocked"]
     effects: dict[str, EffectStatus]
     reason: str | None = None

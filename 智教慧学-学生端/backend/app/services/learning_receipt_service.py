@@ -61,13 +61,13 @@ class LearningReceiptService:
             raise HTTPException(404, "学习结果回执不存在")
         return self._response(row)
 
-    async def atomic(self, db, student, request_id, kind, payload, execute):
+    async def atomic(self, db, student, request_id, kind, payload, execute, *, context=None):
         """操作题和自评由原事务一次提交，回执保存同一结果快照。"""
         row, fingerprint = await self._begin(db, student, request_id, kind, payload)
         if row is None:
             result, effects = await execute(DeferredCommitSession(db))
             row = LearningReceipt(stu_id=student, request_id=request_id, kind=kind,
-                                  fingerprint=fingerprint, result=result, effects=effects, context={})
+                                  fingerprint=fingerprint, result=result, effects=effects, context=context or {})
             db.add(row)
         await db.commit()
         return self._response(row)

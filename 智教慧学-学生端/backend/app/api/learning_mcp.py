@@ -7,11 +7,11 @@ from pydantic import ValidationError
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.services.learning_internal_tools import INTERNAL_TOOLS
-from app.services.learning_tool_service import TOOLS
+from app.core.account_scope import account_scope
+from app.services.learning_tool_registry import REGISTRY, execute_tool
 
 router = APIRouter()
-REGISTERED_TOOLS = {**TOOLS, **INTERNAL_TOOLS}
+REGISTERED_TOOLS = REGISTRY
 VERSION = "2025-11-25"
 SUPPORTED_VERSIONS = {"2025-03-26", "2025-06-18", VERSION}
 
@@ -33,7 +33,11 @@ async def no_stream(request: Request, _user=Depends(get_current_user)):
 
 
 @router.post("/mcp")
-async def learning_mcp(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
+async def learning_mcp(request: Request, user=Depends(get_current_user), db=Depends(get_db), _scope=Depends(account_scope)):
+    return await serve_mcp(request, db, user["id"])
+
+
+async def serve_mcp(request, db, student, binding=None):
     _check_origin(request)
     if request.headers.get("mcp-protocol-version", VERSION) not in SUPPORTED_VERSIONS:
         raise HTTPException(400, "不支持此 MCP 版本。")
@@ -73,26 +77,19 @@ async def learning_mcp(request: Request, user=Depends(get_current_user), db=Depe
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = {"tools": [{"name": name, "description": description,
-                             "inputSchema": schema.model_json_schema(),
-                             "annotations": {"readOnlyHint": True, "openWorldHint": False}}
-                            for name, (description, schema, _) in REGISTERED_TOOLS.items()]}
+        result = {"tools": [tool.manifest(assistant=binding is not None, binding=binding) for tool in REGISTRY.values()]}
     elif method == "tools/call":
         name = params.get("name")
         if not isinstance(name, str) or name not in REGISTERED_TOOLS:
             return error(-32602, "找不到此学习工具。")
-        _, schema, run = REGISTERED_TOOLS[name]
         try:
-            args = schema.model_validate(params.get("arguments", {}))
-            if name in INTERNAL_TOOLS:
-                value = await run(args, db, user["id"])
-            else:
-                value = run(args)
+            value = await execute_tool(name, params.get("arguments", {}), db, student, binding)
             result = {"structuredContent": value, "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
         except ValidationError:
             result = {"isError": True, "content": [{"type": "text", "text": "输入格式不符合要求，请检查工具参数。"}]}
         except HTTPException as exc:
-            result = {"isError": True, "content": [{"type": "text", "text": exc.detail}]}
+            result = {"isError": True, "structuredContent": {"error": {"code": exc.status_code, "message": str(exc.detail)}},
+                      "content": [{"type": "text", "text": str(exc.detail)}]}
         except ValueError as exc:
             result = {"isError": True, "content": [{"type": "text", "text": str(exc)}]}
     else:

@@ -18,4 +18,4 @@ runuser -u postgres -- "$pg_bin/pg_ctl" -D "$pg_dir/data" -l "$pg_dir/server.log
 cd "$(dirname "$0")/.."
 export TEST_LEARNING_RELIABILITY_POSTGRES_URL="postgresql+asyncpg://postgres@/postgres?host=$pg_dir&port=25444"
 export PYTHONUTF8=1
-"$python_bin" -m unittest discover -s tests -p test_learning_reliability.py -v
+"$python_bin" -m unittest discover -s tests -p "${A_TEST_PATTERN:-test_learning_reliability.py}" -v

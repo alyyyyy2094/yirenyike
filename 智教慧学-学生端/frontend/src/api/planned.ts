@@ -34,6 +34,15 @@ export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/agent-facts', desc: '后端已实现：JWT 本人及共享范围的课程事实，course_id 必填；只读且 adoption_ready=false，缺业务版本和资源准入，不生成或采纳任务；前端待接入', status: 'planned' },
 ]
 
+export const LEARNING_ASSISTANT_ENDPOINTS: EndpointSpec[] = [
+  { method: 'POST', path: '/learning/assistant/turns', desc: '本人课程小节的有界工具建议；同号恢复，不代替任务判分', status: 'live' },
+  { method: 'GET', path: '/learning/assistant/turns/{request_id}', desc: '只读恢复已保存建议与工具轨迹，不重调模型', status: 'live' },
+  { method: 'POST', path: '/learning/assistant/turns/{request_id}/adopt', desc: '核验已保存动作与图/任务版本，返回原工作台入口', status: 'live' },
+  { method: 'POST', path: '/learning/assistant/turns/{request_id}/probe', desc: '本人提交不计分检查，保存规则判分回执，不改掌握度', status: 'live' },
+  { method: 'POST', path: '/learning/assistant/delegation', desc: '后端已实现五分钟课程/小节只读委托；云接入待配置', status: 'planned' },
+  { method: 'POST', path: '/learning/assistant/mcp', desc: '后端已实现：限时 scope 的 MCP，不能用作业务登录；云应用尚未发布', status: 'planned' },
+]
+
 export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/receipts/{request_id}', desc: '本人普通练习/操作题/自评的持久回执；前端新恢复入口待接入', status: 'planned' },
   { method: 'POST', path: '/learning/receipts/{request_id}/recover', desc: '只重试未同步效果，不重判；题源变化返回 blocked；前端待接入', status: 'planned' },

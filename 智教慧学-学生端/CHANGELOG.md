@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-16）：复用本人证据/续学工具，统一六工具注册与作用域；新增有界 Agent 工具循环、持久回执/失败恢复、五分钟小节 MCP 委托及学习助手页面，按原服务核验任务入口；两份合成卡点已完成真实模型对照。云应用未发布，原学习账本只由正式任务更新。
+
 - feat（2026-11-16）：A 线新增普通练习不可变回执、分项恢复、操作/自评幂等及稳定来源、本人掌握度证据和审核资源就绪；中序/栈支持 rules，中序增加先修讲解与次日新题复测。迁移 044，不恢复主线已删除的旧计划服务；目标库/云/新增页面另行启用与验收。
 
 - refactor（2026-11-16）：彻底删除旧版 AI 规划：移除前端旧规划页/`?view=plans`、`api/learningPlan.ts`、`api/plans.ts`，backend `/api/ai/analysis/learning_plan` 与 `/api/learning/plans*`、AI 规划 Agent/工具、旧计划项任务来源和做题自动核销；迁移 043 删除 `learning_plans`、`plan_items`、`evaluation_analysis`。
