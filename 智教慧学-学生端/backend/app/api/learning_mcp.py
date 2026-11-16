@@ -5,10 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import ValidationError
 
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.services.learning_internal_tools import INTERNAL_TOOLS
 from app.services.learning_tool_service import TOOLS
 
-router = APIRouter(dependencies=[Depends(get_current_user)])
+router = APIRouter()
+REGISTERED_TOOLS = {**TOOLS, **INTERNAL_TOOLS}
 VERSION = "2025-11-25"
 SUPPORTED_VERSIONS = {"2025-03-26", "2025-06-18", VERSION}
 
@@ -24,13 +27,13 @@ def _check_origin(request: Request):
 
 
 @router.get("/mcp")
-async def no_stream(request: Request):
+async def no_stream(request: Request, _user=Depends(get_current_user)):
     _check_origin(request)
     return Response(status_code=405, headers={"Allow": "POST"})
 
 
 @router.post("/mcp")
-async def learning_mcp(request: Request):
+async def learning_mcp(request: Request, user=Depends(get_current_user), db=Depends(get_db)):
     _check_origin(request)
     if request.headers.get("mcp-protocol-version", VERSION) not in SUPPORTED_VERSIONS:
         raise HTTPException(400, "不支持此 MCP 版本。")
@@ -73,17 +76,23 @@ async def learning_mcp(request: Request):
         result = {"tools": [{"name": name, "description": description,
                              "inputSchema": schema.model_json_schema(),
                              "annotations": {"readOnlyHint": True, "openWorldHint": False}}
-                            for name, (description, schema, _) in TOOLS.items()]}
+                            for name, (description, schema, _) in REGISTERED_TOOLS.items()]}
     elif method == "tools/call":
         name = params.get("name")
-        if not isinstance(name, str) or name not in TOOLS:
+        if not isinstance(name, str) or name not in REGISTERED_TOOLS:
             return error(-32602, "找不到此学习工具。")
-        _, schema, run = TOOLS[name]
+        _, schema, run = REGISTERED_TOOLS[name]
         try:
-            value = run(schema.model_validate(params.get("arguments", {})))
+            args = schema.model_validate(params.get("arguments", {}))
+            if name in INTERNAL_TOOLS:
+                value = await run(args, db, user["id"])
+            else:
+                value = run(args)
             result = {"structuredContent": value, "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
         except ValidationError:
             result = {"isError": True, "content": [{"type": "text", "text": "输入格式不符合要求，请检查工具参数。"}]}
+        except HTTPException as exc:
+            result = {"isError": True, "content": [{"type": "text", "text": exc.detail}]}
         except ValueError as exc:
             result = {"isError": True, "content": [{"type": "text", "text": str(exc)}]}
     else:

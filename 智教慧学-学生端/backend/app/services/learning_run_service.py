@@ -305,10 +305,17 @@ class LearningRunService:
                     assisted=attempt.assisted, effects=attempt.effects)
 
     async def list_runs(self, db, student, *, summary: bool = False, limit: int = 20, offset: int = 0,
-                        resumable: bool = False):
+                        resumable: bool = False, course_id=None, kg_id=None, node_uid=None):
         """历史列表默认保持旧的全量读取；summary=True 返回轻量分页投影，避免逐条 read。"""
+        query = select(LearningRun).where(LearningRun.stu_id == student)
+        if course_id is not None:
+            query = query.where(LearningRun.course_id == course_id)
+        if kg_id is not None:
+            query = query.where(LearningRun.kg_id == kg_id)
+        if node_uid is not None:
+            query = query.where(LearningRun.node_uid == node_uid)
         if not summary and not resumable:
-            rows = (await db.execute(select(LearningRun).where(LearningRun.stu_id == student)
+            rows = (await db.execute(query
                                     .order_by(LearningRun.created_at.desc()).limit(100))).scalars().all()
             result = []
             for row in rows:
@@ -319,7 +326,6 @@ class LearningRunService:
                         raise
             return result
 
-        query = select(LearningRun).where(LearningRun.stu_id == student)
         if resumable:
             query = query.where(LearningRun.status.in_(("active", "paused", "awaiting_confirmation")))
         order = LearningRun.updated_at if resumable else LearningRun.created_at
