@@ -16,7 +16,7 @@
 
 同日完成[后端字段盘点与输入适配](docs/interfaces/B线数据映射与输入适配-2026-11-03.md)：最小行投影可转换为规划输入并返回缺口，未知曝光历史不能冒充独立新题。只读 SQL/HTTP 已实现；来源版本、资源审核及完整曝光/帮助仍需 A 提供，真实事实口因此始终返回 `adoption_ready=false`。
 
-“已有计划”（`?view=plans`）按需加载原计划，首页计划指标仍直达此视图；普通练习、技能树、复习和卡点保留原入口。2026-11-02 的交互试用保留在 `/preview/learning`，与正式任务数据分离。当前真实任务仅支持中序遍历与栈顺序，其他专题和来源入口继续按[实施计划](docs/plans/一人一课-统一学习任务服务-实施计划-2026-11-01.md)推进。
+`/student/plan` 只保留对话工作台；旧版 AI 规划入口与数据已删除。普通练习、技能树、复习和卡点保留原入口。2026-11-02 的交互试用保留在 `/preview/learning`，与正式任务数据分离。当前真实任务仅支持中序遍历与栈顺序，其他专题和来源入口继续按[实施计划](docs/plans/一人一课-统一学习任务服务-实施计划-2026-11-01.md)推进。
 
 2026-10-15账号隔离：所有业务API须携带登录JWT；列表、详情、统计、检索、原文/截图、任务结果及写操作按本人身份校验。私人资源仅本人可见和修改，共享教材/公共题库供各账号只读学习；图谱响应新增`is_public`。学习分析/规划/题目分析拒绝指定其他学生；异步任务ID无归属时返回404。部署须先升级迁移030（保留主线026～029）；装过旧账号026的库须按部署指南专门修复版本，不能直接stamp。旧私人数据需显式认领，详见[账号隔离验收](docs/verification/账号隔离验收-2026-10-15.md)和[部署指南](部署指南.md)。
 
@@ -221,7 +221,7 @@ npm run dev
 | 下一题推荐 | `POST /api/practice/recommendation/next`（严格登录；非LLM规则推荐、排除本轮已展示题、返回理由与无答案题干；页面待接，见 docs/interfaces/B下一题推荐接口.md） |
 | 卡点记录 | `POST/GET /api/stuck-points`、`PATCH/DELETE /api/stuck-points/{id}`（严格登录；统一卡点记录，支持PUT兼容、{total,items}列表，学生确认及图谱核对，见 docs/interfaces/B卡点记录接口.md） |
 
-| 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`（含 unassigned_knowledge_points：未进入章树的真实知识点，参与课程汇总与图谱掌握度）、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/interfaces/B掌握度接口.md）、`GET /api/learning/plans/current`（当前学习计划：结构化计划项+进度+live 掌握度）、`DELETE /api/learning/plans/items/{id}`（移除计划项；均需登录） |
+| 学习与掌握度 | `GET /api/learning/progress`、`GET /api/learning/mastery/hierarchy`（含 unassigned_knowledge_points：未进入章树的真实知识点，参与课程汇总与图谱掌握度）、`POST /api/learning/mastery/batch`（需登录；节点名 → 掌握度 0~1，附 UID/作答统计/档位；空名单返回空结果，详见 docs/interfaces/B掌握度接口.md）、`GET /api/learning/plans/current`（旧版计划接口已删除） |
 | 题目练习 | `GET /api/practice/questions`、`POST /api/practice/submit`、`POST /api/practice/questions/ingest`（AI 出题草稿确认入库：服务端二次净化题型码/选项答案一致性/难度 clamp + 选项质量 lint 提醒随响应透出，课程缺省首课程）、`GET /api/practice/exercise-records`、`GET /api/practice/next-question`（刷题流抽题四档：未做→错题→跳过沉底→排除已做对；支持知识点/来源卷过滤与本轮 exclude_question_ids 排除，目标学习可传 prefer_easy=true 同档先易后难，默认随机、不改变统计范围）、`POST /api/practice/questions/{id}/skip`（刷题流跳过落痕：未判分行记"已见未做"，不算作答不写账本，2026-10-12 落地）、`GET /api/practice/question-status`（课程题目做题三态）、`GET /api/practice/coverage`（题库覆盖度全景：红=零题/黄=1~2/绿≥3 题源口径 + 缺口优先清单，实时查询）、`POST /api/practice/questions/coverage-generate`（缺口补题草稿：教材切片+同课程题风双锚定，kg_node_name 服务端强制为缺口节点，草稿走 ingest 确认制；均需登录，2026-10-11 落地） |
 | 结构操作 | `GET /api/operation/questions`（结构操作题单：栈/队列/链表/树遍历四类过程性练习，expected_ops 随题下发供前端即时反馈）、`GET /api/operation/status`（三态统计：每题取最新判分）、`POST /api/operation/questions/{id}/submit`（终判：后端纯规则状态机对全操作序列复算，练习式错步可重试；做对按客观题口径入掌握度、错步出卡点候选确认制）、`POST /api/operation/questions/generate`（AI 出题草稿：链表/树遍历，ai 产稿 → backend 状态机校验器逐题把关不合格明牌淘汰，草稿不入库）、`POST /api/operation/questions/ingest`（草稿确认入库：服务端二次校验，单次≤10；均需登录，2026-10-11 落地） |
 | 错题统计 | `GET /api/mistakes/patterns`（需登录；可选 course_id、limit；当前错题客观汇总，前端错题共性页已接入，见 docs/interfaces/B错题统计接口.md）、`POST /api/mistakes/insight`（需登录；LLM 按知识点归纳共性误区与补救建议，软证据仅供参考，失败降级空归纳） |
@@ -252,7 +252,7 @@ npm run dev
 | 期末急救 | `POST /api/exam/papers`（上传试卷解析）、`GET /api/exam/papers/status/{task_id}`、`GET /api/exam/papers`、`GET /api/exam/papers/{id}`、`GET /api/exam/papers/{paper_id}/source`（鉴权原卷对照，文件缺失 404）、`PUT /api/exam/questions/{id}`（人工改挂）、`PUT /api/exam/questions/{id}/answer`（人工改参考答案）、`POST /api/exam/papers/{id}/confirm`、`POST /api/exam/papers/{id}/answer-preview`（入库前生成参考答案 + 答案校验闸 L0/L1/L2，只报告不拦截）、`POST /api/exam/papers/{id}/ingest`（卷题入库可练 M3，待来源核验题跳过；响应含 verify_flagged 答案自检计数）、`DELETE /api/exam/papers/{id}`、`GET /api/exam/overview`（聚合+ROI 复习路径）、`POST /api/exam/advice`（LLM 建议文案）（均需登录；`POST /api/exam/answers` 为 ai 服务内部端点、backend 转发，非本服务路由） |
 | 视频导入 | `POST /api/video/notes`（提交 B 站/YouTube 视频转笔记任务，参数 style 三档/screenshot/video_understanding）、`POST /api/video/notes/upload`（上传本地视频）、`GET /api/video/notes/status/{task_id}`（轮询，笔记含目录锚点/时间戳跳转/截图内嵌）、`GET /api/video/notes`（清单）、`DELETE /api/video/notes/{id}`、`POST /api/video/notes/{id}/merge`（一键合并进图谱：转交既有 merge 管线，确认制在合并预览承载）、`POST /api/video/notes/{id}/archive`（原文存入「我的资料」，不并图；切片进默认检索域，deep 指定可问答）、`POST /api/video/notes/{id}/questions/generate`（AI 从笔记出题草稿，不入库）、`GET /api/video/capabilities`（能力探测）、`GET /api/video/notes/shot/{task_id}/{file}`（截图转发；均需登录。转写兜底需 faster-whisper，首跑自动下载模型） |
 | AI 对话 | `POST /api/ai/chat/quick`（做题页自由提问可带 `question_id`：服务端判定本题未提交时约束不直接剧透答案，2026-10-13）、`POST /api/ai/chat/deep`（可选 `source_document_ids` 指定资料问答）、`POST /api/ai/chat/guided`（引导式问答：题目上下文与判分状态服务端判定，参考答案仅讲解态注入，level 1~3/unveil/repeat）、`POST /api/ai/agent/chat`（SSE） |
-| AI 分析 | `POST /api/ai/analysis/learning_plan`（须登录，stu_id可省略/仅允许本人；日期目标由服务端读取，不采信客户端偏好；学科状态说明缺失维度；plan_persisted.reason区分未生成/校验未保存/存储异常）、`POST /api/ai/analysis/question`、`POST /api/ai/analysis/stuck_extract`（卡点提炼）；卡点归并＝`POST /api/stuck-points/distill/preview|confirm`、错题误区归纳＝`POST /api/mistakes/insight`（后两者客户端直连 backend；`/ai/analysis/stuck_distill`、`/ai/analysis/mistake_insight` 为 ai 服务内部端点、backend 转发，非本服务路由）。旧版 `POST /api/ai/analysis/stu_analysis` 已删除 |
+| AI 分析 | `POST /api/ai/analysis/question`、`POST /api/ai/analysis/stuck_extract`（卡点提炼）；卡点归并＝`POST /api/stuck-points/distill/preview|confirm`、错题误区归纳＝`POST /api/mistakes/insight`（后两者客户端直连 backend；`/ai/analysis/stuck_distill`、`/ai/analysis/mistake_insight` 为 ai 服务内部端点、backend 转发，非本服务路由）。旧版 `POST /api/ai/analysis/stu_analysis` 与 `POST /api/ai/analysis/learning_plan` 均已删除 |
 | OCR | `GET /api/ocr/limits`、`POST /api/ocr/tasks`、`GET /api/ocr/tasks/{task_id}`、`GET /api/ocr/tasks/{task_id}/result` |
 
 ## 当前限制与未完成项
@@ -272,7 +272,7 @@ npm run dev
 ## 路线图（docs/plans/）
 
 1. **改善项 1/2/3/5/6/7（知识导入治理）已全部落地**：追加合并（差集预览确认制 + BGE 章节挂载 + 描述融合摘要 + 切片进检索域 + 别名归并）、图谱分级与基准库管理、构建进度/质量报告/内容门禁、跨章收编拦截（2026-10-09）、图谱版本迁移（2026-10-09，学习记录不清零）、同名异义拆分（2026-10-10，按章语境聚类 + 确认制，首例"头结点"已在基准图落地）；剩余延伸：构建期自动实体对齐；
-2. **个性化落地（P0/P1 + P2 方向五）已全部落地**（见《个性化落地方案》）：P0（图谱掌握度染色、回答深度自适应、掌握度批量接口）2026-10-07 真实模型双账号验收通过；P1（卡点本 + 题目问答提炼 + 归并 + 对话注入、SM-2 复习队列、偏好设置、错题共性 + AI 误区归纳、加权抽题"为你推荐"、薄弱加权检索）2026-10-08~09 落地；P2 学习计划结构化核销（方向五）2026-10-09 落地；P2 剩余：前置补漏未排期；
+2. **个性化落地（P0/P1 + P2 方向五）已全部落地**（见《个性化落地方案》）：P0（图谱掌握度染色、回答深度自适应、掌握度批量接口）2026-10-07 真实模型双账号验收通过；P1（卡点本 + 题目问答提炼 + 归并 + 对话注入、SM-2 复习队列、偏好设置、错题共性 + AI 误区归纳、加权抽题"为你推荐"、薄弱加权检索）2026-10-08~09 落地；P2 旧版 AI 规划已于 2026-11-16 删除，由新学习路线 `learning_study_plans` 取代；P2 剩余：前置补漏未排期；
 3. **期末急救 M1+M2+M3 已全部落地**（2026-10-07~08）：拆题/挂接/ROI 路径/卷题入库可练全通，待真实试卷 PDF 验证 OCR 拆题链路；
 4. **后续候选**（设计/决策记录已就绪，未排期）：Judge 复核层（LLM 可信度，优先级最低，见 docs/plans/）、卡点 Chat 页来源接入。
 

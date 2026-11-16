@@ -1,5 +1,6 @@
 # 更新日志
 
+- refactor（2026-11-16）：彻底删除旧版 AI 规划：移除前端旧规划页/`?view=plans`、`api/learningPlan.ts`、`api/plans.ts`，backend `/api/ai/analysis/learning_plan` 与 `/api/learning/plans*`、AI 规划 Agent/工具、旧计划项任务来源和做题自动核销；迁移 043 删除 `learning_plans`、`plan_items`、`evaluation_analysis`。
 - refactor（2026-11-16）：彻底删除旧版 AI 分析：首页折叠块、前端 API 封装、backend `/api/ai/analysis/stu_analysis`、AI 服务分析 Agent 与数据库查询工具全部移除；历史 `evaluation_analysis` 数据保留供学习规划读取。
 - feat（2026-11-16）：学情诊断继续增强：前一时段正确率与趋势、知识点级掌握、整课热力图、30/90/365 天窗口、状态筛选、小节证据抽屉和只读 AI 解释；AI 失败保留规则结论，不写回评级。
 - feat（2026-11-16）：学习路线补齐生命周期：期限推算、版本历史与相邻版本差异、结束当前路线、草案 `request_id` 幂等；迁移 042 增加 `request_id`/`ended_at`/`ended`、单 active 部分唯一索引，确认加行锁。
