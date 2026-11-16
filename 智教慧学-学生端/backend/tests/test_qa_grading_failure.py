@@ -117,7 +117,6 @@ class SubmitTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(PracticeService, "_score_qa", new=AsyncMock(return_value=10)), \
              patch.object(PracticeService, "_update_mastery", new=AsyncMock()) as mastery, \
              patch.object(PracticeService, "_enqueue_review", new=AsyncMock()), \
-             patch.object(PracticeService, "_check_plan_items", new=AsyncMock()), \
              patch.object(PracticeService, "_invalidate_daily_profile", new=AsyncMock()):
             for _ in range(2):
                 response = await PracticeService().submit_exercise(
@@ -134,7 +133,6 @@ class SubmitTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(PracticeService, "_score_qa", new=AsyncMock(return_value=10)), \
              patch.object(PracticeService, "_update_mastery", new=AsyncMock()), \
              patch.object(PracticeService, "_enqueue_review", new=AsyncMock()), \
-             patch.object(PracticeService, "_check_plan_items", new=AsyncMock()), \
              patch.object(PracticeService, "_invalidate_daily_profile", new=AsyncMock()):
             response = await PracticeService().submit_exercise(
                 7, ExerciseRecordCreate(**self.payload(1)), self.db)

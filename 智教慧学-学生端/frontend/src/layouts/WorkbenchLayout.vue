@@ -10,7 +10,7 @@
  * 兼容策略：route.meta.legacy 的旧页面（Element Plus 风格）包在浅色底上
  * 保持可读；新 aly 风格页面直接渲染在深色点阵底上。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { theme, toggleTheme } from '@/theme'
@@ -20,6 +20,20 @@ import { readSkillPathGoal, skillReturnRoute } from '@/utils/skillPath'
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+
+// 弱动效偏好下完全跳过路由过渡，避免 transition:none 不触发 transitionend 时
+// mode="out-in" 的离开回调挂起（表现为 URL 已变、页面仍停在旧组件）。
+const reducedMotion = ref(false)
+let motionQuery: MediaQueryList | null = null
+function syncMotionPreference() {
+  reducedMotion.value = motionQuery?.matches ?? false
+}
+onMounted(() => {
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+  syncMotionPreference()
+  motionQuery.addEventListener('change', syncMotionPreference)
+})
+onBeforeUnmount(() => motionQuery?.removeEventListener('change', syncMotionPreference))
 const practiceGoal = computed(() => route.path === '/student/practice/panel' ? readSkillPathGoal(route.query) : null)
 function returnToSource() {
   if (practiceGoal.value) router.push(skillReturnRoute(practiceGoal.value))
@@ -65,7 +79,9 @@ const navGroups: NavGroup[] = [
     items: [
       // 主页已合并原学习仪表盘（2026-10-09），旧 /student/dashboard 路由重定向到主页
       { path: '/student/home', label: '主页', match: ['/student/home', '/student/dashboard'], icon: 'M3 10.5L12 3l9 7.5M5 9.5V21h5v-6h4v6h5V9.5' },
-      { path: '/student/plan', label: '对话工作台', match: ['/student/plan', '/preview/learning'], icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
+      { path: '/student/study', label: '课程学情', match: ['/student/study'], icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
+      { path: '/student/route', label: '学习路线', match: ['/student/route'], icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
+      { path: '/student/plan', label: '对话工作台', match: ['/student/plan', '/preview/learning'], icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
     ],
   },
   {
@@ -196,10 +212,11 @@ function handleLogout() {
 
     <main class="main" :class="route.meta.legacy ? 'main-legacy' : 'main-aly dotgrid'">
       <RouterView v-slot="{ Component }">
-        <!-- duration 显式给定：prefers-reduced-motion 下 transition:none 不触发 transitionend，
-             mode="out-in" 的离开回调会永久挂起，导致"URL 已变、页面不切换" -->
-        <Transition name="page" mode="out-in" :duration="{ enter: 260, leave: 140 }">
-          <!-- 目标练习切站重新挂载，旧题目/问答响应仅留在旧实例，不能覆盖新站。 -->
+        <!-- 弱动效偏好下直接切换组件，不依赖 transitionend；正常偏好保留过渡。
+             目标练习切站重新挂载，旧题目/问答响应仅留在旧实例，不能覆盖新站。 -->
+        <component v-if="reducedMotion" :is="Component"
+          :key="practiceGoal ? route.fullPath : route.path" />
+        <Transition v-else name="page" mode="out-in" :duration="{ enter: 260, leave: 140 }">
           <component :is="Component" :key="practiceGoal ? route.fullPath : route.path" />
         </Transition>
       </RouterView>

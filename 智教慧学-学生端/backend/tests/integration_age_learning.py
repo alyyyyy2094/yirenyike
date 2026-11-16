@@ -204,23 +204,9 @@ async def check():
             r=await request('POST','/api/practice/recommendation/next',json={'course_id':cids[0]})
             r.raise_for_status()
             assert r.json()['question']['kg_node_uid']==uids[2] and r.json()['question']['kg_node_name']=='顺序栈'
-            # 正式服务读取真实AGE，计划和每日快照仍使用现有业务账本。
-            from app.services.plan_service import PlanService
+            # 正式服务读取真实AGE，每日快照仍使用现有业务账本。
             from app.services.daily_service import DailyService
             async with async_session() as db:
-                plan_service = PlanService()
-                subjects = [{'course_id':cids[0], 'status':'ok', 'plan':{
-                    'plan_items':[{'node':'顺序栈', 'current_mastery':1, 'target_mastery':.9}]}}]
-                saved = await plan_service.save_generated(students[0], subjects, db)
-                assert saved == {'plans_saved':1, 'items_saved':1}
-                current = await plan_service.get_current(students[0], db)
-                item = current['plans'][0]['items'][0]
-                assert item['current_mastery']==.8 and item['live_mastery']==.8
-                assert await plan_service.check_and_complete(students[0], cids[0], '顺序栈', db)==0
-                subjects[0]['plan']['plan_items'][0]['node']='栈'
-                assert (await plan_service.save_generated(students[0], subjects, db))['plans_saved']==0
-                assert (await plan_service.get_current(students[0], db))['plans'][0]['plan_id']==current['plans'][0]['plan_id']
-                assert (await plan_service.get_current(students[1], db))['plans']==[]
                 daily = await DailyService().get_today(students[0], db)
                 assert daily['question']['question_id']==qids[0]
                 assert daily['question']['kg_node_name']=='顺序栈'

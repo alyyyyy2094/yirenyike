@@ -11,7 +11,6 @@ from app.models.kg_graph import KgGraph
 from app.models.question import Question
 from app.models.exercise_record import ExerciseRecord
 from app.models.learning import StudentKnowledgeMastery, StudentCourseMastery
-from app.models.plan import LearningPlan, PlanItem
 from app.models.consolidation import ReviewItem, ReviewGradeLog
 from app.schemas.practice import ExerciseRecordCreate
 from app.services.practice_service import PracticeService
@@ -22,7 +21,7 @@ class AssistedAnnotationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.engine = create_engine('sqlite:///:memory:')
         for model in (KgGraph, Course, Question, ExerciseRecord, StudentKnowledgeMastery,
-                      StudentCourseMastery, LearningPlan, PlanItem, ReviewItem, ReviewGradeLog):
+                      StudentCourseMastery, ReviewItem, ReviewGradeLog):
             model.__table__.create(self.engine)
         self.session = Session(self.engine)
         self.db = make_db(self.session)

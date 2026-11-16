@@ -36,7 +36,7 @@ _VERDICT_PATTERNS = re.compile(
 
 
 def _db_url_psycopg() -> str:
-    # ai 侧无 DATABASE_URL，业务库连接走 AGE_* 配置（同 stu_analysis_db 等直查模块）
+    # ai 侧无 DATABASE_URL，业务库连接走 AGE_* 配置（同其他直查模块）
     return (
         f"postgresql://{settings.AGE_USER}:{settings.AGE_PASSWORD}"
         f"@{settings.AGE_HOST}:{settings.AGE_PORT}/{settings.AGE_DB}"

@@ -26,10 +26,10 @@ from app.services.learning_general_resources import exposed_rule_variants, prepa
 from app.services.learning_external_exercises import queue_deviation
 from app.services.learning_focus_guides import study_review_point
 from app.services.mastery_service import MasteryService
-from app.services.plan_service import PlanService
 from app.services.planning_client import PlanningClient
 from app.services.practice_service import PracticeService
 
+# `plan` 仅作为历史尝试的兼容键保留；旧版计划已删除，不再有新写入。
 EFFECTS = ("mastery", "review", "plan", "profile", "task_progress")
 
 
@@ -1111,7 +1111,6 @@ class LearningRunService:
             await ReviewService().enqueue(student, db, question_id=attempt.question_id, kg_node_name=run.node_name,
                                           wrong=not attempt.correct, transactional=True)
             deferred = DeferredCommitSession(db)
-            await PlanService().check_and_complete(student, run.course_id, run.node_name, deferred)
             await DailyService().invalidate_today(student, deferred)
             attempt.effects = {name: "success" for name in ("answer_saved", "grading", *EFFECTS)}
             attempt.status = "synced"

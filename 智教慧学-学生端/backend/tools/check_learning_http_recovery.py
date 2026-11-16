@@ -26,7 +26,7 @@ from app.services.learning_run_service import now
 SCENARIOS = ('competing_workers_and_manual', 'concurrent_create_and_submit', 'diagnose_before_forward',
              'diagnose_after_response', 'local_after_response', 'agent_during_model', 'graded_before_effects')
 LEDGER_TABLES = ('exercise_records', 'student_knowledge_mastery', 'student_course_mastery', 'review_items',
-                 'review_grade_log', 'plan_items', 'daily_profiles')
+                 'review_grade_log', 'daily_profiles')
 PUBLIC_TABLES = ('students', 'learning_runs', 'learning_agent_calls', 'learning_resources', *LEDGER_TABLES)
 
 

@@ -4,18 +4,16 @@ import type { ExampleGraph } from './learningTools'
 export interface StuckSourceRef { kind: 'stuck_point'; id: number; version: string }
 export interface SkillSourceRef { kind: 'skill_tree'; graph_id: number; target_uid: string; node_uid: string; version: string }
 export interface ReviewSourceRef { kind: 'review_item'; id: number; version: string }
-export interface PlanSourceRef { kind: 'plan_item'; id: number; version: string }
-export type LearningSourceRef = StuckSourceRef | SkillSourceRef | ReviewSourceRef | PlanSourceRef
+export type LearningSourceRef = StuckSourceRef | SkillSourceRef | ReviewSourceRef
 export interface StuckLearningSource { source: StuckSourceRef; course_id: number; scope: string; node_name: string; goal: string }
 export interface SkillLearningSource { source: SkillSourceRef; course_id: number; scope: string; node_name: string; target_name: string; target_id: string; goal: string }
 export interface ReviewLearningSource { source: ReviewSourceRef; course_id: number; scope: string; node_name: string; goal: string }
-export interface PlanLearningSource { source: PlanSourceRef; course_id: number; scope: string; node_name: string; goal: string }
-export type LearningSourceDraft = StuckLearningSource | SkillLearningSource | ReviewLearningSource | PlanLearningSource
+export type LearningSourceDraft = StuckLearningSource | SkillLearningSource | ReviewLearningSource
 export type LearningRunSource = LearningSourceRef & {
   course_id: number; kg_id: number; node_uid: string; node_name: string; scope: string
   state: 'available' | 'changed' | 'resolved' | 'unavailable'; message: string; can_resolve: boolean
 } & ({ kind: 'stuck_point' } | { kind: 'skill_tree'; target_name: string; target_id: string; node_id: string; path_version: string }
-  | { kind: 'review_item'; target_type: string } | { kind: 'plan_item'; plan_id: number })
+  | { kind: 'review_item'; target_type: string })
 
 export interface LearningTutoring {
   id: string
@@ -679,7 +677,6 @@ export const learningRunsApi = {
   stuckSource: (id: number) => request.get<StuckLearningSource>(`/learning/sources/stuck-points/${id}`),
   skillSource: (params: { course_id: number; graph_id: number; target_uid: string; node_uid: string }) => request.get<SkillLearningSource>('/learning/sources/skill-tree', { params }),
   reviewSource: (id: number) => request.get<ReviewLearningSource>(`/learning/sources/review-items/${id}`),
-  planSource: (id: number) => request.get<PlanLearningSource>(`/learning/sources/plan-items/${id}`),
   resolve: (goal: string, courseId: number) => request.post<GoalResolution>('/learning/goals/resolve', { goal, course_id: courseId }),
   understand: (goal: string, courseId: number) => request.post<GoalUnderstanding>('/learning/goals/understand',
     { request_id: goalRequestId(), goal, course_id: courseId }, { timeout: 95000 }),

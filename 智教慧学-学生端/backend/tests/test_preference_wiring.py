@@ -124,26 +124,3 @@ class PreferenceGatewayTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(forwarded['user_id'], 7)
                         self.assertEqual(forwarded['graph_names'], ['g'])
 
-    async def test_planning_preferences_use_authenticated_owner_and_not_client_payload(self):
-        for enabled in (True, False):
-            captured = []
-            async def upstream_post(*args, **kwargs):
-                captured.append(kwargs)
-                return SimpleNamespace(json=lambda: {'subjects': []})
-            db = SimpleNamespace(scalars=AsyncMock(return_value=SimpleNamespace(all=lambda: [])))
-            with patch('app.api.ai_gateway._load_preferences', AsyncMock(return_value={
-                    'personalization': enabled, 'exam_date': '2026-10-20', 'goal': '掌握栈'})) as load, \
-                 patch('app.services.plan_service.PlanService.pending_nodes', AsyncMock(return_value=[])), \
-                 patch('app.core.database.async_session', side_effect=lambda: session_context(db)), \
-                 patch('app.api.ai_gateway.httpx.AsyncClient', side_effect=lambda **kw: session_context(SimpleNamespace(post=upstream_post))):
-                response = await self.client.post('/api/ai/analysis/learning_plan', json={
-                    'stu_id': 7, 'preferences': {'goal': '伪造指令'}})
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(captured[-1]['params']['stu_id'], 7)
-                self.assertEqual(captured[-1]['json'], {'exam_date': '2026-10-20', 'goal': '掌握栈'} if enabled else None)
-                load.reset_mock()
-                response = await self.client.post('/api/ai/analysis/learning_plan', json={'stu_id': 8})
-                self.assertEqual(response.status_code, 403)
-                load.assert_not_awaited()
-        app.dependency_overrides.clear()
-        self.assertIn((await self.client.post('/api/ai/analysis/learning_plan', json={})).status_code, (401, 403))

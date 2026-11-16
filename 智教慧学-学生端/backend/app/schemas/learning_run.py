@@ -30,12 +30,6 @@ class ReviewRunSource(RunBody):
     version: Annotated[str, Field(pattern=r'^sha256:[a-f0-9]{64}$')]
 
 
-class PlanRunSource(RunBody):
-    kind: Literal['plan_item']
-    id: PositiveId
-    version: Annotated[str, Field(pattern=r'^sha256:[a-f0-9]{64}$')]
-
-
 class ConfirmedGoalRef(RunBody):
     session_id: Annotated[str, Field(min_length=1, max_length=80)]
     version: Annotated[int, Field(ge=1)]
@@ -50,7 +44,7 @@ class CreateRun(RunBody):
     scope: Annotated[str, Field(min_length=1, max_length=80, pattern=r"^\S+$")]
     scope_confirmed: Literal[True]
     minutes: Annotated[int, Field(ge=1, le=120)] = 20
-    source: Annotated[StuckRunSource | SkillRunSource | ReviewRunSource | PlanRunSource,
+    source: Annotated[StuckRunSource | SkillRunSource | ReviewRunSource,
                       Field(discriminator='kind')] | None = None
     confirmed_goal: ConfirmedGoalRef | None = None
 

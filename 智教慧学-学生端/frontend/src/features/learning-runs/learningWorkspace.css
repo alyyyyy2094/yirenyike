@@ -664,6 +664,9 @@
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+.study-navigation-card { display: flex; flex-direction: column; gap: 8px; }
+.study-navigation-card h2 { margin: 0; font-size: 16px; color: var(--text-primary); }
+.study-navigation-card .ws-target-list { margin-top: 2px; }
 @keyframes conversation-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .conversation-turn, .conversation-reply, .conversation-user { animation: conversation-in .16s ease-out both; }
 html[data-theme='light'] .conversation-reply { border-color: var(--bg-divider); box-shadow: 0 1px 2px rgba(45, 40, 43, .04); }

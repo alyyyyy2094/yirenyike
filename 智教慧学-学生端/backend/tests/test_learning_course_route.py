@@ -135,7 +135,6 @@ class CourseDataIndexTests(unittest.TestCase):
             mistakes={section["name"]: 1},
             review_total={section["name"]: 3},
             review_due={section["name"]: 2},
-            plan_pending={section["name"]: 1},
             visible_paths=["数据结构/第6章 图/6.1 图的定义与基本术语"],
             total_paths=[
                 "数据结构/第6章 图/6.1 图的定义与基本术语",
@@ -163,8 +162,7 @@ class CourseDataIndexTests(unittest.TestCase):
                          (3.0, 2, 1))
         self.assertEqual((evidence.wrong_count, evidence.open_stuck, evidence.active_mistakes),
                          (2, 1, 1))
-        self.assertEqual((evidence.review_total, evidence.review_due, evidence.plan_pending),
-                         (3, 2, 1))
+        self.assertEqual((evidence.review_total, evidence.review_due), (3, 2))
         self.assertGreater(priority, 0)
 
 

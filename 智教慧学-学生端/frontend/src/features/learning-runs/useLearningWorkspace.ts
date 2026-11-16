@@ -10,6 +10,7 @@ import { loadSkillSourceReturn } from '@/utils/skillPath'
 import { useLearningRuns } from './useLearningRuns'
 import { tutoringUnavailable } from './tutoringFeedback'
 import { useAuthStore } from '@/stores/auth'
+import { studyPlanApi, type NavigationResponse, type NavigationSection } from '@/api/studyPlan'
 
 export type WorkspaceMobileTab = 'chat' | 'route' | 'study'
 
@@ -35,17 +36,16 @@ export function useLearningWorkspace() {
   const returning = ref(false)
   const sourceDraftLabel = computed(() => ({
     skill_tree: '技能树目标草稿', stuck_point: '卡点目标草稿',
-    review_item: '复习目标草稿', plan_item: '计划目标草稿',
+    review_item: '复习目标草稿',
   }[sourceKind.value]))
   const returnDraftLabel = computed(() => ({
     skill_tree: '返回技能树', stuck_point: '返回卡点本',
-    review_item: '返回今日复习', plan_item: '返回学习计划',
+    review_item: '返回今日复习',
   }[sourceKind.value]))
   const returnRunLabel = computed(() => {
     const kind = currentRun.value?.source?.kind
     if (kind === 'skill_tree') return '返回原目标技能树'
     if (kind === 'review_item') return '返回今日复习'
-    if (kind === 'plan_item') return '返回学习计划'
     return '返回原卡点'
   })
   let returnEpoch = 0
@@ -57,7 +57,6 @@ export function useLearningWorkspace() {
     if (!binding || returning.value) return
     if (binding.kind === 'stuck_point') { await router.push({ path: '/student/stuck', query: { focus_stuck: String(binding.id) } }); return }
     if (binding.kind === 'review_item') { await router.push('/student/review'); return }
-    if (binding.kind === 'plan_item') { await router.push('/student/plan?view=plans'); return }
     await returnToSkill(binding)
   }
   async function returnToSkill(binding: { course_id: number; graph_id: number; target_uid: string }) {
@@ -72,7 +71,6 @@ export function useLearningWorkspace() {
   function returnDraft() {
     const draft = source.value
     if (draft?.source.kind === 'review_item') return router.push('/student/review')
-    if (draft?.source.kind === 'plan_item') return router.push('/student/plan?view=plans')
     if (draft?.source.kind === 'skill_tree') return returnToSkill({ ...draft.source, course_id: draft.course_id })
     const q = route.query
     if (typeof q.skillTargetUid === 'string' && Number.isSafeInteger(Number(q.module)) && Number(q.module) > 0
@@ -96,9 +94,15 @@ export function useLearningWorkspace() {
     understanding, goalSession, clarificationAnswer, resolution, targetResolution, goalScope,
     selectedScope, selectedTargetUid, selectedSectionUid, selectedTarget, sectionOptions,
     targetCandidates, resolving, selectedTopic, confirmedScope, targetConfirmed,
-    resolve, startSession, clarify, restoreSession, selectSection, acceptConfirmedSession,
-    clearGoalInput, restoreGoalInput, resetGoal, editGoal,
+    resolve, startSession, clarify, restoreSession, selectSection, resolveSectionTarget,
+    acceptConfirmedSession, clearGoalInput, restoreGoalInput, resetGoal, editGoal,
   } = useLearningGoal(goal, courseId, error)
+
+  const studyNavigation = ref<NavigationResponse | null>(null)
+  const studyNavigationLoading = ref(false)
+  const studyNavigationError = ref('')
+  const skipCourseRestore = ref(false)
+  let navigationRequest = 0
 
   const sourceBlocked = computed(() => sourceRequested.value && (!sourceReady.value || !source.value ||
     courseId.value !== source.value.course_id || (!!selectedScope.value && selectedScope.value !== source.value.scope)))
@@ -159,7 +163,7 @@ export function useLearningWorkspace() {
   })
   const labels: Record<string, string> = { planning: '正在生成安排', awaiting_confirmation: '待确认安排', active: '进行中', paused: '已暂停', completed: '本次验证通过', ended: '已主动结束', blocked: '需要处理' }
   const modeLabels: Record<string, string> = { learn: '学习', practice: '练习', independent_check: '独立验证' }
-  const effectLabels: Record<string, string> = { answer_saved: '答案保存', grading: '判分', mastery: '掌握度', review: '复习队列', plan: '已有计划核对', profile: '学习画像刷新', task_progress: '任务推进' }
+  const effectLabels: Record<string, string> = { answer_saved: '答案保存', grading: '判分', mastery: '掌握度', review: '复习队列', plan: '旧版计划核对', profile: '学习画像刷新', task_progress: '任务推进' }
   function statusLabel(run: LearningRun) {
     if (run.status === 'completed') return run.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次验证通过'
     return labels[run.status]
@@ -167,7 +171,9 @@ export function useLearningWorkspace() {
   const goalMessage = computed(() => {
     const current = understanding.value
     if (!current) {
-      if (!source.value && targetResolution.value && targetResolution.value.status !== 'resolved') return targetResolution.value.message
+      if (!source.value && targetResolution.value) {
+        return targetResolution.value.message || (resolution.value?.message ?? '')
+      }
       return resolution.value?.message ?? ''
     }
     if (current.status === 'reject') return '该请求不属于可执行的学习目标，已拒绝。'
@@ -251,7 +257,67 @@ export function useLearningWorkspace() {
       } : null)
 
   watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
-  watch(courseId, async value => { if (value) { await nextTick(); void restoreSession() } })
+  watch(courseId, async value => {
+    if (!value) return
+    if (skipCourseRestore.value) { skipCourseRestore.value = false; return }
+    await nextTick()
+    void restoreSession()
+  })
+
+  /** 从学习路线/课程学情进入：先解析导航身份；有匹配任务直接继续，没有则展示现有目标确认入口。 */
+  async function openStudyNavigation() {
+    const q = route.query
+    if (typeof q.task === 'string' && q.task) return
+    const course = Number(q.course_id)
+    const chapterUid = typeof q.chapter_uid === 'string' ? q.chapter_uid : ''
+    const sectionUid = typeof q.section_uid === 'string' ? q.section_uid : ''
+    const capabilityId = typeof q.capability_id === 'string' ? q.capability_id : ''
+    if (!Number.isSafeInteger(course) || course <= 0 || (!chapterUid && !sectionUid)) return
+    const request = ++navigationRequest
+    studyNavigationLoading.value = true
+    studyNavigationError.value = ''
+    try {
+      const result = await studyPlanApi.navigation({
+        course_id: course, chapter_uid: chapterUid || null,
+        section_uid: sectionUid || null, capability_id: capabilityId || null,
+      })
+      if (request !== navigationRequest) return
+      studyNavigation.value = result
+      if (courseId.value !== result.course_id) {
+        skipCourseRestore.value = true
+        courseId.value = result.course_id
+        await nextTick()
+      }
+      if (result.existing_run) {
+        await router.replace({ path: '/student/plan', query: { task: result.existing_run.id } })
+        return
+      }
+      if (result.target) {
+        goal.value = result.target.goal_text
+        await nextTick()
+        await resolveSectionTarget(result.target.section_uid, result.target.goal_text)
+      }
+    } catch (failure: any) {
+      if (request === navigationRequest) {
+        studyNavigationError.value = typeof failure.response?.data?.detail === 'string'
+          ? failure.response.data.detail
+          : '学习路线导航读取失败，请稍后重试。'
+      }
+    } finally {
+      if (request === navigationRequest) studyNavigationLoading.value = false
+    }
+  }
+
+  async function chooseStudySection(section: NavigationSection) {
+    if (!studyNavigation.value || !section.section_uid) return
+    const query: Record<string, string> = {
+      course_id: String(studyNavigation.value.course_id),
+      section_uid: section.section_uid,
+    }
+    if (studyNavigation.value.chapter_uid) query.chapter_uid = studyNavigation.value.chapter_uid
+    if (section.capability_id) query.capability_id = section.capability_id
+    await router.replace({ path: '/student/plan', query })
+  }
   watch(view, () => { choice.value = '' })
   watch(() => currentRun.value?.id, value => {
     endConfirm.value = false
@@ -267,10 +333,17 @@ export function useLearningWorkspace() {
     relatedSources.value = true
     confirmedScope.value = false
     endConfirm.value = false
+    studyNavigation.value = null
+    studyNavigationError.value = ''
+    studyNavigationLoading.value = false
+    navigationRequest++
     closeDrawers()
     mobileTab.value = 'chat'
   }, { flush: 'sync' })
-  onMounted(() => { void tasks.load() })
+  onMounted(async () => {
+    await tasks.load()
+    await openStudyNavigation()
+  })
   watch([catalogs, () => route.query.chapter, () => route.query.course], ([list, chapter, course]) => {
     if (typeof chapter !== 'string' || !chapter.trim() || chapter.length > 120 || typeof course !== 'string'
       || route.query.task || sourceRequested.value || !list.some(item => item.course_id === Number(course))) return
@@ -278,6 +351,13 @@ export function useLearningWorkspace() {
     goal.value = `带我复习${chapter}`
     void router.replace({ path: '/student/plan', query: { course } })
   }, { immediate: true })
+
+  watch(
+    () => [route.query.plan_id, route.query.step_id, route.query.section_uid,
+      route.query.chapter_uid, route.query.course_id],
+    () => { if (!route.query.task) void openStudyNavigation() },
+    { flush: 'post' },
+  )
 
   function start() {
     if (bigGoal.value || sourceLoading.value || sourceBlocked.value || !courseId.value || !goal.value.trim() || !canStart.value) return
@@ -379,8 +459,11 @@ export function useLearningWorkspace() {
     gapLabels, gapText, chapterReasonLabels, labels, modeLabels, effectLabels,
     diagnosisLabels, statusLabel, checkCount,
     diagnosisOpen, diagnosisAttemptId, tutoringOpen, tutoringActivityId, tutoringActivity, historyOpen, mobileTab,
+    studyNavigation, studyNavigationLoading, studyNavigationError,
     readSource, detachSource, returnToSource, returnDraft, start, resolve, startSession, clarify,
-    restoreSession, selectSection, acceptConfirmedSession, clearGoalInput, restoreGoalInput, resetGoal, editGoal,
+    restoreSession, selectSection, resolveSectionTarget, acceptConfirmedSession, clearGoalInput,
+    restoreGoalInput, resetGoal, editGoal,
+    openStudyNavigation, chooseStudySection,
     startConfirmedStep, selectGoalChapter, boundGoal, showRoute,
     tutorsFor, tutorDisabled, followup, retryTutoring, diagnosesFor,
     overview, end, openDiagnosis, closeDiagnosisDrawer, openTutoring, closeTutoringDrawer,

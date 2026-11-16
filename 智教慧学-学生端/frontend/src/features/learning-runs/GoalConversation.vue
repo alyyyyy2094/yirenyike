@@ -66,7 +66,6 @@ const examples = [
       <p v-else-if="sourceError" role="alert">{{ sourceError }}</p>
       <p v-else-if="source?.source.kind === 'skill_tree'">已核对技能树来源和课程。本次学习当前站，完成后返回原目标，路径仍按最新掌握度计算。</p>
       <p v-else-if="source?.source.kind === 'review_item'">已核对复习来源和课程。本次学习验证与复习自评分别记录，不会替你评分或删除复习项。</p>
-      <p v-else-if="source?.source.kind === 'plan_item'">已核对计划来源和课程。作答会更新掌握度，达到原计划项的目标后，计划项会按原规则标为完成。</p>
       <p v-else>已核对卡点来源和课程。请确认学习范围；任务会保留原卡点，完成后由你决定是否标记解决。</p>
       <p v-if="source && 'target_name' in source">原目标：{{ source.target_name }} · 当前站：{{ source.node_name }}</p>
       <p v-if="sourceReady && sourceBlocked" class="ws-danger">课程或专题与原来源不一致，请重新核对；也可按普通目标继续。</p>

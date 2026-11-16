@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { loginUrl, safeReturnPath } from '../authRedirect'
 
-it('保留任务、原计划参数及页内位置，登录URL正确编码', () => {
-  const task = '/student/plan?task=123&view=plans#progress'
+it('保留任务参数及页内位置，登录URL正确编码', () => {
+  const task = '/student/plan?task=123#progress'
   expect(safeReturnPath(task)).toBe(task)
   expect(new URL(loginUrl(task), 'https://local.invalid').searchParams.get('redirect')).toBe(task)
 })

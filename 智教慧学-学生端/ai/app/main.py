@@ -16,7 +16,7 @@ truststore.inject_into_ssl()
 import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI
 
-from app.api import analysis, chat, exam, kg, learning_plan, question_analysis, question_gen, operation_gen, qa_score, stuck_extract, stuck_distill, mistake_insight, video
+from app.api import chat, exam, kg, question_analysis, question_gen, operation_gen, qa_score, stuck_extract, stuck_distill, mistake_insight, study_status, video
 from app.agent.router import router as agent_router
 from app.config import settings
 from app.dependencies import verify_service_token
@@ -84,11 +84,9 @@ auth_dep = [Depends(verify_service_token)]
 app.include_router(chat.router, prefix="/rag", tags=["AI Chat"], dependencies=auth_dep)
 app.include_router(kg.router, prefix="/kg", tags=["Knowledge Graph"], dependencies=auth_dep)
 
-# 学生 AI 学习分析路由
-app.include_router(analysis.router, prefix="/analysis", tags=["AI 学习分析"], dependencies=auth_dep)
+app.include_router(study_status.router, prefix="/analysis", tags=["课程学情解释"], dependencies=auth_dep)
 
 # 学习规划路由（按学科分别制定）
-app.include_router(learning_plan.router, prefix="/analysis", tags=["学习规划"], dependencies=auth_dep)
 
 # AI 题目分析与解惑路由（双维度：题目答案深度剖析 + 知识图谱局部网络视角）
 app.include_router(question_analysis.router, prefix="/analysis", tags=["AI 题目分析"], dependencies=auth_dep)

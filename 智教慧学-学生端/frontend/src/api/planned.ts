@@ -13,7 +13,7 @@
  * 每个功能页面通过 <ApiPanel :endpoints="..."> 把清单展示在界面上，
  * 便于后续添加与维护；新增接口时先在这里登记，再写调用。
  *
- * /student/plan 保留学习目标及已有计划，?view=conversation 可预览同一任务的对话式工作台。
+ * /student/plan 保留学习目标及对话工作台，?view=conversation 可预览同一任务。
  * ?from_stuck经服务端来源口核对本人卡点及课程；创建保留来源版本，完成后明确确认解决。
  * /preview/learning 继续使用独立演示数据；真实进度只从后端读取。
  */
@@ -45,6 +45,16 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/targets/resolve', desc: '通用目标只读解析：课程图稳定 UID、小节、审核能力、可见资源就绪与目标卡本人证据 learner；近邻动作/方法拒绝；前端已接入目标选择、就绪与证据展示', status: 'live' },
   { method: 'POST', path: '/learning/chapters/summary', desc: '章节只读汇总与单节任务序列：小节就绪、本人证据、完成/进行中/未开始与推荐顺序；新增 route 阶段/时间估算/里程碑，每步仍是一个 node:<小节UID> 任务', status: 'live' },
   { method: 'POST', path: '/learning/courses/route', desc: '课程只读路线：批量聚合全章或 chapter_uids 所选章、个人证据摘要、总分钟/预计次数与全局下一步；接口保留，当前工作台在确认目标后使用已确认路线，每步仍是单节任务', status: 'live' },
+  { method: 'POST', path: '/learning/courses/status', desc: '整课学情：按本人掌握度/错题/卡点/错题共性/到期复习/任务状态分类为已验证、进行中、观察到困难、待验证、尚无记录；补充掌握度分档、近期/前一时段正确率与趋势、证据强度、知识点级掌握、错题/卡点摘要和整课/章节/小节结论；零模型、不写账本', status: 'live' },
+  { method: 'POST', path: '/learning/courses/status/explain', desc: '让模型只解释已聚合的学情证据：提交结论/指标/章节小节摘要，返回只读解释；不写评级、掌握度或计划；模型失败 503，规则结论保留', status: 'live' },
+  { method: 'POST', path: '/learning/navigation/resolve', desc: '学习路线导航：章级展示可选小节，节级定位稳定 UID 与建议动作；有匹配任务返回 run_id，未匹配只返回目标确认入口；不建任务、不自动换节', status: 'live' },
+  { method: 'POST', path: '/learning/study-plans/draft', desc: '按课程学情生成确定性路线草案：排除已独立验证小节，按继续/薄弱/新内容/验证排序，保存生成时证据快照；`request_id` 幂等；不建任务、不写学习账本', status: 'live' },
+  { method: 'POST', path: '/learning/study-plans/{plan_id}/confirm', desc: '确认本人路线草案为当前计划；旧 active 版本保留 superseded，同版本重复确认幂等；计划只导航，不绑定任务', status: 'live' },
+  { method: 'GET', path: '/learning/study-plans/current', desc: '读取本人课程当前已确认路线与最新草案；按现证据重算步骤进展、本周建议、期限推算与下一步，不写任务', status: 'live' },
+  { method: 'GET', path: '/learning/study-plans/history', desc: '读取本人课程路线版本历史：状态、版本号、完成步数、相邻版本新增/移除/保留差异；只读', status: 'live' },
+  { method: 'GET', path: '/learning/study-plans/{plan_id}', desc: '读取本人指定路线版本；小节失效时标记不可用，不静默改挂其他节点', status: 'live' },
+  { method: 'POST', path: '/learning/study-plans/{plan_id}/archive', desc: '归档旧草案；当前使用中的路线需先确认新草案，归档不影响学习任务与账本', status: 'live' },
+  { method: 'POST', path: '/learning/study-plans/{plan_id}/end', desc: '结束当前使用中的路线；版本保留在历史中，不删除步骤、不影响任务与账本', status: 'live' },
   { method: 'POST', path: '/learning/sections/diagnose', desc: '小节证据诊断：只读本人错题/卡点/错题共性/图依赖前置与可见教材/规则来源，返回确定性受控讲解；零模型、不写账本', status: 'live' },
   { method: 'POST', path: '/learning/sections/ask', desc: '小节自由问答：硬过滤当前小节可见教材/规则/本人资料与本人最近错题，独立预算 24h 12/6、失败也计入；`(stu_id,request_id)` 幂等，不写学习账本', status: 'live' },
   { method: 'POST', path: '/learning/sections/tutor', desc: '小节完整辅导：多轮前文最多 3 轮/12000 字符，只带本节可见教材/规则/本人资料来源、本人错题与前置；错题分析仅作待核对假设，独立预算 24h 12/6 与幂等，不改变任务/掌握度/独立验证', status: 'live' },
@@ -56,7 +66,6 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/sources/stuck-points/{source_id}', desc: '核对本人未解决卡点、当前课程图及已接入专题，返回来源版本；只读零模型', status: 'live' },
   { method: 'GET', path: '/learning/sources/skill-tree', desc: '核对本人课程图、原目标/当前站UID及完整先修结构，返回已有专题来源版本；只读零模型', status: 'live' },
   { method: 'GET', path: '/learning/sources/review-items/{item_id}', desc: '核对本人SM-2复习项、课程图名字唯一UID及已接入专题，返回来源版本；只读零模型、不评分', status: 'live' },
-  { method: 'GET', path: '/learning/sources/plan-items/{item_id}', desc: '核对本人未完成计划项、计划图绑定及已接入专题，返回来源版本；只读零模型、不核销', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/source/resolve', desc: '本人任务独立验证完成后明确确认解决原卡点；版本/身份核验、幂等且不改学习账本', status: 'live' },
   { method: 'POST', path: '/learning/runs', desc: '确认专题或通用 node:<uid> 后创建任务；通用任务 20 分钟默认 2 段阅读+2 道练习+2 道规则验证，30/40 分钟按容量扩展练习，未受助通过后 completed/verified；可带卡点或技能树来源，预留前复核身份/版本，相同请求幂等', status: 'live' },
   { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、来源状态与剩余额度；用任务绑定的确认版本读路线、用 section_uid 定位诊断小节', status: 'live' },
@@ -237,9 +246,6 @@ export const CORE_LIVE_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/practice/coverage', desc: '题库覆盖度全景（红=零题/黄=1~2/绿≥3 题源口径；章节聚合复用掌握度层级口径；priority_gaps 低掌握零题置顶；实时查询，2026-10-11 落地）', status: 'live' },
   { method: 'POST', path: '/practice/questions/coverage-generate', desc: '缺口补题草稿（双锚定：教材切片锚内容 + 同课程近题锚风格；kg_node_name 服务端强制为缺口节点；草稿不入库走 ingest 确认制，2026-10-11 落地）', status: 'live' },
   { method: 'POST', path: '/practice/questions/ingest', desc: 'AI 出题草稿确认入库（pending_confirm 落库口，视频笔记出题/覆盖缺口补题共用；服务端二次净化，2026-10-11 落地）', status: 'live' },
-  { method: 'POST', path: '/ai/analysis/learning_plan', desc: '本人学习规划，stu_id可省略/跨学生403；服务端读取已开启的日期目标偏好；三维准入及plan_persisted.reason不变；查看走 /learning/plans/current', status: 'live' },
-  { method: 'GET', path: '/learning/plans/current', desc: '当前学习计划（结构化计划项+进度+live 掌握度，需登录）', status: 'live' },
-  { method: 'DELETE', path: '/learning/plans/items/{id}', desc: '移除计划项（条目可增删纪律，仅本人计划内可删，需登录）', status: 'live' },
   { method: 'GET', path: '/daily/today', desc: '每日触达：当日画像快照+每日一题（需登录；当日行缺失惰性生成）', status: 'live' },
   { method: 'POST', path: '/internal/daily/refresh', desc: '每日触达定时预热（ai APScheduler 回调，X-Service-Token 认证，幂等）', status: 'live' },
 ]
