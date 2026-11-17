@@ -149,7 +149,7 @@ export function planProgressText(plan: StudyPlanRead | null): string {
 
 export function planNextStepText(plan: StudyPlanRead | null): string {
   if (!plan) return '先看课程学情，再生成一条可确认的路线。'
-  if (plan.next_step) return `${plan.next_step.chapter_name} · ${plan.next_step.section_name}`
+  if (plan.next_step) return `${plan.next_step.chapter_name} · ${planStepTitle(plan.next_step)}`
   if (plan.progress.total > 0) return '这条路线的小节都已完成独立验证。'
   return '草案里还没有可安排的小节。'
 }
@@ -176,6 +176,10 @@ export function weeklyMinutesLabel(minutes: number): string {
 
 export const studyRoutePath = '/student/route'
 
+export function planStepTitle(step: StudyPlanStep) {
+  return [step.section_name, step.method_label, step.reading_only ? '阅读' : null].filter(Boolean).join(' · ')
+}
+
 export function routePlanLocation() {
   return { path: studyRoutePath }
 }
@@ -190,6 +194,7 @@ export function navigationLocation(plan: StudyPlanRead, step: StudyPlanStep) {
       chapter_uid: step.chapter_uid,
       section_uid: step.section_uid,
       ...(step.capability_id ? { capability_id: step.capability_id } : {}),
+      ...(step.method ? { method: step.method } : {}),
     },
   }
 }
@@ -198,6 +203,7 @@ export function sectionNavigationLocation(courseId: number, section: {
   section_uid: string
   chapter_uid: string
   capability_id?: string | null
+  method?: string | null
 }) {
   return {
     path: '/student/plan',
@@ -206,6 +212,7 @@ export function sectionNavigationLocation(courseId: number, section: {
       chapter_uid: section.chapter_uid,
       section_uid: section.section_uid,
       ...(section.capability_id ? { capability_id: section.capability_id } : {}),
+      ...(section.method ? { method: section.method } : {}),
     },
   }
 }

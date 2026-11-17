@@ -24,6 +24,9 @@ from app.services.learning_catalog import verify_catalog
 from app.services.learning_run_service import LearningRunService
 
 from app.services.learning_workspace_copilot import CopilotTurn, WorkspaceCopilot
+from app.services.learning_receipt_coaching import CoachingMessage, ReceiptCoaching
+from app.services.learning_workspace_discussion import DiscussionMessage, WorkspaceDiscussion
+from app.services.learning_workspace_conversation import WorkspaceConversation, WorkspaceMessage, WorkspaceTransition
 from app.services.learning_tool_access import require_answer_tool_access
 
 router = APIRouter()
@@ -32,6 +35,54 @@ router = APIRouter()
 @router.post("/workspace/copilot")
 async def workspace_copilot(data: CopilotTurn, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
     return await WorkspaceCopilot().run(db, user["id"], data)
+
+
+@router.get("/workspace/discussion")
+async def read_workspace_discussion(course_id: int = Query(gt=0, lt=2**63), user=Depends(get_current_user),
+                                    db: AsyncSession=Depends(get_db)):
+    return await WorkspaceDiscussion().read(db, user["id"], course_id)
+
+
+@router.post("/workspace/discussion")
+async def reply_workspace_discussion(data: DiscussionMessage, user=Depends(get_current_user),
+                                     db: AsyncSession=Depends(get_db)):
+    return await WorkspaceDiscussion().reply(db, user["id"], data)
+
+
+@router.get("/workspace/discussion/sections")
+async def list_workspace_sections(course_id: int = Query(gt=0, lt=2**63), user=Depends(get_current_user),
+                                  db: AsyncSession = Depends(get_db)):
+    return await WorkspaceDiscussion().sections(db, user["id"], course_id)
+
+
+@router.get("/workspace/conversation")
+async def read_workspace_conversation(course_id: int = Query(gt=0, lt=2**63),
+                                      run_id: str | None = Query(default=None, min_length=1, max_length=64),
+                                      user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    return await WorkspaceConversation().read(db, user["id"], course_id, run_id)
+
+
+@router.post("/workspace/conversation")
+async def reply_workspace_conversation(data: WorkspaceMessage, user=Depends(get_current_user),
+                                       db: AsyncSession=Depends(get_db)):
+    return await WorkspaceConversation().reply(db, user["id"], data)
+
+
+@router.post("/workspace/conversation/transition")
+async def transition_workspace_conversation(data: WorkspaceTransition, user=Depends(get_current_user),
+                                            db: AsyncSession=Depends(get_db)):
+    return await WorkspaceConversation().transition(db, user["id"], data)
+
+
+@router.get("/runs/{run_id}/workspace-coaching")
+async def read_workspace_coaching(run_id: str, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    return await ReceiptCoaching().read(db, user["id"], run_id)
+
+
+@router.post("/attempts/{attempt_id}/workspace-coaching")
+async def reply_workspace_coaching(attempt_id: str, data: CoachingMessage,
+                                   user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    return await ReceiptCoaching().reply(db, user["id"], attempt_id, data)
 
 
 @router.get('/sources/stuck-points/{source_id}')

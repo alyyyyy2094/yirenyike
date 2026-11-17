@@ -16,6 +16,7 @@ import { useLearningWorkspaceContext } from './workspaceContext'
 
 const ws = useLearningWorkspaceContext()
 const props = defineProps<{ conversation?: boolean }>()
+const emit = defineEmits<{ askCheckpoint: [] }>()
 const {
   currentRun, currentActivity, view, busy, resultLoading, pendingEffects,
   lastResult, resultActivity, diagnosisFocusText, modeLabels, checkCount,
@@ -134,7 +135,20 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <h2>{{ currentRun.status === 'completed' ? (currentRun.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次范围独立验证通过') : '本次任务已结束' }}</h2>
         <p v-if="currentRun.status === 'ended'">已保留这次的学习和作答记录；未完成的活动不会计为完成。</p>
         <p v-else-if="currentRun.completion_policy.completion_mode === 'learned'">已完成安排的阅读或练习，本次不计独立验证通过。</p>
-        <template v-else>
+        <dl v-if="currentRun.learning_outcome" class="learning-outcome">
+          <dt>这次卡在哪里</dt>
+          <dd>{{ currentRun.learning_outcome.last_difficulty?.observation ?? '本次没有记录到可定位的偏差。' }}</dd>
+          <dt>已经能独立完成</dt>
+          <dd v-if="currentRun.learning_outcome.verified_action">
+            {{ currentRun.learning_outcome.verified_action }}（{{ currentRun.learning_outcome.passed }} / {{ currentRun.learning_outcome.required }}）
+          </dd>
+          <dd v-else>当前证据不足。</dd>
+          <dt>还需要验证</dt>
+          <dd>{{ currentRun.learning_outcome.unverified }}</dd>
+          <dt>下一步</dt>
+          <dd>{{ currentRun.learning_outcome.next_action }}</dd>
+        </dl>
+        <template v-else-if="currentRun.status === 'completed' && currentRun.completion_policy.completion_mode !== 'learned'">
           <p>{{ currentRun.confirmed_goal?.plan?.evidence || currentRun.goal }}</p>
           <p>独立验证：{{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</p>
           <p class="ws-muted">这是本次的作答结果。过一段时间再做一次，检查是否还记得方法。</p>
@@ -157,7 +171,7 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
       </div>
       <p v-if="resultActivity" class="ws-muted">对应活动：{{ displayActivityTitle(resultActivity.title) }}</p>
       <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p>
-      <p v-if="lastResult.diagnosis?.checkpoint_deviation" class="ws-note">
+      <p v-if="lastResult.diagnosis?.checkpoint_deviation && !resultActivity?.checkpoint_method" class="ws-note">
         首个有偏差的检查值是 <strong>{{ lastResult.diagnosis.checkpoint_deviation.label }}</strong>。
         你填的是 {{ lastResult.diagnosis.checkpoint_deviation.chosen }}，应为 {{ lastResult.diagnosis.checkpoint_deviation.expected }}。
       </p>
@@ -195,11 +209,14 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
       <TutoringDiagnosticCheck v-if="showInlineQuiz" :key="lastResult.receipt.id" :attempt-id="lastResult.receipt.id"
         inline @finish="continueActivity" />
       <div class="ws-actions">
-        <button v-if="lastResult.canRetryPractice && currentRun?.status === 'active' && !showInlineQuiz" class="ws-btn primary" :disabled="disabled" @click="tasks.retryPractice(lastResult.receipt.id)">再练一题</button>
+        <button v-if="props.conversation && resultActivity?.checkpoint_method && lastResult.receipt.status === 'synced'"
+          class="ws-btn primary" :disabled="disabled" @click="emit('askCheckpoint')">核对这次错在哪一步</button>
+        <button v-if="lastResult.canRetryPractice && currentRun?.status === 'active' && !showInlineQuiz" class="ws-btn"
+          :class="{ primary: !resultActivity?.checkpoint_method }" :disabled="disabled" @click="tasks.retryPractice(lastResult.receipt.id)">再练一题</button>
         <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn" :class="{ primary: !lastResult.canRetryPractice && !showInlineQuiz }" :disabled="disabled" @click="continueActivity">
           {{ currentActivity.mode === 'independent_check' ? (showInlineQuiz ? '直接去验证' : '继续独立验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
         </button>
-        <button v-if="!resultActivity?.diagnostic_check && lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
+        <button v-if="!resultActivity?.diagnostic_check && !resultActivity?.checkpoint_method && lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
         <button v-if="lastResult.receipt.status === 'synced' && resultActivity && resultActivity.answer_format !== 'fields'"
           @click="openTutoring(resultActivity.id)"><MessageCircle :size="14" />问 AI</button>
       </div>

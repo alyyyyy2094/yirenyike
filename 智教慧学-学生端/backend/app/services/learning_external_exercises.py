@@ -3,6 +3,7 @@ from random import Random
 import re
 
 from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace
+from app.services.learning_checkpoint_coaching import hash_checkpoint_fields
 from app.services.learning_verification_rules import VerificationInstance, _optionize
 
 
@@ -80,6 +81,22 @@ def queue_deviation(question: dict, answer: str) -> tuple[str, str, str] | None:
         if expected != chosen:
             return label, expected, chosen
     return None
+
+
+def adapt_hash_exercise(content: dict) -> None:
+    instance = content["source"]["instance"]
+    size, keys = instance["size"], instance["keys"]
+    labels, values, paths = hash_checkpoint_fields(size, keys)
+    content.update(
+        question_type="Fill_blanks", answer_fields=labels, field_input="integer", question_options={},
+        question_answer=",".join(map(str, values)),
+        question_description=f"哈希表长度 {size}，从空表开始，H(key)=key mod {size}。"
+                             f"依次插入 {', '.join(map(str, keys))}，填写每个关键字最终写入的下标。",
+        question_explanation="\n\n".join(
+            f"插入 {key} 时依次探测 {' → '.join(map(str, path))}，写入下标 {path[-1]}。"
+            for key, path in zip(keys, paths)
+        ),
+    )
 
 
 def adapt_tree_exercise(content: dict) -> None:

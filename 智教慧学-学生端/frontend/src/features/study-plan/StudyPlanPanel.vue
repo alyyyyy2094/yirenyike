@@ -4,7 +4,7 @@ import type {
   CourseStatus, StudyPlanHistoryItem, StudyPlanRead, StudyPlanStep,
 } from '@/api/studyPlan'
 import {
-  actionLabels, formatDate, planStatusLabels, scheduleTone, stepReadinessText,
+  actionLabels, formatDate, planStatusLabels, planStepTitle, scheduleTone, stepReadinessText,
   weeklyMinutesLabel,
 } from './model'
 
@@ -181,7 +181,7 @@ function stepClass(step: StudyPlanStep) {
             <div class="step-main">
               <p class="step-title">
                 <span v-if="step.id === nextStepId" class="step-next-tag">下一步</span>
-                {{ step.chapter_name }} · {{ step.section_name }}
+                {{ step.chapter_name }} · {{ planStepTitle(step) }}
               </p>
               <p class="step-reason">{{ stepReadinessText(step) }}</p>
               <p class="step-meta">
@@ -203,7 +203,7 @@ function stepClass(step: StudyPlanStep) {
           <li v-for="step in later" :key="step.id" class="step-item" :class="stepClass(step)">
             <span class="step-order mono">{{ step.position }}</span>
             <div class="step-main">
-              <p class="step-title">{{ step.chapter_name }} · {{ step.section_name }}</p>
+              <p class="step-title">{{ step.chapter_name }} · {{ planStepTitle(step) }}</p>
               <p class="step-reason">{{ stepReadinessText(step) }}</p>
             </div>
             <button class="aly-btn-ghost step-action" :disabled="!step.available || step.completed || !active"

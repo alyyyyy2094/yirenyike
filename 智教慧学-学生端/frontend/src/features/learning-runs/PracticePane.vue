@@ -16,9 +16,10 @@ const exercise = computed(() => props.content.external_exercise)
 const bfs = computed(() => exercise.value && 'graph' in exercise.value ? exercise.value : undefined)
 const trace = computed(() => exercise.value?.form === 'circular_trace' ? exercise.value : undefined)
 const treeOrder = computed(() => exercise.value?.form === 'tree_order')
+const integerFields = computed(() => props.content.field_input === 'integer')
 const validFields = computed(() => {
   if (treeOrder.value) return visited.value.length === props.content.answer_fields?.length
-  const pattern = trace.value ? /^[0-9]$/ : /^[01]{1,16}$/
+  const pattern = trace.value ? /^[0-9]$/ : integerFields.value ? /^[0-9]{1,2}$/ : /^[01]{1,16}$/
   return props.content.answer_fields?.every(label => pattern.test(fields[label]?.trim() || ''))
 })
 const graphChoices = computed(() => props.content.external_exercise?.form === 'next_vertex' && !props.disabled
@@ -77,8 +78,9 @@ function submit() {
     </template>
     <div v-else-if="content.answer_fields?.length" class="ws-actions">
       <label v-for="label in content.answer_fields" :key="label" class="field-label">
-        {{ label }} 的编码
-        <input v-model="fields[label]" type="text" size="9" inputmode="numeric" maxlength="16" autocomplete="off" :disabled="disabled" />
+        {{ integerFields ? label : label + ' 的编码' }}
+        <input v-model="fields[label]" type="text" :size="integerFields ? 4 : 9" inputmode="numeric"
+          :maxlength="integerFields ? 2 : 16" autocomplete="off" :disabled="disabled" />
       </label>
     </div>
     <label v-for="option in activityOptions" :key="option.key" class="option" :class="{ checked: choice === option.key }">

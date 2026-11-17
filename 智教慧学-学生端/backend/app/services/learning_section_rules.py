@@ -12,7 +12,7 @@ import math
 import random
 from dataclasses import dataclass
 from app.services.learning_diagrams import binary_tree_diagram
-from app.services.learning_example_algorithms import huffman_trace
+from app.services.learning_example_algorithms import huffman_trace, linear_probe_trace
 
 from app.services.learning_verification_rules import VerificationInstance, _optionize, _sig
 
@@ -1343,14 +1343,8 @@ def _section_7_4(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"7.4:{seed}")
     size = rng.choice([7, 11, 13])
     keys = rng.sample(range(10, 90), rng.randint(4, min(6, size - 1)))
-    table = [None] * size
-    collisions = 0
-    for key in keys:
-        index = key % size
-        while table[index] is not None:
-            collisions += 1
-            index = (index + 1) % size
-        table[index] = key
+    trace = linear_probe_trace(size, keys)
+    collisions = sum(len(path) - 1 for path in trace)
     ask = rng.choice(["collisions", "index"])
     target = None
     if ask == "collisions":
@@ -1363,9 +1357,7 @@ def _section_7_4(seed: str, difficulty: int) -> VerificationInstance:
         distractors = _distinct(correct, [correct - 1, correct + 1, len(keys)], 3)
     else:
         target = rng.choice(keys)
-        index = target % size
-        while table[index] != target:
-            index = (index + 1) % size
+        index = trace[keys.index(target)][-1]
         correct = index
         question = (
             f"哈希表长度 {size}，散列函数 H(key)=key mod {size}，用线性探测法解决冲突。"

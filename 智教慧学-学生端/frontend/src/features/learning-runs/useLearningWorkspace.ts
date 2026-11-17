@@ -274,6 +274,7 @@ export function useLearningWorkspace() {
     const chapterUid = typeof q.chapter_uid === 'string' ? q.chapter_uid : ''
     const sectionUid = typeof q.section_uid === 'string' ? q.section_uid : ''
     const capabilityId = typeof q.capability_id === 'string' ? q.capability_id : ''
+    const method = typeof q.method === 'string' ? q.method : ''
     if (!Number.isSafeInteger(course) || course <= 0 || (!chapterUid && !sectionUid)) return
     const request = ++navigationRequest
     studyNavigationLoading.value = true
@@ -281,7 +282,7 @@ export function useLearningWorkspace() {
     try {
       const result = await studyPlanApi.navigation({
         course_id: course, chapter_uid: chapterUid || null,
-        section_uid: sectionUid || null, capability_id: capabilityId || null,
+        section_uid: sectionUid || null, capability_id: capabilityId || null, method: method || null,
       })
       if (request !== navigationRequest) return
       studyNavigation.value = result
@@ -297,7 +298,10 @@ export function useLearningWorkspace() {
       if (result.target) {
         goal.value = result.target.goal_text
         await nextTick()
-        await resolveSectionTarget(result.target.section_uid, result.target.goal_text)
+        if (result.target.method) {
+          resetGoal()
+          goal.value = result.target.goal_text
+        } else await resolveSectionTarget(result.target.section_uid, result.target.goal_text)
       }
     } catch (failure: any) {
       if (request === navigationRequest) {
@@ -356,7 +360,7 @@ export function useLearningWorkspace() {
 
   watch(
     () => [route.query.plan_id, route.query.step_id, route.query.section_uid,
-      route.query.chapter_uid, route.query.course_id],
+      route.query.chapter_uid, route.query.course_id, route.query.method, route.query.capability_id],
     () => { if (!route.query.task) void openStudyNavigation() },
     { flush: 'post' },
   )

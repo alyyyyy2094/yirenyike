@@ -36,6 +36,7 @@ export interface NodeMastery {
 }
 
 export interface SectionEvidence {
+  checkpoint_feedback?: { method: string; label: string; attempt_id: string; hint: string; submitted_at: string } | null
   answered: number
   correct: number
   wrong_total: number
@@ -78,7 +79,7 @@ export interface SectionRecommendation {
 }
 
 export interface SectionStatus {
-  methods?: { method: string; label: string; capability_id: string; progress: SectionStatus['progress'] }[]
+  methods?: { method: string; label: string; capability_id: string; can_verify: boolean; progress: SectionStatus['progress'] }[]
   section_uid: string
   section_name: string
   chapter_uid: string
@@ -215,6 +216,9 @@ export interface NavigationTarget {
   chapter_uid: string
   chapter_name: string
   capability_id: string | null
+  method?: string | null
+  method_label?: string | null
+  reading_only?: boolean
   action: NavigationAction
   goal_text: string
 }
@@ -240,6 +244,9 @@ export interface StudyPlanStep {
   section_uid: string
   section_name: string
   capability_id: string | null
+  method?: string | null
+  method_label?: string | null
+  reading_only?: boolean
   action: NavigationAction
   stage: NavigationStage
   reason_code: string
@@ -369,7 +376,7 @@ export const studyPlanApi = {
   explainStatus: (courseId: number, windowDays = 30) => request.post<StudyStatusExplanation>(
     '/learning/courses/status/explain', { course_id: courseId, window_days: windowDays },
     { timeout: 60000 }),
-  navigation: (body: { course_id: number; chapter_uid?: string | null; section_uid?: string | null; capability_id?: string | null }) =>
+  navigation: (body: { course_id: number; chapter_uid?: string | null; section_uid?: string | null; capability_id?: string | null; method?: string | null }) =>
     request.post<NavigationResponse>('/learning/navigation/resolve', body, { timeout: 30000 }),
   draft: (body: StudyPlanDraftRequest) => request.post<StudyPlanRead>(
     '/learning/study-plans/draft', body, { timeout: 30000 }),

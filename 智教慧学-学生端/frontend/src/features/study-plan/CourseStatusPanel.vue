@@ -23,7 +23,7 @@ const emit = defineEmits<{
   retry: []
   route: []
   window: [days: number]
-  open: [section: SectionStatus]
+  open: [section: Pick<SectionStatus, 'section_uid' | 'chapter_uid' | 'capability_id'> & { method?: string }]
   explain: []
 }>()
 
@@ -75,8 +75,11 @@ function hasItems(section: SectionStatus): boolean {
 function recordedMethods(section: SectionStatus) {
   return (section.methods ?? []).filter(item => item.progress.run_id)
 }
-function methodStatus(verified: string): string {
-  return verified === 'verified' ? '已独立验证' : '进行中'
+function methodStatus(item: NonNullable<SectionStatus['methods']>[number]): string {
+  if (item.progress.verification_status === 'verified') return '已独立验证'
+  if (item.progress.status === 'in_progress') return '进行中'
+  if (!item.can_verify) return item.progress.status === 'completed' ? '阅读完成' : '可阅读'
+  return '待独立验证'
 }
 function chapterStats(chapter: ChapterStatus): string {
   const parts = [
@@ -320,7 +323,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
                 <p class="section-conclusion">{{ section.conclusion }}</p>
                 <div v-if="recordedMethods(section).length" class="focus-row" aria-label="方法级进展">
                   <span v-for="item in recordedMethods(section)" :key="item.capability_id" class="focus-chip">
-                    {{ item.label }} · {{ methodStatus(item.progress.verification_status) }}
+                    {{ item.label }} · {{ methodStatus(item) }}
                   </span>
                 </div>
                 <ul v-if="hasItems(section)" class="evidence-items">
@@ -361,12 +364,17 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             </span>
           </div>
           <p class="drawer-conclusion">{{ selected.conclusion }}</p>
-          <section v-if="recordedMethods(selected).length" class="drawer-block">
-            <h4>方法验证</h4>
+          <div v-if="selected.evidence.checkpoint_feedback" class="section-conclusion">
+            <strong>最近一次可定位的偏差</strong>
+            <p>{{ selected.evidence.checkpoint_feedback.label }} · {{ selected.evidence.checkpoint_feedback.hint }}</p>
+          </div>
+          <section v-if="selected.methods?.length" class="drawer-block">
+            <h4>方法进度</h4>
             <div class="focus-row">
-              <span v-for="item in recordedMethods(selected)" :key="item.capability_id" class="focus-chip">
-                {{ item.label }} · {{ methodStatus(item.progress.verification_status) }}
-              </span>
+              <button v-for="item in selected.methods" :key="item.capability_id" class="focus-chip" type="button"
+                @click="emit('open', { section_uid: selected.section_uid, chapter_uid: selected.chapter_uid, capability_id: item.capability_id, method: item.method }); closeDrawer()">
+                {{ item.label }} · {{ methodStatus(item) }}
+              </button>
             </div>
           </section>
           <div class="drawer-metrics">

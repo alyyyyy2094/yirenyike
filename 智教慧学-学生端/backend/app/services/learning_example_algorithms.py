@@ -92,7 +92,23 @@ def bfs_trace(edges: list[tuple[str, str]], start: str, *, late_marking: bool = 
         steps.append({"text": f"队列已空；{'、'.join(remaining)} 无法从 {start} 到达。",
                       "queue": [], "order": list(order)})
     return order, steps
-def circular_queue_trace(capacity: int, operations: list[int | None]) -> list[dict]:
+def linear_probe_trace(size: int, keys: list[int], *, modulus: int | None = None) -> list[list[int]]:
+    """逐次保存探测的下标，最后一个下标是该关键字实际写入的位置。"""
+    divisor = size if modulus is None else modulus
+    if size < 2 or not 1 <= divisor <= size or len(keys) > size or len(set(keys)) != len(keys):
+        raise ValueError("线性探测需要互异关键字和足够表位")
+    occupied = set()
+    trace = []
+    for key in keys:
+        path = [key % divisor]
+        while path[-1] in occupied:
+            path.append((path[-1] + 1) % size)
+        occupied.add(path[-1])
+        trace.append(path)
+    return trace
+
+
+def circular_queue_trace(capacity: int, operations: list[int | str | None]) -> list[dict]:
     """用计数器区分空满，None 表示出队。每一步保留独立的环形槽位快照。"""
     slots = [None] * capacity
     front = rear = count = 0

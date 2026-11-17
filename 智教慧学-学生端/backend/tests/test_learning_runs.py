@@ -17,7 +17,8 @@ from app.models.consolidation import ReviewItem, UserPreference
 from app.models.daily import DailyProfile
 from app.models.learning_receipt import LearningReviewExposure
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
-                                     LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
+                                     LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic,
+                                     LearningWorkspaceContext)
 from app.schemas.learning_run import CreateRun, ControlRun, RunCommand, SubmitAttempt
 from app.services.learning_catalog import install_catalog, reviewed_pack, resource_version
 from app.services.learning_run_service import LearningRunService
@@ -62,7 +63,8 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         self.engine = create_engine("sqlite:///:memory:")
         models = (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, Student, Course, KgGraph, Question, ExerciseRecord, UserPreference, StudentKnowledgeMastery,
                   StudentCourseMastery, ReviewItem, DailyProfile, LearningCatalog,
-                  LearningResource, LearnerCourseState, LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic, LearningReviewExposure)
+                  LearningResource, LearnerCourseState, LearningRun, LearningActivity, LearningExposure, LearningAttempt,
+                  LearningCommand, LearningTopic, LearningReviewExposure, LearningWorkspaceContext)
         for model in models:
             model.__table__.create(self.engine)
         self.session = Session(self.engine, expire_on_commit=False)

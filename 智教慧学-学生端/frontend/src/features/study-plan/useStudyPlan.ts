@@ -214,6 +214,7 @@ export function useStudyPlan() {
     section_uid: string
     chapter_uid: string
     capability_id?: string | null
+    method?: string | null
   }) {
     if (!courseId.value) return
     void router.push(sectionNavigationLocation(courseId.value, section))

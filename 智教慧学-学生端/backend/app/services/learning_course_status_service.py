@@ -26,11 +26,11 @@ from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
 from app.core.account_scope import visible
 from app.schemas.learning_chapter import ChapterEvidence, ChapterProgress, ChapterSectionProgress
 from app.schemas.learning_course_status import (
-    ChapterStatus, CourseStatus, CourseStatusLearner, CourseStatusRequest,
+    ChapterStatus, CheckpointFeedback, CourseStatus, CourseStatusLearner, CourseStatusRequest,
     EvidenceFlags, EvidenceItem, EvidenceSource, MethodProgress, NavigationAction, NavigationExistingRun,
     NavigationRequest, NavigationResponse, NavigationSection, NavigationStage,
     NavigationTarget, NodeMastery, SectionEvidence, SectionRecommendation,
-    SectionStatus, StudyCategoryCounts, StudyPlanDiff, StudyPlanDraftRequest,
+    SectionStatus, SectionStatusKind, StudyCategoryCounts, StudyPlanDiff, StudyPlanDraftRequest,
     StudyPlanHistoryItem, StudyPlanHistoryResponse, StudyPlanListResponse,
     StudyPlanProgress, StudyPlanRead, StudyPlanStep, StudyPlanStepEvidence,
     StudySchedule, StudyScheduleWeek,
@@ -39,6 +39,7 @@ from app.schemas.learning_target import TargetReadiness
 from app.services.course_scope import load_scope
 from app.services.learning_capabilities import Capability, capability_for_section
 from app.services.learning_catalog import digest
+from app.services.learning_checkpoint_coaching import CAPABILITY_METHODS
 from app.services.learning_chapter_service import (
     ACTIVE_RUN_STATUSES, RunSnapshot, _chapter_rows, _load_runs, _node_names,
     _section_summary, build_course_data_index, resolve_chapter, section_progress,
@@ -46,7 +47,8 @@ from app.services.learning_chapter_service import (
 )
 from app.services.learning_run_service import LearningRunService, now
 from app.services.learning_goal_capabilities import METHOD_IDS
-from app.services.learning_goal_focus import METHOD_CAPABILITIES, METHOD_NAMES
+from app.services.learning_goal_focus import METHOD_CAPABILITIES, METHOD_NAMES, READING_ONLY_METHODS
+from app.services.learning_goal_plan import METHOD_SECTION, METHODS, NEG
 from app.services.learning_target_service import (
     GraphIndex, build_index, explicit_section_titles,
 )
@@ -494,6 +496,9 @@ def _recommendation(flags: EvidenceFlags, progress: ChapterSectionProgress,
         "history_without_verification": "有历史作答，但还没有完成独立验证。",
         "not_started": "尚无该小节记录；按章节顺序从这里开始。",
     }.get(reason, "按当前证据安排。")
+    if evidence.checkpoint_feedback and stage in ("continue", "weak", "verify"):
+        checkpoint = evidence.checkpoint_feedback
+        reason_text += f"上次可定位的偏差在{checkpoint.label}。{checkpoint.hint}"
     minutes = REVIEW_MINUTES if action == "review" else STEP_MINUTES
     return SectionRecommendation(
         action=action, stage=stage, reason_code=reason, reason_text=reason_text,
@@ -506,11 +511,15 @@ def method_progress(section_uid: str, capability: Capability | None, runs: list[
     if not capability:
         return []
     result = []
-    for method, parent in METHOD_CAPABILITIES.items():
+    for method in METHOD_NAMES:
+        reading_only = method in READING_ONLY_METHODS
+        parent = METHOD_CAPABILITIES.get(method)
+        if reading_only:
+            parent = f"section.{METHOD_SECTION[method]}"
         if parent != capability.capability_id:
             continue
-        rule = method_rule_id(parent, method)
-        if not rule:
+        rule = None if reading_only else method_rule_id(parent, method)
+        if not rule and not reading_only:
             continue
         identity = METHOD_IDS.get(method, f"{parent}:{method}")
         matched = []
@@ -519,10 +528,11 @@ def method_progress(section_uid: str, capability: Capability | None, runs: list[
             frozen = data.get("goal_capability") or {}
             if (data.get("general_method") == method and
                 tuple(frozen.get(key) for key in ("capability_id", "version", "section_uid", "method", "rule_id", "reading_only"))
-                    == (identity, capability.version, section_uid, method, rule, False)):
+                    == (identity, capability.version, section_uid, method, rule, reading_only)):
                 matched.append(run)
         result.append(MethodProgress(method=method, label=METHOD_NAMES[method], capability_id=identity,
-                                     progress=section_progress(matched, capability, method_specific=True)))
+                                     can_verify=not reading_only, progress=section_progress(
+                                         matched, capability if rule else None, method_specific=True)))
     return result
 
 
@@ -547,6 +557,22 @@ def build_section_status(section: dict, chapter: dict, capability: Capability | 
         progress=progress, conclusion=_section_conclusion(evidence, flags, progress),
         recommendation=recommendation,
     )
+
+
+def _recent_checkpoint_feedback(runs, capability, captured_at, window_days):
+    method = CAPABILITY_METHODS.get(capability.capability_id) if capability else None
+    if not method:
+        return None
+    cutoff = _naive(captured_at) - timedelta(days=window_days)
+    records = []
+    for run in runs:
+        feedback = (run.planning_input or {}).get("checkpoint_feedback")
+        if not feedback or feedback.get("method") != method:
+            continue
+        record = CheckpointFeedback.model_validate(feedback)
+        if _naive(record.submitted_at) >= cutoff:
+            records.append(record)
+    return max(records, key=lambda item: _naive(item.submitted_at), default=None)
 
 
 def _category_counts(sections: list[SectionStatus]) -> StudyCategoryCounts:
@@ -758,6 +784,8 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
                 section.evidence.mastery_band, section.evidence.evidence_strength,
                 section.evidence.run_ids,
             ],
+            "checkpoint": (section.evidence.checkpoint_feedback.attempt_id
+                           if section.evidence.checkpoint_feedback else None),
             "last": _iso(section.evidence.last_evidence_at),
         }
         for section in sorted(sections, key=lambda item: item.section_uid)
@@ -847,6 +875,7 @@ async def _load_context(db, student: int, course_id: int,
             evidence, _flags, priority = _section_evidence(
                 rows, section, capability, section_runs, captured_at, window_days,
             )
+            evidence.checkpoint_feedback = _recent_checkpoint_feedback(section_runs, capability, captured_at, window_days)
             progress = section_progress(section_runs, capability)
             chapter_evidence = ChapterEvidence(
                 mastery_degree=evidence.mastery_degree,
@@ -928,7 +957,9 @@ def _has_usable_verification(capability_id: str | None) -> bool:
     return bool(capability_id and has_verification_rule(capability_id))
 
 
-def _is_step_complete(section: SectionStatus) -> bool:
+def _is_step_complete(section: SectionStatus, method: MethodProgress | None = None) -> bool:
+    if method:
+        return method.progress.verification_status == "verified" if method.can_verify else method.progress.status == "completed"
     if section.progress.verification_status == "verified":
         return True
     if section.progress.status != "completed":
@@ -936,18 +967,45 @@ def _is_step_complete(section: SectionStatus) -> bool:
     return not _has_usable_verification(section.capability_id)
 
 
+def _method_target(section: SectionStatus, capability_id: str | None,
+                   method_name: str | None = None) -> MethodProgress | None:
+    if not method_name and capability_id in (None, section.capability_id):
+        return None
+    method = next((item for item in section.methods
+                   if (not method_name or item.method == method_name)
+                   and (not capability_id or item.capability_id == capability_id)), None)
+    if method is None:
+        raise HTTPException(409, "方法与当前小节的能力不一致，请重新选择或生成路线")
+    return method
+
+
+def _method_state(method: MethodProgress) -> tuple[SectionStatusKind, EvidenceFlags, SectionRecommendation | None]:
+    # 小节的错题和掌握度不能代替方法证据。
+    evidence = SectionEvidence()
+    status, flags = _status_and_flags(evidence, method.progress)
+    recommendation = _recommendation(flags, method.progress, evidence, method.can_verify)
+    if recommendation and not method.can_verify and method.progress.status == "not_started":
+        recommendation = recommendation.model_copy(update={"reason_text": "已有匹配教材，可以先完成阅读。"})
+    return status, flags, recommendation
+
+
 def _step_from_status(section: SectionStatus, *, position: int, action: NavigationAction,
                       stage: NavigationStage, reason_code: str, reason_text: str,
-                      estimated_minutes: int, snapshot: StudyPlanStepEvidence | None) -> StudyPlanStep:
+                      estimated_minutes: int, snapshot: StudyPlanStepEvidence | None,
+                      method: MethodProgress | None = None) -> StudyPlanStep:
+    status, flags, _ = _method_state(method) if method else (section.status, section.flags, section.recommendation)
+    progress = method.progress if method else section.progress
     return StudyPlanStep(
         id=0, position=position,
         chapter_uid=section.chapter_uid, chapter_name=section.chapter_name,
         section_uid=section.section_uid, section_name=section.section_name,
-        capability_id=section.capability_id, action=action, stage=stage,
+        capability_id=method.capability_id if method else section.capability_id,
+        method=method.method if method else None, method_label=method.label if method else None,
+        reading_only=bool(method and not method.can_verify), action=action, stage=stage,
         reason_code=reason_code, reason_text=reason_text,
-        estimated_minutes=estimated_minutes, status=section.status,
-        flags=section.flags, progress=section.progress,
-        run_id=section.progress.run_id, completed=_is_step_complete(section),
+        estimated_minutes=estimated_minutes, status=status,
+        flags=flags, progress=progress,
+        run_id=progress.run_id, completed=_is_step_complete(section, method),
         evidence_snapshot=snapshot,
     )
 
@@ -984,29 +1042,51 @@ def build_plan_steps(status: CourseStatus, index: GraphIndex, goal: str,
                      weekly_minutes: int = WEEKLY_DEFAULT) -> tuple[list[StudyPlanStep], str]:
     """按学情生成确定性草案步骤；已独立验证的小节不再排入。"""
     sections, scope_label = _filter_sections(status, index, goal)
-    candidates = [section for section in sections if not _is_step_complete(section)]
+    requested = {name for name, pattern in METHODS.items() if pattern.search(goal or "")} if not NEG.search(goal or "") else set()
+    if "floyd_each" in requested:
+        requested.discard("floyd")
+    if scope_label == "整门课" and requested:
+        matched = [section for section in sections if any(item.method in requested for item in section.methods)]
+        if matched:
+            sections = matched
+            scope_label = "、".join(section.section_name for section in matched)
+    candidates = []
+    for section in sections:
+        explicit = [item for item in section.methods if item.method in requested]
+        if explicit:
+            methods = explicit
+        elif _is_step_complete(section):
+            continue
+        elif section.progress.status == "in_progress":
+            methods = [None]
+        elif len(section.methods) > 1 and section.readiness.can_study:
+            methods = section.methods
+        else:
+            methods = [None]
+        for method in methods:
+            if not _is_step_complete(section, method):
+                recommendation = _method_state(method)[2] if method else section.recommendation
+                candidates.append((section, method, recommendation))
     indexed = list(enumerate(candidates))
     indexed.sort(key=lambda item: (
-        STAGE_RANK.get(item[1].recommendation.stage if item[1].recommendation else "new", 9),
-        -(item[1].recommendation.priority if item[1].recommendation else 0),
+        STAGE_RANK.get(item[1][2].stage if item[1][2] else "new", 9),
+        -(item[1][2].priority if item[1][2] else 0),
         item[0],
     ))
     steps: list[StudyPlanStep] = []
-    for position, (_, section) in enumerate(indexed, start=1):
-        recommendation = section.recommendation
+    for position, (_, (section, method, recommendation)) in enumerate(indexed, start=1):
         action = recommendation.action if recommendation else "start"
         stage = recommendation.stage if recommendation else "new"
         reason_code = recommendation.reason_code if recommendation else "not_started"
         reason_text = recommendation.reason_text if recommendation else "按当前目标开始。"
         minutes = recommendation.estimated_minutes if recommendation else STEP_MINUTES
-        snapshot = StudyPlanStepEvidence(
-            captured_at=status.captured_at, status=section.status,
-            flags=section.flags, evidence=section.evidence,
-        )
+        kind, flags, _ = _method_state(method) if method else (section.status, section.flags, recommendation)
+        snapshot = StudyPlanStepEvidence(captured_at=status.captured_at, status=kind, flags=flags,
+                                        evidence=SectionEvidence() if method else section.evidence)
         steps.append(_step_from_status(
             section, position=position, action=action, stage=stage,
             reason_code=reason_code, reason_text=reason_text,
-            estimated_minutes=min(minutes, weekly_minutes), snapshot=snapshot,
+            estimated_minutes=min(minutes, weekly_minutes), snapshot=snapshot, method=method,
         ))
     return steps, scope_label
 
@@ -1075,6 +1155,12 @@ def _plan_read(plan: LearningStudyPlan, rows: list[LearningStudyPlanStep],
     steps: list[StudyPlanStep] = []
     for row in sorted(rows, key=lambda item: item.position):
         found = context.section_map.get(row.section_uid)
+        method = None
+        if found:
+            try:
+                method = _method_target(found[1], row.capability_id)
+            except HTTPException:
+                found = None
         if found is None:
             steps.append(StudyPlanStep(
                 id=row.id, position=row.position,
@@ -1089,7 +1175,7 @@ def _plan_read(plan: LearningStudyPlan, rows: list[LearningStudyPlanStep],
             ))
             continue
         _, current = found
-        recommendation = current.recommendation
+        recommendation = _method_state(method)[2] if method else current.recommendation
         step = _step_from_status(
             current, position=row.position,
             action=recommendation.action if recommendation else row.action,
@@ -1097,7 +1183,7 @@ def _plan_read(plan: LearningStudyPlan, rows: list[LearningStudyPlanStep],
             reason_code=recommendation.reason_code if recommendation else row.reason_code,
             reason_text=recommendation.reason_text if recommendation else row.reason_text,
             estimated_minutes=row.estimated_minutes,
-            snapshot=_step_evidence_snapshot(row.evidence_snapshot),
+            snapshot=_step_evidence_snapshot(row.evidence_snapshot), method=method,
         )
         step.id = row.id
         steps.append(step)
@@ -1220,6 +1306,8 @@ class LearningCourseStatusService:
         context = await _load_context(db, student, data.course_id)
         chapter_uid = (data.chapter_uid or "").strip()
         section_uid = (data.section_uid or "").strip()
+        if data.method and not section_uid:
+            raise HTTPException(422, "请选择方法所属的小节")
         if not chapter_uid and not section_uid:
             return NavigationResponse(
                 status="needs_selection", message="请选择要进入的章节或小节。",
@@ -1236,24 +1324,23 @@ class LearningCourseStatusService:
             chapter, section = found
             if chapter_uid and chapter.chapter_uid != chapter_uid:
                 raise HTTPException(409, "章节与小节归属不一致，请重新选择")
-            if data.capability_id and section.capability_id != data.capability_id:
-                raise HTTPException(409, "计划中的能力与当前小节不一致，请重新生成草案")
-            recommendation = section.recommendation
+            method = _method_target(section, data.capability_id, data.method)
+            recommendation = _method_state(method)[2] if method else section.recommendation
+            progress = method.progress if method else section.progress
             action = recommendation.action if recommendation else "start"
             existing = None
-            if section.progress.run_id and (
-                section.progress.status == "in_progress"
-                or section.progress.verification_status == "verified"
-            ):
-                event = section.evidence.last_evidence_at
+            complete = _is_step_complete(section, method) if method else progress.verification_status == "verified"
+            if progress.run_id and (progress.status == "in_progress" or complete):
                 existing = NavigationExistingRun(
-                    id=section.progress.run_id,
-                    status=section.progress.run_status or "",
-                    updated_at=event,
+                    id=progress.run_id,
+                    status=progress.run_status or "",
+                    updated_at=None if method else section.evidence.last_evidence_at,
                 )
+            title = f"{section.section_name} · {method.label}" if method else section.section_name
+            reading_only = bool(method and not method.can_verify)
             return NavigationResponse(
                 status="resolved",
-                message=f"已定位 {chapter.chapter_name} {section.section_name}。",
+                message=f"已定位 {chapter.chapter_name} {title}。",
                 course_id=context.status.course_id,
                 course_name=context.status.course_name,
                 chapter_uid=chapter.chapter_uid, chapter_name=chapter.chapter_name,
@@ -1262,8 +1349,10 @@ class LearningCourseStatusService:
                 target=NavigationTarget(
                     section_uid=section.section_uid, section_name=section.section_name,
                     chapter_uid=chapter.chapter_uid, chapter_name=chapter.chapter_name,
-                    capability_id=section.capability_id, action=action,
-                    goal_text=_goal_text(action, section.section_name),
+                    capability_id=method.capability_id if method else section.capability_id, action=action,
+                    method=method.method if method else None, method_label=method.label if method else None,
+                    reading_only=reading_only,
+                    goal_text=f"阅读{title}" if reading_only else _goal_text(action, title),
                 ),
                 existing_run=existing,
             )
@@ -1330,7 +1419,7 @@ class LearningStudyPlanService:
         )
         rationale = (
             "依据当前掌握度、错题、开放卡点、错题共性、到期复习与任务状态生成；"
-            "已独立验证的小节不再排入。计划只提供导航，学习任务和进展仍由对话工作台与现有学习账本决定。"
+            "按小节或指定方法的证据计算完成。计划只提供导航，学习任务和进展仍由对话工作台与现有学习账本决定。"
         )
         plan = LearningStudyPlan(
             stu_id=student, course_id=context.course.course_id, kg_id=context.course.kg_id,
@@ -1384,8 +1473,7 @@ class LearningStudyPlanService:
             if row.section_uid not in context.section_map:
                 raise HTTPException(409, "课程图已变化，部分小节不在当前课程；请重新生成草案")
             _, section = context.section_map[row.section_uid]
-            if row.capability_id and section.capability_id != row.capability_id:
-                raise HTTPException(409, "计划中的能力与当前小节不一致；请重新生成草案")
+            _method_target(section, row.capability_id)
         previous = (await db.execute(select(LearningStudyPlan.plan_version).where(
             LearningStudyPlan.stu_id == student,
             LearningStudyPlan.course_id == plan.course_id,
@@ -1474,27 +1562,29 @@ class LearningStudyPlanService:
         items: list[StudyPlanHistoryItem] = []
         for index, plan in enumerate(chronological):
             steps = grouped.get(plan.id, [])
-            completed = 0
-            for row in steps:
-                found = context.section_map.get(row.section_uid)
-                if found is not None and _is_step_complete(found[1]):
-                    completed += 1
+            completed = _plan_read(plan, steps, context).progress.completed
             previous = chronological[index - 1] if index > 0 else None
             previous_steps = grouped.get(previous.id, []) if previous is not None else []
-            current_uids = {row.section_uid for row in steps}
-            previous_uids = {row.section_uid for row in previous_steps}
-            added = [row.section_name for row in steps
-                     if row.section_uid not in previous_uids]
-            removed = [row.section_name for row in previous_steps
-                       if row.section_uid not in current_uids]
+            def step_key(row):
+                return row.section_uid, row.capability_id
+
+            def step_name(row):
+                found = context.section_map.get(row.section_uid)
+                method = next((item for item in found[1].methods if item.capability_id == row.capability_id), None) if found else None
+                return f"{row.section_name} · {method.label}" if method else row.section_name
+
+            current_uids = {step_key(row) for row in steps}
+            previous_uids = {step_key(row) for row in previous_steps}
+            added = [step_name(row) for row in steps if step_key(row) not in previous_uids]
+            removed = [step_name(row) for row in previous_steps if step_key(row) not in current_uids]
             kept = len(current_uids & previous_uids)
             if previous is None:
                 diff_summary = "首个版本"
             elif not added and not removed:
                 diff_summary = "与上一版本步骤一致"
             else:
-                diff_summary = (f"较上一版本新增 {len(added)} 节、"
-                                f"移除 {len(removed)} 节、保留 {kept} 节")
+                diff_summary = (f"较上一版本新增 {len(added)} 步、"
+                                f"移除 {len(removed)} 步、保留 {kept} 步")
             items.append(StudyPlanHistoryItem(
                 plan_id=plan.id, status=plan.status, plan_version=plan.plan_version,
                 goal_text=plan.goal_text or "", deadline=plan.deadline,

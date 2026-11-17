@@ -82,7 +82,7 @@ async function modifyGoal() {
     <p v-if="conversation && (stepToClarify || needsDetail) && !goalSession.confirmed && !goalSession.pending" class="ws-muted">
       {{ stepToClarify ? '在下方补充第 ' + stepToClarify + ' 步的范围。' : '在下方补充知识点或小节编号。' }}
     </p>
-    <button v-if="goalSession.pending" :disabled="resolving" @click="restoreSession">读取最新目标</button>
+    <button v-if="goalSession.pending" :disabled="resolving" @click="restoreSession()">读取最新目标</button>
   </section>
 
   <section v-else-if="props.mode === 'summary' && currentRun" class="ws-card goal-card" aria-label="当前学习目标">
