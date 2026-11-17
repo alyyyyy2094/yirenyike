@@ -14,6 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.schemas.learning_receipt import ReceiptKey, WriteReceiptOut
+from app.services.learning_receipt_service import LearningReceiptService
 from app.services.operation_service import OperationService
 
 router = APIRouter()
@@ -80,6 +82,7 @@ class OperationSubmitResponse(BaseModel):
     final_state: dict
     mastery_recorded: bool = False
     stuck_candidates: list[StuckCandidateOut] = []
+    receipt: WriteReceiptOut | None = None
 
 
 class OperationDraftOut(BaseModel):
@@ -130,11 +133,22 @@ async def status(user: dict = Depends(get_current_user),
     return await OperationService().status(user["id"], db)
 
 
-@router.post("/questions/{question_id}/submit", response_model=OperationSubmitResponse)
+@router.post("/questions/{question_id}/submit", response_model=OperationSubmitResponse, response_model_exclude_unset=True)
 async def submit(question_id: int, data: OperationSubmitRequest,
                  user: dict = Depends(get_current_user),
-                 db: AsyncSession = Depends(get_db)):
+                 db: AsyncSession = Depends(get_db), request_id: ReceiptKey = None):
     try:
+        if request_id is not None:
+            async def execute(session):
+                result = await OperationService().submit(user["id"], question_id, data.actions, session)
+                effects = dict(answer_saved="success", grading="success",
+                               mastery="success" if result["mastery_recorded"] else "not_applicable",
+                               review="not_applicable", plan="not_applicable", task_progress="not_applicable")
+                return result, effects
+
+            outcome = await LearningReceiptService().atomic(
+                db, user["id"], request_id, "operation", dict(question_id=question_id, actions=data.actions), execute)
+            return {**outcome["result"], "receipt": outcome["receipt"]}
         return await OperationService().submit(user["id"], question_id, data.actions, db)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

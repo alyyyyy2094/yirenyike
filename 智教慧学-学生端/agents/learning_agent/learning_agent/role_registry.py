@@ -42,6 +42,8 @@ ROLE_DEFINITIONS = (
 )
 
 CAPABILITY_DEFINITIONS = (
+    CapabilityDefinition("planning.tool_decision", "planning", "POST", "/choose-learning-tool", "current",
+        "ToolDecisionRequest", "ToolDecision", "根据工具观测选择下一次只读调用；业务后端执行并约束作用域和额度。"),
     CapabilityDefinition(
         "planning.understand_goal", "planning", "POST", "/understand-goal", "current",
         "GoalUnderstandInput", "GoalUnderstandRun",

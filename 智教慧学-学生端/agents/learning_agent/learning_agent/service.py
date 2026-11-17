@@ -27,6 +27,7 @@ from .goal_understanding import (
 from .drawing_intent import (
     DrawingIntentContext, DrawingIntentInput, DrawingIntentRun, LlmDrawingIntentAgent,
 )
+from .tool_decision import ToolDecisionAgent, ToolDecisionRequest
 from .role_registry import describe_service
 from .workspace_step import WorkspaceStepInput, decide_workspace_step
 from .shared import RoleRejected
@@ -91,7 +92,7 @@ class DrawingServiceRequest(Contract):
     context: DrawingIntentContext
 
 
-def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_agent=None, tutoring_agent=None, goal_agent=None, section_qa_agent=None, section_tutoring_agent=None, drawing_agent=None):
+def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_agent=None, tutoring_agent=None, goal_agent=None, section_qa_agent=None, section_tutoring_agent=None, drawing_agent=None, tool_agent=None):
     app = FastAPI(title="学习 Agent 服务")
     app.state.legacy_plan_calls = deque(maxlen=100)
     planner = agent or LlmPlanningAgent(settings)
@@ -102,6 +103,16 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
     section_qa = section_qa_agent or LlmSectionQaAgent(settings)
     section_tutoring = section_tutoring_agent or LlmSectionTutoringAgent(settings)
     drawer = drawing_agent or LlmDrawingIntentAgent(settings)
+
+    tooler = tool_agent or ToolDecisionAgent(settings)
+
+    @app.post("/choose-learning-tool")
+    async def choose_tool(payload: ToolDecisionRequest, x_service_token: str=Header(default=""), x_student_id: str=Header(default="")):
+        if not token.get_secret_value() or not hmac.compare_digest(x_service_token, token.get_secret_value()):
+            raise HTTPException(401, "服务认证失败")
+        if x_student_id != payload.context.student_id:
+            raise HTTPException(403, "可信委托与调用账号不一致")
+        return await tooler.choose(payload)
 
     @app.post('/replan-local', response_model=LocalReplanRun)
     async def local_plan(payload: LocalServiceRequest, x_service_token: str=Header(default=''), x_student_id: str=Header(default='')):

@@ -11,10 +11,12 @@ from app.schemas.practice import (
     QuestionCreate,
     QuestionResponse,
     ExerciseRecordCreate,
-    ExerciseRecordResponse,
+    ExerciseSubmissionResponse,
     ExerciseRecordListResponse,
 )
 from app.schemas.course import CourseResponse
+from app.schemas.learning_receipt import ReceiptKey
+from app.services.learning_receipt_service import LearningReceiptService
 from app.services.practice_service import PracticeService, QAScoreUnavailableError
 from app.services.coverage_service import CoverageService
 from app.services.course_service import CourseService
@@ -131,15 +133,19 @@ async def get_question(question_id: int, db: AsyncSession = Depends(get_db)):
     return result
 
 
-@router.post("/submit", response_model=ExerciseRecordResponse)
+@router.post("/submit", response_model=ExerciseSubmissionResponse, response_model_exclude_unset=True)
 async def submit_answer(
     data: ExerciseRecordCreate,
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    request_id: ReceiptKey = None,
 ):
     stu_id = current_user.get("id")
     service = PracticeService()
     try:
+        if request_id is not None:
+            outcome = await LearningReceiptService().submit_practice(db, stu_id, request_id, data)
+            return {**outcome["result"], "receipt": outcome["receipt"]}
         return await service.submit_exercise(stu_id, data, db)
     except QAScoreUnavailableError as e:
         # 简答题 AI 评分不可用：明牌 503，本次提交不落库（失败=未提交），不静默落 0 分

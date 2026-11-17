@@ -7,7 +7,10 @@ from app.core.deps import get_current_user
 from app.main import app
 
 
-def test_learning_mcp_workflow():
+def test_learning_mcp_workflow(monkeypatch):
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr("app.services.learning_tool_registry.guard_independent", AsyncMock())
+
     url = "/api/learning/mcp"
     client = TestClient(app)
     headers = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
@@ -31,7 +34,13 @@ def test_learning_mcp_workflow():
         assert client.get(url).status_code == 405
         assert {item["name"] for item in rpc("tools/list").json()["result"]["tools"]} == {
             "find_reference", "find_exercise", "simulate_example",
+            "read_learning_evidence", "list_resumable_runs", "resolve_learning_target",
         }
+        for name in ("read_learning_evidence", "list_resumable_runs"):
+            result = rpc("tools/call", {"name": name, "arguments": {
+                "course_id": 1, "section_uid": "section-1", "student_id": 2,
+            }}).json()
+            assert result["result"]["isError"]
 
         def call(name, **arguments):
             return rpc("tools/call", {"name": name, "arguments": arguments}).json()["result"]

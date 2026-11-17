@@ -44,6 +44,9 @@ async def queue_recall(db, student: int, item_id: int, *, attempt_id=None, answe
     course = await runs._course(db, student, meta["course_id"])
     if course.kg_id != meta["kg_id"]:
         raise HTTPException(409, "课程图谱已变化，请完成新版任务后再复习")
+    if meta.get("scope") == "binary_tree.inorder":
+        from app.services.learning_inorder_recall import inorder_recall
+        return await inorder_recall(db, student, item, meta, course, attempt_id=attempt_id, answer=answer)
     receipt = meta.get("receipt")
     if attempt_id and receipt and attempt_id == receipt["attempt_id"]:
         if answer != receipt["answer"]:

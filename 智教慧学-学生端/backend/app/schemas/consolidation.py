@@ -71,6 +71,7 @@ class ReviewCardGenerateResponse(BaseModel):
 
 class ReviewGradeRequest(BaseModel):
     rating: Literal["forget", "hard", "good"]
+    expected_due_date: datetime | None = None
 
 
 class ReviewRecallAnswer(BaseModel):

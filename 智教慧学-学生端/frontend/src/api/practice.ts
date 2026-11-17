@@ -1,3 +1,4 @@
+import type { LearningWriteReceipt } from './learningReliability'
 import request from '@/utils/request'
 
 /** AI 出题草稿（视频笔记出题/覆盖缺口补题共用；确认制：前端勾选后走 ingestQuestions 落库） */
@@ -121,6 +122,7 @@ export interface ExerciseRecordCreate {
 }
 
 export interface ExerciseRecord {
+  receipt?: LearningWriteReceipt
   do_id: number;
   question_id: number;
   stu_id: number;
@@ -217,8 +219,8 @@ export const fetchQuestionStatus = (courseId: number): Promise<Record<string, 'r
 }
 
 /** 提交答案并存储做题记录 */
-export const submitExerciseRecord = (data: ExerciseRecordCreate): Promise<ExerciseRecord> => {
-  return request.post<ExerciseRecord>('/practice/submit', data)
+export const submitExerciseRecord = (data: ExerciseRecordCreate, requestId?: string): Promise<ExerciseRecord> => {
+  return request.post<ExerciseRecord>('/practice/submit', data, requestId ? { headers: { 'Idempotency-Key': requestId } } : undefined)
 }
 
 /** 获取做题记录

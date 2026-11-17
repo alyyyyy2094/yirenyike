@@ -30,6 +30,12 @@ class ReviewRunSource(RunBody):
     version: Annotated[str, Field(pattern=r'^sha256:[a-f0-9]{64}$')]
 
 
+class OperationRunSource(RunBody):
+    kind: Literal["operation_record"]
+    id: PositiveId
+    version: Annotated[str, Field(pattern=r'^sha256:[a-f0-9]{64}$')]
+
+
 class ConfirmedGoalRef(RunBody):
     session_id: Annotated[str, Field(min_length=1, max_length=80)]
     version: Annotated[int, Field(ge=1)]
@@ -44,12 +50,15 @@ class CreateRun(RunBody):
     scope: Annotated[str, Field(min_length=1, max_length=80, pattern=r"^\S+$")]
     scope_confirmed: Literal[True]
     minutes: Annotated[int, Field(ge=1, le=120)] = 20
-    source: Annotated[StuckRunSource | SkillRunSource | ReviewRunSource,
+    planning_mode: Literal["agent", "rules"] = "agent"
+    source: Annotated[StuckRunSource | SkillRunSource | ReviewRunSource | OperationRunSource,
                       Field(discriminator='kind')] | None = None
     confirmed_goal: ConfirmedGoalRef | None = None
 
     @model_validator(mode="after")
     def legacy_minutes(self):
+        if self.planning_mode == "rules" and self.confirmed_goal is not None:
+            raise ValueError("已确认目标沿用当前通用安排，规则专题模式不接受额外确认目标")
         if self.confirmed_goal is None and self.minutes < 10:
             raise ValueError("原任务入口至少需要 10 分钟")
         return self

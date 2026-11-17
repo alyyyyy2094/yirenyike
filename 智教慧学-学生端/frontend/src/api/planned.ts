@@ -34,7 +34,22 @@ export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/agent-facts', desc: '后端已实现：JWT 本人及共享范围的课程事实，course_id 必填；只读且 adoption_ready=false，缺业务版本和资源准入，不生成或采纳任务；前端待接入', status: 'planned' },
 ]
 
+export const LEARNING_ASSISTANT_ENDPOINTS: EndpointSpec[] = [
+  { method: 'POST', path: '/learning/assistant/turns', desc: '本人课程小节的有界工具建议；同号恢复，不代替任务判分', status: 'live' },
+  { method: 'GET', path: '/learning/assistant/turns/{request_id}', desc: '只读恢复已保存建议与工具轨迹，不重调模型', status: 'live' },
+  { method: 'POST', path: '/learning/assistant/turns/{request_id}/adopt', desc: '核验已保存动作与图/任务版本，返回原工作台入口', status: 'live' },
+  { method: 'POST', path: '/learning/assistant/turns/{request_id}/probe', desc: '本人提交不计分检查，保存规则判分回执，不改掌握度', status: 'live' },
+  { method: 'POST', path: '/learning/assistant/delegation', desc: '后端已实现五分钟课程/小节只读委托；云接入待配置', status: 'planned' },
+  { method: 'POST', path: '/learning/assistant/mcp', desc: '后端已实现：限时 scope 的 MCP，不能用作业务登录；云应用尚未发布', status: 'planned' },
+]
+
 export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
+  { method: 'GET', path: '/learning/receipts/{request_id}', desc: '本人普通练习/操作题/自评的持久回执；前端新恢复入口待接入', status: 'planned' },
+  { method: 'POST', path: '/learning/receipts/{request_id}/recover', desc: '只重试未同步效果，不重判；题源变化返回 blocked；前端待接入', status: 'planned' },
+  { method: 'GET', path: '/learning/mastery/evidence', desc: '本人课程图谱节点的原账本与有界证据，只读；前端待接入', status: 'planned' },
+  { method: 'GET', path: '/learning/catalogs/{course_id}/readiness', desc: '审核专题题源数量及本人未曝光题预检；前端待接入', status: 'planned' },
+  { method: 'GET', path: '/learning/sources/operation-records/{record_id}', desc: '本人操作记录及稳定身份快照核验，接任务来源；前端待接入', status: 'planned' },
+  { method: 'GET', path: '/review/{item_id}/study', desc: '先回忆再揭示参考内容；专门复测须走 recall；前端待接入', status: 'planned' },
   { method: 'POST', path: '/learning/goals/resolve', desc: '本人课程内有限目录的目标范围识别/澄清；只读，不调用模型', status: 'live' },
   { method: 'POST', path: '/learning/goals/understand', desc: '自由目标理解：越权守卫、清单/摘要两段 Agent、缺失条件/排除项强制进 constraints 并返回审计；前端已接入理解入口，未接入专题只展示理解结果并允许手动选可用专题', status: 'live' },
   { method: 'POST', path: '/learning/goals/sessions', desc: '目标澄清会话：保存原话、问答及目标草案，顺序目标用 plan.clauses 保留每步；最多 6 轮/会话、12 轮/24h；需确认后才能按该会话建任务', status: 'live' },

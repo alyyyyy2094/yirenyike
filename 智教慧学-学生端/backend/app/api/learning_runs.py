@@ -1,5 +1,5 @@
 """登录学生的真实持续学习任务接口；资源和结论均由服务端核验。"""
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,6 +63,14 @@ async def resolve_source(run_id: str, data: ResolveRunSource, user=Depends(get_c
     return await resolve(db, user['id'], run_id, data)
 
 
+@router.get("/sources/operation-records/{record_id}")
+async def operation_source(record_id: int = Path(gt=0, lt=2**63),
+                           user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.services.learning_personal_source import operation_prepare
+    result, _ = await operation_prepare(db, user["id"], record_id)
+    return result
+
+
 @router.post('/diagnoses/{diagnosis_id}/checks')
 async def submit_checks(diagnosis_id: str, data: SubmitSkillChecks, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
     from app.services.learning_diagnosis_service import LearningDiagnosisService
@@ -109,6 +117,38 @@ async def catalogs(user=Depends(get_current_user), db: AsyncSession = Depends(ge
                Course.course_name == "数据结构", LearningTopic.kg_id == Course.kg_id))).all()
     return [dict(course_id=r.course_id, course_name=r.course_name, catalog_version=r.revision,
                  scope=r.scope, scope_label=topic(r.scope)["label"], completion_policy=topic(r.scope)["policy"]) for r in rows if r.scope in TOPICS]
+
+
+@router.get("/catalogs/{course_id}/readiness")
+async def catalog_readiness(course_id: int = Path(gt=0, lt=2**63),
+                            scope: str = Query(min_length=1, max_length=80),
+                            user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from app.models.learning_run import LearningExposure
+    from app.services.learning_topics import variant
+    policy = topic(scope)["policy"]
+    service = LearningRunService()
+    await service._course(db, user["id"], course_id)
+    catalog = await verify_catalog(db, course_id, scope)
+    try:
+        resources = await service._resources(db, course_id, scope)
+    except HTTPException as error:
+        if error.status_code != 409:
+            raise
+        return dict(course_id=course_id, kg_id=catalog.kg_id, node_uid=catalog.node_uid, scope=scope,
+                    catalog_version=catalog.revision, ready=False, gaps=[error.detail], counts=None)
+    seen = set((await db.scalars(select(LearningExposure.resource_id).where(
+        LearningExposure.stu_id == user["id"], LearningExposure.resource_id.in_([row.id for row in resources])
+    ))).all())
+    from app.services.learning_inorder_recall import exposed_review_resources
+    seen.update(await exposed_review_resources(db, user["id"], course_id))
+    counts = {mode: sum(mode in row.modes for row in resources) for mode in ("learn", "practice", "independent_check")}
+    counts["unseen_distinct_checks"] = len({variant(row) for row in resources if
+        "independent_check" in row.modes and row.id not in seen and variant(row)})
+    gaps = [f"缺少审核活动资源：{mode}" for mode in policy["prefix_modes"] if counts[mode] == 0]
+    if counts["unseen_distinct_checks"] < policy["required_distinct_new_variants"]:
+        gaps.append("未曝光且变式不同的独立验证题不足")
+    return dict(course_id=course_id, kg_id=catalog.kg_id, node_uid=catalog.node_uid, scope=scope,
+                catalog_version=catalog.revision, ready=not gaps, gaps=gaps, counts=counts)
 
 
 @router.post("/goals/resolve")

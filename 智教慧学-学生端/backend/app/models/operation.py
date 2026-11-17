@@ -71,6 +71,8 @@ class OperationRecord(Base):
     is_correct = Column(Boolean, nullable=False, default=False, server_default="false")
     # 首个出错步骤（0 基）；一次通过为 NULL（perfect = is_correct 且本列为空，不另设列）
     first_wrong_idx = Column(SmallInteger, nullable=True)
+    # 判分时的图、知识点和题目版本；历史记录保持未知。
+    learning_source = Column(JSON, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
     __table_args__ = (

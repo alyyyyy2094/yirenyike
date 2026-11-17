@@ -90,6 +90,33 @@ class PreferenceService:
 
 
 class ReviewService:
+    async def study(self, stu_id, item_id, db, *, reveal=False):
+        """自评卡只读材料，首次返回回忆提示，核对时返回已有参考。"""
+        from app.core.account_scope import visible
+        item = await self._get_owned(stu_id, item_id, db)
+        if item is None:
+            raise HTTPException(404, "复习项不存在")
+        if (item.card_meta or {}).get("kind") == LEARNING_RECALL:
+            raise HTTPException(409, "请从独立复测入口打开这张卡")
+        prompt, answer = item.kg_node_name, None
+        if item.target_type == "question":
+            question = await db.scalar(select(Question).where(
+                Question.question_id == item.question_id, visible(Question, stu_id)))
+            if question is None:
+                raise HTTPException(409, "复习题目已不可用")
+            prompt = question.question_description
+            if reveal:
+                answer = dict(text=question.question_answer, explanation=question.question_explanation)
+        elif reveal and item.target_type == "card":
+            meta = item.card_meta or {}
+            if meta.get("identity") and await self._feedback_identity(stu_id, item, db) is None:
+                raise HTTPException(409, "复习资料的课程或图谱已不可用")
+            if meta.get("description"):
+                answer = dict(text=meta["description"], source=meta.get("source"), chapter_path=meta.get("chapter_path"))
+        return dict(item_id=item.id, target_type=item.target_type, prompt=prompt, due_date=item.due_date,
+                    stage="recall" if not reveal else "check" if answer else "reference_unavailable",
+                    reference=answer)
+
     """SM-2 复习队列（方向四 4.2，纯本地规则零 LLM）。
 
     间隔阶梯：reps=0 → 1 天；reps=1 → 6 天；之后 interval × EF。
@@ -153,23 +180,41 @@ class ReviewService:
         item.due_date = now + timedelta(days=next_days)
 
     async def grade(self, stu_id: int, item_id: int, data: ReviewGradeRequest, db: AsyncSession) -> ReviewItem | None:
+        item, _ = await self.grade_with_effects(stu_id, item_id, data, db, scoped=False)
+        return item
+
+    async def grade_with_effects(self, stu_id: int, item_id: int, data: ReviewGradeRequest,
+                                 db: AsyncSession, *, scoped: bool = True) -> tuple[ReviewItem | None, int]:
         item = await self._get_owned(stu_id, item_id, db)
         if item is None:
-            return None
+            return None, 0
         if (item.card_meta or {}).get("kind") == LEARNING_RECALL:
             raise HTTPException(409, "这张复习卡需要作答才能更新排期")
+        expected = getattr(data, "expected_due_date", None)
+        if expected is not None:
+            if expected.tzinfo is not None:
+                expected = expected.astimezone(timezone.utc).replace(tzinfo=None)
+            if expected != item.due_date:
+                raise HTTPException(409, "复习项排期已变化，请刷新后核对")
         self.schedule_rating(item, data.rating, _utcnow())
         # P4 复习自评回流掌握度：只调整已存在账本、不动做题次数；失败不阻断评分主链路
         node_name = item.kg_node_name
         if node_name is None and item.target_type == "question" and item.question_id:
             node_name = await db.scalar(
                 select(Question.kg_node_name).where(Question.question_id == item.question_id))
-        try:
-            from app.services.mastery_service import MasteryService
-            await MasteryService().apply_review_feedback(stu_id, node_name, data.rating, db)
-        except Exception:
-            logger.warning("[Review] 复习自评回流掌握度失败，评分照常 stu_id=%s node=%s",
-                           stu_id, node_name, exc_info=True)
+        from app.services.mastery_service import MasteryService
+        affected = 0
+        if scoped:
+            identity = await self._feedback_identity(stu_id, item, db)
+            if identity is not None:
+                node_name, anchor = identity
+                affected = await MasteryService().apply_review_feedback(stu_id, node_name, data.rating, db, identity=anchor)
+        else:
+            try:
+                affected = await MasteryService().apply_review_feedback(stu_id, node_name, data.rating, db)
+            except Exception:
+                logger.warning("[Review] 复习自评回流掌握度失败，评分照常 stu_id=%s node=%s",
+                               stu_id, node_name, exc_info=True)
         # 评分流水（学习周报"复习完成数"数据源）：与评分同一事务，原子落库
         db.add(ReviewGradeLog(
             stu_id=stu_id,
@@ -179,7 +224,28 @@ class ReviewService:
         ))
         await db.commit()
         await db.refresh(item)
-        return item
+        return item, affected
+
+    async def _feedback_identity(self, stu_id, item, db):
+        from app.core.account_scope import visible
+        from app.models.course import Course
+        if item.target_type == "question":
+            question = await db.scalar(select(Question).where(
+                Question.question_id == item.question_id, visible(Question, stu_id)))
+            if question is None or (item.kg_node_name is not None and item.kg_node_name != question.kg_node_name):
+                return None
+            name, course_id, kg_id, uid = (
+                question.kg_node_name, question.course_id, question.kg_id, question.kg_node_uid)
+        else:
+            anchor = (item.card_meta or {}).get("identity") or {}
+            name, course_id, kg_id, uid = (
+                item.kg_node_name, anchor.get("course_id"), anchor.get("kg_id"), anchor.get("uid"))
+        if not all((name, course_id, kg_id, uid)):
+            return None
+        course = await db.scalar(select(Course).join(KgGraph, KgGraph.id == Course.kg_id).where(
+            Course.course_id == course_id, Course.kg_id == kg_id,
+            visible(Course, stu_id), visible(KgGraph, stu_id)))
+        return (name, (course_id, kg_id, uid)) if course is not None else None
 
     async def remove(self, stu_id: int, item_id: int, db: AsyncSession) -> bool:
         item = await self._get_owned(stu_id, item_id, db)

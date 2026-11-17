@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.models import Student, Course, KgGraph, Question, ExerciseRecord, StudentKnowledgeMastery, StudentCourseMastery
 from app.models.consolidation import ReviewItem, UserPreference
 from app.models.daily import DailyProfile
+from app.models.learning_receipt import LearningReviewExposure
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis,
                                      LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
@@ -68,7 +69,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
         models = (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, Student, Course, KgGraph,
                   Question, ExerciseRecord, UserPreference, StudentKnowledgeMastery, StudentCourseMastery, ReviewItem,
                   DailyProfile, LearningCatalog, LearningResource, LearnerCourseState,
-                  LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic)
+                  LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic, LearningReviewExposure)
         for model in models:
             model.__table__.create(self.engine)
         self.session = Session(self.engine, expire_on_commit=False)

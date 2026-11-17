@@ -4,6 +4,8 @@
 
 副驾 `trace` 支持无向 BFS、计数器循环队列和 `tree_inorder`；中序的根与左右孩子由原话提取，步骤状态绑定原话，计步与复算由业务后端执行。`sources` 返回索引，不能单凭它输出具体算例结论。
 
+**2026-11-16 工具编排增量**：新增受保护 `/choose-learning-tool`，与原角色共用服务/模型配置，每次只选择一次工具或已有动作；后端按观测驱动最多四轮选择，统一六个只读工具、身份与范围、每日额度和持久回执。模型不获得 JWT/服务令牌/标准答案，也不执行业务写入。新增三份 `ToolDecision*` Schema；网页 `/student/agent` 可用规则检查和原任务入口。真实 deepseek-flash 的两份合成卡点已驱动不同检查参数，尚未发布 AgentArts 云应用。见[接口](../../docs/interfaces/Agent工具编排与限时委托-2026-11-16.md)、[验收](../../docs/verification/Agent工具编排验收-2026-11-16.md)及[云接入](../../docs/engineering/AgentArts学习工具发布接入-2026-11-16.md)。该运行入口是现有 FastAPI 服务，不依赖历史 SDK 样例 `/invocations`；SDK 样例未验证不能冒充本轮云发布。
+
 树图对话内小测（2026-11-14）复用 `/diagnose`。后端先保存小测回答，再带已同步的 BFS 或二叉树遍历错答及 `teaching_context.assessment` 委托 Agent。新增能力枚举和两类上下文，运行时仅允许尚待核验的能力。三份诊断 Schema 随后端一起部署。见[教学诊断接口](../../docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md#树图对话内小测)。
 
 发布候选抽查后，树图小测交给模型的原题证据缩为编号及对错，教学建议根据已保存的小测结果生成。原题观察仍由程序复核并构造显示摘要。输入与输出 Schema 保持兼容。
@@ -145,6 +147,7 @@ learning_agent/
 
 | 角色 | 能力 | 端点 | 状态 |
 | --- | --- | --- | --- |
+| planning | `tool_decision` | `POST /choose-learning-tool` | current（有界工具编排） |
 | planning | `understand_goal` | `POST /understand-goal` | current（pre-planning） |
 | planning | `generic_plan` | `POST /v2/plan` | current |
 | planning | `local_replan` | `POST /replan-local` | fallback |
@@ -155,7 +158,7 @@ learning_agent/
 | tutoring | `section_tutoring` | `POST /tutor-section` | specialized |
 | tutoring | `example_intent` | `POST /extract-drawing-intent` | specialized |
 
-服务级端点为 `GET /health` 与受服务令牌保护的 `GET /capabilities`。三者共用一个运行包，不新增三个服务或 LLM 监督器；局部重规划是 planning 的 fallback，不是独立角色。后端确定性控制器掌握角色调用和业务推进；注册表中的角色工具口仍只是声明，没有让模型自动调用 MCP。`PlanningAgent.plan_with_record` 保持离线零调用语义；新模型路径使用独立 `ModelCallRecord` 与实际计数，二者记录均不落库。`describe-roles` 查看三角色状态，`describe-capabilities` 查看完整注册表。
+服务级端点为 `GET /health` 与受服务令牌保护的 `GET /capabilities`。三者共用一个运行包，不新增三个服务或 LLM 监督器；局部重规划是 planning 的 fallback，不是独立角色。后端确定性控制器掌握角色调用和业务推进；旧角色工具口仍是声明；新增 tool_decision 由后端工具循环实际执行，原 JWT MCP 与限时委托 MCP 共用执行器，不给模型业务写权限。`PlanningAgent.plan_with_record` 保持离线零调用语义；新模型路径使用独立 `ModelCallRecord` 与实际计数，二者记录均不落库。`describe-roles` 查看三角色状态，`describe-capabilities` 查看完整注册表。
 
 ## 后端数据输入适配
 

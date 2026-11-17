@@ -8,6 +8,10 @@
 
 ## 常用入口
 
+[Agent 工具编排接口](interfaces/Agent工具编排与限时委托-2026-11-16.md)、[验收](verification/Agent工具编排验收-2026-11-16.md)、[AgentArts 发布接入](engineering/AgentArts学习工具发布接入-2026-11-16.md)；实施前范围见[工具编排计划](plans/一人一课-Agent工具编排与云端委托计划-2026-11-16.md)。
+
+[A 线接口](interfaces/A线任务与学习结果回执-2026-11-16.md) / [A 线验收](verification/A线后端集成验收-2026-11-16.md) / [中序专题盘点](audits/中序专题资源与A线交付盘点-2026-11-16.md)。本轮计划见[A 线后端集成计划](plans/一人一课-A线后端集成计划-2026-11-16.md)。
+
 | 需要了解 | 文档 |
 | --- | --- |
 | 当前任务、已知问题与下一步 | [STATUS](STATUS.md) |
