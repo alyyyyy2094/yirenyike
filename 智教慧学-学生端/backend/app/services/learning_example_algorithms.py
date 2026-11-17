@@ -44,29 +44,45 @@ def _leaf_codes(heap_entry) -> dict[str, str]:
     return codes
 
 
-def bfs_trace(edges: list[tuple[str, str]], start: str, *, late_marking: bool = False) -> tuple[list[str], list[dict]]:
+def bfs_trace(edges: list[tuple[str, str]], start: str, *, late_marking: bool = False,
+              neighbor_order: dict[str, list[str]] | None = None,
+              events: list[dict] | None = None) -> tuple[list[str], list[dict]]:
     neighbors: dict[str, set[str]] = {start: set()}
     for a, b in edges:
         neighbors.setdefault(a, set()).add(b)
         neighbors.setdefault(b, set()).add(a)
+    ordering = neighbor_order or {}
+    if any(vertex not in neighbors or len(values) != len(neighbors[vertex]) or set(values) != neighbors[vertex]
+           for vertex, values in ordering.items()):
+        raise ValueError("逐点邻接顺序必须列出该顶点的所有邻点，且不得重复。")
     queue, discovered, order = deque([start]), set() if late_marking else {start}, []
+
+    def record(action, vertex):
+        if events is not None:
+            events.append({"step": len(events) + 1, "action": action, "vertex": vertex, "queue": list(queue)})
+
+    record("enqueue", start)
     initial = "先不标记，等出队再标记。" if late_marking else "并标记为已发现。"
     steps = [{"text": f"把起点 {start} 入队，{initial}", "queue": [start], "order": []}]
     while queue:
         vertex = queue.popleft()
+        record("dequeue", vertex)
         if late_marking and vertex in discovered:
             steps.append({"text": f"重复的 {vertex} 出队，已访问过，跳过。", "queue": list(queue), "order": list(order)})
             continue
         order.append(vertex)
         if late_marking:
             discovered.add(vertex)
-        added = sorted(neighbors[vertex] - discovered)
+        added = [item for item in ordering.get(vertex, sorted(neighbors[vertex])) if item not in discovered]
         if not late_marking:
             discovered.update(added)
-        queue.extend(added)
+        for item in added:
+            queue.append(item)
+            record("enqueue", item)
         if added:
             timing = "入队，暂不标记。" if late_marking else "入队，并立即标记。"
-            action = f"把未标记的邻点 {'、'.join(added)} 按字母顺序{timing}"
+            sequence = "按题面顺序" if vertex in ordering else "按字母顺序"
+            action = f"把未标记的邻点 {'、'.join(added)} {sequence}{timing}"
         else:
             action = "没有新的邻点可以入队。"
         visit = "访问并标记" if late_marking else "访问"

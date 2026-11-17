@@ -660,9 +660,18 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_colloquial_bfs_traversal_phrase_uses_bfs_reading_and_verification(self):
         """复现盲测原句：确认 6.3，阅读/练习/验证均为 BFS，而不是 6.5 Dijkstra。"""
-        session = await self.confirm(await self.goal(
-            "我想学会图的广度优先遍历（BFS）手推过程，但总是搞不清队列变化和节点标记的时机。"
-        ))
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        prompt = {"course_id": 10, "message": "图的 BFS 我想做正式复习，再独立验证。"}
+        with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(return_value={
+                "decision": {"action": "formal", "args": {"algorithm": "bfs"}}})):
+            before = await self.req("runs?summary=true")
+            offer = await self.req("workspace/copilot", prompt)
+            self.assertEqual(offer["proposal"]["kind"], "confirm_goal")
+            self.assertEqual(await self.req("runs?summary=true"), before)
+            session = await self.confirm(await self.goal(offer["proposal"]["goal"]))
         plan = session["confirmed"]["plan"]
         self.assertEqual(plan["method"], "bfs")
         self.assertTrue(plan["scope"]["section_name"].startswith("6.3 "))
@@ -672,6 +681,10 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["mode"] for row in run["proposal"]["activities"]],
                          ["learn", "practice", "independent_check", "independent_check"])
         run = await self.adopt(run)
+        with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(return_value={
+                "decision": {"action": "formal", "args": {"algorithm": "bfs"}}})):
+            offer = await self.req("workspace/copilot", prompt)
+        self.assertEqual((offer["proposal"]["kind"], offer["proposal"]["run_id"]), ("resume", run["id"]))
         entered = await self.enter(run)
         self.assertIn("广度优先搜索", entered["content"]["body"])
         self.assertNotIn("深度优先搜索", entered["content"]["body"])
@@ -699,6 +712,19 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["diagnosis"]["study_point"], points[0])
         self.assertEqual(run["independent_passed"], 0)
 
+        with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(side_effect=[
+            {"decision": {"action": "attempt", "args": {}}},
+            {"decision": {"action": "sources", "args": {"query": "6.3 BFS 图遍历"}}},
+            {"decision": {"action": "finish", "reply": "先对照教材的图遍历规则复查这道题。"}},
+        ])) as model:
+            support = await self.req("workspace/copilot", dict(
+                course_id=10, run_id=run["id"], attempt_id=attempt_id, message="结合教材，看看刚才答错的是哪一类。"))
+        self.assertEqual(support["actions"], ["attempt", "sources"])
+        self.assertTrue(any("opendsa.org" in source["url"] for source in support["sources"]))
+        receipt = model.await_args_list[1].args[1]["observations"][0]["result"]
+        self.assertEqual((receipt["status"], receipt["answer"], receipt["correct"]), ("submitted", wrong, False))
+        self.assertNotIn("question_answer", receipt)
+
         run = await self.req(f"attempts/{attempt_id}/retry-practice", self.cmd(run))
         retry = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
         self.assertEqual(retry["mode"], "practice")
@@ -707,6 +733,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(run["independent_passed"], 0)
         for form in ("queue_state", "visit_order"):
             check = await self.enter(run)
+            await self.req("workspace/copilot", dict(course_id=10, message="核对步骤 BFS"), 409)
             content = check["content"]
             pilot = content["external_exercise"]
             self.assertEqual(pilot["form"], form)
@@ -721,6 +748,260 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             run = submitted["run"]
         self.assertEqual((run["status"], run["phase"], run["independent_passed"]),
                          ("completed", "verified", 2))
+        with patch("app.services.learning_course_status_service.load_scope", new=AsyncMock(return_value=(None, GRAPH, {}))):
+            status = await self.req("courses/status", {"course_id": 10})
+        section = next(section for chapter in status["chapters"] for section in chapter["sections"]
+                       if section["section_uid"] == "s63")
+        bfs = next(method["progress"] for method in section["methods"] if method["method"] == "bfs")
+        self.assertEqual((bfs["verification_status"], bfs["independent_passed"]), ("verified", 2))
+        self.assertNotEqual(section["progress"]["verification_status"], "verified")
+        chapter = next(chapter for chapter in status["chapters"] if section in chapter["sections"])
+        self.assertEqual(chapter["progress"]["verified"], 0)
+        self.assertIn("另有 1 个方法独立通过", chapter["conclusion"])
+        self.assertIn("尚无整节独立通过", chapter["conclusion"])
+        self.uid = 102
+        await self.req("workspace/copilot", {**prompt, "run_id": run["id"]}, 404)
+
+    async def test_workspace_final_only_then_observed_trace_and_corrected_order(self):
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        graph = {"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]], "start": "A"}
+        first = "图的无向边为 A-B、A-C、B-D、C-D。从 A 开始。我的最终访问顺序是 ACBD，能看出我在哪算错吗？"
+        observed = "我记的是第3步队列[C]，第6步队列[B,D,D]"
+        correction = "更正题面，A 的邻点先 C 后 B，帮我按这个条件重新核对。"
+        checkpoints = [{"step": 3, "queue": ["C"]}, {"step": 6, "queue": ["B", "D", "D"]}]
+        calls = [
+            (first, [], graph, "needs_steps", None),
+            (observed, [first], {**graph, "quote": observed, "checkpoints": checkpoints}, "difference", 3),
+            (correction, [first, observed],
+             {**graph, "quote": observed, "checkpoints": checkpoints, "neighbor_order": {"A": ["C", "B"]}}, "difference", 6),
+        ]
+        for message, history, args, state, step in calls:
+            with self.subTest(message=message), patch("app.services.planning_client.PlanningClient.workspace_step",
+                new=AsyncMock(return_value={"decision": {"action": "trace", "args": args,
+                                                        "reply": "模型文字不能覆盖核对证据"}})) as model:
+                result = await self.req("workspace/copilot", dict(course_id=10, message=message, history=history))
+            self.assertEqual((result["evidence"]["status"], result["evidence"].get("step")), (state, step))
+            self.assertEqual((result["model_steps"], result["tool_calls"], model.await_count), (1, 1, 1))
+            self.assertNotIn("expected", result["evidence"])
+            self.assertNotIn("模型文字", result["reply"])
+            self.assertIn("每次入队或出队各算一步", result["reply"])
+
+    async def test_workspace_inorder_trace_is_read_only_and_formal_verifies_only_inorder(self):
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        self.load_textbook_snapshot()
+        tree = {"algorithm": "tree_inorder", "root": "A",
+                "children": {"A": {"left": "B", "right": "C"}, "B": {"left": None, "right": "D"}}}
+        quote = "第3步节点=B；栈=[A,B]；已访问=[B]。第8步已访问=[B,A,D]"
+        points = [{"step": 3, "node": "B", "stack": ["A", "B"], "visited": ["B"]},
+                  {"step": 8, "visited": ["B", "A", "D"]}]
+        problem = "中序遍历，根 A 左 B 右 C，B 只有右孩子 D。只知道最终序列 B A D C。"
+        corrected = {**tree, "children": {**tree["children"], "B": {"left": "D", "right": None}}}
+        calls = [
+            (problem, [], tree, "needs_steps", None, None),
+            (quote, [problem], {**tree, "quote": quote, "checkpoints": points}, "difference", 8, "visited"),
+            ("更正：D 是 B 的左孩子，其他不变，记录也不变。", [problem, quote],
+             {**corrected, "quote": quote, "checkpoints": points}, "difference", 3, "node"),
+        ]
+        before = await self.req("runs?summary=true")
+        for message, history, args, state, step, field in calls:
+            with self.subTest(message=message), patch("app.services.planning_client.PlanningClient.workspace_step",
+                       new=AsyncMock(return_value={"decision": {"action": "trace", "args": args}})):
+                result = await self.req("workspace/copilot", dict(course_id=10, message=message, history=history))
+            evidence = result["evidence"]
+            self.assertEqual((evidence["status"], evidence.get("step"), evidence.get("field")), (state, step, field))
+            self.assertNotIn("expected", evidence)
+            self.assertIn("空子树不计步", result["reply"])
+
+        manual = await self.req("workspace/copilot", dict(course_id=10, message=(
+            "核对步骤 中序遍历\n根：A\n孩子 A：B,C\n孩子 B：空,D\n第3步：节点=B；栈=[A,B]；已访问=[B]\n第8步：已访问=[B,A,D]")))
+        self.assertEqual((manual["model_steps"], manual["evidence"]["step"]), (0, 8))
+        self.assertEqual(await self.req("runs?summary=true"), before)
+
+        formal_prompt = dict(course_id=10, message="我想正式复习二叉树中序遍历，再做独立验证。")
+        formal = {"decision": {"action": "formal", "args": {"algorithm": "tree_inorder"}}}
+        with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(return_value=formal)):
+            offer = await self.req("workspace/copilot", formal_prompt)
+            self.assertEqual(offer["proposal"]["kind"], "confirm_goal")
+            self.assertEqual(await self.req("runs?summary=true"), before)
+            goal = await self.confirm(await self.goal(offer["proposal"]["goal"]))
+            route = await self.route(goal)
+            self.assertEqual([(row["title"].split()[0], row["method"]) for row in route["steps"]], [("5.3", "inorder")])
+            run = await self.adopt(await self.req("runs", self.create_body(goal, route["next_step"])))
+            resume = await self.req("workspace/copilot", formal_prompt)
+            self.assertEqual((resume["proposal"]["kind"], resume["proposal"]["run_id"]), ("resume", run["id"]))
+        entered = await self.enter(run)
+        self.assertIn("中序遍历", entered["content"]["body"])
+        run = await self.ack(entered["run"])
+        resources = set()
+        for mode in ("practice", "independent_check", "independent_check"):
+            response = await self.enter(run)
+            run = response["run"]
+            self.assertNotIn("question_answer", response["content"])
+            self.assertEqual(response["content"]["external_exercise"]["form"], "tree_order")
+            row = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
+            self.assertEqual(row["mode"], mode)
+            if mode == "independent_check":
+                resources.add(row["resource_version"])
+                await self.req("workspace/copilot", formal_prompt, 409)
+            run = await self.answer(run, method="inorder")
+        self.assertEqual(len(resources), 2)
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+        graph, _ = textbook_snapshot()
+        with patch("app.services.learning_course_status_service.load_scope", new=AsyncMock(return_value=(None, graph, {}))):
+            status = await self.req("courses/status", {"course_id": 10})
+        uid = route["next_step"]["capability"]["section_uid"]
+        section = next(s for chapter in status["chapters"] for s in chapter["sections"] if s["section_uid"] == uid)
+        self.assertEqual([m["method"] for m in section["methods"] if m["progress"]["verification_status"] == "verified"], ["inorder"])
+        self.assertNotEqual(section["progress"]["verification_status"], "verified")
+
+    async def test_workspace_blocks_explicitly_incompatible_trace_rules_even_if_model_calls_trace(self):
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        for message, args, state, fragment in (
+            ("无向图 A-B，从 A 做 BFS。出队才算一步。第1步队列[B]。", {"algorithm": "bfs"}, "clarify", "计步方式"),
+            ("这是空一槽方案，容量3。第3步 rear=2。", {"algorithm": "circular_queue"}, "unsupported", "空一槽"),
+            ("二叉树中序遍历，只有访问才算一步。第1步节点=B。", {"algorithm": "tree_inorder"}, "clarify", "计步方式"),
+        ):
+            with self.subTest(message=message), patch("app.services.planning_client.PlanningClient.workspace_step",
+                       new=AsyncMock(return_value={"decision": {"action": "trace", "args": args}})):
+                result = await self.req("workspace/copilot", dict(course_id=10, message=message))
+            self.assertEqual((result["status"], result["tool_calls"], result["evidence"]), (state, 0, None))
+            self.assertIn(fragment, result["reply"])
+
+    async def test_workspace_does_not_use_reference_index_to_assert_an_unverified_solution(self):
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        for message, status in (("图的 BFS，从 A 到 B 的最短路距离怎么算？", "clarify"),
+                                ("帮我找一下 BFS 的公开资料。", "answered")):
+            with self.subTest(message=message), patch("app.services.planning_client.PlanningClient.workspace_step",
+                new=AsyncMock(side_effect=[
+                    {"decision": {"action": "sources", "args": {"query": "BFS 图的遍历"}}},
+                    {"decision": {"action": "finish", "reply": "A 到 B 的距离是 3，要经过 C 和 D。"}},
+                ])):
+                result = await self.req("workspace/copilot", dict(course_id=10, message=message))
+            self.assertEqual((result["status"], result["actions"], result["evidence"]), (status, ["sources"], None))
+            self.assertTrue(result["sources"])
+            self.assertNotIn("距离是 3", result["reply"])
+
+    async def test_workspace_held_out_queue_wrap_and_limited_fallback(self):
+        from fastapi import HTTPException
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        # 留出操作序列：第一次回绕后填满，再遇到入队失败；不能把失败算成 rear 前移。
+        message = "容量3，依次进7、进9、出队、进4、进8、进6。第6步 rear=2,count=3。帮我找第一个偏差。"
+        args = {"algorithm": "circular_queue", "capacity": 3, "operations": [7, 9, None, 4, 8, 6],
+                "checkpoints": [{"step": 6, "rear": 2, "count": 3}], "quote": "第6步 rear=2,count=3"}
+        before = await self.req("runs?summary=true")
+        with patch("app.services.planning_client.PlanningClient.workspace_step",
+                   new=AsyncMock(return_value={"decision": {"action": "trace", "args": args}})):
+            replay = await self.req("workspace/copilot", dict(course_id=10, message=message))
+        with patch("app.services.planning_client.PlanningClient.workspace_step",
+                   new=AsyncMock(side_effect=HTTPException(503))) as model:
+            failed = await self.req("workspace/copilot", dict(course_id=10, message=message))
+            manual = await self.req("workspace/copilot", dict(course_id=10, message=(
+                "核对步骤 循环队列\n容量：3\n操作：7,9,出队,4,8,6\n第6步：rear=2,count=3")))
+            self.assertEqual(model.await_count, 1)
+        self.assertEqual((failed["status"], failed["tool_calls"]), ("unavailable", 0))
+        self.assertEqual((manual["model_steps"], manual["tool_calls"]), (0, 1))
+        self.assertEqual((manual["evidence"]["step"], manual["evidence"]["field"]), (6, "rear"))
+        self.assertEqual(manual["evidence"], replay["evidence"])
+        self.assertEqual(await self.req("runs?summary=true"), before)
+
+    async def test_workspace_rejects_invented_trace_and_stops_repeated_calls(self):
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(return_value={
+            "decision": {"action": "trace", "args": {"algorithm": "bfs", "edges": [["A", "C"]], "start": "A",
+                         "checkpoints": [{"step": 3, "queue": ["C", "C"]}], "quote": "第3步队列[C]"}}})) as model:
+            result = await self.req("workspace/copilot", dict(course_id=10, message="边 A-C，起点 A，第3步队列[C]"))
+        self.assertIn("不一致", model.await_args_list[1].args[1]["observations"][0]["error"])
+        self.assertEqual((result["status"], result["evidence"], result["model_steps"], result["tool_calls"]),
+                         ("clarify", None, 2, 1))
+
+    async def test_workspace_recovers_verbatim_checkpoints_when_model_drops_one_or_all(self):
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        quote = "第3步队列[S]，第6步队列[R,T,T]"
+        message = f"无向边 M-R、M-S、R-T、S-T，从 M 开始，M 的邻点先看 S 再看 R。我的记录：{quote}。"
+        args = {"algorithm": "bfs", "edges": [["M", "R"], ["M", "S"], ["R", "T"], ["S", "T"]],
+                "start": "M", "neighbor_order": {"M": ["S", "R"]}, "quote": quote}
+        for update in ({}, {"checkpoints": []}, {"checkpoints": [{"step": 3, "queue": ["S"]}]}):
+            with self.subTest(update=update), patch("app.services.planning_client.PlanningClient.workspace_step",
+                    new=AsyncMock(return_value={"decision": {"action": "trace", "args": {**args, **update}}})):
+                answer = await self.req("workspace/copilot", dict(course_id=10, message=message))
+            self.assertEqual((answer["status"], answer["evidence"]["step"], answer["evidence"]["observed"]),
+                             ("answered", 6, 2))
+            self.assertNotIn("expected", answer["evidence"])
+
+    async def test_workspace_asks_agent_to_repair_a_missing_quote_instead_of_asking_student(self):
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        quote = "第 3 步后队列为［V2］"
+        message = f"无向边 V1-V2，V1-V3，从 V1 出发，邻点先 V2 再 V3。{quote}。"
+        args = {"algorithm": "bfs", "edges": [["V1", "V2"], ["V1", "V3"]], "start": "V1"}
+        with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(side_effect=[
+            {"decision": {"action": "trace", "args": args}},
+            {"decision": {"action": "trace", "args": {**args, "quote": quote}}},
+        ])) as model:
+            answer = await self.req("workspace/copilot", dict(course_id=10, message=message))
+        retry = model.await_args_list[1].args[1]
+        self.assertEqual(retry["observations"][0]["code"], "CHECKPOINT_BINDING")
+        self.assertEqual((answer["status"], answer["evidence"]["status"], answer["tool_calls"]),
+                         ("answered", "observed_match", 2))
+        self.assertEqual(model.await_count, 2)
+
+    async def test_workspace_clarifies_only_the_missing_field_without_model_facts(self):
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        false_hint = "按默认规则从 K 入队后，第二步应出现第一个邻点。你还记得哪一步的队列状态吗？"
+        question = "无向图 BFS，边 K-L、K-M、L-N、M-P，从 K 开始。我只记了最后的访问顺序，怎么找哪一步错了？"
+        for args, fragment in (
+            ({"reason": "checkpoint", "algorithm": "bfs"}, "步号和当时的队列内容"),
+            ({"reason": "start", "algorithm": "bfs"}, "从哪个顶点开始"),
+            ({}, "最想核对哪一部分"),
+        ):
+            with self.subTest(args=args), patch("app.services.planning_client.PlanningClient.workspace_step",
+                    new=AsyncMock(return_value={"decision": {"action": "clarify", "args": args, "reply": false_hint}})):
+                answer = await self.req("workspace/copilot", dict(course_id=10, message=question))
+            self.assertEqual((answer["status"], answer["tool_calls"], answer["evidence"]), ("clarify", 0, None))
+            self.assertIn(fragment, answer["reply"])
+            self.assertNotIn("第二步应出现第一个邻点", answer["reply"])
+
+    async def test_workspace_repairs_unnecessary_question_after_explicit_condition_correction(self):
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
+        original = "BFS 无向边 A-B、A-C，从 A 开始。我的记录：第3步队列[B]。"
+        latest = "邻点改为先 C 再 B，队列记录不变，帮我重新核对。"
+        args = {"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"]], "start": "A", "neighbor_order": {"A": ["C", "B"]}}
+        with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(side_effect=[
+            {"decision": {"action": "clarify", "args": {"reason": "checkpoint", "algorithm": "bfs"}}},
+            {"decision": {"action": "trace", "args": {**args, "quote": "第3步队列[B]"}}},
+        ])) as model:
+            answer = await self.req("workspace/copilot", dict(course_id=10, history=[original], message=latest))
+        self.assertEqual(model.await_args_list[1].args[1]["observations"][0]["code"], "CHECKPOINT_BINDING")
+        self.assertEqual((answer["status"], answer["evidence"]["step"], answer["tool_calls"]), ("answered", 3, 1))
 
     async def test_bfs_first_practice_reuses_only_own_saved_queue_evidence(self):
         async def new_practice():
@@ -1097,10 +1378,21 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
 
     async def test_queue_recall_is_due_unseen_and_replayable_without_self_rating(self):
+        from app.services.learning_workspace_copilot import _recent
+
+        _recent.pop(101, None)
+        self.addCleanup(_recent.pop, 101, None)
         self.load_textbook_snapshot()
-        session = await self.confirm(await self.goal("手推 3.3 循环队列的入队和出队，用 count 计数器"))
-        step = (await self.route(session))["next_step"]
-        run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+        request = dict(course_id=10, message="我想正式复习循环队列。")
+        with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(return_value={
+                "decision": {"action": "formal", "args": {"algorithm": "circular_queue"}}})):
+            offer = (await self.req("workspace/copilot", request))["proposal"]
+            self.assertEqual(offer["kind"], "confirm_goal")
+            session = await self.confirm(await self.goal(offer["goal"]))
+            step = (await self.route(session))["next_step"]
+            run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+            continuing = (await self.req("workspace/copilot", request))["proposal"]
+            self.assertEqual((continuing["kind"], continuing["run_id"]), ("resume", run["id"]))
         seen = set()
         while run["current_activity_id"]:
             opened = await self.enter(run)

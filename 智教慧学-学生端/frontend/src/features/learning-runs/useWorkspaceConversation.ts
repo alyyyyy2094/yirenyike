@@ -1,5 +1,6 @@
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
-import type { LearningActivity, LearningTutoring } from '@/api/learningRuns'
+import { learningRunsApi, type LearningActivity, type LearningTutoring } from '@/api/learningRuns'
+import { askCopilot, type CopilotProposal } from '@/api/learningCopilot'
 import { findReference, type ReferenceResult } from '@/api/learningTools'
 import { resolveDrawing, type DrawingResult } from '@/api/learningDrawing'
 import { useAuthStore } from '@/stores/auth'
@@ -21,6 +22,8 @@ type LocalTurn = {
   example?: 'queue' | 'discovery' | 'huffman' | 'circular_queue'
   drawing?: DrawingResult
   process?: ProcessStep[]
+  copilot?: boolean
+  proposal?: CopilotProposal
 }
 
 export function useWorkspaceConversation(ws: LearningWorkspaceContext,
@@ -37,6 +40,9 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
   const error = ref('')
   const sendingText = ref('')
   const sendState = ref('')
+  const copilotMode = ref(false)
+  const copilotHistory = ref<string[]>([])
+  watch(copilotMode, () => { copilotHistory.value = [] })
   const selectedReply = ref<LearningTutoring>()
   const selectedActivityId = ref('')
   const input = ref<HTMLTextAreaElement | null>(null)
@@ -56,6 +62,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     selectedReply.value = undefined
     selectedActivityId.value = ''
     local.value = []
+    copilotHistory.value = []
     try {
       const key = storageKey()
       const history = JSON.parse(key ? sessionStorage.getItem(key) ?? '[]' : '[]')
@@ -101,6 +108,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     return exampleSubject(currentRun.value?.goal ?? goalSession.value?.original_goal ?? '')
   })
   const placeholder = computed(() => {
+    if (copilotMode.value && !activeQuestion.value) return '描述题目、你的做法和想核对的问题…'
     if (!currentRun.value) return clarifying.value ? '补充你的学习范围…' : '说出你的学习目标，或看一个演算…'
     if (activeQuestion.value && !lastResult.value) return '输入答案，或说说你卡在哪一步…'
     if (lastResult.value) return '追问刚才的答案，或继续下一题…'
@@ -258,6 +266,26 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
         sent = !!await tasks.submit(answer)
         if (sent) localReply = { reply: '已提交作答。', process: answerProcess() }
         next = sent
+      } else if (copilotMode.value && courseId.value && !clarifying.value && intent === 'question') {
+        if (validation.value) {
+          // 本题提示仍走原权限和受助流程，开放副驾不读未提交答案。
+          if (target) sent = await ask(target, text)
+        } else {
+          sendState.value = '学习副驾正在核对…'
+          showMessages(true)
+          const response = await askCopilot({
+            course_id: courseId.value, message: text, history: copilotHistory.value,
+            ...(run ? { run_id: run.id } : {}),
+            ...(target?.attempt?.status === 'synced' ? { attempt_id: target.attempt.id } : {}),
+          })
+          if (!current()) return
+          if (response.status === 'answered' || response.status === 'clarify') {
+            copilotHistory.value = [...copilotHistory.value, text].slice(-3)
+          }
+          localReply = { reply: response.reply, copilot: true, proposal: response.proposal ?? undefined,
+            ...(response.sources.length ? { reference: { sources: response.sources } } : {}) }
+          sent = true
+        }
       } else if (intent === 'reference' || intent === 'example' || drawing) {
         if ((intent === 'reference' || example || drawing) && validation.value && !validation.value.attempt?.assisted) {
           if (!await tasks.help() || !current()) return
@@ -371,10 +399,31 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
       if (submittedDraft.trim() === text && draft.value === submittedDraft) draft.value = ''
       if (next) showActivity()
       else showMessages()
-    } catch {
-      if (current()) error.value = '这次没有收到学习工具的结果，可以再试一次。'
+    } catch (failure) {
+      const detail = (failure as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
+      if (current()) error.value = typeof detail === 'string' ? detail : '这次没有收到学习工具的结果，可以再试一次。'
     } finally {
       if (current()) { sendingText.value = ''; sendState.value = '' }
+    }
+  }
+
+  async function openCopilotProposal(proposal: CopilotProposal) {
+    if (blocked.value || helpRequest.value) return
+    const account = accountSnapshot()
+    try {
+      if (proposal.kind === 'resume') {
+        const run = await learningRunsApi.read(proposal.run_id)
+        if (isCurrentAccount(account)) await tasks.open(run)
+      } else {
+        if (currentRun.value) await ws.router.push(tasks.taskLocation())
+        if (!isCurrentAccount(account)) return
+        ws.resetGoal()
+        copilotMode.value = false
+        restoreGoalInput(proposal.goal)
+        await startSession()
+      }
+    } catch {
+      if (isCurrentAccount(account)) error.value = '未能打开正式学习安排，请从任务卡重试。'
     }
   }
 
@@ -445,5 +494,6 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
 
   return { compose: draft, blocked, error, input, messages, questionCard, timeline, sessionTurns,
     placeholder, validation, helpRequest, selectedReply, sendState, activityExample,
-    fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply }
+    fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply,
+    copilotMode, openCopilotProposal }
 }

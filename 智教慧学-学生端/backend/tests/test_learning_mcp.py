@@ -1,5 +1,7 @@
 """验证 MCP 学习工具能被发现、正确演算，以及自测提交前不回传答案。"""
 from fastapi.testclient import TestClient
+from unittest.mock import AsyncMock
+from app.core.database import get_db
 
 from app.core.deps import get_current_user
 from app.main import app
@@ -16,6 +18,9 @@ def test_learning_mcp_workflow():
 
     assert rpc("tools/list").status_code in (401, 403)
     app.dependency_overrides[get_current_user] = lambda: {"id": 1, "user_type": "student"}
+    db = AsyncMock()
+    db.scalar.return_value = None
+    app.dependency_overrides[get_db] = lambda: db
     try:
         assert rpc("tools/list", origin="https://untrusted.example").status_code == 403
         result = rpc("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
@@ -66,6 +71,10 @@ def test_learning_mcp_workflow():
         assert read("simulate_example", **practice, prediction="１００")["feedback"]["correct"]
 
         cycle = [("A", "C"), ("A", "B"), ("C", "B"), ("C", "D"), ("E", "F")]
+        db.scalar.return_value = "open-independent-attempt"
+        assert rpc("tools/call", {"name": "simulate_example",
+                                "arguments": {"algorithm": "bfs", "edges": cycle, "start": "A"}}).status_code == 409
+        db.scalar.return_value = None
         demo = read("simulate_example", algorithm="bfs", edges=cycle, start="A")
         assert demo["steps"][1]["queue"] == ["B", "C"]
         assert [step.get("active") for step in demo["steps"] if "active" in step] == list("ABCD")
@@ -102,3 +111,4 @@ def test_learning_mcp_workflow():
         assert call("simulate_example", **{**ring, "capacity": 0})["isError"]
     finally:
         app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_db, None)

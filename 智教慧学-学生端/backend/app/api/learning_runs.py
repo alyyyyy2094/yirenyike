@@ -23,7 +23,15 @@ from app.services.learning_topics import TOPICS, topic, resolve_goal
 from app.services.learning_catalog import verify_catalog
 from app.services.learning_run_service import LearningRunService
 
+from app.services.learning_workspace_copilot import CopilotTurn, WorkspaceCopilot
+from app.services.learning_tool_access import require_answer_tool_access
+
 router = APIRouter()
+
+
+@router.post("/workspace/copilot")
+async def workspace_copilot(data: CopilotTurn, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
+    return await WorkspaceCopilot().run(db, user["id"], data)
 
 
 @router.get('/sources/stuck-points/{source_id}')
@@ -74,7 +82,10 @@ async def tutor_attempt(attempt_id: str, data: RequestTutoring, user=Depends(get
 @router.post('/examples/resolve')
 async def resolve_drawing(data: ResolveDrawing, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
     from app.services.learning_drawing_service import LearningDrawingService
-    return await LearningDrawingService().resolve(db, user['id'], data)
+    await require_answer_tool_access(db, user["id"])
+    result = await LearningDrawingService().resolve(db, user["id"], data)
+    await require_answer_tool_access(db, user["id"])
+    return result
 
 
 @router.get('/attempts/{attempt_id}/diagnosis')
@@ -186,6 +197,7 @@ async def diagnose_section(data: DiagnoseSectionRequest, user=Depends(get_curren
 @router.post("/sections/ask")
 async def ask_section(data: AskSectionRequest, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """章节级自由问答：硬过滤当前小节来源，独立预算与幂等请求。"""
+    await require_answer_tool_access(db, user["id"])
     from app.services.learning_section_ask_service import LearningSectionAskService
     return await LearningSectionAskService().ask(db, user["id"], data)
 
@@ -193,6 +205,7 @@ async def ask_section(data: AskSectionRequest, user=Depends(get_current_user), d
 @router.post("/sections/tutor")
 async def tutor_section(data: TutorSectionRequest, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """小节完整辅导：多轮、证据约束、来源硬过滤与独立预算。"""
+    await require_answer_tool_access(db, user["id"])
     from app.services.learning_section_ask_service import LearningSectionAskService
     return await LearningSectionAskService().tutor(db, user["id"], data)
 
