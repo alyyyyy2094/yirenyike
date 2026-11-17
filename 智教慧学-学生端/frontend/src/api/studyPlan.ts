@@ -78,6 +78,7 @@ export interface SectionRecommendation {
 }
 
 export interface SectionStatus {
+  methods?: { method: string; label: string; capability_id: string; progress: SectionStatus['progress'] }[]
   section_uid: string
   section_name: string
   chapter_uid: string

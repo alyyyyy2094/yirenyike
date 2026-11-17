@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.core.account_scope import account_scope
+from app.services.learning_tool_access import require_answer_tool_access
 from app.services.learning_tool_registry import REGISTRY, execute_tool
 
 router = APIRouter()
@@ -82,6 +83,8 @@ async def serve_mcp(request, db, student, binding=None):
         name = params.get("name")
         if not isinstance(name, str) or name not in REGISTERED_TOOLS:
             return error(-32602, "找不到此学习工具。")
+        if name == "simulate_example":
+            await require_answer_tool_access(db, student)
         try:
             value = await execute_tool(name, params.get("arguments", {}), db, student, binding)
             result = {"structuredContent": value, "content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
