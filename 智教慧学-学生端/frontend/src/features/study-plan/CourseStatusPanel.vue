@@ -72,6 +72,12 @@ function sectionItems(section: SectionStatus): EvidenceItem[] {
 function hasItems(section: SectionStatus): boolean {
   return sectionItems(section).length > 0
 }
+function recordedMethods(section: SectionStatus) {
+  return (section.methods ?? []).filter(item => item.progress.run_id)
+}
+function methodStatus(verified: string): string {
+  return verified === 'verified' ? '已独立验证' : '进行中'
+}
 function chapterStats(chapter: ChapterStatus): string {
   const parts = [
     `${chapter.evidence_sections}/${chapter.sections.length} 节有记录`,
@@ -312,12 +318,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
                   </span>
                 </div>
                 <p class="section-conclusion">{{ section.conclusion }}</p>
-                <div v-if="section.methods?.some(item => item.progress.run_id)" class="focus-row" aria-label="方法级进展">
-                  <template v-for="item in section.methods" :key="item.capability_id">
-                    <span v-if="item.progress.run_id" class="focus-chip">
-                      {{ item.label }} · {{ item.progress.verification_status === 'verified' ? '已独立验证' : '进行中' }}
-                    </span>
-                  </template>
+                <div v-if="recordedMethods(section).length" class="focus-row" aria-label="方法级进展">
+                  <span v-for="item in recordedMethods(section)" :key="item.capability_id" class="focus-chip">
+                    {{ item.label }} · {{ methodStatus(item.progress.verification_status) }}
+                  </span>
                 </div>
                 <ul v-if="hasItems(section)" class="evidence-items">
                   <li v-for="item in sectionItems(section)" :key="item.id">
@@ -357,6 +361,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             </span>
           </div>
           <p class="drawer-conclusion">{{ selected.conclusion }}</p>
+          <section v-if="recordedMethods(selected).length" class="drawer-block">
+            <h4>方法验证</h4>
+            <div class="focus-row">
+              <span v-for="item in recordedMethods(selected)" :key="item.capability_id" class="focus-chip">
+                {{ item.label }} · {{ methodStatus(item.progress.verification_status) }}
+              </span>
+            </div>
+          </section>
           <div class="drawer-metrics">
             <span>近期正确率 {{ formatPercent(selected.evidence.recent_accuracy) }}（{{ selected.evidence.recent_answered }} 题）</span>
             <span :class="`trend tone-${trendTone(selected.evidence.accuracy_delta)}`">

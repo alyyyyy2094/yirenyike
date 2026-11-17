@@ -645,10 +645,14 @@ def _chapter_conclusion(chapter_name: str, sections: list[SectionStatus], metric
             f"{mastery}；{recent}。")
     if metrics["focus_items"]:
         head += f"主要问题：{'；'.join(metrics['focus_items'][:2])}。"
+    verified_methods = sum(item.progress.verification_status == "verified"
+                           for section in sections for item in section.methods)
+    if verified_methods:
+        head += f"另有 {verified_methods} 个方法独立通过，方法进展单独记录。"
     if verified == total and not metrics["focus_items"]:
         head += "整章已有独立验证证据，可做综合题巩固。"
     elif not verified:
-        head += "目前有学习记录，但还没有独立通过证据，不能据此判定已掌握。"
+        head += "本章尚无整节独立通过，暂不能判定整节已掌握。"
     return head
 
 

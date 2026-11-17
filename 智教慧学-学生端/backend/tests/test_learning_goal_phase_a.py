@@ -755,6 +755,10 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         bfs = next(method["progress"] for method in section["methods"] if method["method"] == "bfs")
         self.assertEqual((bfs["verification_status"], bfs["independent_passed"]), ("verified", 2))
         self.assertNotEqual(section["progress"]["verification_status"], "verified")
+        chapter = next(chapter for chapter in status["chapters"] if section in chapter["sections"])
+        self.assertEqual(chapter["progress"]["verified"], 0)
+        self.assertIn("另有 1 个方法独立通过", chapter["conclusion"])
+        self.assertIn("尚无整节独立通过", chapter["conclusion"])
         self.uid = 102
         await self.req("workspace/copilot", {**prompt, "run_id": run["id"]}, 404)
 
