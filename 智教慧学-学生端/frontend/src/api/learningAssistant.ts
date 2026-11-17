@@ -9,6 +9,8 @@ export interface AssistantTurn {
   id: string; status: 'running' | 'completed' | 'failed' | 'interrupted'; message: string
   trace: { tool: string; arguments: Record<string, unknown> }[]
   actions: AssistantAction[]; selected_action_id: string | null; model_requests: number; tool_calls: number
+  close_reason?: 'model' | 'model_budget' | 'time_budget' | 'summary_unavailable'
+  gaps?: string[]
 }
 export interface AssistantAsk {
   request_id: string; course_id: number; section_uid: string; question: string; previous_probe?: string

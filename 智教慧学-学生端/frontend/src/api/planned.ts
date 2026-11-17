@@ -35,7 +35,7 @@ export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
 ]
 
 export const LEARNING_ASSISTANT_ENDPOINTS: EndpointSpec[] = [
-  { method: 'POST', path: '/learning/assistant/turns', desc: '本人课程小节的有界工具建议；同号恢复，不代替任务判分', status: 'live' },
+  { method: 'POST', path: '/learning/assistant/turns', desc: '工作台及助手页的本人建议；预算收尾保留复核动作，返回close_reason/gaps；不代替任务判分', status: 'live' },
   { method: 'GET', path: '/learning/assistant/turns/{request_id}', desc: '只读恢复已保存建议与工具轨迹，不重调模型', status: 'live' },
   { method: 'POST', path: '/learning/assistant/turns/{request_id}/adopt', desc: '核验已保存动作与图/任务版本，返回原工作台入口', status: 'live' },
   { method: 'POST', path: '/learning/assistant/turns/{request_id}/probe', desc: '本人提交不计分检查，保存规则判分回执，不改掌握度', status: 'live' },

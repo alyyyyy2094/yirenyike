@@ -6,6 +6,8 @@
 
 **2026-11-16 工具编排增量**：新增受保护 `/choose-learning-tool`，与原角色共用服务/模型配置，每次只选择一次工具或已有动作；后端按观测驱动最多四轮选择，统一六个只读工具、身份与范围、每日额度和持久回执。模型不获得 JWT/服务令牌/标准答案，也不执行业务写入。新增三份 `ToolDecision*` Schema；网页 `/student/agent` 可用规则检查和原任务入口。真实 deepseek-flash 的两份合成卡点已驱动不同检查参数，尚未发布 AgentArts 云应用。见[接口](../../docs/interfaces/Agent工具编排与限时委托-2026-11-16.md)、[验收](../../docs/verification/Agent工具编排验收-2026-11-16.md)及[云接入](../../docs/engineering/AgentArts学习工具发布接入-2026-11-16.md)。该运行入口是现有 FastAPI 服务，不依赖历史 SDK 样例 `/invocations`；SDK 样例未验证不能冒充本轮云发布。
 
+**2026-11-17 预算收尾**：`ToolDecisionContext.finalize_only` 默认 false，第四轮或时间不足时为 true 且 `tools=[]`，只接受 finish；违约返回 `FINALIZATION_REQUIRED`。后端最终整理失败时可重新核验并保留已有动作，响应附 `close_reason/gaps`，不把程序收尾算作模型成功。工作台明确个人补学请求复用现有助手接口，检查在对话内完成并可恢复；题面核对继续使用原副驾。小测未作答时自由说明替换为固定邀请，避免提前泄露结论。详见[本轮接口](../../docs/interfaces/Agent预算收尾与工作台接续-2026-11-17.md)。
+
 树图对话内小测（2026-11-14）复用 `/diagnose`。后端先保存小测回答，再带已同步的 BFS 或二叉树遍历错答及 `teaching_context.assessment` 委托 Agent。新增能力枚举和两类上下文，运行时仅允许尚待核验的能力。三份诊断 Schema 随后端一起部署。见[教学诊断接口](../../docs/interfaces/Agent教学诊断与核验闭环-2026-11-05.md#树图对话内小测)。
 
 发布候选抽查后，树图小测交给模型的原题证据缩为编号及对错，教学建议根据已保存的小测结果生成。原题观察仍由程序复核并构造显示摘要。输入与输出 Schema 保持兼容。

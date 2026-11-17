@@ -12,6 +12,7 @@ import WorkspaceActivityHistory from './WorkspaceActivityHistory.vue'
 import LearningTutoringHistory from './LearningTutoringHistory.vue'
 import LearningMarkdown from './LearningMarkdown.vue'
 import ConversationProcess from './ConversationProcess.vue'
+import WorkspaceAssistantCard from './WorkspaceAssistantCard.vue'
 import TutoringBfsExample from './TutoringBfsExample.vue'
 import ConversationBfsDrawing from './ConversationBfsDrawing.vue'
 import ConversationHuffmanExample from './ConversationHuffmanExample.vue'
@@ -399,8 +400,10 @@ onBeforeUnmount(() => {
                 <div class="conversation-user"><span>你</span><p>{{ turn.local.text }}</p></div>
                 <div class="conversation-reply" :class="{ 'conversation-resource-reply': turn.local.example || turn.local.reference }">
                   <div class="conversation-reply-label"><Sparkles :size="14" />学习助手</div>
+                  <WorkspaceAssistantCard v-if="turn.local.assistantId" :turn-id="turn.local.assistantId"
+                    :refresh-version="turn.local.assistantRevision" :scope="turn.local.assistantScope" />
                   <p v-if="turn.local.copilot">{{ turn.local.reply }}</p>
-                  <LearningMarkdown v-else-if="turn.local.reply" :content="turn.local.reply" />
+                  <LearningMarkdown v-else-if="turn.local.reply && !turn.local.assistantId" :content="turn.local.reply" />
                   <template v-if="turn.local.coaching">
                     <details class="conversation-result-details">
                       <summary>依据 · 本次作答回执</summary>

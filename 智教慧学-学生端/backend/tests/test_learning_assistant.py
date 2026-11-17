@@ -41,12 +41,14 @@ class LearningAssistantTests(unittest.IsolatedAsyncioTestCase):
         if not observations:
             return dict(success=True, decision=dict(kind="tool", tool="read_learning_evidence", arguments=dict(course_id=10, section_uid="s63")))
         if len(observations) == 1:
+            if any(o["tool"] == "submitted_probe" for o in payload["observations"]):
+                return dict(success=True, decision=dict(kind="tool", tool="resolve_learning_target", arguments=dict(course_id=10, node_uid="s63")))
             content = json.dumps(observations[0]["result"], ensure_ascii=False)
             challenge = "discovery" if "漏记" in content else "queue_state"
             return dict(success=True, decision=dict(kind="tool", tool="simulate_example", arguments=dict(
                 algorithm="bfs", edges=[["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
                 start="A", mode="practice", challenge=challenge)))
-        return dict(success=True, decision=dict(kind="finish", action_id=payload["actions"][0]["id"],
+        return dict(success=True, decision=dict(kind="finish", action_id=payload["actions"][0]["id"] if payload["actions"] else None,
             summary="先做一次不计分检查，再根据结果选择正式任务。"))
 
     async def ask(self, student=101, request_id=None, **changes):
@@ -93,6 +95,32 @@ class LearningAssistantTests(unittest.IsolatedAsyncioTestCase):
             observed = model.call_args_list[0].args[0]["observations"][0]["result"]
             self.assertNotIn("expected", json.dumps(observed))
             self.assertTrue(observed["correct"])
+
+    async def test_probe_followup_uses_rule_result_and_does_not_reoffer_probe(self):
+        await self.setup_scope()
+        from app.models.document_chunk import DocumentChunkRow
+        from pathlib import Path
+        textbook = (Path(__file__).resolve().parents[2] / "corpus/数据结构教材.md").read_text(encoding="utf-8")
+        content = textbook.split("### 6.3 图的遍历", 1)[1].split("\n### ", 1)[0]
+        async with self.sessions() as db:
+            db.add(DocumentChunkRow(id=9901, kg_graph_id=20, is_public=True, chunk_text=content,
+                chunk_metadata=dict(source="合成教材.md", chapter_path="6.3 图的遍历")))
+            await db.commit()
+        with patch.object(PlanningClient, "choose_learning_tool", side_effect=self.scripted_selector):
+            original = await self.ask()
+        replies = []
+        for prediction, correct in (("是", False), ("否", True)):
+            receipt = await self.post(f"/learning/assistant/turns/{original['id']}/probe", dict(
+                request_id=str(uuid4()), action_id=original["actions"][0]["id"], prediction=prediction))
+            with patch.object(PlanningClient, "choose_learning_tool", side_effect=self.scripted_selector) as model:
+                result = await self.ask(previous_probe=receipt["id"])
+            self.assertEqual(result["status"], "completed", result)
+            self.assertFalse(any(a["kind"] == "probe" for a in result["actions"]))
+            first = model.call_args_list[0].args[0]
+            self.assertNotIn("simulate_example", [tool["name"] for tool in first["tools"]])
+            self.assertEqual(first["observations"][0]["result"]["correct"], correct)
+            replies.append(result["message"])
+        self.assertNotEqual(*replies)
 
     async def test_failure_is_persisted_with_reserved_budget(self):
         await self.setup_scope()
@@ -209,3 +237,109 @@ class LearningAssistantTests(unittest.IsolatedAsyncioTestCase):
             await db.commit()
         await self.post("/learning/assistant/turns", dict(request_id=str(uuid4()), course_id=10,
             section_uid="s63", question="再来一次"), status=429)
+
+    async def budget_selector(self, payload):
+        step = payload["context"]["step"]
+        if step < 3:
+            return await self.scripted_selector(payload)
+        if step == 3:
+            return dict(success=True, decision=dict(kind="tool", tool="find_exercise",
+                arguments=dict(section_code="6.3", method="bfs")))
+        self.assertTrue(payload["context"]["finalize_only"])
+        self.assertEqual(payload["tools"], [])
+        # 即使旧服务未遵守收尾协议，也不能执行第四个新工具。
+        return dict(success=True, decision=dict(kind="tool", tool="find_reference", arguments=dict(query="BFS")))
+
+    async def test_budget_closure_retains_checked_probe_and_no_fourth_tool(self):
+        await self.setup_scope()
+        with patch.object(PlanningClient, "choose_learning_tool", side_effect=self.budget_selector) as model:
+            turn = await self.ask()
+        self.assertEqual(model.await_count, 4)
+        self.assertEqual(turn["status"], "completed", turn)
+        self.assertEqual(turn["close_reason"], "model_budget")
+        self.assertEqual(turn["tool_calls"], 3)
+        self.assertEqual(turn["actions"][0]["kind"], "probe")
+        self.assertTrue(turn["gaps"])
+        self.assertFalse(any(t["tool"] == "find_reference" for t in turn["trace"]))
+        self.assertEqual(turn, await self.get(f"/learning/assistant/turns/{turn['id']}"))
+        feedback = await self.post(f"/learning/assistant/turns/{turn['id']}/probe", dict(
+            request_id=str(uuid4()), action_id=turn["actions"][0]["id"], prediction="否"))
+        self.assertTrue(feedback["feedback"]["correct"])
+        self.assertFalse(feedback["counted"])
+        async with self.sessions() as db:
+            saved = await db.get(LearningReceipt, (101, turn["id"]))
+            self.assertEqual(saved.effects["agent"], "not_applicable")
+
+    async def test_summary_timeout_retains_action_but_not_authority_failure(self):
+        from fastapi import HTTPException
+        await self.setup_scope()
+        async def selector(payload):
+            if payload["context"]["step"] == 4:
+                raise HTTPException(503, "隔离整理超时")
+            return await self.budget_selector(payload)
+        with patch.object(PlanningClient, "choose_learning_tool", side_effect=selector):
+            turn = await self.ask()
+        self.assertEqual(turn["status"], "completed", turn)
+        self.assertEqual(turn["close_reason"], "summary_unavailable")
+        async def unauthorized(payload):
+            if payload["context"]["step"] == 4:
+                raise HTTPException(401, "隔离鉴权失败")
+            return await self.budget_selector(payload)
+        with patch.object(PlanningClient, "choose_learning_tool", side_effect=unauthorized):
+            failed = await self.ask()
+        self.assertEqual(failed["status"], "failed")
+        self.assertEqual(failed["actions"], [])
+
+    async def test_wall_timeout_revalidates_and_preserves_already_saved_probe(self):
+        import asyncio
+        await self.setup_scope()
+        async def delayed(payload):
+            if payload["context"]["step"] == 3:
+                await asyncio.sleep(20)
+            return await self.scripted_selector(payload)
+        # 保留前两步的执行时间；最终整理模拟被总时限取消。
+        with patch("app.services.learning_assistant_service.TURN_TIMEOUT", 10), \
+             patch("app.services.learning_assistant_service.FINAL_TIME_RESERVE", -100), \
+             patch.object(PlanningClient, "choose_learning_tool", side_effect=delayed):
+            turn = await self.ask()
+        self.assertEqual(turn["status"], "completed", turn)
+        self.assertEqual(turn["close_reason"], "time_budget")
+        self.assertEqual(turn["actions"][0]["kind"], "probe")
+
+    async def test_real_adapter_preserves_authority_failure_instead_of_503(self):
+        import httpx
+        from fastapi import HTTPException
+        for status in (401, 403):
+            with patch.object(settings, "PLANNING_AGENT_URL", "http://synthetic.invalid"), \
+                 patch("app.services.planning_client.httpx.AsyncClient") as factory:
+                client = factory.return_value.__aenter__.return_value
+                client.post = AsyncMock(return_value=httpx.Response(status, json=dict(detail="合成委托失败")))
+                with self.assertRaises(HTTPException) as error:
+                    await PlanningClient().choose_learning_tool(dict(context=dict(student_id="101")))
+                self.assertEqual(error.exception.status_code, status)
+                self.assertEqual(client.post.await_count, 1)
+
+    async def test_fallback_rejects_changed_graph_and_revoked_personalization(self):
+        await self.setup_scope()
+        for revoke in (False, True):
+            async def selector(payload):
+                if payload["context"]["step"] == 4:
+                    if revoke:
+                        async with self.sessions() as db:
+                            db.add(UserPreference(stu_id=101, personalization=False))
+                            await db.commit()
+                    else:
+                        return dict(success=False, error=dict(code="FINALIZATION_REQUIRED"))
+                return await self.budget_selector(payload)
+            from app.services.learning_assistant_service import bind_scope as real_bind
+            async def binding(*args):
+                value = await real_bind(*args)
+                # 只在收尾复核时改变图谱，不能消费先前候选。
+                if not revoke and model.await_count >= 4:
+                    value["graph_version"] = "changed"
+                return value
+            with patch.object(PlanningClient, "choose_learning_tool", side_effect=selector) as model, \
+                 patch("app.services.learning_assistant_service.bind_scope", side_effect=binding):
+                turn = await self.ask()
+            self.assertEqual(turn["status"], "failed", turn)
+            self.assertEqual(turn["actions"], [])

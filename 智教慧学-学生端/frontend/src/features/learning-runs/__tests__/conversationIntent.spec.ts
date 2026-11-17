@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { conversationAnswer, conversationIntent, exampleSubject, explicitDrawing } from '../conversationIntent'
+import { conversationAnswer, conversationIntent, exampleSubject, explicitDrawing, learningSupportRequest } from '../conversationIntent'
 
 describe('工作台消息分流', () => {
+  it('个人补学进入证据工具链，保留副驾的步骤核对与普通问题', () => {
+    for (const text of ['我总错 BFS，带我补一下', '广度优先搜索入队时老是漏记，帮我补一下', '根据我的学情，中序遍历哪里薄弱']) {
+      expect(learningSupportRequest(text), text).toBe(true)
+    }
+    for (const text of ['BFS 为什么用队列', '核对我总错的 BFS 第2步', '我总错 BFS，边表 A-B 怎么画', 'Python 总错，补一下']) {
+      expect(learningSupportRequest(text), text).toBe(false)
+    }
+  })
   it('识别教材、演算、阅读、换题、补练和提示', () => {
     expect(conversationIntent('帮我查一下教材。')).toBe('reference')
     expect(conversationIntent('给我看一张图')).toBe('example')

@@ -1,6 +1,8 @@
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { learningRunsApi, type LearningActivity, type LearningTutoring } from '@/api/learningRuns'
 import type { CopilotProposal } from '@/api/learningCopilot'
+import { assistantApi } from '@/api/learningAssistant'
+import { studyPlanApi } from '@/api/studyPlan'
 import type { CoachingTurn } from '@/api/learningCoaching'
 import type { DiscussionTurn } from '@/api/learningDiscussion'
 import { askWorkspace, readWorkspace, transitionWorkspace, type WorkspaceArtifact, type WorkspaceFocus } from '@/api/workspaceConversation'
@@ -8,7 +10,7 @@ import { findReference, type ReferenceResult } from '@/api/learningTools'
 import { resolveDrawing, type DrawingResult } from '@/api/learningDrawing'
 import { useAuthStore } from '@/stores/auth'
 import { accountStorageKey, isCurrentAccount, accountSnapshot } from '@/utils/accountSession'
-import { conversationAnswer, conversationIntent, exampleSubject, explicitDrawing } from './conversationIntent'
+import { conversationAnswer, conversationIntent, exampleSubject, explicitDrawing, learningSupportRequest } from './conversationIntent'
 import {
   answerProcess, drawingProcess, exampleProcess, helpProcess, nextProcess, practiceProcess,
   readProcess, referenceProcess, type ProcessStep,
@@ -27,6 +29,9 @@ type LocalTurn = {
   process?: ProcessStep[]
   copilot?: boolean
   proposal?: CopilotProposal
+  assistantId?: string
+  assistantRevision?: number
+  assistantScope?: { courseId: number; question: string; options: { section_uid: string; section_name: string }[] }
   coaching?: CoachingTurn
   discussion?: DiscussionTurn
 }
@@ -329,6 +334,9 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     const drawing = explicitDrawing(text)
     const example = intent === 'example' ? exampleSubject(text) ?? activityExample.value : undefined
     const target = tutorActivity()
+    const personalSupport = !answer && !activeQuestion.value && !coachingReceipt.value && !sourceBlocked.value
+      && !clarifying.value && !goalSession.value?.pending && !discussionPreviewId && !coachingPreviewId
+      && intent === 'question' && learningSupportRequest(text)
     error.value = ''
     if (!confirmedHelp && validation.value && !validation.value.attempt?.assisted && (
       intent === 'help' || intent === 'reference' || !!example || drawing ||
@@ -348,7 +356,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
       let localReply: Omit<LocalTurn, 'id' | 'at' | 'text'> | undefined
       let response: Awaited<ReturnType<typeof askWorkspace>> | undefined
       const course = run?.course_id ?? courseId.value
-      if (!answer && !activeQuestion.value && course && !sourceBlocked.value && !clarifying.value && !goalSession.value?.pending
+      if (!personalSupport && !answer && !activeQuestion.value && course && !sourceBlocked.value && !clarifying.value && !goalSession.value?.pending
         && (drawing || ['question', 'practice', 'example', 'help'].includes(intent)
           || (intent === 'next' && /^(?:给|来|换|再来|再做).*题/.test(text)) || discussionPreviewId)) {
         const request = { course_id: course, message: text, run_id: run?.id,
@@ -388,6 +396,35 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
         sent = !!await tasks.submit(answer)
         if (sent) localReply = { reply: '已提交作答。', process: answerProcess() }
         next = sent
+      } else if (personalSupport && courseId.value) {
+        sendState.value = '正在核对课程范围和本人学习证据…'
+        const scope = await learningRunsApi.resolveTarget({ course_id: courseId.value, goal: text })
+        if (!current()) return
+        const sections = [...new Set(scope.candidates.map(candidate => candidate.section_uid).filter(Boolean))]
+        if (sections.length !== 1) {
+          const status = await studyPlanApi.courseStatus(courseId.value)
+          if (!current()) return
+          localReply = { reply: scope.message || '请先确认本次补练的小节。', assistantId: crypto.randomUUID(),
+            assistantScope: { courseId: courseId.value, question: text,
+              options: status.chapters.flatMap(chapter => chapter.sections).map(section => ({ section_uid: section.section_uid, section_name: section.section_name })) } }
+          sent = true
+        } else {
+          const id = crypto.randomUUID()
+          // 请求前保存回执位置。刷新只能读回结果，不会自动重复模型调用。
+          addTurn(text, { assistantId: id }, turnAt)
+          showMessages(true)
+          try {
+            await assistantApi.ask({ request_id: id, course_id: courseId.value, section_uid: sections[0]!, question: text })
+          } finally {
+            if (current()) {
+              local.value = local.value.map(turn => turn.assistantId === id ? { ...turn, assistantRevision: 1 } : turn)
+              try { const key = storageKey(); if (key) sessionStorage.setItem(key, JSON.stringify(local.value)) } catch { /* 可重读服务端回执。 */ }
+            }
+          }
+          if (!current()) return
+          if (draft.value === submittedDraft) draft.value = ''
+          return
+        }
       } else if (intent === 'reference' || intent === 'example' || drawing) {
         if ((intent === 'reference' || example || drawing) && validation.value && !validation.value.attempt?.assisted) {
           if (!await tasks.help() || !current()) return

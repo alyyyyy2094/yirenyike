@@ -1,5 +1,13 @@
 export type ConversationIntent = 'reference' | 'example' | 'next' | 'practice' | 'read' | 'help' | 'question'
 
+/** 只有明确的个人补学请求才走证据工具链；题面核对继续使用现有副驾。 */
+export function learningSupportRequest(text: string): boolean {
+  const value = text.normalize('NFKC')
+  return /BFS|广度优先|中序|先序|后序|哈夫曼|循环队列/i.test(value)
+    && /总(?:是)?(?:错|忘|漏)|老(?:是)?(?:错|忘|漏)|补(?:一)?下|补练|根据(?:我的)?学情|哪里薄弱|哪里不会/.test(value)
+    && !/核对|第\s*\d+\s*步|边表|[A-Za-z]\s*[-—]\s*[A-Za-z]/.test(value)
+}
+
 function requestsExample(command: string) {
   const request = command.replace(/^(?:你)?(?:能不能|可不可以|能否|可以|能)?(?:你)?(?:给我|帮我|为我)?\s*/, '')
     .replace(/(?:可以吗|行吗|好吗|吗|吧)$/, '').trim()
