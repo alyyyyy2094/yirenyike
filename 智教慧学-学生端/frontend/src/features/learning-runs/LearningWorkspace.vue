@@ -15,9 +15,11 @@ import ConversationProcess from './ConversationProcess.vue'
 import TutoringBfsExample from './TutoringBfsExample.vue'
 import ConversationBfsDrawing from './ConversationBfsDrawing.vue'
 import ConversationHuffmanExample from './ConversationHuffmanExample.vue'
+import WorkspaceSelfCheck from './WorkspaceSelfCheck.vue'
 import { learningWorkspaceKey } from './workspaceContext'
 import { useLearningWorkspace } from './useLearningWorkspace'
 import { useWorkspaceConversation } from './useWorkspaceConversation'
+import { listWorkspaceSections, type WorkspaceSection } from '@/api/learningDiscussion'
 import './learningWorkspace.css'
 
 const workspace = useLearningWorkspace()
@@ -27,7 +29,7 @@ const {
   busy, busyText, pending, loading, reading, requestedTask, resumableRun, mobileTab,
   diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, selectMobileTab,
   currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources, statusLabel,
-  studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection,
+  studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId,
 } = workspace
 
 const studySectionLabels: Record<string, string> = {
@@ -36,10 +38,15 @@ const studySectionLabels: Record<string, string> = {
 }
 
 const goalTitle = computed(() => currentRun.value?.goal || goalSession.value?.original_goal || '学习对话')
+const problemExamples = [
+  { label: '循环队列', question: '循环队列容量 3，从空队列开始，依次入队 1、入队 2、出队、入队 4。第 4 步后 rear 是多少？' },
+  { label: 'KMP', question: 'KMP 的模式串 P=ABABA，求 next[5]。只给提示。' },
+  { label: '哈希表', question: '表长 7，线性探测，依次插入 26、12、62。为什么 62 落在 0？' },
+] as const
 const starters = [
-  { goal: '带我手推图的 BFS', title: '手推 BFS', desc: '从一张小图开始，跟一遍队列和访问顺序' },
+  { goal: '先讲讲入队标记，再给我一道题', title: '讲解后做一道题', desc: '用 BFS 看什么时候标记入队' },
   { goal: '带我复习树的遍历', title: '树的遍历', desc: '先序、中序、后序分别怎么走' },
-  { goal: '带我复习哈夫曼树', title: '哈夫曼树', desc: '建树、带权路径长度与编码' },
+  { goal: problemExamples[2].question, title: '问一道具体题', desc: '按给出的关键字解释哈希表回绕' },
 ]
 const resumeAction = computed(() => {
   const run = resumableRun.value
@@ -53,8 +60,49 @@ const conversationGoalCard = ref<InstanceType<typeof GoalCard> | null>(null)
 const {
   compose, blocked: composerBlocked, error: composerError, input: conversationInput, messages: conversationMessages,
   questionCard, timeline, sessionTurns, placeholder, validation, helpRequest, selectedReply, sendState, activityExample,
-  fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply, copilotMode, openCopilotProposal,
+  fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply, openCopilotProposal,
+  coachingReceipt, latestCoaching, activeCoachingPreview, historyFailed, loadHistory, confirmCoachingPractice,
+  activeDiscussionPreview, latestDiscussionId, workspaceFocus, continueWorkspaceFocus, openDiscussionGoal,
 } = useWorkspaceConversation(workspace, () => conversationGoalCard.value?.confirm())
+const directoryOpen = ref(false)
+const directory = ref<WorkspaceSection[]>([])
+const directoryLoading = ref(false)
+const directoryError = ref(false)
+const directoryLesson = ref('')
+const directoryGroups = computed(() => {
+  const chapters = new Map<string, WorkspaceSection[]>()
+  for (const section of directory.value) {
+    const key = section.name.split('.')[0]
+    if (!chapters.has(key)) chapters.set(key, [])
+    chapters.get(key)?.push(section)
+  }
+  return chapters
+})
+async function loadDirectory() {
+  const course = courseId.value
+  if (!course || directoryLoading.value || directory.value.length) return
+  directoryLoading.value = true
+  directoryError.value = false
+  try {
+    const result = await listWorkspaceSections(course)
+    if (course === courseId.value) directory.value = result.sections
+  } catch {
+    if (course === courseId.value) directoryError.value = true
+  } finally {
+    directoryLoading.value = false
+    if (course !== courseId.value && directoryOpen.value) void loadDirectory()
+  }
+}
+watch(courseId, () => {
+  directory.value = []
+  directoryLesson.value = ''
+  if (directoryOpen.value) void loadDirectory()
+})
+function chooseDiscussionSection() {
+  if (!directoryLesson.value) return
+  fill(`讲讲 ${directoryLesson.value}，再给我一道题`)
+  directoryOpen.value = false
+}
 function submitMessage(event?: KeyboardEvent) {
   if (event?.isComposing || event?.shiftKey || event?.keyCode === 229) return
   event?.preventDefault()
@@ -223,7 +271,7 @@ onBeforeUnmount(() => {
         <p v-else-if="studyNavigationError" class="ws-note ws-danger" role="alert">{{ studyNavigationError }}</p>
         <template v-else-if="studyNavigation">
           <p class="ws-eyebrow">来自学习路线</p>
-          <h2>{{ studyNavigation.chapter_name || '课程导航' }}<template v-if="studyNavigation.section"> · {{ studyNavigation.section.section_name }}</template></h2>
+          <h2>{{ studyNavigation.chapter_name || '课程导航' }}<template v-if="studyNavigation.section"> · {{ studyNavigation.section.section_name }}</template><template v-if="studyNavigation.target?.method_label"> · {{ studyNavigation.target.method_label }}</template></h2>
           <p class="ws-muted">{{ studyNavigation.message }}</p>
           <div v-if="studyNavigation.status === 'needs_selection' && studyNavigation.chapter_sections.length"
             class="ws-target-list">
@@ -259,7 +307,7 @@ onBeforeUnmount(() => {
             <span class="conversation-avatar"><Sparkles :size="21" /></span>
             <div>
               <h2>今天想学什么？</h2>
-              <p>说一个目标，我们一起读教材、做练习，再用新题验证。</p>
+              <p>可以问一个知识点、做一道自测，也可以说出你的学习目标。</p>
             </div>
           </div>
           <div v-if="!currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-starters" aria-label="示例目标">
@@ -269,7 +317,37 @@ onBeforeUnmount(() => {
               <span>{{ item.desc }}</span>
             </button>
           </div>
-          <div v-if="!currentRun && resumableRun && !goalSession" class="ws-card resume-task">
+          <div v-if="!currentRun && courseId && !goalOriginal" class="ws-card workspace-directory">
+            <button class="ws-btn" type="button" :aria-expanded="directoryOpen" :disabled="composerBlocked"
+              @click="directoryOpen = !directoryOpen; if (directoryOpen) void loadDirectory()">
+              <BookOpen :size="16" />按课程目录选小节
+            </button>
+            <div v-if="directoryOpen" class="ws-actions">
+              <p v-if="directoryLoading" role="status">正在读取课程目录…</p>
+              <template v-else-if="directoryError">
+                <p role="status">课程目录暂不可用。</p>
+                <button class="ws-btn" type="button" @click="loadDirectory">重试</button>
+              </template>
+              <p v-else-if="!directory.length" role="status">当前课程没有可选小节。</p>
+              <template v-else>
+                <select v-model="directoryLesson" aria-label="选择课程小节" class="ws-btn">
+                  <option value="" disabled>选择小节</option>
+                  <optgroup v-for="[chapter, sections] in directoryGroups" :key="chapter" :label="`第 ${chapter} 章`">
+                    <option v-for="section in sections" :key="section.uid" :value="section.name">{{ section.name }}</option>
+                  </optgroup>
+                </select>
+                <button type="button" class="ws-btn" :disabled="!directoryLesson || composerBlocked"
+                  @click="chooseDiscussionSection">填入讲解和自测</button>
+              </template>
+            </div>
+          </div>
+          <div v-if="!currentRun && workspaceFocus && (workspaceFocus.run_id || (workspaceFocus.goal_session_id && !goalSession))" class="ws-card resume-task">
+            <div><h2>上次对话中的学习安排</h2></div>
+            <button type="button" class="ws-btn" :disabled="composerBlocked" @click="continueWorkspaceFocus">
+              {{ workspaceFocus.attempt_id ? '回到上次错题' : '继续上次安排' }}
+            </button>
+          </div>
+          <div v-else-if="!currentRun && resumableRun && !goalSession" class="ws-card resume-task">
             <div>
               <p class="ws-eyebrow">上次的学习</p>
               <h2>{{ resumableRun.goal }}</h2>
@@ -285,7 +363,11 @@ onBeforeUnmount(() => {
             <div v-if="turn.question && turn.question !== goalSession?.question" class="conversation-reply"><p>{{ turn.question }}</p></div>
           </template>
           <div v-if="currentRun" ref="questionCard" class="conversation-activity">
-            <ActivityWorkspace conversation />
+            <ActivityWorkspace conversation @ask-checkpoint="send('这题哪一步错了？先给我一个提示。')" />
+            <div v-if="coachingReceipt" class="ws-actions">
+              <button type="button" class="ws-btn" :disabled="composerBlocked"
+                @click="send('这题为什么错？先给我提示。')">分析这次作答</button>
+            </div>
           </div>
           <div v-if="currentRun || goalSession?.plan || resolving" class="conversation-agent">
             <span class="conversation-avatar"><Sparkles :size="15" /></span>
@@ -304,6 +386,9 @@ onBeforeUnmount(() => {
             </ul>
           </details>
           <div ref="conversationMessages" class="conversation-feed">
+            <p v-if="historyFailed" class="ws-note" role="alert">
+              未能读取上次对话。<button type="button" class="ws-btn" @click="loadHistory">重试</button>
+            </p>
           <div v-if="timeline.length" class="conversation-messages" role="log" aria-label="学习对话记录">
             <template v-for="(turn, index) in timeline" :key="turn.id">
               <LearningTutoringHistory v-if="turn.record" :records="[turn.record]"
@@ -316,6 +401,37 @@ onBeforeUnmount(() => {
                   <div class="conversation-reply-label"><Sparkles :size="14" />学习助手</div>
                   <p v-if="turn.local.copilot">{{ turn.local.reply }}</p>
                   <LearningMarkdown v-else-if="turn.local.reply" :content="turn.local.reply" />
+                  <template v-if="turn.local.coaching">
+                    <details class="conversation-result-details">
+                      <summary>依据 · 本次作答回执</summary>
+                      <p>{{ turn.local.coaching.evidence.question }}</p>
+                      <p>你提交的是 {{ turn.local.coaching.evidence.selected.join(' → ') }}。</p>
+                    </details>
+                    <WorkspaceSelfCheck v-if="turn.local.coaching.preview" :preview="turn.local.coaching.preview"
+                      :disabled="composerBlocked || activeCoachingPreview !== turn.local.id"
+                      @select="send('变式选 ' + $event, false, undefined, turn.local.coaching.id.slice(-36))" />
+                    <div v-if="latestCoaching?.id === turn.local.id" class="ws-actions">
+                      <button v-if="turn.local.coaching.focus === 'receipt' && turn.local.coaching.repair && turn.local.coaching.repair.correct !== true"
+                        type="button" class="ws-btn" :disabled="composerBlocked" @click="fill('修正填 ')">重算这个检查值</button>
+                      <button v-if="turn.local.coaching.focus === 'receipt'" type="button" class="ws-btn"
+                        :disabled="composerBlocked" @click="send('给我一道变式。')">做一道变式</button>
+                      <button v-if="turn.local.coaching.proposal && lastResult?.canRetryPractice"
+                        type="button" class="ws-btn" :disabled="composerBlocked || !!pending"
+                        @click="confirmCoachingPractice(turn.local.coaching)">确认开始正式补练</button>
+                    </div>
+                  </template>
+                  <template v-if="turn.local.discussion">
+                    <p class="ws-muted">参考教材 · <a v-if="turn.local.discussion.source.url"
+                      :href="turn.local.discussion.source.url" target="_blank" rel="noopener noreferrer">{{ turn.local.discussion.source.title }}</a>
+                      <span v-else>{{ turn.local.discussion.source.title }}</span>
+                    </p>
+                    <WorkspaceSelfCheck v-if="turn.local.discussion.preview" :preview="turn.local.discussion.preview"
+                      :disabled="composerBlocked || !!currentRun || activeDiscussionPreview !== turn.local.id"
+                      @select="send('变式选 ' + $event, false, turn.local.id)" />
+                    <button v-if="!currentRun && latestDiscussionId === turn.local.id && !turn.local.discussion.section?.focus"
+                      type="button" class="ws-btn"
+                      :disabled="composerBlocked" @click="openDiscussionGoal(turn.local.discussion)">核对正式学习安排</button>
+                  </template>
                   <button v-if="turn.local.proposal" type="button" class="ws-btn" :disabled="composerBlocked"
                     @click="openCopilotProposal(turn.local.proposal)">
                     {{ turn.local.proposal.kind === 'resume' ? '继续已有任务' : '核对正式学习安排' }}
@@ -388,18 +504,26 @@ onBeforeUnmount(() => {
             <button type="button" :disabled="composerBlocked" @click="sendSuggestion(activityExample || currentRun ? '查一下教材' : '查 BFS 教材')">
               <BookOpen :size="14" />查教材
             </button>
-            <button type="button" class="ws-btn" :aria-pressed="copilotMode" :disabled="composerBlocked"
-              @click="copilotMode = !copilotMode">{{ copilotMode ? '切回正式学习' : '问学习副驾' }}</button>
             <label v-if="currentRun"><input v-model="relatedSources" type="checkbox" :disabled="composerBlocked" /> 参考相关资料</label>
           </div>
-          <div v-if="copilotMode && !validation" class="conversation-tools" aria-label="步骤核对模板">
+          <details v-if="!validation">
+            <summary>具体题示例</summary>
+            <div class="conversation-tools">
+              <button v-for="item in problemExamples" :key="item.label" type="button" :disabled="composerBlocked"
+                @click="fill(item.question)">{{ item.label }}题</button>
+            </div>
+          </details>
+          <details v-if="!validation">
+            <summary>步骤核对模板</summary>
+            <div class="conversation-tools">
             <button type="button" :disabled="composerBlocked"
               @click="fill('核对步骤 BFS\n边：A-B,A-C,B-D,C-D\n起点：A\n邻点 A：C,B\n第3步：C')">填入 BFS 核对模板</button>
             <button type="button" :disabled="composerBlocked"
               @click="fill('核对步骤 循环队列\n容量：3\n操作：1,2,出队,4\n第4步：front=1,rear=0,count=2')">填入循环队列核对模板</button>
-            <button type="button" class="aly-btn"
+            <button type="button" :disabled="composerBlocked"
               @click="fill('核对步骤 中序遍历\n根：A\n孩子 A：B,C\n孩子 B：空,D\n第2步：节点=B；栈=[A,B]；已访问=空')">填入中序遍历核对模板</button>
-          </div>
+            </div>
+          </details>
           <button v-if="currentRun && timeline.length" type="button" class="conversation-current-link" @click="showCurrentActivity">
             <ArrowDown :size="14" />当前活动
           </button>

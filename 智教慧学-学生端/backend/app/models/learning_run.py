@@ -118,6 +118,38 @@ class LearningAttempt(Base):
     submitted_at = Column(DateTime, nullable=True)
 
 
+class LearningCoachingTurn(Base):
+    __tablename__ = "learning_coaching_turns"
+    attempt_id = Column(String(64), ForeignKey("learning_attempts.id", ondelete="CASCADE"), primary_key=True)
+    request_id = Column(String(36), primary_key=True)
+    position = Column(Integer, nullable=False)
+    message = Column(Text, nullable=False)
+    result = Column(JSON, nullable=False)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    __table_args__ = (UniqueConstraint("attempt_id", "position", name="uq_learning_coaching_position"),)
+
+
+class LearningDiscussionTurn(Base):
+    __tablename__ = "learning_discussion_turns"
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), primary_key=True)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id", ondelete="CASCADE"), primary_key=True)
+    request_id = Column(String(36), primary_key=True)
+    message = Column(Text, nullable=False)
+    result = Column(JSON, nullable=False)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    __table_args__ = (Index("ix_learning_discussion_history", "stu_id", "course_id", "created_at"),)
+
+
+class LearningWorkspaceContext(Base):
+    __tablename__ = "learning_workspace_contexts"
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), primary_key=True)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id", ondelete="CASCADE"), primary_key=True)
+    goal_session_id = Column(String(64), ForeignKey("learning_goal_sessions.id", ondelete="SET NULL"))
+    run_id = Column(String(64), ForeignKey("learning_runs.id", ondelete="SET NULL"))
+    attempt_id = Column(String(64), ForeignKey("learning_attempts.id", ondelete="SET NULL"))
+    artifacts = Column(JSON, nullable=False, default=list)
+
+
 class LearningCommand(Base):
     __tablename__ = "learning_commands"
     stu_id = Column(BigInteger, ForeignKey("students.stu_id"), primary_key=True)

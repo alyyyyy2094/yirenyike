@@ -20,13 +20,17 @@ from app.core.deps import get_current_user
 from app.main import app
 from app.models.document_chunk import DocumentChunkRow
 from app.models.consolidation import ReviewGradeLog, ReviewItem
-from app.models.learning_run import LearningAttempt, LearningDiagnosis, LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun
+from app.models.learning_run import (LearningAttempt, LearningCoachingTurn, LearningDiagnosis, LearningDiscussionTurn,
+                                     LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun,
+                                     LearningWorkspaceContext)
+from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
 from app.models.mistake_pattern import MistakePattern
 from app.models.stuck_point import StuckPoint
 from app.models.user import Student
 from app.models import ExerciseRecord
 from app.schemas.learning_goal import ConfirmGoal, GoalSummary
 from app.services.learning_confirmed_goal import confirmed_from_plan
+from app.services.learning_checkpoint_coaching import checkpoint_issue, checkpoint_preview
 from app.services.learning_stack_diagnosis import teaching_summary
 from app.services.learning_goal_plan import build_goal_plan, scope_refs
 from app.services.learning_example_algorithms import bfs_trace
@@ -183,7 +187,9 @@ class GoalDraftCases(unittest.TestCase):
 class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         test_learning_general.GeneralTaskTests.setUp(self)
-        for model in (LearningGoalSession, LearningGoalSessionTurn, StuckPoint, MistakePattern, DocumentChunkRow, ReviewGradeLog):
+        for model in (LearningGoalSession, LearningGoalSessionTurn, StuckPoint, MistakePattern, DocumentChunkRow,
+                      ReviewGradeLog, LearningCoachingTurn, LearningWorkspaceContext,
+                      LearningStudyPlan, LearningStudyPlanStep):
             model.__table__.create(self.engine)
         book = (ROOT / "corpus/数据结构教材.md").read_text(encoding="utf-8")
         # 使用库导出中的实际切片形态（教材入库会合并段落边界）。
@@ -859,6 +865,573 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         section = next(s for chapter in status["chapters"] for s in chapter["sections"] if s["section_uid"] == uid)
         self.assertEqual([m["method"] for m in section["methods"] if m["progress"]["verification_status"] == "verified"], ["inorder"])
         self.assertNotEqual(section["progress"]["verification_status"], "verified")
+
+    async def test_receipt_coaching_bfs_and_recursive_inorder(self):
+        self.load_textbook_snapshot()
+        from app.services.learning_traversal_diagnosis import traversal_preview
+
+        for method, goal_text, family in (
+            ("bfs", "复习 6.3 图的广度优先遍历（BFS），完成独立验证", "bfs"),
+            ("inorder", "复习 5.3 二叉树的中序遍历，完成独立验证", "tree"),
+        ):
+            with self.subTest(method=method):
+                goal = await self.confirm(await self.goal(goal_text))
+                step = (await self.route(goal))["next_step"]
+                self.assertEqual(step["method"], method)
+                run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+                while next(row for row in run["activities"] if row["id"] == run["current_activity_id"])["mode"] == "learn":
+                    run = await self.ack((await self.enter(run))["run"])
+                run = (await self.enter(run))["run"]
+                attempt = next(row["attempt"]["id"] for row in run["activities"] if row["id"] == run["current_activity_id"])
+                endpoint = f"attempts/{attempt}/workspace-coaching"
+                history = f"runs/{run['id']}/workspace-coaching"
+                first = {"message": "这题为什么错？别给完整答案。", "request_id": str(uuid4())}
+                await self.req(endpoint, first, 409)
+                run = await self.answer(run, wrong=True, method=method)
+                before = await self.req(f"runs/{run['id']}")
+                grades = self.session.query(ExerciseRecord).count()
+                diagnosis = await self.req(endpoint, first)
+                self.assertEqual(await self.req(endpoint, first), diagnosis)
+                await self.req(endpoint, {**first, "message": "另一条消息"}, 409)
+                self.assertEqual((diagnosis["evidence"]["method"], diagnosis["evidence"]["position"]), (method, 1))
+                self.assertTrue(diagnosis["evidence"]["question"])
+                self.assertIn("无法确认当时是怎样推导", diagnosis["reply"])
+                self.assertEqual(diagnosis.get("proposal"), "retry_practice")
+                self.assertNotIn("correct_answer", json.dumps(diagnosis))
+
+                preview = await self.req(endpoint, {"message": "先讲一下，再给我一道变式。", "request_id": str(uuid4())})
+                self.assertIn("无法确认当时是怎样推导", preview["reply"])
+                self.assertEqual((preview["focus"], len(preview["preview"]["options"])), ("preview", 4))
+                self.assertNotIn("expected", json.dumps(preview))
+                # 新客户端不携带历史，只发送续问。上下文与变式仍可通过服务端记录恢复。
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                             base_url=self.client.base_url) as fresh:
+                    restored = await fresh.get(history)
+                    self.assertEqual(restored.status_code, 200)
+                    self.assertEqual(restored.json()["turns"], [diagnosis, preview])
+                    followup = await fresh.post(endpoint, json={"message": "怎么推？", "request_id": str(uuid4())})
+                    self.assertEqual(followup.status_code, 200)
+                    self.assertEqual(followup.json()["focus"], "preview")
+                    self.assertIn("队首" if method == "bfs" else "左子树", followup.json()["reply"])
+                _, _, correct_option = traversal_preview(family, attempt)
+                wrong_option = next(key for key in "ABCD" if key != correct_option)
+                for option, expected in ((wrong_option, "还不对"), (correct_option, "答对了")):
+                    practice = await self.req(endpoint, {"message": f"变式选 {option}", "request_id": str(uuid4())})
+                    self.assertIn(expected, practice["reply"])
+                original = await self.req(endpoint, {"message": "回到原题，为什么错？", "request_id": str(uuid4())})
+                self.assertEqual(original["evidence"], diagnosis["evidence"])
+                self.assertEqual(original["focus"], "receipt")
+                self.assertEqual(await self.req(f"runs/{run['id']}"), before)
+                self.assertEqual(self.session.query(ExerciseRecord).count(), grades)
+
+                self.uid = 102
+                try:
+                    await self.req(history, status=404)
+                    await self.req(endpoint, first, 404)
+                finally:
+                    self.uid = 101
+
+                run = await self.req(f"attempts/{attempt}/retry-practice", self.cmd(run))
+                supplement = await self.enter(run)
+                self.assertNotEqual(supplement["content"]["question_description"], diagnosis["evidence"]["question"])
+                run = await self.answer(supplement["run"], method=method)
+                check_versions = set()
+                for _ in range(2):
+                    run = (await self.enter(run))["run"]
+                    row = next(a for a in run["activities"] if a["id"] == run["current_activity_id"])
+                    self.assertEqual(row["mode"], "independent_check")
+                    self.assertFalse(row["attempt"]["assisted"])
+                    check_versions.add(row["resource_version"])
+                    await self.req(history, status=409)
+                    await self.req(endpoint, first, 409)
+                    run = await self.answer(run, method=method)
+                self.assertEqual((len(check_versions), run["phase"], run["independent_passed"]), (2, "verified", 2))
+                self.assertEqual(len((await self.req(history))["turns"]), 6)
+
+    async def test_open_workspace_explains_then_gives_a_persistent_ungraded_variant(self):
+        endpoint = "workspace/discussion"
+        history = endpoint + "?course_id=10"
+
+        def message(text, **fields):
+            return dict(course_id=10, request_id=str(uuid4()), message=text, **fields)
+
+        before = await self.req("runs?summary=true")
+        grades = self.session.query(ExerciseRecord).count()
+        self.assertEqual((await self.req(endpoint, message("带我复习 BFS"))), {"handled": False})
+        self.assertEqual((await self.req(endpoint, message("讲讲排序"))), {"handled": False})
+        self.assertIn("想练", (await self.req(endpoint, message("给我一道题")))["reply"])
+        prior = None
+        for topic, text, explanation, hint in (
+            ("bfs_marking", "先讲讲入队标记，再给我一道题", "顶点首次入队就标记", "避免经不同路径反复入队"),
+            ("inorder", "先讲讲中序遍历，别给完整答案，再给我一道题", "左子树 → 当前节点 → 右子树", "再访问子树的根"),
+        ):
+            with self.subTest(topic=topic):
+                submission = message(text)
+                result = await self.req(endpoint, submission)
+                self.assertEqual(result, await self.req(endpoint, submission))
+                turn = result["turn"]
+                self.assertEqual(turn["topic"], topic)
+                self.assertIn(explanation, turn["reply"])
+                self.assertTrue(turn["source"]["url"].startswith("https://"))
+                self.assertEqual(turn["active_preview"], turn["id"])
+                self.assertEqual(len(turn["preview"]["options"]), 4)
+                self.assertNotIn("_practice", json.dumps(result))
+                await self.req(endpoint, {**submission, "message": "讲讲其他内容"}, 409)
+                if prior:
+                    await self.req(endpoint, message("变式选 A", preview_id=prior["id"]), 409)
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                             base_url=self.client.base_url) as fresh:
+                    restored = await fresh.get(history)
+                    self.assertEqual(restored.json()["turns"][-1], turn)
+                    response = await fresh.post(endpoint, json=message("怎么推？"))
+                    self.assertEqual(response.status_code, 200, response.text)
+                    self.assertIn(hint, response.json()["turn"]["reply"])
+                    self.assertEqual(response.json()["turn"]["active_preview"], turn["id"])
+                await self.req(endpoint, message("变式选 A", preview_id=turn["id"]))
+                self.assertEqual(await self.req(endpoint, message("能讲一下红黑树的性质吗？")), {"handled": False})
+                prior = turn
+        self.assertEqual(await self.req("runs?summary=true"), before)
+        self.assertEqual(self.session.query(ExerciseRecord).count(), grades)
+        self.uid = 102
+        try:
+            self.assertEqual(await self.req(history), {"turns": []})
+            await self.req(endpoint, message("变式选 A", preview_id=prior["id"]), 409)
+        finally:
+            self.uid = 101
+        self.assertEqual(len((await self.req(history))["turns"]), 6)
+
+        self.load_textbook_snapshot()
+        confirmed = await self.confirm(await self.goal("复习 6.3 图的广度优先遍历（BFS），完成独立验证"))
+        step = (await self.route(confirmed))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(confirmed, step)))
+        while next(row for row in run["activities"] if row["id"] == run["current_activity_id"])["mode"] == "learn":
+            run = await self.ack((await self.enter(run))["run"])
+        run = await self.answer((await self.enter(run))["run"])
+        await self.enter(run)
+        await self.req(history, status=409)
+        await self.req(endpoint, message("先讲讲 BFS 入队标记，再给我一道题"), 409)
+
+    async def test_course_plan_advances_from_bfs_verification_to_dfs_reading(self):
+        self.load_textbook_snapshot()
+        graph, _ = textbook_snapshot()
+        with patch("app.services.learning_course_status_service.load_scope", new=AsyncMock(return_value=(None, graph, {}))):
+            plan = await self.req("study-plans/draft", {"course_id": 10, "goal": "6.3 图的遍历"})
+            self.assertEqual([item["method"] for item in plan["steps"]], ["bfs", "dfs"])
+            bfs, dfs = plan["steps"]
+            self.assertTrue(dfs["reading_only"])
+            await self.req(f"study-plans/{plan['plan_id']}/confirm", {})
+
+            async def begin(step, reading=False):
+                navigation = await self.req("navigation/resolve", {
+                    "course_id": 10, "section_uid": step["section_uid"], "method": step["method"],
+                    "capability_id": step["capability_id"],
+                })
+                self.assertIsNone(navigation["existing_run"])
+                self.assertEqual(navigation["target"]["method"], step["method"])
+                goal = await self.goal(navigation["target"]["goal_text"])
+                self.assertEqual(goal["plan"]["method"], step["method"])
+                confirmed = await self.confirm(goal, accept_reading_only=True) if reading else await self.confirm(goal)
+                row = (await self.route(confirmed))["next_step"]
+                return await self.adopt(await self.req("runs", self.create_body(confirmed, row)))
+
+            run = await begin(bfs)
+            for _ in range(5):
+                if run["status"] == "completed":
+                    break
+                activity = await self.enter(run)
+                run = activity["run"]
+                row = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+                run = await self.ack(run) if row["mode"] == "learn" else await self.answer(run)
+            self.assertEqual(run["independent_passed"], 2)
+            updated = await self.req(f"study-plans/{plan['plan_id']}")
+            self.assertEqual((updated["progress"]["completed"], updated["next_step"]["method"]), (1, "dfs"))
+            await self.req("navigation/resolve", {"course_id": 10, "section_uid": dfs["section_uid"],
+                           "capability_id": bfs["capability_id"], "method": "dfs"}, 409)
+            exact = await self.req("navigation/resolve", {"course_id": 10, "section_uid": bfs["section_uid"],
+                                   "capability_id": bfs["capability_id"], "method": "bfs"})
+            self.assertEqual(exact["existing_run"]["id"], run["id"])
+            dfs_run = await begin(dfs, reading=True)
+            while dfs_run["status"] == "active":
+                dfs_run = await self.ack((await self.enter(dfs_run))["run"])
+            self.assertEqual((dfs_run["phase"], dfs_run["independent_passed"]), ("learned", 0))
+            read = await self.req(f"study-plans/{plan['plan_id']}")
+            self.assertEqual(read["progress"]["completed"], 2)
+            self.assertEqual(read["steps"][1]["progress"]["verification_status"], "not_available")
+            status = await self.req("courses/status", {"course_id": 10})
+            section = next(row for chapter in status["chapters"] for row in chapter["sections"]
+                           if row["section_uid"] == bfs["section_uid"])
+            self.assertNotEqual(section["progress"]["verification_status"], "verified")
+
+    async def test_workspace_combines_discussion_artifacts_formal_goal_and_receipt(self):
+        self.load_textbook_snapshot()
+        endpoint = "workspace/conversation"
+        history = endpoint + "?course_id=10"
+
+        def message(text, **fields):
+            return {"course_id": 10, "request_id": str(uuid4()), "message": text, **fields}
+
+        discussion = (await self.req(endpoint, message("先讲讲入队标记，再给我一道题")))["turn"]
+        trace = message("核对步骤 BFS\n边：A-B,A-C\n起点：A\n第2步：空")
+        artifact = await self.req(endpoint, trace)
+        self.assertEqual(artifact["kind"], "artifact")
+        self.assertEqual(artifact, await self.req(endpoint, trace))
+        with patch("app.services.learning_drawing_service.PlanningClient.extract_drawing_intent",
+                   new=AsyncMock(return_value={"success": True, "draft": {
+                       "status": "intent", "edges": [["A", "B"], ["A", "C"]], "start": "A", "target": None,
+                   }})):
+            drawing = await self.req(endpoint, message("从 A 开始画 A-B、A-C 的 BFS 图"))
+        self.assertEqual(drawing["artifact"]["result"]["graph"]["vertices"], ["A", "B", "C"])
+        self.assertEqual((await self.req(history))["artifacts"], [artifact["artifact"], drawing["artifact"]])
+        direct = await self.req(endpoint, message("复习中序遍历"))
+        self.assertEqual((direct["kind"], direct["goal_session"]["plan"]["method"]), ("goal", "inorder"))
+        self.assertEqual((await self.req(history))["focus"]["goal_session_id"], direct["goal_session"]["id"])
+        transition = {"course_id": 10, "turn_id": discussion["id"]}
+        self.assertEqual(await self.req("runs?summary=true"), [])
+        handoff = await self.req(endpoint + "/transition", transition)
+        self.assertEqual(handoff["kind"], "goal")
+        session = handoff["goal_session"]
+        self.assertEqual((await self.req(endpoint + "/transition", transition))["goal_session"]["id"], session["id"])
+        self.assertEqual(await self.req("runs?summary=true"), [])
+        self.assertEqual((await self.req(history))["focus"]["goal_session_id"], session["id"])
+
+        goal = await self.confirm(session)
+        step = (await self.route(goal))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+        self.assertEqual((await self.req(history))["focus"]["run_id"], run["id"])
+        self.assertEqual((await self.req(endpoint + "/transition", transition))["run_id"], run["id"])
+        while next(row for row in run["activities"] if row["id"] == run["current_activity_id"])["mode"] == "learn":
+            run = await self.ack((await self.enter(run))["run"])
+        run = (await self.enter(run))["run"]
+        receipt_id = next(row["attempt"]["id"] for row in run["activities"] if row["id"] == run["current_activity_id"])
+        run = await self.answer(run, wrong=True)
+        coaching = await self.req(endpoint, message("这题为什么错？", run_id=run["id"], attempt_id=receipt_id))
+        self.assertEqual(coaching["kind"], "coaching")
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=self.client.base_url) as fresh:
+            restored = (await fresh.get(history)).json()
+            self.assertEqual(restored["focus"]["attempt_id"], receipt_id)
+            self.assertEqual(restored["discussion"], [discussion])
+            self.assertEqual(restored["coaching"], [coaching["turn"]])
+            self.assertEqual(restored["artifacts"], [artifact["artifact"], drawing["artifact"]])
+            followup = await fresh.post(endpoint, json=message("给我一道变式", run_id=run["id"], attempt_id=receipt_id))
+            self.assertIn("preview", followup.json()["turn"])
+        self.uid = 102
+        try:
+            self.assertEqual((await self.req(history))["discussion"], [])
+            await self.req(history + "&run_id=" + run["id"], status=404)
+            await self.req(endpoint + "/transition", transition, 404)
+        finally:
+            self.uid = 101
+        await self.enter(run)
+        restricted = await self.req(history)
+        self.assertTrue(restricted["restricted"])
+        self.assertFalse(restricted["discussion"] or restricted["coaching"] or restricted["artifacts"])
+        await self.req(endpoint, trace, 409)
+
+    async def test_workspace_answers_own_problem_and_restores_a_missing_condition(self):
+        self.load_textbook_snapshot()
+        path = "workspace/conversation"
+        history = path + "?course_id=10"
+        counts = (self.session.query(ExerciseRecord).count(), self.session.query(ReviewItem).count())
+
+        def message(text):
+            return dict(course_id=10, request_id=str(uuid4()), message=text)
+
+        first = message("线性探测，依次插入26、12、62，问62的下标？")
+        request = await self.req(path, first)
+        draft = request["artifact"]
+        self.assertEqual(draft["type"], "problem_answer")
+        self.assertEqual(draft["result"]["missing"], "hash_size")
+        self.assertNotIn("_question", draft["result"])
+        self.assertEqual(await self.req(path, first), request)
+        self.assertEqual((await self.req(history))["artifacts"], [draft])
+        self.uid = 102
+        try:
+            self.assertEqual((await self.req(history))["artifacts"], [])
+            self.assertEqual((await self.req(path, message("表长是 7")))["kind"], "unhandled")
+        finally:
+            self.uid = 101
+        answered = (await self.req(path, message("表长是 7")))["artifact"]
+        self.assertEqual(answered["result"]["status"], "answered")
+        self.assertIn("62 写入下标 **0**", answered["result"]["reply"])
+        queue = await self.req(path, message("循环队列容量3，依次入队1、入队2、出队、入队4。第4步后 rear 是多少？"))
+        self.assertIn("**rear = 0**", queue["artifact"]["result"]["reply"])
+        hint = await self.req(path, message("KMP 模式串是 ABABA，求 next[5]，只给提示。"))
+        self.assertEqual(hint["artifact"]["result"]["status"], "hint")
+        self.assertNotIn("= 3", hint["artifact"]["result"]["reply"])
+        self.assertEqual(await self.req("runs?summary=true"), [])
+        self.assertEqual((self.session.query(ExerciseRecord).count(), self.session.query(ReviewItem).count()), counts)
+
+        goal = await self.confirm(await self.goal("复习 1.4 时间复杂度"))
+        run = await self.adopt(await self.req("runs", self.create_body(goal, (await self.route(goal))["next_step"])))
+        while True:
+            run = (await self.enter(run))["run"]
+            current = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+            if current["mode"] == "independent_check":
+                break
+            run = await self.ack(run) if current["mode"] == "learn" else await self.answer(run, method="")
+        await self.req(path, message("表长7，线性探测，依次插入26、12、62。62 落在哪？"), 409)
+        protected = await self.req(history)
+        self.assertTrue(protected["restricted"])
+        self.assertEqual(protected["artifacts"], [])
+
+    async def test_workspace_specific_problem_answers_all_parts_and_binds_same_topic_followup(self):
+        self.load_textbook_snapshot()
+        path = "workspace/conversation"
+        history = path + "?course_id=10"
+
+        def message(text):
+            return dict(course_id=10, request_id=str(uuid4()), message=text)
+
+        hash_turn = await self.req(path, message(
+            "哈希表有 11 个槽，线性探测，先插 32、再插 43、接着插 54 和 65。"
+            "54 存哪？插入到54为止共发生几次冲突？"))
+        computed = hash_turn["artifact"]["result"]
+        self.assertEqual(computed["parts"], ["关键字 54 的落点", "插入至 54 的累计冲突"])
+        self.assertIn("54 写入下标 **1**", computed["reply"])
+        self.assertIn("累计冲突共 **3 次**", computed["reply"])
+        self.assertNotIn("插入 65", computed["reply"])
+
+        queue = await self.req(path, message(
+            "循环队列容量3，依次入队1、入队2、出队。第2步和第3步后的 count 分别是多少？"))
+        self.assertEqual(queue["artifact"]["result"]["parts"], ["第 2 步 count", "第 3 步 count"])
+
+        start = await self.req(path, message("KMP 的模式串 P=ABABACA，为什么 next[6] 是 2？"))
+        initial = start["artifact"]["result"]
+        self.assertEqual(initial["parts"], ["next[6]"])
+        self.assertNotIn("_facts", initial)
+        self.assertIn("**next[6] = 4**", initial["reply"])
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=self.client.base_url) as fresh:
+            restored = (await fresh.get(history)).json()
+            self.assertEqual(restored["artifacts"][-1], start["artifact"])
+            follow_up = message("那 next[5] 呢？")
+            repeated = await fresh.post(path, json=follow_up)
+            self.assertEqual(repeated.status_code, 200, repeated.text)
+        result = repeated.json()["artifact"]["result"]
+        self.assertEqual(result["parts"], ["next[5]"])
+        self.assertIn("**next[5] = 3**", result["reply"])
+        self.assertEqual(await self.req(path, follow_up), repeated.json())
+
+        self.uid = 102
+        try:
+            self.assertEqual((await self.req(history))["artifacts"], [])
+            their_result = (await self.req(path, message("那 next[5] 呢？")))["artifact"]["result"]
+            self.assertEqual(their_result["missing"], "pattern")
+        finally:
+            self.uid = 101
+        await self.req(path, message("先讲讲入队标记"))
+        await self.req(path, message("那 next[3] 呢？"), 409)
+        self.assertEqual(await self.req("runs?summary=true"), [])
+
+    async def test_course_workspace_all_sections_have_visible_sources_and_ungraded_previews(self):
+        index = self.load_textbook_snapshot()
+        path = "workspace/conversation"
+        sections = (await self.req("workspace/discussion/sections?course_id=10"))["sections"]
+        self.assertEqual({row["name"]: row["uid"] for row in sections},
+                         {name: node["uid"] for name, node in index.sections.items()})
+        self.assertEqual(len({row["name"].split(".")[0] for row in sections}), 8)
+        grade_count = self.session.query(ExerciseRecord).count()
+        review_count = self.session.query(ReviewItem).count()
+        for row in sections:
+            with self.subTest(section=row["name"]):
+                message = dict(course_id=10, request_id=str(uuid4()), message=f"讲讲 {row['name']}，再给我一道题")
+                result = await self.req(path, message)
+                self.assertIn("turn", result, result)
+                turn = result["turn"]
+                self.assertEqual(turn["section"]["uid"], row["uid"])
+                self.assertEqual(turn["section"]["method"], "")
+                chunk = self.session.get(DocumentChunkRow, turn["source"]["chunk_id"])
+                self.assertTrue(chunk.is_public)
+                self.assertEqual(chunk.chunk_metadata["chapter_path"].split(" > ")[-1], row["name"])
+                self.assertIn("本节自测范围", turn["reply"])
+                self.assertEqual(len(turn["preview"]["options"]), 4)
+                self.assertEqual(result, await self.req(path, message))
+                original = self.session.get(LearningDiscussionTurn, (101, 10, turn["id"]))
+                answer = original.result["_practice"]["answer"]
+                self.assertNotIn("variant_id", json.dumps(result))
+                graded = await self.req(path, dict(course_id=10, request_id=str(uuid4()),
+                                                  message=f"变式选 {answer}", preview_id=turn["id"]))
+                self.assertEqual(graded["turn"]["reply"], "变式答对了。")
+        self.assertEqual(await self.req("runs?summary=true"), [])
+        self.assertEqual(self.session.query(ExerciseRecord).count(), grade_count)
+        self.assertEqual(self.session.query(ReviewItem).count(), review_count)
+
+    async def test_course_workspace_transitions_across_eight_chapters_without_reusing_previews(self):
+        self.load_textbook_snapshot()
+        path = "workspace/conversation"
+        for code in ("1.4", "2.3", "3.1", "4.3", "5.7", "6.1", "7.4", "8.6"):
+            with self.subTest(section=code):
+                result = await self.req(path, dict(course_id=10, request_id=str(uuid4()),
+                                                   message=f"讲讲 {code}，再给我一道题"))
+                turn = result["turn"]
+                original = self.session.get(LearningDiscussionTurn, (101, 10, turn["id"]))
+                seen = original.result["_practice"]["variant_id"]
+                transition = dict(course_id=10, turn_id=turn["id"])
+                handoff = await self.req(path + "/transition", transition)
+                self.assertEqual(handoff["kind"], "goal")
+                goal = await self.confirm(handoff["goal_session"])
+                step = (await self.route(goal))["next_step"]
+                self.assertEqual(step["capability"]["section_uid"], turn["section"]["uid"])
+                run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+                resumed = await self.req(path + "/transition", transition)
+                self.assertEqual(resumed, {"kind": "resume", "run_id": run["id"]})
+                checked = set()
+                while run["current_activity_id"]:
+                    entry = await self.enter(run)
+                    run = entry["run"]
+                    activity = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+                    if activity["mode"] == "learn":
+                        run = await self.ack(run)
+                        continue
+                    if activity["mode"] == "independent_check":
+                        attempt = self.session.get(LearningAttempt, activity["attempt"]["id"])
+                        resource = self.session.get(LearningResource, attempt.resource_id)
+                        checked.add(resource.content["variant_id"])
+                        locked = await self.req(path + "?course_id=10")
+                        self.assertTrue(locked["restricted"])
+                        await self.req(path, dict(course_id=10, request_id=str(uuid4()),
+                                                  message="怎么推？"), 409)
+                    run = await self.answer(run, method="")
+                self.assertEqual(run["independent_passed"], 2)
+                self.assertEqual(len(checked), 2)
+                self.assertNotIn(seen, checked)
+
+    async def test_checkpoint_coaching_repairs_three_topics_and_projects_independent_evidence(self):
+        index = self.load_textbook_snapshot()
+        graph, _ = textbook_snapshot()
+        loader = patch("app.services.learning_course_status_service.load_scope",
+                       new=AsyncMock(return_value=(None, graph, {})))
+        loader.start()
+        self.addCleanup(loader.stop)
+        path = "workspace/conversation"
+        for goal_text, method, code in (
+            ("复习 3.3 队列的定义与实现", "circular_queue", "3.3"),
+            ("复习 4.1 KMP 的 next 数组", "kmp_next", "4.1"),
+            ("复习 7.4 哈希表", "hash_probe", "7.4"),
+        ):
+            with self.subTest(topic=method):
+                goal = await self.confirm(await self.goal(goal_text))
+                step = (await self.route(goal))["next_step"]
+                run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+                while next(row for row in run["activities"] if row["id"] == run["current_activity_id"])["mode"] == "learn":
+                    run = await self.ack((await self.enter(run))["run"])
+                opened = await self.enter(run)
+                run = opened["run"]
+                current = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+                self.assertEqual(current["mode"], "practice")
+                attempt_id = current["attempt"]["id"]
+                resource = self.session.get(LearningResource, self.session.get(LearningAttempt, attempt_id).resource_id)
+                content = resource.content
+                if method == "kmp_next":
+                    lengths = " ".join(["0", *(str(value - 1) for value in content["source"]["instance"]["next"][1:])])
+                    wrong = next(key for key, value in content["question_options"].items() if value == lengths)
+                else:
+                    parts = content["question_answer"].split(",")
+                    parts[0] = "9" if parts[0] != "9" else "8"
+                    wrong = ",".join(parts)
+                issue = checkpoint_issue(content, wrong)
+                self.assertIsNotNone(issue)
+                self.assertIsNotNone(issue.expected)
+                result = await self.req(f"attempts/{attempt_id}/submit", self.cmd(run, answer=wrong))
+                run = result["run"]
+                self.assertEqual(result["receipt"]["status"], "synced")
+                self.assertTrue(result["can_retry_practice"])
+                graded_before = self.session.query(ExerciseRecord).count()
+
+                def message(text):
+                    return dict(course_id=10, request_id=str(uuid4()), message=text, run_id=run["id"], attempt_id=attempt_id)
+
+                question = message("这题哪一步错了？先给我一个提示。")
+                diagnosis = await self.req(path, question)
+                self.assertEqual(diagnosis, await self.req(path, question))
+                turn = diagnosis["turn"]
+                self.assertEqual(turn["evidence"]["method"], method)
+                self.assertEqual(turn["evidence"]["checkpoint"], issue.label)
+                self.assertNotIn("expected", turn["evidence"])
+                self.assertIsNone(turn["repair"]["correct"])
+                updated = await self.req(path, message(f"修正填 {issue.expected + 80}"))
+                self.assertFalse(updated["turn"]["repair"]["correct"])
+                fixed = await self.req(path, message(f"修正填 {issue.expected}"))
+                self.assertTrue(fixed["turn"]["repair"]["correct"])
+                preview_request = message("给我一道变式。")
+                preview = (await self.req(path, preview_request))["turn"]
+                _, _, expected = checkpoint_preview(method, issue, f"{attempt_id}:{preview_request['request_id']}")
+                self.assertIn("preview", preview)
+                self.assertNotIn("_preview_request", preview)
+                history = await self.req(path + f"?course_id=10&run_id={run['id']}")
+                self.assertEqual(history["coaching"][-1], preview)
+                await self.req(path, {**message(f"变式选 {expected}"), "coaching_preview_id": str(uuid4())}, 409)
+                replied = await self.req(path, {**message(f"变式选 {expected}"),
+                                                "coaching_preview_id": preview_request["request_id"]})
+                self.assertEqual(replied["turn"]["reply"], "变式答对了。")
+                self.assertEqual(self.session.query(ExerciseRecord).count(), graded_before)
+                self.uid = 102
+                try:
+                    await self.req(path, preview_request, 404)
+                finally:
+                    self.uid = 101
+
+                section_uid = next(node["uid"] for name, node in index.sections.items() if name.startswith(code + " "))
+                before = await self.req("navigation/resolve", {"course_id": 10, "section_uid": section_uid})
+                self.assertEqual(before["existing_run"]["id"], run["id"])
+                course = await self.req("courses/status", {"course_id": 10})
+                section = next(row for chapter in course["chapters"] for row in chapter["sections"]
+                               if row["section_uid"] == section_uid)
+                self.assertIn(issue.label, section["recommendation"]["reason_text"])
+                self.assertEqual(section["evidence"]["checkpoint_feedback"]["attempt_id"], attempt_id)
+                run = await self.req(f"attempts/{attempt_id}/retry-practice", self.cmd(run))
+                run = await self.answer((await self.enter(run))["run"], method="")
+                seen = {content["variant_id"]}
+                for _ in range(2):
+                    opened = await self.enter(run)
+                    run = opened["run"]
+                    current = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+                    check = self.session.get(LearningResource, self.session.get(
+                        LearningAttempt, current["attempt"]["id"]).resource_id).content
+                    if method != "kmp_next":
+                        self.assertEqual(check["checkpoint_skill"], issue.skill)
+                        self.assertEqual(opened["content"]["field_input"], "integer")
+                        self.assertNotIn("question_answer", opened["content"])
+                    variant = check["variant_id"]
+                    self.assertNotIn(variant, seen)
+                    seen.add(variant)
+                    self.assertTrue((await self.req(path + "?course_id=10"))["restricted"])
+                    run = await self.answer(run, method="")
+                outcome = run["learning_outcome"]
+                self.assertEqual((run["phase"], outcome["passed"], outcome["required"]), ("verified", 2, 2))
+                self.assertEqual(outcome["last_difficulty"]["attempt_id"], attempt_id)
+                self.assertTrue(outcome["verified_action"] and outcome["unverified"] and outcome["next_action"])
+                course = await self.req("courses/status", {"course_id": 10})
+                section = next(row for chapter in course["chapters"] for row in chapter["sections"]
+                               if row["section_uid"] == section_uid)
+                self.assertEqual(section["status"], "verified")
+                self.assertIsNone(section["recommendation"])
+
+    async def test_course_workspace_preserves_method_limits_and_current_source_access(self):
+        self.load_textbook_snapshot()
+        path = "workspace/conversation"
+
+        async def ask(text, **fields):
+            return await self.req(path, dict(course_id=10, request_id=str(uuid4()), message=text, **fields))
+
+        for method, message in (("dfs", "讲讲 DFS，再给我一道题"), ("dijkstra", "讲讲 Dijkstra，再给我一道题")):
+            turn = (await ask(message))["turn"]
+            self.assertEqual(turn["section"]["method"], method)
+            self.assertNotIn("preview", turn)
+            self.assertIn("教材摘读", turn["reply"])
+            self.assertIn("暂无与它匹配的自测", turn["reply"])
+        self.assertIn("多个小节", (await ask("讲讲 2.3 和 8.5"))["reply"])
+        self.assertIn("没有 9.8", (await ask("讲讲 9.8"))["reply"])
+        turn = (await ask("讲讲 7.4 哈希表，再给我一道题"))["turn"]
+        self.uid = 102
+        self.assertEqual((await self.req(path + "?course_id=10"))["discussion"], [])
+        await self.req(path + "/transition", dict(course_id=10, turn_id=turn["id"]), 404)
+        self.uid = 101
+        chunk = self.session.get(DocumentChunkRow, turn["source"]["chunk_id"])
+        chunk.is_public = False
+        chunk.owner_id = 102
+        self.session.commit()
+        self.assertNotIn(turn["id"], {row["id"] for row in (await self.req(path + "?course_id=10"))["discussion"]})
+        await self.req(path + "/transition", dict(course_id=10, turn_id=turn["id"]), 409)
 
     async def test_workspace_blocks_explicitly_incompatible_trace_rules_even_if_model_calls_trace(self):
         from app.services.learning_workspace_copilot import _recent

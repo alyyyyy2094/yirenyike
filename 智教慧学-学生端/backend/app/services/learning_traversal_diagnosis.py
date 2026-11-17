@@ -5,6 +5,7 @@ from app.services.learning_example_algorithms import bfs_trace
 from app.services.learning_external_exercises import bfs_exercise_answer
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_section_rules import _BinNode, _inorder, _levelorder, _postorder, _preorder
+from app.services.learning_trace_evidence import TreeChildren, inorder_trace
 
 
 SKILLS = {
@@ -76,32 +77,61 @@ def _tree_checks(rng, mode):
     ]
 
 
-def traversal_context(content, evidence):
+def traversal_comparison(content, answer, reference_answer):
+    """按冻结规则核对已提交的序列，返回首个可观察差异的位置。"""
     family = traversal_family(content)
     instance = content["source"]["instance"]
-    focus = evidence[-1]
-    rng = Random(f"traversal-diagnosis.v1:{focus['evidence_id']}")
     if family == "bfs":
         order, steps = bfs_trace([tuple(map(str, edge)) for edge in instance["edges"]], "1")
         form = (content.get("external_exercise") or {}).get("form", "visit_order")
         recomputed = bfs_exercise_answer(form, order, steps)
-        checks = _bfs_checks(rng)
+    elif instance["mode"] == "in" and (diagram := content.get("diagram")):
+        nodes = {node["id"]: {"left": None, "right": None} for node in diagram["nodes"]}
+        for edge in diagram["edges"]:
+            side = {"0": "left", "1": "right"}[edge["label"]]
+            if nodes[edge["from"]][side] is not None or edge["to"] not in nodes:
+                raise ValueError("冻结树形含有无效的子树")
+            nodes[edge["from"]][side] = edge["to"]
+        tree = {node: TreeChildren(**pair) for node, pair in nodes.items()}
+        recomputed = " ".join(event["node"] for event in inorder_trace(diagram["root"], tree)
+                              if event["action"] == "visit")
     else:
-        mode = instance["mode"]
-        recomputed = " ".join(map(str, instance[mode]))
-        checks = _tree_checks(rng, mode)
+        recomputed = " ".join(map(str, instance[instance["mode"]]))
     expected = recomputed.replace(" → ", " ").split()
     if (content.get("external_exercise") or {}).get("form") == "tree_order":
-        reference = focus["reference_answer"].split(",")
-        selected = focus["answer"].split(",")
+        reference = reference_answer.split(",")
+        selected = answer.split(",")
     else:
         options = content["question_options"]
-        reference = options[focus["reference_answer"]].replace(" → ", " ").split()
-        selected = options[focus["answer"]].replace(" → ", " ").split()
+        reference = options[reference_answer].replace(" → ", " ").split()
+        selected = options[answer].replace(" → ", " ").split()
     if expected != reference:
         raise ValueError("遍历记录与参考答案不一致")
-    observation = f"原题选择 {' → '.join(selected)}，参考答案 {' → '.join(expected)}。"
     difference = next((i for i, (a, b) in enumerate(zip(selected, expected), 1) if a != b), None)
+    if difference is None and len(selected) != len(expected):
+        difference = min(len(selected), len(expected)) + 1
+    return selected, expected, difference
+
+
+def traversal_preview(family, receipt_id, *, discovery=False):
+    """复用审核过的四节点小测题面，预览只发布题目和选项。"""
+    rng = Random(f"workspace-coaching.v1:{receipt_id}")
+    if family == "bfs":
+        check = _bfs_checks(rng)[int(discovery)]
+        hint = SKILLS[check["skill_id"]][1]
+    else:
+        check = _tree_checks(rng, "in")[1]
+        hint = "用同一条中序规则处理左子树。在从左子树返回后，再访问子树的根。"
+    return {key: check[key] for key in ("question", "options")}, hint, check["expected"]
+
+
+def traversal_context(content, evidence):
+    family = traversal_family(content)
+    focus = evidence[-1]
+    selected, expected, difference = traversal_comparison(content, focus["answer"], focus["reference_answer"])
+    rng = Random(f"traversal-diagnosis.v1:{focus['evidence_id']}")
+    checks = _bfs_checks(rng) if family == "bfs" else _tree_checks(rng, content["source"]["instance"]["mode"])
+    observation = f"原题选择 {' → '.join(selected)}，参考答案 {' → '.join(expected)}。"
     if difference:
         observation += f"两者在第 {difference} 个位置首次不同。"
     skills = [dict(skill_id=key, title=SKILLS[key][0], prerequisite=SKILLS[key][1])

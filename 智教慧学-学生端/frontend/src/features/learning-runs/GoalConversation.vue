@@ -78,7 +78,7 @@ const examples = [
 
     <div v-if="goalSession?.pending" class="ws-note" aria-label="正在理解目标">
       <p role="status">目标已提交，正在等待结果。</p>
-      <button :disabled="resolving" @click="restoreSession">读取最新目标</button>
+      <button :disabled="resolving" @click="restoreSession()">读取最新目标</button>
     </div>
     <div v-else-if="goalSession?.status === 'clarify' && !goalSession?.plan" :class="conversation ? 'conversation-reply' : 'ws-note'" aria-label="补充学习目标">
       <p>{{ goalSession.question || '可以补充修改范围、顺序或方法。' }}</p>

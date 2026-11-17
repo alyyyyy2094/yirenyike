@@ -3,7 +3,6 @@ import { onMounted } from 'vue'
 import CourseStatusPanel from '@/features/study-plan/CourseStatusPanel.vue'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
 import { formatCapturedAt, sectionNavigationLocation } from '@/features/study-plan/model'
-import type { SectionStatus } from '@/api/studyPlan'
 
 const {
   router, courses, courseId, status, capturedAt, loading, statusError, windowDays,
@@ -11,7 +10,7 @@ const {
   loadCourses, loadStatus, setWindowDays, explainStatus,
 } = useStudyPlan()
 
-function openSection(section: SectionStatus) {
+function openSection(section: Parameters<typeof sectionNavigationLocation>[1]) {
   if (!courseId.value) return
   void router.push(sectionNavigationLocation(courseId.value, section))
 }

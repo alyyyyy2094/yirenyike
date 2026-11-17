@@ -631,6 +631,15 @@
 .conversation-starters strong { color: var(--text-primary); font-size: 14px; font-weight: 600; }
 .conversation-starters span { color: var(--text-tertiary); font-size: 12px; line-height: 1.55; }
 .conversation-starters { margin: 0; }
+.workspace-directory { display: grid; gap: 10px; justify-items: start; }
+.workspace-directory select { max-width: 100%; min-width: 0; }
+.learning-outcome { display: grid; gap: 4px 12px; margin: 12px 0; }
+.learning-outcome dt { color: var(--text-primary); font-weight: 600; }
+.learning-outcome dd { color: var(--text-secondary); margin: 0 0 7px; overflow-wrap: anywhere; }
+.workspace-directory select option, .workspace-directory select optgroup {
+  color: var(--text-primary);
+  background: var(--bg-container);
+}
 .conversation-grid .goal-conversation:empty { display: none; }
 .conversation-grid .focus-card, .conversation-grid .result-card { background: var(--bg-container); }
 .conversation-grid .focus-card .question { color: var(--text-primary); }

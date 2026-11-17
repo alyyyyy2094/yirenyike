@@ -14,13 +14,15 @@ from app.core.account_scope import visible
 from app.models.consolidation import ReviewItem
 from app.services.consolidation_service import LEARNING_RECALL
 from app.models.document_chunk import DocumentChunkRow
-from app.models.learning_run import LearningAttempt, LearningCatalog, LearningDiagnosis, LearningExposure, LearningResource, LearningRun
+from app.models.learning_run import (LearningAttempt, LearningCatalog, LearningDiagnosis, LearningDiscussionTurn,
+                                     LearningExposure, LearningResource, LearningRun)
 from app.models.question import Question
 from app.schemas.learning_goal import GoalCapabilityStep, GoalMaterialAnchor
 from app.schemas.learning_target import TargetCandidate
 from app.services.learning_capabilities import CAPABILITIES, capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
-from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_queue_exercise, adapt_tree_exercise
+from app.services.learning_checkpoint_coaching import CAPABILITY_METHODS, checkpoint_method, checkpoint_shape, focused_check
+from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_hash_exercise, adapt_queue_exercise, adapt_tree_exercise
 from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_verification_rules import (
@@ -363,6 +365,8 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         adapt_bfs_exercise(instance, content, exercise_form)
     if instance.capability_id == "queue.circular_counter" and mode == "practice":
         adapt_queue_exercise(content)
+    if instance.capability_id == "section.7.4" and mode == "practice":
+        adapt_hash_exercise(content)
     if study_track(instance.capability_id, method) == "tree":
         adapt_tree_exercise(content)
     if content.get("answer_fields") or exercise_form or instance.rule_id in ("queue.circular_counter.v1", "section.4.1.v1"):
@@ -453,7 +457,7 @@ async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate,
         return ConfirmedInputs(reading, [], tuple(materials))
     seen = await exposed_rule_variants(db, student, course.course_id)
     try:
-        needs_rule_practice = method or focus_id or study_track(candidate.capability_id, method)
+        needs_rule_practice = method or focus_id or _section_rule_practice(candidate.capability_id, method)
         variants = generate_variants(focus_id or candidate.capability_id, 6, seed, method=method or None,
                                      excluded=seen, minimum=3 if needs_rule_practice else 2)
     except ValueError:
@@ -482,6 +486,10 @@ async def _capability_readings(db, course, candidate, prepared: ConfirmedInputs,
             review_source="general-textbook-v1",
         ))
     return result
+
+
+def _section_rule_practice(capability_id, method):
+    return bool(study_track(capability_id, method) or capability_id == "section.7.4")
 
 
 async def prepare_general(db, course, student: int, candidate: TargetCandidate,
@@ -520,7 +528,7 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         from app.services.learning_goal_capabilities import FOCUS_BY_ID
         focus_label = FOCUS_BY_ID[focus_id].label
     track = study_track(candidate.capability_id, method)
-    needs_rule_practice = method or focus_id or track
+    needs_rule_practice = method or focus_id or _section_rule_practice(candidate.capability_id, method)
     practice = ([] if needs_rule_practice or reading_only else
                 await _practice_resources(db, course, candidate, capability, practice_limit))
     verification = not reading_only and has_verification_rule(candidate.capability_id)
@@ -612,4 +620,54 @@ async def exposed_rule_variants(db, student: int, course_id: int, *, except_acti
     ))).scalars()
     for values in recalls:
         seen.update(values or [])
+    preview_variant = LearningDiscussionTurn.result["_practice"]["variant_id"].as_string()
+    previews = await db.scalars(select(preview_variant).where(
+        LearningDiscussionTurn.stu_id == student,
+        LearningDiscussionTurn.course_id == course_id,
+        preview_variant.is_not(None),
+    ))
+    seen.update(previews)
     return seen
+
+
+async def focused_verification_resources(db, course, run, capability_id, skill, count, reserve):
+    """在学生确认补练时冻结同一检查点的新实例，保留额外的独立换题资源。"""
+    student, course_id = run.stu_id, run.course_id
+    method = CAPABILITY_METHODS[capability_id]
+    exposed = (await db.execute(select(LearningResource.content)
+        .join(LearningExposure, LearningExposure.resource_id == LearningResource.id)
+        .where(LearningExposure.stu_id == student, LearningResource.course_id == course_id))).scalars().all()
+    shapes = {checkpoint_shape(method, content["source"]["instance"]) for content in exposed
+              if checkpoint_method(content) == method}
+    if checkpoint_method(reserve.content) == method:
+        shapes.add(checkpoint_shape(method, reserve.content["source"]["instance"]))
+    seen = await exposed_rule_variants(db, student, course_id)
+
+    def suitable(instance):
+        data = instance.source["instance"]
+        shape = checkpoint_shape(method, data)
+        if shape in shapes or focused_check(method, data, skill) is None:
+            return False
+        shapes.add(shape)
+        return True
+
+    try:
+        instances = generate_variants(capability_id, count + 2, f"checkpoint:{run.id}:{skill}",
+                                      excluded=seen, minimum=count, suitable=suitable)
+    except ValueError:
+        return []
+    resources = []
+    for instance in instances:
+        question, label, answer, hint = focused_check(method, instance.source["instance"], skill)
+        content = instance_content(instance)
+        content.update(question_description=question, question_type="Fill_blanks", question_options={},
+                       question_answer=str(answer), question_explanation=f"复算后，{label}是 {answer}。",
+                       hint=hint, answer_fields=[label], field_input="integer", checkpoint_skill=skill)
+        resources.append(await _upsert_resource(
+            db, course=course, scope=run.scope,
+            code=f"checkpoint:{capability_id}:{instance.signature}:{skill}",
+            title=label + " · 独立验证", kind="question", content=content,
+            modes=["independent_check"], difficulty=instance.difficulty,
+            minutes=3, review_source="general-rule-v1",
+        ))
+    return resources

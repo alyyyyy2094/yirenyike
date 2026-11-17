@@ -42,7 +42,7 @@ class TraceInput(BaseModel):
     checkpoints: list[Checkpoint] = Field(default_factory=list, max_length=16)
 
 
-def _inorder_trace(root: str, children: dict[str, TreeChildren]) -> list[dict]:
+def inorder_trace(root: str, children: dict[str, TreeChildren]) -> list[dict]:
     nodes = {name: (pair.left, pair.right) for name, pair in children.items()}
     labels = {root, *nodes, *(node for pair in nodes.values() for node in pair if node is not None)}
     if len(labels) > 8:
@@ -101,7 +101,7 @@ def compare_trace(data: TraceInput) -> dict:
         if data.root is None or data.children is None or any(item is not None for item in (
                 data.edges, data.start, data.neighbor_order, data.capacity, data.operations)):
             raise ValueError("需要根节点与明确的左右孩子关系。")
-        steps = _inorder_trace(data.root, data.children)
+        steps = inorder_trace(data.root, data.children)
         fields = ("node", "visited", "stack")
         rule = "tree.inorder.recursion.v1"
         order = "左子树、根、右子树"

@@ -302,16 +302,17 @@ export function useLearningGoal(goal: Ref<string>, courseId: Ref<number | null>,
   }
 
   /** 刷新后按本人/课程恢复最近一次目标会话；不改写用户已输入的其他目标。 */
-  async function restoreSession() {
+  async function restoreSession(knownId?: string) {
     if (!courseId.value || resolving.value) return
     const pending = savedInitial(pendingGoalKey())
-    if (pending && !goal.value.trim() && !goalSession.value) {
+    if (!knownId && pending && !goal.value.trim() && !goalSession.value) {
       restoreGoalInput(pending.text)
       error.value = '上次目标提交的结果尚未确认，再次点击会沿用同一次提交。'
       return
     }
     let saved: { id?: string; goal?: string } | null = null
-    try {
+    if (knownId) saved = { id: knownId }
+    else try {
       const key = accountStorageKey(`goal-session:${courseId.value}`)
       if (!key) return
       // 旧版可能用账号 ID 或当前令牌作为键，读取后统一写回账号分区。

@@ -13,17 +13,19 @@ from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_run import (LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
-                                     LearningAgentCall, LearningAgentDecision)
+                                     LearningAgentCall, LearningAgentDecision, LearningWorkspaceContext)
 from app.models.question import Question
 from app.models.user import Student
 from app.schemas.practice import ExerciseRecordCreate
 from app.services.consolidation_service import PreferenceService, ReviewService
 from app.services.daily_service import DailyService
 from app.services.learning_catalog import SCOPE, digest, resource_version, verify_catalog
+from app.services.learning_checkpoint_coaching import (CAPABILITY_METHODS, CHECKED_ACTIONS, FOCUSED_PROOFS,
+                                                       checkpoint_issue, checkpoint_method)
 from app.services.learning_inorder_recall import exposed_review_resources
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
-from app.services.learning_general_resources import exposed_rule_variants, prepare_general
+from app.services.learning_general_resources import exposed_rule_variants, focused_verification_resources, prepare_general
 from app.services.learning_external_exercises import queue_deviation
 from app.services.learning_focus_guides import study_review_point
 from app.services.mastery_service import MasteryService
@@ -260,6 +262,15 @@ class LearningRunService:
         # 任务范围可能是知识点；诊断使用已确认小节或创建任务时解析出的归属。
         section_uid = ((confirmed.get("plan") or {}).get("scope") or {}).get("section_uid") \
             or (planning.get("target") or {}).get("section_uid")
+        policy = policy_for(run)
+        outcome = self._checkpoint_outcome(run, policy, activities, attempts, resources)
+        eligible = {
+            activity.id: resource for activity in activities
+            if (resource := resources.get(activity.resource_id)) and resource.reviewed
+            and resource.version == activity.resource_version
+            and (attempt := attempts.get(activity.id)) and attempt.status == "synced"
+            and attempt.correct is False and attempt.resource_version == resource.version
+        }
         return dict(source=source, confirmed_goal=confirmed or None, section_uid=section_uid,
                     planning_mode=(run.planning_input or {}).get("planning_mode", "rules" if self._is_general(run) else "agent"),
                     agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
@@ -268,7 +279,8 @@ class LearningRunService:
                     proposal=dict(decision_id=run.proposal["decision_id"], goal_summary=run.proposal["goal_summary"],
                                   activities=[dict(mode=a["mode"], title=next((r.title for r in resources.values() if r.id == a["candidate_id"]), "已审核资源"))
                                               for a in run.proposal["activities"]]) if run.proposal and run.status == "awaiting_confirmation" else None,
-                    planning_requests=run.planning_requests, completion_policy=policy_for(run), current_activity_id=current,
+                    planning_requests=run.planning_requests, completion_policy=policy, current_activity_id=current,
+                    learning_outcome=outcome,
                     explanation=self._explanation(run), diagnoses=[public_diagnosis(d) for d in diagnoses],
                     tutorings=[public_tutoring(t) for t in tutorings],
                     tutoring_budget=tutoring_usage(run, tutorings, activities, budget),
@@ -278,14 +290,60 @@ class LearningRunService:
                                      resource_version=a.resource_version,
                                      answer_format=self._answer_format(resources.get(a.resource_id)),
                                      diagnostic_check=(
-                                         traversal_family(resources[a.resource_id].content)
-                                         if run.scope.startswith("node:") and a.resource_id in resources
-                                         and resources[a.resource_id].reviewed
-                                         and resources[a.resource_id].version == a.resource_version
-                                         and a.id in attempts and attempts[a.id].status == "synced"
-                                         and attempts[a.id].correct is False else None
+                                         traversal_family(eligible[a.id].content)
+                                         if run.scope.startswith("node:") and a.id in eligible else None
                                      ),
+                                     checkpoint_method=(checkpoint_method(eligible[a.id].content) if a.id in eligible else None),
                                      attempt=self._receipt(attempts[a.id]) if a.id in attempts else None) for a in activities])
+
+    @staticmethod
+    def _checkpoint_outcome(run, policy, activities, attempts, resources):
+        method = CAPABILITY_METHODS.get(policy.get("capability_id"))
+        if not method or run.status not in ("completed", "ended", "blocked"):
+            return None
+        proofs = set()
+        tested_actions = {}
+        last_wrong = None
+        for activity in activities:
+            attempt = attempts.get(activity.id)
+            resource = resources.get(activity.resource_id)
+            if (not attempt or attempt.status != "synced" or not resource or not resource.reviewed
+                    or not (resource.version == attempt.resource_version == activity.resource_version)
+                    or checkpoint_method(resource.content) != method):
+                continue
+            if attempt.correct is False:
+                issue = checkpoint_issue(resource.content, attempt.answer)
+                if issue:
+                    last_wrong = {"attempt_id": attempt.id, "label": issue.label, "observation": issue.observation}
+            elif attempt.correct and not attempt.assisted and activity.mode == "independent_check" \
+                    and activity.status == "completed" and variant(resource):
+                proofs.add(variant(resource))
+                instance = resource.content["source"]["instance"]
+                targeted = FOCUSED_PROOFS.get(resource.content.get("checkpoint_skill"))
+                key = "next" if method == "kmp_next" else instance.get("ask")
+                if targeted:
+                    tested_actions[targeted[0]] = targeted[1]
+                elif key in CHECKED_ACTIONS[method]:
+                    tested_actions[key] = CHECKED_ACTIONS[method][key]
+        needed = required_checks(run)
+        verified = run.phase == "verified" and needed > 0 and len(proofs) >= needed
+        actions = CHECKED_ACTIONS[method]
+        verified_actions = "、".join(tested_actions.values())
+        untested = "、".join(label for key, label in actions.items() if key not in tested_actions)
+        if verified:
+            pending = (f"这组题还没有验证「{untested}」。" if untested
+                       else "隔一段时间能否保持这项能力，还需要复习验证。")
+            next_action = (f"按学习路线继续。下次复习优先核对「{untested}」。" if untested
+                           else "按学习路线继续。复习到期时再用一道新题检验。")
+        elif needed > len(proofs):
+            pending = f"还缺 {needed - len(proofs)} 道未受助新题的正确作答。"
+            next_action = "继续完成未验证的题；有卡点时先回看相应检查值。"
+        else:
+            pending = "尚无完整的独立验证结论。"
+            next_action = "回到学习路线，选择适合的后续验证。"
+        return {"method": method, "last_difficulty": last_wrong,
+                "verified_action": verified_actions if verified else None, "unverified": pending,
+                "next_action": next_action, "passed": len(proofs), "required": needed}
 
     def _explanation(self, run):
         model_input = (run.planning_input or {}).get("model_input", {})
@@ -373,12 +431,18 @@ class LearningRunService:
 
     async def delete_run(self, db, student, run_id):
         """彻底删除一次学习历史；只允许已结束的任务，保持学习中的状态不被误删。"""
+        await self._lock_student(db, student)
         run = (await db.execute(select(LearningRun).where(
             LearningRun.id == run_id, LearningRun.stu_id == student).with_for_update())).scalar_one_or_none()
         if run is None:
             raise HTTPException(404, "学习任务不存在。")
         if run.status in ("planning", "awaiting_confirmation", "active", "paused"):
             raise HTTPException(409, "进行中的任务请先结束，再从历史彻底删除。")
+        context = await db.get(LearningWorkspaceContext, (student, run.course_id))
+        if context is not None:
+            context.artifacts = [item for item in (context.artifacts or []) if item["run_id"] != run_id]
+            if context.run_id == run_id:
+                context.run_id, context.attempt_id = None, None
         activity_ids = (await db.execute(select(LearningActivity.id).where(
             LearningActivity.run_id == run.id, LearningActivity.stu_id == student))).scalars().all()
         # 先删引用活动和作答的子记录，再删活动与任务本身；不依赖数据库级联。
@@ -739,6 +803,7 @@ class LearningRunService:
         from app.services.learning_goal_capabilities import FOCUS_BY_ID
         seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
                          if planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID
+                         or policy_for(run).get("capability_id") in CAPABILITY_METHODS
                          else set())
         used, suggestions, shapes, total = set(), set(), set(), 0
         for step in steps:
@@ -843,7 +908,8 @@ class LearningRunService:
             planning = run.planning_input or {}
             scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
             cross_mode_seen = (activity.mode == "independent_check"
-                               and (planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID)
+                               and (planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID
+                                    or policy_for(run).get("capability_id") in CAPABILITY_METHODS)
                                and variant(resource) in await exposed_rule_variants(
                                    db, student, run.course_id, except_activity=activity.id))
             review_seen = resource.id in await exposed_review_resources(db, student, run.course_id)
@@ -889,6 +955,8 @@ class LearningRunService:
         if resource.kind == "question" and resource.content.get("answer_fields"):
             content["answer_fields"] = resource.content["answer_fields"]
             content["diagram"] = resource.content.get("diagram")
+            if resource.content.get("field_input") == "integer":
+                content["field_input"] = "integer"
         if resource.kind == "question" and resource.content.get("external_exercise"):
             content["external_exercise"] = resource.content["external_exercise"]
         return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
@@ -962,6 +1030,10 @@ class LearningRunService:
                     nodes = {node["id"] for node in resource.content["diagram"]["nodes"]}
                     if len(answers) != len(nodes) or set(answers) != nodes:
                         raise HTTPException(422, "请按访问顺序填写所有节点，每个节点一次")
+                elif resource.content.get("field_input") == "integer":
+                    if len(answers) != len(fields) or any(not re.fullmatch(r"[0-9]{1,2}", part) for part in answers):
+                        raise HTTPException(422, "请为每次插入填写一个非负整数下标")
+                    answers = [str(int(part)) for part in answers]
                 elif len(answers) != len(fields) or any(not re.fullmatch(r"[01]{1,16}", part) for part in answers):
                     raise HTTPException(422, "请为每个字符填写一串由 0 和 1 组成的编码")
                 answer = ",".join(answers)
@@ -1126,6 +1198,7 @@ class LearningRunService:
                 raise HTTPException(409, "这次作答已不能追加补练，请继续当前安排")
             await self._catalog(db, run)
             await self._validate_bound_resource(db, run, reserve)
+            await self._focus_pending_checks(db, run, activity, attempt, reserve)
             for item in reversed(await self._activities(db, run)):
                 if item.position > activity.position:
                     item.position += 1
@@ -1136,6 +1209,31 @@ class LearningRunService:
             self._save_command(db, student, run, kind, body, fingerprint)
             await db.commit()
         return await self.read(db, student, run.id)
+
+    async def _focus_pending_checks(self, db, run, activity, attempt, reserve):
+        capability = policy_for(run).get("capability_id")
+        if capability not in ("queue.circular_counter", "section.7.4"):
+            return
+        planning = run.planning_input or {}
+        if "bound_resources" not in planning:
+            return
+        original = await self._resource(db, run, activity)
+        issue = checkpoint_issue(original.content, attempt.answer)
+        if issue is None:
+            return
+        checks = [item for item in await self._activities(db, run)
+                  if item.mode == "independent_check" and item.status == "pending"]
+        if len(checks) != required_checks(run):
+            return
+        course = await self._course(db, run.stu_id, run.course_id)
+        resources = await focused_verification_resources(db, course, run, capability, issue.skill, len(checks), reserve)
+        if not resources:
+            return
+        versions = {**planning["bound_resources"], **{resource.id: resource.version for resource in resources}}
+        run.planning_input = {**planning, "bound_resources": versions, "checkpoint_check_skill": issue.skill}
+        for row, resource in zip(checks, resources):
+            await self._validate_bound_resource(db, run, resource)
+            row.resource_id, row.resource_version = resource.id, resource.version
 
     async def explain_general(self, db, student, attempt_id):
         """通用任务的规则讲解：只对已提交作答返回受控资源说明，不调用模型。"""
@@ -1174,6 +1272,12 @@ class LearningRunService:
             await DailyService().invalidate_today(student, deferred)
             attempt.effects = {name: "success" for name in ("answer_saved", "grading", *EFFECTS)}
             attempt.status = "synced"
+            if (attempt.correct is False and attempt.submitted_at
+                    and (issue := checkpoint_issue(resource.content, attempt.answer))):
+                run.planning_input = {**(run.planning_input or {}), "checkpoint_feedback": {
+                    "method": checkpoint_method(resource.content), "label": issue.label, "attempt_id": attempt.id,
+                    "hint": issue.hint, "submitted_at": attempt.submitted_at.isoformat(),
+                }}
             if activity.mode == "independent_check" and (not attempt.correct or attempt.assisted):
                 activity.status = "replaced"
                 if run.status not in ("ended", "completed"):
@@ -1201,9 +1305,11 @@ class LearningRunService:
         exposed.update(await exposed_review_resources(db, run.stu_id, run.course_id))
         planning = run.planning_input or {}
         seen_variants = (await exposed_rule_variants(db, run.stu_id, run.course_id)
-                         if planning.get("general_method") or planning.get("study_points") else set())
+                         if planning.get("general_method") or planning.get("study_points")
+                         or policy_for(run).get("capability_id") in CAPABILITY_METHODS else set())
         replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed
-                            and variant(r) and variant(r) not in used_shapes | seen_variants), None)
+                            and variant(r) and variant(r) not in used_shapes | seen_variants
+                            and r.content.get("checkpoint_skill") == planning.get("checkpoint_check_skill")), None)
         if replacement and (run.planning_input or {}).get("confirmed_goal"):
             by_id = {row.id: row for row in resources}
             if any(activity.resource_id not in by_id for activity in activities):

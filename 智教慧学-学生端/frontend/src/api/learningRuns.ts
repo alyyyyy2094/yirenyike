@@ -1,5 +1,6 @@
 import request from '@/utils/request'
 import type { ExampleGraph } from './learningTools'
+import type { CheckpointMethod } from './learningCoaching'
 
 export interface StuckSourceRef { kind: 'stuck_point'; id: number; version: string }
 export interface SkillSourceRef { kind: 'skill_tree'; graph_id: number; target_uid: string; node_uid: string; version: string }
@@ -103,6 +104,7 @@ export interface LearningActivity {
   resource_version: string
   answer_format?: 'fields' | 'tree_order' | null
   diagnostic_check?: 'bfs' | 'tree' | null
+  checkpoint_method?: CheckpointMethod | null
   attempt: LearningReceipt | null
 }
 export interface LearningDecision {
@@ -145,6 +147,15 @@ export interface LearningRun {
   }
   current_activity_id: string | null
   independent_passed: number
+  learning_outcome?: {
+    method: CheckpointMethod
+    last_difficulty: { attempt_id: string; label: string; observation: string } | null
+    verified_action: string | null
+    unverified: string
+    next_action: string
+    passed: number
+    required: number
+  } | null
   proposal: { decision_id: string; goal_summary: string; activities: { mode: string; title: string }[] } | null
   explanation?: { analysis: string[]; arrangement: string; completion: string; basis_status: string; cited_evidence: string[] } | null
   activities: LearningActivity[]
@@ -170,6 +181,7 @@ export interface LearningTreeDiagram {
   edges: { from: string; to: string; label: string }[]
 }
 export interface ActivityContent {
+  field_input?: 'integer'
   body?: string
   study_points?: LearningStudyPoint[]
   question_description?: string

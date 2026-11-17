@@ -88,6 +88,14 @@ class NodeMastery(BaseModel):
     last_answered_at: datetime | None = None
 
 
+class CheckpointFeedback(BaseModel):
+    method: str
+    label: str
+    attempt_id: str
+    hint: str
+    submitted_at: datetime
+
+
 class SectionEvidence(BaseModel):
     """单节证据摘要；引用只带本人数据，不展开作答正文。"""
 
@@ -122,6 +130,7 @@ class SectionEvidence(BaseModel):
     run_ids: list[str] = Field(default_factory=list)
     refs: list[str] = Field(default_factory=list)
     sources: list[str] = Field(default_factory=list)
+    checkpoint_feedback: CheckpointFeedback | None = None
 
 
 class SectionRecommendation(BaseModel):
@@ -140,6 +149,7 @@ class MethodProgress(BaseModel):
     method: str
     label: str
     capability_id: str
+    can_verify: bool = True
     progress: ChapterSectionProgress
 
 
@@ -255,9 +265,10 @@ class NavigationRequest(BaseModel):
     chapter_uid: str | None = Field(default=None, max_length=160)
     section_uid: str | None = Field(default=None, max_length=160)
     capability_id: str | None = Field(default=None, max_length=120)
+    method: str | None = Field(default=None, min_length=1, max_length=32)
 
-    def target(self) -> tuple[str | None, str | None, str | None]:
-        return self.chapter_uid, self.section_uid, self.capability_id
+    def target(self) -> tuple[str | None, str | None, str | None, str | None]:
+        return self.chapter_uid, self.section_uid, self.capability_id, self.method
 
 
 class NavigationSection(BaseModel):
@@ -280,6 +291,9 @@ class NavigationTarget(BaseModel):
     chapter_uid: str
     chapter_name: str
     capability_id: str | None = None
+    method: str | None = None
+    method_label: str | None = None
+    reading_only: bool = False
     action: NavigationAction = "start"
     goal_text: str
 
@@ -348,6 +362,9 @@ class StudyPlanStep(BaseModel):
     section_uid: str
     section_name: str
     capability_id: str | None = None
+    method: str | None = None
+    method_label: str | None = None
+    reading_only: bool = False
     action: NavigationAction
     stage: NavigationStage
     reason_code: str

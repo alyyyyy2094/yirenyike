@@ -1,6 +1,9 @@
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { learningRunsApi, type LearningActivity, type LearningTutoring } from '@/api/learningRuns'
-import { askCopilot, type CopilotProposal } from '@/api/learningCopilot'
+import type { CopilotProposal } from '@/api/learningCopilot'
+import type { CoachingTurn } from '@/api/learningCoaching'
+import type { DiscussionTurn } from '@/api/learningDiscussion'
+import { askWorkspace, readWorkspace, transitionWorkspace, type WorkspaceArtifact, type WorkspaceFocus } from '@/api/workspaceConversation'
 import { findReference, type ReferenceResult } from '@/api/learningTools'
 import { resolveDrawing, type DrawingResult } from '@/api/learningDrawing'
 import { useAuthStore } from '@/stores/auth'
@@ -24,6 +27,31 @@ type LocalTurn = {
   process?: ProcessStep[]
   copilot?: boolean
   proposal?: CopilotProposal
+  coaching?: CoachingTurn
+  discussion?: DiscussionTurn
+}
+
+function coachingEntry(turn: CoachingTurn): LocalTurn {
+  return { id: turn.id, at: turn.created_at, text: turn.message, reply: turn.reply, coaching: turn }
+}
+
+function artifactEntry(artifact: WorkspaceArtifact): LocalTurn {
+  const entry = { id: artifact.id, at: artifact.created_at, text: artifact.message }
+  if (artifact.type === 'drawing') {
+    const result = artifact.result
+    return { ...entry, reply: result.status === 'clarify' ? result.clarification : result.reply,
+      ...(result.status === 'ok' ? { drawing: result } : {}), process: drawingProcess(result.status) }
+  }
+  if (artifact.type === 'problem_answer') return { ...entry, reply: artifact.result.reply }
+  const { reply, proposal, sources } = artifact.result
+  return { ...entry, reply, proposal: proposal ?? undefined, copilot: true,
+    ...(sources.length ? { reference: { sources } } : {}) }
+}
+
+function mergeHistory<T extends { id: string }>(saved: T[], visible: T[], requested: Set<string>) {
+  const result = new Map(saved.map(turn => [turn.id, turn]))
+  for (const turn of visible) if (!requested.has(turn.id)) result.set(turn.id, turn)
+  return [...result.values()]
 }
 
 export function useWorkspaceConversation(ws: LearningWorkspaceContext,
@@ -31,18 +59,22 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
   const {
     currentRun, currentActivity, resultActivity, lastResult, view, goal, goalSession, courseId,
     resolving, clarificationAnswer, disabled, sourceLoading, sourceBlocked, busy, reading, resultLoading, pending,
-    requestedTask, startSession, restoreGoalInput, clarify, tasks, activityOptions, tutorsFor, tutorDisabled,
+    requestedTask, startSession, restoreSession, restoreGoalInput, clarify, tasks, activityOptions, tutorsFor, tutorDisabled,
     followup, retryTutoring, relatedSources, tutoringActivity, closeTutoringDrawer, selectMobileTab,
   } = ws
   const auth = useAuthStore()
   const draft = ref('')
   const local = ref<LocalTurn[]>([])
+  const discussion = ref<DiscussionTurn[]>([])
+  const coaching = ref<CoachingTurn[]>([])
+  const artifacts = ref<WorkspaceArtifact[]>([])
+  const workspaceFocus = ref<WorkspaceFocus | null>(null)
+  const historyFailed = ref(false)
+  let historyRead = 0
+  let workspaceRequest: { signature: string; id: string } | undefined
   const error = ref('')
   const sendingText = ref('')
   const sendState = ref('')
-  const copilotMode = ref(false)
-  const copilotHistory = ref<string[]>([])
-  watch(copilotMode, () => { copilotHistory.value = [] })
   const selectedReply = ref<LearningTutoring>()
   const selectedActivityId = ref('')
   const input = ref<HTMLTextAreaElement | null>(null)
@@ -51,18 +83,24 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
   const context = computed(() => currentRun.value?.id ?? (!requestedTask.value && courseId.value ? 'goal:' + courseId.value : ''))
   const storageKey = () => context.value ? accountStorageKey('workspace-conversation:v1:' + context.value) : null
   let generation = 0
-  onScopeDispose(() => { generation++ })
+  onScopeDispose(() => { generation++; historyRead++ })
 
-  watch([context, () => auth.token], () => {
+  watch([context, () => auth.token], ([currentContext, token], previous) => {
     generation++
-    draft.value = !currentRun.value ? goal.value : ''
+    const firstCourseLoad = !previous?.[0] && previous?.[1] === token && currentContext.startsWith('goal:')
+    if (!firstCourseLoad || !draft.value.trim()) draft.value = !currentRun.value ? goal.value : ''
     error.value = ''
     sendingText.value = ''
     sendState.value = ''
     selectedReply.value = undefined
     selectedActivityId.value = ''
     local.value = []
-    copilotHistory.value = []
+    discussion.value = []
+    coaching.value = []
+    artifacts.value = []
+    workspaceFocus.value = null
+    historyFailed.value = false
+    workspaceRequest = undefined
     try {
       const key = storageKey()
       const history = JSON.parse(key ? sessionStorage.getItem(key) ?? '[]' : '[]')
@@ -71,9 +109,15 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
   }, { immediate: true, flush: 'sync' })
 
   const records = computed(() => currentRun.value?.tutorings ?? [])
+  const activeDiscussionPreview = computed(() => discussion.value[discussion.value.length - 1]?.active_preview)
+  const latestDiscussionId = computed(() => discussion.value[discussion.value.length - 1]?.id)
   const timeline = computed(() => [
     ...records.value.map(record => ({ id: record.id, at: record.created_at, record, local: null })),
-    ...local.value.map(turn => ({ id: turn.id, at: turn.at, record: null, local: turn })),
+    ...[...local.value, ...coaching.value.map(coachingEntry), ...artifacts.value.map(artifactEntry)].map(turn =>
+      ({ id: turn.id, at: turn.at, record: null, local: turn })),
+    ...discussion.value.map(turn => ({ id: turn.id, at: turn.created_at, record: null, local: {
+      id: turn.id, at: turn.created_at, text: turn.message, reply: turn.reply, discussion: turn,
+    } as LocalTurn })),
   ].sort((a, b) => a.at.localeCompare(b.at)))
   const clarifying = computed(() => {
     const session = goalSession.value
@@ -92,6 +136,47 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     return activity?.attempt?.status === 'open' && currentRun.value?.status === 'active' ? activity : null
   })
   const validation = computed(() => activeQuestion.value?.mode === 'independent_check' ? activeQuestion.value : null)
+  const coachingReceipt = computed(() => {
+    const receipt = lastResult.value?.receipt
+    const family = resultActivity.value?.diagnostic_check
+    const method = currentRun.value?.confirmed_goal?.plan.method
+    if (receipt?.status === 'synced' && receipt.correct === false && !activeQuestion.value
+      && (resultActivity.value?.checkpoint_method || family === 'bfs' || (family === 'tree' && method === 'inorder'))) return receipt.id
+    return null
+  })
+  const receiptTurns = computed(() => coaching.value.filter(turn => turn.attempt_id === coachingReceipt.value))
+  const latestCoaching = computed(() => receiptTurns.value[receiptTurns.value.length - 1])
+  const activeCoachingPreview = computed(() => latestCoaching.value?.focus === 'preview'
+    ? receiptTurns.value.filter(turn => turn.preview).slice(-1)[0]?.id
+    : undefined)
+
+  async function loadHistory() {
+    const run = currentRun.value
+    const course = run?.course_id ?? courseId.value
+    const request = ++historyRead
+    historyFailed.value = false
+    if (!course || (!run && requestedTask.value)) return
+    if (validation.value && !validation.value.attempt?.assisted) {
+      discussion.value = []; coaching.value = []; artifacts.value = []; workspaceFocus.value = null
+      return
+    }
+    const discIds = new Set(discussion.value.map(turn => turn.id))
+    const coachIds = new Set(coaching.value.map(turn => turn.id))
+    const artifactIds = new Set(artifacts.value.map(turn => turn.id))
+    const focusAtStart = workspaceFocus.value
+    try {
+      const result = await readWorkspace(course, run?.id)
+      if (request !== historyRead) return
+      discussion.value = mergeHistory(result.discussion, discussion.value, discIds)
+      coaching.value = mergeHistory(result.coaching, coaching.value, coachIds)
+      artifacts.value = mergeHistory(result.artifacts, artifacts.value, artifactIds)
+      if (workspaceFocus.value === focusAtStart) workspaceFocus.value = result.focus
+    } catch {
+      if (request === historyRead) historyFailed.value = true
+    }
+  }
+  watch([courseId, () => currentRun.value?.id, requestedTask, () => auth.token,
+    () => validation.value?.id, () => validation.value?.attempt?.assisted], loadHistory, { immediate: true })
   const helpRequest = ref<{ activityId: string; text: string }>()
   watch([context, () => currentActivity.value?.id], () => {
     helpRequest.value = undefined
@@ -108,9 +193,9 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     return exampleSubject(currentRun.value?.goal ?? goalSession.value?.original_goal ?? '')
   })
   const placeholder = computed(() => {
-    if (copilotMode.value && !activeQuestion.value) return '描述题目、你的做法和想核对的问题…'
-    if (!currentRun.value) return clarifying.value ? '补充你的学习范围…' : '说出你的学习目标，或看一个演算…'
+    if (!currentRun.value) return clarifying.value ? '补充你的学习范围…' : '贴一道题、问知识点，或说出学习目标…'
     if (activeQuestion.value && !lastResult.value) return '输入答案，或说说你卡在哪一步…'
+    if (coachingReceipt.value) return '问这题哪里错、要一道变式，或继续学习…'
     if (lastResult.value) return '追问刚才的答案，或继续下一题…'
     return '问当前内容、看图演算，或说「继续」…'
   })
@@ -224,7 +309,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     return !!await openActivity()
   }
 
-  async function send(text = draft.value, confirmedHelp = false) {
+  async function send(text = draft.value, confirmedHelp = false, discussionPreviewId?: string, coachingPreviewId?: string) {
     text = text.trim()
     if (!text || blocked.value) return
     let account: ReturnType<typeof accountSnapshot>
@@ -238,7 +323,8 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     const hasQuestion = !!activeQuestion.value && view.value?.activityId === activity?.id && !lastResult.value
     const form = view.value?.content.external_exercise?.form
     const answer = hasQuestion ? conversationAnswer(text, activityOptions.value.map(option => option.key),
-      view.value?.content.answer_fields?.length ?? 0, form === 'circular_trace' || form === 'tree_order') : undefined
+      view.value?.content.answer_fields?.length ?? 0,
+      form === 'circular_trace' || form === 'tree_order' || view.value?.content.field_input === 'integer') : undefined
     const intent = conversationIntent(text)
     const drawing = explicitDrawing(text)
     const example = intent === 'example' ? exampleSubject(text) ?? activityExample.value : undefined
@@ -260,32 +346,48 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
       let sent = false
       let next = false
       let localReply: Omit<LocalTurn, 'id' | 'at' | 'text'> | undefined
-      if (answer) {
+      let response: Awaited<ReturnType<typeof askWorkspace>> | undefined
+      const course = run?.course_id ?? courseId.value
+      if (!answer && !activeQuestion.value && course && !sourceBlocked.value && !clarifying.value && !goalSession.value?.pending
+        && (drawing || ['question', 'practice', 'example', 'help'].includes(intent)
+          || (intent === 'next' && /^(?:给|来|换|再来|再做).*题/.test(text)) || discussionPreviewId)) {
+        const request = { course_id: course, message: text, run_id: run?.id,
+          attempt_id: coachingReceipt.value ?? undefined, activity_id: activity?.id, preview_id: discussionPreviewId,
+          coaching_preview_id: coachingPreviewId }
+        const signature = JSON.stringify(request)
+        if (workspaceRequest?.signature !== signature) {
+          workspaceRequest = { signature, id: crypto.randomUUID() }
+        }
+        response = await askWorkspace({ ...request, request_id: workspaceRequest.id })
+        if (!current()) return
+        workspaceRequest = undefined
+      }
+      if (response?.kind === 'discussion') {
+        if ('turn' in response) {
+          const turn = response.turn
+          discussion.value = [...discussion.value.filter(entry => entry.id !== turn.id), turn]
+        } else localReply = { reply: response.reply }
+        sent = true
+      } else if (response?.kind === 'coaching') {
+        const turn = response.turn
+        coaching.value = [...coaching.value.filter(entry => entry.id !== turn.id), turn]
+        workspaceFocus.value = { run_id: run?.id ?? null, attempt_id: turn.attempt_id, goal_session_id: null }
+        sent = true
+      } else if (response?.kind === 'artifact') {
+        const artifact = response.artifact
+        artifacts.value = [...artifacts.value.filter(entry => entry.id !== artifact.id), artifact].slice(-24)
+        sent = true
+      } else if (response?.kind === 'goal') {
+        const session = response.goal_session
+        workspaceFocus.value = { goal_session_id: session.id, run_id: null, attempt_id: null }
+        await restoreSession(session.id)
+        sent = session.status !== 'failed'
+      } else if (answer) {
         selectedReply.value = undefined
         selectedActivityId.value = ''
         sent = !!await tasks.submit(answer)
         if (sent) localReply = { reply: '已提交作答。', process: answerProcess() }
         next = sent
-      } else if (copilotMode.value && courseId.value && !clarifying.value && intent === 'question') {
-        if (validation.value) {
-          // 本题提示仍走原权限和受助流程，开放副驾不读未提交答案。
-          if (target) sent = await ask(target, text)
-        } else {
-          sendState.value = '学习副驾正在核对…'
-          showMessages(true)
-          const response = await askCopilot({
-            course_id: courseId.value, message: text, history: copilotHistory.value,
-            ...(run ? { run_id: run.id } : {}),
-            ...(target?.attempt?.status === 'synced' ? { attempt_id: target.attempt.id } : {}),
-          })
-          if (!current()) return
-          if (response.status === 'answered' || response.status === 'clarify') {
-            copilotHistory.value = [...copilotHistory.value, text].slice(-3)
-          }
-          localReply = { reply: response.reply, copilot: true, proposal: response.proposal ?? undefined,
-            ...(response.sources.length ? { reference: { sources: response.sources } } : {}) }
-          sent = true
-        }
       } else if (intent === 'reference' || intent === 'example' || drawing) {
         if ((intent === 'reference' || example || drawing) && validation.value && !validation.value.attempt?.assisted) {
           if (!await tasks.help() || !current()) return
@@ -418,12 +520,68 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
         if (currentRun.value) await ws.router.push(tasks.taskLocation())
         if (!isCurrentAccount(account)) return
         ws.resetGoal()
-        copilotMode.value = false
         restoreGoalInput(proposal.goal)
         await startSession()
       }
     } catch {
       if (isCurrentAccount(account)) error.value = '未能打开正式学习安排，请从任务卡重试。'
+    }
+  }
+
+  async function continueWorkspaceFocus() {
+    const focus = workspaceFocus.value
+    if (!focus || blocked.value || validation.value) return
+    const account = accountSnapshot()
+    try {
+      if (focus.run_id) {
+        if (focus.run_id === currentRun.value?.id && focus.attempt_id) {
+          await tasks.readResult(focus.attempt_id)
+          return
+        }
+        await tasks.open(await learningRunsApi.read(focus.run_id))
+        if (focus.attempt_id && isCurrentAccount(account)) await tasks.readResult(focus.attempt_id)
+      } else if (focus.goal_session_id) await restoreSession(focus.goal_session_id)
+    } catch {
+      if (isCurrentAccount(account)) error.value = '未能恢复上次的学习位置。'
+    }
+  }
+
+  async function openDiscussionGoal(turn: DiscussionTurn) {
+    const course = currentRun.value?.course_id ?? courseId.value
+    if (!course || blocked.value || validation.value) return
+    const account = accountSnapshot()
+    const started = generation
+    sendingText.value = '核对正式学习安排'
+    sendState.value = '正在读取同方法的学习安排…'
+    try {
+      const result = await transitionWorkspace(course, turn.id)
+      if (!isCurrentAccount(account) || started !== generation) return
+      if (result.kind === 'resume') {
+        await tasks.open(await learningRunsApi.read(result.run_id))
+      } else {
+        workspaceFocus.value = { goal_session_id: result.goal_session.id, run_id: null, attempt_id: null }
+        if (currentRun.value) await ws.router.push(tasks.taskLocation())
+        if (isCurrentAccount(account)) await restoreSession(result.goal_session.id)
+      }
+    } catch (failure) {
+      if (!isCurrentAccount(account) || started !== generation) return
+      const detail = (failure as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
+      error.value = typeof detail === 'string' ? detail : '未能打开正式学习安排，请从对话重试。'
+    } finally {
+      if (started === generation && isCurrentAccount(account)) { sendingText.value = ''; sendState.value = '' }
+    }
+  }
+
+  async function confirmCoachingPractice(turn: CoachingTurn) {
+    if (blocked.value || pending.value || !lastResult.value?.canRetryPractice
+      || coachingReceipt.value !== turn.attempt_id || latestCoaching.value?.id !== turn.id) return
+    const started = generation
+    sendingText.value = '确认开始正式补练'
+    sendState.value = '正在打开补练…'
+    try {
+      if (await tasks.retryPractice(turn.attempt_id) && started === generation) showActivity()
+    } finally {
+      if (started === generation) { sendingText.value = ''; sendState.value = '' }
     }
   }
 
@@ -495,5 +653,6 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
   return { compose: draft, blocked, error, input, messages, questionCard, timeline, sessionTurns,
     placeholder, validation, helpRequest, selectedReply, sendState, activityExample,
     fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply,
-    copilotMode, openCopilotProposal }
+    openCopilotProposal, coachingReceipt, latestCoaching, activeCoachingPreview, historyFailed, loadHistory,
+    confirmCoachingPractice, activeDiscussionPreview, latestDiscussionId, workspaceFocus, continueWorkspaceFocus, openDiscussionGoal }
 }
