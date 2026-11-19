@@ -201,6 +201,8 @@ def build_clarifications(previous, current_question: str, message: str) -> list[
     ]
     if current_question.strip():
         clarifications.append(GoalClarification(question=current_question, answer=message))
+    if sum(len(item.question) + len(item.answer) for item in clarifications) > 6000:
+        raise HTTPException(422, "本次目标的前文超过 6000 字符，请整理要求后重新描述目标；不会丢弃旧条件或限制后续请求次数。")
     return clarifications
 
 
@@ -325,8 +327,6 @@ class LearningGoalService:
             if existing.course_id != body.course_id or existing.original_goal != body.goal:
                 raise HTTPException(409, '请求标识已用于其他目标会话')
             return await self._public_session(db, existing)
-        if await self._daily_usage(db, student) >= settings.GOAL_SESSION_DAILY_TURN_LIMIT:
-            raise HTTPException(409, f'目标澄清今日额度已用完（每天 {settings.GOAL_SESSION_DAILY_TURN_LIMIT} 轮）；失败也计入')
         session = LearningGoalSession(
             id=uid(), stu_id=student, course_id=body.course_id, request_id=body.request_id,
             original_goal=body.goal, status='clarify', current_turn=0,
@@ -385,10 +385,6 @@ class LearningGoalService:
             LearningGoalSessionTurn.session_id == session.id,
             LearningGoalSessionTurn.stu_id == student,
         )) or 0
-        if last_index >= settings.GOAL_SESSION_TURN_LIMIT:
-            raise HTTPException(409, f'目标澄清会话已用完（每会话最多 {settings.GOAL_SESSION_TURN_LIMIT} 轮）')
-        if await self._daily_usage(db, student) >= settings.GOAL_SESSION_DAILY_TURN_LIMIT:
-            raise HTTPException(409, f'目标澄清今日额度已用完（每天 {settings.GOAL_SESSION_DAILY_TURN_LIMIT} 轮）；失败也计入')
         previous = (await db.execute(select(LearningGoalSessionTurn).where(
             LearningGoalSessionTurn.session_id == session_id,
             LearningGoalSessionTurn.stu_id == student,
@@ -490,8 +486,6 @@ class LearningGoalService:
         except ValidationError:
             scope = None
         pending = any(row.status == 'pending' for row in rows)
-        daily_limit = settings.GOAL_SESSION_DAILY_TURN_LIMIT
-        remaining_daily = max(0, daily_limit - await self._daily_usage(db, session.stu_id))
         return GoalSession(
             id=session.id, status=session.status, original_goal=session.original_goal,
             object=str(result.get('object') or ''), action=str(result.get('action') or ''),
@@ -508,8 +502,7 @@ class LearningGoalService:
                 status=turn.status,
                 created_at=turn.created_at.isoformat() if turn.created_at else None,
             ) for turn in rows],
-            remaining_turns=max(0, settings.GOAL_SESSION_TURN_LIMIT - len(rows)),
-            remaining_daily=remaining_daily, daily_limit=daily_limit,
+            remaining_turns=None, remaining_daily=None, daily_limit=None,
             audit=audit, model=audit.model,
             message=messages.get(session.status, ''),
         )

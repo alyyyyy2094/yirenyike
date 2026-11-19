@@ -205,11 +205,6 @@ class LearningTutoringService:
             self.control._save_command(db,student,run,command_kind,body,fingerprint,tutoring_id=existing.id)
             await db.commit()
             return dict(run=await self.control.read(db,student,run.id))
-        from app.services.learning_agent_budget import policy
-        limits = policy(run)
-        if not problem and (sum(r.model_reserved for r in rows)>=limits['tutoring'] or sum(r.model_reserved and r.activity_id==activity.id for r in rows)>=limits['tutoring_activity']):
-            await db.commit()
-            raise HTTPException(409,f"辅导额度已用完：每活动最多{limits['tutoring_activity']}次、每任务{limits['tutoring']}次，失败也占额；仍可继续原活动。")
         row_id = uid()
         if not problem:
             from app.services.learning_agent_budget import reserve

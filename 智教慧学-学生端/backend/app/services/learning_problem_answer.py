@@ -3,6 +3,7 @@ import re
 import unicodedata
 
 from app.services.learning_example_algorithms import circular_queue_trace, linear_probe_trace
+from app.services.learning_shortest_path import answer_shortest_path
 from app.services.learning_section_rules import _kmp_next
 
 
@@ -479,6 +480,8 @@ _SOLVERS = {"hash_probe": _hash_problem, "circular_queue": _queue_problem, "kmp_
 
 
 def _inherits_facts(algorithm, text):
+    if algorithm not in _SOLVERS:
+        return False
     if not _FOLLOW_ON.search(text) or _CHANGED.search(text):
         return False
     if algorithm == "kmp_next":
@@ -497,6 +500,9 @@ def _inherits_facts(algorithm, text):
 def answer_problem(message, recent=None):
     """补条件沿用待答题面。续问只继承同一题的已确认条件。"""
     text = unicodedata.normalize("NFKC", message).strip()
+    shortest = answer_shortest_path(text)
+    if shortest:
+        return shortest
     if text.startswith("核对步骤"):
         return None
     if recent and recent.get("status") == "clarify" and len(text) <= 240:

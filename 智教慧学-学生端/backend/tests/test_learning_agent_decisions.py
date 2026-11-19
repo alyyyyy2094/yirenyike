@@ -246,7 +246,9 @@ class DecisionTests(unittest.IsolatedAsyncioTestCase):
         for i in range(4):
             await reserve(self.db, persisted, 'tutoring', 'fixture:t' + str(i))
         state, _ = await usage(self.db, persisted)
-        self.assertEqual((state['reserved'], state['remaining']), (12, 0))
+        self.assertEqual((state['reserved'], state['remaining']), (12, None))
+        await reserve(self.db, persisted, 'tutoring', 'fixture:over')
+        self.assertEqual((await usage(self.db, persisted))[0]['reserved'], 13)
         with self.assertRaises(HTTPException):
             await reserve(self.db, persisted, 'tutoring', 'fixture:over')
 
@@ -255,8 +257,7 @@ class DecisionTests(unittest.IsolatedAsyncioTestCase):
         persisted = self.session.get(LearningRun, run['id'])
         persisted.planning_requests = 20
         self.session.commit()
-        with self.assertRaises(HTTPException):
-            await reserve(self.db, persisted, 'diagnosis', 'fixture:denied')
+        await reserve(self.db, persisted, 'diagnosis', 'fixture:allowed')
         self.assertEqual((await self.finish_current(run))['status'], 'active')
 
 

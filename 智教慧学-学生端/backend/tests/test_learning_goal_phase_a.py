@@ -185,6 +185,54 @@ class GoalDraftCases(unittest.TestCase):
 
 
 class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
+    async def test_workspace_walkthroughs_expose_examples_without_grading_or_reusing_them(self):
+        index = self.load_textbook_snapshot()
+        path = "workspace/conversation"
+        before = self.session.query(ExerciseRecord).count()
+        seen = []
+        for code in ("1.4", "2.3", "3.3", "4.1", "5.6", "7.4", "8.6"):
+            turn = (await self.req(path, dict(course_id=10, request_id=str(uuid4()), message=f"讲讲 {code} 的具体解法")))["turn"]
+            self.assertIn("解题方法", turn["reply"])
+            self.assertIn("推导与答案", turn["reply"])
+            self.assertIn("教材摘读", turn["reply"])
+            self.assertTrue(turn["section"]["name"].startswith(code + " "))
+            saved = self.session.get(LearningDiscussionTurn, (101, 10, turn["id"]))
+            seen.append(saved.result["_practice"]["variant_id"])
+            self.assertIsNone(turn["active_preview"])
+        from app.services.learning_general_resources import exposed_rule_variants
+        self.assertTrue(set(seen).issubset(await exposed_rule_variants(self.db, 101, 10)))
+        self.assertEqual(self.session.query(ExerciseRecord).count(), before)
+        self.assertEqual(await self.req("runs?summary=true"), [])
+
+    async def test_workspace_shortest_path_teaches_method_and_restores_same_graph_without_model(self):
+        self.load_textbook_snapshot()
+        path = "workspace/conversation"
+        guide = (await self.req(path, dict(course_id=10, request_id=str(uuid4()), message="讲讲 Dijkstra 的具体解法")))["turn"]
+        self.assertIn("Dijkstra 怎么做", guide["reply"])
+        self.assertIn("长度 4", guide["reply"])
+        self.assertNotIn("入队标记", guide["reply"].split("教材摘读")[0])
+        continued = (await self.req(path, dict(course_id=10, request_id=str(uuid4()), message="具体例子呢？")))["turn"]
+        self.assertEqual(continued["section"]["method"], "dijkstra")
+        self.assertIn("Dijkstra 怎么做", continued["reply"])
+        message = dict(course_id=10, request_id=str(uuid4()), message=(
+            "画图并核对最短路径 Dijkstra\n有向图\n边：A-B:4,A-C:1,C-B:2,B-D:1,C-D:5\n起点：A\n终点：D\n核对第2轮：dist[B]=4"))
+        with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock()) as model:
+            result = await self.req(path, message)
+            self.assertEqual(result, await self.req(path, message))
+            history = await self.req(path + "?course_id=10")
+            self.assertEqual(history["artifacts"][-1], result["artifact"])
+            model.assert_not_awaited()
+        from app.services.learning_workspace_discussion import DiscussionMessage, WorkspaceDiscussion
+        bound = await WorkspaceDiscussion().reply(self.db, 101, DiscussionMessage(
+            course_id=10, request_id=str(uuid4()), message="本节怎么做？"), context_section="6.3 图的遍历 BFS")
+        self.assertEqual(bound["turn"]["section"]["method"], "bfs")
+        self.assertNotIn("Dijkstra 怎么做", bound["turn"]["reply"])
+        artifact = result["artifact"]
+        self.assertEqual(artifact["result"]["trace"][-1]["distances"]["D"], 4)
+        self.assertIn("不一致，本轮应为 3", artifact["result"]["reply"])
+        self.uid = 102
+        self.assertEqual((await self.req(path + "?course_id=10"))["artifacts"], [])
+
     async def asyncSetUp(self):
         test_learning_general.GeneralTaskTests.setUp(self)
         for model in (LearningGoalSession, LearningGoalSessionTurn, StuckPoint, MistakePattern, DocumentChunkRow,
@@ -666,10 +714,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_colloquial_bfs_traversal_phrase_uses_bfs_reading_and_verification(self):
         """复现盲测原句：确认 6.3，阅读/练习/验证均为 BFS，而不是 6.5 Dijkstra。"""
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         prompt = {"course_id": 10, "message": "图的 BFS 我想做正式复习，再独立验证。"}
         with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(return_value={
                 "decision": {"action": "formal", "args": {"algorithm": "bfs"}}})):
@@ -769,10 +814,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         await self.req("workspace/copilot", {**prompt, "run_id": run["id"]}, 404)
 
     async def test_workspace_final_only_then_observed_trace_and_corrected_order(self):
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         graph = {"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]], "start": "A"}
         first = "图的无向边为 A-B、A-C、B-D、C-D。从 A 开始。我的最终访问顺序是 ACBD，能看出我在哪算错吗？"
         observed = "我记的是第3步队列[C]，第6步队列[B,D,D]"
@@ -796,10 +838,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("每次入队或出队各算一步", result["reply"])
 
     async def test_workspace_inorder_trace_is_read_only_and_formal_verifies_only_inorder(self):
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         self.load_textbook_snapshot()
         tree = {"algorithm": "tree_inorder", "root": "A",
                 "children": {"A": {"left": "B", "right": "C"}, "B": {"left": None, "right": "D"}}}
@@ -1434,10 +1473,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         await self.req(path + "/transition", dict(course_id=10, turn_id=turn["id"]), 409)
 
     async def test_workspace_blocks_explicitly_incompatible_trace_rules_even_if_model_calls_trace(self):
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         for message, args, state, fragment in (
             ("无向图 A-B，从 A 做 BFS。出队才算一步。第1步队列[B]。", {"algorithm": "bfs"}, "clarify", "计步方式"),
             ("这是空一槽方案，容量3。第3步 rear=2。", {"algorithm": "circular_queue"}, "unsupported", "空一槽"),
@@ -1450,10 +1486,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(fragment, result["reply"])
 
     async def test_workspace_does_not_use_reference_index_to_assert_an_unverified_solution(self):
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         for message, status in (("图的 BFS，从 A 到 B 的最短路距离怎么算？", "clarify"),
                                 ("帮我找一下 BFS 的公开资料。", "answered")):
             with self.subTest(message=message), patch("app.services.planning_client.PlanningClient.workspace_step",
@@ -1468,10 +1501,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_workspace_held_out_queue_wrap_and_limited_fallback(self):
         from fastapi import HTTPException
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         # 留出操作序列：第一次回绕后填满，再遇到入队失败；不能把失败算成 rear 前移。
         message = "容量3，依次进7、进9、出队、进4、进8、进6。第6步 rear=2,count=3。帮我找第一个偏差。"
         args = {"algorithm": "circular_queue", "capacity": 3, "operations": [7, 9, None, 4, 8, 6],
@@ -1493,10 +1523,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.req("runs?summary=true"), before)
 
     async def test_workspace_rejects_invented_trace_and_stops_repeated_calls(self):
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(return_value={
             "decision": {"action": "trace", "args": {"algorithm": "bfs", "edges": [["A", "C"]], "start": "A",
                          "checkpoints": [{"step": 3, "queue": ["C", "C"]}], "quote": "第3步队列[C]"}}})) as model:
@@ -1506,10 +1533,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                          ("clarify", None, 2, 1))
 
     async def test_workspace_recovers_verbatim_checkpoints_when_model_drops_one_or_all(self):
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         quote = "第3步队列[S]，第6步队列[R,T,T]"
         message = f"无向边 M-R、M-S、R-T、S-T，从 M 开始，M 的邻点先看 S 再看 R。我的记录：{quote}。"
         args = {"algorithm": "bfs", "edges": [["M", "R"], ["M", "S"], ["R", "T"], ["S", "T"]],
@@ -1523,10 +1547,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("expected", answer["evidence"])
 
     async def test_workspace_asks_agent_to_repair_a_missing_quote_instead_of_asking_student(self):
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         quote = "第 3 步后队列为［V2］"
         message = f"无向边 V1-V2，V1-V3，从 V1 出发，邻点先 V2 再 V3。{quote}。"
         args = {"algorithm": "bfs", "edges": [["V1", "V2"], ["V1", "V3"]], "start": "V1"}
@@ -1542,10 +1563,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(model.await_count, 2)
 
     async def test_workspace_clarifies_only_the_missing_field_without_model_facts(self):
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         false_hint = "按默认规则从 K 入队后，第二步应出现第一个邻点。你还记得哪一步的队列状态吗？"
         question = "无向图 BFS，边 K-L、K-M、L-N、M-P，从 K 开始。我只记了最后的访问顺序，怎么找哪一步错了？"
         for args, fragment in (
@@ -1561,10 +1579,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("第二步应出现第一个邻点", answer["reply"])
 
     async def test_workspace_repairs_unnecessary_question_after_explicit_condition_correction(self):
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         original = "BFS 无向边 A-B、A-C，从 A 开始。我的记录：第3步队列[B]。"
         latest = "邻点改为先 C 再 B，队列记录不变，帮我重新核对。"
         args = {"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"]], "start": "A", "neighbor_order": {"A": ["C", "B"]}}
@@ -1951,10 +1966,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
 
     async def test_queue_recall_is_due_unseen_and_replayable_without_self_rating(self):
-        from app.services.learning_workspace_copilot import _recent
 
-        _recent.pop(101, None)
-        self.addCleanup(_recent.pop, 101, None)
         self.load_textbook_snapshot()
         request = dict(course_id=10, message="我想正式复习循环队列。")
         with patch("app.services.planning_client.PlanningClient.workspace_step", new=AsyncMock(return_value={

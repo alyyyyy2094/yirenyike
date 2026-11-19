@@ -162,8 +162,8 @@ export interface LearningRun {
   diagnoses?: LearningDiagnosis[]
   tutorings?: LearningTutoring[]
   decisions?: LearningDecision[]
-  agent_budget?: { limit: number; reserved: number; remaining: number; roles: Record<string, number>; role_limits?: Record<string, number> }
-  tutoring_budget?: { remaining: number; remaining_by_activity: Record<string, number>; limit?: number; activity_limit?: number;
+  agent_budget?: { unlimited?: boolean; limit: number | null; reserved: number; remaining: number | null; roles: Record<string, number | null>; role_limits?: Record<string, number | null> }
+  tutoring_budget?: { unlimited?: boolean; remaining: number | null; remaining_by_activity: Record<string, number | null>; limit?: number | null; activity_limit?: number | null;
     reserved?: number; completed?: number; failed?: number; pending?: number; known_model_requests?: number; unknown_reservations?: number }
 }
 export interface LearningCatalog {
@@ -264,9 +264,9 @@ export interface GoalSession extends Omit<GoalUnderstandingSummary, 'status'> {
   status: 'intent' | 'clarify' | 'reject' | 'failed'
   original_goal: string
   turns: GoalSessionTurn[]
-  remaining_turns: number
-  remaining_daily: number
-  daily_limit: number
+  remaining_turns: number | null
+  remaining_daily: number | null
+  daily_limit: number | null
   audit: GoalUnderstanding['audit']
   model: string | null
   message: string
@@ -643,7 +643,7 @@ export interface SectionAskResult {
   followup: string
   citations: SectionAskCitation[]
   model: string | null
-  remaining: number
+  remaining: number | null
   error_code: string | null
 }
 export interface SectionTutoringErrorRef {
@@ -673,7 +673,7 @@ export interface SectionTutoringResult extends SectionTutoringTurn {
   section_uid: string
   section_name: string
   model: string | null
-  remaining: number
+  remaining: number | null
   reply_to_id: string | null
   error_code: string | null
 }
@@ -681,7 +681,7 @@ export interface SectionTutoringHistory {
   section_uid: string
   section_name: string
   turns: SectionTutoringTurn[]
-  remaining: number
+  remaining: number | null
 }
 export function goalRequestId() {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'

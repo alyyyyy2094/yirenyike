@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yirenyike.local/schemas/teaching-runtime-v1.json",
+  "title": "一人一课教学运行时合同 v1",
+  "description": "P1 冻结的跨框架字段；接口路由尚未实现，不能标记为已接入。",
+  "$defs": {
+    "ContractVersion": {
+      "const": "teaching-runtime/1.0.0"
+    },
+    "ActionProtocolVersion": {
+      "const": "action/1.0.0"
+    },
+    "Identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "ConversationId": {
+      "type": "string",
+      "pattern": "^course:[1-9][0-9]*:[1-9][0-9]*$"
+    },
+    "TurnStatus": {
+      "enum": ["accepted", "running", "waiting", "finished", "failed", "cancelled"]
+    },
+    "ExecutionStatus": {
+      "enum": ["running", "suspended", "completed", "failed", "cancelled"]
+    },
+    "WaitKind": {
+      "enum": ["learner_answer", "clarification", "approval"]
+    },
+    "WaitStatus": {
+      "enum": ["open", "consumed", "expired"]
+    },
+    "ArtifactStatus": {
+      "enum": ["draft", "validated", "submitted", "stale"]
+    },
+    "ToolScope": {
+      "enum": ["public_catalog", "current_student_course"]
+    },
+    "GuardPolicy": {
+      "enum": ["allow", "deny_during_independent_check", "allow_during_independent_check"]
+    },
+    "ErrorCategory": {
+      "enum": ["input", "auth", "permission", "conflict", "not_found", "budget", "dependency", "internal"]
+    },
+    "ErrorCode": {
+      "enum": [
+        "INPUT_INVALID",
+        "SCHEMA_VERSION_UNSUPPORTED",
+        "AUTH_REQUIRED",
+        "FORBIDDEN_SCOPE",
+        "PERSONALIZATION_DISABLED",
+        "INDEPENDENT_CHECK_PROTECTED",
+        "NOT_FOUND",
+        "CONFLICT_REQUEST_REPLAY",
+        "CONFLICT_STALE_REVISION",
+        "CURSOR_EXPIRED",
+        "WAIT_CONSUMED",
+        "WAIT_EXPIRED",
+        "BUDGET_EXHAUSTED",
+        "MODEL_UNAVAILABLE",
+        "MODEL_OUTPUT_INVALID",
+        "TOOL_NOT_FOUND",
+        "TOOL_INPUT_INVALID",
+        "TOOL_OUTPUT_INVALID",
+        "TOOL_TIMEOUT",
+        "DOMAIN_RULE_VIOLATION",
+        "WRITE_NOT_ENABLED",
+        "EFFECT_UNKNOWN",
+        "CANCELLED",
+        "INTERNAL"
+      ]
+    },
+    "ToolContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version"],
+      "properties": {
+        "student_id": {"type": ["integer", "null"], "minimum": 1},
+        "course_id": {"type": ["integer", "null"], "minimum": 1},
+        "section_uid": {"type": ["string", "null"], "minLength": 1, "maxLength": 160},
+        "node_uids": {"type": "array", "items": {"$ref": "#/$defs/Identifier"}, "uniqueItems": true},
+        "personalization_enabled": {"type": "boolean", "default": true},
+        "independent_check_active": {"type": "boolean", "default": false},
+        "turn_id": {"type": ["string", "null"]},
+        "execution_id": {"type": ["string", "null"]},
+        "trace_id": {"type": ["string", "null"]},
+        "revision": {"type": "integer", "minimum": 0, "default": 0},
+        "generation": {"type": "integer", "minimum": 0, "default": 0},
+        "schema_version": {"$ref": "#/$defs/ContractVersion"}
+      }
+    },
+    "ToolCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool_call_id", "name", "version", "arguments"],
+      "properties": {
+        "tool_call_id": {"$ref": "#/$defs/Identifier"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 80},
+        "version": {"type": "string", "minLength": 1, "maxLength": 40},
+        "arguments": {"type": "object"}
+      }
+    },
+    "ToolError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "category", "message"],
+      "properties": {
+        "code": {"$ref": "#/$defs/ErrorCode"},
+        "category": {"$ref": "#/$defs/ErrorCategory"},
+        "message": {"type": "string", "minLength": 1, "maxLength": 500},
+        "scope": {"type": "string", "maxLength": 40, "default": "request"},
+        "retryable": {"type": "boolean", "default": false},
+        "model_correctable": {"type": "boolean", "default": false},
+        "details": {"type": "object"}
+      }
+    },
+    "ActionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool_call_id", "name", "version", "ok", "read_only"],
+      "properties": {
+        "tool_call_id": {"$ref": "#/$defs/Identifier"},
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "ok": {"type": "boolean"},
+        "read_only": {"type": "boolean"},
+        "data": {"type": ["object", "null"]},
+        "error": {"anyOf": [{"$ref": "#/$defs/ToolError"}, {"type": "null"}]},
+        "duration_ms": {"type": "integer", "minimum": 0}
+      }
+    },
+    "ArtifactRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["artifact_id", "type", "version", "status"],
+      "properties": {
+        "artifact_id": {"$ref": "#/$defs/Identifier"},
+        "type": {"type": "string", "minLength": 1, "maxLength": 80},
+        "version": {"type": "string", "minLength": 1, "maxLength": 40},
+        "status": {"$ref": "#/$defs/ArtifactStatus"},
+        "source_refs": {"type": "array", "items": {"$ref": "#/$defs/Identifier"}},
+        "dependency_refs": {"type": "array", "items": {"$ref": "#/$defs/Identifier"}}
+      }
+    },
+    "Wait": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wait_id", "kind", "status"],
+      "properties": {
+        "wait_id": {"$ref": "#/$defs/Identifier"},
+        "kind": {"$ref": "#/$defs/WaitKind"},
+        "status": {"$ref": "#/$defs/WaitStatus"},
+        "prompt": {"type": "string", "maxLength": 2000, "default": ""},
+        "binding": {"type": "object"},
+        "expires_at": {"type": ["string", "null"], "format": "date-time"},
+        "consumed_by_turn": {"type": ["string", "null"]}
+      }
+    },
+    "Event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol_version", "conversation_id", "turn_id", "seq", "type", "created_at", "data"],
+      "properties": {
+        "protocol_version": {"$ref": "#/$defs/ContractVersion"},
+        "conversation_id": {"$ref": "#/$defs/ConversationId"},
+        "turn_id": {"$ref": "#/$defs/Identifier"},
+        "execution_id": {"type": ["string", "null"]},
+        "seq": {"type": "integer", "minimum": 1},
+        "type": {
+          "type": "string",
+          "enum": [
+            "turn_accepted", "turn_started", "text_delta", "source",
+            "tool_started", "tool_finished", "tool_error", "artifact_draft", "artifact_validated",
+            "artifact_submitted", "artifact_stale", "wait", "wait_consumed",
+            "cancel_requested", "error", "execution_suspended", "execution_resumed",
+            "late_result_ignored", "turn_finished"
+          ]
+        },
+        "created_at": {"type": "string", "format": "date-time"},
+        "data": {"type": "object"}
+      }
+    },
+    "TurnSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conversation_id", "turn_id", "status"],
+      "properties": {
+        "conversation_id": {"$ref": "#/$defs/ConversationId"},
+        "turn_id": {"$ref": "#/$defs/Identifier"},
+        "status": {"$ref": "#/$defs/TurnStatus"},
+        "revision": {"type": "integer", "minimum": 0},
+        "generation": {"type": "integer", "minimum": 0},
+        "execution_id": {"type": ["string", "null"]},
+        "wait": {"anyOf": [{"$ref": "#/$defs/Wait"}, {"type": "null"}]},
+        "artifacts": {"type": "array", "items": {"$ref": "#/$defs/ArtifactRef"}},
+        "last_event_seq": {"type": "integer", "minimum": 0},
+        "error": {"anyOf": [{"$ref": "#/$defs/ToolError"}, {"type": "null"}]}
+      }
+    },
+    "AcceptTurnRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conversation_id", "request_id", "message"],
+      "properties": {
+        "conversation_id": {"$ref": "#/$defs/ConversationId"},
+        "request_id": {"$ref": "#/$defs/Identifier"},
+        "message": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "command": {"type": ["object", "null"]},
+        "expected_revision": {"type": ["integer", "null"], "minimum": 0}
+      }
+    },
+    "TurnAccepted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["turn_id", "status", "revision"],
+      "properties": {
+        "turn_id": {"$ref": "#/$defs/Identifier"},
+        "status": {"$ref": "#/$defs/TurnStatus"},
+        "revision": {"type": "integer", "minimum": 0}
+      }
+    },
+    "ResumeWaitRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wait_id", "request_id", "expected_revision", "answer"],
+      "properties": {
+        "wait_id": {"$ref": "#/$defs/Identifier"},
+        "request_id": {"$ref": "#/$defs/Identifier"},
+        "expected_revision": {"type": "integer", "minimum": 0},
+        "answer": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": {"$ref": "#/$defs/WaitKind"},
+            "payload": {"type": "object"}
+          }
+        }
+      }
+    },
+    "CancelExecutionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["execution_id", "request_id", "expected_generation"],
+      "properties": {
+        "execution_id": {"$ref": "#/$defs/Identifier"},
+        "request_id": {"$ref": "#/$defs/Identifier"},
+        "expected_generation": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

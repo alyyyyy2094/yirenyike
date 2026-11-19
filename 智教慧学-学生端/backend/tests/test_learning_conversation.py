@@ -24,6 +24,19 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
     open_question = tutoring.TutoringTests.open_question
     ask = tutoring.TutoringTests.ask
 
+    async def test_rule_planning_does_not_block_manual_tutoring_or_erase_call_audits(self):
+        from app.services.learning_agent_budget import reserve
+        run = await self.active()
+        saved = self.session.get(LearningRun, run['id'])
+        saved.planning_input = dict(saved.planning_input or {}, planning_mode='rules')
+        self.session.commit()
+        before, _ = await usage(self.db, saved)
+        self.assertTrue(before['unlimited'])
+        self.assertIsNone(before['remaining'])
+        await reserve(self.db, saved, 'tutoring', 'fixture:rules-manual-help')
+        after, _ = await usage(self.db, saved)
+        self.assertEqual(after['reserved'], before['reserved'] + 1)
+
     async def follow(self, run, attempt, parent, question='再解释这一步为什么返回？'):
         body = self.request(run, question=question).model_copy(update={'reply_to_id': parent})
         return await self.ask(run, attempt, body)
@@ -36,11 +49,12 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         from app.core.config import settings
         with patch.object(settings, 'LEARNING_AGENT_TOTAL_LIMIT', 40):
             self.assertEqual(new_policy()['total'], 40)
-            self.assertEqual((await usage(self.db, saved))[0]['limit'], 24)
+            self.assertIsNone((await usage(self.db, saved))[0]['limit'])
         saved.agent_policy = None
         self.session.commit()
         state, calls = await usage(self.db, saved)
-        self.assertEqual(state['limit'], 12)
+        self.assertIsNone(state['limit'])
+        self.assertTrue(state['unlimited'])
         self.assertEqual(state['reserved'], 1)
         self.assertEqual(len(calls), 1)
         self.assertEqual(policy(saved), LEGACY_POLICY)
@@ -145,10 +159,10 @@ class ConversationTests(unittest.IsolatedAsyncioTestCase):
         self.tutor.client.tutor = AsyncMock(side_effect=HTTPException(503, '替身失败'))
         run = await self.ask(run, attempt)
         budget = run['tutoring_budget']
-        self.assertEqual((budget['remaining'], budget['completed'], budget['failed'], budget['unknown_reservations']), (0, 0, 1, 1))
-        self.assertEqual(budget['remaining_by_activity'][run['current_activity_id']], 0)
-        with self.assertRaises(HTTPException): await self.ask(run, attempt)
-        self.assertEqual(self.tutor.client.tutor.call_count, 1)
+        self.assertEqual((budget['remaining'], budget['completed'], budget['failed'], budget['unknown_reservations']), (None, 0, 1, 1))
+        self.assertIsNone(budget['remaining_by_activity'][run['current_activity_id']])
+        await self.ask(run, attempt)
+        self.assertEqual(self.tutor.client.tutor.call_count, 2)
 
     async def test_known_zero_call_failure_distinct_from_unknown_cost_and_saved_answer(self):
         run, attempt = await self.open_question()

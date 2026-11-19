@@ -136,7 +136,7 @@ class SectionAskResult(BaseModel):
     followup: str = ""
     citations: list[SectionAskCitation] = Field(default_factory=list)
     model: str | None = None
-    remaining: int = Field(default=0, ge=0)
+    remaining: int | None = Field(default=None, ge=0)
     error_code: str | None = None
 
 
@@ -184,7 +184,7 @@ class SectionTutoringResult(SectionTutoringTurn):
     section_uid: str
     section_name: str
     model: str | None = None
-    remaining: int = Field(default=0, ge=0)
+    remaining: int | None = Field(default=None, ge=0)
     reply_to_id: str | None = None
     error_code: str | None = None
 
@@ -195,5 +195,5 @@ class SectionTutoringHistory(BaseModel):
     section_uid: str
     section_name: str
     turns: list[SectionTutoringTurn] = Field(default_factory=list)
-    remaining: int = Field(default=0, ge=0)
+    remaining: int | None = Field(default=None, ge=0)
 

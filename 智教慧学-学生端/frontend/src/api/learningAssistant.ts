@@ -11,6 +11,11 @@ export interface AssistantTurn {
   actions: AssistantAction[]; selected_action_id: string | null; model_requests: number; tool_calls: number
   close_reason?: 'model' | 'model_budget' | 'time_budget' | 'summary_unavailable'
   gaps?: string[]
+  probes?: AssistantProbe[]
+}
+export interface AssistantProbe {
+  id: string; action_id: string; counted: false; question: string
+  feedback: { correct: boolean; expected: string }
 }
 export interface AssistantAsk {
   request_id: string; course_id: number; section_uid: string; question: string; previous_probe?: string

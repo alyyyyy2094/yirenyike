@@ -1,8 +1,8 @@
-"""章节级自由问答与完整辅导：小节硬过滤、独立预算、幂等请求与 Agent 调用审计。
+"""章节级自由问答与完整辅导：小节硬过滤、幂等请求与 Agent 调用审计。
 
 模型只看到当前小节、当前学生可见的教材/规则来源、本人最近错题、前置能力与
 已保存前文；不是任务内提示，不改变判分、掌握度、复习项或独立验证。单轮问答与
-多轮辅导共用独立预算，一次模型委托固定 1 模型/0 工具/无重试。
+多轮辅导不限制累计次数，一次模型委托固定 1 模型/0 工具/无重试。
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from app.services.learning_section_service import LearningSectionService
 from app.services.planning_client import PlanningClient
 
 
-def _public(row: LearningSectionAsk, remaining: int) -> SectionAskResult:
+def _public(row: LearningSectionAsk, remaining: int | None) -> SectionAskResult:
     result = row.result or {}
     section_name = result.get('section_name') or (
         (row.model_input or {}).get('model_input', {}).get('section_name', '')
@@ -40,7 +40,7 @@ def _public(row: LearningSectionAsk, remaining: int) -> SectionAskResult:
     return SectionAskResult(
         id=row.id, status=row.status,
         message='已基于本节可见资料回答。' if row.status == 'completed' else (
-            '本节问答暂不可用，本次已占用独立额度。' if row.status == 'failed' else '本节问答正在处理。'
+            '本节问答暂不可用，可稍后重新请求。' if row.status == 'failed' else '本节问答正在处理。'
         ),
         question=row.question, section_uid=row.section_uid,
         section_name=section_name,
@@ -115,11 +115,6 @@ class LearningSectionAskService:
             if existing.evidence_digest != evidence_digest:
                 raise HTTPException(409, '请求标识已用于其他小节问题，请勿改写重试内容')
             return _public(existing, await self._remaining(db, student, body.section_uid))
-        daily, per_section = await self._usage(db, student, body.section_uid)
-        if daily >= settings.SECTION_ASK_DAILY_LIMIT:
-            raise HTTPException(409, f'本节 AI 互动今日额度已用完（每天 {settings.SECTION_ASK_DAILY_LIMIT} 次）；失败也计入')
-        if per_section >= settings.SECTION_ASK_SECTION_LIMIT:
-            raise HTTPException(409, f'本小节 AI 互动额度已用完（每节每天 {settings.SECTION_ASK_SECTION_LIMIT} 次）；失败也计入')
         basis = dict(
             student_id=str(student), course_id=str(course.course_id), command_request_id=body.request_id,
             learning_run_id=None, task_version=1, goal_version=1,
@@ -189,11 +184,6 @@ class LearningSectionAskService:
             if existing.evidence_digest != evidence_digest:
                 raise HTTPException(409, '请求标识已用于其他小节辅导内容，请勿改写重试')
             return self._public_tutor(existing, await self._remaining(db, student, body.section_uid))
-        daily, per_section = await self._usage(db, student, body.section_uid)
-        if daily >= settings.SECTION_ASK_DAILY_LIMIT:
-            raise HTTPException(409, f'本节 AI 互动今日额度已用完（每天 {settings.SECTION_ASK_DAILY_LIMIT} 次）；失败也计入')
-        if per_section >= settings.SECTION_ASK_SECTION_LIMIT:
-            raise HTTPException(409, f'本小节 AI 互动额度已用完（每节每天 {settings.SECTION_ASK_SECTION_LIMIT} 次）；失败也计入')
         basis = dict(
             student_id=str(student), course_id=str(course.course_id), command_request_id=body.request_id,
             learning_run_id=None, task_version=1, goal_version=1,
@@ -341,7 +331,7 @@ class LearningSectionAskService:
             created_at=row.created_at.isoformat() if row.created_at else None,
         )
 
-    def _public_tutor(self, row: LearningSectionAsk, remaining: int) -> SectionTutoringResult:
+    def _public_tutor(self, row: LearningSectionAsk, remaining: int | None) -> SectionTutoringResult:
         if row.status == 'completed':
             turn = self._turn(row)
         else:
@@ -349,7 +339,7 @@ class LearningSectionAskService:
                                        intent=row.intent or 'question', answer='')
         result = row.result or {}
         message = ('已基于本节可见资料完成本轮辅导。' if row.status == 'completed' else
-                   ('本节辅导暂不可用，本次已占用独立额度。' if row.status == 'failed' else '本节辅导正在处理。'))
+                   ('本节辅导暂不可用，可稍后重新请求。' if row.status == 'failed' else '本节辅导正在处理。'))
         return SectionTutoringResult(
             **turn.model_dump(), status=row.status, message=message,
             section_uid=row.section_uid,
@@ -374,9 +364,8 @@ class LearningSectionAskService:
         ))
         return int(daily or 0), int(per_section or 0)
 
-    async def _remaining(self, db, student: int, section_uid: str) -> int:
-        daily, _ = await self._usage(db, student, section_uid)
-        return max(0, settings.SECTION_ASK_DAILY_LIMIT - daily)
+    async def _remaining(self, db, student: int, section_uid: str) -> None:
+        return None
 
     def _validate(self, response, payload):
         if not response or response.get('success') is not True or response.get('error') is not None:

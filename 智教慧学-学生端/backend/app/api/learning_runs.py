@@ -26,7 +26,8 @@ from app.services.learning_run_service import LearningRunService
 from app.services.learning_workspace_copilot import CopilotTurn, WorkspaceCopilot
 from app.services.learning_receipt_coaching import CoachingMessage, ReceiptCoaching
 from app.services.learning_workspace_discussion import DiscussionMessage, WorkspaceDiscussion
-from app.services.learning_workspace_conversation import WorkspaceConversation, WorkspaceMessage, WorkspaceTransition
+from app.services.learning_workspace_conversation import (WorkspaceConversation, WorkspaceMessage, WorkspaceTransition,
+                                                         WorkspaceAssistantLink)
 from app.services.learning_tool_access import require_answer_tool_access
 
 router = APIRouter()
@@ -72,6 +73,11 @@ async def reply_workspace_conversation(data: WorkspaceMessage, user=Depends(get_
 async def transition_workspace_conversation(data: WorkspaceTransition, user=Depends(get_current_user),
                                             db: AsyncSession=Depends(get_db)):
     return await WorkspaceConversation().transition(db, user["id"], data)
+
+
+@router.post("/workspace/conversation/assistant")
+async def link_workspace_assistant(data: WorkspaceAssistantLink, user=Depends(get_current_user), db=Depends(get_db)):
+    return await WorkspaceConversation().link_assistant(db, user["id"], data)
 
 
 @router.get("/runs/{run_id}/workspace-coaching")

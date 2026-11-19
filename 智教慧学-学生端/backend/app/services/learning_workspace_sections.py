@@ -134,7 +134,7 @@ async def visible_sources(db, course, student, ids):
     ))).all())
 
 
-async def section_preview(db, course_id, student, section, request_id):
+async def section_preview(db, course_id, student, section, request_id, *, worked=False):
     # 已编入本人任务的题也需要保留，避免作答前被开放讲解提前曝光。
     frozen = (await db.scalars(select(LearningResource.content["variant_id"].as_string())
         .join(LearningActivity, LearningActivity.resource_id == LearningResource.id)
@@ -152,6 +152,13 @@ async def section_preview(db, course_id, student, section, request_id):
         return None
     if instance.answer not in instance.options:
         return None
-    return ({"question": instance.description, "options": [
+    prompt = {"question": instance.description, "options": [
         {"value": key, "text": value} for key, value in instance.options.items()
-    ]}, {"hint": instance.hint, "answer": instance.answer, "variant_id": f"rule:{instance.signature}"})
+    ]}
+    practice = {"hint": instance.hint, "answer": instance.answer, "variant_id": f"rule:{instance.signature}"}
+    if worked:
+        practice["walkthrough"] = (f"**解题方法**\n\n{instance.hint}\n\n**一个独立算例**\n\n"
+            + instance.description + "\n\n" + "\n".join(f"{key}. {value}" for key, value in instance.options.items())
+            + f"\n\n**推导与答案**\n\n{instance.explanation}\n\n因此选择 {instance.answer}：{instance.options[instance.answer]}。"
+            + "\n\n这是公开讲解算例，不计为独立验证。")
+    return prompt, practice

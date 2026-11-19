@@ -36,7 +36,6 @@
       "items": {
         "$ref": "#/$defs/GoalClarification"
       },
-      "maxItems": 5,
       "title": "Clarifications",
       "type": "array"
     }

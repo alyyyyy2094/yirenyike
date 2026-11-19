@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.models.consolidation import UserPreference
 from app.models.learning_receipt import LearningReceipt
@@ -91,7 +91,17 @@ async def actions_for(db, student, binding, name, arguments, value):
 
 class LearningAssistantService:
     async def read(self, db, student, request_id):
-        return _result(await _owned(db, student, request_id))
+        row = await _owned(db, student, request_id)
+        await guard_independent(db, student, row.context["binding"]["course_id"])
+        probes = (await db.scalars(select(LearningReceipt).where(
+            LearningReceipt.stu_id == student, LearningReceipt.kind == "assistant_probe",
+            LearningReceipt.context["assistant_turn_id"].as_string() == request_id,
+        ).order_by(LearningReceipt.created_at.desc()).limit(20))).all()
+        result = _result(row)
+        if probes:
+            result["probes"] = [dict(probe.result, id=probe.request_id,
+                action_id=probe.context["action_id"]) for probe in reversed(probes)]
+        return result
 
     async def ask(self, db, student, body):
         receipts = LearningReceiptService()
@@ -103,11 +113,6 @@ class LearningAssistantService:
         preference = await db.get(UserPreference, student)
         if preference is not None and preference.personalization is False:
             raise HTTPException(409, "个性化已关闭，本入口不会向模型发送个人学情；可继续使用原课程与练习功能。")
-        today = datetime.now(timezone.utc).replace(tzinfo=None, hour=0, minute=0, second=0, microsecond=0)
-        count = await db.scalar(select(func.count()).select_from(LearningReceipt).where(
-            LearningReceipt.stu_id == student, LearningReceipt.kind == KIND, LearningReceipt.created_at >= today))
-        if count >= 8:
-            raise HTTPException(429, "今日工具学习建议已达 8 次上限；仍可继续原学习任务。")
         observations = []
         if body.previous_probe:
             probe = await db.get(LearningReceipt, (student, body.previous_probe))
@@ -313,5 +318,6 @@ class LearningAssistantService:
             return dict(feedback=value["feedback"], question=action["question"]["question"], counted=False), dict(grading="success")
         outcome = await LearningReceiptService().atomic(db, student, body.request_id, "assistant_probe",
             dict(parent=request_id, **body.model_dump()), execute,
-            context={k: binding[k] for k in ("course_id", "kg_id", "section_uid", "graph_version")})
+            context=dict({k: binding[k] for k in ("course_id", "kg_id", "section_uid", "graph_version")},
+                         assistant_turn_id=request_id, action_id=body.action_id))
         return dict(outcome["result"], id=body.request_id)

@@ -1,0 +1,4072 @@
+{
+  "schema_version": "curriculum-coverage/1.0.0",
+  "coverage_version": "2026-11-19+outline:b7365774e9ccd1f6+live:2026-11-19",
+  "frozen_at": "2026-11-19",
+  "scope": {
+    "course": "数据结构",
+    "chapters": 8,
+    "sections": 47,
+    "includes": "概念、方法、先修、教材、题源、工具、验证与复习维度",
+    "excludes": "408 其他科目、教师/班级/管理员角色、课程范围外的扩展知识点"
+  },
+  "sources": {
+    "outline": "corpus/数据结构教材.md",
+    "outline_sha256_16": "b7365774e9ccd1f6",
+    "capabilities": "backend/app/services/learning_capabilities.py",
+    "section_rules": "backend/app/services/learning_section_rules.py",
+    "verification_rules": "backend/app/services/learning_verification_rules.py",
+    "focus_rules": "backend/app/services/learning_focus_rules.py",
+    "goal_focus": "backend/app/services/learning_goal_focus.py",
+    "practice_snapshot": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+    "live_snapshot": {
+      "path": "docs/engineering/coverage/live-course-snapshot-2026-11-19.json",
+      "snapshot_version": "live-course-snapshot/1.0.0",
+      "generated_at": "2026-11-19T21:22:19+08:00",
+      "sha256_16": "9da6c879345c1c02",
+      "database": {
+        "alembic_version": "047",
+        "course_id": 1,
+        "course_name": "数据结构",
+        "kg_id": 6,
+        "graph_id": 6,
+        "graph_name": "kg_ds_textbook_f1504950"
+      },
+      "counts": {
+        "students": 60,
+        "questions": 258,
+        "document_chunks": 403,
+        "learning_resources": 301,
+        "learning_topics": 2,
+        "learning_runs": 15,
+        "learning_catalogs": 1,
+        "learning_goal_sessions": 39,
+        "learning_study_plans": 1
+      }
+    },
+    "graph_uid": "verified_live_db: 47 个小节 UID 来自当前 AGE 图谱。"
+  },
+  "denominator": {
+    "sections": 47,
+    "method_items": 19,
+    "focus_items": 2,
+    "sections_with_method_level": 11,
+    "generic_only_sections": 36,
+    "reading_only_methods": [
+      "dfs",
+      "dijkstra"
+    ],
+    "gaps": 12
+  },
+  "summary": {
+    "all_sections_have_base_rule": true,
+    "sections_without_independent_recompute": [
+      "1.1",
+      "1.2",
+      "1.3",
+      "1.4",
+      "1.5",
+      "2.7",
+      "3.4",
+      "7.5",
+      "8.1",
+      "8.8"
+    ],
+    "sections_without_direct_question_snapshot": [
+      "5.7"
+    ],
+    "method_level_sections": [
+      "2.4",
+      "3.2",
+      "5.2",
+      "5.3",
+      "5.5",
+      "5.6",
+      "6.3",
+      "6.4",
+      "6.5",
+      "8.2",
+      "8.3"
+    ],
+    "live_sections": 47,
+    "live_visible_chunks": 206,
+    "live_visible_questions": 143,
+    "sections_without_live_question": [
+      "5.7"
+    ],
+    "sections_with_less_than_3_live_questions": [
+      "1.5",
+      "2.1",
+      "2.2",
+      "2.6",
+      "2.8",
+      "5.4",
+      "5.5",
+      "5.7",
+      "6.2",
+      "6.3",
+      "6.4",
+      "6.5",
+      "7.1",
+      "7.2",
+      "8.3",
+      "8.4",
+      "8.5",
+      "8.6",
+      "8.7"
+    ],
+    "status_note": "read/practice 的实库可见性已回填；verify/tutor/review 仍需教师审校、真实未见题与试学，不能宣称全课程完成。"
+  },
+  "items": [
+    {
+      "knowledge_id": "ds.3.3",
+      "kind": "section",
+      "section_code": "3.3",
+      "section_title": "队列的定义与实现",
+      "chapter": 3,
+      "graph_uid": "78835878-c8a4-471e-8095-3267279ecca2",
+      "chapter_uid": "ff45529b-ed32-4215-97b1-ea4ed35d5d5e",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "queue.circular_counter",
+      "capability_version": "v1",
+      "action": "推演入队/出队后的计数、队头与队尾",
+      "method": "用 count/size 记录元素个数的计数器方案",
+      "reviewed_in_code": true,
+      "rule_id": "queue.circular_counter.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 8,
+        "visible_chunk_count": 8,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 8
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 6,
+        "live_visible": 5,
+        "live_shared_hidden": 1,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 8 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 5 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.5.6",
+      "kind": "section",
+      "section_code": "5.6",
+      "section_title": "哈夫曼树与哈夫曼编码",
+      "chapter": 5,
+      "graph_uid": "059909d5-c3a2-4dc4-9cee-241c1bfe64bc",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "tree.huffman_wpl",
+      "capability_version": "v1",
+      "action": "计算哈夫曼树的带权路径长度 WPL",
+      "method": "按哈夫曼合并过程复算 WPL",
+      "reviewed_in_code": true,
+      "rule_id": "tree.huffman_wpl.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 6,
+        "visible_chunk_count": 6,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 6
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 18,
+        "live_visible": 3,
+        "live_shared_hidden": 2,
+        "live_private": 13,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 6 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.5.6.huffman_code",
+          "kind": "method",
+          "section_code": "5.6",
+          "section_title": "哈夫曼树与哈夫曼编码",
+          "method": "huffman_code",
+          "label": "哈夫曼编码",
+          "capability_id": "tree.huffman_wpl:huffman_code",
+          "base_capability_id": "tree.huffman_wpl",
+          "rule_id": "tree.huffman_wpl.huffman_code.v2",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        }
+      ],
+      "gaps": [
+        {
+          "section_code": "5.6",
+          "title": "哈夫曼解码与最优性证明",
+          "kind": "audit_gap",
+          "source": "A004 2026-11-19 静态审查",
+          "reason": "当前规则覆盖 WPL 与编码填空，不覆盖解码和最优性证明。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.7.2",
+      "kind": "section",
+      "section_code": "7.2",
+      "section_title": "线性表上的查找",
+      "chapter": 7,
+      "graph_uid": "a912f931-f026-44f5-9a39-5edccea9b750",
+      "chapter_uid": "df48da41-e42d-4da5-b42e-68456ce94da4",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "search.binary_exit",
+      "capability_version": "v1",
+      "action": "判断折半查找失败时 low/high 的退出边界",
+      "method": "闭区间 low<=high 循环，退出时 low>high",
+      "reviewed_in_code": true,
+      "rule_id": "search.binary_exit.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 3,
+        "live_visible": 1,
+        "live_shared_hidden": 0,
+        "live_private": 2,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 1 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.1.1",
+      "kind": "section",
+      "section_code": "1.1",
+      "section_title": "数据结构的基本概念",
+      "chapter": 1,
+      "graph_uid": "a60cbc80-2b5a-418f-b8d1-0b222fc7c17a",
+      "chapter_uid": "93c5dff9-64f8-46ee-8fc1-8d2690a419bf",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.1.1",
+      "capability_version": "v1",
+      "action": "辨析数据、数据元素、数据项与数据结构的概念",
+      "method": "按数据结构基本定义判断",
+      "reviewed_in_code": true,
+      "rule_id": "section.1.1.v1",
+      "rule_available": true,
+      "independent_recompute": "no",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 4,
+        "live_visible": 3,
+        "live_shared_hidden": 1,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 3 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；该小节只有概念/固定模板，不能等同于方法级教学验证。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.1.2",
+      "kind": "section",
+      "section_code": "1.2",
+      "section_title": "逻辑结构与存储结构",
+      "chapter": 1,
+      "graph_uid": "e3747bba-f913-4eca-84a3-483367f3c1b5",
+      "chapter_uid": "93c5dff9-64f8-46ee-8fc1-8d2690a419bf",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.1.2",
+      "capability_version": "v1",
+      "action": "区分逻辑结构与存储结构",
+      "method": "按逻辑关系与计算机表示判断",
+      "reviewed_in_code": true,
+      "rule_id": "section.1.2.v1",
+      "rule_available": true,
+      "independent_recompute": "no",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 4,
+        "live_visible": 3,
+        "live_shared_hidden": 1,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 7 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；该小节只有概念/固定模板，不能等同于方法级教学验证。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.1.3",
+      "kind": "section",
+      "section_code": "1.3",
+      "section_title": "算法及其特性",
+      "chapter": 1,
+      "graph_uid": "033c2cd1-84e9-4be5-b503-933cb8a58211",
+      "chapter_uid": "93c5dff9-64f8-46ee-8fc1-8d2690a419bf",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.1.3",
+      "capability_version": "v1",
+      "action": "判断算法应满足的基本特性",
+      "method": "按有穷性、确定性、可行性、输入、输出判断",
+      "reviewed_in_code": true,
+      "rule_id": "section.1.3.v1",
+      "rule_available": true,
+      "independent_recompute": "no",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 5,
+        "live_visible": 4,
+        "live_shared_hidden": 1,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 4 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；该小节只有概念/固定模板，不能等同于方法级教学验证。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.1.4",
+      "kind": "section",
+      "section_code": "1.4",
+      "section_title": "时间复杂度",
+      "chapter": 1,
+      "graph_uid": "07657875-98ff-4548-af34-e503563276db",
+      "chapter_uid": "93c5dff9-64f8-46ee-8fc1-8d2690a419bf",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.1.4",
+      "capability_version": "v1",
+      "action": "分析代码段的时间复杂度",
+      "method": "只保留最高阶项并忽略常数因子",
+      "reviewed_in_code": true,
+      "rule_id": "section.1.4.v1",
+      "rule_available": true,
+      "independent_recompute": "no",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 4,
+        "live_visible": 4,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 7 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 4 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；该小节只有概念/固定模板，不能等同于方法级教学验证。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.1.5",
+      "kind": "section",
+      "section_code": "1.5",
+      "section_title": "空间复杂度",
+      "chapter": 1,
+      "graph_uid": "f8bb3178-16d0-4da6-af3d-304b2bc0341f",
+      "chapter_uid": "93c5dff9-64f8-46ee-8fc1-8d2690a419bf",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.1.5",
+      "capability_version": "v1",
+      "action": "分析代码段的额外空间复杂度",
+      "method": "只统计辅助空间，不计输入本身",
+      "reviewed_in_code": true,
+      "rule_id": "section.1.5.v1",
+      "rule_available": true,
+      "independent_recompute": "no",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 14,
+        "live_visible": 2,
+        "live_shared_hidden": 12,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 3 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 2 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；该小节只有概念/固定模板，不能等同于方法级教学验证。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [
+        {
+          "section_code": "1.5",
+          "title": "遍历算法的空间复杂度",
+          "kind": "focus_gap",
+          "source": "learning_goal_focus.FOCUSED_TARGETS",
+          "reason": "已知细目标，当前基础规则不能代表该目标已覆盖。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.2.1",
+      "kind": "section",
+      "section_code": "2.1",
+      "section_title": "线性表的定义与基本运算",
+      "chapter": 2,
+      "graph_uid": "733751e2-1b0a-4dc7-9a0e-46d9ae04d4fa",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.2.1",
+      "capability_version": "v1",
+      "action": "推演线性表插入/删除后的元素序列",
+      "method": "位置从 1 开始，插入后移、删除前移",
+      "reviewed_in_code": true,
+      "rule_id": "section.2.1.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 3,
+        "live_visible": 1,
+        "live_shared_hidden": 2,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 3 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 1 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.2.2",
+      "kind": "section",
+      "section_code": "2.2",
+      "section_title": "顺序表",
+      "chapter": 2,
+      "graph_uid": "fdaae9bf-2ff6-49d4-8e04-ef3f6779fb45",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.2.2",
+      "capability_version": "v1",
+      "action": "计算顺序表插入/删除的元素移动次数",
+      "method": "插入移动 n-i+1 个，删除移动 n-i 个",
+      "reviewed_in_code": true,
+      "rule_id": "section.2.2.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 6,
+        "visible_chunk_count": 6,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 6
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 4,
+        "live_visible": 2,
+        "live_shared_hidden": 2,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 6 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 2 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.2.3",
+      "kind": "section",
+      "section_code": "2.3",
+      "section_title": "单链表",
+      "chapter": 2,
+      "graph_uid": "5c073032-3889-4352-8f94-90a84c917944",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.2.3",
+      "capability_version": "v1",
+      "action": "推演单链表头插/尾插后的结点顺序",
+      "method": "头插逆序、尾插保序",
+      "reviewed_in_code": true,
+      "rule_id": "section.2.3.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 9,
+        "live_visible": 9,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 7 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 9 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.2.4",
+      "kind": "section",
+      "section_code": "2.4",
+      "section_title": "双链表",
+      "chapter": 2,
+      "graph_uid": "20d974a6-2cc0-46f7-aa42-a4693c955494",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.2.4",
+      "capability_version": "v1",
+      "action": "推演双链表插入/删除后的结点顺序",
+      "method": "同时维护前驱与后继指针",
+      "reviewed_in_code": true,
+      "rule_id": "section.2.4.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 4,
+        "live_visible": 3,
+        "live_shared_hidden": 1,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 3 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.2.4.doubly_insert",
+          "kind": "method",
+          "section_code": "2.4",
+          "section_title": "双链表",
+          "method": "doubly_insert",
+          "label": "双链表插入指针",
+          "capability_id": "section.2.4:doubly_insert",
+          "base_capability_id": "section.2.4",
+          "rule_id": "section.2.4.doubly_insert.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        },
+        {
+          "knowledge_id": "ds.2.4.doubly_delete",
+          "kind": "method",
+          "section_code": "2.4",
+          "section_title": "双链表",
+          "method": "doubly_delete",
+          "label": "双链表删除指针",
+          "capability_id": "section.2.4:doubly_delete",
+          "base_capability_id": "section.2.4",
+          "rule_id": "section.2.4.doubly_delete.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        },
+        {
+          "knowledge_id": "ds.2.4.doubly_links",
+          "kind": "method",
+          "section_code": "2.4",
+          "section_title": "双链表",
+          "method": "doubly_links",
+          "label": "双链表插入和删除指针",
+          "capability_id": "section.2.4:doubly_links",
+          "base_capability_id": "section.2.4",
+          "rule_id": "section.2.4.doubly_links.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        }
+      ],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.2.5",
+      "kind": "section",
+      "section_code": "2.5",
+      "section_title": "循环链表",
+      "chapter": 2,
+      "graph_uid": "e7904b48-7446-46e4-bb21-82e77a2840c5",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.2.5",
+      "capability_version": "v1",
+      "action": "判断循环链表中结点的前驱/后继",
+      "method": "首尾相连，没有 NULL 结尾",
+      "reviewed_in_code": true,
+      "rule_id": "section.2.5.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 4,
+        "live_visible": 3,
+        "live_shared_hidden": 1,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 3 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.2.6",
+      "kind": "section",
+      "section_code": "2.6",
+      "section_title": "静态链表",
+      "chapter": 2,
+      "graph_uid": "adec7528-4109-4bf5-bca9-b9efbcb8baf9",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.2.6",
+      "capability_version": "v1",
+      "action": "按 next 下标推演静态链表的遍历顺序",
+      "method": "用数组下标代替指针，-1 表示结束",
+      "reviewed_in_code": true,
+      "rule_id": "section.2.6.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 1,
+        "live_visible": 1,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 2 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 1 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.2.7",
+      "kind": "section",
+      "section_code": "2.7",
+      "section_title": "顺序表与链表的比较",
+      "chapter": 2,
+      "graph_uid": "86518067-ee34-48dd-b9fd-8e8defba59ae",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.2.7",
+      "capability_version": "v1",
+      "action": "比较顺序表与链表的存取、插入和存储开销",
+      "method": "从随机存取、移动次数和存储密度判断",
+      "reviewed_in_code": true,
+      "rule_id": "section.2.7.v1",
+      "rule_available": true,
+      "independent_recompute": "no",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 6,
+        "live_visible": 4,
+        "live_shared_hidden": 2,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 3 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 4 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；该小节只有概念/固定模板，不能等同于方法级教学验证。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.2.8",
+      "kind": "section",
+      "section_code": "2.8",
+      "section_title": "线性表的应用：有序表合并",
+      "chapter": 2,
+      "graph_uid": "6f07c867-fb6a-4e26-83bc-3d42a36b0476",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.2.8",
+      "capability_version": "v1",
+      "action": "推演两个有序表的归并结果与比较次数",
+      "method": "每次取两表当前较小者，最后接剩余部分",
+      "reviewed_in_code": true,
+      "rule_id": "section.2.8.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 3,
+        "live_visible": 2,
+        "live_shared_hidden": 1,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 2 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 2 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.3.1",
+      "kind": "section",
+      "section_code": "3.1",
+      "section_title": "栈的定义与实现",
+      "chapter": 3,
+      "graph_uid": "54555c92-e6c8-4765-9ab5-c32d795f7fa9",
+      "chapter_uid": "ff45529b-ed32-4215-97b1-ea4ed35d5d5e",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.3.1",
+      "capability_version": "v1",
+      "action": "推演顺序栈入栈/出栈后的栈内容",
+      "method": "后进先出，只在栈顶操作",
+      "reviewed_in_code": true,
+      "rule_id": "section.3.1.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 10,
+        "live_visible": 6,
+        "live_shared_hidden": 0,
+        "live_private": 4,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 5 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 6 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.3.2",
+      "kind": "section",
+      "section_code": "3.2",
+      "section_title": "栈的应用",
+      "chapter": 3,
+      "graph_uid": "3664747b-efe9-4c5d-b63f-054e458eb594",
+      "chapter_uid": "ff45529b-ed32-4215-97b1-ea4ed35d5d5e",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.3.2",
+      "capability_version": "v1",
+      "action": "把中缀表达式转换为后缀表达式",
+      "method": "按运算符优先级和括号出栈",
+      "reviewed_in_code": true,
+      "rule_id": "section.3.2.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 3,
+        "live_visible": 3,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 5 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.3.2.bracket_match",
+          "kind": "method",
+          "section_code": "3.2",
+          "section_title": "栈的应用",
+          "method": "bracket_match",
+          "label": "括号匹配",
+          "capability_id": "section.3.2:bracket_match",
+          "base_capability_id": "section.3.2",
+          "rule_id": "section.3.2.bracket_match.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        }
+      ],
+      "gaps": [
+        {
+          "section_code": "3.2",
+          "title": "表达式求值或数制转换",
+          "kind": "method_gap",
+          "source": "learning_goal_focus._GAPS",
+          "reason": "目标命中后明确提示暂无独立验证题，不能用小节通用题判通过。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.3.4",
+      "kind": "section",
+      "section_code": "3.4",
+      "section_title": "栈与队列的比较",
+      "chapter": 3,
+      "graph_uid": "9524d13c-f234-4923-a17f-c0252684f8b6",
+      "chapter_uid": "ff45529b-ed32-4215-97b1-ea4ed35d5d5e",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.3.4",
+      "capability_version": "v1",
+      "action": "比较栈与队列的存取规则和应用",
+      "method": "栈后进先出，队列先进先出",
+      "reviewed_in_code": true,
+      "rule_id": "section.3.4.v1",
+      "rule_available": true,
+      "independent_recompute": "no",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 8,
+        "live_visible": 3,
+        "live_shared_hidden": 1,
+        "live_private": 4,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 2 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；该小节只有概念/固定模板，不能等同于方法级教学验证。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.3.5",
+      "kind": "section",
+      "section_code": "3.5",
+      "section_title": "队列与栈的综合应用",
+      "chapter": 3,
+      "graph_uid": "fe71964b-3611-4bb2-abda-36d0ab2772f7",
+      "chapter_uid": "ff45529b-ed32-4215-97b1-ea4ed35d5d5e",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.3.5",
+      "capability_version": "v1",
+      "action": "用队列/栈推演图或树的访问顺序",
+      "method": "BFS 用队列，DFS 用栈/递归",
+      "reviewed_in_code": true,
+      "rule_id": "section.3.5.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 17,
+        "live_visible": 5,
+        "live_shared_hidden": 8,
+        "live_private": 4,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 5 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.4.1",
+      "kind": "section",
+      "section_code": "4.1",
+      "section_title": "串",
+      "chapter": 4,
+      "graph_uid": "8857c829-dc73-4866-b8c4-0854813cccd3",
+      "chapter_uid": "d76090ed-5fb4-44e4-8f9d-6b81744dc0df",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.4.1",
+      "capability_version": "v1",
+      "action": "计算模式串的 next 数组",
+      "method": "next[j] 为最长相等前后缀长度加 1",
+      "reviewed_in_code": true,
+      "rule_id": "section.4.1.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 12,
+        "live_visible": 6,
+        "live_shared_hidden": 6,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 5 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 6 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.4.2",
+      "kind": "section",
+      "section_code": "4.2",
+      "section_title": "数组与特殊矩阵的压缩存储",
+      "chapter": 4,
+      "graph_uid": "86b2b18e-7b70-49fc-b452-cda89acc89f8",
+      "chapter_uid": "d76090ed-5fb4-44e4-8f9d-6b81744dc0df",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.4.2",
+      "capability_version": "v1",
+      "action": "计算压缩存储中的下标映射",
+      "method": "按行优先先数完前 i 行，再数本行前面的元素",
+      "reviewed_in_code": true,
+      "rule_id": "section.4.2.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 6,
+        "visible_chunk_count": 6,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 6
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 4,
+        "live_visible": 4,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 6 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 4 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [
+        {
+          "section_code": "4.2",
+          "title": "稀疏矩阵与三元组/十字链表",
+          "kind": "audit_gap",
+          "source": "A004 2026-11-19 静态审查",
+          "reason": "标题覆盖压缩存储，当前规则只考对称矩阵下三角下标映射。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.4.3",
+      "kind": "section",
+      "section_code": "4.3",
+      "section_title": "广义表",
+      "chapter": 4,
+      "graph_uid": "cf7526f4-6030-41a6-9309-13e0d3cfaf4f",
+      "chapter_uid": "d76090ed-5fb4-44e4-8f9d-6b81744dc0df",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.4.3",
+      "capability_version": "v1",
+      "action": "计算广义表的深度和长度",
+      "method": "深度看括号嵌套，长度只看最外层元素",
+      "reviewed_in_code": true,
+      "rule_id": "section.4.3.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 3,
+        "live_visible": 3,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 5 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.5.1",
+      "kind": "section",
+      "section_code": "5.1",
+      "section_title": "树的定义与基本术语",
+      "chapter": 5,
+      "graph_uid": "f0c9267c-f09f-42d1-8144-cae2aacb89b7",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.5.1",
+      "capability_version": "v1",
+      "action": "计算树的叶结点数、度或高度",
+      "method": "叶结点无孩子，度取最大结点度，高度取最大层数",
+      "reviewed_in_code": true,
+      "rule_id": "section.5.1.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 8,
+        "live_visible": 4,
+        "live_shared_hidden": 4,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 5 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 4 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.5.2",
+      "kind": "section",
+      "section_code": "5.2",
+      "section_title": "二叉树的定义、性质与存储",
+      "chapter": 5,
+      "graph_uid": "7eaf3f8c-2d56-4e88-afaf-ff5808e9b004",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.5.2",
+      "capability_version": "v1",
+      "action": "应用二叉树性质计算结点数、高度或编号",
+      "method": "n0=n2+1；第 i 层最多 2^(i-1)；孩子 2i/2i+1",
+      "reviewed_in_code": true,
+      "rule_id": "section.5.2.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 10,
+        "live_visible": 6,
+        "live_shared_hidden": 4,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 7 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 6 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.5.2.binary_number",
+          "kind": "method",
+          "section_code": "5.2",
+          "section_title": "二叉树的定义、性质与存储",
+          "method": "binary_number",
+          "label": "二叉树编号与结点数",
+          "capability_id": "section.5.2:binary_number",
+          "base_capability_id": "section.5.2",
+          "rule_id": "section.5.2.binary_number.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        }
+      ],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.5.3",
+      "kind": "section",
+      "section_code": "5.3",
+      "section_title": "二叉树的遍历",
+      "chapter": 5,
+      "graph_uid": "3b53109d-13ad-4771-a1f7-01850767e87e",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.5.3",
+      "capability_version": "v1",
+      "action": "推演二叉树的先序/中序/后序遍历序列",
+      "method": "先序根左右，中序左根右，后序左右根",
+      "reviewed_in_code": true,
+      "rule_id": "section.5.3.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 17,
+        "live_visible": 4,
+        "live_shared_hidden": 1,
+        "live_private": 12,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 7 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 4 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.5.3.preorder",
+          "kind": "method",
+          "section_code": "5.3",
+          "section_title": "二叉树的遍历",
+          "method": "preorder",
+          "label": "先序遍历",
+          "capability_id": "section.5.3:preorder",
+          "base_capability_id": "section.5.3",
+          "rule_id": "section.5.3.preorder.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        },
+        {
+          "knowledge_id": "ds.5.3.inorder",
+          "kind": "method",
+          "section_code": "5.3",
+          "section_title": "二叉树的遍历",
+          "method": "inorder",
+          "label": "中序遍历",
+          "capability_id": "section.5.3:inorder",
+          "base_capability_id": "section.5.3",
+          "rule_id": "section.5.3.inorder.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        },
+        {
+          "knowledge_id": "ds.5.3.postorder",
+          "kind": "method",
+          "section_code": "5.3",
+          "section_title": "二叉树的遍历",
+          "method": "postorder",
+          "label": "后序遍历",
+          "capability_id": "section.5.3:postorder",
+          "base_capability_id": "section.5.3",
+          "rule_id": "section.5.3.postorder.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        },
+        {
+          "knowledge_id": "ds.5.3.levelorder",
+          "kind": "method",
+          "section_code": "5.3",
+          "section_title": "二叉树的遍历",
+          "method": "levelorder",
+          "label": "层次遍历",
+          "capability_id": "section.5.3:levelorder",
+          "base_capability_id": "section.5.3",
+          "rule_id": "section.5.3.levelorder.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        }
+      ],
+      "gaps": [
+        {
+          "section_code": "5.3",
+          "title": "非递归遍历与线索遍历",
+          "kind": "audit_gap",
+          "source": "A004 2026-11-19 静态审查",
+          "reason": "当前方法规则只覆盖递归先序/中序/后序/层次序列。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.5.4",
+      "kind": "section",
+      "section_code": "5.4",
+      "section_title": "线索二叉树",
+      "chapter": 5,
+      "graph_uid": "997a8562-57cd-4a35-9161-eca179bf9865",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.5.4",
+      "capability_version": "v1",
+      "action": "计算二叉树空指针域或线索条数",
+      "method": "n 个结点有 n+1 个空指针域",
+      "reviewed_in_code": true,
+      "rule_id": "section.5.4.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 1,
+        "live_visible": 1,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 3 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 1 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.5.5",
+      "kind": "section",
+      "section_code": "5.5",
+      "section_title": "树、森林与二叉树的转换",
+      "chapter": 5,
+      "graph_uid": "d4887b99-d377-4f0a-85f2-1088ed44cc99",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.5.5",
+      "capability_version": "v1",
+      "action": "判断左孩子右兄弟表示中的孩子/兄弟关系",
+      "method": "左孩子=第一个孩子，右孩子=下一个兄弟",
+      "reviewed_in_code": true,
+      "rule_id": "section.5.5.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 1,
+        "live_visible": 1,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 5 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 1 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.5.5.forest",
+          "kind": "focus",
+          "section_code": "5.5",
+          "section_title": "树、森林与二叉树的转换",
+          "method": "forest",
+          "label": "一般树与森林遍历",
+          "capability_id": "tree.forest.traversal",
+          "base_capability_id": "tree.forest.traversal",
+          "rule_id": "tree.forest.traversal.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有专用确定性规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_focus_rules.py",
+            "backend/app/services/learning_goal_capabilities.py",
+            "backend/tests/test_learning_focus_rules.py"
+          ]
+        }
+      ],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.5.7",
+      "kind": "section",
+      "section_code": "5.7",
+      "section_title": "并查集",
+      "chapter": 5,
+      "graph_uid": "8d96b6f5-b44b-480a-bfec-e9f7c16cbf41",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.5.7",
+      "capability_version": "v1",
+      "action": "模拟 union/find 后的集合根或集合个数",
+      "method": "union 合并不同集合，find 沿父指针找根",
+      "reviewed_in_code": true,
+      "rule_id": "section.5.7.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "practice": {
+        "has_direct_question_snapshot": false,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 0,
+        "live_visible": 0,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": false
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "missing",
+          "reason": "实库没有按本节练习节点挂接的可见题；不能用整节通用题替代。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.6.1",
+      "kind": "section",
+      "section_code": "6.1",
+      "section_title": "图的定义与基本术语",
+      "chapter": 6,
+      "graph_uid": "d11a6cda-aeaa-4dc0-a36a-7c948dd4cda5",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.6.1",
+      "capability_version": "v1",
+      "action": "计算图的度数、边数或连通性",
+      "method": "无向图度数和等于边数的 2 倍",
+      "reviewed_in_code": true,
+      "rule_id": "section.6.1.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 6,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 2,
+        "anchored_chunk_count": 6
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 5,
+        "live_visible": 5,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 5 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.6.2",
+      "kind": "section",
+      "section_code": "6.2",
+      "section_title": "图的存储结构",
+      "chapter": 6,
+      "graph_uid": "8887b824-c60d-4526-a75b-c1350ed97f24",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.6.2",
+      "capability_version": "v1",
+      "action": "计算邻接矩阵/邻接表的空间与表结点数",
+      "method": "邻接矩阵 O(n^2)，无向图非零元 2E",
+      "reviewed_in_code": true,
+      "rule_id": "section.6.2.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 2,
+        "live_visible": 2,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 2 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.6.3",
+      "kind": "section",
+      "section_code": "6.3",
+      "section_title": "图的遍历",
+      "chapter": 6,
+      "graph_uid": "9e5f790b-c596-4bab-83ea-9b390b12ebba",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.6.3",
+      "capability_version": "v1",
+      "action": "推演 BFS/DFS 的顶点访问序列",
+      "method": "BFS 用队列逐层，DFS 用栈/递归深入",
+      "reviewed_in_code": true,
+      "rule_id": "section.6.3.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 16,
+        "live_visible": 2,
+        "live_shared_hidden": 8,
+        "live_private": 6,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 5 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 2 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.6.3.dfs",
+          "kind": "method",
+          "section_code": "6.3",
+          "section_title": "图的遍历",
+          "method": "dfs",
+          "label": "DFS",
+          "capability_id": "section.6.3:dfs",
+          "base_capability_id": "section.6.3",
+          "rule_id": null,
+          "reading_only": true,
+          "verify_status": "not_applicable",
+          "verify_reason": "课程内只要求阅读/理解，不进入独立验证。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_workspace_discussion.py"
+          ]
+        },
+        {
+          "knowledge_id": "ds.6.3.bfs",
+          "kind": "method",
+          "section_code": "6.3",
+          "section_title": "图的遍历",
+          "method": "bfs",
+          "label": "BFS 手推",
+          "capability_id": "section.6.3:bfs",
+          "base_capability_id": "section.6.3",
+          "rule_id": "section.6.3.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        }
+      ],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.6.4",
+      "kind": "section",
+      "section_code": "6.4",
+      "section_title": "最小生成树",
+      "chapter": 6,
+      "graph_uid": "7f09579b-0823-4e7a-99a8-eab89ebe830e",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.6.4",
+      "capability_version": "v1",
+      "action": "计算最小生成树的权值和",
+      "method": "每次选最小且不成回路的边，直到 n-1 条",
+      "reviewed_in_code": true,
+      "rule_id": "section.6.4.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 2,
+        "live_visible": 2,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 2 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.6.4.prim",
+          "kind": "method",
+          "section_code": "6.4",
+          "section_title": "最小生成树",
+          "method": "prim",
+          "label": "Prim 最小生成树",
+          "capability_id": "section.6.4:prim",
+          "base_capability_id": "section.6.4",
+          "rule_id": "section.6.4.prim.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        }
+      ],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.6.5",
+      "kind": "section",
+      "section_code": "6.5",
+      "section_title": "最短路径",
+      "chapter": 6,
+      "graph_uid": "f2b6a3a2-f950-4604-9ba2-d2985c498d40",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.6.5",
+      "capability_version": "v1",
+      "action": "计算单源最短路径长度",
+      "method": "每次选当前距离最小的未访问顶点并松弛邻边",
+      "reviewed_in_code": true,
+      "rule_id": "section.6.5.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 7,
+        "live_visible": 2,
+        "live_shared_hidden": 0,
+        "live_private": 5,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 2 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.6.5.dijkstra",
+          "kind": "method",
+          "section_code": "6.5",
+          "section_title": "最短路径",
+          "method": "dijkstra",
+          "label": "Dijkstra",
+          "capability_id": "section.6.5:dijkstra",
+          "base_capability_id": "section.6.5",
+          "rule_id": null,
+          "reading_only": true,
+          "verify_status": "not_applicable",
+          "verify_reason": "课程内只要求阅读/理解，不进入独立验证。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_workspace_discussion.py"
+          ]
+        },
+        {
+          "knowledge_id": "ds.6.5.floyd",
+          "kind": "method",
+          "section_code": "6.5",
+          "section_title": "最短路径",
+          "method": "floyd",
+          "label": "Floyd 距离矩阵",
+          "capability_id": "section.6.5:floyd",
+          "base_capability_id": "section.6.5",
+          "rule_id": "section.6.5.floyd.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        },
+        {
+          "knowledge_id": "ds.6.5.floyd_each",
+          "kind": "method",
+          "section_code": "6.5",
+          "section_title": "最短路径",
+          "method": "floyd_each",
+          "label": "Floyd 逐轮矩阵",
+          "capability_id": "section.6.5:floyd_each",
+          "base_capability_id": "section.6.5",
+          "rule_id": "section.6.5.floyd_each.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        },
+        {
+          "knowledge_id": "ds.6.5.unweighted_shortest_path",
+          "kind": "focus",
+          "section_code": "6.5",
+          "section_title": "最短路径",
+          "method": "unweighted_shortest_path",
+          "label": "用 BFS 求无权图最短路径",
+          "capability_id": "graph.bfs.unweighted_shortest_path",
+          "base_capability_id": "graph.bfs.unweighted_shortest_path",
+          "rule_id": "graph.bfs.unweighted_shortest_path.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有专用确定性规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_focus_rules.py",
+            "backend/app/services/learning_goal_capabilities.py",
+            "backend/tests/test_learning_focus_rules.py"
+          ]
+        }
+      ],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.6.6",
+      "kind": "section",
+      "section_code": "6.6",
+      "section_title": "拓扑排序与关键路径",
+      "chapter": 6,
+      "graph_uid": "3cb01f00-ad31-4b0f-9c33-2f3cb6da128e",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.6.6",
+      "capability_version": "v1",
+      "action": "判断合法拓扑序列或关键路径长度",
+      "method": "拓扑序列中每条边从前指向后",
+      "reviewed_in_code": true,
+      "rule_id": "section.6.6.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 3,
+        "live_visible": 3,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 7 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [
+        {
+          "section_code": "6.6",
+          "title": "关键路径与 AOE 计算",
+          "kind": "audit_gap",
+          "source": "A004 2026-11-19 静态审查",
+          "reason": "标题包含关键路径，当前规则只检查拓扑序列合法性。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.7.1",
+      "kind": "section",
+      "section_code": "7.1",
+      "section_title": "查找的基本概念",
+      "chapter": 7,
+      "graph_uid": "3080a88e-e151-4c6b-821f-0d49a6a56d70",
+      "chapter_uid": "df48da41-e42d-4da5-b42e-68456ce94da4",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.7.1",
+      "capability_version": "v1",
+      "action": "计算顺序查找的平均查找长度",
+      "method": "成功 ASL=(n+1)/2，失败 ASL=n",
+      "reviewed_in_code": true,
+      "rule_id": "section.7.1.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 3,
+        "live_visible": 1,
+        "live_shared_hidden": 2,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 1 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.7.3",
+      "kind": "section",
+      "section_code": "7.3",
+      "section_title": "树形结构的查找",
+      "chapter": 7,
+      "graph_uid": "340fa8f5-e122-4498-a41d-a0ea38a60f27",
+      "chapter_uid": "df48da41-e42d-4da5-b42e-68456ce94da4",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.7.3",
+      "capability_version": "v1",
+      "action": "计算二叉排序树的查找比较次数",
+      "method": "左小右大，比较次数等于查找路径结点数",
+      "reviewed_in_code": true,
+      "rule_id": "section.7.3.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 11,
+        "live_visible": 4,
+        "live_shared_hidden": 7,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 7 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 4 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [
+        {
+          "section_code": "7.3",
+          "title": "AVL/B 树/B+ 树结构操作",
+          "kind": "audit_gap",
+          "source": "A004 2026-11-19 静态审查",
+          "reason": "当前规则只考二叉排序树的查找比较次数。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.7.4",
+      "kind": "section",
+      "section_code": "7.4",
+      "section_title": "哈希表",
+      "chapter": 7,
+      "graph_uid": "7ba936a3-d8f6-4baa-8f49-c2efa9c99cb1",
+      "chapter_uid": "df48da41-e42d-4da5-b42e-68456ce94da4",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.7.4",
+      "capability_version": "v1",
+      "action": "计算哈希表线性探测的冲突次数或存储下标",
+      "method": "H(key)=key mod m，冲突后线性探测",
+      "reviewed_in_code": true,
+      "rule_id": "section.7.4.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 6,
+        "visible_chunk_count": 6,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 6
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 8,
+        "live_visible": 4,
+        "live_shared_hidden": 4,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 6 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 4 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [
+        {
+          "section_code": "7.4",
+          "title": "指定的哈希冲突处理方法",
+          "kind": "method_gap",
+          "source": "learning_goal_focus._GAPS",
+          "reason": "目标命中后明确提示暂无独立验证题，不能用小节通用题判通过。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.7.5",
+      "kind": "section",
+      "section_code": "7.5",
+      "section_title": "查找结构小结",
+      "chapter": 7,
+      "graph_uid": "6a7c1e8d-179c-420a-a4c7-0d9c89a390d6",
+      "chapter_uid": "df48da41-e42d-4da5-b42e-68456ce94da4",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.7.5",
+      "capability_version": "v1",
+      "action": "比较有序数组、二叉排序树、AVL、B+树和哈希表的适用场景",
+      "method": "从查找复杂度、范围查询、插入删除和冲突判断",
+      "reviewed_in_code": true,
+      "rule_id": "section.7.5.v1",
+      "rule_available": true,
+      "independent_recompute": "no",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 6,
+        "live_visible": 3,
+        "live_shared_hidden": 3,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 2 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；该小节只有概念/固定模板，不能等同于方法级教学验证。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.8.1",
+      "kind": "section",
+      "section_code": "8.1",
+      "section_title": "排序的基本概念",
+      "chapter": 8,
+      "graph_uid": "ce883a5f-4812-4ec4-be01-aeb55b1e7bfc",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.8.1",
+      "capability_version": "v1",
+      "action": "判断排序算法的稳定性与复杂度",
+      "method": "稳定排序保持相等元素相对次序",
+      "reviewed_in_code": true,
+      "rule_id": "section.8.1.v1",
+      "rule_available": true,
+      "independent_recompute": "no",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 4,
+        "live_visible": 4,
+        "live_shared_hidden": 0,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 2 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 4 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；该小节只有概念/固定模板，不能等同于方法级教学验证。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.8.2",
+      "kind": "section",
+      "section_code": "8.2",
+      "section_title": "插入排序",
+      "chapter": 8,
+      "graph_uid": "d4e66716-b0c6-49c8-accd-53f5c89ce3c8",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.8.2",
+      "capability_version": "v1",
+      "action": "推演直接插入排序某趟后的序列",
+      "method": "每趟把当前元素插入前面已排序部分",
+      "reviewed_in_code": true,
+      "rule_id": "section.8.2.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 6,
+        "live_visible": 3,
+        "live_shared_hidden": 1,
+        "live_private": 2,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 3 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.8.2.shell_sort",
+          "kind": "method",
+          "section_code": "8.2",
+          "section_title": "插入排序",
+          "method": "shell_sort",
+          "label": "希尔排序",
+          "capability_id": "section.8.2:shell_sort",
+          "base_capability_id": "section.8.2",
+          "rule_id": "section.8.2.shell_sort.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        },
+        {
+          "knowledge_id": "ds.8.2.binary_insert",
+          "kind": "method",
+          "section_code": "8.2",
+          "section_title": "插入排序",
+          "method": "binary_insert",
+          "label": "折半插入排序",
+          "capability_id": "section.8.2:binary_insert",
+          "base_capability_id": "section.8.2",
+          "rule_id": "section.8.2.binary_insert.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        }
+      ],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.8.3",
+      "kind": "section",
+      "section_code": "8.3",
+      "section_title": "交换排序",
+      "chapter": 8,
+      "graph_uid": "fbfcbcd8-1b2f-4962-9bfd-c04d9d5f17ad",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.8.3",
+      "capability_version": "v1",
+      "action": "推演冒泡排序一趟或快速排序划分结果",
+      "method": "相邻逆序交换，或按枢轴划分",
+      "reviewed_in_code": true,
+      "rule_id": "section.8.3.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "method_level",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 6,
+        "live_visible": 2,
+        "live_shared_hidden": 4,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 3 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 2 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [
+        {
+          "knowledge_id": "ds.8.3.quick_partition",
+          "kind": "method",
+          "section_code": "8.3",
+          "section_title": "交换排序",
+          "method": "quick_partition",
+          "label": "快速排序划分",
+          "capability_id": "section.8.3:quick_partition",
+          "base_capability_id": "section.8.3",
+          "rule_id": "section.8.3.quick_partition.v1",
+          "reading_only": false,
+          "verify_status": "ready",
+          "verify_reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。",
+          "evidence_refs": [
+            "backend/app/services/learning_goal_focus.py",
+            "backend/app/services/learning_section_rules.py",
+            "backend/tests/test_learning_method_rules.py"
+          ]
+        }
+      ],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.8.4",
+      "kind": "section",
+      "section_code": "8.4",
+      "section_title": "选择排序",
+      "chapter": 8,
+      "graph_uid": "a95bbb13-768a-4229-94e3-190e64faa68c",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.8.4",
+      "capability_version": "v1",
+      "action": "推演简单选择排序一趟后的序列",
+      "method": "每趟选最小元素放到未排序区首位",
+      "reviewed_in_code": true,
+      "rule_id": "section.8.4.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 10,
+        "live_visible": 2,
+        "live_shared_hidden": 8,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 5 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 2 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [
+        {
+          "section_code": "8.4",
+          "title": "堆排序",
+          "kind": "method_gap",
+          "source": "learning_goal_focus._GAPS",
+          "reason": "目标命中后明确提示暂无独立验证题，不能用小节通用题判通过。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.8.5",
+      "kind": "section",
+      "section_code": "8.5",
+      "section_title": "归并排序",
+      "chapter": 8,
+      "graph_uid": "a7ad586e-169a-4811-8513-e849dc497b95",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.8.5",
+      "capability_version": "v1",
+      "action": "推演归并排序合并两个有序段的结果",
+      "method": "每次取两段当前较小者，最后接剩余部分",
+      "reviewed_in_code": true,
+      "rule_id": "section.8.5.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 2,
+        "live_visible": 1,
+        "live_shared_hidden": 1,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 2 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 1 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [
+        {
+          "section_code": "8.5",
+          "title": "完整归并趟与多路归并",
+          "kind": "audit_gap",
+          "source": "A004 2026-11-19 静态审查",
+          "reason": "当前规则只考两个有序段的一次归并。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.8.6",
+      "kind": "section",
+      "section_code": "8.6",
+      "section_title": "基数排序",
+      "chapter": 8,
+      "graph_uid": "f98df314-94fd-4b70-9989-0337ba7eb307",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.8.6",
+      "capability_version": "v1",
+      "action": "推演基数排序第一趟分配—收集后的序列",
+      "method": "先按个位稳定分配到 0～9 号桶再收集",
+      "reviewed_in_code": true,
+      "rule_id": "section.8.6.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 2,
+        "live_visible": 1,
+        "live_shared_hidden": 1,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 3 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 1 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [
+        {
+          "section_code": "8.6",
+          "title": "基数排序完整多趟",
+          "kind": "audit_gap",
+          "source": "A004 2026-11-19 静态审查",
+          "reason": "当前规则只考第一趟分配—收集。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.8.7",
+      "kind": "section",
+      "section_code": "8.7",
+      "section_title": "外部排序",
+      "chapter": 8,
+      "graph_uid": "3156c17c-a6f1-4203-9886-0c4cd7a70e1c",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.8.7",
+      "capability_version": "v1",
+      "action": "计算初始归并段个数或归并趟数",
+      "method": "初始段数=⌈N/M⌉，归并趟数=⌈log_k(段数)⌉",
+      "reviewed_in_code": true,
+      "rule_id": "section.8.7.v1",
+      "rule_available": true,
+      "independent_recompute": "yes",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 2,
+        "live_visible": 1,
+        "live_shared_hidden": 1,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 2 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 1 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；方法级缺口见 gaps，且尚无教师审校与真实未见题证据。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [
+        {
+          "section_code": "8.7",
+          "title": "置换—选择与败者树",
+          "kind": "audit_gap",
+          "source": "A004 2026-11-19 静态审查",
+          "reason": "当前规则只考初始段数/归并趟数公式。",
+          "status": "missing"
+        }
+      ],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    },
+    {
+      "knowledge_id": "ds.8.8",
+      "kind": "section",
+      "section_code": "8.8",
+      "section_title": "排序算法总结与选型",
+      "chapter": 8,
+      "graph_uid": "de913341-c363-4142-a655-a29cc939c0c8",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "graph_uid_status": "verified_live_db",
+      "capability_id": "section.8.8",
+      "capability_version": "v1",
+      "action": "根据稳定性、复杂度和空间约束选择排序算法",
+      "method": "从稳定性、时间复杂度、额外空间和数据类型四个维度选型",
+      "reviewed_in_code": true,
+      "rule_id": "section.8.8.v1",
+      "rule_available": true,
+      "independent_recompute": "no",
+      "capability_scope": "generic_only",
+      "textbook": {
+        "source": "corpus/数据结构教材.md",
+        "section_present": true,
+        "chunk_visibility": "verified_live_db",
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "practice": {
+        "has_direct_question_snapshot": true,
+        "snapshot_as_of": "2026-11-08",
+        "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
+        "live_counts": "verified_live_db",
+        "live_total": 10,
+        "live_visible": 5,
+        "live_shared_hidden": 5,
+        "live_private": 0,
+        "has_direct_question_live": true
+      },
+      "dimension_status": {
+        "read": {
+          "status": "ready",
+          "reason": "实库可见教材切片 4 条；章节路径已锚定。"
+        },
+        "tutor": {
+          "status": "manual_review",
+          "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"
+        },
+        "practice": {
+          "status": "partial",
+          "reason": "实库可见关联题 5 道；题源、方法匹配和教师审校仍需复核。"
+        },
+        "verify": {
+          "status": "partial",
+          "reason": "已有整节确定性规则；该小节只有概念/固定模板，不能等同于方法级教学验证。"
+        },
+        "review": {
+          "status": "partial",
+          "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"
+        }
+      },
+      "method_items": [],
+      "gaps": [],
+      "evidence_refs": [
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py",
+        "backend/app/services/learning_verification_rules.py",
+        "backend/tests/test_learning_section_rules.py",
+        "docs/audits/全章节学习覆盖盘点-2026-11-08.md"
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "section_code": "3.2",
+      "title": "表达式求值或数制转换",
+      "kind": "method_gap",
+      "source": "learning_goal_focus._GAPS",
+      "reason": "目标命中后明确提示暂无独立验证题，不能用小节通用题判通过。",
+      "status": "missing"
+    },
+    {
+      "section_code": "7.4",
+      "title": "指定的哈希冲突处理方法",
+      "kind": "method_gap",
+      "source": "learning_goal_focus._GAPS",
+      "reason": "目标命中后明确提示暂无独立验证题，不能用小节通用题判通过。",
+      "status": "missing"
+    },
+    {
+      "section_code": "8.4",
+      "title": "堆排序",
+      "kind": "method_gap",
+      "source": "learning_goal_focus._GAPS",
+      "reason": "目标命中后明确提示暂无独立验证题，不能用小节通用题判通过。",
+      "status": "missing"
+    },
+    {
+      "section_code": "1.5",
+      "title": "遍历算法的空间复杂度",
+      "kind": "focus_gap",
+      "source": "learning_goal_focus.FOCUSED_TARGETS",
+      "reason": "已知细目标，当前基础规则不能代表该目标已覆盖。",
+      "status": "missing"
+    },
+    {
+      "section_code": "4.2",
+      "title": "稀疏矩阵与三元组/十字链表",
+      "kind": "audit_gap",
+      "source": "A004 2026-11-19 静态审查",
+      "reason": "标题覆盖压缩存储，当前规则只考对称矩阵下三角下标映射。",
+      "status": "missing"
+    },
+    {
+      "section_code": "5.3",
+      "title": "非递归遍历与线索遍历",
+      "kind": "audit_gap",
+      "source": "A004 2026-11-19 静态审查",
+      "reason": "当前方法规则只覆盖递归先序/中序/后序/层次序列。",
+      "status": "missing"
+    },
+    {
+      "section_code": "5.6",
+      "title": "哈夫曼解码与最优性证明",
+      "kind": "audit_gap",
+      "source": "A004 2026-11-19 静态审查",
+      "reason": "当前规则覆盖 WPL 与编码填空，不覆盖解码和最优性证明。",
+      "status": "missing"
+    },
+    {
+      "section_code": "6.6",
+      "title": "关键路径与 AOE 计算",
+      "kind": "audit_gap",
+      "source": "A004 2026-11-19 静态审查",
+      "reason": "标题包含关键路径，当前规则只检查拓扑序列合法性。",
+      "status": "missing"
+    },
+    {
+      "section_code": "7.3",
+      "title": "AVL/B 树/B+ 树结构操作",
+      "kind": "audit_gap",
+      "source": "A004 2026-11-19 静态审查",
+      "reason": "当前规则只考二叉排序树的查找比较次数。",
+      "status": "missing"
+    },
+    {
+      "section_code": "8.5",
+      "title": "完整归并趟与多路归并",
+      "kind": "audit_gap",
+      "source": "A004 2026-11-19 静态审查",
+      "reason": "当前规则只考两个有序段的一次归并。",
+      "status": "missing"
+    },
+    {
+      "section_code": "8.6",
+      "title": "基数排序完整多趟",
+      "kind": "audit_gap",
+      "source": "A004 2026-11-19 静态审查",
+      "reason": "当前规则只考第一趟分配—收集。",
+      "status": "missing"
+    },
+    {
+      "section_code": "8.7",
+      "title": "置换—选择与败者树",
+      "kind": "audit_gap",
+      "source": "A004 2026-11-19 静态审查",
+      "reason": "当前规则只考初始段数/归并趟数公式。",
+      "status": "missing"
+    }
+  ]
+}

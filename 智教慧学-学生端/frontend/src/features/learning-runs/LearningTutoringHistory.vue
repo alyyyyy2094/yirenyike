@@ -10,7 +10,7 @@ const emit = defineEmits<{ followup: [record: LearningTutoring]; retry: [record:
 const statusText: Partial<Record<LearningTutoring['status'], string>> = {
   pending: '正在生成回复。可以先继续学习，稍后回来查看。',
   deferred: '资料或作答记录尚未就绪，这次未发起辅导。',
-  failed: '这次未能给出回复。再次请求会使用一次辅导额度。',
+  failed: '这次未能给出回复，可以重新请求。',
   stale: '活动已经变化，这次的回复未采用。',
 }
 function sourceUrl(url: string | null) {

@@ -180,9 +180,8 @@ class LearningDiagnosisTests(unittest.IsolatedAsyncioTestCase):
         await self.diagnostic.request(self.db,101,focus,first)
         await self.diagnostic.request(self.db,101,focus,first)
         await self.diagnostic.request(self.db,101,focus,self.body(run))
-        with self.assertRaises(HTTPException):
-            await self.diagnostic.request(self.db,101,focus,self.body(run))
-        self.assertEqual(self.diagnostic_model.diagnose.call_count,2)
+        await self.diagnostic.request(self.db,101,focus,self.body(run))
+        self.assertEqual(self.diagnostic_model.diagnose.call_count,3)
 
     async def test_pending_reservation_reused_until_explicit_expiry_retry(self):
         run,focus=await self.submitted()
@@ -238,10 +237,8 @@ class LearningDiagnosisTests(unittest.IsolatedAsyncioTestCase):
             await self.diagnostic.request(self.db,101,focus,self.body(run))
         run=await self.finish_current(run,wrong=True)
         focus=[a['attempt']['id'] for a in run['activities'] if a['attempt'] and a['attempt']['answer_saved']][-1]
-        with self.assertRaises(HTTPException) as caught:
-            await self.diagnostic.request(self.db,101,focus,self.body(run))
-        self.assertEqual(caught.exception.status_code,409)
-        self.assertEqual(self.diagnostic_model.diagnose.call_count,4)
+        await self.diagnostic.request(self.db,101,focus,self.body(run))
+        self.assertEqual(self.diagnostic_model.diagnose.call_count,5)
 
     async def test_request_identity_cannot_be_rewritten(self):
         run,focus=await self.submitted()

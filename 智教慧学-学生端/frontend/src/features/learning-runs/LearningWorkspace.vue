@@ -17,6 +17,9 @@ import TutoringBfsExample from './TutoringBfsExample.vue'
 import ConversationBfsDrawing from './ConversationBfsDrawing.vue'
 import ConversationHuffmanExample from './ConversationHuffmanExample.vue'
 import WorkspaceSelfCheck from './WorkspaceSelfCheck.vue'
+import WorkspaceAssistantTurn from './WorkspaceAssistantTurn.vue'
+import ShortestPathDrawing from './ShortestPathDrawing.vue'
+import { workspaceToolSuggestions } from './workspaceToolSuggestions'
 import { learningWorkspaceKey } from './workspaceContext'
 import { useLearningWorkspace } from './useLearningWorkspace'
 import { useWorkspaceConversation } from './useWorkspaceConversation'
@@ -39,15 +42,10 @@ const studySectionLabels: Record<string, string> = {
 }
 
 const goalTitle = computed(() => currentRun.value?.goal || goalSession.value?.original_goal || '学习对话')
-const problemExamples = [
-  { label: '循环队列', question: '循环队列容量 3，从空队列开始，依次入队 1、入队 2、出队、入队 4。第 4 步后 rear 是多少？' },
-  { label: 'KMP', question: 'KMP 的模式串 P=ABABA，求 next[5]。只给提示。' },
-  { label: '哈希表', question: '表长 7，线性探测，依次插入 26、12、62。为什么 62 落在 0？' },
-] as const
 const starters = [
   { goal: '先讲讲入队标记，再给我一道题', title: '讲解后做一道题', desc: '用 BFS 看什么时候标记入队' },
   { goal: '带我复习树的遍历', title: '树的遍历', desc: '先序、中序、后序分别怎么走' },
-  { goal: problemExamples[2].question, title: '问一道具体题', desc: '按给出的关键字解释哈希表回绕' },
+  { goal: '表长 7，线性探测，依次插入 26、12、62。为什么 62 落在 0？', title: '问一道具体题', desc: '按给出的关键字解释哈希表回绕' },
 ]
 const resumeAction = computed(() => {
   const run = resumableRun.value
@@ -64,7 +62,11 @@ const {
   fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply, openCopilotProposal,
   coachingReceipt, latestCoaching, activeCoachingPreview, historyFailed, loadHistory, confirmCoachingPractice,
   activeDiscussionPreview, latestDiscussionId, workspaceFocus, continueWorkspaceFocus, openDiscussionGoal,
+  assistantMode, assistantSectionUid, updateAssistant, navigateAssistant, followupAssistant,
 } = useWorkspaceConversation(workspace, () => conversationGoalCard.value?.confirm())
+const toolSuggestions = computed(() => workspaceToolSuggestions(
+  compose.value.trim() || timeline.value[timeline.value.length - 1]?.local?.text || currentRun.value?.goal || goalSession.value?.original_goal || '',
+))
 const directoryOpen = ref(false)
 const directory = ref<WorkspaceSection[]>([])
 const directoryLoading = ref(false)
@@ -97,8 +99,11 @@ async function loadDirectory() {
 watch(courseId, () => {
   directory.value = []
   directoryLesson.value = ''
-  if (directoryOpen.value) void loadDirectory()
+  if (directoryOpen.value || assistantMode.value) void loadDirectory()
 })
+watch(assistantMode, async enabled => {
+  if (enabled) { await loadDirectory(); conversationInput.value?.focus() }
+}, { immediate: true })
 function chooseDiscussionSection() {
   if (!directoryLesson.value) return
   fill(`讲讲 ${directoryLesson.value}，再给我一道题`)
@@ -402,8 +407,14 @@ onBeforeUnmount(() => {
                   <div class="conversation-reply-label"><Sparkles :size="14" />学习助手</div>
                   <WorkspaceAssistantCard v-if="turn.local.assistantId" :turn-id="turn.local.assistantId"
                     :refresh-version="turn.local.assistantRevision" :scope="turn.local.assistantScope" />
+                  <WorkspaceAssistantTurn v-else-if="turn.local.assistant" :turn="turn.local.assistant"
+                    :disabled="composerBlocked || !!validation" @updated="updateAssistant"
+                    @navigate="navigateAssistant" @followup="followupAssistant" />
                   <p v-if="turn.local.copilot">{{ turn.local.reply }}</p>
-                  <LearningMarkdown v-else-if="turn.local.reply && !turn.local.assistantId" :content="turn.local.reply" />
+                  <LearningMarkdown v-else-if="turn.local.reply && !turn.local.assistantId && !turn.local.assistant"
+                    :content="turn.local.reply" />
+                  <ShortestPathDrawing v-if="turn.local.problem?.graph && turn.local.problem.trace"
+                    :graph="turn.local.problem.graph" :trace="turn.local.problem.trace" />
                   <template v-if="turn.local.coaching">
                     <details class="conversation-result-details">
                       <summary>依据 · 本次作答回执</summary>
@@ -499,32 +510,43 @@ onBeforeUnmount(() => {
           <button class="ws-btn primary conversation-send" type="submit" aria-label="发送消息"
             :disabled="composerBlocked || !!helpRequest || !compose.trim()"><ArrowUp :size="17" /></button>
         </div>
+        <div v-if="assistantMode && !validation" class="conversation-assistant-scope">
+          <label>建议范围
+            <select v-model="assistantSectionUid" class="ws-btn" :disabled="composerBlocked || directoryLoading" aria-label="学情建议的小节">
+              <option value="" disabled>{{ directoryLoading ? '正在读取小节…' : '请选择小节' }}</option>
+              <optgroup v-for="[chapter, sections] in directoryGroups" :key="chapter" :label="`第 ${chapter} 章`">
+                <option v-for="section in sections" :key="section.uid" :value="section.uid">{{ section.name }}</option>
+              </optgroup>
+            </select>
+          </label>
+          <p v-if="directoryError" role="alert">小节暂不可读。<button type="button" class="ws-btn" @click="loadDirectory">重试</button></p>
+          <p class="ws-muted">读取本节的本人错题、卡点和任务进度；建议不限制累计次数。关闭后继续普通对话。</p>
+        </div>
         <div class="conversation-input-meta">
           <div v-if="!validation" class="conversation-tools" aria-label="对话工具">
-            <button type="button" :disabled="composerBlocked" @click="sendSuggestion(activityExample ? '能给我画图吗' : '画一张 BFS 图')">
-              <GitBranch :size="14" />{{ activityExample ? '看示例图' : '看 BFS 图' }}
+            <button type="button" :disabled="composerBlocked" :aria-pressed="assistantMode" @click="assistantMode = !assistantMode">
+              <Sparkles :size="14" />{{ assistantMode ? '已开启学情建议' : '按我的学情给建议' }}
             </button>
-            <button type="button" :disabled="composerBlocked" @click="sendSuggestion(activityExample || currentRun ? '查一下教材' : '查 BFS 教材')">
-              <BookOpen :size="14" />查教材
+            <button v-if="toolSuggestions.diagram" type="button" :disabled="composerBlocked" @click="fill(toolSuggestions.diagram.question)">
+              <GitBranch :size="14" />{{ toolSuggestions.diagram.label }}
+            </button>
+            <button type="button" :disabled="composerBlocked" @click="toolSuggestions.reference ? sendSuggestion(toolSuggestions.reference) : fill('查一下教材：')">
+              <BookOpen :size="14" />查当前知识点教材
             </button>
             <label v-if="currentRun"><input v-model="relatedSources" type="checkbox" :disabled="composerBlocked" /> 参考相关资料</label>
           </div>
-          <details v-if="!validation">
-            <summary>具体题示例</summary>
+          <details v-if="!validation && toolSuggestions.examples.length">
+            <summary>当前知识点的具体题示例</summary>
             <div class="conversation-tools">
-              <button v-for="item in problemExamples" :key="item.label" type="button" :disabled="composerBlocked"
+              <button v-for="item in toolSuggestions.examples" :key="item.label" type="button" :disabled="composerBlocked"
                 @click="fill(item.question)">{{ item.label }}题</button>
             </div>
           </details>
-          <details v-if="!validation">
-            <summary>步骤核对模板</summary>
+          <details v-if="!validation && toolSuggestions.checkpoints.length">
+            <summary>当前方法的步骤核对模板</summary>
             <div class="conversation-tools">
-            <button type="button" :disabled="composerBlocked"
-              @click="fill('核对步骤 BFS\n边：A-B,A-C,B-D,C-D\n起点：A\n邻点 A：C,B\n第3步：C')">填入 BFS 核对模板</button>
-            <button type="button" :disabled="composerBlocked"
-              @click="fill('核对步骤 循环队列\n容量：3\n操作：1,2,出队,4\n第4步：front=1,rear=0,count=2')">填入循环队列核对模板</button>
-            <button type="button" :disabled="composerBlocked"
-              @click="fill('核对步骤 中序遍历\n根：A\n孩子 A：B,C\n孩子 B：空,D\n第2步：节点=B；栈=[A,B]；已访问=空')">填入中序遍历核对模板</button>
+              <button v-for="item in toolSuggestions.checkpoints" :key="item.label" type="button" :disabled="composerBlocked"
+                @click="fill(item.question)">{{ item.label }}</button>
             </div>
           </details>
           <button v-if="currentRun && timeline.length" type="button" class="conversation-current-link" @click="showCurrentActivity">
