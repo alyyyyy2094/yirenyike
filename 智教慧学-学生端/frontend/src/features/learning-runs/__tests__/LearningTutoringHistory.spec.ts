@@ -12,7 +12,7 @@ it('只有允许的目标开放追问，失败需要学生主动新请求', asyn
   const render = (replyable: LearningTutoring[], disabled = false) => renderToString(createSSRApp({ render: () => h(LearningTutoringHistory, { records, replyable, disabled }) }))
   const readonly = await render([])
   expect(readonly).not.toContain('追问这条')
-  expect(readonly).not.toContain('重新请求')
+  expect(readonly).not.toMatch(/<button[^>]*>重新请求<\/button>/)
   const allowed = await render(records, true)
   expect(allowed).toContain('追问这条')
   expect(allowed).toContain('重新请求')

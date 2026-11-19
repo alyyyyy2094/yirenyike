@@ -262,7 +262,7 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <small class="ws-muted">{{ currentRun.explanation.basis_status }}</small>
       </template>
       <LearningDecisionHistory :run="currentRun" :disabled="disabled" @adjust="tasks.adjust" />
-      <p v-if="currentRun.tutoring_budget" class="ws-muted">AI 辅导剩余 {{ currentRun.tutoring_budget.remaining }} 次。</p>
+      <p v-if="currentRun.tutoring_budget && !currentRun.tutoring_budget.unlimited" class="ws-muted">AI 辅导剩余 {{ currentRun.tutoring_budget.remaining }} 次。</p>
     </details>
   </div>
 </template>

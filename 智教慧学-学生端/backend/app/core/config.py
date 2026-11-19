@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     AI_SERVICE_TOKEN: str  # 必须与 ai/app/config.py 中的 SERVICE_TOKEN 一致
     PLANNING_AGENT_URL: str = "http://127.0.0.1:8081"
 
-    # 新任务冻结额度；历史任务继续使用创建时策略或旧默认值。
+    # 兼容历史配置与任务快照；2026-11-18 起不再据此限制学习交互次数。
     LEARNING_AGENT_TOTAL_LIMIT: int = Field(default=24, ge=1, le=200)
     LEARNING_AGENT_PLANNING_LIMIT: int = Field(default=4, ge=1, le=50)
     LEARNING_AGENT_DIAGNOSIS_LIMIT: int = Field(default=4, ge=1, le=50)

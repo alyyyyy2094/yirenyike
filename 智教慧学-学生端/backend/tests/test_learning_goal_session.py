@@ -110,6 +110,18 @@ class GoalSessionUnderstandingTests(unittest.IsolatedAsyncioTestCase):
 
 
 class GoalSessionPureTests(unittest.TestCase):
+    def test_clarification_count_is_unlimited_but_context_is_not_silently_truncated(self):
+        from app.services.learning_goal_service import build_clarifications
+        from fastapi import HTTPException
+        previous = [SimpleNamespace(question="本轮需要什么？", answer=f"保留第{i}轮条件") for i in range(25)]
+        turns = build_clarifications(previous, "本轮需要什么？", "继续保留")
+        self.assertEqual(len(turns), 26)
+        self.assertEqual(turns[0].answer, "保留第0轮条件")
+        previous = [SimpleNamespace(question="本轮需要什么？", answer="字" * 1000)] * 7
+        with self.assertRaises(HTTPException) as error:
+            build_clarifications(previous, "本轮需要什么？", "继续保留")
+        self.assertEqual(error.exception.status_code, 422)
+
     def test_build_clarifications_keeps_order_and_appends_current_message(self):
         previous = [
             SimpleNamespace(question="先学定义还是先做题？", answer="先学定义。"),
@@ -134,9 +146,9 @@ class GoalSessionPureTests(unittest.TestCase):
         )
         public = self._run(LearningGoalService()._public_session(db, session))
         self.assertEqual(public.status, "clarify")
-        self.assertEqual(public.remaining_turns, settings.GOAL_SESSION_TURN_LIMIT - 1)
-        self.assertEqual(public.daily_limit, settings.GOAL_SESSION_DAILY_TURN_LIMIT)
-        self.assertEqual(public.remaining_daily, settings.GOAL_SESSION_DAILY_TURN_LIMIT - 1)
+        self.assertIsNone(public.remaining_turns)
+        self.assertIsNone(public.daily_limit)
+        self.assertIsNone(public.remaining_daily)
         self.assertEqual(public.turns[0].answer, "先学定义。")
         self.assertEqual(public.model, "deepseek-flash")
 

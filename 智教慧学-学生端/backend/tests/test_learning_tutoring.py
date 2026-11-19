@@ -92,7 +92,7 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
         await self.ask(run,attempt,body)
         result=await self.ask(result,attempt)
         self.assertEqual(len(self.tutor_model.payloads),1)
-        self.assertEqual(result['tutoring_budget']['remaining'],7)
+        self.assertIsNone(result['tutoring_budget']['remaining'])
         with self.assertRaises(HTTPException):
             await self.ask(result,attempt,body.model_copy(update={'student_question':'另一个疑问'}))
 
@@ -131,15 +131,16 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException):await service.request(self.db,101,run['current_activity_id'],'activity',self.request(run,'explanation'))
         self.assertEqual(service.client.payloads,[])
 
-    async def test_failure_keeps_help_and_consumes_only_two_reservations(self):
+    async def test_failure_keeps_help_and_new_requests_remain_available(self):
         run,attempt=await self.open_question();self.tutor_model.tutor=AsyncMock(side_effect=HTTPException(503,'故障注入'))
         first=self.request(run);run=await self.ask(run,attempt,first)
         await self.ask(run,attempt,first)
         run=await self.ask(run,attempt,self.request(run,question='再问一步'))
         self.assertEqual([r['status'] for r in run['tutorings']],['failed','failed'])
         self.assertTrue(self.session.get(LearningAttempt,attempt).assisted)
-        with self.assertRaises(HTTPException):await self.ask(run,attempt)
-        self.assertEqual(self.tutor_model.tutor.call_count,2)
+        run=await self.ask(run,attempt)
+        self.assertEqual(self.tutor_model.tutor.call_count,3)
+        self.assertTrue(run['tutoring_budget']['unlimited'])
 
     async def test_pending_crash_is_read_only_until_explicit_expiry(self):
         run,attempt=await self.open_question();body=self.request(run)
@@ -294,9 +295,9 @@ class TutoringTests(unittest.IsolatedAsyncioTestCase):
             for _ in range(2):run=(await service.request(self.db,101,target,kind,self.request(run,'hint' if attempt else 'explanation')))['run']
             run=await self.finish_current(run,wrong=True)
         run=(await self.current(run))['run'];attempt=next(a['attempt']['id'] for a in run['activities'] if a['id']==run['current_activity_id'])
-        with self.assertRaises(HTTPException):await service.request(self.db,101,attempt,'attempt',self.request(run))
-        self.assertEqual(service.client.tutor.call_count,8)
-        self.assertEqual(run['tutoring_budget']['remaining'],0)
+        result=await service.request(self.db,101,attempt,'attempt',self.request(run))
+        self.assertEqual(service.client.tutor.call_count,9)
+        self.assertIsNone(result['run']['tutoring_budget']['remaining'])
 
     async def test_completed_task_explanation_preserves_independent_evidence(self):
         run=await self.active()

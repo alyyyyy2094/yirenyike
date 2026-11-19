@@ -6,6 +6,15 @@ function task(status = 'active', remaining = 3, activityRemaining = 1) {
   return { status, tutoring_budget: { remaining, remaining_by_activity: { activity: activityRemaining } } } as unknown as LearningRun
 }
 
+it('无累计上限时不再按历史零剩余额度禁用，但暂停保护仍生效', () => {
+  const run = { status: 'active', agent_budget: { unlimited: true, remaining: null, roles: { tutoring: null } },
+    tutoring_budget: { unlimited: true, remaining: null, remaining_by_activity: { activity: null } } } as unknown as LearningRun
+  expect(tutoringUnavailable(run, 'activity')).toBe(false)
+  expect(tutoringAvailability(run, 'activity')).toBe('')
+  run.status = 'paused'
+  expect(tutoringUnavailable(run, 'activity')).toBe(true)
+})
+
 it('任务额度和活动额度分别耗尽时说明原因并保留原学习路径', () => {
   expect(tutoringUnavailable(task('active', 0), 'activity')).toBe(true)
   expect(tutoringAvailability(task('active', 0), 'activity')).toContain('本任务')

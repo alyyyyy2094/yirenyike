@@ -3,8 +3,6 @@ import asyncio
 import json
 import re
 import unicodedata
-from collections import deque
-from time import monotonic
 from typing import Annotated, Literal
 
 from fastapi import HTTPException
@@ -29,7 +27,6 @@ GOALS = {"bfs": "复习 6.3 图的广度优先遍历（BFS），完成独立验�
 _FORMAL_METHODS = {"bfs": ("6.3 图的遍历", "bfs"), "tree_inorder": ("5.3 二叉树的遍历", "inorder")}
 MODEL_LIMIT = 4
 TOOL_LIMIT = 3
-_recent: dict[int, deque[float]] = {}
 _STEP_MARKER = re.compile(r"第\s*([0-9]{1,2})\s*(?:步|个操作|次(?:操作)?)")
 _QUEUE_LITERAL = re.compile(r"(?:完成后|后)?的?\s*队列\s*(?:是|为|:|=)?\s*(?:\[([^\[\]]*)\]|(空(?:队列)?))")
 _QUEUE_FIELD = r"(front|rear|count)\s*[=:是为]\s*([0-9]+)"
@@ -90,20 +87,6 @@ class ClarificationNeed(BaseModel):
         if self.reason == "step_counting" and self.algorithm == "tree_inorder":
             return _INORDER_STEP_NOTE + "你记录时用的是这个计步方式吗？"
         return _CLARIFICATION_QUESTIONS[self.reason]
-
-
-def _budget(student: int) -> None:
-    now = monotonic()
-    for owner in tuple(_recent):
-        records = _recent[owner]
-        while records and records[0] <= now - 60:
-            records.popleft()
-        if not records:
-            del _recent[owner]
-    records = _recent.setdefault(student, deque())
-    if len(records) >= 8:
-        raise HTTPException(429, "副驾请求频率过高，请稍后再试。")
-    records.append(now)
 
 
 def _trace_reply(value: dict) -> str:
@@ -384,7 +367,6 @@ class WorkspaceCopilot:
             if owns is None:
                 raise HTTPException(404, "作答不存在")
         await require_answer_tool_access(db, student)
-        _budget(student)
         texts, observations, actions, seen = [*data.history, data.message], [], [], set()
         allowed = ["trace", "sources", "formal"] + (["attempt"] if data.attempt_id else [])
         role, trace, attempt, sources = "tutoring", None, None, []

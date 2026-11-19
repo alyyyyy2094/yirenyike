@@ -3,7 +3,8 @@ import { learningRunsApi, type LearningActivity, type LearningTutoring } from '@
 import type { CopilotProposal } from '@/api/learningCopilot'
 import type { CoachingTurn } from '@/api/learningCoaching'
 import type { DiscussionTurn } from '@/api/learningDiscussion'
-import { askWorkspace, readWorkspace, transitionWorkspace, type WorkspaceArtifact, type WorkspaceFocus } from '@/api/workspaceConversation'
+import { askWorkspace, readWorkspace, transitionWorkspace, linkWorkspaceAssistant, type WorkspaceArtifact, type WorkspaceFocus, type ProblemAnswer } from '@/api/workspaceConversation'
+import type { AssistantTurn } from '@/api/learningAssistant'
 import { findReference, type ReferenceResult } from '@/api/learningTools'
 import { resolveDrawing, type DrawingResult } from '@/api/learningDrawing'
 import { useAuthStore } from '@/stores/auth'
@@ -29,6 +30,8 @@ type LocalTurn = {
   proposal?: CopilotProposal
   coaching?: CoachingTurn
   discussion?: DiscussionTurn
+  assistant?: AssistantTurn
+  problem?: ProblemAnswer
 }
 
 function coachingEntry(turn: CoachingTurn): LocalTurn {
@@ -42,7 +45,8 @@ function artifactEntry(artifact: WorkspaceArtifact): LocalTurn {
     return { ...entry, reply: result.status === 'clarify' ? result.clarification : result.reply,
       ...(result.status === 'ok' ? { drawing: result } : {}), process: drawingProcess(result.status) }
   }
-  if (artifact.type === 'problem_answer') return { ...entry, reply: artifact.result.reply }
+  if (artifact.type === 'problem_answer') return { ...entry, reply: artifact.result.reply, problem: artifact.result }
+  if (artifact.type === 'assistant') return { ...entry, assistant: artifact.result }
   const { reply, proposal, sources } = artifact.result
   return { ...entry, reply, proposal: proposal ?? undefined, copilot: true,
     ...(sources.length ? { reference: { sources } } : {}) }
@@ -63,6 +67,9 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     followup, retryTutoring, relatedSources, tutoringActivity, closeTutoringDrawer, selectMobileTab,
   } = ws
   const auth = useAuthStore()
+  const assistantMode = ref(ws.router.currentRoute.value.query.assistant_mode === '1')
+  const assistantSectionUid = ref('')
+  const assistantProbeId = ref<string>()
   const draft = ref('')
   const local = ref<LocalTurn[]>([])
   const discussion = ref<DiscussionTurn[]>([])
@@ -101,6 +108,9 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     workspaceFocus.value = null
     historyFailed.value = false
     workspaceRequest = undefined
+    assistantSectionUid.value = currentRun.value?.confirmed_goal?.plan.scope.section_uid ?? ''
+    assistantProbeId.value = undefined
+    if (previous && previous[1] !== token) assistantMode.value = false
     try {
       const key = storageKey()
       const history = JSON.parse(key ? sessionStorage.getItem(key) ?? '[]' : '[]')
@@ -193,6 +203,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     return exampleSubject(currentRun.value?.goal ?? goalSession.value?.original_goal ?? '')
   })
   const placeholder = computed(() => {
+    if (assistantMode.value) return '说说你遇到的困难，助手会先读取本节学情再给建议…'
     if (!currentRun.value) return clarifying.value ? '补充你的学习范围…' : '贴一道题、问知识点，或说出学习目标…'
     if (activeQuestion.value && !lastResult.value) return '输入答案，或说说你卡在哪一步…'
     if (coachingReceipt.value) return '问这题哪里错、要一道变式，或继续学习…'
@@ -330,6 +341,12 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     const example = intent === 'example' ? exampleSubject(text) ?? activityExample.value : undefined
     const target = tutorActivity()
     error.value = ''
+    const assistant = assistantMode.value && !discussionPreviewId && !coachingPreviewId
+      ? { section_uid: assistantSectionUid.value, previous_probe: assistantProbeId.value } : undefined
+    if (assistant && (!assistant.section_uid || validation.value)) {
+      error.value = validation.value ? '请先完成当前独立验证，再生成学情建议。' : '请先选择本次建议的小节。'
+      return
+    }
     if (!confirmedHelp && validation.value && !validation.value.attempt?.assisted && (
       intent === 'help' || intent === 'reference' || !!example || drawing ||
       (intent === 'question' && !answer && target?.id === validation.value.id)
@@ -348,16 +365,18 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
       let localReply: Omit<LocalTurn, 'id' | 'at' | 'text'> | undefined
       let response: Awaited<ReturnType<typeof askWorkspace>> | undefined
       const course = run?.course_id ?? courseId.value
-      if (!answer && !activeQuestion.value && course && !sourceBlocked.value && !clarifying.value && !goalSession.value?.pending
+      if (course && (assistant || (!answer && !activeQuestion.value && !sourceBlocked.value && !clarifying.value && !goalSession.value?.pending
         && (drawing || ['question', 'practice', 'example', 'help'].includes(intent)
-          || (intent === 'next' && /^(?:给|来|换|再来|再做).*题/.test(text)) || discussionPreviewId)) {
+          || (intent === 'next' && /^(?:给|来|换|再来|再做).*题/.test(text)) || discussionPreviewId)))) {
         const request = { course_id: course, message: text, run_id: run?.id,
-          attempt_id: coachingReceipt.value ?? undefined, activity_id: activity?.id, preview_id: discussionPreviewId,
-          coaching_preview_id: coachingPreviewId }
+          attempt_id: assistant ? undefined : coachingReceipt.value ?? undefined,
+          activity_id: activity?.id, preview_id: discussionPreviewId,
+          coaching_preview_id: coachingPreviewId, assistant }
         const signature = JSON.stringify(request)
         if (workspaceRequest?.signature !== signature) {
           workspaceRequest = { signature, id: crypto.randomUUID() }
         }
+        if (assistant) { sendState.value = '正在核对本人学习证据并选择工具…'; showMessages(true) }
         response = await askWorkspace({ ...request, request_id: workspaceRequest.id })
         if (!current()) return
         workspaceRequest = undefined
@@ -447,7 +466,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
           }
         } else if (clarifying.value) {
           const session = goalSession.value!
-          if (!session.remaining_turns || (session.daily_limit && !session.remaining_daily)) {
+          if (session.remaining_turns === 0 || (session.daily_limit && !session.remaining_daily)) {
             error.value = '本次澄清次数已用完，可以从目标卡修改目标。'
             return
           }
@@ -508,6 +527,49 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
       if (current()) { sendingText.value = ''; sendState.value = '' }
     }
   }
+
+  function updateAssistant(turn: AssistantTurn) {
+    artifacts.value = artifacts.value.map(artifact => artifact.type === 'assistant' && artifact.id === turn.id
+      ? { ...artifact, result: turn } : artifact)
+  }
+
+  async function navigateAssistant(route: { path: string; query: Record<string, string> }) {
+    if (blocked.value || validation.value || route.path !== '/student/plan') return
+    assistantMode.value = false
+    assistantProbeId.value = undefined
+    await ws.router.push(route)
+  }
+
+  function followupAssistant(value: { sectionUid: string; probeId: string }) {
+    if (blocked.value || validation.value) return
+    assistantMode.value = true
+    assistantSectionUid.value = value.sectionUid
+    assistantProbeId.value = value.probeId
+    fill('根据这次检查，建议我下一步怎么学。')
+    void send()
+  }
+  watch(assistantSectionUid, () => { assistantProbeId.value = undefined }, { flush: 'sync' })
+  watch(validation, value => { if (value) assistantMode.value = false })
+  let legacyRead = 0
+  watch(() => [ws.router.currentRoute.value.query.assistant_turn, auth.token], async ([id]) => {
+    const request = ++legacyRead
+    if (typeof id !== 'string') return
+    let account: ReturnType<typeof accountSnapshot>
+    try { account = accountSnapshot() } catch { return }
+    try {
+      const artifact = await linkWorkspaceAssistant(id)
+      if (request !== legacyRead || !isCurrentAccount(account) || artifact.type !== 'assistant') return
+      if (!currentRun.value) courseId.value = artifact.result.course_id
+      await nextTick()
+      if (request !== legacyRead || !isCurrentAccount(account)) return
+      artifacts.value = [...artifacts.value.filter(item => item.id !== artifact.id), artifact].slice(-24)
+      assistantSectionUid.value = artifact.result.section_uid
+      assistantMode.value = true
+    } catch {
+      if (request === legacyRead && isCurrentAccount(account)) error.value = '未能恢复原学习助手结果，请确认使用原账号，且已完成独立验证。'
+    }
+  }, { immediate: true })
+  onScopeDispose(() => { legacyRead++ })
 
   async function openCopilotProposal(proposal: CopilotProposal) {
     if (blocked.value || helpRequest.value) return
@@ -651,6 +713,7 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
   watch([context, () => auth.token], () => { restoredActivity.value = ''; restoredResult.value = '' })
 
   return { compose: draft, blocked, error, input, messages, questionCard, timeline, sessionTurns,
+    assistantMode, assistantSectionUid, updateAssistant, navigateAssistant, followupAssistant,
     placeholder, validation, helpRequest, selectedReply, sendState, activityExample,
     fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply,
     openCopilotProposal, coachingReceipt, latestCoaching, activeCoachingPreview, historyFailed, loadHistory,

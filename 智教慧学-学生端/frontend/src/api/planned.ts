@@ -35,7 +35,7 @@ export const AGENT_PREPARATION_ENDPOINTS: EndpointSpec[] = [
 ]
 
 export const LEARNING_ASSISTANT_ENDPOINTS: EndpointSpec[] = [
-  { method: 'POST', path: '/learning/assistant/turns', desc: '本人课程小节的有界工具建议；同号恢复，不代替任务判分', status: 'live' },
+  { method: 'POST', path: '/learning/assistant/turns', desc: '已并入对话工作台：本人课程小节的有界工具建议；同号恢复，不代替任务判分', status: 'live' },
   { method: 'GET', path: '/learning/assistant/turns/{request_id}', desc: '只读恢复已保存建议与工具轨迹，不重调模型', status: 'live' },
   { method: 'POST', path: '/learning/assistant/turns/{request_id}/adopt', desc: '核验已保存动作与图/任务版本，返回原工作台入口', status: 'live' },
   { method: 'POST', path: '/learning/assistant/turns/{request_id}/probe', desc: '本人提交不计分检查，保存规则判分回执，不改掌握度', status: 'live' },
@@ -84,7 +84,8 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/workspace/discussion', desc: '按小节和方法读取可见教材或专题导读，可同轮出规则变式并续问，不写学习成绩', status: 'live' },
   { method: 'GET', path: '/learning/workspace/discussion/sections', desc: '列出当前课程图中有审核能力的小节及稳定 UID', status: 'live' },
   { method: 'GET', path: '/learning/workspace/conversation', desc: '恢复本人课程对话、演算和正式任务位置', status: 'live' },
-  { method: 'POST', path: '/learning/workspace/conversation', desc: '处理开放讲解、具体题多项复算和续问、回执、绘图、步骤核对及正式目标', status: 'live' },
+  { method: 'POST', path: '/learning/workspace/conversation', desc: '处理开放讲解、具体题、回执、绘图、步骤核对及正式目标；可选 assistant 显式生成小节学情建议', status: 'live' },
+  { method: 'POST', path: '/learning/workspace/conversation/assistant', desc: '将本人旧助手回执关联到课程对话，恢复建议与检查；不调用模型', status: 'live' },
   { method: 'POST', path: '/learning/workspace/conversation/transition', desc: '按已保存对话复用本人同小节或同方法任务，或打开正式目标确认', status: 'live' },
   { method: 'GET', path: '/learning/runs', desc: '本人任务列表；summary=true 轻量分页；resumable=true 仅返回可继续的任务及下一活动类型，无未提交题目正文或答案', status: 'live' },
   { method: 'GET', path: '/learning/sources/stuck-points/{source_id}', desc: '核对本人未解决卡点、当前课程图及已接入专题，返回来源版本；只读零模型', status: 'live' },
@@ -92,7 +93,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/sources/review-items/{item_id}', desc: '核对本人SM-2复习项、课程图名字唯一UID及已接入专题，返回来源版本；只读零模型、不评分', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/source/resolve', desc: '本人任务独立验证完成后明确确认解决原卡点；版本/身份核验、幂等且不改学习账本', status: 'live' },
   { method: 'POST', path: '/learning/runs', desc: '确认专题或通用 node:<uid> 后创建任务；通用任务 20 分钟默认 2 段阅读+2 道练习+2 道规则验证，30/40 分钟按容量扩展练习，未受助通过后 completed/verified；可带卡点或技能树来源，预留前复核身份/版本，相同请求幂等', status: 'live' },
-  { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、学习结果、来源状态与剩余额度；用任务绑定的确认版本读路线、用 section_uid 定位诊断小节', status: 'live' },
+  { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、学习结果、来源状态与调用审计；用任务绑定的确认版本读路线、用 section_uid 定位诊断小节', status: 'live' },
   { method: 'DELETE', path: '/learning/runs/{run_id}', desc: '彻底删除本人已结束或受阻的历史任务及活动、作答、辅导、诊断、模型调用审计；进行中任务 409；掌握度与复习排期为独立学习数据，不回滚', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；校验当前版本', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/confirm', desc: '本人确认局部补习；校验依据摘要和版本，幂等插入未开始后缀', status: 'live' },

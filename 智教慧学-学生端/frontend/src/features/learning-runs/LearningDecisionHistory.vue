@@ -17,7 +17,7 @@ function readableReason(reason: string) {
 
 <template>
   <section v-if="run.agent_budget || run.decisions?.length" class="decision-history" aria-label="补习建议与模型额度">
-    <p v-if="run.agent_budget">本任务 AI 共剩余 {{ run.agent_budget.remaining }} 次；分析、规划和辅导共用额度，失败请求也占次数。</p>
+    <p v-if="run.agent_budget && !run.agent_budget.unlimited">本任务 AI 共剩余 {{ run.agent_budget.remaining }} 次；分析、规划和辅导共用额度，失败请求也占次数。</p>
     <article v-for="decision in run.decisions" :key="decision.id">
       <h3>{{ labels[decision.status] ?? '分析记录已保存' }}</h3>
       <p v-if="decision.evidence_ids.length">依据本任务内 {{ decision.evidence_ids.length }} 次已提交作答；原因仍需核验。</p>

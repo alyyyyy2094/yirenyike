@@ -611,9 +611,6 @@ class LearningRunService:
         )
 
     async def _prepare(self, db, run, request_id, *, mode="agent"):
-        from app.services.learning_agent_budget import policy
-        if mode == "agent" and run.planning_requests >= policy(run)['planning']:
-            raise HTTPException(409, "本任务规划请求预算已用完")
         catalog = await self._catalog(db, run)
         state = await self._state(db, run.stu_id, run.course_id)
         resources = await self._resources(db, run.course_id, run.scope)

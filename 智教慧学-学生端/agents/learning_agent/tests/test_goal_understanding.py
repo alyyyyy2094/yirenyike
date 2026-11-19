@@ -29,6 +29,15 @@ class FakeTransport:
 
 
 class GoalUnderstandingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_more_than_five_short_clarifications_are_accepted_without_dropping_history(self):
+        turns = [dict(question="本次补充什么？", answer=f"第 {i} 轮保留循环队列计数条件。") for i in range(25)]
+        request = GoalUnderstandInput(text="学习循环队列", clarifications=turns)
+        self.assertEqual(len(request.clarifications), 25)
+        self.assertIn("第 0 轮", request.clarifications[0].answer)
+        from pydantic import ValidationError
+        with self.assertRaises(ValidationError):
+            GoalUnderstandInput(text="学习循环队列", clarifications=[dict(question="需要哪些补充？", answer="字" * 1000)] * 7)
+
     def setUp(self):
         self.settings = ModelSettings(api_key=SecretStr("test"))
         self.context = GoalUnderstandContext(student_id="101", trace_id="goal:trace",

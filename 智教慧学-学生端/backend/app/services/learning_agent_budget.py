@@ -1,4 +1,4 @@
-"""本人锁内统一占用预算；旧计数保守折算，读取不回填或调用模型。"""
+"""本人锁内保留调用预留和审计，不以累计次数限制学习交互。"""
 from datetime import datetime, timezone
 from uuid import uuid4
 from fastapi import HTTPException
@@ -25,25 +25,23 @@ def policy(run):
 
 
 def tutoring_usage(run, rows, activities, state):
-    limits = policy(run)
+    limits = {} if state.get('unlimited') else policy(run)
     reserved = sum(bool(r.model_reserved) for r in rows)
-    remaining = max(0, min(limits['tutoring'] - reserved, state['roles']['tutoring']))
+    unlimited = state.get('unlimited', False)
+    remaining = None if unlimited else max(0, min(limits['tutoring'] - reserved, state['roles']['tutoring']))
     known = [r.call_record['usage']['model_requests'] for r in rows if r.model_reserved and
              isinstance(r.call_record, dict) and isinstance(r.call_record.get('usage'), dict) and
              type(r.call_record['usage'].get('model_requests')) is int and r.call_record['usage']['model_requests'] in (0, 1)]
-    return dict(limit=state['role_limits']['tutoring'], activity_limit=min(limits['tutoring_activity'], state['role_limits']['tutoring']), reserved=reserved,
+    return dict(unlimited=unlimited, limit=state['role_limits']['tutoring'],
+        activity_limit=None if unlimited else min(limits['tutoring_activity'], state['role_limits']['tutoring']), reserved=reserved,
         completed=sum(r.status == 'completed' for r in rows), failed=sum(r.status in ('failed', 'stale') for r in rows),
         pending=sum(r.status == 'pending' for r in rows), known_model_requests=sum(known),
         unknown_reservations=reserved-len(known), remaining=remaining,
-        remaining_by_activity={a.id: max(0, min(remaining, limits['tutoring_activity'] -
+        remaining_by_activity={a.id: None if unlimited else max(0, min(remaining, limits['tutoring_activity'] -
             sum(bool(r.model_reserved) and r.activity_id == a.id for r in rows))) for a in activities})
 
 
 async def usage(db, run):
-    if (getattr(run, "planning_input", None) or {}).get("planning_mode") == "rules":
-        roles = dict(planning=0, diagnosis=0, tutoring=0)
-        return dict(limit=0, reserved=0, remaining=0, role_limits=roles, roles=roles), []
-    limits = policy(run)
     calls = list((await db.execute(select(LearningAgentCall).where(
         LearningAgentCall.run_id == run.id, LearningAgentCall.stu_id == run.stu_id)
         .execution_options(populate_existing=True))).scalars().all())
@@ -55,9 +53,8 @@ async def usage(db, run):
     # 旧字段与新审计一一对应，用较大值防止历史缺少统计，也不双计。
     counts = {role: max(counts[role], sum(c.role == role for c in calls)) for role in counts}
     total = sum(counts.values())
-    return dict(limit=limits['total'], reserved=total, remaining=max(0, limits['total']-total),
-        role_limits={r: limits[r] for r in counts},
-        roles={r: max(0, min(limits[r]-counts[r], limits['total']-total)) for r in counts}), calls
+    return dict(unlimited=True, limit=None, reserved=total, remaining=None,
+        role_limits={r: None for r in counts}, roles={r: None for r in counts}), calls
 
 
 async def reserve(db, run, role, key, source='manual'):
@@ -65,8 +62,6 @@ async def reserve(db, run, role, key, source='manual'):
     existing = next((c for c in calls if c.call_key == key), None)
     if existing:
         raise HTTPException(409, '这次模型请求已预留，发送状态未知时不能重发')
-    if state['remaining'] <= 0 or state['roles'][role] <= 0:
-        raise HTTPException(409, '模型累计或角色额度已用完，仍可继续原活动')
     row = LearningAgentCall(id=str(uuid4()), stu_id=run.stu_id, run_id=run.id,
         role=role, call_key=key, source=source, status='reserved',
         started_at=datetime.now(timezone.utc).replace(tzinfo=None))
