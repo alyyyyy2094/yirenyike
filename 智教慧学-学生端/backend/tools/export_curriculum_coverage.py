@@ -215,9 +215,32 @@ def _gaps(items: list[dict]) -> list[dict]:
     return rows
 
 
-def build() -> dict:
+def _load_live_snapshot(path: str | None) -> tuple[dict[str, dict], dict] | tuple[None, None]:
+    if not path:
+        return None, None
+    source = Path(path).resolve()
+    raw = source.read_bytes()
+    data = json.loads(raw.decode("utf-8"))
+    rows = {row["code"]: row for row in data["sections"]}
+    try:
+        display_path = source.relative_to(OUTLINE.parents[1]).as_posix()
+    except ValueError:
+        display_path = str(path).replace("\\", "/")
+    meta = {
+        "path": display_path,
+        "snapshot_version": data["snapshot_version"],
+        "generated_at": data["generated_at"],
+        "sha256_16": hashlib.sha256(raw).hexdigest()[:16],
+        "database": data["database"],
+        "counts": data["counts"],
+    }
+    return rows, meta
+
+
+def build(live_snapshot_path: str | None = None) -> dict:
     sections = _sections()
     outline, outline_hash = _outline()
+    live_by_code, live_meta = _load_live_snapshot(live_snapshot_path)
     outline_by_code = {row["code"]: row["title"] for row in outline}
     missing_titles = [code for code, row in sections.items() if outline_by_code.get(code) != row["title"]]
     if missing_titles:
@@ -240,14 +263,70 @@ def build() -> dict:
         has_rule = has_verification_rule(capability.capability_id)
         has_direct_question = code != "5.7"
         independent = code not in CONCEPT_OR_TEMPLATE
+        live = (live_by_code or {}).get(code)
+        textbook = {
+            "source": "corpus/数据结构教材.md",
+            "section_present": True,
+            "chunk_visibility": "requires_live_db",
+        }
+        practice = {
+            "has_direct_question_snapshot": has_direct_question,
+            "snapshot_as_of": "2026-11-08",
+            "snapshot_source": PRACTICE_SNAPSHOT,
+            "live_counts": "requires_live_db",
+        }
+        if live:
+            textbook.update({
+                "chunk_visibility": "verified_live_db",
+                **live["textbook"],
+            })
+            practice.update({
+                "live_counts": "verified_live_db",
+                "live_total": live["questions"]["total"],
+                "live_visible": live["questions"]["visible"],
+                "live_shared_hidden": live["questions"]["shared_hidden"],
+                "live_private": live["questions"]["private"],
+                "has_direct_question_live": live["questions"]["visible"] > 0,
+            })
+        read_status = {
+            "status": "partial",
+            "reason": "教材原文存在；实时切片数、可见性和锚定需实库核对。",
+        }
+        practice_status = {
+            "status": "missing" if not has_direct_question else "partial",
+            "reason": (
+                "2026-11-08 快照显示无直接关联题；当前题库需实库复核。"
+                if not has_direct_question else
+                "有历史关联题快照，但题源、可见性和方法匹配需实库复核。"
+            ),
+        }
+        if live:
+            visible_chunks = live["textbook"]["visible_chunk_count"]
+            read_status = {
+                "status": "ready" if visible_chunks > 0 else "missing",
+                "reason": (
+                    f"实库可见教材切片 {visible_chunks} 条；章节路径已锚定。"
+                    if visible_chunks > 0 else "实库没有可见教材切片。"
+                ),
+            }
+            visible_questions = live["questions"]["visible"]
+            practice_status = {
+                "status": "missing" if visible_questions == 0 else "partial",
+                "reason": (
+                    "实库没有按本节练习节点挂接的可见题；不能用整节通用题替代。"
+                    if visible_questions == 0 else
+                    f"实库可见关联题 {visible_questions} 道；题源、方法匹配和教师审校仍需复核。"
+                ),
+            }
         items.append({
             "knowledge_id": f"ds.{code}",
             "kind": "section",
             "section_code": code,
             "section_title": row["title"],
             "chapter": int(code.split(".")[0]),
-            "graph_uid": None,
-            "graph_uid_status": "requires_live_db",
+            "graph_uid": live["uid"] if live else None,
+            "chapter_uid": live.get("chapter_uid") if live else None,
+            "graph_uid_status": "verified_live_db" if live else "requires_live_db",
             "capability_id": capability.capability_id,
             "capability_version": capability.version,
             "action": capability.action,
@@ -257,28 +336,12 @@ def build() -> dict:
             "rule_available": has_rule,
             "independent_recompute": "yes" if independent else "no",
             "capability_scope": "method_level" if method_by_code.get(code) else "generic_only",
-            "textbook": {
-                "source": "corpus/数据结构教材.md",
-                "section_present": True,
-                "chunk_visibility": "requires_live_db",
-            },
-            "practice": {
-                "has_direct_question_snapshot": has_direct_question,
-                "snapshot_as_of": "2026-11-08",
-                "snapshot_source": PRACTICE_SNAPSHOT,
-                "live_counts": "requires_live_db",
-            },
+            "textbook": textbook,
+            "practice": practice,
             "dimension_status": {
-                "read": {"status": "partial", "reason": "教材原文存在；实时切片数、可见性和锚定需实库核对。"},
+                "read": read_status,
                 "tutor": {"status": "manual_review", "reason": "来源隔离已有工程验证；教学内容尚未教师签核。"},
-                "practice": {
-                    "status": "missing" if not has_direct_question else "partial",
-                    "reason": (
-                        "2026-11-08 快照显示无直接关联题；当前题库需实库复核。"
-                        if not has_direct_question else
-                        "有历史关联题快照，但题源、可见性和方法匹配需实库复核。"
-                    ),
-                },
+                "practice": practice_status,
                 "verify": {
                     "status": "partial",
                     "reason": (
@@ -300,9 +363,12 @@ def build() -> dict:
             ],
         })
 
+    version = f"{FROZEN_AT}+outline:{outline_hash}"
+    if live_meta:
+        version += f"+live:{live_meta['generated_at'][:10]}"
     return {
         "schema_version": COVERAGE_SCHEMA,
-        "coverage_version": f"{FROZEN_AT}+outline:{outline_hash}",
+        "coverage_version": version,
         "frozen_at": FROZEN_AT,
         "scope": {
             "course": "数据结构",
@@ -320,7 +386,12 @@ def build() -> dict:
             "focus_rules": "backend/app/services/learning_focus_rules.py",
             "goal_focus": "backend/app/services/learning_goal_focus.py",
             "practice_snapshot": PRACTICE_SNAPSHOT,
-            "graph_uid": "requires_live_db: 本地仓库 dump 为 013 旧快照，不能作为当前 UID 权威。",
+            "live_snapshot": live_meta,
+            "graph_uid": (
+                "verified_live_db: 47 个小节 UID 来自当前 AGE 图谱。"
+                if live_meta else
+                "requires_live_db: 本地仓库 dump 为 013 旧快照，不能作为当前 UID 权威。"
+            ),
         },
         "denominator": {
             "sections": len(items),
@@ -342,7 +413,22 @@ def build() -> dict:
             "method_level_sections": sorted(
                 item["section_code"] for item in items if item["capability_scope"] == "method_level"
             ),
-            "status_note": "所有 ready/partial/missing 均为 P0 静态口径；实库、教师审校和真实试学未完成前不得宣称全课程完成。",
+            "live_sections": len(live_by_code or {}),
+            "live_visible_chunks": sum(
+                item["textbook"].get("visible_chunk_count", 0) for item in items
+            ),
+            "live_visible_questions": sum(
+                item["practice"].get("live_visible", 0) for item in items
+            ),
+            "sections_without_live_question": sorted(
+                item["section_code"] for item in items
+                if item["practice"].get("live_visible") == 0
+            ),
+            "sections_with_less_than_3_live_questions": sorted(
+                item["section_code"] for item in items
+                if 0 <= item["practice"].get("live_visible", 0) < 3
+            ),
+            "status_note": "read/practice 的实库可见性已回填；verify/tutor/review 仍需教师审校、真实未见题与试学，不能宣称全课程完成。",
         },
         "items": items,
         "gaps": gaps,
@@ -352,8 +438,9 @@ def build() -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, help="输出 JSON 路径")
+    parser.add_argument("--live-snapshot", help="可选：实库覆盖快照 JSON")
     args = parser.parse_args()
-    data = build()
+    data = build(args.live_snapshot)
     path = Path(args.output)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
