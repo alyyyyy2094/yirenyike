@@ -5,13 +5,14 @@
   "code": {
     "repository": "yirenyike",
     "project": "智教慧学-学生端",
-    "worktree_base_commit": "031d0cb16bf049ead5f8343858fd4dc7551120e5",
-    "cached_origin_main": "7a6e3406206d3b05a5a87f008ea757d68db7a8ef",
-    "cached_origin_main_subject": "feat: 合并学习助手与对话工作台并完善解题辅导 (#95)",
-    "remote_verified": false,
-    "remote_verification_error": "git fetch origin main 失败：代理 127.0.0.1:2081 无法连接 github.com:443",
+    "worktree_base_commit": "cf83cbb608022c02bd7e2768b23d399bc59060f0",
+    "cached_origin_main": "cf83cbb608022c02bd7e2768b23d399bc59060f0",
+    "cached_origin_main_subject": "docs: 补充教学Agent架构调研与完整体交付计划 (#96)",
+    "remote_verified": true,
+    "remote_verification_error": null,
     "migration_script_head": "047",
-    "database_revision": "047"
+    "database_revision": "047",
+    "branch_head": "e97d52cda5cf996667af2c451e6ee8c953490a94"
   },
   "environment": {
     "os": "Windows",
@@ -24,19 +25,22 @@
     "docker_engine": "available (server 29.7.2)",
     "running_services": {
       "8006": {
-        "pid": 25012,
+        "pid": 46988,
+        "launcher_pid": 37208,
         "health": 200,
-        "started_at": "2026-11-18T10:44:15+08:00"
+        "started_at": "2026-11-19T21:37:33+08:00"
       },
       "8001": {
-        "pid": 34184,
+        "pid": 53216,
+        "launcher_pid": 58372,
         "health": 200,
-        "started_at": "2026-11-18T10:44:15+08:00"
+        "started_at": "2026-11-19T21:37:34+08:00"
       },
       "8081": {
-        "pid": 1904,
+        "pid": 67520,
+        "launcher_pid": 49196,
         "health": 200,
-        "started_at": "2026-11-18T10:44:15+08:00"
+        "started_at": "2026-11-19T21:37:35+08:00"
       },
       "8008": {
         "pid": 25388,
@@ -44,7 +48,7 @@
         "started_at": "2026-11-18T10:44:17+08:00"
       }
     },
-    "running_services_current_code": false,
+    "running_services_current_code": true,
     "recovered_at": "2026-11-19T21:22:00+08:00"
   },
   "budgets": {
@@ -162,68 +166,74 @@
     {
       "id": "backend-section-rules",
       "command": "python -m unittest tests.test_learning_section_rules -v",
-      "result": "not_rerun",
+      "result": "38 passed in combined run (2026-11-19)",
       "scope": "47 小节规则/变式/复算"
     },
     {
       "id": "backend-verification-rules",
       "command": "python -m unittest tests.test_learning_verification_rules -v",
-      "result": "not_rerun",
+      "result": "included in backend full",
       "scope": "循环队列/哈夫曼/折半规则"
     },
     {
       "id": "backend-method-rules",
       "command": "python -m unittest tests.test_learning_method_rules -v",
-      "result": "not_rerun",
+      "result": "included in backend full",
       "scope": "16 条方法规则"
     },
     {
       "id": "backend-learning-mcp",
       "command": "python -m pytest tests/test_learning_mcp.py -q",
-      "result": "not_rerun",
+      "result": "included in backend full",
       "scope": "MCP 工具发现/演算/答案边界"
     },
     {
       "id": "backend-learning-assistant",
       "command": "python -m unittest discover -s tests -p 'test_learning_assistant.py' -v",
-      "result": "not_rerun",
+      "result": "included in backend full",
       "scope": "学情建议循环/回执/预算"
     },
     {
       "id": "backend-goal",
       "command": "python -m unittest discover -s tests -p 'test_learning_goal*.py' -v",
-      "result": "not_rerun",
+      "result": "included in backend full",
       "scope": "目标解析/澄清/确认"
     },
     {
       "id": "backend-workspace",
       "command": "python -m unittest discover -s tests -p 'test_course_workspace_*.py' -v",
-      "result": "not_rerun",
+      "result": "included in backend full",
       "scope": "工作台会话/上下文"
     },
     {
       "id": "agents-unit",
       "command": "E:/agentarts/.venv/Scripts/python.exe -m unittest discover -s tests -v",
-      "result": "not_rerun",
+      "result": "217 passed (2026-11-19)",
       "scope": "Agent 三角色/模型 Schema/离线测试"
     },
     {
       "id": "frontend-test",
       "command": "npm run test",
-      "result": "not_rerun",
+      "result": "272 passed / 38 files (2026-11-19)",
       "scope": "工作台交互/意图/恢复"
     },
     {
       "id": "frontend-type-build",
       "command": "npx vue-tsc --noEmit && npm run build",
-      "result": "not_rerun",
+      "result": "vue-tsc and build passed (2026-11-19)",
       "scope": "类型与生产构建"
     },
     {
       "id": "ai-pytest",
       "command": "python -m pytest tests/ -q",
-      "result": "not_rerun",
+      "result": "422 passed (2026-11-19)",
       "scope": "仅当影响 ai 服务时"
+    },
+    {
+      "id": "backend-full",
+      "command": "python -m unittest discover -s tests -q (DEBUG=false)",
+      "result": "1091 passed, 1 skipped, 551s (2026-11-19)",
+      "scope": "后端全量回归"
     }
   ],
   "failure_cases": [
@@ -292,12 +302,10 @@
     "evidence_path": "string"
   },
   "known_unverified": [
-    "远端 main 未核实",
-    "原正式链路全量回归未跑",
-    "运行中 8006/8001/8081 早于当前代码，未重启",
     "真实模型 JSON/工具/流式/用量未测",
     "浏览器、390px、刷新/断线/跨设备未测",
     "教师审校与真人试学未开始",
-    "题库题型/题源/L1 复算未逐题核对"
+    "题库题型/题源/L1 复算未逐题核对",
+    "前端构建有既存 chunk 体积警告，不是本轮失败"
   ]
 }
