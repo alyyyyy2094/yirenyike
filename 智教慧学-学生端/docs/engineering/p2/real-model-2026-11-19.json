@@ -1,0 +1,149 @@
+{
+  "checked_at": "2026-11-19",
+  "config": {
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-flash",
+    "timeout": 30.0,
+    "max_output_tokens": 2048,
+    "request_max_tokens": 256,
+    "budget": {
+      "max_cases_per_candidate": 3,
+      "note": "工具+流式可能包含两次内部模型请求"
+    }
+  },
+  "records": [
+    {
+      "candidate": "langgraph",
+      "case": "tool+stream",
+      "ok": true,
+      "elapsed_ms": 4348,
+      "model": "deepseek-flash",
+      "output": "BFS（广度优先搜索）使用**队列**作为数据结构，逐层访问节点。",
+      "error": null,
+      "error_type": null,
+      "usage": {
+        "input_tokens": 442,
+        "output_tokens": 19,
+        "total_tokens": 461,
+        "cost_usd": null
+      },
+      "tool_calls": [
+        {
+          "name": "find_reference",
+          "output": "content='{\"sources\": [{\"title\": \"图的遍历\", \"original_title\": \"Graph Traversals\", \"url\": \"https://opendsa.org/OpenDSA/Books/Catalog/html/GraphTraversal.html\", \"guide\": \"对照广度优先搜索（BFS）和深度优先搜索（DFS）的动画，观察队列逐层"
+        }
+      ],
+      "first_content_ms": 4131,
+      "notes": []
+    },
+    {
+      "candidate": "langgraph",
+      "case": "json",
+      "ok": true,
+      "elapsed_ms": 1282,
+      "model": "deepseek-flash",
+      "output": {
+        "answer": "BFS 使用队列（Queue）作为数据结构。",
+        "confidence": 0.99
+      },
+      "error": null,
+      "error_type": null,
+      "usage": {
+        "cost_usd": null
+      },
+      "tool_calls": [],
+      "first_content_ms": null,
+      "notes": [
+        "json_mode"
+      ]
+    },
+    {
+      "candidate": "langgraph",
+      "case": "error",
+      "ok": true,
+      "elapsed_ms": 2041,
+      "model": "deepseek-flash",
+      "output": null,
+      "error": "Connection error.",
+      "error_type": "OpenAIConnectionError",
+      "usage": {
+        "cost_usd": null
+      },
+      "tool_calls": [],
+      "first_content_ms": null,
+      "notes": [
+        "连接失败，未发生模型调用"
+      ]
+    },
+    {
+      "candidate": "pydantic_ai",
+      "case": "tool+stream",
+      "ok": true,
+      "elapsed_ms": 3285,
+      "model": "deepseek-flash",
+      "output": {
+        "result": "BFS（广度优先搜索）使用**队列**（FIFO）来保存待访问的节点，从而实现逐层访问。",
+        "stream_text": "BFS（广度优先搜索）使用**队列**（FIFO）来保存待访问的节点，从而实现逐层访问。"
+      },
+      "error": null,
+      "error_type": null,
+      "usage": {
+        "input_tokens": 781,
+        "output_tokens": 75,
+        "requests": 2,
+        "tool_calls": 1,
+        "cost_usd": null
+      },
+      "tool_calls": [
+        {
+          "name": "find_reference",
+          "args": "{\"query\": \"BFS\"}"
+        }
+      ],
+      "first_content_ms": 3277,
+      "notes": []
+    },
+    {
+      "candidate": "pydantic_ai",
+      "case": "json",
+      "ok": true,
+      "elapsed_ms": 2600,
+      "model": "deepseek-flash",
+      "output": {
+        "answer": "广度优先搜索（BFS）使用队列（Queue）作为核心数据结构，以先进先出方式管理待访问节点。",
+        "confidence": 1.0
+      },
+      "error": null,
+      "error_type": null,
+      "usage": {
+        "input_tokens": 172,
+        "output_tokens": 81,
+        "requests": 1,
+        "cost_usd": null
+      },
+      "tool_calls": [],
+      "first_content_ms": null,
+      "notes": [
+        "PromptedOutput"
+      ]
+    },
+    {
+      "candidate": "pydantic_ai",
+      "case": "error",
+      "ok": true,
+      "elapsed_ms": 7353,
+      "model": "deepseek-flash",
+      "output": null,
+      "error": "Connection error.",
+      "error_type": "ModelConnectionError",
+      "usage": {
+        "cost_usd": null
+      },
+      "tool_calls": [],
+      "first_content_ms": null,
+      "notes": [
+        "连接失败，未发生模型调用"
+      ]
+    }
+  ]
+}

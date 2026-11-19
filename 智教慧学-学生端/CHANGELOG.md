@@ -1,5 +1,9 @@
 # 更新日志
 
+- docs（2026-11-20）：新增教学 Agent P2 根运行时选型决策与候选实验验收，补依赖/许可证审计、24 例场景汇总和真实模型原始结果；同步运行时合同的服务归属与原生 ID 对应。
+
+- feat（2026-11-19）：完成教学 Agent P2 根运行时候选实验（A201～A204）：LangGraph 与 PydanticAI+DBOS 在同一合同、测试模型和工具下通过等待重启、工具提交后崩溃、取消、迟到结果、并发与事件重放；真实 `deepseek-flash` 工具/流式/JSON/错误/用量已记录。选定 LangGraph 为唯一生产根运行时（backend 持久编排、agents 单步决策），PydanticAI+DBOS 仅保留实验，不进入默认依赖；未接默认路由、无迁移。
+
 - chore（2026-11-19）：修复仓库代理并同步 main `cf83cbb6`，rebase P0/P1 分支；重启 backend/AI/Agent 到 `e97d52cd`，后端 1091/1 跳过、Agent 217、前端 272、AI 422 与文档自检通过。
 
 - feat（2026-11-19）：恢复本地 Docker/PostgreSQL/Redis，新增实库课程覆盖只读快照工具；核对 head `047`、47 小节 UID、206 条可见教材切片与 258 题可见性，并回填覆盖清单。
