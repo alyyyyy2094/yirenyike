@@ -10,6 +10,9 @@ from sqlalchemy import func, select
 
 from app.models.learning_run import (LearningAttempt, LearningCoachingTurn, LearningDiscussionTurn, LearningRun,
                                      LearningWorkspaceContext)
+from app.models.learning_receipt import LearningReceipt
+from app.schemas.learning_assistant import AskLearningAssistant
+from app.services.learning_assistant_service import LearningAssistantService, bind_scope
 from app.schemas.learning_drawing import ResolveDrawing
 from app.schemas.learning_goal import StartGoalSession
 from app.services.learning_chapter_service import ACTIVE_RUN_STATUSES
@@ -33,11 +36,23 @@ _FORMAL = re.compile(r"^(?:(?:请|我想|想要|我要|带我|帮我|让我)\s*)
 _ALGORITHM = {"bfs_marking": "bfs", "inorder": "tree_inorder"}
 
 
+class WorkspaceAssistant(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    section_uid: str = Field(min_length=1, max_length=160)
+    previous_probe: UUID | None = None
+
+
+class WorkspaceAssistantLink(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    turn_id: UUID
+
+
 class WorkspaceMessage(DiscussionMessage):
     run_id: str | None = Field(default=None, min_length=1, max_length=64)
     attempt_id: str | None = Field(default=None, min_length=1, max_length=64)
     activity_id: str | None = Field(default=None, min_length=1, max_length=64)
     coaching_preview_id: UUID | None = None
+    assistant: WorkspaceAssistant | None = None
 
 
 class WorkspaceTransition(BaseModel):
@@ -48,7 +63,7 @@ class WorkspaceTransition(BaseModel):
 
 def _public_artifact(artifact):
     if artifact["type"] != "problem_answer":
-        return artifact
+        return {**artifact}
     return {**artifact, "result": {key: value for key, value in artifact["result"].items() if not key.startswith("_")}}
 
 
@@ -118,6 +133,14 @@ class WorkspaceConversation:
         coaching = (await ReceiptCoaching().read(db, student, selected))["turns"] if selected else []
         artifacts = [_public_artifact(item) for item in (context.artifacts or [])
                      if item["run_id"] in (None, selected)] if context else []
+        for artifact in artifacts:
+            if artifact["type"] == "assistant":
+                try:
+                    artifact["result"] = await self._assistant_result(db, student, artifact)
+                except HTTPException as error:
+                    if error.status_code != 409:
+                        raise
+                    return {"discussion": [], "coaching": [], "artifacts": [], "focus": None, "restricted": True}
         focus = ({"run_id": contextual_run, "attempt_id": context.attempt_id if contextual_run == context.run_id else None,
                   "goal_session_id": context.goal_session_id} if context else None)
         return {"discussion": discussion, "coaching": coaching, "artifacts": artifacts, "focus": focus, "restricted": False}
@@ -130,9 +153,35 @@ class WorkspaceConversation:
         artifacts = list(context.artifacts or []) if context else []
         prior = next((item for item in artifacts if item["id"] == request_id), None)
         if prior:
-            if (prior["message"], prior["run_id"]) != (body.message, body.run_id):
+            if ((prior["message"], prior["run_id"]) != (body.message, body.run_id)
+                    or prior.get("assistant") != (body.assistant.model_dump(mode="json") if body.assistant else None)):
                 raise HTTPException(409, "请求标识已用于另一条消息。")
+            if body.assistant:
+                return await self._assistant_reply(db, student, body, prior)
             return {"kind": "artifact", "artifact": _public_artifact(prior)}
+        if body.assistant:
+            if body.preview_id or body.coaching_preview_id or body.attempt_id:
+                raise HTTPException(422, "学情建议不能同时提交作答或自测选项。")
+            binding = await bind_scope(db, student, body.course_id, body.assistant.section_uid)
+            artifact = {"id": request_id, "type": "assistant", "run_id": body.run_id,
+                        "message": body.message, "assistant": body.assistant.model_dump(mode="json"),
+                        "created_at": now().replace(tzinfo=timezone.utc).isoformat(),
+                        "result": {"id": request_id, "status": "running", "message": "正在核对学情建议的保存状态。",
+                                   "course_id": body.course_id, "section_uid": binding["section_uid"],
+                                   "section_name": binding["section_name"], "trace": [], "actions": [],
+                                   "selected_action_id": None, "model_requests": 0, "tool_calls": 0}}
+            # 先保存会话引用；断线后读取原回执，不自动重新调用模型。
+            state = await self._context(db, student, body.course_id, write=True)
+            existing = next((item for item in (state.artifacts or []) if item["id"] == request_id), None)
+            if existing:
+                if (existing["message"], existing["run_id"], existing.get("assistant")) != (
+                        body.message, body.run_id, artifact["assistant"]):
+                    raise HTTPException(409, "请求标识已用于另一条消息。")
+                artifact = existing
+            else:
+                state.artifacts = [*(state.artifacts or []), artifact][-24:]
+            await db.commit()
+            return await self._assistant_reply(db, student, body, artifact)
         text = body.message
         recent = _latest_problem(artifacts, body.run_id)
         formal = _FORMAL.search(unicodedata.normalize("NFKC", text))
@@ -188,9 +237,53 @@ class WorkspaceConversation:
             return {"kind": "coaching", "turn": reply}
         if not run and not body.preview_id and formal:
             return await self._start_goal(db, student, body.course_id, text, request_id)
+        plan = (((run.planning_input or {}).get("confirmed_goal") or {}).get("plan") or {}) if run else {}
+        scope = plan.get("scope") or {}
+        context_section = " ".join(filter(None, (scope.get("section_name"), METHOD_NAMES.get(plan.get("method"))))) or None
         result = await WorkspaceDiscussion().reply(db, student, DiscussionMessage(
-            course_id=body.course_id, message=text, request_id=body.request_id, preview_id=body.preview_id))
+            course_id=body.course_id, message=text, request_id=body.request_id, preview_id=body.preview_id),
+            context_section=context_section)
         return {"kind": "discussion" if result["handled"] else "unhandled", **result}
+
+    async def _assistant_result(self, db, student, artifact):
+        try:
+            return await LearningAssistantService().read(db, student, artifact["id"])
+        except HTTPException as error:
+            if error.status_code != 404:
+                raise
+            return dict(artifact["result"], status="interrupted",
+                        message="建议尚未保存，未确认的请求不会自动重发。可用原消息重试。")
+
+    async def _assistant_reply(self, db, student, body, artifact):
+        try:
+            result = await LearningAssistantService().ask(db, student, AskLearningAssistant(
+                request_id=str(body.request_id), course_id=body.course_id,
+                section_uid=body.assistant.section_uid, question=body.message,
+                previous_probe=str(body.assistant.previous_probe) if body.assistant.previous_probe else None,
+            ))
+        except HTTPException:
+            await db.rollback()
+            raise
+        return {"kind": "artifact", "artifact": {**artifact, "result": result}}
+
+    async def link_assistant(self, db, student, body):
+        turn_id = str(body.turn_id)
+        result = await LearningAssistantService().read(db, student, turn_id)
+        await self._access(db, student, result["course_id"])
+        await require_answer_tool_access(db, student)
+        row = await db.get(LearningReceipt, (student, turn_id))
+        state = await self._context(db, student, result["course_id"], write=True)
+        artifact = next((item for item in (state.artifacts or []) if item["id"] == turn_id), None)
+        if artifact and artifact["type"] != "assistant":
+            raise HTTPException(409, "请求标识已用于另一条消息。")
+        if artifact is None:
+            artifact = {"id": turn_id, "type": "assistant", "run_id": None,
+                        "message": row.context["question"], "result": result,
+                        "assistant": {"section_uid": result["section_uid"], "previous_probe": None},
+                        "created_at": row.created_at.replace(tzinfo=timezone.utc).isoformat()}
+            state.artifacts = [*(state.artifacts or []), artifact][-24:]
+        await db.commit()
+        return {**artifact, "result": result}
 
     async def _start_goal(self, db, student, course, goal, request_id):
         await db.rollback()

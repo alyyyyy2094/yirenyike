@@ -83,7 +83,7 @@ class GoalSummaryDraft(Contract):
 
 class GoalUnderstandInput(Contract):
     text: Annotated[str, Field(min_length=1, max_length=2000)]
-    clarifications: list[GoalClarification] = Field(default_factory=list, max_length=5)
+    clarifications: list[GoalClarification] = Field(default_factory=list)
 
     @model_validator(mode='after')
     def check_text(self):

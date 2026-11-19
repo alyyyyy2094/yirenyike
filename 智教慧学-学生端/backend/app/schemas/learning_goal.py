@@ -344,7 +344,7 @@ class MessageGoalSession(GoalBody):
 
 class GoalSessionTurn(GoalBody):
     id: str
-    index: Annotated[int, Field(ge=1, le=20)]
+    index: Annotated[int, Field(ge=1)]
     question: str = ""
     answer: str = ""
     status: Literal["pending", "completed", "failed"]
@@ -367,9 +367,9 @@ class GoalSession(GoalBody):
     plan: GoalPlan | None = None
     confirmed: ConfirmedGoal | None = None
     turns: list[GoalSessionTurn] = Field(default_factory=list)
-    remaining_turns: Annotated[int, Field(ge=0)]
-    remaining_daily: Annotated[int, Field(ge=0)] = 0
-    daily_limit: Annotated[int, Field(ge=0)] = 0
+    remaining_turns: Annotated[int | None, Field(ge=0)] = None
+    remaining_daily: Annotated[int | None, Field(ge=0)] = None
+    daily_limit: Annotated[int | None, Field(ge=0)] = None
     audit: GoalAudit
     model: str | None = None
     message: str = ""

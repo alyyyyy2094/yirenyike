@@ -76,7 +76,7 @@ async function modifyGoal() {
       <label for="learning-goal-detail">{{ stepToClarify ? `补充第 ${stepToClarify} 步` : '补充学习范围' }}</label>
       <input id="learning-goal-detail" v-model="detailAnswer" maxlength="980"
         placeholder="填写知识点或小节编号" :disabled="disabled || resolving" />
-      <button type="submit" class="ws-btn" :disabled="disabled || resolving || !detailAnswer.trim() || !goalSession.remaining_turns
+      <button type="submit" class="ws-btn" :disabled="disabled || resolving || !detailAnswer.trim() || goalSession.remaining_turns === 0
         || (!!goalSession.daily_limit && !goalSession.remaining_daily)">{{ stepToClarify ? '保留其余步骤并更新' : '更新目标' }}</button>
     </form>
     <p v-if="conversation && (stepToClarify || needsDetail) && !goalSession.confirmed && !goalSession.pending" class="ws-muted">

@@ -129,17 +129,17 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         result = await self.service.submit(self.db, student, attempt["id"], SubmitAttempt(**self.body(run).model_dump(), answer=answer))
         return result["run"]
 
-    async def test_failed_model_reserves_budget_and_manual_retries_are_bounded(self):
+    async def test_failed_model_is_audited_and_new_manual_requests_are_not_count_limited(self):
         self.model.plan = AsyncMock(side_effect=HTTPException(503, "隔离故障"))
         run = await self.create()
         self.assertEqual(run["status"], "blocked")
         for _ in range(3):
             run = await self.service.control(self.db, 101, run["id"], ControlRun(**self.body(run).model_dump(), action="replan"))
         self.assertEqual(run["planning_requests"], 4)
-        with self.assertRaises(HTTPException) as raised:
-            await self.service.control(self.db, 101, run["id"], ControlRun(**self.body(run).model_dump(), action="replan"))
-        self.assertEqual(raised.exception.status_code, 409)
-        self.assertEqual(self.model.plan.await_count, 4)
+        run = await self.service.control(self.db, 101, run["id"], ControlRun(**self.body(run).model_dump(), action="replan"))
+        self.assertEqual(self.model.plan.await_count, 5)
+        self.assertTrue(run["agent_budget"]["unlimited"])
+        self.assertIsNone(run["agent_budget"]["remaining"])
 
     async def test_resource_exhaustion_keeps_verification_requirement(self):
         run = await self.active()

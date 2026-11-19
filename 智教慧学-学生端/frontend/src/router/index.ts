@@ -46,7 +46,9 @@ const router = createRouter({
         { path: 'study', component: () => import('@/pages/student/StudyStatus.vue') },
         { path: 'route', component: () => import('@/pages/student/StudyRoute.vue') },
         // 默认进入双专题任务与提交后的按需诊断；公开预览仍独立。
-        { path: 'agent', component: () => import('@/pages/student/LearningAssistant.vue') },
+        { path: 'agent', redirect: to => ({ path: '/student/plan', query: {
+          ...to.query, assistant_mode: '1', ...(typeof to.query.turn === 'string' ? { assistant_turn: to.query.turn } : {}),
+        } }) },
         { path: 'plan', component: () => import('@/features/learning-runs/LearningWorkspace.vue') },
         // 知识：知识库负责导入（图谱随导入形成），知识图谱负责查看
         { path: 'library', component: () => import('@/pages/student/KnowledgeLibrary.vue') },

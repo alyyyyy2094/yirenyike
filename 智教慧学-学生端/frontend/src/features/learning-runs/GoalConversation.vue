@@ -92,11 +92,11 @@ const examples = [
       </ul>
       <textarea v-if="!conversation" v-model="clarificationAnswer" maxlength="1000" rows="2" placeholder="补充说明你的学习范围、动作或限制" :disabled="resolving" />
       <div class="ws-actions">
-        <button v-if="!conversation" class="primary" :disabled="resolving || !goalSession.remaining_turns || !clarificationAnswer.trim()" @click="clarify">
+        <button v-if="!conversation" class="primary" :disabled="resolving || goalSession.remaining_turns === 0 || !clarificationAnswer.trim()" @click="clarify">
           {{ resolving ? '正在继续理解…' : '补充说明' }}
         </button>
         <span class="ws-muted">
-          还可补充 {{ goalSession.remaining_turns }} 轮
+          <template v-if="goalSession.remaining_turns !== null">还可补充 {{ goalSession.remaining_turns }} 轮</template>
           <template v-if="goalSession.daily_limit"> · 今日还可理解 {{ goalSession.remaining_daily }} 次</template>
         </span>
       </div>
