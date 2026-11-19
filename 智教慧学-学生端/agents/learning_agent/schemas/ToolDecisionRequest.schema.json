@@ -22,6 +22,11 @@
           "minimum": 1,
           "title": "Step",
           "type": "integer"
+        },
+        "finalize_only": {
+          "default": false,
+          "title": "Finalize Only",
+          "type": "boolean"
         }
       },
       "required": [
@@ -55,7 +60,6 @@
         "type": "object"
       },
       "maxItems": 12,
-      "minItems": 1,
       "title": "Tools",
       "type": "array"
     },

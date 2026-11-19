@@ -27,6 +27,7 @@ def main():
     parser = argparse.ArgumentParser(description="合成数据的真实模型工具循环，不代表 AgentArts 云端已发布")
     parser.add_argument("--env-file", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--followup", action="store_true", help="额外真实调用：同一检查的正确/错误预测分别进入后续建议")
     args = parser.parse_args()
     config = ModelSettings.from_environment(args.env_file).model_copy(update={"timeout_seconds": 20.0, "max_output_tokens": 1024})
 
@@ -61,6 +62,27 @@ def main():
                 for turn, focus in zip(evidence["cases"], ("discovery", "queue_state")):
                     self.assertTrue(any(step["tool"] == "simulate_example" and step["arguments"].get("challenge") == focus
                                         for step in turn["trace"]))
+                if args.followup:
+                    original = evidence["cases"][0]
+                    action = next(a for a in original["actions"] if a["kind"] == "probe" and a["arguments"].get("challenge") == "discovery")
+                    evidence["probe_followups"] = []
+                    for prediction, correct in (("是", False), ("否", True)):
+                        from uuid import uuid4
+                        probe = await self.post(f"/learning/assistant/turns/{original['id']}/probe", dict(
+                            request_id=str(uuid4()), action_id=action["id"], prediction=prediction))
+                        self.assertEqual(probe["feedback"]["correct"], correct)
+                        observed = []
+                        async def checked_choose(payload):
+                            if payload["context"]["step"] == 1:
+                                observed.extend(o["result"] for o in payload["observations"] if o["tool"] == "submitted_probe")
+                            return await choose(payload)
+                        with patch.object(PlanningClient, "choose_learning_tool", side_effect=checked_choose):
+                            next_turn = await self.ask(previous_probe=probe["id"])
+                        evidence["probe_followups"].append(dict(correct=correct, observed=observed, turn=next_turn))
+                        self.assertEqual(next_turn["status"], "completed", next_turn)
+                        self.assertEqual(observed[0]["correct"], correct)
+                        self.assertNotIn("expected", json.dumps(observed))
+                    self.assertNotEqual(evidence["probe_followups"][0]["turn"]["message"], evidence["probe_followups"][1]["turn"]["message"])
                 evidence["passed"] = True
             finally:
                 evidence["model_choices"] = choices

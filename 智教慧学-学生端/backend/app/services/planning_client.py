@@ -13,6 +13,8 @@ class PlanningClient:
                 response = await client.post(settings.PLANNING_AGENT_URL.rstrip("/") + "/choose-learning-tool",
                     json=payload, headers={"X-Service-Token": settings.AI_SERVICE_TOKEN,
                         "X-Student-ID": payload["context"]["student_id"]})
+                if response.status_code in (401, 403):
+                    raise HTTPException(response.status_code, "工具编排 Agent 委托鉴权失败，已停止本次建议")
                 if response.status_code != 200 or len(response.content) > 100_000:
                     raise ValueError("响应不可用")
                 return response.json()

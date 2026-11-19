@@ -52,9 +52,33 @@ class ToolDecisionTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(response.json()["success"])
         self.assertEqual(len(self.requests), 2)
 
+    async def test_final_only_round_accepts_empty_tools_and_rejects_more_tools(self):
+        payload = dict(self.payload, context=dict(self.payload["context"], step=4, finalize_only=True), tools=[],
+                       actions=[dict(id="checked-probe", kind="probe")])
+        response = await self.client.post("/choose-learning-tool", json=payload, headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["error"]["code"], "FINALIZATION_REQUIRED")
+        self.reply = dict(kind="finish", action_id="checked-probe", summary="先完成检查；正式资源仍待核验。")
+        response = await self.client.post("/choose-learning-tool", json=payload, headers=self.headers)
+        self.assertTrue(response.json()["success"])
+        self.assertEqual(len(self.requests), 2)
+        supplied = json.loads(self.requests[-1]["messages"][-1]["content"])
+        self.assertTrue(supplied["finalize_only"])
+        self.assertEqual(supplied["tools"], [])
+
     async def test_exported_contract_rejects_client_fields_and_excess_rounds(self):
         from pydantic import ValidationError
         with self.assertRaises(ValidationError):
             ToolDecisionRequest.model_validate(dict(self.payload, context=dict(self.payload["context"], step=5)))
         with self.assertRaises(ValidationError):
             ToolDecisionRequest.model_validate(dict(self.payload, jwt="not-accepted"))
+
+    async def test_submitted_probe_uses_followup_instructions_without_new_quiz(self):
+        payload = dict(self.payload, observations=[dict(tool="submitted_probe", arguments={}, result=dict(correct=False))])
+        response = await self.client.post("/choose-learning-tool", json=payload, headers=self.headers)
+        self.assertTrue(response.json()["success"])
+        system = self.requests[-1]["messages"][0]["content"]
+        self.assertIn("学生已提交不计分检查", system)
+        self.assertNotIn("simulate_example", system)
+        user = json.loads(self.requests[-1]["messages"][-1]["content"])
+        self.assertIs(user["observations"][0]["result"]["correct"], False)

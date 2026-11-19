@@ -1,6 +1,7 @@
 """有界 Agent 工具循环；仅生成已核验入口，不代替任务控制器与学习账本。"""
 import asyncio
 from datetime import datetime, timedelta, timezone
+from time import monotonic
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -19,6 +20,12 @@ from app.services.learning_tool_registry import REGISTRY, execute_tool, guard_in
 from app.services.planning_client import PlanningClient
 
 KIND = "assistant"
+MODEL_LIMIT = 4
+TOOL_LIMIT = 6
+TURN_TIMEOUT = 100
+CHOICE_TIMEOUT = 35
+FINAL_TIME_RESERVE = 25
+CLOSE_TIMEOUT = 10
 
 
 async def bind_scope(db, student, course_id, section_uid):
@@ -121,34 +128,69 @@ class LearningAssistantService:
         db.add(row)
         await db.commit()
         try:
-            await asyncio.wait_for(self._loop(db, student, row), timeout=100)
+            await asyncio.wait_for(self._loop(db, student, row), timeout=TURN_TIMEOUT)
+        except TimeoutError:
+            await db.rollback()
+            row = await _owned(db, student, body.request_id)
+            try:
+                await asyncio.wait_for(self._close_bounded(db, student, row, "time_budget"), timeout=CLOSE_TIMEOUT)
+            except Exception:
+                await db.rollback()
+                row = await _owned(db, student, body.request_id)
+                row.result = dict(row.result, status="failed", actions=[], selected_action_id=None, message="本次查询已超时，当前没有可重新核验的学习动作；已查记录保留。",
+                                  close_reason="time_budget", gaps=["最终整理及当前可执行入口未完成"])
+                row.effects = dict(agent="blocked")
+                await db.commit()
         except Exception as error:
             await db.rollback()
             row = await _owned(db, student, body.request_id)
             message = error.detail if isinstance(error, HTTPException) and isinstance(error.detail, str) else "工具建议暂未完成；已查记录保留，请稍后用新请求号重试。"
-            row.result = dict(row.result, status="failed", message=message)
+            row.result = dict(row.result, status="failed", message=message, actions=[], selected_action_id=None)
             row.effects = dict(agent="blocked")
             await db.commit()
         return _result(row)
 
     async def _loop(self, db, student, row):
         client = PlanningClient()
-        for step in range(1, 5):
+        deadline = monotonic() + TURN_TIMEOUT
+        for step in range(1, MODEL_LIMIT + 1):
             await LearningReceiptService()._lock(db, student)
             row.context = dict(row.context, model_requests=step)
             row.result = dict(row.result, model_requests=step)
             await db.commit()  # 先预留次数；失败和发送状态未知不能自动补发。
             ctx = row.context
+            preference = await db.get(UserPreference, student, populate_existing=True)
+            if preference is not None and preference.personalization is False:
+                raise HTTPException(409, "个性化已关闭，已停止后续模型请求")
             if ctx["binding"] != await bind_scope(db, student, ctx["binding"]["course_id"], ctx["binding"]["section_uid"]):
                 raise HTTPException(409, "课程图谱已变化，请重新查询")
-            decision = await client.choose_learning_tool(dict(context=dict(student_id=str(student), trace_id=uuid4().hex, step=step),
-                question=ctx["question"], binding=ctx["binding"], tools=[tool.manifest(assistant=True, binding=ctx["binding"]) for tool in REGISTRY.values()],
-                observations=ctx["observations"], actions=[{k: v for k, v in a.items() if k != "arguments"} for a in ctx["actions"]]))
+            finalize_only = (step == MODEL_LIMIT or len(ctx["observations"]) >= TOOL_LIMIT or
+                             deadline - monotonic() <= CHOICE_TIMEOUT + FINAL_TIME_RESERVE)
+            submitted = next((o["result"] for o in ctx["observations"] if o["tool"] == "submitted_probe"), None)
+            tools = [] if finalize_only else [tool.manifest(assistant=True, binding=ctx["binding"]) for tool in REGISTRY.values()
+                                              if not (submitted is not None and tool.name == "simulate_example")]
+            try:
+                decision = await client.choose_learning_tool(dict(context=dict(student_id=str(student), trace_id=uuid4().hex, step=step,
+                    finalize_only=finalize_only), question=ctx["question"], binding=ctx["binding"],
+                    tools=tools,
+                    observations=ctx["observations"], actions=[{k: v for k, v in a.items() if k != "arguments"} for a in ctx["actions"]]))
+            except HTTPException as error:
+                if not finalize_only or error.status_code != 503:
+                    raise
+                await self._close_bounded(db, student, row, "summary_unavailable")
+                return
             if ctx["binding"] != await bind_scope(db, student, ctx["binding"]["course_id"], ctx["binding"]["section_uid"]):
                 raise HTTPException(409, "模型返回时课程图谱已变化，未执行该建议")
             if not decision.get("success"):
+                if finalize_only:
+                    reason = "model_budget" if (decision.get("error") or {}).get("code") == "FINALIZATION_REQUIRED" else "summary_unavailable"
+                    await self._close_bounded(db, student, row, reason)
+                    return
                 raise HTTPException(503, str((decision.get("error") or {}).get("message") or "工具选择模型暂不可用"))
             choice = decision.get("decision") or {}
+            if finalize_only and choice.get("kind") != "finish":
+                await self._close_bounded(db, student, row, "model_budget")
+                return
             if choice.get("kind") == "finish":
                 if not any(o["tool"] == "read_learning_evidence" for o in ctx["observations"]):
                     raise HTTPException(422, "尚未读取本人证据，不能生成个性化建议")
@@ -158,14 +200,25 @@ class LearningAssistantService:
                 summary = choice.get("summary")
                 if not isinstance(summary, str) or not summary.strip() or len(summary) > 500:
                     raise HTTPException(422, "建议说明格式不合法")
-                row.result = dict(row.result, status="completed", message=summary, actions=ctx["actions"], selected_action_id=selected)
+                if any(a["kind"] == "probe" for a in ctx["actions"]):
+                    # 模型可能在自由说明中顺带说出小测结论；未作答检查使用固定邀请，避免提前剧透。
+                    summary = "已核对本小节的个人学习证据。先完成下方不计分检查，再根据作答安排下一步；它不能代替正式练习或独立验证。"
+                elif submitted is not None:
+                    # 检查结论来自本人规则回执；不让自由说明覆盖它或把它说成任务通过。
+                    summary = ("本次不计分检查预测正确。" if submitted["correct"] else "本次不计分检查预测仍需调整，建议先补学相关步骤。")
+                    summary += ("可使用下方已核验入口继续正式学习；仍需完成原任务的练习和独立验证。" if ctx["actions"] else
+                                "当前尚未取得正式学习入口，需要继续核对课程资源；本次检查不代表掌握或通过。")
+                row.result = dict(row.result, status="completed", message=summary, actions=ctx["actions"], selected_action_id=selected,
+                                  close_reason="model", gaps=[])
                 row.effects = dict(agent="success")
                 await db.commit()
                 return
             name, arguments = choice.get("tool"), choice.get("arguments", {})
             if choice.get("kind") != "tool" or name not in REGISTRY or not isinstance(arguments, dict):
                 raise HTTPException(422, "模型返回了无效工具选择")
-            if len(ctx["observations"]) >= 6:
+            if name not in {tool["name"] for tool in tools}:
+                raise HTTPException(422, "模型选择了本轮未开放的工具；已提交检查不能反复出同类小测")
+            if len(ctx["observations"]) >= TOOL_LIMIT:
                 raise HTTPException(409, "工具调用预算已用完")
             if not any(o["tool"] == "read_learning_evidence" for o in ctx["observations"]) and name != "read_learning_evidence":
                 raise HTTPException(422, "必须先查询本人学习证据")
@@ -183,7 +236,49 @@ class LearningAssistantService:
             row.result = dict(row.result, trace=[*row.result["trace"], dict(tool=name, arguments=arguments)],
                               tool_calls=len(row.result["trace"]) + 1, actions=row.context["actions"])
             await db.commit()
-        raise HTTPException(409, "模型选择达到四轮上限，未生成可采纳建议；已查记录仍可查看。")
+        await self._close_bounded(db, student, row, "model_budget")
+
+    async def _close_bounded(self, db, student, row, reason):
+        """预算收尾只保留可重核的旧动作，不调用模型、不补造新题或完成结论。"""
+        await LearningReceiptService()._lock(db, student)
+        ctx, binding = row.context, row.context["binding"]
+        preference = await db.get(UserPreference, student, populate_existing=True)
+        if preference is not None and preference.personalization is False:
+            raise HTTPException(409, "个性化已关闭，不能继续按旧学情生成建议")
+        if binding != await bind_scope(db, student, binding["course_id"], binding["section_uid"]):
+            raise HTTPException(409, "课程图谱已变化，不能沿用旧建议")
+        await guard_independent(db, student, binding["course_id"])
+        if not any(o["tool"] == "read_learning_evidence" for o in ctx["observations"]):
+            raise HTTPException(409, "本人学习证据尚未取得，不能形成补练建议")
+        fresh = {}
+        for observation in ctx["observations"]:
+            name = observation["tool"]
+            if name not in ("simulate_example", "resolve_learning_target", "list_resumable_runs"):
+                continue
+            try:
+                value = await execute_tool(name, observation["arguments"], db, student, binding)
+                candidates = await actions_for(db, student, binding, name, observation["arguments"], value)
+                fresh.update({action["id"]: action for action in candidates})
+            except HTTPException as error:
+                if error.status_code not in (404, 409):
+                    raise
+        actions = [fresh[action["id"]] for action in ctx["actions"] if action["id"] in fresh]
+        if not actions:
+            raise HTTPException(409, "查询预算已到限，当前没有可重新核验的检查或任务入口；需要补充证据或核对资源。")
+        gaps = ["已达到本次查询的收尾边界，模型最终说明未完整生成。"]
+        if not any(o["tool"] == "resolve_learning_target" for o in ctx["observations"]):
+            gaps.append("尚未完成正式学习资源核验；检查题不计入掌握度或独立验证。")
+        if len(actions) < len(ctx["actions"]):
+            gaps.append("部分旧动作的资源或任务状态已有变化，已撤去对应入口。")
+        row.context = dict(ctx, actions=actions)
+        selected = actions[-1]
+        submitted = next((o["result"] for o in ctx["observations"] if o["tool"] == "submitted_probe"), None)
+        prefix = "" if submitted is None else ("本次检查预测正确，仍需正式练习核验。" if submitted["correct"] else "本次检查预测仍需调整，请先补学相关步骤。")
+        row.result = dict(row.result, status="completed", message=prefix + f"已保留可继续的「{selected['label']}」。" + "".join(gaps),
+                          actions=actions, selected_action_id=selected["id"], close_reason=reason, gaps=gaps)
+        # 只是程序成功收尾，不能把模型未完成的整理记成模型成功。
+        row.effects = dict(agent="not_applicable")
+        await db.commit()
 
     async def adopt(self, db, student, request_id, action_id):
         row = await _owned(db, student, request_id)
