@@ -1,0 +1,45 @@
+"""教学运行时 P1 合同与只读执行器原型；尚未接入默认业务路由。"""
+from app.services.teaching_runtime.catalog import build_executor
+from app.services.teaching_runtime.contracts import (
+    ACTION_PROTOCOL_VERSION,
+    CONTRACT_VERSION,
+    ArtifactRef,
+    EventEnvelope,
+    ExecutionStatus,
+    GuardPolicy,
+    ToolCall,
+    ToolContext,
+    ToolDefinition,
+    ToolError,
+    ToolResult,
+    ToolScope,
+    TurnSnapshot,
+    TurnStatus,
+    WaitKind,
+    WaitSpec,
+    WaitStatus,
+)
+from app.services.teaching_runtime.executor import ToolAdapter, ToolExecutor
+
+__all__ = [
+    "ACTION_PROTOCOL_VERSION",
+    "CONTRACT_VERSION",
+    "ArtifactRef",
+    "EventEnvelope",
+    "ExecutionStatus",
+    "GuardPolicy",
+    "ToolAdapter",
+    "ToolCall",
+    "ToolContext",
+    "ToolDefinition",
+    "ToolError",
+    "ToolExecutor",
+    "ToolResult",
+    "ToolScope",
+    "TurnSnapshot",
+    "TurnStatus",
+    "WaitKind",
+    "WaitSpec",
+    "WaitStatus",
+    "build_executor",
+]

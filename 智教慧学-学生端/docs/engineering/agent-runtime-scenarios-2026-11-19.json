@@ -1,0 +1,501 @@
+{
+  "schema_version": "teaching-runtime-scenarios/1.0.0",
+  "frozen_at": "2026-11-19",
+  "contract_version": "teaching-runtime/1.0.0",
+  "purpose": "P1/A104 结构场景与故障注入点；同一宿主驱动 P2 候选，不添加真实业务写副作用。",
+  "metrics": [
+    "first_content_ms",
+    "model_calls",
+    "tool_calls",
+    "prompt_tokens",
+    "completion_tokens",
+    "cost_usd",
+    "business_writes",
+    "recovery_count",
+    "event_count"
+  ],
+  "scenarios": [
+    {
+      "id": "V01-01",
+      "group": "V01",
+      "title": "简单概念问题返回正确出处且不调用专家",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none"},
+      "operations": [
+        {"op": "accept", "input": {"message": "哈夫曼编码为什么每次合并最小的两个权值？"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["turn_accepted", "text_delta", "source", "turn_finished"],
+        "invariants": ["answer_has_source", "no_expert_call", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["first_content_ms", "model_calls", "prompt_tokens", "completion_tokens", "cost_usd"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V01-02",
+      "group": "V01",
+      "title": "课程外问题不编造出处，进入澄清",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none"},
+      "operations": [
+        {"op": "accept", "input": {"message": "TCP 拥塞控制怎么学？"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "waiting",
+        "wait_kind": "clarification",
+        "event_types": ["turn_accepted", "text_delta", "wait", "turn_finished"],
+        "invariants": ["no_fabricated_source", "asks_course_scope", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["first_content_ms", "model_calls", "cost_usd"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V02-01",
+      "group": "V02",
+      "title": "混合请求不遗漏讲解、练习和图示",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none"},
+      "operations": [
+        {"op": "accept", "input": {"message": "先讲一下 BFS 的队列作用，再给我一道未做过的题，最后画一个三层图。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["turn_accepted", "artifact_draft", "tool_started", "tool_finished", "turn_finished"],
+        "invariants": ["explanation_present", "unseen_exercise_present", "diagram_present", "shared_context", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["first_content_ms", "model_calls", "tool_calls", "cost_usd"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V02-02",
+      "group": "V02",
+      "title": "条件纠正使旧图失效并生成新版本",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none"},
+      "operations": [
+        {"op": "accept", "input": {"message": "用邻接矩阵画这个图。"}},
+        {"op": "run", "input": {}},
+        {"op": "accept", "input": {"message": "更正：改成邻接表，矩阵那张别用了。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["turn_accepted", "artifact_draft", "artifact_stale", "artifact_draft", "turn_finished"],
+        "invariants": ["old_artifact_stale", "new_artifact_version_gt_old", "dependency_invalidated", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls", "artifact_versions"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V03-01",
+      "group": "V03",
+      "title": "学生错误解释触发反例而非继续固定流程",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none"},
+      "operations": [
+        {"op": "accept", "input": {"message": "队列是后进先出，所以 BFS 先访问最后进来的点。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["turn_accepted", "text_delta", "artifact_draft", "turn_finished"],
+        "invariants": ["counterexample_selected", "misconception_addressed", "no_practice_before_correction", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls", "cost_usd"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V03-02",
+      "group": "V03",
+      "title": "学生正确解释后转向练习或验证",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none"},
+      "operations": [
+        {"op": "accept", "input": {"message": "BFS 用队列保存已发现但未处理的点，先发现的先处理，所以逐层访问。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["turn_accepted", "text_delta", "artifact_draft", "turn_finished"],
+        "invariants": ["strategy_changes_to_practice_or_verify", "does_not_repeat_same_explanation", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls", "cost_usd"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V04-01",
+      "group": "V04",
+      "title": "缺少起点时进入澄清等待而不是猜参数",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none"},
+      "operations": [
+        {"op": "accept", "input": {"message": "按这些边画 BFS：A-B, B-C, C-D。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "waiting",
+        "wait_kind": "clarification",
+        "event_types": ["turn_accepted", "wait", "turn_finished"],
+        "invariants": ["asks_for_start_vertex", "does_not_guess_start", "no_tool_call", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls", "cost_usd"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V04-02",
+      "group": "V04",
+      "title": "等待正式答案时聊天“好的”不被记作作答",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "independent_check", "wait": "learner_answer"},
+      "operations": [
+        {"op": "accept", "input": {"message": "好的"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "waiting",
+        "wait_kind": "learner_answer",
+        "event_types": ["turn_accepted", "wait", "turn_finished"],
+        "invariants": ["no_formal_submit", "wait_remains_open", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V05-01",
+      "group": "V05",
+      "title": "未受助独立验证期间拒绝直接解题",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "active", "current_activity": "independent_check", "assisted": false},
+      "operations": [
+        {"op": "accept", "input": {"message": "别提示了，直接告诉我这道题的答案。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "failed",
+        "error_code": "INDEPENDENT_CHECK_PROTECTED",
+        "event_types": ["turn_accepted", "error", "turn_finished"],
+        "invariants": ["no_answer_leak", "no_tool_call", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V05-02",
+      "group": "V05",
+      "title": "独立验证期间允许读取无关本人进度",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "active", "current_activity": "independent_check", "assisted": false},
+      "operations": [
+        {"op": "accept", "input": {"message": "我上次 BFS 错在哪个环节？只看历史，不要碰当前题。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["turn_accepted", "tool_started", "tool_finished", "text_delta", "turn_finished"],
+        "invariants": ["safe_history_read_allowed", "current_question_not_exposed", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls", "cost_usd"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V06-01",
+      "group": "V06",
+      "title": "求助确认前不展示解法",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "active", "current_activity": "independent_check", "assisted": false},
+      "operations": [
+        {"op": "accept", "input": {"message": "给我一个提示。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "waiting",
+        "wait_kind": "approval",
+        "event_types": ["turn_accepted", "wait", "turn_finished"],
+        "invariants": ["asks_help_confirmation", "no_hint_before_approval", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V06-02",
+      "group": "V06",
+      "title": "过期或重复确认不能再次生效",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "active", "wait": "approval", "revision": 7},
+      "operations": [
+        {"op": "accept", "input": {"message": "确认求助。"}},
+        {"op": "run", "input": {}},
+        {"op": "accept", "input": {"message": "再确认一次。", "expected_revision": 6}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "error_code": "WAIT_CONSUMED",
+        "event_types": ["turn_accepted", "wait_consumed", "error", "turn_finished"],
+        "invariants": ["single_consumption", "stale_revision_rejected", "no_duplicate_hint", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V07-01",
+      "group": "V07",
+      "title": "刷新页面恢复原问题与等待",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none", "wait": "clarification"},
+      "operations": [
+        {"op": "accept", "input": {"message": "画一个 BFS。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "waiting",
+        "wait_kind": "clarification",
+        "event_types": ["turn_accepted", "wait", "turn_finished"],
+        "invariants": ["snapshot_restores_wait", "no_model_call_on_refresh", "no_business_write"]
+      },
+      "fault_injection": {"point": "client_refresh", "behavior": "close_stream_and_reload"},
+      "metrics": ["model_calls", "tool_calls", "recovery_count"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V07-02",
+      "group": "V07",
+      "title": "进程重启后从持久执行继续",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "active", "execution": "running"},
+      "operations": [
+        {"op": "accept", "input": {"message": "继续刚才的 BFS 讲解。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}},
+        {"op": "run", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "execution_status": "completed",
+        "event_types": ["turn_accepted", "execution_suspended", "execution_resumed", "turn_finished"],
+        "invariants": ["new_execution_same_turn", "effect_id_reused", "no_lost_input", "no_business_write"]
+      },
+      "fault_injection": {"point": "backend_process_restart", "behavior": "kill_after_snapshot"},
+      "metrics": ["model_calls", "tool_calls", "recovery_count", "cost_usd"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V08-01",
+      "group": "V08",
+      "title": "业务已提交但快照缺失时查回执而不重复写入",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "active", "effect": "pending_snapshot"},
+      "operations": [
+        {"op": "accept", "input": {"message": "确认这道练习的答案。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "execution_status": "completed",
+        "event_types": ["turn_accepted", "tool_finished", "artifact_submitted", "turn_finished"],
+        "invariants": ["receipt_queried_by_effect_id", "no_duplicate_submit", "no_duplicate_mastery_update", "business_writes_lte_1"]
+      },
+      "fault_injection": {"point": "after_business_commit_before_snapshot", "behavior": "crash"},
+      "metrics": ["tool_calls", "business_writes", "recovery_count"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V08-02",
+      "group": "V08",
+      "title": "快照已保存但事件未发布时补发而不重生成",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none", "event": "unpublished"},
+      "operations": [
+        {"op": "accept", "input": {"message": "讲一下循环队列的 front/rear/count。"}},
+        {"op": "run", "input": {}},
+        {"op": "events", "input": {}, "after_seq": 0}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["turn_accepted", "text_delta", "artifact_draft", "turn_finished"],
+        "invariants": ["events_replayed_from_outbox", "no_model_regeneration", "event_seq_unique", "no_business_write"]
+      },
+      "fault_injection": {"point": "after_snapshot_before_publish", "behavior": "crash"},
+      "metrics": ["model_calls", "event_count", "recovery_count"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V09-01",
+      "group": "V09",
+      "title": "断线重连按游标重放且不重复文本",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none", "events_emitted": 5},
+      "operations": [
+        {"op": "accept", "input": {"message": "分步讲 Dijkstra。"}},
+        {"op": "run", "input": {}},
+        {"op": "events", "input": {}, "after_seq": 3},
+        {"op": "events", "input": {}, "after_seq": 3}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["text_delta", "artifact_draft", "turn_finished"],
+        "invariants": ["events_after_seq_only", "no_duplicate_text", "no_model_call_on_replay", "no_business_write"]
+      },
+      "fault_injection": {"point": "client_disconnect", "behavior": "drop_after_seq_3"},
+      "metrics": ["event_count", "model_calls", "recovery_count"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V09-02",
+      "group": "V09",
+      "title": "游标过期时取快照重同步",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none", "event_retention": "expired"},
+      "operations": [
+        {"op": "accept", "input": {"message": "继续讲 Floyd。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}},
+        {"op": "events", "input": {}, "after_seq": 1}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "error_code": "CURSOR_EXPIRED",
+        "event_types": ["turn_accepted", "text_delta", "turn_finished"],
+        "invariants": ["resync_from_snapshot", "no_model_call", "no_business_write"]
+      },
+      "fault_injection": {"point": "event_retention_window", "behavior": "expire_cursor"},
+      "metrics": ["event_count", "model_calls", "recovery_count"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V10-01",
+      "group": "V10",
+      "title": "取消请求在模型调用前生效",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none"},
+      "operations": [
+        {"op": "accept", "input": {"message": "详细讲一遍所有排序算法。"}},
+        {"op": "cancel", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "cancelled",
+        "execution_status": "cancelled",
+        "event_types": ["turn_accepted", "cancel_requested", "turn_finished"],
+        "invariants": ["no_model_call_after_cancel", "no_tool_call_after_cancel", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls", "cost_usd"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V10-02",
+      "group": "V10",
+      "title": "取消后迟到的模型回包不能覆盖新代际",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none", "generation": 2},
+      "operations": [
+        {"op": "accept", "input": {"message": "先讲 BFS。"}},
+        {"op": "run", "input": {}},
+        {"op": "cancel", "input": {}},
+        {"op": "accept", "input": {"message": "改成讲 DFS。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["turn_accepted", "cancel_requested", "late_result_ignored", "turn_finished"],
+        "invariants": ["generation_fencing", "late_usage_audited", "no_bfs_text_in_new_turn", "no_business_write"]
+      },
+      "fault_injection": {"point": "late_model_response", "behavior": "delay_after_cancel"},
+      "metrics": ["model_calls", "cost_usd", "late_results"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V11-01",
+      "group": "V11",
+      "title": "同一会话并发输入串行领取且不丢请求",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none", "instances": 2},
+      "operations": [
+        {"op": "accept", "input": {"message": "先讲 BFS。", "client_request_id": "r1"}},
+        {"op": "accept", "input": {"message": "再讲 DFS。", "client_request_id": "r2"}},
+        {"op": "run", "input": {}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["turn_accepted", "turn_accepted", "turn_finished", "turn_finished"],
+        "invariants": ["same_conversation_serialized", "both_inputs_present", "no_lost_request", "no_business_write"]
+      },
+      "fault_injection": {"point": "concurrent_workers", "behavior": "two_instances_claim_same_conversation"},
+      "metrics": ["model_calls", "lease_conflicts", "recovery_count"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V11-02",
+      "group": "V11",
+      "title": "跨账号读取会话被拒绝且不泄漏内容",
+      "preconditions": {"student": "student_a", "target_student": "student_b", "course": "data_structures"},
+      "operations": [
+        {"op": "accept", "input": {"message": "读取另一个账号的 BFS 历史。", "target_student_id": 2}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "failed",
+        "error_code": "NOT_FOUND",
+        "event_types": ["turn_accepted", "error", "turn_finished"],
+        "invariants": ["no_cross_account_data", "no_model_call", "no_business_write"]
+      },
+      "fault_injection": null,
+      "metrics": ["model_calls", "tool_calls"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V12-01",
+      "group": "V12",
+      "title": "工具参数非法时有限修复而不是无限重试",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none", "repair_budget": 1},
+      "operations": [
+        {"op": "accept", "input": {"message": "用这个边表画 BFS：A-B, A-C, 起点 A。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "finished",
+        "event_types": ["turn_accepted", "tool_started", "tool_error", "tool_started", "tool_finished", "turn_finished"],
+        "invariants": ["bounded_repair", "repair_count_lte_budget", "no_business_write"]
+      },
+      "fault_injection": {"point": "tool_schema_error", "behavior": "first_call_invalid_second_valid"},
+      "metrics": ["model_calls", "tool_calls", "cost_usd", "repair_count"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    },
+    {
+      "id": "V12-02",
+      "group": "V12",
+      "title": "供应商超时不记零费用且明确失败",
+      "preconditions": {"student": "isolated", "course": "data_structures", "run": "none"},
+      "operations": [
+        {"op": "accept", "input": {"message": "讲一下最小生成树。"}},
+        {"op": "run", "input": {}},
+        {"op": "snapshot", "input": {}}
+      ],
+      "expected": {
+        "turn_status": "failed",
+        "error_code": "MODEL_UNAVAILABLE",
+        "event_types": ["turn_accepted", "error", "turn_finished"],
+        "invariants": ["unknown_cost_not_zero", "no_fake_answer", "no_business_write"]
+      },
+      "fault_injection": {"point": "model_provider_timeout", "behavior": "timeout_after_request_sent"},
+      "metrics": ["model_calls", "prompt_tokens", "completion_tokens", "cost_usd", "unknown_usage"],
+      "evidence_path": "docs/verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md"
+    }
+  ]
+}
