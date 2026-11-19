@@ -1,0 +1,311 @@
+{
+  "baseline_id": "teaching-agent-baseline-2026-11-19",
+  "frozen_at": "2026-11-19",
+  "contract_version": "teaching-runtime/1.0.0",
+  "code": {
+    "repository": "yirenyike",
+    "project": "智教慧学-学生端",
+    "worktree_base_commit": "cf83cbb608022c02bd7e2768b23d399bc59060f0",
+    "cached_origin_main": "cf83cbb608022c02bd7e2768b23d399bc59060f0",
+    "cached_origin_main_subject": "docs: 补充教学Agent架构调研与完整体交付计划 (#96)",
+    "remote_verified": true,
+    "remote_verification_error": null,
+    "migration_script_head": "047",
+    "database_revision": "047",
+    "branch_head": "e97d52cda5cf996667af2c451e6ee8c953490a94"
+  },
+  "environment": {
+    "os": "Windows",
+    "powershell": "5.1.26100.8875",
+    "python": "3.12.13",
+    "node": "24.14.1",
+    "npm": "11.11.0",
+    "postgresql_5432": "running (chuma-db healthy)",
+    "redis_6379": "running (chuma-redis healthy)",
+    "docker_engine": "available (server 29.7.2)",
+    "running_services": {
+      "8006": {
+        "pid": 46988,
+        "launcher_pid": 37208,
+        "health": 200,
+        "started_at": "2026-11-19T21:37:33+08:00"
+      },
+      "8001": {
+        "pid": 53216,
+        "launcher_pid": 58372,
+        "health": 200,
+        "started_at": "2026-11-19T21:37:34+08:00"
+      },
+      "8081": {
+        "pid": 67520,
+        "launcher_pid": 49196,
+        "health": 200,
+        "started_at": "2026-11-19T21:37:35+08:00"
+      },
+      "8008": {
+        "pid": 25388,
+        "health": "not_available",
+        "started_at": "2026-11-18T10:44:17+08:00"
+      }
+    },
+    "running_services_current_code": true,
+    "recovered_at": "2026-11-19T21:22:00+08:00"
+  },
+  "budgets": {
+    "policy": "只冻结请求内预算；不把旧累计次数限制当作新运行时恢复依据。",
+    "workspace_copilot": {
+      "model_calls_max": 4,
+      "tool_calls_max": 3,
+      "wall_clock_seconds": 30,
+      "single_agent_http_seconds": 12
+    },
+    "learning_assistant": {
+      "model_calls_max": 4,
+      "observations_max": 6,
+      "wall_clock_seconds": 100,
+      "single_agent_http_seconds": 35
+    },
+    "goal_understanding": {
+      "model_calls_max": 2,
+      "tool_calls_max": 0
+    },
+    "single_role_endpoints": {
+      "model_calls_max": 1,
+      "tool_calls_max": 0
+    },
+    "ai_agent_chat": {
+      "model_turns_max": 10,
+      "tool_timeout_seconds": 10,
+      "search_kg_timeout_seconds": 30
+    },
+    "legacy_task_config_names": [
+      "LEARNING_AGENT_TOTAL_LIMIT",
+      "LEARNING_AGENT_PLANNING_LIMIT",
+      "LEARNING_AGENT_DIAGNOSIS_LIMIT",
+      "LEARNING_AGENT_TUTORING_LIMIT"
+    ],
+    "token_and_cost": "未测量；未知用量必须标 unknown，不记零"
+  },
+  "datasets": {
+    "outline": {
+      "path": "corpus/数据结构教材.md",
+      "sections": 47,
+      "coverage_version": "2026-11-19+outline:b7365774e9ccd1f6+live:2026-11-19",
+      "coverage_manifest": "docs/engineering/coverage/curriculum-coverage-2026-11-19.json",
+      "live_snapshot": "docs/engineering/coverage/live-course-snapshot-2026-11-19.json"
+    },
+    "graph": {
+      "status": "verified_live_db",
+      "graph_name": "kg_ds_textbook_f1504950",
+      "chapter_nodes": 94,
+      "section_nodes": 47,
+      "chapter_containers": 8,
+      "extension_nodes": 39,
+      "relations": 808,
+      "duplicate_chapter_names": 0,
+      "note": "47/47 小节 UID 已与当前 AGE 图谱逐字核对；39 个扩展 Chapter 不进入 47 节分母"
+    },
+    "question_bank": {
+      "status": "verified_live_db",
+      "total": 258,
+      "public": 132,
+      "shared_hidden": 84,
+      "private": 42,
+      "section_visible_links": 143,
+      "sections_with_zero_visible": [
+        "5.7"
+      ],
+      "note": "按 kg_node_name 与方法练习节点统计，跨节重复计数；题型/题源/L1 复算未逐题核对"
+    },
+    "teaching_resources": {
+      "status": "verified_live_db",
+      "total": 301,
+      "reviewed_true": 301,
+      "section_scoped": 276,
+      "general": 271,
+      "note": "reviewed 是代码字段，不是教师签核；general 按学生生成，不能当 47 节共享分母"
+    }
+  },
+  "split": {
+    "development": {
+      "scenarios": "docs/engineering/agent-runtime-scenarios-2026-11-19.json 的 V01～V12，共 24 例",
+      "use": "合同、状态机、故障注入和候选对比；可反复运行"
+    },
+    "holdout": {
+      "status": "to_be_frozen_in_p4",
+      "rule": "P4 前冻结新的课程端到端场景参数与题面，不用于提示词/路由调参；不得把本仓库已有验收样例当未知留出",
+      "slots": [
+        "BFS 新边表与起点",
+        "循环队列新容量与操作序列",
+        "递归/非递归遍历新树形",
+        "哈夫曼新权值组合",
+        "KMP 新模式串",
+        "散列新关键字与冲突序列",
+        "带权图最短路径新图",
+        "排序新序列与稳定性判断"
+      ]
+    },
+    "human_trial": {
+      "status": "not_started",
+      "note": "M3 真实试学不在 P0/P1 范围"
+    }
+  },
+  "suites": [
+    {
+      "id": "backend-contract-p1",
+      "command": "python -m unittest tests.test_teaching_runtime_contract tests.test_teaching_runtime_scenarios -v",
+      "result": "15 + 5 passed (2026-11-19)",
+      "scope": "统一执行器、错误分型、24 例场景宿主"
+    },
+    {
+      "id": "live-course-audit",
+      "command": ".venv/Scripts/python.exe tools/audit_live_course_coverage.py --output ../docs/engineering/coverage/live-course-snapshot-2026-11-19.json",
+      "result": "47/47 sections exported; alembic 047; 206 visible chunks; 143 visible question links (2026-11-19)",
+      "scope": "只读实库课程/图谱/教材/题库计数"
+    },
+    {
+      "id": "backend-section-rules",
+      "command": "python -m unittest tests.test_learning_section_rules -v",
+      "result": "38 passed in combined run (2026-11-19)",
+      "scope": "47 小节规则/变式/复算"
+    },
+    {
+      "id": "backend-verification-rules",
+      "command": "python -m unittest tests.test_learning_verification_rules -v",
+      "result": "included in backend full",
+      "scope": "循环队列/哈夫曼/折半规则"
+    },
+    {
+      "id": "backend-method-rules",
+      "command": "python -m unittest tests.test_learning_method_rules -v",
+      "result": "included in backend full",
+      "scope": "16 条方法规则"
+    },
+    {
+      "id": "backend-learning-mcp",
+      "command": "python -m pytest tests/test_learning_mcp.py -q",
+      "result": "included in backend full",
+      "scope": "MCP 工具发现/演算/答案边界"
+    },
+    {
+      "id": "backend-learning-assistant",
+      "command": "python -m unittest discover -s tests -p 'test_learning_assistant.py' -v",
+      "result": "included in backend full",
+      "scope": "学情建议循环/回执/预算"
+    },
+    {
+      "id": "backend-goal",
+      "command": "python -m unittest discover -s tests -p 'test_learning_goal*.py' -v",
+      "result": "included in backend full",
+      "scope": "目标解析/澄清/确认"
+    },
+    {
+      "id": "backend-workspace",
+      "command": "python -m unittest discover -s tests -p 'test_course_workspace_*.py' -v",
+      "result": "included in backend full",
+      "scope": "工作台会话/上下文"
+    },
+    {
+      "id": "agents-unit",
+      "command": "E:/agentarts/.venv/Scripts/python.exe -m unittest discover -s tests -v",
+      "result": "217 passed (2026-11-19)",
+      "scope": "Agent 三角色/模型 Schema/离线测试"
+    },
+    {
+      "id": "frontend-test",
+      "command": "npm run test",
+      "result": "272 passed / 38 files (2026-11-19)",
+      "scope": "工作台交互/意图/恢复"
+    },
+    {
+      "id": "frontend-type-build",
+      "command": "npx vue-tsc --noEmit && npm run build",
+      "result": "vue-tsc and build passed (2026-11-19)",
+      "scope": "类型与生产构建"
+    },
+    {
+      "id": "ai-pytest",
+      "command": "python -m pytest tests/ -q",
+      "result": "422 passed (2026-11-19)",
+      "scope": "仅当影响 ai 服务时"
+    },
+    {
+      "id": "backend-full",
+      "command": "python -m unittest discover -s tests -q (DEBUG=false)",
+      "result": "1091 passed, 1 skipped, 551s (2026-11-19)",
+      "scope": "后端全量回归"
+    }
+  ],
+  "failure_cases": [
+    {
+      "id": "F-MODEL-UNAVAILABLE",
+      "injection": "provider timeout/down",
+      "expected": "MODEL_UNAVAILABLE；未知费用不记零；不伪造回答"
+    },
+    {
+      "id": "F-TOOL-SCHEMA",
+      "injection": "invalid arguments",
+      "expected": "TOOL_INPUT_INVALID；有限修复；不无限重试"
+    },
+    {
+      "id": "F-INDEPENDENT",
+      "injection": "unassisted independent_check active",
+      "expected": "INDEPENDENT_CHECK_PROTECTED；不泄露答案"
+    },
+    {
+      "id": "F-STALE-GRAPH",
+      "injection": "graph_version changes between model call",
+      "expected": "CONFLICT_STALE_REVISION 或重新取证"
+    },
+    {
+      "id": "F-STALE-REVISION",
+      "injection": "old confirmation/cancel",
+      "expected": "单次消费；旧代际不生效"
+    },
+    {
+      "id": "F-LATE-RESPONSE",
+      "injection": "model result after cancel",
+      "expected": "generation fencing；只审费用"
+    },
+    {
+      "id": "F-EFFECT-UNKNOWN",
+      "injection": "business committed, snapshot missing",
+      "expected": "按 effect_id 查回执；不重复写"
+    },
+    {
+      "id": "F-DB-DOWN",
+      "injection": "PostgreSQL unavailable",
+      "expected": "明确失败；不进入模型循环；不写内存假账本"
+    }
+  ],
+  "result_schema": {
+    "scenario_id": "string",
+    "candidate": "langgraph|pydanticai|fake",
+    "contract_version": "teaching-runtime/1.0.0",
+    "code_commit": "string",
+    "model_config_name": "string (no key)",
+    "fixture": "string",
+    "steps": "array",
+    "metrics": {
+      "first_content_ms": "integer|null",
+      "model_calls": "integer",
+      "tool_calls": "integer",
+      "prompt_tokens": "integer|null",
+      "completion_tokens": "integer|null",
+      "cost_usd": "number|null",
+      "business_writes": "integer",
+      "recovery_count": "integer",
+      "event_count": "integer"
+    },
+    "result": "passed|failed|skipped|blocked",
+    "failure_reason": "string|null",
+    "evidence_path": "string"
+  },
+  "known_unverified": [
+    "真实模型 JSON/工具/流式/用量未测",
+    "浏览器、390px、刷新/断线/跨设备未测",
+    "教师审校与真人试学未开始",
+    "题库题型/题源/L1 复算未逐题核对",
+    "前端构建有既存 chunk 体积警告，不是本轮失败"
+  ]
+}
