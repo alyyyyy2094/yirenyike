@@ -23,8 +23,8 @@ class StrategySpec:
 
 STRATEGIES: dict[str, StrategySpec] = {
     "clarify": StrategySpec(
-        "clarify", "澄清", ("wait", "respond"), False, (), (),
-        "目标、条件或题目信息不足时先问清楚。",
+        "clarify", "澄清", ("wait", "respond", "refuse"), False, (), (),
+        "目标、条件或题目信息不足时先问清楚；越权/无法执行的请求可明确拒绝。",
     ),
     "explain": StrategySpec(
         "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), True,
@@ -42,9 +42,9 @@ STRATEGIES: dict[str, StrategySpec] = {
         "对照两种方法或两个条件，暴露差异。",
     ),
     "recalculate": StrategySpec(
-        "recalculate", "复算", ("tool", "respond", "propose", "finish"), False,
+        "recalculate", "复算", ("tool", "respond", "propose", "finish", "wait"), False,
         ("simulate_example",), (),
-        "有完整输入时用确定性演算，不凭模型口算。",
+        "有完整输入时用确定性演算；缺输入时先追问，不凭模型口算。",
     ),
     "prerequisite": StrategySpec(
         "prerequisite", "补先修", ("tool", "expert", "propose", "wait", "finish"), True,

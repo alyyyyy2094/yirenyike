@@ -112,6 +112,20 @@ class ArtifactDraft(BaseModel):
     source_refs: list[str] = Field(default_factory=list, max_length=16)
     dependency_refs: list[str] = Field(default_factory=list, max_length=16)
 
+    @model_validator(mode="before")
+    @classmethod
+    def fold_common_fields(cls, value):
+        """模型常把 title/content/key_points 放在 artifact 顶层；折叠进 data。"""
+        if not isinstance(value, dict):
+            return value
+        data = dict(value.get("data") or {})
+        for key in ("title", "content", "key_points", "summary", "steps", "body", "sections"):
+            if key in value and key not in data:
+                data[key] = value[key]
+        return {**{key: item for key, item in value.items()
+                   if key not in {"title", "content", "key_points", "summary", "steps", "body", "sections"}},
+                "data": data}
+
 
 class TeachingStepDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -138,6 +152,16 @@ class TeachingStepDecision(BaseModel):
     def normalize_wait_kind(cls, value):
         if isinstance(value, dict) and value.get("kind") == "clarify":
             return {**value, "kind": "clarification"}
+        return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_missing_tool_action(cls, value):
+        """模型声明 tool 却只给回复文本时，按 respond 处理，不丢已生成的回答。"""
+        if isinstance(value, dict) and value.get("kind") == "tool" and not value.get("action"):
+            reply = str(value.get("reply") or "").strip()
+            if reply:
+                return {**value, "kind": "respond"}
         return value
 
     @model_validator(mode="after")
@@ -185,6 +209,7 @@ rationale 不超过 300 字，只写可观察依据，不写完整推理。
 hypothesis_updates 只能更新已有 ID，或同时给新 ID 和 claim；证据 ID 必须来自 teaching_state.evidence。
 condition_update 的 source_quote 必须逐字出现在本轮 message 中；new_value 是修订后的条件。
 不要输出正确答案、选项字母、标准解析或“已掌握/已通过”；不要创建任务、提交作答或写账本。
+如果 permissions.finalize_only 为 true，这是最后一次协调者调用：只能输出 finish、respond 或 refuse，不能再调用工具/专家或等待；请基于已有观测给出可核实结果与缺口。
 如果 repair_error 非空，只修正该结构/校验错误，不改变教学意图。
 输出示例：{"schema_version":"teaching-step/1.0.0","kind":"wait","strategy":"predict","rationale":"已有第 3 步错答证据，先让学生预测下一次出队节点","evidence_refs":["ev1"],"hypothesis_updates":[],"condition_update":null,"action":null,"expert":null,"wait":{"kind":"learner_answer","prompt":"下一次出队的是谁？队列里还剩谁？","expected_fields":["node","queue"],"binding":{}},"reply":"","artifact":null,"expected_observation":"学生给出下一次出队节点与队列内容"}"""
 

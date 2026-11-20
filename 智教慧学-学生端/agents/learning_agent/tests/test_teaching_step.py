@@ -94,6 +94,30 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(update["old_value"], "4")
         self.assertEqual(update["new_value"], "5")
 
+    async def test_artifact_top_level_fields_are_folded_into_data(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(
+            DECISION, kind="propose", strategy="explain", wait=None,
+            artifact={"type": "teaching_response", "title": "层次访问",
+                      "content": "队列先进先出", "key_points": ["逐层"]},
+        )
+        fake.complete.return_value = Completion(__import__("json").dumps(decision), 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["artifact"]["data"]["title"], "层次访问")
+        self.assertEqual(result["decision"]["artifact"]["data"]["key_points"], ["逐层"])
+
+    async def test_tool_without_action_but_with_reply_becomes_respond(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(
+            DECISION, kind="tool", strategy="recalculate", wait=None, action=None,
+            reply="当前工具参数不完整，先保留已有核对结果。",
+        )
+        fake.complete.return_value = Completion(__import__("json").dumps(decision), 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["kind"], "respond")
+
     async def test_invalid_kind_or_missing_wait_is_rejected(self):
         inputs = TeachingStepInput.model_validate(PAYLOAD)
         fake = AsyncMock()

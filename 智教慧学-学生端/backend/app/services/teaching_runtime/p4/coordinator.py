@@ -41,6 +41,7 @@ def build_step_input(
     remaining: dict[str, int],
     repair_error: str | None = None,
     personalization_enabled: bool = True,
+    finalize_only: bool = False,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "schema_version": DECISION_VERSION,
@@ -66,6 +67,8 @@ def build_step_input(
             "independent_check": bool(independent_check),
             "answer_permission": "hints_only" if independent_check else "material_only",
             "personalization": bool(personalization_enabled),
+            # 最后一次协调者调用必须收尾，避免预算耗尽后只剩“只读边界”。
+            "finalize_only": bool(finalize_only),
         },
     }
     if repair_error:
@@ -139,9 +142,12 @@ def validate_decision(
     remaining: dict[str, int],
     independent_check: bool,
     section_uid: str | None = None,
+    finalize_only: bool = False,
 ) -> None:
     """所有模型输出在此收口；不通过就不执行、不写教学状态。"""
     validate_strategy(decision, evidence_count=len(state.evidence))
+    if finalize_only and decision.kind not in ("finish", "respond", "refuse"):
+        raise CoordinatorError("最后一次协调者调用只能收尾，不能继续调用工具、专家或等待")
     evidence_ids = {item.id for item in state.evidence}
     if any(ref not in evidence_ids for ref in decision.evidence_refs):
         raise CoordinatorError("决策引用了当前状态中不存在的证据")

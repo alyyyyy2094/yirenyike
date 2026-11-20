@@ -147,7 +147,11 @@ class P4TeachingRuntime(TeachingRuntime):
 
     async def _partial_finish(self, turn, state: RuntimeGraphState, reason: str) -> RuntimeGraphState:
         teaching = TeachingState.model_validate(state["teaching"])
+        last = state.get("last_observation") or {}
+        summary = str(last.get("summary") or last.get("text") or "").strip()
         text = f"已达到本次只读边界（{reason}）。已保留当前教学状态和已核实结果；没有创建任务、判分或写掌握度。"
+        if summary:
+            text += f" 已核实内容：{summary[:400]}"
         return {**state, "phase": "decided", "decision": {
             "kind": "finish", "text": text, "artifact_type": "teaching_partial",
             "artifact_status": "draft",
@@ -263,6 +267,7 @@ class P4TeachingRuntime(TeachingRuntime):
         remaining = self._remaining(state)
         if remaining["model_calls"] <= 0 or remaining["steps"] < 0:
             return await self._partial_finish(turn, state, "协调者预算")
+        finalize_only = remaining["model_calls"] <= 1
         teaching = TeachingState.model_validate(state["teaching"])
         message = str(state.get("message") or "")
         if state.get("last_observation") and isinstance(state["last_observation"], dict):
@@ -276,7 +281,7 @@ class P4TeachingRuntime(TeachingRuntime):
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),
             section_uid=self._section_uid or (teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
             independent_check=independent_check, remaining=remaining, repair_error=repair_error,
-            personalization_enabled=personalization,
+            personalization_enabled=personalization, finalize_only=finalize_only,
         )
         self._bump(state, "model_calls")
         try:
@@ -285,6 +290,8 @@ class P4TeachingRuntime(TeachingRuntime):
             if exc.code == "MODEL_UNAVAILABLE":
                 return {**state, "phase": "failed", "error": {
                     "code": ErrorCode.MODEL_UNAVAILABLE.value, "message": str(exc)[:200]}}
+            if finalize_only:
+                return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
                 self._bump(state, "model_calls")
                 return await self._coordinator_decision(
@@ -299,6 +306,8 @@ class P4TeachingRuntime(TeachingRuntime):
         if (decision.kind == "tool" and decision.action is not None
                 and last.get("kind") == "tool" and last.get("name") == decision.action.name
                 and last.get("arguments") == decision.action.arguments):
+            if finalize_only:
+                return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
                 self._bump(state, "model_calls")
                 return await self._coordinator_decision(
@@ -313,8 +322,11 @@ class P4TeachingRuntime(TeachingRuntime):
                 remaining=self._remaining(state), independent_check=independent_check,
                 section_uid=self._section_uid or (
                     teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
+                finalize_only=finalize_only,
             )
         except CoordinatorError as exc:
+            if finalize_only:
+                return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
                 self._bump(state, "model_calls")
                 return await self._coordinator_decision(

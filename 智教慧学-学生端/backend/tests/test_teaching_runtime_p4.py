@@ -13,6 +13,7 @@ from app.core.database import Base
 from app.models import Course, KgGraph, Student
 from app.models.teaching_runtime import LearningExpertCall
 from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait
+from app.services.teaching_runtime.p4.coordinator import validate_decision
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
@@ -205,6 +206,46 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await runtime.run_turn(second.turn_id, owner="p4-test")
         self.assertEqual(len(expert.calls), 1)
         self.assertEqual(expert.calls[0]["role"], "diagnosis")
+
+    def test_recalculate_wait_and_clarify_refuse_are_allowed(self):
+        remaining = {"model_calls": 3, "expert_calls": 1, "tool_calls": 4, "steps": 5}
+        wait = TeachingDecision(
+            kind="wait", strategy="recalculate",
+            wait={"kind": "clarification", "prompt": "容量是多少？"},
+        )
+        validate_decision(
+            wait, state=empty_state(), message="容量是多少？", available_tool_names=set(),
+            remaining=remaining, independent_check=False,
+        )
+        refuse = TeachingDecision(
+            kind="refuse", strategy="clarify", reply="当前不能创建正式任务。",
+        )
+        validate_decision(
+            refuse, state=empty_state(), message="创建任务", available_tool_names=set(),
+            remaining=remaining, independent_check=False,
+        )
+
+    async def test_last_coordinator_call_is_finalize_only(self):
+        runtime = await self.runtime([
+            {
+                "kind": "tool", "strategy": "recalculate", "rationale": "先复算",
+                "action": {"name": "simulate_example", "arguments": {
+                    "algorithm": "bfs", "edges": [["A", "B"]], "start": "A",
+                }},
+            },
+            {
+                "kind": "tool", "strategy": "explain", "rationale": "补公开资料",
+                "action": {"name": "find_reference", "arguments": {"query": "BFS"}},
+            },
+            {"kind": "finish", "strategy": "finish", "reply": "已核对 BFS 结果。"},
+        ])
+        accepted = await self.accept(runtime, "p4-finalize")
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertEqual(len(self.coordinator.payloads), 3)
+        self.assertFalse(self.coordinator.payloads[0]["permissions"]["finalize_only"])
+        self.assertFalse(self.coordinator.payloads[1]["permissions"]["finalize_only"])
+        self.assertTrue(self.coordinator.payloads[2]["permissions"]["finalize_only"])
 
     async def test_budget_exhaustion_finishes_with_partial_artifact(self):
         runtime = await self.runtime([
