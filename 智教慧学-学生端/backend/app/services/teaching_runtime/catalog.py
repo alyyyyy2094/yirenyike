@@ -12,8 +12,25 @@ from typing import Any, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.learning_section import DiagnoseSectionRequest
-from app.services.learning_internal_tools import read_learning_evidence
-from app.services.learning_tool_service import ReferenceInput, find_reference
+from app.services.learning_internal_tools import (
+    ResumableRunsInput,
+    list_resumable_runs,
+    read_learning_evidence,
+)
+from app.services.learning_run_service import LearningRunService
+from app.services.learning_tool_service import (
+    ExampleInput,
+    ExerciseInput,
+    ReferenceInput,
+    find_exercise,
+    find_reference,
+    simulate_example,
+)
+from app.services.learning_workspace_sections import (
+    DiscussionSection,
+    course_index,
+    readable_section,
+)
 from app.services.teaching_runtime.contracts import (
     GuardPolicy,
     ToolContext,
@@ -107,6 +124,99 @@ class ExistingLearningEvidencePort:
         return await read_learning_evidence(request, self._db, self._student)
 
 
+class ReadVisibleSourceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    course_id: int = Field(ge=1)
+    section_uid: str = Field(min_length=1, max_length=160)
+
+
+class ReadVisibleSourceOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    course_id: int = Field(ge=1)
+    section_uid: str
+    section_name: str
+    title: str
+    chunk_id: str
+    version: str
+    content: str
+
+
+class ReadVisibleSourcePort(Protocol):
+    async def read(self, ctx: ToolContext, args: ReadVisibleSourceInput) -> dict[str, Any]:
+        ...
+
+
+class ExistingVisibleSourcePort:
+    """只读当前学生可见教材切片；不返回题库题面、答案或未授权资料。"""
+
+    def __init__(self, db: Any, student: int):
+        self._db = db
+        self._student = student
+
+    async def read(self, ctx: ToolContext, args: ReadVisibleSourceInput) -> dict[str, Any]:
+        index = await course_index(self._db, args.course_id)
+        node = index.nodes_by_uid.get(args.section_uid)
+        if node is None:
+            from fastapi import HTTPException
+
+            raise HTTPException(404, "小节不存在或不可访问")
+        course = await LearningRunService()._course(self._db, self._student, args.course_id)
+        section = DiscussionSection(node["uid"], node["name"])
+        readable = await readable_section(self._db, course, self._student, section)
+        if readable is None:
+            from fastapi import HTTPException
+
+            raise HTTPException(404, "当前小节没有可见教材切片")
+        content, source = readable
+        return {
+            "course_id": args.course_id,
+            "section_uid": args.section_uid,
+            "section_name": node["name"],
+            "title": source["title"],
+            "chunk_id": str(source["chunk_id"]),
+            "version": source["version"],
+            "content": content,
+        }
+
+
+class ExampleOutput(BaseModel):
+    """确定性演算结果保留原工具字段；只读、不计分。"""
+
+    model_config = ConfigDict(extra="allow")
+
+    algorithm: str
+    description: str = ""
+
+
+class ExerciseOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    exercises: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ResumableRunsOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    course_id: int = Field(ge=1)
+    runs: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ResumableRunsPort(Protocol):
+    async def read(self, ctx: ToolContext, args: ResumableRunsInput) -> dict[str, Any]:
+        ...
+
+
+class ExistingResumableRunsPort:
+    def __init__(self, db: Any, student: int):
+        self._db = db
+        self._student = student
+
+    async def read(self, ctx: ToolContext, args: ResumableRunsInput) -> dict[str, Any]:
+        return await list_resumable_runs(args, self._db, self._student)
+
+
 class FindReferenceAdapter:
     async def __call__(self, args: FindReferenceInput, ctx: ToolContext) -> dict[str, Any]:
         return find_reference(ReferenceInput(query=args.query))
@@ -120,6 +230,32 @@ class LearningEvidenceAdapter:
         return await self._port.read(ctx, args)
 
 
+class FindExerciseAdapter:
+    async def __call__(self, args: ExerciseInput, ctx: ToolContext) -> dict[str, Any]:
+        return find_exercise(args)
+
+
+class SimulateExampleAdapter:
+    async def __call__(self, args: ExampleInput, ctx: ToolContext) -> dict[str, Any]:
+        return simulate_example(args)
+
+
+class ReadVisibleSourceAdapter:
+    def __init__(self, port: ReadVisibleSourcePort):
+        self._port = port
+
+    async def __call__(self, args: ReadVisibleSourceInput, ctx: ToolContext) -> dict[str, Any]:
+        return await self._port.read(ctx, args)
+
+
+class ResumableRunsAdapter:
+    def __init__(self, port: ResumableRunsPort):
+        self._port = port
+
+    async def __call__(self, args: ResumableRunsInput, ctx: ToolContext) -> dict[str, Any]:
+        return await self._port.read(ctx, args)
+
+
 FIND_REFERENCE = ToolDefinition(
     name="find_reference",
     version="1.0.0",
@@ -130,6 +266,30 @@ FIND_REFERENCE = ToolDefinition(
     read_only=True,
     guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
     timeout_seconds=5.0,
+)
+
+FIND_EXERCISE = ToolDefinition(
+    name="find_exercise",
+    version="1.0.0",
+    description="按小节和方法读取已核对来源的外部练习题型；只读。",
+    scope=ToolScope.PUBLIC_CATALOG,
+    input_model=ExerciseInput,
+    output_model=ExerciseOutput,
+    read_only=True,
+    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=5.0,
+)
+
+SIMULATE_EXAMPLE = ToolDefinition(
+    name="simulate_example",
+    version="1.0.0",
+    description="确定性演算哈夫曼、BFS 或循环队列；只读、不计分。",
+    scope=ToolScope.PUBLIC_CATALOG,
+    input_model=ExampleInput,
+    output_model=ExampleOutput,
+    read_only=True,
+    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=8.0,
 )
 
 READ_LEARNING_EVIDENCE = ToolDefinition(
@@ -147,10 +307,58 @@ READ_LEARNING_EVIDENCE = ToolDefinition(
     timeout_seconds=10.0,
 )
 
+READ_VISIBLE_SOURCE = ToolDefinition(
+    name="read_visible_source",
+    version="1.0.0",
+    description="读取本人当前课程小节的可见教材摘录；不返回题面、答案或未授权资料。",
+    scope=ToolScope.CURRENT_STUDENT_COURSE,
+    input_model=ReadVisibleSourceInput,
+    output_model=ReadVisibleSourceOutput,
+    read_only=True,
+    requires_student=True,
+    requires_course=True,
+    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=10.0,
+)
+
+LIST_RESUMABLE_RUNS = ToolDefinition(
+    name="list_resumable_runs",
+    version="1.0.0",
+    description="查询本人课程可续接的任务；只读，不返回题目或答案。",
+    scope=ToolScope.CURRENT_STUDENT_COURSE,
+    input_model=ResumableRunsInput,
+    output_model=ResumableRunsOutput,
+    read_only=True,
+    requires_student=True,
+    requires_course=True,
+    requires_personalization=True,
+    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=10.0,
+)
+
 
 def build_executor(evidence_port: LearningEvidencePort) -> ToolExecutor:
     definitions: dict[str, tuple[ToolDefinition, ToolAdapter]] = {
         FIND_REFERENCE.name: (FIND_REFERENCE, FindReferenceAdapter()),
         READ_LEARNING_EVIDENCE.name: (READ_LEARNING_EVIDENCE, LearningEvidenceAdapter(evidence_port)),
     }
+    return ToolExecutor(definitions)
+
+
+def build_readonly_executor(
+    evidence_port: LearningEvidencePort,
+    source_port: ReadVisibleSourcePort | None = None,
+    resumable_port: ResumableRunsPort | None = None,
+) -> ToolExecutor:
+    """P3 生产只读目录：六个动作共用同一执行器、授权和错误分型。"""
+    definitions: dict[str, tuple[ToolDefinition, ToolAdapter]] = {
+        FIND_REFERENCE.name: (FIND_REFERENCE, FindReferenceAdapter()),
+        FIND_EXERCISE.name: (FIND_EXERCISE, FindExerciseAdapter()),
+        SIMULATE_EXAMPLE.name: (SIMULATE_EXAMPLE, SimulateExampleAdapter()),
+        READ_LEARNING_EVIDENCE.name: (READ_LEARNING_EVIDENCE, LearningEvidenceAdapter(evidence_port)),
+    }
+    if source_port is not None:
+        definitions[READ_VISIBLE_SOURCE.name] = (READ_VISIBLE_SOURCE, ReadVisibleSourceAdapter(source_port))
+    if resumable_port is not None:
+        definitions[LIST_RESUMABLE_RUNS.name] = (LIST_RESUMABLE_RUNS, ResumableRunsAdapter(resumable_port))
     return ToolExecutor(definitions)

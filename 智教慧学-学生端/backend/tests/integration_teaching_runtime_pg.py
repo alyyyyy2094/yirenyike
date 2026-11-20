@@ -1,0 +1,105 @@
+# -*- coding: utf-8 -*-
+"""P3 真实 PostgreSQL 集成：迁移后的表、行锁租约、等待恢复与事件保留。
+
+设置 TEST_TEACHING_RUNTIME_POSTGRES_URL 后运行；否则跳过，SQLite 用例不能替代。
+"""
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from datetime import timedelta
+from uuid import uuid4
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+from app.core.database import Base
+from app.models import Course, KgGraph, Student
+from app.models.teaching_runtime import LearningEvent, LearningTurn
+from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand
+from app.services.teaching_runtime.p3.runtime import TeachingRuntime, utcnow
+
+PG_URL = os.getenv("TEST_TEACHING_RUNTIME_POSTGRES_URL")
+LIBS = os.getenv("P2_CANDIDATE_LIBS") or os.getenv("TEACHING_RUNTIME_LIBS")
+if LIBS:
+    sys.path.insert(0, LIBS)
+
+
+@unittest.skipUnless(PG_URL, "需要 TEST_TEACHING_RUNTIME_POSTGRES_URL 指向隔离 PostgreSQL")
+class TeachingRuntimeP3PostgresTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.schema = "verify_p3_" + uuid4().hex
+        self.engine = create_async_engine(
+            PG_URL, connect_args={"server_settings": {"search_path": self.schema}}
+        )
+        self.addAsyncCleanup(self.engine.dispose)
+
+        async def cleanup():
+            async with self.engine.begin() as conn:
+                await conn.execute(DropSchema(self.schema, cascade=True, if_exists=True))
+
+        self.addAsyncCleanup(cleanup)
+        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
+        async with self.engine.begin() as conn:
+            await conn.execute(CreateSchema(self.schema))
+            await conn.run_sync(Base.metadata.create_all)
+        async with self.sessions() as db:
+            db.add_all([
+                Student(stu_id=901, stu_name="PG合成甲"),
+                Student(stu_id=902, stu_name="PG合成乙"),
+                KgGraph(id=920, graph_name="p3-fixture", original_filename="fixture.txt",
+                        status="completed", is_public=True),
+            ])
+            await db.flush()
+            db.add(Course(course_id=910, course_name="数据结构", kg_id=920, is_public=True))
+            await db.commit()
+
+    async def test_persistent_turns_waits_and_event_cursor_on_real_postgres(self):
+        async with self.sessions() as db:
+            runtime = TeachingRuntime(db)
+            accepted = await runtime.accept_turn(901, AcceptRuntimeTurn(
+                course_id=910, request_id="pg-note", message="PG",
+                command=RuntimeCommand(kind="note", arguments={"text": "真实 PG 完成"}),
+            ))
+            lease_probe = await runtime.accept_turn(902, AcceptRuntimeTurn(
+                course_id=910, request_id="pg-lease", message="租约探针",
+                command=RuntimeCommand(kind="note", arguments={"text": "lease"}),
+            ))
+            self.assertTrue(await runtime.claim_turn(lease_probe.turn_id, owner="pg-a", lease_seconds=30))
+            self.assertFalse(await runtime.claim_turn(lease_probe.turn_id, owner="pg-b", lease_seconds=30))
+            snapshot = await runtime.run_turn(accepted.turn_id, owner="pg-a")
+            self.assertEqual(snapshot.status.value, "finished", snapshot.result)
+            page = await runtime.event_page(901, accepted.turn_id, 0)
+            self.assertEqual(page.events[0]["type"], "turn_accepted")
+            self.assertEqual(page.events[-1]["type"], "turn_finished")
+
+            waiting = await runtime.accept_turn(901, AcceptRuntimeTurn(
+                course_id=910, request_id="pg-wait", message="找资料",
+                command=RuntimeCommand(kind="find_reference", arguments={}),
+            ))
+            snapshot = await runtime.run_turn(waiting.turn_id, owner="pg-a")
+            self.assertEqual(snapshot.status.value, "waiting")
+            resumed = await runtime.resume_wait(901, snapshot.wait.wait_id, ResumeRuntimeWait(
+                request_id="pg-resume", answer="BFS", expected_revision=snapshot.revision,
+            ))
+            done = await runtime.run_turn(resumed.turn_id, owner="pg-a")
+            self.assertEqual(done.status.value, "finished")
+            self.assertIn("公开资料索引", done.result["text"])
+
+            turn = await db.get(LearningTurn, accepted.turn_id)
+            events = (await db.execute(
+                select(LearningEvent).where(LearningEvent.turn_id == turn.id))).scalars().all()
+            for event in events:
+                event.created_at = utcnow() - timedelta(days=40)
+            await db.commit()
+            cleaned = await runtime.cleanup(event_retention_days=30, turn_retention_days=7)
+            self.assertGreater(cleaned["events_deleted"], 0)
+            with self.assertRaises(Exception) as caught:
+                await runtime.event_page(901, accepted.turn_id, 0)
+            self.assertEqual(caught.exception.detail["code"], "CURSOR_EXPIRED")
+
+
+if __name__ == "__main__":
+    unittest.main()

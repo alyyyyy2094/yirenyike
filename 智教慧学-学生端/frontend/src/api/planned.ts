@@ -111,6 +111,13 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/diagnoses/{diagnosis_id}/checks', desc: '本人能力小题核验，校验版本及幂等，树图小测保存后自动发起诊断，小测不计成绩', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答、解析、教材回看及可用补练；不重放作答', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/retry-practice', desc: '已同步错练习可插入一次不同变式补练；幂等，不计独立验证', status: 'live' },
+  { method: 'POST', path: '/learning/workspace/runtime/turns', desc: '教学运行时 P3：持久接收只读回合；同本人/会话/request_id 与载荷幂等，载荷不同 409；不创建任务、不写账本', status: 'live' },
+  { method: 'GET', path: '/learning/workspace/runtime/turns', desc: '教学运行时 P3：本人课程最近回合列表，供刷新恢复；只读', status: 'live' },
+  { method: 'GET', path: '/learning/workspace/runtime/turns/{turn_id}', desc: '教学运行时 P3：本人回合快照，含状态、等待、产物、事件序号与保留下限', status: 'live' },
+  { method: 'GET', path: '/learning/workspace/runtime/turns/{turn_id}/events', desc: '教学运行时 P3：SSE 事件流；after_seq 游标过期返回 CURSOR_EXPIRED，前端读快照重同步', status: 'live' },
+  { method: 'POST', path: '/learning/workspace/runtime/waits/{wait_id}/resume', desc: '教学运行时 P3：单次消费等待并创建关联新回合；旧确认/重复回复不重复推进', status: 'live' },
+  { method: 'POST', path: '/learning/workspace/runtime/executions/{execution_id}/cancel', desc: '教学运行时 P3：持久取消请求和代际，迟到回包不覆盖；只读回合不写业务账本', status: 'live' },
+  { method: 'DELETE', path: '/learning/workspace/runtime/turns/{turn_id}', desc: '教学运行时 P3：仅终态回合可删除；墓碑阻止后台回写，过期后由保留策略清理', status: 'live' },
 ]
 
 /* ---------------- 概览 / 主页 ---------------- */

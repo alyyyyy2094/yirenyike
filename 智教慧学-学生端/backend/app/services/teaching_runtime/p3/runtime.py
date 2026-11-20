@@ -1,0 +1,1229 @@
+"""教学运行时 P3 持久只读骨架。
+
+设计边界：
+- `learning_turns` / `learning_executions` / `learning_events` 是运行时状态权威；
+- LangGraph 负责单回合节点编排，应用快照是跨进程恢复的等价持久化；
+- 所有动作经 P1 统一执行器授权，只读，不写掌握度、正式作答或任务账本；
+- 等待是一等运行状态：保存快照后结束尝试，恢复时创建关联的新回合与新执行尝试。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import socket
+from datetime import datetime, timedelta, timezone
+from typing import Any, Protocol, TypedDict
+from uuid import uuid4
+
+from fastapi import HTTPException
+from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.models.learning_run import LearnerCourseState, LearningWorkspaceContext
+from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningTurn
+from app.schemas.teaching_runtime import (
+    AcceptRuntimeTurn,
+    CancelRuntimeExecution,
+    ResumeRuntimeWait,
+    RuntimeArtifact,
+    RuntimeCancelResult,
+    RuntimeEventPage,
+    RuntimeTurnAccepted,
+    RuntimeTurnSnapshot,
+    RuntimeTurnSummary,
+    RuntimeWait,
+    RuntimeWaitResumed,
+)
+from app.services.teaching_runtime.catalog import (
+    ExistingLearningEvidencePort,
+    ExistingResumableRunsPort,
+    ExistingVisibleSourcePort,
+    build_readonly_executor,
+)
+from app.services.teaching_runtime.contracts import (
+    CONTRACT_VERSION,
+    ErrorCode,
+    ToolCall,
+    ToolContext,
+    ToolResult,
+    TurnStatus,
+    WaitKind,
+    WaitStatus,
+)
+from app.services.teaching_runtime.model_step import ModelStepClient, ModelStepDecision
+from app.services.learning_run_service import LearningRunService
+
+TERMINAL_TURN_STATUSES = {"finished", "failed", "cancelled"}
+RUNNABLE_TURN_STATUSES = {"accepted", "running"}
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def iso(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=timezone.utc).isoformat()
+
+
+def canonical_hash(payload: dict[str, Any]) -> str:
+    data = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def problem(status_code: int, code: ErrorCode | str, message: str) -> HTTPException:
+    code_value = code.value if isinstance(code, ErrorCode) else str(code)
+    return HTTPException(status_code=status_code, detail={"code": code_value, "message": message})
+
+
+class TurnCancelled(Exception):
+    """当前执行代际已取消；由运行器统一收尾。"""
+
+
+class RuntimeGraphState(TypedDict, total=False):
+    turn_id: str
+    conversation_id: str
+    student_id: int
+    course_id: int
+    message: str
+    command: dict[str, Any] | None
+    resume: dict[str, Any] | None
+    phase: str
+    decision: dict[str, Any] | None
+    tool_result: dict[str, Any] | None
+    tool_error: dict[str, Any] | None
+    tool_call_id: str | None
+    artifact: dict[str, Any] | None
+    artifacts: list[dict[str, Any]]
+    text: str
+    wait_id: str | None
+    error: dict[str, Any] | None
+    steps: int
+    revision: int
+    generation: int
+    status: str
+    cancelled: bool
+
+
+class RuntimeRunnerProtocol(Protocol):
+    async def run_turn(self, turn_id: str, *, owner: str | None = None) -> RuntimeTurnSnapshot | None:
+        ...
+
+
+class TeachingRuntime:
+    def __init__(self, db: AsyncSession, *, model_step: ModelStepClient | None = None):
+        self.db = db
+        self.model_step = model_step or ModelStepClient()
+        self.owner = f"{socket.gethostname()}:{os.getpid()}:{uuid4().hex[:8]}"
+
+    # ------------------------------------------------------------------ 会话与输入
+
+    @staticmethod
+    def conversation_id(student: int, course_id: int) -> str:
+        return f"course:{student}:{course_id}"
+
+    @staticmethod
+    def parse_conversation(value: str, student: int) -> int:
+        parts = value.split(":")
+        if len(parts) != 3 or parts[0] != "course":
+            raise problem(422, ErrorCode.INPUT_INVALID, "conversation_id 格式应为 course:<stu>:<course>")
+        try:
+            owner, course_id = int(parts[1]), int(parts[2])
+        except ValueError:
+            raise problem(422, ErrorCode.INPUT_INVALID, "conversation_id 格式应为 course:<stu>:<course>") from None
+        if owner != student:
+            raise problem(403, ErrorCode.FORBIDDEN_SCOPE, "会话不属于当前学生")
+        if course_id <= 0:
+            raise problem(422, ErrorCode.INPUT_INVALID, "课程标识不合法")
+        return course_id
+
+    async def _course(self, student: int, course_id: int):
+        return await LearningRunService()._course(self.db, student, course_id)
+
+    async def _context(self, student: int, course_id: int, *, lock: bool = True) -> LearningWorkspaceContext:
+        query = select(LearningWorkspaceContext).where(
+            LearningWorkspaceContext.stu_id == student,
+            LearningWorkspaceContext.course_id == course_id,
+        )
+        if lock and self.db.get_bind().dialect.name != "sqlite":
+            query = query.with_for_update()
+        row = (await self.db.execute(query)).scalars().first()
+        if row is not None:
+            return row
+        row = LearningWorkspaceContext(stu_id=student, course_id=course_id, artifacts=[])
+        self.db.add(row)
+        try:
+            await self.db.flush()
+        except IntegrityError:
+            await self.db.rollback()
+            row = (await self.db.execute(
+                select(LearningWorkspaceContext).where(
+                    LearningWorkspaceContext.stu_id == student,
+                    LearningWorkspaceContext.course_id == course_id,
+                )
+            )).scalars().first()
+            if row is None:
+                raise
+        return row
+
+    async def _turn(self, student: int, turn_id: str, *, lock: bool = False) -> LearningTurn:
+        query = select(LearningTurn).where(
+            LearningTurn.id == turn_id,
+            LearningTurn.stu_id == student,
+            LearningTurn.deleted_at.is_(None),
+        )
+        if lock and self.db.get_bind().dialect.name != "sqlite":
+            query = query.with_for_update()
+        turn = (await self.db.execute(query)).scalars().first()
+        if turn is None:
+            raise problem(404, ErrorCode.NOT_FOUND, "运行回合不存在或已删除")
+        return turn
+
+    async def _execution(self, student: int, execution_id: str, *, lock: bool = False) -> tuple[LearningExecution, LearningTurn]:
+        query = select(LearningExecution).where(LearningExecution.id == execution_id)
+        if lock and self.db.get_bind().dialect.name != "sqlite":
+            query = query.with_for_update()
+        execution = (await self.db.execute(query)).scalars().first()
+        if execution is None:
+            raise problem(404, ErrorCode.NOT_FOUND, "执行尝试不存在")
+        turn = await self._turn(student, execution.turn_id, lock=lock)
+        return execution, turn
+
+    async def _next_seq(self, context: LearningWorkspaceContext) -> int:
+        context.last_event_seq = int(context.last_event_seq or 0) + 1
+        return context.last_event_seq
+
+    async def _event(
+        self,
+        turn: LearningTurn,
+        event_type: str,
+        data: dict[str, Any] | None = None,
+        *,
+        execution_id: str | None = None,
+        context: LearningWorkspaceContext | None = None,
+        commit: bool = True,
+    ) -> int:
+        if turn.deleted_at is not None:
+            raise TurnCancelled("回合已删除")
+        context = context or await self._context(turn.stu_id, self._course_id(turn))
+        seq = await self._next_seq(context)
+        event = LearningEvent(
+            id=f"evt-{uuid4().hex[:20]}",
+            stu_id=turn.stu_id,
+            conversation_id=turn.conversation_id,
+            turn_id=turn.id,
+            execution_id=execution_id or turn.execution_id,
+            seq=seq,
+            type=event_type,
+            payload=data or {},
+            created_at=utcnow(),
+            published_at=utcnow(),
+        )
+        self.db.add(event)
+        turn.last_event_seq = max(int(turn.last_event_seq or 0), seq)
+        if commit:
+            await self.db.commit()
+        return seq
+
+    @staticmethod
+    def _course_id(turn: LearningTurn) -> int:
+        try:
+            return int(turn.conversation_id.rsplit(":", 1)[1])
+        except (ValueError, IndexError):
+            raise problem(409, ErrorCode.INTERNAL, "会话课程标识损坏") from None
+
+    async def accept_turn(self, student: int, body: AcceptRuntimeTurn) -> RuntimeTurnAccepted:
+        course_id = body.course_id or self.parse_conversation(body.conversation_id or "", student)
+        if body.conversation_id:
+            parsed = self.parse_conversation(body.conversation_id, student)
+            if parsed != course_id:
+                raise problem(422, ErrorCode.INPUT_INVALID, "conversation_id 与 course_id 不一致")
+        await self._course(student, course_id)
+        conversation_id = self.conversation_id(student, course_id)
+        context = await self._context(student, course_id, lock=True)
+        if body.expected_revision is not None and int(context.revision or 0) != body.expected_revision:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "会话版本已变化，请刷新后重试")
+
+        payload = body.model_dump(mode="json")
+        payload["course_id"] = course_id
+        digest = canonical_hash(payload)
+        existing = (await self.db.execute(
+            select(LearningTurn).where(
+                LearningTurn.stu_id == student,
+                LearningTurn.conversation_id == conversation_id,
+                LearningTurn.request_id == body.request_id,
+            )
+        )).scalars().first()
+        if existing is not None:
+            if existing.deleted_at is not None:
+                raise problem(404, ErrorCode.NOT_FOUND, "请求对应的回合已删除")
+            if existing.payload_hash != digest:
+                raise problem(409, ErrorCode.CONFLICT_REQUEST_REPLAY, "同一请求标识对应了不同输入")
+            return RuntimeTurnAccepted(
+                conversation_id=existing.conversation_id,
+                turn_id=existing.id,
+                status=TurnStatus(existing.status),
+                revision=int(existing.revision or 0),
+                last_event_seq=int(existing.last_event_seq or 0),
+                idempotent=True,
+            )
+
+        turn = LearningTurn(
+            id=f"turn-{uuid4().hex[:24]}",
+            stu_id=student,
+            conversation_id=conversation_id,
+            request_id=body.request_id,
+            payload_hash=digest,
+            kind=(body.command.kind if body.command else "message"),
+            status=TurnStatus.ACCEPTED.value,
+            revision=int(context.revision or 0) + 1,
+            generation=0,
+            input=payload,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        context.revision = turn.revision
+        self.db.add(turn)
+        try:
+            await self.db.flush()
+        except IntegrityError:
+            await self.db.rollback()
+            existing = (await self.db.execute(
+                select(LearningTurn).where(
+                    LearningTurn.stu_id == student,
+                    LearningTurn.conversation_id == conversation_id,
+                    LearningTurn.request_id == body.request_id,
+                )
+            )).scalars().first()
+            if existing is None:
+                raise
+            if existing.payload_hash != digest:
+                raise problem(409, ErrorCode.CONFLICT_REQUEST_REPLAY, "同一请求标识对应了不同输入") from None
+            return RuntimeTurnAccepted(
+                conversation_id=existing.conversation_id, turn_id=existing.id,
+                status=TurnStatus(existing.status), revision=int(existing.revision or 0),
+                last_event_seq=int(existing.last_event_seq or 0), idempotent=True,
+            )
+        await self._event(
+            turn, "turn_accepted",
+            {"kind": turn.kind, "message": body.message[:400], "command": turn.kind},
+            context=context, commit=False,
+        )
+        await self.db.commit()
+        return RuntimeTurnAccepted(
+            conversation_id=conversation_id,
+            turn_id=turn.id,
+            status=TurnStatus.ACCEPTED,
+            revision=turn.revision,
+            last_event_seq=turn.last_event_seq,
+        )
+
+    # ------------------------------------------------------------------ 读取
+
+    async def snapshot(self, student: int, turn_id: str) -> RuntimeTurnSnapshot:
+        turn = await self._turn(student, turn_id)
+        context = await self._context(turn.stu_id, self._course_id(turn), lock=False)
+        return self._snapshot(turn, event_floor=int(context.event_floor or 0))
+
+    def _snapshot(self, turn: LearningTurn, *, event_floor: int = 0) -> RuntimeTurnSnapshot:
+        wait = None
+        if turn.wait_id and turn.wait_kind:
+            wait = RuntimeWait(
+                wait_id=turn.wait_id,
+                kind=WaitKind(turn.wait_kind),
+                status=WaitStatus(turn.wait_status or "open"),
+                prompt=str((turn.wait_payload or {}).get("prompt", "")),
+                binding=dict((turn.wait_payload or {}).get("binding", {})),
+                expires_at=iso(turn.wait_expires_at),
+                consumed_by_turn=turn.consumed_by_turn,
+            )
+        result = dict(turn.result or {})
+        artifacts = tuple(RuntimeArtifact.model_validate(item) for item in result.get("artifacts", []))
+        return RuntimeTurnSnapshot(
+            conversation_id=turn.conversation_id,
+            turn_id=turn.id,
+            course_id=self._course_id(turn),
+            status=TurnStatus(turn.status),
+            revision=int(turn.revision or 0),
+            generation=int(turn.generation or 0),
+            execution_id=turn.execution_id,
+            wait=wait,
+            artifacts=artifacts,
+            last_event_seq=int(turn.last_event_seq or 0),
+            event_floor=event_floor,
+            error=result.get("error") or None,
+            result=result or None,
+            cancel_requested=bool(turn.cancel_requested),
+            created_at=iso(turn.created_at),
+            updated_at=iso(turn.updated_at),
+        )
+
+    async def list_turns(self, student: int, course_id: int, *, limit: int = 20) -> list[RuntimeTurnSummary]:
+        await self._course(student, course_id)
+        rows = (await self.db.execute(
+            select(LearningTurn).where(
+                LearningTurn.stu_id == student,
+                LearningTurn.conversation_id == self.conversation_id(student, course_id),
+                LearningTurn.deleted_at.is_(None),
+            ).order_by(LearningTurn.created_at.desc()).limit(max(1, min(limit, 50)))
+        )).scalars().all()
+        return [
+            RuntimeTurnSummary(
+                conversation_id=row.conversation_id, turn_id=row.id, status=TurnStatus(row.status),
+                kind=row.kind, message=str((row.input or {}).get("message", ""))[:200],
+                revision=int(row.revision or 0), created_at=iso(row.created_at),
+                updated_at=iso(row.updated_at), last_event_seq=int(row.last_event_seq or 0),
+                wait_id=row.wait_id,
+            )
+            for row in rows
+        ]
+
+    async def event_page(
+        self, student: int, turn_id: str, after_seq: int = 0, *, limit: int = 500
+    ) -> RuntimeEventPage:
+        turn = await self._turn(student, turn_id)
+        context = await self._context(turn.stu_id, self._course_id(turn), lock=False)
+        floor = int(context.event_floor or 0)
+        if after_seq < floor:
+            raise problem(409, ErrorCode.CURSOR_EXPIRED, "事件游标已早于保留窗口，请读取快照后重同步")
+        rows = (await self.db.execute(
+            select(LearningEvent).where(
+                LearningEvent.turn_id == turn_id,
+                LearningEvent.seq > max(0, after_seq),
+            ).order_by(LearningEvent.seq).limit(max(1, min(limit, 1000)))
+        )).scalars().all()
+        events = [
+            {
+                "protocol_version": CONTRACT_VERSION,
+                "conversation_id": row.conversation_id,
+                "turn_id": row.turn_id,
+                "execution_id": row.execution_id,
+                "seq": int(row.seq),
+                "type": row.type,
+                "created_at": iso(row.created_at),
+                "data": dict(row.payload or {}),
+                "id": row.id,
+            }
+            for row in rows
+        ]
+        return RuntimeEventPage(
+            conversation_id=turn.conversation_id,
+            turn_id=turn.id,
+            events=events,
+            last_seq=int(turn.last_event_seq or 0),
+            event_floor=floor,
+            terminal=turn.status in TERMINAL_TURN_STATUSES or turn.status == "waiting",
+        )
+
+    # ------------------------------------------------------------------ 等待、取消、删除
+
+    async def resume_wait(self, student: int, wait_id: str, body: ResumeRuntimeWait) -> RuntimeWaitResumed:
+        query = select(LearningTurn).where(
+            LearningTurn.wait_id == wait_id, LearningTurn.stu_id == student
+        )
+        if self.db.get_bind().dialect.name != "sqlite":
+            query = query.with_for_update()
+        turn = (await self.db.execute(query)).scalars().first()
+        if turn is None or turn.deleted_at is not None:
+            raise problem(404, ErrorCode.NOT_FOUND, "等待不存在或已删除")
+        # 先查同 request_id 的恢复回合，保证重试不重复消费等待。
+        conversation_id = turn.conversation_id
+        existing = (await self.db.execute(
+            select(LearningTurn).where(
+                LearningTurn.stu_id == student,
+                LearningTurn.conversation_id == conversation_id,
+                LearningTurn.request_id == body.request_id,
+            )
+        )).scalars().first()
+        if existing is not None:
+            if existing.wait_payload and (existing.wait_payload.get("resume_from") == wait_id):
+                return RuntimeWaitResumed(
+                    conversation_id=existing.conversation_id, turn_id=existing.id,
+                    previous_turn_id=turn.id, wait_id=wait_id, status=TurnStatus(existing.status),
+                    revision=int(existing.revision or 0), idempotent=True,
+                )
+            raise problem(409, ErrorCode.CONFLICT_REQUEST_REPLAY, "同一请求标识对应了不同输入")
+        if body.expected_revision is not None and int(turn.revision or 0) != body.expected_revision:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "等待绑定的版本已变化，请刷新后重试")
+        if turn.wait_status == WaitStatus.CONSUMED.value:
+            raise problem(409, ErrorCode.WAIT_CONSUMED, "该等待已被消费")
+        if turn.wait_status == WaitStatus.EXPIRED.value:
+            raise problem(409, ErrorCode.WAIT_EXPIRED, "该等待已过期")
+        if turn.wait_status != WaitStatus.OPEN.value:
+            raise problem(409, ErrorCode.WAIT_CONSUMED, "该等待不可继续")
+        if turn.wait_expires_at and turn.wait_expires_at < utcnow():
+            turn.wait_status = WaitStatus.EXPIRED.value
+            await self.db.commit()
+            raise problem(409, ErrorCode.WAIT_EXPIRED, "该等待已过期")
+
+        context = await self._context(student, self._course_id(turn), lock=True)
+        wait_payload = dict(turn.wait_payload or {})
+        new_turn = LearningTurn(
+            id=f"turn-{uuid4().hex[:24]}",
+            stu_id=student,
+            conversation_id=conversation_id,
+            request_id=body.request_id,
+            payload_hash=canonical_hash({"wait_id": wait_id, **body.model_dump(mode="json")}),
+            kind="resume",
+            status=TurnStatus.ACCEPTED.value,
+            revision=int(context.revision or 0) + 1,
+            generation=0,
+            input={
+                "message": body.answer,
+                "resume_from": wait_id,
+                "wait_kind": turn.wait_kind,
+                "wait_payload": wait_payload,
+            },
+            wait_payload={"resume_from": wait_id},
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        context.revision = new_turn.revision
+        turn.wait_status = WaitStatus.CONSUMED.value
+        turn.consumed_by_turn = new_turn.id
+        turn.status = TurnStatus.FINISHED.value
+        turn.finished_at = utcnow()
+        turn.updated_at = utcnow()
+        if turn.execution_id:
+            execution = await self.db.get(LearningExecution, turn.execution_id)
+            if execution and execution.status in ("running", "suspended"):
+                execution.status = "completed"
+                execution.finished_at = utcnow()
+        self.db.add(new_turn)
+        await self.db.flush()
+        await self._event(
+            turn, "wait_consumed",
+            {"wait_id": wait_id, "turn_id": new_turn.id, "answer": body.answer[:400]},
+            context=context, commit=False,
+        )
+        await self._event(turn, "turn_finished", {"status": "finished"}, context=context, commit=False)
+        await self._event(
+            new_turn, "turn_accepted",
+            {"kind": "resume", "resume_from": wait_id, "answer": body.answer[:400]},
+            context=context, commit=False,
+        )
+        await self.db.commit()
+        return RuntimeWaitResumed(
+            conversation_id=conversation_id, turn_id=new_turn.id, previous_turn_id=turn.id,
+            wait_id=wait_id, status=TurnStatus.ACCEPTED, revision=new_turn.revision,
+        )
+
+    async def cancel_execution(self, student: int, execution_id: str, body: CancelRuntimeExecution) -> RuntimeCancelResult:
+        execution, turn = await self._execution(student, execution_id, lock=True)
+        if body.expected_generation is not None and int(turn.generation or 0) != body.expected_generation:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "执行代际已变化，请刷新后重试")
+        if turn.status in TERMINAL_TURN_STATUSES:
+            return RuntimeCancelResult(
+                turn_id=turn.id, execution_id=execution.id, status=TurnStatus(turn.status),
+                generation=int(turn.generation or 0), cancel_requested=bool(turn.cancel_requested),
+            )
+        turn.cancel_requested = True
+        turn.generation = int(turn.generation or 0) + 1
+        turn.updated_at = utcnow()
+        await self._event(
+            turn, "cancel_requested",
+            {"execution_id": execution.id, "generation": turn.generation, "request_id": body.request_id},
+            execution_id=execution.id, commit=False,
+        )
+        if turn.status in ("accepted", "waiting"):
+            await self._finalize_cancelled(turn, execution, commit=False)
+        await self.db.commit()
+        return RuntimeCancelResult(
+            turn_id=turn.id, execution_id=execution.id, status=TurnStatus(turn.status),
+            generation=int(turn.generation or 0), cancel_requested=True,
+        )
+
+    async def delete_turn(self, student: int, turn_id: str) -> dict[str, Any]:
+        turn = await self._turn(student, turn_id, lock=True)
+        if turn.status not in TERMINAL_TURN_STATUSES:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "运行中的回合需先取消再删除")
+        turn.deleted_at = utcnow()
+        turn.updated_at = utcnow()
+        await self.db.commit()
+        return {"deleted": True, "turn_id": turn.id}
+
+    async def cleanup(
+        self,
+        *,
+        event_retention_days: int | None = None,
+        turn_retention_days: int | None = None,
+    ) -> dict[str, int]:
+        """按保留期清理已发布事件与已删除回合；游标下限随之推进。
+
+        清理只删除持久事件/执行快照，不改正式学习账本。删除回合先以
+        `deleted_at` 墓碑挡住后台回写，过期后再物理清理。
+        """
+        event_days = max(1, int(event_retention_days or settings.TEACHING_RUNTIME_EVENT_RETENTION_DAYS))
+        turn_days = max(1, int(turn_retention_days or settings.TEACHING_RUNTIME_TURN_RETENTION_DAYS))
+        now = utcnow()
+        event_cutoff = now - timedelta(days=event_days)
+        turn_cutoff = now - timedelta(days=turn_days)
+
+        conversations = (await self.db.execute(
+            select(LearningEvent.conversation_id).where(
+                LearningEvent.published_at.is_not(None),
+                LearningEvent.created_at < event_cutoff,
+            ).distinct()
+        )).scalars().all()
+        events_deleted = 0
+        for conversation_id in conversations:
+            max_seq = await self.db.scalar(
+                select(func.max(LearningEvent.seq)).where(
+                    LearningEvent.conversation_id == conversation_id,
+                    LearningEvent.published_at.is_not(None),
+                    LearningEvent.created_at < event_cutoff,
+                )
+            )
+            result = await self.db.execute(
+                delete(LearningEvent).where(
+                    LearningEvent.conversation_id == conversation_id,
+                    LearningEvent.published_at.is_not(None),
+                    LearningEvent.created_at < event_cutoff,
+                )
+            )
+            events_deleted += int(result.rowcount or 0)
+            if max_seq:
+                try:
+                    _, student_part, course_part = conversation_id.split(":")
+                    context = await self.db.get(
+                        LearningWorkspaceContext, (int(student_part), int(course_part))
+                    )
+                except (ValueError, TypeError):
+                    context = None
+                if context is not None:
+                    context.event_floor = max(int(context.event_floor or 0), int(max_seq))
+
+        doomed = (await self.db.execute(
+            select(LearningTurn).where(
+                LearningTurn.deleted_at.is_not(None),
+                LearningTurn.deleted_at < turn_cutoff,
+            ).limit(200)
+        )).scalars().all()
+        turns_deleted = 0
+        for turn in doomed:
+            await self.db.execute(delete(LearningEvent).where(LearningEvent.turn_id == turn.id))
+            await self.db.execute(delete(LearningExecution).where(LearningExecution.turn_id == turn.id))
+            await self.db.execute(delete(LearningTurn).where(LearningTurn.id == turn.id))
+            turns_deleted += 1
+        await self.db.commit()
+        return {"events_deleted": events_deleted, "turns_deleted": turns_deleted}
+
+    # ------------------------------------------------------------------ 租约与恢复
+
+    async def claim_turn(self, turn_id: str, *, owner: str, lease_seconds: float | None = None) -> bool:
+        ttl = lease_seconds or settings.TEACHING_RUNTIME_LEASE_SECONDS
+        now = utcnow()
+        expires = now + timedelta(seconds=ttl)
+        turn = (await self.db.execute(
+            select(LearningTurn).where(LearningTurn.id == turn_id, LearningTurn.deleted_at.is_(None))
+        )).scalars().first()
+        if turn is None or turn.status not in RUNNABLE_TURN_STATUSES:
+            return False
+        context = await self._context(turn.stu_id, self._course_id(turn), lock=True)
+        if context.lease_owner and context.lease_owner != owner and context.lease_expires_at and context.lease_expires_at > now:
+            await self.db.rollback()
+            return False
+        context.lease_owner = owner
+        context.lease_expires_at = expires
+        context.updated_at = now
+        result = await self.db.execute(
+            update(LearningTurn).where(
+                LearningTurn.id == turn_id,
+                LearningTurn.deleted_at.is_(None),
+                or_(
+                    LearningTurn.status == TurnStatus.ACCEPTED.value,
+                    and_(
+                        LearningTurn.status == TurnStatus.RUNNING.value,
+                        or_(
+                            LearningTurn.lease_expires_at.is_(None),
+                            LearningTurn.lease_expires_at < now,
+                        ),
+                    ),
+                ),
+            ).values(
+                status=TurnStatus.RUNNING.value,
+                lease_owner=owner,
+                lease_expires_at=expires,
+                started_at=func.coalesce(LearningTurn.started_at, now),
+                updated_at=now,
+            )
+        )
+        if result.rowcount != 1:
+            await self.db.rollback()
+            return False
+        await self.db.commit()
+        return True
+
+    async def _release_lease(self, turn: LearningTurn, owner: str) -> None:
+        await self.db.execute(
+            update(LearningWorkspaceContext).where(
+                LearningWorkspaceContext.stu_id == turn.stu_id,
+                LearningWorkspaceContext.course_id == self._course_id(turn),
+                LearningWorkspaceContext.lease_owner == owner,
+            ).values(lease_owner=None, lease_expires_at=None, updated_at=utcnow())
+        )
+        await self.db.execute(
+            update(LearningTurn).where(
+                LearningTurn.id == turn.id, LearningTurn.lease_owner == owner
+            ).values(lease_owner=None, lease_expires_at=None)
+        )
+        await self.db.commit()
+
+    async def recoverable_turns(self, *, limit: int = 10) -> list[str]:
+        now = utcnow()
+        rows = (await self.db.execute(
+            select(LearningTurn.id).where(
+                LearningTurn.deleted_at.is_(None),
+                or_(
+                    LearningTurn.status == TurnStatus.ACCEPTED.value,
+                    and_(
+                        LearningTurn.status == TurnStatus.RUNNING.value,
+                        or_(
+                            LearningTurn.lease_expires_at.is_(None),
+                            LearningTurn.lease_expires_at < now,
+                            LearningTurn.cancel_requested.is_(True),
+                        ),
+                    ),
+                ),
+            ).order_by(LearningTurn.created_at).limit(max(1, min(limit, 50)))
+        )).scalars().all()
+        return list(rows)
+
+    async def recover_once(self, *, limit: int = 10) -> list[str]:
+        recovered = []
+        for turn_id in await self.recoverable_turns(limit=limit):
+            result = await self.run_turn(turn_id)
+            if result is not None:
+                recovered.append(turn_id)
+        return recovered
+
+    # ------------------------------------------------------------------ 执行
+
+    async def run_turn(self, turn_id: str, *, owner: str | None = None) -> RuntimeTurnSnapshot | None:
+        owner = owner or self.owner
+        if not await self.claim_turn(turn_id, owner=owner):
+            return None
+        turn = None
+        try:
+            turn = (await self.db.execute(
+                select(LearningTurn).where(LearningTurn.id == turn_id, LearningTurn.deleted_at.is_(None))
+            )).scalars().first()
+            if turn is None:
+                return None
+            if turn.cancel_requested:
+                execution = await self.db.get(LearningExecution, turn.execution_id) if turn.execution_id else None
+                await self._finalize_cancelled(turn, execution)
+                return self._snapshot(turn)
+            execution = await self._begin_execution(turn)
+            state = await self._initial_state(turn)
+            graph = self._build_graph()
+            final: RuntimeGraphState = state
+            async for value in graph.astream(state, stream_mode="values"):
+                final = value  # type: ignore[assignment]
+                await self._save_snapshot(turn, execution, final)
+                await self._ensure_not_cancelled(turn, int(turn.generation or 0))
+            await self._close_after_graph(turn, execution, final)
+            await self.db.refresh(turn)
+            return self._snapshot(turn)
+        except TurnCancelled:
+            execution = await self.db.get(LearningExecution, turn.execution_id) if turn and turn.execution_id else None
+            if turn is not None:
+                await self._finalize_cancelled(turn, execution)
+                await self.db.refresh(turn)
+                return self._snapshot(turn)
+            return None
+        except Exception as exc:
+            await self.db.rollback()
+            execution = None
+            if turn is not None:
+                turn = await self.db.get(LearningTurn, turn_id)
+                if turn is not None and turn.execution_id:
+                    execution = await self.db.get(LearningExecution, turn.execution_id)
+            if turn is not None:
+                await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, str(exc)[:500])
+                await self.db.refresh(turn)
+                return self._snapshot(turn)
+            raise
+        finally:
+            if turn is not None:
+                await self._release_lease(turn, owner)
+
+    async def _begin_execution(self, turn: LearningTurn) -> LearningExecution:
+        count = await self.db.scalar(
+            select(func.count()).select_from(LearningExecution).where(LearningExecution.turn_id == turn.id)
+        )
+        execution = LearningExecution(
+            id=f"exec-{uuid4().hex[:24]}",
+            turn_id=turn.id,
+            attempt_no=int(count or 0) + 1,
+            status="running",
+            generation=int(turn.generation or 0),
+            schema_version=CONTRACT_VERSION,
+            checkpoint_ref=f"snapshot:{turn.id}:{int(count or 0) + 1}",
+            lease_owner=turn.lease_owner,
+            lease_expires_at=turn.lease_expires_at,
+            started_at=utcnow(),
+        )
+        self.db.add(execution)
+        turn.execution_id = execution.id
+        turn.status = TurnStatus.RUNNING.value
+        turn.updated_at = utcnow()
+        await self.db.flush()
+        await self._event(
+            turn, "turn_started",
+            {"execution_id": execution.id, "attempt_no": execution.attempt_no,
+             "generation": turn.generation},
+            execution_id=execution.id, commit=False,
+        )
+        await self.db.commit()
+        return execution
+
+    async def _initial_state(self, turn: LearningTurn) -> RuntimeGraphState:
+        prior = (await self.db.execute(
+            select(LearningExecution).where(LearningExecution.turn_id == turn.id)
+            .order_by(LearningExecution.attempt_no.desc()).limit(1)
+        )).scalars().first()
+        snapshot = dict(prior.snapshot or {}) if prior and prior.snapshot else {}
+        payload = dict(turn.input or {})
+        state: RuntimeGraphState = {
+            **snapshot,
+            "turn_id": turn.id,
+            "conversation_id": turn.conversation_id,
+            "student_id": turn.stu_id,
+            "course_id": self._course_id(turn),
+            "message": str(payload.get("message", "")),
+            "command": payload.get("command"),
+            "resume": (
+                {"wait_id": payload.get("resume_from"), "answer": str(payload.get("message", "")),
+                 "wait_payload": payload.get("wait_payload") or {}}
+                if payload.get("resume_from") else None
+            ),
+            "revision": int(turn.revision or 0),
+            "generation": int(turn.generation or 0),
+            "status": turn.status,
+        }
+        if not state.get("phase"):
+            state["phase"] = "start"
+        if state.get("phase") in ("finished", "failed", "cancelled", "waiting"):
+            state["phase"] = "start"
+        return state
+
+    def _build_graph(self):
+        from app.services.teaching_runtime.p3.graph import build_runtime_graph
+
+        return build_runtime_graph(self)
+
+    async def _save_snapshot(self, turn: LearningTurn, execution: LearningExecution, state: RuntimeGraphState) -> None:
+        if turn.deleted_at is not None:
+            raise TurnCancelled("回合已删除")
+        data = dict(state)
+        encoded = json.dumps(data, ensure_ascii=False, default=str)
+        if len(encoded.encode("utf-8")) > settings.TEACHING_RUNTIME_SNAPSHOT_MAX_BYTES:
+            data = {
+                "turn_id": turn.id, "phase": data.get("phase"), "status": data.get("status"),
+                "truncated": True, "reason": "snapshot_too_large",
+            }
+        execution.snapshot = data
+        execution.schema_version = CONTRACT_VERSION
+        execution.checkpoint_ref = f"snapshot:{turn.id}:{execution.attempt_no}"
+        await self.db.commit()
+
+    async def _close_after_graph(
+        self, turn: LearningTurn, execution: LearningExecution, state: RuntimeGraphState
+    ) -> None:
+        phase = state.get("phase")
+        if turn.status in TERMINAL_TURN_STATUSES:
+            if execution.status == "running":
+                execution.status = "completed" if turn.status == "finished" else (
+                    "cancelled" if turn.status == "cancelled" else "failed"
+                )
+                execution.finished_at = utcnow()
+                await self.db.commit()
+            return
+        if phase == "waiting" or turn.status == "waiting":
+            execution.status = "suspended"
+            execution.finished_at = utcnow()
+            turn.status = TurnStatus.WAITING.value
+            turn.updated_at = utcnow()
+            await self._event(turn, "execution_suspended", {"execution_id": execution.id}, execution_id=execution.id, commit=False)
+            await self.db.commit()
+            return
+        # 图没有给出终态：保守失败，避免回合永久 running。
+        await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, "运行时未产生终态")
+
+    async def _ensure_not_cancelled(self, turn: LearningTurn, generation: int) -> None:
+        await self.db.refresh(turn)
+        if turn.deleted_at is not None:
+            raise TurnCancelled("回合已删除")
+        if turn.cancel_requested or int(turn.generation or 0) != generation:
+            raise TurnCancelled("执行代际已取消")
+
+    async def _finalize_cancelled(
+        self, turn: LearningTurn, execution: LearningExecution | None, *, commit: bool = True
+    ) -> None:
+        if turn.status == TurnStatus.CANCELLED.value:
+            return
+        turn.status = TurnStatus.CANCELLED.value
+        turn.finished_at = utcnow()
+        turn.updated_at = utcnow()
+        turn.cancel_requested = True
+        if turn.wait_id and turn.wait_status == WaitStatus.OPEN.value:
+            turn.wait_status = WaitStatus.EXPIRED.value
+        if execution is not None and execution.status in ("running", "suspended"):
+            execution.status = "cancelled"
+            execution.finished_at = utcnow()
+        try:
+            await self._event(
+                turn, "late_result_ignored",
+                {"generation": turn.generation, "cancelled": True},
+                execution_id=execution.id if execution else None, commit=False,
+            )
+            await self._event(
+                turn, "turn_finished", {"status": "cancelled"},
+                execution_id=execution.id if execution else None, commit=False,
+            )
+        except TurnCancelled:
+            pass
+        if commit:
+            await self.db.commit()
+
+    async def _finalize_failed(
+        self, turn: LearningTurn, execution: LearningExecution | None, code: ErrorCode | str, message: str
+    ) -> None:
+        if turn.status in TERMINAL_TURN_STATUSES:
+            return
+        code_value = code.value if isinstance(code, ErrorCode) else str(code)
+        error = {"code": code_value, "message": message[:500]}
+        turn.status = TurnStatus.FAILED.value
+        turn.finished_at = utcnow()
+        turn.updated_at = utcnow()
+        turn.result = {**dict(turn.result or {}), "error": error}
+        if execution is not None:
+            execution.status = "failed"
+            execution.finished_at = utcnow()
+            execution.error_code = code_value
+            execution.error_message = message[:500]
+        await self._event(
+            turn, "error", error, execution_id=execution.id if execution else None, commit=False
+        )
+        await self._event(
+            turn, "turn_finished", {"status": "failed"},
+            execution_id=execution.id if execution else None, commit=False,
+        )
+        await self.db.commit()
+
+    # ------------------------------------------------------------------ 图节点
+
+    async def node_decide(self, state: RuntimeGraphState) -> RuntimeGraphState:
+        turn = await self._turn(state["student_id"], state["turn_id"])
+        await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+        if state.get("tool_result") is not None:
+            return await self._decide_after_tool(state)
+        command = state.get("command") or {"kind": "auto", "arguments": {}}
+        resume = state.get("resume")
+        if resume:
+            merged = self._merge_resume(command, resume)
+            if merged.get("kind") == "wait_more":
+                return await self._wait_state(turn, state, merged)
+            command = merged
+        kind = command.get("kind") or "auto"
+        if kind == "note":
+            return {**state, "phase": "decided", "decision": {
+                "kind": "finish", "text": str(command.get("arguments", {}).get("text") or state.get("message") or "已记录。"),
+                "artifact_type": "note", "artifact_status": "validated",
+            }}
+        if kind == "auto":
+            if not settings.TEACHING_RUNTIME_MODEL_STEP_ENABLED:
+                return {**state, "phase": "decided", "decision": {
+                    "kind": "finish",
+                    "text": "教学运行时 P3 只读骨架已接收这条消息。开放教学策略将在 P4 接入；"
+                            "当前可用只读动作验证事件、等待和恢复，不会创建任务或写学习账本。",
+                    "artifact_type": "runtime_note", "artifact_status": "draft",
+                }}
+            try:
+                decision = await self.model_step.decide(
+                    student=state["student_id"], course_id=state["course_id"],
+                    message=state.get("message", ""), command=command,
+                )
+            except Exception as exc:  # 模型不可用不伪装成教学结论
+                return {**state, "phase": "failed", "error": {
+                    "code": ErrorCode.MODEL_UNAVAILABLE.value,
+                    "message": f"模型步暂不可用：{str(exc)[:200]}",
+                }}
+            return await self._decision_state(turn, state, decision)
+        if kind == "finish":
+            return {**state, "phase": "decided", "decision": {
+                "kind": "finish", "text": str(command.get("arguments", {}).get("text") or "已结束本轮。"),
+                "artifact_type": "note", "artifact_status": "validated",
+            }}
+        decision = self._tool_decision(kind, dict(command.get("arguments") or {}), state)
+        return await self._decision_state(turn, state, decision)
+
+    async def _decision_state(
+        self, turn: LearningTurn, state: RuntimeGraphState, decision: ModelStepDecision
+    ) -> RuntimeGraphState:
+        if decision.kind == "wait":
+            return await self._wait_state(turn, state, {
+                "wait_kind": decision.wait_kind or WaitKind.CLARIFICATION.value,
+                "prompt": decision.prompt or "请补充继续所需的信息。",
+                "binding": decision.binding or {},
+                "wait_payload": decision.wait_payload or {},
+            })
+        if decision.kind == "fail":
+            return {**state, "phase": "failed", "error": {
+                "code": decision.error_code or ErrorCode.INTERNAL.value,
+                "message": decision.message or "模型步失败",
+            }}
+        if decision.kind == "finish":
+            return {**state, "phase": "decided", "decision": {
+                "kind": "finish", "text": decision.text or "本轮已结束。",
+                "artifact_type": "model_note", "artifact_status": "draft",
+            }}
+        return {**state, "phase": "decided", "decision": {
+            "kind": "tool", "name": decision.tool, "arguments": decision.arguments or {},
+            "tool_call_id": f"call-{uuid4().hex[:16]}",
+        }}
+
+    def _tool_decision(self, kind: str, arguments: dict[str, Any], state: RuntimeGraphState) -> ModelStepDecision:
+        missing = self._missing_fields(kind, arguments)
+        if missing:
+            return ModelStepDecision(
+                kind="wait", wait_kind=WaitKind.CLARIFICATION.value,
+                prompt=self._missing_prompt(missing),
+                binding={"tool": kind, "arguments": arguments, "missing": missing},
+                wait_payload={"tool": kind, "arguments": arguments, "missing": missing},
+            )
+        return ModelStepDecision(kind="tool", tool=kind, arguments=arguments)
+
+    @staticmethod
+    def _missing_fields(kind: str, arguments: dict[str, Any]) -> list[str]:
+        required = {
+            "read_learning_evidence": ["section_uid"],
+            "read_visible_source": ["section_uid"],
+            "find_reference": ["query"],
+            "find_exercise": ["section_code"],
+            "list_resumable_runs": [],
+            "simulate_example": ["algorithm"],
+        }.get(kind, [])
+        missing = [key for key in required if not arguments.get(key)]
+        if kind == "simulate_example" and not missing:
+            algorithm = arguments.get("algorithm")
+            if algorithm == "huffman" and not arguments.get("weights"):
+                missing.append("weights")
+            elif algorithm == "bfs" and (not arguments.get("edges") or not arguments.get("start")):
+                missing.append("edges" if not arguments.get("edges") else "start")
+            elif algorithm == "circular_queue" and (
+                arguments.get("capacity") is None or arguments.get("operations") is None
+            ):
+                missing.append("capacity" if arguments.get("capacity") is None else "operations")
+        return missing
+
+    @staticmethod
+    def _missing_prompt(missing: list[str]) -> str:
+        names = {
+            "section_uid": "小节稳定 UID（例如 6.3 节点）",
+            "query": "检索关键词",
+            "section_code": "小节编号（例如 6.3）",
+            "algorithm": "演算类型（huffman、bfs 或 circular_queue）",
+            "weights": "3～6 个正整数权值，例如 [5,7,10]",
+            "edges": "无向边表，例如 [[\"A\",\"B\"],[\"B\",\"C\"]]",
+            "start": "BFS 起点字母",
+            "capacity": "循环队列容量",
+            "operations": "操作序列，正整数入队、null 出队",
+        }
+        return "请补充" + "、".join(names.get(key, key) for key in missing) + "。"
+
+    async def _wait_state(
+        self, turn: LearningTurn, state: RuntimeGraphState, wait_decision: dict[str, Any]
+    ) -> RuntimeGraphState:
+        wait_id = f"wait-{uuid4().hex[:20]}"
+        binding = dict(wait_decision.get("binding") or {})
+        payload = dict(wait_decision.get("wait_payload") or {})
+        prompt = str(wait_decision.get("prompt") or "请补充继续所需的信息。")
+        turn.wait_id = wait_id
+        turn.wait_kind = str(wait_decision.get("wait_kind") or WaitKind.CLARIFICATION.value)
+        turn.wait_status = WaitStatus.OPEN.value
+        turn.wait_payload = {"prompt": prompt, "binding": binding, **payload}
+        turn.wait_expires_at = utcnow() + timedelta(hours=1)
+        turn.status = TurnStatus.WAITING.value
+        turn.updated_at = utcnow()
+        await self._event(
+            turn, "wait",
+            {"wait_id": wait_id, "kind": turn.wait_kind, "prompt": prompt, "binding": binding},
+            commit=False,
+        )
+        await self.db.commit()
+        return {**state, "phase": "waiting", "wait_id": wait_id, "status": TurnStatus.WAITING.value}
+
+    def _merge_resume(self, command: dict[str, Any], resume: dict[str, Any]) -> dict[str, Any]:
+        wait_payload = dict(resume.get("wait_payload") or {})
+        tool = wait_payload.get("tool")
+        arguments = dict(wait_payload.get("arguments") or {})
+        missing = list(wait_payload.get("missing") or [])
+        if not tool or not missing:
+            return {"kind": "note", "arguments": {"text": str(resume.get("answer") or "已补充。")}}
+        answer = str(resume.get("answer") or "").strip()
+        if not answer:
+            return {"kind": "wait_more", "prompt": self._missing_prompt(missing), "binding": wait_payload,
+                    "wait_payload": wait_payload}
+        field = missing[0]
+        if field in ("weights", "edges", "operations"):
+            try:
+                arguments[field] = json.loads(answer)
+            except json.JSONDecodeError:
+                return {"kind": "wait_more", "prompt": "请用 JSON 数组补充该字段。", "binding": wait_payload,
+                        "wait_payload": wait_payload}
+        elif field in ("capacity", "limit"):
+            try:
+                arguments[field] = int(answer)
+            except ValueError:
+                return {"kind": "wait_more", "prompt": "请补充一个整数。", "binding": wait_payload,
+                        "wait_payload": wait_payload}
+        else:
+            arguments[field] = answer
+        remaining = [key for key in missing[1:] if not arguments.get(key)]
+        if remaining:
+            payload = {**wait_payload, "arguments": arguments, "missing": remaining}
+            return {"kind": "wait_more", "prompt": self._missing_prompt(remaining), "binding": payload,
+                    "wait_payload": payload}
+        return {"kind": tool, "arguments": arguments}
+
+    async def _decide_after_tool(self, state: RuntimeGraphState) -> RuntimeGraphState:
+        error = state.get("tool_error")
+        if error:
+            return {**state, "phase": "failed", "error": error}
+        return {**state, "phase": "decided", "decision": {
+            "kind": "finish", "text": state.get("text") or "只读动作已完成。",
+            "artifact_type": state.get("artifact", {}).get("type") if state.get("artifact") else "tool_result",
+            "artifact_status": "validated", "artifact": state.get("artifact"),
+        }}
+
+    async def node_tool(self, state: RuntimeGraphState) -> RuntimeGraphState:
+        turn = await self._turn(state["student_id"], state["turn_id"])
+        await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+        decision = state.get("decision") or {}
+        name = decision.get("name")
+        arguments = dict(decision.get("arguments") or {})
+        if not name:
+            return {**state, "phase": "failed", "error": {
+                "code": ErrorCode.INTERNAL.value, "message": "运行时缺少动作名"}}
+        if name in {"read_learning_evidence", "read_visible_source", "list_resumable_runs"}:
+            arguments.setdefault("course_id", state["course_id"])
+        section_uid = arguments.get("section_uid")
+        personalization = await self._personalization(state["student_id"], state["course_id"])
+        ctx = ToolContext(
+            student_id=state["student_id"], course_id=state["course_id"],
+            section_uid=str(section_uid) if section_uid else None,
+            personalization_enabled=personalization,
+            independent_check_active=False,
+            turn_id=turn.id, execution_id=turn.execution_id,
+            trace_id=turn.id, revision=int(turn.revision or 0),
+            generation=int(state.get("generation", 0)), schema_version=CONTRACT_VERSION,
+        )
+        executor = build_readonly_executor(
+            ExistingLearningEvidencePort(self.db, state["student_id"]),
+            ExistingVisibleSourcePort(self.db, state["student_id"]),
+            ExistingResumableRunsPort(self.db, state["student_id"]),
+        )
+        call = ToolCall(
+            tool_call_id=str(decision.get("tool_call_id") or f"call-{uuid4().hex[:16]}"),
+            name=name, version="1.0.0", arguments=arguments,
+        )
+        await self._event(turn, "tool_started", {"name": name, "arguments": arguments}, commit=True)
+        result: ToolResult = await executor.execute(call, ctx)
+        await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+        if not result.ok:
+            error = result.error.model_dump(mode="json") if result.error else {
+                "code": ErrorCode.INTERNAL.value, "message": "工具失败"}
+            await self._event(turn, "tool_error", {"name": name, **error}, commit=False)
+            return {**state, "phase": "tool_done", "tool_error": error, "steps": int(state.get("steps", 0)) + 1}
+        data = result.data or {}
+        text, artifact = self._artifact(name, data, state, decision)
+        await self._event(turn, "tool_finished", {"name": name, "duration_ms": result.duration_ms}, commit=False)
+        await self._event(turn, "artifact_validated", {
+            "artifact_id": artifact["artifact_id"], "type": artifact["type"],
+            "status": artifact["status"], "data": artifact.get("data", {}),
+        }, commit=False)
+        await self.db.commit()
+        return {
+            **state, "phase": "tool_done", "tool_result": data, "tool_error": None,
+            "text": text, "artifact": artifact, "steps": int(state.get("steps", 0)) + 1,
+        }
+
+    async def _personalization(self, student: int, course_id: int) -> bool:
+        row = await self.db.get(LearnerCourseState, (student, course_id))
+        return bool(row.personalization) if row is not None else True
+
+    def _artifact(
+        self, name: str, data: dict[str, Any], state: RuntimeGraphState, decision: dict[str, Any]
+    ) -> tuple[str, dict[str, Any]]:
+        artifact_id = f"artifact-{uuid4().hex[:20]}"
+        source_refs = [f"tool:{name}:1.0.0"]
+        if name == "read_learning_evidence":
+            text = (
+                f"本人小节证据：{data.get('section_name', '')}（{data.get('status', '')}）。"
+                f"最近错题 {len(data.get('recent_errors') or [])} 条，"
+                f"卡点 {len(data.get('stuck_points') or [])} 条。"
+            )
+        elif name == "find_reference":
+            sources = data.get("sources") or []
+            text = "公开资料索引：" + "、".join(item.get("title", "") for item in sources[:5] if item.get("title"))
+            if not text.strip("：、 "):
+                text = data.get("clarification") or "没有找到匹配的公开资料。"
+        elif name == "find_exercise":
+            exercises = data.get("exercises") or []
+            text = f"已核对来源的练习题型 {len(exercises)} 条。"
+        elif name == "simulate_example":
+            text = f"{data.get('description', '')}\n\n" + "\n".join(
+                f"{index}. {step.get('text', '')}" for index, step in enumerate((data.get("steps") or [])[:8], 1)
+            )
+        elif name == "read_visible_source":
+            text = str(data.get("content") or "")
+        elif name == "list_resumable_runs":
+            text = f"本人可续接任务 {len(data.get('runs') or [])} 条。"
+        else:
+            text = str(data)
+        artifact = {
+            "artifact_id": artifact_id, "type": name, "version": "1.0.0",
+            "status": "validated", "source_refs": source_refs, "dependency_refs": [],
+            "data": data,
+        }
+        return text, artifact
+
+    async def node_finish(self, state: RuntimeGraphState) -> RuntimeGraphState:
+        turn = await self._turn(state["student_id"], state["turn_id"])
+        await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+        decision = state.get("decision") or {}
+        text = str(decision.get("text") or state.get("text") or "本轮已结束。")
+        artifact = decision.get("artifact") or state.get("artifact")
+        artifacts = list(state.get("artifacts") or [])
+        if artifact and artifact.get("artifact_id") not in {item.get("artifact_id") for item in artifacts}:
+            artifacts.append(artifact)
+        elif not artifact and decision.get("artifact_type"):
+            artifacts.append({
+                "artifact_id": f"artifact-{uuid4().hex[:20]}",
+                "type": decision.get("artifact_type"), "version": "1.0.0",
+                "status": decision.get("artifact_status", "draft"),
+                "source_refs": [], "dependency_refs": [], "data": {},
+            })
+        turn.result = {"text": text, "artifacts": artifacts, "submitted": False}
+        turn.status = TurnStatus.FINISHED.value
+        turn.finished_at = utcnow()
+        turn.updated_at = utcnow()
+        await self._event(turn, "text_delta", {"text": text}, commit=False)
+        if decision.get("artifact_type") == "model_note":
+            await self._event(turn, "artifact_draft", {"type": decision.get("artifact_type"), "text": text}, commit=False)
+        await self._event(turn, "turn_finished", {"status": "finished"}, commit=False)
+        await self.db.commit()
+        return {**state, "phase": "finished", "status": TurnStatus.FINISHED.value, "text": text, "artifacts": artifacts}
+
+    async def node_fail(self, state: RuntimeGraphState) -> RuntimeGraphState:
+        turn = await self._turn(state["student_id"], state["turn_id"])
+        error = state.get("error") or {"code": ErrorCode.INTERNAL.value, "message": "运行时失败"}
+        execution = await self.db.get(LearningExecution, turn.execution_id) if turn.execution_id else None
+        await self._finalize_failed(turn, execution, error.get("code", ErrorCode.INTERNAL.value), error.get("message", "运行时失败"))
+        return {**state, "phase": "failed", "status": TurnStatus.FAILED.value, "error": error}

@@ -55,6 +55,19 @@ class Settings(BaseSettings):
     GOAL_SESSION_DAILY_TURN_LIMIT: int = Field(default=12, ge=1, le=100)
     GOAL_CAPABILITY_MODE: Literal["off", "pilot", "course"] = "course"
 
+    # 教学运行时 P3：持久只读骨架。worker 随 API 启动；多实例靠数据库租约互斥。
+    TEACHING_RUNTIME_WORKER_ENABLED: bool = True
+    TEACHING_RUNTIME_WORKER_INTERVAL_SECONDS: float = Field(default=1.0, ge=0.2, le=30)
+    TEACHING_RUNTIME_LEASE_SECONDS: float = Field(default=30.0, ge=5, le=600)
+    TEACHING_RUNTIME_EVENT_RETENTION_DAYS: int = Field(default=30, ge=1, le=3650)
+    TEACHING_RUNTIME_TURN_RETENTION_DAYS: int = Field(default=7, ge=1, le=3650)
+    TEACHING_RUNTIME_SNAPSHOT_MAX_BYTES: int = Field(default=65536, ge=4096, le=1048576)
+    TEACHING_RUNTIME_FOLLOW_TIMEOUT_SECONDS: int = Field(default=90, ge=5, le=600)
+    # P3 默认关闭自由文本模型步；只读显式动作不依赖模型。P4 再打开教学策略。
+    TEACHING_RUNTIME_MODEL_STEP_ENABLED: bool = False
+    # 仅测试/单请求验证使用：接收后同步执行，不创建后台任务。
+    TEACHING_RUNTIME_INLINE_RUN: bool = False
+
     # 本地模型（vLLM）
     LOCAL_MODEL_URL: str
     LOCAL_MODEL_NAME: str
