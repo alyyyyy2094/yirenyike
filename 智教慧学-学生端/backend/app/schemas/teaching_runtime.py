@@ -10,6 +10,7 @@ from app.services.teaching_runtime.contracts import ArtifactRef, TurnStatus, Wai
 RuntimeCommandKind = Literal[
     "auto",
     "note",
+    "formal",
     "read_learning_evidence",
     "read_visible_source",
     "find_reference",
@@ -96,7 +97,9 @@ class RuntimeTurnSnapshot(BaseModel):
     teaching_state_version: int = Field(default=0, ge=0)
     strategy: str | None = None
     hypotheses: list[dict[str, Any]] = Field(default_factory=list)
+    # budget 是教学状态累计值；turn_budget 只统计本回合，成本对照必须读后者。
     budget: dict[str, Any] = Field(default_factory=dict)
+    turn_budget: dict[str, Any] = Field(default_factory=dict)
     expert_calls: list[dict[str, Any]] = Field(default_factory=list)
 
 

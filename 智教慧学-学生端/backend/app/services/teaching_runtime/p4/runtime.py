@@ -15,7 +15,8 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.models.teaching_runtime import LearningExpertCall
+from app.models.consolidation import UserPreference
+from app.models.teaching_runtime import LearningExecution, LearningExpertCall
 from app.schemas.teaching_runtime import ResumeRuntimeWait, RuntimeTurnSnapshot
 from app.services.teaching_runtime.contracts import ErrorCode, WaitKind
 from app.services.teaching_runtime.p3.runtime import (
@@ -252,6 +253,10 @@ class P4TeachingRuntime(TeachingRuntime):
             "last_observation": observation,
         })
 
+    async def _personalization_enabled(self, student: int) -> bool:
+        preference = await self.db.get(UserPreference, student)
+        return not (preference is not None and preference.personalization is False)
+
     async def _coordinator_decision(self, turn, state: RuntimeGraphState,
                                     *, repair_error: str | None = None,
                                     model_attempts: int = 0) -> RuntimeGraphState:
@@ -265,11 +270,13 @@ class P4TeachingRuntime(TeachingRuntime):
             if isinstance(text, str) and text:
                 message = text
         independent_check = await self._independent_check(int(state["student_id"]), int(state["course_id"]))
+        personalization = await self._personalization_enabled(int(state["student_id"]))
         payload = build_step_input(
             state=teaching, message=message, last_observation=state.get("last_observation"),
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),
             section_uid=self._section_uid or (teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
             independent_check=independent_check, remaining=remaining, repair_error=repair_error,
+            personalization_enabled=personalization,
         )
         self._bump(state, "model_calls")
         try:
@@ -610,6 +617,11 @@ class P4TeachingRuntime(TeachingRuntime):
         turn = await self._turn(student, turn_id)
         context = await self._context(student, self._course_id(turn), lock=False)
         teaching = load_state(context.teaching_state)
+        execution = (await self.db.execute(
+            select(LearningExecution).where(LearningExecution.turn_id == turn_id)
+            .order_by(LearningExecution.attempt_no.desc()).limit(1)
+        )).scalars().first()
+        turn_budget = dict((execution.snapshot or {}).get("budget") or {}) if execution else {}
         rows = (await self.db.execute(
             select(LearningExpertCall).where(LearningExpertCall.turn_id == turn_id)
             .order_by(LearningExpertCall.created_at.asc()).limit(8)
@@ -619,6 +631,7 @@ class P4TeachingRuntime(TeachingRuntime):
             "strategy": teaching.strategy.intent,
             "hypotheses": [item.model_dump(mode="json") for item in teaching.hypotheses],
             "budget": teaching.budget.model_dump(mode="json"),
+            "turn_budget": turn_budget,
             "expert_calls": [
                 {"id": row.id, "role": row.role, "purpose": row.purpose, "status": row.status,
                  "latency_ms": row.latency_ms, "error_code": row.error_code}
