@@ -36,6 +36,7 @@ from app.services.teaching_runtime.p4.coordinator import (
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import ExpertPort, LiveExpertPort
+from app.services.teaching_runtime.p4.preflight import stack_operations_from_message
 from app.services.teaching_runtime.p4.state import (
     TeachingState,
     add_artifact,
@@ -232,11 +233,25 @@ class P4TeachingRuntime(TeachingRuntime):
         if kind != "auto":
             decision = self._tool_decision(kind, dict(command.get("arguments") or {}), state)
             return await self._decision_state(turn, state, decision)
+        stack_operations = stack_operations_from_message(str(state.get("message") or ""))
+        if stack_operations:
+            # 具体 push/pop 序列不交给模型自由选择；先确定性演算，再让协调者基于观测收尾。
+            decision = self._tool_decision(
+                "simulate_example",
+                {"algorithm": "stack", "stack_operations": stack_operations},
+                state,
+            )
+            return await self._decision_state(turn, state, decision)
         return await self._coordinator_decision(turn, {
             **state, "steps": int(state.get("steps", 0)) + 1,
         })
 
     async def _decide_after_observation(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
+        # 具体栈序列已有确定性演算：直接收尾，避免模型再选择“让学生预测”而空转。
+        if (state.get("decision") or {}).get("name") == "simulate_example":
+            tool_result = state.get("tool_result") or {}
+            if tool_result.get("algorithm") == "stack":
+                return self._finish_stack(state)
         observation = state.get("last_observation")
         if observation is None:
             if state.get("tool_error") is not None:
@@ -256,6 +271,22 @@ class P4TeachingRuntime(TeachingRuntime):
             **state, "tool_result": None, "expert_result": None, "tool_error": None,
             "last_observation": observation,
         })
+
+    def _finish_stack(self, state: RuntimeGraphState) -> RuntimeGraphState:
+        steps = list((state.get("tool_result") or {}).get("steps") or [])
+        lines = [f"{index}. {step.get('text', '')}" for index, step in enumerate(steps, 1)]
+        popped = [step.get("popped") for step in steps if step.get("popped") is not None]
+        last_stack = steps[-1].get("stack") if steps else []
+        text = "按后进先出逐步演算：\n" + "\n".join(lines)
+        if len(popped) >= 2:
+            text += f"\n因此第二次出栈的是 {popped[1]}；两次出栈后栈里还剩 {last_stack}。"
+        elif popped:
+            text += f"\n本次出栈的是 {popped[0]}；当前栈里还剩 {last_stack}。"
+        return {**state, "phase": "decided", "decision": {
+            "kind": "finish", "text": text,
+            "artifact_type": "teaching_response", "artifact_status": "validated",
+            "artifact": state.get("artifact"),
+        }}
 
     async def _personalization_enabled(self, student: int) -> bool:
         preference = await self.db.get(UserPreference, student)

@@ -109,6 +109,24 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("turn_finished", types)
         self.assertTrue(self.coordinator.payloads[0]["teaching_state"])
 
+    async def test_stack_sequence_preflight_uses_deterministic_tool(self):
+        runtime = await self.runtime([
+            {"kind": "finish", "strategy": "finish", "reply": "栈题已完成。"},
+        ])
+        accepted = await self.accept(
+            runtime, "p4-stack",
+            "依次把 A、B、C 压入栈，然后连续出栈两次。第二次出栈的是谁？栈里还剩什么？",
+        )
+        snapshot = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(snapshot.status.value, "finished", snapshot.result)
+        state = await runtime.teaching_state(101, 10)
+        self.assertTrue(any(item["kind"] == "simulate_example" for item in state["evidence"]))
+        self.assertGreaterEqual(state["budget"]["tool_calls"], 1)
+        # 确定性前置 + 确定性收尾：模型不再决定或空转。
+        self.assertEqual(len(self.coordinator.payloads), 0)
+        self.assertIn("第二次出栈的是 B", snapshot.result["text"])
+        self.assertIn("A", snapshot.result["text"])
+
     async def test_wait_learner_answer_then_resume(self):
         runtime = await self.runtime([
             {
