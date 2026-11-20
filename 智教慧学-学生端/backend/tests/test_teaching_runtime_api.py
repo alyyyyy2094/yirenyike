@@ -147,6 +147,14 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
                 f"/api/learning/workspace/runtime/turns/{turn_id}")).json()
             self.assertEqual(snapshot["status"], "finished", snapshot)
             self.assertEqual(snapshot["result"]["formal_effect"]["status"], "applied")
+            effect_id = snapshot["result"]["formal_effect"]["effect_id"]
+            effect = await self.client.get(f"/api/learning/workspace/runtime/effects/{effect_id}")
+            self.assertEqual(effect.status_code, 200, effect.text)
+            self.assertEqual(effect.json()["status"], "applied")
+            foreign_effect = await self.client.get(
+                f"/api/learning/workspace/runtime/effects/{effect_id}",
+                headers={"X-Test-Student": "102"})
+            self.assertEqual(foreign_effect.status_code, 404)
             foreign = await self.client.get(
                 f"/api/learning/workspace/runtime/turns/{turn_id}",
                 headers={"X-Test-Student": "102"})
@@ -164,6 +172,20 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
             })
         self.assertEqual(response.status_code, 403, response.text)
         self.assertEqual(response.json()["detail"]["code"], "WRITE_NOT_ENABLED")
+
+    async def test_activity_constraints_endpoint_is_owner_scoped(self):
+        await self.seed_run(version=3)
+        response = await self.client.get("/api/learning/workspace/runtime/activity-constraints",
+                                          params={"run_id": "http-p5-run"})
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["run_id"], "http-p5-run")
+        self.assertEqual(body["scope"], "binary_tree.inorder")
+        self.assertEqual(body["required_checks"], 2)
+        foreign = await self.client.get("/api/learning/workspace/runtime/activity-constraints",
+                                         params={"run_id": "http-p5-run"},
+                                         headers={"X-Test-Student": "102"})
+        self.assertEqual(foreign.status_code, 404)
 
     async def test_teaching_state_endpoint_is_owner_scoped(self):
         with patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True):

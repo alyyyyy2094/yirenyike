@@ -470,9 +470,12 @@ class P4TeachingRuntime(TeachingRuntime):
         data = state.get("tool_result") or {}
         summary = str(state.get("text") or "")
         ref = f"tool:{name}:{state.get('steps', 0)}"
-        add_evidence(teaching, kind=name, ref=ref, summary=summary[:600], data={
+        add_evidence(teaching, kind=name, ref=ref, summary=summary[:1200], data={
             key: value for key, value in data.items()
-            if key in {"section_uid", "section_name", "status", "source_count", "step_count"}
+            if key in {
+                "section_uid", "section_name", "status", "source_count", "step_count",
+                "algorithm", "wpl", "target", "distance", "found", "rule",
+            }
         })
         if name == "read_learning_evidence":
             errors = data.get("recent_errors") or []
@@ -480,8 +483,10 @@ class P4TeachingRuntime(TeachingRuntime):
                 teaching.focus_attempt_id = str(errors[0]["attempt_id"])[:64]
         state["teaching"] = dump_state(teaching)
         state["last_observation"] = {
-            "kind": "tool", "name": name, "ok": True, "summary": summary[:600],
+            "kind": "tool", "name": name, "ok": True, "summary": summary[:1200],
             "arguments": dict((state.get("decision") or {}).get("arguments") or {}),
+            "algorithm": data.get("algorithm"),
+            "status": data.get("status"),
             "artifact_id": (state.get("artifact") or {}).get("artifact_id"),
         }
         await self._save_teaching(turn, state, event={"kind": "tool", "name": name})

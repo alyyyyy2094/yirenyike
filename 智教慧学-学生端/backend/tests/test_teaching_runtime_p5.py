@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -17,6 +18,7 @@ from app.models.teaching_runtime import LearningTurnEffect
 from app.schemas.teaching_runtime import AcceptRuntimeTurn, RuntimeCommand
 from app.services.teaching_runtime.catalog import FIND_EXERCISE, FIND_REFERENCE, SIMULATE_EXAMPLE
 from app.services.teaching_runtime.contracts import GuardPolicy
+from app.services.learning_run_service import LearningRunService
 from app.services.teaching_runtime.p4.coordinator import build_step_input
 from app.services.teaching_runtime.p4.state import empty_state
 from app.services.teaching_runtime.p5.formal import FormalCommand, FormalCommandAdapter
@@ -149,6 +151,38 @@ class P5TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
             "action": "submit", "attempt_id": "attempt-1", "expected_version": 2, "answer": "C",
         })
         self.assertEqual(command.target_ref(), "attempt:attempt-1")
+        start = FormalCommand.model_validate({
+            "action": "start", "goal_session_id": "goal-1", "expected_turn": 2,
+        })
+        self.assertEqual(start.target_ref(), "goal:goal-1:2")
+
+    async def test_formal_start_uses_confirmed_route_and_original_goal(self):
+        session = SimpleNamespace(id="goal-1", course_id=10, original_goal="复习中序遍历")
+        confirmed = object()
+        step = SimpleNamespace(state="start", scope="node:6.3")
+        binding = SimpleNamespace(route=SimpleNamespace(next_step=step))
+        command = FormalCommand.model_validate({
+            "action": "start", "goal_session_id": "goal-1", "expected_turn": 2,
+            "action_option_id": "opt-1", "method": "inorder",
+        })
+        async with self.sessions() as db:
+            adapter = FormalCommandAdapter(db)
+            with patch("app.services.teaching_runtime.p5.formal.owned_session",
+                       new=AsyncMock(return_value=session)), \
+                 patch("app.services.teaching_runtime.p5.formal.current_confirmation",
+                       new=AsyncMock(return_value=confirmed)), \
+                 patch("app.services.teaching_runtime.p5.formal.bind_confirmed_route",
+                       new=AsyncMock(return_value=binding)), \
+                 patch.object(LearningRunService, "create",
+                              new=AsyncMock(return_value={"id": "run-new"})) as create:
+                result = await adapter._dispatch(101, SimpleNamespace(), command, "effect-start")
+            body = create.await_args.args[2]
+            self.assertEqual(result, {"id": "run-new"})
+            self.assertEqual(body.scope, "node:6.3")
+            self.assertEqual(body.goal, "复习中序遍历")
+            self.assertEqual(body.confirmed_goal.session_id, "goal-1")
+            self.assertEqual(body.confirmed_goal.version, 2)
+            self.assertEqual(body.confirmed_goal.action_option_id, "opt-1")
 
     async def test_cross_account_cannot_reuse_effect_id(self):
         await self.seed_run(version=3)

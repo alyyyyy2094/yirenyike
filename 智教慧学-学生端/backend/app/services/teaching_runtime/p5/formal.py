@@ -19,8 +19,13 @@ from sqlalchemy import select
 from app.models.learning_run import LearningCommand
 from app.models.teaching_runtime import LearningTurnEffect
 from app.schemas.learning_goal import ConfirmGoal
-from app.schemas.learning_run import ControlRun, RunCommand, SubmitAttempt
-from app.services.learning_confirmed_goal import confirm_goal
+from app.schemas.learning_run import ConfirmedGoalRef, ControlRun, CreateRun, RunCommand, SubmitAttempt
+from app.services.learning_confirmed_goal import (
+    bind_confirmed_route,
+    confirm_goal,
+    current_confirmation,
+    owned_session,
+)
 from app.services.learning_run_service import LearningRunService
 from app.services.teaching_runtime.p3.runtime import canonical_hash, utcnow
 
@@ -42,6 +47,7 @@ FormalAction = Literal[
     "replace",
     "retry_practice",
     "confirm_goal",
+    "start",
 ]
 RUN_ACTIONS = {"resume", "confirm", "pause", "end"}
 ATTEMPT_ACTIONS = {"submit", "help", "replace", "retry_practice"}
@@ -77,9 +83,9 @@ class FormalCommand(BaseModel):
                 raise ValueError(f"{self.action} 需要 attempt_id 与 expected_version")
             if self.action == "submit" and not self.answer:
                 raise ValueError("submit 需要 answer")
-        elif self.action == "confirm_goal":
+        elif self.action in {"confirm_goal", "start"}:
             if not self.goal_session_id or self.expected_turn is None:
-                raise ValueError("confirm_goal 需要 goal_session_id 与 expected_turn")
+                raise ValueError(f"{self.action} 需要 goal_session_id 与 expected_turn")
         return self
 
     def target_ref(self) -> str:
@@ -116,7 +122,7 @@ def _safe_result(action: str, value: Any) -> dict[str, Any]:
     """只保留可公开、可复核的状态摘要，不把答案/解析/提示写进账本。"""
     if not isinstance(value, dict):
         return {}
-    if action in {"resume", "confirm", "pause", "end", "replace", "retry_practice"}:
+    if action in {"resume", "confirm", "pause", "end", "replace", "retry_practice", "start"}:
         return {"run": _run_summary(value)}
     if action == "help":
         return {"run": _run_summary(value), "hint_available": bool(value.get("hint"))}
@@ -227,6 +233,32 @@ class FormalCommandAdapter:
         return self._public(effect)
 
     async def _dispatch(self, student: int, turn, command: FormalCommand, effect_id: str) -> Any:
+        if command.action == "start":
+            session = await owned_session(self.db, student, str(command.goal_session_id))
+            confirmed = await current_confirmation(self.db, session, int(command.expected_turn))
+            course = await self.runs._course(self.db, student, session.course_id)
+            binding = await bind_confirmed_route(
+                self.db, student, course, session.id, confirmed,
+            )
+            step = binding.route.next_step
+            if not step or step.state != "start":
+                raise HTTPException(409, "当前范围不能开始新任务，请按已确认路线的下一步继续")
+            body = CreateRun(
+                request_id=effect_id,
+                course_id=session.course_id,
+                goal=session.original_goal,
+                scope=step.scope,
+                scope_confirmed=True,
+                minutes=command.minutes,
+                planning_mode="agent",
+                confirmed_goal=ConfirmedGoalRef(
+                    session_id=session.id,
+                    version=int(command.expected_turn),
+                    action_option_id=command.action_option_id,
+                    method=command.method or None,
+                ),
+            )
+            return await self.runs.create(self.db, student, body)
         if command.action == "confirm_goal":
             return await confirm_goal(
                 self.db, student, str(command.goal_session_id),

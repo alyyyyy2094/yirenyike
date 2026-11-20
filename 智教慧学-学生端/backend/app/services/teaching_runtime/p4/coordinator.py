@@ -117,7 +117,7 @@ def normalize_decision(decision: TeachingDecision) -> TeachingDecision:
     """把明显的策略标签与动作对齐；不改变工具、专家和权限。"""
     if decision.kind == "tool" and decision.action is not None:
         name = decision.action.name
-        if name == "simulate_example" and decision.strategy not in ("predict", "recalculate", "contrast"):
+        if name in {"simulate_example", "compare_trace"} and decision.strategy not in ("predict", "recalculate", "contrast"):
             decision.strategy = "recalculate"
         elif name in {"read_learning_evidence", "read_visible_source", "find_reference"} and decision.strategy not in ("explain", "predict", "prerequisite"):
             decision.strategy = "explain"

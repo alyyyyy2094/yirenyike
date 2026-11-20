@@ -198,6 +198,118 @@ def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
     raise ValueError("partition_scheme 只支持 pit 或 lomuto")
 
 
+def binary_search_trace(values: list[int], target: int) -> list[dict]:
+    """闭区间、mid 向下取整的折半查找；保留每次比较的 low/high/mid。"""
+    if values != sorted(values):
+        raise ValueError("折半查找需要非降序数组。")
+    low, high = 0, len(values) - 1
+    steps: list[dict] = []
+    while low <= high:
+        mid = (low + high) // 2
+        value = values[mid]
+        if value == target:
+            relation = "等于目标，查找成功"
+        elif value < target:
+            relation = "小于目标，丢弃左半区"
+        else:
+            relation = "大于目标，丢弃右半区"
+        steps.append({
+            "number": len(steps) + 1, "low": low, "high": high, "mid": mid,
+            "value": value, "found": value == target,
+            "text": f"当前区间 [{low},{high}]，mid={mid}，比较 {value}：{relation}。",
+        })
+        if value == target:
+            return steps
+        if value < target:
+            low = mid + 1
+        else:
+            high = mid - 1
+    steps.append({
+        "number": len(steps) + 1, "low": low, "high": high, "mid": None,
+        "value": None, "found": False, "text": "区间为空，目标不在数组中。",
+    })
+    return steps
+
+
+def tree_traversal_sequences(root: str, children: dict[str, tuple[str | None, str | None]]) -> dict:
+    """返回先序/中序/后序序列和先序-中序首个差异；严格拒绝环和重复孩子。"""
+    nodes = dict(children)
+    labels = {root, *(node for pair in nodes.values() for node in pair if node is not None)}
+    for label in labels:
+        nodes.setdefault(label, (None, None))
+    seen: set[str] = set()
+    preorder: list[str] = []
+    inorder: list[str] = []
+    postorder: list[str] = []
+
+    # 三个顺序共用一次遍历结构，分别记录。
+    def collect(node: str | None, visiting_set: set[str]) -> None:
+        if node is None:
+            return
+        if node in visiting_set:
+            raise ValueError("二叉树存在环，不能进行遍历。")
+        visiting_set.add(node)
+        seen.add(node)
+        left, right = nodes[node]
+        preorder.append(node)
+        collect(left, visiting_set)
+        inorder.append(node)
+        collect(right, visiting_set)
+        postorder.append(node)
+        visiting_set.remove(node)
+
+    collect(root, set())
+    if seen != labels:
+        raise ValueError("存在从根节点不可达的节点。")
+    first = next(
+        (index for index, (a, b) in enumerate(zip(preorder, inorder)) if a != b),
+        None,
+    )
+    return {
+        "preorder": preorder,
+        "inorder": inorder,
+        "postorder": postorder,
+        "first_difference": (
+            {"index": first, "preorder": preorder[first], "inorder": inorder[first]}
+            if first is not None else None
+        ),
+    }
+
+
+def shortest_path_trace(
+    edges: list[tuple[str, str, int]], start: str, *, target: str | None = None,
+    method: str = "dijkstra", directed: bool = True,
+) -> dict:
+    """复用最短路径服务，返回逐步快照和起终点路径。"""
+    from app.services.learning_shortest_path import solve_graph
+
+    nodes = sorted({vertex for source, target_vertex, _ in edges for vertex in (source, target_vertex)} | {start})
+    if target is not None and target not in nodes:
+        raise ValueError("终点不在边表中。")
+    payload = [
+        {"source": source, "target": target_vertex, "weight": weight}
+        for source, target_vertex, weight in edges
+    ]
+    distances, routes, steps = solve_graph(nodes, payload, start, method, directed)
+    selected = target if target is not None else max(
+        (vertex for vertex in nodes if routes.get(vertex)),
+        key=lambda vertex: (distances[vertex], vertex),
+        default=None,
+    )
+    return {
+        "method": method,
+        "directed": directed,
+        "nodes": nodes,
+        "distances": {vertex: (None if distances[vertex] == float("inf") else int(distances[vertex])) for vertex in nodes},
+        "routes": routes,
+        "target": selected,
+        "distance": None if selected is None else (
+            None if distances[selected] == float("inf") else int(distances[selected])
+        ),
+        "steps": steps,
+    }
+
+
 def circular_queue_trace(capacity: int, operations: list[int | str | None]) -> list[dict]:
     """用计数器区分空满，None 表示出队。每一步保留独立的环形槽位快照。"""
     slots = [None] * capacity

@@ -119,11 +119,11 @@ class ArtifactDraft(BaseModel):
         if not isinstance(value, dict):
             return value
         data = dict(value.get("data") or {})
-        for key in ("title", "content", "key_points", "summary", "steps", "body", "sections"):
+        for key in ("title", "content", "key_points", "points", "summary", "steps", "body", "sections"):
             if key in value and key not in data:
                 data[key] = value[key]
         return {**{key: item for key, item in value.items()
-                   if key not in {"title", "content", "key_points", "summary", "steps", "body", "sections"}},
+                   if key not in {"title", "content", "key_points", "points", "summary", "steps", "body", "sections"}},
                 "data": data}
 
 
@@ -177,8 +177,11 @@ class TeachingStepDecision(BaseModel):
             raise ValueError("expert 决策缺少 expert")
         if self.kind == "wait" and self.wait is None:
             raise ValueError("wait 决策缺少 wait")
-        if self.kind in ("respond", "refuse") and not self.reply.strip():
-            raise ValueError(f"{self.kind} 决策缺少回复文本")
+        if self.kind == "refuse" and not self.reply.strip():
+            # 模型常把拒绝理由只写进 rationale；给出有界、无副作用的默认拒绝文本，避免整轮失败。
+            self.reply = "这个请求需要正式写入或超出当前只读范围，我不能直接执行；可以继续解释或核对当前学习内容。"
+        if self.kind == "respond" and not self.reply.strip():
+            raise ValueError("respond 决策缺少回复文本")
         if self.kind == "propose" and self.artifact is None:
             raise ValueError("propose 决策缺少 artifact")
         if self.kind == "finish" and not (self.reply.strip() or self.artifact):
@@ -201,7 +204,9 @@ PROMPT = """你是数据结构学习协调者。只返回一份 JSON，字段严
 - refuse：请求越权、需要正式写入或没有依据时使用，并说明原因。
 strategy 只能是 clarify、explain、predict、contrast、recalculate、prerequisite、practice、reflect、verify、finish。
 kind=tool 时：取证/读来源用 explain 或 prerequisite；读证据后预测用 predict；确定性演算用 recalculate；找练习用 practice。
-如果 section_uid 为空或 teaching_state.goal.scope 为空，不要调用 read_learning_evidence、read_visible_source；先 clarify，或做不依赖小节的只读复算。
+如果 section_uid 为空或 teaching_state.goal.scope 为空，不要调用 read_learning_evidence、read_visible_source；先 clarify，或做不依赖小节的只读复算/通用概念解释。
+学生给出具体边表、数组、容量、操作序列、树结构或权值并要求计算时，优先调用匹配的 simulate_example，不要凭记忆口算：栈 push/pop 用 stack；Dijkstra/最短路用 shortest_path；折半查找用 binary_search；先序/中序对照用 tree_traversal；学生已给检查点时优先用 compare_trace 只核对已记录步骤。
+通用概念题（例如 BFS 为什么用队列、访问标记与入队标记）没有小节时，可以直接用 explain/respond 解释；不要因为缺少 section_uid 而空转或反复追问。
 如果 last_observation 已经给出完整演算、证据或错误，不要用相同参数重复调用同一工具；直接核对已有结果、追问或收尾。
 相同 tool + arguments 一轮只能调用一次；后端会拒绝重复调用。
 kind=expert 时：诊断用 prerequisite；辅导用 explain 或 contrast；规划用 verify 或 prerequisite。

@@ -98,6 +98,25 @@ class LearningExposure(Base):
     created_at = Column(DateTime, nullable=False, server_default=func.now())
 
 
+class LearningPreviewExposure(Base):
+    """讨论/自测/回执预览的结构曝光；只保存签名，不保存题面或答案。"""
+    __tablename__ = "learning_preview_exposures"
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False, index=True)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id", ondelete="CASCADE"), nullable=False, index=True)
+    source_kind = Column(String(24), nullable=False)
+    source_id = Column(String(80), nullable=True)
+    section_uid = Column(String(160), nullable=True)
+    resource_id = Column(String(64), ForeignKey("learning_resources.id", ondelete="SET NULL"), nullable=True)
+    variant_signature = Column(String(200), nullable=False)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    __table_args__ = (
+        UniqueConstraint("stu_id", "course_id", "source_kind", "source_id", "variant_signature",
+                         name="uq_learning_preview_exposure"),
+        Index("ix_learning_preview_exposures_student", "stu_id", "course_id", "created_at"),
+    )
+
+
 class LearningAttempt(Base):
     __tablename__ = "learning_attempts"
     id = Column(String(64), primary_key=True)

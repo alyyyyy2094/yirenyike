@@ -778,7 +778,8 @@ class LearningRunService:
             total += resource.estimated_minutes
             if step["mode"] == "independent_check":
                 exposure = await db.get(LearningExposure, (run.stu_id, resource.id))
-                if exposure or resource.id in await exposed_review_resources(db, run.stu_id, run.course_id) or not variant(resource) or variant(resource) in shapes:
+                if (exposure or resource.id in await exposed_review_resources(db, run.stu_id, run.course_id)
+                        or not variant(resource) or variant(resource) in shapes):
                     raise HTTPException(409, "独立验证题已见、用过帮助或变式重复")
                 shapes.add(variant(resource))
         if total > run.minutes:

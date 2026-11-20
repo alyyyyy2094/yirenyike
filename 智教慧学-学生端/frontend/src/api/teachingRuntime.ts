@@ -6,8 +6,9 @@ export type RuntimeWaitKind = 'learner_answer' | 'clarification' | 'approval'
 export type RuntimeWaitStatus = 'open' | 'consumed' | 'expired'
 
 export interface RuntimeCommand {
-  kind: 'auto' | 'note' | 'read_learning_evidence' | 'read_visible_source'
-    | 'find_reference' | 'find_exercise' | 'simulate_example' | 'list_resumable_runs'
+  kind: 'auto' | 'note' | 'formal' | 'read_learning_evidence' | 'read_visible_source'
+    | 'find_reference' | 'find_exercise' | 'simulate_example' | 'compare_trace'
+    | 'list_resumable_runs'
   arguments: Record<string, unknown>
 }
 
@@ -110,6 +111,37 @@ export interface RuntimeCancelResult {
   cancel_requested: boolean
 }
 
+export interface RuntimeEffect {
+  effect_id: string
+  action: string
+  status: 'reserved' | 'applied' | 'failed' | 'unknown'
+  target_ref: string
+  result: Record<string, unknown>
+  error_code: string | null
+  error_message: string | null
+  created_at: string | null
+  finished_at: string | null
+}
+
+export interface RuntimeExposure {
+  source_kind: string
+  source_id: string | null
+  section_uid: string | null
+  variant_signature: string
+  created_at: string | null
+}
+
+export interface RuntimeActivityConstraints {
+  run_id: string
+  version: number
+  scope: string
+  status: string
+  policy: Record<string, unknown>
+  required_checks: number
+  started_prefix: string[]
+  frozen: boolean
+}
+
 export interface RuntimeTurnSummary {
   conversation_id: string
   turn_id: string
@@ -201,12 +233,22 @@ export const teachingRuntimeApi = {
 
   resume: (waitId: string, body: {
     request_id: string
-    answer: string
+    answer?: string
     answer_kind?: 'text' | 'prediction' | 'condition_correction' | 'choice'
     structured_answer?: Record<string, unknown>
     expected_revision?: number
+    approval?: boolean
   }) => request.post<RuntimeWaitResumed>(
     `${endpoint}/waits/${encodeURIComponent(waitId)}/resume`, body, { timeout: 20000 }),
+
+  effect: (effectId: string) =>
+    request.get<RuntimeEffect>(`${endpoint}/effects/${encodeURIComponent(effectId)}`),
+
+  exposures: (courseId: number, limit = 50) =>
+    request.get<RuntimeExposure[]>(`${endpoint}/exposures`, { params: { course_id: courseId, limit } }),
+
+  activityConstraints: (runId: string) =>
+    request.get<RuntimeActivityConstraints>(`${endpoint}/activity-constraints`, { params: { run_id: runId } }),
 
   cancel: (executionId: string, body: { request_id: string; expected_generation?: number }) =>
     request.post<RuntimeCancelResult>(

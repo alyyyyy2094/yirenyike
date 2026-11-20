@@ -54,6 +54,8 @@ const commandOptions: Array<{ value: RuntimeCommand['kind']; label: string; hint
   { value: 'find_reference', label: '查公开资料', hint: '{"query":"BFS"}' },
   { value: 'find_exercise', label: '查外部练习', hint: '{"section_code":"6.3"}' },
   { value: 'simulate_example', label: '确定性演算', hint: '{"algorithm":"bfs","edges":[["A","B"]],"start":"A"}' },
+  { value: 'compare_trace', label: '核对已记录步骤', hint: '{"algorithm":"bfs","edges":[["A","B"]],"start":"A","checkpoints":[{"step":3,"queue":["D"]}]}' },
+  { value: 'formal', label: '正式命令（P5）', hint: '{"action":"end","run_id":"run-...","expected_version":1}；start 用 {"action":"start","goal_session_id":"...","expected_turn":1}' },
   { value: 'list_resumable_runs', label: '查可续接任务', hint: '{}' },
 ]
 const currentHint = computed(() => commandOptions.find((item) => item.value === selectedKind.value)?.hint || '')

@@ -26,6 +26,7 @@ from app.services.learning_tool_service import (
     find_reference,
     simulate_example,
 )
+from app.services.learning_trace_evidence import TraceInput, compare_trace
 from app.services.learning_workspace_sections import (
     DiscussionSection,
     course_index,
@@ -196,6 +197,18 @@ class ExerciseOutput(BaseModel):
     exercises: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class TraceCompareOutput(BaseModel):
+    """检查点核对结果；差异只报告首个已记录字段，不补造未记录步骤。"""
+
+    model_config = ConfigDict(extra="allow")
+
+    status: str
+    algorithm: str
+    observed: int = 0
+    rule: str = ""
+    order: str = ""
+
+
 class ResumableRunsOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -238,6 +251,11 @@ class FindExerciseAdapter:
 class SimulateExampleAdapter:
     async def __call__(self, args: ExampleInput, ctx: ToolContext) -> dict[str, Any]:
         return simulate_example(args)
+
+
+class CompareTraceAdapter:
+    async def __call__(self, args: TraceInput, ctx: ToolContext) -> dict[str, Any]:
+        return compare_trace(args)
 
 
 class ReadVisibleSourceAdapter:
@@ -283,10 +301,22 @@ FIND_EXERCISE = ToolDefinition(
 SIMULATE_EXAMPLE = ToolDefinition(
     name="simulate_example",
     version="1.0.0",
-    description="确定性演算哈夫曼、BFS、循环队列或二叉树中序；只读、不计分。",
+    description="确定性演算哈夫曼、BFS、循环队列、栈、快排划分、二叉树遍历、折半查找或最短路径；只读、不计分。",
     scope=ToolScope.PUBLIC_CATALOG,
     input_model=ExampleInput,
     output_model=ExampleOutput,
+    read_only=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=8.0,
+)
+
+COMPARE_TRACE = ToolDefinition(
+    name="compare_trace",
+    version="1.0.0",
+    description="按学生已记录的步号/队列/队列下标/栈/已访问核对 BFS、循环队列或二叉树中序；只核对已记录步骤，不补造过程。",
+    scope=ToolScope.PUBLIC_CATALOG,
+    input_model=TraceInput,
+    output_model=TraceCompareOutput,
     read_only=True,
     guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
     timeout_seconds=8.0,
@@ -355,6 +385,7 @@ def build_readonly_executor(
         FIND_REFERENCE.name: (FIND_REFERENCE, FindReferenceAdapter()),
         FIND_EXERCISE.name: (FIND_EXERCISE, FindExerciseAdapter()),
         SIMULATE_EXAMPLE.name: (SIMULATE_EXAMPLE, SimulateExampleAdapter()),
+        COMPARE_TRACE.name: (COMPARE_TRACE, CompareTraceAdapter()),
         READ_LEARNING_EVIDENCE.name: (READ_LEARNING_EVIDENCE, LearningEvidenceAdapter(evidence_port)),
     }
     if source_port is not None:

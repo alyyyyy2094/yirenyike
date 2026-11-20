@@ -17,6 +17,7 @@ from app.services.learning_general_resources import _clean_textbook_body, expose
 from app.services.learning_goal_focus import FOCUSED_TARGETS, METHOD_NAMES, READING_ONLY_METHODS, known_focus_gaps
 from app.services.learning_goal_plan import METHODS, METHOD_SECTION
 from app.services.learning_goal_scope import _section_codes
+from app.services.learning_preview_exposure import record_preview_exposure
 from app.services.learning_target_service import build_index, explicit_section_titles, match_target
 from app.services.learning_verification_rules import generate_variants, has_verification_rule, method_rule_id
 
@@ -152,6 +153,15 @@ async def section_preview(db, course_id, student, section, request_id, *, worked
         return None
     if instance.answer not in instance.options:
         return None
+    await record_preview_exposure(
+        db,
+        student=student,
+        course_id=course_id,
+        source_kind="self_test_preview" if worked else "discussion_preview",
+        source_id=request_id,
+        section_uid=section.uid,
+        variant_signature=f"rule:{instance.signature}",
+    )
     prompt = {"question": instance.description, "options": [
         {"value": key, "text": value} for key, value in instance.options.items()
     ]}

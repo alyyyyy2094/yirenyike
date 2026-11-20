@@ -209,6 +209,15 @@ class TeachingRuntimeP3Tests(unittest.IsolatedAsyncioTestCase):
         ), ctx)
         self.assertTrue(runs.ok, runs.error)
         self.assertEqual(runs.data["runs"][0]["id"], "run-1")
+        trace = await executor.execute(ToolCall(
+            tool_call_id="c-trace", name="compare_trace", version="1.0.0",
+            arguments={
+                "algorithm": "bfs", "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
+                "start": "A", "checkpoints": [{"step": 3, "queue": ["D"]}],
+            },
+        ), ctx)
+        self.assertTrue(trace.ok, trace.error)
+        self.assertEqual((trace.data["status"], trace.data["expected"]), ("difference", ["B"]))
         denied = await executor.execute(ToolCall(
             tool_call_id="c-denied", name="read_visible_source", version="1.0.0",
             arguments={"course_id": 10, "section_uid": "other"},

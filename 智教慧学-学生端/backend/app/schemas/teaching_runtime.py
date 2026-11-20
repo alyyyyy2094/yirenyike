@@ -1,6 +1,7 @@
 """教学运行时 P3 HTTP 契约：接收输入、快照、等待恢复、取消与事件分页。"""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -16,6 +17,7 @@ RuntimeCommandKind = Literal[
     "find_reference",
     "find_exercise",
     "simulate_example",
+    "compare_trace",
     "list_resumable_runs",
 ]
 
@@ -124,6 +126,22 @@ class RuntimeWaitResumed(BaseModel):
     status: TurnStatus
     revision: int = Field(default=0, ge=0)
     idempotent: bool = False
+
+
+class RuntimeEffect(BaseModel):
+    """正式命令效果账本的公开只读视图；不返回题面、答案或解析。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    effect_id: str
+    action: str
+    status: str
+    target_ref: str
+    result: dict[str, Any] = Field(default_factory=dict)
+    error_code: str | None = None
+    error_message: str | None = None
+    created_at: datetime | None = None
+    finished_at: datetime | None = None
 
 
 class RuntimeCancelResult(BaseModel):

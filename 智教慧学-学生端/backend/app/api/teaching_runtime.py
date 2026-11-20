@@ -9,16 +9,21 @@ from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import async_session, get_db
 from app.core.deps import get_current_user
+from app.models.learning_run import LearningActivity, LearningPreviewExposure, LearningRun
+from app.models.teaching_runtime import LearningTurnEffect
+from app.services.learning_topics import policy_for, required_checks
 from app.schemas.teaching_runtime import (
     AcceptRuntimeTurn,
     CancelRuntimeExecution,
     ResumeRuntimeWait,
     RuntimeCancelResult,
+    RuntimeEffect,
     RuntimeTurnAccepted,
     RuntimeTurnSnapshot,
     RuntimeTurnSummary,
@@ -86,6 +91,75 @@ async def read_runtime_turn(
     db: AsyncSession = Depends(get_db),
 ):
     return await build_teaching_runtime(db).snapshot(user["id"], turn_id)
+
+
+@router.get("/workspace/runtime/effects/{effect_id}", response_model=RuntimeEffect)
+async def read_runtime_effect(
+    effect_id: str,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    row = (await db.execute(select(LearningTurnEffect).where(
+        LearningTurnEffect.id == effect_id,
+        LearningTurnEffect.stu_id == user["id"],
+    ))).scalars().first()
+    if row is None:
+        raise HTTPException(404, "效果不存在或不可访问")
+    return {
+        "effect_id": row.id,
+        "action": row.action,
+        "status": row.status,
+        "target_ref": row.target_ref,
+        "result": dict(row.result or {}),
+        "error_code": row.error_code,
+        "error_message": row.error_message,
+        "created_at": row.created_at,
+        "finished_at": row.finished_at,
+    }
+
+
+@router.get("/workspace/runtime/exposures")
+async def list_runtime_exposures(
+    course_id: int = Query(gt=0, lt=2**63),
+    limit: int = Query(default=50, ge=1, le=100),
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    rows = (await db.execute(select(LearningPreviewExposure).where(
+        LearningPreviewExposure.stu_id == user["id"],
+        LearningPreviewExposure.course_id == course_id,
+    ).order_by(LearningPreviewExposure.created_at.desc()).limit(limit))).scalars().all()
+    return [{
+        "source_kind": row.source_kind,
+        "source_id": row.source_id,
+        "section_uid": row.section_uid,
+        "variant_signature": row.variant_signature,
+        "created_at": row.created_at,
+    } for row in rows]
+
+
+@router.get("/workspace/runtime/activity-constraints")
+async def read_activity_constraints(
+    run_id: str = Query(min_length=1, max_length=64),
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    run = await db.get(LearningRun, run_id)
+    if run is None or run.stu_id != user["id"]:
+        raise HTTPException(404, "任务不存在或不可访问")
+    prefix = (await db.execute(select(LearningActivity.mode).where(
+        LearningActivity.run_id == run.id,
+    ).order_by(LearningActivity.position))).scalars().all()
+    return {
+        "run_id": run.id,
+        "version": run.version,
+        "scope": run.scope,
+        "status": run.status,
+        "policy": policy_for(run),
+        "required_checks": required_checks(run),
+        "started_prefix": list(prefix),
+        "frozen": bool((run.planning_input or {}).get("context", {}).get("completion_policy")),
+    }
 
 
 @router.get("/workspace/runtime/teaching-state")

@@ -100,12 +100,23 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
         decision = dict(
             DECISION, kind="propose", strategy="explain", wait=None,
             artifact={"type": "teaching_response", "title": "层次访问",
-                      "content": "队列先进先出", "key_points": ["逐层"]},
+                      "content": "队列先进先出", "key_points": ["逐层"],
+                      "points": ["先发现先扩展"]},
         )
         fake.complete.return_value = Completion(__import__("json").dumps(decision), 30, 12)
         result = await decide_teaching_step(self.settings, inputs, fake)
         self.assertEqual(result["decision"]["artifact"]["data"]["title"], "层次访问")
         self.assertEqual(result["decision"]["artifact"]["data"]["key_points"], ["逐层"])
+        self.assertEqual(result["decision"]["artifact"]["data"]["points"], ["先发现先扩展"])
+
+    async def test_refuse_without_reply_gets_bounded_default_text(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(DECISION, kind="refuse", strategy="clarify", wait=None, reply="")
+        fake.complete.return_value = Completion(__import__("json").dumps(decision), 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["kind"], "refuse")
+        self.assertIn("只读范围", result["decision"]["reply"])
 
     async def test_tool_without_action_but_with_reply_becomes_respond(self):
         inputs = TeachingStepInput.model_validate(PAYLOAD)
