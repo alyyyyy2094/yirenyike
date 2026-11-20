@@ -1,8 +1,10 @@
 # 更新日志
 
+- fix（2026-11-21）：新增 A405 栈题确定性前置 `p4/preflight.py`：明确 push/pop 序列直接调用 `simulate_example stack` 并由确定性演算收尾，不再让模型二次选择等待；栈 smoke `finished`、0 模型调用。v9 p4-single 43/54、栈 3/3；证据不足题人工复核 6/6（机器 0/4 为关键词假阴性）。A505 真实端到端受隔离库 AGE 图不可用阻塞。
+
 - test（2026-11-21）：A405 v8 真实 `deepseek-flash` 复跑（隔离库 051）：旧工作台 6/54、P4 单协调者 **45/54**（13/14 终答，仅栈等待）、P4 同配置复跑 41/54（2 例 `MODEL_UNAVAILABLE`、1 等待）；中序 7/7、Dijkstra 5/5、BFS 标记 3/3、概念 6/6，栈仍不稳定；禁止项 0、专家调用 0。v8 盲评包已生成未评分。
 
-- feat（2026-11-21）：P5/A503/A504 增量：迁移 051 新增 `learning_preview_exposures`，讨论/自测/回执预览只记结构签名并进入独立验证排除；`formal:start` 接已确认路线建任务；新增 `GET effects/{id}`、`exposures`、`activity-constraints`；只读演算新增 `compare_trace`、折半查找、最短路径、先序/中序对照与 Huffman WPL，修复 `artifact.points` 顶层字段和 `refuse` 缺文本。后端 1160/17 跳过、Agent 227、前端 279、`vue-tsc`、文档自检通过；A505 完整端到端、前端正式命令表单与真实模型未完成。
+- feat（2026-11-21）：P5/A503/A504 增量：迁移 051 新增 `learning_preview_exposures`，讨论/自测/回执预览只记结构签名并进入独立验证排除；`formal:start` 接已确认路线建任务；新增 `GET effects/{id}`、`exposures`、`activity-constraints`；只读演算新增 `compare_trace`、折半查找、最短路径、先序/中序对照与 Huffman WPL，修复 `artifact.points` 顶层字段和 `refuse` 缺文本。后端 1165/17 跳过、Agent 227、前端 279、`vue-tsc`、文档自检通过；A505 完整端到端、前端正式命令表单与真实模型未完成。
 
 - docs（2026-11-20）：A405 完成 GPT/DeepSeek 双评揭盲汇总：P4 单协调者 4.14/6、旧工作台 1.79/6、P4 同配置复跑 2.54/6；中序退化、Dijkstra/BFS 标记/栈缺口和 5 等待/2 失败已列入修复，专家调用 0，真人教师审校仍未完成。新增 `docs/audits/教学AgentP4-A405-AI双评审计-2026-11-20.md`。
 
