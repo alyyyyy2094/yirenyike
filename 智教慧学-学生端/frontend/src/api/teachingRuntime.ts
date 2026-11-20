@@ -1,0 +1,237 @@
+import request from '@/utils/request'
+import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
+
+export type RuntimeTurnStatus = 'accepted' | 'running' | 'waiting' | 'finished' | 'failed' | 'cancelled'
+export type RuntimeWaitKind = 'learner_answer' | 'clarification' | 'approval'
+export type RuntimeWaitStatus = 'open' | 'consumed' | 'expired'
+
+export interface RuntimeCommand {
+  kind: 'auto' | 'note' | 'read_learning_evidence' | 'read_visible_source'
+    | 'find_reference' | 'find_exercise' | 'simulate_example' | 'list_resumable_runs'
+  arguments: Record<string, unknown>
+}
+
+export interface RuntimeWait {
+  wait_id: string
+  kind: RuntimeWaitKind
+  status: RuntimeWaitStatus
+  prompt: string
+  binding: Record<string, unknown>
+  expires_at: string | null
+  consumed_by_turn: string | null
+}
+
+export interface RuntimeArtifact {
+  artifact_id: string
+  type: string
+  version: string
+  status: 'draft' | 'validated' | 'submitted' | 'stale'
+  source_refs: string[]
+  dependency_refs: string[]
+  data: Record<string, unknown>
+}
+
+export interface RuntimeTurnSnapshot {
+  conversation_id: string
+  turn_id: string
+  course_id: number
+  status: RuntimeTurnStatus
+  revision: number
+  generation: number
+  execution_id: string | null
+  wait: RuntimeWait | null
+  artifacts: RuntimeArtifact[]
+  last_event_seq: number
+  event_floor: number
+  error: Record<string, unknown> | null
+  result: Record<string, unknown> | null
+  cancel_requested: boolean
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface RuntimeTurnAccepted {
+  conversation_id: string
+  turn_id: string
+  status: RuntimeTurnStatus
+  revision: number
+  last_event_seq: number
+  idempotent: boolean
+}
+
+export interface RuntimeWaitResumed {
+  conversation_id: string
+  turn_id: string
+  previous_turn_id: string
+  wait_id: string
+  status: RuntimeTurnStatus
+  revision: number
+  idempotent: boolean
+}
+
+export interface RuntimeCancelResult {
+  turn_id: string
+  execution_id: string | null
+  status: RuntimeTurnStatus
+  generation: number
+  cancel_requested: boolean
+}
+
+export interface RuntimeTurnSummary {
+  conversation_id: string
+  turn_id: string
+  status: RuntimeTurnStatus
+  kind: string
+  message: string
+  revision: number
+  created_at: string | null
+  updated_at: string | null
+  last_event_seq: number
+  wait_id: string | null
+}
+
+export interface RuntimeEvent {
+  protocol_version: string
+  conversation_id: string
+  turn_id: string
+  execution_id: string | null
+  seq: number
+  type: string
+  created_at: string | null
+  data: Record<string, unknown>
+  id: string
+}
+
+export interface RuntimeEventPage {
+  conversation_id: string
+  turn_id: string
+  events: RuntimeEvent[]
+  last_seq: number
+  event_floor: number
+  terminal: boolean
+}
+
+export class RuntimeApiError extends Error {
+  status: number
+  code: string
+
+  constructor(message: string, status: number, code: string) {
+    super(message)
+    this.name = 'RuntimeApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+const endpoint = '/learning/workspace/runtime'
+
+async function detailError(response: Response): Promise<RuntimeApiError> {
+  let code = 'INTERNAL'
+  let message = `请求失败（${response.status}）`
+  try {
+    const payload = await response.json()
+    const detail = payload?.detail ?? payload
+    if (typeof detail === 'string') message = detail
+    else if (detail && typeof detail === 'object') {
+      code = String(detail.code ?? code)
+      message = String(detail.message ?? message)
+    }
+  } catch {
+    // 保留状态码兜底文案。
+  }
+  return new RuntimeApiError(message, response.status, code)
+}
+
+export const teachingRuntimeApi = {
+  accept: (body: {
+    course_id: number
+    request_id: string
+    message?: string
+    command?: RuntimeCommand
+    expected_revision?: number
+  }) => request.post<RuntimeTurnAccepted>(`${endpoint}/turns`, body, { timeout: 20000 }),
+
+  list: (courseId: number, limit = 20) =>
+    request.get<RuntimeTurnSummary[]>(`${endpoint}/turns`, { params: { course_id: courseId, limit } }),
+
+  snapshot: (turnId: string) =>
+    request.get<RuntimeTurnSnapshot>(`${endpoint}/turns/${encodeURIComponent(turnId)}`),
+
+  events: (turnId: string, afterSeq = 0) =>
+    request.get<RuntimeEventPage>(`${endpoint}/turns/${encodeURIComponent(turnId)}/events`, {
+      params: { after_seq: afterSeq, follow: false },
+    }),
+
+  resume: (waitId: string, body: {
+    request_id: string
+    answer: string
+    expected_revision?: number
+  }) => request.post<RuntimeWaitResumed>(
+    `${endpoint}/waits/${encodeURIComponent(waitId)}/resume`, body, { timeout: 20000 }),
+
+  cancel: (executionId: string, body: { request_id: string; expected_generation?: number }) =>
+    request.post<RuntimeCancelResult>(
+      `${endpoint}/executions/${encodeURIComponent(executionId)}/cancel`, body, { timeout: 20000 }),
+
+  remove: (turnId: string) =>
+    request.delete<{ deleted: boolean; turn_id: string }>(
+      `${endpoint}/turns/${encodeURIComponent(turnId)}`),
+}
+
+/**
+ * 用 fetch 读取 SSE；不能把令牌放 URL。返回的 Promise 在流结束、主动 abort
+ * 或账号切换时 resolve；HTTP 错误抛 RuntimeApiError（含 CURSOR_EXPIRED）。
+ */
+export async function streamRuntimeEvents(
+  turnId: string,
+  afterSeq: number,
+  onEvent: (event: RuntimeEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const snapshot = accountSnapshot()
+  const headers: Record<string, string> = { Accept: 'text/event-stream' }
+  if (snapshot.token) headers.Authorization = `Bearer ${snapshot.token}`
+  const response = await fetch(
+    `/api${endpoint}/turns/${encodeURIComponent(turnId)}/events?after_seq=${afterSeq}&follow=true`,
+    { headers, cache: 'no-store', signal },
+  )
+  if (!response.ok) throw await detailError(response)
+  if (!response.body) return
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    if (!isCurrentAccount(snapshot)) {
+      await reader.cancel()
+      throw new RuntimeApiError('账号已切换，已停止当前事件流。', 401, 'AUTH_REQUIRED')
+    }
+    buffer += decoder.decode(value, { stream: true })
+    let boundary = buffer.indexOf('\n\n')
+    while (boundary >= 0) {
+      const frame = buffer.slice(0, boundary)
+      buffer = buffer.slice(boundary + 2)
+      const dataLines = frame.split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trim())
+      if (dataLines.length) {
+        try {
+          const event = JSON.parse(dataLines.join('\n')) as RuntimeEvent
+          if (event && typeof event.type === 'string') onEvent(event)
+        } catch {
+          // 忽略无法解析的保活/框架行。
+        }
+      }
+      boundary = buffer.indexOf('\n\n')
+    }
+  }
+}
+
+export function runtimeRequestId(prefix = 'runtime'): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}

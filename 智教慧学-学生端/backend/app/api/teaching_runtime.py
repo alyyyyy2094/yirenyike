@@ -1,0 +1,190 @@
+"""教学运行时 P3 HTTP 入口：接收、快照、事件流、等待恢复、取消与删除。"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from collections.abc import AsyncIterator
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.database import async_session, get_db
+from app.core.deps import get_current_user
+from app.schemas.teaching_runtime import (
+    AcceptRuntimeTurn,
+    CancelRuntimeExecution,
+    ResumeRuntimeWait,
+    RuntimeCancelResult,
+    RuntimeTurnAccepted,
+    RuntimeTurnSnapshot,
+    RuntimeTurnSummary,
+    RuntimeWaitResumed,
+)
+from app.services.teaching_runtime.p3.runtime import TeachingRuntime
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+_TASKS: set[asyncio.Task] = set()
+
+
+async def _run_turn(turn_id: str) -> None:
+    try:
+        async with async_session() as db:
+            await TeachingRuntime(db).run_turn(turn_id)
+    except Exception:
+        logger.exception("teaching_runtime_background_failed turn_id=%s", turn_id)
+
+
+def _spawn(turn_id: str) -> None:
+    task = asyncio.create_task(_run_turn(turn_id), name=f"teaching-turn-{turn_id}")
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+def _sse(event: dict) -> str:
+    return (
+        f"id: {event.get('seq', 0)}\n"
+        f"event: {event.get('type', 'message')}\n"
+        f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+    )
+
+
+@router.post("/workspace/runtime/turns", response_model=RuntimeTurnAccepted)
+async def accept_runtime_turn(
+    data: AcceptRuntimeTurn,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    runtime = TeachingRuntime(db)
+    accepted = await runtime.accept_turn(user["id"], data)
+    if not accepted.idempotent:
+        if settings.TEACHING_RUNTIME_INLINE_RUN:
+            await runtime.run_turn(accepted.turn_id)
+        else:
+            _spawn(accepted.turn_id)
+    return accepted
+
+
+@router.get("/workspace/runtime/turns", response_model=list[RuntimeTurnSummary])
+async def list_runtime_turns(
+    course_id: int = Query(gt=0, lt=2**63),
+    limit: int = Query(default=20, ge=1, le=50),
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await TeachingRuntime(db).list_turns(user["id"], course_id, limit=limit)
+
+
+@router.get("/workspace/runtime/turns/{turn_id}", response_model=RuntimeTurnSnapshot)
+async def read_runtime_turn(
+    turn_id: str,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await TeachingRuntime(db).snapshot(user["id"], turn_id)
+
+
+@router.get("/workspace/runtime/turns/{turn_id}/events")
+async def stream_runtime_events(
+    turn_id: str,
+    after_seq: int = Query(default=0, ge=0),
+    follow: bool = Query(default=True),
+    last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    runtime = TeachingRuntime(db)
+    if last_event_id:
+        try:
+            after_seq = max(after_seq, int(last_event_id))
+        except ValueError:
+            pass
+    page = await runtime.event_page(user["id"], turn_id, after_seq)
+    if not follow:
+        return page
+
+    async def generate() -> AsyncIterator[str]:
+        seq = after_seq
+        started = time.monotonic()
+        last_yield = started
+        # 初次订阅已读取过一页，先把已有事件发出，再进入增量轮询。
+        pending = page
+        while True:
+            try:
+                for event in pending.events:
+                    seq = max(seq, int(event["seq"]))
+                    yield _sse(event)
+                    last_yield = time.monotonic()
+                if pending.terminal:
+                    return
+                if time.monotonic() - started > settings.TEACHING_RUNTIME_FOLLOW_TIMEOUT_SECONDS:
+                    yield ": follow-timeout\n\n"
+                    return
+                if time.monotonic() - last_yield > 15:
+                    yield ": keep-alive\n\n"
+                    last_yield = time.monotonic()
+                await asyncio.sleep(0.4)
+                pending = await runtime.event_page(user["id"], turn_id, seq)
+            except asyncio.CancelledError:
+                raise
+            except HTTPException as exc:
+                code = "INTERNAL"
+                message = str(exc.detail)
+                if isinstance(exc.detail, dict):
+                    code = str(exc.detail.get("code", code))
+                    message = str(exc.detail.get("message", message))
+                yield _sse({
+                    "type": "error", "seq": seq, "created_at": None,
+                    "data": {"code": code, "message": message},
+                })
+                return
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+@router.post("/workspace/runtime/waits/{wait_id}/resume", response_model=RuntimeWaitResumed)
+async def resume_runtime_wait(
+    wait_id: str,
+    data: ResumeRuntimeWait,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    runtime = TeachingRuntime(db)
+    resumed = await runtime.resume_wait(user["id"], wait_id, data)
+    if not resumed.idempotent:
+        if settings.TEACHING_RUNTIME_INLINE_RUN:
+            await runtime.run_turn(resumed.turn_id)
+        else:
+            _spawn(resumed.turn_id)
+    return resumed
+
+
+@router.post("/workspace/runtime/executions/{execution_id}/cancel", response_model=RuntimeCancelResult)
+async def cancel_runtime_execution(
+    execution_id: str,
+    data: CancelRuntimeExecution,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await TeachingRuntime(db).cancel_execution(user["id"], execution_id, data)
+
+
+@router.delete("/workspace/runtime/turns/{turn_id}")
+async def delete_runtime_turn(
+    turn_id: str,
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await TeachingRuntime(db).delete_turn(user["id"], turn_id)

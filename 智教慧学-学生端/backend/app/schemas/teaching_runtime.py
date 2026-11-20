@@ -1,0 +1,151 @@
+"""教学运行时 P3 HTTP 契约：接收输入、快照、等待恢复、取消与事件分页。"""
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.services.teaching_runtime.contracts import ArtifactRef, TurnStatus, WaitSpec
+
+RuntimeCommandKind = Literal[
+    "auto",
+    "note",
+    "read_learning_evidence",
+    "read_visible_source",
+    "find_reference",
+    "find_exercise",
+    "simulate_example",
+    "list_resumable_runs",
+]
+
+
+class RuntimeCommand(BaseModel):
+    """显式只读动作；`auto` 才交给模型步决定，不从消息关键词猜工具。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: RuntimeCommandKind = "auto"
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class AcceptRuntimeTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: str = Field(min_length=1, max_length=100)
+    course_id: int | None = Field(default=None, gt=0, lt=2**63)
+    conversation_id: str | None = Field(default=None, min_length=1, max_length=64)
+    message: str = Field(default="", max_length=4000)
+    command: RuntimeCommand | None = None
+    expected_revision: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def require_course_or_conversation(self):
+        if self.course_id is None and not self.conversation_id:
+            raise ValueError("course_id 与 conversation_id 至少提供一个")
+        return self
+
+
+class ResumeRuntimeWait(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: str = Field(min_length=1, max_length=100)
+    answer: str = Field(default="", max_length=4000)
+    expected_revision: int | None = Field(default=None, ge=0)
+    approval: bool | None = None
+
+
+class CancelRuntimeExecution(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: str = Field(min_length=1, max_length=100)
+    expected_generation: int | None = Field(default=None, ge=0)
+
+
+class RuntimeArtifact(ArtifactRef):
+    """在合同 ArtifactRef 上附带可展示数据；正式回执仍只由业务命令产生。"""
+
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class RuntimeWait(WaitSpec):
+    pass
+
+
+class RuntimeTurnSnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str
+    turn_id: str
+    course_id: int
+    status: TurnStatus
+    revision: int = Field(default=0, ge=0)
+    generation: int = Field(default=0, ge=0)
+    execution_id: str | None = None
+    wait: RuntimeWait | None = None
+    artifacts: tuple[RuntimeArtifact, ...] = ()
+    last_event_seq: int = Field(default=0, ge=0)
+    event_floor: int = Field(default=0, ge=0)
+    error: dict[str, Any] | None = None
+    result: dict[str, Any] | None = None
+    cancel_requested: bool = False
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class RuntimeTurnAccepted(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str
+    turn_id: str
+    status: TurnStatus
+    revision: int = Field(default=0, ge=0)
+    last_event_seq: int = Field(default=0, ge=0)
+    idempotent: bool = False
+
+
+class RuntimeWaitResumed(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str
+    turn_id: str
+    previous_turn_id: str
+    wait_id: str
+    status: TurnStatus
+    revision: int = Field(default=0, ge=0)
+    idempotent: bool = False
+
+
+class RuntimeCancelResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    turn_id: str
+    execution_id: str | None = None
+    status: TurnStatus
+    generation: int = Field(default=0, ge=0)
+    cancel_requested: bool = False
+
+
+class RuntimeEventPage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str
+    turn_id: str
+    events: list[dict[str, Any]] = Field(default_factory=list)
+    last_seq: int = Field(default=0, ge=0)
+    event_floor: int = Field(default=0, ge=0)
+    terminal: bool = False
+
+
+class RuntimeTurnSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str
+    turn_id: str
+    status: TurnStatus
+    kind: str
+    message: str = ""
+    revision: int = Field(default=0, ge=0)
+    created_at: str | None = None
+    updated_at: str | None = None
+    last_event_seq: int = Field(default=0, ge=0)
+    wait_id: str | None = None
