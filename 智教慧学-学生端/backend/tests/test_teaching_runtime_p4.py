@@ -167,6 +167,26 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("expert_started", types)
         self.assertIn("expert_finished", types)
 
+    async def test_tree_inorder_simulation_is_readonly(self):
+        runtime = await self.runtime([
+            {
+                "kind": "tool", "strategy": "recalculate", "rationale": "中序遍历确定性复算",
+                "action": {"name": "simulate_example", "arguments": {
+                    "algorithm": "tree_inorder", "root": "A",
+                    "children": {"A": {"left": "B", "right": "C"},
+                                 "B": {"left": None, "right": None},
+                                 "C": {"left": None, "right": None}},
+                }},
+            },
+            {"kind": "finish", "strategy": "finish", "reply": "中序遍历为 B、A、C。"},
+        ])
+        accepted = await self.accept(runtime, "p4-tree", "核对中序遍历")
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        artifact = next(item for item in done.artifacts if item.type == "simulate_example")
+        self.assertGreaterEqual(len(artifact.data["steps"]), 5)
+        self.assertEqual(done.result["text"], "中序遍历为 B、A、C。")
+
     async def test_expert_is_only_called_when_needed(self):
         expert = FakeExpertPort({"diagnosis": {"proposal": {"summary": "暂定：入队标记混用"}}})
         runtime = await self.runtime([

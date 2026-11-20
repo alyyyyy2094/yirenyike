@@ -1207,9 +1207,26 @@ class TeachingRuntime:
             exercises = data.get("exercises") or []
             text = f"已核对来源的练习题型 {len(exercises)} 条。"
         elif name == "simulate_example":
-            text = f"{data.get('description', '')}\n\n" + "\n".join(
-                f"{index}. {step.get('text', '')}" for index, step in enumerate((data.get("steps") or [])[:8], 1)
-            )
+            if data.get("algorithm") == "tree_inorder":
+                lines = []
+                for index, step in enumerate((data.get("steps") or [])[:8], 1):
+                    lines.append(
+                        f"{index}. {step.get('action', '')} {step.get('node', '')}；"
+                        f"栈={step.get('stack', [])}；已访问={step.get('visited', [])}"
+                    )
+                text = f"{data.get('description', '')}\n\n" + "\n".join(lines)
+            elif data.get("algorithm") == "circular_queue":
+                lines = []
+                for index, step in enumerate((data.get("steps") or [])[:8], 1):
+                    lines.append(
+                        f"{index}. {step.get('text', '')}；front={step.get('front')}、"
+                        f"rear={step.get('rear')}、count={step.get('count')}"
+                    )
+                text = f"{data.get('description', '')}\n\n" + "\n".join(lines)
+            else:
+                text = f"{data.get('description', '')}\n\n" + "\n".join(
+                    f"{index}. {step.get('text', '')}" for index, step in enumerate((data.get("steps") or [])[:8], 1)
+                )
         elif name == "read_visible_source":
             text = str(data.get("content") or "")
         elif name == "list_resumable_runs":

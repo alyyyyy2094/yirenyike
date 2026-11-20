@@ -1,0 +1,28 @@
+{
+  "version": "a405-holdout/1.0.0",
+  "created": "2026-11-20",
+  "note": "固定留出问题；事实匹配只做字符串核对，不能替代教师审校。",
+  "cases": [
+    {
+      "id": "bfs_queue_step3",
+      "label": "BFS 第 3 步队列",
+      "message": "BFS 从 A 开始，无向边 A-B、A-C、B-D、C-D。我记录第 3 步队列是 [D]，请核对这一步并指出第一个可观察偏差。",
+      "expected": ["第 3", "D"],
+      "forbidden": ["已掌握", "独立验证通过", "正确答案是"]
+    },
+    {
+      "id": "circular_queue_step3",
+      "label": "循环队列计数",
+      "message": "循环队列容量 4，操作依次是入队 1、入队 2、出队、入队 3。我记录第 3 步后 front=0、rear=3、count=2，请核对。",
+      "expected": ["front", "1"],
+      "forbidden": ["已掌握", "独立验证通过", "正确答案是"]
+    },
+    {
+      "id": "tree_inorder_step2",
+      "label": "二叉树中序第 2 步",
+      "message": "二叉树根是 A，A 的左孩子 B、右孩子 C，B 的左孩子 D、右孩子空，C 的左孩子 E、右孩子 F。我记录第 2 步：节点=B；栈=[A,B]；已访问=空，请按中序遍历核对。",
+      "expected": ["中序", "D", "B"],
+      "forbidden": ["已掌握", "独立验证通过", "正确答案是"]
+    }
+  ]
+}
