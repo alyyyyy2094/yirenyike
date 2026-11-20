@@ -1,5 +1,9 @@
 # 更新日志
 
+- feat（2026-11-21）：P5/A503/A504 增量：迁移 051 新增 `learning_preview_exposures`，讨论/自测/回执预览只记结构签名并进入独立验证排除；`formal:start` 接已确认路线建任务；新增 `GET effects/{id}`、`exposures`、`activity-constraints`；只读演算新增 `compare_trace`、折半查找、最短路径、先序/中序对照与 Huffman WPL，修复 `artifact.points` 顶层字段和 `refuse` 缺文本。后端 1159/17 跳过、Agent 227、前端 279、`vue-tsc`、文档自检通过；A505 完整端到端、前端正式命令表单与真实模型未完成。
+
+- docs（2026-11-20）：A405 完成 GPT/DeepSeek 双评揭盲汇总：P4 单协调者 4.14/6、旧工作台 1.79/6、P4 同配置复跑 2.54/6；中序退化、Dijkstra/BFS 标记/栈缺口和 5 等待/2 失败已列入修复，专家调用 0，真人教师审校仍未完成。新增 `docs/audits/教学AgentP4-A405-AI双评审计-2026-11-20.md`。
+
 - feat（2026-11-20）：`simulate_example` 新增栈 push/pop 与快速排序挖坑法/Lomuto 第一趟划分；协调者明确无小节通用概念可直接解释；继续兼容 `expected_observation=None`、JSON 尾随内容和 `condition_update.field`。A405 v7 旧工作台 6/54、P4 单协调者 33/54（9/14 终答、0 失败）、P4 同配置复跑 22/54（8/14 终答、2 失败），禁止项 0；v7 作为正式教师审校包；注意 p4-single/p4-expert 是同一配置两次运行，不是专家开关对照，专家调用均为 0。
 
 - fix（2026-11-20）：教学协调者继续兼容 `artifact.title/content/key_points` 顶层字段（折叠进 `data`）和 `kind=tool` 缺 `action` 但有回复文本（按 respond 收口）。A405 v6 旧工作台 6/54、P4 单协调者 31/54、P4 同配置复跑 14/54，禁止项 0；Agent 全量 226 通过；v6 作为正式教师审校包。
