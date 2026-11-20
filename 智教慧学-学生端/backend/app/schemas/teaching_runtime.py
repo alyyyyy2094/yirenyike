@@ -37,6 +37,7 @@ class AcceptRuntimeTurn(BaseModel):
     message: str = Field(default="", max_length=4000)
     command: RuntimeCommand | None = None
     expected_revision: int | None = Field(default=None, ge=0)
+    expected_teaching_version: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def require_course_or_conversation(self):
@@ -50,6 +51,8 @@ class ResumeRuntimeWait(BaseModel):
 
     request_id: str = Field(min_length=1, max_length=100)
     answer: str = Field(default="", max_length=4000)
+    answer_kind: Literal["text", "prediction", "condition_correction", "choice"] = "text"
+    structured_answer: dict[str, Any] | None = None
     expected_revision: int | None = Field(default=None, ge=0)
     approval: bool | None = None
 
@@ -90,6 +93,11 @@ class RuntimeTurnSnapshot(BaseModel):
     cancel_requested: bool = False
     created_at: str | None = None
     updated_at: str | None = None
+    teaching_state_version: int = Field(default=0, ge=0)
+    strategy: str | None = None
+    hypotheses: list[dict[str, Any]] = Field(default_factory=list)
+    budget: dict[str, Any] = Field(default_factory=dict)
+    expert_calls: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class RuntimeTurnAccepted(BaseModel):

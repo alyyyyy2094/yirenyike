@@ -48,6 +48,39 @@ export interface RuntimeTurnSnapshot {
   cancel_requested: boolean
   created_at: string | null
   updated_at: string | null
+  teaching_state_version: number
+  strategy: string | null
+  hypotheses: Array<Record<string, unknown>>
+  budget: Record<string, number | null>
+  expert_calls: Array<Record<string, unknown>>
+}
+
+export interface RuntimeHypothesis {
+  id: string
+  claim: string
+  status: string
+  confidence?: string
+  supporting_evidence_ids?: string[]
+  contradicting_evidence_ids?: string[]
+}
+
+export interface RuntimeConstraint {
+  id: string
+  text: string
+  source?: string
+  active?: boolean
+}
+
+export interface RuntimeTeachingState {
+  schema_version: string
+  version: number
+  goal: Record<string, unknown>
+  constraints: RuntimeConstraint[]
+  evidence: Array<Record<string, unknown>>
+  hypotheses: RuntimeHypothesis[]
+  strategy: Record<string, unknown>
+  artifacts: Array<Record<string, unknown>>
+  budget: Record<string, number | null>
 }
 
 export interface RuntimeTurnAccepted {
@@ -149,10 +182,14 @@ export const teachingRuntimeApi = {
     message?: string
     command?: RuntimeCommand
     expected_revision?: number
+    expected_teaching_version?: number
   }) => request.post<RuntimeTurnAccepted>(`${endpoint}/turns`, body, { timeout: 20000 }),
 
   list: (courseId: number, limit = 20) =>
     request.get<RuntimeTurnSummary[]>(`${endpoint}/turns`, { params: { course_id: courseId, limit } }),
+
+  state: (courseId: number) =>
+    request.get<RuntimeTeachingState>(`${endpoint}/teaching-state`, { params: { course_id: courseId } }),
 
   snapshot: (turnId: string) =>
     request.get<RuntimeTurnSnapshot>(`${endpoint}/turns/${encodeURIComponent(turnId)}`),
@@ -165,6 +202,8 @@ export const teachingRuntimeApi = {
   resume: (waitId: string, body: {
     request_id: string
     answer: string
+    answer_kind?: 'text' | 'prediction' | 'condition_correction' | 'choice'
+    structured_answer?: Record<string, unknown>
     expected_revision?: number
   }) => request.post<RuntimeWaitResumed>(
     `${endpoint}/waits/${encodeURIComponent(waitId)}/resume`, body, { timeout: 20000 }),

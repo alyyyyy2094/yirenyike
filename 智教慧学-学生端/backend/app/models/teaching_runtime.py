@@ -137,3 +137,37 @@ class LearningEvent(Base):
             sqlite_where=text("published_at IS NULL"),
         ),
     )
+
+
+class LearningExpertCall(Base):
+    """P4 专家调用审计：先预留、再执行、最后落结果；未知结果不补造。"""
+
+    __tablename__ = "learning_expert_calls"
+
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False)
+    conversation_id = Column(String(64), nullable=False)
+    turn_id = Column(String(64), ForeignKey("learning_turns.id", ondelete="CASCADE"), nullable=False)
+    execution_id = Column(String(64), nullable=True)
+    step_no = Column(Integer, nullable=False, default=0)
+    role = Column(String(24), nullable=False)
+    purpose = Column(String(80), nullable=False)
+    request_hash = Column(String(64), nullable=False)
+    status = Column(String(16), nullable=False, default="reserved")
+    input_digest = Column(JSON, nullable=True)
+    output = Column(JSON, nullable=True)
+    usage = Column(JSON, nullable=True)
+    latency_ms = Column(Integer, nullable=True)
+    error_code = Column(String(80), nullable=True)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    finished_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("turn_id", "step_no", "role", name="uq_learning_expert_call_step"),
+        CheckConstraint(
+            "status IN ('reserved','running','completed','failed','unknown')",
+            name="ck_learning_expert_call_status",
+        ),
+        Index("ix_learning_expert_calls_stu_conversation", "stu_id", "conversation_id", "created_at"),
+        Index("ix_learning_expert_calls_status", "status"),
+    )

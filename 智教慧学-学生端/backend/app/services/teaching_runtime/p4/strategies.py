@@ -1,0 +1,148 @@
+"""P4 教学策略注册表。
+
+策略声明“为什么此刻这样做”，不是固定流程；协调者仍按证据和观测选择。
+这里只做允许动作/最低证据的静态校验，不产生第二个决策循环。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.services.teaching_runtime.p4.decisions import TeachingDecision
+
+
+@dataclass(frozen=True)
+class StrategySpec:
+    intent: str
+    label: str
+    allowed_kinds: tuple[str, ...]
+    requires_evidence: bool = False
+    allowed_tools: tuple[str, ...] = ()
+    allowed_experts: tuple[str, ...] = ()
+    note: str = ""
+
+
+STRATEGIES: dict[str, StrategySpec] = {
+    "clarify": StrategySpec(
+        "clarify", "澄清", ("wait", "respond"), False, (), (),
+        "目标、条件或题目信息不足时先问清楚。",
+    ),
+    "explain": StrategySpec(
+        "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), True,
+        ("read_visible_source", "find_reference", "read_learning_evidence"), ("tutoring",),
+        "用可见来源解释概念；没有来源时先取证。",
+    ),
+    "predict": StrategySpec(
+        "predict", "预测", ("wait", "tool", "expert", "respond", "finish"), True,
+        ("read_learning_evidence", "simulate_example"), (),
+        "先让学生预测下一步/状态，再根据回答调整。",
+    ),
+    "contrast": StrategySpec(
+        "contrast", "对照", ("respond", "tool", "expert", "propose", "finish"), True,
+        ("read_visible_source", "find_reference", "simulate_example"), ("tutoring",),
+        "对照两种方法或两个条件，暴露差异。",
+    ),
+    "recalculate": StrategySpec(
+        "recalculate", "复算", ("tool", "respond", "propose", "finish"), False,
+        ("simulate_example",), (),
+        "有完整输入时用确定性演算，不凭模型口算。",
+    ),
+    "prerequisite": StrategySpec(
+        "prerequisite", "补先修", ("tool", "expert", "propose", "wait", "finish"), True,
+        ("read_learning_evidence", "find_reference"), ("diagnosis", "planning"),
+        "证据指向先修缺口时，先补先修而不是继续当前难点。",
+    ),
+    "practice": StrategySpec(
+        "practice", "练习", ("tool", "propose", "wait", "finish"), True,
+        ("find_exercise", "simulate_example"), (),
+        "只提供不计分检查，不冒充独立验证。",
+    ),
+    "reflect": StrategySpec(
+        "reflect", "反思", ("wait", "respond", "finish"), True, (), (),
+        "让学生用自己的话解释，不代替学生作答。",
+    ),
+    "verify": StrategySpec(
+        "verify", "验证建议", ("propose", "respond", "finish"), True,
+        ("read_learning_evidence", "find_exercise", "list_resumable_runs"), ("planning",),
+        "P4 只提出验证建议，不创建任务、不判分。",
+    ),
+    "finish": StrategySpec(
+        "finish", "收尾", ("finish", "respond"), False, (), (),
+        "当前可做的只读步骤完成，给出已核实结果与缺口。",
+    ),
+}
+
+ACTION_CATALOG: dict[str, dict[str, str]] = {
+    "read_learning_evidence": {
+        "description": "读取本人当前小节证据、错题和卡点；输出不含题面/选项/答案/解析。",
+        "arguments": '{"section_uid":"由服务端注入当前小节 UID"}',
+    },
+    "read_visible_source": {
+        "description": "读取本人当前小节可见教材摘录。",
+        "arguments": '{"section_uid":"由服务端注入当前小节 UID"}',
+    },
+    "find_reference": {
+        "description": "检索公开资料索引；只返回来源，不替代具体算例结论。",
+        "arguments": '{"query":"BFS"}',
+    },
+    "find_exercise": {
+        "description": "查找已审核的外部练习题型；不计分。",
+        "arguments": '{"section_code":"6.3","method":"bfs"}',
+    },
+    "simulate_example": {
+        "description": "确定性演算 BFS、循环队列或哈夫曼示例；不判分。",
+        "arguments": '{"algorithm":"bfs","edges":[["A","B"]],"start":"A"}',
+    },
+    "list_resumable_runs": {
+        "description": "查询本人可续接任务。",
+        "arguments": '{}',
+    },
+}
+
+EXPERT_CATALOG: dict[str, dict[str, object]] = {
+    "planning": {
+        "description": "目标/范围不清时提出资源与下一步建议；不创建任务。",
+        "purposes": ["resolve_target", "propose_next_step"],
+    },
+    "diagnosis": {
+        "description": "有已提交错答焦点时提出暂定错因与待核验能力；不写掌握度。",
+        "purposes": ["explain_recent_error", "propose_verification"],
+        "requires_focus_attempt": True,
+    },
+    "tutoring": {
+        "description": "基于当前小节可见来源解释、提示或补充讲解；受答案权限约束。",
+        "purposes": ["explain_concept", "hint_current_activity", "explain_submitted_attempt"],
+    },
+}
+
+
+def validate_strategy(decision: TeachingDecision, *, evidence_count: int) -> None:
+    spec = STRATEGIES.get(decision.strategy)
+    if spec is None:
+        raise ValueError("未知教学策略")
+    if decision.kind not in spec.allowed_kinds:
+        raise ValueError(f"策略 {decision.strategy} 不允许动作 {decision.kind}")
+    evidence_tools = {"read_learning_evidence", "read_visible_source", "find_reference"}
+    collecting = (decision.kind == "tool" and decision.action is not None
+                  and decision.action.name in evidence_tools)
+    if spec.requires_evidence and evidence_count <= 0 and not decision.evidence_refs and not collecting:
+        raise ValueError(f"策略 {decision.strategy} 需要至少一条证据；可先用只读取证工具")
+    if decision.kind == "tool" and decision.action is not None:
+        if spec.allowed_tools and decision.action.name not in spec.allowed_tools:
+            raise ValueError(f"策略 {decision.strategy} 不允许工具 {decision.action.name}")
+    if decision.kind == "expert" and decision.expert is not None:
+        if spec.allowed_experts and decision.expert.role not in spec.allowed_experts:
+            raise ValueError(f"策略 {decision.strategy} 不允许专家 {decision.expert.role}")
+
+
+def available_actions() -> list[dict[str, str]]:
+    return [
+        {"name": name, "description": item["description"], "arguments": item["arguments"]}
+        for name, item in ACTION_CATALOG.items()
+    ]
+
+
+def available_experts() -> list[dict[str, object]]:
+    return [
+        {"role": role, "description": item["description"], "purposes": item["purposes"]}
+        for role, item in EXPERT_CATALOG.items()
+    ]

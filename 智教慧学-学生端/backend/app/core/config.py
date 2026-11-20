@@ -65,6 +65,16 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_FOLLOW_TIMEOUT_SECONDS: int = Field(default=90, ge=5, le=600)
     # P3 默认关闭自由文本模型步；只读显式动作不依赖模型。P4 再打开教学策略。
     TEACHING_RUNTIME_MODEL_STEP_ENABLED: bool = False
+    # P4：协调者、教学状态与按需专家。总开关关闭时回到 P3 只读回执。
+    TEACHING_RUNTIME_TEACHING_ENABLED: bool = False
+    TEACHING_RUNTIME_COORDINATOR_MODEL_CALLS: int = Field(default=3, ge=1, le=8)
+    TEACHING_RUNTIME_EXPERT_CALLS: int = Field(default=1, ge=0, le=3)
+    TEACHING_RUNTIME_TOOL_CALLS: int = Field(default=4, ge=0, le=10)
+    TEACHING_RUNTIME_STEP_LIMIT: int = Field(default=5, ge=1, le=12)
+    TEACHING_RUNTIME_TURN_TIMEOUT_SECONDS: int = Field(default=45, ge=5, le=300)
+    TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS: int = Field(default=20, ge=3, le=120)
+    TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS: int = Field(default=20, ge=3, le=120)
+    TEACHING_RUNTIME_TEACHING_STATE_MAX_BYTES: int = Field(default=65536, ge=4096, le=1048576)
     # 仅测试/单请求验证使用：接收后同步执行，不创建后台任务。
     TEACHING_RUNTIME_INLINE_RUN: bool = False
 

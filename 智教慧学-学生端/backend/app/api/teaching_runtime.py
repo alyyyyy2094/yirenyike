@@ -24,7 +24,7 @@ from app.schemas.teaching_runtime import (
     RuntimeTurnSummary,
     RuntimeWaitResumed,
 )
-from app.services.teaching_runtime.p3.runtime import TeachingRuntime
+from app.services.teaching_runtime.p4 import build_teaching_runtime
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -34,7 +34,7 @@ _TASKS: set[asyncio.Task] = set()
 async def _run_turn(turn_id: str) -> None:
     try:
         async with async_session() as db:
-            await TeachingRuntime(db).run_turn(turn_id)
+            await build_teaching_runtime(db).run_turn(turn_id)
     except Exception:
         logger.exception("teaching_runtime_background_failed turn_id=%s", turn_id)
 
@@ -59,7 +59,7 @@ async def accept_runtime_turn(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    runtime = TeachingRuntime(db)
+    runtime = build_teaching_runtime(db)
     accepted = await runtime.accept_turn(user["id"], data)
     if not accepted.idempotent:
         if settings.TEACHING_RUNTIME_INLINE_RUN:
@@ -76,7 +76,7 @@ async def list_runtime_turns(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await TeachingRuntime(db).list_turns(user["id"], course_id, limit=limit)
+    return await build_teaching_runtime(db).list_turns(user["id"], course_id, limit=limit)
 
 
 @router.get("/workspace/runtime/turns/{turn_id}", response_model=RuntimeTurnSnapshot)
@@ -85,7 +85,16 @@ async def read_runtime_turn(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await TeachingRuntime(db).snapshot(user["id"], turn_id)
+    return await build_teaching_runtime(db).snapshot(user["id"], turn_id)
+
+
+@router.get("/workspace/runtime/teaching-state")
+async def read_teaching_state(
+    course_id: int = Query(gt=0, lt=2**63),
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await build_teaching_runtime(db).teaching_state(user["id"], course_id)
 
 
 @router.get("/workspace/runtime/turns/{turn_id}/events")
@@ -97,7 +106,7 @@ async def stream_runtime_events(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    runtime = TeachingRuntime(db)
+    runtime = build_teaching_runtime(db)
     if last_event_id:
         try:
             after_seq = max(after_seq, int(last_event_id))
@@ -161,7 +170,7 @@ async def resume_runtime_wait(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    runtime = TeachingRuntime(db)
+    runtime = build_teaching_runtime(db)
     resumed = await runtime.resume_wait(user["id"], wait_id, data)
     if not resumed.idempotent:
         if settings.TEACHING_RUNTIME_INLINE_RUN:
@@ -178,7 +187,7 @@ async def cancel_runtime_execution(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await TeachingRuntime(db).cancel_execution(user["id"], execution_id, data)
+    return await build_teaching_runtime(db).cancel_execution(user["id"], execution_id, data)
 
 
 @router.delete("/workspace/runtime/turns/{turn_id}")
@@ -187,4 +196,4 @@ async def delete_runtime_turn(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await TeachingRuntime(db).delete_turn(user["id"], turn_id)
+    return await build_teaching_runtime(db).delete_turn(user["id"], turn_id)

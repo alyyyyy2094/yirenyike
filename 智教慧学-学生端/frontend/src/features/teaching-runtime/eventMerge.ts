@@ -9,6 +9,10 @@ export interface RuntimeTimeline {
   artifacts: RuntimeArtifact[]
   error: Record<string, unknown> | null
   executionId: string | null
+  strategy: string
+  hypotheses: Array<Record<string, unknown>>
+  budget: Record<string, number | null>
+  expertCalls: Array<Record<string, unknown>>
 }
 
 export function createTimeline(): RuntimeTimeline {
@@ -22,6 +26,10 @@ export function createTimeline(): RuntimeTimeline {
     artifacts: [],
     error: null,
     executionId: null,
+    strategy: '',
+    hypotheses: [],
+    budget: {},
+    expertCalls: [],
   }
 }
 
@@ -87,6 +95,41 @@ export function applyRuntimeEvent(timeline: RuntimeTimeline, event: RuntimeEvent
         timeline.artifacts = timeline.artifacts.map((item) => item.artifact_id === data.artifact_id
           ? { ...item, status: 'stale' } : item)
       }
+      break
+    case 'strategy_selected':
+      if (typeof data.intent === 'string') timeline.strategy = data.intent
+      break
+    case 'hypothesis_updated':
+      if (typeof data.hypothesis_id === 'string') {
+        const index = timeline.hypotheses.findIndex((item) => item.id === data.hypothesis_id)
+        const next = {
+          id: data.hypothesis_id,
+          ...(index >= 0 ? timeline.hypotheses[index] : {}),
+          ...data,
+        }
+        timeline.hypotheses = index >= 0
+          ? timeline.hypotheses.map((item, i) => (i === index ? next : item))
+          : [...timeline.hypotheses, next]
+      }
+      break
+    case 'expert_started':
+      timeline.expertCalls = [...timeline.expertCalls, {
+        expert_call_id: String(data.expert_call_id || ''),
+        role: String(data.role || ''),
+        purpose: String(data.purpose || ''),
+        status: 'running',
+      }]
+      break
+    case 'expert_finished':
+    case 'expert_error':
+      if (data.expert_call_id) {
+        const status = event.type === 'expert_finished' ? 'completed' : 'failed'
+        timeline.expertCalls = timeline.expertCalls.map((item) => item.expert_call_id === data.expert_call_id
+          ? { ...item, status, error_code: data.error_code ?? null } : item)
+      }
+      break
+    case 'budget_updated':
+      timeline.budget = { ...(data as Record<string, number | null>) }
       break
     case 'error':
       timeline.error = { ...(data as Record<string, unknown>) }

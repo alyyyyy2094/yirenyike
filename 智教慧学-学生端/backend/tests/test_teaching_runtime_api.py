@@ -120,6 +120,19 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("event: turn_finished", text)
         self.assertIn("turn_accepted", text)
 
+    async def test_teaching_state_endpoint_is_owner_scoped(self):
+        with patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True):
+            response = await self.client.get("/api/learning/workspace/runtime/teaching-state",
+                                             params={"course_id": 10})
+            self.assertEqual(response.status_code, 200, response.text)
+            body = response.json()
+            self.assertEqual(body["version"], 0)
+            self.assertEqual(body["hypotheses"], [])
+            foreign = await self.client.get("/api/learning/workspace/runtime/teaching-state",
+                                            params={"course_id": 10}, headers={"X-Test-Student": "102"})
+            self.assertEqual(foreign.status_code, 200, foreign.text)
+            self.assertEqual(foreign.json()["version"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
