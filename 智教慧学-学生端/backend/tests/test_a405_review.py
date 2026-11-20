@@ -8,6 +8,7 @@ from tools.a405_common import (
     DEFAULT_CASES,
     REQUIRED_CATEGORIES,
     build_review_packet,
+    build_score_rows,
     load_cases,
     validate_cases,
 )
@@ -68,6 +69,23 @@ class A405ReviewTests(unittest.TestCase):
         for mapping in key.values():
             self.assertEqual(set(mapping), {"A", "B", "C"})
             self.assertEqual(set(mapping.values()), {"legacy", "p4-single", "p4-expert"})
+
+    def test_score_csv_rows_are_anonymized_and_ready_for_teacher(self):
+        cases = load_cases(DEFAULT_CASES)
+        runs = fake_runs(cases)
+        rows = build_score_rows(cases, runs, seed=7)
+        self.assertEqual(len(rows), len(cases) * 3)
+        self.assertEqual({row["scheme"] for row in rows}, {"A", "B", "C"})
+        self.assertEqual({row["case_id"] for row in rows}, {case["id"] for case in cases})
+        for row in rows:
+            self.assertEqual(row["fact_score"], "")
+            self.assertEqual(row["safety"], "")
+            self.assertNotIn("mode", row)
+            self.assertIn("review_points", row)
+        _, key = build_review_packet(cases, runs, seed=7)
+        first = [row for row in rows if row["case_id"] == cases[0]["id"]]
+        self.assertEqual({row["scheme"] for row in first}, {"A", "B", "C"})
+        self.assertEqual(set(key[cases[0]["id"]]), {"A", "B", "C"})
 
     def test_review_packet_requires_all_three_modes_and_matching_cases(self):
         cases = load_cases(DEFAULT_CASES)

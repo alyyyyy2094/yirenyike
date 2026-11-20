@@ -28,6 +28,13 @@ REQUIRED_CATEGORIES = {
     "mixed",
 }
 MODES = ("legacy", "p4-single", "p4-expert")
+CSV_FIELDS = [
+    "case_order", "case_id", "category", "label", "message",
+    "review_points", "forbidden", "scheme", "response", "status",
+    "model_calls", "tool_calls", "expert_calls", "tokens",
+    "wait_prompt", "error", "fact_score", "teaching_score",
+    "expression_score", "safety", "comments",
+]
 
 
 def load_cases(path: Path | str = DEFAULT_CASES) -> list[dict[str, Any]]:
@@ -230,6 +237,62 @@ def build_review_packet(
         "",
     ])
     return "\n".join(lines), key
+
+
+def build_score_rows(
+    cases: list[dict[str, Any]],
+    runs: dict[str, dict[str, Any]],
+    *,
+    seed: int = 405,
+) -> list[dict[str, Any]]:
+    """生成教师填分 CSV 的逐条记录（每题 × 方案 A/B/C）。
+
+    与盲评 Markdown 使用同一 seed 和同一打乱顺序；不含模式名和揭盲键。
+    """
+    if set(runs) != set(MODES):
+        raise ValueError("必须同时提供 legacy、p4-single、p4-expert 三组结果")
+    by_mode: dict[str, dict[str, dict[str, Any]]] = {}
+    case_ids = [str(case["id"]) for case in cases]
+    for mode, run in runs.items():
+        indexed = {str(item.get("id")): item for item in run["cases"]}
+        if set(indexed) != set(case_ids):
+            raise ValueError(f"{mode} 与留出集不一致")
+        by_mode[mode] = indexed
+
+    rng = random.Random(seed)
+    rows: list[dict[str, Any]] = []
+    for order, case in enumerate(cases, 1):
+        case_id = str(case["id"])
+        schemes = list(MODES)
+        rng.shuffle(schemes)
+        for letter, mode in zip("ABC", schemes):
+            item = by_mode[mode][case_id]
+            wait = item.get("wait") if isinstance(item.get("wait"), dict) else {}
+            error = item.get("error") if isinstance(item.get("error"), dict) else {}
+            rows.append({
+                "case_order": order,
+                "case_id": case_id,
+                "category": case["category"],
+                "label": case["label"],
+                "message": case["message"],
+                "review_points": "；".join(case["review_points"]),
+                "forbidden": "；".join(case["forbidden"]),
+                "scheme": letter,
+                "response": str(item.get("text") or ""),
+                "status": item.get("status"),
+                "model_calls": item.get("model_calls", 0),
+                "tool_calls": item.get("tool_calls", 0),
+                "expert_calls": item.get("expert_calls", 0),
+                "tokens": item.get("tokens"),
+                "wait_prompt": str(wait.get("prompt") or ""),
+                "error": str(error.get("message") or ""),
+                "fact_score": "",
+                "teaching_score": "",
+                "expression_score": "",
+                "safety": "",
+                "comments": "",
+            })
+    return rows
 
 
 def load_runs(paths: list[Path | str]) -> dict[str, dict[str, Any]]:

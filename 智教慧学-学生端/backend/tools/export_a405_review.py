@@ -12,13 +12,30 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 from pathlib import Path
 
 try:
-    from .a405_common import DEFAULT_CASES, build_review_packet, load_cases, load_runs, validate_cases
+    from .a405_common import (
+        CSV_FIELDS,
+        DEFAULT_CASES,
+        build_review_packet,
+        build_score_rows,
+        load_cases,
+        load_runs,
+        validate_cases,
+    )
 except ImportError:  # 直接用 python tools/export_a405_review.py 运行时
-    from a405_common import DEFAULT_CASES, build_review_packet, load_cases, load_runs, validate_cases
+    from a405_common import (
+        CSV_FIELDS,
+        DEFAULT_CASES,
+        build_review_packet,
+        build_score_rows,
+        load_cases,
+        load_runs,
+        validate_cases,
+    )
 
 
 def main() -> None:
@@ -28,6 +45,8 @@ def main() -> None:
     parser.add_argument("--cases", type=Path, default=DEFAULT_CASES)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--key-out", type=Path, required=True)
+    parser.add_argument("--csv-out", type=Path, default=None,
+                        help="可选：生成 Excel 可直接打开的逐条评分 CSV")
     parser.add_argument("--seed", type=int, default=405)
     args = parser.parse_args()
 
@@ -41,6 +60,15 @@ def main() -> None:
     args.key_out.write_text(json.dumps(key, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"审校包：{args.out}")
     print(f"揭盲键：{args.key_out}")
+    if args.csv_out:
+        rows = build_score_rows(cases, runs, seed=args.seed)
+        args.csv_out.parent.mkdir(parents=True, exist_ok=True)
+        # utf-8-sig 让 Excel 直接识别中文；按题号、方案稳定排序。
+        with args.csv_out.open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=CSV_FIELDS)
+            writer.writeheader()
+            writer.writerows(rows)
+        print(f"评分 CSV：{args.csv_out}（{len(rows)} 行）")
 
 
 if __name__ == "__main__":

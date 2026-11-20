@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
-"""A405 留出对照：旧工作台 / P4 单协调者 / P4 按需专家。
+"""A405 留出对照：旧工作台 / P4 单协调者 / P4 同配置复跑。
+
+注意：`p4-single` 与 `p4-expert` 当前使用同一后端配置和同一专家预算，
+只是不同学生/不同单次运行，**不是专家开启/关闭的独立对照**。专家效果需要
+另起关闭/开启专家的服务配置，并预置可触发的错答证据；不要把两组差异写成
+专家收益或专家退化。
 
 只做本机隔离库的只读 HTTP 走查；不创建任务、不写业务账本。事实匹配是字符串
 核对，不是教师审校；成本来自响应/教学状态，未知费用保持 null。
@@ -9,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -61,7 +67,16 @@ def p4_turn(client: httpx.Client, headers: dict, course_id: int, message: str, r
 def run(mode: str, base_url: str, cases_path: Path, *, minimum: int = 12) -> dict:
     cases = load_cases(cases_path)
     coverage = validate_cases(cases, minimum=minimum)
-    output = {"mode": mode, "base_url": base_url, "coverage": coverage, "cases": []}
+    output = {
+        "mode": mode,
+        "base_url": base_url,
+        "condition_note": (
+            "p4-single/p4-expert 当前为同一后端配置的两次运行，不是专家开关对照"
+            if mode != "legacy" else "旧工作台对照"
+        ),
+        "coverage": coverage,
+        "cases": [],
+    }
     with httpx.Client(base_url=base_url, timeout=240) as client:
         token, course_id = login(client)
         headers = {"Authorization": "Bearer " + token}
@@ -145,6 +160,9 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--min-cases", type=int, default=12)
     args = parser.parse_args()
+    if args.mode == "p4-expert":
+        print("警告：p4-expert 与 p4-single 当前使用同一后端配置；该结果不是专家开关对照。",
+              file=sys.stderr)
     result = run(args.mode, args.base_url, args.cases, minimum=args.min_cases)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
