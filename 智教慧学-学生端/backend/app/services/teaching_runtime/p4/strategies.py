@@ -93,7 +93,7 @@ ACTION_CATALOG: dict[str, dict[str, str]] = {
         "arguments": '{"algorithm":"bfs","edges":[["A","B"]],"start":"A"}；栈用 {"algorithm":"stack","stack_operations":["push:A","push:B","pop"]}；快排划分用 {"algorithm":"quick_partition","values":[5,3,8,4,2],"pivot_index":0,"partition_scheme":"pit"}；折半用 {"algorithm":"binary_search","values":[1,3,5,7,9,11],"target":7}；最短路径用 {"algorithm":"shortest_path","weighted_edges":[["A","B",2],["B","D",4]],"start":"A","target_vertex":"D","path_method":"dijkstra"}',
     },
     "compare_trace": {
-        "description": "按学生已记录的步号核对 BFS 队列、循环队列 front/rear/count 或二叉树中序 node/stack/visited；只核对已记录步骤。",
+        "description": "按学生已记录的步号核对 BFS 队列（起点入队=第1步、每次扩展=下一步）、循环队列 front/rear/count 或二叉树中序 node/stack/visited；只核对已记录步骤。",
         "arguments": '{"algorithm":"bfs","edges":[["A","B"],["A","C"]],"start":"A","checkpoints":[{"step":3,"queue":["D"]}]}；中序用 {"algorithm":"tree_inorder","root":"A","children":{"A":{"left":"B","right":"C"},"B":{"left":"D","right":null}},"checkpoints":[{"step":2,"node":"B","stack":["A","B"],"visited":[]}]}',
     },
     "list_resumable_runs": {

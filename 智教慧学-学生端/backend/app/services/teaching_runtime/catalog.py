@@ -255,6 +255,10 @@ class SimulateExampleAdapter:
 
 class CompareTraceAdapter:
     async def __call__(self, args: TraceInput, ctx: ToolContext) -> dict[str, Any]:
+        # P4 的 BFS 检查点按“起点入队=1、每次扩展=下一步”的节点口径；
+        # 旧工作台仍可直接调用 compare_trace 使用默认 event 口径。
+        if args.algorithm == "bfs" and args.step_mode == "event":
+            args = args.model_copy(update={"step_mode": "expansion"})
         return compare_trace(args)
 
 

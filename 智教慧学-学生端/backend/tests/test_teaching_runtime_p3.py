@@ -217,7 +217,8 @@ class TeachingRuntimeP3Tests(unittest.IsolatedAsyncioTestCase):
             },
         ), ctx)
         self.assertTrue(trace.ok, trace.error)
-        self.assertEqual((trace.data["status"], trace.data["expected"]), ("difference", ["B"]))
+        self.assertEqual((trace.data["status"], trace.data["expected"]), ("difference", ["C", "D"]))
+        self.assertEqual(trace.data["rule"], "bfs.undirected.expansion.v1")
         denied = await executor.execute(ToolCall(
             tool_call_id="c-denied", name="read_visible_source", version="1.0.0",
             arguments={"course_id": 10, "section_uid": "other"},
