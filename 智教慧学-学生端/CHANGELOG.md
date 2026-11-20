@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-20）：`simulate_example` 新增栈 push/pop 与快速排序挖坑法/Lomuto 第一趟划分；协调者明确无小节通用概念可直接解释；继续兼容 `expected_observation=None`、JSON 尾随内容和 `condition_update.field`。A405 v7 旧工作台 6/54、P4 单协调者 33/54（9/14 终答、0 失败）、P4 按需专家 22/54，禁止项 0；v7 作为正式教师审校包。
+
 - fix（2026-11-20）：教学协调者继续兼容 `artifact.title/content/key_points` 顶层字段（折叠进 `data`）和 `kind=tool` 缺 `action` 但有回复文本（按 respond 收口）。A405 v6 旧工作台 6/54、P4 单协调者 31/54、P4 按需专家 14/54，禁止项 0；Agent 全量 226 通过；v6 作为正式教师审校包。
 
 - fix（2026-11-20）：教学协调者预算/策略收口：最后一次协调者调用 `finalize_only`（只允许 finish/respond/refuse），预算耗尽时保留最后观测；`recalculate` 允许 `wait`、`clarify` 允许 `refuse`。A405 v5 旧工作台 6/54、P4 单协调者 27/54、P4 按需专家 16/54，禁止项 0；v5 作为正式教师审校包。

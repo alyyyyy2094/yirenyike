@@ -1043,6 +1043,10 @@ class TeachingRuntime:
                 arguments.get("capacity") is None or arguments.get("operations") is None
             ):
                 missing.append("capacity" if arguments.get("capacity") is None else "operations")
+            elif algorithm == "stack" and not arguments.get("stack_operations"):
+                missing.append("stack_operations")
+            elif algorithm == "quick_partition" and not arguments.get("values"):
+                missing.append("values")
         return missing
 
     @staticmethod
@@ -1057,6 +1061,8 @@ class TeachingRuntime:
             "start": "BFS 起点字母",
             "capacity": "循环队列容量",
             "operations": "操作序列，正整数入队、null 出队",
+            "stack_operations": '栈操作序列，如 ["push:A","push:B","pop"]',
+            "values": "快速排序数组，如 [5,3,8,4,2]",
         }
         return "请补充" + "、".join(names.get(key, key) for key in missing) + "。"
 

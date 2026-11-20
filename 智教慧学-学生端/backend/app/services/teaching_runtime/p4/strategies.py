@@ -89,8 +89,8 @@ ACTION_CATALOG: dict[str, dict[str, str]] = {
         "arguments": '{"section_code":"6.3","method":"bfs"}',
     },
     "simulate_example": {
-        "description": "确定性演算 BFS、循环队列、哈夫曼或二叉树中序遍历；不判分。",
-        "arguments": '{"algorithm":"bfs","edges":[["A","B"]],"start":"A"} 或 {"algorithm":"tree_inorder","root":"A","children":{"A":{"left":"B","right":"C"}}}',
+        "description": "确定性演算 BFS、循环队列、哈夫曼、栈、快速排序划分或二叉树中序遍历；不判分。",
+        "arguments": '{"algorithm":"bfs","edges":[["A","B"]],"start":"A"}；栈用 {"algorithm":"stack","stack_operations":["push:A","push:B","pop"]}；快排划分用 {"algorithm":"quick_partition","values":[5,3,8,4,2],"pivot_index":0,"partition_scheme":"pit"}',
     },
     "list_resumable_runs": {
         "description": "查询本人可续接任务。",

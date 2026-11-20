@@ -61,7 +61,7 @@ class ConditionUpdate(BaseModel):
         for field in ("old_value", "new_value"):
             if data.get(field) is not None and not isinstance(data[field], str):
                 data[field] = str(data[field])
-        for extra in ("key", "id", "text"):
+        for extra in ("key", "id", "text", "field", "name"):
             data.pop(extra, None)
         return data
 
@@ -154,6 +154,11 @@ class TeachingStepDecision(BaseModel):
             return {**value, "kind": "clarification"}
         return value
 
+    @field_validator("rationale", "reply", "expected_observation", mode="before")
+    @classmethod
+    def none_to_empty_text(cls, value):
+        return "" if value is None else value
+
     @model_validator(mode="before")
     @classmethod
     def normalize_missing_tool_action(cls, value):
@@ -231,10 +236,10 @@ async def decide_teaching_step(settings, inputs: TeachingStepInput, transport=No
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError:
-        start, end = raw.find("{"), raw.rfind("}")
-        if start < 0 or end <= start:
+        start = raw.find("{")
+        if start < 0:
             raise
-        payload = json.loads(raw[start:end + 1])
+        payload, _ = json.JSONDecoder().raw_decode(raw[start:])
     decision = TeachingStepDecision.model_validate(payload)
     return {
         "decision": decision.model_dump(),

@@ -118,7 +118,14 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
         result = await decide_teaching_step(self.settings, inputs, fake)
         self.assertEqual(result["decision"]["kind"], "respond")
 
-    async def test_invalid_kind_or_missing_wait_is_rejected(self):
+    async def test_none_expected_observation_and_trailing_json_are_tolerated(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(DECISION, expected_observation=None)
+        fake.complete.return_value = Completion(
+            __import__("json").dumps(decision) + "\n补充说明", 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["expected_observation"], "")
         inputs = TeachingStepInput.model_validate(PAYLOAD)
         fake = AsyncMock()
         broken = dict(DECISION, kind="submit")
