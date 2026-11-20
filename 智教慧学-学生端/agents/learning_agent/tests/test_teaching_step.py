@@ -63,6 +63,37 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["completion_tokens"], 12)
         self.assertNotIn("student_id", fake.complete.await_args.args[0][1]["content"])
 
+    async def test_tool_arguments_json_string_is_normalized(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(
+            DECISION, kind="tool", strategy="recalculate", wait=None,
+            action={"name": "simulate_example", "arguments": __import__("json").dumps({
+                "algorithm": "bfs", "edges": [["A", "B"]], "start": "A",
+            })},
+        )
+        fake.complete.return_value = Completion(__import__("json").dumps(decision), 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["action"]["arguments"]["algorithm"], "bfs")
+
+    async def test_condition_update_aliases_and_trailing_text_are_normalized(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(
+            DECISION, kind="respond", strategy="clarify", wait=None, reply="已按新条件处理",
+            condition_update={
+                "id": "c1", "key": "capacity", "text": "容量改为 5",
+                "old_value": 4, "new_value": 5, "source_quote": "容量是 5 不是 4",
+            },
+        )
+        fake.complete.return_value = Completion(
+            __import__("json").dumps(decision) + "\n<final>以上是本次决策。</final>", 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        update = result["decision"]["condition_update"]
+        self.assertEqual(update["constraint_id"], "c1")
+        self.assertEqual(update["old_value"], "4")
+        self.assertEqual(update["new_value"], "5")
+
     async def test_invalid_kind_or_missing_wait_is_rejected(self):
         inputs = TeachingStepInput.model_validate(PAYLOAD)
         fake = AsyncMock()

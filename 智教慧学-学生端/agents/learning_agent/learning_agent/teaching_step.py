@@ -46,12 +46,44 @@ class ConditionUpdate(BaseModel):
     source_quote: str = Field(min_length=1, max_length=400)
     scope: str = Field(default="", max_length=160)
 
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_aliases(cls, value):
+        """兼容模型常见的字段别名和数字写法；不改变条件语义。"""
+        if not isinstance(value, dict):
+            return value
+        data = dict(value)
+        constraint_id = data.get("constraint_id") or data.get("id")
+        if constraint_id is not None:
+            data["constraint_id"] = str(constraint_id)
+        if data.get("new_value") is None and data.get("text") is not None:
+            data["new_value"] = data["text"]
+        for field in ("old_value", "new_value"):
+            if data.get(field) is not None and not isinstance(data[field], str):
+                data[field] = str(data[field])
+        for extra in ("key", "id", "text"):
+            data.pop(extra, None)
+        return data
+
 
 class ToolAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=80)
     arguments: dict = Field(default_factory=dict)
+
+    @field_validator("arguments", mode="before")
+    @classmethod
+    def parse_arguments_json(cls, value):
+        """兼容模型把 arguments 再序列化成 JSON 字符串的情况。"""
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+            except json.JSONDecodeError:
+                return value
+            if isinstance(parsed, dict):
+                return parsed
+        return value
 
 
 class ExpertSelection(BaseModel):
@@ -166,7 +198,19 @@ async def decide_teaching_step(settings, inputs: TeachingStepInput, transport=No
         {"role": "system", "content": PROMPT},
         {"role": "user", "content": data},
     ])
-    decision = TeachingStepDecision.model_validate_json(result.content)
+    raw = result.content.strip()
+    if raw.startswith("```"):
+        raw = raw.split("\n", 1)[1] if "\n" in raw else raw
+        if raw.rstrip().endswith("```"):
+            raw = raw.rstrip()[:-3].rstrip()
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        start, end = raw.find("{"), raw.rfind("}")
+        if start < 0 or end <= start:
+            raise
+        payload = json.loads(raw[start:end + 1])
+    decision = TeachingStepDecision.model_validate(payload)
     return {
         "decision": decision.model_dump(),
         "prompt_tokens": result.prompt_tokens,
