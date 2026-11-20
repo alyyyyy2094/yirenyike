@@ -139,6 +139,41 @@ class LearningEvent(Base):
     )
 
 
+class LearningTurnEffect(Base):
+    """P5 正式命令效果账本：先预留，再调用原业务命令，最后落公开结果。
+
+    `id` 同时作为原命令的 `request_id`，用于跨重启幂等。账本只保存状态和
+    安全摘要，不保存题面、选项、答案或解析。
+    """
+
+    __tablename__ = "learning_turn_effects"
+
+    id = Column(String(100), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False)
+    turn_id = Column(String(64), ForeignKey("learning_turns.id", ondelete="CASCADE"), nullable=False)
+    execution_id = Column(String(64), nullable=True)
+    action = Column(String(32), nullable=False)
+    target_ref = Column(String(120), nullable=False, default="")
+    request_hash = Column(String(64), nullable=False)
+    status = Column(String(16), nullable=False, default="reserved")
+    result = Column(JSON, nullable=True)
+    error_code = Column(String(80), nullable=True)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    finished_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("stu_id", "id", name="uq_learning_turn_effect_student"),
+        CheckConstraint(
+            "status IN ('reserved','applied','failed','unknown')",
+            name="ck_learning_turn_effect_status",
+        ),
+        Index("ix_learning_turn_effects_turn", "turn_id", "created_at"),
+        Index("ix_learning_turn_effects_student", "stu_id", "created_at"),
+        Index("ix_learning_turn_effects_status", "status"),
+    )
+
+
 class LearningExpertCall(Base):
     """P4 专家调用审计：先预留、再执行、最后落结果；未知结果不补造。"""
 

@@ -16,6 +16,7 @@ from app.core.database import Base, get_db
 from app.core.deps import get_current_user
 from app.main import app
 from app.models import Course, KgGraph, Student
+from app.models.learning_run import LearningRun
 
 LIBS = os.getenv("P2_CANDIDATE_LIBS") or os.getenv("TEACHING_RUNTIME_LIBS")
 if LIBS:
@@ -119,6 +120,50 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
         text = stream.text
         self.assertIn("event: turn_finished", text)
         self.assertIn("turn_accepted", text)
+
+    async def seed_run(self, *, run_id="http-p5-run", version=3):
+        async with self.sessions() as db:
+            db.add(LearningRun(
+                id=run_id, stu_id=101, course_id=10, goal="复习中序遍历",
+                scope="binary_tree.inorder", minutes=20, version=version,
+                status="active", phase="activities", kg_id=20,
+                node_name="中序遍历", node_uid="node-5.3",
+            ))
+            await db.commit()
+
+    async def test_formal_end_over_http_and_owner_scope(self):
+        await self.seed_run(version=3)
+        with patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True), \
+                patch.object(settings, "TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED", True):
+            response = await self.client.post("/api/learning/workspace/runtime/turns", json={
+                "course_id": 10, "request_id": "http-p5-end", "message": "结束当前任务",
+                "command": {"kind": "formal", "arguments": {
+                    "action": "end", "run_id": "http-p5-run", "expected_version": 3,
+                }},
+            })
+            self.assertEqual(response.status_code, 200, response.text)
+            turn_id = response.json()["turn_id"]
+            snapshot = (await self.client.get(
+                f"/api/learning/workspace/runtime/turns/{turn_id}")).json()
+            self.assertEqual(snapshot["status"], "finished", snapshot)
+            self.assertEqual(snapshot["result"]["formal_effect"]["status"], "applied")
+            foreign = await self.client.get(
+                f"/api/learning/workspace/runtime/turns/{turn_id}",
+                headers={"X-Test-Student": "102"})
+            self.assertEqual(foreign.status_code, 404)
+
+    async def test_formal_command_is_403_when_switch_is_off(self):
+        await self.seed_run(version=3)
+        with patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True), \
+                patch.object(settings, "TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED", False):
+            response = await self.client.post("/api/learning/workspace/runtime/turns", json={
+                "course_id": 10, "request_id": "http-p5-off", "message": "结束当前任务",
+                "command": {"kind": "formal", "arguments": {
+                    "action": "end", "run_id": "http-p5-run", "expected_version": 3,
+                }},
+            })
+        self.assertEqual(response.status_code, 403, response.text)
+        self.assertEqual(response.json()["detail"]["code"], "WRITE_NOT_ENABLED")
 
     async def test_teaching_state_endpoint_is_owner_scoped(self):
         with patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True):

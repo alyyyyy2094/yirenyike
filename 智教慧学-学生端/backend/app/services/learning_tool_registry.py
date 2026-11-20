@@ -12,6 +12,7 @@ from app.services.learning_internal_tools import INTERNAL_TOOLS
 from app.services.learning_run_service import LearningRunService
 from app.services.learning_target_service import LearningTargetService
 from app.services.learning_tool_service import TOOLS
+from app.services.teaching_runtime.policy import allows_during_independent_check
 
 
 async def resolve_learning_target(args, db, student):
@@ -102,7 +103,7 @@ async def execute_tool(name, arguments, db, student, binding=None):
             raise HTTPException(403, "委托解析目标必须明确使用授权节点 UID")
         if name == "simulate_example" and (arguments.get("prediction") is not None or arguments.get("mode") != "practice"):
             raise HTTPException(403, "工具委托只提供未作答的检查题，预测需使用本人作答入口")
-    if name not in ("read_learning_evidence", "list_resumable_runs"):
+    if not allows_during_independent_check(name):
         await guard_independent(db, student, binding["course_id"] if binding else None)
     if name == "list_resumable_runs" and binding:
         return await tool.execute(args, db, student, allowed_node_uids=binding["node_uids"])

@@ -276,7 +276,7 @@ FIND_EXERCISE = ToolDefinition(
     input_model=ExerciseInput,
     output_model=ExerciseOutput,
     read_only=True,
-    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
     timeout_seconds=5.0,
 )
 
@@ -288,7 +288,7 @@ SIMULATE_EXAMPLE = ToolDefinition(
     input_model=ExampleInput,
     output_model=ExampleOutput,
     read_only=True,
-    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
     timeout_seconds=8.0,
 )
 

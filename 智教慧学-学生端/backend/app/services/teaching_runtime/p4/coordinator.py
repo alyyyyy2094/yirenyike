@@ -40,6 +40,7 @@ def build_step_input(
     independent_check: bool,
     remaining: dict[str, int],
     repair_error: str | None = None,
+    personalization_enabled: bool = True,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "schema_version": DECISION_VERSION,
@@ -64,7 +65,7 @@ def build_step_input(
         "permissions": {
             "independent_check": bool(independent_check),
             "answer_permission": "hints_only" if independent_check else "material_only",
-            "personalization": True,
+            "personalization": bool(personalization_enabled),
         },
     }
     if repair_error:

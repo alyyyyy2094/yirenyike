@@ -113,6 +113,9 @@ class RuntimeGraphState(TypedDict, total=False):
     budget: dict[str, Any]
     last_observation: dict[str, Any] | None
     expert_result: dict[str, Any] | None
+    # P5：显式正式命令与效果摘要；不混入只读动作结果。
+    formal_effect: dict[str, Any] | None
+    formal_result: dict[str, Any] | None
 
 
 class RuntimeRunnerProtocol(Protocol):
@@ -243,6 +246,10 @@ class TeachingRuntime:
             raise problem(409, ErrorCode.INTERNAL, "会话课程标识损坏") from None
 
     async def accept_turn(self, student: int, body: AcceptRuntimeTurn) -> RuntimeTurnAccepted:
+        if body.command is not None and body.command.kind == "formal" \
+                and not settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED:
+            raise problem(403, ErrorCode.WRITE_NOT_ENABLED,
+                          "正式命令适配未启用；当前只允许只读教学动作")
         course_id = body.course_id or self.parse_conversation(body.conversation_id or "", student)
         if body.conversation_id:
             parsed = self.parse_conversation(body.conversation_id, student)
