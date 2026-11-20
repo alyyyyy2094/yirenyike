@@ -1,0 +1,199 @@
+{
+  "candidate": "pydantic_ai",
+  "total": 24,
+  "completed": 24,
+  "results": [
+    {
+      "id": "V01-01",
+      "group": "V01",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V01-02",
+      "group": "V01",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "waiting"
+    },
+    {
+      "id": "V02-01",
+      "group": "V02",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V02-02",
+      "group": "V02",
+      "completed": true,
+      "error": null,
+      "steps": 5,
+      "final_status": "finished"
+    },
+    {
+      "id": "V03-01",
+      "group": "V03",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V03-02",
+      "group": "V03",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V04-01",
+      "group": "V04",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V04-02",
+      "group": "V04",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V05-01",
+      "group": "V05",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V05-02",
+      "group": "V05",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V06-01",
+      "group": "V06",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V06-02",
+      "group": "V06",
+      "completed": true,
+      "error": null,
+      "steps": 5,
+      "final_status": "finished"
+    },
+    {
+      "id": "V07-01",
+      "group": "V07",
+      "completed": true,
+      "error": null,
+      "steps": 4,
+      "final_status": "waiting"
+    },
+    {
+      "id": "V07-02",
+      "group": "V07",
+      "completed": true,
+      "error": null,
+      "steps": 4,
+      "final_status": "running"
+    },
+    {
+      "id": "V08-01",
+      "group": "V08",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V08-02",
+      "group": "V08",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": null
+    },
+    {
+      "id": "V09-01",
+      "group": "V09",
+      "completed": true,
+      "error": null,
+      "steps": 4,
+      "final_status": null
+    },
+    {
+      "id": "V09-02",
+      "group": "V09",
+      "completed": true,
+      "error": null,
+      "steps": 4,
+      "final_status": null
+    },
+    {
+      "id": "V10-01",
+      "group": "V10",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "cancelled"
+    },
+    {
+      "id": "V10-02",
+      "group": "V10",
+      "completed": true,
+      "error": null,
+      "steps": 6,
+      "final_status": "finished"
+    },
+    {
+      "id": "V11-01",
+      "group": "V11",
+      "completed": true,
+      "error": null,
+      "steps": 5,
+      "final_status": "finished"
+    },
+    {
+      "id": "V11-02",
+      "group": "V11",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "failed"
+    },
+    {
+      "id": "V12-01",
+      "group": "V12",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    },
+    {
+      "id": "V12-02",
+      "group": "V12",
+      "completed": true,
+      "error": null,
+      "steps": 3,
+      "final_status": "finished"
+    }
+  ]
+}
