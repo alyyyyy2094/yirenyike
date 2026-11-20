@@ -67,4 +67,27 @@ describe('teaching runtime event merge', () => {
     applyRuntimeEvent(timeline, event(3, 'turn_finished', { status: 'cancelled' }))
     expect(timeline.status).toBe('cancelled')
   })
+
+  it('tracks strategy, hypotheses, experts and budget', () => {
+    const timeline = createTimeline()
+    applyRuntimeEvent(timeline, event(1, 'strategy_selected', { intent: 'predict', rationale: '先预测' }))
+    applyRuntimeEvent(timeline, event(2, 'hypothesis_updated', {
+      hypothesis_id: 'h1', status: 'testing', claim: '访问标记混用',
+    }))
+    applyRuntimeEvent(timeline, event(3, 'hypothesis_updated', {
+      hypothesis_id: 'h1', status: 'stale',
+    }))
+    applyRuntimeEvent(timeline, event(4, 'expert_started', {
+      expert_call_id: 'e1', role: 'diagnosis', purpose: 'explain_recent_error',
+    }))
+    applyRuntimeEvent(timeline, event(5, 'expert_finished', { expert_call_id: 'e1' }))
+    applyRuntimeEvent(timeline, event(6, 'budget_updated', {
+      model_calls: 2, expert_calls: 1, tool_calls: 3, steps: 4,
+    }))
+    expect(timeline.strategy).toBe('predict')
+    expect(timeline.hypotheses).toHaveLength(1)
+    expect(timeline.hypotheses[0].status).toBe('stale')
+    expect(timeline.expertCalls[0].status).toBe('completed')
+    expect(timeline.budget.expert_calls).toBe(1)
+  })
 })

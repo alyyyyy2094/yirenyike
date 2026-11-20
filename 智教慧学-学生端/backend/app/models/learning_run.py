@@ -148,6 +148,10 @@ class LearningWorkspaceContext(Base):
     run_id = Column(String(64), ForeignKey("learning_runs.id", ondelete="SET NULL"))
     attempt_id = Column(String(64), ForeignKey("learning_attempts.id", ondelete="SET NULL"))
     artifacts = Column(JSON, nullable=False, default=list)
+    # 教学运行时 P4：跨回合教学状态（目标、约束、证据、假设、策略与预算）。
+    teaching_state = Column(JSON, nullable=True)
+    teaching_version = Column(Integer, nullable=False, default=0, server_default="0")
+    teaching_schema_version = Column(String(80), nullable=True)
     # 教学运行时 P3：课程级会话的事件序号、输入版本与跨进程租约。
     revision = Column(Integer, nullable=False, default=0, server_default="0")
     last_event_seq = Column(Integer, nullable=False, default=0, server_default="0")

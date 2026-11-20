@@ -11,7 +11,7 @@ from contextlib import suppress
 
 from app.core.config import settings
 from app.core.database import async_session
-from app.services.teaching_runtime.p3.runtime import TeachingRuntime
+from app.services.teaching_runtime.p4 import build_teaching_runtime
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +20,7 @@ async def recovery_forever() -> None:
     while True:
         try:
             async with async_session() as db:
-                recovered = await TeachingRuntime(db).recover_once(limit=10)
+                recovered = await build_teaching_runtime(db).recover_once(limit=10)
             if recovered:
                 logger.info("teaching_runtime_recovered turns=%s", ",".join(recovered))
         except asyncio.CancelledError:

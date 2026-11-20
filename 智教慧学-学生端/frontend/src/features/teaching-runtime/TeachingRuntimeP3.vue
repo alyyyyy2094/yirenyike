@@ -9,6 +9,7 @@ import {
   teachingRuntimeApi,
   type RuntimeCommand,
   type RuntimeEvent,
+  type RuntimeTeachingState,
   type RuntimeTurnSnapshot,
   type RuntimeTurnSummary,
 } from '@/api/teachingRuntime'
@@ -18,6 +19,7 @@ const courses = ref<LearningCatalog[]>([])
 const courseId = ref<number | null>(null)
 const turns = ref<RuntimeTurnSummary[]>([])
 const snapshot = ref<RuntimeTurnSnapshot | null>(null)
+const teachingState = ref<RuntimeTeachingState | null>(null)
 const timeline = ref(createTimeline())
 const loading = ref(false)
 const sending = ref(false)
@@ -27,7 +29,14 @@ const message = ref('')
 const selectedKind = ref<RuntimeCommand['kind']>('auto')
 const argsText = ref('{}')
 const waitAnswer = ref('')
+const answerKind = ref<'text' | 'prediction' | 'condition_correction' | 'choice'>('text')
 let abortController: AbortController | null = null
+
+const goalText = computed(() => String(teachingState.value?.goal?.text || '尚未确认目标'))
+const goalScope = computed(() => String(teachingState.value?.goal?.scope || '未限定范围'))
+const strategyIntent = computed(() => String(teachingState.value?.strategy?.intent || '—'))
+const strategyRationale = computed(() => String(teachingState.value?.strategy?.rationale || ''))
+const activeConstraints = computed(() => (teachingState.value?.constraints || []).filter((item) => item.active !== false))
 
 const activeTurnId = computed(() => snapshot.value?.turn_id || null)
 const statusLabel = computed(() => {
@@ -38,7 +47,7 @@ const statusLabel = computed(() => {
   }[status] || status
 })
 const commandOptions: Array<{ value: RuntimeCommand['kind']; label: string; hint: string }> = [
-  { value: 'auto', label: '自由文本（P3 安全回执）', hint: 'P3 默认不调用模型；打开模型步后才交给 :8081。' },
+  { value: 'auto', label: '自由文本（P4 协调者）', hint: '交给协调者按教学状态选择下一步；不直接写正式账本。' },
   { value: 'note', label: '记录一条只读备注', hint: '用消息文本生成一条只读结果。' },
   { value: 'read_learning_evidence', label: '读本人小节证据', hint: '{"section_uid":"..."}' },
   { value: 'read_visible_source', label: '读可见教材', hint: '{"section_uid":"..."}' },
@@ -161,6 +170,15 @@ async function loadTurns() {
   }
 }
 
+async function loadState() {
+  if (!courseId.value) return
+  try {
+    teachingState.value = await teachingRuntimeApi.state(courseId.value)
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '读取教学状态失败。'
+  }
+}
+
 async function loadCourses() {
   try {
     courses.value = await learningRunsApi.catalogs()
@@ -170,6 +188,7 @@ async function loadCourses() {
     if (courseId.value) {
       localStorage.setItem('teaching-runtime.course', String(courseId.value))
       await loadTurns()
+      await loadState()
     }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '读取课程目录失败。'
@@ -183,6 +202,7 @@ async function changeCourse() {
   turns.value = []
   if (courseId.value) localStorage.setItem('teaching-runtime.course', String(courseId.value))
   await loadTurns()
+  await loadState()
 }
 
 async function send() {
@@ -195,9 +215,11 @@ async function send() {
       course_id: courseId.value,
       request_id: runtimeRequestId('runtime-turn'),
       message: message.value,
+      ...(teachingState.value ? { expected_teaching_version: teachingState.value.version } : {}),
       ...(command ? { command } : {}),
     })
     message.value = ''
+    await loadState()
     await loadTurns()
     await selectTurn(accepted.turn_id)
   } catch (cause) {
@@ -214,12 +236,26 @@ async function resumeWait() {
   sending.value = true
   error.value = ''
   try {
+    let structuredAnswer: Record<string, unknown> | undefined
+    if (answerKind.value === 'prediction' || answerKind.value === 'choice') {
+      try {
+        const parsed = JSON.parse(waitAnswer.value)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          structuredAnswer = parsed as Record<string, unknown>
+        }
+      } catch {
+        // 仍按自然语言发送，由协调者追问或解析。
+      }
+    }
     const resumed = await teachingRuntimeApi.resume(wait.wait_id, {
       request_id: runtimeRequestId('runtime-resume'),
       answer: waitAnswer.value.trim(),
+      answer_kind: answerKind.value,
+      ...(structuredAnswer ? { structured_answer: structuredAnswer } : {}),
       ...(snapshot.value ? { expected_revision: snapshot.value.revision } : {}),
     })
     waitAnswer.value = ''
+    await loadState()
     await loadTurns()
     await selectTurn(resumed.turn_id)
   } catch (cause) {
@@ -275,9 +311,10 @@ onBeforeUnmount(() => abortController?.abort())
     <div class="aly-container runtime-page">
       <header class="page-head">
         <div>
-          <h1 class="page-title">教学运行时 <span class="p3-badge">P3</span></h1>
+          <h1 class="page-title">教学运行时 <span class="p3-badge">P4</span></h1>
           <p class="page-sub">
-            持久只读骨架：回合、执行尝试、事件游标、等待恢复和取消。这里不创建任务、不判分、不写掌握度。
+            持久只读教学骨架：协调者按目标、证据和假设选择下一步，可按需委托诊断/辅导/规划。
+            这里不创建任务、不判分、不写掌握度；正式写入留给 P5。
           </p>
         </div>
         <div class="page-actions">
@@ -319,7 +356,7 @@ onBeforeUnmount(() => abortController?.abort())
             <div class="composer-head">
               <div>
                 <h2>发送只读动作</h2>
-                <p>显式动作不靠消息关键词猜工具；自由文本默认只返回 P3 安全回执。</p>
+                <p>显式动作不靠消息关键词猜工具；自由文本交给 P4 协调者，仍不写正式账本。</p>
               </div>
               <span class="mono">{{ connected ? '事件流已连接' : '事件流未连接' }}</span>
             </div>
@@ -338,6 +375,48 @@ onBeforeUnmount(() => abortController?.abort())
               <label>动作参数（JSON）</label>
               <textarea v-model="argsText" rows="3" spellcheck="false" />
               <span class="hint">{{ currentHint }}</span>
+            </div>
+          </section>
+
+          <section v-if="teachingState" class="aly-panel teaching-state">
+            <div class="state-head">
+              <div>
+                <h2>教学状态 <span class="mono">v{{ teachingState.version }}</span></h2>
+                <p>{{ goalText }} · {{ goalScope }}</p>
+              </div>
+              <span class="strategy-pill">{{ strategyIntent }}</span>
+            </div>
+            <p v-if="strategyRationale" class="strategy-reason">{{ strategyRationale }}</p>
+            <div class="teaching-grid">
+              <div>
+                <h3>有效约束</h3>
+                <ul v-if="activeConstraints.length">
+                  <li v-for="item in activeConstraints" :key="item.id">{{ item.text }}</li>
+                </ul>
+                <p v-else class="hint">暂无约束。</p>
+              </div>
+              <div>
+                <h3>假设</h3>
+                <ul v-if="teachingState.hypotheses.length">
+                  <li v-for="item in teachingState.hypotheses" :key="item.id">
+                    <span class="hypo-status" :data-status="item.status">{{ item.status }}</span>
+                    {{ item.claim }}
+                  </li>
+                </ul>
+                <p v-else class="hint">还没有提出假设。</p>
+              </div>
+              <div>
+                <h3>证据与预算</h3>
+                <p class="hint">证据 {{ teachingState.evidence.length }} 条 · 模型 {{ teachingState.budget.model_calls ?? 0 }} · 专家 {{ teachingState.budget.expert_calls ?? 0 }} · 工具 {{ teachingState.budget.tool_calls ?? 0 }}</p>
+                <p class="hint">token {{ teachingState.budget.tokens ?? 0 }} · 费用 {{ teachingState.budget.cost_usd == null ? '未知' : teachingState.budget.cost_usd }}</p>
+              </div>
+            </div>
+            <div v-if="snapshot?.expert_calls?.length" class="expert-list">
+              <h3>专家步骤</h3>
+              <p v-for="call in snapshot.expert_calls" :key="String(call.id)" class="hint">
+                {{ call.role }} · {{ call.purpose }} · {{ call.status }}
+                <span v-if="call.error_code">（{{ call.error_code }}）</span>
+              </p>
             </div>
           </section>
 
@@ -365,6 +444,12 @@ onBeforeUnmount(() => abortController?.abort())
               <h3>等待学生补充</h3>
               <p>{{ timeline.wait.prompt || '请补充继续所需的信息。' }}</p>
               <div class="wait-row">
+                <select v-model="answerKind" aria-label="回答类型">
+                  <option value="text">文字补充</option>
+                  <option value="prediction">预测（可填 JSON）</option>
+                  <option value="condition_correction">条件更正</option>
+                  <option value="choice">选择</option>
+                </select>
                 <input v-model="waitAnswer" maxlength="4000" placeholder="输入补充内容后继续" @keyup.enter="resumeWait" />
                 <button class="aly-btn" :disabled="sending || !waitAnswer.trim()" @click="resumeWait">继续</button>
               </div>
@@ -448,6 +533,17 @@ onBeforeUnmount(() => abortController?.abort())
 .args-row textarea { width: 100%; resize: vertical; font-family: ui-monospace, monospace; font-size: 12px; }
 .hint { color: var(--text-tertiary); font-size: 12px; line-height: 1.55; }
 .runtime-state { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.teaching-state { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.teaching-state h2, .teaching-state h3 { margin: 0; }
+.teaching-state h3 { font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; }
+.teaching-state ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; color: var(--text-secondary); font-size: 12px; line-height: 1.55; }
+.teaching-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.strategy-pill { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--accent-border); color: var(--accent); font-size: 12px; }
+.strategy-reason { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.hypo-status { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-tertiary); margin-right: 6px; }
+.hypo-status[data-status="supported"] { color: #56c08d; }
+.hypo-status[data-status="refuted"], .hypo-status[data-status="stale"] { color: #e07a7a; }
+.expert-list { border-top: 1px solid var(--border-subtle); padding-top: 10px; }
 .state-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .status-pill { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--text-secondary); font-size: 12px; }
 .status-pill[data-status="finished"] { color: #56c08d; border-color: rgba(86, 192, 141, .35); }
@@ -457,7 +553,7 @@ onBeforeUnmount(() => abortController?.abort())
 .answer-box h3, .wait-box h3, .error-box h3, .artifact-list h3, .event-log h3 { margin: 0 0 8px; font-size: 14px; }
 .answer-box p, .wait-box p { margin: 0; white-space: pre-wrap; line-height: 1.7; color: var(--text-primary); }
 .wait-box { border: 1px solid rgba(224, 179, 76, .35); background: rgba(224, 179, 76, .06); border-radius: 10px; padding: 12px; }
-.wait-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 10px; }
+.wait-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; margin-top: 10px; }
 .error-box { color: #e07a7a; }
 pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.55; color: var(--text-secondary); }
 .artifact-list { display: flex; flex-direction: column; gap: 8px; }
@@ -473,6 +569,8 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px;
   .runtime-grid { grid-template-columns: 1fr; }
   .runtime-side { max-height: none; }
   .composer-row { grid-template-columns: 1fr; }
+  .teaching-grid { grid-template-columns: 1fr; }
+  .wait-row { grid-template-columns: 1fr; }
   .page-head { flex-direction: column; }
 }
 </style>

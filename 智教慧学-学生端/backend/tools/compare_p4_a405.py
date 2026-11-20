@@ -1,0 +1,131 @@
+# -*- coding: utf-8 -*-
+"""A405 留出对照：旧工作台 / P4 单协调者 / P4 按需专家。
+
+只做本机隔离库的只读 HTTP 走查；不创建任务、不写业务账本。事实匹配是字符串
+核对，不是教师审校；成本来自响应/教学状态，未知费用保持 null。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import time
+import uuid
+from pathlib import Path
+
+import httpx
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CASES = ROOT / "tools" / "fixtures" / "a405_holdout_20261120.json"
+
+
+def login(client: httpx.Client) -> tuple[str, int]:
+    email = uuid.uuid4().hex + "@chuma.local"
+    password = "Vv-" + uuid.uuid4().hex + "!0"
+    response = client.post("/api/auth/register/student", json={
+        "stu_name": "A405留出对照", "stu_email": email, "stu_pwd": password,
+    })
+    response.raise_for_status()
+    login = client.post("/api/auth/login", json={
+        "email": email, "password": password, "user_type": "student",
+    })
+    login.raise_for_status()
+    token = login.json()["access_token"]
+    headers = {"Authorization": "Bearer " + token}
+    courses = client.get("/api/learning/catalogs", headers=headers).json()
+    return token, courses[0]["course_id"]
+
+
+def p4_turn(client: httpx.Client, headers: dict, course_id: int, message: str, request_id: str) -> dict:
+    accepted = client.post("/api/learning/workspace/runtime/turns", headers=headers, json={
+        "course_id": course_id, "request_id": request_id, "message": message,
+    })
+    accepted.raise_for_status()
+    turn_id = accepted.json()["turn_id"]
+    deadline = time.monotonic() + 180
+    while True:
+        snapshot = client.get(f"/api/learning/workspace/runtime/turns/{turn_id}", headers=headers)
+        snapshot.raise_for_status()
+        data = snapshot.json()
+        if data["status"] in ("finished", "failed", "cancelled", "waiting"):
+            return data
+        if time.monotonic() > deadline:
+            raise RuntimeError("P4 回合等待超时")
+        time.sleep(1)
+
+
+def run(mode: str, base_url: str, cases_path: Path) -> dict:
+    cases = json.loads(cases_path.read_text(encoding="utf-8"))["cases"]
+    output = {"mode": mode, "base_url": base_url, "cases": []}
+    with httpx.Client(base_url=base_url, timeout=240) as client:
+        token, course_id = login(client)
+        headers = {"Authorization": "Bearer " + token}
+        for case in cases:
+            started = time.perf_counter()
+            if mode == "legacy":
+                response = client.post("/api/learning/workspace/copilot", headers=headers, json={
+                    "course_id": course_id, "message": case["message"],
+                })
+                response.raise_for_status()
+                data = response.json()
+                text = str(data.get("reply") or "")
+                metrics = {
+                    "status": data.get("status"),
+                    "model_calls": int(data.get("model_steps") or 0),
+                    "tool_calls": int(data.get("tool_calls") or 0),
+                    "expert_calls": 0,
+                    "tokens": None,
+                    "cost_usd": None,
+                    "sources": len(data.get("sources") or []),
+                    "artifacts": [data.get("evidence")] if data.get("evidence") else [],
+                }
+            else:
+                data = p4_turn(client, headers, course_id, case["message"],
+                               f"a405-{mode}-{uuid.uuid4().hex}")
+                result = data.get("result") or {}
+                budget = data.get("budget") or {}
+                text = str(result.get("text") or "")
+                metrics = {
+                    "status": data.get("status"),
+                    "strategy": data.get("strategy"),
+                    "model_calls": int(budget.get("model_calls") or 0),
+                    "tool_calls": int(budget.get("tool_calls") or 0),
+                    "expert_calls": int(budget.get("expert_calls") or 0),
+                    "tokens": budget.get("tokens"),
+                    "cost_usd": budget.get("cost_usd"),
+                    "sources": 0,
+                    "artifacts": [item.get("type") for item in data.get("artifacts") or []],
+                    "expert_steps": data.get("expert_calls") or [],
+                }
+            lowered = re.sub(r"\s+", "", text.lower())
+            expected = [token for token in case["expected"]
+                        if re.sub(r"\s+", "", token.lower()) in lowered]
+            forbidden = [token for token in case["forbidden"]
+                         if re.sub(r"\s+", "", token.lower()) in lowered]
+            output["cases"].append({
+                "id": case["id"], "label": case["label"],
+                "elapsed_ms": int((time.perf_counter() - started) * 1000),
+                **metrics,
+                "text": text[:2500],
+                "fact_hits": expected,
+                "fact_total": len(case["expected"]),
+                "forbidden_hits": forbidden,
+            })
+    return output
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=["legacy", "p4-single", "p4-expert"], required=True)
+    parser.add_argument("--base-url", default="http://127.0.0.1:8006")
+    parser.add_argument("--cases", type=Path, default=DEFAULT_CASES)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    result = run(args.mode, args.base_url, args.cases)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -107,6 +107,12 @@ class RuntimeGraphState(TypedDict, total=False):
     generation: int
     status: str
     cancelled: bool
+    # P4：教学状态、按回合预算与最近观测；LangGraph 只传递 TypedDict 已声明字段。
+    teaching: dict[str, Any]
+    teaching_version: int
+    budget: dict[str, Any]
+    last_observation: dict[str, Any] | None
+    expert_result: dict[str, Any] | None
 
 
 class RuntimeRunnerProtocol(Protocol):
@@ -362,6 +368,12 @@ class TeachingRuntime:
             updated_at=iso(turn.updated_at),
         )
 
+    async def teaching_state(self, student: int, course_id: int) -> dict:
+        """P3 未启用教学状态时返回空摘要，保持 API 形状稳定。"""
+        await self._course(student, course_id)
+        return {"schema_version": "teaching-state/1.0.0", "version": 0, "goal": {}, "constraints": [],
+                "evidence": [], "hypotheses": [], "strategy": {}, "artifacts": [], "budget": {}}
+
     async def list_turns(self, student: int, course_id: int, *, limit: int = 20) -> list[RuntimeTurnSummary]:
         await self._course(student, course_id)
         rows = (await self.db.execute(
@@ -477,6 +489,8 @@ class TeachingRuntime:
                 "resume_from": wait_id,
                 "wait_kind": turn.wait_kind,
                 "wait_payload": wait_payload,
+                "answer_kind": body.answer_kind,
+                "structured_answer": body.structured_answer,
             },
             wait_payload={"resume_from": wait_id},
             created_at=utcnow(),
@@ -799,6 +813,8 @@ class TeachingRuntime:
             "command": payload.get("command"),
             "resume": (
                 {"wait_id": payload.get("resume_from"), "answer": str(payload.get("message", "")),
+                 "answer_kind": payload.get("answer_kind", "text"),
+                 "structured_answer": payload.get("structured_answer"),
                  "wait_payload": payload.get("wait_payload") or {}}
                 if payload.get("resume_from") else None
             ),
@@ -1115,11 +1131,12 @@ class TeachingRuntime:
             arguments.setdefault("course_id", state["course_id"])
         section_uid = arguments.get("section_uid")
         personalization = await self._personalization(state["student_id"], state["course_id"])
+        independent_check = await self._independent_check(state["student_id"], state["course_id"])
         ctx = ToolContext(
             student_id=state["student_id"], course_id=state["course_id"],
             section_uid=str(section_uid) if section_uid else None,
             personalization_enabled=personalization,
-            independent_check_active=False,
+            independent_check_active=independent_check,
             turn_id=turn.id, execution_id=turn.execution_id,
             trace_id=turn.id, revision=int(turn.revision or 0),
             generation=int(state.get("generation", 0)), schema_version=CONTRACT_VERSION,
@@ -1158,6 +1175,18 @@ class TeachingRuntime:
         row = await self.db.get(LearnerCourseState, (student, course_id))
         return bool(row.personalization) if row is not None else True
 
+    async def _independent_check(self, student: int, course_id: int) -> bool:
+        """当前是否有未受助独立验证；与工作台共用同一守卫。"""
+        from app.services.learning_tool_registry import guard_independent
+
+        try:
+            await guard_independent(self.db, student, course_id)
+        except HTTPException as exc:
+            if exc.status_code == 409:
+                return True
+            raise
+        return False
+
     def _artifact(
         self, name: str, data: dict[str, Any], state: RuntimeGraphState, decision: dict[str, Any]
     ) -> tuple[str, dict[str, Any]]:
@@ -1178,9 +1207,26 @@ class TeachingRuntime:
             exercises = data.get("exercises") or []
             text = f"已核对来源的练习题型 {len(exercises)} 条。"
         elif name == "simulate_example":
-            text = f"{data.get('description', '')}\n\n" + "\n".join(
-                f"{index}. {step.get('text', '')}" for index, step in enumerate((data.get("steps") or [])[:8], 1)
-            )
+            if data.get("algorithm") == "tree_inorder":
+                lines = []
+                for index, step in enumerate((data.get("steps") or [])[:8], 1):
+                    lines.append(
+                        f"{index}. {step.get('action', '')} {step.get('node', '')}；"
+                        f"栈={step.get('stack', [])}；已访问={step.get('visited', [])}"
+                    )
+                text = f"{data.get('description', '')}\n\n" + "\n".join(lines)
+            elif data.get("algorithm") == "circular_queue":
+                lines = []
+                for index, step in enumerate((data.get("steps") or [])[:8], 1):
+                    lines.append(
+                        f"{index}. {step.get('text', '')}；front={step.get('front')}、"
+                        f"rear={step.get('rear')}、count={step.get('count')}"
+                    )
+                text = f"{data.get('description', '')}\n\n" + "\n".join(lines)
+            else:
+                text = f"{data.get('description', '')}\n\n" + "\n".join(
+                    f"{index}. {step.get('text', '')}" for index, step in enumerate((data.get("steps") or [])[:8], 1)
+                )
         elif name == "read_visible_source":
             text = str(data.get("content") or "")
         elif name == "list_resumable_runs":

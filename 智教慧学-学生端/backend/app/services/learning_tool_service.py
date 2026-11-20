@@ -3,11 +3,12 @@ import re
 import unicodedata
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace, huffman_trace
 from app.services.learning_external_exercises import exercise_candidates
 from app.services.learning_reference_search import search_references
+from app.services.learning_trace_evidence import TreeChildren, inorder_trace
 
 
 class ToolInput(BaseModel):
@@ -32,16 +33,46 @@ Weight = Annotated[int, Field(strict=True, ge=1, le=99)]
 
 
 class ExampleInput(ToolInput):
-    algorithm: Literal["huffman", "bfs", "circular_queue"]
+    algorithm: Literal["huffman", "bfs", "circular_queue", "tree_inorder"]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
     start: Vertex | None = None
     capacity: Annotated[int, Field(strict=True, ge=2, le=9)] | None = None
-    operations: Annotated[list[Weight | None], Field(min_length=1, max_length=12)] | None = None
+    operations: list[int | str | None] | None = Field(default=None, max_length=12)
+    root: Vertex | None = None
+    children: dict[Vertex, TreeChildren] | None = Field(default=None, max_length=8)
     mode: Literal["demonstrate", "practice"] = "demonstrate"
     prediction: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None
     comparison: Literal["late_marking"] | None = None
     challenge: Literal["next_vertex", "queue_state", "discovery"] | None = None
+
+    @field_validator("operations", mode="before")
+    @classmethod
+    def normalize_operations(cls, value):
+        """接受模型常见的 enqueue:1 / dequeue 写法，统一为整数或 None。"""
+        if value is None:
+            return None
+        if not isinstance(value, list):
+            return value
+        normalized = []
+        for item in value:
+            if item is None:
+                normalized.append(None)
+            elif isinstance(item, int) and not isinstance(item, bool):
+                normalized.append(item)
+            elif isinstance(item, str):
+                text = item.strip().lower()
+                if text in {"dequeue", "deque", "out", "null", "none", "出队", "空"}:
+                    normalized.append(None)
+                else:
+                    text = text.removeprefix("enqueue:").removeprefix("enqueue=").removeprefix("in:").removeprefix("in=").strip()
+                    try:
+                        normalized.append(int(text))
+                    except ValueError as exc:
+                        raise ValueError("operations 只接受正整数或 dequeue/null") from exc
+            else:
+                normalized.append(item)
+        return normalized
 
 
 def find_reference(args: ReferenceInput) -> dict:
@@ -57,7 +88,7 @@ def simulate_example(args: ExampleInput) -> dict:
         raise ValueError("这类题只用于 BFS 自测。")
     if args.algorithm == "circular_queue":
         if args.capacity is None or args.operations is None or any(
-            value is not None for value in (args.weights, args.edges, args.start)
+            value is not None for value in (args.weights, args.edges, args.start, args.root, args.children)
         ):
             raise ValueError("请输入容量和操作序列，正整数表示入队，null 表示出队。")
         steps = circular_queue_trace(args.capacity, args.operations)
@@ -71,8 +102,19 @@ def simulate_example(args: ExampleInput) -> dict:
         prediction = re.sub(r"[\s,、]+", ",", unicodedata.normalize("NFKC", args.prediction))
         expected = ",".join(str(steps[-1][field]) for field in ("front", "rear", "count"))
         return {**base, "feedback": {"correct": prediction == expected, "expected": expected}, "steps": steps}
-    if args.capacity is not None or args.operations is not None:
-        raise ValueError("容量与操作序列只用于循环队列。")
+    if args.algorithm == "tree_inorder":
+        if args.root is None or args.children is None or any(
+            value is not None for value in (args.weights, args.edges, args.start, args.capacity, args.operations)
+        ):
+            raise ValueError("中序遍历需要根节点与明确的左右孩子关系。")
+        steps = inorder_trace(args.root, args.children)
+        return {
+            "algorithm": args.algorithm,
+            "description": f"根节点 {args.root}；中序顺序为左子树、根、右子树。",
+            "steps": steps,
+        }
+    if args.capacity is not None or args.operations is not None or args.root is not None or args.children is not None:
+        raise ValueError("容量/操作只用于循环队列，根/孩子只用于中序遍历。")
     if args.algorithm == "huffman":
         if args.edges is not None or args.start is not None or args.weights is None:
             raise ValueError("哈夫曼演算需要 3 到 6 个正整数权值。")

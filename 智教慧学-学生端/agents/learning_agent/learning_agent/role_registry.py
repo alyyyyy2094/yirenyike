@@ -55,6 +55,11 @@ CAPABILITY_DEFINITIONS = (
         "当前规划协议；新任务只走 v0.2，旧 v0.1 不再产生新流量。",
     ),
     CapabilityDefinition(
+        "planning.teaching_step", "planning", "POST", "/teaching/step", "current",
+        "TeachingStepInput", "TeachingStepDecision",
+        "P4 协调者单步决策：按教学状态选择工具/专家/等待/回复；不执行工具、不写账本。",
+    ),
+    CapabilityDefinition(
         "planning.local_replan", "planning", "POST", "/replan-local", "fallback",
         "LocalReplanInput", "LocalReplanRun",
         "受阻后的局部补练建议，属于 planning fallback，不是独立角色。",

@@ -1,0 +1,282 @@
+# -*- coding: utf-8 -*-
+"""P4：教学状态、协调者多步循环、按需专家、条件失效与预算。"""
+from __future__ import annotations
+
+import unittest
+from unittest.mock import patch
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.core.config import settings
+from app.core.database import Base
+from app.models import Course, KgGraph, Student
+from app.models.teaching_runtime import LearningExpertCall
+from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait
+from app.services.teaching_runtime.p4.decisions import TeachingDecision
+from app.services.teaching_runtime.p4.experts import FakeExpertPort
+from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
+from app.services.teaching_runtime.p4.state import (
+    add_artifact,
+    add_evidence,
+    apply_condition_update,
+    dump_state,
+    empty_state,
+    load_state,
+    upsert_hypothesis,
+)
+
+
+class FakeCoordinator:
+    def __init__(self, decisions: list[dict]):
+        self.decisions = list(decisions)
+        self.payloads: list[dict] = []
+
+    async def decide(self, *, student_id: int, payload: dict):
+        self.payloads.append(payload)
+        raw = self.decisions.pop(0) if self.decisions else {
+            "kind": "finish", "strategy": "finish", "reply": "本轮已完成。",
+        }
+        return TeachingDecision.model_validate(raw), {"prompt_tokens": 10, "completion_tokens": 5}
+
+
+class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        self.addAsyncCleanup(self.engine.dispose)
+        async with self.engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
+        async with self.sessions() as db:
+            db.add_all([
+                Student(stu_id=101, stu_name="合成甲"),
+                Student(stu_id=102, stu_name="合成乙"),
+                KgGraph(id=20, graph_name="fixture", original_filename="fixture.txt",
+                        status="completed", is_public=True),
+                Course(course_id=10, course_name="数据结构", kg_id=20, is_public=True),
+            ])
+            await db.commit()
+        self.flag = patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True)
+        self.flag.start()
+        self.addCleanup(self.flag.stop)
+
+    async def runtime(self, decisions: list[dict], experts=None):
+        self.db = self.sessions()
+        self.addAsyncCleanup(self.db.close)
+        self.coordinator = FakeCoordinator(decisions)
+        self.experts = experts or FakeExpertPort()
+        return P4TeachingRuntime(self.db, coordinator=self.coordinator, experts=self.experts)
+
+    async def accept(self, runtime, request_id="p4-turn", message="帮我看看 BFS"):
+        return await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id=request_id, message=message,
+        ))
+
+    async def seed_evidence(self, runtime, *, ref="tool:seed", kind="read_learning_evidence"):
+        context = await runtime._context(101, 10, lock=True)
+        state = load_state(context.teaching_state)
+        add_evidence(state, kind=kind, ref=ref, summary="已读取本人小节证据")
+        context.teaching_state = dump_state(state)
+        context.teaching_version = int(context.teaching_version or 0) + 1
+        await self.db.commit()
+
+    async def test_multi_step_tool_then_finish_and_persist_teaching_state(self):
+        runtime = await self.runtime([
+            {
+                "kind": "tool", "strategy": "recalculate", "rationale": "先做确定性演算",
+                "action": {"name": "simulate_example", "arguments": {
+                    "algorithm": "bfs", "edges": [["A", "B"], ["A", "C"]], "start": "A",
+                }},
+            },
+            {"kind": "finish", "strategy": "finish", "reply": "已完成 BFS 演算。"},
+        ])
+        accepted = await self.accept(runtime)
+        snapshot = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(snapshot.status.value, "finished", snapshot.result)
+        self.assertEqual(snapshot.result["text"], "已完成 BFS 演算。")
+        self.assertIn("teaching", snapshot.result)
+        state = await runtime.teaching_state(101, 10)
+        self.assertGreaterEqual(state["version"], 1)
+        self.assertGreaterEqual(state["budget"]["tool_calls"], 1)
+        self.assertTrue(any(item["kind"] == "simulate_example" for item in state["evidence"]))
+        page = await runtime.event_page(101, accepted.turn_id, 0)
+        types = [event["type"] for event in page.events]
+        self.assertIn("tool_started", types)
+        self.assertIn("tool_finished", types)
+        self.assertIn("strategy_selected", types)
+        self.assertIn("teaching_state_updated", types)
+        self.assertIn("turn_finished", types)
+        self.assertTrue(self.coordinator.payloads[0]["teaching_state"])
+
+    async def test_wait_learner_answer_then_resume(self):
+        runtime = await self.runtime([
+            {
+                "kind": "wait", "strategy": "predict", "rationale": "先让学生预测",
+                "evidence_refs": [],
+                "wait": {"kind": "learner_answer", "prompt": "下一次出队的是谁？",
+                         "expected_fields": ["node", "queue"]},
+            },
+            {"kind": "finish", "strategy": "finish", "reply": "预测已记录。"},
+        ])
+        accepted = await self.accept(runtime, "p4-wait")
+        await self.seed_evidence(runtime)
+        waiting = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(waiting.status.value, "waiting")
+        self.assertIsNotNone(waiting.wait)
+        self.assertEqual(waiting.wait.kind.value, "learner_answer")
+        resumed = await runtime.resume_wait(101, waiting.wait.wait_id, ResumeRuntimeWait(
+            request_id="p4-resume", answer="B", answer_kind="prediction",
+            structured_answer={"node": "B", "queue": ["C"]},
+            expected_revision=waiting.revision,
+        ))
+        done = await runtime.run_turn(resumed.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        observation = self.coordinator.payloads[-1]["last_observation"]
+        self.assertEqual(observation["kind"], "learner_answer")
+        self.assertEqual(observation["answer_kind"], "prediction")
+        self.assertEqual(observation["structured_answer"]["node"], "B")
+
+    async def test_expert_call_is_audited_and_evidence_is_added(self):
+        expert = FakeExpertPort({"diagnosis": {
+            "proposal": {"summary": "暂定：入队标记与访问标记混用",
+                         "hypotheses": [{"claim": "访问标记与入队标记混用"}]},
+            "citations": [{"source": "attempt", "ref": "attempt:1"}],
+        }})
+        runtime = await self.runtime([
+            {
+                "kind": "expert", "strategy": "prerequisite", "rationale": "需要诊断先修",
+                "expert": {"role": "diagnosis", "purpose": "explain_recent_error",
+                           "input_refs": [], "question": "错因更可能是什么？"},
+            },
+            {"kind": "finish", "strategy": "finish", "reply": "已取得诊断提议。"},
+        ], experts=expert)
+        accepted = await self.accept(runtime, "p4-expert")
+        await self.seed_evidence(runtime, ref="attempt:1", kind="submitted_attempt")
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        rows = (await self.db.execute(select(LearningExpertCall))).scalars().all()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].role, "diagnosis")
+        self.assertEqual(rows[0].status, "completed")
+        self.assertEqual(rows[0].usage["model_requests"], 1)
+        state = await runtime.teaching_state(101, 10)
+        self.assertTrue(any(item["kind"] == "expert:diagnosis" for item in state["evidence"]))
+        self.assertTrue(any(item["claim"] == "访问标记与入队标记混用" for item in state["hypotheses"]))
+        page = await runtime.event_page(101, accepted.turn_id, 0)
+        types = [event["type"] for event in page.events]
+        self.assertIn("expert_started", types)
+        self.assertIn("expert_finished", types)
+
+    async def test_tree_inorder_simulation_is_readonly(self):
+        runtime = await self.runtime([
+            {
+                "kind": "tool", "strategy": "recalculate", "rationale": "中序遍历确定性复算",
+                "action": {"name": "simulate_example", "arguments": {
+                    "algorithm": "tree_inorder", "root": "A",
+                    "children": {"A": {"left": "B", "right": "C"},
+                                 "B": {"left": None, "right": None},
+                                 "C": {"left": None, "right": None}},
+                }},
+            },
+            {"kind": "finish", "strategy": "finish", "reply": "中序遍历为 B、A、C。"},
+        ])
+        accepted = await self.accept(runtime, "p4-tree", "核对中序遍历")
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        artifact = next(item for item in done.artifacts if item.type == "simulate_example")
+        self.assertGreaterEqual(len(artifact.data["steps"]), 5)
+        self.assertEqual(done.result["text"], "中序遍历为 B、A、C。")
+
+    async def test_expert_is_only_called_when_needed(self):
+        expert = FakeExpertPort({"diagnosis": {"proposal": {"summary": "暂定：入队标记混用"}}})
+        runtime = await self.runtime([
+            {"kind": "respond", "strategy": "explain", "rationale": "概念解释不需要专家",
+             "reply": "BFS 用队列保存待访问节点。"},
+            {"kind": "expert", "strategy": "prerequisite", "rationale": "有错答焦点时再诊断",
+             "expert": {"role": "diagnosis", "purpose": "explain_recent_error",
+                        "input_refs": [], "question": "错因是什么？"}},
+            {"kind": "finish", "strategy": "finish", "reply": "已取得诊断提议。"},
+        ], experts=expert)
+        first = await self.accept(runtime, "p4-noexpert", "解释一下 BFS 的队列")
+        await self.seed_evidence(runtime, ref="tool:seed", kind="read_learning_evidence")
+        await runtime.run_turn(first.turn_id, owner="p4-test")
+        self.assertEqual(len(expert.calls), 0)
+        second = await self.accept(runtime, "p4-expert-needed", "我这题又错了，帮我看看")
+        await runtime.run_turn(second.turn_id, owner="p4-test")
+        self.assertEqual(len(expert.calls), 1)
+        self.assertEqual(expert.calls[0]["role"], "diagnosis")
+
+    async def test_budget_exhaustion_finishes_with_partial_artifact(self):
+        runtime = await self.runtime([
+            {
+                "kind": "tool", "strategy": "recalculate", "rationale": "先复算",
+                "action": {"name": "simulate_example", "arguments": {
+                    "algorithm": "bfs", "edges": [["A", "B"]], "start": "A",
+                }},
+            },
+            {"kind": "finish", "strategy": "finish", "reply": "不应到达"},
+        ])
+        with patch.object(settings, "TEACHING_RUNTIME_COORDINATOR_MODEL_CALLS", 1):
+            accepted = await self.accept(runtime, "p4-budget")
+            done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("只读边界", done.result["text"])
+        self.assertTrue(any(item.type == "teaching_partial" for item in done.artifacts))
+
+    async def test_condition_update_through_coordinator_invalidates_state(self):
+        runtime = await self.runtime([
+            {
+                "kind": "respond", "strategy": "explain", "rationale": "按学生更正修订条件",
+                "evidence_refs": [], "reply": "已按新条件更新；旧结论已失效。",
+                "condition_update": {
+                    "constraint_id": "c1", "old_value": "按字母序访问邻点",
+                    "new_value": "按 C→B 自定义顺序", "source_quote": "不是字母序",
+                    "scope": "node:6.3",
+                },
+            },
+        ])
+        accepted = await self.accept(runtime, "p4-condition", "不是字母序，是我自己定的 C→B")
+        context = await runtime._context(101, 10, lock=True)
+        state = load_state(context.teaching_state)
+        from app.services.teaching_runtime.p4.state import TeachingConstraint
+
+        state.goal.scope = "node:6.3"
+        state.constraints.append(TeachingConstraint(id="c1", text="按字母序访问邻点"))
+        hypothesis = upsert_hypothesis(state, claim="学生按字母序出队", status="testing",
+                                        dependency_refs=["c1"], scope="node:6.3")
+        artifact = add_artifact(state, artifact_type="bfs_steps", dependency_refs=["c1"])
+        add_evidence(state, kind="read_learning_evidence", ref="tool:seed", summary="已读证据")
+        context.teaching_state = dump_state(state)
+        context.teaching_version = int(context.teaching_version or 0) + 1
+        await self.db.commit()
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        saved = await runtime.teaching_state(101, 10)
+        self.assertEqual(saved["constraints"][0]["text"], "按 C→B 自定义顺序")
+        self.assertEqual(next(item for item in saved["hypotheses"] if item["id"] == hypothesis.id)["status"], "stale")
+        self.assertEqual(next(item for item in saved["artifacts"] if item["artifact_id"] == artifact.artifact_id)["status"], "stale")
+        page = await runtime.event_page(101, accepted.turn_id, 0)
+        types = [event["type"] for event in page.events]
+        self.assertIn("condition_updated", types)
+        self.assertIn("artifact_stale", types)
+
+    async def test_condition_update_marks_dependent_hypothesis_and_artifact_stale(self):
+        state = empty_state()
+        state.goal.scope = "node:6.3"
+        state.constraints = []
+        from app.services.teaching_runtime.p4.state import TeachingConstraint, new_id
+
+        constraint = TeachingConstraint(id="c1", text="按字母序访问邻点")
+        state.constraints.append(constraint)
+        hypothesis = upsert_hypothesis(
+            state, claim="学生按字母序出队", status="testing",
+            dependency_refs=["c1"], scope="node:6.3",
+        )
+        artifact = add_artifact(state, artifact_type="bfs_steps", dependency_refs=["c1"])
+        result = apply_condition_update(state, {
+            "constraint_id": "c1", "new_value": "按 C→B 自定义顺序", "source_quote": "不是字母序",
+        })
+        self.assertEqual(result["constraint_id"], "c1")
+        self.assertEqual(state.constraints[0].text, "按 C→B 自定义顺序")
+        self.assertEqual(next(item for item in state.hypotheses if item.id == hypothesis.id).status, "stale")
+        self.assertEqual(next(item for item in state.artifacts if item.artifact_id == artifact.artifact_id).status, "stale")

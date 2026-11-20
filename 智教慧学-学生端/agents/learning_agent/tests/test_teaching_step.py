@@ -1,0 +1,88 @@
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import httpx
+from pydantic import SecretStr, ValidationError
+
+from learning_agent.llm_planning import Completion
+from learning_agent.service import create_app
+from learning_agent.settings import ModelSettings
+from learning_agent.teaching_step import TeachingStepInput, decide_teaching_step
+
+
+PAYLOAD = {
+    "student_id": "101",
+    "schema_version": "teaching-step/1.0.0",
+    "role": "coordinator",
+    "course_id": 10,
+    "section_uid": "node:6.3",
+    "message": "我第 3 步队列写错了",
+    "last_observation": {},
+    "teaching_state": {
+        "goal": {"text": "理解 BFS", "scope": "node:6.3", "version": 1, "status": "confirmed"},
+        "constraints": [], "evidence": [
+            {"id": "ev1", "kind": "submitted_attempt", "ref": "attempt:1",
+             "summary": "第 3 步入队顺序不一致", "captured_at": "2026-11-20T10:00:00+08:00", "version": "1"}],
+        "hypotheses": [], "strategy": {}, "budget": {}, "version": 3,
+    },
+    "available_actions": [{"name": "simulate_example", "description": "复算", "arguments": "{}"}],
+    "available_experts": [{"role": "diagnosis", "description": "诊断", "purposes": ["explain_recent_error"]}],
+    "budget": {"model_calls_left": 2, "expert_calls_left": 1, "tool_calls_left": 3, "steps_left": 4},
+    "permissions": {"independent_check": False, "answer_permission": "material_only", "personalization": True},
+}
+
+DECISION = {
+    "schema_version": "teaching-step/1.0.0",
+    "kind": "wait",
+    "strategy": "predict",
+    "rationale": "先让学生预测下一次出队节点",
+    "evidence_refs": ["ev1"],
+    "hypothesis_updates": [],
+    "condition_update": None,
+    "action": None,
+    "expert": None,
+    "wait": {"kind": "learner_answer", "prompt": "下一次出队的是谁？",
+             "expected_fields": ["node", "queue"], "binding": {}},
+    "reply": "",
+    "artifact": None,
+    "expected_observation": "学生给出下一次出队节点与队列",
+}
+
+
+class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.settings = ModelSettings(api_key=SecretStr("fixture-model"))
+
+    async def test_coordinator_returns_decision_without_account_identifier(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(__import__("json").dumps(DECISION), 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["kind"], "wait")
+        self.assertEqual(result["decision"]["strategy"], "predict")
+        self.assertEqual(result["completion_tokens"], 12)
+        self.assertNotIn("student_id", fake.complete.await_args.args[0][1]["content"])
+
+    async def test_invalid_kind_or_missing_wait_is_rejected(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        broken = dict(DECISION, kind="submit")
+        fake.complete.return_value = Completion(__import__("json").dumps(broken), 30, 12)
+        with self.assertRaises(ValidationError):
+            await decide_teaching_step(self.settings, inputs, fake)
+        missing = dict(DECISION, wait=None)
+        fake.complete.return_value = Completion(__import__("json").dumps(missing), 30, 12)
+        with self.assertRaises(ValidationError):
+            await decide_teaching_step(self.settings, inputs, fake)
+
+    async def test_delegation_rejects_wrong_service_or_student_before_model(self):
+        app = create_app(self.settings, SecretStr("fixture-service"))
+        with patch("learning_agent.service.decide_teaching_step", new=AsyncMock(
+                return_value={"decision": DECISION})) as delegate:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                for token, student, expected in (("wrong", "101", 401), ("fixture-service", "102", 403),
+                                                 ("fixture-service", "101", 200)):
+                    response = await client.post("/teaching/step", json=PAYLOAD,
+                        headers={"X-Service-Token": token, "X-Student-ID": student})
+                    self.assertEqual(response.status_code, expected)
+            self.assertEqual(delegate.await_count, 1)
