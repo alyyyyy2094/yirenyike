@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """导出 P6/A601 课程需求与先修视图。
 
-只读 p6b4 覆盖清单和仓库静态定义，不连接数据库、不调用模型、不写业务表。
+只读 p6b5 覆盖清单和仓库静态定义，不连接数据库、不调用模型、不写业务表。
 为 47 个小节和 45 个方法/细目标逐项给出：
 必修/只读、先修、适用条件、来源、责任人、审校状态和维度状态。
 """
@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_COVERAGE = REPO_ROOT / "docs/engineering/coverage/curriculum-coverage-2026-11-21-p6b4.json"
+DEFAULT_COVERAGE = REPO_ROOT / "docs/engineering/coverage/curriculum-coverage-2026-11-22-p6b5.json"
 DEFAULT_OUTPUT = REPO_ROOT / "docs/engineering/coverage/requirement-view-2026-11-21.json"
 OWNER = "实施 AI Agent"
 REVIEW_STATUS = "manual_review"

@@ -6,6 +6,7 @@ from app.api import mistakes
 from app.api import agent_facts
 from app.api import learning_runs
 from app.api import learning_mcp, learning_assistant
+from app.api import learning_methods
 from app.api import study_plan
 from app.api import mistake_patterns
 from app.api import stuck_points
@@ -70,6 +71,7 @@ app.include_router(study_plan.router, prefix="/api/learning", tags=["课程学�
 app.include_router(learning_assistant.router, prefix="/api/learning", tags=["学习工具助手"], dependencies=protected)
 app.include_router(learning_assistant.cloud_router, prefix="/api/learning", tags=["限时工具委托"])
 app.include_router(learning_mcp.router, prefix="/api/learning", tags=["学习工具"])
+app.include_router(learning_methods.router, prefix="/api", tags=["方法演示"])
 app.include_router(practice.router, prefix="/api/practice", tags=["题目练习"], dependencies=protected)
 app.include_router(ai_gateway.router, prefix="/api/ai", tags=["AI 网关"], dependencies=protected)
 app.include_router(ocr_gateway.router, prefix="/api/ocr", tags=["OCR 网关"], dependencies=protected)

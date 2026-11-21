@@ -17,7 +17,7 @@ sys.path.insert(0, str(BACKEND))
 from app.services.learning_verification_rules import has_verification_rule, method_rule_id
 
 DEFAULT_VIEW = REPO_ROOT / "docs/engineering/coverage/requirement-view-2026-11-21.json"
-DEFAULT_COVERAGE = REPO_ROOT / "docs/engineering/coverage/curriculum-coverage-2026-11-21-p6b4.json"
+DEFAULT_COVERAGE = REPO_ROOT / "docs/engineering/coverage/curriculum-coverage-2026-11-22-p6b5.json"
 
 
 def _require(errors: list[str], condition: bool, message: str) -> None:

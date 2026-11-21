@@ -175,7 +175,7 @@ export interface LearningCatalog {
   scope_label: string
 }
 export interface LearningTreeDiagram {
-  kind: 'binary_tree'
+  kind: 'binary_tree' | 'rotation'
   root: string
   nodes: { id: string; label: string }[]
   edges: { from: string; to: string; label: string }[]

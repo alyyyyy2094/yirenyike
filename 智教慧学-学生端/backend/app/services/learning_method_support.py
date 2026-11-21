@@ -304,18 +304,25 @@ def huffman_wpl(codes: dict[str, str], weights: dict[str, int]) -> int:
     return sum(weights[char] * len(code) for char, code in codes.items())
 
 
+HUFFMAN_FACTS = {
+    "哈夫曼算法每次合并当前权值最小的两棵树，使带权路径长度最小": True,
+    "哈夫曼树中权值较大的叶子通常离根较近": True,
+    "哈夫曼编码是一种前缀码": True,
+    "给定权值可能存在多棵结构不同但 WPL 相同的哈夫曼树": True,
+    "哈夫曼树一定是唯一的": False,
+    "权值最小的叶子一定直接挂在根结点下": False,
+    "哈夫曼编码对每个字符都是唯一的": False,
+    "哈夫曼树的所有叶子都在同一层": False,
+}
+
+
 def huffman_fact(text: str) -> bool:
-    facts = {
-        "哈夫曼算法每次合并当前权值最小的两棵树，使带权路径长度最小": True,
-        "哈夫曼树中权值较大的叶子通常离根较近": True,
-        "哈夫曼编码是一种前缀码": True,
-        "给定权值可能存在多棵结构不同但 WPL 相同的哈夫曼树": True,
-        "哈夫曼树一定是唯一的": False,
-        "权值最小的叶子一定直接挂在根结点下": False,
-        "哈夫曼编码对每个字符都是唯一的": False,
-        "哈夫曼树的所有叶子都在同一层": False,
-    }
-    return facts[text]
+    return HUFFMAN_FACTS[text]
+
+
+def huffman_optimality_steps() -> list[dict]:
+    """最优性事实卡的可渲染步骤；明确不是形式证明。"""
+    return [{"claim": text, "holds": value} for text, value in HUFFMAN_FACTS.items()]
 
 
 def merge_sort_passes(values: list[int]) -> list[list[int]]:
@@ -417,18 +424,25 @@ def btree_bound(order: int, ask: str) -> int:
     }[ask]
 
 
+BPLUS_FACTS = {
+    "B+ 树的所有关键字都出现在叶子结点": True,
+    "B+ 树的非叶结点只作索引，不保存记录的完整数据": True,
+    "B+ 树的叶子结点按关键字大小链接，支持顺序遍历": True,
+    "B+ 树的叶子结点都在同一层": True,
+    "B+ 树的非叶结点也直接存储完整记录": False,
+    "B+ 树的叶子结点之间没有链接": False,
+    "B+ 树不支持范围查询": False,
+    "B+ 树的高度一定比同阶 B 树高": False,
+}
+
+
 def bplus_fact(text: str) -> bool:
-    facts = {
-        "B+ 树的所有关键字都出现在叶子结点": True,
-        "B+ 树的非叶结点只作索引，不保存记录的完整数据": True,
-        "B+ 树的叶子结点按关键字大小链接，支持顺序遍历": True,
-        "B+ 树的叶子结点都在同一层": True,
-        "B+ 树的非叶结点也直接存储完整记录": False,
-        "B+ 树的叶子结点之间没有链接": False,
-        "B+ 树不支持范围查询": False,
-        "B+ 树的高度一定比同阶 B 树高": False,
-    }
-    return facts[text]
+    return BPLUS_FACTS[text]
+
+
+def bplus_order_steps() -> list[dict]:
+    """B+ 树结构事实表；完整插入/删除仍不在本轮范围。"""
+    return [{"claim": text, "holds": value} for text, value in BPLUS_FACTS.items()]
 
 
 def replacement_average(memory: int) -> int:
@@ -498,23 +512,300 @@ def cross_steps(row: int, col: int) -> list[dict]:
     return [{"row": row, "col": col, "links": cross_link(row, col)}]
 
 
-def replacement_steps(memory: int) -> list[dict]:
-    return [{"memory": memory, "average_run": replacement_average(memory)}]
+def replacement_selection_trace(values: list[int], memory: int) -> tuple[list[list[int]], list[dict]]:
+    """完整置换—选择模拟：输出各归并段及每一步的堆/待定区状态。"""
+    if memory <= 0:
+        raise ValueError("内存容量必须为正")
+    source = list(values)
+    if not source:
+        return [], []
+    heap: list[tuple[int, int]] = []
+    pending: list[tuple[int, int]] = []
+    serial = 0
+    index = 0
+    runs: list[list[int]] = []
+    current: list[int] = []
+    steps: list[dict] = []
+
+    for _ in range(min(memory, len(source))):
+        heapq.heappush(heap, (source[index], serial))
+        serial += 1
+        index += 1
+
+    while heap or pending:
+        if not heap:
+            runs.append(current)
+            steps.append({
+                "phase": "run_end", "run": len(runs), "output": None,
+                "current": list(current), "heap": [], "pending": [],
+            })
+            current = []
+            heap, pending = pending, []
+            heapq.heapify(heap)
+            continue
+        value, _ = heapq.heappop(heap)
+        current.append(value)
+        if index < len(source):
+            new_value = source[index]
+            index += 1
+            target = heap if new_value >= value else pending
+            heapq.heappush(target, (new_value, serial))
+            serial += 1
+        steps.append({
+            "phase": "output", "run": len(runs) + 1, "output": value,
+            "current": list(current),
+            "heap": [item[0] for item in sorted(heap)],
+            "pending": [item[0] for item in sorted(pending)],
+        })
+        if not heap:
+            runs.append(current)
+            steps.append({
+                "phase": "run_end", "run": len(runs), "output": None,
+                "current": list(current), "heap": [], "pending": [item[0] for item in sorted(pending)],
+            })
+            current = []
+            if pending:
+                heap, pending = pending, []
+                heapq.heapify(heap)
+    if current:
+        runs.append(current)
+    return runs, steps
+
+
+def replacement_steps(memory: int, values: list[int] | None = None) -> list[dict]:
+    """默认示例用于页面演示；也可传入任意随机输入。"""
+    runs, trace = replacement_selection_trace(list(values or [4, 2, 7, 1, 5, 3]), memory)
+    if trace:
+        trace.append({
+            "phase": "summary", "run": len(runs), "output": None,
+            "current": [], "heap": [], "pending": [],
+            "runs": runs, "average_run": replacement_average(memory),
+        })
+    return trace
+
+
+def loser_tree_trace(values: list[int], updates: list[tuple[int, int]] | None = None) -> dict:
+    """完整败者树构建与逐叶更新；比较次数等于 log2(k)。"""
+    leaves = list(values)
+    size = len(leaves)
+    if size < 2 or size & (size - 1):
+        raise ValueError("败者树叶子数应为不小于 2 的 2 的幂")
+    winner: list[int | None] = [None] * (2 * size)
+    loser: list[int | None] = [None] * (2 * size)
+    for index in range(size):
+        winner[size + index] = index
+
+    def rebuild(node: int) -> None:
+        left, right = winner[2 * node], winner[2 * node + 1]
+        if left is None:
+            winner[node], loser[node] = right, None
+        elif right is None:
+            winner[node], loser[node] = left, None
+        elif leaves[left] <= leaves[right]:
+            winner[node], loser[node] = left, right
+        else:
+            winner[node], loser[node] = right, left
+
+    for node in range(size - 1, 0, -1):
+        rebuild(node)
+
+    def snapshot(phase: str, **extra) -> dict:
+        return {
+            "phase": phase,
+            "values": list(leaves),
+            "losers": [None if item is None else {"index": item, "value": leaves[item]}
+                       for item in loser[1:size]],
+            "winner": None if winner[1] is None else {"index": winner[1], "value": leaves[winner[1]]},
+            "comparisons": int(math.log2(size)),
+            **extra,
+        }
+
+    steps = [snapshot("build")]
+    applied = updates if updates is not None else [(index, leaves[index] + size - index) for index in range(size)]
+    for leaf, new_value in applied:
+        if not 0 <= leaf < size:
+            raise ValueError("更新叶子下标越界")
+        leaves[leaf] = new_value
+        node = size + leaf
+        while node > 1:
+            node //= 2
+            rebuild(node)
+        steps.append(snapshot("update", updated_leaf=leaf, new_value=new_value))
+    return {
+        "values": list(values),
+        "steps": steps,
+        "winner": None if winner[1] is None else {"index": winner[1], "value": leaves[winner[1]]},
+        "comparisons_per_update": int(math.log2(size)),
+    }
 
 
 def loser_steps(leaves: int) -> list[dict]:
-    return [{"leaves": leaves, "comparisons": loser_comparisons(leaves)}]
+    trace = loser_tree_trace([leaves - index for index in range(leaves)])
+    return trace["steps"]
+
+
+# ---------- AVL 完整插入、旋转与树形快照 ----------
+
+def _avl_node(value: int) -> dict:
+    return {"value": value, "left": None, "right": None, "height": 1}
+
+
+def _avl_height(node) -> int:
+    return node["height"] if node else 0
+
+
+def _avl_update(node) -> None:
+    node["height"] = 1 + max(_avl_height(node["left"]), _avl_height(node["right"]))
+
+
+def _avl_balance(node) -> int:
+    return _avl_height(node["left"]) - _avl_height(node["right"]) if node else 0
+
+
+def _avl_rotate_right(node):
+    pivot = node["left"]
+    node["left"] = pivot["right"]
+    pivot["right"] = node
+    _avl_update(node)
+    _avl_update(pivot)
+    return pivot
+
+
+def _avl_rotate_left(node):
+    pivot = node["right"]
+    node["right"] = pivot["left"]
+    pivot["left"] = node
+    _avl_update(node)
+    _avl_update(pivot)
+    return pivot
+
+
+def _avl_insert(node, value: int, rotations: list[str]):
+    if node is None:
+        return _avl_node(value)
+    if value < node["value"]:
+        node["left"] = _avl_insert(node["left"], value, rotations)
+    elif value > node["value"]:
+        node["right"] = _avl_insert(node["right"], value, rotations)
+    else:
+        return node
+    _avl_update(node)
+    balance = _avl_balance(node)
+    if balance > 1 and value < node["left"]["value"]:
+        rotations.append("LL")
+        return _avl_rotate_right(node)
+    if balance < -1 and value > node["right"]["value"]:
+        rotations.append("RR")
+        return _avl_rotate_left(node)
+    if balance > 1 and value > node["left"]["value"]:
+        rotations.append("LR")
+        node["left"] = _avl_rotate_left(node["left"])
+        return _avl_rotate_right(node)
+    if balance < -1 and value < node["right"]["value"]:
+        rotations.append("RL")
+        node["right"] = _avl_rotate_right(node["right"])
+        return _avl_rotate_left(node)
+    return node
+
+
+def avl_diagram(root) -> dict:
+    nodes: list[dict] = []
+    edges: list[dict] = []
+
+    def walk(node, node_id: str) -> None:
+        if node is None:
+            return
+        nodes.append({"id": node_id, "label": str(node["value"])})
+        for bit, child in (("0", node["left"]), ("1", node["right"])):
+            if child is not None:
+                child_id = f"{node_id}{bit}"
+                edges.append({"from": node_id, "to": child_id, "label": bit})
+                walk(child, child_id)
+
+    walk(root, "root")
+    return {"kind": "rotation" if edges else "binary_tree", "root": "root", "nodes": nodes, "edges": edges}
+
+
+def avl_values(root) -> list[int]:
+    if root is None:
+        return []
+    return [*avl_values(root["left"]), root["value"], *avl_values(root["right"])]
+
+
+def avl_steps(order: list[int]) -> list[dict]:
+    root = None
+    steps: list[dict] = []
+    for value in order:
+        rotations: list[str] = []
+        root = _avl_insert(root, value, rotations)
+        steps.append({
+            "inserted": value,
+            "rotations": rotations,
+            "values": avl_values(root),
+            "diagram": avl_diagram(root),
+        })
+    return steps
+
+
+def avl_build(order: list[int]) -> dict | None:
+    root = None
+    for value in order:
+        root = _avl_insert(root, value, [])
+    return root
+
+
+# ---------- 其余无步骤方法的可渲染步骤 ----------
+
+def number_base_in_steps(text: str, base: int) -> list[dict]:
+    if base not in (2, 8, 16):
+        raise ValueError("只支持 2/8/16 进制")
+    digits = text.strip().upper()
+    if not digits:
+        raise ValueError("进制串不能为空")
+    steps = []
+    for offset, char in enumerate(digits):
+        power = len(digits) - offset - 1
+        digit = int(char, base)
+        steps.append({"digit": char, "power": power, "contribution": digit * (base ** power)})
+    return steps
+
+
+def traversal_space_steps() -> list[dict]:
+    return [
+        {"mode": "递归遍历", "space": "O(h)", "note": "递归栈最大深度等于树高"},
+        {"mode": "BFS 遍历", "space": "O(n)", "note": "队列最坏保存一层顶点"},
+        {"mode": "DFS 非递归", "space": "O(n)", "note": "栈最坏保存一条路径"},
+    ]
+
+
+def btree_order_steps(order: int) -> list[dict]:
+    return [
+        {"item": "关键字上限", "value": btree_bound(order, "max_keys")},
+        {"item": "关键字下限", "value": btree_bound(order, "min_keys")},
+        {"item": "孩子上限", "value": btree_bound(order, "max_children")},
+        {"item": "孩子下限", "value": btree_bound(order, "min_children")},
+    ]
+
+
+def array_tree_diagram(values: list[int]) -> dict:
+    nodes = [{"id": str(index + 1), "label": str(value)} for index, value in enumerate(values)]
+    edges = []
+    for index in range(len(values)):
+        for bit, child in (("0", 2 * index + 1), ("1", 2 * index + 2)):
+            if child < len(values):
+                edges.append({"from": str(index + 1), "to": str(child + 1), "label": bit})
+    return {"kind": "binary_tree", "root": "1" if values else None, "nodes": nodes, "edges": edges}
 
 
 SUPPORTS = {
     "heap_sort": MethodSupport("heap_sort", "8.4", "build_max_heap", "heap_sort_steps", "binary_tree",
-                               ("空序列", "单元素", "已排序", "逆序"), ""),
-    "expression_eval": MethodSupport("expression_eval", "3.2", "evaluate_postfix", "expression_steps", "none",
-                                     ("单操作数", "单运算符", "中间负数", "多运算符"), "单步栈运算，无树形图。"),
+                               ("空序列", "单元素", "已排序", "逆序"), "规则只输出序列；页面用堆数组快照辅助展示。"),
+    "expression_eval": MethodSupport("expression_eval", "3.2", "evaluate_postfix", "expression_steps", "table",
+                                     ("单操作数", "单运算符", "中间负数", "多运算符"), "单步栈运算表格，无表达式树图。"),
     "number_base_out": MethodSupport("number_base_out", "3.2", "format_base", "base_steps", "table",
                                      ("0", "255/十六进制", "1 位二进制"), ""),
-    "number_base_in": MethodSupport("number_base_in", "3.2", "parse_base", None, "table",
-                                    ("0", "FF/十六进制", "1 位二进制"), "按位权展开是单步计算，无多步图。"),
+    "number_base_in": MethodSupport("number_base_in", "3.2", "parse_base", "number_base_in_steps", "table",
+                                    ("0", "FF/十六进制", "1 位二进制"), "按位权展开表格，无多步图。"),
     "hash_chain": MethodSupport("hash_chain", "7.4", "chain_buckets", "chain_steps", "table",
                                 ("空关键字", "单桶冲突", "回绕"), "桶链用表格展示，无独立图形工具。"),
     "hash_quadratic": MethodSupport("hash_quadratic", "7.4", "quadratic_probe", "quadratic_steps", "table",
@@ -530,11 +821,11 @@ SUPPORTS = {
     "postorder_iterative": MethodSupport("postorder_iterative", "5.3", "iterative_trace", "iterative_trace", "binary_tree",
                                          ("空树", "单结点", "左斜树", "右斜树"), ""),
     "threaded_inorder": MethodSupport("threaded_inorder", "5.3", "threaded_inorder", "threaded_steps", "binary_tree",
-                                      ("单结点", "只有左孩子", "最后结点无后继"), "线索指针图由教材/前端 binary_tree_diagram 承担，当前规则只核验后继。"),
+                                      ("单结点", "只有左孩子", "最后结点无后继"), "线索指针图由前端树图承担，当前规则核验中序后继。"),
     "huffman_decode": MethodSupport("huffman_decode", "5.6", "huffman_decode", "huffman_decode_steps", "table",
                                     ("单字符码", "边界码字", "空串"), "解码用码表匹配，无独立树形图。"),
-    "huffman_optimality": MethodSupport("huffman_optimality", "5.6", "huffman_fact", None, "none",
-                                        ("最小 WPL", "非唯一性", "错误绝对化"), "事实卡核验，不是证明题量表。"),
+    "huffman_optimality": MethodSupport("huffman_optimality", "5.6", "huffman_fact", "huffman_optimality_steps", "table",
+                                        ("最小 WPL", "非唯一性", "错误绝对化"), "事实卡表格；形式证明仍需教师审阅。"),
     "merge_sort_full": MethodSupport("merge_sort_full", "8.5", "merge_sort_passes", "merge_steps", "table",
                                      ("单元素", "已排序", "非 2 的幂"), "逐趟结果用表格展示。"),
     "multiway_merge": MethodSupport("multiway_merge", "8.5", "multiway_order", "multiway_steps", "table",
@@ -545,20 +836,20 @@ SUPPORTS = {
                                    ("无 entries", "单 entry", "转置"), "三元组用表格展示。"),
     "sparse_cross": MethodSupport("sparse_cross", "4.2", "cross_link", "cross_steps", "table",
                                   ("首行首列", "末行末列", "单 entry"), "行/列链归属用表格展示；完整插入/删除未实现。"),
-    "traversal_space": MethodSupport("traversal_space", "1.5", "space_complexity", None, "none",
-                                     ("单结点", "链式树", "大图"), "只给复杂度结论，无步骤图。"),
+    "traversal_space": MethodSupport("traversal_space", "1.5", "space_complexity", "traversal_space_steps", "table",
+                                     ("单结点", "链式树", "大图"), "复杂度对照表，无逐结点图。"),
     "critical_path": MethodSupport("critical_path", "6.6", "critical_path_metrics", "critical_path_metrics", "timeline",
                                    ("单链", "并行边", "单源单汇"), "ve/vl 用表格/时间线展示。"),
-    "avl_rotate": MethodSupport("avl_rotate", "7.3", "avl_rotation", "avl_rotation", "rotation",
-                                ("LL", "RR", "LR", "RL"), "旋转类型可判定；完整平衡树图形未接入。"),
-    "btree_order": MethodSupport("btree_order", "7.3", "btree_bound", None, "table",
+    "avl_rotate": MethodSupport("avl_rotate", "7.3", "avl_rotation", "avl_steps", "rotation",
+                                ("LL", "RR", "LR", "RL"), "已实现完整插入/旋转轨迹；页面以树形快照展示。"),
+    "btree_order": MethodSupport("btree_order", "7.3", "btree_bound", "btree_order_steps", "table",
                                  ("m=3", "m=6"), "范围表，无树形图。"),
-    "bplus_order": MethodSupport("bplus_order", "7.3", "bplus_fact", None, "none",
-                                 ("真事实", "假事实"), "事实卡核验，不是 B+ 树操作模拟。"),
+    "bplus_order": MethodSupport("bplus_order", "7.3", "bplus_fact", "bplus_order_steps", "table",
+                                 ("真事实", "假事实"), "结构事实表；完整 B+ 树插入/删除未实现。"),
     "replacement_selection": MethodSupport("replacement_selection", "8.7", "replacement_average", "replacement_steps", "table",
-                                           ("memory=1", "memory=800"), "平均段长口径，未实现完整置换—选择模拟。"),
+                                           ("memory=1", "memory=800"), "已实现完整置换—选择模拟；平均段长仍是统计口径。"),
     "loser_tree": MethodSupport("loser_tree", "8.7", "loser_comparisons", "loser_steps", "table",
-                                ("k=4", "k=128"), "比较次数口径，未实现完整败者树更新过程。"),
+                                ("k=4", "k=128"), "已实现完整构建/更新轨迹；每次更新比较 log2 k 次。"),
 }
 
 

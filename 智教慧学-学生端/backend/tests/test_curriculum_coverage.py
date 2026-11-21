@@ -48,6 +48,22 @@ class CurriculumCoverageTests(unittest.TestCase):
         data["denominator"]["gaps"] += 1
         self.assertTrue(check_generated(data, DEFAULT_LIVE))
 
+    def test_underfilled_reviewed_questions_are_rejected(self):
+        data = copy.deepcopy(self.data)
+        data["items"][0]["reviewed_questions"]["count"] = 2
+        data["items"][0]["practice"]["reviewed_question_count"] = 2
+        self.assertTrue(any("审核题库少于 3 题" in error for error in validate(data)))
+
+    def test_teacher_review_cannot_be_claimed(self):
+        data = copy.deepcopy(self.data)
+        data["items"][0]["reviewed_questions"]["teacher_review"] = "signed"
+        self.assertTrue(any("教师审校仍必须是 pending" in error for error in validate(data)))
+
+    def test_e2e_failure_is_rejected(self):
+        data = copy.deepcopy(self.data)
+        data["summary"]["p6_e2e"]["failures"] = 1
+        self.assertTrue(any("p6_e2e 仍有失败项" in error for error in validate(data)))
+
 
 if __name__ == "__main__":
     unittest.main()

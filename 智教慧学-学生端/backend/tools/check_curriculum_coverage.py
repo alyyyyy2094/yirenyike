@@ -24,11 +24,12 @@ REPO_ROOT = BACKEND.parent
 sys.path.insert(0, str(BACKEND))
 
 from app.services.learning_capabilities import CAPABILITIES
+from app.services.learning_evaluation_methods import METHODS as EVALUATION_METHODS
 from app.services.learning_goal_capabilities import FOCUS_BY_ID
 from app.services.learning_verification_rules import has_verification_rule, method_rule_id, rule_meta
 from tools.export_curriculum_coverage import COVERAGE_SCHEMA, build
 
-DEFAULT_COVERAGE = REPO_ROOT / "docs/engineering/coverage/curriculum-coverage-2026-11-21-p6b4.json"
+DEFAULT_COVERAGE = REPO_ROOT / "docs/engineering/coverage/curriculum-coverage-2026-11-22-p6b5.json"
 DEFAULT_LIVE = REPO_ROOT / "docs/engineering/coverage/live-course-snapshot-2026-11-19.json"
 DIMENSIONS = ("read", "tutor", "practice", "verify", "review")
 DIMENSION_STATUS = frozenset({"ready", "partial", "missing", "manual_review", "not_applicable"})
@@ -71,6 +72,17 @@ def _validate_dimension(errors: list[str], owner: str, dimension: str, value) ->
     if status in ("manual_review", "not_applicable") and not str(reason or "").strip():
         errors.append(f"{owner} 的 {dimension} 为 {status} 时必须说明理由")
     return str(status or "")
+
+
+def _evaluation_modes(errors: list[str], owner: str, modes) -> None:
+    if not isinstance(modes, list) or not modes:
+        errors.append(f"{owner} 缺少 evaluation_modes")
+        return
+    unknown = [mode for mode in modes if mode not in EVALUATION_METHODS]
+    if unknown:
+        errors.append(f"{owner} 的评价方式未登记：{unknown}")
+    if "single_choice" not in modes:
+        errors.append(f"{owner} 必须保留 single_choice 基础评价")
 
 
 def _validate_method_item(errors: list[str], item: dict, section_codes: set[str], seen: set[str]) -> None:
@@ -116,6 +128,7 @@ def _validate_method_item(errors: list[str], item: dict, section_codes: set[str]
         _require(errors, item.get("capability_id") == f"{base}:{method}",
                  f"{owner} 的 capability_id 应由基能力与方法组成")
     _evidence(errors, owner, item.get("evidence_refs"))
+    _evaluation_modes(errors, owner, item.get("evaluation_modes"))
 
 
 def _validate_gap(errors: list[str], gap: dict, section_codes: set[str], method_items: list[dict]) -> None:
@@ -207,6 +220,24 @@ def validate(data: dict) -> list[str]:
                 _require(errors, statuses.get("practice") in ("partial", "ready"),
                          f"{owner} 有可见题时 practice 不能标 missing")
         _evidence(errors, owner, item.get("evidence_refs"))
+        _evaluation_modes(errors, owner, item.get("evaluation_modes"))
+        reviewed = item.get("reviewed_questions")
+        if not isinstance(reviewed, dict):
+            errors.append(f"{owner} 缺少 reviewed_questions")
+        else:
+            count = reviewed.get("count")
+            _require(errors, isinstance(count, int) and count >= 3,
+                     f"{owner} 的审核题库少于 3 题")
+            _require(errors, reviewed.get("teacher_review") == "pending",
+                     f"{owner} 的教师审校仍必须是 pending")
+            _ledger = reviewed.get("source")
+            _require(errors, isinstance(_ledger, str) and (REPO_ROOT / _ledger).exists(),
+                     f"{owner} 的审核题库来源不存在：{_ledger!r}")
+            practice = item.get("practice") or {}
+            _require(errors, practice.get("reviewed_question_count") == count,
+                     f"{owner} 的 practice 审核题量与 reviewed_questions 不一致")
+            _require(errors, practice.get("reviewed_teacher_review") == "pending",
+                     f"{owner} 的 practice 教师审校仍必须是 pending")
         methods = item.get("method_items")
         if not isinstance(methods, list):
             errors.append(f"{owner} 的 method_items 必须是列表")
@@ -278,6 +309,33 @@ def validate(data: dict) -> list[str]:
         item["section_code"] for item in items
         if isinstance(item, dict) and 0 <= (item.get("practice") or {}).get("live_visible", 0) < 3),
         "summary.sections_with_less_than_3_live_questions 不一致")
+    reviewed_total = sum(
+        (item.get("reviewed_questions") or {}).get("count", 0)
+        for item in items if isinstance(item, dict)
+    )
+    _require(errors, summary.get("reviewed_questions_total") == reviewed_total,
+             "summary.reviewed_questions_total 与 items 不一致")
+    _require(errors, denominator.get("reviewed_questions") == reviewed_total,
+             "denominator.reviewed_questions 与 items 不一致")
+    _require(errors, summary.get("sections_with_less_than_3_reviewed_questions") == sorted(
+        item["section_code"] for item in items
+        if isinstance(item, dict) and ((item.get("reviewed_questions") or {}).get("count", 0) < 3)),
+        "summary.sections_with_less_than_3_reviewed_questions 不一致")
+    _require(errors, summary.get("teacher_review_pending_sections") == len(items),
+             "summary.teacher_review_pending_sections 应等于 47")
+    _require(errors, denominator.get("evaluation_modes") == len(EVALUATION_METHODS),
+             "denominator.evaluation_modes 与注册表不一致")
+    _require(errors, denominator.get("p6_methods") == 26, "denominator.p6_methods 应为 26")
+    _require(errors, summary.get("evaluation_mode_sections") == sum(
+        1 for item in items if isinstance(item, dict) and len(item.get("evaluation_modes") or []) > 1),
+        "summary.evaluation_mode_sections 不一致")
+    e2e = summary.get("p6_e2e") or {}
+    _require(errors, e2e.get("status") == "passed", "summary.p6_e2e 未通过")
+    _require(errors, e2e.get("chapters") == 8, "summary.p6_e2e 应覆盖 8 章")
+    _require(errors, e2e.get("failures") == 0, "summary.p6_e2e 仍有失败项")
+    e2e_path = e2e.get("path")
+    _require(errors, isinstance(e2e_path, str) and (REPO_ROOT / e2e_path).exists(),
+             f"summary.p6_e2e 证据不存在：{e2e_path!r}")
     return errors
 
 

@@ -52,6 +52,7 @@ const router = createRouter({
         { path: 'plan', component: () => import('@/features/learning-runs/LearningWorkspace.vue') },
         // 教学运行时 P3 只读实验页：验证持久回合、事件流、等待恢复与取消，不切换默认入口。
         { path: 'runtime', component: () => import('@/features/teaching-runtime/TeachingRuntimeP3.vue') },
+        { path: 'methods', component: () => import('@/pages/student/MethodGallery.vue') },
         // 知识：知识库负责导入（图谱随导入形成），知识图谱负责查看
         { path: 'library', component: () => import('@/pages/student/KnowledgeLibrary.vue') },
         // view=skill + graphId/skillTarget 只保存目标身份；从练习返回时重新读取掌握度。

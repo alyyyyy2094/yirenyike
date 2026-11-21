@@ -14,7 +14,7 @@ sys.path.insert(0, str(BACKEND))
 from app.services import learning_method_support as support
 from app.services.learning_verification_rules import method_rule_id
 
-DEFAULT_COVERAGE = REPO_ROOT / "docs/engineering/coverage/curriculum-coverage-2026-11-21-p6b4.json"
+DEFAULT_COVERAGE = REPO_ROOT / "docs/engineering/coverage/curriculum-coverage-2026-11-22-p6b5.json"
 DIAGRAMS = frozenset({"binary_tree", "table", "timeline", "rotation", "none"})
 
 

@@ -21,6 +21,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.services.learning_capabilities import CAPABILITIES
+from app.services.learning_evaluation_methods import METHODS as EVALUATION_METHODS
+from app.services.learning_evaluation_methods import modes_for
 from app.services.learning_focus_rules import FOREST_CAPABILITY, FOREST_RULE, SHORTEST_CAPABILITY, SHORTEST_RULE
 from app.services.learning_goal_capabilities import FOCUS_BY_SECTION
 from app.services.learning_goal_focus import (
@@ -30,12 +32,16 @@ from app.services.learning_goal_focus import (
     READING_ONLY_METHODS,
     _GAPS,
 )
+from app.services.learning_method_support import SUPPORTS
+from app.services.learning_reviewed_questions import by_section as reviewed_by_section
+from app.services.learning_reviewed_questions import summary as reviewed_summary
 from app.services.learning_section_rules import METHOD_RULES
 from app.services.learning_verification_rules import has_verification_rule, rule_meta
 
-COVERAGE_SCHEMA = "curriculum-coverage/1.0.0"
-FROZEN_AT = "2026-11-21"
-COVERAGE_REVISION = "p6b4"
+COVERAGE_SCHEMA = "curriculum-coverage/1.1.0"
+FROZEN_AT = "2026-11-22"
+COVERAGE_REVISION = "p6b5"
+P6_E2E = "docs/engineering/coverage/p6-e2e-2026-11-22.json"
 OUTLINE = Path(__file__).resolve().parents[2] / "corpus" / "数据结构教材.md"
 SECTION_RE = re.compile(r"^###\s+(\d+)\.(\d+)\s+(.+?)\s*$", re.M)
 
@@ -105,6 +111,7 @@ def _method_items(sections: dict[str, dict]) -> list[dict]:
                 "backend/app/services/learning_goal_focus.py",
                 "backend/app/services/learning_workspace_discussion.py",
             ],
+            "evaluation_modes": modes_for(code, method),
         })
     for method, capability_id in METHOD_CAPABILITIES.items():
         base = next(item for item in CAPABILITIES if item.capability_id == capability_id)
@@ -135,6 +142,7 @@ def _method_items(sections: dict[str, dict]) -> list[dict]:
                 "backend/app/services/learning_section_rules.py",
                 "backend/tests/test_learning_method_rules.py",
             ],
+            "evaluation_modes": modes_for(code, method),
         })
     return rows
 
@@ -164,6 +172,7 @@ def _focus_items(sections: dict[str, dict]) -> list[dict]:
                 "backend/app/services/learning_goal_capabilities.py",
                 "backend/tests/test_learning_goal_phase_a.py",
             ],
+            "evaluation_modes": modes_for(code, method),
         })
     return rows
 
@@ -229,6 +238,22 @@ def _load_live_snapshot(path: str | None) -> tuple[dict[str, dict], dict] | tupl
     return rows, meta
 
 
+def _e2e_meta() -> dict:
+    path = OUTLINE.parents[1] / P6_E2E
+    if not path.exists():
+        return {"path": P6_E2E, "status": "missing"}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    summary = data.get("summary") or {}
+    return {
+        "path": P6_E2E,
+        "status": summary.get("status", "missing"),
+        "chapters": summary.get("chapters", 0),
+        "packages": summary.get("packages", 0),
+        "variants": summary.get("variants", 0),
+        "failures": summary.get("failures"),
+    }
+
+
 def build(live_snapshot_path: str | None = None) -> dict:
     sections = _sections()
     outline, outline_hash = _outline()
@@ -241,6 +266,8 @@ def build(live_snapshot_path: str | None = None) -> dict:
     methods = _method_items(sections)
     focus = _focus_items(sections)
     gaps = _gaps([*methods, *focus])
+    reviewed = reviewed_by_section()
+    reviewed_meta = reviewed_summary()
     method_by_code: dict[str, list[dict]] = {}
     for row in [*methods, *focus]:
         method_by_code.setdefault(row["section_code"], []).append(row)
@@ -266,6 +293,8 @@ def build(live_snapshot_path: str | None = None) -> dict:
             "snapshot_as_of": "2026-11-08",
             "snapshot_source": PRACTICE_SNAPSHOT,
             "live_counts": "requires_live_db",
+            "reviewed_question_count": len(reviewed.get(code, ())),
+            "reviewed_teacher_review": "pending",
         }
         if live:
             textbook.update({
@@ -345,11 +374,23 @@ def build(live_snapshot_path: str | None = None) -> dict:
                 "review": {"status": "partial", "reason": "有通用 SM-2 路径；方法级延迟复测和真实数据未验证。"},
             },
             "method_items": method_by_code.get(code, []),
+            "evaluation_modes": sorted({
+                *modes_for(code),
+                *(mode for method_item in method_by_code.get(code, [])
+                  for mode in method_item.get("evaluation_modes", ())),
+            }),
+            "reviewed_questions": {
+                "count": len(reviewed.get(code, ())),
+                "teacher_review": "pending",
+                "source": "backend/app/services/learning_reviewed_questions.py",
+            },
             "gaps": gaps_by_code.get(code, []),
             "evidence_refs": [
                 "backend/app/services/learning_capabilities.py",
                 "backend/app/services/learning_section_rules.py",
                 "backend/app/services/learning_verification_rules.py",
+                "backend/app/services/learning_reviewed_questions.py",
+                "backend/app/services/learning_evaluation_methods.py",
                 "backend/tests/test_learning_section_rules.py",
                 PRACTICE_SNAPSHOT,
             ],
@@ -377,6 +418,10 @@ def build(live_snapshot_path: str | None = None) -> dict:
             "verification_rules": "backend/app/services/learning_verification_rules.py",
             "focus_rules": "backend/app/services/learning_focus_rules.py",
             "goal_focus": "backend/app/services/learning_goal_focus.py",
+            "reviewed_questions": "backend/app/services/learning_reviewed_questions.py",
+            "evaluation_methods": "backend/app/services/learning_evaluation_methods.py",
+            "method_support": "backend/app/services/learning_method_support.py",
+            "p6_e2e": P6_E2E,
             "practice_snapshot": PRACTICE_SNAPSHOT,
             "live_snapshot": live_meta,
             "graph_uid": (
@@ -393,6 +438,9 @@ def build(live_snapshot_path: str | None = None) -> dict:
             "generic_only_sections": sum(1 for item in items if item["capability_scope"] == "generic_only"),
             "reading_only_methods": sorted(READING_ONLY_METHODS),
             "gaps": len(gaps),
+            "reviewed_questions": reviewed_meta["questions"],
+            "evaluation_modes": len(EVALUATION_METHODS),
+            "p6_methods": len(SUPPORTS),
         },
         "summary": {
             "all_sections_have_base_rule": all(item["rule_available"] for item in items),
@@ -420,7 +468,19 @@ def build(live_snapshot_path: str | None = None) -> dict:
                 item["section_code"] for item in items
                 if 0 <= item["practice"].get("live_visible", 0) < 3
             ),
-            "status_note": "read/practice 的实库可见性已回填；verify/tutor/review 仍需教师审校、真实未见题与试学，不能宣称全课程完成。",
+            "reviewed_questions_total": sum(
+                item["reviewed_questions"]["count"] for item in items
+            ),
+            "sections_with_less_than_3_reviewed_questions": sorted(
+                item["section_code"] for item in items
+                if item["reviewed_questions"]["count"] < 3
+            ),
+            "teacher_review_pending_sections": len(items),
+            "evaluation_mode_sections": sum(
+                1 for item in items if len(item["evaluation_modes"]) > 1
+            ),
+            "p6_e2e": _e2e_meta(),
+            "status_note": "read/practice 的实库可见性已回填；reviewed 题库为机器核验，教师审校仍 pending；verify/tutor/review 仍需真实未见题与试学。",
         },
         "items": items,
         "gaps": gaps,

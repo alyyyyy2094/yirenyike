@@ -100,6 +100,21 @@ class MethodSupportBoundaryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             support.space_complexity("unknown")
 
+    def test_all_method_visualizations_are_renderable(self):
+        from app.services.learning_method_visuals import build_visualization, list_methods
+        rows = list_methods()
+        self.assertEqual(len(rows), 26)
+        for row in rows:
+            detail = build_visualization(row["method"])
+            self.assertEqual(detail["method"], row["method"])
+            self.assertTrue(detail["steps"], row["method"])
+            self.assertIn(detail["diagram"]["kind"], {"binary_tree", "rotation", "table", "timeline"})
+        avl = build_visualization("avl_rotate")
+        self.assertEqual(avl["diagram"]["kind"], "rotation")
+        self.assertEqual(len(avl["diagram"]["nodes"]), 3)
+        replacement = build_visualization("replacement_selection")
+        self.assertEqual(replacement["steps"][-1]["runs"], [[2, 4, 7], [1, 3, 5]])
+
 
 if __name__ == "__main__":
     unittest.main()

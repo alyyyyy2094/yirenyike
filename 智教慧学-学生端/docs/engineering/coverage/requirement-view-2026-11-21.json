@@ -1,7 +1,7 @@
 {
   "schema_version": "requirement-view/1.0.0",
-  "coverage_version": "2026-11-21+p6b4+outline:b7365774e9ccd1f6+live:2026-11-19",
-  "generated_from": "docs/engineering/coverage/curriculum-coverage-2026-11-21-p6b4.json",
+  "coverage_version": "2026-11-22+p6b5+outline:b7365774e9ccd1f6+live:2026-11-19",
+  "generated_from": "docs/engineering/coverage/curriculum-coverage-2026-11-22-p6b5.json",
   "scope": {
     "course": "数据结构",
     "sections": 47,
