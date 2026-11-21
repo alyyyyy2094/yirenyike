@@ -1,7 +1,5 @@
 """登录学生的真实持续学习任务接口；资源和结论均由服务端核验。"""
-import logging
-
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,7 +23,6 @@ from app.services.learning_topics import TOPICS, topic, resolve_goal
 from app.services.learning_catalog import verify_catalog
 from app.services.learning_run_service import LearningRunService
 
-from app.services.learning_workspace_copilot import CopilotTurn, WorkspaceCopilot
 from app.services.learning_receipt_coaching import CoachingMessage, ReceiptCoaching
 from app.services.learning_workspace_discussion import DiscussionMessage, WorkspaceDiscussion
 from app.services.learning_workspace_conversation import (WorkspaceConversation, WorkspaceMessage, WorkspaceTransition,
@@ -33,19 +30,6 @@ from app.services.learning_workspace_conversation import (WorkspaceConversation,
 from app.services.learning_tool_access import require_answer_tool_access
 
 router = APIRouter()
-logger = logging.getLogger(__name__)
-
-
-@router.post("/workspace/copilot", deprecated=True)
-async def workspace_copilot(data: CopilotTurn, response: Response, user=Depends(get_current_user),
-                            db: AsyncSession=Depends(get_db)):
-    """旧工作台副驾入口；仅为历史客户端保留，新对话统一走 workspace/conversation。"""
-    response.headers["Deprecation"] = "true"
-    response.headers["Warning"] = '299 - "Deprecated: use /api/learning/workspace/conversation"'
-    response.headers["X-Legacy-Copilot"] = "deprecated"
-    logger.warning("legacy_workspace_copilot_called student_id=%s run_id=%s attempt_id=%s",
-                   user["id"], data.run_id, data.attempt_id)
-    return await WorkspaceCopilot().run(db, user["id"], data)
 
 
 @router.get("/workspace/discussion")

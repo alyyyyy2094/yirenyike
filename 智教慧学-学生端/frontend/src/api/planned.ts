@@ -77,7 +77,6 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/mcp', desc: '登录学生的只读 MCP 工具，提供公开教材检索、外部练习题型查询及分步演算', status: 'live' },
   { method: 'POST', path: '/learning/examples/resolve', desc: '对话绘图：Agent 只提取 BFS 边、起点和目标步骤，后端校验后调用 simulate_example；独立验证需先记受助，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
-  { method: 'POST', path: '/learning/workspace/copilot', desc: '旧学习副驾：已弃用，仅历史兼容；新对话统一走 /learning/workspace/conversation', status: 'planned' },
   { method: 'GET', path: '/learning/runs/{run_id}/workspace-coaching', desc: '恢复本人任务下按作答回执保存的错因追问和变式自测结果', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/workspace-coaching', desc: '按本人 BFS、中序、循环队列、KMP 或哈希错题复算，可重算检查值与做定向自测，正式补练由原命令确认', status: 'live' },
   { method: 'GET', path: '/learning/workspace/discussion', desc: '读取本人课程的开放讲解与自测历史，恢复当前变式', status: 'live' },
