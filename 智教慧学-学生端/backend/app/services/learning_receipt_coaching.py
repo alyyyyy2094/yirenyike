@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from app.models.learning_run import LearningAttempt, LearningCoachingTurn, LearningResource
 from app.services.learning_checkpoint_coaching import checkpoint_issue, checkpoint_method, checkpoint_preview
+from app.services.learning_preview_exposure import preview_signature, record_preview_exposure
 from app.services.learning_run_service import LearningRunService, now
 from app.services.learning_tool_access import require_answer_tool_access
 from app.services.learning_traversal_diagnosis import traversal_comparison, traversal_family, traversal_preview
@@ -161,6 +162,14 @@ class ReceiptCoaching:
                 preview, hint, expected = traversal_preview(traversal_family(content), attempt.id)
                 result["_preview_request"] = request_id if wants_preview else previous.result.get("_preview_request")
             result["focus"] = "preview"
+            await record_preview_exposure(
+                db,
+                student=student,
+                course_id=run.course_id,
+                source_kind="coaching_preview",
+                source_id=attempt_id,
+                variant_signature=preview_signature(str(preview.get("question") or "")),
+            )
             if preview_answer and on_preview and not wants_preview:
                 if preview_answer[1].upper() not in {option["value"] for option in preview["options"]}:
                     raise HTTPException(422, "请选择这道变式中的一个选项。")

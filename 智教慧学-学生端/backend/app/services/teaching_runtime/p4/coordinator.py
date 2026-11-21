@@ -40,6 +40,8 @@ def build_step_input(
     independent_check: bool,
     remaining: dict[str, int],
     repair_error: str | None = None,
+    personalization_enabled: bool = True,
+    finalize_only: bool = False,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "schema_version": DECISION_VERSION,
@@ -64,7 +66,9 @@ def build_step_input(
         "permissions": {
             "independent_check": bool(independent_check),
             "answer_permission": "hints_only" if independent_check else "material_only",
-            "personalization": True,
+            "personalization": bool(personalization_enabled),
+            # 最后一次协调者调用必须收尾，避免预算耗尽后只剩“只读边界”。
+            "finalize_only": bool(finalize_only),
         },
     }
     if repair_error:
@@ -113,7 +117,7 @@ def normalize_decision(decision: TeachingDecision) -> TeachingDecision:
     """把明显的策略标签与动作对齐；不改变工具、专家和权限。"""
     if decision.kind == "tool" and decision.action is not None:
         name = decision.action.name
-        if name == "simulate_example" and decision.strategy not in ("predict", "recalculate", "contrast"):
+        if name in {"simulate_example", "compare_trace"} and decision.strategy not in ("predict", "recalculate", "contrast"):
             decision.strategy = "recalculate"
         elif name in {"read_learning_evidence", "read_visible_source", "find_reference"} and decision.strategy not in ("explain", "predict", "prerequisite"):
             decision.strategy = "explain"
@@ -129,6 +133,17 @@ def normalize_decision(decision: TeachingDecision) -> TeachingDecision:
     return decision
 
 
+_ASK_COMPLETE = re.compile(
+    r"写出|给出|列出|写下|完整|全过程|每次|比较序列|直到找到|逐步|一步步|过程"
+)
+_ALLOW_PREDICTION = re.compile(r"先别|别告诉|不要告诉|让我自己|我想自己|先猜|预测|猜一下|别急着")
+
+
+def _asks_for_complete_answer(message: str) -> bool:
+    text = re.sub(r"\s+", "", message or "")
+    return bool(_ASK_COMPLETE.search(text)) and not bool(_ALLOW_PREDICTION.search(text))
+
+
 def validate_decision(
     decision: TeachingDecision,
     *,
@@ -138,9 +153,12 @@ def validate_decision(
     remaining: dict[str, int],
     independent_check: bool,
     section_uid: str | None = None,
+    finalize_only: bool = False,
 ) -> None:
     """所有模型输出在此收口；不通过就不执行、不写教学状态。"""
     validate_strategy(decision, evidence_count=len(state.evidence))
+    if finalize_only and decision.kind not in ("finish", "respond", "refuse"):
+        raise CoordinatorError("最后一次协调者调用只能收尾，不能继续调用工具、专家或等待")
     evidence_ids = {item.id for item in state.evidence}
     if any(ref not in evidence_ids for ref in decision.evidence_refs):
         raise CoordinatorError("决策引用了当前状态中不存在的证据")
@@ -181,6 +199,9 @@ def validate_decision(
     if decision.kind == "wait":
         if not decision.wait or not decision.wait.prompt.strip():
             raise CoordinatorError("等待决策缺少明确问题")
+        if (decision.wait.kind == "learner_answer" and decision.strategy == "predict"
+                and _asks_for_complete_answer(message)):
+            raise CoordinatorError("学生要求完整过程时不能只等待预测；请直接解释/演算或收尾")
     if remaining.get("steps", 0) <= 0:
         raise CoordinatorError("回合步数已用完", "BUDGET_EXHAUSTED")
 

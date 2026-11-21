@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.models.learning_run import LearningDiscussionTurn
 from app.services.learning_focus_guides import study_points
 from app.services.learning_goal_capabilities import METHOD_IDS
+from app.services.learning_preview_exposure import preview_signature, record_preview_exposure
 from app.services.learning_receipt_coaching import CoachingMessage
 from app.services.learning_run_service import LearningRunService, now
 from app.services.learning_tool_access import require_answer_tool_access
@@ -228,7 +229,15 @@ class WorkspaceDiscussion:
             else:
                 question, hint, answer = traversal_preview("bfs" if topic == "bfs_marking" else "tree",
                                                            request_id, discovery=topic == "bfs_marking")
-                preview = question, {"hint": hint, "answer": answer}
+                # 结构签名进入曝光集合；答案只留在私有字段，由 _view 在返回前剥离。
+                signature = preview_signature(str(question.get("question") or ""))
+                preview = question, {"hint": hint, "answer": answer, "variant_id": signature}
+                await record_preview_exposure(
+                    db, student=student, course_id=body.course_id,
+                    source_kind="discussion_preview", source_id=request_id,
+                    section_uid=section.uid if section else None,
+                    variant_signature=signature,
+                )
             if preview:
                 result.update(active_preview=request_id, preview=preview[0], _practice=preview[1])
             if preview and not asks and not section:

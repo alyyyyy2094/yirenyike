@@ -23,6 +23,14 @@ class TraceEvidenceTests(unittest.TestCase):
         self.assertEqual((original["step"], original["expected"]), (3, ["B"]))
         self.assertEqual((corrected["step"], corrected["expected"], corrected["vertex"]), (6, ["B", "D"], "D"))
 
+    def test_bfs_expansion_mode_matches_node_step_semantics(self):
+        result = compare_trace(TraceInput.model_validate({
+            **DIAMOND, "step_mode": "expansion",
+            "checkpoints": [{"step": 3, "queue": ["D"]}],
+        }))
+        self.assertEqual((result["status"], result["expected"]), ("difference", ["C", "D"]))
+        self.assertEqual(result["rule"], "bfs.undirected.expansion.v1")
+
     def test_rejects_invalid_adjacency_order_and_invented_step_numbers(self):
         for extra in ({"neighbor_order": {"A": ["C"]}}, {"checkpoints": [{"step": 15, "queue": []}]}):
             with self.assertRaises(ValueError):

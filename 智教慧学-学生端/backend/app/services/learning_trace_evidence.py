@@ -40,6 +40,7 @@ class TraceInput(BaseModel):
     root: Vertex | None = None
     children: dict[Vertex, TreeChildren] | None = Field(default=None, max_length=8)
     checkpoints: list[Checkpoint] = Field(default_factory=list, max_length=16)
+    step_mode: Literal["event", "expansion"] = "event"
 
 
 def inorder_trace(root: str, children: dict[str, TreeChildren]) -> list[dict]:
@@ -83,11 +84,17 @@ def compare_trace(data: TraceInput) -> dict:
             raise ValueError("每条边需要两个不同端点。")
         if len({data.start, *(v for edge in data.edges for v in edge)}) > 8:
             raise ValueError("试点最多支持八个顶点。")
-        steps: list[dict] = []
-        bfs_trace([tuple(edge) for edge in data.edges], data.start,
-                  neighbor_order=data.neighbor_order, events=steps)
+        if data.step_mode == "expansion":
+            # A405 使用“起点入队=第1步，每次扩展=下一步”的节点口径。
+            _, steps = bfs_trace([tuple(edge) for edge in data.edges], data.start,
+                                 neighbor_order=data.neighbor_order)
+            rule = "bfs.undirected.expansion.v1"
+        else:
+            steps = []
+            bfs_trace([tuple(edge) for edge in data.edges], data.start,
+                      neighbor_order=data.neighbor_order, events=steps)
+            rule = "bfs.undirected.enqueue_mark.v1"
         fields = ("queue",)
-        rule = "bfs.undirected.enqueue_mark.v1"
         order = "题面指定" if data.neighbor_order else "字母顺序"
     elif data.algorithm == "circular_queue":
         if data.capacity is None or not data.operations or any(
@@ -125,5 +132,6 @@ def compare_trace(data: TraceInput) -> dict:
             if chosen is not None and chosen != step[field]:
                 return {**result, "status": "difference", "step": item.step, "field": field,
                         "chosen": chosen, "expected": step[field],
-                        "event": step.get("action"), "vertex": step.get("vertex")}
+                        "event": step.get("action") or ("expand" if data.algorithm == "bfs" else None),
+                        "vertex": step.get("vertex") or step.get("active")}
     return {**result, "status": "observed_match"}

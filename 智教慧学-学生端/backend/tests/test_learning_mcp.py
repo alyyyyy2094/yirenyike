@@ -118,6 +118,34 @@ def test_learning_mcp_workflow(monkeypatch):
         assert set(read("simulate_example", **ring, mode="practice")) == {"algorithm", "description", "question"}
         assert read("simulate_example", **ring, mode="practice", prediction="１，１，３")["feedback"]["correct"]
         assert call("simulate_example", **{**ring, "capacity": 0})["isError"]
+        stack = read("simulate_example", algorithm="stack",
+                     stack_operations=["push:A", "push:B", "push:C", "pop", "pop"])
+        assert stack["steps"][-1]["popped"] == "B"
+        assert stack["steps"][-1]["stack"] == ["A"]
+        partition = read("simulate_example", algorithm="quick_partition",
+                         values=[5, 3, 8, 4, 2], pivot_index=0)
+        assert partition["steps"][-1]["array"] == [2, 3, 4, 5, 8]
+        assert partition["steps"][-1]["pivot_position"] == 3
+        assert read("simulate_example", algorithm="stack", stack_operations=["pop", "pop"])["steps"][-1]["stack"] == []
+        assert call("simulate_example", algorithm="quick_partition", values=[1])["isError"]
+        binary = read("simulate_example", algorithm="binary_search",
+                      values=[1, 3, 5, 7, 9, 11], target=7)
+        assert [(step["mid"], step["value"]) for step in binary["steps"]] == [(2, 5), (4, 9), (3, 7)]
+        traversal = read("simulate_example", algorithm="tree_traversal", root="A",
+                         children={"A": {"left": "B", "right": "C"},
+                                   "B": {"left": "D", "right": None}})
+        assert traversal["preorder"] == ["A", "B", "D", "C"]
+        assert traversal["inorder"] == ["D", "B", "A", "C"]
+        assert traversal["first_difference"] == {"index": 0, "preorder": "A", "inorder": "D"}
+        shortest = read("simulate_example", algorithm="shortest_path", start="A",
+                        weighted_edges=[["A", "B", 2], ["A", "C", 5], ["B", "C", 1],
+                                        ["B", "D", 4], ["C", "D", 1]], target_vertex="D")
+        assert shortest["distance"] == 4 and shortest["routes"]["D"] == ["A", "B", "C", "D"]
+        huffman = read("simulate_example", algorithm="huffman", weights=[1, 2, 3, 4, 5])
+        assert huffman["wpl"] == 33
+        assert call("simulate_example", algorithm="binary_search", values=[3, 1], target=1)["isError"]
+        assert call("simulate_example", algorithm="shortest_path", start="A",
+                    weighted_edges=[["A", "B", 1]], target_vertex="C")["isError"]
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_db, None)

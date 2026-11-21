@@ -28,6 +28,11 @@ const connected = ref(false)
 const message = ref('')
 const selectedKind = ref<RuntimeCommand['kind']>('auto')
 const argsText = ref('{}')
+const formalFields = ref({
+  action: 'end', run_id: '', attempt_id: '', goal_session_id: '',
+  expected_version: '', expected_turn: '', decision_id: '', answer: '',
+  action_option_id: '', method: '',
+})
 const waitAnswer = ref('')
 const answerKind = ref<'text' | 'prediction' | 'condition_correction' | 'choice'>('text')
 let abortController: AbortController | null = null
@@ -54,9 +59,15 @@ const commandOptions: Array<{ value: RuntimeCommand['kind']; label: string; hint
   { value: 'find_reference', label: '查公开资料', hint: '{"query":"BFS"}' },
   { value: 'find_exercise', label: '查外部练习', hint: '{"section_code":"6.3"}' },
   { value: 'simulate_example', label: '确定性演算', hint: '{"algorithm":"bfs","edges":[["A","B"]],"start":"A"}' },
+  { value: 'compare_trace', label: '核对已记录步骤', hint: '{"algorithm":"bfs","edges":[["A","B"]],"start":"A","checkpoints":[{"step":3,"queue":["D"]}]}' },
+  { value: 'formal', label: '正式命令（P5）', hint: '{"action":"end","run_id":"run-...","expected_version":1}；start 用 {"action":"start","goal_session_id":"...","expected_turn":1}' },
   { value: 'list_resumable_runs', label: '查可续接任务', hint: '{}' },
 ]
 const currentHint = computed(() => commandOptions.find((item) => item.value === selectedKind.value)?.hint || '')
+const formalEffect = computed(() => {
+  const fromSnapshot = (snapshot.value?.result as Record<string, unknown> | null)?.formal_effect
+  return (fromSnapshot as Record<string, unknown> | undefined) || timeline.value.formalEffect
+})
 
 function formatTime(value: string | null | undefined) {
   if (!value) return '—'
@@ -68,6 +79,20 @@ function commandPayload(): RuntimeCommand | undefined {
   if (selectedKind.value === 'auto') return undefined
   if (selectedKind.value === 'note') {
     return { kind: 'note', arguments: { text: message.value || '只读记录' } }
+  }
+  if (selectedKind.value === 'formal') {
+    const fields = formalFields.value
+    const arguments_: Record<string, unknown> = { action: fields.action }
+    for (const key of ['run_id', 'attempt_id', 'goal_session_id', 'decision_id', 'answer',
+      'action_option_id', 'method'] as const) {
+      const value = fields[key].trim()
+      if (value) arguments_[key] = value
+    }
+    for (const key of ['expected_version', 'expected_turn'] as const) {
+      const value = fields[key].trim()
+      if (value) arguments_[key] = Number(value)
+    }
+    return { kind: 'formal', arguments: arguments_ }
   }
   let parsed: unknown
   try {
@@ -371,7 +396,34 @@ onBeforeUnmount(() => abortController?.abort())
                 {{ sending ? '发送中…' : '发送' }}
               </button>
             </div>
-            <div v-if="selectedKind !== 'auto' && selectedKind !== 'note'" class="args-row">
+            <div v-if="selectedKind === 'formal'" class="args-row formal-form">
+              <label>正式命令</label>
+              <div class="formal-grid">
+                <select v-model="formalFields.action" aria-label="正式命令动作">
+                  <option value="start">start 开始任务</option>
+                  <option value="confirm_goal">confirm_goal 确认目标</option>
+                  <option value="confirm">confirm 确认安排</option>
+                  <option value="resume">resume 继续</option>
+                  <option value="pause">pause 暂停</option>
+                  <option value="end">end 结束</option>
+                  <option value="submit">submit 提交作答</option>
+                  <option value="help">help 求助</option>
+                  <option value="replace">replace 换题</option>
+                  <option value="retry_practice">retry_practice 补练</option>
+                </select>
+                <input v-model="formalFields.run_id" placeholder="run_id（run 动作）" />
+                <input v-model="formalFields.attempt_id" placeholder="attempt_id（submit/help/replace）" />
+                <input v-model="formalFields.goal_session_id" placeholder="goal_session_id（confirm_goal/start）" />
+                <input v-model="formalFields.expected_version" inputmode="numeric" placeholder="expected_version" />
+                <input v-model="formalFields.expected_turn" inputmode="numeric" placeholder="expected_turn（目标）" />
+                <input v-model="formalFields.decision_id" placeholder="decision_id（confirm）" />
+                <input v-model="formalFields.answer" placeholder="answer（submit）" />
+                <input v-model="formalFields.action_option_id" placeholder="action_option_id（可选）" />
+                <input v-model="formalFields.method" placeholder="method（可选）" />
+              </div>
+              <span class="hint">{{ currentHint }}</span>
+            </div>
+            <div v-else-if="selectedKind !== 'auto' && selectedKind !== 'note'" class="args-row">
               <label>动作参数（JSON）</label>
               <textarea v-model="argsText" rows="3" spellcheck="false" />
               <span class="hint">{{ currentHint }}</span>
@@ -461,6 +513,18 @@ onBeforeUnmount(() => abortController?.abort())
               <pre>{{ JSON.stringify(timeline.error, null, 2) }}</pre>
             </div>
 
+            <div v-if="formalEffect" class="answer-box formal-effect" :data-status="String(formalEffect.status || '')">
+              <h3>正式命令结果</h3>
+              <p class="mono">
+                {{ formalEffect.action || '—' }} · {{ formalEffect.status || '—' }}
+                <span v-if="formalEffect.target_ref"> · {{ formalEffect.target_ref }}</span>
+              </p>
+              <p v-if="formalEffect.error_code" class="error-text">
+                {{ formalEffect.error_code }}：{{ formalEffect.error_message || '正式命令未执行' }}
+              </p>
+              <pre v-if="formalEffect.result">{{ JSON.stringify(formalEffect.result, null, 2) }}</pre>
+            </div>
+
             <div v-if="timeline.artifacts.length" class="artifact-list">
               <h3>只读产物</h3>
               <article v-for="artifact in timeline.artifacts" :key="artifact.artifact_id" class="artifact">
@@ -531,6 +595,10 @@ onBeforeUnmount(() => abortController?.abort())
 .args-row { display: grid; gap: 6px; }
 .args-row label { color: var(--text-secondary); font-size: 12px; }
 .args-row textarea { width: 100%; resize: vertical; font-family: ui-monospace, monospace; font-size: 12px; }
+.formal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.formal-grid select, .formal-grid input { min-width: 0; }
+.formal-effect[data-status="failed"] { border-left: 2px solid #e07a7a; padding-left: 10px; }
+.error-text { color: #e07a7a !important; }
 .hint { color: var(--text-tertiary); font-size: 12px; line-height: 1.55; }
 .runtime-state { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 .teaching-state { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }

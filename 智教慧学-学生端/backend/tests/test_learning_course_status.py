@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from app.schemas.learning_chapter import ChapterSectionProgress
 from app.schemas.learning_course_status import (
-    CourseStatusRequest, EvidenceFlags, EvidenceItem, NavigationRequest,
+    CourseStatusLearner, CourseStatusRequest, EvidenceFlags, EvidenceItem, NavigationRequest,
     SectionEvidence, StudyPlanDraftRequest,
 )
 from app.schemas.learning_target import TargetReadiness
@@ -14,7 +14,7 @@ from app.services.learning_capabilities import capability_for_section
 from app.services.learning_chapter_service import _chapter_rows, sections_for_chapter
 from app.services.learning_course_status_service import (
     CourseContext, EvidenceRowSet, _category_counts, _chapter_conclusion,
-    _chapter_metrics, _filter_sections, _ordered_recommendations, _plan_read,
+    _chapter_metrics, _course_conclusions, _filter_sections, _ordered_recommendations, _plan_read,
     _section_evidence, build_course_status, build_explanation_payload,
     build_plan_steps, build_section_status, summary_progress,
 )
@@ -140,6 +140,16 @@ class CourseStatusTests(unittest.TestCase):
         self.assertEqual(second.suggestions[0].status, "unevaluated")
         self.assertNotEqual(first.evidence_version, second.evidence_version)
         self.assertIn("观察到困难", first.message)
+
+    def test_verified_methods_are_reported_separately_from_sections(self):
+        learner = CourseStatusLearner(
+            total=47, verified=0, verified_methods=1, evidence_coverage=1,
+            recent_answered=3, recent_correct=3, recent_accuracy=1.0,
+            has_records=True,
+        )
+        conclusions = _course_conclusions(learner, [])
+        self.assertTrue(any("1 个具体方法独立通过" in item for item in conclusions))
+        self.assertTrue(any("不等同整节 verified" in item for item in conclusions))
 
     def test_verified_section_is_counted_and_not_recommended(self):
         verified = _evidence(

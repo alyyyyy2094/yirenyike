@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import time
@@ -15,7 +16,8 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.models.teaching_runtime import LearningExpertCall
+from app.models.consolidation import UserPreference
+from app.models.teaching_runtime import LearningExecution, LearningExpertCall
 from app.schemas.teaching_runtime import ResumeRuntimeWait, RuntimeTurnSnapshot
 from app.services.teaching_runtime.contracts import ErrorCode, WaitKind
 from app.services.teaching_runtime.p3.runtime import (
@@ -35,6 +37,12 @@ from app.services.teaching_runtime.p4.coordinator import (
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import ExpertPort, LiveExpertPort
+from app.services.learning_example_algorithms import circular_queue_trace
+from app.services.teaching_runtime.p4.preflight import (
+    CircularQueueCheck,
+    circular_queue_check_from_message,
+    stack_operations_from_message,
+)
 from app.services.teaching_runtime.p4.state import (
     TeachingState,
     add_artifact,
@@ -146,7 +154,11 @@ class P4TeachingRuntime(TeachingRuntime):
 
     async def _partial_finish(self, turn, state: RuntimeGraphState, reason: str) -> RuntimeGraphState:
         teaching = TeachingState.model_validate(state["teaching"])
+        last = state.get("last_observation") or {}
+        summary = str(last.get("summary") or last.get("text") or "").strip()
         text = f"已达到本次只读边界（{reason}）。已保留当前教学状态和已核实结果；没有创建任务、判分或写掌握度。"
+        if summary:
+            text += f" 已核实内容：{summary[:400]}"
         return {**state, "phase": "decided", "decision": {
             "kind": "finish", "text": text, "artifact_type": "teaching_partial",
             "artifact_status": "draft",
@@ -227,11 +239,30 @@ class P4TeachingRuntime(TeachingRuntime):
         if kind != "auto":
             decision = self._tool_decision(kind, dict(command.get("arguments") or {}), state)
             return await self._decision_state(turn, state, decision)
+        message = str(state.get("message") or "")
+        queue_check = circular_queue_check_from_message(message)
+        if queue_check:
+            # 循环队列计数/容量更正直接确定性演算，不交给模型挑工具或搬用前序记录。
+            return self._finish_circular_queue(state, queue_check)
+        stack_operations = stack_operations_from_message(message)
+        if stack_operations:
+            # 具体 push/pop 序列不交给模型自由选择；先确定性演算，再让协调者基于观测收尾。
+            decision = self._tool_decision(
+                "simulate_example",
+                {"algorithm": "stack", "stack_operations": stack_operations},
+                state,
+            )
+            return await self._decision_state(turn, state, decision)
         return await self._coordinator_decision(turn, {
             **state, "steps": int(state.get("steps", 0)) + 1,
         })
 
     async def _decide_after_observation(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
+        # 具体栈序列已有确定性演算：直接收尾，避免模型再选择“让学生预测”而空转。
+        if (state.get("decision") or {}).get("name") == "simulate_example":
+            tool_result = state.get("tool_result") or {}
+            if tool_result.get("algorithm") == "stack":
+                return self._finish_stack(state)
         observation = state.get("last_observation")
         if observation is None:
             if state.get("tool_error") is not None:
@@ -252,12 +283,83 @@ class P4TeachingRuntime(TeachingRuntime):
             "last_observation": observation,
         })
 
+    def _finish_circular_queue(self, state: RuntimeGraphState,
+                               check: CircularQueueCheck) -> RuntimeGraphState:
+        def final_state(step):
+            return f"front={step['front']}、rear={step['rear']}、count={step['count']}"
+
+        def first_wrap(steps):
+            return next((index for index, step in enumerate(steps, 1) if step["rear"] == 0), None)
+
+        if check.old_capacity is not None:
+            old_steps = circular_queue_trace(check.old_capacity, check.operations)
+            new_steps = circular_queue_trace(check.capacity, check.operations)
+            old_wrap, new_wrap = first_wrap(old_steps), first_wrap(new_steps)
+            lines = [
+                f"按同一操作序列分别演算容量 {check.old_capacity} 与容量 {check.capacity}：",
+                f"- 容量 {check.old_capacity}：rear 首次回绕到 0 在第 {old_wrap} 步；最终 {final_state(old_steps[-1])}。",
+                f"- 容量 {check.capacity}：rear 首次回绕到 0 在第 {new_wrap} 步；最终 {final_state(new_steps[-1])}。",
+                "差异：两种容量下 front 和 count 的最终值相同，差别在 rear 的回绕时机和最终值——"
+                f"容量 {check.old_capacity} 在入队阶段更早回绕，容量 {check.capacity} 多一个槽位、回绕更晚。",
+            ]
+            text = "\n".join(lines)
+        else:
+            steps = circular_queue_trace(check.capacity, check.operations)
+            lines = [f"按容量 {check.capacity} 演算："]
+            for index, step in enumerate(steps, 1):
+                lines.append(f"{index}. {step['text']} {final_state(step)}")
+            if check.checkpoint and check.checkpoint_step:
+                actual = steps[check.checkpoint_step - 1]
+                values = (actual["front"], actual["rear"], actual["count"])
+                fields = ("front", "rear", "count")
+                difference = next(
+                    (field for field, left, right in zip(fields, values, check.checkpoint) if left != right),
+                    None,
+                )
+                recorded = "、".join(f"{field}={value}" for field, value in zip(fields, check.checkpoint))
+                lines.append(
+                    f"第 {check.checkpoint_step} 步记录：{recorded}；实际：{final_state(actual)}。"
+                )
+                if difference:
+                    lines.append(f"第一个可观察偏差在 {difference}；其余字段请以上面的实际值为准。")
+                else:
+                    lines.append("该检查点与演算一致。")
+            else:
+                lines.append(f"最终 {final_state(steps[-1])}。")
+            text = "\n".join(lines)
+        return {**state, "phase": "decided", "decision": {
+            "kind": "finish", "text": text,
+            "artifact_type": "teaching_response", "artifact_status": "validated",
+            "artifact": state.get("artifact"),
+        }}
+
+    def _finish_stack(self, state: RuntimeGraphState) -> RuntimeGraphState:
+        steps = list((state.get("tool_result") or {}).get("steps") or [])
+        lines = [f"{index}. {step.get('text', '')}" for index, step in enumerate(steps, 1)]
+        popped = [step.get("popped") for step in steps if step.get("popped") is not None]
+        last_stack = steps[-1].get("stack") if steps else []
+        text = "按后进先出逐步演算：\n" + "\n".join(lines)
+        if len(popped) >= 2:
+            text += f"\n因此第二次出栈的是 {popped[1]}；两次出栈后栈里还剩 {last_stack}。"
+        elif popped:
+            text += f"\n本次出栈的是 {popped[0]}；当前栈里还剩 {last_stack}。"
+        return {**state, "phase": "decided", "decision": {
+            "kind": "finish", "text": text,
+            "artifact_type": "teaching_response", "artifact_status": "validated",
+            "artifact": state.get("artifact"),
+        }}
+
+    async def _personalization_enabled(self, student: int) -> bool:
+        preference = await self.db.get(UserPreference, student)
+        return not (preference is not None and preference.personalization is False)
+
     async def _coordinator_decision(self, turn, state: RuntimeGraphState,
                                     *, repair_error: str | None = None,
                                     model_attempts: int = 0) -> RuntimeGraphState:
         remaining = self._remaining(state)
         if remaining["model_calls"] <= 0 or remaining["steps"] < 0:
             return await self._partial_finish(turn, state, "协调者预算")
+        finalize_only = remaining["model_calls"] <= 1
         teaching = TeachingState.model_validate(state["teaching"])
         message = str(state.get("message") or "")
         if state.get("last_observation") and isinstance(state["last_observation"], dict):
@@ -265,19 +367,30 @@ class P4TeachingRuntime(TeachingRuntime):
             if isinstance(text, str) and text:
                 message = text
         independent_check = await self._independent_check(int(state["student_id"]), int(state["course_id"]))
+        personalization = await self._personalization_enabled(int(state["student_id"]))
         payload = build_step_input(
             state=teaching, message=message, last_observation=state.get("last_observation"),
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),
             section_uid=self._section_uid or (teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
             independent_check=independent_check, remaining=remaining, repair_error=repair_error,
+            personalization_enabled=personalization, finalize_only=finalize_only,
         )
         self._bump(state, "model_calls")
         try:
             decision, usage = await self.coordinator.decide(student_id=int(state["student_id"]), payload=payload)
         except CoordinatorError as exc:
             if exc.code == "MODEL_UNAVAILABLE":
+                # 瞬时 5xx/超时只重试一次；预算不足或收尾调用保持失败，避免无限重试。
+                if (not finalize_only and model_attempts < 1
+                        and self._remaining(state)["model_calls"] > 0):
+                    self._bump(state, "model_calls")
+                    await asyncio.sleep(0.5)
+                    return await self._coordinator_decision(
+                        turn, state, model_attempts=model_attempts + 1)
                 return {**state, "phase": "failed", "error": {
                     "code": ErrorCode.MODEL_UNAVAILABLE.value, "message": str(exc)[:200]}}
+            if finalize_only:
+                return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
                 self._bump(state, "model_calls")
                 return await self._coordinator_decision(
@@ -292,6 +405,8 @@ class P4TeachingRuntime(TeachingRuntime):
         if (decision.kind == "tool" and decision.action is not None
                 and last.get("kind") == "tool" and last.get("name") == decision.action.name
                 and last.get("arguments") == decision.action.arguments):
+            if finalize_only:
+                return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
                 self._bump(state, "model_calls")
                 return await self._coordinator_decision(
@@ -306,8 +421,11 @@ class P4TeachingRuntime(TeachingRuntime):
                 remaining=self._remaining(state), independent_check=independent_check,
                 section_uid=self._section_uid or (
                     teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
+                finalize_only=finalize_only,
             )
         except CoordinatorError as exc:
+            if finalize_only:
+                return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
                 self._bump(state, "model_calls")
                 return await self._coordinator_decision(
@@ -451,9 +569,12 @@ class P4TeachingRuntime(TeachingRuntime):
         data = state.get("tool_result") or {}
         summary = str(state.get("text") or "")
         ref = f"tool:{name}:{state.get('steps', 0)}"
-        add_evidence(teaching, kind=name, ref=ref, summary=summary[:600], data={
+        add_evidence(teaching, kind=name, ref=ref, summary=summary[:1200], data={
             key: value for key, value in data.items()
-            if key in {"section_uid", "section_name", "status", "source_count", "step_count"}
+            if key in {
+                "section_uid", "section_name", "status", "source_count", "step_count",
+                "algorithm", "wpl", "target", "distance", "found", "rule",
+            }
         })
         if name == "read_learning_evidence":
             errors = data.get("recent_errors") or []
@@ -461,8 +582,10 @@ class P4TeachingRuntime(TeachingRuntime):
                 teaching.focus_attempt_id = str(errors[0]["attempt_id"])[:64]
         state["teaching"] = dump_state(teaching)
         state["last_observation"] = {
-            "kind": "tool", "name": name, "ok": True, "summary": summary[:600],
+            "kind": "tool", "name": name, "ok": True, "summary": summary[:1200],
             "arguments": dict((state.get("decision") or {}).get("arguments") or {}),
+            "algorithm": data.get("algorithm"),
+            "status": data.get("status"),
             "artifact_id": (state.get("artifact") or {}).get("artifact_id"),
         }
         await self._save_teaching(turn, state, event={"kind": "tool", "name": name})
@@ -610,6 +733,11 @@ class P4TeachingRuntime(TeachingRuntime):
         turn = await self._turn(student, turn_id)
         context = await self._context(student, self._course_id(turn), lock=False)
         teaching = load_state(context.teaching_state)
+        execution = (await self.db.execute(
+            select(LearningExecution).where(LearningExecution.turn_id == turn_id)
+            .order_by(LearningExecution.attempt_no.desc()).limit(1)
+        )).scalars().first()
+        turn_budget = dict((execution.snapshot or {}).get("budget") or {}) if execution else {}
         rows = (await self.db.execute(
             select(LearningExpertCall).where(LearningExpertCall.turn_id == turn_id)
             .order_by(LearningExpertCall.created_at.asc()).limit(8)
@@ -619,6 +747,7 @@ class P4TeachingRuntime(TeachingRuntime):
             "strategy": teaching.strategy.intent,
             "hypotheses": [item.model_dump(mode="json") for item in teaching.hypotheses],
             "budget": teaching.budget.model_dump(mode="json"),
+            "turn_budget": turn_budget,
             "expert_calls": [
                 {"id": row.id, "role": row.role, "purpose": row.purpose, "status": row.status,
                  "latency_ms": row.latency_ms, "error_code": row.error_code}

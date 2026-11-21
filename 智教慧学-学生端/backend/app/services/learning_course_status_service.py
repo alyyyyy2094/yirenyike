@@ -708,6 +708,11 @@ def _course_conclusions(learner: CourseStatusLearner, chapters: list[ChapterStat
         f"近期作答 {learner.recent_answered} 题，正确率 {_pct(learner.recent_accuracy)}"
         f"{_trend_suffix(learner.accuracy_delta)}。",
     ]
+    if learner.verified_methods:
+        conclusions.append(
+            f"另有 {learner.verified_methods} 个具体方法独立通过；"
+            "方法级进度单独记录，不等同整节 verified。"
+        )
     if learner.mastery_sections:
         conclusions.append(
             f"掌握度账本覆盖 {learner.mastery_sections} 节，平均 {learner.average_mastery}/5；"
@@ -746,8 +751,14 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
     recent_accuracy = _recent_accuracy(recent_answered, recent_correct)
     review_total = sum(section.evidence.review_total for section in sections)
     review_due = sum(section.evidence.review_due for section in sections)
+    counts = _category_counts(sections).model_dump()
+    counts.pop("verified_methods", None)
     learner = CourseStatusLearner(
-        **_category_counts(sections).model_dump(),
+        **counts,
+        verified_methods=sum(
+            item.progress.verification_status == "verified"
+            for section in sections for item in section.methods
+        ),
         answered=sum(section.evidence.answered for section in sections),
         correct=sum(section.evidence.correct for section in sections),
         wrong_total=sum(section.evidence.wrong_total for section in sections),

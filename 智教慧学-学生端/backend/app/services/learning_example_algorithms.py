@@ -108,6 +108,208 @@ def linear_probe_trace(size: int, keys: list[int], *, modulus: int | None = None
     return trace
 
 
+def stack_trace(operations: list[str]) -> list[dict]:
+    """顺序执行 push:<标签> / pop，保存每步栈内容。"""
+    stack: list[str] = []
+    steps: list[dict] = []
+    for number, raw in enumerate(operations, 1):
+        op = str(raw).strip()
+        text = ""
+        popped = None
+        if op.startswith("push:"):
+            label = op.split(":", 1)[1].strip()
+            if not label:
+                raise ValueError("push 需要标签")
+            stack.append(label)
+            text = f"入栈 {label}，当前栈顶是 {label}，栈={stack}"
+        elif op == "pop":
+            if not stack:
+                text = "栈空，跳过出栈"
+            else:
+                popped = stack.pop()
+                text = f"出栈 {popped}，栈={stack}"
+        else:
+            raise ValueError("栈操作只接受 push:<标签> 或 pop")
+        steps.append({
+            "number": number, "text": text, "stack": stack.copy(),
+            "popped": popped, "top": stack[-1] if stack else None,
+        })
+    return steps
+
+
+def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
+                          scheme: str = "pit") -> list[dict]:
+    """第一趟划分；默认教材挖坑法（基准移到左端）。"""
+    if pivot_index < 0 or pivot_index >= len(values):
+        raise ValueError("pivot_index 超出数组范围")
+    array = list(values)
+    pivot = array[pivot_index]
+    steps: list[dict] = []
+    if scheme == "pit":
+        if pivot_index != 0:
+            array[0], array[pivot_index] = array[pivot_index], array[0]
+            steps.append({"text": f"把基准 {pivot} 换到左端，数组={array}", "array": array.copy()})
+        low, high = 0, len(array) - 1
+        while low < high:
+            while low < high and array[high] >= pivot:
+                high -= 1
+            if low < high:
+                array[low] = array[high]
+                steps.append({
+                    "text": f"从右向左找到 {array[low]} < 基准 {pivot}，填入左坑 {low}，数组={array}",
+                    "array": array.copy(), "low": low, "high": high,
+                })
+                low += 1
+            while low < high and array[low] <= pivot:
+                low += 1
+            if low < high:
+                array[high] = array[low]
+                steps.append({
+                    "text": f"从左向右找到 {array[high]} > 基准 {pivot}，填入右坑 {high}，数组={array}",
+                    "array": array.copy(), "low": low, "high": high,
+                })
+                high -= 1
+        array[low] = pivot
+        steps.append({
+            "text": f"基准 {pivot} 填入位置 {low}，第一趟划分完成，数组={array}",
+            "array": array.copy(), "pivot_position": low,
+        })
+        return steps
+    if scheme == "lomuto":
+        if pivot_index != len(array) - 1:
+            array[pivot_index], array[-1] = array[-1], array[pivot_index]
+            steps.append({"text": f"把基准 {pivot} 换到右端，数组={array}", "array": array.copy()})
+        i = 0
+        for j in range(len(array) - 1):
+            if array[j] <= pivot:
+                if i != j:
+                    array[i], array[j] = array[j], array[i]
+                    steps.append({
+                        "text": f"{array[i]} ≤ 基准 {pivot}，与位置 {i} 交换，数组={array}",
+                        "array": array.copy(), "low": i, "high": j,
+                    })
+                i += 1
+        array[i], array[-1] = array[-1], array[i]
+        steps.append({
+            "text": f"基准 {pivot} 与位置 {i} 交换，第一趟划分完成，数组={array}",
+            "array": array.copy(), "pivot_position": i,
+        })
+        return steps
+    raise ValueError("partition_scheme 只支持 pit 或 lomuto")
+
+
+def binary_search_trace(values: list[int], target: int) -> list[dict]:
+    """闭区间、mid 向下取整的折半查找；保留每次比较的 low/high/mid。"""
+    if values != sorted(values):
+        raise ValueError("折半查找需要非降序数组。")
+    low, high = 0, len(values) - 1
+    steps: list[dict] = []
+    while low <= high:
+        mid = (low + high) // 2
+        value = values[mid]
+        if value == target:
+            relation = "等于目标，查找成功"
+        elif value < target:
+            relation = "小于目标，丢弃左半区"
+        else:
+            relation = "大于目标，丢弃右半区"
+        steps.append({
+            "number": len(steps) + 1, "low": low, "high": high, "mid": mid,
+            "value": value, "found": value == target,
+            "text": f"当前区间 [{low},{high}]，mid={mid}，比较 {value}：{relation}。",
+        })
+        if value == target:
+            return steps
+        if value < target:
+            low = mid + 1
+        else:
+            high = mid - 1
+    steps.append({
+        "number": len(steps) + 1, "low": low, "high": high, "mid": None,
+        "value": None, "found": False, "text": "区间为空，目标不在数组中。",
+    })
+    return steps
+
+
+def tree_traversal_sequences(root: str, children: dict[str, tuple[str | None, str | None]]) -> dict:
+    """返回先序/中序/后序序列和先序-中序首个差异；严格拒绝环和重复孩子。"""
+    nodes = dict(children)
+    labels = {root, *(node for pair in nodes.values() for node in pair if node is not None)}
+    for label in labels:
+        nodes.setdefault(label, (None, None))
+    seen: set[str] = set()
+    preorder: list[str] = []
+    inorder: list[str] = []
+    postorder: list[str] = []
+
+    # 三个顺序共用一次遍历结构，分别记录。
+    def collect(node: str | None, visiting_set: set[str]) -> None:
+        if node is None:
+            return
+        if node in visiting_set:
+            raise ValueError("二叉树存在环，不能进行遍历。")
+        visiting_set.add(node)
+        seen.add(node)
+        left, right = nodes[node]
+        preorder.append(node)
+        collect(left, visiting_set)
+        inorder.append(node)
+        collect(right, visiting_set)
+        postorder.append(node)
+        visiting_set.remove(node)
+
+    collect(root, set())
+    if seen != labels:
+        raise ValueError("存在从根节点不可达的节点。")
+    first = next(
+        (index for index, (a, b) in enumerate(zip(preorder, inorder)) if a != b),
+        None,
+    )
+    return {
+        "preorder": preorder,
+        "inorder": inorder,
+        "postorder": postorder,
+        "first_difference": (
+            {"index": first, "preorder": preorder[first], "inorder": inorder[first]}
+            if first is not None else None
+        ),
+    }
+
+
+def shortest_path_trace(
+    edges: list[tuple[str, str, int]], start: str, *, target: str | None = None,
+    method: str = "dijkstra", directed: bool = True,
+) -> dict:
+    """复用最短路径服务，返回逐步快照和起终点路径。"""
+    from app.services.learning_shortest_path import solve_graph
+
+    nodes = sorted({vertex for source, target_vertex, _ in edges for vertex in (source, target_vertex)} | {start})
+    if target is not None and target not in nodes:
+        raise ValueError("终点不在边表中。")
+    payload = [
+        {"source": source, "target": target_vertex, "weight": weight}
+        for source, target_vertex, weight in edges
+    ]
+    distances, routes, steps = solve_graph(nodes, payload, start, method, directed)
+    selected = target if target is not None else max(
+        (vertex for vertex in nodes if routes.get(vertex)),
+        key=lambda vertex: (distances[vertex], vertex),
+        default=None,
+    )
+    return {
+        "method": method,
+        "directed": directed,
+        "nodes": nodes,
+        "distances": {vertex: (None if distances[vertex] == float("inf") else int(distances[vertex])) for vertex in nodes},
+        "routes": routes,
+        "target": selected,
+        "distance": None if selected is None else (
+            None if distances[selected] == float("inf") else int(distances[selected])
+        ),
+        "steps": steps,
+    }
+
+
 def circular_queue_trace(capacity: int, operations: list[int | str | None]) -> list[dict]:
     """用计数器区分空满，None 表示出队。每一步保留独立的环形槽位快照。"""
     slots = [None] * capacity

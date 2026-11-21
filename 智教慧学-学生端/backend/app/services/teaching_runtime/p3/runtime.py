@@ -113,6 +113,9 @@ class RuntimeGraphState(TypedDict, total=False):
     budget: dict[str, Any]
     last_observation: dict[str, Any] | None
     expert_result: dict[str, Any] | None
+    # P5：显式正式命令与效果摘要；不混入只读动作结果。
+    formal_effect: dict[str, Any] | None
+    formal_result: dict[str, Any] | None
 
 
 class RuntimeRunnerProtocol(Protocol):
@@ -243,6 +246,10 @@ class TeachingRuntime:
             raise problem(409, ErrorCode.INTERNAL, "会话课程标识损坏") from None
 
     async def accept_turn(self, student: int, body: AcceptRuntimeTurn) -> RuntimeTurnAccepted:
+        if body.command is not None and body.command.kind == "formal" \
+                and not settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED:
+            raise problem(403, ErrorCode.WRITE_NOT_ENABLED,
+                          "正式命令适配未启用；当前只允许只读教学动作")
         course_id = body.course_id or self.parse_conversation(body.conversation_id or "", student)
         if body.conversation_id:
             parsed = self.parse_conversation(body.conversation_id, student)
@@ -485,12 +492,15 @@ class TeachingRuntime:
             revision=int(context.revision or 0) + 1,
             generation=0,
             input={
-                "message": body.answer,
+                "message": body.answer or (
+                    "已批准" if body.approval is True else "已拒绝" if body.approval is False else ""
+                ),
                 "resume_from": wait_id,
                 "wait_kind": turn.wait_kind,
                 "wait_payload": wait_payload,
                 "answer_kind": body.answer_kind,
                 "structured_answer": body.structured_answer,
+                "approval": body.approval,
             },
             wait_payload={"resume_from": wait_id},
             created_at=utcnow(),
@@ -511,7 +521,8 @@ class TeachingRuntime:
         await self.db.flush()
         await self._event(
             turn, "wait_consumed",
-            {"wait_id": wait_id, "turn_id": new_turn.id, "answer": body.answer[:400]},
+            {"wait_id": wait_id, "turn_id": new_turn.id, "answer": body.answer[:400],
+             "approval": body.approval},
             context=context, commit=False,
         )
         await self._event(turn, "turn_finished", {"status": "finished"}, context=context, commit=False)
@@ -1024,9 +1035,10 @@ class TeachingRuntime:
             "find_exercise": ["section_code"],
             "list_resumable_runs": [],
             "simulate_example": ["algorithm"],
+            "compare_trace": ["algorithm"],
         }.get(kind, [])
         missing = [key for key in required if not arguments.get(key)]
-        if kind == "simulate_example" and not missing:
+        if kind in {"simulate_example", "compare_trace"} and not missing:
             algorithm = arguments.get("algorithm")
             if algorithm == "huffman" and not arguments.get("weights"):
                 missing.append("weights")
@@ -1036,6 +1048,24 @@ class TeachingRuntime:
                 arguments.get("capacity") is None or arguments.get("operations") is None
             ):
                 missing.append("capacity" if arguments.get("capacity") is None else "operations")
+            elif algorithm == "stack" and not arguments.get("stack_operations"):
+                missing.append("stack_operations")
+            elif algorithm == "quick_partition" and not arguments.get("values"):
+                missing.append("values")
+            elif algorithm in {"tree_inorder", "tree_traversal"} and (
+                not arguments.get("root") or not arguments.get("children")
+            ):
+                missing.append("root" if not arguments.get("root") else "children")
+            elif algorithm == "binary_search" and (
+                not arguments.get("values") or arguments.get("target") is None
+            ):
+                missing.append("values" if not arguments.get("values") else "target")
+            elif algorithm == "shortest_path" and (
+                not arguments.get("weighted_edges") or not arguments.get("start")
+            ):
+                missing.append("weighted_edges" if not arguments.get("weighted_edges") else "start")
+            if kind == "compare_trace" and not arguments.get("checkpoints"):
+                missing.append("checkpoints")
         return missing
 
     @staticmethod
@@ -1044,12 +1074,20 @@ class TeachingRuntime:
             "section_uid": "小节稳定 UID（例如 6.3 节点）",
             "query": "检索关键词",
             "section_code": "小节编号（例如 6.3）",
-            "algorithm": "演算类型（huffman、bfs 或 circular_queue）",
+            "algorithm": "演算类型（huffman、bfs、circular_queue、tree_inorder、tree_traversal、stack、quick_partition、binary_search、shortest_path）",
             "weights": "3～6 个正整数权值，例如 [5,7,10]",
             "edges": "无向边表，例如 [[\"A\",\"B\"],[\"B\",\"C\"]]",
-            "start": "BFS 起点字母",
+            "weighted_edges": "带权边表，例如 [[\"A\",\"B\",2],[\"B\",\"D\",4]]",
+            "start": "起点字母",
+            "target": "折半查找目标值",
+            "target_vertex": "最短路径终点字母（可选）",
             "capacity": "循环队列容量",
             "operations": "操作序列，正整数入队、null 出队",
+            "stack_operations": '栈操作序列，如 ["push:A","push:B","pop"]',
+            "values": "有序/待划分数组，如 [5,3,8,4,2]",
+            "root": "二叉树根节点",
+            "children": "每个节点的左右孩子，如 {\"A\":{\"left\":\"B\",\"right\":\"C\"}}",
+            "checkpoints": "学生已记录的检查点，如 [{\"step\":3,\"queue\":[\"D\"]}]",
         }
         return "请补充" + "、".join(names.get(key, key) for key in missing) + "。"
 
@@ -1223,10 +1261,52 @@ class TeachingRuntime:
                         f"rear={step.get('rear')}、count={step.get('count')}"
                     )
                 text = f"{data.get('description', '')}\n\n" + "\n".join(lines)
+            elif data.get("algorithm") == "tree_traversal":
+                text = (
+                    f"{data.get('description', '')}\n\n"
+                    f"先序：{'、'.join(data.get('preorder') or [])}\n"
+                    f"中序：{'、'.join(data.get('inorder') or [])}\n"
+                    f"后序：{'、'.join(data.get('postorder') or [])}"
+                )
+                first = data.get("first_difference")
+                if first:
+                    text += f"\n首个差异：第 {first.get('index') + 1} 位，先序 {first.get('preorder')}，中序 {first.get('inorder')}。"
+            elif data.get("algorithm") == "binary_search":
+                lines = []
+                for index, step in enumerate((data.get("steps") or [])[:8], 1):
+                    lines.append(f"{index}. {step.get('text', '')}")
+                text = f"{data.get('description', '')}\n\n" + "\n".join(lines)
+            elif data.get("algorithm") == "shortest_path":
+                lines = [
+                    f"第 {index} 步：{step.get('label', '')}；" +
+                    "、".join(f"{vertex}={step.get('distances', {}).get(vertex)}" for vertex in (data.get("nodes") or []))
+                    for index, step in enumerate((data.get("steps") or [])[:8])
+                ]
+                route = data.get("routes", {}).get(data.get("target") or "", [])
+                text = (
+                    f"{data.get('description', '')}\n\n" + "\n".join(lines) +
+                    f"\n目标 {data.get('target')}：{' → '.join(route) if route else '不可达'}；距离 {data.get('distance')}。"
+                )
+            elif data.get("algorithm") == "huffman":
+                text = (
+                    f"{data.get('description', '')}\n\nWPL={data.get('wpl')}；编码："
+                    + "、".join(f"{key}={value}" for key, value in (data.get("codes") or {}).items())
+                )
             else:
                 text = f"{data.get('description', '')}\n\n" + "\n".join(
                     f"{index}. {step.get('text', '')}" for index, step in enumerate((data.get("steps") or [])[:8], 1)
                 )
+        elif name == "compare_trace":
+            status = data.get("status")
+            if status == "difference":
+                text = (
+                    f"检查点核对：第 {data.get('step')} 步的 {data.get('field')} 不一致；"
+                    f"你记录 {data.get('chosen')}，应为 {data.get('expected')}。"
+                )
+            elif status == "observed_match":
+                text = "检查点核对：已记录步骤均一致。"
+            else:
+                text = "检查点核对：还没有可核对的步骤，请补充步号、队列或栈内容。"
         elif name == "read_visible_source":
             text = str(data.get("content") or "")
         elif name == "list_resumable_runs":

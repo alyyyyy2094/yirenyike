@@ -22,6 +22,7 @@ from app.services.daily_service import DailyService
 from app.services.learning_catalog import SCOPE, digest, resource_version, verify_catalog
 from app.services.learning_checkpoint_coaching import (CAPABILITY_METHODS, CHECKED_ACTIONS, FOCUSED_PROOFS,
                                                        checkpoint_issue, checkpoint_method)
+from app.services.learning_activity_constraints import expected_modes, validate_new_plan
 from app.services.learning_inorder_recall import exposed_review_resources
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
@@ -663,7 +664,7 @@ class LearningRunService:
     async def _prepare_rules_proposal(self, db, run, candidates, basis, payload):
         """从审核目录安排活动，独立题只选未见过的不同变式。"""
         policy = policy_for(run)
-        modes = policy["prefix_modes"] + ["independent_check"] * required_checks(run)
+        modes = expected_modes(policy, required_checks(run))
         available = sorted(candidates, key=lambda candidate: candidate["estimated_minutes"])
         chosen, variants, steps = set(), set(), []
         minutes = 0
@@ -764,9 +765,7 @@ class LearningRunService:
             raise HTTPException(409, "有效安排不能包含未解决缺口")
         resources = {r.id: r for r in await self._resources(db, run.course_id, run.scope)}
         steps = proposal.get("activities", [])
-        modes = policy_for(run).get("prefix_modes", ["learn", "practice"]) + ["independent_check"] * required_checks(run)
-        if [a.get("mode") for a in steps] != modes:
-            raise HTTPException(409, "活动组成不符合本专题的学习和独立验证策略")
+        validate_new_plan(run, steps, message="活动组成不符合本专题的学习和独立验证策略")
         used, suggestions, shapes, total = set(), set(), set(), 0
         for step in steps:
             resource = resources.get(step.get("candidate_id"))
@@ -778,7 +777,8 @@ class LearningRunService:
             total += resource.estimated_minutes
             if step["mode"] == "independent_check":
                 exposure = await db.get(LearningExposure, (run.stu_id, resource.id))
-                if exposure or resource.id in await exposed_review_resources(db, run.stu_id, run.course_id) or not variant(resource) or variant(resource) in shapes:
+                if (exposure or resource.id in await exposed_review_resources(db, run.stu_id, run.course_id)
+                        or not variant(resource) or variant(resource) in shapes):
                     raise HTTPException(409, "独立验证题已见、用过帮助或变式重复")
                 shapes.add(variant(resource))
         if total > run.minutes:
@@ -791,9 +791,7 @@ class LearningRunService:
             raise HTTPException(409, "通用安排依据已变化，请重新确认目标")
         policy = policy_for(run)
         steps = proposal.get("activities", [])
-        modes = policy.get("prefix_modes", ["learn"]) + ["independent_check"] * required_checks(run)
-        if [step.get("mode") for step in steps] != modes:
-            raise HTTPException(409, "活动组成不符合通用学习策略")
+        validate_new_plan(run, steps, message="活动组成不符合通用学习策略", default_prefix=("learn",))
         resources = {row.id: row for row in await self._run_resources(db, run)}
         planning = run.planning_input or {}
         scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")

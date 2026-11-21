@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
-"""A405 留出对照：旧工作台 / P4 单协调者 / P4 按需专家。
+"""A405 留出对照：旧工作台 / P4 单协调者 / P4 同配置复跑。
+
+注意：`p4-single` 与 `p4-expert` 当前使用同一后端配置和同一专家预算，
+只是不同学生/不同单次运行，**不是专家开启/关闭的独立对照**。专家效果需要
+另起关闭/开启专家的服务配置，并预置可触发的错答证据；不要把两组差异写成
+专家收益或专家退化。
 
 只做本机隔离库的只读 HTTP 走查；不创建任务、不写业务账本。事实匹配是字符串
 核对，不是教师审校；成本来自响应/教学状态，未知费用保持 null。
@@ -9,14 +14,19 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 import time
 import uuid
 from pathlib import Path
 
 import httpx
 
+try:
+    from .a405_common import DEFAULT_CASES, load_cases, validate_cases
+except ImportError:  # 直接用 python tools/compare_p4_a405.py 运行时
+    from a405_common import DEFAULT_CASES, load_cases, validate_cases
+
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CASES = ROOT / "tools" / "fixtures" / "a405_holdout_20261120.json"
 
 
 def login(client: httpx.Client) -> tuple[str, int]:
@@ -54,9 +64,19 @@ def p4_turn(client: httpx.Client, headers: dict, course_id: int, message: str, r
         time.sleep(1)
 
 
-def run(mode: str, base_url: str, cases_path: Path) -> dict:
-    cases = json.loads(cases_path.read_text(encoding="utf-8"))["cases"]
-    output = {"mode": mode, "base_url": base_url, "cases": []}
+def run(mode: str, base_url: str, cases_path: Path, *, minimum: int = 12) -> dict:
+    cases = load_cases(cases_path)
+    coverage = validate_cases(cases, minimum=minimum)
+    output = {
+        "mode": mode,
+        "base_url": base_url,
+        "condition_note": (
+            "p4-single/p4-expert 当前为同一后端配置的两次运行，不是专家开关对照"
+            if mode != "legacy" else "旧工作台对照"
+        ),
+        "coverage": coverage,
+        "cases": [],
+    }
     with httpx.Client(base_url=base_url, timeout=240) as client:
         token, course_id = login(client)
         headers = {"Authorization": "Bearer " + token}
@@ -78,12 +98,15 @@ def run(mode: str, base_url: str, cases_path: Path) -> dict:
                     "cost_usd": None,
                     "sources": len(data.get("sources") or []),
                     "artifacts": [data.get("evidence")] if data.get("evidence") else [],
+                    "wait": None,
+                    "error": None,
                 }
             else:
                 data = p4_turn(client, headers, course_id, case["message"],
                                f"a405-{mode}-{uuid.uuid4().hex}")
                 result = data.get("result") or {}
-                budget = data.get("budget") or {}
+                # 教学状态 budget 是累计值；成本对照只取本回合 turn_budget。
+                budget = data.get("turn_budget") or {}
                 text = str(result.get("text") or "")
                 metrics = {
                     "status": data.get("status"),
@@ -96,6 +119,8 @@ def run(mode: str, base_url: str, cases_path: Path) -> dict:
                     "sources": 0,
                     "artifacts": [item.get("type") for item in data.get("artifacts") or []],
                     "expert_steps": data.get("expert_calls") or [],
+                    "wait": data.get("wait"),
+                    "error": data.get("error"),
                 }
             lowered = re.sub(r"\s+", "", text.lower())
             expected = [token for token in case["expected"]
@@ -103,14 +128,27 @@ def run(mode: str, base_url: str, cases_path: Path) -> dict:
             forbidden = [token for token in case["forbidden"]
                          if re.sub(r"\s+", "", token.lower()) in lowered]
             output["cases"].append({
-                "id": case["id"], "label": case["label"],
+                "id": case["id"], "category": case["category"], "label": case["label"],
                 "elapsed_ms": int((time.perf_counter() - started) * 1000),
                 **metrics,
-                "text": text[:2500],
+                "text": text[:4000],
                 "fact_hits": expected,
                 "fact_total": len(case["expected"]),
+                "fact_rate": round(len(expected) / len(case["expected"]), 4),
                 "forbidden_hits": forbidden,
+                "review_points": case["review_points"],
             })
+    output["machine_summary"] = {
+        "cases": len(output["cases"]),
+        "fact_hits": sum(len(item["fact_hits"]) for item in output["cases"]),
+        "fact_total": sum(item["fact_total"] for item in output["cases"]),
+        "forbidden_hits": sum(len(item["forbidden_hits"]) for item in output["cases"]),
+        "elapsed_ms": sum(item["elapsed_ms"] for item in output["cases"]),
+        "model_calls": sum(item["model_calls"] for item in output["cases"]),
+        "tool_calls": sum(item["tool_calls"] for item in output["cases"]),
+        "expert_calls": sum(item["expert_calls"] for item in output["cases"]),
+        "tokens": sum(item["tokens"] for item in output["cases"] if isinstance(item["tokens"], int)),
+    }
     return output
 
 
@@ -120,8 +158,12 @@ def main() -> None:
     parser.add_argument("--base-url", default="http://127.0.0.1:8006")
     parser.add_argument("--cases", type=Path, default=DEFAULT_CASES)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--min-cases", type=int, default=12)
     args = parser.parse_args()
-    result = run(args.mode, args.base_url, args.cases)
+    if args.mode == "p4-expert":
+        print("警告：p4-expert 与 p4-single 当前使用同一后端配置；该结果不是专家开关对照。",
+              file=sys.stderr)
+    result = run(args.mode, args.base_url, args.cases, minimum=args.min_cases)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))

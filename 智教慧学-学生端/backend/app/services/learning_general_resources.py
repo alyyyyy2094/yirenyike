@@ -608,6 +608,8 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
 
 
 async def exposed_rule_variants(db, student: int, course_id: int, *, except_activity: str = "") -> set[str]:
+    from app.services.learning_preview_exposure import preview_variant_signatures
+
     rows = (await db.execute(select(LearningResource.content)
         .join(LearningExposure, LearningExposure.resource_id == LearningResource.id)
         .where(LearningExposure.stu_id == student, LearningExposure.activity_id != except_activity,
@@ -627,6 +629,7 @@ async def exposed_rule_variants(db, student: int, course_id: int, *, except_acti
         preview_variant.is_not(None),
     ))
     seen.update(previews)
+    seen.update(await preview_variant_signatures(db, student, course_id))
     return seen
 
 

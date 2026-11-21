@@ -23,28 +23,28 @@ class StrategySpec:
 
 STRATEGIES: dict[str, StrategySpec] = {
     "clarify": StrategySpec(
-        "clarify", "澄清", ("wait", "respond"), False, (), (),
-        "目标、条件或题目信息不足时先问清楚。",
+        "clarify", "澄清", ("wait", "respond", "refuse"), False, (), (),
+        "目标、条件或题目信息不足时先问清楚；越权/无法执行的请求可明确拒绝。",
     ),
     "explain": StrategySpec(
-        "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), True,
+        "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), False,
         ("read_visible_source", "find_reference", "read_learning_evidence"), ("tutoring",),
-        "用可见来源解释概念；没有来源时先取证。",
+        "用可见来源解释概念；没有小节或来源时仍可做通用概念解释，但不得伪造掌握或来源。",
     ),
     "predict": StrategySpec(
         "predict", "预测", ("wait", "tool", "expert", "respond", "finish"), True,
-        ("read_learning_evidence", "simulate_example"), (),
+        ("read_learning_evidence", "simulate_example", "compare_trace"), (),
         "先让学生预测下一步/状态，再根据回答调整。",
     ),
     "contrast": StrategySpec(
         "contrast", "对照", ("respond", "tool", "expert", "propose", "finish"), True,
-        ("read_visible_source", "find_reference", "simulate_example"), ("tutoring",),
+        ("read_visible_source", "find_reference", "simulate_example", "compare_trace"), ("tutoring",),
         "对照两种方法或两个条件，暴露差异。",
     ),
     "recalculate": StrategySpec(
-        "recalculate", "复算", ("tool", "respond", "propose", "finish"), False,
-        ("simulate_example",), (),
-        "有完整输入时用确定性演算，不凭模型口算。",
+        "recalculate", "复算", ("tool", "respond", "propose", "finish", "wait"), False,
+        ("simulate_example", "compare_trace"), (),
+        "有完整输入时用确定性演算；缺输入时先追问，不凭模型口算。",
     ),
     "prerequisite": StrategySpec(
         "prerequisite", "补先修", ("tool", "expert", "propose", "wait", "finish"), True,
@@ -89,8 +89,12 @@ ACTION_CATALOG: dict[str, dict[str, str]] = {
         "arguments": '{"section_code":"6.3","method":"bfs"}',
     },
     "simulate_example": {
-        "description": "确定性演算 BFS、循环队列、哈夫曼或二叉树中序遍历；不判分。",
-        "arguments": '{"algorithm":"bfs","edges":[["A","B"]],"start":"A"} 或 {"algorithm":"tree_inorder","root":"A","children":{"A":{"left":"B","right":"C"}}}',
+        "description": "确定性演算 BFS、循环队列、哈夫曼、栈、快速排序划分、二叉树中序/先序对照、折半查找或最短路径；不判分。",
+        "arguments": '{"algorithm":"bfs","edges":[["A","B"]],"start":"A"}；栈用 {"algorithm":"stack","stack_operations":["push:A","push:B","pop"]}；快排划分用 {"algorithm":"quick_partition","values":[5,3,8,4,2],"pivot_index":0,"partition_scheme":"pit"}；折半用 {"algorithm":"binary_search","values":[1,3,5,7,9,11],"target":7}；最短路径用 {"algorithm":"shortest_path","weighted_edges":[["A","B",2],["B","D",4]],"start":"A","target_vertex":"D","path_method":"dijkstra"}',
+    },
+    "compare_trace": {
+        "description": "按学生已记录的步号核对 BFS 队列（起点入队=第1步、每次扩展=下一步）、循环队列 front/rear/count 或二叉树中序 node/stack/visited；只核对已记录步骤。",
+        "arguments": '{"algorithm":"bfs","edges":[["A","B"],["A","C"]],"start":"A","checkpoints":[{"step":3,"queue":["D"]}]}；中序用 {"algorithm":"tree_inorder","root":"A","children":{"A":{"left":"B","right":"C"},"B":{"left":"D","right":null}},"checkpoints":[{"step":2,"node":"B","stack":["A","B"],"visited":[]}]}',
     },
     "list_resumable_runs": {
         "description": "查询本人可续接任务。",

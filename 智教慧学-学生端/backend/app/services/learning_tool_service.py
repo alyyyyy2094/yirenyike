@@ -5,7 +5,16 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace, huffman_trace
+from app.services.learning_example_algorithms import (
+    bfs_trace,
+    binary_search_trace,
+    circular_queue_trace,
+    huffman_trace,
+    quick_partition_trace,
+    shortest_path_trace,
+    stack_trace,
+    tree_traversal_sequences,
+)
 from app.services.learning_external_exercises import exercise_candidates
 from app.services.learning_reference_search import search_references
 from app.services.learning_trace_evidence import TreeChildren, inorder_trace
@@ -33,12 +42,24 @@ Weight = Annotated[int, Field(strict=True, ge=1, le=99)]
 
 
 class ExampleInput(ToolInput):
-    algorithm: Literal["huffman", "bfs", "circular_queue", "tree_inorder"]
+    algorithm: Literal[
+        "huffman", "bfs", "circular_queue", "tree_inorder", "tree_traversal",
+        "stack", "quick_partition", "binary_search", "shortest_path",
+    ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
+    weighted_edges: Annotated[list[tuple[Vertex, Vertex, Weight]], Field(min_length=1, max_length=12)] | None = None
     start: Vertex | None = None
+    target: Annotated[int, Field(strict=True, ge=-99, le=99)] | None = None
+    target_vertex: Vertex | None = None
+    path_method: Literal["dijkstra", "floyd", "bfs"] = "dijkstra"
+    directed: bool = True
     capacity: Annotated[int, Field(strict=True, ge=2, le=9)] | None = None
     operations: list[int | str | None] | None = Field(default=None, max_length=12)
+    stack_operations: list[str] | None = Field(default=None, max_length=12)
+    values: list[Annotated[int, Field(strict=True, ge=-99, le=99)]] | None = Field(default=None, min_length=2, max_length=12)
+    pivot_index: Annotated[int, Field(strict=True, ge=0, le=11)] = 0
+    partition_scheme: Literal["pit", "lomuto"] = "pit"
     root: Vertex | None = None
     children: dict[Vertex, TreeChildren] | None = Field(default=None, max_length=8)
     mode: Literal["demonstrate", "practice"] = "demonstrate"
@@ -74,6 +95,32 @@ class ExampleInput(ToolInput):
                 normalized.append(item)
         return normalized
 
+    @field_validator("stack_operations", mode="before")
+    @classmethod
+    def normalize_stack_operations(cls, value):
+        """兼容 push A / push:A / 入栈 A 与 pop / 出栈。"""
+        if value is None:
+            return None
+        if not isinstance(value, list):
+            return value
+        normalized = []
+        for item in value:
+            if isinstance(item, int) and not isinstance(item, bool):
+                normalized.append(f"push:{item}")
+                continue
+            if not isinstance(item, str):
+                normalized.append(item)
+                continue
+            text = item.strip().replace("：", ":").lower()
+            if text in {"pop", "出栈", "退栈"}:
+                normalized.append("pop")
+            elif text.startswith(("push", "入栈")):
+                label = text.removeprefix("push").removeprefix("入栈").lstrip(": =").strip()
+                normalized.append(f"push:{label.upper()}" if label else "push:")
+            else:
+                normalized.append(item)
+        return normalized
+
 
 def find_reference(args: ReferenceInput) -> dict:
     return search_references(args.query)
@@ -86,6 +133,41 @@ def simulate_example(args: ExampleInput) -> dict:
         raise ValueError("延迟标记只用于 BFS 对照演示。")
     if args.challenge and (args.algorithm != "bfs" or args.mode != "practice"):
         raise ValueError("这类题只用于 BFS 自测。")
+    if args.algorithm == "stack":
+        if args.stack_operations is None or any(
+            value is not None for value in (
+                args.weights, args.edges, args.start, args.capacity, args.operations,
+                args.values, args.root, args.children,
+            )
+        ):
+            raise ValueError("栈演算需要 stack_operations，格式为 push:A、push:B、pop。")
+        steps = stack_trace(args.stack_operations)
+        moves = "、".join(
+            f"入栈 {item.split(':', 1)[1]}" if item.startswith("push:") else "出栈"
+            for item in args.stack_operations
+        )
+        return {
+            "algorithm": args.algorithm,
+            "description": f"栈操作：{moves}。栈顶在右。",
+            "steps": steps,
+        }
+    if args.algorithm == "quick_partition":
+        if args.values is None or any(
+            value is not None for value in (
+                args.weights, args.edges, args.start, args.capacity, args.operations,
+                args.stack_operations, args.root, args.children,
+            )
+        ):
+            raise ValueError("快速排序划分需要 values 数组，可选 pivot_index 与 partition_scheme。")
+        steps = quick_partition_trace(
+            args.values, pivot_index=args.pivot_index, scheme=args.partition_scheme,
+        )
+        return {
+            "algorithm": args.algorithm,
+            "description": f"数组 {args.values}，以第 {args.pivot_index + 1} 个元素 "
+                           f"{args.values[args.pivot_index]} 为基准，采用{'挖坑法' if args.partition_scheme == 'pit' else 'Lomuto'}。",
+            "steps": steps,
+        }
     if args.algorithm == "circular_queue":
         if args.capacity is None or args.operations is None or any(
             value is not None for value in (args.weights, args.edges, args.start, args.root, args.children)
@@ -113,12 +195,64 @@ def simulate_example(args: ExampleInput) -> dict:
             "description": f"根节点 {args.root}；中序顺序为左子树、根、右子树。",
             "steps": steps,
         }
-    if args.capacity is not None or args.operations is not None or args.root is not None or args.children is not None:
-        raise ValueError("容量/操作只用于循环队列，根/孩子只用于中序遍历。")
+    if args.algorithm == "tree_traversal":
+        if args.root is None or args.children is None or any(
+            value is not None for value in (args.weights, args.edges, args.start, args.capacity, args.operations)
+        ):
+            raise ValueError("先序/中序对照需要根节点与明确的左右孩子关系。")
+        children = {name: (pair.left, pair.right) for name, pair in args.children.items()}
+        data = tree_traversal_sequences(args.root, children)
+        return {
+            "algorithm": args.algorithm,
+            "description": f"根节点 {args.root}；先序为根-左-右，中序为左-根-右。",
+            **data,
+            "steps": [
+                {"text": "先序：" + "、".join(data["preorder"])},
+                {"text": "中序：" + "、".join(data["inorder"])},
+                {"text": "后序：" + "、".join(data["postorder"])},
+            ],
+        }
+    if args.algorithm == "binary_search":
+        if args.values is None or args.target is None or any(
+            value is not None for value in (args.weights, args.edges, args.weighted_edges, args.start,
+                                             args.capacity, args.operations, args.root, args.children)
+        ):
+            raise ValueError("折半查找需要有序数组 values 和目标值 target。")
+        steps = binary_search_trace(args.values, args.target)
+        return {
+            "algorithm": args.algorithm,
+            "description": f"有序数组 {args.values}；闭区间、mid 向下取整，目标 {args.target}。",
+            "target": args.target,
+            "found": any(step.get("found") for step in steps),
+            "steps": steps,
+        }
+    if args.algorithm == "shortest_path":
+        if args.weighted_edges is None or args.start is None or any(
+            value is not None for value in (args.weights, args.edges, args.capacity, args.operations,
+                                             args.root, args.children, args.values)
+        ):
+            raise ValueError("最短路径需要带权边 weighted_edges 和起点 start，可选 target_vertex。")
+        data = shortest_path_trace(
+            args.weighted_edges, args.start, target=args.target_vertex,
+            method=args.path_method, directed=args.directed,
+        )
+        method_name = {"dijkstra": "Dijkstra", "floyd": "Floyd", "bfs": "BFS"}[args.path_method]
+        return {
+            "algorithm": args.algorithm,
+            "description": (
+                f"{method_name}；{'有向' if args.directed else '无向'}图；起点 {args.start}。"
+            ),
+            **data,
+        }
+    if (args.capacity is not None or args.operations is not None or args.root is not None
+            or args.children is not None or args.stack_operations is not None or args.values is not None
+            or args.weighted_edges is not None):
+        raise ValueError("容量/操作只用于循环队列，根/孩子只用于遍历，栈/数组/带权边只用于对应演算。")
     if args.algorithm == "huffman":
         if args.edges is not None or args.start is not None or args.weights is None:
             raise ValueError("哈夫曼演算需要 3 到 6 个正整数权值。")
         codes, steps = huffman_trace(args.weights)
+        wpl = sum(weight * len(codes[chr(65 + i)]) for i, weight in enumerate(args.weights))
         question, expected = "字符 A 的编码是什么？", codes["A"]
         description = "、".join(f"{chr(65 + i)} = {w}" for i, w in enumerate(args.weights))
         base = {"algorithm": args.algorithm, "description": description}
@@ -167,11 +301,14 @@ def simulate_example(args: ExampleInput) -> dict:
             prediction = re.sub(r"[\s,、→-]+", "", prediction)
         base["feedback"] = {"correct": prediction == expected,
                             "expected": " → ".join(expected) if args.algorithm == "bfs" else expected}
+    if args.algorithm == "huffman":
+        base["wpl"] = wpl
+        base["codes"] = codes
     return {**base, "steps": steps}
 
 
 TOOLS = {
     "find_reference": ("在数据结构课程的公开 OpenDSA 索引中检索章节。", ReferenceInput, find_reference),
     "find_exercise": ("按小节和方法查找已核对来源的外部练习题型。", ExerciseInput, find_exercise),
-    "simulate_example": ("分步演算哈夫曼树、无向图 BFS 或循环队列计数器。", ExampleInput, simulate_example),
+    "simulate_example": ("分步演算哈夫曼、BFS、循环队列、栈、快排划分、二叉树遍历、折半查找或最短路径。", ExampleInput, simulate_example),
 }

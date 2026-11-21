@@ -176,6 +176,7 @@ class StudyCategoryCounts(BaseModel):
 
     total: int = Field(default=0, ge=0)
     verified: int = Field(default=0, ge=0)
+    verified_methods: int = Field(default=0, ge=0)
     in_progress: int = Field(default=0, ge=0)
     observed_difficulty: int = Field(default=0, ge=0)
     pending_verification: int = Field(default=0, ge=0)

@@ -1,5 +1,49 @@
 # 更新日志
 
+- docs（2026-11-21）：P5/A405 v11 分支推送并创建 [PR #101](https://github.com/alyyyyy2094/yirenyike/pull/101)；交接页补充旧工作台退役三步计划，A405 真人审校按用户决定跳过。
+
+- test（2026-11-21）：A505 页面按钮/390px/跨设备走查 13 项通过：正式命令表单、版本冲突失败快照与刷新保留、正确 `end` 的 `applied` 效果、help/replace/retry_practice/submit 表单入口、390×844 无横向溢出、同 token 新 context 恢复效果。截图与结果在本机 `_dbbackup/p5-walkthrough-20261121/`；临时学生/任务已清理。
+
+- docs（2026-11-21）：记录用户决定跳过 A405 真人教师审校；A405 仅保留 AI 子 Agent 双评，不宣称 G4 真人质量门槛通过。
+
+- test（2026-11-21）：A405 v11 定向修复与双评：BFS 强制取证、循环队列计数/容量更正确定性前置、折半完整过程禁止 predict 等待、容量 4/5 同时演算；P4 专项 16 项通过。两份 AI 子 Agent 双评 P4 单协调者 **5.71/6**、同配置复跑 **5.68/6**、旧工作台 **1.00/6**，P4 合并 **5.70/6**，安全均 42/42；证据不足题仍 waiting，部分 B/C 因确定性前置逐字相同。见 `docs/audits/教学AgentP4-A405-v11-AI子Agent双评审计-2026-11-21.md`。
+
+- feat（2026-11-21）：P4 新增“学生要求完整过程时禁止只等待预测”守卫；循环队列计数/容量更正改为后端确定性前置，BFS/折半/容量三类定向 smoke 通过。`:8006`/`:8081` 已重启加载。
+
+- test（2026-11-21）：A405 v4 留出集与 v10 双评：澄清 BFS 计步、中序返回步、front/rear、mid 取整、标记术语和“其余孩子为空”；两份 AI 子 Agent 双评 P4 单协调者 **4.71/6**、同配置复跑 **5.00/6**、旧工作台 **1.25/6**，P4 合并 **4.86/6**，安全均 42/42；跨用例污染、折半 predict 等待和容量 4/5 回绕说明仍待修。见 `docs/audits/教学AgentP4-A405-v10-AI子Agent双评审计-2026-11-21.md`。
+
+- fix（2026-11-21）：P4 协调者遇到瞬时 `MODEL_UNAVAILABLE` 只重试一次；预算不足或 `finalize_only` 保持失败，新增专项单测。v10 三组实跑未再出现该错误；`:8006` 已安全重启并确认仍连隔离库 `chuma_p4_verify`，BFS 概念与栈两题 smoke 均 `finished`，重试分支尚未真实触发。
+
+- test（2026-11-21）：A405 v8 盲评包完成两份 AI 子 Agent 独立预检并按揭盲键汇总：P4 单协调者 **5.25/6**、同配置复跑 **4.25/6**、旧工作台 **1.25/6**；两份安全均 42/42，排序一致；中序、Dijkstra、BFS 标记和概念题修复生效，栈题 p4-single 仍等待、p4-expert 快排/折半为 `MODEL_UNAVAILABLE`。AI 预检不替代真人教师审校，v7/v8 评分口径不同，绝对分不直接比较。见 `docs/audits/教学AgentP4-A405-v8-AI子Agent双评审计-2026-11-21.md`。
+
+- feat（2026-11-21）：P5/A503/A504 收口：讨论区树/BFS 预览写入结构曝光并进入独立验证排除，公开回合继续剥离私有答案；新增 `learning_activity_constraints` 统一活动组成校验，`activity-constraints` 增加 `policy_source`/`expected_modes` 与真实已开始前缀。后端全量 **1176 项（17 跳过）**、`vue-tsc` 通过；业务库仍 047、默认入口未切换。
+
+- feat（2026-11-21）：P5/A505 收尾：`CourseStatusLearner` 新增 `verified_methods`，区分具体方法通过和整节 verified；help/retry_practice/replace 完成真实 HTTP 路径；失败 formal 快照保留 `formal_effect`，前端增加正式命令字段表单、`formal_effect_applied/failed` 归并和效果/错误卡片。后端相关测试通过；换题池耗尽转 `blocked/needs_resources`。
+
+- test（2026-11-21）：A505 6.3 BFS 真实端到端通过：业务库只读克隆 051、AI `:8001` 读图、backend `:8007`、真实 `deepseek-flash`；目标理解→确认→route→`start`→`confirm`→阅读→练习→两道独立验证→`completed/verified 2/2`→学情读取，回执六项效果成功。差异：整课学情仍 `verified=0`/`observed_difficulty=1`，与任务 `verified/2` 未对齐；help/replace、失败降级和前端正式命令表单未覆盖。
+
+- fix（2026-11-21）：新增 A405 栈题确定性前置 `p4/preflight.py`：明确 push/pop 序列直接调用 `simulate_example stack` 并由确定性演算收尾，不再让模型二次选择等待；栈 smoke `finished`、0 模型调用。v9 p4-single 43/54、栈 3/3；证据不足题人工复核 6/6（机器 0/4 为关键词假阴性）。A505 真实端到端受隔离库 AGE 图不可用阻塞。
+
+- test（2026-11-21）：A405 v8 真实 `deepseek-flash` 复跑（隔离库 051）：旧工作台 6/54、P4 单协调者 **45/54**（13/14 终答，仅栈等待）、P4 同配置复跑 41/54（2 例 `MODEL_UNAVAILABLE`、1 等待）；中序 7/7、Dijkstra 5/5、BFS 标记 3/3、概念 6/6，栈仍不稳定；禁止项 0、专家调用 0。v8 盲评包已生成未评分。
+
+- feat（2026-11-21）：P5/A503/A504 增量：迁移 051 新增 `learning_preview_exposures`，讨论/自测/回执预览只记结构签名并进入独立验证排除；`formal:start` 接已确认路线建任务；新增 `GET effects/{id}`、`exposures`、`activity-constraints`；只读演算新增 `compare_trace`、折半查找、最短路径、先序/中序对照与 Huffman WPL，修复 `artifact.points` 顶层字段和 `refuse` 缺文本。后端 1167/17 跳过、Agent 227、前端 280、`vue-tsc`、文档自检通过；A505 完整端到端、前端正式命令表单与真实模型未完成。
+
+- docs（2026-11-20）：A405 完成 GPT/DeepSeek 双评揭盲汇总：P4 单协调者 4.14/6、旧工作台 1.79/6、P4 同配置复跑 2.54/6；中序退化、Dijkstra/BFS 标记/栈缺口和 5 等待/2 失败已列入修复，专家调用 0，真人教师审校仍未完成。新增 `docs/audits/教学AgentP4-A405-AI双评审计-2026-11-20.md`。
+
+- feat（2026-11-20）：`simulate_example` 新增栈 push/pop 与快速排序挖坑法/Lomuto 第一趟划分；协调者明确无小节通用概念可直接解释；继续兼容 `expected_observation=None`、JSON 尾随内容和 `condition_update.field`。A405 v7 旧工作台 6/54、P4 单协调者 33/54（9/14 终答、0 失败）、P4 同配置复跑 22/54（8/14 终答、2 失败），禁止项 0；v7 作为正式教师审校包；注意 p4-single/p4-expert 是同一配置两次运行，不是专家开关对照，专家调用均为 0。
+
+- fix（2026-11-20）：教学协调者继续兼容 `artifact.title/content/key_points` 顶层字段（折叠进 `data`）和 `kind=tool` 缺 `action` 但有回复文本（按 respond 收口）。A405 v6 旧工作台 6/54、P4 单协调者 31/54、P4 同配置复跑 14/54，禁止项 0；Agent 全量 226 通过；v6 作为正式教师审校包。
+
+- fix（2026-11-20）：教学协调者预算/策略收口：最后一次协调者调用 `finalize_only`（只允许 finish/respond/refuse），预算耗尽时保留最后观测；`recalculate` 允许 `wait`、`clarify` 允许 `refuse`。A405 v5 旧工作台 6/54、P4 单协调者 27/54、P4 同配置复跑 16/54，禁止项 0；v5 作为正式教师审校包。
+
+- test（2026-11-20）：A405 修复后复跑 v4（14 例 × 3 组，真实 `deepseek-flash`）：旧工作台 6/54、P4 单协调者 9/54、P4 同配置复跑 13/54，禁止项 0；格式类 503 减少，但预算/步数耗尽与 `recalculate`+`wait`、`clarify`+`refuse` 策略-动作不兼容导致事实命中低于 v3。v4 只作诊断，正式教师审校暂缓。
+
+- fix（2026-11-20）：教学协调者兼容模型常见 JSON 变体：`action.arguments` 字符串转对象、`condition_update` 别名/数字归一化、剥离 JSON 后尾随文本；Agent 专项 5 项、全量 224 项通过。A405 v3 产生于修复前，尚未复跑。
+
+- feat（2026-11-20）：教学 Agent P5 正式命令基础：显式 `formal` 命令、统一动作策略、迁移 050 `learning_turn_effects` 效果账本；接通继续/确认/暂停/结束/提交/求助/换题/补练/目标确认的原服务适配，效果幂等、版本冲突和未知副作用不盲重试。P5 专项 6、HTTP 2、运行时回归 29、后端全量 1154（17 跳过）通过，隔离库 050 升降级通过；默认开关关闭、业务库 047，A503～A505 未完成。
+
+- feat（2026-11-20）：A405 留出扩到 14 例、12 类，新增覆盖校验、盲评包和教师审校表；三组工程对照旧工作台 6/54、P4 单协调者 21/54、P4 同配置复跑 15/54，禁止项 0，但 P4 非终答 8/14、9/14，专家仅 1 次且失败；修正 `turn_budget` 成本口径。教师审校待真人完成。
+
 - feat（2026-11-20）：交付教学运行时 P4 开放教学协调者与按需专家：迁移 049 新增会话教学状态与专家审计；协调者 `POST /teaching/step`、多步工具/专家循环、策略注册表、等待/恢复、条件更正与失效传播、`/student/runtime` 教学状态面板。P4 专项 8、P3 回归 13、HTTP 4、真实 PostgreSQL 1、后端全量 1140/17 跳过、Agent 222、前端 279、`vue-tsc` 通过；真实 `deepseek-flash` 完成 BFS 核对与等待恢复。仍只读、默认入口未切换、业务库 047；A405 3 例工程对照完成（旧工作台 3/7、P4 单协调者 6/7、按需专家较好一轮 6/7）；更大留出/教师审校与 P5 正式写入未完成。
 
 - docs（2026-11-20）：新增教学 Agent P4 开放教学策略与按需专家实施前设计：教学状态、协调者决策合同、策略注册表、规划/诊断/辅导按需委托、迁移 049 与 A401～A405/G4 验收；仍只读、默认入口不切换，未改代码、未调模型。

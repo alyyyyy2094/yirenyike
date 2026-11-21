@@ -63,7 +63,80 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["completion_tokens"], 12)
         self.assertNotIn("student_id", fake.complete.await_args.args[0][1]["content"])
 
-    async def test_invalid_kind_or_missing_wait_is_rejected(self):
+    async def test_tool_arguments_json_string_is_normalized(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(
+            DECISION, kind="tool", strategy="recalculate", wait=None,
+            action={"name": "simulate_example", "arguments": __import__("json").dumps({
+                "algorithm": "bfs", "edges": [["A", "B"]], "start": "A",
+            })},
+        )
+        fake.complete.return_value = Completion(__import__("json").dumps(decision), 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["action"]["arguments"]["algorithm"], "bfs")
+
+    async def test_condition_update_aliases_and_trailing_text_are_normalized(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(
+            DECISION, kind="respond", strategy="clarify", wait=None, reply="已按新条件处理",
+            condition_update={
+                "id": "c1", "key": "capacity", "text": "容量改为 5",
+                "old_value": 4, "new_value": 5, "source_quote": "容量是 5 不是 4",
+            },
+        )
+        fake.complete.return_value = Completion(
+            __import__("json").dumps(decision) + "\n<final>以上是本次决策。</final>", 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        update = result["decision"]["condition_update"]
+        self.assertEqual(update["constraint_id"], "c1")
+        self.assertEqual(update["old_value"], "4")
+        self.assertEqual(update["new_value"], "5")
+
+    async def test_artifact_top_level_fields_are_folded_into_data(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(
+            DECISION, kind="propose", strategy="explain", wait=None,
+            artifact={"type": "teaching_response", "title": "层次访问",
+                      "content": "队列先进先出", "key_points": ["逐层"],
+                      "points": ["先发现先扩展"]},
+        )
+        fake.complete.return_value = Completion(__import__("json").dumps(decision), 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["artifact"]["data"]["title"], "层次访问")
+        self.assertEqual(result["decision"]["artifact"]["data"]["key_points"], ["逐层"])
+        self.assertEqual(result["decision"]["artifact"]["data"]["points"], ["先发现先扩展"])
+
+    async def test_refuse_without_reply_gets_bounded_default_text(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(DECISION, kind="refuse", strategy="clarify", wait=None, reply="")
+        fake.complete.return_value = Completion(__import__("json").dumps(decision), 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["kind"], "refuse")
+        self.assertIn("只读范围", result["decision"]["reply"])
+
+    async def test_tool_without_action_but_with_reply_becomes_respond(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(
+            DECISION, kind="tool", strategy="recalculate", wait=None, action=None,
+            reply="当前工具参数不完整，先保留已有核对结果。",
+        )
+        fake.complete.return_value = Completion(__import__("json").dumps(decision), 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["kind"], "respond")
+
+    async def test_none_expected_observation_and_trailing_json_are_tolerated(self):
+        inputs = TeachingStepInput.model_validate(PAYLOAD)
+        fake = AsyncMock()
+        decision = dict(DECISION, expected_observation=None)
+        fake.complete.return_value = Completion(
+            __import__("json").dumps(decision) + "\n补充说明", 30, 12)
+        result = await decide_teaching_step(self.settings, inputs, fake)
+        self.assertEqual(result["decision"]["expected_observation"], "")
         inputs = TeachingStepInput.model_validate(PAYLOAD)
         fake = AsyncMock()
         broken = dict(DECISION, kind="submit")

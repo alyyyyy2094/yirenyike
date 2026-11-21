@@ -75,6 +75,8 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS: int = Field(default=20, ge=3, le=120)
     TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS: int = Field(default=20, ge=3, le=120)
     TEACHING_RUNTIME_TEACHING_STATE_MAX_BYTES: int = Field(default=65536, ge=4096, le=1048576)
+    # P5：显式正式命令适配；默认关闭，关闭时 formal 命令返回 WRITE_NOT_ENABLED。
+    TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED: bool = False
     # 仅测试/单请求验证使用：接收后同步执行，不创建后台任务。
     TEACHING_RUNTIME_INLINE_RUN: bool = False
 
