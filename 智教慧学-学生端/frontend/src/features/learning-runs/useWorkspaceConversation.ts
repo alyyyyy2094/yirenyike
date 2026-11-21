@@ -1,6 +1,5 @@
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { learningRunsApi, type LearningActivity, type LearningTutoring } from '@/api/learningRuns'
-import type { CopilotProposal } from '@/api/learningCopilot'
 import { assistantApi } from '@/api/learningAssistant'
 import { studyPlanApi } from '@/api/studyPlan'
 import type { CoachingTurn } from '@/api/learningCoaching'
@@ -28,8 +27,6 @@ type LocalTurn = {
   example?: 'queue' | 'discovery' | 'huffman' | 'circular_queue'
   drawing?: DrawingResult
   process?: ProcessStep[]
-  copilot?: boolean
-  proposal?: CopilotProposal
   assistantId?: string
   assistantRevision?: number
   assistantScope?: { courseId: number; question: string; options: { section_uid: string; section_name: string }[] }
@@ -52,9 +49,8 @@ function artifactEntry(artifact: WorkspaceArtifact): LocalTurn {
   }
   if (artifact.type === 'problem_answer') return { ...entry, reply: artifact.result.reply, problem: artifact.result }
   if (artifact.type === 'assistant') return { ...entry, assistant: artifact.result }
-  const { reply, proposal, sources } = artifact.result
-  return { ...entry, reply, proposal: proposal ?? undefined, copilot: true,
-    ...(sources.length ? { reference: { sources } } : {}) }
+  const { reply, sources } = artifact.result
+  return { ...entry, reply, ...(sources.length ? { reference: { sources } } : {}) }
 }
 
 function mergeHistory<T extends { id: string }>(saved: T[], visible: T[], requested: Set<string>) {
@@ -609,25 +605,6 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
   }, { immediate: true })
   onScopeDispose(() => { legacyRead++ })
 
-  async function openCopilotProposal(proposal: CopilotProposal) {
-    if (blocked.value || helpRequest.value) return
-    const account = accountSnapshot()
-    try {
-      if (proposal.kind === 'resume') {
-        const run = await learningRunsApi.read(proposal.run_id)
-        if (isCurrentAccount(account)) await tasks.open(run)
-      } else {
-        if (currentRun.value) await ws.router.push(tasks.taskLocation())
-        if (!isCurrentAccount(account)) return
-        ws.resetGoal()
-        restoreGoalInput(proposal.goal)
-        await startSession()
-      }
-    } catch {
-      if (isCurrentAccount(account)) error.value = '未能打开正式学习安排，请从任务卡重试。'
-    }
-  }
-
   async function continueWorkspaceFocus() {
     const focus = workspaceFocus.value
     if (!focus || blocked.value || validation.value) return
@@ -754,6 +731,6 @@ export function useWorkspaceConversation(ws: LearningWorkspaceContext,
     assistantMode, assistantSectionUid, updateAssistant, navigateAssistant, followupAssistant,
     placeholder, validation, helpRequest, selectedReply, sendState, activityExample,
     fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply,
-    openCopilotProposal, coachingReceipt, latestCoaching, activeCoachingPreview, historyFailed, loadHistory,
+    coachingReceipt, latestCoaching, activeCoachingPreview, historyFailed, loadHistory,
     confirmCoachingPractice, activeDiscussionPreview, latestDiscussionId, workspaceFocus, continueWorkspaceFocus, openDiscussionGoal }
 }

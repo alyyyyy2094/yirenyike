@@ -23,7 +23,6 @@ from app.services.learning_topics import TOPICS, topic, resolve_goal
 from app.services.learning_catalog import verify_catalog
 from app.services.learning_run_service import LearningRunService
 
-from app.services.learning_workspace_copilot import CopilotTurn, WorkspaceCopilot
 from app.services.learning_receipt_coaching import CoachingMessage, ReceiptCoaching
 from app.services.learning_workspace_discussion import DiscussionMessage, WorkspaceDiscussion
 from app.services.learning_workspace_conversation import (WorkspaceConversation, WorkspaceMessage, WorkspaceTransition,
@@ -31,11 +30,6 @@ from app.services.learning_workspace_conversation import (WorkspaceConversation,
 from app.services.learning_tool_access import require_answer_tool_access
 
 router = APIRouter()
-
-
-@router.post("/workspace/copilot")
-async def workspace_copilot(data: CopilotTurn, user=Depends(get_current_user), db: AsyncSession=Depends(get_db)):
-    return await WorkspaceCopilot().run(db, user["id"], data)
 
 
 @router.get("/workspace/discussion")

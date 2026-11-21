@@ -59,7 +59,7 @@ const conversationGoalCard = ref<InstanceType<typeof GoalCard> | null>(null)
 const {
   compose, blocked: composerBlocked, error: composerError, input: conversationInput, messages: conversationMessages,
   questionCard, timeline, sessionTurns, placeholder, validation, helpRequest, selectedReply, sendState, activityExample,
-  fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply, openCopilotProposal,
+  fill, send, confirmHelp, cancelHelp, canReply, selectReply, focusTutor, retryReply,
   coachingReceipt, latestCoaching, activeCoachingPreview, historyFailed, loadHistory, confirmCoachingPractice,
   activeDiscussionPreview, latestDiscussionId, workspaceFocus, continueWorkspaceFocus, openDiscussionGoal,
   assistantMode, assistantSectionUid, updateAssistant, navigateAssistant, followupAssistant,
@@ -410,8 +410,7 @@ onBeforeUnmount(() => {
                   <WorkspaceAssistantTurn v-else-if="turn.local.assistant" :turn="turn.local.assistant"
                     :disabled="composerBlocked || !!validation" @updated="updateAssistant"
                     @navigate="navigateAssistant" @followup="followupAssistant" />
-                  <p v-if="turn.local.copilot">{{ turn.local.reply }}</p>
-                  <LearningMarkdown v-else-if="turn.local.reply && !turn.local.assistantId && !turn.local.assistant"
+                  <LearningMarkdown v-if="turn.local.reply && !turn.local.assistantId && !turn.local.assistant"
                     :content="turn.local.reply" />
                   <ShortestPathDrawing v-if="turn.local.problem?.graph && turn.local.problem.trace"
                     :graph="turn.local.problem.graph" :trace="turn.local.problem.trace" />
@@ -446,10 +445,6 @@ onBeforeUnmount(() => {
                       type="button" class="ws-btn"
                       :disabled="composerBlocked" @click="openDiscussionGoal(turn.local.discussion)">核对正式学习安排</button>
                   </template>
-                  <button v-if="turn.local.proposal" type="button" class="ws-btn" :disabled="composerBlocked"
-                    @click="openCopilotProposal(turn.local.proposal)">
-                    {{ turn.local.proposal.kind === 'resume' ? '继续已有任务' : '核对正式学习安排' }}
-                  </button>
                   <template v-if="turn.local.reference">
                     <p v-if="!turn.local.reference.sources.length">{{ turn.local.reference.clarification || '暂未找到匹配的公开教材。' }}</p>
                     <ul v-else class="conversation-sources" aria-label="公开教材搜索结果">
