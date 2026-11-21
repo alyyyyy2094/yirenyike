@@ -7,7 +7,14 @@ from app.schemas.learning_goal import GoalSummary
 from app.services.learning_general_resources import _merge_textbook_bodies
 from app.services.learning_goal_focus import known_focus_gaps
 from app.services.learning_goal_plan import build_goal_plan
-from app.services.learning_section_rules import _build_max_heap, _heap_sort_first_pass, _partition_once
+from app.services.learning_section_rules import (
+    _build_max_heap,
+    _double_hash_trace,
+    _hash_chain_buckets,
+    _heap_sort_first_pass,
+    _partition_once,
+    _quadratic_probe_trace,
+)
 from app.services.learning_target_service import build_index
 from app.services.learning_verification_rules import generate_variants, method_rule_id
 
@@ -22,6 +29,7 @@ SECTIONS = (
     "8.2 插入排序",
     "8.3 交换排序",
     "8.4 选择排序",
+    "7.4 散列表",
 )
 GRAPH = {
     "nodes": [
@@ -48,6 +56,12 @@ METHOD_CASES = (
     ("希尔排序", "shell_sort", "section.8.2", "8.2"),
     ("折半插入排序", "binary_insert", "section.8.2", "8.2"),
     ("堆排序建堆与第一趟", "heap_sort", "section.8.4", "8.4"),
+    ("后缀表达式求值", "expression_eval", "section.3.2", "3.2"),
+    ("十进制转二进制", "number_base_out", "section.3.2", "3.2"),
+    ("二进制转十进制", "number_base_in", "section.3.2", "3.2"),
+    ("链地址法插入", "hash_chain", "section.7.4", "7.4"),
+    ("二次探测插入", "hash_quadratic", "section.7.4", "7.4"),
+    ("双重散列插入", "hash_double", "section.7.4", "7.4"),
     ("生成哈夫曼编码", "huffman_code", "tree.huffman_wpl", "5.6"),
     ("用 Floyd 每一轮更新距离矩阵", "floyd_each", "section.6.5", "6.5"),
 )
@@ -149,6 +163,41 @@ class MethodRuleTests(unittest.TestCase):
             else:
                 self.assertEqual(expected[-1], max(instance["values"]))
         self.assertEqual(modes, {"build", "first"})
+
+    def test_expression_number_base_and_hash_rules_match_reference(self):
+        for item in generate_variants("section.3.2", 6, "expr-eval", method="expression_eval", minimum=6):
+            stack = []
+            for token in item.source["instance"]["postfix"].split():
+                if token in ("+", "-", "*"):
+                    right, left = stack.pop(), stack.pop()
+                    stack.append(left + right if token == "+" else left - right if token == "-" else left * right)
+                else:
+                    stack.append(int(token))
+            self.assertEqual(int(item.options[item.answer]), stack[0])
+
+        codes = {2: "b", 8: "o", 16: "X"}
+        for item in generate_variants("section.3.2", 6, "base-out", method="number_base_out", minimum=6):
+            instance = item.source["instance"]
+            self.assertEqual(item.options[item.answer], format(instance["value"], codes[instance["base"]]))
+        for item in generate_variants("section.3.2", 6, "base-in", method="number_base_in", minimum=6):
+            instance = item.source["instance"]
+            self.assertEqual(int(item.options[item.answer]), int(instance["text"], instance["base"]))
+
+        for item in generate_variants("section.7.4", 6, "hash-chain", method="hash_chain", minimum=6):
+            instance = item.source["instance"]
+            buckets = _hash_chain_buckets(instance["size"], instance["keys"])
+            expected = " -> ".join(map(str, buckets[instance["index"]]))
+            self.assertEqual(item.options[item.answer], expected)
+        for item in generate_variants("section.7.4", 6, "hash-quadratic", method="hash_quadratic", minimum=6):
+            instance = item.source["instance"]
+            trace = _quadratic_probe_trace(instance["size"], instance["keys"])
+            expected = trace[instance["keys"].index(instance["target"])][-1]
+            self.assertEqual(int(item.options[item.answer]), expected)
+        for item in generate_variants("section.7.4", 6, "hash-double", method="hash_double", minimum=6):
+            instance = item.source["instance"]
+            trace = _double_hash_trace(instance["size"], instance["keys"])
+            expected = trace[instance["keys"].index(instance["target"])][-1]
+            self.assertEqual(int(item.options[item.answer]), expected)
 
 
 class TextbookMergeTests(unittest.TestCase):

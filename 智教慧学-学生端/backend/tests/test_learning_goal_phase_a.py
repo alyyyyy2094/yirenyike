@@ -1736,7 +1736,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def test_specific_target_cannot_be_satisfied_by_neighbor_questions(self):
         self.load_textbook_snapshot()
         for goal, code, focus in (
-            ("复习栈的应用那一小节，主要看表达式求值", "3.2", "表达式求值"),
+            ("复习散列表那一小节，主要看再散列", "7.4", "再散列"),
         ):
             with self.subTest(goal=goal):
                 draft = await self.goal(goal)
@@ -1762,6 +1762,29 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         for _ in range(3):
             run = await self.answer((await self.enter(run))["run"], method="heap_sort")
         self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_expression_and_hash_methods_use_dedicated_rules(self):
+        self.load_textbook_snapshot()
+        cases = (
+            ("后缀表达式求值", "expression_eval", "section.3.2.expression_eval.v1"),
+            ("十进制转二进制", "number_base_out", "section.3.2.number_base_out.v1"),
+            ("二进制转十进制", "number_base_in", "section.3.2.number_base_in.v1"),
+            ("链地址法插入", "hash_chain", "section.7.4.hash_chain.v1"),
+            ("二次探测插入", "hash_quadratic", "section.7.4.hash_quadratic.v1"),
+            ("双重散列插入", "hash_double", "section.7.4.hash_double.v1"),
+        )
+        for goal, method, rule in cases:
+            with self.subTest(method=method):
+                session = await self.confirm(await self.goal(goal))
+                plan = session["confirmed"]["plan"]
+                self.assertEqual((plan["method"], plan["verification_gap"]), (method, ""))
+                step = (await self.route(session))["next_step"]
+                self.assertEqual((step["method"], step["capability"]["rule_id"]), (method, rule))
+                run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+                run = await self.ack((await self.enter(run))["run"])
+                for _ in range(3):
+                    run = await self.answer((await self.enter(run))["run"], method=method)
+                self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
 
     async def test_full_section_title_uses_section_uid_instead_of_shared_knowledge_node(self):
         self.load_textbook_snapshot()

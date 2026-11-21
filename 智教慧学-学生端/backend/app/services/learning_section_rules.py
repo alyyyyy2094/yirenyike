@@ -539,6 +539,76 @@ def _section_3_2(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
+def _eval_expr(node: _ExprNode) -> int:
+    if node.left is None:
+        return int(node.value)
+    left, right = _eval_expr(node.left), _eval_expr(node.right)
+    if node.value == "+":
+        return left + right
+    if node.value == "-":
+        return left - right
+    return left * right
+
+
+def _expression_eval_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"3.2.eval:{seed}")
+    for _ in range(32):
+        leaves = [str(rng.randint(1, 9)) for _ in range(rng.randint(3, 5))]
+        tree = _random_expr(rng, leaves)
+        value = _eval_expr(tree)
+        if 0 <= value < 1000:
+            break
+    else:  # pragma: no cover - 固定种子的兜底，避免负数/过大结果
+        raise ValueError("无法生成非负表达式")
+    postfix = " ".join(_expr_postfix(tree))
+    correct = str(value)
+    distractors = _distinct(correct, [value + 1, value - 1, value + 2, value * 2], 3)
+    question = f"后缀表达式 {postfix} 的值为（ ）。"
+    return _make(
+        "section.3.2.expression_eval.v1", "section.3.2", question, correct, distractors,
+        "从左到右扫描后缀表达式：操作数入栈，遇运算符弹出两个操作数计算后把结果压回，最后栈顶即答案。",
+        "先算靠前的运算符；减法和乘法注意两个操作数的先后顺序。",
+        {"method": "expression_eval", "postfix": postfix, "value": value}, difficulty, seed,
+    )
+
+
+def _number_base_out_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"3.2.base-out:{seed}")
+    value = rng.randint(10, 255)
+    base, name, code = rng.choice([(2, "二进制", "b"), (8, "八进制", "o"), (16, "十六进制", "X")])
+    correct = format(value, code)
+    others = [format(value + 1, code), format(value - 1, code)]
+    others.extend(format(value, other) for other in ("b", "o", "X") if other != code)
+    others.append(correct[::-1])
+    distractors = _distinct(correct, others, 3)
+    suffix = "（字母用大写）" if base == 16 else ""
+    question = f"十进制数 {value} 转换为{name}{suffix}的结果是（ ）。"
+    return _make(
+        "section.3.2.number_base_out.v1", "section.3.2", question, correct, distractors,
+        f"用 {value} 反复除以 {base} 取余数，再把余数逆序排列，得到 {correct}。",
+        "除基取余、逆序排列；十六进制余数 10～15 写成 A～F。",
+        {"method": "number_base_out", "value": value, "base": base, "result": correct},
+        difficulty, seed,
+    )
+
+
+def _number_base_in_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"3.2.base-in:{seed}")
+    value = rng.randint(10, 255)
+    base, name, code = rng.choice([(2, "二进制", "b"), (8, "八进制", "o"), (16, "十六进制", "X")])
+    text = format(value, code)
+    correct = str(value)
+    distractors = _distinct(correct, [value + 1, value - 1, value + base, int(text[::-1], base)], 3)
+    question = f"{name}数 {text} 对应的十进制数是（ ）。"
+    return _make(
+        "section.3.2.number_base_in.v1", "section.3.2", question, correct, distractors,
+        f"按位权展开：从右往左第 k 位乘以 {base}^k，再求和，得到 {value}。",
+        "从最低位开始编号 0，各位数字乘以基数的位权后相加。",
+        {"method": "number_base_in", "value": value, "base": base, "text": text},
+        difficulty, seed,
+    )
+
+
 def _section_3_4(seed: str, difficulty: int) -> VerificationInstance:
     facts = [
         ("栈是后进先出结构", True),
@@ -1373,6 +1443,155 @@ def _section_7_4(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
+def _hash_chain_buckets(size: int, keys: list[int]) -> list[list[int]]:
+    """链地址法；新结点插入到对应链表头部。"""
+    buckets: list[list[int]] = [[] for _ in range(size)]
+    for key in keys:
+        buckets[key % size].insert(0, key)
+    return buckets
+
+
+def _hash_chain_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"7.4.chain:{seed}")
+    size = rng.choice([7, 11, 13])
+    keys = rng.sample(range(10, 90), rng.randint(4, min(6, size - 1)))
+    buckets = _hash_chain_buckets(size, keys)
+    index = max(range(size), key=lambda item: (len(buckets[item]), -item))
+    bucket = buckets[index]
+    correct = " -> ".join(map(str, bucket))
+    others = [
+        " -> ".join(map(str, reversed(bucket))),
+        " -> ".join(map(str, sorted(bucket))),
+        " -> ".join(map(str, keys)),
+        " -> ".join(map(str, next((item for item in buckets if item != bucket and item), []))),
+    ]
+    distractors = _distinct(correct, others, 3)
+    question = (
+        f"哈希表长度 {size}，H(key)=key mod {size}，采用链地址法（拉链法），"
+        f"新结点插入到对应链表的头部。依次插入 {', '.join(map(str, keys))} 后，"
+        f"下标 {index} 的链表中关键字顺序是（ ）。"
+    )
+    return _make(
+        "section.7.4.hash_chain.v1", "section.7.4", question, correct, distractors,
+        f"关键字按 H(key) 进入同一条链；头插法使后插入的结点排在前面，得到 {correct}。",
+        "先算桶下标，再按插入顺序头插；链地址法的同义词是拉链法。",
+        {"method": "hash_chain", "size": size, "keys": keys,
+         "buckets": buckets, "index": index, "result": bucket},
+        difficulty, seed,
+    )
+
+
+def _quadratic_probe_trace(size: int, keys: list[int]) -> list[list[int]]:
+    """二次探测 H_i=(H(key)+i^2) mod size；返回每个关键字的探测路径。"""
+    occupied: set[int] = set()
+    trace: list[list[int]] = []
+    for key in keys:
+        base = key % size
+        path: list[int] = []
+        for step in range(size):
+            index = (base + step * step) % size
+            path.append(index)
+            if index not in occupied:
+                break
+        else:
+            raise ValueError("二次探测没有得到空位")
+        occupied.add(path[-1])
+        trace.append(path)
+    return trace
+
+
+def _hash_quadratic_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"7.4.quadratic:{seed}")
+    for _ in range(32):
+        size = rng.choice([11, 13, 17])
+        keys = rng.sample(range(10, 90), rng.randint(3, min(5, size - 1)))
+        try:
+            trace = _quadratic_probe_trace(size, keys)
+            break
+        except ValueError:
+            continue
+    else:  # pragma: no cover - 固定种子的兜底
+        raise ValueError("无法生成二次探测实例")
+    target_index = max(range(len(keys)), key=lambda item: len(trace[item]))
+    target = keys[target_index]
+    path = trace[target_index]
+    correct = str(path[-1])
+    distractors = _distinct(correct, [
+        target % size, (target % size + 1) % size, (target % size + 4) % size,
+        (path[-1] + 1) % size,
+    ], 3)
+    question = (
+        f"哈希表长度 {size}，H(key)=key mod {size}，二次探测 H_i(key)="
+        f"(H(key)+i²) mod {size}（i=0,1,2,...）。依次插入 {', '.join(map(str, keys))} 后，"
+        f"关键字 {target} 的存储下标是（ ）。"
+    )
+    return _make(
+        "section.7.4.hash_quadratic.v1", "section.7.4", question, correct, distractors,
+        f"从 H({target})={target % size} 开始，冲突后依次尝试 +1²、+2²，最终落在下标 {path[-1]}。",
+        "二次探测每次增加 i 的平方，不是每次加 1；注意对表长取模。",
+        {"method": "hash_quadratic", "size": size, "keys": keys,
+         "target": target, "path": path},
+        difficulty, seed,
+    )
+
+
+def _double_hash_trace(size: int, keys: list[int]) -> list[list[int]]:
+    """双重散列 H_i=(H1+i*H2) mod size，H2=1+key mod (size-1)。"""
+    occupied: set[int] = set()
+    trace: list[list[int]] = []
+    for key in keys:
+        first = key % size
+        step = 1 + key % (size - 1)
+        path: list[int] = []
+        for index in range(size):
+            slot = (first + index * step) % size
+            path.append(slot)
+            if slot not in occupied:
+                break
+        else:
+            raise ValueError("双重散列没有得到空位")
+        occupied.add(path[-1])
+        trace.append(path)
+    return trace
+
+
+def _hash_double_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"7.4.double:{seed}")
+    for _ in range(32):
+        size = rng.choice([11, 13, 17])
+        keys = rng.sample(range(10, 90), rng.randint(3, min(5, size - 1)))
+        try:
+            trace = _double_hash_trace(size, keys)
+            break
+        except ValueError:
+            continue
+    else:  # pragma: no cover - 固定种子的兜底
+        raise ValueError("无法生成双重散列实例")
+    target_index = max(range(len(keys)), key=lambda item: len(trace[item]))
+    target = keys[target_index]
+    path = trace[target_index]
+    step = 1 + target % (size - 1)
+    correct = str(path[-1])
+    distractors = _distinct(correct, [
+        target % size, (target % size + step) % size,
+        (target % size + 1) % size, (path[-1] + 1) % size,
+    ], 3)
+    question = (
+        f"哈希表长度 {size}，H1(key)=key mod {size}，H2(key)=1+key mod {size - 1}，"
+        f"双重散列 H_i(key)=(H1+i·H2) mod {size}。依次插入 "
+        f"{', '.join(map(str, keys))} 后，关键字 {target} 的存储下标是（ ）。"
+    )
+    return _make(
+        "section.7.4.hash_double.v1", "section.7.4", question, correct, distractors,
+        f"H1({target})={target % size}，H2({target})={step}，逐次加 {step} 并对 {size} 取模，"
+        f"最终落在下标 {path[-1]}。",
+        "双重散列的第二散列函数决定步长；步长与表长互素时能覆盖更多位置。",
+        {"method": "hash_double", "size": size, "keys": keys,
+         "target": target, "path": path},
+        difficulty, seed,
+    )
+
+
 def _section_7_5(seed: str, difficulty: int) -> VerificationInstance:
     facts = [
         ("有序数组可以使用折半查找", True),
@@ -2109,6 +2328,12 @@ METHOD_RULES = {
     "shell_sort": ("section.8.2.shell_sort.v1", _shell_sort_instance),
     "binary_insert": ("section.8.2.binary_insert.v1", _binary_insert_instance),
     "heap_sort": ("section.8.4.heap_sort.v1", _heap_sort_instance),
+    "expression_eval": ("section.3.2.expression_eval.v1", _expression_eval_instance),
+    "number_base_out": ("section.3.2.number_base_out.v1", _number_base_out_instance),
+    "number_base_in": ("section.3.2.number_base_in.v1", _number_base_in_instance),
+    "hash_chain": ("section.7.4.hash_chain.v1", _hash_chain_instance),
+    "hash_quadratic": ("section.7.4.hash_quadratic.v1", _hash_quadratic_instance),
+    "hash_double": ("section.7.4.hash_double.v1", _hash_double_instance),
     "huffman_code": ("tree.huffman_wpl.huffman_code.v2", _huffman_code_instance),
     **{method: (f"section.2.4.{method}.v1", _doubly_generator(method))
        for method in ("doubly_insert", "doubly_delete", "doubly_links")},

@@ -38,6 +38,17 @@ METHODS = {
     "shell_sort": re.compile(r"希尔排序"),
     "binary_insert": re.compile(r"折半插入排序"),
     "heap_sort": re.compile(r"堆排序"),
+    "expression_eval": re.compile(
+        r"(?:后缀|逆波兰)(?:表达式)?(?:的)?(?:求值|计算)|表达式求值"),
+    "number_base_out": re.compile(
+        r"数制转换|进制转换|十进制.{0,12}(?:转|转换|化为|变成).{0,6}(?:二进制|八进制|十六进制)"
+        r"|十进制.{0,12}(?:二进制|八进制|十六进制)"),
+    "number_base_in": re.compile(
+        r"(?:二进制|八进制|十六进制).{0,12}(?:转|转换|化为|变成).{0,6}十进制"
+        r"|(?:二进制|八进制|十六进制)数.{0,12}十进制"),
+    "hash_chain": re.compile(r"链地址法|拉链法|链式散列"),
+    "hash_quadratic": re.compile(r"二次探测|平方探测"),
+    "hash_double": re.compile(r"双重散列|双散列"),
     "huffman_code": re.compile(
         r"(?:哈夫曼编码|前缀(?:码|编码)).{0,12}(?:怎么|如何|生成|写|求|验证|编码)"
         r"|(?:生成|写|求|验证|练|推).{0,12}(?:哈夫曼编码|前缀(?:码|编码))"),
@@ -51,6 +62,8 @@ METHOD_SECTION = {**dict.fromkeys(("bfs", "dfs"), "6.3"),
                   **dict.fromkeys(("prim",), "6.4"),
                   **dict.fromkeys(("shell_sort", "binary_insert"), "8.2"),
                   **dict.fromkeys(("heap_sort",), "8.4"),
+                  **dict.fromkeys(("expression_eval", "number_base_out", "number_base_in"), "3.2"),
+                  **dict.fromkeys(("hash_chain", "hash_quadratic", "hash_double"), "7.4"),
                   **dict.fromkeys(("huffman_code",), "5.6"),
                   **dict.fromkeys(("doubly_insert", "doubly_delete", "doubly_links"), "2.4")}
 TIME = re.compile(

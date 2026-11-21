@@ -35,6 +35,7 @@ from app.services.learning_verification_rules import has_verification_rule, rule
 
 COVERAGE_SCHEMA = "curriculum-coverage/1.0.0"
 FROZEN_AT = "2026-11-21"
+COVERAGE_REVISION = "p6b2"
 OUTLINE = Path(__file__).resolve().parents[2] / "corpus" / "数据结构教材.md"
 SECTION_RE = re.compile(r"^###\s+(\d+)\.(\d+)\s+(.+?)\s*$", re.M)
 
@@ -363,7 +364,7 @@ def build(live_snapshot_path: str | None = None) -> dict:
             ],
         })
 
-    version = f"{FROZEN_AT}+outline:{outline_hash}"
+    version = f"{FROZEN_AT}+{COVERAGE_REVISION}+outline:{outline_hash}"
     if live_meta:
         version += f"+live:{live_meta['generated_at'][:10]}"
     return {

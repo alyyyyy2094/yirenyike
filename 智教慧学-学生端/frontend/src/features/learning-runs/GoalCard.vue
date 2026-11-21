@@ -21,6 +21,8 @@ const methodNames: Record<string, string> = {
   bracket_match: '括号匹配', binary_number: '二叉树编号与结点数',
   quick_partition: '快速排序划分', prim: 'Prim 最小生成树', shell_sort: '希尔排序',
   binary_insert: '折半插入排序', heap_sort: '堆排序', huffman_code: '哈夫曼编码',
+  expression_eval: '表达式求值', number_base_out: '十进制转其他进制', number_base_in: '其他进制转十进制',
+  hash_chain: '链地址法散列', hash_quadratic: '二次探测散列', hash_double: '双重散列',
   doubly_insert: '双链表插入指针', doubly_delete: '双链表删除指针', doubly_links: '双链表插入和删除指针',
 }
 const plan = computed(() => currentRun.value?.confirmed_goal?.plan ?? null)

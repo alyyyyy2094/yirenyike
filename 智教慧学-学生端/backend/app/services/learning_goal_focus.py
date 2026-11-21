@@ -20,6 +20,9 @@ METHOD_NAMES = {
     "quick_partition": "快速排序划分", "prim": "Prim 最小生成树",
     "shell_sort": "希尔排序", "binary_insert": "折半插入排序",
     "heap_sort": "堆排序",
+    "expression_eval": "表达式求值",
+    "number_base_out": "十进制转其他进制", "number_base_in": "其他进制转十进制",
+    "hash_chain": "链地址法散列", "hash_quadratic": "二次探测散列", "hash_double": "双重散列",
     "huffman_code": "哈夫曼编码",
     "doubly_insert": "双链表插入指针", "doubly_delete": "双链表删除指针",
     "doubly_links": "双链表插入和删除指针",
@@ -39,6 +42,12 @@ METHOD_CAPABILITIES = {
     "shell_sort": "section.8.2",
     "binary_insert": "section.8.2",
     "heap_sort": "section.8.4",
+    "expression_eval": "section.3.2",
+    "number_base_out": "section.3.2",
+    "number_base_in": "section.3.2",
+    "hash_chain": "section.7.4",
+    "hash_quadratic": "section.7.4",
+    "hash_double": "section.7.4",
     "huffman_code": "tree.huffman_wpl",
     "doubly_insert": "section.2.4",
     "doubly_delete": "section.2.4",
@@ -62,8 +71,7 @@ def doubly_method(text: str) -> str:
 
 # 基于现有小节规则的出题范围审查。仅标记缺口，不为未覆盖能力推断通过证据。
 _GAPS = tuple(FocusGap(section, title, re.compile(pattern, re.I)) for section, title, pattern in (
-    ("3.2", "表达式求值或数制转换", r"(?:表达式|后缀式)(?:的)?求值|数制转换"),
-    ("7.4", "指定的哈希冲突处理方法", r"链地址法|拉链法|二次探测|平方探测|双重散列|再散列"),
+    ("7.4", "再散列处理", r"再散列|重新散列"),
 ))
 
 _TRAVERSAL = r"(?:广度优先(?:搜索|遍历)?|深度优先(?:搜索|遍历)?|(?<![a-z0-9])(?:BFS|DFS)(?![a-z0-9]))"
