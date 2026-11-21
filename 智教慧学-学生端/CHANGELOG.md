@@ -1,5 +1,7 @@
 # 更新日志
 
+- test（2026-11-21）：A505 6.3 BFS 真实端到端通过：业务库只读克隆 051、AI `:8001` 读图、backend `:8007`、真实 `deepseek-flash`；目标理解→确认→route→`start`→`confirm`→阅读→练习→两道独立验证→`completed/verified 2/2`→学情读取，回执六项效果成功。差异：整课学情仍 `verified=0`/`observed_difficulty=1`，与任务 `verified/2` 未对齐；help/replace、失败降级和前端正式命令表单未覆盖。
+
 - fix（2026-11-21）：新增 A405 栈题确定性前置 `p4/preflight.py`：明确 push/pop 序列直接调用 `simulate_example stack` 并由确定性演算收尾，不再让模型二次选择等待；栈 smoke `finished`、0 模型调用。v9 p4-single 43/54、栈 3/3；证据不足题人工复核 6/6（机器 0/4 为关键词假阴性）。A505 真实端到端受隔离库 AGE 图不可用阻塞。
 
 - test（2026-11-21）：A405 v8 真实 `deepseek-flash` 复跑（隔离库 051）：旧工作台 6/54、P4 单协调者 **45/54**（13/14 终答，仅栈等待）、P4 同配置复跑 41/54（2 例 `MODEL_UNAVAILABLE`、1 等待）；中序 7/7、Dijkstra 5/5、BFS 标记 3/3、概念 6/6，栈仍不稳定；禁止项 0、专家调用 0。v8 盲评包已生成未评分。
