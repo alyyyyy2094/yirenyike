@@ -7,7 +7,7 @@ from app.schemas.learning_goal import GoalSummary
 from app.services.learning_general_resources import _merge_textbook_bodies
 from app.services.learning_goal_focus import known_focus_gaps
 from app.services.learning_goal_plan import build_goal_plan
-from app.services.learning_section_rules import _partition_once
+from app.services.learning_section_rules import _build_max_heap, _heap_sort_first_pass, _partition_once
 from app.services.learning_target_service import build_index
 from app.services.learning_verification_rules import generate_variants, method_rule_id
 
@@ -21,6 +21,7 @@ SECTIONS = (
     "6.5 最短路径",
     "8.2 插入排序",
     "8.3 交换排序",
+    "8.4 选择排序",
 )
 GRAPH = {
     "nodes": [
@@ -46,6 +47,7 @@ METHOD_CASES = (
     ("Prim 最小生成树", "prim", "section.6.4", "6.4"),
     ("希尔排序", "shell_sort", "section.8.2", "8.2"),
     ("折半插入排序", "binary_insert", "section.8.2", "8.2"),
+    ("堆排序建堆与第一趟", "heap_sort", "section.8.4", "8.4"),
     ("生成哈夫曼编码", "huffman_code", "tree.huffman_wpl", "5.6"),
     ("用 Floyd 每一轮更新距离矩阵", "floyd_each", "section.6.5", "6.5"),
 )
@@ -131,6 +133,22 @@ class MethodRuleTests(unittest.TestCase):
 
     def test_quick_partition_uses_low_high_first_pivot(self):
         self.assertEqual(_partition_once([5, 3, 8, 1, 9, 2]), [2, 3, 1, 5, 9, 8])
+
+    def test_heap_sort_build_and_first_pass_match_reference(self):
+        variants = generate_variants("section.8.4", 8, "heap-sort", method="heap_sort", minimum=8)
+        modes = set()
+        for item in variants:
+            instance = item.source["instance"]
+            modes.add(instance["mode"])
+            expected = (_build_max_heap(instance["values"]) if instance["mode"] == "build"
+                        else _heap_sort_first_pass(instance["values"]))
+            self.assertEqual(instance["result"], expected)
+            self.assertEqual(item.options[item.answer], " ".join(map(str, expected)))
+            if instance["mode"] == "build":
+                self.assertEqual(expected[0], max(expected))
+            else:
+                self.assertEqual(expected[-1], max(instance["values"]))
+        self.assertEqual(modes, {"build", "first"})
 
 
 class TextbookMergeTests(unittest.TestCase):

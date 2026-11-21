@@ -20,7 +20,7 @@ const methodNames: Record<string, string> = {
   postorder: '后序遍历', levelorder: '层次遍历',
   bracket_match: '括号匹配', binary_number: '二叉树编号与结点数',
   quick_partition: '快速排序划分', prim: 'Prim 最小生成树', shell_sort: '希尔排序',
-  binary_insert: '折半插入排序', huffman_code: '哈夫曼编码',
+  binary_insert: '折半插入排序', heap_sort: '堆排序', huffman_code: '哈夫曼编码',
   doubly_insert: '双链表插入指针', doubly_delete: '双链表删除指针', doubly_links: '双链表插入和删除指针',
 }
 const plan = computed(() => currentRun.value?.confirmed_goal?.plan ?? null)

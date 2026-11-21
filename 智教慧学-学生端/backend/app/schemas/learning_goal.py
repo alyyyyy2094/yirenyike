@@ -59,7 +59,7 @@ class GoalScope(GoalBody):
 GoalMethod = Literal["bfs", "dfs", "floyd", "floyd_each", "dijkstra",
                      "preorder", "inorder", "postorder", "levelorder",
                      "bracket_match", "binary_number", "quick_partition", "prim",
-                     "shell_sort", "binary_insert", "huffman_code",
+                     "shell_sort", "binary_insert", "heap_sort", "huffman_code",
                      "doubly_insert", "doubly_delete", "doubly_links"]
 
 

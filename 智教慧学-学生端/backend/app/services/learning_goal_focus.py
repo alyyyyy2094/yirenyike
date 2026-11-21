@@ -19,6 +19,7 @@ METHOD_NAMES = {
     "bracket_match": "括号匹配", "binary_number": "二叉树编号与结点数",
     "quick_partition": "快速排序划分", "prim": "Prim 最小生成树",
     "shell_sort": "希尔排序", "binary_insert": "折半插入排序",
+    "heap_sort": "堆排序",
     "huffman_code": "哈夫曼编码",
     "doubly_insert": "双链表插入指针", "doubly_delete": "双链表删除指针",
     "doubly_links": "双链表插入和删除指针",
@@ -37,6 +38,7 @@ METHOD_CAPABILITIES = {
     "prim": "section.6.4",
     "shell_sort": "section.8.2",
     "binary_insert": "section.8.2",
+    "heap_sort": "section.8.4",
     "huffman_code": "tree.huffman_wpl",
     "doubly_insert": "section.2.4",
     "doubly_delete": "section.2.4",
@@ -62,7 +64,6 @@ def doubly_method(text: str) -> str:
 _GAPS = tuple(FocusGap(section, title, re.compile(pattern, re.I)) for section, title, pattern in (
     ("3.2", "表达式求值或数制转换", r"(?:表达式|后缀式)(?:的)?求值|数制转换"),
     ("7.4", "指定的哈希冲突处理方法", r"链地址法|拉链法|二次探测|平方探测|双重散列|再散列"),
-    ("8.4", "堆排序", r"堆排序"),
 ))
 
 _TRAVERSAL = r"(?:广度优先(?:搜索|遍历)?|深度优先(?:搜索|遍历)?|(?<![a-z0-9])(?:BFS|DFS)(?![a-z0-9]))"

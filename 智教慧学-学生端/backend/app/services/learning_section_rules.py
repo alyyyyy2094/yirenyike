@@ -1508,6 +1508,63 @@ def _section_8_4(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
+def _sift_down(values: list[int], root: int, end: int) -> None:
+    """大顶堆向下调整；end 为当前堆的最后一个下标。"""
+    while 2 * root + 1 <= end:
+        child = 2 * root + 1
+        if child + 1 <= end and values[child] < values[child + 1]:
+            child += 1
+        if values[root] >= values[child]:
+            return
+        values[root], values[child] = values[child], values[root]
+        root = child
+
+
+def _build_max_heap(values: list[int]) -> list[int]:
+    result = list(values)
+    for root in range(len(result) // 2 - 1, -1, -1):
+        _sift_down(result, root, len(result) - 1)
+    return result
+
+
+def _heap_sort_first_pass(values: list[int]) -> list[int]:
+    result = _build_max_heap(values)
+    result[0], result[-1] = result[-1], result[0]
+    _sift_down(result, 0, len(result) - 2)
+    return result
+
+
+def _heap_sort_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"8.4.heap:{seed}")
+    values = rng.sample(range(10, 99), rng.randint(6, 8))
+    mode = "build" if _index(seed, 2) == 0 else "first"
+    if mode == "build":
+        result = _build_max_heap(values)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 按“从最后一个非叶结点开始向下调整”的方法"
+            f"建成大顶堆，建堆后的序列是（ ）。"
+        )
+        explanation = f"从最后一个非叶结点起依次向下调整，得到 {_seq(result)}。"
+        candidates = [values, sorted(values), sorted(values, reverse=True)]
+    else:
+        heap = _build_max_heap(values)
+        result = _heap_sort_first_pass(values)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 建成大顶堆后，第一趟把堆顶与末尾元素交换，"
+            f"再对前 {len(values) - 1} 个元素向下调整；这一趟结束后的整个序列是（ ）。"
+        )
+        explanation = f"交换后最大值 {heap[0]} 落在末尾，再调整剩余部分，得到 {_seq(result)}。"
+        candidates = [heap, values, sorted(values), sorted(values, reverse=True)]
+    distractors = _distinct(_seq(result), [_seq(item) for item in candidates], 3)
+    return _make(
+        "section.8.4.heap_sort.v1", "section.8.4", question, _seq(result), distractors,
+        explanation,
+        "建堆从最后一个非叶结点开始向下调整；每趟排序把堆顶与末尾交换，再调整剩余堆。",
+        {"method": "heap_sort", "mode": mode, "values": values, "result": result},
+        difficulty, seed,
+    )
+
+
 def _section_8_5(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"8.5:{seed}")
     left = sorted(rng.sample(range(1, 50), rng.randint(3, 5)))
@@ -2051,6 +2108,7 @@ METHOD_RULES = {
     "prim": ("section.6.4.prim.v1", _prim_instance),
     "shell_sort": ("section.8.2.shell_sort.v1", _shell_sort_instance),
     "binary_insert": ("section.8.2.binary_insert.v1", _binary_insert_instance),
+    "heap_sort": ("section.8.4.heap_sort.v1", _heap_sort_instance),
     "huffman_code": ("tree.huffman_wpl.huffman_code.v2", _huffman_code_instance),
     **{method: (f"section.2.4.{method}.v1", _doubly_generator(method))
        for method in ("doubly_insert", "doubly_delete", "doubly_links")},

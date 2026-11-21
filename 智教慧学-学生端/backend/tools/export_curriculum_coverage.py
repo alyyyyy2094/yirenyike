@@ -34,7 +34,7 @@ from app.services.learning_section_rules import METHOD_RULES
 from app.services.learning_verification_rules import has_verification_rule, rule_meta
 
 COVERAGE_SCHEMA = "curriculum-coverage/1.0.0"
-FROZEN_AT = "2026-11-19"
+FROZEN_AT = "2026-11-21"
 OUTLINE = Path(__file__).resolve().parents[2] / "corpus" / "数据结构教材.md"
 SECTION_RE = re.compile(r"^###\s+(\d+)\.(\d+)\s+(.+?)\s*$", re.M)
 
@@ -170,7 +170,7 @@ def _focus_items(sections: dict[str, dict]) -> list[dict]:
             "evidence_refs": [
                 "backend/app/services/learning_focus_rules.py",
                 "backend/app/services/learning_goal_capabilities.py",
-                "backend/tests/test_learning_focus_rules.py",
+                "backend/tests/test_learning_goal_phase_a.py",
             ],
         })
     return rows

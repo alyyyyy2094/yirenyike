@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-21）：P6 全课程覆盖第一批：新增 8.4 堆排序方法规则 `section.8.4.heap_sort.v1`（建堆 / 第一趟调整，程序复算），目标“我想练堆排序”可完成 2/2 独立验证；新增只读 `backend/tools/check_curriculum_coverage.py` 与覆盖清单回归，重导 `curriculum-coverage-2026-11-21.json`（47 小节、20 方法项、2 细目标、11 缺口）。后端全量 1191 项通过/17 跳过，前端 280 项、`vue-tsc` 与构建通过；零真实模型、无迁移，教师审校与真实未见题待续。
+
 - docs（2026-11-21）：同步 [PR #102](https://github.com/alyyyyy2094/yirenyike/pull/102) 合并状态到 `STATUS.md` 与 Agent 交接页，旧工作台退役阶段 1～3 收口为 main `703419c8`。
 
 - refactor（2026-11-21）：旧工作台退役阶段 3：删除 `POST /api/learning/workspace/copilot` 路由、`learning_workspace_copilot.py` 兼容层、弃用测试以及前端/README 接口登记；`WorkspaceCheckpoint` 与 `WorkspaceFormal` 作为统一会话内部服务保留。后端 `test_learning_goal_phase_a` 67 项、A405 离线专项 6 项、前端 280 项、`vue-tsc` 与文档自检通过。见 [PR #102](https://github.com/alyyyyy2094/yirenyike/pull/102)。
