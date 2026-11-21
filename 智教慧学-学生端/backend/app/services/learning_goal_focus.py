@@ -23,6 +23,10 @@ METHOD_NAMES = {
     "expression_eval": "表达式求值",
     "number_base_out": "十进制转其他进制", "number_base_in": "其他进制转十进制",
     "hash_chain": "链地址法散列", "hash_quadratic": "二次探测散列", "hash_double": "双重散列",
+    "hash_rehash": "再散列",
+    "inorder_iterative": "非递归中序遍历", "preorder_iterative": "非递归先序遍历",
+    "huffman_decode": "哈夫曼解码",
+    "merge_sort_full": "完整二路归并排序", "radix_sort_full": "基数排序多趟",
     "huffman_code": "哈夫曼编码",
     "doubly_insert": "双链表插入指针", "doubly_delete": "双链表删除指针",
     "doubly_links": "双链表插入和删除指针",
@@ -48,6 +52,12 @@ METHOD_CAPABILITIES = {
     "hash_chain": "section.7.4",
     "hash_quadratic": "section.7.4",
     "hash_double": "section.7.4",
+    "hash_rehash": "section.7.4",
+    "inorder_iterative": "section.5.3",
+    "preorder_iterative": "section.5.3",
+    "huffman_decode": "tree.huffman_wpl",
+    "merge_sort_full": "section.8.5",
+    "radix_sort_full": "section.8.6",
     "huffman_code": "tree.huffman_wpl",
     "doubly_insert": "section.2.4",
     "doubly_delete": "section.2.4",
@@ -70,9 +80,7 @@ def doubly_method(text: str) -> str:
 
 
 # 基于现有小节规则的出题范围审查。仅标记缺口，不为未覆盖能力推断通过证据。
-_GAPS = tuple(FocusGap(section, title, re.compile(pattern, re.I)) for section, title, pattern in (
-    ("7.4", "再散列处理", r"再散列|重新散列"),
-))
+_GAPS = ()
 
 _TRAVERSAL = r"(?:广度优先(?:搜索|遍历)?|深度优先(?:搜索|遍历)?|(?<![a-z0-9])(?:BFS|DFS)(?![a-z0-9]))"
 FOCUSED_TARGETS = tuple(FocusGap(section, title, re.compile(pattern, re.I)) for section, title, pattern in (

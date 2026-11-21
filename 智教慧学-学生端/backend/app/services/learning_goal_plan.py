@@ -49,6 +49,17 @@ METHODS = {
     "hash_chain": re.compile(r"链地址法|拉链法|链式散列"),
     "hash_quadratic": re.compile(r"二次探测|平方探测"),
     "hash_double": re.compile(r"双重散列|双散列"),
+    "hash_rehash": re.compile(r"再散列|重新散列"),
+    "inorder_iterative": re.compile(
+        r"(?:非递归|迭代).{0,8}(?:中序|中根)|(?:中序|中根).{0,8}(?:非递归|迭代)"),
+    "preorder_iterative": re.compile(
+        r"(?:非递归|迭代).{0,8}(?:先序|前序|先根)|(?:先序|前序|先根).{0,8}(?:非递归|迭代)"),
+    "huffman_decode": re.compile(
+        r"哈夫曼.{0,8}(?:解码|译码)|(?:解码|译码).{0,8}哈夫曼|前缀(?:码|编码).{0,8}(?:解码|译码)"),
+    "merge_sort_full": re.compile(
+        r"(?:完整|全部|多趟|各趟).{0,8}归并|归并排序.{0,8}(?:每一趟|各趟|完整|多趟|二路|两路)"),
+    "radix_sort_full": re.compile(
+        r"基数排序.{0,10}(?:完整|全部|多趟|各趟|第二趟|第三趟)|(?:完整|多趟).{0,6}基数排序"),
     "huffman_code": re.compile(
         r"(?:哈夫曼编码|前缀(?:码|编码)).{0,12}(?:怎么|如何|生成|写|求|验证|编码)"
         r"|(?:生成|写|求|验证|练|推).{0,12}(?:哈夫曼编码|前缀(?:码|编码))"),
@@ -63,7 +74,11 @@ METHOD_SECTION = {**dict.fromkeys(("bfs", "dfs"), "6.3"),
                   **dict.fromkeys(("shell_sort", "binary_insert"), "8.2"),
                   **dict.fromkeys(("heap_sort",), "8.4"),
                   **dict.fromkeys(("expression_eval", "number_base_out", "number_base_in"), "3.2"),
-                  **dict.fromkeys(("hash_chain", "hash_quadratic", "hash_double"), "7.4"),
+                  **dict.fromkeys(("hash_chain", "hash_quadratic", "hash_double", "hash_rehash"), "7.4"),
+                  **dict.fromkeys(("inorder_iterative", "preorder_iterative"), "5.3"),
+                  **dict.fromkeys(("huffman_decode",), "5.6"),
+                  **dict.fromkeys(("merge_sort_full",), "8.5"),
+                  **dict.fromkeys(("radix_sort_full",), "8.6"),
                   **dict.fromkeys(("huffman_code",), "5.6"),
                   **dict.fromkeys(("doubly_insert", "doubly_delete", "doubly_links"), "2.4")}
 TIME = re.compile(
@@ -328,6 +343,10 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
             tokens = {name for name, pattern in METHODS.items() if pattern.search(part)}
             if "floyd_each" in tokens:
                 tokens.discard("floyd")
+            if "inorder_iterative" in tokens:
+                tokens.discard("inorder")
+            if "preorder_iterative" in tokens:
+                tokens.discard("preorder")
             if NEG.search(part) or part.endswith("除外"):
                 # 对混合表达宁可追问，不能把被排除对象变成安排。
                 if re.search(r"(?:但|而|只)(?:学|练|做|复习)", part):

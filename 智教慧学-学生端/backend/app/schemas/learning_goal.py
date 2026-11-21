@@ -61,7 +61,9 @@ GoalMethod = Literal["bfs", "dfs", "floyd", "floyd_each", "dijkstra",
                      "bracket_match", "binary_number", "quick_partition", "prim",
                      "shell_sort", "binary_insert", "heap_sort", "huffman_code",
                      "expression_eval", "number_base_out", "number_base_in",
-                     "hash_chain", "hash_quadratic", "hash_double",
+                     "hash_chain", "hash_quadratic", "hash_double", "hash_rehash",
+                     "inorder_iterative", "preorder_iterative", "huffman_decode",
+                     "merge_sort_full", "radix_sort_full",
                      "doubly_insert", "doubly_delete", "doubly_links"]
 
 

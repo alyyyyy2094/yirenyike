@@ -1733,21 +1733,6 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(session["confirmed"]["plan"]["scope"]["chapter_name"].startswith(chapter))
             self.assertEqual(len((await self.route(session))["steps"]), count)
 
-    async def test_specific_target_cannot_be_satisfied_by_neighbor_questions(self):
-        self.load_textbook_snapshot()
-        for goal, code, focus in (
-            ("复习散列表那一小节，主要看再散列", "7.4", "再散列"),
-        ):
-            with self.subTest(goal=goal):
-                draft = await self.goal(goal)
-                draft = await self.revise(draft, f"对，是 {code} 小节")
-                self.assertIn(focus, draft["plan"]["verification_gap"])
-                session = await self.confirm(draft)
-                route = await self.route(session)
-                self.assertIsNone(route["next_step"])
-                self.assertEqual(route["steps"][0]["state"], "blocked")
-                await self.req("runs", self.create_body(session, route["steps"][0]), 409)
-
     async def test_heap_sort_uses_dedicated_method_rule(self):
         self.load_textbook_snapshot()
         session = await self.confirm(await self.goal("我想练堆排序"))
@@ -1772,6 +1757,29 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             ("链地址法插入", "hash_chain", "section.7.4.hash_chain.v1"),
             ("二次探测插入", "hash_quadratic", "section.7.4.hash_quadratic.v1"),
             ("双重散列插入", "hash_double", "section.7.4.hash_double.v1"),
+        )
+        for goal, method, rule in cases:
+            with self.subTest(method=method):
+                session = await self.confirm(await self.goal(goal))
+                plan = session["confirmed"]["plan"]
+                self.assertEqual((plan["method"], plan["verification_gap"]), (method, ""))
+                step = (await self.route(session))["next_step"]
+                self.assertEqual((step["method"], step["capability"]["rule_id"]), (method, rule))
+                run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+                run = await self.ack((await self.enter(run))["run"])
+                for _ in range(3):
+                    run = await self.answer((await self.enter(run))["run"], method=method)
+                self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_process_methods_use_dedicated_rules(self):
+        self.load_textbook_snapshot()
+        cases = (
+            ("再散列插入", "hash_rehash", "section.7.4.hash_rehash.v1"),
+            ("非递归中序遍历", "inorder_iterative", "section.5.3.inorder_iterative.v1"),
+            ("非递归先序遍历", "preorder_iterative", "section.5.3.preorder_iterative.v1"),
+            ("哈夫曼解码", "huffman_decode", "tree.huffman_wpl.huffman_decode.v1"),
+            ("完整二路归并排序", "merge_sort_full", "section.8.5.merge_sort.v1"),
+            ("基数排序第二趟", "radix_sort_full", "section.8.6.radix_sort.v1"),
         )
         for goal, method, rule in cases:
             with self.subTest(method=method):
@@ -1832,7 +1840,8 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         draft = await self.goal(text)
         self.assertEqual(draft["plan"]["scope"]["section_name"], section["name"])
         self.assertEqual({item["method"] for item in draft["plan"]["action_options"]},
-                         {"", "preorder", "inorder", "postorder", "levelorder"})
+                         {"", "preorder", "inorder", "postorder", "levelorder",
+                          "inorder_iterative", "preorder_iterative"})
         session = await self.confirm(draft)
         step = (await self.route(session))["next_step"]
         self.assertEqual(step["scope"], f"node:{section['uid']}")

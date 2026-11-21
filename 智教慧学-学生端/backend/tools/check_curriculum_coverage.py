@@ -28,7 +28,7 @@ from app.services.learning_goal_capabilities import FOCUS_BY_ID
 from app.services.learning_verification_rules import has_verification_rule, method_rule_id, rule_meta
 from tools.export_curriculum_coverage import COVERAGE_SCHEMA, build
 
-DEFAULT_COVERAGE = REPO_ROOT / "docs/engineering/coverage/curriculum-coverage-2026-11-21-p6b2.json"
+DEFAULT_COVERAGE = REPO_ROOT / "docs/engineering/coverage/curriculum-coverage-2026-11-21-p6b3.json"
 DEFAULT_LIVE = REPO_ROOT / "docs/engineering/coverage/live-course-snapshot-2026-11-19.json"
 DIMENSIONS = ("read", "tutor", "practice", "verify", "review")
 DIMENSION_STATUS = frozenset({"ready", "partial", "missing", "manual_review", "not_applicable"})

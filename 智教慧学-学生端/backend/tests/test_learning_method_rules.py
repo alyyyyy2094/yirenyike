@@ -4,6 +4,7 @@ import unittest
 from types import SimpleNamespace
 
 from app.schemas.learning_goal import GoalSummary
+from app.services.learning_example_algorithms import linear_probe_trace
 from app.services.learning_general_resources import _merge_textbook_bodies
 from app.services.learning_goal_focus import known_focus_gaps
 from app.services.learning_goal_plan import build_goal_plan
@@ -12,8 +13,10 @@ from app.services.learning_section_rules import (
     _double_hash_trace,
     _hash_chain_buckets,
     _heap_sort_first_pass,
+    _merge_sort_passes,
     _partition_once,
     _quadratic_probe_trace,
+    _radix_passes,
 )
 from app.services.learning_target_service import build_index
 from app.services.learning_verification_rules import generate_variants, method_rule_id
@@ -29,6 +32,8 @@ SECTIONS = (
     "8.2 插入排序",
     "8.3 交换排序",
     "8.4 选择排序",
+    "8.5 归并排序",
+    "8.6 基数排序",
     "7.4 散列表",
 )
 GRAPH = {
@@ -62,6 +67,12 @@ METHOD_CASES = (
     ("链地址法插入", "hash_chain", "section.7.4", "7.4"),
     ("二次探测插入", "hash_quadratic", "section.7.4", "7.4"),
     ("双重散列插入", "hash_double", "section.7.4", "7.4"),
+    ("再散列", "hash_rehash", "section.7.4", "7.4"),
+    ("非递归中序遍历", "inorder_iterative", "section.5.3", "5.3"),
+    ("非递归先序遍历", "preorder_iterative", "section.5.3", "5.3"),
+    ("哈夫曼解码", "huffman_decode", "tree.huffman_wpl", "5.6"),
+    ("完整二路归并排序", "merge_sort_full", "section.8.5", "8.5"),
+    ("基数排序第二趟", "radix_sort_full", "section.8.6", "8.6"),
     ("生成哈夫曼编码", "huffman_code", "tree.huffman_wpl", "5.6"),
     ("用 Floyd 每一轮更新距离矩阵", "floyd_each", "section.6.5", "6.5"),
 )
@@ -198,6 +209,37 @@ class MethodRuleTests(unittest.TestCase):
             trace = _double_hash_trace(instance["size"], instance["keys"])
             expected = trace[instance["keys"].index(instance["target"])][-1]
             self.assertEqual(int(item.options[item.answer]), expected)
+
+    def test_rehash_iterative_huffman_merge_and_radix_rules_match_reference(self):
+        for item in generate_variants("section.7.4", 6, "hash-rehash", method="hash_rehash", minimum=6):
+            instance = item.source["instance"]
+            trace = linear_probe_trace(instance["new_size"], instance["keys"])
+            self.assertEqual(instance["new_index"], trace[-1][-1])
+            self.assertEqual(int(item.options[item.answer]), trace[-1][-1])
+
+        for method in ("inorder_iterative", "preorder_iterative"):
+            for item in generate_variants("section.5.3", 6, f"iter-{method}", method=method, minimum=6):
+                instance = item.source["instance"]
+                self.assertEqual(set(instance["visited"]), set(instance["values"]))
+                self.assertTrue(set(instance["stack"]) <= set(instance["values"]))
+                self.assertIn(instance["step"], range(1, len(instance["visited"]) + 1))
+
+        for item in generate_variants("tree.huffman_wpl", 6, "huffman-decode", method="huffman_decode", minimum=6):
+            instance = item.source["instance"]
+            self.assertEqual(instance["encoded"], "".join(instance["codes"][char] for char in instance["text"]))
+            self.assertEqual(item.options[item.answer], instance["text"])
+
+        for item in generate_variants("section.8.5", 6, "merge-full", method="merge_sort_full", minimum=6):
+            instance = item.source["instance"]
+            passes = _merge_sort_passes(instance["values"])
+            self.assertEqual(instance["result"], passes[instance["pass_index"] - 1])
+            self.assertEqual(item.options[item.answer], " ".join(map(str, passes[instance["pass_index"] - 1])))
+
+        for item in generate_variants("section.8.6", 6, "radix-full", method="radix_sort_full", minimum=6):
+            instance = item.source["instance"]
+            passes = _radix_passes(instance["values"])
+            self.assertEqual(instance["result"], passes[instance["pass_index"] - 1])
+            self.assertEqual(item.options[item.answer], " ".join(map(str, passes[instance["pass_index"] - 1])))
 
 
 class TextbookMergeTests(unittest.TestCase):

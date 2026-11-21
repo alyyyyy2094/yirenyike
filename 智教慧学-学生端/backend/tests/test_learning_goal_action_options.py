@@ -40,12 +40,13 @@ def plan_for(goal: str, action: str = "复习", object_name: str = "目标"):
 
 
 class GoalActionOptions(unittest.TestCase):
-    def test_broad_huffman_goal_offers_wpl_and_coding(self):
+    def test_broad_huffman_goal_offers_wpl_coding_and_decoding(self):
         plan = plan_for("带我复习哈夫曼树")
         self.assertEqual(plan.scope.status, "needs_clarification")
         self.assertEqual(plan.scope.section_name, "5.6 哈夫曼树与哈夫曼编码")
         self.assertEqual([item.option_id for item in plan.action_options],
-                         ["tree.huffman_wpl", "tree.huffman_wpl:huffman_code"])
+                         ["tree.huffman_wpl", "tree.huffman_wpl:huffman_code",
+                          "tree.huffman_wpl:huffman_decode"])
         self.assertTrue(plan.action_options[0].recommended)
         self.assertTrue(all(item.can_verify for item in plan.action_options))
         self.assertIn("有以下可审核安排", plan.action_question)
