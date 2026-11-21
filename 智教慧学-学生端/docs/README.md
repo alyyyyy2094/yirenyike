@@ -39,7 +39,7 @@ P3 持久只读骨架与流式前端（2026-11-20）见[接口](interfaces/教�
 
 P4 开放教学策略与按需专家（2026-11-20）见[实施计划](plans/一人一课-教学AgentP4开放教学策略与按需专家实施计划-2026-11-20.md)、[接口](interfaces/教学AgentP4教学状态与协调者接口-2026-11-20.md)与[验收](verification/教学AgentP4开放教学与按需专家验收-2026-11-20.md)：已接通教学状态、协调者多步循环、策略注册表、等待恢复、条件失效、按需专家审计与 `/student/runtime` 教学状态面板；仍只读、默认入口不切换、业务库仍为 047。A405 已扩大到 14 例、12 类并生成教师盲评包，见[扩大留出与审校准备](verification/教学AgentP4-A405扩大留出与审校准备-2026-11-20.md)、[教师审校表](audits/教学AgentP4-A405教师审校表-2026-11-20.md)与[AI 双评审计](audits/教学AgentP4-A405-AI双评审计-2026-11-20.md)：GPT/DeepSeek 双评中 P4 单协调者 4.14/6、旧工作台 1.79/6，但中序退化、Dijkstra/BFS 标记/栈仍有缺口，专家调用为 0；真人教师审校仍未完成。
 
-P5 正式命令与验证边界（2026-11-20）见[实施计划](plans/一人一课-教学AgentP5正式命令与验证边界实施计划-2026-11-20.md)、[接口](interfaces/教学AgentP5正式命令适配-2026-11-20.md)与[基础验收](verification/教学AgentP5正式命令基础验收-2026-11-20.md)：显式 `formal` 命令、`learning_turn_effects` 效果账本（迁移 050）、`learning_preview_exposures` 预览曝光（迁移 051）、`start` 建任务、effects/exposures/activity-constraints 查询与统一动作策略已接通；默认开关关闭；A505 6.3 BFS 真实端到端、help/replace/retry_practice、失败快照与前端正式命令表单已接通；`verified_methods` 区分方法级与整节 verified。剩余真机/页面按钮走查、跨设备恢复与目标部署。
+P5 正式命令与验证边界（2026-11-20）见[实施计划](plans/一人一课-教学AgentP5正式命令与验证边界实施计划-2026-11-20.md)、[接口](interfaces/教学AgentP5正式命令适配-2026-11-20.md)与[基础验收](verification/教学AgentP5正式命令基础验收-2026-11-20.md)：显式 `formal` 命令、`learning_turn_effects` 效果账本（迁移 050）、`learning_preview_exposures` 预览曝光（迁移 051）、`start` 建任务、effects/exposures/activity-constraints 查询与统一动作策略已接通；默认开关关闭；A505 6.3 BFS 真实端到端、help/replace/retry_practice、失败快照与前端正式命令表单已接通；`verified_methods` 区分方法级与整节 verified；A503/A504 已收口（树/BFS 预览签名进入曝光排除、统一活动约束校验）。剩余真机/页面按钮走查、跨设备恢复、产品文案与目标部署。
 
 工作台首版实施顺序见[学习副驾与正式学习流程衔接计划](plans/一人一课-学习副驾与正式学习流程衔接计划-2026-11-16.md)：开放问题按需取证和调整；正式学习保留原任务、独立验证和学情写回。
 

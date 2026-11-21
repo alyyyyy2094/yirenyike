@@ -137,7 +137,9 @@ export interface RuntimeActivityConstraints {
   scope: string
   status: string
   policy: Record<string, unknown>
+  policy_source: 'frozen' | 'legacy' | 'catalog'
   required_checks: number
+  expected_modes: string[]
   started_prefix: string[]
   frozen: boolean
 }

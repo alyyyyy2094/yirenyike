@@ -16,7 +16,7 @@ from app.core.database import Base, get_db
 from app.core.deps import get_current_user
 from app.main import app
 from app.models import Course, KgGraph, Student
-from app.models.learning_run import LearningRun
+from app.models.learning_run import LearningActivity, LearningRun
 
 LIBS = os.getenv("P2_CANDIDATE_LIBS") or os.getenv("TEACHING_RUNTIME_LIBS")
 if LIBS:
@@ -121,13 +121,13 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("event: turn_finished", text)
         self.assertIn("turn_accepted", text)
 
-    async def seed_run(self, *, run_id="http-p5-run", version=3):
+    async def seed_run(self, *, run_id="http-p5-run", version=3, planning_input=None):
         async with self.sessions() as db:
             db.add(LearningRun(
                 id=run_id, stu_id=101, course_id=10, goal="复习中序遍历",
                 scope="binary_tree.inorder", minutes=20, version=version,
                 status="active", phase="activities", kg_id=20,
-                node_name="中序遍历", node_uid="node-5.3",
+                node_name="中序遍历", node_uid="node-5.3", planning_input=planning_input,
             ))
             await db.commit()
 
@@ -202,10 +202,44 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["run_id"], "http-p5-run")
         self.assertEqual(body["scope"], "binary_tree.inorder")
         self.assertEqual(body["required_checks"], 2)
+        self.assertEqual(body["policy_source"], "catalog")
+        self.assertFalse(body["frozen"])
+        self.assertEqual(body["expected_modes"],
+                         ["learn", "practice", "independent_check", "independent_check"])
+        self.assertEqual(body["started_prefix"], [])
         foreign = await self.client.get("/api/learning/workspace/runtime/activity-constraints",
                                          params={"run_id": "http-p5-run"},
                                          headers={"X-Test-Student": "102"})
         self.assertEqual(foreign.status_code, 404)
+
+    async def test_activity_constraints_reports_frozen_policy_and_started_prefix(self):
+        policy = {"prefix_modes": ["learn", "practice"], "required_distinct_new_variants": 2}
+        await self.seed_run(version=3, planning_input={"context": {"completion_policy": policy}})
+        async with self.sessions() as db:
+            db.add_all([
+                LearningActivity(id="a-learn", stu_id=101, run_id="http-p5-run", position=0,
+                                 resource_id="r-learn", resource_version="1", mode="learn",
+                                 status="completed"),
+                LearningActivity(id="a-practice", stu_id=101, run_id="http-p5-run", position=1,
+                                 resource_id="r-practice", resource_version="1", mode="practice",
+                                 status="in_progress"),
+                LearningActivity(id="a-check-1", stu_id=101, run_id="http-p5-run", position=2,
+                                 resource_id="r-check-1", resource_version="1",
+                                 mode="independent_check", status="pending"),
+                LearningActivity(id="a-check-2", stu_id=101, run_id="http-p5-run", position=3,
+                                 resource_id="r-check-2", resource_version="1",
+                                 mode="independent_check", status="pending"),
+            ])
+            await db.commit()
+        response = await self.client.get("/api/learning/workspace/runtime/activity-constraints",
+                                         params={"run_id": "http-p5-run"})
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(body["policy_source"], "frozen")
+        self.assertTrue(body["frozen"])
+        self.assertEqual(body["expected_modes"],
+                         ["learn", "practice", "independent_check", "independent_check"])
+        self.assertEqual(body["started_prefix"], ["learn", "practice"])
 
     async def test_teaching_state_endpoint_is_owner_scoped(self):
         with patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True):

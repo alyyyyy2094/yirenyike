@@ -17,6 +17,8 @@ from app.core.database import async_session, get_db
 from app.core.deps import get_current_user
 from app.models.learning_run import LearningActivity, LearningPreviewExposure, LearningRun
 from app.models.teaching_runtime import LearningTurnEffect
+from app.services.learning_activity_constraints import (expected_modes_for_run, frozen_completion_policy,
+                                                        policy_source, started_prefix)
 from app.services.learning_topics import policy_for, required_checks
 from app.schemas.teaching_runtime import (
     AcceptRuntimeTurn,
@@ -147,7 +149,7 @@ async def read_activity_constraints(
     run = await db.get(LearningRun, run_id)
     if run is None or run.stu_id != user["id"]:
         raise HTTPException(404, "任务不存在或不可访问")
-    prefix = (await db.execute(select(LearningActivity.mode).where(
+    activities = (await db.execute(select(LearningActivity).where(
         LearningActivity.run_id == run.id,
     ).order_by(LearningActivity.position))).scalars().all()
     return {
@@ -156,9 +158,11 @@ async def read_activity_constraints(
         "scope": run.scope,
         "status": run.status,
         "policy": policy_for(run),
+        "policy_source": policy_source(run),
         "required_checks": required_checks(run),
-        "started_prefix": list(prefix),
-        "frozen": bool((run.planning_input or {}).get("context", {}).get("completion_policy")),
+        "expected_modes": expected_modes_for_run(run),
+        "started_prefix": started_prefix(activities),
+        "frozen": bool(frozen_completion_policy(run)),
     }
 
 

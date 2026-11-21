@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-21）：P5/A503/A504 收口：讨论区树/BFS 预览写入结构曝光并进入独立验证排除，公开回合继续剥离私有答案；新增 `learning_activity_constraints` 统一活动组成校验，`activity-constraints` 增加 `policy_source`/`expected_modes` 与真实已开始前缀。后端全量 **1176 项（17 跳过）**、`vue-tsc` 通过；业务库仍 047、默认入口未切换。
+
 - feat（2026-11-21）：P5/A505 收尾：`CourseStatusLearner` 新增 `verified_methods`，区分具体方法通过和整节 verified；help/retry_practice/replace 完成真实 HTTP 路径；失败 formal 快照保留 `formal_effect`，前端增加正式命令字段表单、`formal_effect_applied/failed` 归并和效果/错误卡片。后端相关测试通过；换题池耗尽转 `blocked/needs_resources`。
 
 - test（2026-11-21）：A505 6.3 BFS 真实端到端通过：业务库只读克隆 051、AI `:8001` 读图、backend `:8007`、真实 `deepseek-flash`；目标理解→确认→route→`start`→`confirm`→阅读→练习→两道独立验证→`completed/verified 2/2`→学情读取，回执六项效果成功。差异：整课学情仍 `verified=0`/`observed_difficulty=1`，与任务 `verified/2` 未对齐；help/replace、失败降级和前端正式命令表单未覆盖。
