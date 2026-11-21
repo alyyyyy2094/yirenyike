@@ -68,6 +68,20 @@ describe('teaching runtime event merge', () => {
     expect(timeline.status).toBe('cancelled')
   })
 
+  it('tracks formal effect applied and failed without faking success', () => {
+    const timeline = createTimeline()
+    applyRuntimeEvent(timeline, event(1, 'formal_effect_applied', {
+      effect_id: 'e1', action: 'start', target_ref: 'goal:g1:1',
+    }))
+    expect(timeline.formalEffect).toMatchObject({ effect_id: 'e1', action: 'start', status: 'applied' })
+    applyRuntimeEvent(timeline, event(2, 'formal_effect_failed', {
+      effect_id: 'e2', action: 'end', error_code: 'BUSINESS_COMMAND_FAILED',
+    }))
+    expect(timeline.formalEffect?.status).toBe('failed')
+    expect(timeline.status).toBe('failed')
+    expect(timeline.error?.code).toBe('BUSINESS_COMMAND_FAILED')
+  })
+
   it('tracks strategy, hypotheses, experts and budget', () => {
     const timeline = createTimeline()
     applyRuntimeEvent(timeline, event(1, 'strategy_selected', { intent: 'predict', rationale: '先预测' }))

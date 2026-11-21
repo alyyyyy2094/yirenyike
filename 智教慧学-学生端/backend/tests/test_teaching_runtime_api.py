@@ -160,6 +160,26 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
                 headers={"X-Test-Student": "102"})
             self.assertEqual(foreign.status_code, 404)
 
+    async def test_formal_version_conflict_keeps_failed_effect_and_snapshot(self):
+        await self.seed_run(version=3)
+        with patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True), \
+                patch.object(settings, "TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED", True):
+            response = await self.client.post("/api/learning/workspace/runtime/turns", json={
+                "course_id": 10, "request_id": "http-p5-conflict", "message": "结束当前任务",
+                "command": {"kind": "formal", "arguments": {
+                    "action": "end", "run_id": "http-p5-run", "expected_version": 2,
+                }},
+            })
+            self.assertEqual(response.status_code, 200, response.text)
+            snapshot = (await self.client.get(
+                f"/api/learning/workspace/runtime/turns/{response.json()['turn_id']}")).json()
+            self.assertEqual(snapshot["status"], "failed", snapshot)
+            effect = snapshot["result"]["formal_effect"]
+            self.assertEqual((effect["status"], effect["error_code"]), ("failed", "BUSINESS_COMMAND_FAILED"))
+            read = await self.client.get(f"/api/learning/workspace/runtime/effects/{effect['effect_id']}")
+            self.assertEqual(read.status_code, 200, read.text)
+            self.assertEqual(read.json()["status"], "failed")
+
     async def test_formal_command_is_403_when_switch_is_off(self):
         await self.seed_run(version=3)
         with patch.object(settings, "TEACHING_RUNTIME_TEACHING_ENABLED", True), \

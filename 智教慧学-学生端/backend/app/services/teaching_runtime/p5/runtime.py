@@ -111,6 +111,9 @@ class P5TeachingRuntime(P4TeachingRuntime):
             "effect_id": effect.get("effect_id"), "action": effect.get("action"),
             "status": effect.get("status"), "error_code": code,
         }, execution_id=turn.execution_id)
+        # 失败也保留效果摘要，刷新快照后仍可看到原命令、状态和公开错误。
+        turn.result = {**dict(turn.result or {}), "formal_effect": effect}
+        await self.db.commit()
         return {
             **state, "phase": "failed",
             "error": {"code": code, "message": message[:300]},

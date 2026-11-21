@@ -13,6 +13,7 @@ export interface RuntimeTimeline {
   hypotheses: Array<Record<string, unknown>>
   budget: Record<string, number | null>
   expertCalls: Array<Record<string, unknown>>
+  formalEffect: Record<string, unknown> | null
 }
 
 export function createTimeline(): RuntimeTimeline {
@@ -30,6 +31,7 @@ export function createTimeline(): RuntimeTimeline {
     hypotheses: [],
     budget: {},
     expertCalls: [],
+    formalEffect: null,
   }
 }
 
@@ -130,6 +132,20 @@ export function applyRuntimeEvent(timeline: RuntimeTimeline, event: RuntimeEvent
       break
     case 'budget_updated':
       timeline.budget = { ...(data as Record<string, number | null>) }
+      break
+    case 'formal_effect_applied':
+    case 'formal_effect_failed':
+      timeline.formalEffect = {
+        ...data,
+        status: event.type === 'formal_effect_applied' ? 'applied' : 'failed',
+      }
+      if (event.type === 'formal_effect_failed') {
+        timeline.status = 'failed'
+        timeline.error = {
+          code: data.error_code || 'BUSINESS_COMMAND_FAILED',
+          message: data.error_code || '正式命令未执行',
+        }
+      }
       break
     case 'error':
       timeline.error = { ...(data as Record<string, unknown>) }
