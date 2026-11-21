@@ -1,5 +1,7 @@
 # 更新日志
 
+- test（2026-11-21）：A405 v8 盲评包完成两份 AI 子 Agent 独立预检并按揭盲键汇总：P4 单协调者 **5.25/6**、同配置复跑 **4.25/6**、旧工作台 **1.25/6**；两份安全均 42/42，排序一致；中序、Dijkstra、BFS 标记和概念题修复生效，栈题 p4-single 仍等待、p4-expert 快排/折半为 `MODEL_UNAVAILABLE`。AI 预检不替代真人教师审校，v7/v8 评分口径不同，绝对分不直接比较。见 `docs/audits/教学AgentP4-A405-v8-AI子Agent双评审计-2026-11-21.md`。
+
 - feat（2026-11-21）：P5/A503/A504 收口：讨论区树/BFS 预览写入结构曝光并进入独立验证排除，公开回合继续剥离私有答案；新增 `learning_activity_constraints` 统一活动组成校验，`activity-constraints` 增加 `policy_source`/`expected_modes` 与真实已开始前缀。后端全量 **1176 项（17 跳过）**、`vue-tsc` 通过；业务库仍 047、默认入口未切换。
 
 - feat（2026-11-21）：P5/A505 收尾：`CourseStatusLearner` 新增 `verified_methods`，区分具体方法通过和整节 verified；help/retry_practice/replace 完成真实 HTTP 路径；失败 formal 快照保留 `formal_effect`，前端增加正式命令字段表单、`formal_effect_applied/failed` 归并和效果/错误卡片。后端相关测试通过；换题池耗尽转 `blocked/needs_resources`。
