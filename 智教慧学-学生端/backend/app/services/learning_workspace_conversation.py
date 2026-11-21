@@ -23,8 +23,9 @@ from app.services.learning_problem_answer import answer_problem
 from app.services.learning_receipt_coaching import REPAIR_ANSWER, CoachingMessage, ReceiptCoaching
 from app.services.learning_run_service import LearningRunService, now
 from app.services.learning_tool_access import require_answer_tool_access
-from app.services.learning_workspace_copilot import CopilotTurn, WorkspaceCopilot
+from app.services.learning_workspace_checkpoint import CheckpointTurn, WorkspaceCheckpoint
 from app.services.learning_workspace_discussion import DiscussionMessage, WorkspaceDiscussion
+from app.services.learning_workspace_formal import WorkspaceFormal
 from app.services.learning_workspace_sections import course_index, visible_sources
 
 _DRAW = re.compile(r"画|绘制|画到|演示|演算|看图")
@@ -198,7 +199,7 @@ class WorkspaceConversation:
                     message=text, run_id=body.run_id, activity_id=body.activity_id))).model_dump(mode="json")
             else:
                 kind = "checkpoint"
-                outcome = await WorkspaceCopilot().run(db, student, CopilotTurn(
+                outcome = await WorkspaceCheckpoint().run(db, student, CheckpointTurn(
                     course_id=body.course_id, run_id=body.run_id, message=text, history=steps,
                 ))
             state = await self._context(db, student, body.course_id, write=True)
@@ -305,7 +306,7 @@ class WorkspaceConversation:
             raise HTTPException(404, "找不到可转入正式学习的对话")
         topic = turn.result["topic"]
         if topic in _ALGORITHM:
-            proposal = await WorkspaceCopilot()._formal(db, student, body.course_id, _ALGORITHM[topic])
+            proposal = await WorkspaceFormal().proposal(db, student, body.course_id, _ALGORITHM[topic])
         else:
             proposal = await self._section_proposal(db, student, course, turn.result)
         if proposal["kind"] == "resume":

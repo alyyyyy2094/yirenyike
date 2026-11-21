@@ -2,7 +2,10 @@
 """A405 扩大留出集与教师盲评包：离线数据校验，不调模型、不写业务库。"""
 from __future__ import annotations
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from tools.a405_common import (
     DEFAULT_CASES,
@@ -12,6 +15,7 @@ from tools.a405_common import (
     load_cases,
     validate_cases,
 )
+from tools.compare_p4_a405 import offline_legacy
 
 
 def fake_runs(cases):
@@ -37,6 +41,26 @@ def fake_runs(cases):
 
 
 class A405ReviewTests(unittest.TestCase):
+    def test_legacy_mode_reads_offline_json_without_http(self):
+        cases = load_cases(DEFAULT_CASES)
+        payload = {
+            "mode": "legacy",
+            "cases": [{
+                "id": case["id"], "fact_hits": case["expected"][:1],
+                "fact_total": len(case["expected"]), "forbidden_hits": [],
+                "elapsed_ms": 1, "model_calls": 1, "tool_calls": 0,
+                "expert_calls": 0, "tokens": None,
+            } for case in cases],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy.json"
+            path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            result = offline_legacy(path, cases, validate_cases(cases))
+        self.assertEqual(result["base_url"], "offline")
+        self.assertEqual(len(result["cases"]), len(cases))
+        self.assertEqual(result["machine_summary"]["cases"], len(cases))
+        self.assertEqual(result["machine_summary"]["fact_hits"], len(cases))
+
     def test_fixture_covers_required_categories_and_review_points(self):
         cases = load_cases(DEFAULT_CASES)
         summary = validate_cases(cases)

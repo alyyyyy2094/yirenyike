@@ -64,16 +64,48 @@ def p4_turn(client: httpx.Client, headers: dict, course_id: int, message: str, r
         time.sleep(1)
 
 
-def run(mode: str, base_url: str, cases_path: Path, *, minimum: int = 12) -> dict:
+def offline_legacy(legacy_json: Path, cases: list[dict], coverage: dict) -> dict:
+    """读取本机保留的旧工作台历史结果，不再调用已弃用的线上接口。"""
+    data = json.loads(legacy_json.read_text(encoding="utf-8"))
+    if data.get("mode") != "legacy":
+        raise SystemExit("legacy JSON 的 mode 必须是 legacy")
+    by_id = {item["id"]: item for item in data.get("cases") or []}
+    missing = [case["id"] for case in cases if case["id"] not in by_id]
+    if missing:
+        raise SystemExit("legacy JSON 缺少用例：" + "、".join(missing))
+    ordered = [by_id[case["id"]] for case in cases]
+    return {
+        "mode": "legacy",
+        "base_url": "offline",
+        "condition_note": "旧工作台离线历史结果",
+        "coverage": coverage,
+        "cases": ordered,
+        "machine_summary": {
+            "cases": len(ordered),
+            "fact_hits": sum(len(item.get("fact_hits") or []) for item in ordered),
+            "fact_total": sum(int(item.get("fact_total") or 0) for item in ordered),
+            "forbidden_hits": sum(len(item.get("forbidden_hits") or []) for item in ordered),
+            "elapsed_ms": sum(int(item.get("elapsed_ms") or 0) for item in ordered),
+            "model_calls": sum(int(item.get("model_calls") or 0) for item in ordered),
+            "tool_calls": sum(int(item.get("tool_calls") or 0) for item in ordered),
+            "expert_calls": sum(int(item.get("expert_calls") or 0) for item in ordered),
+            "tokens": sum(item["tokens"] for item in ordered if isinstance(item.get("tokens"), int)),
+        },
+    }
+
+
+def run(mode: str, base_url: str, cases_path: Path, *, minimum: int = 12,
+        legacy_json: Path | None = None) -> dict:
     cases = load_cases(cases_path)
     coverage = validate_cases(cases, minimum=minimum)
+    if mode == "legacy":
+        if legacy_json is None:
+            raise SystemExit("legacy 模式必须提供 --legacy-json 离线历史结果")
+        return offline_legacy(legacy_json, cases, coverage)
     output = {
         "mode": mode,
         "base_url": base_url,
-        "condition_note": (
-            "p4-single/p4-expert 当前为同一后端配置的两次运行，不是专家开关对照"
-            if mode != "legacy" else "旧工作台对照"
-        ),
+        "condition_note": "p4-single/p4-expert 当前为同一后端配置的两次运行，不是专家开关对照",
         "coverage": coverage,
         "cases": [],
     }
@@ -82,46 +114,26 @@ def run(mode: str, base_url: str, cases_path: Path, *, minimum: int = 12) -> dic
         headers = {"Authorization": "Bearer " + token}
         for case in cases:
             started = time.perf_counter()
-            if mode == "legacy":
-                response = client.post("/api/learning/workspace/copilot", headers=headers, json={
-                    "course_id": course_id, "message": case["message"],
-                })
-                response.raise_for_status()
-                data = response.json()
-                text = str(data.get("reply") or "")
-                metrics = {
-                    "status": data.get("status"),
-                    "model_calls": int(data.get("model_steps") or 0),
-                    "tool_calls": int(data.get("tool_calls") or 0),
-                    "expert_calls": 0,
-                    "tokens": None,
-                    "cost_usd": None,
-                    "sources": len(data.get("sources") or []),
-                    "artifacts": [data.get("evidence")] if data.get("evidence") else [],
-                    "wait": None,
-                    "error": None,
-                }
-            else:
-                data = p4_turn(client, headers, course_id, case["message"],
-                               f"a405-{mode}-{uuid.uuid4().hex}")
-                result = data.get("result") or {}
-                # 教学状态 budget 是累计值；成本对照只取本回合 turn_budget。
-                budget = data.get("turn_budget") or {}
-                text = str(result.get("text") or "")
-                metrics = {
-                    "status": data.get("status"),
-                    "strategy": data.get("strategy"),
-                    "model_calls": int(budget.get("model_calls") or 0),
-                    "tool_calls": int(budget.get("tool_calls") or 0),
-                    "expert_calls": int(budget.get("expert_calls") or 0),
-                    "tokens": budget.get("tokens"),
-                    "cost_usd": budget.get("cost_usd"),
-                    "sources": 0,
-                    "artifacts": [item.get("type") for item in data.get("artifacts") or []],
-                    "expert_steps": data.get("expert_calls") or [],
-                    "wait": data.get("wait"),
-                    "error": data.get("error"),
-                }
+            data = p4_turn(client, headers, course_id, case["message"],
+                           f"a405-{mode}-{uuid.uuid4().hex}")
+            result = data.get("result") or {}
+            # 教学状态 budget 是累计值；成本对照只取本回合 turn_budget。
+            budget = data.get("turn_budget") or {}
+            text = str(result.get("text") or "")
+            metrics = {
+                "status": data.get("status"),
+                "strategy": data.get("strategy"),
+                "model_calls": int(budget.get("model_calls") or 0),
+                "tool_calls": int(budget.get("tool_calls") or 0),
+                "expert_calls": int(budget.get("expert_calls") or 0),
+                "tokens": budget.get("tokens"),
+                "cost_usd": budget.get("cost_usd"),
+                "sources": 0,
+                "artifacts": [item.get("type") for item in data.get("artifacts") or []],
+                "expert_steps": data.get("expert_calls") or [],
+                "wait": data.get("wait"),
+                "error": data.get("error"),
+            }
             lowered = re.sub(r"\s+", "", text.lower())
             expected = [token for token in case["expected"]
                         if re.sub(r"\s+", "", token.lower()) in lowered]
@@ -157,13 +169,16 @@ def main() -> None:
     parser.add_argument("--mode", choices=["legacy", "p4-single", "p4-expert"], required=True)
     parser.add_argument("--base-url", default="http://127.0.0.1:8006")
     parser.add_argument("--cases", type=Path, default=DEFAULT_CASES)
+    parser.add_argument("--legacy-json", type=Path,
+                        help="legacy 模式必填：本机保留的旧工作台历史结果 JSON")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--min-cases", type=int, default=12)
     args = parser.parse_args()
     if args.mode == "p4-expert":
         print("警告：p4-expert 与 p4-single 当前使用同一后端配置；该结果不是专家开关对照。",
               file=sys.stderr)
-    result = run(args.mode, args.base_url, args.cases, minimum=args.min_cases)
+    result = run(args.mode, args.base_url, args.cases, minimum=args.min_cases,
+                 legacy_json=args.legacy_json)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))
