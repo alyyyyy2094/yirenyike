@@ -1,5 +1,7 @@
 # 更新日志
 
+- docs（2026-11-21）：P5/A405 v11 分支推送并创建 [PR #101](https://github.com/alyyyyy2094/yirenyike/pull/101)；交接页补充旧工作台退役三步计划，A405 真人审校按用户决定跳过。
+
 - test（2026-11-21）：A505 页面按钮/390px/跨设备走查 13 项通过：正式命令表单、版本冲突失败快照与刷新保留、正确 `end` 的 `applied` 效果、help/replace/retry_practice/submit 表单入口、390×844 无横向溢出、同 token 新 context 恢复效果。截图与结果在本机 `_dbbackup/p5-walkthrough-20261121/`；临时学生/任务已清理。
 
 - docs（2026-11-21）：记录用户决定跳过 A405 真人教师审校；A405 仅保留 AI 子 Agent 双评，不宣称 G4 真人质量门槛通过。
