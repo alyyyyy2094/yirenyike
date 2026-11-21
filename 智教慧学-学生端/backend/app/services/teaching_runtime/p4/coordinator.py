@@ -133,6 +133,17 @@ def normalize_decision(decision: TeachingDecision) -> TeachingDecision:
     return decision
 
 
+_ASK_COMPLETE = re.compile(
+    r"写出|给出|列出|写下|完整|全过程|每次|比较序列|直到找到|逐步|一步步|过程"
+)
+_ALLOW_PREDICTION = re.compile(r"先别|别告诉|不要告诉|让我自己|我想自己|先猜|预测|猜一下|别急着")
+
+
+def _asks_for_complete_answer(message: str) -> bool:
+    text = re.sub(r"\s+", "", message or "")
+    return bool(_ASK_COMPLETE.search(text)) and not bool(_ALLOW_PREDICTION.search(text))
+
+
 def validate_decision(
     decision: TeachingDecision,
     *,
@@ -188,6 +199,9 @@ def validate_decision(
     if decision.kind == "wait":
         if not decision.wait or not decision.wait.prompt.strip():
             raise CoordinatorError("等待决策缺少明确问题")
+        if (decision.wait.kind == "learner_answer" and decision.strategy == "predict"
+                and _asks_for_complete_answer(message)):
+            raise CoordinatorError("学生要求完整过程时不能只等待预测；请直接解释/演算或收尾")
     if remaining.get("steps", 0) <= 0:
         raise CoordinatorError("回合步数已用完", "BUDGET_EXHAUSTED")
 

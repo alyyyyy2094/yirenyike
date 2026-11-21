@@ -37,7 +37,12 @@ from app.services.teaching_runtime.p4.coordinator import (
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import ExpertPort, LiveExpertPort
-from app.services.teaching_runtime.p4.preflight import stack_operations_from_message
+from app.services.learning_example_algorithms import circular_queue_trace
+from app.services.teaching_runtime.p4.preflight import (
+    CircularQueueCheck,
+    circular_queue_check_from_message,
+    stack_operations_from_message,
+)
 from app.services.teaching_runtime.p4.state import (
     TeachingState,
     add_artifact,
@@ -234,7 +239,12 @@ class P4TeachingRuntime(TeachingRuntime):
         if kind != "auto":
             decision = self._tool_decision(kind, dict(command.get("arguments") or {}), state)
             return await self._decision_state(turn, state, decision)
-        stack_operations = stack_operations_from_message(str(state.get("message") or ""))
+        message = str(state.get("message") or "")
+        queue_check = circular_queue_check_from_message(message)
+        if queue_check:
+            # 循环队列计数/容量更正直接确定性演算，不交给模型挑工具或搬用前序记录。
+            return self._finish_circular_queue(state, queue_check)
+        stack_operations = stack_operations_from_message(message)
         if stack_operations:
             # 具体 push/pop 序列不交给模型自由选择；先确定性演算，再让协调者基于观测收尾。
             decision = self._tool_decision(
@@ -272,6 +282,56 @@ class P4TeachingRuntime(TeachingRuntime):
             **state, "tool_result": None, "expert_result": None, "tool_error": None,
             "last_observation": observation,
         })
+
+    def _finish_circular_queue(self, state: RuntimeGraphState,
+                               check: CircularQueueCheck) -> RuntimeGraphState:
+        def final_state(step):
+            return f"front={step['front']}、rear={step['rear']}、count={step['count']}"
+
+        def first_wrap(steps):
+            return next((index for index, step in enumerate(steps, 1) if step["rear"] == 0), None)
+
+        if check.old_capacity is not None:
+            old_steps = circular_queue_trace(check.old_capacity, check.operations)
+            new_steps = circular_queue_trace(check.capacity, check.operations)
+            old_wrap, new_wrap = first_wrap(old_steps), first_wrap(new_steps)
+            lines = [
+                f"按同一操作序列分别演算容量 {check.old_capacity} 与容量 {check.capacity}：",
+                f"- 容量 {check.old_capacity}：rear 首次回绕到 0 在第 {old_wrap} 步；最终 {final_state(old_steps[-1])}。",
+                f"- 容量 {check.capacity}：rear 首次回绕到 0 在第 {new_wrap} 步；最终 {final_state(new_steps[-1])}。",
+                "差异：两种容量下 front 和 count 的最终值相同，差别在 rear 的回绕时机和最终值——"
+                f"容量 {check.old_capacity} 在入队阶段更早回绕，容量 {check.capacity} 多一个槽位、回绕更晚。",
+            ]
+            text = "\n".join(lines)
+        else:
+            steps = circular_queue_trace(check.capacity, check.operations)
+            lines = [f"按容量 {check.capacity} 演算："]
+            for index, step in enumerate(steps, 1):
+                lines.append(f"{index}. {step['text']} {final_state(step)}")
+            if check.checkpoint and check.checkpoint_step:
+                actual = steps[check.checkpoint_step - 1]
+                values = (actual["front"], actual["rear"], actual["count"])
+                fields = ("front", "rear", "count")
+                difference = next(
+                    (field for field, left, right in zip(fields, values, check.checkpoint) if left != right),
+                    None,
+                )
+                recorded = "、".join(f"{field}={value}" for field, value in zip(fields, check.checkpoint))
+                lines.append(
+                    f"第 {check.checkpoint_step} 步记录：{recorded}；实际：{final_state(actual)}。"
+                )
+                if difference:
+                    lines.append(f"第一个可观察偏差在 {difference}；其余字段请以上面的实际值为准。")
+                else:
+                    lines.append("该检查点与演算一致。")
+            else:
+                lines.append(f"最终 {final_state(steps[-1])}。")
+            text = "\n".join(lines)
+        return {**state, "phase": "decided", "decision": {
+            "kind": "finish", "text": text,
+            "artifact_type": "teaching_response", "artifact_status": "validated",
+            "artifact": state.get("artifact"),
+        }}
 
     def _finish_stack(self, state: RuntimeGraphState) -> RuntimeGraphState:
         steps = list((state.get("tool_result") or {}).get("steps") or [])

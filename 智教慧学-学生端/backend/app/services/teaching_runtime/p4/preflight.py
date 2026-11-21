@@ -1,11 +1,14 @@
-"""P4 确定性前置：只把明确的栈操作序列交给 simulate_example。
+"""P4 确定性前置：栈序列与循环队列计数不交给模型自由选择。
 
-不处理概念问题，也不根据“栈”这个关键词单独触发；必须同时有压栈序列和出栈动作。
+不处理概念问题，也不根据关键词单独触发；必须同时有明确的操作序列。
 """
 from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import dataclass
+
+from app.services.learning_example_algorithms import circular_queue_trace
 
 _NUM = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
 _PUSH_SEQ = re.compile(
@@ -60,3 +63,59 @@ def stack_operations_from_message(message: str) -> list[str] | None:
     if sum(1 for item in explicit if item.startswith("push:")) < 2 or "pop" not in explicit:
         return None
     return explicit
+
+
+@dataclass(frozen=True)
+class CircularQueueCheck:
+    capacity: int
+    operations: list[int | None]
+    old_capacity: int | None = None
+    checkpoint_step: int | None = None
+    checkpoint: tuple[int, int, int] | None = None
+
+
+def circular_queue_check_from_message(message: str) -> CircularQueueCheck | None:
+    """识别“循环队列 + 容量 + 入队/出队序列”，返回确定性演算参数。
+
+    只在题面同时给出容量和至少两个操作时触发；不处理只问概念或只给最终状态的题。
+    """
+    text = unicodedata.normalize("NFKC", message or "")
+    if "循环队列" not in text:
+        return None
+    old_match = re.search(r"原来.*?容量\s*(?:是|=|为|：|:)?\s*(\d+)", text)
+    new_match = re.search(r"更正.*?容量\s*(?:是|=|为|：|:)?\s*(\d+)", text)
+    if "更正" in text and new_match:
+        old_capacity = int(old_match.group(1)) if old_match else None
+        capacity = int(new_match.group(1))
+    else:
+        match = re.search(r"容量\s*(?:是|=|为|：|:)?\s*(\d+)", text)
+        if not match:
+            return None
+        old_capacity, capacity = None, int(match.group(1))
+    if not 2 <= capacity <= 9 or (old_capacity is not None and not 2 <= old_capacity <= 9):
+        return None
+
+    # 只取“我记录/请核对”之前的操作段，避免把核对说明里的“出队”也算进去。
+    segment = re.split(r"我记录|请核对|请检查", text, maxsplit=1)[0]
+    operations: list[int | None] = []
+    for match in re.finditer(r"入队\s*(\d+)|进队\s*(\d+)|出队", segment):
+        if match.group(1) or match.group(2):
+            operations.append(int(match.group(1) or match.group(2)))
+        else:
+            operations.append(None)
+    if len(operations) < 2 or all(value is None for value in operations) or len(operations) > 12:
+        return None
+
+    checkpoint = None
+    match = re.search(r"front\s*[=＝]\s*(\d+).*?rear\s*[=＝]\s*(\d+).*?count\s*[=＝]\s*(\d+)", text)
+    if match:
+        checkpoint = tuple(int(value) for value in match.groups())
+    step_match = re.search(r"第\s*(\d+)\s*(?:个)?\s*(?:操作|步)", text)
+    checkpoint_step = int(step_match.group(1)) if step_match else None
+    if checkpoint and (checkpoint_step is None or not 1 <= checkpoint_step <= len(operations)):
+        checkpoint = None
+        checkpoint_step = None
+    return CircularQueueCheck(
+        capacity=capacity, operations=operations, old_capacity=old_capacity,
+        checkpoint_step=checkpoint_step, checkpoint=checkpoint,
+    )

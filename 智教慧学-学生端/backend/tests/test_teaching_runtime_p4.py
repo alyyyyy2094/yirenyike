@@ -16,6 +16,7 @@ from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait
 from app.services.teaching_runtime.p4.coordinator import CoordinatorError, validate_decision
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
+from app.services.teaching_runtime.p4.preflight import circular_queue_check_from_message
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
 from app.services.teaching_runtime.p4.state import (
     add_artifact,
@@ -112,6 +113,50 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("teaching_state_updated", types)
         self.assertIn("turn_finished", types)
         self.assertTrue(self.coordinator.payloads[0]["teaching_state"])
+
+    def test_circular_queue_preflight_parses_checkpoint_and_correction(self):
+        check = circular_queue_check_from_message(
+            "循环队列容量 4，约定 front 指向队头元素、rear 指向下一个空位。操作依次是入队 1、入队 2、出队、入队 3。"
+            "我记录第 3 个操作（出队）完成后 front=0、rear=3、count=2，请核对。"
+        )
+        self.assertEqual((check.capacity, check.operations), (4, [1, 2, None, 3]))
+        self.assertEqual((check.checkpoint_step, check.checkpoint), (3, (0, 3, 2)))
+        corrected = circular_queue_check_from_message(
+            "循环队列我原来按容量 4 算，现在更正：容量是 5。操作入队 1、入队 2、入队 3、入队 4、出队、入队 5 后，"
+            "front、rear、count 分别是多少？并说明与容量 4 的差异。"
+        )
+        self.assertEqual((corrected.old_capacity, corrected.capacity), (4, 5))
+        self.assertEqual(corrected.operations, [1, 2, 3, 4, None, 5])
+
+    async def test_circular_queue_preflight_finishes_without_model(self):
+        runtime = await self.runtime([])
+        accepted = await self.accept(
+            runtime, "p4-queue-preflight",
+            "循环队列容量 4，约定 front 指向队头元素、rear 指向下一个空位。操作依次是入队 1、入队 2、出队、入队 3。"
+            "我记录第 3 个操作（出队）完成后 front=0、rear=3、count=2，请核对。",
+        )
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("front=1、rear=2、count=1", done.result["text"])
+        self.assertIn("第一个可观察偏差", done.result["text"])
+        self.assertEqual(len(self.coordinator.payloads), 0)
+
+    async def test_circular_queue_capacity_correction_preflight(self):
+        runtime = await self.runtime([])
+        accepted = await self.accept(
+            runtime, "p4-queue-capacity",
+            "循环队列我原来按容量 4 算，现在更正：容量是 5。操作入队 1、入队 2、入队 3、入队 4、出队、入队 5 后，"
+            "front、rear、count 分别是多少？并说明与容量 4 的差异。",
+        )
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        text = done.result["text"]
+        self.assertIn("容量 4", text)
+        self.assertIn("容量 5", text)
+        self.assertIn("rear 首次回绕", text)
+        self.assertIn("rear=1", text)
+        self.assertIn("rear=0", text)
+        self.assertEqual(len(self.coordinator.payloads), 0)
 
     async def test_stack_sequence_preflight_uses_deterministic_tool(self):
         runtime = await self.runtime([
@@ -244,6 +289,30 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         )
         validate_decision(
             refuse, state=empty_state(), message="创建任务", available_tool_names=set(),
+            remaining=remaining, independent_check=False,
+        )
+
+    def test_predict_wait_is_rejected_when_student_asks_for_full_process(self):
+        remaining = {"model_calls": 3, "expert_calls": 1, "tool_calls": 4, "steps": 5}
+        state = empty_state()
+        add_evidence(state, kind="tool", ref="ev-test", summary="已有演算结果")
+        predict = TeachingDecision(
+            kind="wait", strategy="predict",
+            wait={"kind": "learner_answer", "prompt": "下一次区间是多少？"},
+        )
+        with self.assertRaises(CoordinatorError):
+            validate_decision(
+                predict, state=state,
+                message="请写出每次比较的中间元素，直到找到为止", available_tool_names=set(),
+                remaining=remaining, independent_check=False,
+            )
+        allowed = TeachingDecision(
+            kind="wait", strategy="predict",
+            wait={"kind": "learner_answer", "prompt": "下一次区间是多少？"},
+        )
+        validate_decision(
+            allowed, state=state,
+            message="先别告诉我，我想自己预测下一次区间", available_tool_names=set(),
             remaining=remaining, independent_check=False,
         )
 
