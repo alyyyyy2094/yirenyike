@@ -1,6 +1,6 @@
 {
   "schema_version": "requirement-view/1.0.0",
-  "coverage_version": "2026-11-22+p6b5+outline:b7365774e9ccd1f6+live:2026-11-19",
+  "coverage_version": "2026-11-22+p6b5+outline:b7365774e9ccd1f6+live:2026-11-22",
   "generated_from": "docs/engineering/coverage/curriculum-coverage-2026-11-22-p6b5.json",
   "scope": {
     "course": "数据结构",
@@ -15,8 +15,8 @@
   "review_status": "manual_review",
   "risks": [
     "3.5 规则使用无向图 BFS/DFS，但课程顺序在 6.1～6.3 之前；先修倒置需教师确认或调整顺序。",
-    "5.7 目前没有可见题，practice=missing。",
-    "19 个小节可见题少于 3 道：1.5, 2.1, 2.2, 2.6, 2.8, 5.4, 5.5, 5.7, 6.2, 6.3, 6.4, 6.5, 7.1, 7.2, 8.3, 8.4, 8.5, 8.6, 8.7；方法级题源和未见题仍未补齐。",
+    "5.7 已由 A603 审核题库补 4 道可见题；教师审校 pending。",
+    "47 小节均有至少 3 道可见题；方法级题源和教师审校仍未完成。",
     "tutor/verify/review 仍为 manual_review/partial；本视图不能替代教师签核。",
     "5.6 最优性、B+ 树、置换—选择、败者树等事实卡/边界规则仍需人工演示或审阅。"
   ],
@@ -754,7 +754,7 @@
       "dimensions": {
         "read": "ready",
         "tutor": "manual_review",
-        "practice": "missing",
+        "practice": "partial",
         "verify": "partial",
         "review": "partial"
       }

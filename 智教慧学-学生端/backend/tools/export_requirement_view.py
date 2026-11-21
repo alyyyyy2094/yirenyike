@@ -227,8 +227,10 @@ def build(coverage_path: Path) -> dict:
         "review_status": REVIEW_STATUS,
         "risks": [
             "3.5 规则使用无向图 BFS/DFS，但课程顺序在 6.1～6.3 之前；先修倒置需教师确认或调整顺序。",
-            f"{', '.join(without_question) or '无'} 目前没有可见题，practice=missing。",
-            f"{len(less_than_three)} 个小节可见题少于 3 道：{', '.join(less_than_three)}；方法级题源和未见题仍未补齐。",
+            ("5.7 已由 A603 审核题库补 4 道可见题；教师审校 pending。" if not without_question
+             else f"{', '.join(without_question)} 目前没有可见题，practice=missing。"),
+            (f"{len(less_than_three)} 个小节可见题少于 3 道：{', '.join(less_than_three)}；方法级题源和未见题仍未补齐。"
+             if less_than_three else "47 小节均有至少 3 道可见题；方法级题源和教师审校仍未完成。"),
             "tutor/verify/review 仍为 manual_review/partial；本视图不能替代教师签核。",
             "5.6 最优性、B+ 树、置换—选择、败者树等事实卡/边界规则仍需人工演示或审阅。",
         ],

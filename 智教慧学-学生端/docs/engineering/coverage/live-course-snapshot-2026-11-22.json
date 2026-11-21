@@ -1,0 +1,1614 @@
+{
+  "snapshot_version": "live-course-snapshot/1.0.0",
+  "generated_at": "2026-11-22T01:31:52+08:00",
+  "database": {
+    "alembic_version": "047",
+    "course_id": 1,
+    "course_name": "数据结构",
+    "kg_id": 6,
+    "graph_id": 6,
+    "graph_name": "kg_ds_textbook_f1504950"
+  },
+  "counts": {
+    "students": 60,
+    "questions": 498,
+    "document_chunks": 403,
+    "learning_resources": 301,
+    "learning_topics": 2,
+    "learning_runs": 15,
+    "learning_catalogs": 1,
+    "learning_goal_sessions": 39,
+    "learning_study_plans": 1
+  },
+  "visibility": {
+    "questions": {
+      "public": 372,
+      "shared_hidden": 84,
+      "private": 42
+    },
+    "document_chunks": {
+      "public": 219,
+      "shared_hidden": 80,
+      "private": 104
+    }
+  },
+  "graph": {
+    "chapter_nodes": 94,
+    "section_nodes": 47,
+    "chapter_containers": 8,
+    "extension_nodes": 39,
+    "duplicate_chapter_names": 0,
+    "relations": 808,
+    "relation_names": {
+      "属于": 65,
+      "应用": 39,
+      "依赖": 85,
+      "组成部分": 2,
+      "包含": 534,
+      "基于": 22,
+      "使用": 42,
+      "前提": 4,
+      "实现": 15
+    },
+    "extensions": [
+      {
+        "name": "二叉树常见术语",
+        "uid": "33897f53-8c28-4f1f-a3cd-fb792cf27d06"
+      },
+      {
+        "name": "二叉树基本操作",
+        "uid": "c0ff6b27-dc42-4a75-99d3-adc299488bc6"
+      },
+      {
+        "name": "初始化二叉树",
+        "uid": "5e6cd670-bc27-4abc-8be9-3ffdba0a430f"
+      },
+      {
+        "name": "完满二叉树",
+        "uid": "caa25e21-9ddb-43fa-8b82-3829ac12f84e"
+      },
+      {
+        "name": "二叉树的退化",
+        "uid": "087d8b7a-7a77-4658-ad45-77f076896540"
+      },
+      {
+        "name": "完美二叉树",
+        "uid": "c9a120dc-31ac-48b9-a2ca-01e58fe10e58"
+      },
+      {
+        "name": "我的排序笔记",
+        "uid": "4b286f37-6ed1-45ce-bc52-91ce25d5cfdf"
+      },
+      {
+        "name": "堆排序的建堆细节",
+        "uid": "51674ebc-de9d-48ce-a705-204d6e8e0c24"
+      },
+      {
+        "name": "遍历专题笔记",
+        "uid": "e434c09f-eaa9-4425-b9d6-79d62206683f"
+      },
+      {
+        "name": "Morris 遍历",
+        "uid": "5f7aec1e-802a-4c2b-86b7-94bf217bf22b"
+      },
+      {
+        "name": "层序遍历的锯齿形变体",
+        "uid": "306dd692-10f8-42d8-8a1b-6f1788ab4caa"
+      },
+      {
+        "name": "图的最短路径补充",
+        "uid": "c273c5ee-f616-4f27-8d3c-a185a2df8a67"
+      },
+      {
+        "name": "A* 启发式搜索",
+        "uid": "dd4b6e4c-b633-4a13-ac71-39719b9255ce"
+      },
+      {
+        "name": "Johnson 全源最短路",
+        "uid": "7be9e49c-678d-401e-9ec1-5f106cc44429"
+      },
+      {
+        "name": "哈希冲突处理笔记",
+        "uid": "72337569-8761-462e-aa06-0bb4a32d039d"
+      },
+      {
+        "name": "一致性哈希",
+        "uid": "342d0b6a-ab88-49d2-915b-f5342a364ef9"
+      },
+      {
+        "name": "数据结构",
+        "uid": "90fdcd3b-842b-4bc0-a412-1f5cd900487e"
+      },
+      {
+        "name": "结语：数据结构的知识脉络",
+        "uid": "19e1e843-6256-4243-b918-b84aeb845b77"
+      },
+      {
+        "name": "插入与删除节点",
+        "uid": "bd01c9e5-43b1-4a19-9e63-981a1b86763f"
+      },
+      {
+        "name": "快速排序的优化技巧",
+        "uid": "39f521e3-5f29-498b-96f0-956a97416d2e"
+      },
+      {
+        "name": "布隆过滤器",
+        "uid": "ac5063d0-7fb2-44f0-83bf-3789ebc895bd"
+      },
+      {
+        "name": "子树的划分示例",
+        "uid": "8754d680-d2b5-47b8-bc4b-663442759beb"
+      },
+      {
+        "name": "路径、路径长度与祖先/子孙",
+        "uid": "71dcbbb0-5568-493a-a579-b9cbdb446832"
+      },
+      {
+        "name": "树与非树",
+        "uid": "1ffa5477-9712-484e-9a0c-16ebec8cdd5f"
+      },
+      {
+        "name": "树的结构性质",
+        "uid": "a0220773-1413-43c9-9042-f64b14223aa7"
+      },
+      {
+        "name": "叶结点、父结点、子结点与兄弟结点",
+        "uid": "386ac4bf-2cbc-464d-87a9-97d1a9c8533c"
+      },
+      {
+        "name": "结点的层次与树的深度",
+        "uid": "8a3c22d0-f986-4338-8048-4169fda655e9"
+      },
+      {
+        "name": "结点的度与树的度",
+        "uid": "eba1d9af-010b-4337-a498-3abc006f393b"
+      },
+      {
+        "name": "树的表示：能否用数组实现",
+        "uid": "92d25aea-63cf-4ad9-9fab-2d1f48df48be"
+      },
+      {
+        "name": "链表实现：多指针域结构",
+        "uid": "24b700b8-f2af-48b6-a7b1-dc2db05236e1"
+      },
+      {
+        "name": "统一结点结构的空间代价",
+        "uid": "8159a72b-6a46-463f-9925-dd18554b8548"
+      },
+      {
+        "name": "儿子-兄弟表示法",
+        "uid": "270ca478-f884-43fb-a320-7eb68608aab8"
+      },
+      {
+        "name": "儿子-兄弟表示法实例",
+        "uid": "02098773-f73e-4ed4-9c4d-835ae1a8b16f"
+      },
+      {
+        "name": "旋转 45° 得到二叉树",
+        "uid": "7d1bd76c-3c4a-4d28-bf5a-69a88a28c65c"
+      },
+      {
+        "name": "二叉树的核心地位",
+        "uid": "3af17d3d-1f9a-4b9f-829c-6caadf7acdba"
+      },
+      {
+        "name": "性质一：第 $i$ 层最多结点数",
+        "uid": "1b73e686-20fe-4978-85a7-adfc75dc907a"
+      },
+      {
+        "name": "性质二：深度为 $k$ 的最大结点总数",
+        "uid": "10fcf109-2f44-494e-9ebc-7a43b4a99cd5"
+      },
+      {
+        "name": "性质三的证明（边的角度）",
+        "uid": "97d240bd-8022-46e0-b0ca-783be7e8dba3"
+      },
+      {
+        "name": "常见二叉树类型",
+        "uid": "bfa7d6d8-1442-4342-8745-ebb0cd4a47d6"
+      }
+    ]
+  },
+  "resources": {
+    "total": 301,
+    "reviewed": 301,
+    "section_scoped": 276,
+    "general": 271
+  },
+  "sections": [
+    {
+      "code": "1.1",
+      "name": "1.1 数据结构的基本概念",
+      "uid": "a60cbc80-2b5a-418f-b8d1-0b222fc7c17a",
+      "chapter_code": "1",
+      "chapter_uid": "93c5dff9-64f8-46ee-8fc1-8d2690a419bf",
+      "containment_targets": 4,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "questions": {
+        "total": 8,
+        "visible": 7,
+        "shared_hidden": 1,
+        "private": 0,
+        "practice_nodes": [
+          "1.1 数据结构的基本概念",
+          "数据",
+          "数据元素",
+          "数据项",
+          "逻辑结构"
+        ]
+      }
+    },
+    {
+      "code": "1.2",
+      "name": "1.2 逻辑结构与存储结构",
+      "uid": "e3747bba-f913-4eca-84a3-483367f3c1b5",
+      "chapter_code": "1",
+      "chapter_uid": "93c5dff9-64f8-46ee-8fc1-8d2690a419bf",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "questions": {
+        "total": 8,
+        "visible": 7,
+        "shared_hidden": 1,
+        "private": 0,
+        "practice_nodes": [
+          "1.2 逻辑结构与存储结构",
+          "图形结构",
+          "存储结构",
+          "树形结构",
+          "线性结构",
+          "逻辑结构"
+        ]
+      }
+    },
+    {
+      "code": "1.3",
+      "name": "1.3 算法及其特性",
+      "uid": "033c2cd1-84e9-4be5-b503-933cb8a58211",
+      "chapter_code": "1",
+      "chapter_uid": "93c5dff9-64f8-46ee-8fc1-8d2690a419bf",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "questions": {
+        "total": 9,
+        "visible": 8,
+        "shared_hidden": 1,
+        "private": 0,
+        "practice_nodes": [
+          "1.3 算法及其特性",
+          "健壮性",
+          "可行性",
+          "有穷性",
+          "确定性",
+          "算法"
+        ]
+      }
+    },
+    {
+      "code": "1.4",
+      "name": "1.4 时间复杂度",
+      "uid": "07657875-98ff-4548-af34-e503563276db",
+      "chapter_code": "1",
+      "chapter_uid": "93c5dff9-64f8-46ee-8fc1-8d2690a419bf",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "questions": {
+        "total": 8,
+        "visible": 8,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "1.4 时间复杂度",
+          "平均时间复杂度",
+          "时间复杂度",
+          "最坏时间复杂度",
+          "最好时间复杂度",
+          "渐近时间复杂度"
+        ]
+      }
+    },
+    {
+      "code": "1.5",
+      "name": "1.5 空间复杂度",
+      "uid": "f8bb3178-16d0-4da6-af3d-304b2bc0341f",
+      "chapter_code": "1",
+      "chapter_uid": "93c5dff9-64f8-46ee-8fc1-8d2690a419bf",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "questions": {
+        "total": 20,
+        "visible": 8,
+        "shared_hidden": 12,
+        "private": 0,
+        "practice_nodes": [
+          "1.5 空间复杂度",
+          "原地工作",
+          "快速排序",
+          "深度优先搜索",
+          "空间复杂度",
+          "递归调用栈"
+        ]
+      }
+    },
+    {
+      "code": "2.1",
+      "name": "2.1 线性表的定义与基本运算",
+      "uid": "733751e2-1b0a-4dc7-9a0e-46d9ae04d4fa",
+      "chapter_code": "2",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "containment_targets": 6,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "questions": {
+        "total": 7,
+        "visible": 5,
+        "shared_hidden": 2,
+        "private": 0,
+        "practice_nodes": [
+          "2.1 线性表的定义与基本运算",
+          "删除",
+          "按值查找",
+          "插入",
+          "线性表",
+          "链表",
+          "顺序表"
+        ]
+      }
+    },
+    {
+      "code": "2.2",
+      "name": "2.2 顺序表",
+      "uid": "fdaae9bf-2ff6-49d4-8e04-ef3f6779fb45",
+      "chapter_code": "2",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 6,
+        "visible_chunk_count": 6,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 6
+      },
+      "questions": {
+        "total": 8,
+        "visible": 6,
+        "shared_hidden": 2,
+        "private": 0,
+        "practice_nodes": [
+          "2.2 顺序表",
+          "随机存取",
+          "顺序表",
+          "顺序表删除运算",
+          "顺序表按值查找",
+          "顺序表插入运算"
+        ]
+      }
+    },
+    {
+      "code": "2.3",
+      "name": "2.3 单链表",
+      "uid": "5c073032-3889-4352-8f94-90a84c917944",
+      "chapter_code": "2",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "containment_targets": 6,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "questions": {
+        "total": 13,
+        "visible": 13,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "2.3 单链表",
+          "单链表",
+          "单链表插入删除运算",
+          "头插法建表",
+          "头结点",
+          "尾插法建表"
+        ]
+      }
+    },
+    {
+      "code": "2.4",
+      "name": "2.4 双链表",
+      "uid": "20d974a6-2cc0-46f7-aa42-a4693c955494",
+      "chapter_code": "2",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "containment_targets": 3,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "questions": {
+        "total": 8,
+        "visible": 7,
+        "shared_hidden": 1,
+        "private": 0,
+        "practice_nodes": [
+          "2.4 双链表",
+          "双链表",
+          "双链表删除",
+          "双链表插入"
+        ]
+      }
+    },
+    {
+      "code": "2.5",
+      "name": "2.5 循环链表",
+      "uid": "e7904b48-7446-46e4-bb21-82e77a2840c5",
+      "chapter_code": "2",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "containment_targets": 3,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "questions": {
+        "total": 8,
+        "visible": 7,
+        "shared_hidden": 1,
+        "private": 0,
+        "practice_nodes": [
+          "2.5 循环链表",
+          "尾指针",
+          "循环单链表",
+          "循环双链表"
+        ]
+      }
+    },
+    {
+      "code": "2.6",
+      "name": "2.6 静态链表",
+      "uid": "adec7528-4109-4bf5-bca9-b9efbcb8baf9",
+      "chapter_code": "2",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "containment_targets": 2,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "questions": {
+        "total": 5,
+        "visible": 5,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "2.6 静态链表",
+          "游标",
+          "静态链表"
+        ]
+      }
+    },
+    {
+      "code": "2.7",
+      "name": "2.7 顺序表与链表的比较",
+      "uid": "86518067-ee34-48dd-b9fd-8e8defba59ae",
+      "chapter_code": "2",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "questions": {
+        "total": 10,
+        "visible": 8,
+        "shared_hidden": 2,
+        "private": 0,
+        "practice_nodes": [
+          "2.7 顺序表与链表的比较",
+          "存储密度",
+          "链表",
+          "随机存取",
+          "顺序存取",
+          "顺序表"
+        ]
+      }
+    },
+    {
+      "code": "2.8",
+      "name": "2.8 线性表的应用：有序表合并",
+      "uid": "6f07c867-fb6a-4e26-83bc-3d42a36b0476",
+      "chapter_code": "2",
+      "chapter_uid": "8f172a0c-08ec-4969-a566-65cdb723cf74",
+      "containment_targets": 3,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "questions": {
+        "total": 7,
+        "visible": 6,
+        "shared_hidden": 1,
+        "private": 0,
+        "practice_nodes": [
+          "2.8 线性表的应用：有序表合并",
+          "归并排序",
+          "有序表合并",
+          "线性表"
+        ]
+      }
+    },
+    {
+      "code": "3.1",
+      "name": "3.1 栈的定义与实现",
+      "uid": "54555c92-e6c8-4765-9ab5-c32d795f7fa9",
+      "chapter_code": "3",
+      "chapter_uid": "ff45529b-ed32-4215-97b1-ea4ed35d5d5e",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "questions": {
+        "total": 14,
+        "visible": 10,
+        "shared_hidden": 0,
+        "private": 4,
+        "practice_nodes": [
+          "3.1 栈的定义与实现",
+          "共享栈",
+          "后进先出",
+          "栈",
+          "链栈",
+          "顺序栈"
+        ]
+      }
+    },
+    {
+      "code": "3.2",
+      "name": "3.2 栈的应用",
+      "uid": "3664747b-efe9-4c5d-b63f-054e458eb594",
+      "chapter_code": "3",
+      "chapter_uid": "ff45529b-ed32-4215-97b1-ea4ed35d5d5e",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "questions": {
+        "total": 13,
+        "visible": 13,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "3.2 栈的应用",
+          "中缀转后缀",
+          "括号匹配",
+          "数制转换",
+          "表达式求值",
+          "递归"
+        ]
+      }
+    },
+    {
+      "code": "3.3",
+      "name": "3.3 队列的定义与实现",
+      "uid": "78835878-c8a4-471e-8095-3267279ecca2",
+      "chapter_code": "3",
+      "chapter_uid": "ff45529b-ed32-4215-97b1-ea4ed35d5d5e",
+      "containment_targets": 6,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 8,
+        "visible_chunk_count": 8,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 8
+      },
+      "questions": {
+        "total": 10,
+        "visible": 9,
+        "shared_hidden": 1,
+        "private": 0,
+        "practice_nodes": [
+          "3.3 队列的定义与实现",
+          "循环队列"
+        ]
+      }
+    },
+    {
+      "code": "3.4",
+      "name": "3.4 栈与队列的比较",
+      "uid": "9524d13c-f234-4923-a17f-c0252684f8b6",
+      "chapter_code": "3",
+      "chapter_uid": "ff45529b-ed32-4215-97b1-ea4ed35d5d5e",
+      "containment_targets": 4,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "questions": {
+        "total": 12,
+        "visible": 7,
+        "shared_hidden": 1,
+        "private": 4,
+        "practice_nodes": [
+          "3.4 栈与队列的比较",
+          "先进先出",
+          "后进先出",
+          "栈",
+          "队列"
+        ]
+      }
+    },
+    {
+      "code": "3.5",
+      "name": "3.5 队列与栈的综合应用",
+      "uid": "fe71964b-3611-4bb2-abda-36d0ab2772f7",
+      "chapter_code": "3",
+      "chapter_uid": "ff45529b-ed32-4215-97b1-ea4ed35d5d5e",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "questions": {
+        "total": 21,
+        "visible": 9,
+        "shared_hidden": 8,
+        "private": 4,
+        "practice_nodes": [
+          "3.5 队列与栈的综合应用",
+          "广度优先搜索",
+          "栈",
+          "深度优先搜索",
+          "递归与非递归转换",
+          "队列"
+        ]
+      }
+    },
+    {
+      "code": "4.1",
+      "name": "4.1 串",
+      "uid": "8857c829-dc73-4866-b8c4-0854813cccd3",
+      "chapter_code": "4",
+      "chapter_uid": "d76090ed-5fb4-44e4-8f9d-6b81744dc0df",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "questions": {
+        "total": 16,
+        "visible": 10,
+        "shared_hidden": 6,
+        "private": 0,
+        "practice_nodes": [
+          "4.1 串",
+          "KMP算法",
+          "串",
+          "串的存储结构",
+          "子串",
+          "模式匹配"
+        ]
+      }
+    },
+    {
+      "code": "4.2",
+      "name": "4.2 数组与特殊矩阵的压缩存储",
+      "uid": "86b2b18e-7b70-49fc-b452-cda89acc89f8",
+      "chapter_code": "4",
+      "chapter_uid": "d76090ed-5fb4-44e4-8f9d-6b81744dc0df",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 6,
+        "visible_chunk_count": 6,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 6
+      },
+      "questions": {
+        "total": 12,
+        "visible": 12,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "4.2 数组与特殊矩阵的压缩存储",
+          "三元组表",
+          "十字链表",
+          "对称矩阵",
+          "数组",
+          "稀疏矩阵"
+        ]
+      }
+    },
+    {
+      "code": "4.3",
+      "name": "4.3 广义表",
+      "uid": "cf7526f4-6030-41a6-9309-13e0d3cfaf4f",
+      "chapter_code": "4",
+      "chapter_uid": "d76090ed-5fb4-44e4-8f9d-6b81744dc0df",
+      "containment_targets": 6,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "questions": {
+        "total": 7,
+        "visible": 7,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "4.3 广义表",
+          "原子",
+          "取表头",
+          "取表尾",
+          "头尾链表表示法",
+          "子表",
+          "广义表"
+        ]
+      }
+    },
+    {
+      "code": "5.1",
+      "name": "5.1 树的定义与基本术语",
+      "uid": "f0c9267c-f09f-42d1-8144-cae2aacb89b7",
+      "chapter_code": "5",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "containment_targets": 7,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "questions": {
+        "total": 12,
+        "visible": 8,
+        "shared_hidden": 4,
+        "private": 0,
+        "practice_nodes": [
+          "5.1 树的定义与基本术语",
+          "树",
+          "树的性质",
+          "树的深度",
+          "根结点",
+          "森林",
+          "空树",
+          "结点的度"
+        ]
+      }
+    },
+    {
+      "code": "5.2",
+      "name": "5.2 二叉树的定义、性质与存储",
+      "uid": "7eaf3f8c-2d56-4e88-afaf-ff5808e9b004",
+      "chapter_code": "5",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "questions": {
+        "total": 14,
+        "visible": 10,
+        "shared_hidden": 4,
+        "private": 0,
+        "practice_nodes": [
+          "5.2 二叉树的定义、性质与存储",
+          "二叉树",
+          "二叉链表",
+          "完全二叉树",
+          "满二叉树",
+          "顺序存储"
+        ]
+      }
+    },
+    {
+      "code": "5.3",
+      "name": "5.3 二叉树的遍历",
+      "uid": "3b53109d-13ad-4771-a1f7-01850767e87e",
+      "chapter_code": "5",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "questions": {
+        "total": 29,
+        "visible": 16,
+        "shared_hidden": 1,
+        "private": 12,
+        "practice_nodes": [
+          "5.3 二叉树的遍历",
+          "中序遍历",
+          "二叉树遍历",
+          "先序遍历",
+          "后序遍历",
+          "层次遍历"
+        ]
+      }
+    },
+    {
+      "code": "5.4",
+      "name": "5.4 线索二叉树",
+      "uid": "997a8562-57cd-4a35-9161-eca179bf9865",
+      "chapter_code": "5",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "containment_targets": 3,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "questions": {
+        "total": 5,
+        "visible": 5,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "5.4 线索二叉树",
+          "中序线索二叉树",
+          "线索",
+          "线索二叉树"
+        ]
+      }
+    },
+    {
+      "code": "5.5",
+      "name": "5.5 树、森林与二叉树的转换",
+      "uid": "d4887b99-d377-4f0a-85f2-1088ed44cc99",
+      "chapter_code": "5",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "containment_targets": 6,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "questions": {
+        "total": 5,
+        "visible": 5,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "5.5 树、森林与二叉树的转换",
+          "双亲表示法",
+          "孩子兄弟表示法",
+          "孩子表示法",
+          "树转换为二叉树",
+          "森林转换为二叉树"
+        ]
+      }
+    },
+    {
+      "code": "5.6",
+      "name": "5.6 哈夫曼树与哈夫曼编码",
+      "uid": "059909d5-c3a2-4dc4-9cee-241c1bfe64bc",
+      "chapter_code": "5",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 6,
+        "visible_chunk_count": 6,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 6
+      },
+      "questions": {
+        "total": 26,
+        "visible": 11,
+        "shared_hidden": 2,
+        "private": 13,
+        "practice_nodes": [
+          "5.6 哈夫曼树与哈夫曼编码",
+          "哈夫曼树"
+        ]
+      }
+    },
+    {
+      "code": "5.7",
+      "name": "5.7 并查集",
+      "uid": "8d96b6f5-b44b-480a-bfec-e9f7c16cbf41",
+      "chapter_code": "5",
+      "chapter_uid": "473493b3-a1ff-4260-9fa0-97cabdba1505",
+      "containment_targets": 4,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "questions": {
+        "total": 4,
+        "visible": 4,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "5.7 并查集",
+          "Kruskal算法",
+          "并查集",
+          "按秩合并",
+          "路径压缩"
+        ]
+      }
+    },
+    {
+      "code": "6.1",
+      "name": "6.1 图的定义与基本术语",
+      "uid": "d11a6cda-aeaa-4dc0-a36a-7c948dd4cda5",
+      "chapter_code": "6",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "containment_targets": 7,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 6,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 2,
+        "anchored_chunk_count": 6
+      },
+      "questions": {
+        "total": 9,
+        "visible": 9,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "6.1 图的定义与基本术语",
+          "图",
+          "完全图",
+          "度",
+          "无向图",
+          "有向图",
+          "生成树",
+          "连通图"
+        ]
+      }
+    },
+    {
+      "code": "6.2",
+      "name": "6.2 图的存储结构",
+      "uid": "8887b824-c60d-4526-a75b-c1350ed97f24",
+      "chapter_code": "6",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "questions": {
+        "total": 6,
+        "visible": 6,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "6.2 图的存储结构",
+          "十字链表",
+          "逆邻接表",
+          "邻接多重表",
+          "邻接矩阵",
+          "邻接表"
+        ]
+      }
+    },
+    {
+      "code": "6.3",
+      "name": "6.3 图的遍历",
+      "uid": "9e5f790b-c596-4bab-83ea-9b390b12ebba",
+      "chapter_code": "6",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "questions": {
+        "total": 20,
+        "visible": 6,
+        "shared_hidden": 8,
+        "private": 6,
+        "practice_nodes": [
+          "6.3 图的遍历",
+          "DFS生成树",
+          "图的遍历",
+          "广度优先搜索",
+          "深度优先搜索",
+          "访问标记数组"
+        ]
+      }
+    },
+    {
+      "code": "6.4",
+      "name": "6.4 最小生成树",
+      "uid": "7f09579b-0823-4e7a-99a8-eab89ebe830e",
+      "chapter_code": "6",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "questions": {
+        "total": 6,
+        "visible": 6,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "6.4 最小生成树",
+          "Kruskal算法",
+          "Prim算法",
+          "切分定理",
+          "并查集",
+          "最小生成树"
+        ]
+      }
+    },
+    {
+      "code": "6.5",
+      "name": "6.5 最短路径",
+      "uid": "f2b6a3a2-f950-4604-9ba2-d2985c498d40",
+      "chapter_code": "6",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "containment_targets": 6,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "questions": {
+        "total": 11,
+        "visible": 6,
+        "shared_hidden": 0,
+        "private": 5,
+        "practice_nodes": [
+          "6.5 最短路径",
+          "BFS",
+          "Dijkstra算法",
+          "Floyd算法",
+          "松弛操作",
+          "贪心策略"
+        ]
+      }
+    },
+    {
+      "code": "6.6",
+      "name": "6.6 拓扑排序与关键路径",
+      "uid": "3cb01f00-ad31-4b0f-9c33-2f3cb6da128e",
+      "chapter_code": "6",
+      "chapter_uid": "70e0eb6d-a1fd-4e8d-88e4-57b9ece6f854",
+      "containment_targets": 6,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "questions": {
+        "total": 9,
+        "visible": 9,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "6.6 拓扑排序与关键路径",
+          "AOE网",
+          "AOV网",
+          "关键活动",
+          "关键路径",
+          "拓扑排序"
+        ]
+      }
+    },
+    {
+      "code": "7.1",
+      "name": "7.1 查找的基本概念",
+      "uid": "3080a88e-e151-4c6b-821f-0d49a6a56d70",
+      "chapter_code": "7",
+      "chapter_uid": "df48da41-e42d-4da5-b42e-68456ce94da4",
+      "containment_targets": 6,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "questions": {
+        "total": 7,
+        "visible": 5,
+        "shared_hidden": 2,
+        "private": 0,
+        "practice_nodes": [
+          "7.1 查找的基本概念",
+          "关键字",
+          "动态查找表",
+          "平均查找长度",
+          "查找",
+          "查找表",
+          "静态查找表"
+        ]
+      }
+    },
+    {
+      "code": "7.2",
+      "name": "7.2 线性表上的查找",
+      "uid": "a912f931-f026-44f5-9a39-5edccea9b750",
+      "chapter_code": "7",
+      "chapter_uid": "df48da41-e42d-4da5-b42e-68456ce94da4",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "questions": {
+        "total": 7,
+        "visible": 5,
+        "shared_hidden": 0,
+        "private": 2,
+        "practice_nodes": [
+          "7.2 线性表上的查找",
+          "折半查找"
+        ]
+      }
+    },
+    {
+      "code": "7.3",
+      "name": "7.3 树形结构的查找",
+      "uid": "340fa8f5-e122-4498-a41d-a0ea38a60f27",
+      "chapter_code": "7",
+      "chapter_uid": "df48da41-e42d-4da5-b42e-68456ce94da4",
+      "containment_targets": 6,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 7,
+        "visible_chunk_count": 7,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 7
+      },
+      "questions": {
+        "total": 21,
+        "visible": 14,
+        "shared_hidden": 7,
+        "private": 0,
+        "practice_nodes": [
+          "7.3 树形结构的查找",
+          "B+树",
+          "B树",
+          "二叉排序树",
+          "平衡二叉树",
+          "红黑树"
+        ]
+      }
+    },
+    {
+      "code": "7.4",
+      "name": "7.4 哈希表",
+      "uid": "7ba936a3-d8f6-4baa-8f49-c2efa9c99cb1",
+      "chapter_code": "7",
+      "chapter_uid": "df48da41-e42d-4da5-b42e-68456ce94da4",
+      "containment_targets": 7,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 6,
+        "visible_chunk_count": 6,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 6
+      },
+      "questions": {
+        "total": 20,
+        "visible": 16,
+        "shared_hidden": 4,
+        "private": 0,
+        "practice_nodes": [
+          "7.4 哈希表",
+          "冲突",
+          "哈希表",
+          "开放定址法",
+          "散列函数",
+          "链地址法",
+          "除留余数法"
+        ]
+      }
+    },
+    {
+      "code": "7.5",
+      "name": "7.5 查找结构小结",
+      "uid": "6a7c1e8d-179c-420a-a4c7-0d9c89a390d6",
+      "chapter_code": "7",
+      "chapter_uid": "df48da41-e42d-4da5-b42e-68456ce94da4",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "questions": {
+        "total": 10,
+        "visible": 7,
+        "shared_hidden": 3,
+        "private": 0,
+        "practice_nodes": [
+          "7.5 查找结构小结",
+          "AVL树",
+          "B+树",
+          "二叉排序树",
+          "哈希表",
+          "有序数组"
+        ]
+      }
+    },
+    {
+      "code": "8.1",
+      "name": "8.1 排序的基本概念",
+      "uid": "ce883a5f-4812-4ec4-be01-aeb55b1e7bfc",
+      "chapter_code": "8",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "containment_targets": 4,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "questions": {
+        "total": 8,
+        "visible": 8,
+        "shared_hidden": 0,
+        "private": 0,
+        "practice_nodes": [
+          "8.1 排序的基本概念",
+          "内部排序",
+          "外部排序",
+          "排序",
+          "稳定排序"
+        ]
+      }
+    },
+    {
+      "code": "8.2",
+      "name": "8.2 插入排序",
+      "uid": "d4e66716-b0c6-49c8-accd-53f5c89ce3c8",
+      "chapter_code": "8",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "questions": {
+        "total": 10,
+        "visible": 7,
+        "shared_hidden": 1,
+        "private": 2,
+        "practice_nodes": [
+          "8.2 插入排序",
+          "哨兵",
+          "希尔排序",
+          "折半插入排序",
+          "折半查找",
+          "直接插入排序"
+        ]
+      }
+    },
+    {
+      "code": "8.3",
+      "name": "8.3 交换排序",
+      "uid": "fbfcbcd8-1b2f-4962-9bfd-c04d9d5f17ad",
+      "chapter_code": "8",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "questions": {
+        "total": 10,
+        "visible": 6,
+        "shared_hidden": 4,
+        "private": 0,
+        "practice_nodes": [
+          "8.3 交换排序",
+          "冒泡排序",
+          "分治",
+          "划分",
+          "快速排序",
+          "枢轴"
+        ]
+      }
+    },
+    {
+      "code": "8.4",
+      "name": "8.4 选择排序",
+      "uid": "a95bbb13-768a-4229-94e3-190e64faa68c",
+      "chapter_code": "8",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 5,
+        "visible_chunk_count": 5,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 5
+      },
+      "questions": {
+        "total": 16,
+        "visible": 8,
+        "shared_hidden": 8,
+        "private": 0,
+        "practice_nodes": [
+          "8.4 选择排序",
+          "优先队列",
+          "堆",
+          "堆排序",
+          "大顶堆",
+          "简单选择排序"
+        ]
+      }
+    },
+    {
+      "code": "8.5",
+      "name": "8.5 归并排序",
+      "uid": "a7ad586e-169a-4811-8513-e849dc497b95",
+      "chapter_code": "8",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "containment_targets": 4,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "questions": {
+        "total": 10,
+        "visible": 9,
+        "shared_hidden": 1,
+        "private": 0,
+        "practice_nodes": [
+          "8.5 归并排序",
+          "二路归并",
+          "多路归并",
+          "归并排序",
+          "败者树"
+        ]
+      }
+    },
+    {
+      "code": "8.6",
+      "name": "8.6 基数排序",
+      "uid": "f98df314-94fd-4b70-9989-0337ba7eb307",
+      "chapter_code": "8",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "containment_targets": 3,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 3,
+        "visible_chunk_count": 3,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 3
+      },
+      "questions": {
+        "total": 8,
+        "visible": 7,
+        "shared_hidden": 1,
+        "private": 0,
+        "practice_nodes": [
+          "8.6 基数排序",
+          "分配—收集",
+          "基数排序",
+          "最低位优先法"
+        ]
+      }
+    },
+    {
+      "code": "8.7",
+      "name": "8.7 外部排序",
+      "uid": "3156c17c-a6f1-4203-9886-0c4cd7a70e1c",
+      "chapter_code": "8",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 2,
+        "visible_chunk_count": 2,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 2
+      },
+      "questions": {
+        "total": 10,
+        "visible": 9,
+        "shared_hidden": 1,
+        "private": 0,
+        "practice_nodes": [
+          "8.7 外部排序",
+          "外部排序",
+          "多路归并",
+          "最佳归并树",
+          "置换—选择排序",
+          "败者树"
+        ]
+      }
+    },
+    {
+      "code": "8.8",
+      "name": "8.8 排序算法总结与选型",
+      "uid": "de913341-c363-4142-a655-a29cc939c0c8",
+      "chapter_code": "8",
+      "chapter_uid": "8cc2a4ac-cb02-4843-9509-d0e83d3d9f2b",
+      "containment_targets": 5,
+      "prerequisite_edges": 0,
+      "textbook": {
+        "chunk_count": 4,
+        "visible_chunk_count": 4,
+        "shared_hidden_chunk_count": 0,
+        "private_chunk_count": 0,
+        "anchored_chunk_count": 4
+      },
+      "questions": {
+        "total": 14,
+        "visible": 9,
+        "shared_hidden": 5,
+        "private": 0,
+        "practice_nodes": [
+          "8.8 排序算法总结与选型",
+          "基数排序",
+          "堆排序",
+          "归并排序",
+          "快速排序",
+          "直接插入排序"
+        ]
+      }
+    }
+  ],
+  "missing_sections": [],
+  "warnings": [
+    "题库按 kg_node_name 与方法练习节点匹配；仅按 kg_node_uid 挂接的题未计入。",
+    "教材切片按 metadata.chapter_path 后缀匹配小节名；未锚定切片不计入本节。",
+    "先修边当前统计关系名 '依赖'/'前提'，方向和粒度仍需教师审校。"
+  ]
+}

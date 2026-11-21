@@ -23,9 +23,9 @@ class RequirementViewTests(unittest.TestCase):
         risks = "\n".join(self.view["risks"])
         self.assertIn("3.5", risks)
         self.assertIn("5.7", risks)
-        self.assertIn("19 个小节", risks)
+        self.assertIn("47 小节均有至少 3 道可见题", risks)
         section = next(item for item in self.view["sections"] if item["section_code"] == "5.7")
-        self.assertEqual(section["dimensions"]["practice"], "missing")
+        self.assertEqual(section["dimensions"]["practice"], "partial")
 
     def test_invalid_prerequisite_is_rejected(self):
         view = copy.deepcopy(self.view)
