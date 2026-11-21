@@ -2,9 +2,9 @@ import request from '@/utils/request'
 import type { GoalSession } from './learningRuns'
 import type { CoachingTurn } from './learningCoaching'
 import type { DiscussionTurn } from './learningDiscussion'
-import type { CopilotResult } from './learningCopilot'
 import type { DrawingResult } from './learningDrawing'
 import type { AssistantTurn } from './learningAssistant'
+import type { PublicReference } from './learningTools'
 
 export interface ProblemAnswer {
   algorithm: 'hash_probe' | 'circular_queue' | 'kmp_next' | 'shortest_path'
@@ -26,9 +26,16 @@ export interface ShortestStep {
   matrix?: Record<string, Record<string, number | null>>
 }
 
+/** 旧学习副驾留下的历史检查点；新请求不再写入，只保留展示与只读恢复。 */
+export interface LegacyCheckpointResult {
+  status: 'clarify' | 'answered' | 'proposed' | 'unavailable' | 'unsupported'
+  reply: string
+  sources: PublicReference[]
+}
+
 export type WorkspaceArtifact = {
   id: string; run_id: string | null; message: string; created_at: string
-} & ({ type: 'checkpoint'; result: CopilotResult } | { type: 'drawing'; result: DrawingResult }
+} & ({ type: 'checkpoint'; result: LegacyCheckpointResult } | { type: 'drawing'; result: DrawingResult }
   | { type: 'problem_answer'; result: ProblemAnswer } | { type: 'assistant'; result: AssistantTurn })
 
 export interface WorkspaceFocus {

@@ -297,6 +297,14 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
     async def goal(self, text):
         return await self.req("goals/sessions", dict(course_id=10, goal=text, request_id=str(uuid4())))
 
+    async def test_legacy_workspace_copilot_is_deprecated_but_still_compatible(self):
+        response = await self.client.post("workspace/copilot", json={"course_id": 10, "message": "核对步骤 BFS"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["deprecation"], "true")
+        self.assertEqual(response.headers["x-legacy-copilot"], "deprecated")
+        self.assertIn("Deprecated", response.headers["warning"])
+        self.assertEqual(response.json()["status"], "clarify")
+
     async def test_clarifying_one_step_preserves_the_other_method_and_order(self):
         self.load_textbook_snapshot()
         response = {
