@@ -60,6 +60,23 @@ METHODS = {
         r"(?:完整|全部|多趟|各趟).{0,8}归并|归并排序.{0,8}(?:每一趟|各趟|完整|多趟|二路|两路)"),
     "radix_sort_full": re.compile(
         r"基数排序.{0,10}(?:完整|全部|多趟|各趟|第二趟|第三趟)|(?:完整|多趟).{0,6}基数排序"),
+    "traversal_space": re.compile(
+        r"(?:遍历|广度优先|深度优先|(?<![a-z0-9])(?:BFS|DFS)(?![a-z0-9])).{0,12}(?:辅助)?空间复杂度"
+        r"|(?:辅助)?空间复杂度.{0,12}(?:遍历|广度优先|深度优先|(?<![a-z0-9])(?:BFS|DFS)(?![a-z0-9]))",
+        re.I),
+    "sparse_triple": re.compile(r"三元组|稀疏矩阵.{0,8}(?:存储|表示|转置)"),
+    "sparse_cross": re.compile(r"十字链表"),
+    "threaded_inorder": re.compile(r"(?:中序|中根).{0,8}线索|线索.{0,8}(?:中序|中根)"),
+    "postorder_iterative": re.compile(
+        r"(?:非递归|迭代).{0,8}(?:后序|后根)|(?:后序|后根).{0,8}(?:非递归|迭代)"),
+    "huffman_optimality": re.compile(r"哈夫曼.{0,10}(?:最优|最小\s*WPL|WPL\s*最小)|最优.{0,6}哈夫曼"),
+    "critical_path": re.compile(r"关键路径|AOE|AOV.{0,6}关键"),
+    "avl_rotate": re.compile(r"AVL|平衡二叉树.{0,8}(?:旋转|失衡|调整)", re.I),
+    "btree_order": re.compile(r"(?<![A-Za-z])B\s*树|B-树"),
+    "bplus_order": re.compile(r"B\+|B＋"),
+    "multiway_merge": re.compile(r"多路归并|[kK]\s*路归并|外部排序.{0,8}归并"),
+    "replacement_selection": re.compile(r"置换.{0,2}选择"),
+    "loser_tree": re.compile(r"败者树"),
     "huffman_code": re.compile(
         r"(?:哈夫曼编码|前缀(?:码|编码)).{0,12}(?:怎么|如何|生成|写|求|验证|编码)"
         r"|(?:生成|写|求|验证|练|推).{0,12}(?:哈夫曼编码|前缀(?:码|编码))"),
@@ -79,6 +96,14 @@ METHOD_SECTION = {**dict.fromkeys(("bfs", "dfs"), "6.3"),
                   **dict.fromkeys(("huffman_decode",), "5.6"),
                   **dict.fromkeys(("merge_sort_full",), "8.5"),
                   **dict.fromkeys(("radix_sort_full",), "8.6"),
+                  **dict.fromkeys(("traversal_space",), "1.5"),
+                  **dict.fromkeys(("sparse_triple", "sparse_cross"), "4.2"),
+                  **dict.fromkeys(("threaded_inorder", "postorder_iterative"), "5.3"),
+                  **dict.fromkeys(("huffman_optimality",), "5.6"),
+                  **dict.fromkeys(("critical_path",), "6.6"),
+                  **dict.fromkeys(("avl_rotate", "btree_order", "bplus_order"), "7.3"),
+                  **dict.fromkeys(("multiway_merge",), "8.5"),
+                  **dict.fromkeys(("replacement_selection", "loser_tree"), "8.7"),
                   **dict.fromkeys(("huffman_code",), "5.6"),
                   **dict.fromkeys(("doubly_insert", "doubly_delete", "doubly_links"), "2.4")}
 TIME = re.compile(
@@ -347,6 +372,13 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
                 tokens.discard("inorder")
             if "preorder_iterative" in tokens:
                 tokens.discard("preorder")
+            if "postorder_iterative" in tokens:
+                tokens.discard("postorder")
+            if "threaded_inorder" in tokens:
+                tokens.discard("inorder")
+            if "traversal_space" in tokens:
+                tokens.discard("bfs")
+                tokens.discard("dfs")
             if NEG.search(part) or part.endswith("除外"):
                 # 对混合表达宁可追问，不能把被排除对象变成安排。
                 if re.search(r"(?:但|而|只)(?:学|练|做|复习)", part):

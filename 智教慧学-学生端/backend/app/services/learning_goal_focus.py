@@ -27,6 +27,12 @@ METHOD_NAMES = {
     "inorder_iterative": "非递归中序遍历", "preorder_iterative": "非递归先序遍历",
     "huffman_decode": "哈夫曼解码",
     "merge_sort_full": "完整二路归并排序", "radix_sort_full": "基数排序多趟",
+    "traversal_space": "遍历算法空间复杂度",
+    "sparse_triple": "稀疏矩阵三元组", "sparse_cross": "稀疏矩阵十字链表",
+    "threaded_inorder": "中序线索化", "postorder_iterative": "非递归后序遍历",
+    "huffman_optimality": "哈夫曼最优性", "critical_path": "关键路径",
+    "avl_rotate": "AVL 旋转", "btree_order": "B 树阶与关键字", "bplus_order": "B+ 树阶与关键字",
+    "multiway_merge": "多路归并", "replacement_selection": "置换—选择", "loser_tree": "败者树",
     "huffman_code": "哈夫曼编码",
     "doubly_insert": "双链表插入指针", "doubly_delete": "双链表删除指针",
     "doubly_links": "双链表插入和删除指针",
@@ -58,6 +64,19 @@ METHOD_CAPABILITIES = {
     "huffman_decode": "tree.huffman_wpl",
     "merge_sort_full": "section.8.5",
     "radix_sort_full": "section.8.6",
+    "traversal_space": "section.1.5",
+    "sparse_triple": "section.4.2",
+    "sparse_cross": "section.4.2",
+    "threaded_inorder": "section.5.3",
+    "postorder_iterative": "section.5.3",
+    "huffman_optimality": "tree.huffman_wpl",
+    "critical_path": "section.6.6",
+    "avl_rotate": "section.7.3",
+    "btree_order": "section.7.3",
+    "bplus_order": "section.7.3",
+    "multiway_merge": "section.8.5",
+    "replacement_selection": "section.8.7",
+    "loser_tree": "section.8.7",
     "huffman_code": "tree.huffman_wpl",
     "doubly_insert": "section.2.4",
     "doubly_delete": "section.2.4",
@@ -82,11 +101,9 @@ def doubly_method(text: str) -> str:
 # 基于现有小节规则的出题范围审查。仅标记缺口，不为未覆盖能力推断通过证据。
 _GAPS = ()
 
-_TRAVERSAL = r"(?:广度优先(?:搜索|遍历)?|深度优先(?:搜索|遍历)?|(?<![a-z0-9])(?:BFS|DFS)(?![a-z0-9]))"
 FOCUSED_TARGETS = tuple(FocusGap(section, title, re.compile(pattern, re.I)) for section, title, pattern in (
     ("5.5", "一般树或森林的遍历", r"森林(?:的|怎么|如何|怎样|[先中后]序)*遍历|"
      r"(?:一般树|普通树|多叉树)(?:的|怎么|如何|怎样|先序|后序)*遍历|[先后]根(?:的)?遍历"),
-    ("1.5", "遍历算法的空间复杂度", rf"{_TRAVERSAL}.{{0,30}}空间复杂度|空间复杂度.{{0,20}}{_TRAVERSAL}"),
     ("6.5", "用 BFS 求最短路径", r"(?:广度优先(?:搜索|遍历)?|(?<![a-z0-9])BFS(?![a-z0-9]))"
      r".{0,30}最短(?:路径|路)|最短(?:路径|路).{0,30}(?:广度优先(?:搜索|遍历)?|(?<![a-z0-9])BFS(?![a-z0-9]))"),
 ))

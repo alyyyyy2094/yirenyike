@@ -46,7 +46,7 @@ class GoalActionOptions(unittest.TestCase):
         self.assertEqual(plan.scope.section_name, "5.6 哈夫曼树与哈夫曼编码")
         self.assertEqual([item.option_id for item in plan.action_options],
                          ["tree.huffman_wpl", "tree.huffman_wpl:huffman_code",
-                          "tree.huffman_wpl:huffman_decode"])
+                          "tree.huffman_wpl:huffman_decode", "tree.huffman_wpl:huffman_optimality"])
         self.assertTrue(plan.action_options[0].recommended)
         self.assertTrue(all(item.can_verify for item in plan.action_options))
         self.assertIn("有以下可审核安排", plan.action_question)
