@@ -1,6 +1,6 @@
 # 更新日志
 
-- refactor（2026-11-21）：旧工作台退役阶段 3：删除 `POST /api/learning/workspace/copilot` 路由、`learning_workspace_copilot.py` 兼容层、弃用测试以及前端/README 接口登记；`WorkspaceCheckpoint` 与 `WorkspaceFormal` 作为统一会话内部服务保留。后端 `test_learning_goal_phase_a` 67 项、A405 离线专项 6 项、前端 280 项、`vue-tsc` 与文档自检通过。
+- refactor（2026-11-21）：旧工作台退役阶段 3：删除 `POST /api/learning/workspace/copilot` 路由、`learning_workspace_copilot.py` 兼容层、弃用测试以及前端/README 接口登记；`WorkspaceCheckpoint` 与 `WorkspaceFormal` 作为统一会话内部服务保留。后端 `test_learning_goal_phase_a` 67 项、A405 离线专项 6 项、前端 280 项、`vue-tsc` 与文档自检通过。见 [PR #102](https://github.com/alyyyyy2094/yirenyike/pull/102)。
 
 - refactor（2026-11-21）：旧工作台退役阶段 2：新增 `learning_workspace_checkpoint.py` 与 `learning_workspace_formal.py`，统一会话的 2 处 `WorkspaceCopilot` 调用迁出；旧 `learning_workspace_copilot.py` 降为兼容层，23 处测试改走新服务并补统一会话检查点回归；A405 `legacy` 改为 `--legacy-json` 离线历史结果。后端 `test_learning_goal_phase_a` 68 项、A405 离线专项 6 项、前端 280 项、`vue-tsc` 与离线 A405 smoke 通过。
 
