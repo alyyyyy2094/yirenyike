@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import time
@@ -319,6 +320,13 @@ class P4TeachingRuntime(TeachingRuntime):
             decision, usage = await self.coordinator.decide(student_id=int(state["student_id"]), payload=payload)
         except CoordinatorError as exc:
             if exc.code == "MODEL_UNAVAILABLE":
+                # 瞬时 5xx/超时只重试一次；预算不足或收尾调用保持失败，避免无限重试。
+                if (not finalize_only and model_attempts < 1
+                        and self._remaining(state)["model_calls"] > 0):
+                    self._bump(state, "model_calls")
+                    await asyncio.sleep(0.5)
+                    return await self._coordinator_decision(
+                        turn, state, model_attempts=model_attempts + 1)
                 return {**state, "phase": "failed", "error": {
                     "code": ErrorCode.MODEL_UNAVAILABLE.value, "message": str(exc)[:200]}}
             if finalize_only:

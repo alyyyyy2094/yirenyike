@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-DEFAULT_CASES = Path(__file__).resolve().parent / "fixtures" / "a405_holdout_20261120_v2.json"
+DEFAULT_CASES = Path(__file__).resolve().parent / "fixtures" / "a405_holdout_20261121_v4.json"
 REQUIRED_CATEGORIES = {
     "bfs",
     "circular_queue",
@@ -147,6 +147,7 @@ def build_review_packet(
         "",
         "> 本文件由离线工具生成。方案 A/B/C 已按用例匿名打乱，揭盲键单独保存。",
         "> 机器字符串命中仅供定位，不写入评分；请按每个用例的审阅点独立判断。",
+        "> 三组回答均来自同一学生的连续回合；回答可以引用前序用例已经出现的记录。",
         "",
         "## 评分口径",
         "",

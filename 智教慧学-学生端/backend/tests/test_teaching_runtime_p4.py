@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -13,7 +13,7 @@ from app.core.database import Base
 from app.models import Course, KgGraph, Student
 from app.models.teaching_runtime import LearningExpertCall
 from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait
-from app.services.teaching_runtime.p4.coordinator import validate_decision
+from app.services.teaching_runtime.p4.coordinator import CoordinatorError, validate_decision
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
@@ -29,12 +29,16 @@ from app.services.teaching_runtime.p4.state import (
 
 
 class FakeCoordinator:
-    def __init__(self, decisions: list[dict]):
+    def __init__(self, decisions: list[dict], *, fail_times: int = 0):
         self.decisions = list(decisions)
+        self.fail_times = fail_times
         self.payloads: list[dict] = []
 
     async def decide(self, *, student_id: int, payload: dict):
         self.payloads.append(payload)
+        if self.fail_times > 0:
+            self.fail_times -= 1
+            raise CoordinatorError("协调者瞬时不可用", "MODEL_UNAVAILABLE")
         raw = self.decisions.pop(0) if self.decisions else {
             "kind": "finish", "strategy": "finish", "reply": "本轮已完成。",
         }
@@ -61,10 +65,10 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.flag.start()
         self.addCleanup(self.flag.stop)
 
-    async def runtime(self, decisions: list[dict], experts=None):
+    async def runtime(self, decisions: list[dict], experts=None, *, fail_times: int = 0):
         self.db = self.sessions()
         self.addAsyncCleanup(self.db.close)
-        self.coordinator = FakeCoordinator(decisions)
+        self.coordinator = FakeCoordinator(decisions, fail_times=fail_times)
         self.experts = experts or FakeExpertPort()
         return P4TeachingRuntime(self.db, coordinator=self.coordinator, experts=self.experts)
 
@@ -264,6 +268,18 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.coordinator.payloads[0]["permissions"]["finalize_only"])
         self.assertFalse(self.coordinator.payloads[1]["permissions"]["finalize_only"])
         self.assertTrue(self.coordinator.payloads[2]["permissions"]["finalize_only"])
+
+    async def test_model_unavailable_retries_once_then_finishes(self):
+        runtime = await self.runtime(
+            [{"kind": "finish", "strategy": "finish", "reply": "重试后完成。"}],
+            fail_times=1,
+        )
+        with patch("app.services.teaching_runtime.p4.runtime.asyncio.sleep", new=AsyncMock()):
+            accepted = await self.accept(runtime, "p4-retry")
+            done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertEqual(done.result["text"], "重试后完成。")
+        self.assertEqual(len(self.coordinator.payloads), 2)
 
     async def test_budget_exhaustion_finishes_with_partial_artifact(self):
         runtime = await self.runtime([
