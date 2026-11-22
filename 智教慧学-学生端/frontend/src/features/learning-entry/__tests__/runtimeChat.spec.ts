@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
-import { extractRuntimeReply, runtimeChatCommand, runtimeStatusLabel } from '../runtimeChat'
+import { extractRuntimeReply, formalCommandForAction, runtimeChatCommand, runtimeStatusLabel } from '../runtimeChat'
 
 function snapshot(overrides: Partial<RuntimeTurnSnapshot> = {}): RuntimeTurnSnapshot {
   return {
@@ -67,5 +67,36 @@ describe('runtime chat adapter', () => {
   it('labels statuses without inventing success', () => {
     expect(runtimeStatusLabel('waiting')).toBe('等待补充')
     expect(runtimeStatusLabel('failed')).toBe('失败')
+  })
+
+  it('builds formal attempt/run commands with the task version', () => {
+    const context = {
+      runId: 'run-1', goal: 'BFS', status: 'active', activityId: 'act-1',
+      activityTitle: 'BFS', activityMode: 'practice', attemptId: 'attempt-1',
+      sectionUid: 'section-1', runVersion: 7, attemptVersion: null,
+    }
+    expect(formalCommandForAction('help', context)).toEqual({
+      kind: 'formal',
+      arguments: { action: 'help', attempt_id: 'attempt-1', expected_version: 7 },
+    })
+    expect(formalCommandForAction('end', context)).toEqual({
+      kind: 'formal',
+      arguments: { action: 'end', run_id: 'run-1', expected_version: 7 },
+    })
+    expect(formalCommandForAction('replace', { ...context, attemptId: null })).toBeNull()
+  })
+
+  it('surfaces formal effect status and unknown/failed errors', () => {
+    const applied = extractRuntimeReply(snapshot({
+      result: { formal_effect: { action: 'help', status: 'applied' } },
+    }))
+    expect(applied.text).toContain('help')
+    expect(applied.text).toContain('applied')
+    expect(applied.error).toBe('')
+
+    const unknown = extractRuntimeReply(snapshot({
+      result: { formal_effect: { action: 'end', status: 'unknown', error_code: 'EFFECT_UNKNOWN' } },
+    }))
+    expect(unknown.error).toContain('未知')
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import {
   RuntimeApiError,
   runtimeRequestId,
@@ -9,9 +9,11 @@ import {
 } from '@/api/teachingRuntime'
 import {
   extractRuntimeReply,
+  formalCommandForAction,
   runtimeChatCommand,
   runtimeStatusLabel,
   type RuntimeChatKind,
+  type RuntimeFormalAction,
   type RuntimeTaskContext,
 } from './runtimeChat'
 
@@ -22,6 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   openHistory: []
   openDiagnosis: [attemptId: string]
+  taskChanged: []
 }>()
 
 interface ChatMessage {
@@ -42,6 +45,16 @@ const waitPrompt = ref('')
 const waitAnswer = ref('')
 const lastStatus = ref('')
 const log = ref<HTMLElement | null>(null)
+const formalEnabled = ref(false)
+const formalPending = ref<RuntimeFormalAction | ''>('')
+const formalActions: Array<{ action: RuntimeFormalAction; label: string; needsAttempt: boolean }> = [
+  { action: 'help', label: '求助', needsAttempt: true },
+  { action: 'replace', label: '换验证题', needsAttempt: true },
+  { action: 'retry_practice', label: '错后补练', needsAttempt: true },
+  { action: 'pause', label: '暂停任务', needsAttempt: false },
+  { action: 'resume', label: '继续任务', needsAttempt: false },
+  { action: 'end', label: '结束任务', needsAttempt: false },
+]
 
 function uid(): string {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -91,11 +104,11 @@ function present(snapshot: RuntimeTurnSnapshot) {
   }
 }
 
-async function runCommand(command: RuntimeCommand, label: string, clearDraft = false) {
-  if (busy.value) return
+async function runCommand(command: RuntimeCommand, label: string, clearDraft = false): Promise<boolean> {
+  if (busy.value) return false
   if (!props.courseId) {
     error.value = '请先选择课程。'
-    return
+    return false
   }
   error.value = ''
   busy.value = true
@@ -113,8 +126,10 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     const snapshot = await waitForTurn(accepted.turn_id)
     present(snapshot)
     if (clearDraft) draft.value = ''
+    return !error.value
   } catch (exc) {
     error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
+    return false
   } finally {
     busy.value = false
   }
@@ -187,9 +202,51 @@ function reset() {
   waitId.value = ''
   waitPrompt.value = ''
   lastStatus.value = ''
+  formalPending.value = ''
 }
 
-watch(() => props.courseId, () => reset())
+async function loadFormalRollout() {
+  if (!props.courseId) {
+    formalEnabled.value = false
+    return
+  }
+  try {
+    const rollout = await teachingRuntimeApi.rollout(props.courseId)
+    formalEnabled.value = rollout.formal_command_version === 'p5' && !rollout.drain_enabled
+  } catch {
+    formalEnabled.value = false
+  }
+}
+
+function formalLabel(action: RuntimeFormalAction): string {
+  return formalActions.find(item => item.action === action)?.label || action
+}
+
+function requestFormal(action: RuntimeFormalAction) {
+  if (!formalEnabled.value || busy.value) return
+  formalPending.value = action
+}
+
+async function executeFormal() {
+  const action = formalPending.value
+  const context = props.taskContext
+  if (!action || !context || busy.value) return
+  const command = formalCommandForAction(action, context)
+  formalPending.value = ''
+  if (!command) {
+    error.value = '当前活动没有可用的作答尝试，无法执行该操作。'
+    return
+  }
+  const ok = await runCommand(command, `正式操作：${formalLabel(action)}`)
+  if (ok) emit('taskChanged')
+}
+
+onMounted(loadFormalRollout)
+watch(() => props.courseId, () => {
+  reset()
+  formalEnabled.value = false
+  void loadFormalRollout()
+})
 </script>
 
 <template>
@@ -222,6 +279,30 @@ watch(() => props.courseId, () => reset())
       </div>
       <small>这些是运行时只读动作或旧工作台抽屉；求助/换题/提交等写动作仍不在这里放开。</small>
     </section>
+
+    <details v-if="props.taskContext" class="runtime-formal">
+      <summary>正式任务操作（P5，写原账本）</summary>
+      <p v-if="!formalEnabled" class="runtime-formal-off">
+        正式命令未启用（需 `TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED=true`）；当前只能走旧活动按钮。
+      </p>
+      <template v-else>
+        <div class="runtime-task-actions">
+          <button
+            v-for="item in formalActions"
+            :key="item.action"
+            type="button"
+            :disabled="busy || (item.needsAttempt && !props.taskContext.attemptId)"
+            @click="requestFormal(item.action)"
+          >{{ item.label }}</button>
+        </div>
+        <div v-if="formalPending" class="runtime-formal-confirm" role="alert">
+          <span>确认执行“{{ formalLabel(formalPending) }}”？会走原任务/作答账本。</span>
+          <button type="button" :disabled="busy" @click="executeFormal">确认</button>
+          <button type="button" :disabled="busy" @click="formalPending = ''">取消</button>
+        </div>
+      </template>
+      <small>正式命令由 P5 效果账本幂等；失败/未知状态会显式提示，不自动重放。</small>
+    </details>
 
     <div ref="log" class="runtime-chat-log" role="log" aria-live="polite">
       <p v-if="!messages.length" class="runtime-chat-empty">
@@ -282,6 +363,12 @@ watch(() => props.courseId, () => reset())
 .runtime-task-actions button { padding: 5px 9px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; font-size: 12px; }
 .runtime-task-actions button:disabled { opacity: .45; }
 .runtime-task small { color: var(--aly-muted, #a6adc8); font-size: 11px; }
+.runtime-formal { border: 1px solid #f9e2af55; border-radius: 10px; padding: 8px 10px; margin-top: 8px; background: rgba(249,226,175,.04); }
+.runtime-formal summary { cursor: pointer; font-size: 12px; color: #f9e2af; }
+.runtime-formal-off { margin: 8px 0; color: var(--aly-muted, #a6adc8); font-size: 12px; }
+.runtime-formal-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; color: #f9e2af; font-size: 12px; }
+.runtime-formal-confirm button { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
+.runtime-formal small { display: block; color: var(--aly-muted, #a6adc8); font-size: 11px; margin-top: 4px; }
 .runtime-chat-log { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .runtime-chat-empty { color: var(--aly-muted, #a6adc8); font-size: 13px; margin: 0; }
 .runtime-chat-message { border-radius: 10px; padding: 8px 10px; background: rgba(255,255,255,.04); }

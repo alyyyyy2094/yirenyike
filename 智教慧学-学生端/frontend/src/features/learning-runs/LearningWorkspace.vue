@@ -61,6 +61,10 @@ function openRuntimeDiagnosis(attemptId: string) {
   openDiagnosis(attemptId)
 }
 
+function refreshRuntimeTask() {
+  void tasks.readCurrent()
+}
+
 const studySectionLabels: Record<string, string> = {
   verified: '已独立验证', in_progress: '进行中', observed_difficulty: '观察到困难',
   pending_verification: '待独立验证', unevaluated: '尚未评估',
@@ -294,6 +298,7 @@ onBeforeUnmount(() => {
         :task-context="runtimeTaskContext"
         @open-history="openHistory"
         @open-diagnosis="openRuntimeDiagnosis"
+        @task-changed="refreshRuntimeTask"
       />
       <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
       <div v-if="catalogError || listError" class="ws-note" role="alert">
