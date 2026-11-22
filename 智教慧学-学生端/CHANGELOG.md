@@ -1,5 +1,13 @@
 # 更新日志
 
+- docs（2026-11-22）：P8 A801～A805 工程收口：A801 矩阵 12/12（docs、backend 1237/1 跳过、Agent 227、AI 422、前端 280、P6/P7）；A802 隔离库 12/4 与 30/10 两档探针（均 0 错误，30/10 触及本机连接池/租约排队上限）；A803 灰度/排空/回退；A804 旧实现退出；新增 P8 验收与接口。**G8/M2 仍未通过**，目标部署、多实例、真实模型费用、独立教师审校、长周期数据和真人试学待续。
+
+- fix（2026-11-22）：教学运行时同一新会话并发受理时事件序号竞争：`_context` 并发回退重新加锁，`_next_seq` 改为 PostgreSQL 原子 `UPDATE ... RETURNING`；A802 探针由 20% 500 错误恢复为 20/20 完成、0 错误。
+
+- feat（2026-11-22）：P8/A803 按会话稳定分桶灰度、`_runtime_version` 回合版本记录与后台按版本恢复、`TEACHING_RUNTIME_DRAIN_ENABLED` 排空拒绝新回合、`GET /workspace/runtime/rollout` 与 `tools/teaching_runtime_rollout.py`；未新增迁移、未切默认入口。
+
+- refactor（2026-11-22）：P8/A804 删除 P2 PydanticAI+DBOS 候选根循环（`teaching_runtime/p2/` 9 文件）、实验依赖清单与对应测试；LangGraph 仍是唯一生产根运行时，历史选型证据保留。
+
 - docs（2026-11-22）：P6/P7 分支推送并创建 [PR #103](https://github.com/alyyyyy2094/yirenyike/pull/103)，目标 main，待评审；分支包含 P6 A601～A606、审核题库落地、P7 A701～A703 与页面联动。
 
 - feat（2026-11-22）：P7 A701～A703 工程链路：新增只读学情证据快照（facts/hypotheses/unknowns）并接入 `read_learning_evidence`/P4；新增只读路线修订建议（remove_verified/keep_weak/add_weak/stale），不建任务、不改计划；A703 复用 SM-2、复习回执，并新增 P6 通用方法 `method_recall` 延迟新题；前端 `/student/study` 接证据分区面板、`/student/route` 接修订建议面板。A701 4 项、A702 2 项、A703 定向回归通过；真实长周期数据、真人试学和 P6 教师审校仍未完成，G7/G6 不宣称全部通过。

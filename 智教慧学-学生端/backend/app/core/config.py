@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED: bool = False
     # 仅测试/单请求验证使用：接收后同步执行，不创建后台任务。
     TEACHING_RUNTIME_INLINE_RUN: bool = False
+    # P8：按会话稳定分桶灰度。100 表示全部使用最高已启用版本，0 表示全部回退 P3。
+    TEACHING_RUNTIME_CANARY_PERCENT: int = Field(default=100, ge=0, le=100)
+    TEACHING_RUNTIME_CANARY_SALT: str = "teaching-runtime-p8"
+    # P8：排空期间只拒绝新回合/等待恢复，不中断已受理执行与后台恢复。
+    TEACHING_RUNTIME_DRAIN_ENABLED: bool = False
 
     # 本地模型（vLLM）
     LOCAL_MODEL_URL: str
