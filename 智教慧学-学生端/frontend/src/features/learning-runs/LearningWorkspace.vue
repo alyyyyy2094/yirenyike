@@ -125,6 +125,7 @@ function showCurrentActivity() {
   questionCard.value?.scrollIntoView({ block: 'start' })
 }
 const drawerOpen = computed(() => diagnosisOpen.value || historyOpen.value)
+const showLegacyFeed = ref(false)
 const routePanel = ref<HTMLElement | null>(null)
 const routeToggle = ref<HTMLButtonElement | null>(null)
 const goalOriginal = computed(() => {
@@ -256,6 +257,9 @@ onBeforeUnmount(() => {
             <button v-if="currentRun" ref="routeToggle" class="ws-btn conversation-route-toggle"
               aria-controls="conversation-route-panel" :aria-expanded="mobileTab === 'route'" @click="showConversationRoute">
               <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '路线' }}
+            </button>
+            <button v-if="props.runtimePreview" class="ws-btn" @click="showLegacyFeed = !showLegacyFeed">
+              {{ showLegacyFeed ? '收起旧记录' : '旧对话/记录' }}
             </button>
             <button class="ws-btn" @click="openHistory"><History :size="14" />历史</button>
           </div>
@@ -396,7 +400,7 @@ onBeforeUnmount(() => {
               </li>
             </ul>
           </details>
-          <div v-if="!props.runtimePreview" ref="conversationMessages" class="conversation-feed">
+          <div v-if="!props.runtimePreview || showLegacyFeed" ref="conversationMessages" class="conversation-feed">
             <p v-if="historyFailed" class="ws-note" role="alert">
               未能读取上次对话。<button type="button" class="ws-btn" @click="loadHistory">重试</button>
             </p>
@@ -485,7 +489,7 @@ onBeforeUnmount(() => {
       </div>
       </div>
 
-    <div v-if="(!requestedTask || currentRun) && !(props.runtimePreview && currentRun)" class="conversation-composer-wrap">
+    <div v-if="(!requestedTask || currentRun) && (!(props.runtimePreview && currentRun) || showLegacyFeed)" class="conversation-composer-wrap">
       <form class="conversation-composer" aria-label="学习对话输入框" @submit.prevent="submitMessage()">
         <div v-if="helpRequest" class="conversation-help" role="alert">
           <p>继续求助会把当前题记为受助。看完讲解后，可以输入「给我一道新题」继续独立验证。</p>
