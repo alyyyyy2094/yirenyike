@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.core.database import async_session, get_db
 from app.core.deps import get_current_user
 from app.models.learning_run import LearningActivity, LearningPreviewExposure, LearningRun
-from app.models.teaching_runtime import LearningTurnEffect
+from app.models.teaching_runtime import LearningTurn, LearningTurnEffect
 from app.services.learning_activity_constraints import (expected_modes_for_run, frozen_completion_policy,
                                                         policy_source, started_prefix)
 from app.services.learning_topics import policy_for, required_checks
@@ -32,16 +32,29 @@ from app.schemas.teaching_runtime import (
     RuntimeWaitResumed,
 )
 from app.services.teaching_runtime.p4 import build_teaching_runtime
+from app.services.teaching_runtime.rollout import (
+    VERSION_P3,
+    assigned_version_for_command,
+    rollout_status,
+    runtime_version_for_turn,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 _TASKS: set[asyncio.Task] = set()
 
 
+def _draining() -> None:
+    if settings.TEACHING_RUNTIME_DRAIN_ENABLED:
+        raise HTTPException(503, {"code": "RUNTIME_DRAINING", "message": "教学运行时正在排空，请稍后重试"})
+
+
 async def _run_turn(turn_id: str) -> None:
     try:
         async with async_session() as db:
-            await build_teaching_runtime(db).run_turn(turn_id)
+            turn = await db.get(LearningTurn, turn_id)
+            version = runtime_version_for_turn(turn) if turn is not None else VERSION_P3
+            await build_teaching_runtime(db, runtime_version=version).run_turn(turn_id)
     except Exception:
         logger.exception("teaching_runtime_background_failed turn_id=%s", turn_id)
 
@@ -66,7 +79,13 @@ async def accept_runtime_turn(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    runtime = build_teaching_runtime(db)
+    _draining()
+    conversation_id = data.conversation_id or (
+        f"course:{user['id']}:{data.course_id}" if data.course_id is not None else None
+    )
+    command_kind = data.command.kind if data.command is not None else None
+    version = assigned_version_for_command(conversation_id or "", command_kind)
+    runtime = build_teaching_runtime(db, runtime_version=version)
     accepted = await runtime.accept_turn(user["id"], data)
     if not accepted.idempotent:
         if settings.TEACHING_RUNTIME_INLINE_RUN:
@@ -166,6 +185,15 @@ async def read_activity_constraints(
     }
 
 
+@router.get("/workspace/runtime/rollout")
+async def read_runtime_rollout(
+    course_id: int = Query(gt=0, lt=2**63),
+    user=Depends(get_current_user),
+):
+    conversation_id = f"course:{user['id']}:{course_id}"
+    return rollout_status(conversation_id)
+
+
 @router.get("/workspace/runtime/teaching-state")
 async def read_teaching_state(
     course_id: int = Query(gt=0, lt=2**63),
@@ -248,7 +276,14 @@ async def resume_runtime_wait(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    runtime = build_teaching_runtime(db)
+    _draining()
+    turn = (await db.execute(select(LearningTurn).where(
+        LearningTurn.wait_id == wait_id,
+        LearningTurn.stu_id == user["id"],
+        LearningTurn.deleted_at.is_(None),
+    ))).scalars().first()
+    version = runtime_version_for_turn(turn) if turn is not None else None
+    runtime = build_teaching_runtime(db, runtime_version=version)
     resumed = await runtime.resume_wait(user["id"], wait_id, data)
     if not resumed.idempotent:
         if settings.TEACHING_RUNTIME_INLINE_RUN:

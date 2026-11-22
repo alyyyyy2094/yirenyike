@@ -127,6 +127,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/workspace/runtime/effects/{effect_id}', desc: '教学运行时 P5：本人正式命令效果状态与公开摘要；重放不重复写', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/exposures', desc: '教学运行时 P5：本人预览曝光结构签名；不返回题面/选项/答案', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/activity-constraints', desc: '教学运行时 P5：任务完成策略、来源、期望活动序列与已开始前缀；只读', status: 'live' },
+  { method: 'GET', path: '/learning/workspace/runtime/rollout', desc: '教学运行时 P8：当前学生会话稳定分桶、目标/对照版本、灰度比例与排空状态；只读', status: 'live' },
 ]
 
 /* ---------------- 概览 / 主页 ---------------- */

@@ -1,0 +1,107 @@
+{
+  "generated_at": "2026-11-22T05:52:30.409305+00:00",
+  "database": "chuma_p4_verify",
+  "student_id": 311,
+  "student_ids": [
+    311,
+    312,
+    313
+  ],
+  "students": 3,
+  "requests": 30,
+  "concurrency": 10,
+  "turn_timeout_s": 120.0,
+  "model_calls": 0,
+  "estimated_cost_usd": 0.0,
+  "layers": {
+    "load": {
+      "requests": 30,
+      "concurrency": 10,
+      "accept_latency_ms": {
+        "count": 30,
+        "p50": 2037.81,
+        "p95": 4395.28,
+        "p99": 5000.0,
+        "max": 5000.0,
+        "mean": 2293.13
+      },
+      "completion_latency_ms": {
+        "count": 30,
+        "p50": 58087.98,
+        "p95": 68040.48,
+        "p99": 68075.22,
+        "max": 68075.22,
+        "mean": 45749.47
+      },
+      "errors": [],
+      "error_count": 0,
+      "error_rate": 0.0,
+      "finished": 30,
+      "turn_ids": [
+        "turn-bab1c7469b504e06b3973878",
+        "turn-dce1c3be72104d04884b48a9",
+        "turn-f1a6bbd204eb4f26add3eedb",
+        "turn-d6b10364cce1441f8c2e3770",
+        "turn-b78c2268e1ad43939f8a18ab"
+      ],
+      "turn_refs": [
+        {
+          "turn_id": "turn-bab1c7469b504e06b3973878",
+          "student_id": 311
+        },
+        {
+          "turn_id": "turn-dce1c3be72104d04884b48a9",
+          "student_id": 312
+        },
+        {
+          "turn_id": "turn-f1a6bbd204eb4f26add3eedb",
+          "student_id": 311
+        },
+        {
+          "turn_id": "turn-d6b10364cce1441f8c2e3770",
+          "student_id": 313
+        },
+        {
+          "turn_id": "turn-b78c2268e1ad43939f8a18ab",
+          "student_id": 312
+        }
+      ],
+      "turn_timeout_s": 120.0,
+      "db_connections_peak": 16
+    },
+    "events": {
+      "turn_id": "turn-bab1c7469b504e06b3973878",
+      "event_page_status": 200,
+      "event_count": 4,
+      "full_page_ms": 19.2,
+      "incremental_status": 200,
+      "incremental_count": 2,
+      "incremental_ms": 13.44,
+      "sse_first_event_ms": 12.67,
+      "sse_first_event_type": "turn_accepted"
+    },
+    "restart": {
+      "turn_id": "turn-b331625025e74296b5aabfe9",
+      "status_before_restart": "running",
+      "status_after_restart": "finished",
+      "recovery_ms": 1756.98
+    },
+    "drain": {
+      "health_status": 200,
+      "new_turn_status": 503,
+      "error_code": "RUNTIME_DRAINING"
+    }
+  },
+  "limits": [
+    "隔离 PostgreSQL + 本机 backend 进程，不是目标生产部署",
+    "测试替身/确定性 note 动作，不调用真实模型",
+    "负载使用 3 个隔离学生会话；受理延迟仍包含各自会话行锁排队，不代表目标部署总吞吐",
+    "未覆盖真实手机、跨设备、长时间多实例和真实学生数据"
+  ],
+  "startup_ms": 1604.98,
+  "server_pid": 55244,
+  "rss_mb_start": 115.4,
+  "rss_mb_end": 164.9,
+  "rss_mb_peak": 166.3,
+  "student_cleaned": true
+}

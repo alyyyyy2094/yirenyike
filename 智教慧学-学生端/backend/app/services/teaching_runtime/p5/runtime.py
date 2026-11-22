@@ -19,6 +19,8 @@ from app.services.teaching_runtime.p5.formal import (
 
 
 class P5TeachingRuntime(P4TeachingRuntime):
+    runtime_version = "p5"
+
     def __init__(self, db, **kwargs):
         super().__init__(db, **kwargs)
         self.formal = FormalCommandAdapter(db)

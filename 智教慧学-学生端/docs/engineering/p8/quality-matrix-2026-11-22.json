@@ -1,0 +1,252 @@
+{
+  "generated_at": "2026-11-22T06:11:05.366771+00:00",
+  "git_branch": "feature/p8-release-20261122",
+  "git_commit": "5513fda0",
+  "layers": [
+    {
+      "name": "docs",
+      "command": [
+        "G:\\数媒\\智教慧学-学生端\\backend\\.venv\\Scripts\\python.exe",
+        "tools/check_docs.py"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 0.97,
+      "counts": {
+        "ok": true
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-docs.log",
+      "tail": "文档自检：362 篇（git 已跟踪）；另检查 AGENTS.md 与 Agent README 链接\n通过：链接、索引、核心文档结构、过期措辞、元信息、轮次索引、验收边界、代码块均正常。\n"
+    },
+    {
+      "name": "backend",
+      "command": [
+        "G:\\数媒\\智教慧学-学生端\\backend\\.venv\\Scripts\\python.exe",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\backend",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 836.01,
+      "counts": {
+        "ran": 1237,
+        "skipped": 1,
+        "ok": true,
+        "failed_detail": null
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-backend.log",
+      "tail": "ay.SubmitVideoNoteTests.test_rejects_blank_url) ... ok\ntest_rejects_non_supported_platform (test_video_gateway.SubmitVideoNoteTests.test_rejects_non_supported_platform) ... ok\ntest_rejects_unknown_style (test_video_gateway.SubmitVideoNoteTests.test_rejects_unknown_style) ... ok\ntest_submits_and_creates_pending_row (test_video_gateway.SubmitVideoNoteTests.test_submits_and_creates_pending_row) ... ok\ntest_completed_writes_markdown (test_video_gateway.VideoNoteStatusTests.test_completed_writes_markdown) ... ok\ntest_failed_writes_error (test_video_gateway.VideoNoteStatusTests.test_failed_writes_error) ... ok\ntest_other_students_task_returns_404 (test_video_gateway.VideoNoteStatusTests.test_other_students_task_returns_404)\n他人任务：真实 SQL 带 stu_id 条件查不到行（first 返回 None）→ 404 ... ok\ntest_processing_keeps_pending_row (test_video_gateway.VideoNoteStatusTests.test_processing_keeps_pending_row) ... ok\ntest_terminal_is_idempotent_without_upstream_call (test_video_gateway.VideoNoteStatusTests.test_terminal_is_idempotent_without_upstream_call)\n已 completed 的行直接返回，不再打上游（幂等回写只发生一次） ... ok\n\n----------------------------------------------------------------------\nRan 1237 tests in 831.143s\n\nOK (skipped=1)\n"
+    },
+    {
+      "name": "agent",
+      "command": [
+        "E:/agentarts/.venv/Scripts/python.exe",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\agents\\learning_agent",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 5.43,
+      "counts": {
+        "ran": 227,
+        "skipped": 0,
+        "ok": true,
+        "failed_detail": null
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-agent.log",
+      "tail": "on.ToolDecisionTests.test_final_only_round_accepts_empty_tools_and_rejects_more_tools) ... ok\ntest_step_returns_selection_without_sending_identity_or_key_to_model (test_tool_decision.ToolDecisionTests.test_step_returns_selection_without_sending_identity_or_key_to_model) ... ok\ntest_submitted_probe_uses_followup_instructions_without_new_quiz (test_tool_decision.ToolDecisionTests.test_submitted_probe_uses_followup_instructions_without_new_quiz) ... ok\ntest_unknown_tool_or_action_fails_without_retry (test_tool_decision.ToolDecisionTests.test_unknown_tool_or_action_fails_without_retry) ... ok\ntest_wrong_service_or_student_never_calls_model (test_tool_decision.ToolDecisionTests.test_wrong_service_or_student_never_calls_model) ... ok\ntest_delegation_rejects_wrong_service_or_student_before_model (test_workspace_step.WorkspaceStepTests.test_delegation_rejects_wrong_service_or_student_before_model) ... ok\ntest_model_has_no_account_identifier_and_cannot_return_business_action (test_workspace_step.WorkspaceStepTests.test_model_has_no_account_identifier_and_cannot_return_business_action) ... ok\n\n----------------------------------------------------------------------\nRan 227 tests in 3.627s\n\nOK\n"
+    },
+    {
+      "name": "ai",
+      "command": [
+        "G:\\数媒\\智教慧学-学生端\\ai\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest",
+        "tests/",
+        "-q"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\ai",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 25.35,
+      "counts": {
+        "passed": 422,
+        "failed": null,
+        "skipped": 0,
+        "ok": true
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-ai.log",
+      "tail": "........................................................................ [ 17%]\n........................................................................ [ 34%]\n........................................................................ [ 51%]\n........................................................................ [ 68%]\n........................................................................ [ 85%]\n..............................................................           [100%]\n422 passed in 23.36s\n"
+    },
+    {
+      "name": "frontend-test",
+      "command": [
+        "F:\\node.js\\npm.CMD",
+        "run",
+        "test",
+        "--",
+        "--run"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\frontend",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 3.72,
+      "counts": {
+        "passed": 280,
+        "failed": 0,
+        "files": 39,
+        "ok": true
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-frontend-test.log",
+      "tail": "\n> chuma-frontend@0.1.0 test\n> vitest run --run\n\n\n RUN  v5.0.3 G:/数媒/智教慧学-学生端/frontend\n\n\n Test Files  39 passed (39)\n      Tests  280 passed (280)\n   Start at  13:36:02\n   Duration  2.31s (transform 63%, import 23%, tests 13%, worker 2%)\n\n  Transform  transforming modules took 12.73s · 63% of tracked time, re-done on every run\n             persist transforms across runs with fsModuleCache: true\n             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns\n\n"
+    },
+    {
+      "name": "frontend-type",
+      "command": [
+        "F:\\node.js\\npx.CMD",
+        "vue-tsc",
+        "--noEmit"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\frontend",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 42.28,
+      "counts": {
+        "ok": true
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-frontend-type.log",
+      "tail": ""
+    },
+    {
+      "name": "frontend-build",
+      "command": [
+        "F:\\node.js\\npm.CMD",
+        "run",
+        "build"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\frontend",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 89.63,
+      "counts": {
+        "ok": true
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-frontend-build.log",
+      "tail": "\u001b[22m\u001b[36massets/LearningWorkspace-C17VesBV.js                     \u001b[39m\u001b[1m\u001b[2m  237.90 kB\u001b[22m\u001b[1m\u001b[22m\u001b[2m │ gzip:  77.61 kB\u001b[22m\n\u001b[2mdist/\u001b[22m\u001b[36massets/katex-8IUOXXTR.js                                 \u001b[39m\u001b[1m\u001b[2m  259.77 kB\u001b[22m\u001b[1m\u001b[22m\u001b[2m │ gzip:  77.26 kB\u001b[22m\n\u001b[2mdist/\u001b[22m\u001b[36massets/knowledgeColors-C_mSv_ei.js                       \u001b[39m\u001b[1m\u001b[33m1,036.80 kB\u001b[39m\u001b[22m\u001b[2m │ gzip: 343.71 kB\u001b[22m\n\u001b[2mdist/\u001b[22m\u001b[36massets/index-DLnTGNgc.js                                 \u001b[39m\u001b[1m\u001b[33m1,100.91 kB\u001b[39m\u001b[22m\u001b[2m │ gzip: 366.58 kB\u001b[22m\n\u001b[2mdist/\u001b[22m\u001b[36massets/KnowledgeExplore-BvWAY01G.js                      \u001b[39m\u001b[1m\u001b[33m1,462.78 kB\u001b[39m\u001b[22m\u001b[2m │ gzip: 401.23 kB\u001b[22m\n\u001b[2mdist/\u001b[22m\u001b[36massets/index-CFHhKtKw.js                                 \u001b[39m\u001b[1m\u001b[33m3,546.55 kB\u001b[39m\u001b[22m\u001b[2m │ gzip: 765.44 kB\u001b[22m\n\u001b[33m\n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\u001b[39m\n\u001b[32m✓ built in 1m 6s\u001b[39m\n"
+    },
+    {
+      "name": "p6-coverage",
+      "command": [
+        "G:\\数媒\\智教慧学-学生端\\backend\\.venv\\Scripts\\python.exe",
+        "tools/check_curriculum_coverage.py"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\backend",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 0.85,
+      "counts": {
+        "ok": true
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-p6-coverage.log",
+      "tail": "覆盖清单自检通过：47 小节、45 方法项、2 细目标、0 个缺口。\n"
+    },
+    {
+      "name": "p6-methods",
+      "command": [
+        "G:\\数媒\\智教慧学-学生端\\backend\\.venv\\Scripts\\python.exe",
+        "tools/check_method_support.py"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\backend",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 0.18,
+      "counts": {
+        "ok": true
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-p6-methods.log",
+      "tail": "A602 方法支撑自检通过：26 个新增方法，26 个步骤对照，26 个图示类型。\n"
+    },
+    {
+      "name": "p6-requirement",
+      "command": [
+        "G:\\数媒\\智教慧学-学生端\\backend\\.venv\\Scripts\\python.exe",
+        "tools/check_requirement_view.py"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\backend",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 0.17,
+      "counts": {
+        "ok": true
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-p6-requirement.log",
+      "tail": "A601 先修视图自检通过：47 小节、47 方法/细目标行、2 只读。\n"
+    },
+    {
+      "name": "p6-e2e",
+      "command": [
+        "G:\\数媒\\智教慧学-学生端\\backend\\.venv\\Scripts\\python.exe",
+        "tools/run_p6_chapter_e2e.py"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\backend",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 0.2,
+      "counts": {
+        "ok": true
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-p6-e2e.log",
+      "tail": "{\"chapters\": 8, \"packages\": 8, \"cases\": 26, \"variants\": 78, \"failures\": 0, \"status\": \"passed\"}\n-> G:\\数媒\\智教慧学-学生端\\docs\\engineering\\coverage\\p6-e2e-2026-11-22.json\n"
+    },
+    {
+      "name": "p7-targeted",
+      "command": [
+        "G:\\数媒\\智教慧学-学生端\\backend\\.venv\\Scripts\\python.exe",
+        "-m",
+        "unittest",
+        "tests.test_learning_evidence_snapshot",
+        "tests.test_learning_evidence_api",
+        "tests.test_learning_plan_revision",
+        "tests.test_learning_plan_revision_api",
+        "tests.test_learning_delayed_retest",
+        "tests.test_learning_method_recall",
+        "tests.test_teaching_runtime_rollout",
+        "-v"
+      ],
+      "cwd": "G:\\数媒\\智教慧学-学生端\\backend",
+      "exit_code": 0,
+      "status": "passed",
+      "duration_s": 2.12,
+      "counts": {
+        "ran": 21,
+        "skipped": 0,
+        "ok": true,
+        "failed_detail": null
+      },
+      "log": "G:\\数媒\\智教慧学-学生端\\_dbbackup\\p8\\matrix-p7-targeted.log",
+      "tail": "t.RolloutTests.test_bucket_is_stable_and_bounded) ... ok\ntest_build_runtime_respects_explicit_version (tests.test_teaching_runtime_rollout.RolloutTests.test_build_runtime_respects_explicit_version) ... ok\ntest_drain_rejects_new_turn_with_503 (tests.test_teaching_runtime_rollout.RolloutTests.test_drain_rejects_new_turn_with_503) ... ok\ntest_formal_command_always_uses_p5_when_enabled (tests.test_teaching_runtime_rollout.RolloutTests.test_formal_command_always_uses_p5_when_enabled) ... ok\ntest_percent_boundaries_and_stable_assignment (tests.test_teaching_runtime_rollout.RolloutTests.test_percent_boundaries_and_stable_assignment) ... ok\ntest_rollout_status_has_no_secret_fields (tests.test_teaching_runtime_rollout.RolloutTests.test_rollout_status_has_no_secret_fields) ... ok\ntest_target_version_follows_existing_switches (tests.test_teaching_runtime_rollout.RolloutTests.test_target_version_follows_existing_switches) ... ok\ntest_turn_version_reads_recorded_value_with_p3_fallback (tests.test_teaching_runtime_rollout.RolloutTests.test_turn_version_reads_recorded_value_with_p3_fallback) ... ok\n\n----------------------------------------------------------------------\nRan 21 tests in 0.076s\n\nOK\n"
+    }
+  ],
+  "summary": {
+    "selected": 12,
+    "passed": 12,
+    "failed": [],
+    "real_model_calls": 0,
+    "estimated_cost_usd": 0.0
+  },
+  "limits": [
+    "本轮不调用真实模型；A801 的真实模型层、费用和教学质量未在此报告",
+    "单元/集成测试与确定性 e2e 不等同目标部署、真人试学或学习收益"
+  ]
+}

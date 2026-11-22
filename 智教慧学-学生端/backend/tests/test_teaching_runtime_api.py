@@ -86,6 +86,21 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
             f"/api/learning/workspace/runtime/turns/{turn_id}", headers={"X-Test-Student": "102"})
         self.assertEqual(foreign.status_code, 404)
 
+    async def test_rollout_endpoint_and_drain(self):
+        rollout = await self.client.get(
+            "/api/learning/workspace/runtime/rollout", params={"course_id": 10})
+        self.assertEqual(rollout.status_code, 200, rollout.text)
+        body = rollout.json()
+        self.assertEqual(body["conversation_id"], "course:101:10")
+        self.assertIn(body["assigned_version"], ("p3", "p4", "p5"))
+        with patch.object(settings, "TEACHING_RUNTIME_DRAIN_ENABLED", True):
+            response = await self.client.post("/api/learning/workspace/runtime/turns", json={
+                "course_id": 10, "request_id": "http-drain", "message": "排空",
+                "command": {"kind": "note", "arguments": {"text": "排空"}},
+            })
+            self.assertEqual(response.status_code, 503, response.text)
+            self.assertEqual(response.json()["detail"]["code"], "RUNTIME_DRAINING")
+
     async def test_wait_resume_over_http(self):
         response = await self.client.post("/api/learning/workspace/runtime/turns", json={
             "course_id": 10, "request_id": "http-wait", "message": "找资料",

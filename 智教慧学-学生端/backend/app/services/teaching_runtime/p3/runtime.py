@@ -124,6 +124,8 @@ class RuntimeRunnerProtocol(Protocol):
 
 
 class TeachingRuntime:
+    runtime_version = "p3"
+
     def __init__(self, db: AsyncSession, *, model_step: ModelStepClient | None = None):
         self.db = db
         self.model_step = model_step or ModelStepClient()
@@ -169,12 +171,14 @@ class TeachingRuntime:
             await self.db.flush()
         except IntegrityError:
             await self.db.rollback()
-            row = (await self.db.execute(
-                select(LearningWorkspaceContext).where(
-                    LearningWorkspaceContext.stu_id == student,
-                    LearningWorkspaceContext.course_id == course_id,
-                )
-            )).scalars().first()
+            query = select(LearningWorkspaceContext).where(
+                LearningWorkspaceContext.stu_id == student,
+                LearningWorkspaceContext.course_id == course_id,
+            )
+            # 并发首次创建同一会话时，败者必须重新加锁，不能拿着无锁行继续分配事件序号。
+            if lock and self.db.get_bind().dialect.name != "sqlite":
+                query = query.with_for_update()
+            row = (await self.db.execute(query)).scalars().first()
             if row is None:
                 raise
         return row
@@ -203,8 +207,27 @@ class TeachingRuntime:
         return execution, turn
 
     async def _next_seq(self, context: LearningWorkspaceContext) -> int:
-        context.last_event_seq = int(context.last_event_seq or 0) + 1
-        return context.last_event_seq
+        """原子分配会话事件序号。
+
+        PostgreSQL 用单条 UPDATE ... RETURNING 串行化并发行；SQLite 单元测试
+        仍走进程内递增。不能只读 ORM 字段再加一，否则并发首次受理会撞
+        `uq_learning_event_seq`。
+        """
+        if self.db.get_bind().dialect.name == "sqlite":
+            context.last_event_seq = int(context.last_event_seq or 0) + 1
+            return context.last_event_seq
+        result = await self.db.execute(
+            update(LearningWorkspaceContext).where(
+                LearningWorkspaceContext.stu_id == context.stu_id,
+                LearningWorkspaceContext.course_id == context.course_id,
+            ).values(
+                last_event_seq=LearningWorkspaceContext.last_event_seq + 1,
+                updated_at=utcnow(),
+            ).returning(LearningWorkspaceContext.last_event_seq)
+        )
+        value = int(result.scalar_one())
+        context.last_event_seq = value
+        return value
 
     async def _event(
         self,
@@ -264,6 +287,8 @@ class TeachingRuntime:
         payload = body.model_dump(mode="json")
         payload["course_id"] = course_id
         digest = canonical_hash(payload)
+        # P8：只记录实际运行版本，不进入幂等哈希；历史回合缺省按 P3 兼容。
+        payload["_runtime_version"] = self.runtime_version
         existing = (await self.db.execute(
             select(LearningTurn).where(
                 LearningTurn.stu_id == student,

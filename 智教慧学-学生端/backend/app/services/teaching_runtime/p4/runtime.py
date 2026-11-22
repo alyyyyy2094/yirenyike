@@ -63,6 +63,8 @@ def _hash(payload: dict[str, Any]) -> str:
 
 
 class P4TeachingRuntime(TeachingRuntime):
+    runtime_version = "p4"
+
     def __init__(self, db, *, coordinator: TeachingStepClient | None = None,
                  experts: ExpertPort | None = None, section_uid: str | None = None):
         super().__init__(db)
@@ -215,6 +217,18 @@ class P4TeachingRuntime(TeachingRuntime):
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
         if state.get("tool_result") is not None or state.get("expert_result") is not None or state.get("tool_error") is not None:
             return await self._decide_after_observation(turn, state)
+        command = state.get("command") or {"kind": "auto", "arguments": {}}
+        kind = command.get("kind") or "auto"
+        # note/显式工具命令不需要目标范围解析；只有 auto 教学回合才解析，
+        # 避免把“记录一条备注”也变成一次目标服务查询。
+        if kind == "note":
+            return {**state, "phase": "decided", "decision": {
+                "kind": "finish", "text": str(command.get("arguments", {}).get("text") or state.get("message") or "已记录。"),
+                "artifact_type": "note", "artifact_status": "validated",
+            }}
+        if kind != "auto":
+            decision = self._tool_decision(kind, dict(command.get("arguments") or {}), state)
+            return await self._decision_state(turn, state, decision)
         state = await self._ensure_goal_scope(turn, state)
         resume = state.get("resume")
         if resume:
@@ -229,16 +243,6 @@ class P4TeachingRuntime(TeachingRuntime):
                 **state, "resume": None, "last_observation": observation,
                 "steps": int(state.get("steps", 0)) + 1,
             })
-        command = state.get("command") or {"kind": "auto", "arguments": {}}
-        kind = command.get("kind") or "auto"
-        if kind == "note":
-            return {**state, "phase": "decided", "decision": {
-                "kind": "finish", "text": str(command.get("arguments", {}).get("text") or state.get("message") or "已记录。"),
-                "artifact_type": "note", "artifact_status": "validated",
-            }}
-        if kind != "auto":
-            decision = self._tool_decision(kind, dict(command.get("arguments") or {}), state)
-            return await self._decision_state(turn, state, decision)
         message = str(state.get("message") or "")
         queue_check = circular_queue_check_from_message(message)
         if queue_check:
