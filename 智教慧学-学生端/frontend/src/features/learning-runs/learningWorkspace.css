@@ -405,7 +405,7 @@
   background: var(--bg-primary);
 }
 .conversation-workspace .ws-content { height: 100%; min-height: 0; display: flex; flex-direction: column; }
-.conversation-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 24px var(--conversation-gutter) 20px; scrollbar-gutter: stable; }
+.conversation-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 24px var(--conversation-gutter) 20px; scrollbar-gutter: stable; display: flex; flex-direction: column; }
 .conversation-heading {
   flex: none;
   padding: 9px var(--conversation-gutter);
@@ -638,6 +638,49 @@
 }
 .conversation-trace ul { margin: 7px 0 3px; padding-left: 16px; font-size: 12px; line-height: 1.65; }
 .conversation-trace li span { color: var(--text-tertiary); margin-right: 4px; }
+.conversation-utility {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto 4px;
+}
+.conversation-utility > .conversation-tool {
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+}
+.conversation-utility > .conversation-tool > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  list-style: none;
+  cursor: pointer;
+}
+.conversation-utility > .conversation-tool > summary::-webkit-details-marker { display: none; }
+.conversation-utility > .conversation-tool > summary::before {
+  content: '▸';
+  color: var(--text-tertiary);
+  font-size: 10px;
+  transition: transform .16s ease;
+}
+.conversation-utility > .conversation-tool[open] > summary::before { transform: rotate(90deg); }
+.conversation-utility > .conversation-tool[open] {
+  flex: 1 1 100%;
+  border-radius: 12px;
+  background: var(--bg-secondary);
+}
+.conversation-utility > .conversation-tool[open] > summary { color: var(--text-primary); padding-bottom: 2px; }
+.conversation-tool-body { max-height: min(46vh, 390px); overflow: auto; padding: 0 12px 10px; }
 .conversation-grid .result-card, .conversation-grid .focus-card { scroll-margin-top: 10px; }
 .conversation-grid .completion-card + .result-card { margin-top: 12px; }
 .conversation-grid .completion-card .completion-chick { max-width: 92px; }

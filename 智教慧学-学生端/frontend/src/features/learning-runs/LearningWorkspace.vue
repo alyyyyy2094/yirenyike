@@ -5,6 +5,7 @@ import GoalConversation from './GoalConversation.vue'
 import GoalCard from './GoalCard.vue'
 import ConfirmedRoutePanel from './ConfirmedRoutePanel.vue'
 import ActivityWorkspace from './ActivityWorkspace.vue'
+import TaskInfoDetails from './TaskInfoDetails.vue'
 import DiagnosisDrawer from './DiagnosisDrawer.vue'
 import TaskHistoryDrawer from './TaskHistoryDrawer.vue'
 import WorkspaceActivityHistory from './WorkspaceActivityHistory.vue'
@@ -176,18 +177,24 @@ onBeforeUnmount(() => {
         </div>
       </header>
       <div class="conversation-scroll">
+      <div v-if="currentRun" class="conversation-utility">
+        <TaskInfoDetails />
+        <details v-if="statusSteps.length" class="conversation-trace conversation-tool">
+          <summary>查看学习过程</summary>
+          <div class="conversation-tool-body">
+            <ul>
+              <li v-for="item in statusSteps" :key="item.id">
+                <span>{{ item.status === 'completed' ? '已完成' : '当前' }}</span>
+                {{ item.title }}
+              </li>
+            </ul>
+          </div>
+        </details>
+      </div>
       <details v-if="!currentRun && !goalSession?.plan" class="goal-entry" :open="!!goalSession">
         <summary>开始新的学习目标</summary>
         <GoalConversation />
       </details>
-      <RuntimeChatPanel
-        v-if="mobileTab !== 'route'"
-        :course-id="courseId"
-        :task-context="runtimeTaskContext"
-        @open-history="openHistory"
-        @open-diagnosis="openRuntimeDiagnosis"
-        @task-changed="refreshRuntimeTask"
-      />
       <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
       <div v-if="catalogError || listError" class="ws-note" role="alert">
         <p v-if="catalogError">{{ catalogError }}</p><p v-if="listError">{{ listError }}</p>
@@ -237,23 +244,26 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <div v-else-if="currentRun || !requestedTask" class="conversation-grid">
-        <section class="conversation-thread" aria-label="学习对话">
-          <div v-if="currentRun" class="conversation-activity">
-            <ActivityWorkspace />
-          </div>
-          <details v-if="statusSteps.length" class="conversation-trace">
-            <summary>查看学习过程</summary>
-            <ul>
-              <li v-for="item in statusSteps" :key="item.id">
-                <span>{{ item.status === 'completed' ? '已完成' : '当前' }}</span>
-                {{ item.title }}
-              </li>
-            </ul>
-          </details>
-          <GoalCard v-if="!currentRun && goalSession?.plan" mode="confirm" conversation />
-        </section>
-        <aside v-if="currentRun" id="conversation-route-panel" ref="routePanel" class="conversation-sidebar"
+      <RuntimeChatPanel
+        v-if="mobileTab !== 'route'"
+        :course-id="courseId"
+        :task-context="runtimeTaskContext"
+        @open-history="openHistory"
+        @open-diagnosis="openRuntimeDiagnosis"
+        @task-changed="refreshRuntimeTask"
+      >
+        <div v-if="currentRun || !requestedTask" class="conversation-grid">
+          <section class="conversation-thread" aria-label="学习对话">
+            <div v-if="currentRun" class="conversation-activity">
+              <ActivityWorkspace />
+            </div>
+            <GoalCard v-if="!currentRun && goalSession?.plan" mode="confirm" conversation />
+          </section>
+        </div>
+      </RuntimeChatPanel>
+
+      <div v-if="currentRun && mobileTab === 'route'" class="conversation-grid">
+        <aside id="conversation-route-panel" ref="routePanel" class="conversation-sidebar"
           tabindex="-1" aria-label="目标与路线">
           <GoalCard mode="summary" />
           <ConfirmedRoutePanel />

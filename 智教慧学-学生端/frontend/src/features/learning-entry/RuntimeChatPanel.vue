@@ -313,71 +313,6 @@ watch(() => props.taskContext?.attemptId, () => {
       </div>
     </header>
 
-    <details v-if="props.taskContext" class="runtime-task">
-      <summary>
-        <strong>{{ props.taskContext.goal }}</strong>
-        <span>{{ props.taskContext.status }} · {{ props.taskContext.activityTitle || '无当前活动' }}</span>
-      </summary>
-      <div class="runtime-task-actions">
-        <button type="button" :disabled="busy || !props.taskContext.sectionUid" @click="readEvidence">读本人证据</button>
-        <button type="button" :disabled="busy || !props.taskContext.sectionUid" @click="readSource">读可见教材</button>
-        <button type="button" :disabled="busy" @click="listRuns">查可续接任务</button>
-        <button type="button" :disabled="!props.taskContext.attemptId" @click="openDiagnosis">打开诊断</button>
-        <button type="button" @click="openHistory">打开任务历史</button>
-      </div>
-      <small>只读动作或任务历史/诊断；正式写入在下方“更多任务操作”中。</small>
-    </details>
-
-    <details v-if="props.taskContext" class="runtime-formal">
-      <summary>更多任务操作</summary>
-      <p v-if="!formalEnabled" class="runtime-formal-off">
-        正式命令未启用（需 `TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED=true`）；当前只能走旧活动按钮。
-      </p>
-      <template v-else>
-        <div class="runtime-task-actions">
-          <button
-            v-for="item in formalActions"
-            :key="item.action"
-            type="button"
-            :disabled="busy || (item.needsAttempt && !formalAttemptAvailable(item.action))"
-            @click="requestFormal(item.action)"
-          >{{ item.label }}</button>
-        </div>
-        <div v-if="formalPending === 'submit'" class="runtime-submit">
-          <p v-if="props.taskContext.questionDescription">{{ props.taskContext.questionDescription }}</p>
-          <template v-if="props.taskContext.answerFormat === 'fields' && submitFieldLabels.length">
-            <label v-for="label in submitFieldLabels" :key="label">
-              <span>{{ props.taskContext.fieldInput === 'integer' ? label : label + ' 的编码' }}</span>
-              <input v-model="submitFields[label]" type="text" :inputmode="props.taskContext.fieldInput === 'integer' ? 'numeric' : 'text'"
-                :maxlength="props.taskContext.fieldInput === 'integer' ? 2 : 16" autocomplete="off" :disabled="busy">
-            </label>
-          </template>
-          <label v-else-if="props.taskContext.answerFormat === 'tree_order'">
-            <span>访问顺序（用英文逗号分隔）</span>
-            <input v-model="submitTreeOrder" type="text" autocomplete="off" :disabled="busy"
-              placeholder="例如 A,B,C">
-          </label>
-          <template v-else-if="submitOptions.length">
-            <label v-for="option in submitOptions" :key="option.key" class="runtime-submit-option">
-              <input v-model="submitChoice" type="radio" name="runtime-submit-answer" :value="option.key" :disabled="busy">
-              <span>{{ option.key }}. {{ option.text }}</span>
-            </label>
-          </template>
-          <label v-else>
-            <span>答案</span>
-            <input v-model="submitText" type="text" autocomplete="off" :disabled="busy">
-          </label>
-        </div>
-        <div v-if="formalPending" class="runtime-formal-confirm" role="alert">
-          <span v-if="formalPending === 'submit'">确认提交答案？会走原判分和回执账本。</span>
-          <span v-else>确认执行“{{ formalLabel(formalPending) }}”？会走原任务/作答账本。</span>
-          <button type="button" :disabled="busy || (formalPending === 'submit' && !submitReady)" @click="executeFormal">确认</button>
-          <button type="button" :disabled="busy" @click="formalPending = ''">取消</button>
-        </div>
-      </template>
-      <small>正式命令由 P5 效果账本幂等；失败/未知状态会显式提示，不自动重放。</small>
-    </details>
-
     <div ref="log" class="runtime-chat-log" role="log" aria-live="polite">
       <p v-if="!messages.length" class="runtime-chat-empty">{{ emptyPrompt }}</p>
       <article v-for="item in messages" :key="item.id" class="runtime-chat-message" :class="item.role">
@@ -398,13 +333,89 @@ watch(() => props.taskContext?.attemptId, () => {
       </div>
     </div>
 
-    <form class="runtime-chat-composer" @submit.prevent="send">
-      <div class="runtime-chat-row">
-        <input v-model="draft" :disabled="busy || !courseId" maxlength="4000"
-          placeholder="问学习助手：例如“给我一个 BFS 的提示”" aria-label="学习助手输入">
-        <button type="submit" :disabled="busy || !draft.trim() || !courseId">发送</button>
+    <slot />
+
+    <div class="runtime-chat-dock">
+      <form class="runtime-chat-composer" @submit.prevent="send">
+        <div class="runtime-chat-row">
+          <input v-model="draft" :disabled="busy || !courseId" maxlength="4000"
+            placeholder="问学习助手：例如“给我一个 BFS 的提示”" aria-label="学习助手输入">
+          <button type="submit" :disabled="busy || !draft.trim() || !courseId">发送</button>
+        </div>
+      </form>
+
+      <div v-if="props.taskContext" class="runtime-chat-tools">
+        <details class="runtime-tool runtime-task">
+          <summary>当前任务</summary>
+          <div class="runtime-tool-body">
+            <p class="runtime-task-goal">
+              <strong>{{ props.taskContext.goal }}</strong>
+              <span>{{ props.taskContext.status }} · {{ props.taskContext.activityTitle || '无当前活动' }}</span>
+            </p>
+            <div class="runtime-task-actions">
+              <button type="button" :disabled="busy || !props.taskContext.sectionUid" @click="readEvidence">读本人证据</button>
+              <button type="button" :disabled="busy || !props.taskContext.sectionUid" @click="readSource">读可见教材</button>
+              <button type="button" :disabled="busy" @click="listRuns">查可续接任务</button>
+              <button type="button" :disabled="!props.taskContext.attemptId" @click="openDiagnosis">打开诊断</button>
+              <button type="button" @click="openHistory">打开任务历史</button>
+            </div>
+            <small>只读动作或任务历史/诊断；正式写入在“更多任务操作”中。</small>
+          </div>
+        </details>
+
+        <details class="runtime-tool runtime-formal">
+          <summary>更多任务操作</summary>
+          <div class="runtime-tool-body">
+            <p v-if="!formalEnabled" class="runtime-formal-off">
+              正式命令未启用（需 `TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED=true`）；当前只能走旧活动按钮。
+            </p>
+            <template v-else>
+              <div class="runtime-task-actions">
+                <button
+                  v-for="item in formalActions"
+                  :key="item.action"
+                  type="button"
+                  :disabled="busy || (item.needsAttempt && !formalAttemptAvailable(item.action))"
+                  @click="requestFormal(item.action)"
+                >{{ item.label }}</button>
+              </div>
+              <div v-if="formalPending === 'submit'" class="runtime-submit">
+                <p v-if="props.taskContext.questionDescription">{{ props.taskContext.questionDescription }}</p>
+                <template v-if="props.taskContext.answerFormat === 'fields' && submitFieldLabels.length">
+                  <label v-for="label in submitFieldLabels" :key="label">
+                    <span>{{ props.taskContext.fieldInput === 'integer' ? label : label + ' 的编码' }}</span>
+                    <input v-model="submitFields[label]" type="text" :inputmode="props.taskContext.fieldInput === 'integer' ? 'numeric' : 'text'"
+                      :maxlength="props.taskContext.fieldInput === 'integer' ? 2 : 16" autocomplete="off" :disabled="busy">
+                  </label>
+                </template>
+                <label v-else-if="props.taskContext.answerFormat === 'tree_order'">
+                  <span>访问顺序（用英文逗号分隔）</span>
+                  <input v-model="submitTreeOrder" type="text" autocomplete="off" :disabled="busy"
+                    placeholder="例如 A,B,C">
+                </label>
+                <template v-else-if="submitOptions.length">
+                  <label v-for="option in submitOptions" :key="option.key" class="runtime-submit-option">
+                    <input v-model="submitChoice" type="radio" name="runtime-submit-answer" :value="option.key" :disabled="busy">
+                    <span>{{ option.key }}. {{ option.text }}</span>
+                  </label>
+                </template>
+                <label v-else>
+                  <span>答案</span>
+                  <input v-model="submitText" type="text" autocomplete="off" :disabled="busy">
+                </label>
+              </div>
+              <div v-if="formalPending" class="runtime-formal-confirm" role="alert">
+                <span v-if="formalPending === 'submit'">确认提交答案？会走原判分和回执账本。</span>
+                <span v-else>确认执行“{{ formalLabel(formalPending) }}”？会走原任务/作答账本。</span>
+                <button type="button" :disabled="busy || (formalPending === 'submit' && !submitReady)" @click="executeFormal">确认</button>
+                <button type="button" :disabled="busy" @click="formalPending = ''">取消</button>
+              </div>
+            </template>
+            <small>正式命令由 P5 效果账本幂等；失败/未知状态会显式提示，不自动重放。</small>
+          </div>
+        </details>
       </div>
-    </form>
+    </div>
   </section>
 </template>
 
@@ -415,6 +426,10 @@ watch(() => props.taskContext?.attemptId, () => {
   background: transparent;
   padding: 0;
   margin-bottom: 10px;
+  display: flex;
+  flex: 1 0 auto;
+  min-height: 360px;
+  flex-direction: column;
 }
 .runtime-chat-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .runtime-chat-eyebrow { margin: 0; font-size: 12px; color: var(--aly-muted, #a6adc8); }
@@ -423,17 +438,38 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .runtime-chat-status { font-size: 12px; color: var(--aly-muted, #a6adc8); }
 .runtime-chat-link, .runtime-chat-icon { font-size: 12px; color: var(--aly-accent, #f5c2e7); background: transparent; border: 0; cursor: pointer; text-decoration: underline; }
-.runtime-task { border-top: 1px solid var(--aly-border, #313244); border-bottom: 1px solid var(--aly-border, #313244); padding: 8px 0; margin-top: 10px; }
-.runtime-task > summary { display: flex; justify-content: space-between; gap: 10px; cursor: pointer; font-size: 12px; }
-.runtime-task > summary span { color: var(--aly-muted, #a6adc8); }
-.runtime-task-head { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
-.runtime-task-head span { color: var(--aly-muted, #a6adc8); }
 .runtime-task-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
 .runtime-task-actions button { padding: 5px 9px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; font-size: 12px; }
 .runtime-task-actions button:disabled { opacity: .45; }
+.runtime-task-goal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; font-size: 12px; }
+.runtime-task-goal strong { font-size: 13px; font-weight: 600; }
+.runtime-task-goal span { color: var(--aly-muted, #a6adc8); }
 .runtime-task small { color: var(--aly-muted, #a6adc8); font-size: 11px; }
-.runtime-formal { border: 1px solid #f9e2af55; border-radius: 10px; padding: 8px 10px; margin-top: 8px; background: rgba(249,226,175,.04); }
-.runtime-formal summary { cursor: pointer; font-size: 12px; color: #f9e2af; }
+.runtime-chat-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 2px 0 0; }
+.runtime-tool { border: 1px solid var(--aly-border, #313244); border-radius: 999px; background: transparent; padding: 0; }
+.runtime-tool > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  color: var(--aly-muted, #a6adc8);
+  font-size: 12px;
+  line-height: 1.4;
+  list-style: none;
+  cursor: pointer;
+}
+.runtime-tool > summary::-webkit-details-marker { display: none; }
+.runtime-tool > summary::before { content: '▸'; color: var(--aly-muted, #a6adc8); font-size: 10px; transition: transform .16s ease; }
+.runtime-tool[open] > summary::before { transform: rotate(90deg); }
+.runtime-tool[open] {
+  flex: 1 1 100%;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .025);
+}
+.runtime-tool[open] > summary { color: inherit; padding-bottom: 2px; }
+.runtime-tool-body { max-height: min(46vh, 390px); overflow: auto; padding: 2px 12px 10px; }
+.runtime-formal[open] { border-color: #f9e2af55; background: rgba(249,226,175,.04); }
+.runtime-formal > summary { color: #f9e2af; }
 .runtime-formal-off { margin: 8px 0; color: var(--aly-muted, #a6adc8); font-size: 12px; }
 .runtime-submit { display: grid; gap: 8px; margin: 8px 0; padding: 8px; border-radius: 8px; background: rgba(255,255,255,.03); font-size: 12px; }
 .runtime-submit p { margin: 0; color: var(--aly-muted, #a6adc8); }
@@ -444,7 +480,7 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-formal-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; color: #f9e2af; font-size: 12px; }
 .runtime-formal-confirm button { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
 .runtime-formal small { display: block; color: var(--aly-muted, #a6adc8); font-size: 11px; margin-top: 4px; }
-.runtime-chat-log { display: flex; flex-direction: column; gap: 20px; min-height: 220px; padding: 12px 0; margin: 0; }
+.runtime-chat-log { display: flex; flex: 1; flex-direction: column; gap: 20px; min-height: 220px; padding: 12px 0; margin: 0; }
 .runtime-chat-empty { margin: auto; padding: 64px 0 40px; text-align: center; color: var(--text-secondary, #a6adc8); font-size: 22px; font-weight: 600; }
 .runtime-chat-message { display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }
 .runtime-chat-message.user { flex-direction: row-reverse; }
@@ -461,7 +497,8 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-row input { min-width: 0; flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--aly-border, #313244); background: #11111b; color: inherit; }
 .runtime-chat-row button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--aly-border, #313244); background: var(--aly-accent, #f5c2e7); color: #11111b; font-weight: 600; }
 .runtime-chat-row button:disabled { opacity: .5; }
-.runtime-chat-composer { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 2px; background: var(--bg-primary, #11111b); }
+.runtime-chat-dock { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 2px; background: var(--bg-primary, #11111b); }
+.runtime-chat-composer { padding: 0; }
 .runtime-chat-composer .runtime-chat-row { align-items: center; padding: 5px 5px 5px 14px; border: 1px solid var(--bg-divider, #313244); border-radius: 24px; background: var(--bg-container, #181825); }
 .runtime-chat-composer .runtime-chat-row input { border: 0; background: transparent; padding: 8px 0; min-height: 24px; }
 .runtime-chat-composer .runtime-chat-row button { height: 34px; min-width: 58px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--color-primary, #f5c2e7); }
