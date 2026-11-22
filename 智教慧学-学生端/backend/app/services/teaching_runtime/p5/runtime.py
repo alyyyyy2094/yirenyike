@@ -53,6 +53,7 @@ class P5TeachingRuntime(P4TeachingRuntime):
         if command.get("kind") == "formal":
             turn = await self._turn(state["student_id"], state["turn_id"])
             await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+            state = await self._sync_task_context(turn, state)
             return {
                 **state,
                 "phase": "decided",

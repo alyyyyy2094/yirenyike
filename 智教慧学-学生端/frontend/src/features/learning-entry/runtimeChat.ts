@@ -1,4 +1,5 @@
 import type { RuntimeCommand, RuntimeTurnSnapshot } from '@/api/teachingRuntime'
+import type { ShortestGraph, ShortestStep } from '@/api/workspaceConversation'
 
 export type RuntimeChatKind = 'auto' | 'note'
 
@@ -28,6 +29,21 @@ export interface RuntimeTaskContext {
   fieldInput?: 'integer' | null
 }
 
+export interface RuntimeToolResult {
+  type: string
+  label: string
+  sectionName?: string
+  title?: string
+  algorithm?: string
+  stepCount?: number
+  sourceCount?: number
+  exerciseCount?: number
+  runCount?: number
+  status?: string
+  graph?: ShortestGraph
+  trace?: ShortestStep[]
+}
+
 export interface RuntimeChatReply {
   text: string
   waiting: boolean
@@ -35,6 +51,7 @@ export interface RuntimeChatReply {
   waitPrompt: string
   error: string
   turnId: string
+  tool: RuntimeToolResult | null
 }
 
 /**
@@ -119,6 +136,40 @@ function artifactText(snapshot: RuntimeTurnSnapshot): string {
   return ''
 }
 
+const toolLabels: Record<string, string> = {
+  read_learning_evidence: '本人小节证据',
+  read_visible_source: '可见教材',
+  find_reference: '公开资料',
+  find_exercise: '练习题型',
+  simulate_example: '确定性演算',
+  compare_trace: '步骤核对',
+  list_resumable_runs: '可续接任务',
+}
+
+function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
+  const artifact = [...(snapshot.artifacts || [])].reverse().find(item => toolLabels[item.type])
+  if (!artifact) return null
+  const data = artifact.data || {}
+  const steps = Array.isArray(data.steps) ? data.steps.length : undefined
+  const graph = data.graph && typeof data.graph === 'object' ? data.graph as ShortestGraph : undefined
+  const trace = data.algorithm === 'shortest_path' && Array.isArray(data.steps)
+    ? data.steps as ShortestStep[] : undefined
+  return {
+    type: artifact.type,
+    label: toolLabels[artifact.type],
+    sectionName: typeof data.section_name === 'string' ? data.section_name : undefined,
+    title: typeof data.title === 'string' ? data.title : undefined,
+    algorithm: typeof data.algorithm === 'string' ? data.algorithm : undefined,
+    stepCount: steps,
+    sourceCount: Array.isArray(data.sources) ? data.sources.length : undefined,
+    exerciseCount: Array.isArray(data.exercises) ? data.exercises.length : undefined,
+    runCount: Array.isArray(data.runs) ? data.runs.length : undefined,
+    status: typeof data.status === 'string' ? data.status : undefined,
+    graph: graph && Array.isArray(graph.nodes) && Array.isArray(graph.edges) ? graph : undefined,
+    trace,
+  }
+}
+
 /**
  * 运行时回合 -> 学生可读回复。等待和错误分开返回，调用方不能把
  * “等待补充”当成答案，也不能把失败吞成空回复。
@@ -143,6 +194,7 @@ export function extractRuntimeReply(snapshot: RuntimeTurnSnapshot): RuntimeChatR
         ? String(message || (status === 'unknown' ? '效果未知，请刷新原任务核对' : '正式命令失败'))
         : '',
       turnId: snapshot.turn_id,
+      tool: null,
     }
   }
   return {
@@ -152,6 +204,7 @@ export function extractRuntimeReply(snapshot: RuntimeTurnSnapshot): RuntimeChatR
     waitPrompt: snapshot.wait?.prompt ?? '',
     error: error ? String(error.message || error.code || '运行时执行失败') : '',
     turnId: snapshot.turn_id,
+    tool: artifactTool(snapshot),
   }
 }
 

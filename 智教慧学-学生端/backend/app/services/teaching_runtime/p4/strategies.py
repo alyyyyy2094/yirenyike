@@ -48,7 +48,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "prerequisite": StrategySpec(
         "prerequisite", "补先修", ("tool", "expert", "propose", "wait", "finish"), True,
-        ("read_learning_evidence", "find_reference"), ("diagnosis", "planning"),
+        ("read_learning_evidence", "read_visible_source", "find_reference"), ("diagnosis", "planning"),
         "证据指向先修缺口时，先补先修而不是继续当前难点。",
     ),
     "practice": StrategySpec(

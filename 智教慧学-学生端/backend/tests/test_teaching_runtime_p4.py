@@ -5,18 +5,23 @@ from __future__ import annotations
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import settings
 from app.core.database import Base
 from app.models import Course, KgGraph, Student
+from app.models.learning_run import LearningRun
 from app.models.teaching_runtime import LearningExpertCall
-from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait
+from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand
 from app.services.teaching_runtime.p4.coordinator import CoordinatorError, validate_decision
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
-from app.services.teaching_runtime.p4.preflight import circular_queue_check_from_message
+from app.services.teaching_runtime.p4.preflight import (
+    circular_queue_check_from_message,
+    shortest_path_check_from_message,
+)
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
 from app.services.teaching_runtime.p4.state import (
     add_artifact,
@@ -25,6 +30,7 @@ from app.services.teaching_runtime.p4.state import (
     dump_state,
     empty_state,
     load_state,
+    model_state,
     upsert_hypothesis,
 )
 
@@ -424,3 +430,163 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.constraints[0].text, "按 C→B 自定义顺序")
         self.assertEqual(next(item for item in state.hypotheses if item.id == hypothesis.id).status, "stale")
         self.assertEqual(next(item for item in state.artifacts if item.artifact_id == artifact.artifact_id).status, "stale")
+
+    async def seed_run(self, run_id: str = "run-65", section_uid: str = "section-65",
+                       student: int = 101,
+                       goal: str = "6.5 最短路径 · 计算单源最短路径长度") -> None:
+        self.db.add(LearningRun(
+            id=run_id, stu_id=student, course_id=10, goal=goal,
+            scope=f"node:{section_uid}", minutes=20, kg_id=20,
+            node_name="6.5 最短路径", node_uid=section_uid,
+            status="active", phase="activities",
+        ))
+        await self.db.commit()
+
+    async def seed_stale_bfs_state(self, runtime, *, run_id: str = "run-old",
+                                   section_uid: str = "section-63") -> None:
+        context = await runtime._context(101, 10, lock=True)
+        state = empty_state()
+        state.run_id = run_id
+        state.section_uid = section_uid
+        state.goal.text = "带我学习bfs"
+        state.goal.scope = f"node:{section_uid}"
+        state.goal.status = "confirmed"
+        add_evidence(
+            state, kind="read_learning_evidence", ref=f"tool:read_learning_evidence:{section_uid}:0",
+            summary="BFS 旧证据", run_id=run_id, section_uid=section_uid,
+        )
+        context.teaching_state = dump_state(state)
+        context.teaching_version = 1
+        await self.db.commit()
+
+    async def test_task_context_resets_stale_topic_and_explicit_tool_finishes(self):
+        runtime = await self.runtime([])
+        await self.seed_run()
+        await self.seed_stale_bfs_state(runtime)
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="task-context-1",
+            run_id="run-65", section_uid="section-65",
+            command=RuntimeCommand(kind="find_reference", arguments={"query": "Dijkstra"}),
+        ))
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertEqual(self.coordinator.payloads, [])
+        self.assertTrue(any(item.type == "find_reference" for item in done.artifacts))
+        self.assertEqual(done.task_context["run_id"], "run-65")
+        saved = await runtime.teaching_state(101, 10)
+        self.assertEqual(saved["run_id"], "run-65")
+        self.assertEqual(saved["section_uid"], "section-65")
+        self.assertIn("6.5", saved["goal"]["text"])
+        self.assertFalse(any(item.get("section_uid") == "section-63" for item in saved["evidence"]))
+        page = await runtime.event_page(101, accepted.turn_id, 0)
+        self.assertTrue(any(
+            event["type"] == "teaching_state_updated"
+            and event["data"].get("kind") == "task_context_reset"
+            for event in page.events
+        ))
+
+    async def test_no_task_context_clears_previous_task_state(self):
+        runtime = await self.runtime([])
+        await self.seed_run()
+        await self.seed_stale_bfs_state(runtime)
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="task-context-none",
+            run_id=None, section_uid=None,
+            command=RuntimeCommand(kind="note", arguments={"text": "普通对话"}),
+        ))
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        saved = await runtime.teaching_state(101, 10)
+        self.assertIsNone(saved["run_id"])
+        self.assertIsNone(saved["section_uid"])
+        self.assertEqual(saved["goal"]["text"], "")
+        self.assertEqual(saved["evidence"], [])
+
+    async def test_explicit_tool_resume_finishes_without_coordinator(self):
+        runtime = await self.runtime([])
+        await self.seed_run()
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="task-context-resume",
+            run_id="run-65", section_uid="section-65",
+            command=RuntimeCommand(kind="find_reference", arguments={}),
+        ))
+        waited = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(waited.status.value, "waiting", waited.result)
+        self.assertIsNotNone(waited.wait)
+        self.assertEqual(waited.task_context["run_id"], "run-65")
+        resumed = await runtime.resume_wait(101, waited.wait.wait_id, ResumeRuntimeWait(
+            request_id="task-context-resume-answer", answer="Dijkstra",
+        ))
+        done = await runtime.run_turn(resumed.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertEqual(self.coordinator.payloads, [])
+        self.assertTrue(any(item.type == "find_reference" for item in done.artifacts))
+        self.assertEqual(done.task_context["run_id"], "run-65")
+
+    async def test_task_context_rejects_other_students_run(self):
+        runtime = await self.runtime([])
+        await self.seed_run("run-other", "section-65", student=102)
+        with self.assertRaises(HTTPException) as caught:
+            await runtime.accept_turn(101, AcceptRuntimeTurn(
+                course_id=10, request_id="task-context-other",
+                run_id="run-other", section_uid="section-65",
+            ))
+        self.assertEqual(caught.exception.status_code, 404)
+
+    def test_model_state_filters_cross_section_evidence(self):
+        state = empty_state()
+        state.run_id = "run-65"
+        state.section_uid = "section-65"
+        state.goal.text = "6.5 最短路径"
+        state.goal.scope = "node:section-65"
+        add_evidence(state, kind="old", ref="old", summary="BFS 旧证据",
+                     run_id="run-old", section_uid="section-63")
+        add_evidence(state, kind="current", ref="current", summary="Dijkstra 当前证据",
+                     run_id="run-65", section_uid="section-65")
+        evidence = model_state(state)["evidence"]
+        self.assertEqual([item["ref"] for item in evidence], ["current"])
+
+    def test_prerequisite_allows_read_visible_source(self):
+        state = empty_state()
+        state.goal.text = "6.5 最短路径"
+        state.goal.scope = "node:section-65"
+        add_evidence(state, kind="read_learning_evidence", ref="ev-1", summary="已有先修证据")
+        decision = TeachingDecision.model_validate({
+            "kind": "tool", "strategy": "prerequisite", "rationale": "先补先修",
+            "action": {"name": "read_visible_source", "arguments": {"section_uid": "section-65"}},
+        })
+        validate_decision(
+            decision, state=state, message="先补先修", available_tool_names={"read_visible_source"},
+            remaining={"tool_calls": 1, "expert_calls": 0, "steps": 1}, independent_check=False,
+            section_uid="section-65",
+        )
+
+    def test_shortest_path_preflight_parses_weighted_drawing_message(self):
+        check = shortest_path_check_from_message(
+            "用带权边 A-B 2、A-C 5、B-C 1，从 A 开始画 Dijkstra 到 C。"
+        )
+        self.assertIsNotNone(check)
+        self.assertEqual(check.start, "A")
+        self.assertEqual(check.target, "C")
+        self.assertEqual(check.weighted_edges, [("A", "B", 2), ("A", "C", 5), ("B", "C", 1)])
+        self.assertFalse(check.directed)
+        self.assertIsNone(shortest_path_check_from_message("讲讲 Dijkstra 的具体解法。"))
+        self.assertIsNone(shortest_path_check_from_message("A-B 2，画一下图。"))
+
+    async def test_shortest_path_drawing_preflights_to_graph_artifact(self):
+        runtime = await self.runtime([])
+        await self.seed_run()
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="shortest-draw",
+            run_id="run-65", section_uid="section-65",
+            message="用带权边 A-B 2、A-C 5、B-C 1，从 A 开始画 Dijkstra 到 C。",
+        ))
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertEqual(self.coordinator.payloads, [])
+        artifact = next(item for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(artifact.data["algorithm"], "shortest_path")
+        self.assertEqual(artifact.data["graph"]["start"], "A")
+        self.assertEqual(artifact.data["graph"]["target"], "C")
+        self.assertTrue(artifact.data["graph"]["edges"])
+        self.assertIn("Dijkstra", done.result["text"])

@@ -242,6 +242,14 @@ def simulate_example(args: ExampleInput) -> dict:
             "description": (
                 f"{method_name}；{'有向' if args.directed else '无向'}图；起点 {args.start}。"
             ),
+            "graph": {
+                "nodes": data.get("nodes", []),
+                "edges": [{"source": source, "target": target_vertex, "weight": weight}
+                          for source, target_vertex, weight in args.weighted_edges],
+                "start": args.start,
+                "target": args.target_vertex,
+                "directed": args.directed,
+            },
             **data,
         }
     if (args.capacity is not None or args.operations is not None or args.root is not None

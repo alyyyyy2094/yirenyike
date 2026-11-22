@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models.learning_run import LearnerCourseState, LearningWorkspaceContext
+from app.models.learning_run import LearnerCourseState, LearningRun, LearningWorkspaceContext
 from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningTurn
 from app.schemas.teaching_runtime import (
     AcceptRuntimeTurn,
@@ -116,6 +116,10 @@ class RuntimeGraphState(TypedDict, total=False):
     # P5：显式正式命令与效果摘要；不混入只读动作结果。
     formal_effect: dict[str, Any] | None
     formal_result: dict[str, Any] | None
+    # 任务上下文：run/section 是当前学习任务的权威范围；旧回合没有该字段。
+    task_context: dict[str, Any]
+    task_context_provided: bool
+    explicit_command: bool
 
 
 class RuntimeRunnerProtocol(Protocol):
@@ -268,6 +272,40 @@ class TeachingRuntime:
         except (ValueError, IndexError):
             raise problem(409, ErrorCode.INTERNAL, "会话课程标识损坏") from None
 
+    async def _validated_task_context(
+        self, student: int, course_id: int, body: AcceptRuntimeTurn,
+    ) -> tuple[dict[str, Any], bool]:
+        """校验前端带入的 run/section，返回权威任务上下文。
+
+        兼容旧客户端：完全没有传 run_id/section_uid 时不改变旧行为；显式传 null
+        表示“当前没有任务”，由 P4 在切换时清理旧教学状态。
+        """
+        provided = bool({"run_id", "section_uid"} & set(body.model_fields_set))
+        if not provided:
+            return {}, False
+        run_id = (body.run_id or "").strip()
+        section_uid = (body.section_uid or "").strip()
+        if not run_id:
+            if section_uid:
+                raise problem(422, ErrorCode.INPUT_INVALID, "section_uid 需要同时提供 run_id")
+            return {}, True
+        run = await self.db.get(LearningRun, run_id)
+        if run is None or int(run.stu_id) != int(student) or int(run.course_id) != int(course_id):
+            raise problem(404, ErrorCode.NOT_FOUND, "学习任务不存在或不属于当前学生")
+        actual_section = ""
+        if str(run.scope or "").startswith("node:"):
+            actual_section = str(run.scope)[5:]
+        if not actual_section:
+            actual_section = str(run.node_uid or "")
+        if section_uid and actual_section and section_uid != actual_section:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "section_uid 与当前学习任务不一致")
+        return {
+            "run_id": str(run.id),
+            "section_uid": section_uid or actual_section,
+            "goal": str(run.goal or ""),
+            "status": str(run.status or ""),
+        }, True
+
     async def accept_turn(self, student: int, body: AcceptRuntimeTurn) -> RuntimeTurnAccepted:
         if body.command is not None and body.command.kind == "formal" \
                 and not settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED:
@@ -310,6 +348,10 @@ class TeachingRuntime:
                 idempotent=True,
             )
 
+        task_context, task_context_provided = await self._validated_task_context(student, course_id, body)
+        payload["task_context"] = task_context
+        payload["task_context_provided"] = task_context_provided
+
         turn = LearningTurn(
             id=f"turn-{uuid4().hex[:24]}",
             stu_id=student,
@@ -348,7 +390,8 @@ class TeachingRuntime:
             )
         await self._event(
             turn, "turn_accepted",
-            {"kind": turn.kind, "message": body.message[:400], "command": turn.kind},
+            {"kind": turn.kind, "message": body.message[:400], "command": turn.kind,
+             "run_id": task_context.get("run_id"), "section_uid": task_context.get("section_uid")},
             context=context, commit=False,
         )
         await self.db.commit()
@@ -398,6 +441,7 @@ class TeachingRuntime:
             cancel_requested=bool(turn.cancel_requested),
             created_at=iso(turn.created_at),
             updated_at=iso(turn.updated_at),
+            task_context=dict((turn.input or {}).get("task_context") or {}),
         )
 
     async def teaching_state(self, student: int, course_id: int) -> dict:
@@ -526,6 +570,8 @@ class TeachingRuntime:
                 "answer_kind": body.answer_kind,
                 "structured_answer": body.structured_answer,
                 "approval": body.approval,
+                "task_context": dict((turn.input or {}).get("task_context") or {}),
+                "task_context_provided": bool((turn.input or {}).get("task_context_provided")),
             },
             wait_payload={"resume_from": wait_id},
             created_at=utcnow(),
@@ -839,6 +885,13 @@ class TeachingRuntime:
         )).scalars().first()
         snapshot = dict(prior.snapshot or {}) if prior and prior.snapshot else {}
         payload = dict(turn.input or {})
+        prior_task_context = dict(snapshot.get("task_context") or {})
+        task_context = dict(payload.get("task_context") or prior_task_context)
+        task_context_provided = payload.get("task_context_provided")
+        if task_context_provided is None:
+            task_context_provided = bool(snapshot.get("task_context_provided"))
+        command = payload.get("command") or snapshot.get("command")
+        wait_payload = dict(payload.get("wait_payload") or {})
         state: RuntimeGraphState = {
             **snapshot,
             "turn_id": turn.id,
@@ -846,12 +899,17 @@ class TeachingRuntime:
             "student_id": turn.stu_id,
             "course_id": self._course_id(turn),
             "message": str(payload.get("message", "")),
-            "command": payload.get("command"),
+            "command": command,
+            "task_context": task_context,
+            "task_context_provided": bool(task_context_provided),
+            "explicit_command": bool(
+                (command or {}).get("kind") not in (None, "auto", "note")
+            ) or bool(wait_payload.get("tool")),
             "resume": (
                 {"wait_id": payload.get("resume_from"), "answer": str(payload.get("message", "")),
                  "answer_kind": payload.get("answer_kind", "text"),
                  "structured_answer": payload.get("structured_answer"),
-                 "wait_payload": payload.get("wait_payload") or {}}
+                 "wait_payload": wait_payload}
                 if payload.get("resume_from") else None
             ),
             "revision": int(turn.revision or 0),

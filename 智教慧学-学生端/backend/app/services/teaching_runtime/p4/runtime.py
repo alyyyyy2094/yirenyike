@@ -41,6 +41,7 @@ from app.services.learning_example_algorithms import circular_queue_trace
 from app.services.teaching_runtime.p4.preflight import (
     CircularQueueCheck,
     circular_queue_check_from_message,
+    shortest_path_check_from_message,
     stack_operations_from_message,
 )
 from app.services.teaching_runtime.p4.state import (
@@ -49,7 +50,9 @@ from app.services.teaching_runtime.p4.state import (
     add_evidence,
     apply_condition_update,
     dump_state,
+    empty_state,
     load_state,
+    now_iso,
     public_state,
     set_strategy,
     upsert_hypothesis,
@@ -177,6 +180,60 @@ class P4TeachingRuntime(TeachingRuntime):
 
     # ------------------------------------------------------------------ 决策
 
+    async def _sync_task_context(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
+        """把当前 run/section 同步为教学状态权威范围；切换任务时清空旧主题。"""
+        if not state.get("task_context_provided"):
+            return state
+        task = dict(state.get("task_context") or {})
+        run_id = str(task.get("run_id") or "")
+        section_uid = str(task.get("section_uid") or "")
+        goal_text = str(task.get("goal") or "")
+        teaching = TeachingState.model_validate(state["teaching"])
+        reset = False
+        if run_id:
+            if teaching.run_id != run_id:
+                reset = True
+            elif section_uid and teaching.section_uid and teaching.section_uid != section_uid:
+                reset = True
+        elif teaching.run_id:
+            # 从任务回到无任务对话：不沿用上一任务的 BFS/Dijkstra 目标与证据。
+            reset = True
+
+        changed = False
+        if reset:
+            budget = teaching.budget
+            teaching = empty_state()
+            teaching.budget = budget
+            teaching.run_id = run_id or None
+            teaching.section_uid = section_uid or None
+            if run_id:
+                teaching.goal.text = goal_text
+                teaching.goal.scope = f"node:{section_uid}" if section_uid else ""
+                teaching.goal.status = "confirmed"
+                teaching.goal.confirmed_at = now_iso()
+                teaching.goal.version = 1
+            changed = True
+        elif run_id:
+            if section_uid and teaching.section_uid != section_uid:
+                teaching.section_uid = section_uid
+                changed = True
+            desired_scope = f"node:{section_uid}" if section_uid else teaching.goal.scope
+            if goal_text and (teaching.goal.text != goal_text or teaching.goal.scope != desired_scope):
+                teaching.goal.text = goal_text
+                teaching.goal.scope = desired_scope
+                teaching.goal.status = "confirmed"
+                teaching.goal.confirmed_at = teaching.goal.confirmed_at or now_iso()
+                changed = True
+
+        if changed:
+            state["teaching"] = dump_state(teaching)
+            await self._save_teaching(turn, state, event={
+                "kind": "task_context_reset" if reset else "task_context_synced",
+                "run_id": run_id or None,
+                "section_uid": section_uid or None,
+            })
+        return state
+
     async def _ensure_goal_scope(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
         """目标范围为空时做一次只读目标解析；只填工作状态，不创建任务。"""
         teaching = TeachingState.model_validate(state["teaching"])
@@ -215,9 +272,22 @@ class P4TeachingRuntime(TeachingRuntime):
             return await super().node_decide(state)
         turn = await self._turn(state["student_id"], state["turn_id"])
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+        state = await self._sync_task_context(turn, state)
         if state.get("tool_result") is not None or state.get("expert_result") is not None or state.get("tool_error") is not None:
+            if state.get("explicit_command"):
+                if state.get("tool_error") is not None:
+                    return {**state, "phase": "failed", "error": state["tool_error"]}
+                return self._finish_explicit(state)
             return await self._decide_after_observation(turn, state)
         command = state.get("command") or {"kind": "auto", "arguments": {}}
+        resume = state.get("resume")
+        wait_payload = dict((resume or {}).get("wait_payload") or {})
+        if resume and wait_payload.get("tool"):
+            merged = self._merge_resume(command, resume)
+            if merged.get("kind") == "wait_more":
+                return await self._wait_state(turn, state, merged)
+            command = merged
+            state = {**state, "command": command, "resume": None, "explicit_command": True}
         kind = command.get("kind") or "auto"
         # note/显式工具命令不需要目标范围解析；只有 auto 教学回合才解析，
         # 避免把“记录一条备注”也变成一次目标服务查询。
@@ -254,6 +324,23 @@ class P4TeachingRuntime(TeachingRuntime):
             decision = self._tool_decision(
                 "simulate_example",
                 {"algorithm": "stack", "stack_operations": stack_operations},
+                state,
+            )
+            return await self._decision_state(turn, state, decision)
+        shortest = shortest_path_check_from_message(message)
+        if shortest:
+            # 带权图 + 起点 + 画图/演示：确定性 Dijkstra，不让模型凭口算或沿用旧主题。
+            state = {**state, "explicit_command": True}
+            decision = self._tool_decision(
+                "simulate_example",
+                {
+                    "algorithm": "shortest_path",
+                    "weighted_edges": [list(edge) for edge in shortest.weighted_edges],
+                    "start": shortest.start,
+                    "target_vertex": shortest.target,
+                    "path_method": "dijkstra",
+                    "directed": shortest.directed,
+                },
                 state,
             )
             return await self._decision_state(turn, state, decision)
@@ -337,6 +424,17 @@ class P4TeachingRuntime(TeachingRuntime):
             "artifact": state.get("artifact"),
         }}
 
+    def _finish_explicit(self, state: RuntimeGraphState) -> RuntimeGraphState:
+        """显式只读命令执行完直接返回工具结果，不再进入协调者。"""
+        artifact = state.get("artifact")
+        text = str(state.get("text") or "").strip() or "只读动作已完成。"
+        return {**state, "phase": "decided", "decision": {
+            "kind": "finish", "text": text,
+            "artifact_type": (artifact or {}).get("type") or "tool_result",
+            "artifact_status": "validated",
+            "artifact": artifact,
+        }}
+
     def _finish_stack(self, state: RuntimeGraphState) -> RuntimeGraphState:
         steps = list((state.get("tool_result") or {}).get("steps") or [])
         lines = [f"{index}. {step.get('text', '')}" for index, step in enumerate(steps, 1)]
@@ -372,10 +470,13 @@ class P4TeachingRuntime(TeachingRuntime):
                 message = text
         independent_check = await self._independent_check(int(state["student_id"]), int(state["course_id"]))
         personalization = await self._personalization_enabled(int(state["student_id"]))
+        task_section = str((state.get("task_context") or {}).get("section_uid") or "")
+        section_uid = task_section or self._section_uid or (
+            teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None)
         payload = build_step_input(
             state=teaching, message=message, last_observation=state.get("last_observation"),
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),
-            section_uid=self._section_uid or (teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
+            section_uid=section_uid,
             independent_check=independent_check, remaining=remaining, repair_error=repair_error,
             personalization_enabled=personalization, finalize_only=finalize_only,
         )
@@ -423,8 +524,7 @@ class P4TeachingRuntime(TeachingRuntime):
                 normalize_decision(decision), state=teaching, message=message,
                 available_tool_names=set(ACTION_CATALOG),
                 remaining=self._remaining(state), independent_check=independent_check,
-                section_uid=self._section_uid or (
-                    teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
+                section_uid=section_uid,
                 finalize_only=finalize_only,
             )
         except CoordinatorError as exc:
@@ -572,14 +672,17 @@ class P4TeachingRuntime(TeachingRuntime):
         name = str((state.get("decision") or {}).get("name") or "tool")
         data = state.get("tool_result") or {}
         summary = str(state.get("text") or "")
-        ref = f"tool:{name}:{state.get('steps', 0)}"
+        task = state.get("task_context") or {}
+        run_id = str(task.get("run_id") or "") or None
+        section_uid = str(task.get("section_uid") or data.get("section_uid") or "") or None
+        ref = f"tool:{name}:{section_uid or 'course'}:{state.get('steps', 0)}"
         add_evidence(teaching, kind=name, ref=ref, summary=summary[:1200], data={
             key: value for key, value in data.items()
             if key in {
                 "section_uid", "section_name", "status", "source_count", "step_count",
                 "algorithm", "wpl", "target", "distance", "found", "rule",
             }
-        })
+        }, run_id=run_id, section_uid=section_uid)
         if name == "read_learning_evidence":
             errors = data.get("recent_errors") or []
             if errors and errors[0].get("attempt_id"):
@@ -594,11 +697,13 @@ class P4TeachingRuntime(TeachingRuntime):
                             f"{(learner.get('counts') or {}).get('verified_methods', 0)} 个。",
                     data={"facts": facts[:8], "counts": learner.get("counts") or {},
                           "personalization_enabled": learner.get("personalization_enabled", True)},
+                    run_id=run_id, section_uid=section_uid,
                 )
                 add_evidence(
                     teaching, kind="learner.observation", ref=f"learner:{turn.id}:hypotheses",
                     summary=f"观察假设 {len(hypotheses)} 条；这些不是掌握度结论。",
                     data={"hypotheses": hypotheses[:8], "unknowns": (learner.get("unknowns") or [])[:8]},
+                    run_id=run_id, section_uid=section_uid,
                 )
         state["teaching"] = dump_state(teaching)
         state["last_observation"] = {
@@ -678,9 +783,11 @@ class P4TeachingRuntime(TeachingRuntime):
         row.status = "running"
         await self.db.commit()
         try:
+            task_section = str((state.get("task_context") or {}).get("section_uid") or "")
             result = await self.experts.run(
                 student_id=turn.stu_id, course_id=self._course_id(turn),
-                section_uid=self._section_uid or (teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
+                section_uid=task_section or self._section_uid or (
+                    teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None),
                 turn_id=turn.id, execution_id=turn.execution_id, step_no=int(state.get("steps", 0)),
                 role=role, purpose=purpose, input_refs=list(decision.get("input_refs") or []),
                 question=str(decision.get("question") or ""), state=teaching,
@@ -719,8 +826,11 @@ class P4TeachingRuntime(TeachingRuntime):
         }, execution_id=turn.execution_id)
         proposal = result.proposal or {}
         summary = str(proposal.get("summary") or proposal.get("answer") or "")
+        task = state.get("task_context") or {}
         add_evidence(teaching, kind=f"expert:{role}", ref=f"expert:{result.expert_call_id}",
-                     summary=summary[:600], data={"status": result.status})
+                     summary=summary[:600], data={"status": result.status},
+                     run_id=str(task.get("run_id") or "") or None,
+                     section_uid=str(task.get("section_uid") or "") or None)
         for item in (proposal.get("hypotheses") or [])[:3]:
             if isinstance(item, dict) and item.get("claim"):
                 upsert_hypothesis(

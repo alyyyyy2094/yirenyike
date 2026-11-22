@@ -39,6 +39,9 @@ class AcceptRuntimeTurn(BaseModel):
     conversation_id: str | None = Field(default=None, min_length=1, max_length=64)
     message: str = Field(default="", max_length=4000)
     command: RuntimeCommand | None = None
+    # 当前学习任务上下文：前端从 runtimeTaskContext 带入，后端校验归属后作为本轮权威范围。
+    run_id: str | None = Field(default=None, max_length=64)
+    section_uid: str | None = Field(default=None, max_length=160)
     expected_revision: int | None = Field(default=None, ge=0)
     expected_teaching_version: int | None = Field(default=None, ge=0)
 
@@ -99,6 +102,8 @@ class RuntimeTurnSnapshot(BaseModel):
     teaching_state_version: int = Field(default=0, ge=0)
     strategy: str | None = None
     hypotheses: list[dict[str, Any]] = Field(default_factory=list)
+    # 当前任务上下文（run/section/goal）；旧回合为空。
+    task_context: dict[str, Any] = Field(default_factory=dict)
     # budget 是教学状态累计值；turn_budget 只统计本回合，成本对照必须读后者。
     budget: dict[str, Any] = Field(default_factory=dict)
     turn_budget: dict[str, Any] = Field(default_factory=dict)

@@ -32,6 +32,13 @@ export interface RuntimeArtifact {
   data: Record<string, unknown>
 }
 
+export interface RuntimeTaskBinding {
+  run_id?: string
+  section_uid?: string | null
+  goal?: string
+  status?: string
+}
+
 export interface RuntimeTurnSnapshot {
   conversation_id: string
   turn_id: string
@@ -54,6 +61,7 @@ export interface RuntimeTurnSnapshot {
   hypotheses: Array<Record<string, unknown>>
   budget: Record<string, number | null>
   expert_calls: Array<Record<string, unknown>>
+  task_context?: RuntimeTaskBinding
 }
 
 export interface RuntimeHypothesis {
@@ -75,6 +83,8 @@ export interface RuntimeConstraint {
 export interface RuntimeTeachingState {
   schema_version: string
   version: number
+  run_id?: string | null
+  section_uid?: string | null
   goal: Record<string, unknown>
   constraints: RuntimeConstraint[]
   evidence: Array<Record<string, unknown>>
@@ -227,6 +237,8 @@ export const teachingRuntimeApi = {
     request_id: string
     message?: string
     command?: RuntimeCommand
+    run_id?: string | null
+    section_uid?: string | null
     expected_revision?: number
     expected_teaching_version?: number
   }) => request.post<RuntimeTurnAccepted>(`${endpoint}/turns`, body, { timeout: 20000 }),

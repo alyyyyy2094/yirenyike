@@ -16,7 +16,9 @@ import {
   type RuntimeChatKind,
   type RuntimeFormalAction,
   type RuntimeTaskContext,
+  type RuntimeToolResult,
 } from './runtimeChat'
+import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vue'
 
 const props = defineProps<{
   courseId: number | null
@@ -34,6 +36,7 @@ interface ChatMessage {
   text: string
   at: string
   meta?: string
+  tool?: RuntimeToolResult | null
 }
 
 const messages = ref<ChatMessage[]>([])
@@ -98,13 +101,14 @@ function uid(): string {
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-function add(role: ChatMessage['role'], text: string, meta?: string) {
+function add(role: ChatMessage['role'], text: string, meta?: string, tool?: RuntimeToolResult | null) {
   messages.value.push({
     id: uid(),
     role,
     text,
     at: new Date().toISOString(),
     meta,
+    tool,
   })
   void nextTick(() => {
     if (log.value) log.value.scrollTop = log.value.scrollHeight
@@ -134,9 +138,9 @@ function present(snapshot: RuntimeTurnSnapshot) {
   } else if (reply.error) {
     error.value = reply.error
   } else if (reply.text) {
-    add('assistant', reply.text)
+    add('assistant', reply.text, undefined, reply.tool)
   } else {
-    add('assistant', '运行时已完成，但没有返回可展示文本。', '无文本结果')
+    add('assistant', '运行时已完成，但没有返回可展示文本。', '无文本结果', reply.tool)
   }
 }
 
@@ -157,6 +161,8 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
       request_id: runtimeRequestId('preview-chat'),
       message: label,
       command,
+      run_id: props.taskContext?.runId ?? null,
+      section_uid: props.taskContext?.sectionUid ?? null,
     })
     lastStatus.value = runtimeStatusLabel(accepted.status)
     const snapshot = await waitForTurn(accepted.turn_id)
@@ -320,6 +326,20 @@ watch(() => props.taskContext?.attemptId, () => {
         <div class="runtime-chat-bubble">
           <p>{{ item.text }}</p>
           <small v-if="item.meta">{{ item.meta }}</small>
+          <div v-if="item.tool" class="runtime-chat-tool">
+            <span class="runtime-chat-tool-kind">工具结果 · {{ item.tool.label }}</span>
+            <span v-if="item.tool.sectionName">{{ item.tool.sectionName }}</span>
+            <span v-if="item.tool.title">{{ item.tool.title }}</span>
+            <span v-if="item.tool.algorithm">算法：{{ item.tool.algorithm }}</span>
+            <span v-if="item.tool.stepCount != null">步骤：{{ item.tool.stepCount }} 步</span>
+            <span v-if="item.tool.sourceCount != null">来源：{{ item.tool.sourceCount }} 条</span>
+            <span v-if="item.tool.exerciseCount != null">题型：{{ item.tool.exerciseCount }} 条</span>
+            <span v-if="item.tool.runCount != null">可续接：{{ item.tool.runCount }} 条</span>
+            <span v-if="item.tool.status">状态：{{ item.tool.status }}</span>
+            <div v-if="item.tool.graph && item.tool.trace?.length" class="runtime-chat-drawing">
+              <ShortestPathDrawing :graph="item.tool.graph" :trace="item.tool.trace" />
+            </div>
+          </div>
         </div>
       </article>
     </div>
@@ -491,6 +511,9 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-message:not(.user) .runtime-chat-bubble { border-bottom-left-radius: 4px; }
 .runtime-chat-bubble p { margin: 0; line-height: 1.7; white-space: pre-wrap; }
 .runtime-chat-bubble small { display: block; margin-top: 4px; color: var(--text-secondary, #a6adc8); font-size: 11px; }
+.runtime-chat-tool { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; padding: 6px 9px; border: 1px solid var(--bg-divider, #313244); border-radius: 8px; background: rgba(255, 255, 255, .02); color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5; }
+.runtime-chat-tool-kind { color: var(--color-primary, #f5c2e7); font-weight: 600; }
+.runtime-chat-drawing { flex: 1 1 100%; min-width: 0; }
 .runtime-chat-error { color: #f38ba8; font-size: 13px; }
 .runtime-chat-wait { border-left: 3px solid #f9e2af; padding-left: 10px; margin: 8px 0; }
 .runtime-chat-row { display: flex; gap: 8px; }

@@ -119,3 +119,67 @@ def circular_queue_check_from_message(message: str) -> CircularQueueCheck | None
         capacity=capacity, operations=operations, old_capacity=old_capacity,
         checkpoint_step=checkpoint_step, checkpoint=checkpoint,
     )
+
+
+@dataclass(frozen=True)
+class ShortestPathCheck:
+    weighted_edges: list[tuple[str, str, int]]
+    start: str
+    target: str | None = None
+    directed: bool = False
+
+
+_WEIGHTED_EDGE = re.compile(
+    r"(?<![A-Za-z])([A-Z])\s*(?:-|–|—|→|->|=>|至|到)\s*([A-Z])\s*"
+    r"(?:[（(:=：]\s*|权重\s*|权值\s*|权\s*)?(\d{1,2})\s*[)）]?"
+)
+_DRAW_INTENT = re.compile(r"画|图|演示|演算|过程")
+_START_VERTEX = re.compile(
+    r"(?:从|起点|源点)\s*(?:是|为|：|:)?\s*([A-Z])(?=\s*(?:开始|出发|起|到|$|\s))"
+)
+_TARGET_VERTEX = re.compile(r"(?:到|终点|目标)\s*(?:是|为|：|:)?\s*([A-Z])(?![A-Za-z])")
+
+
+def shortest_path_check_from_message(message: str) -> ShortestPathCheck | None:
+    """识别“带权图 + 起点 + 画图/演示”并返回 Dijkstra 参数。
+
+    只有同时出现带权边、起点和绘图/演示意图才触发；不处理概念题或缺边表的请求。
+    """
+    text = unicodedata.normalize("NFKC", message or "")
+    if not _DRAW_INTENT.search(text):
+        return None
+    if "最短路径" not in text and "dijkstra" not in text.lower() and "带权" not in text:
+        return None
+    directed = "有向" in text and "无向" not in text
+    edges: list[tuple[str, str, int]] = []
+    for match in _WEIGHTED_EDGE.finditer(text):
+        source, target, weight = match.group(1), match.group(2), int(match.group(3))
+        if source == target or not 1 <= weight <= 99:
+            continue
+        edges.append((source, target, weight))
+    if not edges or len(edges) > 12:
+        return None
+    if not directed:
+        seen: set[tuple[str, str]] = set()
+        unique: list[tuple[str, str, int]] = []
+        for source, target, weight in edges:
+            key = tuple(sorted((source, target)))
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append((source, target, weight))
+        edges = unique
+    vertices = {vertex for source, target, _ in edges for vertex in (source, target)}
+    if len(vertices) > 6:
+        return None
+    start_match = _START_VERTEX.search(text)
+    if not start_match:
+        return None
+    start = start_match.group(1)
+    if start not in vertices:
+        return None
+    target_match = _TARGET_VERTEX.search(text)
+    target = target_match.group(1) if target_match else None
+    if target not in vertices:
+        target = None
+    return ShortestPathCheck(weighted_edges=edges, start=start, target=target, directed=directed)

@@ -47,6 +47,49 @@ describe('runtime chat adapter', () => {
     })).text).toBe('来自产物')
   })
 
+  it('extracts a compact tool result card from the artifact', () => {
+    const reply = extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'a2', type: 'read_visible_source', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [], data: {
+          section_name: '6.5 最短路径', title: '6.5 最短路径 · 教材', content: 'Dijkstra...',
+        },
+      }],
+    }))
+    expect(reply.tool).toEqual({
+      type: 'read_visible_source',
+      label: '可见教材',
+      sectionName: '6.5 最短路径',
+      title: '6.5 最短路径 · 教材',
+      algorithm: undefined,
+      stepCount: undefined,
+      sourceCount: undefined,
+      exerciseCount: undefined,
+      runCount: undefined,
+      status: undefined,
+    })
+    expect(JSON.stringify(reply.tool)).not.toContain('Dijkstra')
+  })
+
+  it('keeps shortest path graph and trace for drawing', () => {
+    const reply = extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'a3', type: 'simulate_example', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [], data: {
+          algorithm: 'shortest_path',
+          graph: {
+            nodes: ['A', 'B'], directed: false, start: 'A', target: 'B',
+            edges: [{ source: 'A', target: 'B', weight: 2 }],
+          },
+          steps: [{ label: '第 1 轮：确定 A', selected: 'A', changed: [], distances: { A: 0, B: 2 }, predecessors: { A: null, B: 'A' } }],
+        },
+      }],
+    }))
+    expect(reply.tool?.algorithm).toBe('shortest_path')
+    expect(reply.tool?.graph?.start).toBe('A')
+    expect(reply.tool?.trace).toHaveLength(1)
+  })
+
   it('keeps wait and error separate from answer text', () => {
     const waiting = extractRuntimeReply(snapshot({
       status: 'waiting',

@@ -39,6 +39,12 @@ let abortController: AbortController | null = null
 
 const goalText = computed(() => String(teachingState.value?.goal?.text || '尚未确认目标'))
 const goalScope = computed(() => String(teachingState.value?.goal?.scope || '未限定范围'))
+const taskBinding = computed(() => {
+  const run = teachingState.value?.run_id
+  const section = teachingState.value?.section_uid
+  if (!run && !section) return '未绑定任务'
+  return `${run || '无任务'} · ${section || '无小节'}`
+})
 const strategyIntent = computed(() => String(teachingState.value?.strategy?.intent || '—'))
 const strategyRationale = computed(() => String(teachingState.value?.strategy?.rationale || ''))
 const activeConstraints = computed(() => (teachingState.value?.constraints || []).filter((item) => item.active !== false))
@@ -435,6 +441,7 @@ onBeforeUnmount(() => abortController?.abort())
               <div>
                 <h2>教学状态 <span class="mono">v{{ teachingState.version }}</span></h2>
                 <p>{{ goalText }} · {{ goalScope }}</p>
+                <p class="hint">任务绑定：{{ taskBinding }}</p>
               </div>
               <span class="strategy-pill">{{ strategyIntent }}</span>
             </div>
