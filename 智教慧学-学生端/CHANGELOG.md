@@ -1,6 +1,8 @@
 # 更新日志
 
-- feat（2026-11-22）：默认入口迁移 Phase 2C-B：运行时面板接入核心正式写动作 help/replace/retry_practice/pause/resume/end；通过 `/rollout` 的 `formal_command_version` 门禁，未启用只显示说明，执行前二次确认，applied 后刷新任务，failed/unknown 不自动重放。业务库默认关闭；隔离库实测 pause/resume applied 并恢复 active；submit 仍走旧作答组件。
+- feat（2026-11-22）：默认入口迁移 Phase 2C-B：运行时预览面板接入 submit，按选择题/填空/树序遍历渲染答案表单，仍走 P5 正式命令、原判分和回执；错后补练通过 `lastAttemptId` 接住刚提交的练习 attempt。隔离库逐项 UI 走查 submit/help/replace/retry_practice/pause/resume/end，效果账本 9/9 applied、0 unknown/failed；排空返回 503 `RUNTIME_DRAINING`，回退到 P3/canary 0 后正式命令 403 `WRITE_NOT_ENABLED`，历史任务/效果/回合只读正常。前端 292 项、后端 1238 项/1 跳过、`vue-tsc` 与构建通过；临时学生 900/901/902 已清理，业务库和正式命令仍默认关闭。目标生产部署、多实例、弱网/跨设备与 Phase 3/4 未开始。
+
+- feat（2026-11-22）：默认入口迁移 Phase 2C-B：运行时面板接入核心正式写动作 help/replace/retry_practice/pause/resume/end；通过 `/rollout` 的 `formal_command_version` 门禁，未启用只显示说明，执行前二次确认，applied 后刷新任务，failed/unknown 不自动重放。业务库默认关闭；隔离库实测 pause/resume applied 并恢复 active；submit 当时仍走旧作答组件，同日已补验，见上一条。
 
 - feat（2026-11-22）：默认入口迁移 Phase 2C-A：运行时面板读取当前任务/活动/尝试/小节，提供“读本人证据、读可见教材、查可续接任务”只读动作；诊断/历史明确打开旧抽屉；求助/换题/提交/验证求助仍走旧组件，未开放正式写命令。Edge 1360×900 有任务走查通过。
 

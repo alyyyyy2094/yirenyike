@@ -37,12 +37,14 @@ const {
   diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, openDiagnosis, selectMobileTab,
   currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources, statusLabel,
   studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId,
+  view, activityOptions,
 } = workspace
 
 const runtimeTaskContext = computed(() => {
   const run = currentRun.value
   if (!run) return null
   const activity = currentActivity.value
+  const content = view.value?.content
   return {
     runId: run.id,
     goal: run.goal,
@@ -51,9 +53,15 @@ const runtimeTaskContext = computed(() => {
     activityTitle: activity?.title ?? null,
     activityMode: activity?.mode ?? null,
     attemptId: activity?.attempt?.id ?? null,
+    lastAttemptId: lastResult.value?.receipt.id ?? null,
     sectionUid: run.confirmed_goal?.plan.scope.section_uid ?? run.section_uid ?? null,
     runVersion: run.version,
     attemptVersion: null,
+    questionDescription: content?.question_description ?? null,
+    answerFormat: activity?.answer_format ?? null,
+    answerFields: content?.answer_fields ?? [],
+    answerOptions: activityOptions.value,
+    fieldInput: content?.field_input ?? null,
   }
 })
 

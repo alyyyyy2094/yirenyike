@@ -156,6 +156,24 @@ class P5TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         })
         self.assertEqual(start.target_ref(), "goal:goal-1:2")
 
+    async def test_formal_submit_dispatches_answer_and_expected_version(self):
+        command = FormalCommand.model_validate({
+            "action": "submit", "attempt_id": "attempt-1", "expected_version": 7, "answer": "C",
+        })
+        async with self.sessions() as db:
+            adapter = FormalCommandAdapter(db)
+            with patch.object(LearningRunService, "submit",
+                              new=AsyncMock(return_value={
+                                  "run": {"id": "run-p5", "status": "active", "version": 8},
+                                  "receipt": {"attempt_id": "attempt-1", "status": "synced", "correct": True},
+                                  "explanation": "已保存",
+                              })) as submit:
+                result = await adapter._dispatch(101, SimpleNamespace(), command, "effect-submit")
+            body = submit.await_args.args[3]
+            self.assertEqual(body.answer, "C")
+            self.assertEqual(body.expected_version, 7)
+            self.assertEqual(result["receipt"]["correct"], True)
+
     async def test_formal_start_uses_confirmed_route_and_original_goal(self):
         session = SimpleNamespace(id="goal-1", course_id=10, original_goal="复习中序遍历")
         confirmed = object()

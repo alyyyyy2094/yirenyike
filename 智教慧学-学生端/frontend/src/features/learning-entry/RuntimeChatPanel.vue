@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import {
   RuntimeApiError,
   runtimeRequestId,
@@ -12,6 +12,7 @@ import {
   formalCommandForAction,
   runtimeChatCommand,
   runtimeStatusLabel,
+  runtimeSubmitAnswer,
   type RuntimeChatKind,
   type RuntimeFormalAction,
   type RuntimeTaskContext,
@@ -48,6 +49,7 @@ const log = ref<HTMLElement | null>(null)
 const formalEnabled = ref(false)
 const formalPending = ref<RuntimeFormalAction | ''>('')
 const formalActions: Array<{ action: RuntimeFormalAction; label: string; needsAttempt: boolean }> = [
+  { action: 'submit', label: '提交答案', needsAttempt: true },
   { action: 'help', label: '求助', needsAttempt: true },
   { action: 'replace', label: '换验证题', needsAttempt: true },
   { action: 'retry_practice', label: '错后补练', needsAttempt: true },
@@ -55,6 +57,39 @@ const formalActions: Array<{ action: RuntimeFormalAction; label: string; needsAt
   { action: 'resume', label: '继续任务', needsAttempt: false },
   { action: 'end', label: '结束任务', needsAttempt: false },
 ]
+const submitChoice = ref('')
+const submitFields = reactive<Record<string, string>>({})
+const submitTreeOrder = ref('')
+const submitText = ref('')
+const submitAnswer = computed(() => {
+  const context = props.taskContext
+  if (!context) return ''
+  return runtimeSubmitAnswer(context, {
+    choice: submitChoice.value,
+    fields: submitFields,
+    treeOrder: submitTreeOrder.value,
+    text: submitText.value,
+  })
+})
+const submitFieldLabels = computed(() => props.taskContext?.answerFields ?? [])
+const submitOptions = computed(() => props.taskContext?.answerOptions ?? [])
+const submitReady = computed(() => {
+  const context = props.taskContext
+  if (!context) return false
+  if (context.answerFormat === 'fields' && submitFieldLabels.value.length) {
+    return submitFieldLabels.value.every(label => (submitFields[label] ?? '').trim())
+  }
+  if (context.answerFormat === 'tree_order') return !!submitTreeOrder.value.trim()
+  if (submitOptions.value.length) return !!submitChoice.value
+  return !!submitText.value.trim()
+})
+
+function clearSubmitAnswer() {
+  submitChoice.value = ''
+  for (const label of Object.keys(submitFields)) delete submitFields[label]
+  submitTreeOrder.value = ''
+  submitText.value = ''
+}
 
 function uid(): string {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -203,6 +238,7 @@ function reset() {
   waitPrompt.value = ''
   lastStatus.value = ''
   formalPending.value = ''
+  clearSubmitAnswer()
 }
 
 async function loadFormalRollout() {
@@ -222,6 +258,14 @@ function formalLabel(action: RuntimeFormalAction): string {
   return formalActions.find(item => item.action === action)?.label || action
 }
 
+function formalAttemptAvailable(action: RuntimeFormalAction): boolean {
+  const context = props.taskContext
+  if (!context) return false
+  return action === 'retry_practice'
+    ? !!(context.attemptId || context.lastAttemptId)
+    : !!context.attemptId
+}
+
 function requestFormal(action: RuntimeFormalAction) {
   if (!formalEnabled.value || busy.value) return
   formalPending.value = action
@@ -231,14 +275,19 @@ async function executeFormal() {
   const action = formalPending.value
   const context = props.taskContext
   if (!action || !context || busy.value) return
-  const command = formalCommandForAction(action, context)
+  const command = formalCommandForAction(action, context, action === 'submit' ? submitAnswer.value : null)
   formalPending.value = ''
   if (!command) {
-    error.value = '当前活动没有可用的作答尝试，无法执行该操作。'
+    error.value = action === 'submit'
+      ? '请先按当前题型填写完整答案，再提交。'
+      : '当前活动没有可用的作答尝试，无法执行该操作。'
     return
   }
   const ok = await runCommand(command, `正式操作：${formalLabel(action)}`)
-  if (ok) emit('taskChanged')
+  if (ok) {
+    if (action === 'submit') clearSubmitAnswer()
+    emit('taskChanged')
+  }
 }
 
 onMounted(loadFormalRollout)
@@ -246,6 +295,10 @@ watch(() => props.courseId, () => {
   reset()
   formalEnabled.value = false
   void loadFormalRollout()
+})
+watch(() => props.taskContext?.attemptId, () => {
+  formalPending.value = ''
+  clearSubmitAnswer()
 })
 </script>
 
@@ -277,7 +330,7 @@ watch(() => props.courseId, () => {
         <button type="button" :disabled="!props.taskContext.attemptId" @click="openDiagnosis">打开诊断</button>
         <button type="button" @click="openHistory">打开任务历史</button>
       </div>
-      <small>这些是运行时只读动作或旧工作台抽屉；求助/换题/提交等写动作仍不在这里放开。</small>
+      <small>这些是只读动作或旧工作台抽屉；正式写入需在下方开关开启后显式确认。</small>
     </section>
 
     <details v-if="props.taskContext" class="runtime-formal">
@@ -291,13 +344,39 @@ watch(() => props.courseId, () => {
             v-for="item in formalActions"
             :key="item.action"
             type="button"
-            :disabled="busy || (item.needsAttempt && !props.taskContext.attemptId)"
+            :disabled="busy || (item.needsAttempt && !formalAttemptAvailable(item.action))"
             @click="requestFormal(item.action)"
           >{{ item.label }}</button>
         </div>
+        <div v-if="formalPending === 'submit'" class="runtime-submit">
+          <p v-if="props.taskContext.questionDescription">{{ props.taskContext.questionDescription }}</p>
+          <template v-if="props.taskContext.answerFormat === 'fields' && submitFieldLabels.length">
+            <label v-for="label in submitFieldLabels" :key="label">
+              <span>{{ props.taskContext.fieldInput === 'integer' ? label : label + ' 的编码' }}</span>
+              <input v-model="submitFields[label]" type="text" :inputmode="props.taskContext.fieldInput === 'integer' ? 'numeric' : 'text'"
+                :maxlength="props.taskContext.fieldInput === 'integer' ? 2 : 16" autocomplete="off" :disabled="busy">
+            </label>
+          </template>
+          <label v-else-if="props.taskContext.answerFormat === 'tree_order'">
+            <span>访问顺序（用英文逗号分隔）</span>
+            <input v-model="submitTreeOrder" type="text" autocomplete="off" :disabled="busy"
+              placeholder="例如 A,B,C">
+          </label>
+          <template v-else-if="submitOptions.length">
+            <label v-for="option in submitOptions" :key="option.key" class="runtime-submit-option">
+              <input v-model="submitChoice" type="radio" name="runtime-submit-answer" :value="option.key" :disabled="busy">
+              <span>{{ option.key }}. {{ option.text }}</span>
+            </label>
+          </template>
+          <label v-else>
+            <span>答案</span>
+            <input v-model="submitText" type="text" autocomplete="off" :disabled="busy">
+          </label>
+        </div>
         <div v-if="formalPending" class="runtime-formal-confirm" role="alert">
-          <span>确认执行“{{ formalLabel(formalPending) }}”？会走原任务/作答账本。</span>
-          <button type="button" :disabled="busy" @click="executeFormal">确认</button>
+          <span v-if="formalPending === 'submit'">确认提交答案？会走原判分和回执账本。</span>
+          <span v-else>确认执行“{{ formalLabel(formalPending) }}”？会走原任务/作答账本。</span>
+          <button type="button" :disabled="busy || (formalPending === 'submit' && !submitReady)" @click="executeFormal">确认</button>
           <button type="button" :disabled="busy" @click="formalPending = ''">取消</button>
         </div>
       </template>
@@ -366,6 +445,12 @@ watch(() => props.courseId, () => {
 .runtime-formal { border: 1px solid #f9e2af55; border-radius: 10px; padding: 8px 10px; margin-top: 8px; background: rgba(249,226,175,.04); }
 .runtime-formal summary { cursor: pointer; font-size: 12px; color: #f9e2af; }
 .runtime-formal-off { margin: 8px 0; color: var(--aly-muted, #a6adc8); font-size: 12px; }
+.runtime-submit { display: grid; gap: 8px; margin: 8px 0; padding: 8px; border-radius: 8px; background: rgba(255,255,255,.03); font-size: 12px; }
+.runtime-submit p { margin: 0; color: var(--aly-muted, #a6adc8); }
+.runtime-submit label { display: grid; gap: 4px; }
+.runtime-submit label span { overflow-wrap: anywhere; }
+.runtime-submit input[type="text"] { padding: 7px 9px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: #11111b; color: inherit; }
+.runtime-submit-option { display: flex !important; align-items: flex-start; gap: 6px; }
 .runtime-formal-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; color: #f9e2af; font-size: 12px; }
 .runtime-formal-confirm button { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
 .runtime-formal small { display: block; color: var(--aly-muted, #a6adc8); font-size: 11px; margin-top: 4px; }

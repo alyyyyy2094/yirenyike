@@ -2,7 +2,12 @@ import type { RuntimeCommand, RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 
 export type RuntimeChatKind = 'auto' | 'note'
 
-export type RuntimeFormalAction = 'help' | 'replace' | 'retry_practice' | 'pause' | 'resume' | 'end'
+export type RuntimeFormalAction = 'submit' | 'help' | 'replace' | 'retry_practice' | 'pause' | 'resume' | 'end'
+
+export interface RuntimeAnswerOption {
+  key: string
+  text: string
+}
 
 export interface RuntimeTaskContext {
   runId: string
@@ -12,9 +17,15 @@ export interface RuntimeTaskContext {
   activityTitle: string | null
   activityMode: string | null
   attemptId: string | null
+  lastAttemptId?: string | null
   sectionUid: string | null
   runVersion: number
   attemptVersion: number | null
+  questionDescription?: string | null
+  answerFormat?: 'fields' | 'tree_order' | null
+  answerFields?: string[]
+  answerOptions?: RuntimeAnswerOption[]
+  fieldInput?: 'integer' | null
 }
 
 export interface RuntimeChatReply {
@@ -33,14 +44,33 @@ export interface RuntimeChatReply {
 export function formalCommandForAction(
   action: RuntimeFormalAction,
   context: RuntimeTaskContext,
+  answer: string | null = null,
 ): RuntimeCommand | null {
-  if (['help', 'replace', 'retry_practice'].includes(action)) {
+  if (action === 'submit') {
     if (!context.attemptId) return null
+    const value = (answer ?? '').trim()
+    if (!value) return null
     return {
       kind: 'formal',
       arguments: {
         action,
         attempt_id: context.attemptId,
+        expected_version: context.runVersion,
+        answer: value,
+      },
+    }
+  }
+  if (['help', 'replace', 'retry_practice'].includes(action)) {
+    // 错后补练跟在已提交的练习结果后面，此时当前活动可能已切到下一道验证题。
+    const attemptId = action === 'retry_practice'
+      ? (context.lastAttemptId || context.attemptId)
+      : context.attemptId
+    if (!attemptId) return null
+    return {
+      kind: 'formal',
+      arguments: {
+        action,
+        attempt_id: attemptId,
         expected_version: context.runVersion,
       },
     }
@@ -53,6 +83,23 @@ export function formalCommandForAction(
       expected_version: context.runVersion,
     },
   }
+}
+
+/**
+ * 按旧作答组件的口径拼提交答案：填空/循环队列/树按逗号分隔，选择题用选项键，
+ * 其余自由输入原样提交。只负责格式，判分仍由原服务完成。
+ */
+export function runtimeSubmitAnswer(
+  context: RuntimeTaskContext,
+  input: { choice?: string; fields?: Record<string, string>; treeOrder?: string; text?: string },
+): string {
+  const labels = context.answerFields ?? []
+  if (context.answerFormat === 'fields' && labels.length) {
+    return labels.map(label => (input.fields?.[label] ?? '').trim()).join(',')
+  }
+  if (context.answerFormat === 'tree_order') return (input.treeOrder ?? '').trim()
+  if ((context.answerOptions ?? []).length) return (input.choice ?? '').trim()
+  return (input.text ?? '').trim()
 }
 
 export function runtimeChatCommand(kind: RuntimeChatKind, text: string) {
