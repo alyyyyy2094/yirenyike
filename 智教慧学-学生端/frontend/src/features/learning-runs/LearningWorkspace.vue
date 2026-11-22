@@ -24,10 +24,15 @@ import { learningWorkspaceKey } from './workspaceContext'
 import { useLearningWorkspace } from './useLearningWorkspace'
 import { useWorkspaceConversation } from './useWorkspaceConversation'
 import RuntimeChatPanel from '@/features/learning-entry/RuntimeChatPanel.vue'
+import { runtimeEntryForAssignedVersion } from '@/features/learning-entry/entry'
+import { teachingRuntimeApi } from '@/api/teachingRuntime'
 import { listWorkspaceSections, type WorkspaceSection } from '@/api/learningDiscussion'
 import './learningWorkspace.css'
 
-const props = withDefaults(defineProps<{ runtimePreview?: boolean }>(), { runtimePreview: false })
+const props = withDefaults(defineProps<{
+  runtimePreview?: boolean
+  autoEntry?: boolean
+}>(), { runtimePreview: false, autoEntry: false })
 
 const workspace = useLearningWorkspace()
 provide(learningWorkspaceKey, workspace)
@@ -39,6 +44,23 @@ const {
   studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId,
   view, activityOptions,
 } = workspace
+
+// 灰度入口：显式 runtime/legacy 优先；auto 由后端 /rollout 的稳定分桶决定。
+const autoRuntime = ref(false)
+const runtimeActive = computed(() => props.runtimePreview || autoRuntime.value)
+watch([courseId, () => props.autoEntry], async ([id, auto]) => {
+  if (!auto || !id) {
+    autoRuntime.value = false
+    return
+  }
+  try {
+    const rollout = await teachingRuntimeApi.rollout(id)
+    autoRuntime.value = runtimeEntryForAssignedVersion(rollout.assigned_version)
+  } catch {
+    // 读取失败时安全回退旧工作台；不把失败当成新版已放量。
+    autoRuntime.value = false
+  }
+}, { immediate: true })
 
 const runtimeTaskContext = computed(() => {
   const run = currentRun.value
@@ -279,7 +301,10 @@ onBeforeUnmount(() => {
         <div class="conversation-heading-inner">
           <div class="conversation-title">
             <h1 tabindex="-1" :title="goalTitle">{{ goalTitle }}</h1>
-            <span v-if="props.runtimePreview" class="ws-badge accent">运行时预览</span>
+            <span v-if="props.runtimePreview" class="ws-badge accent">新版工作台</span>
+            <span v-else-if="props.autoEntry" class="ws-badge" :class="{ accent: runtimeActive }">
+              {{ runtimeActive ? '新版' : '旧版' }}
+            </span>
             <span v-if="currentRun" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
               {{ statusLabel(currentRun) }}
             </span>
@@ -292,7 +317,7 @@ onBeforeUnmount(() => {
               aria-controls="conversation-route-panel" :aria-expanded="mobileTab === 'route'" @click="showConversationRoute">
               <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '路线' }}
             </button>
-            <button v-if="props.runtimePreview" class="ws-btn" @click="showLegacyFeed = !showLegacyFeed">
+            <button v-if="runtimeActive" class="ws-btn" @click="showLegacyFeed = !showLegacyFeed">
               {{ showLegacyFeed ? '收起旧记录' : '旧对话/记录' }}
             </button>
             <button class="ws-btn" @click="openHistory"><History :size="14" />历史</button>
@@ -301,7 +326,7 @@ onBeforeUnmount(() => {
       </header>
       <div class="conversation-scroll">
       <RuntimeChatPanel
-        v-if="props.runtimePreview"
+        v-if="runtimeActive"
         :course-id="courseId"
         :task-context="runtimeTaskContext"
         @open-history="openHistory"
@@ -359,14 +384,14 @@ onBeforeUnmount(() => {
 
       <div v-else-if="currentRun || !requestedTask" class="conversation-grid">
         <section class="conversation-thread" aria-label="学习对话">
-          <div v-if="!props.runtimePreview && !currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-welcome">
+          <div v-if="!runtimeActive && !currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-welcome">
             <span class="conversation-avatar"><Sparkles :size="21" /></span>
             <div>
               <h2>今天想学什么？</h2>
               <p>可以问一个知识点、做一道自测，也可以说出你的学习目标。</p>
             </div>
           </div>
-          <div v-if="!props.runtimePreview && !currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-starters" aria-label="示例目标">
+          <div v-if="!runtimeActive && !currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-starters" aria-label="示例目标">
             <button v-for="item in starters" :key="item.goal" type="button" :disabled="composerBlocked"
               @click="fill(item.goal)">
               <strong>{{ item.title }}</strong>
@@ -441,7 +466,7 @@ onBeforeUnmount(() => {
               </li>
             </ul>
           </details>
-          <div v-if="!props.runtimePreview || showLegacyFeed" ref="conversationMessages" class="conversation-feed">
+          <div v-if="!runtimeActive || showLegacyFeed" ref="conversationMessages" class="conversation-feed">
             <p v-if="historyFailed" class="ws-note" role="alert">
               未能读取上次对话。<button type="button" class="ws-btn" @click="loadHistory">重试</button>
             </p>
@@ -530,7 +555,7 @@ onBeforeUnmount(() => {
       </div>
       </div>
 
-    <div v-if="(!requestedTask || currentRun) && (!(props.runtimePreview && currentRun) || showLegacyFeed)" class="conversation-composer-wrap">
+    <div v-if="(!requestedTask || currentRun) && (!(runtimeActive && currentRun) || showLegacyFeed)" class="conversation-composer-wrap">
       <form class="conversation-composer" aria-label="学习对话输入框" @submit.prevent="submitMessage()">
         <div v-if="helpRequest" class="conversation-help" role="alert">
           <p>继续求助会把当前题记为受助。看完讲解后，可以输入「给我一道新题」继续独立验证。</p>

@@ -12,5 +12,8 @@ const entry = computed(() => resolveLearningEntry(
 </script>
 
 <template>
-  <LearningWorkspace :runtime-preview="entry === 'runtime'" />
+  <LearningWorkspace
+    :runtime-preview="entry === 'runtime'"
+    :auto-entry="entry === 'auto'"
+  />
 </template>

@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-22）：Phase 3 灰度与 Phase 4 默认入口：前端无显式 `entry` 时改为 `auto`，按后端 `/rollout` 稳定分桶进入新版/旧版；页头显示“新版/旧版”，`?entry=legacy` 回退、`?entry=runtime` 强制新版。本机业务 `chuma` + `:8006`/`:8008` 先 10%（951 新版、66 旧版）再 100%（66 默认新版），仅发 1 个只读 note 回合并清理；旧任务可读，未执行正式写动作。`.env` 运行时开关/canary 不入库；目标生产主机、多主机滚动、弱网/真机与旧工作台删除未开始。前端 293 项、`vue-tsc`、构建通过。
+
 - feat（2026-11-22）：Phase 3 目标环境预检：新增 `GET /ready`（数据库、`alembic_version` 与运行时表检查，失败 503）与 `backend/tools/check_phase3_target.py`（默认只读；可选只读 note 回合验证多实例受理、幂等、分桶、排空）。本机 `chuma_p4_verify` + `:8007`/`:8009` 双实例完成 50% 分桶一致、8/8 跨实例回合、跨实例幂等、混合排空 503、P3 回退 403 与历史回合双实例只读；事件 72 条连续、0 重复、0 在途。业务 `:8006` 已重启加载 `/ready`，正式命令仍默认关闭；真实目标主机/LB/TLS、多主机滚动、弱网/真机、前端灰度入口和 Phase 3 灰度未开始。
 
 - feat（2026-11-22）：默认入口迁移 Phase 2C-B：运行时预览面板接入 submit，按选择题/填空/树序遍历渲染答案表单，仍走 P5 正式命令、原判分和回执；错后补练通过 `lastAttemptId` 接住刚提交的练习 attempt。隔离库逐项 UI 走查 submit/help/replace/retry_practice/pause/resume/end，效果账本 9/9 applied、0 unknown/failed；排空返回 503 `RUNTIME_DRAINING`，回退到 P3/canary 0 后正式命令 403 `WRITE_NOT_ENABLED`，历史任务/效果/回合只读正常。前端 292 项、后端 1238 项/1 跳过、`vue-tsc` 与构建通过；临时学生 900/901/902 已清理，业务库和正式命令仍默认关闭。目标生产部署、多实例、弱网/跨设备与 Phase 3/4 未开始。

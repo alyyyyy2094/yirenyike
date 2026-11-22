@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   RuntimeApiError,
   runtimeRequestId,
@@ -22,6 +23,7 @@ const props = defineProps<{
   courseId: number | null
   taskContext?: RuntimeTaskContext | null
 }>()
+const route = useRoute()
 const emit = defineEmits<{
   openHistory: []
   openDiagnosis: [attemptId: string]
@@ -71,6 +73,10 @@ const submitAnswer = computed(() => {
     text: submitText.value,
   })
 })
+const legacyLink = computed(() => ({
+  path: '/student/plan',
+  query: { ...route.query, entry: 'legacy' },
+}))
 const submitFieldLabels = computed(() => props.taskContext?.answerFields ?? [])
 const submitOptions = computed(() => props.taskContext?.answerOptions ?? [])
 const submitReady = computed(() => {
@@ -306,15 +312,15 @@ watch(() => props.taskContext?.attemptId, () => {
   <section class="runtime-chat" aria-label="运行时对话预览">
     <header class="runtime-chat-head">
       <div>
-        <p class="runtime-chat-eyebrow">Phase 1 预览</p>
-        <h2>运行时对话</h2>
-        <p class="runtime-chat-sub">预览中旧主对话记录默认隐藏；学习目标输入框保留在下方，任务内旧记录可点右上角“旧对话/记录”，目标、路线、阅读、练习和验证仍由旧工作台负责。</p>
+        <p class="runtime-chat-eyebrow">教学运行时</p>
+        <h2>新版学习助手</h2>
+        <p class="runtime-chat-sub">新版工作台以运行时对话为主；学习目标输入框保留在下方，旧记录可点右上角“旧对话/记录”，目标、路线、阅读、练习和验证仍由学习工作台负责。</p>
       </div>
       <div class="runtime-chat-actions">
         <span class="runtime-chat-status" role="status">{{ busy ? '执行中…' : (lastStatus || '待发送') }}</span>
         <router-link class="runtime-chat-link" to="/student/runtime">调试页</router-link>
-        <router-link class="runtime-chat-link" to="/student/plan?entry=legacy">退出预览</router-link>
-        <button type="button" class="runtime-chat-icon" title="清空本次预览" @click="reset">清空</button>
+        <router-link class="runtime-chat-link" :to="legacyLink">切回旧版</router-link>
+        <button type="button" class="runtime-chat-icon" title="清空本次对话" @click="reset">清空</button>
       </div>
     </header>
 
@@ -334,7 +340,7 @@ watch(() => props.taskContext?.attemptId, () => {
     </section>
 
     <details v-if="props.taskContext" class="runtime-formal">
-      <summary>正式任务操作（P5，写原账本）</summary>
+      <summary>正式任务操作（写原账本）</summary>
       <p v-if="!formalEnabled" class="runtime-formal-off">
         正式命令未启用（需 `TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED=true`）；当前只能走旧活动按钮。
       </p>
@@ -414,7 +420,7 @@ watch(() => props.taskContext?.attemptId, () => {
         <button type="submit" :disabled="busy || !draft.trim() || !courseId">发送</button>
       </div>
       <small>
-        当前课程：{{ courseId ?? '未选择' }}。运行时开关未开启时，回复可能是只读安全回执。
+        当前课程：{{ courseId ?? '未选择' }}。新版能力按服务端开关生效，失败不会冒充完成。
       </small>
     </form>
   </section>
