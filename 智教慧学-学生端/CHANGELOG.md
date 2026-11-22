@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-22）：默认入口迁移 Phase 2A：`?entry=runtime` 隐藏旧欢迎语、旧对话记录和旧对话输入，运行时面板成为预览主对话；无任务时保留旧学习目标输入，有任务时保留目标卡、路线、阅读/练习/验证。前端 288 项、`vue-tsc`、构建、Edge 1360×900 走查通过；默认入口未切换，2B 任务内辅导/诊断/历史对齐未开始。
+
 - feat（2026-11-22）：默认入口迁移 Phase 1：`?entry=runtime` 在旧工作台内显示运行时对话面板（`RuntimeChatPanel`），支持 auto/note、等待恢复、错误/超时提示；面板只发只读回合，不建任务/不判分/不写掌握度。默认入口仍是旧工作台，前端 288 项、`vue-tsc`、构建通过。
 
 - feat（2026-11-22）：默认入口迁移 Phase 0：新增 `StudentPlanEntry` 与 `entry.ts`，`/student/plan` 默认仍走旧工作台，`?entry=runtime` 或 `VITE_LEARNING_ENTRY=runtime` 才进入运行时预览；运行时预览页增加返回旧工作台链接。前端 284 项、`vue-tsc`、构建通过；默认入口未切换、旧工作台未删除。

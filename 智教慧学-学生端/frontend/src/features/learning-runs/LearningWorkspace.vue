@@ -314,14 +314,14 @@ onBeforeUnmount(() => {
 
       <div v-else-if="currentRun || !requestedTask" class="conversation-grid">
         <section class="conversation-thread" aria-label="学习对话">
-          <div v-if="!currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-welcome">
+          <div v-if="!props.runtimePreview && !currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-welcome">
             <span class="conversation-avatar"><Sparkles :size="21" /></span>
             <div>
               <h2>今天想学什么？</h2>
               <p>可以问一个知识点、做一道自测，也可以说出你的学习目标。</p>
             </div>
           </div>
-          <div v-if="!currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-starters" aria-label="示例目标">
+          <div v-if="!props.runtimePreview && !currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-starters" aria-label="示例目标">
             <button v-for="item in starters" :key="item.goal" type="button" :disabled="composerBlocked"
               @click="fill(item.goal)">
               <strong>{{ item.title }}</strong>
@@ -396,7 +396,7 @@ onBeforeUnmount(() => {
               </li>
             </ul>
           </details>
-          <div ref="conversationMessages" class="conversation-feed">
+          <div v-if="!props.runtimePreview" ref="conversationMessages" class="conversation-feed">
             <p v-if="historyFailed" class="ws-note" role="alert">
               未能读取上次对话。<button type="button" class="ws-btn" @click="loadHistory">重试</button>
             </p>
@@ -485,7 +485,7 @@ onBeforeUnmount(() => {
       </div>
       </div>
 
-    <div v-if="!requestedTask || currentRun" class="conversation-composer-wrap">
+    <div v-if="(!requestedTask || currentRun) && !(props.runtimePreview && currentRun)" class="conversation-composer-wrap">
       <form class="conversation-composer" aria-label="学习对话输入框" @submit.prevent="submitMessage()">
         <div v-if="helpRequest" class="conversation-help" role="alert">
           <p>继续求助会把当前题记为受助。看完讲解后，可以输入「给我一道新题」继续独立验证。</p>

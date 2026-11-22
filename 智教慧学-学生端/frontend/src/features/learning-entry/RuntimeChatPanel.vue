@@ -152,7 +152,7 @@ watch(() => props.courseId, () => reset())
       <div>
         <p class="runtime-chat-eyebrow">Phase 1 预览</p>
         <h2>运行时对话</h2>
-        <p class="runtime-chat-sub">只读对话；目标、路线、阅读、练习和验证仍由旧工作台负责。</p>
+        <p class="runtime-chat-sub">预览中旧主对话记录已隐藏；学习目标输入框保留在下方，目标、路线、阅读、练习和验证仍由旧工作台负责。退出预览可恢复旧对话。</p>
       </div>
       <div class="runtime-chat-actions">
         <span class="runtime-chat-status" role="status">{{ busy ? '执行中…' : (lastStatus || '待发送') }}</span>
