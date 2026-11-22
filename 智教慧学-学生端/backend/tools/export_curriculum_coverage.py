@@ -35,6 +35,7 @@ from app.services.learning_goal_focus import (
 from app.services.learning_method_support import SUPPORTS
 from app.services.learning_reviewed_questions import by_section as reviewed_by_section
 from app.services.learning_reviewed_questions import summary as reviewed_summary
+from app.services.learning_reviewed_questions import teacher_review_status
 from app.services.learning_section_rules import METHOD_RULES
 from app.services.learning_verification_rules import has_verification_rule, rule_meta
 
@@ -294,7 +295,7 @@ def build(live_snapshot_path: str | None = None) -> dict:
             "snapshot_source": PRACTICE_SNAPSHOT,
             "live_counts": "requires_live_db",
             "reviewed_question_count": len(reviewed.get(code, ())),
-            "reviewed_teacher_review": "pending",
+            "reviewed_teacher_review": teacher_review_status(),
         }
         if live:
             textbook.update({
@@ -381,7 +382,7 @@ def build(live_snapshot_path: str | None = None) -> dict:
             }),
             "reviewed_questions": {
                 "count": len(reviewed.get(code, ())),
-                "teacher_review": "pending",
+                "teacher_review": teacher_review_status(),
                 "source": "backend/app/services/learning_reviewed_questions.py",
             },
             "gaps": gaps_by_code.get(code, []),
@@ -475,7 +476,8 @@ def build(live_snapshot_path: str | None = None) -> dict:
                 item["section_code"] for item in items
                 if item["reviewed_questions"]["count"] < 3
             ),
-            "teacher_review_pending_sections": len(items),
+            "teacher_review_pending_sections": 0 if teacher_review_status() == "owner_confirmed" else len(items),
+            "teacher_review_status": teacher_review_status(),
             "evaluation_mode_sections": sum(
                 1 for item in items if len(item["evaluation_modes"]) > 1
             ),

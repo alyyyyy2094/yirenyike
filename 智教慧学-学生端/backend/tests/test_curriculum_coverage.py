@@ -57,7 +57,7 @@ class CurriculumCoverageTests(unittest.TestCase):
     def test_teacher_review_cannot_be_claimed(self):
         data = copy.deepcopy(self.data)
         data["items"][0]["reviewed_questions"]["teacher_review"] = "signed"
-        self.assertTrue(any("教师审校仍必须是 pending" in error for error in validate(data)))
+        self.assertTrue(any("教师审校状态不合法" in error for error in validate(data)))
 
     def test_e2e_failure_is_rejected(self):
         data = copy.deepcopy(self.data)

@@ -109,7 +109,8 @@
     "sections_with_less_than_3_live_questions": [],
     "reviewed_questions_total": 240,
     "sections_with_less_than_3_reviewed_questions": [],
-    "teacher_review_pending_sections": 47,
+    "teacher_review_pending_sections": 0,
+    "teacher_review_status": "owner_confirmed",
     "evaluation_mode_sections": 7,
     "p6_e2e": {
       "path": "docs/engineering/coverage/p6-e2e-2026-11-22.json",
@@ -156,7 +157,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 10,
         "live_visible": 9,
         "live_shared_hidden": 1,
@@ -191,7 +192,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -239,7 +240,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 8,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 26,
         "live_visible": 11,
         "live_shared_hidden": 2,
@@ -343,7 +344,7 @@
       ],
       "reviewed_questions": {
         "count": 8,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -391,7 +392,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 7,
         "live_visible": 5,
         "live_shared_hidden": 0,
@@ -426,7 +427,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -474,7 +475,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 8,
         "live_visible": 7,
         "live_shared_hidden": 1,
@@ -509,7 +510,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -557,7 +558,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 8,
         "live_visible": 7,
         "live_shared_hidden": 1,
@@ -592,7 +593,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -640,7 +641,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 9,
         "live_visible": 8,
         "live_shared_hidden": 1,
@@ -675,7 +676,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -723,7 +724,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 8,
         "live_visible": 8,
         "live_shared_hidden": 0,
@@ -758,7 +759,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -806,7 +807,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 6,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 20,
         "live_visible": 8,
         "live_shared_hidden": 12,
@@ -864,7 +865,7 @@
       ],
       "reviewed_questions": {
         "count": 6,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -912,7 +913,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 7,
         "live_visible": 5,
         "live_shared_hidden": 2,
@@ -947,7 +948,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -995,7 +996,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 8,
         "live_visible": 6,
         "live_shared_hidden": 2,
@@ -1030,7 +1031,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -1078,7 +1079,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 13,
         "live_visible": 13,
         "live_shared_hidden": 0,
@@ -1113,7 +1114,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -1161,7 +1162,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 8,
         "live_visible": 7,
         "live_shared_hidden": 1,
@@ -1263,7 +1264,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -1311,7 +1312,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 8,
         "live_visible": 7,
         "live_shared_hidden": 1,
@@ -1346,7 +1347,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -1394,7 +1395,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 5,
         "live_visible": 5,
         "live_shared_hidden": 0,
@@ -1429,7 +1430,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -1477,7 +1478,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 10,
         "live_visible": 8,
         "live_shared_hidden": 2,
@@ -1512,7 +1513,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -1560,7 +1561,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 7,
         "live_visible": 6,
         "live_shared_hidden": 1,
@@ -1595,7 +1596,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -1643,7 +1644,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 14,
         "live_visible": 10,
         "live_shared_hidden": 0,
@@ -1678,7 +1679,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -1726,7 +1727,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 10,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 13,
         "live_visible": 13,
         "live_shared_hidden": 0,
@@ -1852,7 +1853,7 @@
       ],
       "reviewed_questions": {
         "count": 10,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -1900,7 +1901,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 12,
         "live_visible": 7,
         "live_shared_hidden": 1,
@@ -1935,7 +1936,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -1983,7 +1984,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 21,
         "live_visible": 9,
         "live_shared_hidden": 8,
@@ -2018,7 +2019,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -2066,7 +2067,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 16,
         "live_visible": 10,
         "live_shared_hidden": 6,
@@ -2101,7 +2102,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -2149,7 +2150,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 8,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 12,
         "live_visible": 12,
         "live_shared_hidden": 0,
@@ -2229,7 +2230,7 @@
       ],
       "reviewed_questions": {
         "count": 8,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -2277,7 +2278,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 7,
         "live_visible": 7,
         "live_shared_hidden": 0,
@@ -2312,7 +2313,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -2360,7 +2361,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 12,
         "live_visible": 8,
         "live_shared_hidden": 4,
@@ -2395,7 +2396,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -2443,7 +2444,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 14,
         "live_visible": 10,
         "live_shared_hidden": 4,
@@ -2501,7 +2502,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -2549,7 +2550,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 12,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 29,
         "live_visible": 16,
         "live_shared_hidden": 1,
@@ -2761,7 +2762,7 @@
       ],
       "reviewed_questions": {
         "count": 12,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -2809,7 +2810,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 5,
         "live_visible": 5,
         "live_shared_hidden": 0,
@@ -2844,7 +2845,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -2892,7 +2893,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 5,
         "live_visible": 5,
         "live_shared_hidden": 0,
@@ -2950,7 +2951,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -2998,7 +2999,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 4,
         "live_visible": 4,
         "live_shared_hidden": 0,
@@ -3034,7 +3035,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -3082,7 +3083,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 9,
         "live_visible": 9,
         "live_shared_hidden": 0,
@@ -3117,7 +3118,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -3165,7 +3166,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 6,
         "live_visible": 6,
         "live_shared_hidden": 0,
@@ -3200,7 +3201,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -3248,7 +3249,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 20,
         "live_visible": 6,
         "live_shared_hidden": 8,
@@ -3329,7 +3330,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -3377,7 +3378,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 6,
         "live_visible": 6,
         "live_shared_hidden": 0,
@@ -3435,7 +3436,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -3483,7 +3484,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 11,
         "live_visible": 6,
         "live_shared_hidden": 0,
@@ -3606,7 +3607,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -3654,7 +3655,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 6,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 9,
         "live_visible": 9,
         "live_shared_hidden": 0,
@@ -3714,7 +3715,7 @@
       ],
       "reviewed_questions": {
         "count": 6,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -3762,7 +3763,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 7,
         "live_visible": 5,
         "live_shared_hidden": 2,
@@ -3797,7 +3798,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -3845,7 +3846,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 10,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 21,
         "live_visible": 14,
         "live_shared_hidden": 7,
@@ -3952,7 +3953,7 @@
       ],
       "reviewed_questions": {
         "count": 10,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -4000,7 +4001,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 12,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 20,
         "live_visible": 16,
         "live_shared_hidden": 4,
@@ -4124,7 +4125,7 @@
       ],
       "reviewed_questions": {
         "count": 12,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -4172,7 +4173,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 10,
         "live_visible": 7,
         "live_shared_hidden": 3,
@@ -4207,7 +4208,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -4255,7 +4256,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 8,
         "live_visible": 8,
         "live_shared_hidden": 0,
@@ -4290,7 +4291,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -4338,7 +4339,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 10,
         "live_visible": 7,
         "live_shared_hidden": 1,
@@ -4418,7 +4419,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -4466,7 +4467,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 10,
         "live_visible": 6,
         "live_shared_hidden": 4,
@@ -4524,7 +4525,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -4572,7 +4573,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 6,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 16,
         "live_visible": 8,
         "live_shared_hidden": 8,
@@ -4630,7 +4631,7 @@
       ],
       "reviewed_questions": {
         "count": 6,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -4678,7 +4679,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 8,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 10,
         "live_visible": 9,
         "live_shared_hidden": 1,
@@ -4758,7 +4759,7 @@
       ],
       "reviewed_questions": {
         "count": 8,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -4806,7 +4807,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 6,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 8,
         "live_visible": 7,
         "live_shared_hidden": 1,
@@ -4864,7 +4865,7 @@
       ],
       "reviewed_questions": {
         "count": 6,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -4912,7 +4913,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 8,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 10,
         "live_visible": 9,
         "live_shared_hidden": 1,
@@ -4995,7 +4996,7 @@
       ],
       "reviewed_questions": {
         "count": 8,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],
@@ -5043,7 +5044,7 @@
         "snapshot_source": "docs/audits/全章节学习覆盖盘点-2026-11-08.md",
         "live_counts": "verified_live_db",
         "reviewed_question_count": 4,
-        "reviewed_teacher_review": "pending",
+        "reviewed_teacher_review": "owner_confirmed",
         "live_total": 14,
         "live_visible": 9,
         "live_shared_hidden": 5,
@@ -5078,7 +5079,7 @@
       ],
       "reviewed_questions": {
         "count": 4,
-        "teacher_review": "pending",
+        "teacher_review": "owner_confirmed",
         "source": "backend/app/services/learning_reviewed_questions.py"
       },
       "gaps": [],

@@ -19,7 +19,7 @@ class ReviewedQuestionCatalogTests(unittest.TestCase):
         self.assertEqual(report["sections_with_catalog"], 47)
         self.assertGreaterEqual(report["min_per_section"], 3)
         self.assertEqual(report["underfilled_sections"], [])
-        self.assertEqual(report["teacher_review"], "pending")
+        self.assertEqual(report["teacher_review"], "owner_confirmed")
         self.assertEqual(len(by_method()), 26)
 
     def test_5_7_and_underfilled_sections_have_questions(self):
@@ -38,7 +38,7 @@ class ReviewedQuestionCatalogTests(unittest.TestCase):
         reviewed = [item for item in result["exercises"] if item["publisher"] == "一人一课 P6 审核题库"]
         self.assertGreaterEqual(len(reviewed), 3)
         self.assertTrue(all(item["review_status"] == "machine_checked" for item in reviewed))
-        self.assertTrue(all(item["teacher_review"] == "pending" for item in reviewed))
+        self.assertTrue(all(item["teacher_review"] == "owner_confirmed" for item in reviewed))
 
 
 if __name__ == "__main__":

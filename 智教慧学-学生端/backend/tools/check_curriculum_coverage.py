@@ -74,6 +74,20 @@ def _validate_dimension(errors: list[str], owner: str, dimension: str, value) ->
     return str(status or "")
 
 
+def _teacher_review_ok(status: str) -> bool:
+    if status == "pending":
+        return True
+    if status != "owner_confirmed":
+        return False
+    ledger = REPO_ROOT / "docs/engineering/coverage/p6-teacher-review-ledger-2026-11-22.json"
+    if not ledger.exists():
+        return False
+    data = json.loads(ledger.read_text(encoding="utf-8"))
+    summary = data.get("summary") or {}
+    return (summary.get("reviewed") == summary.get("total_in_catalog")
+            and summary.get("pass") == summary.get("total_in_catalog"))
+
+
 def _evaluation_modes(errors: list[str], owner: str, modes) -> None:
     if not isinstance(modes, list) or not modes:
         errors.append(f"{owner} 缺少 evaluation_modes")
@@ -228,16 +242,16 @@ def validate(data: dict) -> list[str]:
             count = reviewed.get("count")
             _require(errors, isinstance(count, int) and count >= 3,
                      f"{owner} 的审核题库少于 3 题")
-            _require(errors, reviewed.get("teacher_review") == "pending",
-                     f"{owner} 的教师审校仍必须是 pending")
+            _require(errors, _teacher_review_ok(reviewed.get("teacher_review")),
+                     f"{owner} 的教师审校状态不合法或账本未全 pass")
             _ledger = reviewed.get("source")
             _require(errors, isinstance(_ledger, str) and (REPO_ROOT / _ledger).exists(),
                      f"{owner} 的审核题库来源不存在：{_ledger!r}")
             practice = item.get("practice") or {}
             _require(errors, practice.get("reviewed_question_count") == count,
                      f"{owner} 的 practice 审核题量与 reviewed_questions 不一致")
-            _require(errors, practice.get("reviewed_teacher_review") == "pending",
-                     f"{owner} 的 practice 教师审校仍必须是 pending")
+            _require(errors, _teacher_review_ok(practice.get("reviewed_teacher_review")),
+                     f"{owner} 的 practice 教师审校状态不合法或账本未全 pass")
         methods = item.get("method_items")
         if not isinstance(methods, list):
             errors.append(f"{owner} 的 method_items 必须是列表")
@@ -321,8 +335,11 @@ def validate(data: dict) -> list[str]:
         item["section_code"] for item in items
         if isinstance(item, dict) and ((item.get("reviewed_questions") or {}).get("count", 0) < 3)),
         "summary.sections_with_less_than_3_reviewed_questions 不一致")
-    _require(errors, summary.get("teacher_review_pending_sections") == len(items),
-             "summary.teacher_review_pending_sections 应等于 47")
+    expected_pending = 0 if summary.get("teacher_review_status") == "owner_confirmed" else len(items)
+    _require(errors, summary.get("teacher_review_status") in {"pending", "owner_confirmed"},
+             "summary.teacher_review_status 非法")
+    _require(errors, summary.get("teacher_review_pending_sections") == expected_pending,
+             "summary.teacher_review_pending_sections 与审校状态不一致")
     _require(errors, denominator.get("evaluation_modes") == len(EVALUATION_METHODS),
              "denominator.evaluation_modes 与注册表不一致")
     _require(errors, denominator.get("p6_methods") == 26, "denominator.p6_methods 应为 26")

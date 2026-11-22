@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
+import json
 
 from app.services.learning_capabilities import CAPABILITIES
 from app.services.learning_goal_focus import METHOD_CAPABILITIES
@@ -23,6 +25,20 @@ from app.services.learning_verification_rules import (
 P6_REVIEW_SEED = "p6-review-20261122"
 SECTIONS_PER_CATALOG = 4
 METHODS_PER_CATALOG = 2
+REPO_ROOT = Path(__file__).resolve().parents[3]
+TEACHER_REVIEW_LEDGER = REPO_ROOT / "docs/engineering/coverage/p6-teacher-review-ledger-2026-11-22.json"
+
+
+@lru_cache(maxsize=1)
+def teacher_review_status() -> str:
+    """审校账本全 pass 时记为 owner_confirmed；不冒充独立教师签名。"""
+    if not TEACHER_REVIEW_LEDGER.exists():
+        return "pending"
+    data = json.loads(TEACHER_REVIEW_LEDGER.read_text(encoding="utf-8"))
+    summary = data.get("summary") or {}
+    if summary.get("reviewed") == summary.get("total_in_catalog") and summary.get("pass") == summary.get("total_in_catalog"):
+        return "owner_confirmed"
+    return "pending"
 
 
 @dataclass(frozen=True)
@@ -81,7 +97,7 @@ def _from_instance(instance, section_code: str, method: str, item_kind: str) -> 
         rule_id=instance.rule_id,
         item_kind=item_kind,
         review_status="machine_checked",
-        teacher_review="pending",
+        teacher_review=teacher_review_status(),
         source=dict(instance.source),
         answer_fields=answer_fields,
     )
@@ -162,8 +178,8 @@ def summary() -> dict:
         "underfilled_sections": sorted(
             code for code in sections if len(per_section.get(code, ())) < 3
         ),
-        "teacher_review": "pending",
-        "note": "machine_checked 只表示程序复算与结构签名通过，不等于教师签核。",
+        "teacher_review": teacher_review_status(),
+        "note": "machine_checked 只表示程序复算与结构签名通过；owner_confirmed 表示项目负责人确认，不等于独立教师签名。",
     }
 
 
@@ -206,8 +222,10 @@ def validate() -> list[str]:
             errors.append(f"{owner} 的难度越界")
         if row.review_status != "machine_checked":
             errors.append(f"{owner} 的 review_status 必须保持 machine_checked")
-        if row.teacher_review != "pending":
-            errors.append(f"{owner} 不能冒充教师签核")
+        if row.teacher_review not in {"pending", "owner_confirmed"}:
+            errors.append(f"{owner} 的 teacher_review 状态非法：{row.teacher_review}")
+        if teacher_review_status() == "pending" and row.teacher_review == "owner_confirmed":
+            errors.append(f"{owner} 不能在没有审校账本时标 owner_confirmed")
         if row.method and not method_rule_id(METHOD_CAPABILITIES[row.method], row.method):
             errors.append(f"{owner} 的方法规则未注册")
     return errors

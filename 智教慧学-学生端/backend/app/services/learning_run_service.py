@@ -1346,6 +1346,14 @@ class LearningRunService:
             if self._is_general(run) and policy_for(run).get("capability_id") == "queue.circular_counter":
                 from app.services.learning_recall import schedule_queue_recall
                 await schedule_queue_recall(db, run)
+            if self._is_general(run):
+                method = str((run.planning_input or {}).get("general_method") or "")
+                capability_id = str(policy_for(run).get("capability_id") or "")
+                if method and capability_id:
+                    from app.services.learning_recall import schedule_method_recall
+                    from app.services.learning_verification_rules import method_rule_id
+                    if method_rule_id(capability_id, method):
+                        await schedule_method_recall(db, run, capability_id, method)
         else:
             run.status, run.phase = "blocked", "needs_resources"
             run.gaps = run.gaps or ["独立验证证据不足，请补齐新题；当前不判定任务完成"]
