@@ -71,6 +71,7 @@ const submitAnswer = computed(() => {
     text: submitText.value,
   })
 })
+const emptyPrompt = computed(() => props.taskContext ? '关于当前任务，想先做什么？' : '有什么可以帮你？')
 const submitFieldLabels = computed(() => props.taskContext?.answerFields ?? [])
 const submitOptions = computed(() => props.taskContext?.answerOptions ?? [])
 const submitReady = computed(() => {
@@ -378,13 +379,13 @@ watch(() => props.taskContext?.attemptId, () => {
     </details>
 
     <div ref="log" class="runtime-chat-log" role="log" aria-live="polite">
-      <p v-if="!messages.length" class="runtime-chat-empty">
-        先问一个知识点或让运行时读一条证据。它不会创建任务、判分或写掌握度。
-      </p>
+      <p v-if="!messages.length" class="runtime-chat-empty">{{ emptyPrompt }}</p>
       <article v-for="item in messages" :key="item.id" class="runtime-chat-message" :class="item.role">
-        <strong>{{ item.role === 'user' ? '你' : '运行时' }}</strong>
-        <p>{{ item.text }}</p>
-        <small v-if="item.meta">{{ item.meta }}</small>
+        <span class="runtime-chat-avatar" aria-hidden="true">{{ item.role === 'user' ? '你' : 'AI' }}</span>
+        <div class="runtime-chat-bubble">
+          <p>{{ item.text }}</p>
+          <small v-if="item.meta">{{ item.meta }}</small>
+        </div>
       </article>
     </div>
 
@@ -443,21 +444,27 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-formal-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; color: #f9e2af; font-size: 12px; }
 .runtime-formal-confirm button { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
 .runtime-formal small { display: block; color: var(--aly-muted, #a6adc8); font-size: 11px; margin-top: 4px; }
-.runtime-chat-log { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
-.runtime-chat-empty { color: var(--aly-muted, #a6adc8); font-size: 13px; margin: 0; }
-.runtime-chat-message { border-radius: 10px; padding: 8px 10px; background: rgba(255,255,255,.04); }
-.runtime-chat-message.user { background: rgba(245,194,231,.10); }
-.runtime-chat-message strong { font-size: 11px; color: var(--aly-muted, #a6adc8); }
-.runtime-chat-message p { margin: 3px 0; white-space: pre-wrap; }
-.runtime-chat-message small { color: var(--aly-muted, #a6adc8); }
+.runtime-chat-log { display: flex; flex-direction: column; gap: 20px; min-height: 220px; padding: 12px 0; margin: 0; }
+.runtime-chat-empty { margin: auto; padding: 64px 0 40px; text-align: center; color: var(--text-secondary, #a6adc8); font-size: 22px; font-weight: 600; }
+.runtime-chat-message { display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }
+.runtime-chat-message.user { flex-direction: row-reverse; }
+.runtime-chat-avatar { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--bg-divider, #313244); background: var(--bg-container, #181825); color: var(--text-secondary, #a6adc8); font-size: 11px; font-weight: 600; }
+.runtime-chat-message.user .runtime-chat-avatar { border-color: var(--accent-border, #f5c2e766); background: var(--accent-soft, #f5c2e71a); color: var(--color-primary, #f5c2e7); }
+.runtime-chat-bubble { max-width: min(78%, 620px); padding: 10px 14px; border: 1px solid var(--bg-divider, #313244); border-radius: 16px; background: var(--bg-container, #181825); }
+.runtime-chat-message.user .runtime-chat-bubble { border-color: var(--accent-border, #f5c2e766); border-bottom-right-radius: 4px; background: var(--accent-soft, #f5c2e71a); }
+.runtime-chat-message:not(.user) .runtime-chat-bubble { border-bottom-left-radius: 4px; }
+.runtime-chat-bubble p { margin: 0; line-height: 1.7; white-space: pre-wrap; }
+.runtime-chat-bubble small { display: block; margin-top: 4px; color: var(--text-secondary, #a6adc8); font-size: 11px; }
 .runtime-chat-error { color: #f38ba8; font-size: 13px; }
 .runtime-chat-wait { border-left: 3px solid #f9e2af; padding-left: 10px; margin: 8px 0; }
 .runtime-chat-row { display: flex; gap: 8px; }
-.runtime-chat-row input, .runtime-chat-row select { min-width: 0; flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--aly-border, #313244); background: #11111b; color: inherit; }
-.runtime-chat-row select { flex: 0 0 170px; }
+.runtime-chat-row input { min-width: 0; flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--aly-border, #313244); background: #11111b; color: inherit; }
 .runtime-chat-row button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--aly-border, #313244); background: var(--aly-accent, #f5c2e7); color: #11111b; font-weight: 600; }
 .runtime-chat-row button:disabled { opacity: .5; }
-.runtime-chat-composer { position: sticky; bottom: 0; z-index: 2; padding-top: 8px; background: var(--bg-primary, #11111b); }
+.runtime-chat-composer { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 2px; background: var(--bg-primary, #11111b); }
+.runtime-chat-composer .runtime-chat-row { align-items: center; padding: 5px 5px 5px 14px; border: 1px solid var(--bg-divider, #313244); border-radius: 24px; background: var(--bg-container, #181825); }
+.runtime-chat-composer .runtime-chat-row input { border: 0; background: transparent; padding: 8px 0; min-height: 24px; }
+.runtime-chat-composer .runtime-chat-row button { height: 34px; min-width: 58px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--color-primary, #f5c2e7); }
 .runtime-chat-composer small { display: block; margin-top: 6px; color: var(--aly-muted, #a6adc8); }
 @media (max-width: 640px) {
   .runtime-chat-head { flex-direction: column; }
