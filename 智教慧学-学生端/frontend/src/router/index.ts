@@ -49,7 +49,7 @@ const router = createRouter({
         { path: 'agent', redirect: to => ({ path: '/student/plan', query: {
           ...to.query, assistant_mode: '1', ...(typeof to.query.turn === 'string' ? { assistant_turn: to.query.turn } : {}),
         } }) },
-        { path: 'plan', component: () => import('@/features/learning-runs/LearningWorkspace.vue') },
+        { path: 'plan', component: () => import('@/features/learning-entry/StudentPlanEntry.vue') },
         // 教学运行时 P3 只读实验页：验证持久回合、事件流、等待恢复与取消，不切换默认入口。
         { path: 'runtime', component: () => import('@/features/teaching-runtime/TeachingRuntimeP3.vue') },
         { path: 'methods', component: () => import('@/pages/student/MethodGallery.vue') },
