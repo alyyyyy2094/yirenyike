@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
 import {
   RuntimeApiError,
   runtimeRequestId,
@@ -23,7 +22,6 @@ const props = defineProps<{
   courseId: number | null
   taskContext?: RuntimeTaskContext | null
 }>()
-const route = useRoute()
 const emit = defineEmits<{
   openHistory: []
   openDiagnosis: [attemptId: string]
@@ -73,10 +71,6 @@ const submitAnswer = computed(() => {
     text: submitText.value,
   })
 })
-const legacyLink = computed(() => ({
-  path: '/student/plan',
-  query: { ...route.query, entry: 'legacy' },
-}))
 const submitFieldLabels = computed(() => props.taskContext?.answerFields ?? [])
 const submitOptions = computed(() => props.taskContext?.answerOptions ?? [])
 const submitReady = computed(() => {
@@ -314,12 +308,10 @@ watch(() => props.taskContext?.attemptId, () => {
       <div>
         <p class="runtime-chat-eyebrow">教学运行时</p>
         <h2>新版学习助手</h2>
-        <p class="runtime-chat-sub">新版工作台以运行时对话为主；学习目标输入框保留在下方，旧记录可点右上角“旧对话/记录”，目标、路线、阅读、练习和验证仍由学习工作台负责。</p>
+        <p class="runtime-chat-sub">新版工作台以运行时对话为主；学习目标输入在下方，任务历史可点右上角“历史”，目标、路线、阅读、练习和验证仍由学习工作台负责。</p>
       </div>
       <div class="runtime-chat-actions">
         <span class="runtime-chat-status" role="status">{{ busy ? '执行中…' : (lastStatus || '待发送') }}</span>
-        <router-link class="runtime-chat-link" to="/student/runtime">调试页</router-link>
-        <router-link class="runtime-chat-link" :to="legacyLink">切回旧版</router-link>
         <button type="button" class="runtime-chat-icon" title="清空本次对话" @click="reset">清空</button>
       </div>
     </header>
@@ -336,7 +328,7 @@ watch(() => props.taskContext?.attemptId, () => {
         <button type="button" :disabled="!props.taskContext.attemptId" @click="openDiagnosis">打开诊断</button>
         <button type="button" @click="openHistory">打开任务历史</button>
       </div>
-      <small>这些是只读动作或旧工作台抽屉；正式写入需在下方开关开启后显式确认。</small>
+      <small>这些是只读动作或任务历史/诊断面板；正式写入需在下方开关开启后显式确认。</small>
     </section>
 
     <details v-if="props.taskContext" class="runtime-formal">
