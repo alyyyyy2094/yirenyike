@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
-import { extractRuntimeReply, formalCommandForAction, runtimeChatCommand, runtimeStatusLabel } from '../runtimeChat'
+import {
+  extractRuntimeReply, formalCommandForAction, runtimeChatCommand, runtimeStatusLabel, runtimeSubmitAnswer,
+} from '../runtimeChat'
 
 function snapshot(overrides: Partial<RuntimeTurnSnapshot> = {}): RuntimeTurnSnapshot {
   return {
@@ -84,6 +86,40 @@ describe('runtime chat adapter', () => {
       arguments: { action: 'end', run_id: 'run-1', expected_version: 7 },
     })
     expect(formalCommandForAction('replace', { ...context, attemptId: null })).toBeNull()
+    expect(formalCommandForAction('retry_practice', {
+      ...context, attemptId: null, lastAttemptId: 'attempt-0',
+    })).toMatchObject({ arguments: { action: 'retry_practice', attempt_id: 'attempt-0' } })
+  })
+
+  it('builds submit commands with the answer and refuses empty or missing attempts', () => {
+    const context = {
+      runId: 'run-1', goal: 'BFS', status: 'active', activityId: 'act-1',
+      activityTitle: 'BFS', activityMode: 'practice', attemptId: 'attempt-1',
+      sectionUid: 'section-1', runVersion: 7, attemptVersion: null,
+    }
+    expect(formalCommandForAction('submit', context, 'A')).toEqual({
+      kind: 'formal',
+      arguments: { action: 'submit', attempt_id: 'attempt-1', expected_version: 7, answer: 'A' },
+    })
+    expect(formalCommandForAction('submit', context, '  B  ')).toMatchObject({
+      arguments: { answer: 'B' },
+    })
+    expect(formalCommandForAction('submit', context, '')).toBeNull()
+    expect(formalCommandForAction('submit', { ...context, attemptId: null }, 'A')).toBeNull()
+  })
+
+  it('formats submit answers like the old activity pane', () => {
+    const base = {
+      runId: 'run-1', goal: 'BFS', status: 'active', activityId: 'act-1',
+      activityTitle: 'BFS', activityMode: 'practice', attemptId: 'attempt-1',
+      sectionUid: 'section-1', runVersion: 7, attemptVersion: null,
+    }
+    expect(runtimeSubmitAnswer({ ...base, answerFormat: 'fields', answerFields: ['a', 'b'] }, {
+      fields: { a: '0', b: '1' },
+    })).toBe('0,1')
+    expect(runtimeSubmitAnswer({ ...base, answerFormat: 'tree_order' }, { treeOrder: 'A,B,C' })).toBe('A,B,C')
+    expect(runtimeSubmitAnswer({ ...base, answerOptions: [{ key: 'A', text: '栈' }] }, { choice: 'A' })).toBe('A')
+    expect(runtimeSubmitAnswer(base, { text: ' 自由作答 ' })).toBe('自由作答')
   })
 
   it('surfaces formal effect status and unknown/failed errors', () => {

@@ -1,6 +1,16 @@
 # 更新日志
 
-- feat（2026-11-22）：默认入口迁移 Phase 2C-B：运行时面板接入核心正式写动作 help/replace/retry_practice/pause/resume/end；通过 `/rollout` 的 `formal_command_version` 门禁，未启用只显示说明，执行前二次确认，applied 后刷新任务，failed/unknown 不自动重放。业务库默认关闭；隔离库实测 pause/resume applied 并恢复 active；submit 仍走旧作答组件。
+- refactor（2026-11-23）：学习工作台对话优先简化：主列改为单列约 760px，右侧目标/路线不常驻，改由“任务路线”切换；学习助手去掉外层卡片和重复标题，任务上下文/正式操作/学习目标入口折叠；“上次的学习”大卡片移到顶栏“继续上次学习”，目标入口改为小号文字；输入框改为单一对话输入并固定在底部；移除“自动/记录备注”选择；对话改为 ChatGPT 风格头像/气泡，空状态仅保留“有什么可以帮你？”（有任务时按当前任务提示），删除“先问一个知识点或让运行时读一条证据。它不会创建任务、判分或写掌握度。”前端 277 项、`vue-tsc`、构建通过；旧任务页无 console error。
+
+- refactor（2026-11-22）：删除旧工作台前端入口与旧聊天：移除 `entry.ts`/入口测试、旧欢迎语/示例目标卡、旧对话记录/输入框、“旧对话/记录”、旧聊天展示组件与 `useWorkspaceConversation`；`StudentPlanEntry` 固定渲染 `LearningWorkspace`。`/student/plan` 现在只有学习工作台（运行时面板 + 学习目标输入/确认 + 活动卡 + 路线/诊断/历史），`?entry`/`VITE_LEARNING_ENTRY` 不再生效，回退需部署上一版前端。前端 277 项、`vue-tsc`、构建通过；旧任务读取与页面走查通过。
+
+- feat（2026-11-22）：Phase 3 灰度与 Phase 4 默认入口：前端无显式 `entry` 时改为 `auto`，按后端 `/rollout` 稳定分桶进入新版/旧版；页头显示“新版/旧版”，`?entry=legacy` 回退、`?entry=runtime` 强制新版。本机业务 `chuma` + `:8006`/`:8008` 先 10%（951 新版、66 旧版）再 100%（66 默认新版），仅发 1 个只读 note 回合并清理；旧任务可读，未执行正式写动作。`.env` 运行时开关/canary 不入库；目标生产主机、多主机滚动、弱网/真机与旧工作台删除未开始。前端 293 项、`vue-tsc`、构建通过。
+
+- feat（2026-11-22）：Phase 3 目标环境预检：新增 `GET /ready`（数据库、`alembic_version` 与运行时表检查，失败 503）与 `backend/tools/check_phase3_target.py`（默认只读；可选只读 note 回合验证多实例受理、幂等、分桶、排空）。本机 `chuma_p4_verify` + `:8007`/`:8009` 双实例完成 50% 分桶一致、8/8 跨实例回合、跨实例幂等、混合排空 503、P3 回退 403 与历史回合双实例只读；事件 72 条连续、0 重复、0 在途。业务 `:8006` 已重启加载 `/ready`，正式命令仍默认关闭；真实目标主机/LB/TLS、多主机滚动、弱网/真机、前端灰度入口和 Phase 3 灰度未开始。
+
+- feat（2026-11-22）：默认入口迁移 Phase 2C-B：运行时预览面板接入 submit，按选择题/填空/树序遍历渲染答案表单，仍走 P5 正式命令、原判分和回执；错后补练通过 `lastAttemptId` 接住刚提交的练习 attempt。隔离库逐项 UI 走查 submit/help/replace/retry_practice/pause/resume/end，效果账本 9/9 applied、0 unknown/failed；排空返回 503 `RUNTIME_DRAINING`，回退到 P3/canary 0 后正式命令 403 `WRITE_NOT_ENABLED`，历史任务/效果/回合只读正常。前端 292 项、后端 1238 项/1 跳过、`vue-tsc` 与构建通过；临时学生 900/901/902 已清理，业务库和正式命令仍默认关闭。目标生产部署、多实例、弱网/跨设备与 Phase 3/4 未开始。
+
+- feat（2026-11-22）：默认入口迁移 Phase 2C-B：运行时面板接入核心正式写动作 help/replace/retry_practice/pause/resume/end；通过 `/rollout` 的 `formal_command_version` 门禁，未启用只显示说明，执行前二次确认，applied 后刷新任务，failed/unknown 不自动重放。业务库默认关闭；隔离库实测 pause/resume applied 并恢复 active；submit 当时仍走旧作答组件，同日已补验，见上一条。
 
 - feat（2026-11-22）：默认入口迁移 Phase 2C-A：运行时面板读取当前任务/活动/尝试/小节，提供“读本人证据、读可见教材、查可续接任务”只读动作；诊断/历史明确打开旧抽屉；求助/换题/提交/验证求助仍走旧组件，未开放正式写命令。Edge 1360×900 有任务走查通过。
 
