@@ -12,6 +12,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.learning_section import DiagnoseSectionRequest
+from app.schemas.learning_evidence import EvidenceSnapshot
 from app.services.learning_internal_tools import (
     ResumableRunsInput,
     list_resumable_runs,
@@ -104,6 +105,7 @@ class LearningEvidenceOutput(BaseModel):
     stuck_points: list[dict[str, Any]] = Field(default_factory=list)
     mistake_patterns: list[dict[str, Any]] = Field(default_factory=list)
     prerequisites: list[dict[str, Any]] = Field(default_factory=list)
+    learner_evidence: EvidenceSnapshot | None = None
 
 
 class LearningEvidencePort(Protocol):

@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-22）：P7 A701～A703 工程链路：新增只读学情证据快照（facts/hypotheses/unknowns）并接入 `read_learning_evidence`/P4；新增只读路线修订建议（remove_verified/keep_weak/add_weak/stale），不建任务、不改计划；A703 复用 SM-2、复习回执与延迟新题，补延迟排期回归。A701 4 项、A702 2 项、A703 定向回归通过；真实长周期数据、真人试学和 P6 教师审校仍未完成，G7/G6 不宣称全部通过。
+
 - docs（2026-11-22）：安排 P6 教师审校：8 节抽样（24 题）审校包与 CSV 填写表、审校账本工具 `record_p6_teacher_review.py`；抽样全部 pass 后再扩展 47 节/240 题。教师未签核前 G6/M2 仍不通过。
 
 - feat（2026-11-22）：P6 数据落地：备份 `questions` 后写入 240 道 P6 审核题（总题 258→498、可见 132→372、5.7 并查集 4 题）；重导实库快照 `live-course-snapshot-2026-11-22.json` 与 p6b5 覆盖清单，47 小节均有至少 3 道可见题，5.7 `practice` 由 `missing` 转为 `partial`。教师审校仍 pending，未改其他业务表/任务/掌握度。
