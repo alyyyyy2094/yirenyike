@@ -4,6 +4,7 @@ import {
   RuntimeApiError,
   runtimeRequestId,
   teachingRuntimeApi,
+  type RuntimeCommand,
   type RuntimeTurnSnapshot,
 } from '@/api/teachingRuntime'
 import {
@@ -11,9 +12,17 @@ import {
   runtimeChatCommand,
   runtimeStatusLabel,
   type RuntimeChatKind,
+  type RuntimeTaskContext,
 } from './runtimeChat'
 
-const props = defineProps<{ courseId: number | null }>()
+const props = defineProps<{
+  courseId: number | null
+  taskContext?: RuntimeTaskContext | null
+}>()
+const emit = defineEmits<{
+  openHistory: []
+  openDiagnosis: [attemptId: string]
+}>()
 
 interface ChatMessage {
   id: string
@@ -82,10 +91,8 @@ function present(snapshot: RuntimeTurnSnapshot) {
   }
 }
 
-async function send() {
+async function runCommand(command: RuntimeCommand, label: string, clearDraft = false) {
   if (busy.value) return
-  const content = draft.value.trim()
-  if (!content) return
   if (!props.courseId) {
     error.value = '请先选择课程。'
     return
@@ -94,23 +101,62 @@ async function send() {
   busy.value = true
   waitId.value = ''
   waitPrompt.value = ''
-  add('user', content)
+  add('user', label)
   try {
     const accepted = await teachingRuntimeApi.accept({
       course_id: props.courseId,
       request_id: runtimeRequestId('preview-chat'),
-      message: content,
-      command: runtimeChatCommand(kind.value, content),
+      message: label,
+      command,
     })
     lastStatus.value = runtimeStatusLabel(accepted.status)
     const snapshot = await waitForTurn(accepted.turn_id)
     present(snapshot)
-    draft.value = ''
+    if (clearDraft) draft.value = ''
   } catch (exc) {
     error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
   } finally {
     busy.value = false
   }
+}
+
+async function send() {
+  const content = draft.value.trim()
+  if (!content) return
+  await runCommand(runtimeChatCommand(kind.value, content), content, true)
+}
+
+function readEvidence() {
+  const sectionUid = props.taskContext?.sectionUid
+  if (sectionUid) {
+    void runCommand(
+      { kind: 'read_learning_evidence', arguments: { section_uid: sectionUid } },
+      '读取本人小节证据',
+    )
+  }
+}
+
+function readSource() {
+  const sectionUid = props.taskContext?.sectionUid
+  if (sectionUid) {
+    void runCommand(
+      { kind: 'read_visible_source', arguments: { section_uid: sectionUid } },
+      '读取本节可见教材',
+    )
+  }
+}
+
+function listRuns() {
+  void runCommand({ kind: 'list_resumable_runs', arguments: {} }, '查本人可续接任务')
+}
+
+function openDiagnosis() {
+  const attemptId = props.taskContext?.attemptId
+  if (attemptId) emit('openDiagnosis', attemptId)
+}
+
+function openHistory() {
+  emit('openHistory')
 }
 
 async function resumeWait() {
@@ -161,6 +207,21 @@ watch(() => props.courseId, () => reset())
         <button type="button" class="runtime-chat-icon" title="清空本次预览" @click="reset">清空</button>
       </div>
     </header>
+
+    <section v-if="props.taskContext" class="runtime-task" aria-label="运行时任务上下文">
+      <div class="runtime-task-head">
+        <strong>{{ props.taskContext.goal }}</strong>
+        <span>{{ props.taskContext.status }} · {{ props.taskContext.activityTitle || '无当前活动' }}</span>
+      </div>
+      <div class="runtime-task-actions">
+        <button type="button" :disabled="busy || !props.taskContext.sectionUid" @click="readEvidence">读本人证据</button>
+        <button type="button" :disabled="busy || !props.taskContext.sectionUid" @click="readSource">读可见教材</button>
+        <button type="button" :disabled="busy" @click="listRuns">查可续接任务</button>
+        <button type="button" :disabled="!props.taskContext.attemptId" @click="openDiagnosis">打开诊断</button>
+        <button type="button" @click="openHistory">打开任务历史</button>
+      </div>
+      <small>这些是运行时只读动作或旧工作台抽屉；求助/换题/提交等写动作仍不在这里放开。</small>
+    </section>
 
     <div ref="log" class="runtime-chat-log" role="log" aria-live="polite">
       <p v-if="!messages.length" class="runtime-chat-empty">
@@ -214,6 +275,13 @@ watch(() => props.courseId, () => reset())
 .runtime-chat-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .runtime-chat-status { font-size: 12px; color: var(--aly-muted, #a6adc8); }
 .runtime-chat-link, .runtime-chat-icon { font-size: 12px; color: var(--aly-accent, #f5c2e7); background: transparent; border: 0; cursor: pointer; text-decoration: underline; }
+.runtime-task { border: 1px solid var(--aly-border, #313244); border-radius: 10px; padding: 10px; margin-top: 10px; background: rgba(255,255,255,.03); }
+.runtime-task-head { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+.runtime-task-head span { color: var(--aly-muted, #a6adc8); }
+.runtime-task-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.runtime-task-actions button { padding: 5px 9px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; font-size: 12px; }
+.runtime-task-actions button:disabled { opacity: .45; }
+.runtime-task small { color: var(--aly-muted, #a6adc8); font-size: 11px; }
 .runtime-chat-log { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .runtime-chat-empty { color: var(--aly-muted, #a6adc8); font-size: 13px; margin: 0; }
 .runtime-chat-message { border-radius: 10px; padding: 8px 10px; background: rgba(255,255,255,.04); }

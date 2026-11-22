@@ -34,10 +34,32 @@ provide(learningWorkspaceKey, workspace)
 const {
   router, tasks, currentRun, goalSession, error, catalogError, listError, notice,
   busy, busyText, pending, loading, reading, requestedTask, resumableRun, mobileTab,
-  diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, selectMobileTab,
+  diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, openDiagnosis, selectMobileTab,
   currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources, statusLabel,
   studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId,
 } = workspace
+
+const runtimeTaskContext = computed(() => {
+  const run = currentRun.value
+  if (!run) return null
+  const activity = currentActivity.value
+  return {
+    runId: run.id,
+    goal: run.goal,
+    status: run.status,
+    activityId: activity?.id ?? null,
+    activityTitle: activity?.title ?? null,
+    activityMode: activity?.mode ?? null,
+    attemptId: activity?.attempt?.id ?? null,
+    sectionUid: run.confirmed_goal?.plan.scope.section_uid ?? run.section_uid ?? null,
+    runVersion: run.version,
+    attemptVersion: null,
+  }
+})
+
+function openRuntimeDiagnosis(attemptId: string) {
+  openDiagnosis(attemptId)
+}
 
 const studySectionLabels: Record<string, string> = {
   verified: '已独立验证', in_progress: '进行中', observed_difficulty: '观察到困难',
@@ -266,7 +288,13 @@ onBeforeUnmount(() => {
         </div>
       </header>
       <div class="conversation-scroll">
-      <RuntimeChatPanel v-if="props.runtimePreview" :course-id="courseId" />
+      <RuntimeChatPanel
+        v-if="props.runtimePreview"
+        :course-id="courseId"
+        :task-context="runtimeTaskContext"
+        @open-history="openHistory"
+        @open-diagnosis="openRuntimeDiagnosis"
+      />
       <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
       <div v-if="catalogError || listError" class="ws-note" role="alert">
         <p v-if="catalogError">{{ catalogError }}</p><p v-if="listError">{{ listError }}</p>

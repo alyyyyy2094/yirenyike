@@ -2,6 +2,19 @@ import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 
 export type RuntimeChatKind = 'auto' | 'note'
 
+export interface RuntimeTaskContext {
+  runId: string
+  goal: string
+  status: string
+  activityId: string | null
+  activityTitle: string | null
+  activityMode: string | null
+  attemptId: string | null
+  sectionUid: string | null
+  runVersion: number
+  attemptVersion: number | null
+}
+
 export interface RuntimeChatReply {
   text: string
   waiting: boolean
