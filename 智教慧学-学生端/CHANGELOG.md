@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-22）：默认入口迁移 Phase 1：`?entry=runtime` 在旧工作台内显示运行时对话面板（`RuntimeChatPanel`），支持 auto/note、等待恢复、错误/超时提示；面板只发只读回合，不建任务/不判分/不写掌握度。默认入口仍是旧工作台，前端 288 项、`vue-tsc`、构建通过。
+
 - feat（2026-11-22）：默认入口迁移 Phase 0：新增 `StudentPlanEntry` 与 `entry.ts`，`/student/plan` 默认仍走旧工作台，`?entry=runtime` 或 `VITE_LEARNING_ENTRY=runtime` 才进入运行时预览；运行时预览页增加返回旧工作台链接。前端 284 项、`vue-tsc`、构建通过；默认入口未切换、旧工作台未删除。
 
 - chore（2026-11-22）：业务库 `chuma` 已备份并执行 `047 → 048 → 049 → 050 → 051`（备份 `_dbbackup/chuma-before-051-20261122.dump`，临时库还原校验通过）；学生 60、题 498、任务 15 保留，runtime worker 恢复正常，运行时开关仍默认关闭。

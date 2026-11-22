@@ -23,8 +23,11 @@ import { workspaceToolSuggestions } from './workspaceToolSuggestions'
 import { learningWorkspaceKey } from './workspaceContext'
 import { useLearningWorkspace } from './useLearningWorkspace'
 import { useWorkspaceConversation } from './useWorkspaceConversation'
+import RuntimeChatPanel from '@/features/learning-entry/RuntimeChatPanel.vue'
 import { listWorkspaceSections, type WorkspaceSection } from '@/api/learningDiscussion'
 import './learningWorkspace.css'
+
+const props = withDefaults(defineProps<{ runtimePreview?: boolean }>(), { runtimePreview: false })
 
 const workspace = useLearningWorkspace()
 provide(learningWorkspaceKey, workspace)
@@ -241,6 +244,7 @@ onBeforeUnmount(() => {
         <div class="conversation-heading-inner">
           <div class="conversation-title">
             <h1 tabindex="-1" :title="goalTitle">{{ goalTitle }}</h1>
+            <span v-if="props.runtimePreview" class="ws-badge accent">运行时预览</span>
             <span v-if="currentRun" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
               {{ statusLabel(currentRun) }}
             </span>
@@ -258,6 +262,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
       <div class="conversation-scroll">
+      <RuntimeChatPanel v-if="props.runtimePreview" :course-id="courseId" />
       <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
       <div v-if="catalogError || listError" class="ws-note" role="alert">
         <p v-if="catalogError">{{ catalogError }}</p><p v-if="listError">{{ listError }}</p>

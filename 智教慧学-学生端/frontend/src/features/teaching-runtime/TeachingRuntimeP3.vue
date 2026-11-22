@@ -15,8 +15,6 @@ import {
 } from '@/api/teachingRuntime'
 import { applyRuntimeEvent, createTimeline, timelineIsTerminal } from './eventMerge'
 
-const props = withDefaults(defineProps<{ preview?: boolean }>(), { preview: false })
-
 const courses = ref<LearningCatalog[]>([])
 const courseId = ref<number | null>(null)
 const turns = ref<RuntimeTurnSummary[]>([])
@@ -345,9 +343,6 @@ onBeforeUnmount(() => abortController?.abort())
           </p>
         </div>
         <div class="page-actions">
-          <router-link v-if="props.preview" class="aly-btn-ghost" to="/student/plan?entry=legacy">
-            返回旧工作台
-          </router-link>
           <label class="course-select">
             <span>课程</span>
             <select v-model.number="courseId" @change="changeCourse">

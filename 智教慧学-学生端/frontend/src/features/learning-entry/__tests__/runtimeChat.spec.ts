@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
+import { extractRuntimeReply, runtimeChatCommand, runtimeStatusLabel } from '../runtimeChat'
+
+function snapshot(overrides: Partial<RuntimeTurnSnapshot> = {}): RuntimeTurnSnapshot {
+  return {
+    conversation_id: 'course:1:1',
+    turn_id: 'turn-1',
+    course_id: 1,
+    status: 'finished',
+    revision: 1,
+    generation: 0,
+    execution_id: 'exec-1',
+    wait: null,
+    artifacts: [],
+    last_event_seq: 1,
+    event_floor: 0,
+    error: null,
+    result: null,
+    cancel_requested: false,
+    created_at: null,
+    updated_at: null,
+    teaching_state_version: 0,
+    strategy: null,
+    hypotheses: [],
+    budget: {},
+    expert_calls: [],
+    ...overrides,
+  }
+}
+
+describe('runtime chat adapter', () => {
+  it('builds note and auto commands', () => {
+    expect(runtimeChatCommand('note', 'hi')).toEqual({ kind: 'note', arguments: { text: 'hi' } })
+    expect(runtimeChatCommand('auto', 'hi')).toEqual({ kind: 'auto', arguments: {} })
+  })
+
+  it('prefers result text and falls back to artifact text', () => {
+    expect(extractRuntimeReply(snapshot({ result: { text: '答案' } })).text).toBe('答案')
+    expect(extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'a1', type: 'note', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [], data: { reply: '来自产物' },
+      }],
+    })).text).toBe('来自产物')
+  })
+
+  it('keeps wait and error separate from answer text', () => {
+    const waiting = extractRuntimeReply(snapshot({
+      status: 'waiting',
+      wait: {
+        wait_id: 'wait-1', kind: 'clarification', status: 'open', prompt: '补充课程',
+        binding: {}, expires_at: null, consumed_by_turn: null,
+      },
+    }))
+    expect(waiting.waiting).toBe(true)
+    expect(waiting.waitId).toBe('wait-1')
+    expect(waiting.waitPrompt).toBe('补充课程')
+
+    const failed = extractRuntimeReply(snapshot({
+      status: 'failed',
+      error: { code: 'INTERNAL', message: '执行失败' },
+    }))
+    expect(failed.error).toBe('执行失败')
+  })
+
+  it('labels statuses without inventing success', () => {
+    expect(runtimeStatusLabel('waiting')).toBe('等待补充')
+    expect(runtimeStatusLabel('failed')).toBe('失败')
+  })
+})
