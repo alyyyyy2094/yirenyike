@@ -2,8 +2,8 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { learningRunsApi } from '@/api/learningRuns'
 import {
-  studyPlanApi, type CourseStatus, type StudyPlanHistoryItem, type StudyPlanRead,
-  type StudyStatusExplanation,
+  studyPlanApi, type CourseStatus, type EvidenceSnapshot, type PlanRevisionProposal,
+  type StudyPlanHistoryItem, type StudyPlanRead, type StudyStatusExplanation,
 } from '@/api/studyPlan'
 import { navigationLocation, sectionNavigationLocation } from './model'
 
@@ -21,6 +21,12 @@ export function useStudyPlan() {
   const courses = ref<Array<{ course_id: number; course_name: string }>>([])
   const courseId = ref<number | null>(null)
   const status = ref<CourseStatus | null>(null)
+  const evidence = ref<EvidenceSnapshot | null>(null)
+  const proposal = ref<PlanRevisionProposal | null>(null)
+  const evidenceLoading = ref(false)
+  const evidenceError = ref('')
+  const proposalLoading = ref(false)
+  const proposalError = ref('')
   const currentPlan = ref<StudyPlanRead | null>(null)
   const draftPlan = ref<StudyPlanRead | null>(null)
   const history = ref<StudyPlanHistoryItem[]>([])
@@ -72,6 +78,42 @@ export function useStudyPlan() {
     }
   }
 
+  async function loadEvidence() {
+    if (!courseId.value) return
+    const course = courseId.value
+    evidenceLoading.value = true
+    evidenceError.value = ''
+    try {
+      const result = await studyPlanApi.evidenceSnapshot(course)
+      if (courseId.value !== course) return
+      evidence.value = result
+    } catch (error) {
+      if (courseId.value === course) {
+        evidenceError.value = messageOf(error, '证据快照读取失败，请稍后重试。')
+      }
+    } finally {
+      if (courseId.value === course) evidenceLoading.value = false
+    }
+  }
+
+  async function loadProposal() {
+    if (!courseId.value) return
+    const course = courseId.value
+    proposalLoading.value = true
+    proposalError.value = ''
+    try {
+      const result = await studyPlanApi.revisionProposal(course)
+      if (courseId.value !== course) return
+      proposal.value = result
+    } catch (error) {
+      if (courseId.value === course) {
+        proposalError.value = messageOf(error, '路线修订建议读取失败，请稍后重试。')
+      }
+    } finally {
+      if (courseId.value === course) proposalLoading.value = false
+    }
+  }
+
   async function loadPlan() {
     if (!courseId.value) return
     const course = courseId.value
@@ -100,7 +142,7 @@ export function useStudyPlan() {
 
   async function loadAll() {
     loaded.value = false
-    await Promise.allSettled([loadStatus(), loadPlan(), loadHistory()])
+    await Promise.allSettled([loadStatus(), loadPlan(), loadHistory(), loadEvidence(), loadProposal()])
     loaded.value = true
   }
 
@@ -231,6 +273,10 @@ export function useStudyPlan() {
   watch(courseId, value => {
     if (!value) return
     status.value = null
+    evidence.value = null
+    proposal.value = null
+    evidenceError.value = ''
+    proposalError.value = ''
     currentPlan.value = null
     draftPlan.value = null
     history.value = []
@@ -243,11 +289,11 @@ export function useStudyPlan() {
   })
 
   return {
-    router, courses, courseId, status, currentPlan, draftPlan, history, windowDays,
-    explanation, explaining, explainError,
+    router, courses, courseId, status, evidence, proposal, currentPlan, draftPlan, history, windowDays,
+    explanation, explaining, explainError, evidenceLoading, evidenceError, proposalLoading, proposalError,
     activePlan, visiblePlan, hasPlan, nextStep, capturedAt, loading, statusError,
     planError, generating, confirming, loaded, canGenerate,
-    loadCourses, loadStatus, loadPlan, loadHistory, loadAll, setWindowDays, explainStatus,
+    loadCourses, loadStatus, loadEvidence, loadProposal, loadPlan, loadHistory, loadAll, setWindowDays, explainStatus,
     generateDraft, confirmPlan, archiveDraft, endPlan,
     openPlanStep, openSection, openChapter,
   }
