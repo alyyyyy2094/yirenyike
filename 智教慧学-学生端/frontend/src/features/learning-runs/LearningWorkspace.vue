@@ -23,18 +23,47 @@ import { workspaceToolSuggestions } from './workspaceToolSuggestions'
 import { learningWorkspaceKey } from './workspaceContext'
 import { useLearningWorkspace } from './useLearningWorkspace'
 import { useWorkspaceConversation } from './useWorkspaceConversation'
+import RuntimeChatPanel from '@/features/learning-entry/RuntimeChatPanel.vue'
 import { listWorkspaceSections, type WorkspaceSection } from '@/api/learningDiscussion'
 import './learningWorkspace.css'
+
+const props = withDefaults(defineProps<{ runtimePreview?: boolean }>(), { runtimePreview: false })
 
 const workspace = useLearningWorkspace()
 provide(learningWorkspaceKey, workspace)
 const {
   router, tasks, currentRun, goalSession, error, catalogError, listError, notice,
   busy, busyText, pending, loading, reading, requestedTask, resumableRun, mobileTab,
-  diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, selectMobileTab,
+  diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, openDiagnosis, selectMobileTab,
   currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources, statusLabel,
   studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId,
 } = workspace
+
+const runtimeTaskContext = computed(() => {
+  const run = currentRun.value
+  if (!run) return null
+  const activity = currentActivity.value
+  return {
+    runId: run.id,
+    goal: run.goal,
+    status: run.status,
+    activityId: activity?.id ?? null,
+    activityTitle: activity?.title ?? null,
+    activityMode: activity?.mode ?? null,
+    attemptId: activity?.attempt?.id ?? null,
+    sectionUid: run.confirmed_goal?.plan.scope.section_uid ?? run.section_uid ?? null,
+    runVersion: run.version,
+    attemptVersion: null,
+  }
+})
+
+function openRuntimeDiagnosis(attemptId: string) {
+  openDiagnosis(attemptId)
+}
+
+function refreshRuntimeTask() {
+  void tasks.readCurrent()
+}
 
 const studySectionLabels: Record<string, string> = {
   verified: '已独立验证', in_progress: '进行中', observed_difficulty: '观察到困难',
@@ -122,6 +151,7 @@ function showCurrentActivity() {
   questionCard.value?.scrollIntoView({ block: 'start' })
 }
 const drawerOpen = computed(() => diagnosisOpen.value || historyOpen.value)
+const showLegacyFeed = ref(false)
 const routePanel = ref<HTMLElement | null>(null)
 const routeToggle = ref<HTMLButtonElement | null>(null)
 const goalOriginal = computed(() => {
@@ -241,6 +271,7 @@ onBeforeUnmount(() => {
         <div class="conversation-heading-inner">
           <div class="conversation-title">
             <h1 tabindex="-1" :title="goalTitle">{{ goalTitle }}</h1>
+            <span v-if="props.runtimePreview" class="ws-badge accent">运行时预览</span>
             <span v-if="currentRun" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
               {{ statusLabel(currentRun) }}
             </span>
@@ -253,11 +284,22 @@ onBeforeUnmount(() => {
               aria-controls="conversation-route-panel" :aria-expanded="mobileTab === 'route'" @click="showConversationRoute">
               <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '路线' }}
             </button>
+            <button v-if="props.runtimePreview" class="ws-btn" @click="showLegacyFeed = !showLegacyFeed">
+              {{ showLegacyFeed ? '收起旧记录' : '旧对话/记录' }}
+            </button>
             <button class="ws-btn" @click="openHistory"><History :size="14" />历史</button>
           </div>
         </div>
       </header>
       <div class="conversation-scroll">
+      <RuntimeChatPanel
+        v-if="props.runtimePreview"
+        :course-id="courseId"
+        :task-context="runtimeTaskContext"
+        @open-history="openHistory"
+        @open-diagnosis="openRuntimeDiagnosis"
+        @task-changed="refreshRuntimeTask"
+      />
       <p v-if="error" class="ws-note ws-danger" role="alert">{{ error }}</p>
       <div v-if="catalogError || listError" class="ws-note" role="alert">
         <p v-if="catalogError">{{ catalogError }}</p><p v-if="listError">{{ listError }}</p>
@@ -309,14 +351,14 @@ onBeforeUnmount(() => {
 
       <div v-else-if="currentRun || !requestedTask" class="conversation-grid">
         <section class="conversation-thread" aria-label="学习对话">
-          <div v-if="!currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-welcome">
+          <div v-if="!props.runtimePreview && !currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-welcome">
             <span class="conversation-avatar"><Sparkles :size="21" /></span>
             <div>
               <h2>今天想学什么？</h2>
               <p>可以问一个知识点、做一道自测，也可以说出你的学习目标。</p>
             </div>
           </div>
-          <div v-if="!currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-starters" aria-label="示例目标">
+          <div v-if="!props.runtimePreview && !currentRun && !goalOriginal && !resolving && !timeline.length" class="conversation-starters" aria-label="示例目标">
             <button v-for="item in starters" :key="item.goal" type="button" :disabled="composerBlocked"
               @click="fill(item.goal)">
               <strong>{{ item.title }}</strong>
@@ -391,7 +433,7 @@ onBeforeUnmount(() => {
               </li>
             </ul>
           </details>
-          <div ref="conversationMessages" class="conversation-feed">
+          <div v-if="!props.runtimePreview || showLegacyFeed" ref="conversationMessages" class="conversation-feed">
             <p v-if="historyFailed" class="ws-note" role="alert">
               未能读取上次对话。<button type="button" class="ws-btn" @click="loadHistory">重试</button>
             </p>
@@ -480,7 +522,7 @@ onBeforeUnmount(() => {
       </div>
       </div>
 
-    <div v-if="!requestedTask || currentRun" class="conversation-composer-wrap">
+    <div v-if="(!requestedTask || currentRun) && (!(props.runtimePreview && currentRun) || showLegacyFeed)" class="conversation-composer-wrap">
       <form class="conversation-composer" aria-label="学习对话输入框" @submit.prevent="submitMessage()">
         <div v-if="helpRequest" class="conversation-help" role="alert">
           <p>继续求助会把当前题记为受助。看完讲解后，可以输入「给我一道新题」继续独立验证。</p>

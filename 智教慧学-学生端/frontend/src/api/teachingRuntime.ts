@@ -144,6 +144,18 @@ export interface RuntimeActivityConstraints {
   frozen: boolean
 }
 
+export interface RuntimeRollout {
+  target_version: string
+  control_version: string
+  canary_percent: number
+  salt: string
+  drain_enabled: boolean
+  formal_command_version: string | null
+  conversation_id?: string
+  bucket?: number
+  assigned_version?: string
+}
+
 export interface RuntimeTurnSummary {
   conversation_id: string
   turn_id: string
@@ -224,6 +236,9 @@ export const teachingRuntimeApi = {
 
   state: (courseId: number) =>
     request.get<RuntimeTeachingState>(`${endpoint}/teaching-state`, { params: { course_id: courseId } }),
+
+  rollout: (courseId: number) =>
+    request.get<RuntimeRollout>(`${endpoint}/rollout`, { params: { course_id: courseId } }),
 
   snapshot: (turnId: string) =>
     request.get<RuntimeTurnSnapshot>(`${endpoint}/turns/${encodeURIComponent(turnId)}`),
