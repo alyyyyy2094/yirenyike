@@ -305,22 +305,18 @@ watch(() => props.taskContext?.attemptId, () => {
 <template>
   <section class="runtime-chat" aria-label="学习助手">
     <header class="runtime-chat-head">
-      <div>
-        <p class="runtime-chat-eyebrow">教学运行时</p>
-        <h2>学习助手</h2>
-        <p class="runtime-chat-sub">学习工作台以运行时对话为主；学习目标输入在下方，任务历史可点右上角“历史”，目标、路线、阅读、练习和验证仍由学习工作台负责。</p>
-      </div>
+      <span class="runtime-chat-eyebrow">学习助手</span>
       <div class="runtime-chat-actions">
         <span class="runtime-chat-status" role="status">{{ busy ? '执行中…' : (lastStatus || '待发送') }}</span>
         <button type="button" class="runtime-chat-icon" title="清空本次对话" @click="reset">清空</button>
       </div>
     </header>
 
-    <section v-if="props.taskContext" class="runtime-task" aria-label="运行时任务上下文">
-      <div class="runtime-task-head">
+    <details v-if="props.taskContext" class="runtime-task">
+      <summary>
         <strong>{{ props.taskContext.goal }}</strong>
         <span>{{ props.taskContext.status }} · {{ props.taskContext.activityTitle || '无当前活动' }}</span>
-      </div>
+      </summary>
       <div class="runtime-task-actions">
         <button type="button" :disabled="busy || !props.taskContext.sectionUid" @click="readEvidence">读本人证据</button>
         <button type="button" :disabled="busy || !props.taskContext.sectionUid" @click="readSource">读可见教材</button>
@@ -328,11 +324,11 @@ watch(() => props.taskContext?.attemptId, () => {
         <button type="button" :disabled="!props.taskContext.attemptId" @click="openDiagnosis">打开诊断</button>
         <button type="button" @click="openHistory">打开任务历史</button>
       </div>
-      <small>这些是只读动作或任务历史/诊断面板；正式写入需在下方开关开启后显式确认。</small>
-    </section>
+      <small>只读动作或任务历史/诊断；正式写入在下方“更多任务操作”中。</small>
+    </details>
 
     <details v-if="props.taskContext" class="runtime-formal">
-      <summary>正式任务操作（写原账本）</summary>
+      <summary>更多任务操作</summary>
       <p v-if="!formalEnabled" class="runtime-formal-off">
         正式命令未启用（需 `TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED=true`）；当前只能走旧活动按钮。
       </p>
@@ -403,37 +399,32 @@ watch(() => props.taskContext?.attemptId, () => {
 
     <form class="runtime-chat-composer" @submit.prevent="send">
       <div class="runtime-chat-row">
-        <select v-model="kind" :disabled="busy" aria-label="运行时动作">
-          <option value="auto">自动（教学运行时）</option>
-          <option value="note">记录备注</option>
-        </select>
         <input v-model="draft" :disabled="busy || !courseId" maxlength="4000"
-          placeholder="问运行时：例如“给我一个 BFS 的提示”" aria-label="运行时对话输入">
+          placeholder="问学习助手：例如“给我一个 BFS 的提示”" aria-label="学习助手输入">
         <button type="submit" :disabled="busy || !draft.trim() || !courseId">发送</button>
       </div>
-      <small>
-        当前课程：{{ courseId ?? '未选择' }}。当前能力按服务端开关生效，失败不会冒充完成。
-      </small>
     </form>
   </section>
 </template>
 
 <style scoped>
 .runtime-chat {
-  border: 1px solid var(--aly-border, #313244);
-  border-radius: 14px;
-  background: var(--aly-panel, #181825);
-  padding: 14px;
-  margin-bottom: 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  margin-bottom: 10px;
 }
-.runtime-chat-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
-.runtime-chat-eyebrow { margin: 0 0 2px; font-size: 11px; letter-spacing: .08em; color: var(--aly-muted, #a6adc8); text-transform: uppercase; }
+.runtime-chat-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.runtime-chat-eyebrow { margin: 0; font-size: 12px; color: var(--aly-muted, #a6adc8); }
 .runtime-chat h2 { margin: 0; font-size: 16px; }
 .runtime-chat-sub { margin: 4px 0 0; color: var(--aly-muted, #a6adc8); font-size: 12px; }
 .runtime-chat-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .runtime-chat-status { font-size: 12px; color: var(--aly-muted, #a6adc8); }
 .runtime-chat-link, .runtime-chat-icon { font-size: 12px; color: var(--aly-accent, #f5c2e7); background: transparent; border: 0; cursor: pointer; text-decoration: underline; }
-.runtime-task { border: 1px solid var(--aly-border, #313244); border-radius: 10px; padding: 10px; margin-top: 10px; background: rgba(255,255,255,.03); }
+.runtime-task { border-top: 1px solid var(--aly-border, #313244); border-bottom: 1px solid var(--aly-border, #313244); padding: 8px 0; margin-top: 10px; }
+.runtime-task > summary { display: flex; justify-content: space-between; gap: 10px; cursor: pointer; font-size: 12px; }
+.runtime-task > summary span { color: var(--aly-muted, #a6adc8); }
 .runtime-task-head { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .runtime-task-head span { color: var(--aly-muted, #a6adc8); }
 .runtime-task-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
@@ -452,7 +443,7 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-formal-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; color: #f9e2af; font-size: 12px; }
 .runtime-formal-confirm button { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
 .runtime-formal small { display: block; color: var(--aly-muted, #a6adc8); font-size: 11px; margin-top: 4px; }
-.runtime-chat-log { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.runtime-chat-log { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
 .runtime-chat-empty { color: var(--aly-muted, #a6adc8); font-size: 13px; margin: 0; }
 .runtime-chat-message { border-radius: 10px; padding: 8px 10px; background: rgba(255,255,255,.04); }
 .runtime-chat-message.user { background: rgba(245,194,231,.10); }
@@ -466,6 +457,7 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-row select { flex: 0 0 170px; }
 .runtime-chat-row button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--aly-border, #313244); background: var(--aly-accent, #f5c2e7); color: #11111b; font-weight: 600; }
 .runtime-chat-row button:disabled { opacity: .5; }
+.runtime-chat-composer { position: sticky; bottom: 0; z-index: 2; padding-top: 8px; background: var(--bg-primary, #11111b); }
 .runtime-chat-composer small { display: block; margin-top: 6px; color: var(--aly-muted, #a6adc8); }
 @media (max-width: 640px) {
   .runtime-chat-head { flex-direction: column; }

@@ -174,7 +174,7 @@ onBeforeUnmount(() => {
             </router-link>
             <button v-if="currentRun" ref="routeToggle" class="ws-btn conversation-route-toggle"
               aria-controls="conversation-route-panel" :aria-expanded="mobileTab === 'route'" @click="showConversationRoute">
-              <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '路线' }}
+              <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '任务路线' }}
             </button>
             <button class="ws-btn" @click="openHistory"><History :size="14" />历史</button>
           </div>
@@ -182,6 +182,7 @@ onBeforeUnmount(() => {
       </header>
       <div class="conversation-scroll">
       <RuntimeChatPanel
+        v-if="mobileTab !== 'route'"
         :course-id="courseId"
         :task-context="runtimeTaskContext"
         @open-history="openHistory"
@@ -259,7 +260,10 @@ onBeforeUnmount(() => {
             </ul>
           </details>
           <GoalCard v-if="!currentRun && goalSession?.plan" mode="confirm" conversation />
-          <GoalConversation v-else-if="!currentRun" />
+          <details v-else-if="!currentRun" class="goal-entry" :open="!!goalSession">
+            <summary>开始新的学习目标</summary>
+            <GoalConversation />
+          </details>
         </section>
         <aside v-if="currentRun" id="conversation-route-panel" ref="routePanel" class="conversation-sidebar"
           tabindex="-1" aria-label="目标与路线">
