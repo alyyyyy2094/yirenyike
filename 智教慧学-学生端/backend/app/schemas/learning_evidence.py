@@ -57,7 +57,7 @@ class EvidenceCounts(BaseModel):
 
 
 class EvidenceSnapshot(BaseModel):
-    model_config = {"extra": "forbid", "strict": True}
+    model_config = {"extra": "forbid"}
 
     course_id: int
     captured_at: datetime

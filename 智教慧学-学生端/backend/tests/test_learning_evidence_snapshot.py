@@ -109,6 +109,15 @@ class EvidenceSnapshotTests(unittest.TestCase):
         self.assertEqual(snapshot.unknowns, [])
         self.assertTrue(snapshot.personalization_enabled)
 
+    def test_tool_output_accepts_json_snapshot(self):
+        from app.services.teaching_runtime.catalog import LearningEvidenceOutput
+        snapshot = LearningEvidenceSnapshotService.from_status(_status())
+        output = LearningEvidenceOutput.model_validate({
+            "course_id": 1, "status": "resolved", "section_uid": "s1", "section_name": "1.1",
+            "learner_evidence": snapshot.model_dump(mode="json"),
+        })
+        self.assertEqual(output.learner_evidence.counts.verified_methods, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
