@@ -449,20 +449,29 @@
 .conversation-workspace button.conversation-route-toggle { display: inline-flex; }
 .conversation-workspace[data-mobile-tab="route"] .conversation-thread { display: none; }
 .conversation-workspace[data-mobile-tab="route"] .conversation-sidebar { display: grid; }
-.goal-entry {
+.goal-entry { border: 0; background: transparent; text-align: center; }
+.goal-entry > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.goal-entry > summary::-webkit-details-marker { display: none; }
+.goal-entry > summary::before { content: '+'; font-weight: 600; }
+.goal-entry[open] > summary::before { content: '−'; }
+.goal-entry .goal-conversation {
+  margin-top: 10px;
+  padding: 14px;
   border: 1px solid var(--bg-divider);
   border-radius: 12px;
   background: var(--bg-container);
+  text-align: left;
 }
-.goal-entry > summary {
-  cursor: pointer;
-  padding: 12px 14px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 600;
-}
-.goal-entry[open] > summary { border-bottom: 1px solid var(--bg-divider); }
-.goal-entry .goal-conversation { border: 0; background: transparent; padding: 12px 14px; }
 .conversation-sidebar .ws-card { padding: 15px; }
 .conversation-sidebar .ws-card h2 { font-size: 15px; overflow-wrap: anywhere; }
 .conversation-welcome {

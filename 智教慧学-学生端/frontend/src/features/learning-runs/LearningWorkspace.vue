@@ -63,14 +63,6 @@ const studySectionLabels: Record<string, string> = {
 }
 
 const goalTitle = computed(() => currentRun.value?.goal || goalSession.value?.original_goal || '学习对话')
-const resumeAction = computed(() => {
-  const run = resumableRun.value
-  if (run?.status === 'paused') return '恢复学习'
-  if (run?.status === 'awaiting_confirmation') return '确认学习安排'
-  return run?.next_activity_mode === 'learn' ? '继续阅读'
-    : run?.next_activity_mode === 'practice' ? '继续练习'
-    : run?.next_activity_mode === 'independent_check' ? '继续独立验证' : '继续当前活动'
-})
 const drawerOpen = computed(() => diagnosisOpen.value || historyOpen.value)
 const routePanel = ref<HTMLElement | null>(null)
 const routeToggle = ref<HTMLButtonElement | null>(null)
@@ -169,6 +161,9 @@ onBeforeUnmount(() => {
             </span>
           </div>
           <div class="workspace-header-actions">
+            <button v-if="resumableRun && !currentRun" class="ws-btn" @click="tasks.open(resumableRun)">
+              继续上次学习<ArrowRight :size="14" />
+            </button>
             <router-link class="ws-btn ws-plan-link" to="/student/route">
               学习路线
             </router-link>
@@ -181,6 +176,10 @@ onBeforeUnmount(() => {
         </div>
       </header>
       <div class="conversation-scroll">
+      <details v-if="!currentRun && !goalSession?.plan" class="goal-entry" :open="!!goalSession">
+        <summary>开始新的学习目标</summary>
+        <GoalConversation />
+      </details>
       <RuntimeChatPanel
         v-if="mobileTab !== 'route'"
         :course-id="courseId"
@@ -240,13 +239,6 @@ onBeforeUnmount(() => {
 
       <div v-else-if="currentRun || !requestedTask" class="conversation-grid">
         <section class="conversation-thread" aria-label="学习对话">
-          <div v-if="!currentRun && resumableRun && !goalSession" class="ws-card resume-task">
-            <div>
-              <p class="ws-eyebrow">上次的学习</p>
-              <h2>{{ resumableRun.goal }}</h2>
-            </div>
-            <button class="ws-btn" @click="tasks.open(resumableRun)">{{ resumeAction }}<ArrowRight :size="14" /></button>
-          </div>
           <div v-if="currentRun" class="conversation-activity">
             <ActivityWorkspace />
           </div>
@@ -260,10 +252,6 @@ onBeforeUnmount(() => {
             </ul>
           </details>
           <GoalCard v-if="!currentRun && goalSession?.plan" mode="confirm" conversation />
-          <details v-else-if="!currentRun" class="goal-entry" :open="!!goalSession">
-            <summary>开始新的学习目标</summary>
-            <GoalConversation />
-          </details>
         </section>
         <aside v-if="currentRun" id="conversation-route-panel" ref="routePanel" class="conversation-sidebar"
           tabindex="-1" aria-label="目标与路线">
