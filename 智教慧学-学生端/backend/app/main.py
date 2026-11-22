@@ -1,7 +1,10 @@
 """一人一课 — FastAPI 后端应用入口"""
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.account_scope import account_scope, install_account_filters
+from app.core.database import get_db
 from app.api import mistakes
 from app.api import agent_facts
 from app.api import learning_runs
@@ -91,3 +94,36 @@ app.include_router(operation.router, prefix="/api/operation", tags=["结构操�
 @app.get("/health")
 async def health_check():
     return {"status": "ok"}
+
+
+@app.get("/ready")
+async def readiness_check(db: AsyncSession = Depends(get_db)):
+    """目标环境/负载均衡就绪检查：数据库、迁移版本与教学运行时表必须可读。
+
+    `/health` 只证明进程能响应；`/ready` 失败时，负载均衡不应把新流量转入
+    当前实例。只读检查，不写业务账本，不触发模型。
+    """
+    try:
+        await db.execute(text("SELECT 1"))
+        version = await db.scalar(text("SELECT version_num FROM alembic_version LIMIT 1"))
+        if not version:
+            raise RuntimeError("alembic_version 为空")
+        for table in ("learning_turns", "learning_turn_effects", "learning_preview_exposures"):
+            await db.execute(text(f"SELECT 1 FROM {table} LIMIT 1"))
+    except Exception as exc:
+        raise HTTPException(
+            503,
+            detail={
+                "status": "not_ready",
+                "database": "error",
+                "message": str(exc)[:240],
+            },
+        ) from exc
+    return {
+        "status": "ready",
+        "database": "ok",
+        "alembic_version": version,
+        "runtime_tables": "ok",
+        "teaching_runtime_worker": bool(settings.TEACHING_RUNTIME_WORKER_ENABLED),
+        "drain_enabled": bool(settings.TEACHING_RUNTIME_DRAIN_ENABLED),
+    }
