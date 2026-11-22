@@ -357,20 +357,16 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(updated["plan"]["clauses"][0]["scope"]["section_name"], "3.3 队列的定义与实现")
             self.assertEqual(updated["plan"]["clauses"][1], steps[1])
 
-    async def test_focused_targets_show_a_gap_and_cannot_confirm_adjacent_rules(self):
+    async def test_traversal_space_focused_goal_uses_dedicated_method(self):
         self.load_textbook_snapshot()
-        for goal, name in (
-            ("复习 DFS 的递归栈空间复杂度", "1.5 空间复杂度"),
-        ):
-            with self.subTest(goal=goal):
-                draft = await self.goal(goal)
-                plan = draft["plan"]
-                self.assertEqual(plan["scope"]["section_name"], name)
-                self.assertIn("独立验证题", plan["verification_gap"])
-                self.assertFalse(plan["action_options"] or plan["method"] or plan["blockers"])
-                failed = await self.req(f"goals/sessions/{draft['id']}/confirmation",
-                                        {"expected_turn": draft["current_turn"]}, status=409)
-                self.assertIn("独立验证题", failed["detail"])
+        draft = await self.goal("复习 DFS 的递归栈空间复杂度")
+        plan = draft["plan"]
+        self.assertEqual(plan["scope"]["section_name"], "1.5 空间复杂度")
+        self.assertEqual((plan["method"], plan["verification_gap"]), ("traversal_space", ""))
+        session = await self.confirm(draft)
+        step = (await self.route(session))["next_step"]
+        self.assertEqual((step["method"], step["capability"]["rule_id"]),
+                         ("traversal_space", "section.1.5.traversal_space.v1"))
 
     async def test_course_focused_rules_use_guides_and_distinct_independent_questions(self):
         self.load_textbook_snapshot()
@@ -1733,21 +1729,96 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(session["confirmed"]["plan"]["scope"]["chapter_name"].startswith(chapter))
             self.assertEqual(len((await self.route(session))["steps"]), count)
 
-    async def test_specific_target_cannot_be_satisfied_by_neighbor_questions(self):
+    async def test_heap_sort_uses_dedicated_method_rule(self):
         self.load_textbook_snapshot()
-        for goal, code, focus in (
-            ("复习栈的应用那一小节，主要看表达式求值", "3.2", "表达式求值"),
-            ("我想练堆排序", "8.4", "堆排序"),
-        ):
-            with self.subTest(goal=goal):
-                draft = await self.goal(goal)
-                draft = await self.revise(draft, f"对，是 {code} 小节")
-                self.assertIn(focus, draft["plan"]["verification_gap"])
-                session = await self.confirm(draft)
-                route = await self.route(session)
-                self.assertIsNone(route["next_step"])
-                self.assertEqual(route["steps"][0]["state"], "blocked")
-                await self.req("runs", self.create_body(session, route["steps"][0]), 409)
+        session = await self.confirm(await self.goal("我想练堆排序"))
+        plan = session["confirmed"]["plan"]
+        self.assertEqual((plan["method"], plan["verification_gap"]), ("heap_sort", ""))
+        step = (await self.route(session))["next_step"]
+        self.assertEqual((step["method"], step["capability"]["rule_id"]),
+                         ("heap_sort", "section.8.4.heap_sort.v1"))
+        self.assertEqual(step["capability"]["capability_id"], "section.8.4:heap_sort")
+        run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+        run = await self.ack((await self.enter(run))["run"])
+        for _ in range(3):
+            run = await self.answer((await self.enter(run))["run"], method="heap_sort")
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_expression_and_hash_methods_use_dedicated_rules(self):
+        self.load_textbook_snapshot()
+        cases = (
+            ("后缀表达式求值", "expression_eval", "section.3.2.expression_eval.v1"),
+            ("十进制转二进制", "number_base_out", "section.3.2.number_base_out.v1"),
+            ("二进制转十进制", "number_base_in", "section.3.2.number_base_in.v1"),
+            ("链地址法插入", "hash_chain", "section.7.4.hash_chain.v1"),
+            ("二次探测插入", "hash_quadratic", "section.7.4.hash_quadratic.v1"),
+            ("双重散列插入", "hash_double", "section.7.4.hash_double.v1"),
+        )
+        for goal, method, rule in cases:
+            with self.subTest(method=method):
+                session = await self.confirm(await self.goal(goal))
+                plan = session["confirmed"]["plan"]
+                self.assertEqual((plan["method"], plan["verification_gap"]), (method, ""))
+                step = (await self.route(session))["next_step"]
+                self.assertEqual((step["method"], step["capability"]["rule_id"]), (method, rule))
+                run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+                run = await self.ack((await self.enter(run))["run"])
+                for _ in range(3):
+                    run = await self.answer((await self.enter(run))["run"], method=method)
+                self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_process_methods_use_dedicated_rules(self):
+        self.load_textbook_snapshot()
+        cases = (
+            ("再散列插入", "hash_rehash", "section.7.4.hash_rehash.v1"),
+            ("非递归中序遍历", "inorder_iterative", "section.5.3.inorder_iterative.v1"),
+            ("非递归先序遍历", "preorder_iterative", "section.5.3.preorder_iterative.v1"),
+            ("哈夫曼解码", "huffman_decode", "tree.huffman_wpl.huffman_decode.v1"),
+            ("完整二路归并排序", "merge_sort_full", "section.8.5.merge_sort.v1"),
+            ("基数排序第二趟", "radix_sort_full", "section.8.6.radix_sort.v1"),
+        )
+        for goal, method, rule in cases:
+            with self.subTest(method=method):
+                session = await self.confirm(await self.goal(goal))
+                plan = session["confirmed"]["plan"]
+                self.assertEqual((plan["method"], plan["verification_gap"]), (method, ""))
+                step = (await self.route(session))["next_step"]
+                self.assertEqual((step["method"], step["capability"]["rule_id"]), (method, rule))
+                run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+                run = await self.ack((await self.enter(run))["run"])
+                for _ in range(3):
+                    run = await self.answer((await self.enter(run))["run"], method=method)
+                self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
+    async def test_remaining_coverage_methods_use_dedicated_rules(self):
+        self.load_textbook_snapshot()
+        cases = (
+            ("遍历算法的空间复杂度", "traversal_space", "section.1.5.traversal_space.v1"),
+            ("稀疏矩阵三元组", "sparse_triple", "section.4.2.sparse_triple.v1"),
+            ("稀疏矩阵十字链表", "sparse_cross", "section.4.2.sparse_cross.v1"),
+            ("中序线索化", "threaded_inorder", "section.5.3.threaded_inorder.v1"),
+            ("非递归后序遍历", "postorder_iterative", "section.5.3.postorder_iterative.v1"),
+            ("哈夫曼最优性", "huffman_optimality", "tree.huffman_wpl.optimality.v1"),
+            ("关键路径", "critical_path", "section.6.6.critical_path.v1"),
+            ("AVL 旋转", "avl_rotate", "section.7.3.avl_rotate.v1"),
+            ("B 树阶与关键字", "btree_order", "section.7.3.btree_order.v1"),
+            ("B+ 树结构", "bplus_order", "section.7.3.bplus_order.v1"),
+            ("多路归并", "multiway_merge", "section.8.5.multiway_merge.v1"),
+            ("置换—选择", "replacement_selection", "section.8.7.replacement_selection.v1"),
+            ("败者树", "loser_tree", "section.8.7.loser_tree.v1"),
+        )
+        for goal, method, rule in cases:
+            with self.subTest(method=method):
+                session = await self.confirm(await self.goal(goal))
+                plan = session["confirmed"]["plan"]
+                self.assertEqual((plan["method"], plan["verification_gap"]), (method, ""))
+                step = (await self.route(session))["next_step"]
+                self.assertEqual((step["method"], step["capability"]["rule_id"]), (method, rule))
+                run = await self.adopt(await self.req("runs", self.create_body(session, step)))
+                run = await self.ack((await self.enter(run))["run"])
+                for _ in range(3):
+                    run = await self.answer((await self.enter(run))["run"], method=method)
+                self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
 
     async def test_full_section_title_uses_section_uid_instead_of_shared_knowledge_node(self):
         self.load_textbook_snapshot()
@@ -1795,7 +1866,9 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         draft = await self.goal(text)
         self.assertEqual(draft["plan"]["scope"]["section_name"], section["name"])
         self.assertEqual({item["method"] for item in draft["plan"]["action_options"]},
-                         {"", "preorder", "inorder", "postorder", "levelorder"})
+                         {"", "preorder", "inorder", "postorder", "levelorder",
+                          "inorder_iterative", "preorder_iterative",
+                          "postorder_iterative", "threaded_inorder"})
         session = await self.confirm(draft)
         step = (await self.route(session))["next_step"]
         self.assertEqual(step["scope"], f"node:{section['uid']}")

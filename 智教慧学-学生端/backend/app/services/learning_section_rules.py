@@ -75,7 +75,7 @@ def _make(rule_id: str, capability_id: str, question: str, correct, distractors,
 
 
 def _concept(seed: str, capability_id: str, rule_id: str, topic: str,
-             facts: list[tuple[str, bool]], difficulty: int = 2) -> VerificationInstance:
+             facts: list[tuple[str, bool]], difficulty: int = 2, method: str = "") -> VerificationInstance:
     """审核事实卡：随机问“正确/错误”的一项，其余三项取相反真假值。"""
     rng = random.Random(f"{rule_id}:{seed}:concept")
     ask_correct = rng.random() < 0.5
@@ -87,11 +87,14 @@ def _concept(seed: str, capability_id: str, rule_id: str, topic: str,
     rng.shuffle(other_pool)
     distractors = _distinct(target, [text for text, _ in other_pool], 3)
     question = f"以下关于{topic}的说法中，{'正确' if ask_correct else '错误'}的是（ ）。"
+    instance = {"topic": topic, "ask": "correct" if ask_correct else "wrong", "target": target}
+    if method:
+        instance["method"] = method
     return _make(
         rule_id, capability_id, question, target, distractors,
         f"教材口径：{target}",
         "回到教材定义逐项判断，注意绝对化表述。",
-        {"topic": topic, "ask": "correct" if ask_correct else "wrong", "target": target},
+        instance,
         difficulty, seed,
     )
 
@@ -196,6 +199,39 @@ def _section_1_5(seed: str, difficulty: int) -> VerificationInstance:
         "section.1.5.v1", "section.1.5", question, correct, distractors,
         why, "只看额外辅助空间，不计输入本身。",
         {"code": code, "answer": correct}, difficulty, seed,
+    )
+
+
+def _traversal_space_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"1.5.traversal:{seed}")
+    mode = rng.choice(["graph_bfs", "graph_dfs", "tree_recursive"])
+    if mode == "tree_recursive":
+        height = rng.randint(4, 9)
+        n = rng.randint(height, 2 * height)
+        correct = "O(h)"
+        question = (
+            f"一棵高度为 h={height} 的二叉树（共 {n} 个结点）用递归实现先序遍历。"
+            "不计输入树本身，递归调用栈占用的辅助空间复杂度是（ ）。"
+        )
+        why = "递归每深入一层保存一个栈帧，最大深度为树高 h，因此额外空间为 O(h)，最坏 O(n)。"
+        instance = {"method": "traversal_space", "mode": mode, "height": height, "n": n}
+    else:
+        n = rng.randint(50, 500)
+        algorithm = "BFS" if mode == "graph_bfs" else "DFS"
+        structure = "队列" if mode == "graph_bfs" else "栈"
+        correct = "O(n)"
+        question = (
+            f"含 n={n} 个顶点的图采用邻接表存储，使用{algorithm}遍历。"
+            f"不计邻接表本身，visited 标记和{structure}占用的辅助空间复杂度是（ ）。"
+        )
+        why = f"visited 需要 O(n)，{structure}最多保存 O(n) 个顶点，合计 O(n)。"
+        instance = {"method": "traversal_space", "mode": mode, "n": n}
+    choices = ("O(1)", "O(log n)", "O(n)", "O(n^2)")
+    distractors = _distinct(correct, [item for item in choices if item != correct], 3)
+    return _make(
+        "section.1.5.traversal_space.v1", "section.1.5", question, correct, distractors,
+        why, "先看是否随顶点数/树高线性增长；递归栈按最大深度计，BFS 队列按同时入队数计。",
+        instance, difficulty, seed,
     )
 
 
@@ -539,6 +575,76 @@ def _section_3_2(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
+def _eval_expr(node: _ExprNode) -> int:
+    if node.left is None:
+        return int(node.value)
+    left, right = _eval_expr(node.left), _eval_expr(node.right)
+    if node.value == "+":
+        return left + right
+    if node.value == "-":
+        return left - right
+    return left * right
+
+
+def _expression_eval_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"3.2.eval:{seed}")
+    for _ in range(32):
+        leaves = [str(rng.randint(1, 9)) for _ in range(rng.randint(3, 5))]
+        tree = _random_expr(rng, leaves)
+        value = _eval_expr(tree)
+        if 0 <= value < 1000:
+            break
+    else:  # pragma: no cover - 固定种子的兜底，避免负数/过大结果
+        raise ValueError("无法生成非负表达式")
+    postfix = " ".join(_expr_postfix(tree))
+    correct = str(value)
+    distractors = _distinct(correct, [value + 1, value - 1, value + 2, value * 2], 3)
+    question = f"后缀表达式 {postfix} 的值为（ ）。"
+    return _make(
+        "section.3.2.expression_eval.v1", "section.3.2", question, correct, distractors,
+        "从左到右扫描后缀表达式：操作数入栈，遇运算符弹出两个操作数计算后把结果压回，最后栈顶即答案。",
+        "先算靠前的运算符；减法和乘法注意两个操作数的先后顺序。",
+        {"method": "expression_eval", "postfix": postfix, "value": value}, difficulty, seed,
+    )
+
+
+def _number_base_out_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"3.2.base-out:{seed}")
+    value = rng.randint(10, 255)
+    base, name, code = rng.choice([(2, "二进制", "b"), (8, "八进制", "o"), (16, "十六进制", "X")])
+    correct = format(value, code)
+    others = [format(value + 1, code), format(value - 1, code)]
+    others.extend(format(value, other) for other in ("b", "o", "X") if other != code)
+    others.append(correct[::-1])
+    distractors = _distinct(correct, others, 3)
+    suffix = "（字母用大写）" if base == 16 else ""
+    question = f"十进制数 {value} 转换为{name}{suffix}的结果是（ ）。"
+    return _make(
+        "section.3.2.number_base_out.v1", "section.3.2", question, correct, distractors,
+        f"用 {value} 反复除以 {base} 取余数，再把余数逆序排列，得到 {correct}。",
+        "除基取余、逆序排列；十六进制余数 10～15 写成 A～F。",
+        {"method": "number_base_out", "value": value, "base": base, "result": correct},
+        difficulty, seed,
+    )
+
+
+def _number_base_in_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"3.2.base-in:{seed}")
+    value = rng.randint(10, 255)
+    base, name, code = rng.choice([(2, "二进制", "b"), (8, "八进制", "o"), (16, "十六进制", "X")])
+    text = format(value, code)
+    correct = str(value)
+    distractors = _distinct(correct, [value + 1, value - 1, value + base, int(text[::-1], base)], 3)
+    question = f"{name}数 {text} 对应的十进制数是（ ）。"
+    return _make(
+        "section.3.2.number_base_in.v1", "section.3.2", question, correct, distractors,
+        f"按位权展开：从右往左第 k 位乘以 {base}^k，再求和，得到 {value}。",
+        "从最低位开始编号 0，各位数字乘以基数的位权后相加。",
+        {"method": "number_base_in", "value": value, "base": base, "text": text},
+        difficulty, seed,
+    )
+
+
 def _section_3_4(seed: str, difficulty: int) -> VerificationInstance:
     facts = [
         ("栈是后进先出结构", True),
@@ -675,6 +781,76 @@ def _section_4_2(seed: str, difficulty: int) -> VerificationInstance:
         f"前 i 行共 1+2+...+i = i(i+1)/2 个元素，第 i 行第 j 列再加 j。",
         "下三角按行优先：先数完前 i 行，再数本行前面的 j 个元素。",
         {"n": n, "i": i, "j": j, "index": correct}, difficulty, seed,
+    )
+
+
+def _sparse_matrix_entries(rng: random.Random, rows: int, cols: int, count: int) -> list[tuple[int, int, int]]:
+    positions = rng.sample([(row, col) for row in range(rows) for col in range(cols)], count)
+    return sorted((row, col, rng.randint(1, 9)) for row, col in positions)
+
+
+def _sparse_triple_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"4.2.triple:{seed}")
+    rows, cols = rng.randint(4, 7), rng.randint(4, 7)
+    entries = _sparse_matrix_entries(rng, rows, cols, rng.randint(3, 5))
+    mode = "transpose" if _index(seed, 2) else "row"
+    if mode == "transpose":
+        table = sorted((col, row, value) for row, col, value in entries)
+        label = "转置后"
+        why = "转置后行列互换，再按行优先（原列号优先）排序。"
+    else:
+        table = entries
+        label = "按行优先"
+        why = "三元组表通常按行优先、同一行按列号递增排列。"
+    index = rng.randrange(len(table))
+    row, col, value = table[index]
+    correct = f"({row},{col},{value})"
+    others = [
+        f"({col},{row},{value})",
+        f"({row},{col},{value + 1})",
+        f"({table[-1][0]},{table[-1][1]},{table[-1][2]})",
+        f"({table[0][0]},{table[0][1]},{table[0][2]})",
+    ]
+    distractors = _distinct(correct, others, 3)
+    question = (
+        f"一个 {rows}×{cols} 的稀疏矩阵，非零元（行,列,值）为 "
+        f"{', '.join(f'({r},{c},{v})' for r, c, v in entries)}。"
+        f"{label}三元组表的第 {index + 1} 个三元组是（ ）。"
+    )
+    return _make(
+        "section.4.2.sparse_triple.v1", "section.4.2", question, correct, distractors,
+        why + f" 第 {index + 1} 个是 {correct}。",
+        "三元组按行优先排序；转置时交换行列后重新按行优先排序。",
+        {"method": "sparse_triple", "mode": mode, "rows": rows, "cols": cols,
+         "entries": entries, "table": table, "index": index},
+        difficulty, seed,
+    )
+
+
+def _sparse_cross_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"4.2.cross:{seed}")
+    rows, cols = rng.randint(4, 7), rng.randint(4, 7)
+    entries = _sparse_matrix_entries(rng, rows, cols, rng.randint(3, 5))
+    row, col, _ = rng.choice(entries)
+    correct = f"第 {row} 行链表和第 {col} 列链表"
+    others = [
+        f"第 {col} 行链表和第 {row} 列链表",
+        f"第 {row} 行链表和第 {row} 列链表",
+        f"第 {col} 行链表和第 {col} 列链表",
+        "只属于行链表，不属于列链表",
+    ]
+    distractors = _distinct(correct, others, 3)
+    question = (
+        f"一个 {rows}×{cols} 的稀疏矩阵采用十字链表存储。非零元结点 ({row},{col}) "
+        "同时链接在哪两条链上？"
+    )
+    return _make(
+        "section.4.2.sparse_cross.v1", "section.4.2", question, correct, distractors,
+        f"十字链表的每个非零元结点同时属于第 {row} 行链表和第 {col} 列链表。",
+        "行指针沿同一行向右，列指针沿同一列向下；同一结点被两条链共享。",
+        {"method": "sparse_cross", "rows": rows, "cols": cols,
+         "entries": entries, "row": row, "col": col},
+        difficulty, seed,
     )
 
 
@@ -914,6 +1090,128 @@ def _section_5_3(seed: str, difficulty: int, mode: str | None = None, *,
         rule_id, "section.5.3", question, correct, distractors,
         f"按{labels[mode]}遍历规则访问，得到 {correct}。", hint,
         instance, difficulty, seed,
+    )
+
+
+def _iterative_traversal_trace(node, mode: str) -> tuple[list[int], list[list[int]]]:
+    """返回访问序列，以及每次访问后栈中从栈底到栈顶的结点值。"""
+    visited: list[int] = []
+    snapshots: list[list[int]] = []
+    if mode == "preorder":
+        stack = [node] if node is not None else []
+        while stack:
+            current = stack.pop()
+            visited.append(current.value)
+            snapshots.append([item.value for item in stack])
+            if current.right is not None:
+                stack.append(current.right)
+            if current.left is not None:
+                stack.append(current.left)
+        return visited, snapshots
+    if mode == "postorder":
+        stack: list[_BinNode] = []
+        current = node
+        last = None
+        while current is not None or stack:
+            while current is not None:
+                stack.append(current)
+                current = current.left
+            current = stack[-1]
+            if current.right is not None and current.right is not last:
+                current = current.right
+                continue
+            stack.pop()
+            visited.append(current.value)
+            snapshots.append([item.value for item in stack])
+            last = current
+            current = None
+        return visited, snapshots
+    stack: list[_BinNode] = []
+    current = node
+    while current is not None or stack:
+        while current is not None:
+            stack.append(current)
+            current = current.left
+        current = stack.pop()
+        visited.append(current.value)
+        snapshots.append([item.value for item in stack])
+        current = current.right
+    return visited, snapshots
+
+
+def _iterative_traversal_instance(seed: str, difficulty: int, mode: str) -> VerificationInstance:
+    rng = random.Random(f"5.3.{mode}:{seed}")
+    values = rng.sample(range(10, 99), rng.randint(5, 8))
+    tree = _build_bin(values, rng)
+    visited, snapshots = _iterative_traversal_trace(tree, mode)
+    candidates = [index for index, stack in enumerate(snapshots) if stack]
+    step = rng.choice(candidates) if candidates else len(snapshots) - 1
+    stack = snapshots[step]
+    correct = _seq(stack) if stack else "空"
+    others = [_seq(item) for item in snapshots if item and item != stack]
+    distractors = _distinct(correct, others + ["空", _seq(visited), _seq(list(reversed(stack)))], 3)
+    labels = {"inorder": "中序", "preorder": "先序", "postorder": "后序"}
+    label = labels[mode]
+    process = {
+        "inorder": "左子树优先：沿左孩子一路入栈，弹出访问后转向右子树",
+        "preorder": "根左右：访问结点后先压右孩子、再压左孩子",
+        "postorder": "左右根：先沿左孩子入栈，右子树访问完后再弹出访问根",
+    }[mode]
+    question = (
+        f"二叉树的结构为 {_tree_text(tree)}（括号内依次为左、右子树，空子树记为“空”）。"
+        f"使用显式栈进行非递归{label}遍历（{process}）。访问到第 {step + 1} 个结点"
+        f"（值为 {visited[step]}）后，栈中从栈底到栈顶的结点值是（ ）。"
+    )
+    rule_id = f"section.5.3.{mode}_iterative.v1"
+    return _make(
+        rule_id, "section.5.3", question, correct, distractors,
+        f"按{label}非递归过程执行，访问 {visited[step]} 后栈中从栈底到栈顶为 {correct}。",
+        "非递归遍历要区分“入栈顺序”和“访问顺序”；栈中保存的是尚未访问完的结点。",
+        {"method": f"{mode}_iterative", "mode": mode, "tree": _tree_text(tree),
+         "values": values, "visited": visited, "step": step + 1, "stack": stack},
+        difficulty, seed,
+    )
+
+
+def _inorder_iterative_instance(seed: str, difficulty: int) -> VerificationInstance:
+    return _iterative_traversal_instance(seed, difficulty, "inorder")
+
+
+def _preorder_iterative_instance(seed: str, difficulty: int) -> VerificationInstance:
+    return _iterative_traversal_instance(seed, difficulty, "preorder")
+
+
+def _postorder_iterative_instance(seed: str, difficulty: int) -> VerificationInstance:
+    return _iterative_traversal_instance(seed, difficulty, "postorder")
+
+
+def _threaded_inorder_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"5.3.threaded:{seed}")
+    values = rng.sample(range(10, 99), rng.randint(5, 8))
+    tree = _build_bin(values, rng)
+    sequence = _inorder(tree)
+    index = rng.randrange(len(sequence) - 1)
+    node, successor = sequence[index], sequence[index + 1]
+    correct = str(successor)
+    others = [
+        sequence[index - 1] if index else "无",
+        tree.value if tree is not None else "无",
+        sequence[-1],
+        sequence[0],
+    ]
+    distractors = _distinct(correct, others, 3)
+    question = (
+        f"二叉树的结构为 {_tree_text(tree)}（括号内依次为左、右子树，空子树记为“空”）。"
+        f"对该树进行中序线索化（空左指针指向前驱、空右指针指向后继）。"
+        f"结点 {node} 的中序后继是（ ）。"
+    )
+    return _make(
+        "section.5.3.threaded_inorder.v1", "section.5.3", question, correct, distractors,
+        f"中序序列为 {_seq(sequence)}，结点 {node} 的下一个结点是 {successor}。",
+        "先写出中序序列；中序后继就是序列中紧跟在当前结点后的结点。",
+        {"method": "threaded_inorder", "values": values, "tree": _tree_text(tree),
+         "sequence": sequence, "node": node, "successor": successor},
+        difficulty, seed,
     )
 
 
@@ -1276,6 +1574,63 @@ def _section_6_6(seed: str, difficulty: int) -> VerificationInstance:
 
 # ---------- 第7章 查找 ----------
 
+def _critical_path_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"6.6.critical:{seed}")
+    size = rng.randint(5, 6)
+    edges: list[tuple[int, int, int]] = [
+        (node, node + 1, rng.randint(2, 9)) for node in range(1, size)
+    ]
+    for _ in range(rng.randint(1, 3)):
+        left, right = sorted(rng.sample(range(1, size + 1), 2))
+        if right - left >= 2 and all((a, b) != (left, right) for a, b, _ in edges):
+            edges.append((left, right, rng.randint(2, 9)))
+    outgoing: dict[int, list[tuple[int, int]]] = {node: [] for node in range(1, size + 1)}
+    for left, right, weight in edges:
+        outgoing[left].append((right, weight))
+    earliest = {node: 0 for node in range(1, size + 1)}
+    for node in range(1, size + 1):
+        for right, weight in outgoing[node]:
+            earliest[right] = max(earliest[right], earliest[node] + weight)
+    project = max(earliest.values())
+    latest = {node: project for node in range(1, size + 1)}
+    for node in range(size, 0, -1):
+        for right, weight in outgoing[node]:
+            latest[node] = min(latest[node], latest[right] - weight)
+    critical = [(left, right) for left, right, weight in edges
+                if earliest[left] + weight == latest[right]]
+    ask = "length" if _index(seed, 2) == 0 else "latest"
+    target = None
+    if ask == "length":
+        correct = project
+        question = (
+            f"AOE 网有事件 1～{size}，边表示活动、权表示持续时间："
+            f"{', '.join(f'{a}->{b}({w})' for a, b, w in edges)}。"
+            "按源点最早发生时间为 0、汇点最迟发生时间等于工程总工期计算，"
+            "关键路径长度（工程最短完成时间）是（ ）。"
+        )
+        why = f"按拓扑顺序求最早发生时间，汇点最大值为 {project}。"
+        distractors = _distinct(correct, [correct - 1, correct + 1, sum(w for _, _, w in edges)], 3)
+    else:
+        target = rng.randint(2, size - 1)
+        correct = latest[target]
+        question = (
+            f"AOE 网有事件 1～{size}，边表示活动、权表示持续时间："
+            f"{', '.join(f'{a}->{b}({w})' for a, b, w in edges)}。"
+            "已知工程总工期为关键路径长度，事件 "
+            f"{target} 的最迟发生时间是（ ）。"
+        )
+        why = f"工程总工期为 {project}，逆拓扑求最迟发生时间得到 vl({target})={latest[target]}。"
+        distractors = _distinct(correct, [earliest[target], project, project - 1, correct + 1], 3)
+    return _make(
+        "section.6.6.critical_path.v1", "section.6.6", question, correct, distractors,
+        why, "最早发生时间正向取最大，最迟发生时间逆向取最小；关键活动满足 e(i)=l(i)。",
+        {"method": "critical_path", "size": size, "edges": edges, "ask": ask,
+         "earliest": earliest, "latest": latest, "project": project, "critical": critical,
+         "target": target},
+        difficulty, seed,
+    )
+
+
 def _section_7_1(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"7.1:{seed}")
     n = rng.choice([9, 11, 13, 15, 17, 19])
@@ -1339,6 +1694,85 @@ def _section_7_3(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
+def _avl_rotate_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"7.3.avl:{seed}")
+    low = rng.randint(10, 40)
+    middle = low + rng.randint(5, 20)
+    high = middle + rng.randint(5, 20)
+    mode = rng.choice(["LL", "RR", "LR", "RL"])
+    if mode == "LL":
+        order, rotation = [high, middle, low], "LL 型：对最低失衡结点右旋"
+    elif mode == "RR":
+        order, rotation = [low, middle, high], "RR 型：对最低失衡结点左旋"
+    elif mode == "LR":
+        order, rotation = [high, low, middle], "LR 型：先左旋后右旋"
+    else:
+        order, rotation = [low, high, middle], "RL 型：先右旋后左旋"
+    correct = rotation
+    options = [
+        "LL 型：对最低失衡结点右旋",
+        "RR 型：对最低失衡结点左旋",
+        "LR 型：先左旋后右旋",
+        "RL 型：先右旋后左旋",
+    ]
+    distractors = [item for item in options if item != correct]
+    question = (
+        f"向空 AVL 树依次插入 {', '.join(map(str, order))} 后出现失衡。"
+        "最低失衡结点及其旋转方式是（ ）。"
+    )
+    return _make(
+        "section.7.3.avl_rotate.v1", "section.7.3", question, correct, distractors,
+        f"插入顺序构成 {mode} 型失衡；{correct}。",
+        "看最低失衡结点到新插入结点的路径：左左右、右右左、左右、右左分别对应 LL/RR/LR/RL。",
+        {"method": "avl_rotate", "mode": mode, "order": order, "rotation": rotation},
+        difficulty, seed,
+    )
+
+
+def _btree_order_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"7.3.btree:{seed}")
+    order = rng.choice([3, 4, 5, 6])
+    ask = rng.choice(["max_keys", "min_keys", "max_children", "min_children"])
+    if ask == "max_keys":
+        correct = order - 1
+        question = f"一棵 {order} 阶 B 树中，非根结点最多包含多少个关键字？"
+        why = f"m 阶 B 树每个结点最多 m-1 个关键字。"
+    elif ask == "min_keys":
+        correct = math.ceil(order / 2) - 1
+        question = f"一棵 {order} 阶 B 树中，非根结点最少包含多少个关键字？"
+        why = f"非根结点至少有 ⌈m/2⌉ 个孩子，即 ⌈m/2⌉-1 个关键字。"
+    elif ask == "max_children":
+        correct = order
+        question = f"一棵 {order} 阶 B 树中，一个结点最多有多少个孩子？"
+        why = "m 阶 B 树每个结点最多 m 个孩子。"
+    else:
+        correct = math.ceil(order / 2)
+        question = f"一棵 {order} 阶 B 树中，非根结点最少有多少个孩子？"
+        why = "非根结点至少有 ⌈m/2⌉ 个孩子。"
+    distractors = _distinct(correct, [correct - 1, correct + 1, order - 1, order], 3)
+    return _make(
+        "section.7.3.btree_order.v1", "section.7.3", question, correct, distractors,
+        why, "记牢 m 阶 B 树的关键字范围与孩子数范围，根结点例外。",
+        {"method": "btree_order", "order": order, "ask": ask},
+        difficulty, seed,
+    )
+
+
+def _bplus_order_instance(seed: str, difficulty: int) -> VerificationInstance:
+    facts = [
+        ("B+ 树的所有关键字都出现在叶子结点", True),
+        ("B+ 树的非叶结点只作索引，不保存记录的完整数据", True),
+        ("B+ 树的叶子结点按关键字大小链接，支持顺序遍历", True),
+        ("B+ 树的叶子结点都在同一层", True),
+        ("B+ 树的非叶结点也直接存储完整记录", False),
+        ("B+ 树的叶子结点之间没有链接", False),
+        ("B+ 树不支持范围查询", False),
+        ("B+ 树的高度一定比同阶 B 树高", False),
+    ]
+    return _concept(seed, "section.7.3", "section.7.3.bplus_order.v1",
+                    "B+ 树结构", facts, difficulty, method="bplus_order")
+
+
 def _section_7_4(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"7.4:{seed}")
     size = rng.choice([7, 11, 13])
@@ -1369,6 +1803,195 @@ def _section_7_4(seed: str, difficulty: int) -> VerificationInstance:
         "section.7.4.v1", "section.7.4", question, correct, distractors,
         why, "H(key)=key mod m；线性探测冲突后看下一个位置，到表尾回绕。",
         {"size": size, "keys": keys, "ask": ask, "collisions": collisions, "target": target},
+        difficulty, seed,
+    )
+
+
+def _hash_chain_buckets(size: int, keys: list[int]) -> list[list[int]]:
+    """链地址法；新结点插入到对应链表头部。"""
+    buckets: list[list[int]] = [[] for _ in range(size)]
+    for key in keys:
+        buckets[key % size].insert(0, key)
+    return buckets
+
+
+def _hash_chain_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"7.4.chain:{seed}")
+    size = rng.choice([7, 11, 13])
+    keys = rng.sample(range(10, 90), rng.randint(4, min(6, size - 1)))
+    buckets = _hash_chain_buckets(size, keys)
+    index = max(range(size), key=lambda item: (len(buckets[item]), -item))
+    bucket = buckets[index]
+    correct = " -> ".join(map(str, bucket))
+    others = [
+        " -> ".join(map(str, reversed(bucket))),
+        " -> ".join(map(str, sorted(bucket))),
+        " -> ".join(map(str, keys)),
+        " -> ".join(map(str, next((item for item in buckets if item != bucket and item), []))),
+    ]
+    distractors = _distinct(correct, others, 3)
+    question = (
+        f"哈希表长度 {size}，H(key)=key mod {size}，采用链地址法（拉链法），"
+        f"新结点插入到对应链表的头部。依次插入 {', '.join(map(str, keys))} 后，"
+        f"下标 {index} 的链表中关键字顺序是（ ）。"
+    )
+    return _make(
+        "section.7.4.hash_chain.v1", "section.7.4", question, correct, distractors,
+        f"关键字按 H(key) 进入同一条链；头插法使后插入的结点排在前面，得到 {correct}。",
+        "先算桶下标，再按插入顺序头插；链地址法的同义词是拉链法。",
+        {"method": "hash_chain", "size": size, "keys": keys,
+         "buckets": buckets, "index": index, "result": bucket},
+        difficulty, seed,
+    )
+
+
+def _quadratic_probe_trace(size: int, keys: list[int]) -> list[list[int]]:
+    """二次探测 H_i=(H(key)+i^2) mod size；返回每个关键字的探测路径。"""
+    occupied: set[int] = set()
+    trace: list[list[int]] = []
+    for key in keys:
+        base = key % size
+        path: list[int] = []
+        for step in range(size):
+            index = (base + step * step) % size
+            path.append(index)
+            if index not in occupied:
+                break
+        else:
+            raise ValueError("二次探测没有得到空位")
+        occupied.add(path[-1])
+        trace.append(path)
+    return trace
+
+
+def _hash_quadratic_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"7.4.quadratic:{seed}")
+    for _ in range(32):
+        size = rng.choice([11, 13, 17])
+        keys = rng.sample(range(10, 90), rng.randint(3, min(5, size - 1)))
+        try:
+            trace = _quadratic_probe_trace(size, keys)
+            break
+        except ValueError:
+            continue
+    else:  # pragma: no cover - 固定种子的兜底
+        raise ValueError("无法生成二次探测实例")
+    target_index = max(range(len(keys)), key=lambda item: len(trace[item]))
+    target = keys[target_index]
+    path = trace[target_index]
+    correct = str(path[-1])
+    distractors = _distinct(correct, [
+        target % size, (target % size + 1) % size, (target % size + 4) % size,
+        (path[-1] + 1) % size,
+    ], 3)
+    question = (
+        f"哈希表长度 {size}，H(key)=key mod {size}，二次探测 H_i(key)="
+        f"(H(key)+i²) mod {size}（i=0,1,2,...）。依次插入 {', '.join(map(str, keys))} 后，"
+        f"关键字 {target} 的存储下标是（ ）。"
+    )
+    return _make(
+        "section.7.4.hash_quadratic.v1", "section.7.4", question, correct, distractors,
+        f"从 H({target})={target % size} 开始，冲突后依次尝试 +1²、+2²，最终落在下标 {path[-1]}。",
+        "二次探测每次增加 i 的平方，不是每次加 1；注意对表长取模。",
+        {"method": "hash_quadratic", "size": size, "keys": keys,
+         "target": target, "path": path},
+        difficulty, seed,
+    )
+
+
+def _double_hash_trace(size: int, keys: list[int]) -> list[list[int]]:
+    """双重散列 H_i=(H1+i*H2) mod size，H2=1+key mod (size-1)。"""
+    occupied: set[int] = set()
+    trace: list[list[int]] = []
+    for key in keys:
+        first = key % size
+        step = 1 + key % (size - 1)
+        path: list[int] = []
+        for index in range(size):
+            slot = (first + index * step) % size
+            path.append(slot)
+            if slot not in occupied:
+                break
+        else:
+            raise ValueError("双重散列没有得到空位")
+        occupied.add(path[-1])
+        trace.append(path)
+    return trace
+
+
+def _hash_double_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"7.4.double:{seed}")
+    for _ in range(32):
+        size = rng.choice([11, 13, 17])
+        keys = rng.sample(range(10, 90), rng.randint(3, min(5, size - 1)))
+        try:
+            trace = _double_hash_trace(size, keys)
+            break
+        except ValueError:
+            continue
+    else:  # pragma: no cover - 固定种子的兜底
+        raise ValueError("无法生成双重散列实例")
+    target_index = max(range(len(keys)), key=lambda item: len(trace[item]))
+    target = keys[target_index]
+    path = trace[target_index]
+    step = 1 + target % (size - 1)
+    correct = str(path[-1])
+    distractors = _distinct(correct, [
+        target % size, (target % size + step) % size,
+        (target % size + 1) % size, (path[-1] + 1) % size,
+    ], 3)
+    question = (
+        f"哈希表长度 {size}，H1(key)=key mod {size}，H2(key)=1+key mod {size - 1}，"
+        f"双重散列 H_i(key)=(H1+i·H2) mod {size}。依次插入 "
+        f"{', '.join(map(str, keys))} 后，关键字 {target} 的存储下标是（ ）。"
+    )
+    return _make(
+        "section.7.4.hash_double.v1", "section.7.4", question, correct, distractors,
+        f"H1({target})={target % size}，H2({target})={step}，逐次加 {step} 并对 {size} 取模，"
+        f"最终落在下标 {path[-1]}。",
+        "双重散列的第二散列函数决定步长；步长与表长互素时能覆盖更多位置。",
+        {"method": "hash_double", "size": size, "keys": keys,
+         "target": target, "path": path},
+        difficulty, seed,
+    )
+
+
+def _next_prime(value: int) -> int:
+    candidate = max(2, value)
+    while True:
+        if all(candidate % divisor for divisor in range(2, math.isqrt(candidate) + 1)):
+            return candidate
+        candidate += 1
+
+
+def _hash_rehash_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"7.4.rehash:{seed}")
+    size = rng.choice([7, 11, 13])
+    existing_count = max(1, int(size * 0.7))
+    new_size = _next_prime(2 * size + 1)
+    keys = rng.sample(range(10, 90), existing_count + 1)
+    existing, new_key = keys[:-1], keys[-1]
+    trace = linear_probe_trace(new_size, keys)
+    new_index = trace[-1][-1]
+    old_index = new_key % size
+    base = new_key % new_size
+    correct = str(new_index)
+    distractors = _distinct(correct, [
+        old_index, base, (base + 1) % new_size, (new_index + 1) % new_size,
+    ], 3)
+    question = (
+        f"哈希表初始长度 {size}，装填因子阈值 0.7。当前已按 H(key)=key mod {size}、"
+        f"线性探测依次插入 {', '.join(map(str, existing))}；接着插入 {new_key} 会触发再散列。"
+        f"新表长取大于 {2 * size} 的最小素数 {new_size}，按原顺序把所有关键字"
+        f"（含 {new_key}）用 H(key)=key mod {new_size} 和线性探测重新插入。"
+        f"关键字 {new_key} 的新下标是（ ）。"
+    )
+    return _make(
+        "section.7.4.hash_rehash.v1", "section.7.4", question, correct, distractors,
+        f"再散列后表长 {new_size}；按原顺序重插并线性探测，{new_key} 最终落在下标 {new_index}。",
+        "再散列要换表长并重新计算全部关键字；旧下标不能直接沿用。",
+        {"method": "hash_rehash", "size": size, "new_size": new_size,
+         "existing": existing, "new_key": new_key, "keys": keys, "new_index": new_index},
         difficulty, seed,
     )
 
@@ -1508,6 +2131,63 @@ def _section_8_4(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
+def _sift_down(values: list[int], root: int, end: int) -> None:
+    """大顶堆向下调整；end 为当前堆的最后一个下标。"""
+    while 2 * root + 1 <= end:
+        child = 2 * root + 1
+        if child + 1 <= end and values[child] < values[child + 1]:
+            child += 1
+        if values[root] >= values[child]:
+            return
+        values[root], values[child] = values[child], values[root]
+        root = child
+
+
+def _build_max_heap(values: list[int]) -> list[int]:
+    result = list(values)
+    for root in range(len(result) // 2 - 1, -1, -1):
+        _sift_down(result, root, len(result) - 1)
+    return result
+
+
+def _heap_sort_first_pass(values: list[int]) -> list[int]:
+    result = _build_max_heap(values)
+    result[0], result[-1] = result[-1], result[0]
+    _sift_down(result, 0, len(result) - 2)
+    return result
+
+
+def _heap_sort_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"8.4.heap:{seed}")
+    values = rng.sample(range(10, 99), rng.randint(6, 8))
+    mode = "build" if _index(seed, 2) == 0 else "first"
+    if mode == "build":
+        result = _build_max_heap(values)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 按“从最后一个非叶结点开始向下调整”的方法"
+            f"建成大顶堆，建堆后的序列是（ ）。"
+        )
+        explanation = f"从最后一个非叶结点起依次向下调整，得到 {_seq(result)}。"
+        candidates = [values, sorted(values), sorted(values, reverse=True)]
+    else:
+        heap = _build_max_heap(values)
+        result = _heap_sort_first_pass(values)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 建成大顶堆后，第一趟把堆顶与末尾元素交换，"
+            f"再对前 {len(values) - 1} 个元素向下调整；这一趟结束后的整个序列是（ ）。"
+        )
+        explanation = f"交换后最大值 {heap[0]} 落在末尾，再调整剩余部分，得到 {_seq(result)}。"
+        candidates = [heap, values, sorted(values), sorted(values, reverse=True)]
+    distractors = _distinct(_seq(result), [_seq(item) for item in candidates], 3)
+    return _make(
+        "section.8.4.heap_sort.v1", "section.8.4", question, _seq(result), distractors,
+        explanation,
+        "建堆从最后一个非叶结点开始向下调整；每趟排序把堆顶与末尾交换，再调整剩余堆。",
+        {"method": "heap_sort", "mode": mode, "values": values, "result": result},
+        difficulty, seed,
+    )
+
+
 def _section_8_5(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"8.5:{seed}")
     left = sorted(rng.sample(range(1, 50), rng.randint(3, 5)))
@@ -1538,6 +2218,99 @@ def _section_8_5(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
+def _merge_ordered(left: list[int], right: list[int]) -> list[int]:
+    merged = []
+    i = j = 0
+    while i < len(left) and j < len(right):
+        if left[i] <= right[j]:
+            merged.append(left[i]); i += 1
+        else:
+            merged.append(right[j]); j += 1
+    merged.extend(left[i:])
+    merged.extend(right[j:])
+    return merged
+
+
+def _merge_sort_passes(values: list[int]) -> list[list[int]]:
+    result = list(values)
+    passes: list[list[int]] = []
+    width = 1
+    while width < len(result):
+        merged: list[int] = []
+        for start in range(0, len(result), 2 * width):
+            merged.extend(_merge_ordered(result[start:start + width],
+                                         result[start + width:start + 2 * width]))
+        result = merged
+        passes.append(result.copy())
+        width *= 2
+    return passes
+
+
+def _merge_sort_full_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"8.5.full:{seed}")
+    values = rng.sample(range(10, 99), rng.randint(6, 9))
+    passes = _merge_sort_passes(values)
+    pass_index = rng.randint(1, len(passes))
+    result = passes[pass_index - 1]
+    correct = _seq(result)
+    previous = passes[pass_index - 2] if pass_index > 1 else values
+    distractors = _distinct(correct, [
+        _seq(previous), _seq(values), _seq(sorted(values)), _seq(list(reversed(result))),
+    ], 3)
+    question = (
+        f"对序列 [{', '.join(map(str, values))}] 做自底向上的二路归并排序"
+        f"（第 1 趟相邻两个长度为 1 的段合并，第 2 趟长度为 2，依此类推）。"
+        f"第 {pass_index} 趟结束后的序列是（ ）。"
+    )
+    return _make(
+        "section.8.5.merge_sort.v1", "section.8.5", question, correct, distractors,
+        f"逐趟合并相邻有序段，第 {pass_index} 趟后得到 {correct}。",
+        "每趟把相邻两个有序段合并成一个更长的有序段；最后不足一段的直接保留。",
+        {"method": "merge_sort_full", "values": values, "passes": passes,
+         "pass_index": pass_index, "result": result},
+        difficulty, seed,
+    )
+
+
+def _multiway_merge_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"8.5.multiway:{seed}")
+    ways = rng.choice([3, 4])
+    lists = []
+    used: set[int] = set()
+    for _ in range(ways):
+        values = []
+        target = rng.randint(2, 4)
+        while len(values) < target:
+            value = rng.randint(10, 99)
+            if value not in used:
+                used.add(value)
+                values.append(value)
+        lists.append(sorted(values))
+    merged = sorted(value for values in lists for value in values)
+    first = merged[:3]
+    correct = _seq(first)
+    distractors = _distinct(correct, [
+        _seq([values[0] for values in lists]),
+        _seq(first[::-1]),
+        _seq(merged[1:4]),
+        _seq([values[-1] for values in lists]),
+    ], 3)
+    listed = "；".join(f"L{index + 1}=[{', '.join(map(str, values))}]"
+                       for index, values in enumerate(lists))
+    question = (
+        f"对 {ways} 个有序表 {listed} 做 {ways} 路归并（每轮从各表当前最小元素中取最小者）。"
+        "归并结果的前 3 个关键字是（ ）。"
+    )
+    return _make(
+        "section.8.5.multiway_merge.v1", "section.8.5", question, correct, distractors,
+        f"各表当前最小元素中依次取最小，前 3 个为 {correct}。",
+        "多路归并每轮比较各有序表的当前首元素；取走一个后只推进对应表的指针。",
+        {"method": "multiway_merge", "ways": ways, "lists": lists,
+         "merged": merged, "first": first},
+        difficulty, seed,
+    )
+
+
 def _section_8_6(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"8.6:{seed}")
     values = rng.sample(range(10, 100), rng.randint(5, 6))
@@ -1553,6 +2326,46 @@ def _section_8_6(seed: str, difficulty: int) -> VerificationInstance:
         "基数排序第一趟按最低位（个位）稳定分配到 0～9 号桶，再按桶序收集。",
         "低位优先：先按个位稳定排序，再按十位，依此类推。",
         {"values": values, "result": result}, difficulty, seed,
+    )
+
+
+def _radix_passes(values: list[int]) -> list[list[int]]:
+    digits = max(len(str(abs(value))) for value in values)
+    result = list(values)
+    passes: list[list[int]] = []
+    for place in range(digits):
+        buckets: list[list[int]] = [[] for _ in range(10)]
+        divisor = 10 ** place
+        for value in result:
+            buckets[(value // divisor) % 10].append(value)
+        result = [value for bucket in buckets for value in bucket]
+        passes.append(result.copy())
+    return passes
+
+
+def _radix_sort_full_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"8.6.full:{seed}")
+    values = rng.sample(range(100, 999), rng.randint(5, 7))
+    passes = _radix_passes(values)
+    pass_index = rng.randint(2, len(passes))
+    result = passes[pass_index - 1]
+    correct = _seq(result)
+    previous = passes[pass_index - 2] if pass_index > 1 else values
+    distractors = _distinct(correct, [
+        _seq(previous), _seq(values), _seq(sorted(values)), _seq(list(reversed(result))),
+    ], 3)
+    place = ("个位", "十位", "百位")[pass_index - 1]
+    question = (
+        f"对序列 [{', '.join(map(str, values))}] 做低位优先的基数排序，"
+        f"第 {pass_index} 趟按{place}分配—收集后的序列是（ ）。"
+    )
+    return _make(
+        "section.8.6.radix_sort.v1", "section.8.6", question, correct, distractors,
+        f"低位优先逐趟稳定分配—收集，第 {pass_index} 趟（{place}）后得到 {correct}。",
+        "每趟按当前位稳定分配到 0～9 号桶，再按桶号顺序收集；低位先排，高位后影响结果。",
+        {"method": "radix_sort_full", "values": values, "passes": passes,
+         "pass_index": pass_index, "result": result},
+        difficulty, seed,
     )
 
 
@@ -1584,6 +2397,42 @@ def _section_8_7(seed: str, difficulty: int) -> VerificationInstance:
         "section.8.7.v1", "section.8.7", question, correct, distractors,
         why, "初始段数=⌈N/M⌉；归并趟数=⌈log_k(段数)⌉。",
         {"records": records, "memory": memory, "ways": ways, "runs": runs, "passes": passes, "ask": ask},
+        difficulty, seed,
+    )
+
+
+def _replacement_selection_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"8.7.replacement:{seed}")
+    memory = rng.choice([100, 150, 200, 250, 300, 400, 500, 800])
+    correct = 2 * memory
+    question = (
+        f"外部排序使用置换—选择生成初始归并段，内存容量为 {memory} 个记录。"
+        "对随机输入，一个初始归并段的平均长度约为（ ）个记录。"
+    )
+    distractors = _distinct(correct, [memory, memory // 2, 3 * memory, memory + 10], 3)
+    return _make(
+        "section.8.7.replacement_selection.v1", "section.8.7", question, correct, distractors,
+        "置换—选择利用内存中的有序堆，随机输入下平均段长约为内存容量的 2 倍。",
+        "置换—选择不是简单按内存大小分段；它边输出边补充，平均可生成约 2 倍内存长度的段。",
+        {"method": "replacement_selection", "memory": memory, "average": correct},
+        difficulty, seed,
+    )
+
+
+def _loser_tree_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"8.7.loser:{seed}")
+    leaves = rng.choice([4, 8, 16, 32, 64, 128])
+    correct = int(math.log2(leaves))
+    question = (
+        f"用败者树对 {leaves} 个归并段做多路归并。输出当前最小记录后，"
+        "沿冠军路径更新败者树，最多需要比较多少次？"
+    )
+    distractors = _distinct(correct, [correct - 1, correct + 1, leaves - 1, leaves], 3)
+    return _make(
+        "section.8.7.loser_tree.v1", "section.8.7", question, correct, distractors,
+        f"败者树高度为 ⌈log2({leaves})⌉={correct}，更新只需沿冠军路径比较。",
+        "败者树把比较过的败者留在内部结点，更新时只重走冠军路径，复杂度 O(log k)。",
+        {"method": "loser_tree", "leaves": leaves, "comparisons": correct},
         difficulty, seed,
     )
 
@@ -1974,6 +2823,50 @@ def _huffman_code_instance(seed: str, difficulty: int) -> VerificationInstance:
     )
 
 
+def _huffman_decode_instance(seed: str, difficulty: int) -> VerificationInstance:
+    rng = random.Random(f"huffman-decode:{seed}")
+    count = rng.randint(3, 5)
+    weights = rng.sample(range(1, 70), count)
+    chars = [chr(ord("A") + index) for index in range(count)]
+    codes = _huffman_codes(weights)
+    text = "".join(rng.choice(chars) for _ in range(rng.randint(6, 10)))
+    encoded = "".join(codes[char] for char in text)
+    correct = text
+    others = [
+        text[::-1],
+        text[1:] + text[:1],
+        next((text[:index] + other + text[index + 1:] for index, other in enumerate(chars) if other != text[0]),
+             text),
+    ]
+    distractors = _distinct(correct, others, 3)
+    code_text = "，".join(f"{char}={codes[char]}" for char in sorted(codes))
+    question = f"已知哈夫曼编码 {code_text}。编码串 {encoded} 解码为（ ）。"
+    return _make(
+        "tree.huffman_wpl.huffman_decode.v1", "tree.huffman_wpl", question,
+        correct, distractors,
+        f"按前缀码逐位匹配，编码串 {encoded} 对应字符序列 {correct}。",
+        "从编码串开头逐位读取，匹配到一个完整码字就输出字符，再继续读下一位。",
+        {"method": "huffman_decode", "weights": dict(zip(chars, weights)),
+         "codes": codes, "encoded": encoded, "text": text},
+        difficulty, seed,
+    )
+
+
+def _huffman_optimality_instance(seed: str, difficulty: int) -> VerificationInstance:
+    facts = [
+        ("哈夫曼算法每次合并当前权值最小的两棵树，使带权路径长度最小", True),
+        ("哈夫曼树中权值较大的叶子通常离根较近", True),
+        ("哈夫曼编码是一种前缀码", True),
+        ("给定权值可能存在多棵结构不同但 WPL 相同的哈夫曼树", True),
+        ("哈夫曼树一定是唯一的", False),
+        ("权值最小的叶子一定直接挂在根结点下", False),
+        ("哈夫曼编码对每个字符都是唯一的", False),
+        ("哈夫曼树的所有叶子都在同一层", False),
+    ]
+    return _concept(seed, "tree.huffman_wpl", "tree.huffman_wpl.optimality.v1",
+                    "哈夫曼树最优性", facts, difficulty, method="huffman_optimality")
+
+
 def huffman_worked_example(seed: str) -> dict:
     """三叶树独立于四叶起的题库，因此不会提前曝光任何验证变式。"""
     rng = random.Random(f"huffman-worked-example:{seed}")
@@ -2051,6 +2944,32 @@ METHOD_RULES = {
     "prim": ("section.6.4.prim.v1", _prim_instance),
     "shell_sort": ("section.8.2.shell_sort.v1", _shell_sort_instance),
     "binary_insert": ("section.8.2.binary_insert.v1", _binary_insert_instance),
+    "heap_sort": ("section.8.4.heap_sort.v1", _heap_sort_instance),
+    "expression_eval": ("section.3.2.expression_eval.v1", _expression_eval_instance),
+    "number_base_out": ("section.3.2.number_base_out.v1", _number_base_out_instance),
+    "number_base_in": ("section.3.2.number_base_in.v1", _number_base_in_instance),
+    "hash_chain": ("section.7.4.hash_chain.v1", _hash_chain_instance),
+    "hash_quadratic": ("section.7.4.hash_quadratic.v1", _hash_quadratic_instance),
+    "hash_double": ("section.7.4.hash_double.v1", _hash_double_instance),
+    "hash_rehash": ("section.7.4.hash_rehash.v1", _hash_rehash_instance),
+    "inorder_iterative": ("section.5.3.inorder_iterative.v1", _inorder_iterative_instance),
+    "preorder_iterative": ("section.5.3.preorder_iterative.v1", _preorder_iterative_instance),
+    "huffman_decode": ("tree.huffman_wpl.huffman_decode.v1", _huffman_decode_instance),
+    "merge_sort_full": ("section.8.5.merge_sort.v1", _merge_sort_full_instance),
+    "radix_sort_full": ("section.8.6.radix_sort.v1", _radix_sort_full_instance),
+    "traversal_space": ("section.1.5.traversal_space.v1", _traversal_space_instance),
+    "sparse_triple": ("section.4.2.sparse_triple.v1", _sparse_triple_instance),
+    "sparse_cross": ("section.4.2.sparse_cross.v1", _sparse_cross_instance),
+    "threaded_inorder": ("section.5.3.threaded_inorder.v1", _threaded_inorder_instance),
+    "postorder_iterative": ("section.5.3.postorder_iterative.v1", _postorder_iterative_instance),
+    "huffman_optimality": ("tree.huffman_wpl.optimality.v1", _huffman_optimality_instance),
+    "critical_path": ("section.6.6.critical_path.v1", _critical_path_instance),
+    "avl_rotate": ("section.7.3.avl_rotate.v1", _avl_rotate_instance),
+    "btree_order": ("section.7.3.btree_order.v1", _btree_order_instance),
+    "bplus_order": ("section.7.3.bplus_order.v1", _bplus_order_instance),
+    "multiway_merge": ("section.8.5.multiway_merge.v1", _multiway_merge_instance),
+    "replacement_selection": ("section.8.7.replacement_selection.v1", _replacement_selection_instance),
+    "loser_tree": ("section.8.7.loser_tree.v1", _loser_tree_instance),
     "huffman_code": ("tree.huffman_wpl.huffman_code.v2", _huffman_code_instance),
     **{method: (f"section.2.4.{method}.v1", _doubly_generator(method))
        for method in ("doubly_insert", "doubly_delete", "doubly_links")},

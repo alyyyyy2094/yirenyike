@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import StudyPlanPanel from '@/features/study-plan/StudyPlanPanel.vue'
+import RouteRevisionPanel from '@/features/study-plan/RouteRevisionPanel.vue'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
 import {
   evidenceCoverageText, formatCapturedAt, formatPercent, formatPoints,
@@ -11,6 +12,7 @@ import {
 const {
   router, courses, courseId, status, visiblePlan, activePlan, history, capturedAt,
   loading, planError, generating, confirming, loadCourses, loadAll, loadPlan,
+  proposal, proposalLoading, proposalError, loadProposal,
   generateDraft, confirmPlan, archiveDraft, endPlan: endCurrentPlan, openPlanStep,
 } = useStudyPlan()
 const ending = ref(false)
@@ -48,6 +50,14 @@ async function confirm() {
 async function archive() {
   const result = await archiveDraft()
   if (result) ElMessage.success('草案已归档，当前学习路线不受影响。')
+}
+
+async function regenerateFromProposal() {
+  const plan = activePlan.value
+  if (!plan || generating.value) return
+  const result = await generateDraft(plan.goal_text || '按当前证据复习薄弱小节',
+    plan.weekly_minutes, plan.deadline)
+  if (result) ElMessage.success('已按当前证据生成新草案，请核对后确认。')
 }
 
 function openStep(stepId: number) {
@@ -123,6 +133,14 @@ onMounted(async () => {
           @end="endPlan"
           @step="openStep($event.id)"
           @retry="loadPlan"
+        />
+        <RouteRevisionPanel
+          :proposal="proposal"
+          :loading="proposalLoading"
+          :error="proposalError"
+          :can-regenerate="Boolean(activePlan)"
+          @retry="loadProposal"
+          @regenerate="regenerateFromProposal"
         />
         <section class="aly-panel route-tip">
           <h3>路线怎么用</h3>

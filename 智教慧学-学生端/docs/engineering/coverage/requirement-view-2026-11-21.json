@@ -1,0 +1,2636 @@
+{
+  "schema_version": "requirement-view/1.0.0",
+  "coverage_version": "2026-11-22+p6b5+outline:b7365774e9ccd1f6+live:2026-11-22",
+  "generated_from": "docs/engineering/coverage/curriculum-coverage-2026-11-22-p6b5.json",
+  "scope": {
+    "course": "数据结构",
+    "sections": 47,
+    "methods": 45,
+    "focus_items": 2,
+    "method_rows": 47,
+    "required": 47,
+    "required_read_only": 2
+  },
+  "owner": "实施 AI Agent",
+  "review_status": "manual_review",
+  "risks": [
+    "3.5 规则使用无向图 BFS/DFS，但课程顺序在 6.1～6.3 之前；先修倒置需教师确认或调整顺序。",
+    "5.7 已由 A603 审核题库补 4 道可见题；教师审校 pending。",
+    "47 小节均有至少 3 道可见题；方法级题源和教师审校仍未完成。",
+    "tutor/verify/review 仍为 manual_review/partial；本视图不能替代教师签核。",
+    "5.6 最优性、B+ 树、置换—选择、败者树等事实卡/边界规则仍需人工演示或审阅。"
+  ],
+  "sections": [
+    {
+      "knowledge_id": "ds.3.3",
+      "section_code": "3.3",
+      "title": "队列的定义与实现",
+      "graph_uid": "78835878-c8a4-471e-8095-3267279ecca2",
+      "scope": "required",
+      "prerequisites": [
+        "2.1",
+        "2.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#3.3",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.5.6",
+      "section_code": "5.6",
+      "title": "哈夫曼树与哈夫曼编码",
+      "graph_uid": "059909d5-c3a2-4dc4-9cee-241c1bfe64bc",
+      "scope": "required",
+      "prerequisites": [
+        "5.2",
+        "5.3"
+      ],
+      "conditions": "编码/解码要求前缀码；最优性为事实卡核验，形式证明仍需人工审阅。",
+      "sources": [
+        "corpus/数据结构教材.md#5.6",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.7.2",
+      "section_code": "7.2",
+      "title": "线性表上的查找",
+      "graph_uid": "a912f931-f026-44f5-9a39-5edccea9b750",
+      "scope": "required",
+      "prerequisites": [
+        "7.1",
+        "2.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#7.2",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.1.1",
+      "section_code": "1.1",
+      "title": "数据结构的基本概念",
+      "graph_uid": "a60cbc80-2b5a-418f-b8d1-0b222fc7c17a",
+      "scope": "required",
+      "prerequisites": [],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#1.1",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.1.2",
+      "section_code": "1.2",
+      "title": "逻辑结构与存储结构",
+      "graph_uid": "e3747bba-f913-4eca-84a3-483367f3c1b5",
+      "scope": "required",
+      "prerequisites": [
+        "1.1"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#1.2",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.1.3",
+      "section_code": "1.3",
+      "title": "算法及其特性",
+      "graph_uid": "033c2cd1-84e9-4be5-b503-933cb8a58211",
+      "scope": "required",
+      "prerequisites": [
+        "1.1"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#1.3",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.1.4",
+      "section_code": "1.4",
+      "title": "时间复杂度",
+      "graph_uid": "07657875-98ff-4548-af34-e503563276db",
+      "scope": "required",
+      "prerequisites": [
+        "1.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#1.4",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.1.5",
+      "section_code": "1.5",
+      "title": "空间复杂度",
+      "graph_uid": "f8bb3178-16d0-4da6-af3d-304b2bc0341f",
+      "scope": "required",
+      "prerequisites": [
+        "1.2",
+        "1.4"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#1.5",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.2.1",
+      "section_code": "2.1",
+      "title": "线性表的定义与基本运算",
+      "graph_uid": "733751e2-1b0a-4dc7-9a0e-46d9ae04d4fa",
+      "scope": "required",
+      "prerequisites": [
+        "1.1"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.1",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.2.2",
+      "section_code": "2.2",
+      "title": "顺序表",
+      "graph_uid": "fdaae9bf-2ff6-49d4-8e04-ef3f6779fb45",
+      "scope": "required",
+      "prerequisites": [
+        "2.1"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.2",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.2.3",
+      "section_code": "2.3",
+      "title": "单链表",
+      "graph_uid": "5c073032-3889-4352-8f94-90a84c917944",
+      "scope": "required",
+      "prerequisites": [
+        "2.1",
+        "2.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.3",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.2.4",
+      "section_code": "2.4",
+      "title": "双链表",
+      "graph_uid": "20d974a6-2cc0-46f7-aa42-a4693c955494",
+      "scope": "required",
+      "prerequisites": [
+        "2.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.4",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.2.5",
+      "section_code": "2.5",
+      "title": "循环链表",
+      "graph_uid": "e7904b48-7446-46e4-bb21-82e77a2840c5",
+      "scope": "required",
+      "prerequisites": [
+        "2.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.5",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.2.6",
+      "section_code": "2.6",
+      "title": "静态链表",
+      "graph_uid": "adec7528-4109-4bf5-bca9-b9efbcb8baf9",
+      "scope": "required",
+      "prerequisites": [
+        "2.1",
+        "2.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.6",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.2.7",
+      "section_code": "2.7",
+      "title": "顺序表与链表的比较",
+      "graph_uid": "86518067-ee34-48dd-b9fd-8e8defba59ae",
+      "scope": "required",
+      "prerequisites": [
+        "2.2",
+        "2.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.7",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.2.8",
+      "section_code": "2.8",
+      "title": "线性表的应用：有序表合并",
+      "graph_uid": "6f07c867-fb6a-4e26-83bc-3d42a36b0476",
+      "scope": "required",
+      "prerequisites": [
+        "2.2",
+        "2.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.8",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.3.1",
+      "section_code": "3.1",
+      "title": "栈的定义与实现",
+      "graph_uid": "54555c92-e6c8-4765-9ab5-c32d795f7fa9",
+      "scope": "required",
+      "prerequisites": [
+        "2.1",
+        "2.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#3.1",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.3.2",
+      "section_code": "3.2",
+      "title": "栈的应用",
+      "graph_uid": "3664747b-efe9-4c5d-b63f-054e458eb594",
+      "scope": "required",
+      "prerequisites": [
+        "3.1"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#3.2",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.3.4",
+      "section_code": "3.4",
+      "title": "栈与队列的比较",
+      "graph_uid": "9524d13c-f234-4923-a17f-c0252684f8b6",
+      "scope": "required",
+      "prerequisites": [
+        "3.1",
+        "3.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#3.4",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.3.5",
+      "section_code": "3.5",
+      "title": "队列与栈的综合应用",
+      "graph_uid": "fe71964b-3611-4bb2-abda-36d0ab2772f7",
+      "scope": "required",
+      "prerequisites": [
+        "3.1",
+        "3.3"
+      ],
+      "conditions": "规则使用无向图 BFS/DFS，教学上应先具备 6.1～6.3 的图概念；当前课程顺序在此处存在先修倒置风险。",
+      "sources": [
+        "corpus/数据结构教材.md#3.5",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.4.1",
+      "section_code": "4.1",
+      "title": "串",
+      "graph_uid": "8857c829-dc73-4866-b8c4-0854813cccd3",
+      "scope": "required",
+      "prerequisites": [
+        "1.1"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#4.1",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.4.2",
+      "section_code": "4.2",
+      "title": "数组与特殊矩阵的压缩存储",
+      "graph_uid": "86b2b18e-7b70-49fc-b452-cda89acc89f8",
+      "scope": "required",
+      "prerequisites": [
+        "1.1",
+        "1.4"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#4.2",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.4.3",
+      "section_code": "4.3",
+      "title": "广义表",
+      "graph_uid": "cf7526f4-6030-41a6-9309-13e0d3cfaf4f",
+      "scope": "required",
+      "prerequisites": [
+        "4.1"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#4.3",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.5.1",
+      "section_code": "5.1",
+      "title": "树的定义与基本术语",
+      "graph_uid": "f0c9267c-f09f-42d1-8144-cae2aacb89b7",
+      "scope": "required",
+      "prerequisites": [
+        "1.1",
+        "2.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.1",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.5.2",
+      "section_code": "5.2",
+      "title": "二叉树的定义、性质与存储",
+      "graph_uid": "7eaf3f8c-2d56-4e88-afaf-ff5808e9b004",
+      "scope": "required",
+      "prerequisites": [
+        "5.1"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.2",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.5.3",
+      "section_code": "5.3",
+      "title": "二叉树的遍历",
+      "graph_uid": "3b53109d-13ad-4771-a1f7-01850767e87e",
+      "scope": "required",
+      "prerequisites": [
+        "5.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.3",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.5.4",
+      "section_code": "5.4",
+      "title": "线索二叉树",
+      "graph_uid": "997a8562-57cd-4a35-9161-eca179bf9865",
+      "scope": "required",
+      "prerequisites": [
+        "5.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.4",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.5.5",
+      "section_code": "5.5",
+      "title": "树、森林与二叉树的转换",
+      "graph_uid": "d4887b99-d377-4f0a-85f2-1088ed44cc99",
+      "scope": "required",
+      "prerequisites": [
+        "5.2",
+        "5.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.5",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.5.7",
+      "section_code": "5.7",
+      "title": "并查集",
+      "graph_uid": "8d96b6f5-b44b-480a-bfec-e9f7c16cbf41",
+      "scope": "required",
+      "prerequisites": [
+        "5.1",
+        "2.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.7",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.6.1",
+      "section_code": "6.1",
+      "title": "图的定义与基本术语",
+      "graph_uid": "d11a6cda-aeaa-4dc0-a36a-7c948dd4cda5",
+      "scope": "required",
+      "prerequisites": [
+        "5.1",
+        "2.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.1",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.6.2",
+      "section_code": "6.2",
+      "title": "图的存储结构",
+      "graph_uid": "8887b824-c60d-4526-a75b-c1350ed97f24",
+      "scope": "required",
+      "prerequisites": [
+        "6.1",
+        "4.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.2",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.6.3",
+      "section_code": "6.3",
+      "title": "图的遍历",
+      "graph_uid": "9e5f790b-c596-4bab-83ea-9b390b12ebba",
+      "scope": "required",
+      "prerequisites": [
+        "6.2",
+        "3.1",
+        "3.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.3",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.6.4",
+      "section_code": "6.4",
+      "title": "最小生成树",
+      "graph_uid": "7f09579b-0823-4e7a-99a8-eab89ebe830e",
+      "scope": "required",
+      "prerequisites": [
+        "6.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.4",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.6.5",
+      "section_code": "6.5",
+      "title": "最短路径",
+      "graph_uid": "f2b6a3a2-f950-4604-9ba2-d2985c498d40",
+      "scope": "required",
+      "prerequisites": [
+        "6.3",
+        "6.4"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.5",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.6.6",
+      "section_code": "6.6",
+      "title": "拓扑排序与关键路径",
+      "graph_uid": "3cb01f00-ad31-4b0f-9c33-2f3cb6da128e",
+      "scope": "required",
+      "prerequisites": [
+        "6.2",
+        "6.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.6",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.7.1",
+      "section_code": "7.1",
+      "title": "查找的基本概念",
+      "graph_uid": "3080a88e-e151-4c6b-821f-0d49a6a56d70",
+      "scope": "required",
+      "prerequisites": [
+        "1.4",
+        "2.7"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#7.1",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.7.3",
+      "section_code": "7.3",
+      "title": "树形结构的查找",
+      "graph_uid": "340fa8f5-e122-4498-a41d-a0ea38a60f27",
+      "scope": "required",
+      "prerequisites": [
+        "5.2",
+        "5.3",
+        "7.1"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#7.3",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.7.4",
+      "section_code": "7.4",
+      "title": "哈希表",
+      "graph_uid": "7ba936a3-d8f6-4baa-8f49-c2efa9c99cb1",
+      "scope": "required",
+      "prerequisites": [
+        "7.1",
+        "4.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#7.4",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.7.5",
+      "section_code": "7.5",
+      "title": "查找结构小结",
+      "graph_uid": "6a7c1e8d-179c-420a-a4c7-0d9c89a390d6",
+      "scope": "required",
+      "prerequisites": [
+        "7.1",
+        "7.2",
+        "7.3",
+        "7.4"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#7.5",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.8.1",
+      "section_code": "8.1",
+      "title": "排序的基本概念",
+      "graph_uid": "ce883a5f-4812-4ec4-be01-aeb55b1e7bfc",
+      "scope": "required",
+      "prerequisites": [
+        "1.4",
+        "2.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#8.1",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.8.2",
+      "section_code": "8.2",
+      "title": "插入排序",
+      "graph_uid": "d4e66716-b0c6-49c8-accd-53f5c89ce3c8",
+      "scope": "required",
+      "prerequisites": [
+        "8.1",
+        "2.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#8.2",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.8.3",
+      "section_code": "8.3",
+      "title": "交换排序",
+      "graph_uid": "fbfcbcd8-1b2f-4962-9bfd-c04d9d5f17ad",
+      "scope": "required",
+      "prerequisites": [
+        "8.1",
+        "2.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#8.3",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.8.4",
+      "section_code": "8.4",
+      "title": "选择排序",
+      "graph_uid": "a95bbb13-768a-4229-94e3-190e64faa68c",
+      "scope": "required",
+      "prerequisites": [
+        "8.1",
+        "2.2",
+        "5.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#8.4",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.8.5",
+      "section_code": "8.5",
+      "title": "归并排序",
+      "graph_uid": "a7ad586e-169a-4811-8513-e849dc497b95",
+      "scope": "required",
+      "prerequisites": [
+        "8.1",
+        "2.8"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#8.5",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.8.6",
+      "section_code": "8.6",
+      "title": "基数排序",
+      "graph_uid": "f98df314-94fd-4b70-9989-0337ba7eb307",
+      "scope": "required",
+      "prerequisites": [
+        "8.1",
+        "3.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#8.6",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.8.7",
+      "section_code": "8.7",
+      "title": "外部排序",
+      "graph_uid": "3156c17c-a6f1-4203-9886-0c4cd7a70e1c",
+      "scope": "required",
+      "prerequisites": [
+        "8.5",
+        "8.6"
+      ],
+      "conditions": "外部排序口径为初始段数、归并趟数、置换—选择和败者树；具体内存/路数由题面给出。",
+      "sources": [
+        "corpus/数据结构教材.md#8.7",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    },
+    {
+      "knowledge_id": "ds.8.8",
+      "section_code": "8.8",
+      "title": "排序算法总结与选型",
+      "graph_uid": "de913341-c363-4142-a655-a29cc939c0c8",
+      "scope": "required",
+      "prerequisites": [
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4",
+        "8.5",
+        "8.6",
+        "8.7"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#8.8",
+        "backend/app/services/learning_capabilities.py",
+        "backend/app/services/learning_section_rules.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "dimensions": {
+        "read": "ready",
+        "tutor": "manual_review",
+        "practice": "partial",
+        "verify": "partial",
+        "review": "partial"
+      }
+    }
+  ],
+  "methods": [
+    {
+      "knowledge_id": "ds.5.6.huffman_decode",
+      "section_code": "5.6",
+      "method": "huffman_decode",
+      "kind": "method",
+      "label": "哈夫曼解码",
+      "capability_id": "tree.huffman_wpl:huffman_decode",
+      "rule_id": "tree.huffman_wpl.huffman_decode.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.6",
+        "5.2",
+        "5.3"
+      ],
+      "conditions": "哈夫曼前缀码；从编码串开头逐位匹配完整码字。",
+      "sources": [
+        "corpus/数据结构教材.md#5.6",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "tree.huffman_wpl.huffman_decode.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.5.6.huffman_optimality",
+      "section_code": "5.6",
+      "method": "huffman_optimality",
+      "kind": "method",
+      "label": "哈夫曼最优性",
+      "capability_id": "tree.huffman_wpl:huffman_optimality",
+      "rule_id": "tree.huffman_wpl.optimality.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.6",
+        "5.2",
+        "5.3"
+      ],
+      "conditions": "事实卡核验最小 WPL、非唯一性和前缀码；形式证明不在自动通过范围。",
+      "sources": [
+        "corpus/数据结构教材.md#5.6",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "tree.huffman_wpl.optimality.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": "自动规则只核验最优性事实；证明题需人工量表审阅。"
+    },
+    {
+      "knowledge_id": "ds.5.6.huffman_code",
+      "section_code": "5.6",
+      "method": "huffman_code",
+      "kind": "method",
+      "label": "哈夫曼编码",
+      "capability_id": "tree.huffman_wpl:huffman_code",
+      "rule_id": "tree.huffman_wpl.huffman_code.v2",
+      "scope": "required",
+      "prerequisites": [
+        "5.6",
+        "5.2",
+        "5.3"
+      ],
+      "conditions": "哈夫曼树左 0 右 1；从根到叶子读编码。",
+      "sources": [
+        "corpus/数据结构教材.md#5.6",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "tree.huffman_wpl.huffman_code.v2",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.1.5.traversal_space",
+      "section_code": "1.5",
+      "method": "traversal_space",
+      "kind": "method",
+      "label": "遍历算法空间复杂度",
+      "capability_id": "section.1.5:traversal_space",
+      "rule_id": "section.1.5.traversal_space.v1",
+      "scope": "required",
+      "prerequisites": [
+        "1.5",
+        "1.4",
+        "5.3",
+        "6.3"
+      ],
+      "conditions": "只计辅助空间，不计输入结构；递归栈按最大深度，BFS/DFS 按 visited 和队列/栈。",
+      "sources": [
+        "corpus/数据结构教材.md#1.5",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.1.5.traversal_space.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.2.4.doubly_insert",
+      "section_code": "2.4",
+      "method": "doubly_insert",
+      "kind": "method",
+      "label": "双链表插入指针",
+      "capability_id": "section.2.4:doubly_insert",
+      "rule_id": "section.2.4.doubly_insert.v1",
+      "scope": "required",
+      "prerequisites": [
+        "2.4"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.4",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.2.4.doubly_insert.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.2.4.doubly_delete",
+      "section_code": "2.4",
+      "method": "doubly_delete",
+      "kind": "method",
+      "label": "双链表删除指针",
+      "capability_id": "section.2.4:doubly_delete",
+      "rule_id": "section.2.4.doubly_delete.v1",
+      "scope": "required",
+      "prerequisites": [
+        "2.4"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.4",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.2.4.doubly_delete.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.2.4.doubly_links",
+      "section_code": "2.4",
+      "method": "doubly_links",
+      "kind": "method",
+      "label": "双链表插入和删除指针",
+      "capability_id": "section.2.4:doubly_links",
+      "rule_id": "section.2.4.doubly_links.v1",
+      "scope": "required",
+      "prerequisites": [
+        "2.4"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#2.4",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.2.4.doubly_links.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.3.2.bracket_match",
+      "section_code": "3.2",
+      "method": "bracket_match",
+      "kind": "method",
+      "label": "括号匹配",
+      "capability_id": "section.3.2:bracket_match",
+      "rule_id": "section.3.2.bracket_match.v1",
+      "scope": "required",
+      "prerequisites": [
+        "3.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#3.2",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.3.2.bracket_match.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.3.2.expression_eval",
+      "section_code": "3.2",
+      "method": "expression_eval",
+      "kind": "method",
+      "label": "表达式求值",
+      "capability_id": "section.3.2:expression_eval",
+      "rule_id": "section.3.2.expression_eval.v1",
+      "scope": "required",
+      "prerequisites": [
+        "3.2"
+      ],
+      "conditions": "后缀表达式，操作数为个位整数，运算符 +、-、*，结果非负。",
+      "sources": [
+        "corpus/数据结构教材.md#3.2",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.3.2.expression_eval.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.3.2.number_base_out",
+      "section_code": "3.2",
+      "method": "number_base_out",
+      "kind": "method",
+      "label": "十进制转其他进制",
+      "capability_id": "section.3.2:number_base_out",
+      "rule_id": "section.3.2.number_base_out.v1",
+      "scope": "required",
+      "prerequisites": [
+        "3.2"
+      ],
+      "conditions": "十进制非负整数转二/八/十六进制；十六进制字母大写。",
+      "sources": [
+        "corpus/数据结构教材.md#3.2",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.3.2.number_base_out.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.3.2.number_base_in",
+      "section_code": "3.2",
+      "method": "number_base_in",
+      "kind": "method",
+      "label": "其他进制转十进制",
+      "capability_id": "section.3.2:number_base_in",
+      "rule_id": "section.3.2.number_base_in.v1",
+      "scope": "required",
+      "prerequisites": [
+        "3.2"
+      ],
+      "conditions": "二/八/十六进制非负整数转十进制。",
+      "sources": [
+        "corpus/数据结构教材.md#3.2",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.3.2.number_base_in.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.4.2.sparse_triple",
+      "section_code": "4.2",
+      "method": "sparse_triple",
+      "kind": "method",
+      "label": "稀疏矩阵三元组",
+      "capability_id": "section.4.2:sparse_triple",
+      "rule_id": "section.4.2.sparse_triple.v1",
+      "scope": "required",
+      "prerequisites": [
+        "4.2",
+        "4.1"
+      ],
+      "conditions": "三元组按行优先排序；转置后行列互换再按行优先排序。",
+      "sources": [
+        "corpus/数据结构教材.md#4.2",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.4.2.sparse_triple.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.4.2.sparse_cross",
+      "section_code": "4.2",
+      "method": "sparse_cross",
+      "kind": "method",
+      "label": "稀疏矩阵十字链表",
+      "capability_id": "section.4.2:sparse_cross",
+      "rule_id": "section.4.2.sparse_cross.v1",
+      "scope": "required",
+      "prerequisites": [
+        "4.2",
+        "4.1"
+      ],
+      "conditions": "每个非零元同时属于第 i 行链和第 j 列链。",
+      "sources": [
+        "corpus/数据结构教材.md#4.2",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.4.2.sparse_cross.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": "只核验行/列链归属；完整十字链表插入/删除仍需步骤工具或人工演示。"
+    },
+    {
+      "knowledge_id": "ds.5.2.binary_number",
+      "section_code": "5.2",
+      "method": "binary_number",
+      "kind": "method",
+      "label": "二叉树编号与结点数",
+      "capability_id": "section.5.2:binary_number",
+      "rule_id": "section.5.2.binary_number.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.2",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.5.2.binary_number.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.5.3.preorder",
+      "section_code": "5.3",
+      "method": "preorder",
+      "kind": "method",
+      "label": "先序遍历",
+      "capability_id": "section.5.3:preorder",
+      "rule_id": "section.5.3.preorder.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.5.3.preorder.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.5.3.inorder",
+      "section_code": "5.3",
+      "method": "inorder",
+      "kind": "method",
+      "label": "中序遍历",
+      "capability_id": "section.5.3:inorder",
+      "rule_id": "section.5.3.inorder.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.5.3.inorder.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.5.3.postorder",
+      "section_code": "5.3",
+      "method": "postorder",
+      "kind": "method",
+      "label": "后序遍历",
+      "capability_id": "section.5.3:postorder",
+      "rule_id": "section.5.3.postorder.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.5.3.postorder.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.5.3.levelorder",
+      "section_code": "5.3",
+      "method": "levelorder",
+      "kind": "method",
+      "label": "层次遍历",
+      "capability_id": "section.5.3:levelorder",
+      "rule_id": "section.5.3.levelorder.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.5.3.levelorder.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.5.3.inorder_iterative",
+      "section_code": "5.3",
+      "method": "inorder_iterative",
+      "kind": "method",
+      "label": "非递归中序遍历",
+      "capability_id": "section.5.3:inorder_iterative",
+      "rule_id": "section.5.3.inorder_iterative.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.3"
+      ],
+      "conditions": "显式栈；左子树优先，弹出访问后转向右子树；核验第 k 次访问后的栈。",
+      "sources": [
+        "corpus/数据结构教材.md#5.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.5.3.inorder_iterative.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.5.3.preorder_iterative",
+      "section_code": "5.3",
+      "method": "preorder_iterative",
+      "kind": "method",
+      "label": "非递归先序遍历",
+      "capability_id": "section.5.3:preorder_iterative",
+      "rule_id": "section.5.3.preorder_iterative.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.3"
+      ],
+      "conditions": "显式栈；访问后先压右孩子、再压左孩子；核验第 k 次访问后的栈。",
+      "sources": [
+        "corpus/数据结构教材.md#5.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.5.3.preorder_iterative.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.5.3.threaded_inorder",
+      "section_code": "5.3",
+      "method": "threaded_inorder",
+      "kind": "method",
+      "label": "中序线索化",
+      "capability_id": "section.5.3:threaded_inorder",
+      "rule_id": "section.5.3.threaded_inorder.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.3",
+        "5.4"
+      ],
+      "conditions": "中序线索化；空左指针指向前驱、空右指针指向后继。",
+      "sources": [
+        "corpus/数据结构教材.md#5.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.5.3.threaded_inorder.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": "只核验中序后继；完整线索化过程仍需步骤工具或人工演示。"
+    },
+    {
+      "knowledge_id": "ds.5.3.postorder_iterative",
+      "section_code": "5.3",
+      "method": "postorder_iterative",
+      "kind": "method",
+      "label": "非递归后序遍历",
+      "capability_id": "section.5.3:postorder_iterative",
+      "rule_id": "section.5.3.postorder_iterative.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.3",
+        "3.1"
+      ],
+      "conditions": "显式栈；左右根顺序，右子树访问完后再弹出根；核验第 k 次访问后的栈。",
+      "sources": [
+        "corpus/数据结构教材.md#5.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.5.3.postorder_iterative.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.5.5.forest",
+      "section_code": "5.5",
+      "method": "forest",
+      "kind": "focus",
+      "label": "一般树与森林遍历",
+      "capability_id": "tree.forest.traversal",
+      "rule_id": "tree.forest.traversal.v1",
+      "scope": "required",
+      "prerequisites": [
+        "5.5",
+        "5.1",
+        "5.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#5.5",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "tree.forest.traversal.v1",
+        "reading_only": false,
+        "reason": "已有专用确定性规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.6.3.dfs",
+      "section_code": "6.3",
+      "method": "dfs",
+      "kind": "method",
+      "label": "DFS",
+      "capability_id": "section.6.3:dfs",
+      "rule_id": null,
+      "scope": "required_read_only",
+      "prerequisites": [
+        "6.3"
+      ],
+      "conditions": "课程只要求阅读/理解，不进入独立验证。",
+      "sources": [
+        "corpus/数据结构教材.md#6.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "not_applicable",
+        "rule_id": null,
+        "reading_only": true,
+        "reason": "课程内只要求阅读/理解，不进入独立验证。"
+      },
+      "note": "verify=not_applicable；可讲解/阅读，不能记作独立验证通过。"
+    },
+    {
+      "knowledge_id": "ds.6.3.bfs",
+      "section_code": "6.3",
+      "method": "bfs",
+      "kind": "method",
+      "label": "BFS 手推",
+      "capability_id": "section.6.3:bfs",
+      "rule_id": "section.6.3.v1",
+      "scope": "required",
+      "prerequisites": [
+        "6.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.6.3.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.6.4.prim",
+      "section_code": "6.4",
+      "method": "prim",
+      "kind": "method",
+      "label": "Prim 最小生成树",
+      "capability_id": "section.6.4:prim",
+      "rule_id": "section.6.4.prim.v1",
+      "scope": "required",
+      "prerequisites": [
+        "6.4"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.4",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.6.4.prim.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.6.5.dijkstra",
+      "section_code": "6.5",
+      "method": "dijkstra",
+      "kind": "method",
+      "label": "Dijkstra",
+      "capability_id": "section.6.5:dijkstra",
+      "rule_id": null,
+      "scope": "required_read_only",
+      "prerequisites": [
+        "6.5"
+      ],
+      "conditions": "课程只要求阅读/理解，不进入独立验证。",
+      "sources": [
+        "corpus/数据结构教材.md#6.5",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "not_applicable",
+        "rule_id": null,
+        "reading_only": true,
+        "reason": "课程内只要求阅读/理解，不进入独立验证。"
+      },
+      "note": "verify=not_applicable；可讲解/阅读，不能记作独立验证通过。"
+    },
+    {
+      "knowledge_id": "ds.6.5.floyd",
+      "section_code": "6.5",
+      "method": "floyd",
+      "kind": "method",
+      "label": "Floyd 距离矩阵",
+      "capability_id": "section.6.5:floyd",
+      "rule_id": "section.6.5.floyd.v1",
+      "scope": "required",
+      "prerequisites": [
+        "6.5"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.5",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.6.5.floyd.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.6.5.floyd_each",
+      "section_code": "6.5",
+      "method": "floyd_each",
+      "kind": "method",
+      "label": "Floyd 逐轮矩阵",
+      "capability_id": "section.6.5:floyd_each",
+      "rule_id": "section.6.5.floyd_each.v1",
+      "scope": "required",
+      "prerequisites": [
+        "6.5"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.5",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.6.5.floyd_each.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.6.5.unweighted_shortest_path",
+      "section_code": "6.5",
+      "method": "unweighted_shortest_path",
+      "kind": "focus",
+      "label": "用 BFS 求无权图最短路径",
+      "capability_id": "graph.bfs.unweighted_shortest_path",
+      "rule_id": "graph.bfs.unweighted_shortest_path.v1",
+      "scope": "required",
+      "prerequisites": [
+        "6.5",
+        "6.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#6.5",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "graph.bfs.unweighted_shortest_path.v1",
+        "reading_only": false,
+        "reason": "已有专用确定性规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.6.6.critical_path",
+      "section_code": "6.6",
+      "method": "critical_path",
+      "kind": "method",
+      "label": "关键路径",
+      "capability_id": "section.6.6:critical_path",
+      "rule_id": "section.6.6.critical_path.v1",
+      "scope": "required",
+      "prerequisites": [
+        "6.6",
+        "6.3"
+      ],
+      "conditions": "AOE 单源单汇、边权非负；源点 ve=0，汇点 vl=工程总工期。",
+      "sources": [
+        "corpus/数据结构教材.md#6.6",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.6.6.critical_path.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.7.3.avl_rotate",
+      "section_code": "7.3",
+      "method": "avl_rotate",
+      "kind": "method",
+      "label": "AVL 旋转",
+      "capability_id": "section.7.3:avl_rotate",
+      "rule_id": "section.7.3.avl_rotate.v1",
+      "scope": "required",
+      "prerequisites": [
+        "7.3",
+        "5.2"
+      ],
+      "conditions": "插入三个关键字触发最低失衡；按 LL/RR/LR/RL 判定旋转。",
+      "sources": [
+        "corpus/数据结构教材.md#7.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.7.3.avl_rotate.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.7.3.btree_order",
+      "section_code": "7.3",
+      "method": "btree_order",
+      "kind": "method",
+      "label": "B 树阶与关键字",
+      "capability_id": "section.7.3:btree_order",
+      "rule_id": "section.7.3.btree_order.v1",
+      "scope": "required",
+      "prerequisites": [
+        "7.3",
+        "5.2"
+      ],
+      "conditions": "m≥3；区分根/非根的关键字数和孩子数范围。",
+      "sources": [
+        "corpus/数据结构教材.md#7.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.7.3.btree_order.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.7.3.bplus_order",
+      "section_code": "7.3",
+      "method": "bplus_order",
+      "kind": "method",
+      "label": "B+ 树阶与关键字",
+      "capability_id": "section.7.3:bplus_order",
+      "rule_id": "section.7.3.bplus_order.v1",
+      "scope": "required",
+      "prerequisites": [
+        "7.3",
+        "5.2"
+      ],
+      "conditions": "事实卡核验 B+ 树叶子/索引结构；具体实现细节仍需教师确认。",
+      "sources": [
+        "corpus/数据结构教材.md#7.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.7.3.bplus_order.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": "自动规则只核验结构事实；B+ 树具体操作仍需教师审阅。"
+    },
+    {
+      "knowledge_id": "ds.7.4.hash_chain",
+      "section_code": "7.4",
+      "method": "hash_chain",
+      "kind": "method",
+      "label": "链地址法散列",
+      "capability_id": "section.7.4:hash_chain",
+      "rule_id": "section.7.4.hash_chain.v1",
+      "scope": "required",
+      "prerequisites": [
+        "7.4",
+        "4.2"
+      ],
+      "conditions": "表长 7/11/13，H(key)=key mod m，新结点头插。",
+      "sources": [
+        "corpus/数据结构教材.md#7.4",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.7.4.hash_chain.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.7.4.hash_quadratic",
+      "section_code": "7.4",
+      "method": "hash_quadratic",
+      "kind": "method",
+      "label": "二次探测散列",
+      "capability_id": "section.7.4:hash_quadratic",
+      "rule_id": "section.7.4.hash_quadratic.v1",
+      "scope": "required",
+      "prerequisites": [
+        "7.4",
+        "4.2"
+      ],
+      "conditions": "表长为素数，H_i(key)=(H(key)+i²) mod m，i=0,1,2,...。",
+      "sources": [
+        "corpus/数据结构教材.md#7.4",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.7.4.hash_quadratic.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.7.4.hash_double",
+      "section_code": "7.4",
+      "method": "hash_double",
+      "kind": "method",
+      "label": "双重散列",
+      "capability_id": "section.7.4:hash_double",
+      "rule_id": "section.7.4.hash_double.v1",
+      "scope": "required",
+      "prerequisites": [
+        "7.4",
+        "4.2"
+      ],
+      "conditions": "H1(key)=key mod m，H2(key)=1+key mod (m-1)，H_i=(H1+i·H2) mod m。",
+      "sources": [
+        "corpus/数据结构教材.md#7.4",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.7.4.hash_double.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.7.4.hash_rehash",
+      "section_code": "7.4",
+      "method": "hash_rehash",
+      "kind": "method",
+      "label": "再散列",
+      "capability_id": "section.7.4:hash_rehash",
+      "rule_id": "section.7.4.hash_rehash.v1",
+      "scope": "required",
+      "prerequisites": [
+        "7.4",
+        "4.2"
+      ],
+      "conditions": "装填因子阈值 0.7；新表长取大于 2m 的最小素数；按原顺序线性探测重插。",
+      "sources": [
+        "corpus/数据结构教材.md#7.4",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.7.4.hash_rehash.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.8.2.shell_sort",
+      "section_code": "8.2",
+      "method": "shell_sort",
+      "kind": "method",
+      "label": "希尔排序",
+      "capability_id": "section.8.2:shell_sort",
+      "rule_id": "section.8.2.shell_sort.v1",
+      "scope": "required",
+      "prerequisites": [
+        "8.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#8.2",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.8.2.shell_sort.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.8.2.binary_insert",
+      "section_code": "8.2",
+      "method": "binary_insert",
+      "kind": "method",
+      "label": "折半插入排序",
+      "capability_id": "section.8.2:binary_insert",
+      "rule_id": "section.8.2.binary_insert.v1",
+      "scope": "required",
+      "prerequisites": [
+        "8.2"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#8.2",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.8.2.binary_insert.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.8.3.quick_partition",
+      "section_code": "8.3",
+      "method": "quick_partition",
+      "kind": "method",
+      "label": "快速排序划分",
+      "capability_id": "section.8.3:quick_partition",
+      "rule_id": "section.8.3.quick_partition.v1",
+      "scope": "required",
+      "prerequisites": [
+        "8.3"
+      ],
+      "conditions": "在冻结小节和对应规则题面约定内；先修见 prerequisites。",
+      "sources": [
+        "corpus/数据结构教材.md#8.3",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.8.3.quick_partition.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.8.4.heap_sort",
+      "section_code": "8.4",
+      "method": "heap_sort",
+      "kind": "method",
+      "label": "堆排序",
+      "capability_id": "section.8.4:heap_sort",
+      "rule_id": "section.8.4.heap_sort.v1",
+      "scope": "required",
+      "prerequisites": [
+        "8.4",
+        "5.2"
+      ],
+      "conditions": "序列元素互异；建堆从最后一个非叶结点向下调整；第一趟取堆顶后调整剩余堆。",
+      "sources": [
+        "corpus/数据结构教材.md#8.4",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.8.4.heap_sort.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.8.5.merge_sort_full",
+      "section_code": "8.5",
+      "method": "merge_sort_full",
+      "kind": "method",
+      "label": "完整二路归并排序",
+      "capability_id": "section.8.5:merge_sort_full",
+      "rule_id": "section.8.5.merge_sort.v1",
+      "scope": "required",
+      "prerequisites": [
+        "8.5",
+        "2.8"
+      ],
+      "conditions": "自底向上二路归并；第 1 趟长度 1，第 2 趟长度 2，依此类推。",
+      "sources": [
+        "corpus/数据结构教材.md#8.5",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.8.5.merge_sort.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.8.5.multiway_merge",
+      "section_code": "8.5",
+      "method": "multiway_merge",
+      "kind": "method",
+      "label": "多路归并",
+      "capability_id": "section.8.5:multiway_merge",
+      "rule_id": "section.8.5.multiway_merge.v1",
+      "scope": "required",
+      "prerequisites": [
+        "8.5",
+        "2.8"
+      ],
+      "conditions": "各有序表非空；每轮取各表当前最小元素。",
+      "sources": [
+        "corpus/数据结构教材.md#8.5",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.8.5.multiway_merge.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.8.6.radix_sort_full",
+      "section_code": "8.6",
+      "method": "radix_sort_full",
+      "kind": "method",
+      "label": "基数排序多趟",
+      "capability_id": "section.8.6:radix_sort_full",
+      "rule_id": "section.8.6.radix_sort.v1",
+      "scope": "required",
+      "prerequisites": [
+        "8.6",
+        "3.3"
+      ],
+      "conditions": "低位优先、稳定分配—收集；三位十进制数，核验第 2/3 趟。",
+      "sources": [
+        "corpus/数据结构教材.md#8.6",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.8.6.radix_sort.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": ""
+    },
+    {
+      "knowledge_id": "ds.8.7.replacement_selection",
+      "section_code": "8.7",
+      "method": "replacement_selection",
+      "kind": "method",
+      "label": "置换—选择",
+      "capability_id": "section.8.7:replacement_selection",
+      "rule_id": "section.8.7.replacement_selection.v1",
+      "scope": "required",
+      "prerequisites": [
+        "8.7",
+        "8.5",
+        "8.6"
+      ],
+      "conditions": "随机输入；平均初始段长约为内存容量的 2 倍。",
+      "sources": [
+        "corpus/数据结构教材.md#8.7",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.8.7.replacement_selection.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": "只核验平均段长口径；真实置换—选择过程仍需步骤工具或人工演示。"
+    },
+    {
+      "knowledge_id": "ds.8.7.loser_tree",
+      "section_code": "8.7",
+      "method": "loser_tree",
+      "kind": "method",
+      "label": "败者树",
+      "capability_id": "section.8.7:loser_tree",
+      "rule_id": "section.8.7.loser_tree.v1",
+      "scope": "required",
+      "prerequisites": [
+        "8.7",
+        "8.5"
+      ],
+      "conditions": "k 为 2 的幂；更新沿冠军路径，比较次数为 log2 k。",
+      "sources": [
+        "corpus/数据结构教材.md#8.7",
+        "backend/app/services/learning_section_rules.py",
+        "backend/tests/test_learning_method_rules.py",
+        "backend/tests/test_learning_goal_phase_a.py"
+      ],
+      "owner": "实施 AI Agent",
+      "review_status": "manual_review",
+      "verification": {
+        "status": "ready",
+        "rule_id": "section.8.7.loser_tree.v1",
+        "reading_only": false,
+        "reason": "已有确定性方法规则；仍需教师审校与真实未见题证据。"
+      },
+      "note": "只核验更新比较次数；树结构和完整更新过程仍需步骤工具或人工演示。"
+    }
+  ]
+}

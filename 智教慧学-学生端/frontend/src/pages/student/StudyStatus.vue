@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import CourseStatusPanel from '@/features/study-plan/CourseStatusPanel.vue'
+import EvidenceSnapshotPanel from '@/features/study-plan/EvidenceSnapshotPanel.vue'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
 import { formatCapturedAt, sectionNavigationLocation } from '@/features/study-plan/model'
 
 const {
-  router, courses, courseId, status, capturedAt, loading, statusError, windowDays,
+  router, courses, courseId, status, evidence, capturedAt, loading, statusError, windowDays,
+  evidenceLoading, evidenceError,
   explanation, explaining, explainError,
-  loadCourses, loadStatus, setWindowDays, explainStatus,
+  loadCourses, loadStatus, loadEvidence, setWindowDays, explainStatus,
 } = useStudyPlan()
 
 function openSection(section: Parameters<typeof sectionNavigationLocation>[1]) {
@@ -16,12 +18,12 @@ function openSection(section: Parameters<typeof sectionNavigationLocation>[1]) {
 }
 
 async function refresh() {
-  await loadStatus()
+  await Promise.allSettled([loadStatus(), loadEvidence()])
 }
 
 onMounted(async () => {
   await loadCourses()
-  if (courseId.value) await loadStatus()
+  if (courseId.value) await Promise.allSettled([loadStatus(), loadEvidence()])
 })
 </script>
 
@@ -72,6 +74,12 @@ onMounted(async () => {
           @window="setWindowDays"
           @open="openSection"
           @explain="explainStatus"
+        />
+        <EvidenceSnapshotPanel
+          :snapshot="evidence"
+          :loading="evidenceLoading"
+          :error="evidenceError"
+          @retry="loadEvidence"
         />
         <section class="aly-panel study-next">
           <div>

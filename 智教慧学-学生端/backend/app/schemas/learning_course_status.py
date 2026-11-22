@@ -454,6 +454,37 @@ class StudyPlanListResponse(BaseModel):
     draft: StudyPlanRead | None = None
 
 
+RevisionChangeKind = Literal["remove_verified", "keep_weak", "keep", "add_weak", "stale"]
+
+
+class StudyPlanRevisionChange(BaseModel):
+    """A702 路线修订建议；只提议，不建任务、不改计划。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    kind: RevisionChangeKind
+    section_uid: str
+    section_name: str
+    method: str | None = None
+    reason: str
+    evidence_refs: list[str] = Field(default_factory=list, max_length=12)
+
+
+class StudyPlanRevisionProposal(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    status: Literal["resolved", "none"]
+    message: str = ""
+    course_id: int
+    plan_id: int | None = None
+    plan_version: int | None = None
+    evidence_version: str = ""
+    requires_confirmation: bool = True
+    changes: list[StudyPlanRevisionChange] = Field(default_factory=list)
+    summary: str = ""
+    note: str = "只提议修订；经学生确认后才能生成新草案或建任务。"
+
+
 class StudyPlanDiff(BaseModel):
     """相邻两个路线版本的步骤差异；只比较小节身份，不比较完成状态。"""
 

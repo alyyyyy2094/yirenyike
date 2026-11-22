@@ -1,0 +1,918 @@
+{
+  "schema": "p6-e2e/1.0.0",
+  "coverage_version": "p6b4",
+  "generated_at": "2026-11-22",
+  "mode": "deterministic_service_level",
+  "seed": "p6-e2e-20261122",
+  "catalog_signatures": 240,
+  "packages": [
+    {
+      "chapter": 1,
+      "title": "基础概念与遍历空间",
+      "status": "passed",
+      "cases": [
+        {
+          "section_code": "1.5",
+          "method": "traversal_space",
+          "capability_id": "section.1.5",
+          "rule_id": "section.1.5.traversal_space.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "080d018943f54905",
+              "rule_id": "section.1.5.traversal_space.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "aeebdced11557ca8",
+              "rule_id": "section.1.5.traversal_space.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "209526fa7828c6ad",
+              "rule_id": "section.1.5.traversal_space.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "chapter": 2,
+      "title": "线性表",
+      "status": "passed",
+      "cases": [
+        {
+          "section_code": "2.4",
+          "method": "doubly_insert",
+          "capability_id": "section.2.4",
+          "rule_id": "section.2.4.doubly_insert.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "fd1bd60b2b310a37",
+              "rule_id": "section.2.4.doubly_insert.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "ae625fddc234f7fc",
+              "rule_id": "section.2.4.doubly_insert.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "4dc304333ff39a82",
+              "rule_id": "section.2.4.doubly_insert.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "2.4",
+          "method": "doubly_links",
+          "capability_id": "section.2.4",
+          "rule_id": "section.2.4.doubly_links.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "23cba90fd9984ab9",
+              "rule_id": "section.2.4.doubly_links.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "a5bf09949fcb6d01",
+              "rule_id": "section.2.4.doubly_links.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "a8ce7c7ebddbcca8",
+              "rule_id": "section.2.4.doubly_links.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "chapter": 3,
+      "title": "栈、队列与表达式",
+      "status": "passed",
+      "cases": [
+        {
+          "section_code": "3.1",
+          "method": "",
+          "capability_id": "section.3.1",
+          "rule_id": "section.3.1.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "df52349accd5ab5b",
+              "rule_id": "section.3.1.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "5bf28f80508568ca",
+              "rule_id": "section.3.1.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "855cabc2ac4928f7",
+              "rule_id": "section.3.1.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "3.2",
+          "method": "expression_eval",
+          "capability_id": "section.3.2",
+          "rule_id": "section.3.2.expression_eval.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "a85d413a9de888cc",
+              "rule_id": "section.3.2.expression_eval.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "88ab3782394b918c",
+              "rule_id": "section.3.2.expression_eval.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "a3d9225b780cbb57",
+              "rule_id": "section.3.2.expression_eval.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "3.2",
+          "method": "number_base_in",
+          "capability_id": "section.3.2",
+          "rule_id": "section.3.2.number_base_in.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "7afb226fe2b5e3bf",
+              "rule_id": "section.3.2.number_base_in.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "c960a14c6178eb31",
+              "rule_id": "section.3.2.number_base_in.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "957dd90eaecec19c",
+              "rule_id": "section.3.2.number_base_in.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "chapter": 4,
+      "title": "数组与特殊矩阵",
+      "status": "passed",
+      "cases": [
+        {
+          "section_code": "4.2",
+          "method": "sparse_triple",
+          "capability_id": "section.4.2",
+          "rule_id": "section.4.2.sparse_triple.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "2030585d9393e6fd",
+              "rule_id": "section.4.2.sparse_triple.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "72f2835d35d02f0f",
+              "rule_id": "section.4.2.sparse_triple.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "3afa03e9b0f333d7",
+              "rule_id": "section.4.2.sparse_triple.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "4.2",
+          "method": "sparse_cross",
+          "capability_id": "section.4.2",
+          "rule_id": "section.4.2.sparse_cross.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "fb55718298a476ea",
+              "rule_id": "section.4.2.sparse_cross.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "86febb41c9e4efcf",
+              "rule_id": "section.4.2.sparse_cross.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "2562f1fdb5420ce6",
+              "rule_id": "section.4.2.sparse_cross.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "chapter": 5,
+      "title": "树与并查集",
+      "status": "passed",
+      "cases": [
+        {
+          "section_code": "5.3",
+          "method": "inorder_iterative",
+          "capability_id": "section.5.3",
+          "rule_id": "section.5.3.inorder_iterative.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "f1e8d126b3be885d",
+              "rule_id": "section.5.3.inorder_iterative.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "56952c785736e6e9",
+              "rule_id": "section.5.3.inorder_iterative.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "2a33d21dd0e1bc36",
+              "rule_id": "section.5.3.inorder_iterative.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "5.3",
+          "method": "threaded_inorder",
+          "capability_id": "section.5.3",
+          "rule_id": "section.5.3.threaded_inorder.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "4b792c64d1737665",
+              "rule_id": "section.5.3.threaded_inorder.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "2876ba2f9c383524",
+              "rule_id": "section.5.3.threaded_inorder.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "879e73da6483c555",
+              "rule_id": "section.5.3.threaded_inorder.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "5.6",
+          "method": "huffman_decode",
+          "capability_id": "tree.huffman_wpl",
+          "rule_id": "tree.huffman_wpl.huffman_decode.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "e1b8afa87febf36e",
+              "rule_id": "tree.huffman_wpl.huffman_decode.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "fbb5aa69c19a52ee",
+              "rule_id": "tree.huffman_wpl.huffman_decode.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "bc9c369c9f0c9252",
+              "rule_id": "tree.huffman_wpl.huffman_decode.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "5.6",
+          "method": "huffman_code",
+          "capability_id": "tree.huffman_wpl",
+          "rule_id": "tree.huffman_wpl.huffman_code.v2",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "54d7015a6149dc96",
+              "rule_id": "tree.huffman_wpl.huffman_code.v2",
+              "question_type": "Fill_blanks",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "a7e7693c40c5894b",
+              "rule_id": "tree.huffman_wpl.huffman_code.v2",
+              "question_type": "Fill_blanks",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "808a4efdcda70dfd",
+              "rule_id": "tree.huffman_wpl.huffman_code.v2",
+              "question_type": "Fill_blanks",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "5.7",
+          "method": "",
+          "capability_id": "section.5.7",
+          "rule_id": "section.5.7.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "25ca33c352110f1d",
+              "rule_id": "section.5.7.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "978c2963e98828b7",
+              "rule_id": "section.5.7.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "99d86b5761272c8d",
+              "rule_id": "section.5.7.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "chapter": 6,
+      "title": "图与最短路",
+      "status": "passed",
+      "cases": [
+        {
+          "section_code": "6.3",
+          "method": "bfs",
+          "capability_id": "section.6.3",
+          "rule_id": "section.6.3.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "1081d3342ef725f9",
+              "rule_id": "section.6.3.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "5cac7cf5b45381c7",
+              "rule_id": "section.6.3.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "52c8e881698d2332",
+              "rule_id": "section.6.3.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "6.5",
+          "method": "floyd",
+          "capability_id": "section.6.5",
+          "rule_id": "section.6.5.floyd.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "c6249816882a70c0",
+              "rule_id": "section.6.5.floyd.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "812c8ab5e347be51",
+              "rule_id": "section.6.5.floyd.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "d46e728398606940",
+              "rule_id": "section.6.5.floyd.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "6.6",
+          "method": "critical_path",
+          "capability_id": "section.6.6",
+          "rule_id": "section.6.6.critical_path.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "52635154190121a6",
+              "rule_id": "section.6.6.critical_path.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "8e79f70f83fa9989",
+              "rule_id": "section.6.6.critical_path.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "02b35a54f8d31d29",
+              "rule_id": "section.6.6.critical_path.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "chapter": 7,
+      "title": "查找结构",
+      "status": "passed",
+      "cases": [
+        {
+          "section_code": "7.3",
+          "method": "avl_rotate",
+          "capability_id": "section.7.3",
+          "rule_id": "section.7.3.avl_rotate.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "88b297832c3a685d",
+              "rule_id": "section.7.3.avl_rotate.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "df17f4b626b09a7b",
+              "rule_id": "section.7.3.avl_rotate.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "451358914335172a",
+              "rule_id": "section.7.3.avl_rotate.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "7.3",
+          "method": "btree_order",
+          "capability_id": "section.7.3",
+          "rule_id": "section.7.3.btree_order.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "fe5578336d8fde9f",
+              "rule_id": "section.7.3.btree_order.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "5613ece02deae9cf",
+              "rule_id": "section.7.3.btree_order.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "c1132a691eaa1650",
+              "rule_id": "section.7.3.btree_order.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "7.3",
+          "method": "bplus_order",
+          "capability_id": "section.7.3",
+          "rule_id": "section.7.3.bplus_order.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "321ac0b8c9f548ac",
+              "rule_id": "section.7.3.bplus_order.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "64e925f218eac462",
+              "rule_id": "section.7.3.bplus_order.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "eb6a428758e91d58",
+              "rule_id": "section.7.3.bplus_order.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "7.4",
+          "method": "hash_chain",
+          "capability_id": "section.7.4",
+          "rule_id": "section.7.4.hash_chain.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "4c1f74e5a1babe22",
+              "rule_id": "section.7.4.hash_chain.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "fc56d7d962723757",
+              "rule_id": "section.7.4.hash_chain.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "4506da1e7ccd91a5",
+              "rule_id": "section.7.4.hash_chain.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "7.4",
+          "method": "hash_rehash",
+          "capability_id": "section.7.4",
+          "rule_id": "section.7.4.hash_rehash.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "ffb3101189e6bfac",
+              "rule_id": "section.7.4.hash_rehash.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "644c9d2af3166fd9",
+              "rule_id": "section.7.4.hash_rehash.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "27dd77a68b69da29",
+              "rule_id": "section.7.4.hash_rehash.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "chapter": 8,
+      "title": "排序与外部排序",
+      "status": "passed",
+      "cases": [
+        {
+          "section_code": "8.4",
+          "method": "heap_sort",
+          "capability_id": "section.8.4",
+          "rule_id": "section.8.4.heap_sort.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "07066d53c92017bd",
+              "rule_id": "section.8.4.heap_sort.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "f9a199c6b9fb407c",
+              "rule_id": "section.8.4.heap_sort.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "9b73470ef7275c8a",
+              "rule_id": "section.8.4.heap_sort.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "8.5",
+          "method": "merge_sort_full",
+          "capability_id": "section.8.5",
+          "rule_id": "section.8.5.merge_sort.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "c3e75d3629d86e07",
+              "rule_id": "section.8.5.merge_sort.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "ac1a0407862f302c",
+              "rule_id": "section.8.5.merge_sort.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "9dfc8fef44d4d528",
+              "rule_id": "section.8.5.merge_sort.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "8.5",
+          "method": "multiway_merge",
+          "capability_id": "section.8.5",
+          "rule_id": "section.8.5.multiway_merge.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "30ebc3fd99d9b31c",
+              "rule_id": "section.8.5.multiway_merge.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "13b83ab4b8e438c7",
+              "rule_id": "section.8.5.multiway_merge.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "a6cdd9f6dce0c689",
+              "rule_id": "section.8.5.multiway_merge.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "8.7",
+          "method": "replacement_selection",
+          "capability_id": "section.8.7",
+          "rule_id": "section.8.7.replacement_selection.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "2e123bd5a130b1bb",
+              "rule_id": "section.8.7.replacement_selection.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "0ac81ec7466bb6dc",
+              "rule_id": "section.8.7.replacement_selection.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "2015101faecf7770",
+              "rule_id": "section.8.7.replacement_selection.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        },
+        {
+          "section_code": "8.7",
+          "method": "loser_tree",
+          "capability_id": "section.8.7",
+          "rule_id": "section.8.7.loser_tree.v1",
+          "status": "passed",
+          "variants": [
+            {
+              "signature": "d87088c9d0bf779d",
+              "rule_id": "section.8.7.loser_tree.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "6d9e26a76eea49c7",
+              "rule_id": "section.8.7.loser_tree.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            },
+            {
+              "signature": "ab5af3bfcb3046cc",
+              "rule_id": "section.8.7.loser_tree.v1",
+              "question_type": "single_choice",
+              "answer_valid": true,
+              "unseen": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cross_method": [
+    {
+      "section_code": "5.3",
+      "methods": [
+        "inorder_iterative",
+        "threaded_inorder"
+      ],
+      "status": "passed",
+      "signatures_differ": true
+    },
+    {
+      "section_code": "8.5",
+      "methods": [
+        "merge_sort_full",
+        "multiway_merge"
+      ],
+      "status": "passed",
+      "signatures_differ": true
+    },
+    {
+      "section_code": "8.7",
+      "methods": [
+        "replacement_selection",
+        "loser_tree"
+      ],
+      "status": "passed",
+      "signatures_differ": true
+    }
+  ],
+  "cross_chapter": [
+    {
+      "from": "1.5:traversal_space",
+      "to": "6.3:bfs",
+      "status": "passed",
+      "different_capability": true,
+      "different_rule": true
+    },
+    {
+      "from": "5.3:inorder_iterative",
+      "to": "6.5:floyd",
+      "status": "passed",
+      "different_capability": true,
+      "different_rule": true
+    },
+    {
+      "from": "7.4:hash_chain",
+      "to": "8.5:multiway_merge",
+      "status": "passed",
+      "different_capability": true,
+      "different_rule": true
+    },
+    {
+      "from": "8.4:heap_sort",
+      "to": "8.7:loser_tree",
+      "status": "passed",
+      "different_capability": true,
+      "different_rule": true
+    }
+  ],
+  "summary": {
+    "chapters": 8,
+    "packages": 8,
+    "cases": 26,
+    "variants": 78,
+    "failures": 0,
+    "status": "passed"
+  },
+  "boundaries": [
+    "服务层确定性验收，不连接业务库、不调用模型。",
+    "跨方法/跨章只核对能力与规则绑定，不替代页面完整操作演示。",
+    "真实未见题、延迟复测与真人试学另行验收。"
+  ]
+}

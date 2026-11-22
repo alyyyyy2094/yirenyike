@@ -21,7 +21,16 @@ const methodNames: Record<string, string> = {
   postorder: '后序遍历', levelorder: '层次遍历',
   bracket_match: '括号匹配', binary_number: '二叉树编号与结点数',
   quick_partition: '快速排序划分', prim: 'Prim 最小生成树', shell_sort: '希尔排序',
-  binary_insert: '折半插入排序', huffman_code: '哈夫曼编码',
+  binary_insert: '折半插入排序', heap_sort: '堆排序', huffman_code: '哈夫曼编码',
+  expression_eval: '表达式求值', number_base_out: '十进制转其他进制', number_base_in: '其他进制转十进制',
+  hash_chain: '链地址法散列', hash_quadratic: '二次探测散列', hash_double: '双重散列',
+  hash_rehash: '再散列', inorder_iterative: '非递归中序遍历', preorder_iterative: '非递归先序遍历',
+  huffman_decode: '哈夫曼解码', merge_sort_full: '完整二路归并排序', radix_sort_full: '基数排序多趟',
+  traversal_space: '遍历算法空间复杂度', sparse_triple: '稀疏矩阵三元组', sparse_cross: '稀疏矩阵十字链表',
+  threaded_inorder: '中序线索化', postorder_iterative: '非递归后序遍历', huffman_optimality: '哈夫曼最优性',
+  critical_path: '关键路径', avl_rotate: 'AVL 旋转', btree_order: 'B 树阶与关键字',
+  bplus_order: 'B+ 树阶与关键字', multiway_merge: '多路归并',
+  replacement_selection: '置换—选择', loser_tree: '败者树',
   doubly_insert: '双链表插入指针', doubly_delete: '双链表删除指针', doubly_links: '双链表插入和删除指针',
 }
 const states = { done: '已完成', continue: '可继续', start: '可开始', later: '后续', blocked: '暂不可安排' }

@@ -9,12 +9,13 @@ from app.core.deps import get_current_user
 from app.schemas.learning_course_status import (
     CourseStatus, CourseStatusRequest, NavigationRequest, NavigationResponse,
     StudyPlanDraftRequest, StudyPlanHistoryResponse, StudyPlanListResponse,
-    StudyPlanRead, StudyStatusExplainRequest, StudyStatusExplanation,
+    StudyPlanRead, StudyPlanRevisionProposal, StudyStatusExplainRequest, StudyStatusExplanation,
 )
 from app.services.learning_course_status_service import (
     LearningCourseStatusService, LearningStudyPlanService,
     build_explanation_payload,
 )
+from app.services.learning_plan_revision_service import LearningPlanRevisionService
 
 router = APIRouter()
 
@@ -94,6 +95,14 @@ async def study_plan_history(course_id: int = Query(gt=0, lt=2**63),
                              db: AsyncSession = Depends(get_db)):
     """路线版本历史与相邻版本差异；只读，不改变当前路线。"""
     return await LearningStudyPlanService().history(db, user["id"], int(course_id), limit)
+
+
+@router.get("/study-plans/revision-proposal", response_model=StudyPlanRevisionProposal)
+async def study_plan_revision_proposal(course_id: int = Query(gt=0, lt=2**63),
+                                       user=Depends(get_current_user),
+                                       db: AsyncSession = Depends(get_db)):
+    """按当前学情提议路线修订；只读，不建任务、不改计划。"""
+    return await LearningPlanRevisionService().propose(db, user["id"], int(course_id))
 
 
 @router.get("/study-plans/{plan_id}", response_model=StudyPlanRead)

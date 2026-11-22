@@ -4,6 +4,7 @@ import re
 
 from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace
 from app.services.learning_checkpoint_coaching import hash_checkpoint_fields
+from app.services.learning_reviewed_questions import by_section
 from app.services.learning_verification_rules import VerificationInstance, _optionize
 
 
@@ -44,8 +45,27 @@ _TREE_EXERCISES = {
 
 
 def exercise_candidates(section_code: str, method: str = "") -> list[dict]:
-    return [entry.copy() for entry in (_BFS_EXERCISE, _QUEUE_EXERCISE, *_TREE_EXERCISES.values())
-            if entry["section_code"] == section_code and method in ("", entry["method"])]
+    result = [entry.copy() for entry in (_BFS_EXERCISE, _QUEUE_EXERCISE, *_TREE_EXERCISES.values())
+              if entry["section_code"] == section_code and method in ("", entry["method"])]
+    for row in by_section().get(section_code, ()):
+        if method and row.method and row.method != method:
+            continue
+        result.append({
+            "id": row.question_id,
+            "title": f"{row.knowledge_id} · {row.item_kind}",
+            "section_code": row.section_code,
+            "method": row.method,
+            "publisher": "一人一课 P6 审核题库",
+            "url": "",
+            "catalog_url": "",
+            "license": "internal",
+            "question_type": row.question_type,
+            "difficulty": row.difficulty,
+            "review_status": row.review_status,
+            "teacher_review": row.teacher_review,
+            "structure_signature": row.structure_signature,
+        })
+    return result
 
 
 QUEUE_FIELDS = ("front", "rear", "count")

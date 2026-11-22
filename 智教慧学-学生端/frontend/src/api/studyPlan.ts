@@ -370,6 +370,79 @@ export interface StudyPlanHistoryResponse {
   items: StudyPlanHistoryItem[]
 }
 
+export type EvidenceFactKind =
+  | 'verified_section' | 'verified_method' | 'learned_section' | 'learned_method'
+  | 'completed_run' | 'in_progress_run' | 'attempt_record' | 'review_due'
+
+export interface EvidenceFact {
+  kind: EvidenceFactKind
+  ref: string
+  label: string
+  detail: string
+  method: string | null
+  count: number
+}
+
+export interface EvidenceHypothesis {
+  id: string
+  claim: string
+  basis: string
+  status: 'observed' | 'insufficient' | 'contradicted'
+  confidence: 'low' | 'medium' | 'high'
+  evidence_refs: string[]
+  scope: string
+}
+
+export interface EvidenceUnknown {
+  section_uid: string
+  section_name: string
+  method: string | null
+  reason: string
+}
+
+export interface EvidenceSnapshot {
+  course_id: number
+  captured_at: string
+  evidence_version: string
+  personalization_enabled: boolean
+  facts: EvidenceFact[]
+  hypotheses: EvidenceHypothesis[]
+  unknowns: EvidenceUnknown[]
+  counts: {
+    verified_sections: number
+    verified_methods: number
+    learned_methods: number
+    observed_difficulty: number
+    pending_verification: number
+    unknown_sections: number
+  }
+  note: string
+}
+
+export type RevisionChangeKind = 'remove_verified' | 'keep_weak' | 'keep' | 'add_weak' | 'stale'
+
+export interface PlanRevisionChange {
+  kind: RevisionChangeKind
+  section_uid: string
+  section_name: string
+  method: string | null
+  reason: string
+  evidence_refs: string[]
+}
+
+export interface PlanRevisionProposal {
+  status: 'resolved' | 'none'
+  message: string
+  course_id: number
+  plan_id: number | null
+  plan_version: number | null
+  evidence_version: string
+  requires_confirmation: boolean
+  changes: PlanRevisionChange[]
+  summary: string
+  note: string
+}
+
 export const studyPlanApi = {
   courseStatus: (courseId: number, windowDays = 30) => request.post<CourseStatus>(
     '/learning/courses/status', { course_id: courseId, window_days: windowDays }, { timeout: 30000 }),
@@ -384,6 +457,10 @@ export const studyPlanApi = {
     `/learning/study-plans/${planId}/confirm`, {}, { timeout: 30000 }),
   current: (courseId: number) => request.get<StudyPlanListResponse>(
     '/learning/study-plans/current', { params: { course_id: courseId }, timeout: 30000 }),
+  evidenceSnapshot: (courseId: number) => request.get<EvidenceSnapshot>(
+    '/learning/evidence/snapshot', { params: { course_id: courseId }, timeout: 30000 }),
+  revisionProposal: (courseId: number) => request.get<PlanRevisionProposal>(
+    '/learning/study-plans/revision-proposal', { params: { course_id: courseId }, timeout: 30000 }),
   read: (planId: number) => request.get<StudyPlanRead>(
     `/learning/study-plans/${planId}`, { timeout: 30000 }),
   history: (courseId: number, limit = 20) => request.get<StudyPlanHistoryResponse>(

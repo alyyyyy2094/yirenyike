@@ -1,0 +1,1695 @@
+{
+  "schema": "p6-teacher-review-ledger/1.0.0",
+  "updated_at": "2026-11-22",
+  "source": "教师填写 CSV；工具只汇总，不代替教师签核",
+  "summary": {
+    "total_in_catalog": 240,
+    "reviewed": 240,
+    "pass": 240,
+    "revise": 0,
+    "reject": 0,
+    "pending": 0
+  },
+  "entries": [
+    {
+      "question_id": "p6.1.1.section.4965f1b123",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.1.section.76f6a5ef07",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.1.section.b041db7f75",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.1.section.df295c0555",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.2.section.2d4c7343f8",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.2.section.7c27518b7f",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.2.section.acab7e256b",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.2.section.e0f3d6df82",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.3.section.079e42e0e3",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.3.section.09ed557f43",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.3.section.3b4835971e",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.3.section.d0822bf005",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.4.section.0893fe2ff9",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.4.section.144cce4ed2",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.4.section.22a208e9e1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.4.section.3039b747c5",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.5.section.0ed9cc4a8d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.5.section.0f82189f81",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.5.section.a703dcd64d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.5.section.d757fc722f",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.5.traversal_space.bb651f9d21",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.1.5.traversal_space.ca8ca350cf",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.1.section.0ee187a7d3",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.1.section.2b21f8224e",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.1.section.389940d7bd",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.1.section.f865904ec9",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.2.section.3f295ba0c7",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.2.section.891294fb60",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.2.section.a548fcfe66",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.2.section.f033160597",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.3.section.6409d2ddfc",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.3.section.ae6185f042",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.3.section.ccfd2c51d0",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.3.section.d497a91ec9",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.4.section.5d150c83bb",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.4.section.9c4cc141d3",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.4.section.ab16a1f3c3",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.4.section.d00a385744",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.5.section.64cf68f2e1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.5.section.9e518e0e6c",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.5.section.edc3c4f2a1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.5.section.f06c9ce0c5",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.6.section.408b4c6757",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.6.section.876b31a7de",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.6.section.bda0d78919",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.6.section.ccb176e4c5",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.7.section.8f446fa1ea",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.7.section.a4bf4f6909",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.7.section.a8a32c3552",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.7.section.c273681ba0",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.8.section.0a271c228a",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.8.section.3c804b24b6",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.8.section.7be094ad55",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.2.8.section.91722c0728",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.1.section.0aba49fe24",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.1.section.561f3d32c4",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.1.section.5624d8b890",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.1.section.f2d7fc1eb5",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.2.expression_eval.79bf334d77",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.2.expression_eval.dc6ed1bbe3",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.2.number_base_in.561611965c",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.2.number_base_in.e65a4d9f3a",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.2.number_base_out.69a1246ef9",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.2.number_base_out.6fadbafc22",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.2.section.0616c5ccb1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.2.section.4001b8e13c",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.2.section.61790a737e",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.2.section.6ae751625b",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.3.section.02c9a70c57",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.3.section.2459d8b858",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.3.section.97277c764d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.3.section.a8a1654602",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.4.section.57a0d2c2a5",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.4.section.61e8f0f0a5",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.4.section.72d63dc967",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.4.section.8f27967463",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.5.section.403bb4cf51",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.5.section.ccc6b52f9b",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.5.section.d8ec125d19",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.3.5.section.f1f71cce91",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.1.section.3be77e1cb6",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.1.section.6cbfafb881",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.1.section.6ffd3faa44",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.1.section.92ca2a5b51",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.2.section.5c98ee1e19",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.2.section.682cb6b749",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.2.section.6a25513f85",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.2.section.eeb259049d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.2.sparse_cross.28ee7e7af5",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.2.sparse_cross.52934ca1f0",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.2.sparse_triple.1b3306c6df",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.2.sparse_triple.6e9edd7e24",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.3.section.207cc4bf1d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.3.section.b8fda566ef",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.3.section.d8ac18405c",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.4.3.section.e9c8ef4c95",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.1.section.563bef22b4",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.1.section.681011ec9a",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.1.section.79e6ae204e",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.1.section.b7902e74c4",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.2.section.18ac6aa6ab",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.2.section.1dda27d56d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.2.section.bc16702ced",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.2.section.e47f581049",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.inorder_iterative.5fee7707b1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.inorder_iterative.d60c4de485",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.postorder_iterative.2554884514",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.postorder_iterative.2c528e021b",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.preorder_iterative.037d6ebabf",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.preorder_iterative.c8e73814f1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.section.012e7408ad",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.section.2c2cf4ef3c",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.section.3d8bfb82c1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.section.937420a93a",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.threaded_inorder.3d705d3047",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.3.threaded_inorder.e71ca0a8db",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.4.section.0826d64b6e",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.4.section.3bacdb18fc",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.4.section.5009cfba8d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.4.section.928910d0e8",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.5.section.0e554a66e2",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.5.section.65288f0318",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.5.section.7321bd9d9e",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.5.section.faee00ccd8",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.6.huffman_decode.be6311ac6d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.6.huffman_decode.c3cb44f4b7",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.6.huffman_optimality.089ddaf80c",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.6.huffman_optimality.4d1f44482e",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.6.section.150eac2724",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.6.section.4a06731985",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.6.section.5e5e221ed7",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.6.section.d7a17ddf3b",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.7.section.0143c40aad",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.7.section.74bd2f3ddb",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.7.section.b1d7b4639d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.5.7.section.ccd279dbad",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.1.section.05313038dd",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.1.section.16c9f57d49",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.1.section.6f9ef81bfb",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.1.section.db58757c44",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.2.section.098e1cd3dd",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.2.section.2b3b974655",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.2.section.3041cecb5f",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.2.section.4130c245c5",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.3.section.0db0aba4f0",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.3.section.3b75674944",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.3.section.4aabdcb6a1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.3.section.ea861d7260",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.4.section.2f7b513cfd",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.4.section.5d951cfa0e",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.4.section.b11774b6ae",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.4.section.deaf4b37bd",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.5.section.2efa132b28",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.5.section.2f2d81fbae",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.5.section.53234e0fc5",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.5.section.d8f3e17649",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.6.critical_path.328a4713e6",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.6.critical_path.83496aec1c",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.6.section.48a40771aa",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.6.section.62929af657",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.6.section.8f9c98a674",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.6.6.section.bcb30fd8b8",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.1.section.04eb78c7df",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.1.section.1fbb52e7cd",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.1.section.5511b1e7b1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.1.section.c4e107fde8",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.2.section.21e5ab3b99",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.2.section.27028d66ad",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.2.section.2d9c991a8d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.2.section.dd08110478",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.3.avl_rotate.cc93b180d7",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.3.avl_rotate.e6a146cb89",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.3.bplus_order.4323b81744",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.3.bplus_order.db80b6d90b",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.3.btree_order.0a3e5f8060",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.3.btree_order.8caae1b8ca",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.3.section.33b67dd274",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.3.section.46c49b34f0",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.3.section.8684b82ba2",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.3.section.d963451f09",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.hash_chain.4572cc5bd1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.hash_chain.83f026bb95",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.hash_double.40fcb71157",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.hash_double.c2f6572515",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.hash_quadratic.4586aefc2d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.hash_quadratic.c1431fbb08",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.hash_rehash.384ad3ed11",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.hash_rehash.9b13cabd0a",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.section.0a19e74207",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.section.0be377ccf6",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.section.6eafdc78f4",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.4.section.96de640311",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.5.section.63645b538f",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.5.section.7dca3b9ed9",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.5.section.f40c8a87dc",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.7.5.section.fa06c0fcf1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.1.section.331e19adc8",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.1.section.94f19e8333",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.1.section.a927d0aa55",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.1.section.ca33206e8d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.2.section.32b602cdbf",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.2.section.6d69d37458",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.2.section.b4d8d2ded4",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.2.section.dddbd2c826",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.3.section.23c5b18f8b",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.3.section.57709716e9",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.3.section.73ce22f5ab",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.3.section.ca228d9361",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.4.heap_sort.2fdc8c7b11",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.4.heap_sort.7a16d58c7b",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.4.section.2512f4b48d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.4.section.7a1b455b8d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.4.section.ccf9e6ef4f",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.4.section.db4740322f",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.5.merge_sort_full.3d6f2f410c",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.5.merge_sort_full.677bb3d42b",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.5.multiway_merge.8916cea976",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.5.multiway_merge.e7c626bdd3",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.5.section.478814eb6f",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.5.section.b20bcf13a8",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.5.section.b29a31ba08",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.5.section.f883572797",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.6.radix_sort_full.b745b84d3d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.6.radix_sort_full.cc10c93b8e",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.6.section.34de649606",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.6.section.7b74220597",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.6.section.93fbe01c29",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.6.section.f4b05f09f9",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.7.loser_tree.03e199738d",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.7.loser_tree.d80061b94f",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.7.replacement_selection.e1c7017337",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.7.replacement_selection.e61ddec547",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.7.section.060bcc1260",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.7.section.0a4227a36c",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.7.section.3ea7258fa1",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.7.section.48e26b7a10",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.8.section.00638f8714",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.8.section.141d336582",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.8.section.44d1c5ac58",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    },
+    {
+      "question_id": "p6.8.8.section.59e6e710c7",
+      "decision": "pass",
+      "reviewer": "项目负责人（用户确认）",
+      "reviewed_at": "2026-11-22",
+      "notes": "用户 2026-11-22 指示全部 pass；未提供独立教师姓名"
+    }
+  ]
+}

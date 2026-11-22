@@ -37,6 +37,46 @@ METHODS = {
     "prim": re.compile(r"(?<![a-z0-9])Prim(?![a-z0-9])|普里姆", re.I),
     "shell_sort": re.compile(r"希尔排序"),
     "binary_insert": re.compile(r"折半插入排序"),
+    "heap_sort": re.compile(r"堆排序"),
+    "expression_eval": re.compile(
+        r"(?:后缀|逆波兰)(?:表达式)?(?:的)?(?:求值|计算)|表达式求值"),
+    "number_base_out": re.compile(
+        r"数制转换|进制转换|十进制.{0,12}(?:转|转换|化为|变成).{0,6}(?:二进制|八进制|十六进制)"
+        r"|十进制.{0,12}(?:二进制|八进制|十六进制)"),
+    "number_base_in": re.compile(
+        r"(?:二进制|八进制|十六进制).{0,12}(?:转|转换|化为|变成).{0,6}十进制"
+        r"|(?:二进制|八进制|十六进制)数.{0,12}十进制"),
+    "hash_chain": re.compile(r"链地址法|拉链法|链式散列"),
+    "hash_quadratic": re.compile(r"二次探测|平方探测"),
+    "hash_double": re.compile(r"双重散列|双散列"),
+    "hash_rehash": re.compile(r"再散列|重新散列"),
+    "inorder_iterative": re.compile(
+        r"(?:非递归|迭代).{0,8}(?:中序|中根)|(?:中序|中根).{0,8}(?:非递归|迭代)"),
+    "preorder_iterative": re.compile(
+        r"(?:非递归|迭代).{0,8}(?:先序|前序|先根)|(?:先序|前序|先根).{0,8}(?:非递归|迭代)"),
+    "huffman_decode": re.compile(
+        r"哈夫曼.{0,8}(?:解码|译码)|(?:解码|译码).{0,8}哈夫曼|前缀(?:码|编码).{0,8}(?:解码|译码)"),
+    "merge_sort_full": re.compile(
+        r"(?:完整|全部|多趟|各趟).{0,8}归并|归并排序.{0,8}(?:每一趟|各趟|完整|多趟|二路|两路)"),
+    "radix_sort_full": re.compile(
+        r"基数排序.{0,10}(?:完整|全部|多趟|各趟|第二趟|第三趟)|(?:完整|多趟).{0,6}基数排序"),
+    "traversal_space": re.compile(
+        r"(?:遍历|广度优先|深度优先|(?<![a-z0-9])(?:BFS|DFS)(?![a-z0-9])).{0,12}(?:辅助)?空间复杂度"
+        r"|(?:辅助)?空间复杂度.{0,12}(?:遍历|广度优先|深度优先|(?<![a-z0-9])(?:BFS|DFS)(?![a-z0-9]))",
+        re.I),
+    "sparse_triple": re.compile(r"三元组|稀疏矩阵.{0,8}(?:存储|表示|转置)"),
+    "sparse_cross": re.compile(r"十字链表"),
+    "threaded_inorder": re.compile(r"(?:中序|中根).{0,8}线索|线索.{0,8}(?:中序|中根)"),
+    "postorder_iterative": re.compile(
+        r"(?:非递归|迭代).{0,8}(?:后序|后根)|(?:后序|后根).{0,8}(?:非递归|迭代)"),
+    "huffman_optimality": re.compile(r"哈夫曼.{0,10}(?:最优|最小\s*WPL|WPL\s*最小)|最优.{0,6}哈夫曼"),
+    "critical_path": re.compile(r"关键路径|AOE|AOV.{0,6}关键"),
+    "avl_rotate": re.compile(r"AVL|平衡二叉树.{0,8}(?:旋转|失衡|调整)", re.I),
+    "btree_order": re.compile(r"(?<![A-Za-z])B\s*树|B-树"),
+    "bplus_order": re.compile(r"B\+|B＋"),
+    "multiway_merge": re.compile(r"多路归并|[kK]\s*路归并|外部排序.{0,8}归并"),
+    "replacement_selection": re.compile(r"置换.{0,2}选择"),
+    "loser_tree": re.compile(r"败者树"),
     "huffman_code": re.compile(
         r"(?:哈夫曼编码|前缀(?:码|编码)).{0,12}(?:怎么|如何|生成|写|求|验证|编码)"
         r"|(?:生成|写|求|验证|练|推).{0,12}(?:哈夫曼编码|前缀(?:码|编码))"),
@@ -49,6 +89,21 @@ METHOD_SECTION = {**dict.fromkeys(("bfs", "dfs"), "6.3"),
                   **dict.fromkeys(("quick_partition",), "8.3"),
                   **dict.fromkeys(("prim",), "6.4"),
                   **dict.fromkeys(("shell_sort", "binary_insert"), "8.2"),
+                  **dict.fromkeys(("heap_sort",), "8.4"),
+                  **dict.fromkeys(("expression_eval", "number_base_out", "number_base_in"), "3.2"),
+                  **dict.fromkeys(("hash_chain", "hash_quadratic", "hash_double", "hash_rehash"), "7.4"),
+                  **dict.fromkeys(("inorder_iterative", "preorder_iterative"), "5.3"),
+                  **dict.fromkeys(("huffman_decode",), "5.6"),
+                  **dict.fromkeys(("merge_sort_full",), "8.5"),
+                  **dict.fromkeys(("radix_sort_full",), "8.6"),
+                  **dict.fromkeys(("traversal_space",), "1.5"),
+                  **dict.fromkeys(("sparse_triple", "sparse_cross"), "4.2"),
+                  **dict.fromkeys(("threaded_inorder", "postorder_iterative"), "5.3"),
+                  **dict.fromkeys(("huffman_optimality",), "5.6"),
+                  **dict.fromkeys(("critical_path",), "6.6"),
+                  **dict.fromkeys(("avl_rotate", "btree_order", "bplus_order"), "7.3"),
+                  **dict.fromkeys(("multiway_merge",), "8.5"),
+                  **dict.fromkeys(("replacement_selection", "loser_tree"), "8.7"),
                   **dict.fromkeys(("huffman_code",), "5.6"),
                   **dict.fromkeys(("doubly_insert", "doubly_delete", "doubly_links"), "2.4")}
 TIME = re.compile(
@@ -313,6 +368,17 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
             tokens = {name for name, pattern in METHODS.items() if pattern.search(part)}
             if "floyd_each" in tokens:
                 tokens.discard("floyd")
+            if "inorder_iterative" in tokens:
+                tokens.discard("inorder")
+            if "preorder_iterative" in tokens:
+                tokens.discard("preorder")
+            if "postorder_iterative" in tokens:
+                tokens.discard("postorder")
+            if "threaded_inorder" in tokens:
+                tokens.discard("inorder")
+            if "traversal_space" in tokens:
+                tokens.discard("bfs")
+                tokens.discard("dfs")
             if NEG.search(part) or part.endswith("除外"):
                 # 对混合表达宁可追问，不能把被排除对象变成安排。
                 if re.search(r"(?:但|而|只)(?:学|练|做|复习)", part):

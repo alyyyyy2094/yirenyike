@@ -580,6 +580,22 @@ class P4TeachingRuntime(TeachingRuntime):
             errors = data.get("recent_errors") or []
             if errors and errors[0].get("attempt_id"):
                 teaching.focus_attempt_id = str(errors[0]["attempt_id"])[:64]
+            learner = data.get("learner_evidence") or {}
+            if isinstance(learner, dict):
+                facts = learner.get("facts") or []
+                hypotheses = learner.get("hypotheses") or []
+                add_evidence(
+                    teaching, kind="learner.fact", ref=f"learner:{turn.id}:facts",
+                    summary=f"本人事实证据 {len(facts)} 条；已验证方法 "
+                            f"{(learner.get('counts') or {}).get('verified_methods', 0)} 个。",
+                    data={"facts": facts[:8], "counts": learner.get("counts") or {},
+                          "personalization_enabled": learner.get("personalization_enabled", True)},
+                )
+                add_evidence(
+                    teaching, kind="learner.observation", ref=f"learner:{turn.id}:hypotheses",
+                    summary=f"观察假设 {len(hypotheses)} 条；这些不是掌握度结论。",
+                    data={"hypotheses": hypotheses[:8], "unknowns": (learner.get("unknowns") or [])[:8]},
+                )
         state["teaching"] = dump_state(teaching)
         state["last_observation"] = {
             "kind": "tool", "name": name, "ok": True, "summary": summary[:1200],

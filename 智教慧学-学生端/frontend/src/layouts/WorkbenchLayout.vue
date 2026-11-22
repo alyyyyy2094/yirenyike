@@ -103,6 +103,7 @@ const navGroups: NavGroup[] = [
     items: [
       { path: '/student/chat', label: 'AI 对话', match: ['/student/chat'], icon: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z' },
       { path: '/student/runtime', label: '运行时实验', match: ['/student/runtime'], icon: 'M12 2v4m0 12v4M2 12h4m12 0h4M5 5l2.5 2.5m9 9L19 19M19 5l-2.5 2.5m-9 9L5 19' },
+      { path: '/student/methods', label: '方法演示', match: ['/student/methods'], icon: 'M4 5h16M4 12h10M4 19h7M17 12l3 3-3 3' },
     ],
   },
   {
