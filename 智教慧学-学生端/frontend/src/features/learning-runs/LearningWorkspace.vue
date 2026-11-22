@@ -164,7 +164,6 @@ onBeforeUnmount(() => {
         <div class="conversation-heading-inner">
           <div class="conversation-title">
             <h1 tabindex="-1" :title="goalTitle">{{ goalTitle }}</h1>
-            <span class="ws-badge accent">新版工作台</span>
             <span v-if="currentRun" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
               {{ statusLabel(currentRun) }}
             </span>

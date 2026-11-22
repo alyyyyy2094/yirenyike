@@ -303,12 +303,12 @@ watch(() => props.taskContext?.attemptId, () => {
 </script>
 
 <template>
-  <section class="runtime-chat" aria-label="运行时对话预览">
+  <section class="runtime-chat" aria-label="学习助手">
     <header class="runtime-chat-head">
       <div>
         <p class="runtime-chat-eyebrow">教学运行时</p>
-        <h2>新版学习助手</h2>
-        <p class="runtime-chat-sub">新版工作台以运行时对话为主；学习目标输入在下方，任务历史可点右上角“历史”，目标、路线、阅读、练习和验证仍由学习工作台负责。</p>
+        <h2>学习助手</h2>
+        <p class="runtime-chat-sub">学习工作台以运行时对话为主；学习目标输入在下方，任务历史可点右上角“历史”，目标、路线、阅读、练习和验证仍由学习工作台负责。</p>
       </div>
       <div class="runtime-chat-actions">
         <span class="runtime-chat-status" role="status">{{ busy ? '执行中…' : (lastStatus || '待发送') }}</span>
@@ -412,7 +412,7 @@ watch(() => props.taskContext?.attemptId, () => {
         <button type="submit" :disabled="busy || !draft.trim() || !courseId">发送</button>
       </div>
       <small>
-        当前课程：{{ courseId ?? '未选择' }}。新版能力按服务端开关生效，失败不会冒充完成。
+        当前课程：{{ courseId ?? '未选择' }}。当前能力按服务端开关生效，失败不会冒充完成。
       </small>
     </form>
   </section>
