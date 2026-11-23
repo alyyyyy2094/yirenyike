@@ -76,6 +76,9 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/sections/tutor', desc: '读取本人该小节最近一条完整辅导线程；只读、零模型、不占额度', status: 'live' },
   { method: 'POST', path: '/learning/mcp', desc: '登录学生的只读 MCP 工具，提供公开教材检索、外部练习题型查询及分步演算', status: 'live' },
   { method: 'POST', path: '/learning/examples/resolve', desc: '对话绘图：Agent 只提取 BFS 边、起点和目标步骤，后端校验后调用 simulate_example；独立验证需先记受助，不写学习账本', status: 'live' },
+  { method: 'GET', path: '/learning/examples/random', desc: 'Capability 随机示例池：按小节/方法/算法/能力返回预置示例，含 example_id 与图示，不含练习预期答案', status: 'live' },
+  { method: 'GET', path: '/learning/examples', desc: 'Capability 随机示例池目录：只读元数据，不返回练习答案', status: 'live' },
+  { method: 'POST', path: '/learning/examples/validate', desc: 'Capability 可视化输入校验：Graph/Tree/Linear/Array/Weight/String 语义字段转工具参数，不执行演算', status: 'live' },
   { method: 'GET', path: '/learning/methods', desc: 'P6/A602 方法演示目录：26 个新增方法的章节、图示类型和限制说明；只读', status: 'live' },
   { method: 'GET', path: '/learning/methods/{method}', desc: 'P6/A602 单个方法的结构化步骤与图示；只读，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/evaluation-methods', desc: 'P6/A604 评价方式与评分量表目录：单选、概念、证明、编程静态检查、人工审阅', status: 'live' },
@@ -116,7 +119,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/diagnoses/{diagnosis_id}/checks', desc: '本人能力小题核验，校验版本及幂等，树图小测保存后自动发起诊断，小测不计成绩', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答、解析、教材回看及可用补练；不重放作答', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/retry-practice', desc: '已同步错练习可插入一次不同变式补练；幂等，不计独立验证', status: 'live' },
-  { method: 'POST', path: '/learning/workspace/runtime/turns', desc: '教学运行时 P3/P5：持久接收回合；formal 显式正式命令走原服务并写效果账本，开关默认关闭', status: 'live' },
+  { method: 'POST', path: '/learning/workspace/runtime/turns', desc: '教学运行时 P3/P5：持久接收回合；capability 显式/auto 路由，visual_spec/example_id 受严格校验；formal 走 P5 效果账本', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/turns', desc: '教学运行时 P3：本人课程最近回合列表，供刷新恢复；只读', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/turns/{turn_id}', desc: '教学运行时 P3：本人回合快照，含状态、等待、产物、事件序号与保留下限', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/turns/{turn_id}/events', desc: '教学运行时 P3：SSE 事件流；after_seq 游标过期返回 CURSOR_EXPIRED，前端读快照重同步', status: 'live' },
@@ -128,6 +131,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/workspace/runtime/exposures', desc: '教学运行时 P5：本人预览曝光结构签名；不返回题面/选项/答案', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/activity-constraints', desc: '教学运行时 P5：任务完成策略、来源、期望活动序列与已开始前缀；只读', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/rollout', desc: '教学运行时 P8：当前学生会话稳定分桶、目标/对照版本、灰度比例与排空状态；只读', status: 'live' },
+  { method: 'GET', path: '/learning/workspace/runtime/capabilities', desc: 'Capability 注册表：7 个核心能力、答案策略、写边界与产物类型；只读', status: 'live' },
 ]
 
 /* ---------------- 概览 / 主页 ---------------- */

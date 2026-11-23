@@ -12,6 +12,13 @@ export interface RuntimeCommand {
   arguments: Record<string, unknown>
 }
 
+export interface RuntimeWaitOption {
+  id: string
+  label: string
+  description: string
+  recommended: boolean
+}
+
 export interface RuntimeWait {
   wait_id: string
   kind: RuntimeWaitKind
@@ -20,6 +27,9 @@ export interface RuntimeWait {
   binding: Record<string, unknown>
   expires_at: string | null
   consumed_by_turn: string | null
+  options?: RuntimeWaitOption[]
+  allow_free_text?: boolean
+  free_text_label?: string
 }
 
 export interface RuntimeArtifact {
@@ -53,6 +63,8 @@ export interface RuntimeTurnSnapshot {
   event_floor: number
   error: Record<string, unknown> | null
   result: Record<string, unknown> | null
+  capability?: string
+  capability_state?: Record<string, unknown>
   cancel_requested: boolean
   created_at: string | null
   updated_at: string | null
@@ -98,6 +110,7 @@ export interface RuntimeTurnAccepted {
   conversation_id: string
   turn_id: string
   status: RuntimeTurnStatus
+  capability?: string
   revision: number
   last_event_seq: number
   idempotent: boolean
@@ -109,6 +122,7 @@ export interface RuntimeWaitResumed {
   previous_turn_id: string
   wait_id: string
   status: RuntimeTurnStatus
+  capability?: string
   revision: number
   idempotent: boolean
 }
@@ -172,6 +186,7 @@ export interface RuntimeTurnSummary {
   status: RuntimeTurnStatus
   kind: string
   message: string
+  capability?: string
   revision: number
   created_at: string | null
   updated_at: string | null
@@ -198,6 +213,41 @@ export interface RuntimeEventPage {
   last_seq: number
   event_floor: number
   terminal: boolean
+}
+
+export interface RuntimeCapability {
+  id: string
+  label: string
+  description: string
+  answer_policy: string
+  write_policy: string
+  artifact_types: string[]
+}
+
+export interface RuntimeCapabilityList {
+  default: string
+  caps: RuntimeCapability[]
+}
+
+export interface RuntimeUsage {
+  model_calls: number
+  tool_calls: number
+  expert_calls: number
+  prompt_tokens: number
+  completion_tokens: number
+  tokens: number
+  cost_usd: number | null
+  wall_ms: number
+}
+
+export interface RuntimeTraceEntry {
+  stage: string
+  label: string
+  status: string
+  duration_ms: number | null
+  summary: string
+  tool: string | null
+  source_count: number
 }
 
 export class RuntimeApiError extends Error {
@@ -236,6 +286,9 @@ export const teachingRuntimeApi = {
     course_id: number
     request_id: string
     message?: string
+    capability?: string
+    visual_spec?: Record<string, unknown> | null
+    example_id?: string | null
     command?: RuntimeCommand
     run_id?: string | null
     section_uid?: string | null
@@ -252,6 +305,9 @@ export const teachingRuntimeApi = {
   rollout: (courseId: number) =>
     request.get<RuntimeRollout>(`${endpoint}/rollout`, { params: { course_id: courseId } }),
 
+  capabilities: () =>
+    request.get<RuntimeCapabilityList>(`${endpoint}/capabilities`),
+
   snapshot: (turnId: string) =>
     request.get<RuntimeTurnSnapshot>(`${endpoint}/turns/${encodeURIComponent(turnId)}`),
 
@@ -263,6 +319,7 @@ export const teachingRuntimeApi = {
   resume: (waitId: string, body: {
     request_id: string
     answer?: string
+    selected_option?: string
     answer_kind?: 'text' | 'prediction' | 'condition_correction' | 'choice'
     structured_answer?: Record<string, unknown>
     expected_revision?: number

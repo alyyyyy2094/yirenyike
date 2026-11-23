@@ -38,6 +38,29 @@ class PlanningClient:
         except (httpx.HTTPError, ValueError, TypeError):
             raise HTTPException(503, "副驾模型暂不可用；正式学习仍可继续。") from None
 
+    async def route_capability(self, student: int, payload: dict) -> dict:
+        """能力路由：一次轻量模型调用，只返回能力 ID/置信度。"""
+        if not settings.PLANNING_AGENT_URL:
+            raise HTTPException(503, "能力路由 Agent 尚未配置")
+        try:
+            async with httpx.AsyncClient(
+                trust_env=False, follow_redirects=False,
+                timeout=settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS,
+            ) as client:
+                response = await client.post(
+                    settings.PLANNING_AGENT_URL.rstrip("/") + "/route-capability",
+                    json={**payload, "student_id": str(student)},
+                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)},
+                )
+                if response.status_code != 200 or len(response.content) > 20_000:
+                    raise ValueError
+                result = response.json()
+                if not isinstance(result, dict) or "capability" not in result:
+                    raise ValueError
+                return result
+        except (httpx.HTTPError, ValueError, TypeError):
+            raise HTTPException(503, "能力路由暂不可用") from None
+
     async def teaching_step(self, student: int, payload: dict) -> dict:
         """P4 协调者单步决策；只返回结构化建议，不提交业务命令。"""
         if not settings.PLANNING_AGENT_URL:

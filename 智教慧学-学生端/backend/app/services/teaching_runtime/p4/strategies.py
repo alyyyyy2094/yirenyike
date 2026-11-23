@@ -28,7 +28,8 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "explain": StrategySpec(
         "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), False,
-        ("read_visible_source", "find_reference", "read_learning_evidence"), ("tutoring",),
+        ("read_visible_source", "find_reference", "read_learning_evidence",
+         "read_learning_history"), ("tutoring",),
         "用可见来源解释概念；没有小节或来源时仍可做通用概念解释，但不得伪造掌握或来源。",
     ),
     "predict": StrategySpec(
@@ -48,12 +49,13 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "prerequisite": StrategySpec(
         "prerequisite", "补先修", ("tool", "expert", "propose", "wait", "finish"), True,
-        ("read_learning_evidence", "read_visible_source", "find_reference"), ("diagnosis", "planning"),
+        ("read_learning_evidence", "read_visible_source", "find_reference",
+         "read_learning_history", "read_study_plan"), ("diagnosis", "planning"),
         "证据指向先修缺口时，先补先修而不是继续当前难点。",
     ),
     "practice": StrategySpec(
         "practice", "练习", ("tool", "propose", "wait", "finish"), True,
-        ("find_exercise", "simulate_example"), (),
+        ("find_exercise", "simulate_example", "read_review_due"), (),
         "只提供不计分检查，不冒充独立验证。",
     ),
     "reflect": StrategySpec(
@@ -61,8 +63,9 @@ STRATEGIES: dict[str, StrategySpec] = {
         "让学生用自己的话解释，不代替学生作答。",
     ),
     "verify": StrategySpec(
-        "verify", "验证建议", ("propose", "respond", "finish"), True,
-        ("read_learning_evidence", "find_exercise", "list_resumable_runs"), ("planning",),
+        "verify", "验证建议", ("propose", "respond", "finish", "tool"), True,
+        ("read_learning_evidence", "find_exercise", "list_resumable_runs",
+         "read_learning_history", "read_review_due", "read_study_plan"), ("planning",),
         "P4 只提出验证建议，不创建任务、不判分。",
     ),
     "finish": StrategySpec(
@@ -99,6 +102,18 @@ ACTION_CATALOG: dict[str, dict[str, str]] = {
     "list_resumable_runs": {
         "description": "查询本人可续接任务。",
         "arguments": '{}',
+    },
+    "read_learning_history": {
+        "description": "读取本人最近会话摘要、薄弱概念和教学备注；只读，不跨账号。",
+        "arguments": '{"course_id":"由服务端注入","limit":8}',
+    },
+    "read_review_due": {
+        "description": "读取本人到期复习项；复用现有 SM-2 队列。",
+        "arguments": '{"course_id":"由服务端注入","limit":10}',
+    },
+    "read_study_plan": {
+        "description": "读取本人当前学习路线草案/确认状态；只读，不创建任务。",
+        "arguments": '{"course_id":"由服务端注入"}',
     },
 }
 

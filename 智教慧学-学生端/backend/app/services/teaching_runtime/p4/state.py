@@ -129,6 +129,9 @@ class TeachingState(BaseModel):
 
     schema_version: Literal[TEACHING_STATE_VERSION] = TEACHING_STATE_VERSION
     version: int = Field(default=0, ge=0)
+    # 当前能力与能力私有状态；旧快照缺省为 tutor/空，跨回合保留。
+    capability: str = Field(default="tutor", max_length=32)
+    capability_state: dict[str, Any] = Field(default_factory=dict)
     # 当前学习任务绑定；旧状态为空，首次带任务上下文时重置。
     run_id: str | None = Field(default=None, max_length=64)
     section_uid: str | None = Field(default=None, max_length=160)
@@ -240,6 +243,18 @@ def set_strategy(state: TeachingState, *, intent: StrategyIntent, rationale: str
     return state.strategy
 
 
+def set_capability(state: TeachingState, capability: str, *,
+                   capability_state: dict[str, Any] | None = None,
+                   replace_state: bool = True) -> None:
+    """只在回合边界切换能力；切换时清空能力私有状态，保留共享目标/证据。"""
+    capability = (capability or "tutor").strip().lower()[:32]
+    if capability != state.capability and replace_state:
+        state.capability_state = {}
+    state.capability = capability
+    if capability_state is not None:
+        state.capability_state = dict(capability_state)
+
+
 def mark_stale(state: TeachingState, *, constraint_id: str | None = None,
                scope: str | None = None) -> dict[str, list[str]]:
     """条件变化后让依赖它的假设/产物失效，返回受影响 ID。"""
@@ -307,6 +322,8 @@ def public_state(state: TeachingState) -> dict[str, Any]:
     return {
         "schema_version": state.schema_version,
         "version": state.version,
+        "capability": state.capability,
+        "capability_state": dict(state.capability_state),
         "run_id": state.run_id,
         "section_uid": state.section_uid,
         "goal": state.goal.model_dump(mode="json"),
@@ -353,6 +370,8 @@ def model_state(state: TeachingState) -> dict[str, Any]:
             "section_uid": state.section_uid,
             "goal_text": state.goal.text,
         },
+        "capability": state.capability,
+        "capability_state": dict(state.capability_state),
         "goal": state.goal.model_dump(mode="json"),
         "constraints": [
             {"id": item.id, "text": item.text, "source": item.source}

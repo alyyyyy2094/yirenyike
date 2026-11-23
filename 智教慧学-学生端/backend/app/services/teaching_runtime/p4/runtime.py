@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.models.consolidation import UserPreference
-from app.models.teaching_runtime import LearningExecution, LearningExpertCall
+from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningExpertCall, LearningTurn
 from app.schemas.teaching_runtime import ResumeRuntimeWait, RuntimeTurnSnapshot
 from app.services.teaching_runtime.contracts import ErrorCode, WaitKind
 from app.services.teaching_runtime.p3.runtime import (
@@ -39,6 +39,20 @@ from app.services.teaching_runtime.p4.coordinator import (
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
 from app.services.teaching_runtime.p4.experts import ExpertPort, LiveExpertPort
 from app.services.learning_example_algorithms import circular_queue_trace
+from app.services.learning_examples.catalog import (
+    ExampleSpec,
+    get_example,
+    practice_arguments,
+    select_example,
+)
+from app.services.learning_tool_service import ExampleInput, simulate_example
+from app.services.teaching_runtime.capabilities import (
+    FREE_TEXT_OPTION,
+    get_capability,
+    route_capability,
+    tools_for,
+)
+from app.services.teaching_runtime.capabilities.live import LiveCapabilityRouter
 from app.services.teaching_runtime.p4.preflight import (
     CircularQueueCheck,
     bfs_drawing_check_from_message,
@@ -57,6 +71,7 @@ from app.services.teaching_runtime.p4.state import (
     load_state,
     now_iso,
     public_state,
+    set_capability,
     set_strategy,
     upsert_hypothesis,
 )
@@ -68,59 +83,44 @@ def _hash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-_VAGUE_CHOICE = re.compile(
-    r"随便|随机|你定|你决定|都可以|都行|按你|用你|用你的例子|来一个|开始吧|"
-    r"^好(?:的)?$|^可以$|^同意$|^行$|没问题"
+_GENERIC_PRACTICE = re.compile(r"带我做|带我学|来一道|做一道|练一道|出.*题|给.*题")
+_SECTION_CODE = re.compile(r"\d+\.\d+")
+_METHOD_HINTS = (
+    ("critical_path", re.compile(r"关键路径|aoe", re.I)),
+    ("topological", re.compile(r"拓扑", re.I)),
+    ("prim", re.compile(r"prim|普里姆|最小生成树", re.I)),
+    ("dfs", re.compile(r"dfs|深度优先", re.I)),
+    ("bfs", re.compile(r"bfs|广度优先", re.I)),
+    ("shortest_path", re.compile(r"最短路径|dijkstra", re.I)),
+    ("huffman", re.compile(r"哈夫曼|huffman|wpl|带权路径", re.I)),
+    ("tree_traversal", re.compile(r"遍历|先序|中序|后序|层次", re.I)),
+    ("circular_queue", re.compile(r"循环队列", re.I)),
+    ("stack", re.compile(r"栈", re.I)),
+    ("quick_partition", re.compile(r"快排|快速排序|划分", re.I)),
+    ("binary_search", re.compile(r"折半|二分查找", re.I)),
 )
-_PRACTICE_INTENT = re.compile(r"做一道|做题|练习题|出题|带你做|带我|练习|题目")
-_DEMO_INTENT = re.compile(r"画|演示|演算|图示|过程|步骤")
-
-
-def _choice_intent(text: str) -> str:
-    """区分“出题带练”和“演示画图”；两者都没有时返回空。"""
-    if _PRACTICE_INTENT.search(text) and not _DEMO_INTENT.search(text):
-        return "practice"
-    if _DEMO_INTENT.search(text):
-        return "demo"
-    return ""
-_DEFAULT_DRAWINGS: dict[str, dict[str, Any]] = {
-    "bfs": {
-        "algorithm": "bfs",
-        "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
-        "start": "A",
-    },
-    "dfs": {
-        "algorithm": "dfs",
-        "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
-        "start": "A",
-        "directed": False,
-    },
-    "prim": {
-        "algorithm": "prim",
-        "weighted_edges": [["A", "B", 2], ["A", "C", 5], ["B", "C", 1]],
-        "start": "A",
-    },
-    "shortest_path": {
-        "algorithm": "shortest_path",
-        "weighted_edges": [["A", "B", 2], ["A", "C", 5], ["B", "C", 1]],
-        "start": "A",
-        "target_vertex": "C",
-        "path_method": "dijkstra",
-        "directed": False,
-    },
-    "topological": {
-        "algorithm": "topological",
-        "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
-    },
-    "critical_path": {
-        "algorithm": "critical_path",
-        "weighted_edges": [["A", "B", 3], ["A", "C", 2], ["B", "D", 4], ["C", "D", 5]],
-    },
+_TOPIC_ALIASES = {
+    "dijkstra": "shortest_path",
+    "shortest_path": "shortest_path",
+    "二分查找": "binary_search",
+    "快速排序": "quick_partition",
 }
 
 
-_GENERIC_PRACTICE = re.compile(r"带我做|带我学|来一道|做一道|练一道|出.*题|给.*题")
-_SECTION_CODE = re.compile(r"\d+\.\d+")
+def _topic_from_message(message: str, goal: str = "") -> dict[str, str]:
+    """只提取“题目主题/数据线索”，不判断练习还是演示。"""
+    text = f"{message} {goal}"
+    section = _SECTION_CODE.search(text)
+    method = ""
+    for name, pattern in _METHOD_HINTS:
+        if pattern.search(text):
+            method = name
+            break
+    return {
+        "section_code": section.group(0) if section else "",
+        "method": method,
+        "algorithm": _TOPIC_ALIASES.get(method, method),
+    }
 
 
 def _defer_goal_scope(message: str, section_name: str) -> bool:
@@ -131,21 +131,17 @@ def _defer_goal_scope(message: str, section_name: str) -> bool:
     return not core or core not in message
 
 
-def _default_drawing_arguments(text: str) -> dict[str, Any] | None:
-    lower = text.lower()
-    if "关键路径" in text or "aoe" in lower:
-        return dict(_DEFAULT_DRAWINGS["critical_path"])
-    if "拓扑" in text:
-        return dict(_DEFAULT_DRAWINGS["topological"])
-    if "prim" in lower or "普里姆" in text or "最小生成树" in text:
-        return dict(_DEFAULT_DRAWINGS["prim"])
-    if "dfs" in lower or "深度优先" in text:
-        return dict(_DEFAULT_DRAWINGS["dfs"])
-    if "bfs" in lower or "广度优先" in text:
-        return dict(_DEFAULT_DRAWINGS["bfs"])
-    if "最短路径" in text or "dijkstra" in lower:
-        return dict(_DEFAULT_DRAWINGS["shortest_path"])
-    return None
+def _legacy_wait_capability(wait_payload: dict[str, Any]) -> str:
+    """旧等待没有能力字段时的兼容分类；新等待一律显式存储能力。"""
+    stored = str(wait_payload.get("capability") or "").strip()
+    if stored in {"practice", "demo"}:
+        return stored
+    prompt = str(wait_payload.get("prompt") or "")
+    if re.search(r"练习|出题|作答|队列变化|访问顺序|下一次|判分", prompt):
+        return "practice"
+    if re.search(r"画|演示|演算|步骤", prompt):
+        return "demo"
+    return stored or "tutor"
 
 
 def _drawing_from_wait_prompt(prompt: str) -> dict[str, Any] | None:
@@ -187,10 +183,12 @@ class P4TeachingRuntime(TeachingRuntime):
     runtime_version = "p4"
 
     def __init__(self, db, *, coordinator: TeachingStepClient | None = None,
-                 experts: ExpertPort | None = None, section_uid: str | None = None):
+                 experts: ExpertPort | None = None, section_uid: str | None = None,
+                 capability_router=None):
         super().__init__(db)
         self.coordinator = coordinator or TeachingStepClient()
         self.experts = experts or LiveExpertPort(db)
+        self.capability_router = capability_router or LiveCapabilityRouter()
         # 小节由目标/证据解析，不在 HTTP 层让模型伪造。
         self._section_uid = section_uid
 
@@ -333,8 +331,10 @@ class P4TeachingRuntime(TeachingRuntime):
         changed = False
         if reset:
             budget = teaching.budget
+            capability = teaching.capability
             teaching = empty_state()
             teaching.budget = budget
+            teaching.capability = capability
             teaching.run_id = run_id or None
             teaching.section_uid = section_uid or None
             if run_id:
@@ -433,7 +433,9 @@ class P4TeachingRuntime(TeachingRuntime):
         command = state.get("command") or {"kind": "auto", "arguments": {}}
         resume = state.get("resume")
         wait_payload = dict((resume or {}).get("wait_payload") or {})
-        if resume and wait_payload.get("tool"):
+        resume_selected = str((resume or {}).get("selected_option") or "")
+        practice_action = resume_selected in {"change_example", "demo", "random_example"}
+        if resume and wait_payload.get("tool") and not practice_action:
             merged = self._merge_resume(command, resume)
             if merged.get("kind") == "wait_more":
                 return await self._wait_state(turn, state, merged)
@@ -451,104 +453,31 @@ class P4TeachingRuntime(TeachingRuntime):
             decision = self._tool_decision(kind, dict(command.get("arguments") or {}), state)
             return await self._decision_state(turn, state, decision)
         state = await self._ensure_goal_scope(turn, state)
+        state = await self._resolve_capability(turn, state)
+        capability = str(state.get("capability") or "tutor")
         resume = state.get("resume")
         if resume:
-            answer = str(resume.get("answer") or "").strip()
-            wait_payload = dict(resume.get("wait_payload") or {})
-            wait_prompt = str(wait_payload.get("prompt") or "")
-            if (_VAGUE_CHOICE.search(answer)
-                    and not await self._independent_check(
-                        int(state["student_id"]), int(state["course_id"]))):
-                # 学生说“随机/你定/可以”时，直接执行等待问题里已给出的图；
-                # 如果等待问题没给完整图，就用同一主题的默认小图，避免反复追问。
-                # 独立验证期间不触发，避免直接给出答案。
-                source_message = str(wait_payload.get("source_message") or "")
-                drawing = _drawing_from_wait_prompt(f"{wait_prompt} {source_message}")
-                if drawing is None:
-                    teaching = TeachingState.model_validate(state["teaching"])
-                    drawing = _default_drawing_arguments(" ".join([
-                        answer, wait_prompt, source_message, str(state.get("message") or ""),
-                        teaching.goal.text,
-                    ]))
-                if drawing:
-                    source_intent = _choice_intent(f"{source_message} {answer}")
-                    intent = source_intent or _choice_intent(wait_prompt)
-                    if intent == "practice":
-                        practice = await self._practice_wait_state(turn, state, drawing)
-                        if practice is not None:
-                            return practice
-                    state = {**state, "resume": None, "explicit_command": True}
-                    decision = self._tool_decision("simulate_example", drawing, state)
-                    return await self._decision_state(turn, state, decision)
-            observation = {
-                "kind": "learner_answer",
-                "text": answer[:4000],
-                "answer_kind": resume.get("answer_kind", "text"),
-                "structured_answer": resume.get("structured_answer"),
-                "wait": wait_payload,
-            }
-            return await self._coordinator_decision(turn, {
-                **state, "resume": None, "last_observation": observation,
-                "steps": int(state.get("steps", 0)) + 1,
-            })
+            return await self._resume_capability(turn, state, resume)
+        if state.get("capability_needs_clarification"):
+            return await self._apply_decision(turn, state, self._capability_choice(state, capability))
         message = str(state.get("message") or "")
-        queue_check = circular_queue_check_from_message(message)
-        if queue_check:
-            # 循环队列计数/容量更正直接确定性演算，不交给模型挑工具或搬用前序记录。
-            return self._finish_circular_queue(state, queue_check)
-        stack_operations = stack_operations_from_message(message)
-        if stack_operations:
-            # 具体 push/pop 序列不交给模型自由选择；先确定性演算，再让协调者基于观测收尾。
-            decision = self._tool_decision(
-                "simulate_example",
-                {"algorithm": "stack", "stack_operations": stack_operations},
-                state,
-            )
-            return await self._decision_state(turn, state, decision)
-        graph_draw = graph_algorithm_check_from_message(message)
-        if graph_draw:
-            # DFS/Prim/拓扑/关键路径先于“带权图”最短路径判断，避免 Prim 被误判成 Dijkstra。
-            state = {**state, "explicit_command": True}
-            graph_arguments: dict[str, Any] = {"algorithm": graph_draw.algorithm}
-            if graph_draw.weighted_edges is not None:
-                graph_arguments["weighted_edges"] = [list(edge) for edge in graph_draw.weighted_edges]
-            if graph_draw.edges is not None:
-                graph_arguments["edges"] = [list(edge) for edge in graph_draw.edges]
-            if graph_draw.start:
-                graph_arguments["start"] = graph_draw.start
-            if graph_draw.algorithm == "dfs":
-                graph_arguments["directed"] = graph_draw.directed
-            decision = self._tool_decision("simulate_example", graph_arguments, state)
-            return await self._decision_state(turn, state, decision)
-        shortest = shortest_path_check_from_message(message)
-        if shortest:
-            # 带权图 + 起点 + 画图/演示：确定性 Dijkstra，不让模型凭口算或沿用旧主题。
-            state = {**state, "explicit_command": True}
-            decision = self._tool_decision(
-                "simulate_example",
-                {
-                    "algorithm": "shortest_path",
-                    "weighted_edges": [list(edge) for edge in shortest.weighted_edges],
-                    "start": shortest.start,
-                    "target_vertex": shortest.target,
-                    "path_method": "dijkstra",
-                    "directed": shortest.directed,
-                },
-                state,
-            )
-            return await self._decision_state(turn, state, decision)
-        bfs_draw = bfs_drawing_check_from_message(message)
-        if bfs_draw:
-            state = {**state, "explicit_command": True}
-            arguments: dict[str, Any] = {
-                "algorithm": "bfs",
-                "edges": [list(edge) for edge in bfs_draw.edges],
-                "start": bfs_draw.start,
-            }
-            if bfs_draw.late_marking:
-                arguments["comparison"] = "late_marking"
-            decision = self._tool_decision("simulate_example", arguments, state)
-            return await self._decision_state(turn, state, decision)
+        if capability == "practice":
+            return await self._practice_turn(turn, state, message)
+        if capability == "demo":
+            return await self._demo_turn(turn, state, message)
+        if capability == "diagnose":
+            return await self._diagnose_turn(turn, state, message)
+        if capability == "plan":
+            return await self._plan_turn(turn, state, message)
+        if capability == "review":
+            return await self._review_turn(turn, state, message)
+        if capability == "task":
+            return self._task_chat(turn, state)
+        # tutor：保留“学生明确给出数据并要求计算/演示”的确定性前置；
+        # 这不是“练习还是演示”的意图判断，而是工具参数抽取。
+        explicit = await self._explicit_drawing_decision(turn, state, message)
+        if explicit is not None:
+            return explicit
         return await self._coordinator_decision(turn, {
             **state, "steps": int(state.get("steps", 0)) + 1,
         })
@@ -631,6 +560,9 @@ class P4TeachingRuntime(TeachingRuntime):
 
     def _finish_explicit(self, state: RuntimeGraphState) -> RuntimeGraphState:
         """显式只读命令执行完直接返回工具结果，不再进入协调者。"""
+        tool_result = state.get("tool_result") or {}
+        if tool_result.get("algorithm") == "stack":
+            return self._finish_stack(state)
         artifact = state.get("artifact")
         text = str(state.get("text") or "").strip() or "只读动作已完成。"
         return {**state, "phase": "decided", "decision": {
@@ -656,48 +588,647 @@ class P4TeachingRuntime(TeachingRuntime):
             "artifact": state.get("artifact"),
         }}
 
-    async def _personalization_enabled(self, student: int) -> bool:
-        preference = await self.db.get(UserPreference, student)
-        return not (preference is not None and preference.personalization is False)
+    # ------------------------------------------------------------------ Capability
+    _ACCEPT_DEFAULT = re.compile(
+        r"随便|随机|你定|你决定|都可以|都行|按你|用你的例子|来一个|开始吧|"
+        r"^好(?:的)?$|^可以$|^同意$|^行$|没问题"
+    )
+    _CAPABILITY_CHOICES = {
+        "practice": (
+            {"id": "random_example", "label": "随机示例（推荐）", "recommended": True,
+             "description": "随机抽一道预置题，先给题，你作答后判分"},
+            {"id": "canvas", "label": "我在画布上画",
+             "description": "自己加顶点、边、权值、起点，再出题或演示"},
+            {"id": "paste", "label": "粘贴题目/边表",
+             "description": "贴原题或 A-B、A-C，先确认再继续"},
+            {"id": "demo", "label": "先完整演示",
+             "description": "随机抽一个示例，直接展示全过程"},
+        ),
+        "demo": (
+            {"id": "random_example", "label": "随机示例（推荐）", "recommended": True,
+             "description": "随机抽一个预置示例，直接演示完整步骤"},
+            {"id": "canvas", "label": "我自己画", "description": "用画布输入顶点、边、权值和起点"},
+            {"id": "paste", "label": "粘贴题目/边表", "description": "贴边表或题目，确认后演示"},
+            {"id": "practice", "label": "改成出题带练", "description": "先给题，你作答后判分"},
+        ),
+        "tutor": (
+            {"id": "tutor", "label": "先讲解", "recommended": True, "description": "解释概念、步骤或教材依据"},
+            {"id": "practice", "label": "出题带练", "description": "先给题，你作答后判分"},
+            {"id": "demo", "label": "看演示", "description": "直接看确定性步骤和图示"},
+            {"id": "diagnose", "label": "做诊断", "description": "读取本人证据，分析错因和卡点"},
+        ),
+    }
 
-    async def _practice_wait_state(
-        self, turn, state: RuntimeGraphState, drawing: dict[str, Any],
-    ) -> RuntimeGraphState | None:
-        """学生选择“由我出题”时，先给题并等待作答，不直接展示完整步骤。"""
-        from app.services.learning_tool_service import ExampleInput, simulate_example
-
-        base = {**drawing, "mode": "practice"}
-        challenges = ("next_vertex", None) if drawing.get("algorithm") == "bfs" else (None,)
-        result = None
-        arguments = base
-        for challenge in challenges:
-            candidate = dict(base)
-            if challenge:
-                candidate["challenge"] = challenge
+    async def _resolve_capability(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
+        """在回合边界确定能力；只在切换时清空 capability_state。"""
+        if not settings.TEACHING_RUNTIME_CAPABILITIES_ENABLED:
+            teaching = TeachingState.model_validate(state["teaching"])
+            if teaching.capability != "tutor" or teaching.capability_state:
+                set_capability(teaching, "tutor")
+                state["teaching"] = dump_state(teaching)
+            state.update(capability="tutor", capability_source="disabled",
+                         capability_needs_clarification=False)
+            return state
+        teaching = TeachingState.model_validate(state["teaching"])
+        requested = str(state.get("capability") or teaching.capability or "tutor").strip().lower()
+        source = str(state.get("capability_source") or "default")
+        needs_clarification = False
+        if requested == "auto":
+            current = teaching.capability if (
+                state.get("resume") and teaching.capability not in ("", "auto")) else None
+            route = await route_capability(
+                student_id=int(state["student_id"]), course_id=int(state["course_id"]),
+                message=str(state.get("message") or ""), current=current,
+                has_task=bool((state.get("task_context") or {}).get("run_id")),
+                port=self.capability_router,
+            )
+            capability = route.capability if route.safe else "tutor"
+            needs_clarification = not route.safe
+            source = route.source
+            reason = route.reason
+        else:
             try:
-                result = simulate_example(ExampleInput.model_validate(candidate))
-                arguments = candidate
-                break
+                capability = get_capability(requested).id
             except Exception:
-                result = None
-        if not result or not result.get("question"):
-            return None
-        prompt = f"{result.get('description') or ''}\n\n{result['question']}".strip()
-        decision = TeachingDecision(
-            kind="wait", strategy="practice",
-            rationale="学生选择由我出题，先给题等待作答。",
-            expected_observation="学生提交当前题的预测答案。",
+                capability = "tutor"
+                source = "fallback"
+            reason = "显式能力" if source == "explicit" else "默认能力"
+        changed = teaching.capability != capability
+        if changed:
+            set_capability(teaching, capability)
+            state["teaching"] = dump_state(teaching)
+            await self._save_teaching(turn, state, event={
+                "kind": "capability_selected", "capability": capability,
+                "source": source, "reason": reason[:300],
+            })
+            await self._event(turn, "capability_selected", {
+                "capability": capability, "source": source,
+                "reason": reason[:300], "needs_clarification": needs_clarification,
+            })
+        state.update(capability=capability, capability_source=source,
+                     capability_needs_clarification=needs_clarification)
+        return state
+
+    def _capability_choice(self, state: RuntimeGraphState, capability: str,
+                           prompt: str | None = None) -> TeachingDecision:
+        teaching = TeachingState.model_validate(state["teaching"])
+        topic = _topic_from_message(str(state.get("message") or ""), teaching.goal.text)
+        options = self._CAPABILITY_CHOICES.get(capability, self._CAPABILITY_CHOICES["tutor"])
+        text = prompt or (
+            "你希望我怎么继续？" if capability == "tutor"
+            else "你希望我用哪种方式带你学这部分？"
+        )
+        return TeachingDecision(
+            kind="wait", strategy="clarify", rationale="能力已确定，但缺少题目输入方式。",
+            expected_observation="学生选择一个明确的输入/教学方式。",
             wait=WaitDirective(
-                kind="learner_answer", prompt=prompt[:500],
-                expected_fields=["prediction"],
+                kind="clarification", prompt=text, expected_fields=["choice"],
+                options=[dict(item) for item in options],
+                allow_free_text=True, free_text_label="以上都不合适，自己说",
+                binding={"capability": capability, "topic": topic,
+                         "source_message": str(state.get("message") or "")[:400]},
+            ),
+        )
+
+    async def _resume_capability(self, turn, state: RuntimeGraphState,
+                                 resume: dict[str, Any]) -> RuntimeGraphState:
+        answer = str(resume.get("answer") or "").strip()
+        selected = str(resume.get("selected_option") or "").strip()
+        wait_payload = dict(resume.get("wait_payload") or {})
+        teaching = TeachingState.model_validate(state["teaching"])
+        source_message = str(wait_payload.get("source_message") or teaching.goal.text
+                             or wait_payload.get("prompt") or "")
+        # 新等待卡的选项优先；自由输入入口用保留 ID。
+        if selected == FREE_TEXT_OPTION or (selected and selected not in {
+            "random_example", "change_example", "canvas", "paste", "demo", "practice",
+            "tutor", "diagnose", "plan", "review", "task",
+        }):
+            state = {**state, "message": answer or source_message, "resume": None}
+            return await self._dispatch_capability(turn, state, answer or source_message)
+        if selected in {"random_example", "change_example", "practice"}:
+            state = await self._switch_capability(turn, state, "practice")
+            return await self._practice_turn(turn, state, source_message, force_random=True)
+        if selected in {"demo"}:
+            state = await self._switch_capability(turn, state, "demo")
+            return await self._demo_turn(turn, state, source_message)
+        if selected in {"canvas", "paste"}:
+            state = {**state, "resume": None}
+            prompt = (
+                "请用画布/表单填写题目数据，提交后我会先校验再继续。"
+                if selected == "canvas" else
+                "请粘贴原题或边表；我会先显示解析结果让你确认，不直接执行。"
+            )
+            return await self._apply_decision(turn, state, TeachingDecision(
+                kind="wait", strategy="clarify", rationale="等待学生用结构化方式提供题目数据。",
+                expected_observation="学生提交画布/表格或粘贴题目。",
+                wait=WaitDirective(
+                    kind="clarification", prompt=prompt, expected_fields=["visual_spec", "text"],
+                    binding={"capability": "practice", "input_mode": selected,
+                             "source_message": source_message[:400]},
+                ),
+            ))
+        if selected in {"tutor", "diagnose", "plan", "review", "task"}:
+            state = await self._switch_capability(turn, state, selected)
+            return await self._dispatch_capability(turn, state, source_message or answer)
+        # 旧等待兼容：没有选项时按等待问题里已给出的主题/数据继续；
+        # 这不是新的意图正则，而是历史回合的迁移路径。
+        if answer and self._ACCEPT_DEFAULT.search(answer):
+            legacy = _legacy_wait_capability(wait_payload)
+            drawing = _drawing_from_wait_prompt(
+                f"{wait_payload.get('prompt') or ''} {source_message}")
+            if legacy == "practice":
+                if drawing:
+                    prompt = str(wait_payload.get("prompt") or "")
+                    if drawing.get("algorithm") == "bfs" and re.search(r"出队|队列变化|下一个", prompt):
+                        drawing = {**drawing, "challenge": "next_vertex"}
+                    return await self._practice_from_arguments(turn, state, drawing)
+                state = await self._switch_capability(turn, state, "practice")
+                return await self._practice_turn(turn, state, source_message, force_random=True)
+            if legacy == "demo":
+                if drawing:
+                    return await self._demo_from_arguments(turn, state, drawing)
+                state = await self._switch_capability(turn, state, "demo")
+                return await self._demo_turn(turn, state, source_message)
+        observation = {
+            "kind": "learner_answer", "text": answer[:4000],
+            "answer_kind": resume.get("answer_kind", "text"),
+            "structured_answer": resume.get("structured_answer"),
+            "selected_option": selected or None, "wait": wait_payload,
+        }
+        return await self._coordinator_decision(turn, {
+            **state, "resume": None, "last_observation": observation,
+            "steps": int(state.get("steps", 0)) + 1,
+        })
+
+    async def _switch_capability(self, turn, state: RuntimeGraphState,
+                                 capability: str) -> RuntimeGraphState:
+        teaching = TeachingState.model_validate(state["teaching"])
+        set_capability(teaching, capability)
+        state["teaching"] = dump_state(teaching)
+        await self._save_teaching(turn, state, event={
+            "kind": "capability_switched", "capability": capability,
+        })
+        return {**state, "capability": capability, "resume": None,
+                "capability_needs_clarification": False}
+
+    async def _dispatch_capability(self, turn, state: RuntimeGraphState,
+                                   message: str) -> RuntimeGraphState:
+        capability = str(state.get("capability") or "tutor")
+        if capability == "practice":
+            return await self._practice_turn(turn, state, message, force_random=True)
+        if capability == "demo":
+            return await self._demo_turn(turn, state, message)
+        if capability == "diagnose":
+            return await self._diagnose_turn(turn, state, message)
+        if capability == "plan":
+            return await self._plan_turn(turn, state, message)
+        if capability == "review":
+            return await self._review_turn(turn, state, message)
+        if capability == "task":
+            return self._task_chat(turn, state)
+        explicit = await self._explicit_drawing_decision(turn, state, message)
+        if explicit is not None:
+            return explicit
+        return await self._coordinator_decision(turn, {
+            **state, "message": message, "steps": int(state.get("steps", 0)) + 1,
+        })
+
+    async def _practice_turn(self, turn, state: RuntimeGraphState, message: str, *,
+                             force_random: bool = False) -> RuntimeGraphState:
+        teaching = TeachingState.model_validate(state["teaching"])
+        try:
+            visual = self._visual_spec_arguments(state)
+        except ValueError as exc:
+            return await self._apply_decision(turn, state, self._visual_error_wait(str(exc)))
+        if visual is not None:
+            return await self._practice_from_arguments(turn, state, visual)
+        selected_id = str(state.get("example_id") or "").strip()
+        if selected_id:
+            spec = get_example(selected_id)
+            if spec is not None and spec.supports_practice:
+                return await self._practice_from_example(turn, state, spec)
+        topic = _topic_from_message(message, teaching.goal.text)
+        drawing = _drawing_from_wait_prompt(message) or self._explicit_arguments(message)
+        if drawing:
+            return await self._practice_from_arguments(turn, state, drawing)
+        if (not force_random and state.get("capability_source") in {"llm", "auto", "fallback"}
+                and _GENERIC_PRACTICE.search(message)):
+            # LLM 路由判为练习，但学生没给题目 → 先让他选输入方式，不直接倒题/给答案。
+            return await self._apply_decision(
+                turn, state, self._capability_choice(state, "practice"))
+        if not force_random:
+            spec = select_example(
+                section_code=topic.get("section_code") or None,
+                method=topic.get("method") or None,
+                algorithm=topic.get("algorithm") or None,
+                capability="practice",
+                exclude=[str(teaching.capability_state.get("last_example_id") or "")],
+            )
+            if spec is not None:
+                return await self._practice_from_example(turn, state, spec)
+            if not topic.get("section_code") and not topic.get("method"):
+                return await self._apply_decision(
+                    turn, state, self._capability_choice(state, "practice"))
+        spec = select_example(
+            algorithm=topic.get("algorithm") or None,
+            capability="practice",
+            exclude=[str(teaching.capability_state.get("last_example_id") or "")],
+        )
+        if spec is not None:
+            return await self._practice_from_example(turn, state, spec)
+        return await self._apply_decision(turn, state, TeachingDecision(
+            kind="wait", strategy="clarify", rationale="当前知识点没有可用练习示例。",
+            expected_observation="学生选择换个知识点或先看演示。",
+            wait=WaitDirective(
+                kind="clarification", prompt="这个知识点暂时没有可判分的预置练习题。要换成演示，还是换一个知识点？",
+                expected_fields=["choice"],
+                options=[
+                    {"id": "demo", "label": "先完整演示（推荐）", "recommended": True,
+                     "description": "展示确定性步骤，不判分"},
+                    {"id": "paste", "label": "粘贴一道题", "description": "用你手上的题目继续"},
+                ],
+                allow_free_text=True,
+                binding={"capability": "practice", "topic": topic},
+            ),
+        ))
+
+    async def _practice_from_example(self, turn, state: RuntimeGraphState,
+                                     spec: ExampleSpec) -> RuntimeGraphState:
+        arguments = practice_arguments(spec)
+        return await self._practice_from_arguments(
+            turn, state, arguments, example_id=spec.id, title=spec.title)
+
+    async def _practice_from_arguments(self, turn, state: RuntimeGraphState,
+                                       arguments: dict[str, Any], *,
+                                       example_id: str | None = None,
+                                       title: str = "") -> RuntimeGraphState:
+        teaching = TeachingState.model_validate(state["teaching"])
+        args = dict(arguments)
+        args["mode"] = "practice"
+        args.pop("prediction", None)
+        try:
+            result = simulate_example(ExampleInput.model_validate(args))
+        except Exception as exc:
+            return await self._apply_decision(turn, state, TeachingDecision(
+                kind="wait", strategy="clarify", rationale="练习参数不完整或不合 Schema。",
+                expected_observation="学生补充合法题目数据或改用表单。",
+                wait=WaitDirective(
+                    kind="clarification",
+                    prompt=f"这道题的数据还不完整，不能直接出题：{str(exc)[:160]}。请补充题目或换一个示例。",
+                    expected_fields=["visual_spec"], allow_free_text=True,
+                    options=[{"id": "random_example", "label": "换一个随机示例（推荐）",
+                              "recommended": True, "description": "从预置题池重新抽一道"}],
+                    binding={"capability": "practice"},
+                ),
+            ))
+        question = str(result.get("question") or "").strip()
+        if not question:
+            return await self._apply_decision(turn, state, TeachingDecision(
+                kind="wait", strategy="clarify", rationale="该示例没有可判分的题面。",
+                expected_observation="学生选择演示或换一个示例。",
+                wait=WaitDirective(
+                    kind="clarification", prompt="这个知识点目前只有演示示例。要先看演示，还是换一道可判分的题？",
+                    expected_fields=["choice"],
+                    options=[
+                        {"id": "demo", "label": "先完整演示（推荐）", "recommended": True,
+                         "description": "展示确定性步骤"},
+                        {"id": "random_example", "label": "换一道可判分的题", "description": "从预置题池重抽"},
+                    ],
+                    allow_free_text=True, binding={"capability": "practice"},
+                ),
+            ))
+        capability_state = {
+            "pending_example_id": example_id,
+            "pending_arguments": args,
+            "pending_question": question[:500],
+            "last_example_id": example_id or teaching.capability_state.get("last_example_id"),
+        }
+        set_capability(teaching, "practice", capability_state=capability_state)
+        state["teaching"] = dump_state(teaching)
+        prompt = f"{result.get('description') or ''}\n\n{question}".strip()
+        decision = TeachingDecision(
+            kind="wait", strategy="practice", rationale="先给题并等待作答，作答前不展示步骤。",
+            expected_observation="学生提交预测答案。",
+            wait=WaitDirective(
+                kind="learner_answer", prompt=prompt[:500], expected_fields=["prediction"],
+                options=[
+                    {"id": "change_example", "label": "换一个示例", "description": "重新随机抽一道"},
+                    {"id": "demo", "label": "先完整演示", "description": "放弃本题，查看完整步骤"},
+                ],
+                allow_free_text=True, free_text_label="直接输入答案",
                 binding={
-                    "tool": "simulate_example",
-                    "arguments": arguments,
-                    "missing": ["prediction"],
+                    "capability": "practice",
+                    "tool": "simulate_example", "arguments": args, "missing": ["prediction"],
+                    "example_id": example_id or "", "title": title,
+                    "source_message": str(state.get("message") or "")[:400],
                 },
             ),
         )
         return await self._apply_decision(turn, state, decision)
+
+    async def _demo_turn(self, turn, state: RuntimeGraphState, message: str) -> RuntimeGraphState:
+        teaching = TeachingState.model_validate(state["teaching"])
+        try:
+            visual = self._visual_spec_arguments(state)
+        except ValueError as exc:
+            return await self._apply_decision(turn, state, self._visual_error_wait(str(exc)))
+        if visual is not None:
+            return await self._demo_from_arguments(turn, state, visual)
+        selected_id = str(state.get("example_id") or "").strip()
+        if selected_id:
+            spec = get_example(selected_id)
+            if spec is not None and spec.supports_demo:
+                args = dict(spec.arguments)
+                args["mode"] = "demonstrate"
+                args.pop("challenge", None)
+                return await self._demo_from_arguments(turn, state, args, example_id=spec.id)
+        drawing = _drawing_from_wait_prompt(message) or self._explicit_arguments(message)
+        if drawing:
+            return await self._demo_from_arguments(turn, state, drawing)
+        topic = _topic_from_message(message, teaching.goal.text)
+        spec = select_example(
+            section_code=topic.get("section_code") or None,
+            method=topic.get("method") or None,
+            algorithm=topic.get("algorithm") or None,
+            capability="demo",
+            exclude=[str(teaching.capability_state.get("last_example_id") or "")],
+        )
+        if spec is None:
+            spec = select_example(algorithm=topic.get("algorithm") or None, capability="demo")
+        if spec is None:
+            return await self._apply_decision(turn, state, self._capability_choice(
+                state, "demo", prompt="你想演示哪个知识点？可以选随机示例，或自己画/粘贴数据。"))
+        args = dict(spec.arguments)
+        args["mode"] = "demonstrate"
+        set_capability(teaching, "demo", capability_state={"last_example_id": spec.id})
+        state["teaching"] = dump_state(teaching)
+        return await self._demo_from_arguments(turn, state, args, example_id=spec.id)
+
+    async def _demo_from_arguments(self, turn, state: RuntimeGraphState,
+                                   arguments: dict[str, Any], *,
+                                   example_id: str | None = None) -> RuntimeGraphState:
+        args = dict(arguments)
+        args["mode"] = "demonstrate"
+        args.pop("prediction", None)
+        args.pop("challenge", None)
+        state = {**state, "explicit_command": True}
+        if example_id:
+            teaching = TeachingState.model_validate(state["teaching"])
+            set_capability(teaching, "demo", capability_state={"last_example_id": example_id})
+            state["teaching"] = dump_state(teaching)
+        decision = self._tool_decision("simulate_example", args, state)
+        return await self._decision_state(turn, state, decision)
+
+    def _visual_spec_arguments(self, state: RuntimeGraphState) -> dict[str, Any] | None:
+        raw = state.get("visual_spec")
+        if not isinstance(raw, dict) or not raw:
+            return None
+        from pydantic import TypeAdapter, ValidationError
+        from app.schemas.visual_spec import (
+            ArraySpec, GraphSpec, LinearSpec, StringSpec, TreeSpec, WeightSpec,
+            validate_visual_spec,
+        )
+
+        adapter = TypeAdapter(GraphSpec | TreeSpec | LinearSpec | ArraySpec | WeightSpec | StringSpec)
+        try:
+            spec = adapter.validate_python(raw)
+        except ValidationError as exc:
+            raise ValueError("画布/表格输入不符合 Schema") from exc
+        result = validate_visual_spec(spec)
+        if not result.ok:
+            raise ValueError("；".join(result.errors) or "画布/表格输入不完整")
+        return dict(result.arguments) if result.arguments else None
+
+    def _visual_error_wait(self, message: str) -> TeachingDecision:
+        return TeachingDecision(
+            kind="wait", strategy="clarify", rationale="画布/表格输入不合法，先修正再执行。",
+            expected_observation="学生修正画布/表格数据。",
+            wait=WaitDirective(
+                kind="clarification",
+                prompt=f"画布/表格输入还不能执行：{message[:180]}。请修正后重试，或换一个随机示例。",
+                expected_fields=["visual_spec"], allow_free_text=True,
+                options=[{"id": "random_example", "label": "换一个随机示例（推荐）",
+                          "recommended": True, "description": "从预置题池重新抽一道"}],
+                binding={"capability": "practice", "input_mode": "canvas"},
+            ),
+        )
+
+    def _explicit_arguments(self, message: str) -> dict[str, Any] | None:
+        """抽取学生明确写出的数据；缺数据不补造。"""
+        queue_check = circular_queue_check_from_message(message)
+        if queue_check and queue_check.checkpoint is None:
+            return {"algorithm": "circular_queue", "capacity": queue_check.capacity,
+                    "operations": queue_check.operations, "mode": "demonstrate"}
+        stack_operations = stack_operations_from_message(message)
+        if stack_operations:
+            return {"algorithm": "stack", "stack_operations": stack_operations,
+                    "mode": "demonstrate"}
+        graph_draw = graph_algorithm_check_from_message(message)
+        if graph_draw:
+            arguments: dict[str, Any] = {"algorithm": graph_draw.algorithm}
+            if graph_draw.weighted_edges is not None:
+                arguments["weighted_edges"] = [list(edge) for edge in graph_draw.weighted_edges]
+            if graph_draw.edges is not None:
+                arguments["edges"] = [list(edge) for edge in graph_draw.edges]
+            if graph_draw.start:
+                arguments["start"] = graph_draw.start
+            if graph_draw.algorithm == "dfs":
+                arguments["directed"] = graph_draw.directed
+            return arguments
+        shortest = shortest_path_check_from_message(message)
+        if shortest:
+            return {"algorithm": "shortest_path",
+                    "weighted_edges": [list(edge) for edge in shortest.weighted_edges],
+                    "start": shortest.start, "target_vertex": shortest.target,
+                    "path_method": "dijkstra", "directed": shortest.directed}
+        bfs_draw = bfs_drawing_check_from_message(message)
+        if bfs_draw:
+            arguments = {"algorithm": "bfs",
+                         "edges": [list(edge) for edge in bfs_draw.edges],
+                         "start": bfs_draw.start}
+            if bfs_draw.late_marking:
+                arguments["comparison"] = "late_marking"
+            return arguments
+        return None
+
+    async def _explicit_drawing_decision(self, turn, state: RuntimeGraphState,
+                                         message: str) -> RuntimeGraphState | None:
+        queue_check = circular_queue_check_from_message(message)
+        if queue_check:
+            if queue_check.checkpoint is not None or queue_check.old_capacity is not None:
+                return self._finish_circular_queue(state, queue_check)
+            arguments = self._explicit_arguments(message)
+            if arguments:
+                state = {**state, "explicit_command": True}
+                return await self._decision_state(turn, state, self._tool_decision(
+                    "simulate_example", arguments, state))
+        arguments = self._explicit_arguments(message)
+        if arguments:
+            state = {**state, "explicit_command": True}
+            return await self._decision_state(turn, state, self._tool_decision(
+                "simulate_example", arguments, state))
+        return None
+
+    async def _diagnose_turn(self, turn, state: RuntimeGraphState,
+                             message: str) -> RuntimeGraphState:
+        teaching = TeachingState.model_validate(state["teaching"])
+        section_uid = str((state.get("task_context") or {}).get("section_uid") or "") or (
+            teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else "")
+        facts: list[str] = []
+        hypotheses: list[str] = []
+        unknowns: list[str] = []
+        data: dict[str, Any] = {"facts": facts, "hypotheses": hypotheses, "unknowns": unknowns}
+        if section_uid:
+            try:
+                from app.schemas.learning_section import DiagnoseSectionRequest
+                from app.services.learning_section_service import LearningSectionService
+
+                report = await LearningSectionService().diagnose(
+                    self.db, int(state["student_id"]),
+                    DiagnoseSectionRequest(course_id=int(state["course_id"]),
+                                           section_uid=section_uid, limit=5),
+                )
+                payload = report.model_dump(mode="json")
+                facts.append(f"小节：{payload.get('section_name') or section_uid}；状态：{payload.get('status') or '未知'}。")
+                facts.append(f"最近错题 {len(payload.get('recent_errors') or [])} 条；"
+                             f"卡点 {len(payload.get('stuck_points') or [])} 条；"
+                             f"错题共性 {len(payload.get('mistake_patterns') or [])} 条。")
+                hypotheses.extend(
+                    str(item.get("description") or item.get("pattern") or "")[:160]
+                    for item in (payload.get("mistake_patterns") or [])[:3]
+                    if item.get("description") or item.get("pattern"))
+                unknowns.append("是否真正掌握仍需独立验证；本诊断不写掌握度。")
+                data["section_name"] = payload.get("section_name")
+            except Exception as exc:
+                unknowns.append(f"小节证据读取失败：{str(exc)[:120]}")
+        else:
+            try:
+                from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
+
+                snapshot = await LearningEvidenceSnapshotService().build(
+                    self.db, int(state["student_id"]), int(state["course_id"]))
+                payload = snapshot.model_dump(mode="json")
+                for item in (payload.get("facts") or [])[:5]:
+                    facts.append(str(item.get("detail") or item.get("text") or item.get("kind") or "")[:160])
+                for item in (payload.get("hypotheses") or [])[:5]:
+                    hypotheses.append(str(item.get("detail") or item.get("claim") or item.get("kind") or "")[:160])
+                for item in (payload.get("unknowns") or [])[:5]:
+                    unknowns.append(str(item.get("detail") or item.get("text") or item.get("kind") or "")[:160])
+                data["section_name"] = "整课"
+            except Exception as exc:
+                unknowns.append(f"学情证据暂不可用：{str(exc)[:120]}")
+        text_lines = ["诊断（只读，不写掌握度）"]
+        text_lines += [f"事实：{item}" for item in facts[:5]] or ["事实：暂时没有可核验的本人证据。"]
+        text_lines += [f"暂定假设：{item}" for item in hypotheses[:4]]
+        text_lines += [f"未知：{item}" for item in unknowns[:4]]
+        text_lines.append("下一步：先做一道独立验证或补先修，再根据结果更新判断。")
+        return self._finish_with_artifact(state, "\n".join(text_lines), "diagnosis_report", data)
+
+    async def _plan_turn(self, turn, state: RuntimeGraphState,
+                         message: str) -> RuntimeGraphState:
+        teaching = TeachingState.model_validate(state["teaching"])
+        goal = (message or teaching.goal.text).strip()
+        if not goal:
+            return await self._apply_decision(turn, state, TeachingDecision(
+                kind="wait", strategy="clarify", rationale="规划需要先知道学习目标。",
+                expected_observation="学生给出想学的小节/章节/整门课。",
+                wait=WaitDirective(
+                    kind="clarification", prompt="你想学哪一节、哪一章，还是先做整门课规划？",
+                    expected_fields=["goal"], allow_free_text=True,
+                    options=[
+                        {"id": "tutor", "label": "先讲清楚目标", "description": "让助手先解释可选范围"},
+                        {"id": "practice", "label": "直接练一道（推荐）", "recommended": True,
+                         "description": "不知道学什么时，先做题找薄弱点"},
+                    ],
+                    binding={"capability": "plan"},
+                ),
+            ))
+        try:
+            from app.schemas.learning_target import ResolveTarget
+            from app.services.learning_target_service import LearningTargetService
+
+            resolution = await LearningTargetService().resolve(
+                self.db, int(state["student_id"]),
+                ResolveTarget(course_id=int(state["course_id"]), goal=goal[:400]),
+            )
+            candidates = [
+                {"section_uid": item.section_uid, "section_name": item.section_name,
+                 "node_uid": getattr(item, "node_uid", None)}
+                for item in (getattr(resolution, "candidates", []) or [])[:5]
+                if getattr(item, "section_uid", None)
+            ]
+        except Exception as exc:
+            candidates = []
+            error = str(exc)[:120]
+        else:
+            error = ""
+        if not candidates:
+            text = "还没有匹配到明确的小节目标。" + (f"（{error}）" if error else "") \
+                + " 请补充章节/小节名，或先做一次练习让系统观察薄弱点。"
+            return self._finish_with_artifact(state, text, "plan_draft",
+                                              {"candidates": [], "goal": goal})
+        lines = [f"目标草案：{goal}", "可选小节："]
+        lines += [f"{index}. {item['section_name']}" for index, item in enumerate(candidates, 1)]
+        lines.append("确认目标后会走原目标会话/路线流程；本回合不会创建任务。")
+        return self._finish_with_artifact(state, "\n".join(lines), "plan_draft",
+                                          {"goal": goal, "candidates": candidates,
+                                           "creates_task": False})
+
+    async def _review_turn(self, turn, state: RuntimeGraphState,
+                           message: str) -> RuntimeGraphState:
+        try:
+            from app.services.consolidation_service import ReviewService
+
+            due = await ReviewService().due_items(int(state["student_id"]), self.db, 10)
+        except Exception as exc:
+            return self._finish_with_artifact(
+                state, f"复习队列暂不可用：{str(exc)[:120]}", "review_card",
+                {"items": [], "error": str(exc)[:120]})
+        items = list(due.get("items") or []) if isinstance(due, dict) else []
+        if not items:
+            return self._finish_with_artifact(
+                state, "今天没有到期复习项。可以继续当前任务，或让我出一道新题。",
+                "review_card", {"items": [], "due": 0})
+        lines = [f"今天有 {len(items)} 个到期复习项："]
+        public_items = []
+        for index, item in enumerate(items[:8], 1):
+            title = str(item.get("concept") or item.get("question") or item.get("kg_node_name") or "复习项")
+            lines.append(f"{index}. {title}")
+            public_items.append({"item_id": item.get("item_id") or item.get("id"),
+                                 "title": title, "due_date": item.get("due_date")})
+        lines.append("选择一项后我再读取题面/答案；作答前不会展示答案。")
+        return self._finish_with_artifact(state, "\n".join(lines), "review_card",
+                                          {"items": public_items, "due": len(items)})
+
+    def _task_chat(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
+        context = dict(state.get("task_context") or {})
+        if not context.get("run_id"):
+            text = "当前没有可操作的正式任务。请先在目标确认/路线页创建任务，或使用“开始学习”。"
+        else:
+            text = (
+                f"当前任务是「{context.get('goal') or '学习任务'}」。"
+                "开始/暂停/继续/结束/换题/提交必须使用正式操作按钮；"
+                "普通聊天不会写任务、作答或掌握度。"
+            )
+        return self._finish_with_artifact(state, text, "teaching_response",
+                                          {"run_id": context.get("run_id"),
+                                           "status": context.get("status")})
+
+    def _finish_with_artifact(self, state: RuntimeGraphState, text: str,
+                              artifact_type: str, data: dict[str, Any]) -> RuntimeGraphState:
+        artifact = {
+            "artifact_id": f"artifact-{uuid4().hex[:20]}", "type": artifact_type,
+            "version": "1.0.0", "status": "validated", "source_refs": [],
+            "dependency_refs": [], "data": data,
+        }
+        return {**state, "phase": "decided", "decision": {
+            "kind": "finish", "text": text, "artifact_type": artifact_type,
+            "artifact_status": "validated", "artifact": artifact,
+        }}
+
+    async def _personalization_enabled(self, student: int) -> bool:
+        preference = await self.db.get(UserPreference, student)
+        return not (preference is not None and preference.personalization is False)
 
     @staticmethod
     def _clarification_wait(message: str) -> WaitDirective:
@@ -735,12 +1266,14 @@ class P4TeachingRuntime(TeachingRuntime):
         task_section = str((state.get("task_context") or {}).get("section_uid") or "")
         section_uid = task_section or self._section_uid or (
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None)
+        capability = str(state.get("capability") or teaching.capability or "tutor")
         payload = build_step_input(
             state=teaching, message=message, last_observation=state.get("last_observation"),
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),
             section_uid=section_uid,
             independent_check=independent_check, remaining=remaining, repair_error=repair_error,
             personalization_enabled=personalization, finalize_only=finalize_only,
+            capability=capability,
         )
         self._bump(state, "model_calls")
         try:
@@ -794,7 +1327,7 @@ class P4TeachingRuntime(TeachingRuntime):
         try:
             validate_decision(
                 normalize_decision(decision), state=teaching, message=message,
-                available_tool_names=set(ACTION_CATALOG),
+                available_tool_names=set(tools_for(capability, independent=independent_check)),
                 remaining=self._remaining(state), independent_check=independent_check,
                 section_uid=section_uid,
                 finalize_only=finalize_only,
@@ -878,6 +1411,9 @@ class P4TeachingRuntime(TeachingRuntime):
         if decision.kind == "wait" and decision.wait:
             return await self._wait_state(turn, state, {
                 "wait_kind": decision.wait.kind, "prompt": decision.wait.prompt,
+                "options": [item.model_dump(mode="json") for item in decision.wait.options],
+                "allow_free_text": decision.wait.allow_free_text,
+                "free_text_label": decision.wait.free_text_label,
                 "binding": {
                     "strategy": decision.strategy,
                     "expected_fields": decision.wait.expected_fields,
@@ -886,12 +1422,14 @@ class P4TeachingRuntime(TeachingRuntime):
                 },
                 "wait_payload": {
                     "strategy": decision.strategy,
+                    "capability": teaching.capability,
                     "expected_fields": decision.wait.expected_fields,
                     "evidence_refs": decision.evidence_refs,
                     "source_message": str(state.get("message") or "")[:400],
                     **{
                         key: value for key, value in (decision.wait.binding or {}).items()
-                        if key in {"tool", "arguments", "missing"}
+                        if key in {"tool", "arguments", "missing", "example_id", "title",
+                                   "topic", "input_mode", "capability"}
                     },
                 },
             })
@@ -1139,9 +1677,40 @@ class P4TeachingRuntime(TeachingRuntime):
         result = await super().node_finish(state)
         turn = await self._turn(state["student_id"], state["turn_id"])
         teaching = TeachingState.model_validate(state["teaching"])
-        turn.result = {**dict(turn.result or {}), "teaching": public_state(teaching)}
+        events = (await self.db.execute(
+            select(LearningEvent).where(LearningEvent.turn_id == turn.id)
+            .order_by(LearningEvent.seq.asc()).limit(200)
+        )).scalars().all()
+        from app.services.teaching_runtime.result import build_result, merge_result
+        from app.services.teaching_runtime.trace import trace_entries
+
+        collection = [{
+            "type": row.type, "seq": int(row.seq), "data": dict(row.payload or {}),
+        } for row in events]
+        envelope = build_result(
+            capability=teaching.capability,
+            status="finished",
+            text=str((turn.result or {}).get("text") or state.get("text") or ""),
+            artifacts=list((turn.result or {}).get("artifacts") or []),
+            budget={**teaching.budget.model_dump(mode="json"),
+                    **dict((state.get("budget") or {}))},
+            trace=trace_entries(collection),
+            trace_ref=f"turn:{turn.id}:trace",
+        )
+        turn.result = merge_result(turn.result, envelope)
+        turn.result = {**turn.result, "teaching": public_state(teaching)}
         await self.db.commit()
         return result
+
+    async def run_turn(self, turn_id: str, *, owner: str | None = None):
+        """执行结束后返回 P4 快照，保证 run_turn 与 HTTP snapshot 字段一致。"""
+        result = await super().run_turn(turn_id, owner=owner)
+        if result is None:
+            return None
+        turn = await self.db.get(LearningTurn, turn_id)
+        if turn is None or turn.deleted_at is not None:
+            return result
+        return await self.snapshot(turn.stu_id, turn_id)
 
     async def snapshot(self, student: int, turn_id: str) -> RuntimeTurnSnapshot:
         base = await super().snapshot(student, turn_id)
@@ -1157,7 +1726,22 @@ class P4TeachingRuntime(TeachingRuntime):
             select(LearningExpertCall).where(LearningExpertCall.turn_id == turn_id)
             .order_by(LearningExpertCall.created_at.asc()).limit(8)
         )).scalars().all()
+        result = dict(base.result or {})
+        if not result:
+            result = {
+                "text": (base.wait.prompt if base.wait else ""),
+                "artifacts": [],
+                "capability": teaching.capability,
+                "capability_label": teaching.capability,
+                "status": "waiting" if base.status.value == "waiting" else base.status.value,
+                "response_text": (base.wait.prompt if base.wait else ""),
+                "sources": [], "render_hints": {"capability": True},
+                "usage": {}, "error": None, "trace": [], "trace_ref": None,
+            }
         return base.model_copy(update={
+            "result": result,
+            "capability": teaching.capability,
+            "capability_state": dict(teaching.capability_state),
             "teaching_state_version": int(context.teaching_version or 0),
             "strategy": teaching.strategy.intent,
             "hypotheses": [item.model_dump(mode="json") for item in teaching.hypotheses],

@@ -1117,3 +1117,17 @@ Agent：
 - 文档、索引、交接同步。
 
 P0～P1 完成前，不宣称“意图理解已解决”；P2～P4 按能力逐步放量，正式命令仍默认关闭。
+
+## 16. 实施状态（2026-11-23 追加）
+
+本节是实施后的状态记录，不改写上方决策正文。
+
+- **P0/P1 已完成**：Capability 注册表、`capability`/`visual_spec`/`example_id` 字段、`capabilities` API、`capability_selected`/`capability_finished` 事件；practice/demo 显式路由；等待卡 `options`/`allow_free_text`/`free_text_label` 与 `selected_option`/`WAIT_OPTION_INVALID`；随机示例池与图画布；`_choice_intent` 的意图分流已删除，明确数据解析保留在 demo/practice 内部。
+- **P2/P3 已完成（工程链路）**：task/review、树/线性/数组编辑器、47 小节/26 方法输入覆盖审计；diagnose/plan 只读实现；串/KMP 只读预览。
+- **H1 已完成**：统一结果 envelope、usage、Activity Trace 和前端轨迹面板。
+- **H2 已完成（模块与测试）**：Mastery 阶段、题型映射、确定性判分与人工复核边界。
+- **H3 已完成（轻量版）**：L1 会话摘要、薄弱概念、`read_learning_history`、多阶段题库出题；未做向量检索/Trace Forest。
+- **H4 已完成（主要项）**：教学状态即 Capability checkpoint；新增上下文预算、untrusted 包装与只读历史/复习/路线工具；租约/恢复/事件重放沿用 P3。
+- **H5 部分完成**：确定性图示 review 与 46 例场景集；收藏/笔记/资源层/生成式图示/学生模拟器后置。
+- **P4 未启用**：`reading`/`exam` 按计划后置。
+- 本机验证见[验收](../verification/教学Agent-Capability层与意图路由验收-2026-11-23.md)；正式命令仍默认关闭，无数据库迁移。

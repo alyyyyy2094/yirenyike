@@ -1,0 +1,105 @@
+# 教学 Agent Capability 层与意图路由验收
+
+> 类型：验收 | 状态：本机通过（工程与确定性链路） | 创建：2026-11-23 | 更新：2026-11-23 | 负责人：实施 AI Agent
+> 关联：[计划](../plans/一人一课-教学Agent-Capability层与意图路由完整改善计划-2026-11-23.md) / [接口](../interfaces/教学Agent-Capability层与意图路由-2026-11-23.md)
+> 边界：本页证明 P0～P3 的工程合同、显式/auto 路由、等待选项、practice/demo、随机示例、可视化输入、诊断/规划/复习/任务和 H1～H4 主要模块；不证明目标生产部署、多主机、真人试学、教师独立审校、真实长周期效果或 P4 可选 reading/exam。
+
+## 1. 交付范围
+
+| 阶段 | 交付 | 状态 |
+| --- | --- | --- |
+| P0 | `CapabilitySpec`/注册表/`capability` 字段/`capability_selected`/列表 API/配置开关 | 完成 |
+| P1 | practice/demo、等待选项与 `selected_option`、随机示例池、图画布、删除 `_choice_intent` 意图分流、前端模式/等待卡 | 完成 |
+| P2 | task/review、树画布/线性/数组编辑器、`check_visual_input_coverage.py` | 完成 |
+| P3 | diagnose/plan 确定性只读、47 小节/26 方法覆盖审计、串/KMP 只读预览 | 完成 |
+| P4 | reading/exam 可选能力 | 未启用（按计划后置，不阻塞） |
+| H1 | 统一 envelope、usage、Activity Trace、前端轨迹面板 | 完成 |
+| H2 | Mastery 阶段、题型映射、确定性判分、人工复核边界 | 完成（模块与测试） |
+| H3 | L1 会话摘要、薄弱概念、`read_learning_history`、多阶段题库出题 | 完成（模块与工具） |
+| H4 | Capability checkpoint（教学状态 JSON）、上下文预算、untrusted 包装、新只读工具 | 完成（可靠性沿用 P3 租约/恢复） |
+| H5 | 确定性图示 review、46 例场景集 | 部分：收藏/笔记/资源层/生成式图示/学生模拟器后置 |
+
+## 2. 自动化验证
+
+| 项 | 结果 |
+| --- | --- |
+| Agent 单元测试 | **230 通过**（新增 capability router/prompt 3 项） |
+| 后端 Capability 专项 | **10 通过**（显式/auto/等待选项/随机示例/practice/demo/禁用回退/API） |
+| 后端 P4 回归 | **35 通过**（含 4 个子测试） |
+| 后端 P3/P5/API/合同回归 | **47 通过** |
+| 后端全量 | **1316 通过 / 1 跳过 / 558 子测试** |
+| 质量模块专项 | **9 通过**（Mastery、Trace Memory、多阶段出题、Visualize、安全、预算、覆盖、场景集） |
+| 前端全量 | **293 通过 / 37 文件** |
+| `vue-tsc --noEmit` | 通过 |
+| 前端生产构建 | 见第 5 节 |
+| 输入覆盖审计 | 47 小节：42 有输入、5 只读；26 方法全部登记；缺口 0 |
+| 场景集 | 46 例，覆盖 route/practice/demo/parse/diagnose/plan/review/task/wait/safety/context/compat |
+| 文档自检 | 见第 5 节 |
+
+关键专项：
+
+- `test_teaching_runtime_capabilities.py`：未知能力 422、旧客户端默认 tutor、auto 低置信度澄清、等待选项 4 项、无效选项 422、随机示例换题、practice 作答前无步骤/作答后确定性反馈、demo 完整步骤、统一 envelope/trace。
+- `test_capability_quality_modules.py`：概念/证明必须人工复核、模型不能宣布掌握；多阶段题面不含答案/解析；图示 review 检出未声明节点；注入文本不改工具白名单；预算裁剪。
+- `test_capability_router.py`：路由只输出能力 ID/置信度；未知 ID 拒绝；teaching prompt 按能力加载。
+- `test_teaching_runtime_p4.py`：原 35 项回归全绿，含等待恢复、旧目标清理、任务上下文、图算法确定性前置。
+
+## 3. 关键验收口径
+
+| 门 | 结果 |
+| --- | --- |
+| practice 作答前不出现完整步骤/预期答案 | 通过（等待题面 + 无 `steps`；随机示例 API 不返回 `expected`） |
+| demo 才允许完整步骤 | 通过 |
+| 独立验证不出现答案/完整演示 | 通过（工具白名单 + 既有独立验证守卫） |
+| 等待卡默认选项、自由输入后置 | 通过（前端 `RuntimeWaitCard`，后端 `options`/`__free_text__`） |
+| 无效 `selected_option` 422、重复提交幂等 | 通过（P3 等待恢复校验 + 原幂等） |
+| 明确数据解析成功；缺数据不补造 | 通过（preflight 仅在明确数据时触发；缺起点/非法顶点返回澄清） |
+| envelope/trace 可读、trace 不泄漏答案 | 通过（只保留阶段/工具/耗时/来源数摘要） |
+| 模型不能直接宣布掌握 | 通过（Mastery 模块只建议；证明/概念/编程 `needs_review`） |
+| 新只读工具只本人可读 | 通过（`ToolScope.CURRENT_STUDENT_COURSE` + 现有授权） |
+| 动态出题有来源/审核边界 | 通过（题库优先；无审核不生成正式题） |
+| 图示结构/方向/权值审查 | 通过（确定性 review/repair） |
+| 旧客户端不传 capability 不回退 | 通过（默认 tutor；禁用开关全部 tutor） |
+
+## 4. 本机实库与真实模型
+
+- 环境：业务库 `chuma`（head `051`），backend `:8006`、Agent `:8081` 健康；演示账号 `a@demo.local`（学生 66）/课程 1。
+- 为加载本轮代码，临时启动 backend `:8017`（`INLINE_RUN=true`、worker 关闭）与 Agent `:8082`（同一模型配置）；未改动业务 `:8006`/`:8081`。
+- **真实模型 auto 路由**：`带我做一道 BFS 题` + `capability="auto"` → `practice`，返回 4 个等待选项（random/canvas/paste/demo），等待题面不含完整步骤；
+- 选 `random_example` → `graph-bfs-next-01`，状态 `waiting`，`simulate_example` 产物为空/无 `steps`，符合“作答前不给答案”；
+- 选 `not-an-option` → **422 `WAIT_OPTION_INVALID`**；
+- 选 `change_example` → 新 `example_id` 为 `graph-bfs-discovery-01`，未连续重复；
+- 选 `demo` → 状态 `finished`、能力 `demo`、BFS 产物带完整步骤，结果 `trace` 6 条、`usage.tool_calls=1`；
+- **画布输入**：`visual_spec` 图（A-B、A-C、B-D、C-D，起点 A）进入 practice → 等待题面；作答 `ABCD` → `finished`，`feedback.correct=true`，`result.trace` 5 条，作答前无步骤；
+- 以上测试回合已通过 `DELETE /turns/{id}` 清理，演示学生 66 的教学状态已重置为空；未执行任何正式写动作。
+- 未验证：真实模型 30～50 例盲评、路由误判率/成本、目标生产多实例/弱网/真机。
+
+## 5. 复验命令
+
+```bash
+cd 智教慧学-学生端/backend
+.venv/Scripts/python.exe -m pytest tests/test_teaching_runtime_capabilities.py -q
+.venv/Scripts/python.exe -m pytest tests/test_capability_quality_modules.py -q
+.venv/Scripts/python.exe -m pytest tests/test_teaching_runtime_p4.py tests/test_teaching_runtime_p3.py \
+  tests/test_teaching_runtime_api.py tests/test_teaching_runtime_p5.py -q
+.venv/Scripts/python.exe tools/check_visual_input_coverage.py --strict
+
+cd 智教慧学-学生端/frontend
+npx vue-tsc --noEmit
+npm test -- --run
+npm run build
+
+cd 智教慧学-学生端/agents/learning_agent
+"E:/agentarts/.venv/Scripts/python.exe" -m unittest discover -s tests -q
+
+cd 智教慧学-学生端
+python tools/check_docs.py
+```
+
+## 6. 未完成与风险
+
+- **P4 可选能力**：`reading`/`exam` 未注册，按计划等产品需要再评估。
+- **H5 资源层**：收藏、笔记、任务看板、书籍阅读工作台、生成式图示/视频、学生模拟器未做；本轮只完成确定性图示 review 与场景集。
+- **真实模型 auto 路由**：工程路由合同与单元测试通过；真实 `deepseek-flash` 的路由准确率、误判率和成本尚未做 30～50 例盲评。
+- **真人试学/教师独立审校**：未完成；`owner_confirmed` 不等于独立教师签名。
+- **目标生产**：多主机/LB/TLS、弱网/真机、目标库放量未验；正式命令仍默认关闭。
+- **前端画布**：图/树/线性/数组编辑器已接；移动端 390px 真机手势和复杂树/链表拖拽仍待走查。

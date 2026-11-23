@@ -1,4 +1,10 @@
-import type { RuntimeCommand, RuntimeTurnSnapshot } from '@/api/teachingRuntime'
+import type {
+  RuntimeCommand,
+  RuntimeTraceEntry,
+  RuntimeTurnSnapshot,
+  RuntimeUsage,
+  RuntimeWaitOption,
+} from '@/api/teachingRuntime'
 import type { ShortestGraph, ShortestStep } from '@/api/workspaceConversation'
 
 export type RuntimeChatKind = 'auto' | 'note'
@@ -52,9 +58,15 @@ export interface RuntimeChatReply {
   waiting: boolean
   waitId: string | null
   waitPrompt: string
+  waitOptions: RuntimeWaitOption[]
+  allowFreeText: boolean
+  freeTextLabel: string
   error: string
   turnId: string
   tool: RuntimeToolResult | null
+  capability: string
+  usage: RuntimeUsage | null
+  trace: RuntimeTraceEntry[]
 }
 
 /**
@@ -180,10 +192,17 @@ function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
  */
 export function extractRuntimeReply(snapshot: RuntimeTurnSnapshot): RuntimeChatReply {
   const result = snapshot.result || {}
-  const resultText = typeof result.text === 'string' ? result.text.trim() : ''
+  const resultText = typeof result.response_text === 'string'
+    ? result.response_text.trim()
+    : typeof result.text === 'string' ? result.text.trim() : ''
   const effect = result.formal_effect as Record<string, unknown> | undefined
   const error = snapshot.error
   const waiting = snapshot.status === 'waiting' && !!snapshot.wait
+  const meta = {
+    capability: snapshot.capability || String(result.capability || 'tutor'),
+    usage: (result.usage as RuntimeUsage | undefined) || null,
+    trace: Array.isArray(result.trace) ? result.trace as RuntimeTraceEntry[] : [],
+  }
   if (effect) {
     const status = String(effect.status || 'unknown')
     const action = String(effect.action || 'formal')
@@ -194,11 +213,16 @@ export function extractRuntimeReply(snapshot: RuntimeTurnSnapshot): RuntimeChatR
       waiting: false,
       waitId: null,
       waitPrompt: '',
+      waitOptions: [],
+      allowFreeText: true,
+      freeTextLabel: '以上都不合适，自己说',
       error: status === 'failed' || status === 'unknown'
         ? String(message || (status === 'unknown' ? '效果未知，请刷新原任务核对' : '正式命令失败'))
         : '',
       turnId: snapshot.turn_id,
       tool: null,
+      ...meta,
+      capability: 'task',
     }
   }
   return {
@@ -206,9 +230,13 @@ export function extractRuntimeReply(snapshot: RuntimeTurnSnapshot): RuntimeChatR
     waiting,
     waitId: snapshot.wait?.wait_id ?? null,
     waitPrompt: snapshot.wait?.prompt ?? '',
+    waitOptions: snapshot.wait?.options ?? [],
+    allowFreeText: snapshot.wait?.allow_free_text ?? true,
+    freeTextLabel: snapshot.wait?.free_text_label ?? '以上都不合适，自己说',
     error: error ? String(error.message || error.code || '运行时执行失败') : '',
     turnId: snapshot.turn_id,
     tool: artifactTool(snapshot),
+    ...meta,
   }
 }
 
@@ -227,4 +255,17 @@ export function runtimeStatusLabel(status: RuntimeTurnSnapshot['status']): strin
     failed: '失败',
     cancelled: '已取消',
   }[status] || status
+}
+
+export function capabilityLabel(capability: string): string {
+  return {
+    tutor: '讲解',
+    practice: '出题带练',
+    demo: '演示',
+    diagnose: '诊断',
+    plan: '规划',
+    review: '复习',
+    task: '任务',
+    auto: '自动',
+  }[capability] || capability
 }

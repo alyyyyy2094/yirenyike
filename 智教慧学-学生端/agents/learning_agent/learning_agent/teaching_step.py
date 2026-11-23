@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .llm_planning import DeepSeekTransport
+from .prompts import prompt_system
 
 
 class TeachingStepInput(BaseModel):
@@ -17,6 +18,7 @@ class TeachingStepInput(BaseModel):
     role: Literal["coordinator"] = "coordinator"
     course_id: int = Field(gt=0)
     section_uid: str | None = Field(default=None, max_length=160)
+    capability: Literal["tutor", "practice", "demo", "diagnose", "plan", "review", "task"] = "tutor"
     message: str = Field(default="", max_length=4000)
     last_observation: dict = Field(default_factory=dict)
     teaching_state: dict = Field(default_factory=dict)
@@ -95,6 +97,15 @@ class ExpertSelection(BaseModel):
     question: str = Field(default="", max_length=1000)
 
 
+class WaitOption(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=64)
+    label: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=200)
+    recommended: bool = False
+
+
 class WaitDirective(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -102,6 +113,9 @@ class WaitDirective(BaseModel):
     prompt: str = Field(min_length=1, max_length=500)
     expected_fields: list[str] = Field(default_factory=list, max_length=8)
     binding: dict = Field(default_factory=dict)
+    options: list[WaitOption] = Field(default_factory=list, max_length=4)
+    allow_free_text: bool = True
+    free_text_label: str = Field(default="以上都不合适，自己说", max_length=80)
 
 
 class ArtifactDraft(BaseModel):
@@ -230,13 +244,23 @@ condition_update 的 source_quote 必须逐字出现在本轮 message 中；new_
 输出示例：{"schema_version":"teaching-step/1.0.0","kind":"wait","strategy":"predict","rationale":"已有第 3 步错答证据，先让学生预测下一次出队节点","evidence_refs":["ev1"],"hypothesis_updates":[],"condition_update":null,"action":null,"expert":null,"wait":{"kind":"learner_answer","prompt":"下一次出队的是谁？队列里还剩谁？","expected_fields":["node","queue"],"binding":{}},"reply":"","artifact":null,"expected_observation":"学生给出下一次出队节点与队列内容"}"""
 
 
+def _system_prompt(capability: str) -> str:
+    pack = prompt_system(capability)
+    return (
+        PROMPT
+        + f"\n\n【当前能力：{capability}】\n{pack}\n"
+        + "无论当前能力如何，输出仍必须是同一份 TeachingStepDecision JSON；"
+          "不得切换能力、不得越权调用不在 available_actions 的工具。"
+    )
+
+
 async def decide_teaching_step(settings, inputs: TeachingStepInput, transport=None) -> dict:
     payload = inputs.model_dump(exclude={"student_id", "role"})
     data = json.dumps(payload, ensure_ascii=False)
     if len(data) > 24000:
         raise ValueError("协调者委托内容过长")
     result = await (transport or DeepSeekTransport(settings)).complete([
-        {"role": "system", "content": PROMPT},
+        {"role": "system", "content": _system_prompt(inputs.capability)},
         {"role": "user", "content": data},
     ])
     raw = result.content.strip()

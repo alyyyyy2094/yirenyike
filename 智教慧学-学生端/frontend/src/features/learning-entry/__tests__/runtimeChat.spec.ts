@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 import {
+  capabilityLabel,
   extractRuntimeReply, formalCommandForAction, isEchoedAnswer, runtimeChatCommand, runtimeStatusLabel,
   runtimeSubmitAnswer,
 } from '../runtimeChat'
@@ -36,6 +37,53 @@ describe('runtime chat adapter', () => {
   it('builds note and auto commands', () => {
     expect(runtimeChatCommand('note', 'hi')).toEqual({ kind: 'note', arguments: { text: 'hi' } })
     expect(runtimeChatCommand('auto', 'hi')).toEqual({ kind: 'auto', arguments: {} })
+  })
+
+  it('extracts capability, wait options and trace from the unified envelope', () => {
+    const reply = extractRuntimeReply(snapshot({
+      status: 'waiting',
+      capability: 'practice',
+      wait: {
+        wait_id: 'w1', kind: 'clarification', status: 'open', prompt: '怎么带你练？',
+        binding: {}, expires_at: null, consumed_by_turn: null,
+        options: [
+          { id: 'random_example', label: '随机示例（推荐）', description: '先给题', recommended: true },
+          { id: 'demo', label: '先完整演示', description: '看步骤', recommended: false },
+        ],
+        allow_free_text: true, free_text_label: '以上都不合适，自己说',
+      },
+      result: {
+        capability: 'practice',
+        trace: [{ stage: '能力', label: '已选择教学能力', status: 'done', duration_ms: null,
+          summary: 'practice', tool: null, source_count: 0 }],
+        usage: { model_calls: 0, tool_calls: 1, expert_calls: 0, prompt_tokens: 0,
+          completion_tokens: 0, tokens: 0, cost_usd: null, wall_ms: 12 },
+      },
+    }))
+    expect(reply.waiting).toBe(true)
+    expect(reply.capability).toBe('practice')
+    expect(reply.waitOptions.map(item => item.id)).toEqual(['random_example', 'demo'])
+    expect(reply.freeTextLabel).toBe('以上都不合适，自己说')
+    expect(reply.trace[0].stage).toBe('能力')
+    expect(reply.usage?.tool_calls).toBe(1)
+    expect(capabilityLabel('practice')).toBe('出题带练')
+  })
+
+  it('prefers response_text from the envelope and ignores expected answers', () => {
+    const reply = extractRuntimeReply(snapshot({
+      capability: 'practice',
+      artifacts: [{ artifact_id: 'a', type: 'simulate_example', version: '1.0.0',
+        status: 'validated', source_refs: [], dependency_refs: [],
+        data: { algorithm: 'bfs', feedback: { correct: true, expected: 'C' } } }],
+      result: {
+        response_text: '回答正确。', capability: 'practice',
+        artifacts: [{ artifact_id: 'a', type: 'simulate_example', version: '1.0.0',
+          status: 'validated', source_refs: [], dependency_refs: [],
+          data: { algorithm: 'bfs', feedback: { correct: true, expected: 'C' } } }],
+      },
+    }))
+    expect(reply.text).toBe('回答正确。')
+    expect(reply.tool?.raw?.feedback).toEqual({ correct: true, expected: 'C' })
   })
 
   it('prefers result text and falls back to artifact text', () => {

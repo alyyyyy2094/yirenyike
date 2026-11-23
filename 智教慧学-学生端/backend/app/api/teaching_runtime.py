@@ -32,6 +32,7 @@ from app.schemas.teaching_runtime import (
     RuntimeWaitResumed,
 )
 from app.services.teaching_runtime.p4 import build_teaching_runtime
+from app.services.teaching_runtime.capabilities import public_capabilities
 from app.services.teaching_runtime.rollout import (
     VERSION_P3,
     assigned_version_for_command,
@@ -192,6 +193,12 @@ async def read_runtime_rollout(
 ):
     conversation_id = f"course:{user['id']}:{course_id}"
     return rollout_status(conversation_id)
+
+
+@router.get("/workspace/runtime/capabilities")
+async def read_capabilities(user=Depends(get_current_user)):
+    """公开能力注册表；前端模式选择器与旧客户端回退都读这里。"""
+    return {"default": "tutor", "caps": public_capabilities()}
 
 
 @router.get("/workspace/runtime/teaching-state")

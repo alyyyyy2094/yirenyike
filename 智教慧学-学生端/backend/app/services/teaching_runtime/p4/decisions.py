@@ -56,6 +56,15 @@ class ExpertSelection(BaseModel):
     question: str = Field(default="", max_length=1000)
 
 
+class WaitOption(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=64)
+    label: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=200)
+    recommended: bool = False
+
+
 class WaitDirective(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -63,6 +72,9 @@ class WaitDirective(BaseModel):
     prompt: str = Field(min_length=1, max_length=500)
     expected_fields: list[str] = Field(default_factory=list, max_length=8)
     binding: dict[str, Any] = Field(default_factory=dict)
+    options: list[WaitOption] = Field(default_factory=list, max_length=4)
+    allow_free_text: bool = True
+    free_text_label: str = Field(default="以上都不合适，自己说", max_length=80)
 
 
 class ArtifactDraft(BaseModel):
