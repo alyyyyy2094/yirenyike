@@ -23,6 +23,8 @@ import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vu
 import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
 import LinkedListVisual from '@/features/learning-runs/LinkedListVisual.vue'
+import ManualExampleForm from './ManualExampleForm.vue'
+import { manualAlgorithmLabel, type ManualExamplePayload } from './manualExample'
 
 const props = defineProps<{
   courseId: number | null
@@ -145,49 +147,20 @@ function onMethodToggle(event: Event) {
   if ((event.target as HTMLDetailsElement).open) void loadMethods()
 }
 
-const manualExamples: Record<string, string> = {
-  bfs: '{"edges":[["A","B"],["A","C"],["B","D"]],"start":"A"}',
-  dfs: '{"edges":[["A","B"],["A","C"],["B","D"]],"start":"A","directed":false}',
-  prim: '{"weighted_edges":[["A","B",2],["A","C",5],["B","C",1]],"start":"A"}',
-  shortest_path: '{"weighted_edges":[["A","B",2],["A","C",5],["B","C",1]],"start":"A","target_vertex":"C","path_method":"dijkstra","directed":false}',
-  topological: '{"edges":[["A","B"],["A","C"],["B","D"],["C","D"]]}',
-  critical_path: '{"weighted_edges":[["A","B",2],["A","C",3],["B","D",4],["C","D",2]]}',
-  tree_traversal: '{"root":"A","children":{"A":{"left":"B","right":"C"},"B":{"left":"D","right":null}}}',
-  tree_inorder: '{"root":"A","children":{"A":{"left":"B","right":"C"},"B":{"left":"D","right":null}}}',
-  huffman: '{"weights":[2,3,7,9]}',
-  circular_queue: '{"capacity":4,"operations":[1,2,null,3]}',
-  stack: '{"stack_operations":["push:A","push:B","pop"]}',
-  quick_partition: '{"values":[5,3,8,4,2],"pivot_index":0}',
-  binary_search: '{"values":[1,3,5,7,9,11],"target":7}',
-  linked_list: '{"values":["A","B","C"]}',
-}
-const manualAlgorithm = ref('bfs')
-const manualArgs = ref(manualExamples.bfs)
-const manualError = ref('')
-watch(manualAlgorithm, value => { manualArgs.value = manualExamples[value] || '{}' })
-
-async function runManual() {
-  manualError.value = ''
-  let parsed: Record<string, unknown>
-  try {
-    const value = JSON.parse(manualArgs.value || '{}')
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('参数必须是 JSON 对象')
-    parsed = value as Record<string, unknown>
-  } catch (cause) {
-    manualError.value = cause instanceof Error ? cause.message : '参数 JSON 无效'
+async function runManual(payload: ManualExamplePayload) {
+  if (payload.linkedList) {
+    add(
+      'assistant',
+      `单链表：head → ${payload.linkedList.join(' → ')} → NULL`,
+      '手动绘图', null, null, payload.linkedList,
+    )
     return
   }
-  if (manualAlgorithm.value === 'linked_list') {
-    const values = Array.isArray(parsed.values) ? parsed.values.map(String) : []
-    if (!values.length) { manualError.value = '链表需要 values 数组'; return }
-    add('assistant', `单链表：head → ${values.join(' → ')} → NULL`, '手动绘图', null, null, values)
-    return
-  }
-  const command = {
-    kind: 'simulate_example' as const,
-    arguments: { ...parsed, algorithm: manualAlgorithm.value },
-  }
-  await runCommand(command, `手动演算：${manualAlgorithm.value}`)
+  if (!payload.arguments) return
+  await runCommand(
+    { kind: 'simulate_example', arguments: payload.arguments },
+    `手动演算：${manualAlgorithmLabel(payload.algorithm)}`,
+  )
 }
 
 
@@ -525,28 +498,7 @@ watch(() => props.taskContext?.attemptId, () => {
         <details class="runtime-tool runtime-manual">
           <summary>手动演算</summary>
           <div class="runtime-tool-body">
-            <div class="runtime-manual-row">
-              <select v-model="manualAlgorithm" aria-label="选择演算类型">
-                <option value="bfs">BFS</option>
-                <option value="dfs">DFS</option>
-                <option value="prim">Prim</option>
-                <option value="shortest_path">最短路径</option>
-                <option value="topological">拓扑排序</option>
-                <option value="critical_path">关键路径</option>
-                <option value="tree_traversal">二叉树遍历对照</option>
-                <option value="tree_inorder">二叉树中序</option>
-                <option value="huffman">哈夫曼</option>
-                <option value="circular_queue">循环队列</option>
-                <option value="stack">栈</option>
-                <option value="quick_partition">快排划分</option>
-                <option value="binary_search">折半查找</option>
-                <option value="linked_list">单链表</option>
-              </select>
-              <button type="button" :disabled="busy" @click="runManual">运行</button>
-            </div>
-            <textarea v-model="manualArgs" rows="4" spellcheck="false" aria-label="演算参数 JSON" />
-            <p class="runtime-method-hint">JSON 参数：图用 edges/weighted_edges，树用 root/children，链表用 values。</p>
-            <p v-if="manualError" class="runtime-method-error" role="alert">{{ manualError }}</p>
+            <ManualExampleForm :disabled="busy" @submit="runManual" />
           </div>
         </details>
 
@@ -688,11 +640,6 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-method-row button { padding: 6px 10px; border: 1px solid var(--aly-border, #313244); border-radius: 7px; background: transparent; color: inherit; font-size: 12px; }
 .runtime-method-row button:disabled { opacity: .45; }
 .runtime-method-error { margin: 6px 0 0; color: #f38ba8; font-size: 11.5px; }
-.runtime-manual-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-.runtime-manual-row select { flex: 1 1 180px; min-width: 0; padding: 6px 8px; border: 1px solid var(--aly-border, #313244); border-radius: 7px; background: #11111b; color: inherit; font-size: 12px; }
-.runtime-manual-row button { padding: 6px 10px; border: 1px solid var(--aly-border, #313244); border-radius: 7px; background: transparent; color: inherit; font-size: 12px; }
-.runtime-manual-row button:disabled { opacity: .45; }
-.runtime-tool textarea { width: 100%; box-sizing: border-box; padding: 7px 8px; border: 1px solid var(--aly-border, #313244); border-radius: 7px; background: #11111b; color: inherit; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; line-height: 1.5; resize: vertical; }
 .runtime-chat-error { color: #f38ba8; font-size: 13px; }
 .runtime-chat-wait { border-left: 3px solid #f9e2af; padding-left: 10px; margin: 8px 0; }
 .runtime-chat-row { display: flex; gap: 8px; }

@@ -21,6 +21,7 @@ from app.services.teaching_runtime.p4.experts import FakeExpertPort
 from app.services.teaching_runtime.p4.preflight import (
     bfs_drawing_check_from_message,
     circular_queue_check_from_message,
+    graph_algorithm_check_from_message,
     shortest_path_check_from_message,
 )
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
@@ -580,6 +581,87 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(check.directed)
         self.assertIsNone(shortest_path_check_from_message("讲讲 Dijkstra 的具体解法。"))
         self.assertIsNone(shortest_path_check_from_message("A-B 2，画一下图。"))
+
+    def test_graph_algorithm_preflight_parses_dfs(self):
+        check = graph_algorithm_check_from_message(
+            "用有向边 A→B、A→C、B→D，从 A 开始画一下 DFS。"
+        )
+        self.assertIsNotNone(check)
+        self.assertEqual(check.algorithm, "dfs")
+        self.assertTrue(check.directed)
+        self.assertEqual(check.start, "A")
+        self.assertEqual(check.edges, [("A", "B"), ("A", "C"), ("B", "D")])
+
+        undirected = graph_algorithm_check_from_message(
+            "用无向边 A-B、A-C、B-D，从 A 开始演示深度优先遍历。"
+        )
+        self.assertIsNotNone(undirected)
+        self.assertFalse(undirected.directed)
+        self.assertIsNone(graph_algorithm_check_from_message("DFS 和 BFS 有什么区别？"))
+        self.assertIsNone(graph_algorithm_check_from_message("画一下 DFS"))
+
+    def test_graph_algorithm_preflight_parses_prim(self):
+        check = graph_algorithm_check_from_message(
+            "用带权边 A-B 2、A-C 5、B-C 1，从 A 开始演示 Prim 最小生成树。"
+        )
+        self.assertIsNotNone(check)
+        self.assertEqual(check.algorithm, "prim")
+        self.assertEqual(check.start, "A")
+        self.assertEqual(check.weighted_edges, [("A", "B", 2), ("A", "C", 5), ("B", "C", 1)])
+        self.assertIsNone(check.edges)
+        self.assertIsNone(graph_algorithm_check_from_message("最小生成树是什么？"))
+
+    def test_graph_algorithm_preflight_parses_topological_and_critical_path(self):
+        topological = graph_algorithm_check_from_message(
+            "有向边 A→B、A→C、B→D、C→D，画一下拓扑排序。"
+        )
+        self.assertIsNotNone(topological)
+        self.assertEqual(topological.algorithm, "topological")
+        self.assertTrue(topological.directed)
+        self.assertEqual(topological.edges, [("A", "B"), ("A", "C"), ("B", "D"), ("C", "D")])
+
+        critical = graph_algorithm_check_from_message(
+            "A→B 3、A→C 2、B→D 4、C→D 5，画关键路径。"
+        )
+        self.assertIsNotNone(critical)
+        self.assertEqual(critical.algorithm, "critical_path")
+        self.assertTrue(critical.directed)
+        self.assertEqual(
+            critical.weighted_edges,
+            [("A", "B", 3), ("A", "C", 2), ("B", "D", 4), ("C", "D", 5)],
+        )
+        self.assertIsNone(graph_algorithm_check_from_message("讲讲关键路径的求法。"))
+
+    async def test_graph_algorithm_drawings_preflight_to_artifacts(self):
+        cases = [
+            ("dfs-draw", "用有向边 A→B、A→C、B→D，从 A 开始画一下 DFS。", "dfs", "order"),
+            ("prim-draw", "用带权边 A-B 2、A-C 5、B-C 1，从 A 开始演示 Prim。", "prim", "total"),
+            ("topological-draw", "有向边 A→B、A→C、B→D、C→D，画一下拓扑排序。",
+             "topological", "order"),
+            ("critical-path-draw", "A→B 3、A→C 2、B→D 4、C→D 5，画关键路径。",
+             "critical_path", "project"),
+        ]
+        for request_id, message, algorithm, result_key in cases:
+            with self.subTest(algorithm=algorithm):
+                runtime = await self.runtime([])
+                run_id = f"run-{algorithm}"
+                section_uid = f"section-{algorithm}"
+                await self.seed_run(
+                    run_id=run_id, section_uid=section_uid,
+                    goal=f"{algorithm} 演示",
+                )
+                accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+                    course_id=10, request_id=request_id,
+                    run_id=run_id, section_uid=section_uid,
+                    message=message,
+                ))
+                done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+                self.assertEqual(done.status.value, "finished", done.result)
+                self.assertEqual(self.coordinator.payloads, [])
+                artifact = next(item for item in done.artifacts if item.type == "simulate_example")
+                self.assertEqual(artifact.data["algorithm"], algorithm)
+                self.assertTrue(artifact.data["graph"]["nodes"])
+                self.assertIsNotNone(artifact.data.get(result_key))
 
     async def test_shortest_path_drawing_preflights_to_graph_artifact(self):
         runtime = await self.runtime([])

@@ -42,6 +42,7 @@ from app.services.teaching_runtime.p4.preflight import (
     CircularQueueCheck,
     bfs_drawing_check_from_message,
     circular_queue_check_from_message,
+    graph_algorithm_check_from_message,
     shortest_path_check_from_message,
     stack_operations_from_message,
 )
@@ -327,6 +328,21 @@ class P4TeachingRuntime(TeachingRuntime):
                 {"algorithm": "stack", "stack_operations": stack_operations},
                 state,
             )
+            return await self._decision_state(turn, state, decision)
+        graph_draw = graph_algorithm_check_from_message(message)
+        if graph_draw:
+            # DFS/Prim/拓扑/关键路径先于“带权图”最短路径判断，避免 Prim 被误判成 Dijkstra。
+            state = {**state, "explicit_command": True}
+            graph_arguments: dict[str, Any] = {"algorithm": graph_draw.algorithm}
+            if graph_draw.weighted_edges is not None:
+                graph_arguments["weighted_edges"] = [list(edge) for edge in graph_draw.weighted_edges]
+            if graph_draw.edges is not None:
+                graph_arguments["edges"] = [list(edge) for edge in graph_draw.edges]
+            if graph_draw.start:
+                graph_arguments["start"] = graph_draw.start
+            if graph_draw.algorithm == "dfs":
+                graph_arguments["directed"] = graph_draw.directed
+            decision = self._tool_decision("simulate_example", graph_arguments, state)
             return await self._decision_state(turn, state, decision)
         shortest = shortest_path_check_from_message(message)
         if shortest:
