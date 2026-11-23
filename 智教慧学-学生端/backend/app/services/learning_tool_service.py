@@ -13,9 +13,16 @@ from app.services.learning_example_algorithms import (
     quick_partition_trace,
     shortest_path_trace,
     stack_trace,
+    tree_diagram_from_children,
     tree_traversal_sequences,
 )
 from app.services.learning_external_exercises import exercise_candidates
+from app.services.learning_graph_drawing import (
+    critical_path_trace,
+    dfs_trace,
+    prim_trace,
+    topological_trace,
+)
 from app.services.learning_reference_search import search_references
 from app.services.learning_trace_evidence import TreeChildren, inorder_trace
 
@@ -45,6 +52,7 @@ class ExampleInput(ToolInput):
     algorithm: Literal[
         "huffman", "bfs", "circular_queue", "tree_inorder", "tree_traversal",
         "stack", "quick_partition", "binary_search", "shortest_path",
+        "dfs", "prim", "topological", "critical_path",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
     edges: Annotated[list[tuple[Vertex, Vertex]], Field(min_length=1, max_length=12)] | None = None
@@ -190,9 +198,11 @@ def simulate_example(args: ExampleInput) -> dict:
         ):
             raise ValueError("中序遍历需要根节点与明确的左右孩子关系。")
         steps = inorder_trace(args.root, args.children)
+        children = {name: (pair.left, pair.right) for name, pair in args.children.items()}
         return {
             "algorithm": args.algorithm,
             "description": f"根节点 {args.root}；中序顺序为左子树、根、右子树。",
+            "diagram": tree_diagram_from_children(args.root, children),
             "steps": steps,
         }
     if args.algorithm == "tree_traversal":
@@ -206,6 +216,7 @@ def simulate_example(args: ExampleInput) -> dict:
             "algorithm": args.algorithm,
             "description": f"根节点 {args.root}；先序为根-左-右，中序为左-根-右。",
             **data,
+            "diagram": tree_diagram_from_children(args.root, children),
             "steps": [
                 {"text": "先序：" + "、".join(data["preorder"])},
                 {"text": "中序：" + "、".join(data["inorder"])},
@@ -242,8 +253,48 @@ def simulate_example(args: ExampleInput) -> dict:
             "description": (
                 f"{method_name}；{'有向' if args.directed else '无向'}图；起点 {args.start}。"
             ),
+            "graph": {
+                "nodes": data.get("nodes", []),
+                "edges": [{"source": source, "target": target_vertex, "weight": weight}
+                          for source, target_vertex, weight in args.weighted_edges],
+                "start": args.start,
+                "target": args.target_vertex,
+                "directed": args.directed,
+            },
             **data,
         }
+    if args.algorithm in {"dfs", "prim", "topological", "critical_path"}:
+        if args.mode != "demonstrate" or args.prediction is not None or args.comparison or args.challenge:
+            raise ValueError("图算法目前只支持演示，不支持自测预测。")
+        if args.algorithm == "dfs":
+            if args.edges is None or args.start is None or any(
+                value is not None for value in (args.weights, args.weighted_edges, args.values,
+                                                 args.capacity, args.operations, args.root, args.children)
+            ):
+                raise ValueError("DFS 需要 edges 和 start，可选 directed。")
+            data = dfs_trace(args.edges, args.start, directed=args.directed)
+        elif args.algorithm == "prim":
+            if args.weighted_edges is None or args.start is None or any(
+                value is not None for value in (args.weights, args.edges, args.values,
+                                                 args.capacity, args.operations, args.root, args.children)
+            ):
+                raise ValueError("Prim 需要带权边 weighted_edges 和起点 start。")
+            data = prim_trace(args.weighted_edges, args.start)
+        elif args.algorithm == "topological":
+            if args.edges is None or any(
+                value is not None for value in (args.weights, args.weighted_edges, args.values,
+                                                 args.capacity, args.operations, args.root, args.children)
+            ):
+                raise ValueError("拓扑排序需要有向边 edges。")
+            data = topological_trace(args.edges)
+        else:
+            if args.weighted_edges is None or any(
+                value is not None for value in (args.weights, args.edges, args.values, args.start,
+                                                 args.capacity, args.operations, args.root, args.children)
+            ):
+                raise ValueError("关键路径需要有向带权边 weighted_edges。")
+            data = critical_path_trace(args.weighted_edges)
+        return {"algorithm": args.algorithm, **data}
     if (args.capacity is not None or args.operations is not None or args.root is not None
             or args.children is not None or args.stack_operations is not None or args.values is not None
             or args.weighted_edges is not None):

@@ -18,6 +18,8 @@ from app.services.learning_internal_tools import (
     list_resumable_runs,
     read_learning_evidence,
 )
+from app.services.learning_memory import read_learning_history
+from app.services.learning_memory.trace_memory import session_summary
 from app.services.learning_run_service import LearningRunService
 from app.services.learning_tool_service import (
     ExampleInput,
@@ -232,6 +234,105 @@ class ExistingResumableRunsPort:
         return await list_resumable_runs(args, self._db, self._student)
 
 
+class LearningHistoryInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    course_id: int = Field(ge=1)
+    limit: int = Field(default=8, ge=1, le=20)
+
+
+class LearningHistoryOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    session: dict[str, Any] = Field(default_factory=dict)
+    profile: dict[str, Any] = Field(default_factory=dict)
+    boundary: str = ""
+
+
+class ExistingLearningHistoryPort:
+    def __init__(self, db: Any, student: int):
+        self._db = db
+        self._student = student
+
+    async def read(self, ctx: ToolContext, args: LearningHistoryInput) -> dict[str, Any]:
+        from sqlalchemy import select
+
+        from app.models.teaching_runtime import LearningTurn
+        from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
+
+        rows = (await self._db.execute(
+            select(LearningTurn).where(
+                LearningTurn.stu_id == self._student,
+                LearningTurn.conversation_id == f"course:{self._student}:{args.course_id}",
+                LearningTurn.deleted_at.is_(None),
+            ).order_by(LearningTurn.created_at.desc()).limit(args.limit)
+        )).scalars().all()
+        turns = [{
+            "capability": str((row.input or {}).get("capability") or "tutor"),
+            "message": str((row.input or {}).get("message") or "")[:120],
+            "goal": str(((row.result or {}).get("teaching") or {}).get("goal", {}).get("text") or ""),
+            "status": row.status,
+        } for row in rows]
+        try:
+            snapshot = await LearningEvidenceSnapshotService().build(
+                self._db, self._student, args.course_id)
+            payload = snapshot.model_dump(mode="json")
+        except Exception:
+            payload = {}
+        return read_learning_history(payload, turns)
+
+
+class ReviewDueInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    course_id: int = Field(ge=1)
+    limit: int = Field(default=10, ge=1, le=20)
+
+
+class ReviewDueOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    due: int = 0
+
+
+class ExistingReviewDuePort:
+    def __init__(self, db: Any, student: int):
+        self._db = db
+        self._student = student
+
+    async def read(self, ctx: ToolContext, args: ReviewDueInput) -> dict[str, Any]:
+        from app.services.consolidation_service import ReviewService
+
+        due = await ReviewService().due_items(self._student, self._db, args.limit)
+        items = list(due.get("items") or []) if isinstance(due, dict) else []
+        return {"items": items[:args.limit], "due": len(items)}
+
+
+class StudyPlanInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    course_id: int = Field(ge=1)
+
+
+class StudyPlanOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    plans: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ExistingStudyPlanPort:
+    def __init__(self, db: Any, student: int):
+        self._db = db
+        self._student = student
+
+    async def read(self, ctx: ToolContext, args: StudyPlanInput) -> dict[str, Any]:
+        from app.services.learning_course_status_service import LearningStudyPlanService
+
+        result = await LearningStudyPlanService().current(self._db, self._student, args.course_id)
+        return result.model_dump(mode="json") if hasattr(result, "model_dump") else {"plans": []}
+
+
 class FindReferenceAdapter:
     async def __call__(self, args: FindReferenceInput, ctx: ToolContext) -> dict[str, Any]:
         return find_reference(ReferenceInput(query=args.query))
@@ -280,6 +381,16 @@ class ResumableRunsAdapter:
         return await self._port.read(ctx, args)
 
 
+class PortAdapter:
+    """通用异步端口适配器；输入/输出由 ToolDefinition 的模型收口。"""
+
+    def __init__(self, port):
+        self._port = port
+
+    async def __call__(self, args: BaseModel, ctx: ToolContext) -> dict[str, Any]:
+        return await self._port.read(ctx, args)
+
+
 FIND_REFERENCE = ToolDefinition(
     name="find_reference",
     version="1.0.0",
@@ -307,7 +418,7 @@ FIND_EXERCISE = ToolDefinition(
 SIMULATE_EXAMPLE = ToolDefinition(
     name="simulate_example",
     version="1.0.0",
-    description="确定性演算哈夫曼、BFS、循环队列、栈、快排划分、二叉树遍历、折半查找或最短路径；只读、不计分。",
+    description="确定性演算哈夫曼、BFS、DFS、Prim、拓扑排序、关键路径、循环队列、栈、快排划分、二叉树遍历、折半查找或最短路径；只读、不计分。",
     scope=ToolScope.PUBLIC_CATALOG,
     input_model=ExampleInput,
     output_model=ExampleOutput,
@@ -372,6 +483,51 @@ LIST_RESUMABLE_RUNS = ToolDefinition(
     timeout_seconds=10.0,
 )
 
+READ_LEARNING_HISTORY = ToolDefinition(
+    name="read_learning_history",
+    version="1.0.0",
+    description="读取本人最近会话摘要、薄弱概念和教学备注；只读，不跨账号。",
+    scope=ToolScope.CURRENT_STUDENT_COURSE,
+    input_model=LearningHistoryInput,
+    output_model=LearningHistoryOutput,
+    read_only=True,
+    requires_student=True,
+    requires_course=True,
+    requires_personalization=True,
+    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=10.0,
+)
+
+READ_REVIEW_DUE = ToolDefinition(
+    name="read_review_due",
+    version="1.0.0",
+    description="读取本人到期复习项；只读，复用现有 SM-2 队列，不建第二套队列。",
+    scope=ToolScope.CURRENT_STUDENT_COURSE,
+    input_model=ReviewDueInput,
+    output_model=ReviewDueOutput,
+    read_only=True,
+    requires_student=True,
+    requires_course=True,
+    requires_personalization=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=10.0,
+)
+
+READ_STUDY_PLAN = ToolDefinition(
+    name="read_study_plan",
+    version="1.0.0",
+    description="读取本人当前学习路线草案/确认状态；只读，不创建任务。",
+    scope=ToolScope.CURRENT_STUDENT_COURSE,
+    input_model=StudyPlanInput,
+    output_model=StudyPlanOutput,
+    read_only=True,
+    requires_student=True,
+    requires_course=True,
+    requires_personalization=True,
+    guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=10.0,
+)
+
 
 def build_executor(evidence_port: LearningEvidencePort) -> ToolExecutor:
     definitions: dict[str, tuple[ToolDefinition, ToolAdapter]] = {
@@ -385,8 +541,11 @@ def build_readonly_executor(
     evidence_port: LearningEvidencePort,
     source_port: ReadVisibleSourcePort | None = None,
     resumable_port: ResumableRunsPort | None = None,
+    history_port: Any | None = None,
+    review_port: Any | None = None,
+    study_plan_port: Any | None = None,
 ) -> ToolExecutor:
-    """P3 生产只读目录：六个动作共用同一执行器、授权和错误分型。"""
+    """P3 生产只读目录：所有动作共用同一执行器、授权和错误分型。"""
     definitions: dict[str, tuple[ToolDefinition, ToolAdapter]] = {
         FIND_REFERENCE.name: (FIND_REFERENCE, FindReferenceAdapter()),
         FIND_EXERCISE.name: (FIND_EXERCISE, FindExerciseAdapter()),
@@ -398,4 +557,10 @@ def build_readonly_executor(
         definitions[READ_VISIBLE_SOURCE.name] = (READ_VISIBLE_SOURCE, ReadVisibleSourceAdapter(source_port))
     if resumable_port is not None:
         definitions[LIST_RESUMABLE_RUNS.name] = (LIST_RESUMABLE_RUNS, ResumableRunsAdapter(resumable_port))
+    if history_port is not None:
+        definitions[READ_LEARNING_HISTORY.name] = (READ_LEARNING_HISTORY, PortAdapter(history_port))
+    if review_port is not None:
+        definitions[READ_REVIEW_DUE.name] = (READ_REVIEW_DUE, PortAdapter(review_port))
+    if study_plan_port is not None:
+        definitions[READ_STUDY_PLAN.name] = (READ_STUDY_PLAN, PortAdapter(study_plan_port))
     return ToolExecutor(definitions)

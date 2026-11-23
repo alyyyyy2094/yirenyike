@@ -1,5 +1,23 @@
 # 更新日志
 
+- fix（2026-11-23）：修复白色主题下 Capability UI 的深色硬编码控件和低对比度：`RuntimeChatPanel`、`RuntimeWaitCard`、`RuntimeTracePanel`、`LearningHistoryPanel`、`ManualExampleForm`、`GraphCanvas`、`TreeCanvas`、`StructureTableEditor`、`RandomExampleCard`、`MasteryStageView` 统一改用 `--bg-content`/`--bg-secondary`/`--bg-divider`/`--text-secondary`/`--red`/`--orange`/`--green` 等主题令牌；移除未定义的 `--aly-*` 和 `#11111b` 深色输入/边框；修正 `ShortestPathDrawing` 节点/权值/选中态在浅色主题下的对比度。真实浏览器切白色主题走查对话工作台、等待选项卡与输入区，前端 293 项、`vue-tsc`、生产构建通过。
+
+- fix（2026-11-23）：修复 Capability 短追问被误判为“选模式”：`tutor` 的低置信度/`needs_clarification` 不再强制弹出“先讲解/出题/演示/诊断”四选一，改由协调者基于上一轮上下文回答；无任务新消息中的短追问（如“相关资料呢”）不再清空上一轮教学目标/小节证据；补齐 Agent `TeachingStepInput.capability_label`，避免 `/teaching/step` 因额外字段 422 导致 `MODEL_UNAVAILABLE`。新增 1 项 Capability 上下文回归与 Agent 合同回归；Capability 专项 11 项、Agent 231 项；业务 `:8006`/`:8081` 已重启，真实验证“先演示最短路径 → 相关资料呢”返回 tutor + 6.5 教材资料，不再弹模式选择。
+
+- feat（2026-11-23）：教学 Agent Capability 层与意图路由落地（P0～P3 + H1～H4）：新增 7 个核心能力注册表、`capability`/`visual_spec`/`example_id` 回合字段、`/capabilities` API、`capability_selected`/`capability_finished` 事件；auto 路由委托 Agent `/route-capability`，低置信度/模型不可用回落 tutor 澄清；等待卡选项优先（`selected_option`/`WAIT_OPTION_INVALID`，自由输入兜底）；practice 作答前无步骤/预期答案、作答后确定性判分，demo 才展示完整步骤；随机示例池、图/树/线性/数组画布与 47 小节/26 方法输入审计（0 缺口）；删除 `_choice_intent` 意图分流，明确数据解析保留在 demo/practice 内部。同步统一 envelope/usage/Activity Trace、Mastery 阶段/题型评分、Trace Memory/多阶段题库出题、上下文预算与 untrusted 包装。后端 Capability 11 项、质量模块 9 项、P4 35 项、P3/P5/API/合同 47 项、全量 1316 通过/1 跳过、Agent 231、前端 293、`vue-tsc` 与构建通过；无迁移，正式命令仍默认关闭。见[接口](docs/interfaces/教学Agent-Capability层与意图路由-2026-11-23.md)与[验收](docs/verification/教学Agent-Capability层与意图路由验收-2026-11-23.md)。
+
+- docs（2026-11-23）：新增[教学 Agent Capability 层与意图路由完整改善计划](docs/plans/一人一课-教学Agent-Capability层与意图路由完整改善计划-2026-11-23.md)，明确 7 个核心 Capability（tutor/practice/demo/diagnose/plan/review/task）+ 2 个可选（reading/exam）、显式/auto 路由、practice/demo 分离、ask_user 选项优先+自由输入兜底、随机示例默认推荐、图/树/链表画布与数组/栈队列/散列/矩阵表格覆盖 47 小节/26 方法的可视化输入、明确数据解析保留与 P0～P4 阶段；另补 H1～H5 借鉴轨道（统一 envelope/Activity Trace、Mastery 阶段与题型评分、Trace Memory/多阶段出题、运行时可靠性与安全引用、Visualize/阅读/资源/评测）；同步计划索引、文档导航与 Agent 交接。计划未实施，当前代码仍为单入口加正则兜底。
+
+- fix（2026-11-23）：修复教学运行时等待恢复把补充答案显示成 AI、追问无响应和旧目标串台：恢复回合继承 `_runtime_version`，不再落到 P3 回显答案；无任务的新消息清理旧草稿目标，恢复回合跳过目标解析；学生说“随机/你定/可以”时先按意图生成练习题并等待作答，画图/演示才直接展示步骤，作答后显示“回答正确/不正确”反馈；泛化“带我做一道 BFS 题”不误锁 6.5；`validate_strategy` 错误统一走修复/澄清兜底；前端恢复输入显示为“你”并拦截答案回显。P4 定向 35 项、后端全量 1297 项/1 跳过、Agent 227、前端 291 项、`vue-tsc` 与构建通过；真实 HTTP 与页面走查 BFS 追问 5 步，测试回合已清理。
+
+- feat（2026-11-23）：对话绘图自然语言接入 DFS/Prim/拓扑排序/关键路径：P4 在协调者前确定性解析算法名、边表、起点和有向性，多算法取最先出现者，Prim 等图算法先于“带权图”最短路径判断；「手动演算」从 JSON 文本框改为结构化表单，图/树/队列/栈逐行增删，哈夫曼/快排/折半/链表用分隔输入，前端先校验顶点/权值/重复边/升序，后端仍按严格 Schema 二次校验。后端 P4 定向 30 项、全量 1291 项/1 跳过，前端 290 项/37 文件、`vue-tsc` 与生产构建通过。
+
+- fix（2026-11-23）：修复教学运行时任务上下文串台：`AcceptRuntimeTurn` 新增 `run_id`/`section_uid` 并由后端校验；P4 教学状态绑定当前任务，切换任务或无任务对话时清理旧目标/证据/假设/策略；显式只读工具执行完直接 `finish`，不再被协调者二次覆盖；证据按 run/section 过滤，`prerequisite` 允许 `read_visible_source`；前端自动带入当前任务并展示工具结果卡；最短路径绘图走确定性前置，前端显示带权图和轮次表。本机 6.5 Dijkstra 读教材已返回 Dijkstra，7 个只读工具均 `finished`；无数据库迁移，正式命令与业务账本不变。后端 P3/P4/P5 47 项、API/合同/灰度 33 项、全量 1287 项/1 跳过、前端 279 项、`vue-tsc` 通过。
+
+- feat（2026-11-23）：对话工作台「当前任务」工具组接入 26 个 P6 方法演示：按小节分组选择方法，读取 `/api/learning/methods/{method}`，用 `MethodVisual` 渲染树、旋转、表格和时间线，保留步骤选择、边界用例和限制说明；只读，不创建任务、不判分、不写学习账本。方法 API 返回 26 条，前端 279 项、`vue-tsc` 与构建通过。
+
+- feat（2026-11-23）：对话「手动演算」与全部绘图入口：`simulate_example` 新增 DFS、Prim、拓扑排序、关键路径，输出节点-边图和步骤；`ExampleVisual` 接入 BFS、哈夫曼、循环队列、二叉树遍历、栈、快排划分、折半查找的图/表；手动参数支持图、树、栈/队列/数组与链表（`head → … → NULL`），图/树/数组走严格 Schema，链表为前端只读图示。自然语言只确定性识别 BFS/最短路径；后端图算法专项 6 项、前端 279 项、`vue-tsc` 与构建通过。
+
 - refactor（2026-11-23）：学习工作台对话优先简化：主列改为单列约 760px，右侧目标/路线不常驻，改由“任务路线”切换；学习助手去掉外层卡片和重复标题，任务上下文/正式操作/学习目标入口折叠；“上次的学习”大卡片移到顶栏“继续上次学习”，目标入口改为小号文字；输入框改为单一对话输入并固定在底部；移除“自动/记录备注”选择；对话改为 ChatGPT 风格头像/气泡，空状态仅保留“有什么可以帮你？”（有任务时按当前任务提示），删除“先问一个知识点或让运行时读一条证据。它不会创建任务、判分或写掌握度。”前端 277 项、`vue-tsc`、构建通过；旧任务页无 console error。
 
 - refactor（2026-11-22）：删除旧工作台前端入口与旧聊天：移除 `entry.ts`/入口测试、旧欢迎语/示例目标卡、旧对话记录/输入框、“旧对话/记录”、旧聊天展示组件与 `useWorkspaceConversation`；`StudentPlanEntry` 固定渲染 `LearningWorkspace`。`/student/plan` 现在只有学习工作台（运行时面板 + 学习目标输入/确认 + 活动卡 + 路线/诊断/历史），`?entry`/`VITE_LEARNING_ENTRY` 不再生效，回退需部署上一版前端。前端 277 项、`vue-tsc`、构建通过；旧任务读取与页面走查通过。

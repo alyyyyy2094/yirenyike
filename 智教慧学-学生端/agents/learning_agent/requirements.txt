@@ -1,3 +1,4 @@
 agentarts-sdk==0.1.10
 httpx==0.28.1
 python-dotenv==1.2.4
+PyYAML==6.0.3

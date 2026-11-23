@@ -60,6 +60,9 @@ class TeachingEvidence(BaseModel):
     captured_at: str = Field(default_factory=now_iso)
     version: str = Field(default="1", max_length=80)
     visible_to_model: bool = True
+    # 证据归属：跨任务/跨小节必须可过滤，旧快照允许为空。
+    run_id: str | None = Field(default=None, max_length=64)
+    section_uid: str | None = Field(default=None, max_length=160)
     # 只允许放已被工具投影过的摘要字段；不得放答案/解析/其他学生数据。
     data: dict[str, Any] = Field(default_factory=dict)
 
@@ -126,6 +129,12 @@ class TeachingState(BaseModel):
 
     schema_version: Literal[TEACHING_STATE_VERSION] = TEACHING_STATE_VERSION
     version: int = Field(default=0, ge=0)
+    # 当前能力与能力私有状态；旧快照缺省为 tutor/空，跨回合保留。
+    capability: str = Field(default="tutor", max_length=32)
+    capability_state: dict[str, Any] = Field(default_factory=dict)
+    # 当前学习任务绑定；旧状态为空，首次带任务上下文时重置。
+    run_id: str | None = Field(default=None, max_length=64)
+    section_uid: str | None = Field(default=None, max_length=160)
     goal: TeachingGoal = Field(default_factory=TeachingGoal)
     focus_attempt_id: str | None = Field(default=None, max_length=64)
     constraints: list[TeachingConstraint] = Field(default_factory=list, max_length=12)
@@ -180,7 +189,8 @@ def dump_state(state: TeachingState) -> dict[str, Any]:
 
 
 def add_evidence(state: TeachingState, *, kind: str, ref: str, summary: str = "",
-                 version: str = "1", data: dict[str, Any] | None = None) -> TeachingEvidence:
+                 version: str = "1", data: dict[str, Any] | None = None,
+                 run_id: str | None = None, section_uid: str | None = None) -> TeachingEvidence:
     """按 ref 去重；同一引用更新摘要，不重复堆积同一份证据。"""
     for item in state.evidence:
         if item.ref == ref:
@@ -188,10 +198,13 @@ def add_evidence(state: TeachingState, *, kind: str, ref: str, summary: str = ""
             item.version = version[:80]
             item.data = dict(data or {})
             item.captured_at = now_iso()
+            item.run_id = run_id or item.run_id
+            item.section_uid = section_uid or item.section_uid
             return item
     item = TeachingEvidence(
         id=new_id("ev"), kind=kind[:40], ref=ref[:240], summary=summary[:600],
         version=version[:80], data=dict(data or {}),
+        run_id=run_id, section_uid=section_uid,
     )
     state.evidence.append(item)
     if len(state.evidence) > 24:
@@ -228,6 +241,18 @@ def set_strategy(state: TeachingState, *, intent: StrategyIntent, rationale: str
         expected_observation=expected_observation[:300], started_turn_id=turn_id,
     )
     return state.strategy
+
+
+def set_capability(state: TeachingState, capability: str, *,
+                   capability_state: dict[str, Any] | None = None,
+                   replace_state: bool = True) -> None:
+    """只在回合边界切换能力；切换时清空能力私有状态，保留共享目标/证据。"""
+    capability = (capability or "tutor").strip().lower()[:32]
+    if capability != state.capability and replace_state:
+        state.capability_state = {}
+    state.capability = capability
+    if capability_state is not None:
+        state.capability_state = dict(capability_state)
 
 
 def mark_stale(state: TeachingState, *, constraint_id: str | None = None,
@@ -297,6 +322,10 @@ def public_state(state: TeachingState) -> dict[str, Any]:
     return {
         "schema_version": state.schema_version,
         "version": state.version,
+        "capability": state.capability,
+        "capability_state": dict(state.capability_state),
+        "run_id": state.run_id,
+        "section_uid": state.section_uid,
         "goal": state.goal.model_dump(mode="json"),
         "constraints": [item.model_dump(mode="json") for item in state.constraints if item.active],
         "hypotheses": [item.model_dump(mode="json") for item in state.hypotheses],
@@ -310,9 +339,39 @@ def public_state(state: TeachingState) -> dict[str, Any]:
     }
 
 
+def _evidence_in_scope(item: TeachingEvidence, state: TeachingState) -> bool:
+    """当前任务只允许当前 run/section 的证据进入模型；旧无归属证据不混入。"""
+    if not item.visible_to_model:
+        return False
+    if state.run_id and item.run_id and item.run_id != state.run_id:
+        return False
+    if state.section_uid:
+        if item.section_uid != state.section_uid:
+            return False
+    return True
+
+
+def _hypothesis_in_scope(item: TeachingHypothesis, state: TeachingState) -> bool:
+    if not state.section_uid:
+        return True
+    scope = (item.scope or "").strip()
+    if not scope:
+        return True
+    return scope in (state.section_uid, f"node:{state.section_uid}")
+
+
 def model_state(state: TeachingState) -> dict[str, Any]:
-    """给协调者的最小状态：只含可见摘要和 ID，不含答案/解析。"""
+    """给协调者的最小状态：只含当前任务/小节可见摘要和 ID，不含答案/解析。"""
+    evidence = [item for item in state.evidence if _evidence_in_scope(item, state)]
+    hypotheses = [item for item in state.hypotheses if _hypothesis_in_scope(item, state)]
     return {
+        "task": {
+            "run_id": state.run_id,
+            "section_uid": state.section_uid,
+            "goal_text": state.goal.text,
+        },
+        "capability": state.capability,
+        "capability_state": dict(state.capability_state),
         "goal": state.goal.model_dump(mode="json"),
         "constraints": [
             {"id": item.id, "text": item.text, "source": item.source}
@@ -320,15 +379,16 @@ def model_state(state: TeachingState) -> dict[str, Any]:
         ],
         "evidence": [
             {"id": item.id, "kind": item.kind, "ref": item.ref, "summary": item.summary,
-             "captured_at": item.captured_at, "version": item.version}
-            for item in state.evidence if item.visible_to_model
+             "captured_at": item.captured_at, "version": item.version,
+             "run_id": item.run_id, "section_uid": item.section_uid}
+            for item in evidence
         ][-12:],
         "hypotheses": [
             item.model_dump(mode="json", include={
                 "id", "claim", "status", "supporting_evidence_ids",
                 "contradicting_evidence_ids", "scope", "confidence",
             })
-            for item in state.hypotheses
+            for item in hypotheses
         ],
         "strategy": state.strategy.model_dump(mode="json"),
         "budget": state.budget.model_dump(mode="json"),

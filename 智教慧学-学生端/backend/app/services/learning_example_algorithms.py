@@ -231,6 +231,29 @@ def binary_search_trace(values: list[int], target: int) -> list[dict]:
     return steps
 
 
+def tree_diagram_from_children(root: str, children: dict[str, tuple[str | None, str | None]]) -> dict:
+    """把根/左右孩子关系转成 LearningTree 可渲染的节点-边图。"""
+    nodes: list[dict] = []
+    edges: list[dict] = []
+
+    def walk(label: str, node_id: str, seen: set[str]) -> None:
+        if label in seen:
+            raise ValueError("二叉树存在环，不能生成图示。")
+        seen.add(label)
+        nodes.append({"id": node_id, "label": label})
+        pair = children.get(label, (None, None))
+        for bit, child in (("0", pair[0]), ("1", pair[1])):
+            if child is None:
+                continue
+            child_id = f"{node_id}{bit}"
+            edges.append({"from": node_id, "to": child_id, "label": bit})
+            walk(child, child_id, seen)
+        seen.remove(label)
+
+    walk(root, "root", set())
+    return {"kind": "binary_tree", "root": "root", "nodes": nodes, "edges": edges}
+
+
 def tree_traversal_sequences(root: str, children: dict[str, tuple[str | None, str | None]]) -> dict:
     """返回先序/中序/后序序列和先序-中序首个差异；严格拒绝环和重复孩子。"""
     nodes = dict(children)

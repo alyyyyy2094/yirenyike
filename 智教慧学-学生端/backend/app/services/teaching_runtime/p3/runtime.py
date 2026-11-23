@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models.learning_run import LearnerCourseState, LearningWorkspaceContext
+from app.models.learning_run import LearnerCourseState, LearningRun, LearningWorkspaceContext
 from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningTurn
 from app.schemas.teaching_runtime import (
     AcceptRuntimeTurn,
@@ -39,9 +39,17 @@ from app.schemas.teaching_runtime import (
 )
 from app.services.teaching_runtime.catalog import (
     ExistingLearningEvidencePort,
+    ExistingLearningHistoryPort,
     ExistingResumableRunsPort,
+    ExistingReviewDuePort,
+    ExistingStudyPlanPort,
     ExistingVisibleSourcePort,
     build_readonly_executor,
+)
+from app.services.teaching_runtime.capabilities import (
+    CapabilityError,
+    FREE_TEXT_OPTION,
+    normalize_capability,
 )
 from app.services.teaching_runtime.contracts import (
     CONTRACT_VERSION,
@@ -52,6 +60,7 @@ from app.services.teaching_runtime.contracts import (
     TurnStatus,
     WaitKind,
     WaitStatus,
+    WaitOption,
 )
 from app.services.teaching_runtime.model_step import ModelStepClient, ModelStepDecision
 from app.services.learning_run_service import LearningRunService
@@ -92,6 +101,9 @@ class RuntimeGraphState(TypedDict, total=False):
     message: str
     command: dict[str, Any] | None
     resume: dict[str, Any] | None
+    capability: str
+    capability_source: str
+    capability_needs_clarification: bool
     phase: str
     decision: dict[str, Any] | None
     tool_result: dict[str, Any] | None
@@ -116,6 +128,12 @@ class RuntimeGraphState(TypedDict, total=False):
     # P5：显式正式命令与效果摘要；不混入只读动作结果。
     formal_effect: dict[str, Any] | None
     formal_result: dict[str, Any] | None
+    # 任务上下文：run/section 是当前学习任务的权威范围；旧回合没有该字段。
+    task_context: dict[str, Any]
+    task_context_provided: bool
+    visual_spec: dict[str, Any] | None
+    example_id: str | None
+    explicit_command: bool
 
 
 class RuntimeRunnerProtocol(Protocol):
@@ -268,6 +286,40 @@ class TeachingRuntime:
         except (ValueError, IndexError):
             raise problem(409, ErrorCode.INTERNAL, "会话课程标识损坏") from None
 
+    async def _validated_task_context(
+        self, student: int, course_id: int, body: AcceptRuntimeTurn,
+    ) -> tuple[dict[str, Any], bool]:
+        """校验前端带入的 run/section，返回权威任务上下文。
+
+        兼容旧客户端：完全没有传 run_id/section_uid 时不改变旧行为；显式传 null
+        表示“当前没有任务”，由 P4 在切换时清理旧教学状态。
+        """
+        provided = bool({"run_id", "section_uid"} & set(body.model_fields_set))
+        if not provided:
+            return {}, False
+        run_id = (body.run_id or "").strip()
+        section_uid = (body.section_uid or "").strip()
+        if not run_id:
+            if section_uid:
+                raise problem(422, ErrorCode.INPUT_INVALID, "section_uid 需要同时提供 run_id")
+            return {}, True
+        run = await self.db.get(LearningRun, run_id)
+        if run is None or int(run.stu_id) != int(student) or int(run.course_id) != int(course_id):
+            raise problem(404, ErrorCode.NOT_FOUND, "学习任务不存在或不属于当前学生")
+        actual_section = ""
+        if str(run.scope or "").startswith("node:"):
+            actual_section = str(run.scope)[5:]
+        if not actual_section:
+            actual_section = str(run.node_uid or "")
+        if section_uid and actual_section and section_uid != actual_section:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "section_uid 与当前学习任务不一致")
+        return {
+            "run_id": str(run.id),
+            "section_uid": section_uid or actual_section,
+            "goal": str(run.goal or ""),
+            "status": str(run.status or ""),
+        }, True
+
     async def accept_turn(self, student: int, body: AcceptRuntimeTurn) -> RuntimeTurnAccepted:
         if body.command is not None and body.command.kind == "formal" \
                 and not settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED:
@@ -284,8 +336,26 @@ class TeachingRuntime:
         if body.expected_revision is not None and int(context.revision or 0) != body.expected_revision:
             raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "会话版本已变化，请刷新后重试")
 
+        # 能力在受理时收口：显式值必须命中注册表；auto 留给 P4 轻量路由；
+        # 旧客户端省略字段时按 tutor 兼容，不能拿关键词猜练习/演示。
+        requested_capability = body.capability
+        if not settings.TEACHING_RUNTIME_CAPABILITIES_ENABLED:
+            capability, capability_source = "tutor", "disabled"
+        elif requested_capability is None or not requested_capability.strip():
+            # 正式命令归 task；普通消息默认 tutor，保持旧客户端兼容。
+            capability = "task" if (body.command is not None and body.command.kind == "formal") else "tutor"
+            capability_source = "default"
+        else:
+            try:
+                capability = normalize_capability(requested_capability)
+            except CapabilityError as exc:
+                raise problem(422, ErrorCode.CAPABILITY_UNKNOWN, str(exc)) from None
+            capability_source = "auto" if capability == "auto" else "explicit"
+
         payload = body.model_dump(mode="json")
         payload["course_id"] = course_id
+        payload["capability"] = capability
+        payload["capability_source"] = capability_source
         digest = canonical_hash(payload)
         # P8：只记录实际运行版本，不进入幂等哈希；历史回合缺省按 P3 兼容。
         payload["_runtime_version"] = self.runtime_version
@@ -305,10 +375,15 @@ class TeachingRuntime:
                 conversation_id=existing.conversation_id,
                 turn_id=existing.id,
                 status=TurnStatus(existing.status),
+                capability=str((existing.input or {}).get("capability") or "tutor"),
                 revision=int(existing.revision or 0),
                 last_event_seq=int(existing.last_event_seq or 0),
                 idempotent=True,
             )
+
+        task_context, task_context_provided = await self._validated_task_context(student, course_id, body)
+        payload["task_context"] = task_context
+        payload["task_context_provided"] = task_context_provided
 
         turn = LearningTurn(
             id=f"turn-{uuid4().hex[:24]}",
@@ -343,12 +418,22 @@ class TeachingRuntime:
                 raise problem(409, ErrorCode.CONFLICT_REQUEST_REPLAY, "同一请求标识对应了不同输入") from None
             return RuntimeTurnAccepted(
                 conversation_id=existing.conversation_id, turn_id=existing.id,
-                status=TurnStatus(existing.status), revision=int(existing.revision or 0),
+                status=TurnStatus(existing.status),
+                capability=str((existing.input or {}).get("capability") or "tutor"),
+                revision=int(existing.revision or 0),
                 last_event_seq=int(existing.last_event_seq or 0), idempotent=True,
             )
         await self._event(
             turn, "turn_accepted",
-            {"kind": turn.kind, "message": body.message[:400], "command": turn.kind},
+            {"kind": turn.kind, "message": body.message[:400], "command": turn.kind,
+             "capability": capability, "capability_source": capability_source,
+             "run_id": task_context.get("run_id"), "section_uid": task_context.get("section_uid")},
+            context=context, commit=False,
+        )
+        await self._event(
+            turn, "capability_selected",
+            {"capability": capability, "source": capability_source,
+             "label": capability if capability != "auto" else "自动"},
             context=context, commit=False,
         )
         await self.db.commit()
@@ -356,6 +441,7 @@ class TeachingRuntime:
             conversation_id=conversation_id,
             turn_id=turn.id,
             status=TurnStatus.ACCEPTED,
+            capability=capability,
             revision=turn.revision,
             last_event_seq=turn.last_event_seq,
         )
@@ -370,14 +456,20 @@ class TeachingRuntime:
     def _snapshot(self, turn: LearningTurn, *, event_floor: int = 0) -> RuntimeTurnSnapshot:
         wait = None
         if turn.wait_id and turn.wait_kind:
+            wait_payload = dict(turn.wait_payload or {})
             wait = RuntimeWait(
                 wait_id=turn.wait_id,
                 kind=WaitKind(turn.wait_kind),
                 status=WaitStatus(turn.wait_status or "open"),
-                prompt=str((turn.wait_payload or {}).get("prompt", "")),
-                binding=dict((turn.wait_payload or {}).get("binding", {})),
+                prompt=str(wait_payload.get("prompt", "")),
+                binding=dict(wait_payload.get("binding", {})),
                 expires_at=iso(turn.wait_expires_at),
                 consumed_by_turn=turn.consumed_by_turn,
+                options=tuple(
+                    WaitOption.model_validate(item) for item in (wait_payload.get("options") or [])
+                ),
+                allow_free_text=bool(wait_payload.get("allow_free_text", True)),
+                free_text_label=str(wait_payload.get("free_text_label") or "以上都不合适，自己说"),
             )
         result = dict(turn.result or {})
         artifacts = tuple(RuntimeArtifact.model_validate(item) for item in result.get("artifacts", []))
@@ -395,9 +487,12 @@ class TeachingRuntime:
             event_floor=event_floor,
             error=result.get("error") or None,
             result=result or None,
+            capability=str((turn.input or {}).get("capability") or "tutor"),
+            capability_state={},
             cancel_requested=bool(turn.cancel_requested),
             created_at=iso(turn.created_at),
             updated_at=iso(turn.updated_at),
+            task_context=dict((turn.input or {}).get("task_context") or {}),
         )
 
     async def teaching_state(self, student: int, course_id: int) -> dict:
@@ -419,6 +514,7 @@ class TeachingRuntime:
             RuntimeTurnSummary(
                 conversation_id=row.conversation_id, turn_id=row.id, status=TurnStatus(row.status),
                 kind=row.kind, message=str((row.input or {}).get("message", ""))[:200],
+                capability=str((row.input or {}).get("capability") or "tutor"),
                 revision=int(row.revision or 0), created_at=iso(row.created_at),
                 updated_at=iso(row.updated_at), last_event_seq=int(row.last_event_seq or 0),
                 wait_id=row.wait_id,
@@ -488,6 +584,7 @@ class TeachingRuntime:
                 return RuntimeWaitResumed(
                     conversation_id=existing.conversation_id, turn_id=existing.id,
                     previous_turn_id=turn.id, wait_id=wait_id, status=TurnStatus(existing.status),
+                    capability=str((existing.input or {}).get("capability") or "tutor"),
                     revision=int(existing.revision or 0), idempotent=True,
                 )
             raise problem(409, ErrorCode.CONFLICT_REQUEST_REPLAY, "同一请求标识对应了不同输入")
@@ -506,6 +603,27 @@ class TeachingRuntime:
 
         context = await self._context(student, self._course_id(turn), lock=True)
         wait_payload = dict(turn.wait_payload or {})
+        options = [WaitOption.model_validate(item) for item in (wait_payload.get("options") or [])]
+        selected_option = (body.selected_option or "").strip() or None
+        conflict = bool(selected_option and body.answer.strip()
+                        and selected_option != FREE_TEXT_OPTION)
+        if options:
+            allowed = {item.id for item in options} | ({FREE_TEXT_OPTION} if wait_payload.get("allow_free_text", True) else set())
+            if selected_option and selected_option not in allowed:
+                raise problem(422, ErrorCode.WAIT_OPTION_INVALID, "选择的选项不属于本次等待")
+            if selected_option == FREE_TEXT_OPTION and not body.answer.strip():
+                raise problem(422, ErrorCode.WAIT_OPTION_INVALID, "选择自由输入后需要提交文本")
+        elif selected_option:
+            raise problem(422, ErrorCode.WAIT_OPTION_INVALID, "本次等待没有可选项")
+        # 选项优先：选项与自由文本同时提交时以选项为准，但保留冲突审计；
+        # 旧客户端的裸 answer 继续按自由文本处理。
+        resume_message = body.answer if (selected_option in (None, FREE_TEXT_OPTION)) else selected_option
+        if not resume_message.strip() and body.approval is None:
+            raise problem(422, ErrorCode.INPUT_INVALID, "恢复内容不能为空")
+        # 恢复回合必须继承原回合的运行版本；否则后台会按历史回合默认路由到 P3，
+        # 把补充答案当成 note 回显，P4/P5 的教学状态与协调者都不会执行。
+        runtime_version = (turn.input or {}).get("_runtime_version")
+        capability = str((turn.input or {}).get("capability") or "tutor")
         new_turn = LearningTurn(
             id=f"turn-{uuid4().hex[:24]}",
             stu_id=student,
@@ -517,7 +635,7 @@ class TeachingRuntime:
             revision=int(context.revision or 0) + 1,
             generation=0,
             input={
-                "message": body.answer or (
+                "message": resume_message or (
                     "已批准" if body.approval is True else "已拒绝" if body.approval is False else ""
                 ),
                 "resume_from": wait_id,
@@ -525,7 +643,14 @@ class TeachingRuntime:
                 "wait_payload": wait_payload,
                 "answer_kind": body.answer_kind,
                 "structured_answer": body.structured_answer,
+                "selected_option": selected_option,
+                "selection_conflict": conflict,
                 "approval": body.approval,
+                "capability": capability,
+                "capability_source": "inherited",
+                "task_context": dict((turn.input or {}).get("task_context") or {}),
+                "task_context_provided": bool((turn.input or {}).get("task_context_provided")),
+                **({"_runtime_version": runtime_version} if runtime_version else {}),
             },
             wait_payload={"resume_from": wait_id},
             created_at=utcnow(),
@@ -547,6 +672,7 @@ class TeachingRuntime:
         await self._event(
             turn, "wait_consumed",
             {"wait_id": wait_id, "turn_id": new_turn.id, "answer": body.answer[:400],
+             "selected_option": selected_option, "selection_conflict": conflict,
              "approval": body.approval},
             context=context, commit=False,
         )
@@ -559,7 +685,8 @@ class TeachingRuntime:
         await self.db.commit()
         return RuntimeWaitResumed(
             conversation_id=conversation_id, turn_id=new_turn.id, previous_turn_id=turn.id,
-            wait_id=wait_id, status=TurnStatus.ACCEPTED, revision=new_turn.revision,
+            wait_id=wait_id, status=TurnStatus.ACCEPTED, capability=capability,
+            revision=new_turn.revision,
         )
 
     async def cancel_execution(self, student: int, execution_id: str, body: CancelRuntimeExecution) -> RuntimeCancelResult:
@@ -839,6 +966,13 @@ class TeachingRuntime:
         )).scalars().first()
         snapshot = dict(prior.snapshot or {}) if prior and prior.snapshot else {}
         payload = dict(turn.input or {})
+        prior_task_context = dict(snapshot.get("task_context") or {})
+        task_context = dict(payload.get("task_context") or prior_task_context)
+        task_context_provided = payload.get("task_context_provided")
+        if task_context_provided is None:
+            task_context_provided = bool(snapshot.get("task_context_provided"))
+        command = payload.get("command") or snapshot.get("command")
+        wait_payload = dict(payload.get("wait_payload") or {})
         state: RuntimeGraphState = {
             **snapshot,
             "turn_id": turn.id,
@@ -846,12 +980,24 @@ class TeachingRuntime:
             "student_id": turn.stu_id,
             "course_id": self._course_id(turn),
             "message": str(payload.get("message", "")),
-            "command": payload.get("command"),
+            "command": command,
+            "capability": str(payload.get("capability") or snapshot.get("capability") or "tutor"),
+            "capability_source": str(payload.get("capability_source") or snapshot.get("capability_source") or "default"),
+            "capability_needs_clarification": False,
+            "task_context": task_context,
+            "task_context_provided": bool(task_context_provided),
+            "visual_spec": payload.get("visual_spec"),
+            "example_id": payload.get("example_id"),
+            "explicit_command": bool(
+                (command or {}).get("kind") not in (None, "auto", "note")
+            ) or bool(wait_payload.get("tool")),
             "resume": (
                 {"wait_id": payload.get("resume_from"), "answer": str(payload.get("message", "")),
                  "answer_kind": payload.get("answer_kind", "text"),
                  "structured_answer": payload.get("structured_answer"),
-                 "wait_payload": payload.get("wait_payload") or {}}
+                 "selected_option": payload.get("selected_option"),
+                 "selection_conflict": bool(payload.get("selection_conflict")),
+                 "wait_payload": wait_payload}
                 if payload.get("resume_from") else None
             ),
             "revision": int(turn.revision or 0),
@@ -953,7 +1099,14 @@ class TeachingRuntime:
         turn.status = TurnStatus.FAILED.value
         turn.finished_at = utcnow()
         turn.updated_at = utcnow()
-        turn.result = {**dict(turn.result or {}), "error": error}
+        from app.services.teaching_runtime.result import build_result, merge_result
+
+        capability = str((turn.input or {}).get("capability") or "tutor")
+        envelope = build_result(
+            capability=capability, status="failed", text="", artifacts=[],
+            budget={}, error=error, trace_ref=f"turn:{turn.id}:trace",
+        )
+        turn.result = merge_result({**dict(turn.result or {}), "error": error}, envelope)
         if execution is not None:
             execution.status = "failed"
             execution.finished_at = utcnow()
@@ -1123,16 +1276,25 @@ class TeachingRuntime:
         binding = dict(wait_decision.get("binding") or {})
         payload = dict(wait_decision.get("wait_payload") or {})
         prompt = str(wait_decision.get("prompt") or "请补充继续所需的信息。")
+        options = [dict(item) for item in (wait_decision.get("options") or []) if isinstance(item, dict)]
+        allow_free_text = bool(wait_decision.get("allow_free_text", True))
+        free_text_label = str(wait_decision.get("free_text_label") or "以上都不合适，自己说")[:80]
         turn.wait_id = wait_id
         turn.wait_kind = str(wait_decision.get("wait_kind") or WaitKind.CLARIFICATION.value)
         turn.wait_status = WaitStatus.OPEN.value
-        turn.wait_payload = {"prompt": prompt, "binding": binding, **payload}
+        turn.wait_payload = {
+            "prompt": prompt, "binding": binding, **payload,
+            "options": options[:4], "allow_free_text": allow_free_text,
+            "free_text_label": free_text_label,
+        }
         turn.wait_expires_at = utcnow() + timedelta(hours=1)
         turn.status = TurnStatus.WAITING.value
         turn.updated_at = utcnow()
         await self._event(
             turn, "wait",
-            {"wait_id": wait_id, "kind": turn.wait_kind, "prompt": prompt, "binding": binding},
+            {"wait_id": wait_id, "kind": turn.wait_kind, "prompt": prompt,
+             "binding": binding, "options": options[:4],
+             "allow_free_text": allow_free_text, "free_text_label": free_text_label},
             commit=False,
         )
         await self.db.commit()
@@ -1190,7 +1352,8 @@ class TeachingRuntime:
         if not name:
             return {**state, "phase": "failed", "error": {
                 "code": ErrorCode.INTERNAL.value, "message": "运行时缺少动作名"}}
-        if name in {"read_learning_evidence", "read_visible_source", "list_resumable_runs"}:
+        if name in {"read_learning_evidence", "read_visible_source", "list_resumable_runs",
+                    "read_learning_history", "read_review_due", "read_study_plan"}:
             arguments.setdefault("course_id", state["course_id"])
         section_uid = arguments.get("section_uid")
         personalization = await self._personalization(state["student_id"], state["course_id"])
@@ -1208,6 +1371,9 @@ class TeachingRuntime:
             ExistingLearningEvidencePort(self.db, state["student_id"]),
             ExistingVisibleSourcePort(self.db, state["student_id"]),
             ExistingResumableRunsPort(self.db, state["student_id"]),
+            history_port=ExistingLearningHistoryPort(self.db, state["student_id"]),
+            review_port=ExistingReviewDuePort(self.db, state["student_id"]),
+            study_plan_port=ExistingStudyPlanPort(self.db, state["student_id"]),
         )
         call = ToolCall(
             tool_call_id=str(decision.get("tool_call_id") or f"call-{uuid4().hex[:16]}"),
@@ -1270,6 +1436,13 @@ class TeachingRuntime:
             exercises = data.get("exercises") or []
             text = f"已核对来源的练习题型 {len(exercises)} 条。"
         elif name == "simulate_example":
+            feedback = data.get("feedback")
+            feedback_text = ""
+            if isinstance(feedback, dict):
+                feedback_text = (
+                    "回答正确。" if feedback.get("correct")
+                    else f"回答不正确，应为 {feedback.get('expected')}。"
+                )
             if data.get("algorithm") == "tree_inorder":
                 lines = []
                 for index, step in enumerate((data.get("steps") or [])[:8], 1):
@@ -1321,6 +1494,8 @@ class TeachingRuntime:
                 text = f"{data.get('description', '')}\n\n" + "\n".join(
                     f"{index}. {step.get('text', '')}" for index, step in enumerate((data.get("steps") or [])[:8], 1)
                 )
+            if feedback_text:
+                text = feedback_text + "\n\n" + text
         elif name == "compare_trace":
             status = data.get("status")
             if status == "difference":
@@ -1336,6 +1511,18 @@ class TeachingRuntime:
             text = str(data.get("content") or "")
         elif name == "list_resumable_runs":
             text = f"本人可续接任务 {len(data.get('runs') or [])} 条。"
+        elif name == "read_learning_history":
+            session = data.get("session") or {}
+            profile = data.get("profile") or {}
+            text = (
+                f"本人最近 {session.get('turn_count', 0)} 个回合；"
+                f"薄弱概念 {len(profile.get('weak_concepts') or [])} 个；"
+                f"教学备注 {len(profile.get('teaching_notes') or [])} 条。"
+            )
+        elif name == "read_review_due":
+            text = f"本人到期复习项 {int(data.get('due') or len(data.get('items') or []))} 条。"
+        elif name == "read_study_plan":
+            text = f"本人当前学习路线 {len(data.get('plans') or [])} 条；只读，不创建任务。"
         else:
             text = str(data)
         artifact = {
@@ -1362,12 +1549,25 @@ class TeachingRuntime:
                 "source_refs": [], "dependency_refs": [], "data": {},
             })
         turn.result = {"text": text, "artifacts": artifacts, "submitted": False}
+        from app.services.teaching_runtime.result import build_result, merge_result
+
+        envelope = build_result(
+            capability=str(state.get("capability") or "tutor"),
+            status="finished", text=text, artifacts=artifacts,
+            budget=dict(state.get("budget") or {}),
+            trace_ref=f"turn:{turn.id}:trace",
+        )
+        turn.result = merge_result(turn.result, envelope)
         turn.status = TurnStatus.FINISHED.value
         turn.finished_at = utcnow()
         turn.updated_at = utcnow()
         await self._event(turn, "text_delta", {"text": text}, commit=False)
         if decision.get("artifact_type") == "model_note":
             await self._event(turn, "artifact_draft", {"type": decision.get("artifact_type"), "text": text}, commit=False)
+        await self._event(turn, "capability_finished", {
+            "capability": str(state.get("capability") or "tutor"),
+            "status": "finished",
+        }, commit=False)
         await self._event(turn, "turn_finished", {"status": "finished"}, commit=False)
         await self.db.commit()
         return {**state, "phase": "finished", "status": TurnStatus.FINISHED.value, "text": text, "artifacts": artifacts}

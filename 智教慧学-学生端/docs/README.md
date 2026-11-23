@@ -1,12 +1,12 @@
 # 一人一课：文档导航
 
-> 更新日期：2026-11-22。根目录保留核心规范与当前 Agent 讨论，其他材料按用途分类。
+> 更新日期：2026-11-23。根目录保留核心规范与当前 Agent 讨论，其他材料按用途分类。
 >
 > 当前状态只维护在 [STATUS](STATUS.md)。本页只做导航，不复制进度、测试数或待办，避免多处漂移。
 
 Agent 预算收尾与工作台接续见[计划](plans/一人一课-Agent预算收尾与工作台验收计划-2026-11-17.md)、[接口](interfaces/Agent预算收尾与工作台接续-2026-11-17.md)与[验收](verification/Agent预算收尾与工作台验收-2026-11-17.md)。
 
-功能范围以需求文档为准，实现细节看技术文档，当前进度看 STATUS。验收和审计材料记录当时的环境与结果，不代表当前部署状态；历史设计中的“未实施”也不替代 STATUS 的最新进展。
+功能范围以需求文档为准，实现细节看技术文档，当前进度看 STATUS。验收和审计材料记录当时的环境与结果，不代表当前部署状态；历史设计中的“未实施”也不替代 STATUS 的最新进展。已移出当前任务板的 2026-11-20～11-22 流水见[STATUS 历史快照](engineering/STATUS历史快照-截至-2026-11-23.md)。
 
 ## 常用入口
 
@@ -48,6 +48,10 @@ P7 学情、路线与复习（2026-11-22）见[A701 证据分区](audits/P7-A701
 P8 质量评估、发布与退出旧实现（2026-11-22）见[A801 矩阵](audits/P8-A801工程与教学矩阵-2026-11-22.md)、[A802 部署探针](audits/P8-A802部署探针-2026-11-22.md)、[A803 灰度与回退](audits/P8-A803灰度排空与回退-2026-11-22.md)、[A804 旧实现退出](audits/P8-A804旧实现退出-2026-11-22.md)、[P8 接口](interfaces/P8灰度排空与回退接口-2026-11-22.md)与[P8 验收](verification/P8-A801A805验收-2026-11-22.md)：按会话稳定分桶灰度、回合版本恢复、排空拒绝新回合、回退只读核对；隔离库探针修复并发事件序号 500，P2 候选根循环已删除。**G8/M2 未通过**：目标部署、多实例、真实模型费用、P6 独立教师审校、P7 长周期数据和真人试学仍未完成。原始结果见[质量矩阵](engineering/p8/quality-matrix-2026-11-22.json)与[部署探针](engineering/p8/deployment-probe-2026-11-22.json)。
 
 默认入口迁移 Phase 0/1/2A/2B/2C-A/2C-B（2026-11-22）见[迁移计划](plans/一人一课-默认入口迁移与旧工作台退出计划-2026-11-22.md)、[Phase 0 验收](verification/默认入口迁移Phase0验收-2026-11-22.md)、[Phase 1 验收](verification/默认入口迁移Phase1验收-2026-11-22.md)、[Phase 2 验收](verification/默认入口迁移Phase2验收-2026-11-22.md)、[Phase 2B 验收](verification/默认入口迁移Phase2B验收-2026-11-22.md)、[Phase 2C 验收](verification/默认入口迁移Phase2C验收-2026-11-22.md)、[Phase 2C-B 验收](verification/默认入口迁移Phase2C-B验收-2026-11-22.md)、[submit 与隔离目标环境演练](verification/默认入口迁移Phase2C-B-submit与隔离目标环境演练验收-2026-11-22.md)、[Phase 3 目标环境预检](verification/Phase3目标环境预检与多实例演练验收-2026-11-22.md)、[Phase 3 灰度/Phase 4 默认入口](verification/Phase3灰度与Phase4默认入口验收-2026-11-22.md)与[旧工作台删除](verification/旧工作台删除与新工作台UI验收-2026-11-22.md)：本机业务完成 10%→100% 灰度后，旧工作台入口/旧聊天已删除，`/student/plan` 固定为学习工作台（单列对话优先 + 折叠目标/任务/正式操作 + 活动卡 + 任务路线/诊断/历史）；`?entry`/`VITE_LEARNING_ENTRY` 不再生效，回退需部署上一版前端。2C-B 正式写动作面板已接 submit/help/replace/retry/pause/resume/end，隔离库七动作、排空 503 和回退 403/只读核对通过；Phase 3 预检新增 `/ready` 与多实例预检工具，本机 50% 分桶、8/8 跨实例回合、幂等、混合排空和 P3 回退通过。目标生产主机/LB/TLS、多主机滚动、弱网/真机、真实模型和旧后端兼容清理仍未完成。
+
+教学运行时任务上下文串台修复（2026-11-23）见[修复计划](plans/一人一课-教学运行时任务上下文串台与工具收尾修复计划-2026-11-23.md)、[接口](interfaces/教学运行时任务上下文与显式工具收尾-2026-11-23.md)与[验收](verification/教学运行时任务上下文串台修复验收-2026-11-23.md)：`AcceptRuntimeTurn` 新增 `run_id`/`section_uid` 并由后端校验任务归属，P4 在任务切换时清理旧目标/证据/假设/策略，显式只读工具执行完直接返回工具结果、不再被协调者二次覆盖；证据按 run/section 过滤，`prerequisite` 允许读可见教材，前端自动带入当前任务并展示工具结果卡。本机 6.5 Dijkstra 点击读教材已返回 Dijkstra，7 个只读工具均 `finished`；最短路径绘图走确定性前置，前端显示带权图和轮次表。对话已接 26 个 P6 方法演示、9 个确定性演算图/表、DFS/Prim/拓扑/关键路径节点-边图，以及图/树/栈队列/数组/链表手动绘图；自然语言绘图参数已覆盖 BFS、最短路径、DFS、Prim、拓扑排序和关键路径，手动演算改为结构化表单（树/链表仍由表单填写）。等待恢复继承原运行版本，补充答案显示为学生消息，旧草稿目标不再压过新消息；“带我做题”先生成练习题等待作答，画图/演示才直接展示步骤。无数据库迁移，正式命令和业务账本不变。
+
+Capability 层与意图路由完整改善（2026-11-23）见[计划](plans/一人一课-教学Agent-Capability层与意图路由完整改善计划-2026-11-23.md)、[接口](interfaces/教学Agent-Capability层与意图路由-2026-11-23.md)与[验收](verification/教学Agent-Capability层与意图路由验收-2026-11-23.md)：P0～P3 与 H1～H4 已实施，把意图判断从 `_choice_intent` 正则迁到 7 个核心 Capability（tutor/practice/demo/diagnose/plan/review/task）+ LLM `/route-capability` + 等待选项 + 确定性判分；`AcceptRuntimeTurn` 支持 `capability`/`visual_spec`/`example_id`，等待恢复支持 `selected_option` 与 `WAIT_OPTION_INVALID`；随机示例池、图/树/线性/数组画布、47 小节/26 方法输入审计（0 缺口）、统一 envelope/Activity Trace、Mastery 阶段/题型评分、Trace Memory、多阶段题库出题、上下文预算与 untrusted 包装已落地；`reading`/`exam`、收藏/笔记/资源层/生成式图示/学生模拟器后置。正式命令仍默认关闭，无数据库迁移。
 
 工作台首版实施顺序见[学习副驾与正式学习流程衔接计划](plans/一人一课-学习副驾与正式学习流程衔接计划-2026-11-16.md)：开放问题按需取证和调整；正式学习保留原任务、独立验证和学情写回。
 

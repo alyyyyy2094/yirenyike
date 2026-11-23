@@ -86,6 +86,10 @@ class ErrorCode(str, Enum):
     CURSOR_EXPIRED = "CURSOR_EXPIRED"
     WAIT_CONSUMED = "WAIT_CONSUMED"
     WAIT_EXPIRED = "WAIT_EXPIRED"
+    WAIT_OPTION_INVALID = "WAIT_OPTION_INVALID"
+    CAPABILITY_UNKNOWN = "CAPABILITY_UNKNOWN"
+    CAPABILITY_CONTEXT_MISSING = "CAPABILITY_CONTEXT_MISSING"
+    CAPABILITY_NOT_ALLOWED = "CAPABILITY_NOT_ALLOWED"
     BUDGET_EXHAUSTED = "BUDGET_EXHAUSTED"
     MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
     MODEL_OUTPUT_INVALID = "MODEL_OUTPUT_INVALID"
@@ -182,6 +186,17 @@ class ArtifactRef(BaseModel):
     dependency_refs: tuple[str, ...] = ()
 
 
+class WaitOption(BaseModel):
+    """等待卡的显式选项；最后一项“以上都不合适”用保留 ID。"""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(min_length=1, max_length=64)
+    label: str = Field(min_length=1, max_length=80)
+    description: str = Field(default="", max_length=200)
+    recommended: bool = False
+
+
 class WaitSpec(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -192,6 +207,9 @@ class WaitSpec(BaseModel):
     binding: dict[str, Any] = Field(default_factory=dict)
     expires_at: str | None = None
     consumed_by_turn: str | None = None
+    options: tuple[WaitOption, ...] = ()
+    allow_free_text: bool = True
+    free_text_label: str = "以上都不合适，自己说"
 
 
 class EventEnvelope(BaseModel):

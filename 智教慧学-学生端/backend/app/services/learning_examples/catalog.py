@@ -1,0 +1,266 @@
+"""随机示例池：预置、可复算、可复现的图/树/线性结构/排序/查找示例。
+
+示例不是模型现编：每条在读取时用 `simulate_example` 做严格 Schema 与确定性复算；
+同一会话记录 `example_id`，随机选择可传 seed，避免连续重复。
+"""
+from __future__ import annotations
+
+import random
+import time
+from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import Any, Iterable
+
+from app.services.learning_tool_service import ExampleInput, simulate_example
+
+
+@dataclass(frozen=True)
+class ExampleSpec:
+    id: str
+    title: str
+    algorithm: str
+    section_codes: tuple[str, ...]
+    methods: tuple[str, ...]
+    arguments: dict[str, Any]
+    difficulty: str = "基础"
+    expected: str = ""
+    input_kind: str = "graph"
+    tags: tuple[str, ...] = field(default_factory=tuple)
+    supports_practice: bool = True
+    supports_demo: bool = True
+
+    def public(self, *, include_expected: bool = False) -> dict[str, Any]:
+        data = {
+            "example_id": self.id,
+            "title": self.title,
+            "algorithm": self.algorithm,
+            "section_codes": list(self.section_codes),
+            "methods": list(self.methods),
+            "arguments": dict(self.arguments),
+            "difficulty": self.difficulty,
+            "input_kind": self.input_kind,
+            "tags": list(self.tags),
+            "supports_practice": self.supports_practice,
+            "supports_demo": self.supports_demo,
+        }
+        if include_expected:
+            data["expected"] = self.expected
+        return data
+
+
+_EXAMPLES: tuple[ExampleSpec, ...] = (
+    ExampleSpec(
+        id="graph-bfs-next-01", title="BFS 下一个出队顶点", algorithm="bfs",
+        section_codes=("6.3",), methods=("bfs",),
+        arguments={"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
+                   "start": "A", "mode": "practice", "challenge": "next_vertex"},
+        supports_demo=False, expected="C", input_kind="graph", tags=("访问顺序", "队列"),
+    ),
+    ExampleSpec(
+        id="graph-bfs-queue-01", title="BFS 队列内容", algorithm="bfs",
+        section_codes=("6.3",), methods=("bfs",),
+        arguments={"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
+                   "start": "A", "mode": "practice", "challenge": "queue_state"},
+        supports_demo=False, expected="CD", input_kind="graph", tags=("队列",),
+    ),
+    ExampleSpec(
+        id="graph-bfs-discovery-01", title="BFS 入队标记判断", algorithm="bfs",
+        section_codes=("6.3",), methods=("bfs",),
+        arguments={"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"], ["B", "C"]],
+                   "start": "A", "mode": "practice", "challenge": "discovery"},
+        supports_demo=False, expected="否", input_kind="graph", tags=("标记", "重复入队"),
+    ),
+    ExampleSpec(
+        id="graph-bfs-demo-01", title="BFS 逐层访问演示", algorithm="bfs",
+        section_codes=("6.3",), methods=("bfs",),
+        arguments={"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
+                   "start": "A", "mode": "demonstrate"},
+        input_kind="graph", tags=("遍历", "队列"),
+    ),
+    ExampleSpec(
+        id="graph-dfs-01", title="DFS 深度优先遍历", algorithm="dfs",
+        section_codes=("6.3",), methods=("dfs",),
+        arguments={"algorithm": "dfs", "edges": [["A", "B"], ["A", "C"], ["B", "D"]],
+                   "start": "A", "directed": False, "mode": "demonstrate"},
+        input_kind="graph", tags=("遍历",), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="graph-prim-01", title="Prim 最小生成树", algorithm="prim",
+        section_codes=("6.4",), methods=("prim",),
+        arguments={"algorithm": "prim", "weighted_edges": [["A", "B", 2], ["A", "C", 5], ["B", "C", 1]],
+                   "start": "A", "mode": "demonstrate"},
+        input_kind="graph", tags=("最小生成树", "带权"), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="graph-topological-01", title="拓扑排序", algorithm="topological",
+        section_codes=("6.5",), methods=("topological",),
+        arguments={"algorithm": "topological", "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
+                   "mode": "demonstrate"},
+        input_kind="graph", tags=("有向无环图",), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="graph-critical-01", title="关键路径 AOE", algorithm="critical_path",
+        section_codes=("6.6",), methods=("critical_path",),
+        arguments={"algorithm": "critical_path",
+                   "weighted_edges": [["A", "B", 3], ["A", "C", 2], ["B", "D", 4], ["C", "D", 5]],
+                   "mode": "demonstrate"},
+        input_kind="graph", tags=("AOE", "工期"), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="graph-shortest-01", title="Dijkstra 单源最短路径", algorithm="shortest_path",
+        section_codes=("6.5",), methods=("dijkstra", "shortest_path"),
+        arguments={"algorithm": "shortest_path",
+                   "weighted_edges": [["A", "B", 2], ["A", "C", 5], ["B", "C", 1]],
+                   "start": "A", "target_vertex": "C", "path_method": "dijkstra",
+                   "directed": False, "mode": "demonstrate"},
+        input_kind="graph", tags=("Dijkstra", "带权"), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="huffman-01", title="哈夫曼编码与 WPL", algorithm="huffman",
+        section_codes=("5.6",), methods=("huffman", "huffman_code"),
+        arguments={"algorithm": "huffman", "weights": [5, 7, 10, 15], "mode": "demonstrate"},
+        input_kind="weights", tags=("WPL", "编码"),
+    ),
+    ExampleSpec(
+        id="tree-traversal-01", title="二叉树先序/中序/后序", algorithm="tree_traversal",
+        section_codes=("5.3",), methods=("tree_traversal", "inorder"),
+        arguments={"algorithm": "tree_traversal", "root": "A", "mode": "demonstrate",
+                   "children": {"A": {"left": "B", "right": "C"},
+                                "B": {"left": "D", "right": None},
+                                "C": {"left": None, "right": None},
+                                "D": {"left": None, "right": None}}},
+        input_kind="tree", tags=("遍历",), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="circular-queue-01", title="循环队列 front/rear/count", algorithm="circular_queue",
+        section_codes=("3.3",), methods=("circular_queue",),
+        arguments={"algorithm": "circular_queue", "capacity": 4,
+                   "operations": [1, 2, None, 3], "mode": "practice"},
+        expected="1,2,1", input_kind="linear", tags=("队列", "下标"),
+    ),
+    ExampleSpec(
+        id="stack-01", title="栈的后进先出", algorithm="stack",
+        section_codes=("3.2",), methods=("stack",),
+        arguments={"algorithm": "stack", "stack_operations": ["push:A", "push:B", "push:C", "pop", "pop"],
+                   "mode": "practice"},
+        expected="B", input_kind="linear", tags=("栈", "出栈"),
+    ),
+    ExampleSpec(
+        id="quick-partition-01", title="快速排序一趟划分", algorithm="quick_partition",
+        section_codes=("8.3",), methods=("quick_partition", "quick_sort"),
+        arguments={"algorithm": "quick_partition", "values": [5, 3, 8, 4, 2],
+                   "pivot_index": 0, "partition_scheme": "pit", "mode": "demonstrate"},
+        input_kind="array", tags=("划分", "基准"), supports_practice=False,
+    ),
+    ExampleSpec(
+        id="binary-search-01", title="折半查找比较过程", algorithm="binary_search",
+        section_codes=("7.2",), methods=("binary_search",),
+        arguments={"algorithm": "binary_search", "values": [1, 3, 5, 7, 9, 11],
+                   "target": 7, "mode": "demonstrate"},
+        input_kind="array", tags=("折半", "mid"), supports_practice=False,
+    ),
+)
+
+
+def all_examples() -> tuple[ExampleSpec, ...]:
+    return _EXAMPLES
+
+
+def get_example(example_id: str) -> ExampleSpec | None:
+    return next((item for item in _EXAMPLES if item.id == example_id), None)
+
+
+def _matches(spec: ExampleSpec, *, section_code: str | None, method: str | None,
+             algorithm: str | None, capability: str) -> bool:
+    if section_code and section_code not in spec.section_codes:
+        return False
+    if method and method not in spec.methods and method not in spec.algorithm:
+        return False
+    if algorithm and algorithm != spec.algorithm:
+        return False
+    if capability == "practice" and not spec.supports_practice:
+        return False
+    if capability == "demo" and not spec.supports_demo:
+        return False
+    return True
+
+
+def select_example(
+    *, section_code: str | None = None, method: str | None = None,
+    algorithm: str | None = None, capability: str = "demo",
+    exclude: Iterable[str] = (), seed: int | None = None,
+) -> ExampleSpec | None:
+    """按小节/方法/算法过滤后随机选一条；同会话可用 exclude 避免连续重复。"""
+    excluded = set(exclude or ())
+    candidates = [
+        item for item in _EXAMPLES
+        if _matches(item, section_code=section_code, method=method,
+                    algorithm=algorithm, capability=capability)
+    ]
+    if not candidates:
+        return None
+    fresh = [item for item in candidates if item.id not in excluded]
+    pool = fresh or candidates
+    rng = random.Random(seed if seed is not None else time.time_ns())
+    return pool[rng.randrange(len(pool))]
+
+
+@lru_cache(maxsize=64)
+def validated_result(example_id: str) -> dict[str, Any]:
+    """示例读取时严格复算；失败直接抛错，不把坏示例放进课堂。"""
+    spec = get_example(example_id)
+    if spec is None:
+        raise KeyError(f"未知示例：{example_id}")
+    args = dict(spec.arguments)
+    args["mode"] = "demonstrate"
+    args.pop("challenge", None)
+    args.pop("prediction", None)
+    result = simulate_example(ExampleInput.model_validate(args))
+    if spec.expected and spec.algorithm in {"bfs", "circular_queue", "stack"}:
+        practice_args = dict(spec.arguments)
+        practice_args["prediction"] = spec.expected
+        practice = simulate_example(ExampleInput.model_validate(practice_args))
+        feedback = practice.get("feedback") or {}
+        if not feedback.get("correct"):
+            raise ValueError(f"示例 {example_id} 的预期答案无法通过确定性复算")
+    return result
+
+
+def example_payload(example_id: str, *, capability: str = "demo",
+                    include_visual: bool = True,
+                    include_expected: bool = False) -> dict[str, Any]:
+    spec = get_example(example_id)
+    if spec is None:
+        raise KeyError(f"未知示例：{example_id}")
+    data = spec.public(include_expected=include_expected)
+    if include_visual:
+        result = validated_result(example_id)
+        for key in ("graph", "diagram", "nodes", "edges"):
+            if key in result:
+                data[key] = result[key]
+    return data
+
+
+def random_example_payload(
+    *, section_code: str | None = None, method: str | None = None,
+    algorithm: str | None = None, capability: str = "demo",
+    exclude: Iterable[str] = (), seed: int | None = None,
+) -> dict[str, Any] | None:
+    spec = select_example(
+        section_code=section_code, method=method, algorithm=algorithm,
+        capability=capability, exclude=exclude, seed=seed,
+    )
+    if spec is None:
+        return None
+    return example_payload(spec.id, capability=capability)
+
+
+def practice_arguments(example: ExampleSpec | dict[str, Any]) -> dict[str, Any]:
+    """把随机示例转换为 practice 参数；保留 challenge，去掉演示残留。"""
+    if isinstance(example, dict):
+        raw = dict(example.get("arguments") or {})
+    else:
+        raw = dict(example.arguments)
+    raw.pop("prediction", None)
+    raw["mode"] = "practice"
+    return raw

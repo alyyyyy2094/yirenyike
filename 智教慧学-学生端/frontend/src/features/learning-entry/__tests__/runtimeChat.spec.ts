@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 import {
-  extractRuntimeReply, formalCommandForAction, runtimeChatCommand, runtimeStatusLabel, runtimeSubmitAnswer,
+  capabilityLabel,
+  extractRuntimeReply, formalCommandForAction, isEchoedAnswer, runtimeChatCommand, runtimeStatusLabel,
+  runtimeSubmitAnswer,
 } from '../runtimeChat'
 
 function snapshot(overrides: Partial<RuntimeTurnSnapshot> = {}): RuntimeTurnSnapshot {
@@ -37,6 +39,53 @@ describe('runtime chat adapter', () => {
     expect(runtimeChatCommand('auto', 'hi')).toEqual({ kind: 'auto', arguments: {} })
   })
 
+  it('extracts capability, wait options and trace from the unified envelope', () => {
+    const reply = extractRuntimeReply(snapshot({
+      status: 'waiting',
+      capability: 'practice',
+      wait: {
+        wait_id: 'w1', kind: 'clarification', status: 'open', prompt: '怎么带你练？',
+        binding: {}, expires_at: null, consumed_by_turn: null,
+        options: [
+          { id: 'random_example', label: '随机示例（推荐）', description: '先给题', recommended: true },
+          { id: 'demo', label: '先完整演示', description: '看步骤', recommended: false },
+        ],
+        allow_free_text: true, free_text_label: '以上都不合适，自己说',
+      },
+      result: {
+        capability: 'practice',
+        trace: [{ stage: '能力', label: '已选择教学能力', status: 'done', duration_ms: null,
+          summary: 'practice', tool: null, source_count: 0 }],
+        usage: { model_calls: 0, tool_calls: 1, expert_calls: 0, prompt_tokens: 0,
+          completion_tokens: 0, tokens: 0, cost_usd: null, wall_ms: 12 },
+      },
+    }))
+    expect(reply.waiting).toBe(true)
+    expect(reply.capability).toBe('practice')
+    expect(reply.waitOptions.map(item => item.id)).toEqual(['random_example', 'demo'])
+    expect(reply.freeTextLabel).toBe('以上都不合适，自己说')
+    expect(reply.trace[0].stage).toBe('能力')
+    expect(reply.usage?.tool_calls).toBe(1)
+    expect(capabilityLabel('practice')).toBe('出题带练')
+  })
+
+  it('prefers response_text from the envelope and ignores expected answers', () => {
+    const reply = extractRuntimeReply(snapshot({
+      capability: 'practice',
+      artifacts: [{ artifact_id: 'a', type: 'simulate_example', version: '1.0.0',
+        status: 'validated', source_refs: [], dependency_refs: [],
+        data: { algorithm: 'bfs', feedback: { correct: true, expected: 'C' } } }],
+      result: {
+        response_text: '回答正确。', capability: 'practice',
+        artifacts: [{ artifact_id: 'a', type: 'simulate_example', version: '1.0.0',
+          status: 'validated', source_refs: [], dependency_refs: [],
+          data: { algorithm: 'bfs', feedback: { correct: true, expected: 'C' } } }],
+      },
+    }))
+    expect(reply.text).toBe('回答正确。')
+    expect(reply.tool?.raw?.feedback).toEqual({ correct: true, expected: 'C' })
+  })
+
   it('prefers result text and falls back to artifact text', () => {
     expect(extractRuntimeReply(snapshot({ result: { text: '答案' } })).text).toBe('答案')
     expect(extractRuntimeReply(snapshot({
@@ -45,6 +94,49 @@ describe('runtime chat adapter', () => {
         source_refs: [], dependency_refs: [], data: { reply: '来自产物' },
       }],
     })).text).toBe('来自产物')
+  })
+
+  it('extracts a compact tool result card from the artifact', () => {
+    const reply = extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'a2', type: 'read_visible_source', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [], data: {
+          section_name: '6.5 最短路径', title: '6.5 最短路径 · 教材', content: 'Dijkstra...',
+        },
+      }],
+    }))
+    expect(reply.tool).toEqual({
+      type: 'read_visible_source',
+      label: '可见教材',
+      sectionName: '6.5 最短路径',
+      title: '6.5 最短路径 · 教材',
+      algorithm: undefined,
+      stepCount: undefined,
+      sourceCount: undefined,
+      exerciseCount: undefined,
+      runCount: undefined,
+      status: undefined,
+    })
+    expect(JSON.stringify(reply.tool)).not.toContain('Dijkstra')
+  })
+
+  it('keeps shortest path graph and trace for drawing', () => {
+    const reply = extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'a3', type: 'simulate_example', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [], data: {
+          algorithm: 'shortest_path',
+          graph: {
+            nodes: ['A', 'B'], directed: false, start: 'A', target: 'B',
+            edges: [{ source: 'A', target: 'B', weight: 2 }],
+          },
+          steps: [{ label: '第 1 轮：确定 A', selected: 'A', changed: [], distances: { A: 0, B: 2 }, predecessors: { A: null, B: 'A' } }],
+        },
+      }],
+    }))
+    expect(reply.tool?.algorithm).toBe('shortest_path')
+    expect(reply.tool?.graph?.start).toBe('A')
+    expect(reply.tool?.trace).toHaveLength(1)
   })
 
   it('keeps wait and error separate from answer text', () => {
@@ -64,6 +156,13 @@ describe('runtime chat adapter', () => {
       error: { code: 'INTERNAL', message: '执行失败' },
     }))
     expect(failed.error).toBe('执行失败')
+  })
+
+  it('detects a resumed turn that only echoes the student answer', () => {
+    expect(isEchoedAnswer('随机，你定', '随机，你定')).toBe(true)
+    expect(isEchoedAnswer('  随机，你定 ', '随机，你定')).toBe(true)
+    expect(isEchoedAnswer('好的，我们用 A-B、A-C 做一个 BFS。', '随机，你定')).toBe(false)
+    expect(isEchoedAnswer('', '随机，你定')).toBe(false)
   })
 
   it('labels statuses without inventing success', () => {

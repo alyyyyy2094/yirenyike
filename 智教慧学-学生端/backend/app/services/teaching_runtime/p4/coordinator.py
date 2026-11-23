@@ -19,6 +19,7 @@ from app.services.teaching_runtime.p4.strategies import (
     available_experts,
     validate_strategy,
 )
+from app.services.teaching_runtime.capabilities import get_capability, tools_for
 
 _ANSWER_LEAK = re.compile(r"(正确答案|正确选项|答案是|应选|选\s*[A-DA-D]\s*(?:就|即|是))")
 
@@ -42,19 +43,25 @@ def build_step_input(
     repair_error: str | None = None,
     personalization_enabled: bool = True,
     finalize_only: bool = False,
+    capability: str = "tutor",
 ) -> dict[str, Any]:
+    allowed_tools = set(tools_for(capability, independent=independent_check))
+    capability_spec = get_capability(capability)
     payload: dict[str, Any] = {
         "schema_version": DECISION_VERSION,
         "role": "coordinator",
         "student_id": str(student_id),
         "course_id": course_id,
         "section_uid": section_uid,
+        "capability": capability_spec.id,
+        "capability_label": capability_spec.label,
         "message": message[:4000],
         "last_observation": last_observation or {},
         "teaching_state": model_state(state),
         "available_actions": [
             item for item in available_actions()
-            if section_uid or item["name"] not in {"read_learning_evidence", "read_visible_source"}
+            if item["name"] in allowed_tools
+            and (section_uid or item["name"] not in {"read_learning_evidence", "read_visible_source"})
         ],
         "available_experts": available_experts(),
         "budget": {
@@ -65,10 +72,13 @@ def build_step_input(
         },
         "permissions": {
             "independent_check": bool(independent_check),
-            "answer_permission": "hints_only" if independent_check else "material_only",
+            "answer_permission": "hints_only" if (
+                independent_check or capability_spec.answer_policy != "full") else "material_only",
             "personalization": bool(personalization_enabled),
             # 最后一次协调者调用必须收尾，避免预算耗尽后只剩“只读边界”。
             "finalize_only": bool(finalize_only),
+            "capability": capability_spec.id,
+            "answer_policy": capability_spec.answer_policy,
         },
     }
     if repair_error:
@@ -156,7 +166,11 @@ def validate_decision(
     finalize_only: bool = False,
 ) -> None:
     """所有模型输出在此收口；不通过就不执行、不写教学状态。"""
-    validate_strategy(decision, evidence_count=len(state.evidence))
+    try:
+        validate_strategy(decision, evidence_count=len(state.evidence))
+    except ValueError as exc:
+        # 策略/动作不匹配属于模型输出问题，应走修复重试或兜底，而不是 INTERNAL。
+        raise CoordinatorError(str(exc)[:300]) from exc
     if finalize_only and decision.kind not in ("finish", "respond", "refuse"):
         raise CoordinatorError("最后一次协调者调用只能收尾，不能继续调用工具、专家或等待")
     evidence_ids = {item.id for item in state.evidence}

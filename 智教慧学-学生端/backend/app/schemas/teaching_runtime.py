@@ -38,7 +38,16 @@ class AcceptRuntimeTurn(BaseModel):
     course_id: int | None = Field(default=None, gt=0, lt=2**63)
     conversation_id: str | None = Field(default=None, min_length=1, max_length=64)
     message: str = Field(default="", max_length=4000)
+    # 画布/表格/参数表单提交的语义字段；由后端严格校验后再转工具参数。
+    visual_spec: dict[str, Any] | None = None
+    # 前端从随机示例卡选中的预置示例；后端只接受池内 ID。
+    example_id: str | None = Field(default=None, max_length=64)
+    # 显式能力；auto 交给 LLM 路由。省略时按 tutor 兼容旧客户端。
+    capability: str | None = Field(default=None, max_length=32)
     command: RuntimeCommand | None = None
+    # 当前学习任务上下文：前端从 runtimeTaskContext 带入，后端校验归属后作为本轮权威范围。
+    run_id: str | None = Field(default=None, max_length=64)
+    section_uid: str | None = Field(default=None, max_length=160)
     expected_revision: int | None = Field(default=None, ge=0)
     expected_teaching_version: int | None = Field(default=None, ge=0)
 
@@ -56,8 +65,16 @@ class ResumeRuntimeWait(BaseModel):
     answer: str = Field(default="", max_length=4000)
     answer_kind: Literal["text", "prediction", "condition_correction", "choice"] = "text"
     structured_answer: dict[str, Any] | None = None
+    selected_option: str | None = Field(default=None, max_length=64)
     expected_revision: int | None = Field(default=None, ge=0)
     approval: bool | None = None
+
+    @model_validator(mode="after")
+    def require_option_or_answer(self):
+        if not (self.selected_option or "").strip() and not (self.answer or "").strip() \
+                and self.approval is None and not self.structured_answer:
+            raise ValueError("selected_option 与 answer 至少提供一个")
+        return self
 
 
 class CancelRuntimeExecution(BaseModel):
@@ -93,12 +110,16 @@ class RuntimeTurnSnapshot(BaseModel):
     event_floor: int = Field(default=0, ge=0)
     error: dict[str, Any] | None = None
     result: dict[str, Any] | None = None
+    capability: str = "tutor"
+    capability_state: dict[str, Any] = Field(default_factory=dict)
     cancel_requested: bool = False
     created_at: str | None = None
     updated_at: str | None = None
     teaching_state_version: int = Field(default=0, ge=0)
     strategy: str | None = None
     hypotheses: list[dict[str, Any]] = Field(default_factory=list)
+    # 当前任务上下文（run/section/goal）；旧回合为空。
+    task_context: dict[str, Any] = Field(default_factory=dict)
     # budget 是教学状态累计值；turn_budget 只统计本回合，成本对照必须读后者。
     budget: dict[str, Any] = Field(default_factory=dict)
     turn_budget: dict[str, Any] = Field(default_factory=dict)
@@ -111,6 +132,7 @@ class RuntimeTurnAccepted(BaseModel):
     conversation_id: str
     turn_id: str
     status: TurnStatus
+    capability: str = "tutor"
     revision: int = Field(default=0, ge=0)
     last_event_seq: int = Field(default=0, ge=0)
     idempotent: bool = False
@@ -124,6 +146,7 @@ class RuntimeWaitResumed(BaseModel):
     previous_turn_id: str
     wait_id: str
     status: TurnStatus
+    capability: str = "tutor"
     revision: int = Field(default=0, ge=0)
     idempotent: bool = False
 
@@ -173,6 +196,7 @@ class RuntimeTurnSummary(BaseModel):
     status: TurnStatus
     kind: str
     message: str = ""
+    capability: str = "tutor"
     revision: int = Field(default=0, ge=0)
     created_at: str | None = None
     updated_at: str | None = None

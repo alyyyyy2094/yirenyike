@@ -4,7 +4,6 @@ import chickOriginal from '@/assets/ip/chick-original.jpg'
 import { BookOpen, CheckCircle2, MessageCircle, RotateCcw, Stethoscope } from 'lucide-vue-next'
 import { displayActivityTitle } from './displayTitle'
 import LearningMarkdown from './LearningMarkdown.vue'
-import LearningDecisionHistory from './LearningDecisionHistory.vue'
 import ReadingPane from './ReadingPane.vue'
 import LearningStudyPointCard from './LearningStudyPointCard.vue'
 import PracticePane from './PracticePane.vue'
@@ -251,18 +250,5 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <button v-if="currentActivity.attempt?.answer_saved" @click="openDiagnosis(currentActivity.attempt.id)"><Stethoscope :size="14" />查看诊断</button>
       </div>
     </section>
-
-    <details v-if="currentRun && (currentRun.explanation || currentRun.agent_budget || currentRun.tutoring_budget || currentRun.decisions?.length || currentRun.scope.startsWith('node:'))" class="ws-card task-info">
-      <summary>任务信息</summary>
-      <template v-if="currentRun.explanation">
-        <h3>规划依据与安排</h3>
-        <p v-for="line in currentRun.explanation.analysis" :key="line">{{ line }}</p>
-        <p>{{ currentRun.explanation.arrangement }}</p>
-        <p>{{ currentRun.explanation.completion }}</p>
-        <small class="ws-muted">{{ currentRun.explanation.basis_status }}</small>
-      </template>
-      <LearningDecisionHistory :run="currentRun" :disabled="disabled" @adjust="tasks.adjust" />
-      <p v-if="currentRun.tutoring_budget && !currentRun.tutoring_budget.unlimited" class="ws-muted">AI 辅导剩余 {{ currentRun.tutoring_budget.remaining }} 次。</p>
-    </details>
   </div>
 </template>
