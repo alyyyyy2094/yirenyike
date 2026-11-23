@@ -3,7 +3,7 @@
 
 ## 对话工作台完整体与教学工具体系（2026-11-24）
 
-- [ ] 待认领与实施。范围包括工作台体验、独立会话、Agent 自主执行、数据结构全课程闭环、跨学科工具兼容和外部教材与题源建设。工具基线、来源准入与完整验收见[完整体实施计划](plans/一人一课-对话工作台完整体与教学工具体系实施计划-2026-11-24.md)，界面与按钮取舍见[讨论记录](plans/一人一课-对话工作台体验与目标理解优化计划-2026-11-24.md)。
+- [ ] 待认领与实施。拟按[完整体实施计划](plans/一人一课-对话工作台完整体与教学工具体系实施计划-2026-11-24.md)第 9–12 节推进，依次落实基线、独立会话、Agent 执行、工具与来源、全课程及发布验收。界面与按钮取舍见[讨论记录](plans/一人一课-对话工作台体验与目标理解优化计划-2026-11-24.md)。
 
 ## Capability 层与意图路由完整改善（负责人：实施 AI Agent，2026-11-23，分支 `refactor/workspace-ui-20261123`）
 - [x] P0～P3 + H1～H4 工程链路：7 个核心 Capability（tutor/practice/demo/diagnose/plan/review/task）注册表与公开 API；`AcceptRuntimeTurn.capability`/`visual_spec`/`example_id`；auto 路由委托 Agent `/route-capability`，低置信度/模型不可用回落 tutor 澄清；等待卡 `options`/`allow_free_text` 与 `selected_option`/`WAIT_OPTION_INVALID`；practice 作答前无步骤/预期答案、作答后确定性判分；demo 才展示完整步骤；随机示例池与图/树/线性/数组画布；删除 `_choice_intent` 意图分流，明确数据解析保留在 demo/practice 内部。H1 统一 envelope/usage/Activity Trace + 前端轨迹面板；H2 Mastery 阶段/题型评分/人工复核边界；H3 L1 会话摘要、薄弱概念、`read_learning_history`、多阶段题库出题；H4 上下文预算、untrusted 包装、只读历史/复习/路线工具。后端 Capability 11 项、质量模块 9 项、P4 35 项、P3/P5/API/合同 47 项、后端全量 1316 通过/1 跳过/558 子测试、Agent 231、前端 293、`vue-tsc` 与构建通过；输入覆盖 47 小节（42 有输入/5 只读）、26 方法、0 缺口；场景集 46 例。真实模型 HTTP 已验证 auto→practice 选项、随机示例、无效选项 422、换题、demo 完整步骤和画布 practice 作答判分；“相关资料呢”短追问修复为 tutor + 保留 6.5 范围 + 读可见教材，不再弹模式选择。业务 `:8006`/`:8081` 已重启加载本轮代码并通过 `/ready`、`/capabilities`、`/route-capability` 检查；测试回合已删除、演示学生 66 教学状态已重置。无数据库迁移，正式命令仍默认关闭。见[接口](interfaces/教学Agent-Capability层与意图路由-2026-11-23.md)与[验收](verification/教学Agent-Capability层与意图路由验收-2026-11-23.md)。
