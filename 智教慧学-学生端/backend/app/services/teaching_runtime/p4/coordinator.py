@@ -44,8 +44,11 @@ def build_step_input(
     personalization_enabled: bool = True,
     finalize_only: bool = False,
     capability: str = "tutor",
+    hints_only: bool = False,
 ) -> dict[str, Any]:
     allowed_tools = set(tools_for(capability, independent=independent_check))
+    if hints_only:
+        allowed_tools.discard("simulate_example")
     capability_spec = get_capability(capability)
     payload: dict[str, Any] = {
         "schema_version": DECISION_VERSION,
@@ -73,7 +76,7 @@ def build_step_input(
         "permissions": {
             "independent_check": bool(independent_check),
             "answer_permission": "hints_only" if (
-                independent_check or capability_spec.answer_policy != "full") else "material_only",
+                independent_check or hints_only or capability_spec.answer_policy != "full") else "material_only",
             "personalization": bool(personalization_enabled),
             # 最后一次协调者调用必须收尾，避免预算耗尽后只剩“只读边界”。
             "finalize_only": bool(finalize_only),

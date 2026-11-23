@@ -1,6 +1,6 @@
 # 教学 Agent Capability 层与意图路由
 
-> 类型：接口 | 状态：已实现并本机验证 | 创建：2026-11-23 | 更新：2026-11-23 | 负责人：实施 AI Agent
+> 类型：接口 | 状态：已实现并本机验证 | 创建：2026-11-23 | 更新：2026-11-24 | 负责人：实施 AI Agent
 > 关联：[计划](../plans/一人一课-教学Agent-Capability层与意图路由完整改善计划-2026-11-23.md) / [验收](../verification/教学Agent-Capability层与意图路由验收-2026-11-23.md) / [P4 教学状态](教学AgentP4教学状态与协调者接口-2026-11-20.md) / [P5 正式命令](教学AgentP5正式命令适配-2026-11-20.md)
 > 边界：本层不替换 P3 持久回合、P5 正式命令、P6 内容与 P7 学情；正式写默认关闭不变；无数据库迁移。
 
@@ -18,7 +18,7 @@
 | `review` | 复习 | hints_only | review_only |
 | `task` | 任务 | full | formal |
 
-合同在 `backend/app/services/teaching_runtime/capabilities/spec.py`：`CapabilitySpec` 声明 prompt 包、工具白名单、必需上下文、答案策略、写策略、退出条件与产物类型。注册表是显式能力、auto 路由、工具过滤和前端模式选择器的唯一事实源。
+合同在 `backend/app/services/teaching_runtime/capabilities/spec.py`。`CapabilitySpec` 声明 prompt 包、工具白名单、必需上下文、答案策略、写策略、退出条件与产物类型。主对话采用 auto，显式能力字段供旧客户端及结构化操作使用。
 
 ## 2. 回合字段
 
@@ -41,9 +41,13 @@
 | `visual_spec` | 画布/表格/参数表单语义输入，严格 Schema 校验后才转工具参数；非法输入返回澄清等待，不执行 |
 | `example_id` | 随机示例池 ID；后端只接受池内示例 |
 
-能力持久化在 `TeachingState.capability`/`capability_state` JSON，不新增数据库列；恢复回合继承原能力，不在回合内切换。
+能力持久化在 `TeachingState.capability`/`capability_state` JSON。独立对话在等待中可继承原能力和待办动作。已验证演算输入存于同一会话，供后续按需引用。
 
 ## 3. auto 路由
+
+独立会话通过受保护的 `POST /route-capability` 传最多四个同会话已完成回合的短文本以及当前演算的原始条件。可选输出包括最多三个有序 `actions`、`hints_only` 和一条 `clarification`。动作只读，允许引用原例并更改起点或有向性。正式任务按现有确认接口执行。路由与协调者一并部署。
+
+等待态可能带 `result.response_text`，例如先讲解后等作答，或先提示后恢复原题。继续作答沿用会话的版本校验与幂等控制。可继续的剩余动作随等待持久化。
 
 - 前端默认发送 `capability="auto"`。
 - `agents /route-capability` 只输出 `{capability, confidence, reason, needs_clarification}`；只允许注册表 ID。

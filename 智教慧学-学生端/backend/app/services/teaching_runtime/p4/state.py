@@ -132,6 +132,7 @@ class TeachingState(BaseModel):
     # 当前能力与能力私有状态；旧快照缺省为 tutor/空，跨回合保留。
     capability: str = Field(default="tutor", max_length=32)
     capability_state: dict[str, Any] = Field(default_factory=dict)
+    example_arguments: dict[str, Any] = Field(default_factory=dict)
     # 当前学习任务绑定；旧状态为空，首次带任务上下文时重置。
     run_id: str | None = Field(default=None, max_length=64)
     section_uid: str | None = Field(default=None, max_length=160)

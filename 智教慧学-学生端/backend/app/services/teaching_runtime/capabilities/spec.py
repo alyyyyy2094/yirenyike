@@ -134,6 +134,9 @@ class CapabilityRoute:
     reason: str
     needs_clarification: bool = False
     source: str = "llm"
+    actions: tuple[dict, ...] = ()
+    hints_only: bool = False
+    clarification: str = ""
 
     @property
     def safe(self) -> bool:

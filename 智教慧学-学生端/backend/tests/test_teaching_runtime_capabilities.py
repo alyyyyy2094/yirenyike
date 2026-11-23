@@ -14,7 +14,9 @@ from app.core.deps import get_current_user
 from app.main import app
 from app.models import Course, KgGraph, Student
 from app.models.learning_run import LearningRun
-from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand
+from app.schemas.teaching_runtime import (
+    AcceptRuntimeTurn, CreateRuntimeConversation, ResumeRuntimeWait, RuntimeCommand,
+)
 from app.services.teaching_runtime.capabilities import (
     CAPABILITIES,
     get_capability,
@@ -41,16 +43,19 @@ class FakeCoordinator:
 
 class FakeRouter:
     def __init__(self, capability: str, confidence: float = 0.9,
-                 needs_clarification: bool = False):
+                 needs_clarification: bool = False, *, actions=(), clarification=""):
         self.capability = capability
         self.confidence = confidence
         self.needs_clarification = needs_clarification
+        self.actions = actions
+        self.clarification = clarification
         self.calls = []
 
     async def route(self, **kwargs):
         self.calls.append(kwargs)
         return {"capability": self.capability, "confidence": self.confidence,
-                "reason": "fixture", "needs_clarification": self.needs_clarification}
+                "reason": "fixture", "needs_clarification": self.needs_clarification,
+                "actions": list(self.actions), "clarification": self.clarification}
 
 
 class CapabilityRegistryTests(unittest.TestCase):
@@ -162,6 +167,86 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(waiting.wait.allow_free_text)
         self.assertNotIn("步骤", waiting.wait.prompt)
         self.assertNotIn("答案", waiting.wait.prompt)
+
+    async def test_compound_turn_preserves_explanation_and_original_question_after_hint(self):
+        router = FakeRouter("tutor", actions=(
+            {"capability": "tutor", "instruction": "讲一下 BFS 为什么不能重复入队"},
+            {"capability": "practice", "instruction": "用无向边 A-B、A-C、B-D、C-D，从 A 开始画 BFS 图，出一道题。"},
+        ))
+        runtime = await self.runtime(router)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        turn = await self.accept(
+            runtime, request_id="compound", run_id=None, conversation_id=chat.id,
+            section_uid=None, capability="auto", message="先讲 BFS，再出一道题，只给提示。",
+        )
+        question = await runtime.run_turn(turn.turn_id, owner="cap-test")
+        self.assertEqual(question.status.value, "waiting", question.result)
+        self.assertIn("讲解完成。", question.result["response_text"])
+        self.assertNotIn("ABCD", question.wait.prompt)
+        hint = await runtime.resume_wait(
+            101, question.wait.wait_id, ResumeRuntimeWait(request_id="compound-hint", answer="给我一点提示"),
+        )
+        pending = await runtime.run_turn(hint.turn_id, owner="cap-test")
+        self.assertEqual(pending.status.value, "waiting", pending.result)
+        self.assertEqual(pending.wait.prompt, question.wait.prompt)
+        self.assertIn("队首", pending.result["response_text"])
+        self.assertNotIn("ABCD", pending.result["response_text"])
+        answer = await runtime.resume_wait(
+            101, pending.wait.wait_id, ResumeRuntimeWait(request_id="compound-answer", answer="ABCD"),
+        )
+        done = await runtime.run_turn(answer.turn_id, owner="cap-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("回答正确", done.result["response_text"])
+
+    async def test_followup_reuses_the_previous_graph_and_revises_start(self):
+        router = FakeRouter("demo", actions=(
+            {"capability": "demo", "instruction": "用刚才的图从 C 开始", "reuse_example": True, "start": "C"},
+        ))
+        runtime = await self.runtime(router)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        original = await self.accept(
+            runtime, request_id="original-graph", run_id=None, conversation_id=chat.id,
+            section_uid=None,
+            capability="demo", message="用无向边 A-B、A-C、B-D、C-D，从 A 开始演示 BFS。",
+        )
+        self.assertEqual((await runtime.run_turn(original.turn_id, owner="cap-test")).status.value, "finished")
+        revision = await self.accept(
+            runtime, request_id="revised-graph", run_id=None, conversation_id=chat.id,
+            section_uid=None,
+            capability="auto", message="用刚才那张图，换成从 C 开始。",
+        )
+        done = await runtime.run_turn(revision.turn_id, owner="cap-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertEqual(len(router.calls[0]["current_example"]["edges"]), 4)
+        self.assertIn("从 A", router.calls[0]["history"][0])
+        data = next(item.data for item in done.artifacts if item.type == "simulate_example")
+        self.assertIn("起点：C", data["description"])
+        self.assertEqual(data["steps"][0]["queue"], ["C"])
+
+    async def test_model_clarification_asks_about_the_graph_without_mode_options(self):
+        question = "这张图从 A 和 B 都能开始。题目指定了哪个起点？"
+        runtime = await self.runtime(FakeRouter("tutor", needs_clarification=True, clarification=question))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        turn = await self.accept(
+            runtime, request_id="missing-start", run_id=None, section_uid=None, conversation_id=chat.id,
+            capability="auto", message="请给 A-B、B-C 的遍历练习。",
+        )
+        waiting = await runtime.run_turn(turn.turn_id, owner="cap-test")
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        self.assertEqual(waiting.wait.prompt, question)
+        self.assertFalse(waiting.wait.options)
+        self.assertTrue(waiting.wait.allow_free_text)
+
+    async def test_hint_only_never_runs_a_demonstration_even_with_explicit_edges(self):
+        runtime = await self.runtime(FakeRouter("demo"))
+        turn = await self.accept(
+            runtime, request_id="cap-only-hint", capability="auto",
+            message="用无向边 A-B、A-C、B-D、C-D，从 A 开始做 BFS，只给我提示。",
+        )
+        done = await runtime.run_turn(turn.turn_id, owner="cap-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("队首", done.result["response_text"])
+        self.assertFalse(any(item.type == "simulate_example" for item in done.artifacts))
 
     async def test_tutor_low_confidence_followup_keeps_previous_context(self):
         runtime = await self.runtime(FakeRouter("tutor", 0.4, needs_clarification=True))

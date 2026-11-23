@@ -108,6 +108,7 @@ class RuntimeGraphState(TypedDict, total=False):
     capability: str
     capability_source: str
     capability_needs_clarification: bool
+    clarification: str
     phase: str
     decision: dict[str, Any] | None
     tool_result: dict[str, Any] | None
@@ -138,6 +139,10 @@ class RuntimeGraphState(TypedDict, total=False):
     visual_spec: dict[str, Any] | None
     example_id: str | None
     explicit_command: bool
+    pending_actions: list[dict[str, Any]]
+    current_action: dict[str, Any] | None
+    partial_replies: list[str]
+    hints_only: bool
 
 
 class RuntimeRunnerProtocol(Protocol):
@@ -1397,6 +1402,10 @@ class TeachingRuntime:
         wait_id = f"wait-{uuid4().hex[:20]}"
         binding = dict(wait_decision.get("binding") or {})
         payload = dict(wait_decision.get("wait_payload") or {})
+        if state.get("pending_actions"):
+            payload["pending_actions"] = state["pending_actions"]
+        if state.get("hints_only"):
+            payload["hints_only"] = True
         prompt = str(wait_decision.get("prompt") or "请补充继续所需的信息。")
         options = [dict(item) for item in (wait_decision.get("options") or []) if isinstance(item, dict)]
         allow_free_text = bool(wait_decision.get("allow_free_text", True))
@@ -1411,6 +1420,9 @@ class TeachingRuntime:
         }
         turn.wait_expires_at = utcnow() + timedelta(hours=1)
         turn.status = TurnStatus.WAITING.value
+        if state.get("partial_replies"):
+            turn.result = {"response_text": "\n\n".join(state["partial_replies"]),
+                           "artifacts": list(state.get("artifacts") or [])}
         turn.updated_at = utcnow()
         await self._event(
             turn, "wait",
@@ -1659,6 +1671,8 @@ class TeachingRuntime:
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
         decision = state.get("decision") or {}
         text = str(decision.get("text") or state.get("text") or "本轮已结束。")
+        if state.get("partial_replies"):
+            text = "\n\n".join([*state["partial_replies"], text])
         artifact = decision.get("artifact") or state.get("artifact")
         artifacts = list(state.get("artifacts") or [])
         if artifact and artifact.get("artifact_id") not in {item.get("artifact_id") for item in artifacts}:

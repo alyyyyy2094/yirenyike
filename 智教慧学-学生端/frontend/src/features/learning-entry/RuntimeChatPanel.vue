@@ -308,6 +308,9 @@ function present(snapshot: RuntimeTurnSnapshot, activate = true) {
   }
   if (isPending(snapshot)) return
   if (reply.waiting) {
+    if (reply.text && reply.text !== reply.waitPrompt && snapshot.result?.response_text) {
+      add('assistant', reply.text)
+    }
     if (!activate || snapshot.wait?.status !== 'open') add('assistant', reply.waitPrompt)
   } else if (reply.error) {
     if (activate) error.value = reply.error
