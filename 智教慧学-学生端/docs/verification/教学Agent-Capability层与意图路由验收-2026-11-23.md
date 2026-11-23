@@ -63,7 +63,7 @@
 ## 4. 本机实库与真实模型
 
 - 环境：业务库 `chuma`（head `051`），backend `:8006`、Agent `:8081` 健康；演示账号 `a@demo.local`（学生 66）/课程 1。
-- 为加载本轮代码，临时启动 backend `:8017`（`INLINE_RUN=true`、worker 关闭）与 Agent `:8082`（同一模型配置）；未改动业务 `:8006`/`:8081`。
+- 为加载本轮代码，临时启动 backend `:8017`（`INLINE_RUN=true`、worker 关闭）与 Agent `:8082`（同一模型配置）完成首轮回归；**随后已重启业务 backend `:8006` 与 Agent `:8081` 加载本轮代码**，`/health`、`/ready`（head `051`）、`/capabilities` 与 Agent `/route-capability` 均正常。业务 `:8006` 实测 auto→practice 选项后，测试回合已取消/删除、演示学生 66 教学状态已重置为空。
 - **真实模型 auto 路由**：`带我做一道 BFS 题` + `capability="auto"` → `practice`，返回 4 个等待选项（random/canvas/paste/demo），等待题面不含完整步骤；
 - 选 `random_example` → `graph-bfs-next-01`，状态 `waiting`，`simulate_example` 产物为空/无 `steps`，符合“作答前不给答案”；
 - 选 `not-an-option` → **422 `WAIT_OPTION_INVALID`**；
@@ -99,7 +99,14 @@ python tools/check_docs.py
 
 - **P4 可选能力**：`reading`/`exam` 未注册，按计划等产品需要再评估。
 - **H5 资源层**：收藏、笔记、任务看板、书籍阅读工作台、生成式图示/视频、学生模拟器未做；本轮只完成确定性图示 review 与场景集。
-- **真实模型 auto 路由**：工程路由合同与单元测试通过；真实 `deepseek-flash` 的路由准确率、误判率和成本尚未做 30～50 例盲评。
+- **真实模型 auto 路由**：工程路由合同、单元测试与真实 HTTP smoke 通过；真实 `deepseek-flash` 的路由准确率、误判率和成本尚未做 30～50 例盲评。
 - **真人试学/教师独立审校**：未完成；`owner_confirmed` 不等于独立教师签名。
 - **目标生产**：多主机/LB/TLS、弱网/真机、目标库放量未验；正式命令仍默认关闭。
 - **前端画布**：图/树/线性/数组编辑器已接；移动端 390px 真机手势和复杂树/链表拖拽仍待走查。
+
+## 7. 边界与不证明
+
+- 本页不证明目标生产部署、多主机滚动、目标库放量或正式命令默认开启。
+- 不证明真实模型 30～50 例路由准确率、成本与长期教学效果。
+- 不证明真人试学、独立教师审校、P6 教师签名或 P7 长周期数据。
+- 不证明 P4 可选 `reading`/`exam`、H5 收藏/笔记/资源层/生成式图示/学生模拟器。
