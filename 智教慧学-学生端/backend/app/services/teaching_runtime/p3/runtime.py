@@ -1332,6 +1332,13 @@ class TeachingRuntime:
             exercises = data.get("exercises") or []
             text = f"已核对来源的练习题型 {len(exercises)} 条。"
         elif name == "simulate_example":
+            feedback = data.get("feedback")
+            feedback_text = ""
+            if isinstance(feedback, dict):
+                feedback_text = (
+                    "回答正确。" if feedback.get("correct")
+                    else f"回答不正确，应为 {feedback.get('expected')}。"
+                )
             if data.get("algorithm") == "tree_inorder":
                 lines = []
                 for index, step in enumerate((data.get("steps") or [])[:8], 1):
@@ -1383,6 +1390,8 @@ class TeachingRuntime:
                 text = f"{data.get('description', '')}\n\n" + "\n".join(
                     f"{index}. {step.get('text', '')}" for index, step in enumerate((data.get("steps") or [])[:8], 1)
                 )
+            if feedback_text:
+                text = feedback_text + "\n\n" + text
         elif name == "compare_trace":
             status = data.get("status")
             if status == "difference":

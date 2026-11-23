@@ -550,7 +550,7 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("顶点", done.wait.prompt)
         self.assertIn("起点", done.wait.prompt)
 
-    async def test_resume_vague_choice_executes_wait_prompt_graph(self):
+    async def test_resume_vague_choice_opens_practice_question(self):
         wait_decision = {
             "kind": "wait", "strategy": "clarify", "rationale": "确认题面",
             "wait": {
@@ -576,18 +576,57 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
             101, waiting.wait.wait_id,
             ResumeRuntimeWait(request_id="vague-resume", answer="可以"),
         )
-        done = await runtime.run_turn(resumed.turn_id, owner="p4-test")
+        practice = await runtime.run_turn(resumed.turn_id, owner="p4-test")
+        self.assertEqual(practice.status.value, "waiting", practice.result)
+        self.assertIn("出队", practice.wait.prompt)
+        self.assertIn("A", practice.wait.prompt)
+        # 学生作答后由确定性演算判分，不再调用协调者。
+        answered = await runtime.resume_wait(
+            101, practice.wait.wait_id,
+            ResumeRuntimeWait(request_id="vague-answer", answer="C"),
+        )
+        done = await runtime.run_turn(answered.turn_id, owner="p4-test")
         self.assertEqual(done.status.value, "finished", done.result)
-        # 恢复回合直接执行等待问题里的图，不再调用协调者。
         self.assertEqual(len(self.coordinator.payloads), 1)
         artifact = next(item for item in done.artifacts if item.type == "simulate_example")
         self.assertEqual(artifact.data["algorithm"], "bfs")
+        self.assertTrue(artifact.data["feedback"]["correct"])
+        self.assertIn("回答正确", done.result["text"])
         self.assertEqual(
             artifact.data["graph"]["vertices"], ["A", "B", "C", "D", "E"],
         )
         # 补充答案“可以”不能覆盖原目标。
         saved = await runtime.teaching_state(101, 10)
         self.assertEqual(saved["goal"]["text"], "6.5 最短路径 · 计算单源最短路径长度")
+
+    async def test_resume_demo_intent_keeps_full_demo(self):
+        wait_decision = {
+            "kind": "wait", "strategy": "clarify", "rationale": "确认演示",
+            "wait": {
+                "kind": "approval",
+                "prompt": "需要我用 A-B、A-C、B-D 画一下 BFS 图吗？",
+                "expected_fields": ["approval"],
+            },
+        }
+        runtime = await self.runtime([wait_decision])
+        await self.seed_run()
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="demo-wait",
+            message="画一下 BFS 图",
+            run_id="run-65", section_uid="section-65",
+            command=RuntimeCommand(kind="auto", arguments={}),
+        ))
+        waiting = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(waiting.status.value, "waiting")
+        resumed = await runtime.resume_wait(
+            101, waiting.wait.wait_id,
+            ResumeRuntimeWait(request_id="demo-resume", answer="可以"),
+        )
+        done = await runtime.run_turn(resumed.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        artifact = next(item for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(artifact.data["algorithm"], "bfs")
+        self.assertTrue(artifact.data["steps"])
 
     async def test_explicit_tool_resume_finishes_without_coordinator(self):
         runtime = await self.runtime([])

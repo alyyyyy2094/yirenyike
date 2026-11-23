@@ -72,6 +72,17 @@ _VAGUE_CHOICE = re.compile(
     r"随便|随机|你定|你决定|都可以|都行|按你|用你|用你的例子|来一个|开始吧|"
     r"^好(?:的)?$|^可以$|^同意$|^行$|没问题"
 )
+_PRACTICE_INTENT = re.compile(r"做一道|做题|练习题|出题|带你做|带我|练习|题目")
+_DEMO_INTENT = re.compile(r"画|演示|演算|图示|过程|步骤")
+
+
+def _choice_intent(text: str) -> str:
+    """区分“出题带练”和“演示画图”；两者都没有时返回空。"""
+    if _PRACTICE_INTENT.search(text) and not _DEMO_INTENT.search(text):
+        return "practice"
+    if _DEMO_INTENT.search(text):
+        return "demo"
+    return ""
 _DEFAULT_DRAWINGS: dict[str, dict[str, Any]] = {
     "bfs": {
         "algorithm": "bfs",
@@ -460,6 +471,12 @@ class P4TeachingRuntime(TeachingRuntime):
                         teaching.goal.text,
                     ]))
                 if drawing:
+                    source_intent = _choice_intent(f"{source_message} {answer}")
+                    intent = source_intent or _choice_intent(wait_prompt)
+                    if intent == "practice":
+                        practice = await self._practice_wait_state(turn, state, drawing)
+                        if practice is not None:
+                            return practice
                     state = {**state, "resume": None, "explicit_command": True}
                     decision = self._tool_decision("simulate_example", drawing, state)
                     return await self._decision_state(turn, state, decision)
@@ -642,6 +659,45 @@ class P4TeachingRuntime(TeachingRuntime):
     async def _personalization_enabled(self, student: int) -> bool:
         preference = await self.db.get(UserPreference, student)
         return not (preference is not None and preference.personalization is False)
+
+    async def _practice_wait_state(
+        self, turn, state: RuntimeGraphState, drawing: dict[str, Any],
+    ) -> RuntimeGraphState | None:
+        """学生选择“由我出题”时，先给题并等待作答，不直接展示完整步骤。"""
+        from app.services.learning_tool_service import ExampleInput, simulate_example
+
+        base = {**drawing, "mode": "practice"}
+        challenges = ("next_vertex", None) if drawing.get("algorithm") == "bfs" else (None,)
+        result = None
+        arguments = base
+        for challenge in challenges:
+            candidate = dict(base)
+            if challenge:
+                candidate["challenge"] = challenge
+            try:
+                result = simulate_example(ExampleInput.model_validate(candidate))
+                arguments = candidate
+                break
+            except Exception:
+                result = None
+        if not result or not result.get("question"):
+            return None
+        prompt = f"{result.get('description') or ''}\n\n{result['question']}".strip()
+        decision = TeachingDecision(
+            kind="wait", strategy="practice",
+            rationale="学生选择由我出题，先给题等待作答。",
+            expected_observation="学生提交当前题的预测答案。",
+            wait=WaitDirective(
+                kind="learner_answer", prompt=prompt[:500],
+                expected_fields=["prediction"],
+                binding={
+                    "tool": "simulate_example",
+                    "arguments": arguments,
+                    "missing": ["prediction"],
+                },
+            ),
+        )
+        return await self._apply_decision(turn, state, decision)
 
     @staticmethod
     def _clarification_wait(message: str) -> WaitDirective:
@@ -833,6 +889,10 @@ class P4TeachingRuntime(TeachingRuntime):
                     "expected_fields": decision.wait.expected_fields,
                     "evidence_refs": decision.evidence_refs,
                     "source_message": str(state.get("message") or "")[:400],
+                    **{
+                        key: value for key, value in (decision.wait.binding or {}).items()
+                        if key in {"tool", "arguments", "missing"}
+                    },
                 },
             })
         if decision.kind == "tool" and decision.action:
