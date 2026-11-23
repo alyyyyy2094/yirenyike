@@ -1,6 +1,6 @@
 # 更新日志
 
-- docs（2026-11-23）：新增[教学 Agent Capability 层与意图路由完整改善计划](docs/plans/一人一课-教学Agent-Capability层与意图路由完整改善计划-2026-11-23.md)，明确 7 个核心 Capability（tutor/practice/demo/diagnose/plan/review/task）+ 2 个可选（reading/exam）、显式/auto 路由、practice/demo 分离、ask_user 选项优先+自由输入兜底、随机示例默认推荐、图/树/链表画布与数组/栈队列/散列/矩阵表格覆盖 47 小节/26 方法的可视化输入、明确数据解析保留与 P0～P4 阶段；同步计划索引、文档导航与 Agent 交接。计划未实施，当前代码仍为单入口加正则兜底。
+- docs（2026-11-23）：新增[教学 Agent Capability 层与意图路由完整改善计划](docs/plans/一人一课-教学Agent-Capability层与意图路由完整改善计划-2026-11-23.md)，明确 7 个核心 Capability（tutor/practice/demo/diagnose/plan/review/task）+ 2 个可选（reading/exam）、显式/auto 路由、practice/demo 分离、ask_user 选项优先+自由输入兜底、随机示例默认推荐、图/树/链表画布与数组/栈队列/散列/矩阵表格覆盖 47 小节/26 方法的可视化输入、明确数据解析保留与 P0～P4 阶段；另补 H1～H5 借鉴轨道（统一 envelope/Activity Trace、Mastery 阶段与题型评分、Trace Memory/多阶段出题、运行时可靠性与安全引用、Visualize/阅读/资源/评测）；同步计划索引、文档导航与 Agent 交接。计划未实施，当前代码仍为单入口加正则兜底。
 
 - fix（2026-11-23）：修复教学运行时等待恢复把补充答案显示成 AI、追问无响应和旧目标串台：恢复回合继承 `_runtime_version`，不再落到 P3 回显答案；无任务的新消息清理旧草稿目标，恢复回合跳过目标解析；学生说“随机/你定/可以”时先按意图生成练习题并等待作答，画图/演示才直接展示步骤，作答后显示“回答正确/不正确”反馈；泛化“带我做一道 BFS 题”不误锁 6.5；`validate_strategy` 错误统一走修复/澄清兜底；前端恢复输入显示为“你”并拦截答案回显。P4 定向 35 项、后端全量 1297 项/1 跳过、Agent 227、前端 291 项、`vue-tsc` 与构建通过；真实 HTTP 与页面走查 BFS 追问 5 步，测试回合已清理。
 

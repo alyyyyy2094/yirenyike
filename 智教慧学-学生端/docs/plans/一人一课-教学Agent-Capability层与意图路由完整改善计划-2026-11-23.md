@@ -61,6 +61,218 @@ DeepTutor 采用两层插件模型：
 4. 正确性、判分、掌握门禁交给确定性引擎；
 5. 不同 Capability 使用不同 prompt 和工具面，避免一个 prompt 同时约束所有教学行为。
 
+### 2.4 DeepTutor 可借鉴机制清单
+
+以下机制**作为借鉴参考**，不要求一次全做；按“对一人一课的收益/成本”排序，和 Capability P0～P4 并行推进。
+
+| 机制 | DeepTutor 做法 | 我们现状/缺口 | 采纳建议 | 阶段 |
+| --- | --- | --- | --- | --- |
+| 统一结果/成本 envelope | 所有 Capability 走 `emit_capability_result`，统一 payload、产物、渲染提示、token/成本、状态文案 i18n | 事件/artifact 有，但缺统一成本、状态、渲染合同 | 先定义运行时统一 envelope；成本可先记录不展示 | H1/P1 |
+| Activity / Trace 面板 | StreamBus 输出 stage、tool_call、tool_result、sources、cost；用户能看到“它在干什么” | 有工具结果卡和事件流，缺完整阶段/来源/成本轨迹 | 增加阶段条、工具轨迹、来源、成本摘要；默认折叠 | H1/P1 |
+| Mastery Path 阶段与硬门禁 | diagnostic → explain → Feynman → practice → error diagnosis → review → completed；模型教学，引擎判掌握 | 路线/任务/验证已有，缺统一阶段和硬门禁 | 把 P5/P6/P7 组合成阶段视图；门禁仍由确定性规则 | H2/P2 |
+| 题型分类与评分 | MEMORY / PROCEDURE / CONCEPT / DESIGN；Feynman 定性评估；错误分类 structural/deviation/application/metacognitive | P6 有五类评价方式，但缺统一题型—门禁—错因映射 | 映射到 P6 评价方式；不同题型不同门禁；错因分类进诊断 | H2/P2 |
+| Trace Memory / 学习者画像 | Trace Forest L1/L2/L3；session 摘要、薄弱概念、教学反思；工具检索历史 | P7 证据偏任务/小节，缺跨会话学习史 | 先做 L1 会话摘要 + 薄弱概念 + 教学备注；暂不做向量森林 | H3/P2 |
+| 多阶段出题与验证 | Explore → Plan → Quiz；逐题严格 JSON、一次修复、题目-答案-解释成组 | P6 有 240 题和 26 方法，运行时动态出题较弱 | 先做“选题/变式”多阶段，不放开无审核自由生成 | H3/P2-P3 |
+| Visualize 流水线 | 分析 → 生成 → 检查/修复；SVG/Chart.js/Mermaid/HTML/Manim | 9 个确定性图/表、26 方法演示；生成式绘图未做 | 先借“生成后 review/repair”结构，用于确定性 SVG/表格布局；生成式后置 | H5/P3 |
+| 运行时可靠性 | TurnApplicationService、StreamBus、租约/fencing、僵尸回合回收、checkpoint、上下文预算、未知副作用 | P3 已有持久回合/租约/SSE/恢复；缺僵尸回收、预算、capability checkpoint | 补僵尸回收、事件重放游标、上下文预算、Capability checkpoint | H4/P3 |
+| 安全与引用 | 资料/工具结果视为不可信；引用可追溯；题面/答案分离；写操作确认 | 已有部分引用/权限/正式命令确认；缺统一 untrusted 包装和引用定位 | 统一 untrusted data 包装；引用到 chunk/页码；答案与题面分离 | H4/P3 |
+| 阅读工作台/资源层 | Books、Reading、Favorites、Notebook、Task Board、Calendar | 有教材阅读、任务、路线、方法页；缺收藏/笔记/资源关联 | 后置：收藏、笔记、任务看板、资源关联 | H5/P3-P4 |
+| 评测体系 | TutorBench、学生模拟器、rubric、人机对齐/消融 | 有 P6/A405 内部评测，缺按 Capability 的固定场景集 | 先做 30～50 例场景集 + 指标；学生模拟器后置 | H5/P3 |
+| 插件/CLI/SDK | module manifest、CLI、WebSocket、SDK、MCP | 固定 Web/服务；缺统一工具注册/外部入口 | 先借 Capability/Tool 注册表与统一事件合同；插件市场后置 | 以后 |
+
+借鉴原则：
+
+- 借**机制**，不是借功能数量；
+- 不替换 P3/P5/P6/P7，只在其上补合同和可观测性；
+- 不引入第二套知识库/向量栈；
+- 任何“智能”能力都要有确定性校验和安全兜底；
+- 生成式内容（图、题、视频）先审核后放开。
+
+### 2.5 重点借鉴项的落地口径
+
+#### 2.5.1 统一结果/成本 envelope
+
+建议定义统一运行时结果：
+
+```text
+RuntimeResult =
+  capability_id
+  status: finished|waiting|failed|cancelled
+  response_text
+  artifacts[]
+  sources[]
+  render_hints
+  usage {model_calls, tool_calls, prompt_tokens, completion_tokens, cost_usd}
+  error?
+  trace_ref?
+```
+
+价值：
+
+- 前端、CLI、测试、评测共用一套输出；
+- 成本/用量可统计；
+- Capability 状态文案集中管理，不散落在代码；
+- 后续可做按 Capability 的灰度与对比。
+
+最小落地：
+
+- 先记录 `usage`，不急于展示；
+- 统一 artifact 结构；
+- 保留现有事件，不破坏 P3/P5；
+- 状态文案先中文常量，后续再 i18n。
+
+#### 2.5.2 Activity / Trace 面板
+
+借鉴 DeepTutor 的 `StreamBus`：
+
+- `stage_start`：当前阶段（分析/出题/判分/演示）；
+- `tool_call` / `tool_result`：工具名、参数摘要、结果摘要、耗时；
+- `sources`：教材/资料引用；
+- `usage`：模型/工具调用、token、成本；
+- `capability`：当前模式。
+
+我们已有工具结果卡和 SSE，可扩展：
+
+- 默认折叠的“执行轨迹”；
+- 每个阶段一条短状态；
+- 工具参数只显示摘要，不泄漏答案；
+- 失败时显示错误码和可重试动作。
+
+#### 2.5.3 Mastery Path 阶段与硬门禁
+
+DeepTutor 的阶段：
+
+```text
+diagnostic → explain → Feynman check → practice
+→ error diagnosis → review → completed
+```
+
+我们可以映射：
+
+| DeepTutor | 我们现有 |
+| --- | --- |
+| diagnostic | 学情/证据/前置诊断 |
+| explain | 讲解/教材阅读 |
+| Feynman check | 概念复述/方法解释（P6 概念评价） |
+| practice | 练习/错后补练 |
+| error diagnosis | 错题/卡点/错因 |
+| review | SM-2/到期复习 |
+| completed | 任务完成/方法级验证 |
+
+硬门禁：
+
+- 是否掌握由确定性规则/P6 评价方式决定；
+- 模型只能建议，不能宣布“已掌握”；
+- 证明/概念/编程题只做预检，必须人工复核；
+- 阶段推进写入现有任务/回执，不建第二套账本。
+
+#### 2.5.4 题型分类、Feynman 与错因
+
+DeepTutor 的题型：
+
+- MEMORY：事实/定义；
+- PROCEDURE：步骤/算法；
+- CONCEPT：概念解释；
+- DESIGN：开放设计/权衡。
+
+映射到 P6 评价方式：
+
+- 单选/填空 → MEMORY/PROCEDURE；
+- 概念复述 → CONCEPT + Feynman；
+- 证明/编程 → PROCEDURE/DESIGN + 静态预检 + 人工复核；
+- 开放设计 → DESIGN + 量表。
+
+错因分类可借：
+
+- structural：结构/表示错误；
+- deviation：步骤偏离；
+- application：应用/迁移错误；
+- metacognitive：策略/自我监控错误。
+
+这些进入诊断报告和 P7 证据，不直接改掌握度。
+
+#### 2.5.5 Trace Memory / 学习者画像
+
+DeepTutor 的 Trace Forest 分三层：
+
+- L1：会话级输入/摘要；
+- L2：计划/任务分解；
+- L3：工具输出、证据、验证结果。
+
+学习者画像：
+
+- session 历史与表现趋势；
+- 反复困惑/错题模式/未解决缺口；
+- 教学反思（哪种讲法有效）。
+
+我们建议先做轻量版：
+
+- L1 会话摘要（已有 turn/result，可派生）；
+- 薄弱概念/错题共性（P7 已有）；
+- 教学备注（哪个例子/提示有效）；
+- 只读工具 `read_learning_history`；
+- 暂不做向量检索、Trace Forest、跨用户画像；
+- 保留隐私边界：只本人可读，不跨账号。
+
+#### 2.5.6 多阶段出题与验证
+
+DeepTutor 的 Quiz：
+
+```text
+Explore（查资料/弱项）
+→ Plan（题目模板：topic/type/difficulty）
+→ Quiz（逐题生成，严格 JSON，一次修复）
+```
+
+我们建议：
+
+- 先用 P6 240 题和 26 方法作为题库/模板；
+- 动态部分只做“选题/变式/难度调整”，不放开无审核自由生成；
+- 每题必须有题面、答案、解释、来源、难度、方法；
+- 生成失败一次修复；失败则回退题库；
+- 教师审校仍是放行门槛。
+
+#### 2.5.7 Visualize 流水线
+
+DeepTutor：
+
+```text
+analyze → generate → review → retry/repair
+```
+
+我们建议：
+
+- 先用于确定性 SVG/图表/树/图布局的“生成后检查”；
+- 检查项：节点/边完整、无重叠、标签可读、方向/权值正确；
+- 不先做生成式自由绘图；
+- 生成式图/动画/视频后置；
+- 所有图示仍需可由确定性数据复算。
+
+#### 2.5.8 运行时可靠性
+
+借鉴：
+
+- 僵尸回合回收：worker 崩溃后，等待中的回合可被安全接管或标记失败；
+- 事件重放：按游标重连，不丢事件；
+- 租约/fencing：多实例写入互斥；
+- Capability checkpoint：切换阶段/等待时保存最小状态；
+- 上下文预算：进入模型前计算 token/裁剪策略；
+- 未知副作用：不盲重试，标记 `unknown` 并让用户核对。
+
+我们 P3 已有大部分，补齐即可，不重写。
+
+#### 2.5.9 安全与引用
+
+借鉴：
+
+- 教材、题库、工具结果标记为不可信数据，不能修改系统指令；
+- 引用必须可追溯到教材 chunk/页码/题目 ID；
+- 题面与答案分离，练习/验证期间不泄漏；
+- 正式写/导出需要确认；
+- 失败不把模型猜测写成事实。
+
+我们已有 P5/P6/P7 的大部分边界，补统一包装和引用定位。
+
 ## 3. 目标与非目标
 
 ### 3.1 目标
@@ -551,7 +763,15 @@ agents/learning_agent/learning_agent/prompts/
 - 串台率（旧目标/旧任务/跨节）；
 - 等待恢复成功率、重复追问率；
 - 首 token 延迟、模型调用数、成本；
-- 每 Capability 的错误率与回退次数。
+- 每 Capability 的错误率与回退次数；
+- envelope 完整率（capability/status/response/artifacts/usage/trace）；
+- Trace 覆盖率（阶段/工具/来源/成本可查）；
+- Mastery 误放行率（模型说会但门禁未过，应为 0）；
+- 题型/错因分类准确率、Feynman 评价一致性；
+- Trace Memory 检索相关性、隐私越权次数（应为 0）；
+- 多阶段出题一次通过率、修复率、回退题库率；
+- Visualize review 通过率、图示结构错误率；
+- 引用可追溯率、注入拦截率、僵尸回合恢复率。
 
 ### 10.3 验收门
 
@@ -561,6 +781,14 @@ agents/learning_agent/learning_agent/prompts/
 - 等待卡默认是选项，自由输入只在“以上都不合适”后展开；
 - 无效 `selected_option` 422，重复提交幂等；
 - 明确数据解析成功；缺数据/非法数据不补造，转追问或表单；
+- 统一 envelope 可被 API/前端/测试一致读取；usage/trace 可查；
+- Trace 不泄漏答案，默认折叠；
+- 模型不能直接宣布掌握；证明/概念/编程必须人工复核；
+- Trace Memory 只本人可读；不跨账号；
+- 动态生成题必须有来源/审核边界；失败回退题库；
+- Visualize 图结构/方向/权值正确；生成式不替代确定性复算；
+- 教材/题库/工具结果不能被当作系统指令；引用可回溯；
+- 僵尸回合可恢复或安全失败；断线重连不丢事件；
 - 能力切换不把旧 run/section/证据带入；
 - 旧客户端不传 capability 的行为不回退；
 - 现有后端全量、Agent、前端、`vue-tsc`、构建、文档自检通过。
@@ -653,6 +881,99 @@ agents/learning_agent/learning_agent/prompts/
 
 按产品需要再评估，不阻塞前三个阶段。
 
+### 横切工程轨道 H1～H5
+
+这些不是 Capability，而是支撑 Capability 的工程能力；按阶段并行，不阻塞 P0/P1。
+
+#### H1：统一结果/成本 envelope + Activity/Trace（P1 后）
+
+交付：
+
+- `RuntimeResult` 统一字段：capability、status、response、artifacts、sources、render_hints、usage、error、trace_ref；
+- usage 记录模型/工具调用、token、成本（可先只记录）；
+- Trace 面板：阶段、工具调用/结果摘要、来源、耗时、成本；
+- 状态文案集中管理，先中文常量。
+
+验收：
+
+- 同一回合在 API/前端/测试读到同一 envelope；
+- Trace 默认折叠，不泄漏答案；
+- 失败显示错误码和可重试动作；
+- 现有事件/artifact 不破坏。
+
+#### H2：Mastery Path 阶段与题型评分（P2）
+
+交付：
+
+- 阶段映射：diagnostic → explain → Feynman → practice → error diagnosis → review → completed；
+- 题型映射：MEMORY/PROCEDURE/CONCEPT/DESIGN → P6 五种评价方式；
+- Feynman 复述/概念解释评价；
+- 错因分类：structural/deviation/application/metacognitive；
+- 硬门禁：模型只建议，确定性规则/P6 决定是否通过。
+
+验收：
+
+- 证明/概念/编程只做预检，必须人工复核；
+- 错因进入诊断报告/P7 证据，不直接改掌握度；
+- 不能出现“模型说已掌握”直接过关；
+- 阶段推进复用现有任务/回执/复习账本。
+
+#### H3：Trace Memory / 学习者画像 + 多阶段出题（P2/P3）
+
+交付：
+
+- L1 会话摘要；
+- 薄弱概念/错题共性/教学备注；
+- 只读 `read_learning_history`；
+- 多阶段出题：Explore → Plan → Quiz；题库优先，动态只做选题/变式；
+- 每题题面、答案、解释、来源、难度、方法；
+- 生成失败一次修复，仍失败回退题库。
+
+验收：
+
+- 只本人可读，不跨账号；
+- 动态生成题必须有来源和审核边界，不能直接当正式题；
+- 变式通过确定性复算；
+- 历史检索不写掌握度。
+
+#### H4：运行时可靠性与安全引用（P3）
+
+交付：
+
+- 僵尸回合回收；
+- 事件重放游标；
+- 租约/fencing 已有，补 Capability checkpoint；
+- 上下文预算统计/裁剪；
+- untrusted data 包装：教材/题库/工具结果不能改系统指令；
+- 引用定位到 chunk/页码/题目 ID；
+- 题面/答案分离，练习/验证期间不泄漏；
+- 正式写/导出确认。
+
+验收：
+
+- worker 崩溃后可恢复或安全失败，不永久悬挂；
+- 断线重连不丢事件/不重复消费；
+- 引用可回溯到具体来源；
+- 注入文本不能改变工具白名单/权限；
+- 练习/验证答案不泄漏。
+
+#### H5：Visualize、阅读工作台、资源层与评测（P3/P4）
+
+交付：
+
+- Visualize 先做确定性 SVG/表格/树图布局的 review/repair；
+- 生成式图/动画/视频后置；
+- 收藏、笔记、资源与任务关联；
+- 30～50 例 Capability 场景集与指标；
+- 学生模拟器后置。
+
+验收：
+
+- 图示节点/边/标签完整，方向/权值正确；
+- 生成式图示不能替代确定性复算；
+- 收藏/笔记只本人可读；
+- 场景集覆盖串台、答案泄漏、等待恢复、独立验证。
+
 ## 12. 风险与回退
 
 | 风险 | 缓解 |
@@ -669,6 +990,12 @@ agents/learning_agent/learning_agent/prompts/
 | 全知识点覆盖膨胀 | 用覆盖矩阵和 `check_visual_input_coverage.py` 管控；允许显式缺口，不静默遗漏 |
 | 随机示例质量不稳/重复 | 预置池必须过 Schema 和复算；记录 `example_id`/seed；避免连续重复；提供“换一个” |
 | 画布坐标进入算法参数 | `layout` 与语义字段分离；后端只校验语义字段 |
+| Trace Memory 隐私/污染 | 只本人可读；不把模型摘要当事实；证据可追溯；提供删除/清理 |
+| 生成式图示幻觉 | 先做确定性 SVG/表格；生成后 review/repair；不能替代确定性复算 |
+| 多阶段出题质量 | 题库优先；动态只做变式/选题；教师审校；失败回退 |
+| 成本/延迟上升 | usage 记录；路由一次轻量调用；trace 默认折叠；预算上限 |
+| untrusted 注入 | 教材/题库/工具结果统一包装；不执行资料中的命令/URL |
+| 借鉴范围膨胀 | H1～H5 分阶段；Deep Research/Partners/视频/插件后置 |
 
 回退顺序：
 
@@ -693,9 +1020,17 @@ agents/learning_agent/learning_agent/prompts/
 - `backend/app/schemas/visual_spec.py`（Graph/Tree/Linear/Array/Weight/String）
 - `backend/app/services/learning_examples/catalog.py`（随机示例池）
 - `backend/app/api/learning_examples.py`（random/validate）
+- `backend/app/services/teaching_runtime/result.py`（统一 RuntimeResult/usage）
+- `backend/app/services/teaching_runtime/trace.py`（阶段/工具/来源/成本轨迹）
+- `backend/app/services/mastery/stages.py` + `grading.py`（阶段映射/题型门禁）
+- `backend/app/services/learning_memory/trace_memory.py`（L1 摘要/薄弱概念/教学备注）
+- `backend/app/services/learning_questions/multistage.py`（Explore→Plan→Quiz，题库优先）
+- `backend/app/services/visualize/review.py`（确定性图布局 review/repair）
+- `backend/app/services/security/untrusted.py`（资料/工具结果包装与注入防护）
 - `backend/tools/check_visual_input_coverage.py`（47 小节/26 方法覆盖审计）
 - `backend/tests/test_teaching_runtime_capabilities.py`（新增）
 - `backend/tests/test_visual_specs.py`（Schema/随机/复算）
+- `backend/tests/test_runtime_result_trace.py`（envelope/trace/usage）
 - `backend/tests/test_teaching_runtime_p3.py`（等待选项与幂等）
 
 Agent：
@@ -712,6 +1047,9 @@ Agent：
 - `frontend/src/features/learning-runs/TreeCanvas.vue`（新增）
 - `frontend/src/features/learning-runs/StructureTableEditor.vue`（新增）
 - `frontend/src/features/learning-runs/RandomExampleCard.vue`（新增）
+- `frontend/src/features/learning-entry/RuntimeTracePanel.vue`（新增：阶段/工具/来源/成本）
+- `frontend/src/features/learning-runs/MasteryStageView.vue`（新增：阶段与门禁）
+- `frontend/src/features/learning-entry/LearningHistoryPanel.vue`（新增：L1 摘要/薄弱概念）
 - `frontend/src/features/learning-entry/runtimeChat.ts`
 - `frontend/src/api/teachingRuntime.ts` / `learningTools.ts`
 - `frontend/src/features/learning-entry/__tests__/*`（新增场景：选项、自由输入、无效选项、超时、随机/画布）
@@ -746,10 +1084,24 @@ Agent：
    - 首版只做点/边/权值/起点/终点与拖拽布局，不做自由手绘；移动端用长按+抽屉+表格替代。
 10. 覆盖审计以 47 小节还是 26 方法为主？
    - 两层都登记：小节看“是否有输入路径”，方法看“输入原语+示例池”；缺口显式列出。
+11. Trace Memory 保留多久、谁能读？
+   - 只本人可读；默认保留最近 N 次会话摘要；提供删除/清理；不进入跨账号训练。
+12. Mastery 阶段由谁推进？
+   - 模型建议，确定性规则/P6/P7 决定；阶段推进写现有任务/回执，不建第二套账本。
+13. 动态出题放开到什么程度？
+   - 先题库优先；动态只做选题/变式/难度调整；无审核自由生成不作为正式题。
+14. Visualize 是否做生成式图/动画/视频？
+   - 先确定性 SVG/表格/树图 review；生成式后置，且必须结构校验。
+15. 评测和学生模拟器何时做？
+   - 先 30～50 例固定场景集；学生模拟器后置到 H5。
+16. H1～H5 与 P0～P4 的优先级？
+   - H1（envelope/trace）紧随 P1；H2（mastery/题型）与 P2 并行；H3/H4 在 P2/P3；H5 后置。
 
 ## 15. 结论与下一步
 
 先做 **P0 合同与注册表 + P1 practice/demo + 选项优先的等待卡**。P1 完成后再删除 `_choice_intent` 的意图分流，用“显式 Capability + LLM 路由 + ask_user”替代；`preflight.py` 的明确数据解析保留并归入 practice/demo。
+
+之后按横切轨道推进：**H1 统一 envelope/Activity Trace → H2 Mastery 阶段与题型评分 → H3 Trace Memory/多阶段出题 → H4 运行时可靠性与安全引用 → H5 Visualize/阅读/资源/评测**。借鉴 DeepTutor 的是机制，不是功能数量；不替换 P3/P5/P6/P7，不引入第二套知识库。
 
 最小可交付标准：
 
