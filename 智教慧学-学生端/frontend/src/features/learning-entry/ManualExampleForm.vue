@@ -228,9 +228,9 @@ function submit() {
 .manual-row select {
   min-width: 0;
   padding: 6px 8px;
-  border: 1px solid var(--aly-border, #313244);
+  border: 1px solid var(--bg-divider);
   border-radius: 7px;
-  background: #11111b;
+  background: var(--bg-content);
   color: inherit;
   font-size: 12px;
 }
@@ -248,7 +248,7 @@ function submit() {
 .manual-add,
 .manual-remove,
 .manual-run {
-  border: 1px solid var(--aly-border, #313244);
+  border: 1px solid var(--bg-divider);
   border-radius: 7px;
   background: transparent;
   color: inherit;
@@ -261,7 +261,7 @@ function submit() {
 .manual-remove:disabled,
 .manual-run:disabled { opacity: .45; }
 .manual-hint { margin: 0; color: var(--text-tertiary); font-size: 10.5px; line-height: 1.5; }
-.manual-error { margin: 0; color: var(--color-danger, #f38ba8); font-size: 11.5px; }
+.manual-error { margin: 0; color: var(--red); font-size: 11.5px; }
 @media (max-width: 520px) {
   .manual-row.weighted { grid-template-columns: 1fr 1fr 58px 38px; }
   .manual-row.tree { grid-template-columns: 1fr 1fr 1fr 38px; }

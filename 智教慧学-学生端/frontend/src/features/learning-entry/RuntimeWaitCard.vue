@@ -77,29 +77,29 @@ function submitFreeText() {
 </template>
 
 <style scoped>
-.runtime-wait-card { border-left: 3px solid #f9e2af; padding: 8px 0 8px 10px; margin: 8px 0; }
+.runtime-wait-card { border-left: 3px solid var(--orange); padding: 8px 0 8px 10px; margin: 8px 0; }
 .runtime-wait-prompt { margin: 0 0 8px; line-height: 1.6; white-space: pre-wrap; }
 .runtime-wait-options { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .runtime-wait-option {
   display: grid; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 10px;
-  border: 1px solid var(--aly-border, #313244); background: rgba(255,255,255,.02);
+  border: 1px solid var(--bg-divider); background: var(--bg-secondary);
   color: inherit; cursor: pointer; min-height: 44px;
 }
-.runtime-wait-option.recommended { border-color: #f5c2e766; background: rgba(245,194,231,.08); }
+.runtime-wait-option.recommended { border-color: var(--accent-border); background: var(--accent-soft); }
 .runtime-wait-option:disabled { opacity: .5; cursor: default; }
 .runtime-wait-option-label { font-size: 13px; font-weight: 600; }
-.runtime-wait-option small { color: var(--aly-muted, #a6adc8); font-size: 11.5px; line-height: 1.45; }
+.runtime-wait-option small { color: var(--text-secondary); font-size: 11.5px; line-height: 1.45; }
 .runtime-wait-free-toggle {
-  margin-top: 7px; padding: 5px 0; border: 0; background: transparent; color: var(--aly-accent, #f5c2e7);
+  margin-top: 7px; padding: 5px 0; border: 0; background: transparent; color: var(--color-primary);
   font-size: 12px; text-align: left; cursor: pointer; text-decoration: underline;
 }
 .runtime-wait-free { display: flex; gap: 8px; margin-top: 8px; }
 .runtime-wait-free input {
   flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px;
-  border: 1px solid var(--aly-border, #313244); background: #11111b; color: inherit;
+  border: 1px solid var(--bg-divider); background: var(--bg-content); color: inherit;
 }
 .runtime-wait-free button {
-  padding: 8px 12px; border-radius: 8px; border: 1px solid var(--aly-border, #313244);
+  padding: 8px 12px; border-radius: 8px; border: 1px solid var(--bg-divider);
   background: transparent; color: inherit;
 }
 @media (max-width: 640px) {

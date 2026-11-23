@@ -64,13 +64,13 @@ function weightLabel(a: string, b: string) {
 <style scoped>
 .shortest-visual svg { display: block; width: min(100%, 400px); margin: auto; }
 .shortest-edge line, .shortest-edge path { stroke: var(--text-secondary, #9299aa); fill: none; stroke-width: 2; }
-.shortest-edge text { fill: var(--text-primary, currentColor); font-size: 16px; paint-order: stroke; stroke: var(--bg-card, #20212a); stroke-width: 4px; }
-.shortest-node circle { fill: var(--bg-card, #252631); stroke: currentColor; stroke-width: 2; }
-.shortest-node.selected circle { fill: #f4b8c7; stroke: #b7657d; }
+.shortest-edge text { fill: var(--text-primary); font-size: 16px; paint-order: stroke; stroke: var(--bg-secondary); stroke-width: 4px; }
+.shortest-node circle { fill: var(--bg-secondary); stroke: currentColor; stroke-width: 2; }
+.shortest-node.selected circle { fill: var(--color-primary); stroke: var(--color-primary); }
 .shortest-node text { fill: currentColor; font-weight: 700; }
-.shortest-node.selected text { fill: #25111a; }
+.shortest-node.selected text { fill: var(--color-on-primary); }
 .shortest-visual select { max-width: 100%; margin: 8px; }
 .shortest-visual table { border-collapse: collapse; margin-block: 12px; }
-.shortest-visual th, .shortest-visual td { border: 1px solid var(--border-color, #777); padding: 6px 12px; }
+.shortest-visual th, .shortest-visual td { border: 1px solid var(--bg-divider); padding: 6px 12px; }
 .shortest-visual details { overflow-x: auto; }
 </style>

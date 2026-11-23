@@ -127,20 +127,20 @@ async function submit(mode: 'practice' | 'demo') {
 .graph-canvas { display: grid; gap: 10px; font-size: 12px; }
 .graph-canvas-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .graph-canvas-grid label { display: grid; gap: 4px; }
-.graph-canvas-grid span { color: var(--aly-muted, #a6adc8); }
+.graph-canvas-grid span { color: var(--text-secondary); }
 .graph-canvas-grid input, .graph-canvas-grid select, .graph-edge-row input {
-  min-width: 0; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--aly-border, #313244);
-  background: #11111b; color: inherit;
+  min-width: 0; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--bg-divider);
+  background: var(--bg-content); color: inherit;
 }
 .graph-canvas-grid label.check { display: flex; align-items: center; gap: 6px; }
 .graph-edges { display: grid; gap: 5px; }
 .graph-edge-head, .graph-edge-row { display: grid; grid-template-columns: 1fr 1fr 0.8fr 28px; gap: 6px; align-items: center; }
-.graph-edge-head { color: var(--aly-muted, #a6adc8); }
-.graph-edge-row button { padding: 5px; border-radius: 6px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
-.graph-add { justify-self: start; padding: 5px 9px; border-radius: 7px; border: 1px dashed var(--aly-border, #313244); background: transparent; color: inherit; }
-.graph-error { margin: 0; color: #f38ba8; }
+.graph-edge-head { color: var(--text-secondary); }
+.graph-edge-row button { padding: 5px; border-radius: 6px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
+.graph-add { justify-self: start; padding: 5px 9px; border-radius: 7px; border: 1px dashed var(--bg-divider); background: transparent; color: inherit; }
+.graph-error { margin: 0; color: var(--red); }
 .graph-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.graph-actions button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
+.graph-actions button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
 .graph-actions button:disabled { opacity: .5; }
-.graph-hint { color: var(--aly-muted, #a6adc8); }
+.graph-hint { color: var(--text-secondary); }
 </style>

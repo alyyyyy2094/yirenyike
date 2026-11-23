@@ -118,13 +118,13 @@ async function submit(mode: 'practice' | 'demo') {
 <style scoped>
 .structure-editor { display: grid; gap: 7px; font-size: 12px; }
 .structure-editor label { display: grid; gap: 4px; }
-.structure-editor span { color: var(--aly-muted, #a6adc8); }
+.structure-editor span { color: var(--text-secondary); }
 .structure-editor input, .structure-editor select {
-  min-width: 0; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--aly-border, #313244);
-  background: #11111b; color: inherit;
+  min-width: 0; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--bg-divider);
+  background: var(--bg-content); color: inherit;
 }
-.structure-error { margin: 0; color: #f38ba8; }
+.structure-error { margin: 0; color: var(--red); }
 .structure-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.structure-actions button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
+.structure-actions button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
 .structure-actions button:disabled { opacity: .5; }
 </style>

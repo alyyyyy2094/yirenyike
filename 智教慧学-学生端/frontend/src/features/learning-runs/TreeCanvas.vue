@@ -84,16 +84,16 @@ async function submit(mode: 'practice' | 'demo') {
 .tree-canvas { display: grid; gap: 8px; font-size: 12px; }
 .tree-head { display: flex; flex-wrap: wrap; gap: 8px; }
 .tree-head label { display: grid; gap: 4px; }
-.tree-head span, .tree-row.head { color: var(--aly-muted, #a6adc8); }
+.tree-head span, .tree-row.head { color: var(--text-secondary); }
 .tree-head input, .tree-head select, .tree-row input {
-  min-width: 0; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--aly-border, #313244);
-  background: #11111b; color: inherit;
+  min-width: 0; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--bg-divider);
+  background: var(--bg-content); color: inherit;
 }
 .tree-rows { display: grid; gap: 5px; }
 .tree-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-.tree-row button, .tree-rows > button { justify-self: start; padding: 5px 9px; border-radius: 7px; border: 1px dashed var(--aly-border, #313244); background: transparent; color: inherit; }
-.tree-error { margin: 0; color: #f38ba8; }
+.tree-row button, .tree-rows > button { justify-self: start; padding: 5px 9px; border-radius: 7px; border: 1px dashed var(--bg-divider); background: transparent; color: inherit; }
+.tree-error { margin: 0; color: var(--red); }
 .tree-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.tree-actions button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
+.tree-actions button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
 .tree-actions button:disabled { opacity: .5; }
 </style>

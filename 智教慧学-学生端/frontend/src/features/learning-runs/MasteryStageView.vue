@@ -36,8 +36,8 @@ const current = computed(() => {
 
 <style scoped>
 .mastery-stage { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 11.5px; }
-.mastery-stage-item { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--aly-border, #313244); color: var(--aly-muted, #a6adc8); }
+.mastery-stage-item { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--bg-divider); color: var(--text-secondary); }
 .mastery-stage-item.active { border-color: var(--accent-border, #f5c2e766); background: var(--accent-soft, #f5c2e71a); color: var(--color-primary, #f5c2e7); }
-.mastery-stage-item.done { border-color: #a6e3a155; color: #a6e3a1; }
-.mastery-stage small { flex-basis: 100%; color: var(--aly-muted, #a6adc8); }
+.mastery-stage-item.done { border-color: var(--green); color: var(--green); }
+.mastery-stage small { flex-basis: 100%; color: var(--text-secondary); }
 </style>

@@ -63,11 +63,11 @@ defineExpose({ load, example })
 
 <style scoped>
 .random-example { display: grid; gap: 6px; font-size: 12px; }
-.random-example-hint, .random-example-tags { margin: 0; color: var(--aly-muted, #a6adc8); }
-.random-example-error { margin: 0; color: #f38ba8; }
+.random-example-hint, .random-example-tags { margin: 0; color: var(--text-secondary); }
+.random-example-error { margin: 0; color: var(--red); }
 .random-example-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-.random-example-head span { color: var(--aly-muted, #a6adc8); font-size: 11px; }
+.random-example-head span { color: var(--text-secondary); font-size: 11px; }
 .random-example-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.random-example-actions button { padding: 6px 10px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
+.random-example-actions button { padding: 6px 10px; border-radius: 7px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
 .random-example-actions button:disabled { opacity: .5; }
 </style>

@@ -67,7 +67,7 @@ defineExpose({ load })
 .learning-history-panel { display: grid; gap: 6px; font-size: 12px; }
 .learning-history-panel h4 { margin: 4px 0 2px; font-size: 12px; }
 .learning-history-panel ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
-.learning-history-hint { margin: 0; color: var(--aly-muted, #a6adc8); }
-.learning-history-error { margin: 0; color: #f38ba8; }
-.learning-history-panel button { justify-self: start; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--aly-border, #313244); background: transparent; color: inherit; }
+.learning-history-hint { margin: 0; color: var(--text-secondary); }
+.learning-history-error { margin: 0; color: var(--red); }
+.learning-history-panel button { justify-self: start; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
 </style>
