@@ -19,6 +19,7 @@ class TeachingStepInput(BaseModel):
     course_id: int = Field(gt=0)
     section_uid: str | None = Field(default=None, max_length=160)
     capability: Literal["tutor", "practice", "demo", "diagnose", "plan", "review", "task"] = "tutor"
+    capability_label: str = Field(default="", max_length=40)
     message: str = Field(default="", max_length=4000)
     last_observation: dict = Field(default_factory=dict)
     teaching_state: dict = Field(default_factory=dict)

@@ -24,7 +24,7 @@
 | 项 | 结果 |
 | --- | --- |
 | Agent 单元测试 | **230 通过**（新增 capability router/prompt 3 项） |
-| 后端 Capability 专项 | **10 通过**（显式/auto/等待选项/随机示例/practice/demo/禁用回退/API） |
+| 后端 Capability 专项 | **11 通过**（显式/auto/等待选项/随机示例/practice/demo/禁用回退/API） |
 | 后端 P4 回归 | **35 通过**（含 4 个子测试） |
 | 后端 P3/P5/API/合同回归 | **47 通过** |
 | 后端全量 | **1316 通过 / 1 跳过 / 558 子测试** |
@@ -70,6 +70,7 @@
 - 选 `change_example` → 新 `example_id` 为 `graph-bfs-discovery-01`，未连续重复；
 - 选 `demo` → 状态 `finished`、能力 `demo`、BFS 产物带完整步骤，结果 `trace` 6 条、`usage.tool_calls=1`；
 - **画布输入**：`visual_spec` 图（A-B、A-C、B-D、C-D，起点 A）进入 practice → 等待题面；作答 `ABCD` → `finished`，`feedback.correct=true`，`result.trace` 5 条，作答前无步骤；
+- **短追问上下文回归**：先 `demo` 演示最短路径（目标范围 6.5），再发 `相关资料呢` + `auto` → 路由 `tutor` 且 `needs_clarification=false`，**不再弹“先讲解/出题/演示/诊断”四选一**；教学状态未按新草稿清空，目标范围仍为 6.5，协调者调用 `read_visible_source` 返回教材资料，回合 `finished`。修复两处根因：① tutor 的低置信度/需澄清不再强制模式选择；② 无任务短追问不触发清空教学状态；同时补齐 Agent `TeachingStepInput.capability_label`，避免 `/teaching/step` 因额外字段 422 导致 `MODEL_UNAVAILABLE`；
 - 以上测试回合已通过 `DELETE /turns/{id}` 清理，演示学生 66 的教学状态已重置为空；未执行任何正式写动作。
 - 未验证：真实模型 30～50 例盲评、路由误判率/成本、目标生产多实例/弱网/真机。
 

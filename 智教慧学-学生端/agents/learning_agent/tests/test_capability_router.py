@@ -32,6 +32,8 @@ class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
         system = fake.complete.await_args.args[0][0]["content"]
         self.assertIn("只判断", system)
         self.assertIn("practice", system)
+        self.assertIn("相关资料", system)
+        self.assertIn("needs_clarification=false", system)
 
     async def test_router_rejects_unknown_capability(self):
         fake = AsyncMock()
@@ -52,9 +54,18 @@ class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
             "kind": "respond", "strategy": "explain", "reply": "讲解。",
         }), 1, 1)
         inputs = TeachingStepInput(
-            student_id="101", course_id=10, capability="practice", message="带我做题",
+            student_id="101", course_id=10, capability="practice",
+            capability_label="出题带练", message="带我做题",
         )
         await decide_teaching_step(self.settings, inputs, fake)
         system = fake.complete.await_args.args[0][0]["content"]
         self.assertIn("当前能力：practice", system)
         self.assertIn("禁止输出完整步骤", system)
+
+    def test_backend_payload_with_capability_label_is_accepted(self):
+        inputs = TeachingStepInput.model_validate({
+            "student_id": "101", "course_id": 10, "capability": "tutor",
+            "capability_label": "讲解", "message": "相关资料呢",
+            "teaching_state": {}, "available_actions": [],
+        })
+        self.assertEqual(inputs.capability_label, "讲解")

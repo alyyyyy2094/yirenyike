@@ -85,6 +85,11 @@ def _hash(payload: dict[str, Any]) -> str:
 
 _GENERIC_PRACTICE = re.compile(r"带我做|带我学|来一道|做一道|练一道|出.*题|给.*题")
 _SECTION_CODE = re.compile(r"\d+\.\d+")
+# 短追问延续上一轮主题，不按“新草稿目标”清空教学状态；只影响上下文连续性。
+_FOLLOWUP = re.compile(
+    r"^(?:那|这|它|其中|还有|然后|所以|为什么|怎么|如何|具体|相关|资料|来源|"
+    r"例子|继续|再|那如果|如果|真的|可以|好|嗯|对|是|有|能|呢|吗)"
+)
 _METHOD_HINTS = (
     ("critical_path", re.compile(r"关键路径|aoe", re.I)),
     ("topological", re.compile(r"拓扑", re.I)),
@@ -315,6 +320,7 @@ class P4TeachingRuntime(TeachingRuntime):
             and command_kind == "auto" and message
             and not run_id and not teaching.run_id
             and teaching.goal.status != "confirmed"
+            and not _FOLLOWUP.search(message)
         )
         reset = False
         if run_id:
@@ -643,7 +649,9 @@ class P4TeachingRuntime(TeachingRuntime):
                 port=self.capability_router,
             )
             capability = route.capability if route.safe else "tutor"
-            needs_clarification = not route.safe
+            # tutor 是安全默认：低置信度/需澄清时不要再弹“选模式”，
+            # 让协调者基于上一轮上下文给出具体回答或一个具体追问。
+            needs_clarification = (not route.safe) and route.capability != "tutor"
             source = route.source
             reason = route.reason
         else:

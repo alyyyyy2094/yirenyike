@@ -25,6 +25,7 @@ from app.services.teaching_runtime.capabilities import (
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
+from app.services.teaching_runtime.p4.state import add_evidence, dump_state, load_state
 
 
 class FakeCoordinator:
@@ -39,15 +40,17 @@ class FakeCoordinator:
 
 
 class FakeRouter:
-    def __init__(self, capability: str, confidence: float = 0.9):
+    def __init__(self, capability: str, confidence: float = 0.9,
+                 needs_clarification: bool = False):
         self.capability = capability
         self.confidence = confidence
+        self.needs_clarification = needs_clarification
         self.calls = []
 
     async def route(self, **kwargs):
         self.calls.append(kwargs)
         return {"capability": self.capability, "confidence": self.confidence,
-                "reason": "fixture", "needs_clarification": False}
+                "reason": "fixture", "needs_clarification": self.needs_clarification}
 
 
 class CapabilityRegistryTests(unittest.TestCase):
@@ -159,6 +162,32 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(waiting.wait.allow_free_text)
         self.assertNotIn("步骤", waiting.wait.prompt)
         self.assertNotIn("答案", waiting.wait.prompt)
+
+    async def test_tutor_low_confidence_followup_keeps_previous_context(self):
+        runtime = await self.runtime(FakeRouter("tutor", 0.4, needs_clarification=True))
+        context = await runtime._context(101, 10, lock=True)
+        teaching = load_state(context.teaching_state)
+        teaching.goal.text = "带我复习最短路径算法"
+        teaching.goal.scope = "node:section-63"
+        teaching.goal.status = "draft"
+        add_evidence(teaching, kind="simulate_example", ref="tool:seed",
+                     summary="上一轮演示了 Dijkstra", section_uid="section-63")
+        context.teaching_state = dump_state(teaching)
+        context.teaching_version = 1
+        await self.db.commit()
+        accepted = await self.accept(
+            runtime, request_id="cap-followup", message="相关资料呢",
+            capability="auto", run_id=None, section_uid=None,
+        )
+        done = await runtime.run_turn(accepted.turn_id, owner="cap-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIsNone(done.wait)
+        self.assertEqual(done.capability, "tutor")
+        payload = self.coordinator.payloads[0]
+        self.assertEqual(payload["capability"], "tutor")
+        self.assertEqual(payload["section_uid"], "section-63")
+        self.assertEqual(payload["teaching_state"]["goal"]["text"], "带我复习最短路径算法")
+        self.assertNotIn("你希望我怎么继续", done.result["response_text"])
 
     async def test_choose_random_example_and_change_example(self):
         runtime = await self.runtime(FakeRouter("practice"))

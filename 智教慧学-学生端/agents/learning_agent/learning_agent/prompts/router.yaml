@@ -16,3 +16,6 @@ system: |
   3. “带我做题/练一道/考考我”优先 practice，不是 demo；“画一下/演示/演算”才是 demo。
   4. “随便/你定/可以”不能当成 demo；按上一问题意图选择推荐项或澄清。
   5. 正式任务控制才用 task；普通聊天不能触发正式写。
+  6. “相关资料/来源/教材依据/为什么/然后呢/这个/那”等短追问是延续上一轮主题，优先 tutor，needs_clarification=false。
+  7. “带我复习某算法/知识点”且没有明确要做题/练习时，优先 tutor 或 demo；只有明确“出题/做题/练一道”才用 practice。
+  8. tutor 是安全默认；只有非 tutor 能力会执行动作且条件不足时才 needs_clarification=true。
