@@ -84,11 +84,11 @@ ACTION_CATALOG: dict[str, dict[str, str]] = {
         "arguments": '{"section_uid":"由服务端注入当前小节 UID"}',
     },
     "find_reference": {
-        "description": "检索公开资料索引；只返回来源，不替代具体算例结论。",
-        "arguments": '{"query":"BFS"}',
+        "description": "按主题和可选小节查公开原站入口。引用可见教材正文请用 read_visible_source。",
+        "arguments": '{"query":"中文 B+ 树","section_code":"7.3"}',
     },
     "find_exercise": {
-        "description": "查找已审核的外部练习题型；不计分。",
+        "description": "查找已核对的题型和外部练习入口。外站题不计分。",
         "arguments": '{"section_code":"6.3","method":"bfs"}',
     },
     "simulate_example": {

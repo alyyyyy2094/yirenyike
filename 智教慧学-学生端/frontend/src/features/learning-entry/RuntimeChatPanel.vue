@@ -6,6 +6,7 @@ import {
   streamRuntimeEvents,
   teachingRuntimeApi,
   type RuntimeCommand,
+  type RuntimeMaterial,
   type RuntimeConversation,
   type RuntimeTraceEntry,
   type RuntimeTurnSnapshot,
@@ -25,6 +26,8 @@ import {
   type RuntimeTaskContext,
   type RuntimeToolResult,
 } from './runtimeChat'
+import { fetchOcrResultText, getOcrTaskStatus, submitOcrTask } from '@/api/ocr'
+import { useDocumentLimits } from '@/composables/useDocumentLimits'
 import { getMethod, listMethods, type MethodDetail, type MethodSummary } from '@/api/learningMethods'
 import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vue'
 import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
@@ -67,6 +70,7 @@ interface ChatMessage {
   capability?: string
   trace?: RuntimeTraceEntry[]
   usage?: RuntimeUsage | null
+  suspendedWait?: RuntimeTurnSnapshot
 }
 
 const messages = ref<ChatMessage[]>([])
@@ -94,6 +98,10 @@ let currentStream: AbortController | null = null
 let pendingRequest: { key: string; id: string } | null = null
 let waitRevision: number | undefined
 const draft = ref('')
+const material = ref<RuntimeMaterial | null>(null)
+const materialStatus = ref('')
+const materialBusy = ref(false)
+const { fileError } = useDocumentLimits()
 const kind = ref<RuntimeChatKind>('auto')
 const capabilityState = ref<Record<string, unknown>>({})
 const busy = ref(false)
@@ -103,6 +111,7 @@ const waitPrompt = ref('')
 const waitOptions = ref<RuntimeWaitOption[]>([])
 const waitAllowFreeText = ref(true)
 const waitFreeTextLabel = ref('以上都不合适，自己说')
+const activeWaitSnapshot = ref<RuntimeTurnSnapshot | null>(null)
 const canvasTab = ref<'graph' | 'tree' | 'structure'>('graph')
 const lastStatus = ref('')
 const lastStrategy = ref('')
@@ -291,27 +300,44 @@ async function waitForTurn(turnId: string, expectedScope: number): Promise<Runti
   }
 }
 
+function activateWait(snapshot: RuntimeTurnSnapshot) {
+  if (snapshot.wait?.status !== 'open') return
+  activeWaitSnapshot.value = snapshot
+  waitId.value = snapshot.wait.wait_id
+  waitRevision = snapshot.revision
+  waitPrompt.value = snapshot.wait.prompt || '请补充信息后继续。'
+  waitOptions.value = snapshot.wait.options || []
+  waitAllowFreeText.value = snapshot.wait.allow_free_text ?? true
+  waitFreeTextLabel.value = snapshot.wait.free_text_label || '输入回答'
+}
+
+function pauseWait() {
+  if (busy.value || !activeWaitSnapshot.value || activeWaitSnapshot.value.wait?.kind === 'approval') return
+  const snapshot = activeWaitSnapshot.value
+  if (!messages.value.some(item => item.suspendedWait?.wait?.wait_id === waitId.value)) {
+    add('assistant', waitPrompt.value, undefined, undefined, undefined, undefined, { suspendedWait: snapshot })
+  }
+  waitId.value = ''
+  activeWaitSnapshot.value = null
+}
+
 function present(snapshot: RuntimeTurnSnapshot, activate = true) {
   const reply = extractRuntimeReply(snapshot)
   if (activate) {
     lastStatus.value = runtimeStatusLabel(snapshot.status)
     capabilityState.value = snapshot.capability_state || {}
     lastStrategy.value = snapshot.strategy || ''
-    if (snapshot.wait?.status === 'open') {
-      waitId.value = reply.waitId || ''
-      waitRevision = snapshot.revision
-      waitPrompt.value = reply.waitPrompt || '请补充信息后继续。'
-      waitOptions.value = reply.waitOptions || []
-      waitAllowFreeText.value = reply.allowFreeText
-      waitFreeTextLabel.value = reply.freeTextLabel
-    }
+    activateWait(snapshot)
   }
   if (isPending(snapshot)) return
   if (reply.waiting) {
     if (reply.text && reply.text !== reply.waitPrompt && snapshot.result?.response_text) {
-      add('assistant', reply.text)
+      add('assistant', reply.text, undefined, reply.tool)
     }
-    if (!activate || snapshot.wait?.status !== 'open') add('assistant', reply.waitPrompt)
+    if (!activate || snapshot.wait?.status !== 'open') add('assistant', reply.waitPrompt, undefined,
+      undefined, undefined, undefined, {
+        suspendedWait: snapshot.wait?.status === 'open' && snapshot.wait.kind !== 'approval' ? snapshot : undefined,
+      })
   } else if (reply.error) {
     if (activate) error.value = reply.error
     else add('assistant', reply.error)
@@ -330,7 +356,8 @@ function present(snapshot: RuntimeTurnSnapshot, activate = true) {
 
 async function runCommand(command: RuntimeCommand, label: string, clearDraft = false,
                           visualSpec: Record<string, unknown> | null = null,
-                          forcedCapability?: string, exampleId: string | null = null): Promise<boolean> {
+                          forcedCapability?: string, exampleId: string | null = null,
+                          attachment?: RuntimeMaterial): Promise<boolean> {
   if (busy.value) return false
   if (!props.courseId) {
     error.value = '请先选择课程。'
@@ -346,18 +373,20 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
   try {
     if (!conversation.value || conversation.value === legacy.value) {
       await startConversation(expectedScope)
+      if (attachment && expectedScope === scopeVersion) material.value = { ...attachment }
     }
     if (expectedScope !== scopeVersion) return false
-    const key = JSON.stringify([conversation.value, command, label, visualSpec, forcedCapability, exampleId, props.taskContext?.runId])
+    const key = JSON.stringify([conversation.value, command, label, visualSpec, forcedCapability, exampleId, attachment, props.taskContext?.runId])
     if (pendingRequest?.key !== key) {
       pendingRequest = { key, id: runtimeRequestId('preview-chat') }
-      add('user', label)
+      add('user', attachment ? label + '\n\n附件：' + attachment.name : label)
     }
     const accepted = await teachingRuntimeApi.accept({
       course_id: props.courseId,
       conversation_id: conversation.value,
       request_id: pendingRequest.id,
       message: label,
+      material: attachment,
       capability: forcedCapability || 'auto',
       visual_spec: visualSpec,
       example_id: exampleId,
@@ -372,7 +401,11 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     waitId.value = ''
     waitPrompt.value = ''
     waitOptions.value = []
-    if (clearDraft) draft.value = ''
+    if (clearDraft) {
+      draft.value = ''
+      material.value = null
+      materialStatus.value = ''
+    }
     lastStatus.value = runtimeStatusLabel(accepted.status)
     const snapshot = await waitForTurn(accepted.turn_id, expectedScope)
     if (expectedScope !== scopeVersion) return false
@@ -389,12 +422,71 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
 
 async function send() {
   const content = draft.value.trim()
-  if (!content || historyBusy.value) return
+  if (!content || historyBusy.value || materialBusy.value) return
   if (waitId.value && waitAllowFreeText.value) {
     if (await resumeWait({ selectedOption: null, answer: content })) draft.value = ''
     return
   }
-  await runCommand(runtimeChatCommand(kind.value, content), content, true)
+  const attachment = material.value
+  if (attachment && !attachment.text.trim()) {
+    materialStatus.value = '附件摘录为空，请填入文字或移除附件。'
+    return
+  }
+  await runCommand(runtimeChatCommand(kind.value, content), content, true, null, undefined, null,
+    attachment ? { ...attachment, text: attachment.text.trim() } : undefined)
+}
+
+async function chooseMaterial(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || materialBusy.value || busy.value || waitId.value) return
+  const sourceScope = scopeVersion
+  const extension = file.name.split('.').pop()?.toLowerCase()
+  const kind: RuntimeMaterial['kind'] | undefined = extension === 'csv' ? 'csv'
+    : extension === 'txt' || extension === 'md' ? 'text'
+    : extension === 'pdf' ? 'pdf_ocr'
+    : extension && ['png', 'jpg', 'jpeg', 'webp'].includes(extension) ? 'image_ocr' : undefined
+  if (!kind) {
+    materialStatus.value = '支持文本、Markdown、CSV、PDF 和 PNG、JPEG、WebP 图片。'
+    return
+  }
+  materialBusy.value = true
+  materialStatus.value = '正在读取附件…'
+  try {
+    let extracted: string
+    if (kind === 'text' || kind === 'csv') {
+      if (file.size > 65536) throw new Error('附件过长，请选取需要讨论的段落或表格。')
+      extracted = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()).trim()
+    } else {
+      const problem = fileError(file)
+      if (problem) throw new Error(problem)
+      materialStatus.value = kind === 'pdf_ocr' ? '正在识别 PDF 的第一页…' : '正在识别题图…'
+      const task = await submitOcrTask([file], {
+        lang: 'ch', formula_enable: true, table_enable: true, start_page_id: 0, end_page_id: 0,
+      })
+      const deadline = Date.now() + 120000
+      while (true) {
+        if (sourceScope !== scopeVersion) return
+        const result = await getOcrTaskStatus(task.task_id)
+        if (result.status === 'failed') throw new Error(result.error || '识别失败，可以粘贴题面。')
+        if (result.status === 'completed') break
+        if (Date.now() >= deadline) throw new Error('识别超时，可以粘贴题面继续。')
+        await new Promise(resolve => window.setTimeout(resolve, 2000))
+      }
+      extracted = await fetchOcrResultText(task.task_id)
+    }
+    if (sourceScope !== scopeVersion) return
+    if (!extracted) throw new Error('附件里没有读到文字。')
+    material.value = { kind, name: file.name.replace(/[\r\n]/g, ' ').slice(0, 120), text: extracted.slice(0, 6000) }
+    materialStatus.value = extracted.length > 6000
+      ? '仅载入前 6000 字，请检查范围后发送。'
+      : '请核对摘录，尤其是公式、符号和表格。'
+  } catch (exc) {
+    if (sourceScope === scopeVersion) materialStatus.value = exc instanceof Error ? exc.message : String(exc)
+  } finally {
+    if (sourceScope === scopeVersion) materialBusy.value = false
+  }
 }
 
 function composerEnter(event: KeyboardEvent) {
@@ -488,6 +580,10 @@ async function resumeWait(payload?: { selectedOption: string | null; answer: str
     if (expectedScope !== scopeVersion) return false
     pendingRequest = null
     conversationRevision.value = resumed.revision
+    for (const item of messages.value) {
+      if (item.suspendedWait?.wait?.wait_id === pendingWaitId) item.suspendedWait = undefined
+    }
+    activeWaitSnapshot.value = null
     waitId.value = ''
     waitPrompt.value = ''
     waitOptions.value = []
@@ -517,10 +613,14 @@ function reset() {
   waitOptions.value = []
   waitAllowFreeText.value = true
   waitFreeTextLabel.value = '以上都不合适，自己说'
+  activeWaitSnapshot.value = null
   waitRevision = undefined
   activeTurn.value = null
   activeExecution.value = null
   pendingRequest = null
+  material.value = null
+  materialStatus.value = ''
+  materialBusy.value = false
   lastStatus.value = ''
   formalPending.value = ''
   capabilityState.value = {}
@@ -801,6 +901,9 @@ watch(() => props.taskContext?.attemptId, () => {
           <RuntimeMarkdown v-if="item.role === 'assistant'" :text="item.text" />
           <p v-else>{{ item.text }}</p>
           <small v-if="item.meta">{{ item.meta }}</small>
+          <button v-if="item.suspendedWait && item.suspendedWait.wait?.wait_id !== waitId"
+            type="button" class="runtime-chat-icon" :disabled="busy || !!waitId || !!selectedConversation?.archived_at"
+            @click="activateWait(item.suspendedWait)">回到这题</button>
           <div v-if="item.tool" class="runtime-chat-tool">
             <span class="runtime-chat-tool-kind">工具结果 · {{ item.tool.label }}</span>
             <span v-if="item.tool.sectionName">{{ item.tool.sectionName }}</span>
@@ -811,13 +914,20 @@ watch(() => props.taskContext?.attemptId, () => {
             <span v-if="item.tool.exerciseCount != null">题型：{{ item.tool.exerciseCount }} 条</span>
             <span v-if="item.tool.runCount != null">可续接：{{ item.tool.runCount }} 条</span>
             <span v-if="item.tool.status">状态：{{ item.tool.status }}</span>
+            <ul v-if="item.tool.links?.length" class="runtime-chat-sources">
+              <li v-for="source in item.tool.links" :key="source.url">
+                <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
+                <span v-if="source.publisher"> · {{ source.publisher }}</span>
+                <div v-if="source.guide">{{ source.guide }}</div>
+              </li>
+            </ul>
             <div v-if="item.tool?.type === 'simulate_example' && item.tool.raw" class="runtime-chat-drawing">
               <ShortestPathDrawing v-if="item.tool.graph && item.tool.trace?.length" :graph="item.tool.graph" :trace="item.tool.trace" />
               <ExampleVisual v-else :algorithm="item.tool.algorithm || 'example'" :data="item.tool.raw" compact />
             </div>
           </div>
-          <div v-if="item.method" class="runtime-chat-method">
-            <MethodVisual :detail="item.method" compact />
+          <div v-if="item.method || item.tool?.type === 'demonstrate_method'" class="runtime-chat-method">
+            <MethodVisual :detail="item.method || (item.tool?.raw as unknown as MethodDetail)" compact />
           </div>
           <div v-if="item.linkedList" class="runtime-chat-method">
             <LinkedListVisual :values="item.linkedList" label="单链表" />
@@ -843,16 +953,30 @@ watch(() => props.taskContext?.attemptId, () => {
       :disabled="busy || !!selectedConversation?.archived_at"
       @resume="resumeWait"
     />
+    <button v-if="waitId && activeWaitSnapshot?.wait?.kind !== 'approval'" :disabled="busy"
+      type="button" class="runtime-chat-icon runtime-pause-wait" @click="pauseWait">先放一放</button>
 
     <slot />
 
     <div class="runtime-chat-dock">
       <form class="runtime-chat-composer" @submit.prevent="send">
+        <div v-if="material" class="runtime-material">
+          <label for="runtime-material-excerpt">{{ material.name }}</label>
+          <button type="button" class="runtime-chat-icon" @click="material = null; materialStatus = ''">移除</button>
+          <textarea id="runtime-material-excerpt" v-model="material.text" :disabled="busy" maxlength="6000" rows="4" />
+        </div>
+        <p v-if="materialStatus" class="runtime-material-status" role="status">{{ materialStatus }}</p>
         <div class="runtime-chat-row">
+          <label class="runtime-chat-attachment" title="添加题图或材料" aria-label="添加题图或材料">
+            <span aria-hidden="true">{{ materialBusy ? '…' : '＋' }}</span>
+            <input type="file" accept=".txt,.md,.csv,.pdf,.png,.jpeg,.jpg,.webp"
+              :disabled="busy || materialBusy || historyBusy || !!waitId || !courseId || !!selectedConversation?.archived_at"
+              aria-label="添加题图或材料" @change="chooseMaterial">
+          </label>
           <textarea v-model="draft" :disabled="busy || historyBusy || !courseId || !!selectedConversation?.archived_at" maxlength="4000"
             :placeholder="waitId && waitAllowFreeText ? '回答、补充条件或请我给提示' : '问学习助手：例如“给我一个 BFS 的提示”'"
             aria-label="学习助手输入" rows="1" @keydown.enter.exact="composerEnter" />
-          <button type="submit" :disabled="busy || historyBusy || !draft.trim() || !courseId || !!selectedConversation?.archived_at">发送</button>
+          <button type="submit" :disabled="busy || materialBusy || historyBusy || !draft.trim() || !courseId || !!selectedConversation?.archived_at">发送</button>
         </div>
       </form>
 
@@ -1082,6 +1206,19 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-bubble small { display: block; margin-top: 4px; color: var(--text-secondary, #a6adc8); font-size: 11px; }
 .runtime-chat-tool { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; padding: 6px 9px; border: 1px solid var(--bg-divider, #313244); border-radius: 8px; background: var(--bg-secondary); color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5; }
 .runtime-chat-tool-kind { color: var(--color-primary, #f5c2e7); font-weight: 600; }
+.runtime-chat-sources { flex: 1 1 100%; margin: 4px 0; padding-inline-start: 20px; font-size: 13px; }
+.runtime-chat-sources li + li { margin-top: 6px; }
+.runtime-chat-sources a { color: var(--color-primary); text-decoration: underline; }
+.runtime-material { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.runtime-material textarea { grid-column: 1 / -1; width: 100%; color: inherit; background: var(--bg-secondary); }
+.runtime-material-status { margin: 0 0 6px; color: var(--text-secondary); font-size: 12px; }
+.runtime-chat-attachment {
+  position: relative; display: grid; flex: 0 0 40px; min-height: 40px; place-items: center;
+  border-radius: 10px; font-size: 22px; cursor: pointer;
+}
+.runtime-chat-attachment:focus-within { outline: 2px solid var(--color-primary); }
+.runtime-chat-attachment:has(input:disabled) { opacity: .5; cursor: default; }
+.runtime-chat-attachment input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: inherit; }
 .runtime-chat-drawing { flex: 1 1 100%; min-width: 0; }
 .runtime-chat-method { margin-top: 8px; min-width: 0; }
 .runtime-method-hint { margin: 0 0 6px; color: var(--text-secondary); font-size: 11.5px; }

@@ -46,6 +46,7 @@ def parse_route(raw: Any, *, source: str = "llm") -> CapabilityRoute:
                 "reuse_example": item.get("reuse_example") is True,
                 "start": item.get("start") if isinstance(item.get("start"), str) else None,
                 "directed": item.get("directed") if isinstance(item.get("directed"), bool) else None,
+                "method": item["method"][:40] if isinstance(item.get("method"), str) else None,
             })
     return CapabilityRoute(
         capability=capability,  # type: ignore[arg-type]

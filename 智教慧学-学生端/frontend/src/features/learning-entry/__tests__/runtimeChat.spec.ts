@@ -139,6 +139,26 @@ describe('runtime chat adapter', () => {
     expect(reply.tool?.trace).toHaveLength(1)
   })
 
+  it('keeps reference links from earlier actions and ignores unsafe or repeated URLs', () => {
+    const reply = extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'reference', type: 'find_reference', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [], data: { sources: [
+          { url: 'https://example.org/kmp', title: 'KMP 讲义', publisher: '教材作者' },
+          { url: 'javascript:alert(1)', title: '不安全链接' },
+        ] },
+      }, {
+        artifact_id: 'exercise', type: 'find_exercise', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [], data: { collections: [
+          { url: 'https://example.org/kmp', title: '重复链接' },
+        ] },
+      }],
+    }))
+    expect(reply.tool?.links).toEqual([
+      { url: 'https://example.org/kmp', title: 'KMP 讲义', publisher: '教材作者', guide: '' },
+    ])
+  })
+
   it('keeps wait and error separate from answer text', () => {
     const waiting = extractRuntimeReply(snapshot({
       status: 'waiting',

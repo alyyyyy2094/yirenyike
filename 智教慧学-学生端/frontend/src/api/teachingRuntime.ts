@@ -5,6 +5,12 @@ export type RuntimeTurnStatus = 'accepted' | 'running' | 'waiting' | 'finished' 
 export type RuntimeWaitKind = 'learner_answer' | 'clarification' | 'approval'
 export type RuntimeWaitStatus = 'open' | 'consumed' | 'expired'
 
+export interface RuntimeMaterial {
+  name: string
+  text: string
+  kind: 'text' | 'csv' | 'image_ocr' | 'pdf_ocr'
+}
+
 export interface RuntimeCommand {
   kind: 'auto' | 'note' | 'formal' | 'read_learning_evidence' | 'read_visible_source'
     | 'find_reference' | 'find_exercise' | 'simulate_example' | 'compare_trace'
@@ -309,6 +315,7 @@ export const teachingRuntimeApi = {
     conversation_id?: string
     request_id: string
     message?: string
+    material?: RuntimeMaterial
     capability?: string
     visual_spec?: Record<string, unknown> | null
     example_id?: string | null

@@ -49,6 +49,8 @@
 
 等待态可能带 `result.response_text`，例如先讲解后等作答，或先提示后恢复原题。继续作答沿用会话的版本校验与幂等控制。可继续的剩余动作随等待持久化。
 
+动作可携带已登记的课程方法 ID。自然语言演示和方法按钮复用 26 个确定性方法的结构化载荷。明确小节的题库带练使用审核题版本与现有预览曝光签名，题面和选项可恢复。提交前隐藏解答。带练反馈为只读教学结果，正式评分继续走任务服务。
+
 - 前端默认发送 `capability="auto"`。
 - `agents /route-capability` 只输出 `{capability, confidence, reason, needs_clarification}`；只允许注册表 ID。
 - 置信度 < 0.65 或 `needs_clarification=true` 时不猜：回落 `tutor` + 选项澄清。

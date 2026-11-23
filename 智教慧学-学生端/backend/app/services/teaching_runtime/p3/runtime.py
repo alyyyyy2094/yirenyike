@@ -451,6 +451,8 @@ class TeachingRuntime:
             capability_source = "auto" if capability == "auto" else "explicit"
 
         payload = body.model_dump(mode="json")
+        if body.material is None:
+            payload.pop("material", None)
         payload["course_id"] = course_id
         payload["capability"] = capability
         payload["capability_source"] = capability_source
@@ -487,6 +489,8 @@ class TeachingRuntime:
         task_context, task_context_provided = await self._validated_task_context(student, course_id, body)
         payload["task_context"] = task_context
         payload["task_context_provided"] = task_context_provided
+        if body.material is not None:
+            payload["display_message"] = f"{body.message}\n\n附件：{body.material.name}"
         if isinstance(context, LearningConversation) and not context.revision and context.title == "新对话":
             context.title = " ".join(body.message.split())[:60] or context.title
 
@@ -689,6 +693,7 @@ class TeachingRuntime:
             raise problem(404, ErrorCode.NOT_FOUND, "等待不存在或已删除")
         # 先查同 request_id 的恢复回合，保证重试不重复消费等待。
         conversation_id = turn.conversation_id
+        resume_digest = canonical_hash({"wait_id": wait_id, **body.model_dump(mode="json")})
         existing = (await self.db.execute(
             select(LearningTurn).where(
                 LearningTurn.stu_id == student,
@@ -697,7 +702,8 @@ class TeachingRuntime:
             )
         )).scalars().first()
         if existing is not None:
-            if existing.wait_payload and (existing.wait_payload.get("resume_from") == wait_id):
+            if (existing.wait_payload and existing.wait_payload.get("resume_from") == wait_id
+                    and existing.payload_hash == resume_digest):
                 return RuntimeWaitResumed(
                     conversation_id=existing.conversation_id, turn_id=existing.id,
                     previous_turn_id=turn.id, wait_id=wait_id, status=TurnStatus(existing.status),
@@ -747,7 +753,7 @@ class TeachingRuntime:
             stu_id=student,
             conversation_id=conversation_id,
             request_id=body.request_id,
-            payload_hash=canonical_hash({"wait_id": wait_id, **body.model_dump(mode="json")}),
+            payload_hash=resume_digest,
             kind="resume",
             status=TurnStatus.ACCEPTED.value,
             revision=int(context.revision or 0) + 1,
@@ -1563,12 +1569,16 @@ class TeachingRuntime:
             )
         elif name == "find_reference":
             sources = data.get("sources") or []
-            text = "公开资料索引：" + "、".join(item.get("title", "") for item in sources[:5] if item.get("title"))
-            if not text.strip("：、 "):
-                text = data.get("clarification") or "没有找到匹配的公开资料。"
+            titles = "、".join(item["title"] for item in sources[:5] if item.get("title"))
+            text = f"公开资料索引\n\n{titles}" if titles else (
+                data.get("clarification") or "没有找到匹配的公开资料。"
+            )
         elif name == "find_exercise":
             exercises = data.get("exercises") or []
-            text = f"已核对来源的练习题型 {len(exercises)} 条。"
+            collections = data.get("collections") or []
+            text = f"找到 {len(exercises)} 条题库记录和 {len(collections)} 个外部练习入口。"
+        elif name == "demonstrate_method":
+            text = f"用一道固定例子演示{data.get('label', '')}。\n\n{data.get('summary', '')}"
         elif name == "simulate_example":
             feedback = data.get("feedback")
             feedback_text = ""

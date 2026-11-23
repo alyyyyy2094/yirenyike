@@ -7,7 +7,7 @@
 """
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -20,6 +20,7 @@ from app.services.learning_internal_tools import (
 )
 from app.services.learning_memory import read_learning_history
 from app.services.learning_memory.trace_memory import session_summary
+from app.services.learning_method_visuals import build_visualization
 from app.services.learning_run_service import LearningRunService
 from app.services.learning_tool_service import (
     ExampleInput,
@@ -48,6 +49,7 @@ class FindReferenceInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     query: str = Field(min_length=1, max_length=120)
+    section_code: str | None = Field(default=None, pattern=r"^\d{1,2}\.\d{1,2}$")
 
 
 class ReferenceSource(BaseModel):
@@ -59,6 +61,11 @@ class ReferenceSource(BaseModel):
     guide: str
     publisher: str
     language: str
+    id: str = ""
+    license_url: str = ""
+    use: Literal["link_only"] = "link_only"
+    kind: str = "topic"
+    version: str = ""
 
 
 class FindReferenceOutput(BaseModel):
@@ -199,6 +206,20 @@ class ExerciseOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     exercises: list[dict[str, Any]] = Field(default_factory=list)
+    collections: list[ReferenceSource] = Field(default_factory=list)
+
+
+class MethodInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    method: str = Field(min_length=1, max_length=40, pattern=r"^[a-z0-9_]+$")
+
+
+class MethodOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    method: str
+    label: str
+    summary: str
+    steps: list[dict[str, Any]]
 
 
 class TraceCompareOutput(BaseModel):
@@ -335,7 +356,7 @@ class ExistingStudyPlanPort:
 
 class FindReferenceAdapter:
     async def __call__(self, args: FindReferenceInput, ctx: ToolContext) -> dict[str, Any]:
-        return find_reference(ReferenceInput(query=args.query))
+        return find_reference(ReferenceInput(query=args.query, section_code=args.section_code))
 
 
 class LearningEvidenceAdapter:
@@ -349,6 +370,14 @@ class LearningEvidenceAdapter:
 class FindExerciseAdapter:
     async def __call__(self, args: ExerciseInput, ctx: ToolContext) -> dict[str, Any]:
         return find_exercise(args)
+
+
+class DemonstrateMethodAdapter:
+    async def __call__(self, args: MethodInput, ctx: ToolContext) -> dict[str, Any]:
+        try:
+            return build_visualization(args.method)
+        except KeyError:
+            raise ValueError("这个方法没有登记可核对的演示。") from None
 
 
 class SimulateExampleAdapter:
@@ -394,7 +423,7 @@ class PortAdapter:
 FIND_REFERENCE = ToolDefinition(
     name="find_reference",
     version="1.0.0",
-    description="在数据结构公开 OpenDSA 索引中检索章节；只读。",
+    description="从数据结构公开资料目录检索原站入口；只读索引。",
     scope=ToolScope.PUBLIC_CATALOG,
     input_model=FindReferenceInput,
     output_model=FindReferenceOutput,
@@ -422,6 +451,18 @@ SIMULATE_EXAMPLE = ToolDefinition(
     scope=ToolScope.PUBLIC_CATALOG,
     input_model=ExampleInput,
     output_model=ExampleOutput,
+    read_only=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=8.0,
+)
+
+DEMONSTRATE_METHOD = ToolDefinition(
+    name="demonstrate_method",
+    version="1.0.0",
+    description="按已登记的课程方法演示可复算的固定例子。",
+    scope=ToolScope.PUBLIC_CATALOG,
+    input_model=MethodInput,
+    output_model=MethodOutput,
     read_only=True,
     guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
     timeout_seconds=8.0,
@@ -550,6 +591,7 @@ def build_readonly_executor(
         FIND_REFERENCE.name: (FIND_REFERENCE, FindReferenceAdapter()),
         FIND_EXERCISE.name: (FIND_EXERCISE, FindExerciseAdapter()),
         SIMULATE_EXAMPLE.name: (SIMULATE_EXAMPLE, SimulateExampleAdapter()),
+        DEMONSTRATE_METHOD.name: (DEMONSTRATE_METHOD, DemonstrateMethodAdapter()),
         COMPARE_TRACE.name: (COMPARE_TRACE, CompareTraceAdapter()),
         READ_LEARNING_EVIDENCE.name: (READ_LEARNING_EVIDENCE, LearningEvidenceAdapter(evidence_port)),
     }

@@ -60,6 +60,14 @@ class RuntimeConversation(BaseModel):
     updated_at: datetime
 
 
+class RuntimeMaterial(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120, pattern=r"^[^\r\n]+$")
+    text: str = Field(min_length=1, max_length=6000)
+    kind: Literal["text", "csv", "image_ocr", "pdf_ocr"]
+
+
 class AcceptRuntimeTurn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -67,6 +75,7 @@ class AcceptRuntimeTurn(BaseModel):
     course_id: int | None = Field(default=None, gt=0, lt=2**63)
     conversation_id: str | None = Field(default=None, min_length=1, max_length=64)
     message: str = Field(default="", max_length=4000)
+    material: RuntimeMaterial | None = None
     # 画布/表格/参数表单提交的语义字段；由后端严格校验后再转工具参数。
     visual_spec: dict[str, Any] | None = None
     # 前端从随机示例卡选中的预置示例；后端只接受池内 ID。

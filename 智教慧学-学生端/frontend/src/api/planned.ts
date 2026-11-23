@@ -119,7 +119,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/diagnoses/{diagnosis_id}/checks', desc: '本人能力小题核验，校验版本及幂等，树图小测保存后自动发起诊断，小测不计成绩', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答、解析、教材回看及可用补练；不重放作答', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/retry-practice', desc: '已同步错练习可插入一次不同变式补练；幂等，不计独立验证', status: 'live' },
-  { method: 'POST', path: '/learning/workspace/runtime/turns', desc: '教学运行时 P3/P5：持久接收回合；capability 显式/auto 路由，visual_spec/example_id 受严格校验；formal 走 P5 效果账本', status: 'live' },
+  { method: 'POST', path: '/learning/workspace/runtime/turns', desc: '教学运行时 P3/P5 持久接收回合，支持 auto 路由、校验后的画布与示例输入、本人校对的材料摘录。formal 走 P5 效果账本', status: 'live' },
   { method: 'POST', path: '/learning/workspace/runtime/conversations', desc: '创建本人课程的独立对话', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/conversations', desc: '分页查询、搜索本人独立对话与归档记录', status: 'live' },
   { method: 'PATCH', path: '/learning/workspace/runtime/conversations/{conversation_id}', desc: '重命名、归档或恢复本人对话', status: 'live' },

@@ -45,6 +45,7 @@ export interface RuntimeToolResult {
   algorithm?: string
   stepCount?: number
   sourceCount?: number
+  links?: Array<{ url: string; title: string; publisher: string; guide: string }>
   exerciseCount?: number
   runCount?: number
   status?: string
@@ -156,19 +157,39 @@ const toolLabels: Record<string, string> = {
   read_visible_source: '可见教材',
   find_reference: '公开资料',
   find_exercise: '练习题型',
+  demonstrate_method: '方法演示',
   simulate_example: '确定性演算',
   compare_trace: '步骤核对',
   list_resumable_runs: '可续接任务',
 }
 
 function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
-  const artifact = [...(snapshot.artifacts || [])].reverse().find(item => toolLabels[item.type])
+  const artifacts = snapshot.artifacts || []
+  const artifact = [...artifacts].reverse().find(item => toolLabels[item.type])
   if (!artifact) return null
   const data = artifact.data || {}
   const steps = Array.isArray(data.steps) ? data.steps.length : undefined
   const graph = data.graph && typeof data.graph === 'object' ? data.graph as ShortestGraph : undefined
   const trace = data.algorithm === 'shortest_path' && Array.isArray(data.steps)
     ? data.steps as ShortestStep[] : undefined
+  const links = new Map<string, NonNullable<RuntimeToolResult['links']>[number]>()
+  for (const result of artifacts) {
+    const keys = result.type === 'find_reference' ? ['sources']
+      : result.type === 'find_exercise' ? ['exercises', 'collections'] : []
+    for (const key of keys) {
+      const rows = result.data?.[key]
+      if (!Array.isArray(rows)) continue
+      for (const row of rows) {
+        if (!row || typeof row.url !== 'string' || !/^https:\/\//i.test(row.url)
+          || typeof row.title !== 'string' || links.has(row.url)) continue
+        links.set(row.url, {
+          url: row.url, title: row.title,
+          publisher: typeof row.publisher === 'string' ? row.publisher : '',
+          guide: typeof row.guide === 'string' ? row.guide : '',
+        })
+      }
+    }
+  }
   return {
     type: artifact.type,
     label: toolLabels[artifact.type],
@@ -177,12 +198,13 @@ function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
     algorithm: typeof data.algorithm === 'string' ? data.algorithm : undefined,
     stepCount: steps,
     sourceCount: Array.isArray(data.sources) ? data.sources.length : undefined,
+    ...(links.size ? { links: [...links.values()] } : {}),
     exerciseCount: Array.isArray(data.exercises) ? data.exercises.length : undefined,
     runCount: Array.isArray(data.runs) ? data.runs.length : undefined,
     status: typeof data.status === 'string' ? data.status : undefined,
     graph: graph && Array.isArray(graph.nodes) && Array.isArray(graph.edges) ? graph : undefined,
     trace,
-    raw: artifact.type === 'simulate_example' ? data : undefined,
+    raw: ['simulate_example', 'demonstrate_method'].includes(artifact.type) ? data : undefined,
   }
 }
 

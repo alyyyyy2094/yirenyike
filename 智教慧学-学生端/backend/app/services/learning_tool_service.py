@@ -17,6 +17,7 @@ from app.services.learning_example_algorithms import (
     tree_traversal_sequences,
 )
 from app.services.learning_external_exercises import exercise_candidates
+from app.services.learning_public_resources import public_exercise_collections
 from app.services.learning_graph_drawing import (
     critical_path_trace,
     dfs_trace,
@@ -33,6 +34,7 @@ class ToolInput(BaseModel):
 
 class ReferenceInput(ToolInput):
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    section_code: Annotated[str, StringConstraints(pattern=r"^\d{1,2}\.\d{1,2}$")] | None = None
 
 
 class ExerciseInput(ToolInput):
@@ -41,7 +43,10 @@ class ExerciseInput(ToolInput):
 
 
 def find_exercise(args: ExerciseInput) -> dict:
-    return {"exercises": exercise_candidates(args.section_code, args.method)}
+    return {
+        "exercises": exercise_candidates(args.section_code, args.method),
+        "collections": public_exercise_collections(args.section_code),
+    }
 
 
 Vertex = Annotated[str, StringConstraints(pattern=r"^[A-Z]$")]
@@ -131,7 +136,7 @@ class ExampleInput(ToolInput):
 
 
 def find_reference(args: ReferenceInput) -> dict:
-    return search_references(args.query)
+    return search_references(args.query, args.section_code or "")
 
 
 def simulate_example(args: ExampleInput) -> dict:
@@ -359,7 +364,7 @@ def simulate_example(args: ExampleInput) -> dict:
 
 
 TOOLS = {
-    "find_reference": ("在数据结构课程的公开 OpenDSA 索引中检索章节。", ReferenceInput, find_reference),
+    "find_reference": ("在数据结构公开资料目录中按主题与小节检索原站入口。", ReferenceInput, find_reference),
     "find_exercise": ("按小节和方法查找已核对来源的外部练习题型。", ExerciseInput, find_exercise),
     "simulate_example": ("分步演算哈夫曼、BFS、循环队列、栈、快排划分、二叉树遍历、折半查找或最短路径。", ExampleInput, simulate_example),
 }

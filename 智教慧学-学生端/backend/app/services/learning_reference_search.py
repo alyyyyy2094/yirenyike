@@ -2,6 +2,8 @@
 import re
 import unicodedata
 
+from app.services.learning_public_resources import public_references
+
 from app.services.learning_capabilities import CAPABILITY_BY_ID
 
 
@@ -107,7 +109,7 @@ _ENCODING = re.compile(r"编码|编成|前缀码|压缩")
 _PROOF = _terms("最优", "optimality")
 
 
-def search_references(raw_query: str) -> dict:
+def search_references(raw_query: str, section_code: str = "") -> dict:
     query = unicodedata.normalize("NFKC", raw_query).casefold()
     # 标点只隔开词，不把两段英文拼成新的缩写。
     graph_term = _GRAPH_TERMS.search(query)
@@ -144,6 +146,8 @@ def search_references(raw_query: str) -> dict:
          "publisher": "OpenDSA · Virginia Tech", "language": "英文"}
         for page in pages for title, original, url, guide in [_REFERENCES[page]]
     ]
+    if section_code or not sources or "中文" in query or "汉语" in query:
+        sources = public_references(query, section_code) or sources
     if not sources and not (other_graph or other_traversal):
         if graph_context:
             return {"sources": [], "clarification": "你想了解图的基本概念，还是从一个顶点出发的访问顺序？"}

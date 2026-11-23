@@ -45,6 +45,10 @@ POLICIES: dict[str, ActionPolicy] = {
         "simulate_example", True, False, False, False, False, False,
         "独立验证期间可能直接算出当前题，默认拒绝。",
     ),
+    "demonstrate_method": ActionPolicy(
+        "demonstrate_method", True, False, False, False, False, False,
+        "独立验证期间不展示可能相近的完整例题。",
+    ),
     "formal:resume": ActionPolicy(
         "formal:resume", False, True, False, True, False, True,
         "只恢复本人已有任务，不创建新任务。",

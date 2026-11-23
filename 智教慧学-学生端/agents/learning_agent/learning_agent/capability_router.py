@@ -34,6 +34,7 @@ class TeachingAction(BaseModel):
     reuse_example: bool = False
     start: str | None = Field(default=None, max_length=1)
     directed: bool | None = None
+    method: str | None = Field(default=None, max_length=40, pattern=r"^[a-z0-9_]+$")
 
 
 class CapabilityRouteDecision(BaseModel):
