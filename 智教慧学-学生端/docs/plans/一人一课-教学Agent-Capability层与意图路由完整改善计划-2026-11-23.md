@@ -72,6 +72,7 @@ DeepTutor 采用两层插件模型：
 - G5：每个 Capability 独立 prompt pack、工具白名单、状态和产物。
 - G6：前端可显式选择模式；等待卡默认选项优先，最后一项才展开自由输入；旧客户端缺省 `tutor` 兼容。
 - G7：按 Capability 建立评测、灰度和回退，不一次性切默认入口。
+- G8：示例输入默认随机；画布/结构化输入不只覆盖图算法，还要覆盖树、链表、栈队列、数组、排序、散列、串、图存储等需要图示的知识点；文本解析只做导入兜底。
 
 ### 3.2 非目标
 
@@ -251,9 +252,10 @@ TeachingState.capability_state: dict
       "header": "练习方式",
       "prompt": "选择一种方式",
       "options": [
-        { "id": "guided", "label": "我出题带你做（推荐）", "description": "先给题，你作答后判分" },
-        { "id": "user_graph", "label": "你贴题，我带你算", "description": "你给边表和起点，我逐步带你算" },
-        { "id": "demo", "label": "先完整演示", "description": "直接展示 BFS 全过程" }
+        { "id": "random_example", "label": "随机示例（推荐）", "description": "随机抽一道预置题，先给题，你作答后判分" },
+        { "id": "canvas", "label": "我在画布上画", "description": "自己加顶点、边、权值、起点，再出题或演示" },
+        { "id": "paste", "label": "粘贴题目/边表", "description": "贴原题或 A-B、A-C，先确认再继续" },
+        { "id": "demo", "label": "先完整演示", "description": "随机抽一个示例，直接展示全过程" }
       ],
       "allow_free_text": true,
       "free_text_label": "以上都不合适，自己说"
@@ -286,13 +288,14 @@ TeachingState.capability_state: dict
 
 ```text
 AI：你希望我怎么带你做 BFS？
-    [我出题带你做（推荐）]
-    [你贴题，我带你算]
+    [随机示例（推荐）]
+    [我在画布上画]
+    [粘贴题目/边表]
     [先完整演示]
     以上都不合适，自己说 →
 ```
 
-用户点“我出题带你做” → `practice`；点“先完整演示” → `demo`；点“以上都不合适” → 展开输入框。这样意图由用户显式拍板，不靠模型或正则猜。
+用户点“随机示例” → `practice`，随机抽一道预置题；点“我在画布上画” → 打开图/树/结构编辑器；点“先完整演示” → `demo`，随机抽一个示例并展示步骤；点“以上都不合适” → 展开输入框。这样意图由用户显式拍板，不靠模型或正则猜。
 
 ### 6.4 删除正则意图判断
 
@@ -334,6 +337,83 @@ P1 完成后删除：
 
 > 这段代码是在回答“用户想干什么”，还是“用户给了什么数据/格式是否合法”？
 > 前者交给 Capability/LLM；后者保留为解析器/校验器。
+
+### 6.6 随机示例与全知识点可视化输入
+
+“用示例图”改为“随机示例（推荐）”，并且**不只做 BFS/DFS 图**。所有需要图示演示的知识点，都要有至少一种输入方式；但不要求每个知识点都做自由画布。
+
+#### 6.6.1 随机示例
+
+- 默认选项是“随机示例（推荐）”，不是固定示例；
+- 按小节/方法维护预置示例池，元数据包括：`example_id`、标题、算法、参数、期望结果、难度、来源、是否适合 practice/demo；
+- 选择不调用模型；由后端从池中随机抽取；
+- 同一会话避免连续重复；提供“换一个”；
+- 练习模式可同时随机图 + 随机题型（访问顺序/队列变化/下一步/最短路径）；
+- 演示模式随机图 + 固定算法，直接展示完整步骤；
+- 记录 `example_id`/seed 到 artifact 和教学状态，保证恢复、重放和评测可复现；
+- 预置示例必须通过严格 Schema 与确定性复算，不能是模型现编。
+
+#### 6.6.2 四类输入原语
+
+不按“知识点”各做一个编辑器，而是做四类可复用原语：
+
+| 原语 | 适用 | 交互 |
+| --- | --- | --- |
+| **节点-边画布** | 图、树、链表 | 加/删节点，拖拽连边，选起点/终点，权值/有向 |
+| **槽位/表格编辑器** | 数组、栈、队列、循环队列、散列表、邻接矩阵、next 数组 | 行/列/槽位增删，单元格编辑，区间/指针标记 |
+| **参数表单** | 哈夫曼权值、排序数组、折半查找、字符串、容量/操作序列 | 逗号分隔/逐行输入 + 严格 Schema |
+| **只读可视化** | 算法输出 | 复用 `ExampleVisual`/`MethodVisual`/`GraphDiagram`，不要求编辑 |
+
+统一提交合同：
+
+```text
+VisualSpec =
+  GraphSpec   { nodes[], edges[{source,target,weight?}], directed, start?, target? }
+  TreeSpec    { root, children{node:{left,right}}, layout? }
+  LinearSpec  { kind: stack|queue|circular_queue|linked_list, capacity?, operations?/values[] }
+  ArraySpec   { values[], pivot?, target?, intervals? }
+  WeightSpec  { weights[] }
+  StringSpec  { text?, pattern?, next[]? }
+```
+
+画布坐标、缩放、选中态只属于 `layout`，不进入算法参数；后端只校验语义字段并调用 `simulate_example`。
+
+#### 6.6.3 覆盖矩阵
+
+| 知识类别 | 代表小节/方法 | 输入方式 | 阶段 |
+| --- | --- | --- | --- |
+| 图算法 | BFS、DFS、Prim、拓扑排序、关键路径、最短路径 | 节点-边画布；随机示例 | P1 |
+| 图存储 | 邻接矩阵、邻接表、三元组、十字链表 | 矩阵/表格编辑器 | P2 |
+| 树与遍历 | 先序/中序/后序/层次、二叉树、哈夫曼树 | 树画布/节点表；随机示例 | P2 |
+| 高级树 | AVL、B/B+ 树、堆 | 树画布 + 旋转/插入参数表单 | P2 |
+| 线性结构 | 顺序表、单/双链表、栈、队列、循环队列 | 链表画布/槽位编辑器 | P2 |
+| 排序 | 插入、交换、选择、归并、基数、堆排序、快排划分 | 数组条/表格 + 参数表单 | P2 |
+| 查找 | 折半、B 树、散列（链地址/开放定址/再散列） | 数组/散列表编辑器 | P2 |
+| 串 | KMP、模式匹配、next 数组 | 字符串/数组表格 | P3 |
+| 递归/栈 | 递归调用、栈帧、表达式求值 | 调用栈表格 | P3 |
+| 只读演算 | 26 个 P6 方法、9 个确定性演算 | `MethodVisual`/`ExampleVisual` | 已有 |
+
+覆盖要求：
+
+- 47 小节中凡有“图示/演算演示”的，至少有一种输入路径：随机示例、画布/表格、参数表单，或明确“只读、无需输入”；
+- 26 个 P6 方法逐一登记输入原语和示例池；
+- 新增 `backend/tools/check_visual_input_coverage.py`，输出缺口清单，不调用模型、不写账本；
+- 缺口允许存在，但必须显式标注原因和阶段，不能静默缺失。
+
+#### 6.6.4 题目导入
+
+- 粘贴整道题：LLM 抽取候选 `VisualSpec`，**先显示在画布/表格中让学生确认或修改**，不直接执行；
+- 粘贴边表/数组/操作序列：保留现有解析器快速导入，仍进入确认界面；
+- 图片/OCR：识别后进入确认界面，不直接信 OCR；
+- 解析失败：打开空白编辑器，让学生补全；
+- 任何路径最终都落到同一个严格 Schema 和确定性工具。
+
+#### 6.6.5 分阶段
+
+- **P1**：图节点-边画布、随机示例池、随机题型；BFS/DFS/Prim/拓扑/关键路径/最短路径；
+- **P2**：树画布、链表画布、槽位/表格编辑器、排序/查找/散列/堆/AVL/B 树；
+- **P3**：串、递归/栈、图存储、全 47 小节覆盖审计；
+- **P4**：题目图片/OCR 导入与确认（可选）。
 
 ## 7. Prompt 与工具面
 
@@ -382,8 +462,8 @@ agents/learning_agent/learning_agent/prompts/
 ### 8.1 guided
 
 1. 学生要求带练/出题；
-2. LLM 选择图/题面（可 `ask_user` 确认“我出题/你贴题”）；
-3. `simulate_example(mode="practice")` 生成题面和图，**不返回 steps**；
+2. 输入方式按选项确认：随机示例（默认）/画布/粘贴；随机示例从预置池抽取并记录 `example_id`，可“换一个”；
+3. 练习模式可随机题型（访问顺序/队列变化/下一步/最短路径），`simulate_example(mode="practice")` 生成题面和图，**不返回 steps**；
 4. 进入 `learner_answer` 等待；
 5. 学生作答后，`prediction` 回填并判分；
 6. 返回“回答正确/不正确，应为 X”+ 可核对的步骤；
@@ -414,6 +494,9 @@ agents/learning_agent/learning_agent/prompts/
 - 等待卡默认展示 2～4 个选项按钮，最后一项“以上都不合适，自己说”点击后才展开输入框；
 - 选项显示 `label`，可展开 `description`；推荐项排第一；支持键盘选择和移动端；
 - 提交选项时发送 `selected_option`，自由输入时发送 `answer`；两者不能同时为空；
+- “随机示例”显示示例标题/难度和“换一个”，选择结果带 `example_id`；
+- 图/树用画布，数组/栈/队列/散列/矩阵用槽位或表格编辑器，排序/查找/哈夫曼用参数表单；
+- 编辑器提交统一 `VisualSpec`，坐标只做布局，算法只吃语义字段；
 - 产物按 Capability 渲染：讲解文本、练习题卡、图示、诊断报告、路线草案、复习卡、正式命令回执；
 - 切换模式只在回合边界；切换时明确提示“当前对话上下文会保留/会重置哪些部分”。
 
@@ -421,6 +504,8 @@ agents/learning_agent/learning_agent/prompts/
 
 - `AcceptRuntimeTurn.capability` 可选字段；
 - `GET /api/learning/workspace/runtime/capabilities` 返回注册表可见项；
+- `GET /api/learning/examples/random?section_uid=&method=` 返回随机示例（含 `example_id`、参数、图/表、难度）；
+- `POST /api/learning/examples/validate` 校验 `VisualSpec`，返回可用字段/错误，不执行演算；
 - `POST /api/learning/workspace/runtime/turns` 响应带 `capability`；
 - `GET /turns/{id}` 快照带 `capability`/`capability_state` 的公开摘要；
 - 等待快照新增 `wait.options[]`、`wait.allow_free_text`、`wait.free_text_label`；
@@ -505,50 +590,64 @@ agents/learning_agent/learning_agent/prompts/
 
 - `practice` Capability：出题、等待、判分、反馈；
 - `demo` Capability：完整演示/画图；
-- `ask_user` 选项卡片：2～4 个选项 + “以上都不合适，自己说”；
+- `ask_user` 选项卡片：随机示例/画布/粘贴/演示 + “以上都不合适，自己说”；
 - `ResumeRuntimeWait.selected_option` 与 `WAIT_OPTION_INVALID`；
-- 删除 `_choice_intent` 的**意图分流**；`preflight.py` 的明确数据解析保留并归入 practice/demo；
+- 随机示例池（图算法）与 `example_id`、`换一个`；
+- 图节点-边画布：加/删点、连边、权值、有向、起点/终点；
+- 删除 `_choice_intent` 的**意图分流**；`preflight.py` 的明确数据解析保留为导入兜底；
 - 前端模式选择器、等待选项与自由输入展开。
 
 验收：
 
-- “带我做一道 BFS 题” → 选项卡片（出题带练/贴题/演示）；
-- 点“我出题带你做” → practice 题面等待；
+- “带我做一道 BFS 题” → 选项卡片（随机示例/画布/粘贴/演示）；
+- 点“随机示例” → 随机题面 + `example_id`，可换一个；
+- 点“我在画布上画” → 校验后进入 practice/demo；
 - “随便” → 推荐项或自由输入，不直接给答案；
 - 答 C → “回答正确”+ 步骤；
 - 点“先完整演示” → demo 完整步骤；
 - 点“以上都不合适”才展开输入框；
 - 无效 `selected_option` 返回 422，重复提交按 `request_id` 幂等；
-- 数据解析失败（缺边表/起点）→ 追问或结构化表单，不补造；
+- 随机示例不重复、可复现、Schema 合法；
+- 数据解析失败/画布缺数据 → 追问或编辑器提示，不补造；
 - 不出现重复 AI 回显、无等待框残留。
 
-### P2：task + review
+### P2：task + review + 树/线性/表格输入
 
 交付：
 
 - `task` 接 P5 正式命令，权限/幂等/失败回执不变；
 - `review` 接 SM-2/到期复习/延迟复测；
-- 前端模式与回执卡。
+- 树画布/节点表：二叉树遍历、哈夫曼、AVL/B/B+、堆；
+- 链表画布/槽位编辑器：顺序表、单/双链表、栈、队列、循环队列；
+- 表格/参数表单：排序、折半、散列、next 数组、邻接矩阵、三元组/十字链表；
+- `check_visual_input_coverage.py` 输出覆盖缺口；
+- 前端模式、回执卡和编辑器入口。
 
 验收：
 
 - 正式命令仍默认关闭；
 - 暂停/继续/结束/换题/提交的 applied/failed/unknown 与现有 P5 一致；
-- 复习不建第二套队列。
+- 复习不建第二套队列；
+- 树/线性/排序/查找/散列至少各有一个可编辑输入路径；
+- 覆盖清单缺口显式标注，不静默缺失。
 
-### P3：diagnose + plan
+### P3：diagnose + plan + 全知识点覆盖
 
 交付：
 
 - `diagnose` 接 P7 证据/错题/卡点；
 - `plan` 接目标会话/路线/导航；
+- 串/KMP/next 数组、递归/栈帧、表达式求值、图存储（邻接矩阵/表/三元组/十字链表）输入或只读支持；
+- 47 小节可视化输入覆盖审计：随机示例、画布/表格、参数表单、只读四类逐项登记；
 - 只读报告/草案，不直接建任务。
 
 验收：
 
 - 诊断不写掌握度；
 - 路线确认前不建任务；
-- 目标澄清与现有 goal session 兼容。
+- 目标澄清与现有 goal session 兼容；
+- 47 小节中凡有图示/演算演示的，至少一种输入路径或明确“只读”原因；
+- 26 个 P6 方法逐一有输入原语和示例池记录。
 
 ### P4：可选 reading/exam
 
@@ -566,6 +665,10 @@ agents/learning_agent/learning_agent/prompts/
 | 延迟/成本上升 | 路由只做一次轻量调用；practice/demo 不重复调模型；保留预算 |
 | 旧客户端不兼容 | 缺省 tutor；不强制新字段；前端可回退 |
 | 正式写风险 | task 复用 P5 权限、幂等、效果账本；默认关闭 |
+| 编辑器复杂/移动端难用 | 先做图/树/槽位三种原语；键盘/表格替代路径；移动端长按+抽屉；不追求自由绘制 |
+| 全知识点覆盖膨胀 | 用覆盖矩阵和 `check_visual_input_coverage.py` 管控；允许显式缺口，不静默遗漏 |
+| 随机示例质量不稳/重复 | 预置池必须过 Schema 和复算；记录 `example_id`/seed；避免连续重复；提供“换一个” |
+| 画布坐标进入算法参数 | `layout` 与语义字段分离；后端只校验语义字段 |
 
 回退顺序：
 
@@ -587,7 +690,12 @@ agents/learning_agent/learning_agent/prompts/
 - `backend/app/services/teaching_runtime/p4/strategies.py`（工具白名单）
 - `backend/app/schemas/teaching_runtime.py`（`capability`、`selected_option`、等待选项字段）
 - `backend/app/api/teaching_runtime.py`（能力列表/路由/恢复校验）
+- `backend/app/schemas/visual_spec.py`（Graph/Tree/Linear/Array/Weight/String）
+- `backend/app/services/learning_examples/catalog.py`（随机示例池）
+- `backend/app/api/learning_examples.py`（random/validate）
+- `backend/tools/check_visual_input_coverage.py`（47 小节/26 方法覆盖审计）
 - `backend/tests/test_teaching_runtime_capabilities.py`（新增）
+- `backend/tests/test_visual_specs.py`（Schema/随机/复算）
 - `backend/tests/test_teaching_runtime_p3.py`（等待选项与幂等）
 
 Agent：
@@ -600,9 +708,13 @@ Agent：
 
 - `frontend/src/features/learning-entry/RuntimeChatPanel.vue`
 - `frontend/src/features/learning-entry/RuntimeWaitCard.vue`（新增：选项优先、自由输入兜底）
+- `frontend/src/features/learning-runs/GraphCanvas.vue`（新增）
+- `frontend/src/features/learning-runs/TreeCanvas.vue`（新增）
+- `frontend/src/features/learning-runs/StructureTableEditor.vue`（新增）
+- `frontend/src/features/learning-runs/RandomExampleCard.vue`（新增）
 - `frontend/src/features/learning-entry/runtimeChat.ts`
-- `frontend/src/api/teachingRuntime.ts`
-- `frontend/src/features/learning-entry/__tests__/*`（新增场景：选项、自由输入、无效选项、超时）
+- `frontend/src/api/teachingRuntime.ts` / `learningTools.ts`
+- `frontend/src/features/learning-entry/__tests__/*`（新增场景：选项、自由输入、无效选项、超时、随机/画布）
 
 文档：
 
@@ -628,6 +740,12 @@ Agent：
    - 默认选项优先；超时或取消按当前 Capability 安全默认继续；自由输入入口始终存在但默认收起。
 7. “以上都不合适”是否作为一个真实选项回传？
    - 建议作为保留 ID `__free_text__` 回传，便于审计用户是选了自由输入而不是超时。
+8. 随机示例池每个小节/方法至少几个？
+   - 建议每小节 ≥3、每方法 ≥2；先覆盖 BFS/DFS/Prim/拓扑/关键路径/最短路/树遍历/哈夫曼/排序/查找。
+9. 画布是否支持自由绘制/移动端手势？
+   - 首版只做点/边/权值/起点/终点与拖拽布局，不做自由手绘；移动端用长按+抽屉+表格替代。
+10. 覆盖审计以 47 小节还是 26 方法为主？
+   - 两层都登记：小节看“是否有输入路径”，方法看“输入原语+示例池”；缺口显式列出。
 
 ## 15. 结论与下一步
 
@@ -639,7 +757,10 @@ Agent：
 - practice 出题等待、作答判分、反馈正确；
 - demo 才给完整步骤；
 - 等待卡默认 2～4 个选项，最后一项展开自由输入；
+- 随机示例可用、可换、可复现，记录 `example_id`；
+- 图节点-边画布可编辑并校验，图算法可进入 practice/demo；
 - 明确数据解析成功，缺数据/非法数据不补造；
+- 47 小节/26 方法的可视化输入覆盖清单开始登记，缺口显式标注；
 - 旧客户端与现有 1297 项后端/291 项前端回归不退化；
 - 文档、索引、交接同步。
 
