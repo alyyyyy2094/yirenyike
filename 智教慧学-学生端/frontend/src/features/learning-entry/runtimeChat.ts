@@ -27,6 +27,8 @@ export interface RuntimeTaskContext {
   answerFields?: string[]
   answerOptions?: RuntimeAnswerOption[]
   fieldInput?: 'integer' | null
+  method?: string | null
+  methods?: string[]
 }
 
 export interface RuntimeToolResult {

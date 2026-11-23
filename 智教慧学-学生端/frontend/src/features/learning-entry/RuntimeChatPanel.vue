@@ -18,7 +18,9 @@ import {
   type RuntimeTaskContext,
   type RuntimeToolResult,
 } from './runtimeChat'
+import { getMethod, listMethods, type MethodDetail, type MethodSummary } from '@/api/learningMethods'
 import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vue'
+import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
 
 const props = defineProps<{
   courseId: number | null
@@ -37,6 +39,7 @@ interface ChatMessage {
   at: string
   meta?: string
   tool?: RuntimeToolResult | null
+  method?: MethodDetail | null
 }
 
 const messages = ref<ChatMessage[]>([])
@@ -87,6 +90,58 @@ const submitReady = computed(() => {
   if (submitOptions.value.length) return !!submitChoice.value
   return !!submitText.value.trim()
 })
+const methodChoices = ref<MethodSummary[]>([])
+const methodChoice = ref('')
+const methodLoading = ref(false)
+const methodError = ref('')
+const methodsLoaded = ref(false)
+const methodGroups = computed(() => {
+  const groups: Record<string, MethodSummary[]> = {}
+  for (const item of methodChoices.value) {
+    ;(groups[item.section_code] ||= []).push(item)
+  }
+  return Object.entries(groups).map(([section, items]) => ({ section, items }))
+})
+
+function chooseDefaultMethod() {
+  const preferred = props.taskContext?.methods ?? []
+  const found = preferred.find(method => methodChoices.value.some(item => item.method === method))
+  methodChoice.value = found || methodChoices.value[0]?.method || ''
+}
+
+async function loadMethods() {
+  if (methodsLoaded.value || methodLoading.value) return
+  methodLoading.value = true
+  methodError.value = ''
+  try {
+    methodChoices.value = (await listMethods()).methods
+    methodsLoaded.value = true
+    chooseDefaultMethod()
+  } catch (cause) {
+    methodError.value = cause instanceof Error ? cause.message : '加载方法目录失败'
+  } finally {
+    methodLoading.value = false
+  }
+}
+
+async function showMethod(method: string) {
+  if (!method || methodLoading.value) return
+  methodLoading.value = true
+  methodError.value = ''
+  try {
+    const detail = await getMethod(method)
+    add('assistant', detail.summary || detail.description, '方法演示', null, detail)
+  } catch (cause) {
+    methodError.value = cause instanceof Error ? cause.message : '加载方法演示失败'
+  } finally {
+    methodLoading.value = false
+  }
+}
+
+function onMethodToggle(event: Event) {
+  if ((event.target as HTMLDetailsElement).open) void loadMethods()
+}
+
 
 function clearSubmitAnswer() {
   submitChoice.value = ''
@@ -101,7 +156,8 @@ function uid(): string {
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-function add(role: ChatMessage['role'], text: string, meta?: string, tool?: RuntimeToolResult | null) {
+function add(role: ChatMessage['role'], text: string, meta?: string,
+             tool?: RuntimeToolResult | null, method?: MethodDetail | null) {
   messages.value.push({
     id: uid(),
     role,
@@ -109,6 +165,7 @@ function add(role: ChatMessage['role'], text: string, meta?: string, tool?: Runt
     at: new Date().toISOString(),
     meta,
     tool,
+    method,
   })
   void nextTick(() => {
     if (log.value) log.value.scrollTop = log.value.scrollHeight
@@ -301,7 +358,13 @@ onMounted(loadFormalRollout)
 watch(() => props.courseId, () => {
   reset()
   formalEnabled.value = false
+  methodChoices.value = []
+  methodsLoaded.value = false
+  methodChoice.value = ''
   void loadFormalRollout()
+})
+watch(() => props.taskContext?.methods?.join(','), () => {
+  if (methodsLoaded.value) chooseDefaultMethod()
 })
 watch(() => props.taskContext?.attemptId, () => {
   formalPending.value = ''
@@ -339,6 +402,9 @@ watch(() => props.taskContext?.attemptId, () => {
             <div v-if="item.tool.graph && item.tool.trace?.length" class="runtime-chat-drawing">
               <ShortestPathDrawing :graph="item.tool.graph" :trace="item.tool.trace" />
             </div>
+          </div>
+          <div v-if="item.method" class="runtime-chat-method">
+            <MethodVisual :detail="item.method" compact />
           </div>
         </div>
       </article>
@@ -380,6 +446,24 @@ watch(() => props.taskContext?.attemptId, () => {
               <button type="button" @click="openHistory">打开任务历史</button>
             </div>
             <small>只读动作或任务历史/诊断；正式写入在“更多任务操作”中。</small>
+          </div>
+        </details>
+
+        <details class="runtime-tool runtime-methods" @toggle="onMethodToggle">
+          <summary>方法演示</summary>
+          <div class="runtime-tool-body">
+            <p class="runtime-method-hint">选择方法查看确定性步骤与图示（P6 26 个方法）。</p>
+            <div class="runtime-method-row">
+              <select v-model="methodChoice" :disabled="methodLoading" aria-label="选择方法">
+                <optgroup v-for="group in methodGroups" :key="group.section" :label="group.section">
+                  <option v-for="item in group.items" :key="item.method" :value="item.method">{{ item.label }}</option>
+                </optgroup>
+              </select>
+              <button type="button" :disabled="methodLoading || !methodChoice" @click="showMethod(methodChoice)">
+                {{ methodLoading ? '加载中…' : '查看演示' }}
+              </button>
+            </div>
+            <p v-if="methodError" class="runtime-method-error" role="alert">{{ methodError }}</p>
           </div>
         </details>
 
@@ -514,6 +598,13 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-tool { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; padding: 6px 9px; border: 1px solid var(--bg-divider, #313244); border-radius: 8px; background: rgba(255, 255, 255, .02); color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5; }
 .runtime-chat-tool-kind { color: var(--color-primary, #f5c2e7); font-weight: 600; }
 .runtime-chat-drawing { flex: 1 1 100%; min-width: 0; }
+.runtime-chat-method { margin-top: 8px; min-width: 0; }
+.runtime-method-hint { margin: 0 0 6px; color: var(--aly-muted, #a6adc8); font-size: 11.5px; }
+.runtime-method-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.runtime-method-row select { min-width: 0; flex: 1 1 220px; padding: 6px 8px; border: 1px solid var(--aly-border, #313244); border-radius: 7px; background: #11111b; color: inherit; font-size: 12px; }
+.runtime-method-row button { padding: 6px 10px; border: 1px solid var(--aly-border, #313244); border-radius: 7px; background: transparent; color: inherit; font-size: 12px; }
+.runtime-method-row button:disabled { opacity: .45; }
+.runtime-method-error { margin: 6px 0 0; color: #f38ba8; font-size: 11.5px; }
 .runtime-chat-error { color: #f38ba8; font-size: 13px; }
 .runtime-chat-wait { border-left: 3px solid #f9e2af; padding-left: 10px; margin: 8px 0; }
 .runtime-chat-row { display: flex; gap: 8px; }

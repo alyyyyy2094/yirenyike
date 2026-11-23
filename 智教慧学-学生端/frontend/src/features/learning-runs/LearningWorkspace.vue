@@ -30,6 +30,11 @@ const runtimeTaskContext = computed(() => {
   if (!run) return null
   const activity = currentActivity.value
   const content = view.value?.content
+  const plan = run.confirmed_goal?.plan
+  const methods = Array.from(new Set([
+    plan?.method,
+    ...(plan?.method_options ?? []).map(item => item.method),
+  ].filter(Boolean).map(item => String(item))))
   return {
     runId: run.id,
     goal: run.goal,
@@ -47,6 +52,8 @@ const runtimeTaskContext = computed(() => {
     answerFields: content?.answer_fields ?? [],
     answerOptions: activityOptions.value,
     fieldInput: content?.field_input ?? null,
+    method: plan?.method || null,
+    methods,
   }
 })
 
