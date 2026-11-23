@@ -197,23 +197,11 @@ class P4TeachingRuntime(TeachingRuntime):
         # 小节由目标/证据解析，不在 HTTP 层让模型伪造。
         self._section_uid = section_uid
 
-    # ------------------------------------------------------------------ 接收
-
-    async def accept_turn(self, student: int, body):
-        if body.expected_teaching_version is not None:
-            context = await self._context(student, body.course_id or self.parse_conversation(body.conversation_id or "", student), lock=False)
-            if int(context.teaching_version or 0) != int(body.expected_teaching_version):
-                from app.services.teaching_runtime.p3.runtime import problem
-                from app.services.teaching_runtime.contracts import ErrorCode
-
-                raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "教学状态版本已变化，请刷新后重试")
-        return await super().accept_turn(student, body)
-
     # ------------------------------------------------------------------ 状态
 
     async def _initial_state(self, turn) -> RuntimeGraphState:
         state = await super()._initial_state(turn)
-        context = await self._context(turn.stu_id, self._course_id(turn), lock=False)
+        context = await self._turn_context(turn, lock=False)
         teaching = load_state(context.teaching_state)
         payload = dict(turn.input or {})
         resume = state.get("resume")
@@ -238,7 +226,7 @@ class P4TeachingRuntime(TeachingRuntime):
         return build_p4_graph(self)
 
     async def _save_teaching(self, turn, state: RuntimeGraphState, *, event: dict[str, Any] | None = None) -> None:
-        context = await self._context(turn.stu_id, self._course_id(turn), lock=True)
+        context = await self._turn_context(turn)
         teaching = TeachingState.model_validate(state["teaching"])
         started = float((state.get("budget") or {}).get("started") or time.monotonic())
         teaching.budget.wall_ms = max(teaching.budget.wall_ms, int((time.monotonic() - started) * 1000))
@@ -1723,7 +1711,7 @@ class P4TeachingRuntime(TeachingRuntime):
     async def snapshot(self, student: int, turn_id: str) -> RuntimeTurnSnapshot:
         base = await super().snapshot(student, turn_id)
         turn = await self._turn(student, turn_id)
-        context = await self._context(student, self._course_id(turn), lock=False)
+        context = await self._turn_context(turn, lock=False)
         teaching = load_state(context.teaching_state)
         execution = (await self.db.execute(
             select(LearningExecution).where(LearningExecution.turn_id == turn_id)
@@ -1762,9 +1750,10 @@ class P4TeachingRuntime(TeachingRuntime):
             ],
         })
 
-    async def teaching_state(self, student: int, course_id: int) -> dict[str, Any]:
-        await self._course(student, course_id)
-        context = await self._context(student, course_id, lock=False)
+    async def teaching_state(
+        self, student: int, course_id: int, *, conversation_id: str | None = None,
+    ) -> dict[str, Any]:
+        context = await self._resolve_context(student, course_id, conversation_id, lock=False)
         teaching = load_state(context.teaching_state)
         return {**public_state(teaching), "version": int(context.teaching_version or 0)}
 

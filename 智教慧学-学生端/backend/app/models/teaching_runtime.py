@@ -23,6 +23,32 @@ from sqlalchemy import (
 from app.core.database import Base
 
 
+class LearningConversation(Base):
+    """本人课程下的独立教学会话，存放运行时状态和事件游标。"""
+
+    __tablename__ = "learning_conversations"
+
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(120), nullable=False)
+    archived_at = Column(DateTime, nullable=True)
+    teaching_state = Column(JSON, nullable=True)
+    teaching_version = Column(Integer, nullable=False, default=0, server_default="0")
+    teaching_schema_version = Column(String(80), nullable=True)
+    revision = Column(Integer, nullable=False, default=0, server_default="0")
+    last_event_seq = Column(Integer, nullable=False, default=0, server_default="0")
+    event_floor = Column(Integer, nullable=False, default=0, server_default="0")
+    lease_owner = Column(String(80), nullable=True)
+    lease_expires_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        Index("ix_learning_conversations_owner", "stu_id", "course_id", "updated_at"),
+    )
+
+
 class LearningTurn(Base):
     __tablename__ = "learning_turns"
 

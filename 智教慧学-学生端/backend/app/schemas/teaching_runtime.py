@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.services.teaching_runtime.contracts import ArtifactRef, TurnStatus, WaitSpec
 
@@ -29,6 +29,35 @@ class RuntimeCommand(BaseModel):
 
     kind: RuntimeCommandKind = "auto"
     arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+ConversationTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class CreateRuntimeConversation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    course_id: int = Field(gt=0, lt=2**63)
+    title: ConversationTitle = "新对话"
+
+
+class UpdateRuntimeConversation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: ConversationTitle | None = None
+    archived: bool | None = None
+
+
+class RuntimeConversation(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    course_id: int
+    title: str
+    revision: int
+    archived_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class AcceptRuntimeTurn(BaseModel):
@@ -189,6 +218,7 @@ class RuntimeEventPage(BaseModel):
 
 
 class RuntimeTurnSummary(BaseModel):
+    snapshot: RuntimeTurnSnapshot | None = None
     model_config = ConfigDict(extra="forbid")
 
     conversation_id: str

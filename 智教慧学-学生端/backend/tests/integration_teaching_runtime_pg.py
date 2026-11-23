@@ -18,7 +18,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from app.core.database import Base
 from app.models import Course, KgGraph, Student
 from app.models.teaching_runtime import LearningEvent, LearningTurn
-from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand
+from app.schemas.teaching_runtime import AcceptRuntimeTurn, CreateRuntimeConversation, ResumeRuntimeWait, RuntimeCommand
 from app.services.teaching_runtime.p3.runtime import TeachingRuntime, utcnow
 
 PG_URL = os.getenv("TEST_TEACHING_RUNTIME_POSTGRES_URL")
@@ -99,6 +99,27 @@ class TeachingRuntimeP3PostgresTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(Exception) as caught:
                 await runtime.event_page(901, accepted.turn_id, 0)
             self.assertEqual(caught.exception.detail["code"], "CURSOR_EXPIRED")
+
+    async def test_independent_conversations_have_separate_cursors_and_leases(self):
+        async with self.sessions() as db:
+            runtime = TeachingRuntime(db)
+            first = await runtime.create_conversation(901, CreateRuntimeConversation(course_id=910))
+            second = await runtime.create_conversation(901, CreateRuntimeConversation(course_id=910))
+            command = RuntimeCommand(kind="note", arguments={"text": "验证"})
+            one = await runtime.accept_turn(901, AcceptRuntimeTurn(
+                conversation_id=first.id, request_id="same", command=command,
+            ))
+            two = await runtime.accept_turn(901, AcceptRuntimeTurn(
+                conversation_id=second.id, request_id="same", command=command,
+            ))
+            self.assertEqual((one.revision, two.revision), (1, 1))
+            self.assertEqual((one.last_event_seq, two.last_event_seq), (2, 2))
+            self.assertTrue(await runtime.claim_turn(one.turn_id, owner="first"))
+            self.assertTrue(await runtime.claim_turn(two.turn_id, owner="second"))
+            self.assertFalse(await runtime.claim_turn(one.turn_id, owner="other"))
+            page = await runtime.event_page(901, two.turn_id, 0)
+            self.assertTrue(page.events)
+            self.assertEqual({event["conversation_id"] for event in page.events}, {second.id})
 
 
 if __name__ == "__main__":

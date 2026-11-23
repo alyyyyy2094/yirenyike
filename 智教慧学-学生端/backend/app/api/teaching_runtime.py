@@ -23,13 +23,16 @@ from app.services.learning_topics import policy_for, required_checks
 from app.schemas.teaching_runtime import (
     AcceptRuntimeTurn,
     CancelRuntimeExecution,
+    CreateRuntimeConversation,
     ResumeRuntimeWait,
     RuntimeCancelResult,
+    RuntimeConversation,
     RuntimeEffect,
     RuntimeTurnAccepted,
     RuntimeTurnSnapshot,
     RuntimeTurnSummary,
     RuntimeWaitResumed,
+    UpdateRuntimeConversation,
 )
 from app.services.teaching_runtime.p4 import build_teaching_runtime
 from app.services.teaching_runtime.capabilities import public_capabilities
@@ -74,6 +77,36 @@ def _sse(event: dict) -> str:
     )
 
 
+@router.post("/workspace/runtime/conversations", response_model=RuntimeConversation)
+async def create_runtime_conversation(
+    data: CreateRuntimeConversation, user=Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    return await build_teaching_runtime(db).create_conversation(user["id"], data)
+
+
+@router.get("/workspace/runtime/conversations", response_model=list[RuntimeConversation])
+async def list_runtime_conversations(
+    course_id: int = Query(gt=0, lt=2**63),
+    query: str = Query(default="", max_length=120),
+    include_archived: bool = Query(default=False),
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await build_teaching_runtime(db).list_conversations(
+        user["id"], course_id, query=query, include_archived=include_archived, limit=limit, offset=offset,
+    )
+
+
+@router.patch("/workspace/runtime/conversations/{conversation_id}", response_model=RuntimeConversation)
+async def update_runtime_conversation(
+    conversation_id: str, data: UpdateRuntimeConversation,
+    user=Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    return await build_teaching_runtime(db).update_conversation(user["id"], conversation_id, data)
+
+
 @router.post("/workspace/runtime/turns", response_model=RuntimeTurnAccepted)
 async def accept_runtime_turn(
     data: AcceptRuntimeTurn,
@@ -96,14 +129,18 @@ async def accept_runtime_turn(
     return accepted
 
 
-@router.get("/workspace/runtime/turns", response_model=list[RuntimeTurnSummary])
+@router.get("/workspace/runtime/turns", response_model=list[RuntimeTurnSummary], response_model_exclude_unset=True)
 async def list_runtime_turns(
     course_id: int = Query(gt=0, lt=2**63),
     limit: int = Query(default=20, ge=1, le=50),
+    conversation_id: str | None = Query(default=None, min_length=1, max_length=64),
+    before_revision: int | None = Query(default=None, ge=1),
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await build_teaching_runtime(db).list_turns(user["id"], course_id, limit=limit)
+    return await build_teaching_runtime(db).list_turns(
+        user["id"], course_id, conversation_id=conversation_id, before_revision=before_revision, limit=limit,
+    )
 
 
 @router.get("/workspace/runtime/turns/{turn_id}", response_model=RuntimeTurnSnapshot)
@@ -204,10 +241,11 @@ async def read_capabilities(user=Depends(get_current_user)):
 @router.get("/workspace/runtime/teaching-state")
 async def read_teaching_state(
     course_id: int = Query(gt=0, lt=2**63),
+    conversation_id: str | None = Query(default=None, min_length=1, max_length=64),
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await build_teaching_runtime(db).teaching_state(user["id"], course_id)
+    return await build_teaching_runtime(db).teaching_state(user["id"], course_id, conversation_id=conversation_id)
 
 
 @router.get("/workspace/runtime/turns/{turn_id}/events")

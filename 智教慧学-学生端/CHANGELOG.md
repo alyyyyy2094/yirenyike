@@ -1,5 +1,7 @@
 # 更新日志
 
+- feat（2026-11-24）：教学工作台新增独立对话、SSE 与历史续接，统一等待输入并改进消息阅读排版。
+
 - fix（2026-11-23）：修复白色主题下 Capability UI 的深色硬编码控件和低对比度：`RuntimeChatPanel`、`RuntimeWaitCard`、`RuntimeTracePanel`、`LearningHistoryPanel`、`ManualExampleForm`、`GraphCanvas`、`TreeCanvas`、`StructureTableEditor`、`RandomExampleCard`、`MasteryStageView` 统一改用 `--bg-content`/`--bg-secondary`/`--bg-divider`/`--text-secondary`/`--red`/`--orange`/`--green` 等主题令牌；移除未定义的 `--aly-*` 和 `#11111b` 深色输入/边框；修正 `ShortestPathDrawing` 节点/权值/选中态在浅色主题下的对比度。真实浏览器切白色主题走查对话工作台、等待选项卡与输入区，前端 293 项、`vue-tsc`、生产构建通过。
 
 - fix（2026-11-23）：修复 Capability 短追问被误判为“选模式”：`tutor` 的低置信度/`needs_clarification` 不再强制弹出“先讲解/出题/演示/诊断”四选一，改由协调者基于上一轮上下文回答；无任务新消息中的短追问（如“相关资料呢”）不再清空上一轮教学目标/小节证据；补齐 Agent `TeachingStepInput.capability_label`，避免 `/teaching/step` 因额外字段 422 导致 `MODEL_UNAVAILABLE`。新增 1 项 Capability 上下文回归与 Agent 合同回归；Capability 专项 11 项、Agent 231 项；业务 `:8006`/`:8081` 已重启，真实验证“先演示最短路径 → 相关资料呢”返回 tutor + 6.5 教材资料，不再弹模式选择。

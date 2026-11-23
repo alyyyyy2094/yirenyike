@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   RuntimeApiError,
   runtimeRequestId,
+  streamRuntimeEvents,
   teachingRuntimeApi,
   type RuntimeCommand,
-  type RuntimeCapability,
+  type RuntimeConversation,
   type RuntimeTraceEntry,
   type RuntimeTurnSnapshot,
+  type RuntimeTurnSummary,
   type RuntimeUsage,
   type RuntimeWaitOption,
 } from '@/api/teachingRuntime'
 import {
-  capabilityLabel,
   extractRuntimeReply,
   formalCommandForAction,
   isEchoedAnswer,
@@ -37,6 +38,9 @@ import type { VisualSpec } from '@/api/learningExamples'
 import MasteryStageView from '@/features/learning-runs/MasteryStageView.vue'
 import RuntimeWaitCard from './RuntimeWaitCard.vue'
 import RuntimeTracePanel from './RuntimeTracePanel.vue'
+import RuntimeMarkdown from './RuntimeMarkdown.vue'
+import { accountStorageKey, accountStudentId } from '@/utils/accountSession'
+import { useAuthStore } from '@/stores/auth'
 import LearningHistoryPanel from './LearningHistoryPanel.vue'
 import ManualExampleForm from './ManualExampleForm.vue'
 import { manualAlgorithmLabel, type ManualExamplePayload } from './manualExample'
@@ -66,10 +70,31 @@ interface ChatMessage {
 }
 
 const messages = ref<ChatMessage[]>([])
+const auth = useAuthStore()
+const conversations = ref<RuntimeConversation[]>([])
+const conversation = ref('')
+const historyQuery = ref('')
+const archivedVisible = ref(false)
+const listOffset = ref(0)
+const moreConversations = ref(false)
+const renameDraft = ref('')
+const editingTitle = ref(false)
+const historyCursor = ref<number | undefined>()
+const historyBusy = ref(false)
+const conversationRevision = ref<number>()
+const activeExecution = ref<string | null>(null)
+const activeTurn = ref<string | null>(null)
+const selectedConversation = computed(() => conversations.value.find(item => item.id === conversation.value))
+const legacy = computed(() => {
+  const student = auth.user?.id ?? accountStudentId()
+  return student && props.courseId ? 'course:' + student + ':' + props.courseId : ''
+})
+let scopeVersion = 0
+let currentStream: AbortController | null = null
+let pendingRequest: { key: string; id: string } | null = null
+let waitRevision: number | undefined
 const draft = ref('')
 const kind = ref<RuntimeChatKind>('auto')
-const capability = ref('auto')
-const capabilities = ref<RuntimeCapability[]>([])
 const capabilityState = ref<Record<string, unknown>>({})
 const busy = ref(false)
 const error = ref('')
@@ -81,7 +106,6 @@ const waitFreeTextLabel = ref('以上都不合适，自己说')
 const canvasTab = ref<'graph' | 'tree' | 'structure'>('graph')
 const lastStatus = ref('')
 const lastStrategy = ref('')
-const currentCapabilityText = computed(() => capabilityLabel(String(capabilityState.value.capability || capability.value)))
 const log = ref<HTMLElement | null>(null)
 const formalEnabled = ref(false)
 const formalPending = ref<RuntimeFormalAction | ''>('')
@@ -223,37 +247,75 @@ function add(role: ChatMessage['role'], text: string, meta?: string,
   })
 }
 
-async function waitForTurn(turnId: string): Promise<RuntimeTurnSnapshot> {
-  const deadline = Date.now() + 90000
-  let snapshot: RuntimeTurnSnapshot | null = null
-  while (Date.now() < deadline) {
-    snapshot = await teachingRuntimeApi.snapshot(turnId)
-    lastStatus.value = runtimeStatusLabel(snapshot.status)
-    if (['finished', 'failed', 'cancelled', 'waiting'].includes(snapshot.status)) return snapshot
-    await new Promise(resolve => setTimeout(resolve, 400))
-  }
-  if (snapshot) return snapshot
-  throw new Error('运行时回合超时，请稍后刷新。')
+function isPending(snapshot: RuntimeTurnSnapshot) {
+  return snapshot.status === 'accepted' || snapshot.status === 'running'
 }
 
-function present(snapshot: RuntimeTurnSnapshot) {
+async function waitForTurn(turnId: string, expectedScope: number): Promise<RuntimeTurnSnapshot> {
+  const controller = new AbortController()
+  currentStream?.abort()
+  currentStream = controller
+  activeTurn.value = turnId
+  try {
+    let snapshot = await teachingRuntimeApi.snapshot(turnId)
+    for (let attempt = 0; isPending(snapshot) && attempt < 3; attempt += 1) {
+      if (expectedScope !== scopeVersion) throw new Error('已切换对话')
+      activeExecution.value = snapshot.execution_id || null
+      lastStatus.value = runtimeStatusLabel(snapshot.status)
+      let streamError: unknown
+      try {
+        const cursor = Math.max(snapshot.event_floor || 0, attempt ? snapshot.last_event_seq : 0)
+        await streamRuntimeEvents(turnId, cursor, (event) => {
+          if (expectedScope !== scopeVersion) return
+          if (event.type === 'tool_started') lastStatus.value = '正在查询或演算'
+          if (event.type === 'turn_started') lastStatus.value = '正在处理'
+          if (event.execution_id) activeExecution.value = event.execution_id
+        }, controller.signal)
+      } catch (exc) {
+        if (controller.signal.aborted) throw exc
+        streamError = exc
+      }
+      snapshot = await teachingRuntimeApi.snapshot(turnId)
+      if (isPending(snapshot) && streamError && attempt === 2) throw streamError
+    }
+    if (expectedScope !== scopeVersion) throw new Error('已切换对话')
+    lastStatus.value = runtimeStatusLabel(snapshot.status)
+    if (isPending(snapshot)) throw new Error('回合仍在处理，可以重新连接查看进度。')
+    activeTurn.value = null
+    return snapshot
+  } finally {
+    if (currentStream === controller) {
+      currentStream = null
+      activeExecution.value = null
+    }
+  }
+}
+
+function present(snapshot: RuntimeTurnSnapshot, activate = true) {
   const reply = extractRuntimeReply(snapshot)
-  lastStatus.value = runtimeStatusLabel(snapshot.status)
-  capabilityState.value = snapshot.capability_state || {}
-  lastStrategy.value = snapshot.strategy || ''
+  if (activate) {
+    lastStatus.value = runtimeStatusLabel(snapshot.status)
+    capabilityState.value = snapshot.capability_state || {}
+    lastStrategy.value = snapshot.strategy || ''
+    if (snapshot.wait?.status === 'open') {
+      waitId.value = reply.waitId || ''
+      waitRevision = snapshot.revision
+      waitPrompt.value = reply.waitPrompt || '请补充信息后继续。'
+      waitOptions.value = reply.waitOptions || []
+      waitAllowFreeText.value = reply.allowFreeText
+      waitFreeTextLabel.value = reply.freeTextLabel
+    }
+  }
+  if (isPending(snapshot)) return
   if (reply.waiting) {
-    waitId.value = reply.waitId || ''
-    waitPrompt.value = reply.waitPrompt || '请补充信息后继续。'
-    waitOptions.value = reply.waitOptions || []
-    waitAllowFreeText.value = reply.allowFreeText
-    waitFreeTextLabel.value = reply.freeTextLabel
-    add('assistant', `需要补充：${waitPrompt.value}`, '等待恢复', null, null, null, {
-      capability: reply.capability,
-    })
+    if (!activate || snapshot.wait?.status !== 'open') add('assistant', reply.waitPrompt)
   } else if (reply.error) {
-    error.value = reply.error
+    if (activate) error.value = reply.error
+    else add('assistant', reply.error)
+  } else if (snapshot.status === 'cancelled') {
+    add('assistant', '已停止这条回复。')
   } else if (reply.text) {
-    add('assistant', reply.text, capabilityLabel(reply.capability), reply.tool, null, null, {
+    add('assistant', reply.text, undefined, reply.tool, null, null, {
       capability: reply.capability, trace: reply.trace, usage: reply.usage,
     })
   } else {
@@ -271,50 +333,71 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     error.value = '请先选择课程。'
     return false
   }
+  if (selectedConversation.value?.archived_at) {
+    error.value = '请先恢复已归档的对话。'
+    return false
+  }
+  const expectedScope = scopeVersion
   error.value = ''
   busy.value = true
-  waitId.value = ''
-  waitPrompt.value = ''
-  waitOptions.value = []
-  add('user', label, capabilityLabel(forcedCapability || capability.value))
   try {
+    if (!conversation.value || conversation.value === legacy.value) {
+      await startConversation(expectedScope)
+    }
+    if (expectedScope !== scopeVersion) return false
+    const key = JSON.stringify([conversation.value, command, label, visualSpec, forcedCapability, exampleId, props.taskContext?.runId])
+    if (pendingRequest?.key !== key) {
+      pendingRequest = { key, id: runtimeRequestId('preview-chat') }
+      add('user', label)
+    }
     const accepted = await teachingRuntimeApi.accept({
       course_id: props.courseId,
-      request_id: runtimeRequestId('preview-chat'),
+      conversation_id: conversation.value,
+      request_id: pendingRequest.id,
       message: label,
-      capability: forcedCapability || capability.value,
+      capability: forcedCapability || 'auto',
       visual_spec: visualSpec,
       example_id: exampleId,
       command,
       run_id: props.taskContext?.runId ?? null,
       section_uid: props.taskContext?.sectionUid ?? null,
+      expected_revision: conversationRevision.value,
     })
-    lastStatus.value = runtimeStatusLabel(accepted.status)
-    const snapshot = await waitForTurn(accepted.turn_id)
-    present(snapshot)
+    if (expectedScope !== scopeVersion) return false
+    pendingRequest = null
+    conversationRevision.value = accepted.revision
+    waitId.value = ''
+    waitPrompt.value = ''
+    waitOptions.value = []
     if (clearDraft) draft.value = ''
+    lastStatus.value = runtimeStatusLabel(accepted.status)
+    const snapshot = await waitForTurn(accepted.turn_id, expectedScope)
+    if (expectedScope !== scopeVersion) return false
+    present(snapshot)
+    void loadConversations()
     return !error.value
   } catch (exc) {
-    error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
+    if (expectedScope === scopeVersion) error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
     return false
   } finally {
-    busy.value = false
+    if (expectedScope === scopeVersion) busy.value = false
   }
 }
 
 async function send() {
   const content = draft.value.trim()
-  if (!content) return
+  if (!content || historyBusy.value) return
+  if (waitId.value && waitAllowFreeText.value) {
+    if (await resumeWait({ selectedOption: null, answer: content })) draft.value = ''
+    return
+  }
   await runCommand(runtimeChatCommand(kind.value, content), content, true)
 }
 
-async function loadCapabilities() {
-  try {
-    const result = await teachingRuntimeApi.capabilities()
-    capabilities.value = result.caps
-  } catch {
-    capabilities.value = []
-  }
+function composerEnter(event: KeyboardEvent) {
+  if (event.isComposing) return
+  event.preventDefault()
+  void send()
 }
 
 async function runVisual(payload: {
@@ -381,37 +464,45 @@ function openHistory() {
 async function resumeWait(payload?: { selectedOption: string | null; answer: string }) {
   const answer = (payload?.answer ?? '').trim()
   const selected = payload?.selectedOption ?? null
-  if ((!answer && !selected) || !waitId.value || busy.value) return
+  if ((!answer && !selected) || !waitId.value || busy.value || selectedConversation.value?.archived_at) return false
   const pendingWaitId = waitId.value
-  const pendingPrompt = waitPrompt.value
+  const expectedScope = scopeVersion
+  const key = JSON.stringify([pendingWaitId, selected, answer])
   busy.value = true
   error.value = ''
-  // 恢复回合也要先显示成学生消息；不能把回显的答案显示成 AI 回复。
-  add('user', answer || waitOptions.value.find(item => item.id === selected)?.label || '继续', '补充回答')
-  waitId.value = ''
-  waitPrompt.value = ''
-  waitOptions.value = []
   try {
+    if (pendingRequest?.key !== key) {
+      pendingRequest = { key, id: runtimeRequestId('preview-chat-resume') }
+      add('assistant', waitPrompt.value)
+      add('user', answer || waitOptions.value.find(item => item.id === selected)?.label || '继续')
+    }
     const resumed = await teachingRuntimeApi.resume(pendingWaitId, {
-      request_id: runtimeRequestId('preview-chat-resume'),
+      request_id: pendingRequest.id,
+      expected_revision: waitRevision,
       ...(selected ? { selected_option: selected } : {}),
       ...(answer ? { answer } : {}),
     })
-    const snapshot = await waitForTurn(resumed.turn_id)
+    if (expectedScope !== scopeVersion) return false
+    pendingRequest = null
+    conversationRevision.value = resumed.revision
+    waitId.value = ''
+    waitPrompt.value = ''
+    waitOptions.value = []
+    const snapshot = await waitForTurn(resumed.turn_id, expectedScope)
+    if (expectedScope !== scopeVersion) return false
     const reply = extractRuntimeReply(snapshot)
     if (!reply.waiting && !reply.error && isEchoedAnswer(reply.text, answer)) {
       error.value = '补充已提交，但运行时只回显了答案，没有返回新的说明。请重试或继续提问。'
       lastStatus.value = runtimeStatusLabel(snapshot.status)
-      return
+      return false
     }
     present(snapshot)
+    return !error.value
   } catch (exc) {
-    // 失败时恢复等待框，允许学生直接重试。
-    waitId.value = pendingWaitId
-    waitPrompt.value = pendingPrompt
-    error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
+    if (expectedScope === scopeVersion) error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
+    return false
   } finally {
-    busy.value = false
+    if (expectedScope === scopeVersion) busy.value = false
   }
 }
 
@@ -423,10 +514,161 @@ function reset() {
   waitOptions.value = []
   waitAllowFreeText.value = true
   waitFreeTextLabel.value = '以上都不合适，自己说'
+  waitRevision = undefined
+  activeTurn.value = null
+  activeExecution.value = null
+  pendingRequest = null
   lastStatus.value = ''
   formalPending.value = ''
   capabilityState.value = {}
   clearSubmitAnswer()
+}
+
+function rememberConversation() {
+  const key = accountStorageKey('runtime-conversation:' + props.courseId)
+  if (key) localStorage.setItem(key, conversation.value)
+}
+
+async function loadConversations(append = false) {
+  if (!props.courseId) return
+  const expectedScope = scopeVersion
+  const offset = append ? listOffset.value : 0
+  try {
+    const rows = await teachingRuntimeApi.conversations(props.courseId, historyQuery.value, archivedVisible.value, offset)
+    if (expectedScope !== scopeVersion) return
+    conversations.value = append ? [...conversations.value, ...rows] : rows
+    listOffset.value = offset + rows.length
+    moreConversations.value = rows.length === 30
+  } catch (exc) {
+    if (expectedScope === scopeVersion) error.value = String(exc)
+  }
+}
+
+async function startConversation(expectedScope: number) {
+  if (!props.courseId) return
+  const row = await teachingRuntimeApi.createConversation(props.courseId)
+  if (expectedScope !== scopeVersion) return
+  reset()
+  conversation.value = row.id
+  conversationRevision.value = row.revision
+  conversations.value = [row, ...conversations.value]
+  rememberConversation()
+}
+
+async function newConversation() {
+  const expectedScope = ++scopeVersion
+  currentStream?.abort()
+  busy.value = true
+  try {
+    await startConversation(expectedScope)
+    if (expectedScope === scopeVersion) {
+      draft.value = ''
+      historyCursor.value = undefined
+    }
+  } catch (exc) {
+    if (expectedScope === scopeVersion) error.value = String(exc)
+  } finally {
+    if (expectedScope === scopeVersion) busy.value = false
+  }
+}
+
+function restoreMessages(rows: RuntimeTurnSummary[], older: boolean) {
+  const previous = older ? messages.value : []
+  messages.value = []
+  const newest = rows[0]
+  for (const row of [...rows].reverse()) {
+    if (row.message) add('user', row.message)
+    if (row.snapshot) present(row.snapshot, !older && row === newest)
+  }
+  messages.value.push(...previous)
+  return newest?.snapshot
+}
+
+async function loadHistory(older = false) {
+  if (!props.courseId || !conversation.value) return
+  const expectedScope = scopeVersion
+  historyBusy.value = true
+  try {
+    const rows = await teachingRuntimeApi.list(
+      props.courseId, 20, conversation.value, older ? historyCursor.value : undefined,
+    )
+    if (expectedScope !== scopeVersion) return
+    const latest = restoreMessages(rows, older)
+    historyCursor.value = rows.length === 20 ? rows[rows.length - 1].revision : undefined
+    if (!older) {
+      conversationRevision.value = rows[0]?.revision ?? selectedConversation.value?.revision ?? 0
+      if (latest && isPending(latest)) {
+        busy.value = true
+        const settled = await waitForTurn(latest.turn_id, expectedScope)
+        if (expectedScope === scopeVersion) present(settled)
+      }
+    }
+  } catch (exc) {
+    if (expectedScope === scopeVersion) error.value = String(exc)
+  } finally {
+    if (expectedScope === scopeVersion) {
+      historyBusy.value = false
+      if (!older) busy.value = false
+    }
+  }
+}
+
+function selectConversation(id: string) {
+  scopeVersion += 1
+  currentStream?.abort()
+  reset()
+  busy.value = false
+  historyBusy.value = false
+  editingTitle.value = false
+  draft.value = ''
+  historyCursor.value = undefined
+  conversationRevision.value = undefined
+  conversation.value = id
+  rememberConversation()
+  void loadHistory()
+}
+
+async function updateConversation(change: { title?: string; archived?: boolean }) {
+  if (!selectedConversation.value) return
+  const expectedScope = scopeVersion
+  try {
+    const row = await teachingRuntimeApi.updateConversation(conversation.value, change)
+    if (expectedScope !== scopeVersion) return
+    conversations.value = conversations.value.map(item => item.id === row.id ? row : item)
+    editingTitle.value = false
+  } catch (exc) {
+    if (expectedScope === scopeVersion) error.value = String(exc)
+  }
+}
+
+function reloadConversation() {
+  reset()
+  void loadHistory()
+}
+
+async function cancelActive() {
+  if (!activeExecution.value) return
+  try {
+    await teachingRuntimeApi.cancel(activeExecution.value, { request_id: runtimeRequestId('chat-cancel') })
+  } catch (exc) {
+    error.value = String(exc)
+  }
+}
+
+function initializeConversation() {
+  const key = accountStorageKey('runtime-conversation:' + props.courseId)
+  conversations.value = []
+  historyQuery.value = ''
+  archivedVisible.value = false
+  selectConversation(key ? localStorage.getItem(key) || '' : '')
+  void loadConversations()
+}
+
+function onStorage(event: StorageEvent) {
+  if (event.key === 'token') {
+    conversations.value = []
+    selectConversation('')
+  }
 }
 
 async function loadFormalRollout() {
@@ -479,16 +721,21 @@ async function executeFormal() {
 }
 
 onMounted(() => {
-  void loadCapabilities()
+  initializeConversation()
+  window.addEventListener('storage', onStorage)
   void loadFormalRollout()
 })
-watch(() => props.courseId, () => {
-  reset()
+onBeforeUnmount(() => {
+  scopeVersion += 1
+  currentStream?.abort()
+  window.removeEventListener('storage', onStorage)
+})
+watch([() => props.courseId, () => auth.sessionVersion], () => {
+  initializeConversation()
   formalEnabled.value = false
   methodChoices.value = []
   methodsLoaded.value = false
   methodChoice.value = ''
-  void loadCapabilities()
   void loadFormalRollout()
 })
 watch(() => props.taskContext?.methods?.join(','), () => {
@@ -505,32 +752,51 @@ watch(() => props.taskContext?.attemptId, () => {
     <header class="runtime-chat-head">
       <div class="runtime-chat-head-main">
         <span class="runtime-chat-eyebrow">学习助手</span>
-        <div class="runtime-chat-mode">
-          <label>
-            <span>模式</span>
-            <select v-model="capability" :disabled="busy" aria-label="教学能力模式">
-              <option value="auto">自动（推荐）</option>
-              <option v-for="item in capabilities" :key="item.id" :value="item.id">{{ item.label }}</option>
-              <option v-if="!capabilities.length" value="tutor">讲解</option>
-              <option v-if="!capabilities.length" value="practice">出题带练</option>
-              <option v-if="!capabilities.length" value="demo">演示</option>
-            </select>
-          </label>
-          <span class="runtime-chat-chip">{{ currentCapabilityText }}</span>
-        </div>
+        <details v-if="courseId" class="runtime-conversations">
+          <summary>{{ selectedConversation?.title || (conversation === legacy && legacy ? '旧对话记录' : '对话记录') }}</summary>
+          <div class="runtime-conversations-panel">
+            <form class="runtime-conversations-search" @submit.prevent="loadConversations()">
+              <input v-model="historyQuery" placeholder="查找对话" aria-label="查找对话" maxlength="120">
+              <button type="submit">搜索</button>
+            </form>
+            <label><input v-model="archivedVisible" type="checkbox" @change="loadConversations()"> 显示归档</label>
+            <ul>
+              <li v-for="item in conversations" :key="item.id">
+                <button type="button" :aria-current="item.id === conversation" @click="selectConversation(item.id)">
+                  {{ item.title }}{{ item.archived_at ? '（已归档）' : '' }}
+                </button>
+              </li>
+              <li v-if="legacy"><button type="button" @click="selectConversation(legacy)">旧对话记录</button></li>
+            </ul>
+            <button v-if="moreConversations" type="button" @click="loadConversations(true)">更多对话</button>
+            <div v-if="selectedConversation" class="runtime-conversations-actions">
+              <form v-if="editingTitle" @submit.prevent="updateConversation({ title: renameDraft.trim() })">
+                <input v-model="renameDraft" maxlength="120" aria-label="对话名称">
+                <button type="submit" :disabled="!renameDraft.trim()">保存</button>
+                <button type="button" @click="editingTitle = false">取消</button>
+              </form>
+              <button v-else type="button" @click="renameDraft = selectedConversation.title; editingTitle = true">重命名</button>
+              <button type="button" @click="updateConversation({ archived: !selectedConversation.archived_at })">
+                {{ selectedConversation.archived_at ? '恢复对话' : '归档' }}
+              </button>
+            </div>
+          </div>
+        </details>
       </div>
       <div class="runtime-chat-actions">
         <span class="runtime-chat-status" role="status">{{ busy ? '执行中…' : (lastStatus || '待发送') }}</span>
-        <button type="button" class="runtime-chat-icon" title="清空本次对话" @click="reset">清空</button>
+        <button type="button" class="runtime-chat-icon" :disabled="!courseId" @click="newConversation">新对话</button>
+        <button v-if="activeExecution" type="button" class="runtime-chat-icon" @click="cancelActive">停止</button>
       </div>
     </header>
 
     <div ref="log" class="runtime-chat-log" role="log" aria-live="polite">
-      <p v-if="!messages.length" class="runtime-chat-empty">{{ emptyPrompt }}</p>
+      <button v-if="historyCursor" class="runtime-chat-icon" type="button" :disabled="historyBusy" @click="loadHistory(true)">更早的消息</button>
+      <p v-if="!messages.length" class="runtime-chat-empty">{{ historyBusy ? '正在恢复对话…' : emptyPrompt }}</p>
       <article v-for="item in messages" :key="item.id" class="runtime-chat-message" :class="item.role">
-        <span class="runtime-chat-avatar" aria-hidden="true">{{ item.role === 'user' ? '你' : 'AI' }}</span>
         <div class="runtime-chat-bubble">
-          <p>{{ item.text }}</p>
+          <RuntimeMarkdown v-if="item.role === 'assistant'" :text="item.text" />
+          <p v-else>{{ item.text }}</p>
           <small v-if="item.meta">{{ item.meta }}</small>
           <div v-if="item.tool" class="runtime-chat-tool">
             <span class="runtime-chat-tool-kind">工具结果 · {{ item.tool.label }}</span>
@@ -558,14 +824,20 @@ watch(() => props.taskContext?.attemptId, () => {
       </article>
     </div>
 
-    <p v-if="error" class="runtime-chat-error" role="alert">{{ error }}</p>
+    <p v-if="error" class="runtime-chat-error" role="alert">
+      {{ error }}
+      <button v-if="conversation && !busy" class="runtime-chat-icon" type="button" @click="reloadConversation">
+        {{ activeTurn ? '重新连接' : '刷新对话' }}
+      </button>
+    </p>
     <RuntimeWaitCard
       v-if="waitId"
       :prompt="waitPrompt"
       :options="waitOptions"
       :allow-free-text="waitAllowFreeText"
       :free-text-label="waitFreeTextLabel"
-      :disabled="busy"
+      use-composer
+      :disabled="busy || !!selectedConversation?.archived_at"
       @resume="resumeWait"
     />
 
@@ -574,9 +846,10 @@ watch(() => props.taskContext?.attemptId, () => {
     <div class="runtime-chat-dock">
       <form class="runtime-chat-composer" @submit.prevent="send">
         <div class="runtime-chat-row">
-          <input v-model="draft" :disabled="busy || !courseId" maxlength="4000"
-            placeholder="问学习助手：例如“给我一个 BFS 的提示”" aria-label="学习助手输入">
-          <button type="submit" :disabled="busy || !draft.trim() || !courseId">发送</button>
+          <textarea v-model="draft" :disabled="busy || historyBusy || !courseId || !!selectedConversation?.archived_at" maxlength="4000"
+            :placeholder="waitId && waitAllowFreeText ? '回答、补充条件或请我给提示' : '问学习助手：例如“给我一个 BFS 的提示”'"
+            aria-label="学习助手输入" rows="1" @keydown.enter.exact="composerEnter" />
+          <button type="submit" :disabled="busy || historyBusy || !draft.trim() || !courseId || !!selectedConversation?.archived_at">发送</button>
         </div>
       </form>
 
@@ -596,7 +869,7 @@ watch(() => props.taskContext?.attemptId, () => {
               <button type="button" @click="openHistory">打开任务历史</button>
             </div>
             <small>只读动作或任务历史/诊断；正式写入在“更多任务操作”中。</small>
-            <MasteryStageView :capability="String(capabilityState.capability || capability)"
+            <MasteryStageView :capability="String(capabilityState.capability || 'tutor')"
               :strategy="lastStrategy" />
           </div>
         </details>
@@ -730,10 +1003,18 @@ watch(() => props.taskContext?.attemptId, () => {
 }
 .runtime-chat-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
 .runtime-chat-head-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.runtime-chat-mode { display: flex; align-items: center; gap: 8px; }
-.runtime-chat-mode label { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-secondary); }
-.runtime-chat-mode select { padding: 5px 8px; border-radius: 7px; border: 1px solid var(--bg-divider); background: var(--bg-content); color: inherit; font-size: 12px; }
-.runtime-chat-chip { display: inline-flex; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--accent-border, #f5c2e766); background: var(--accent-soft, #f5c2e71a); color: var(--color-primary, #f5c2e7); font-size: 11px; }
+.runtime-conversations { position: relative; }
+.runtime-conversations summary { cursor: pointer; color: var(--text-primary); font-size: 13px; max-width: 40ch; overflow-wrap: anywhere; }
+.runtime-conversations-panel {
+  position: absolute; z-index: 5; inset-inline-start: 0; inset-block-start: calc(100% + 8px);
+  width: min(280px, 70vw); max-height: 50vh; overflow: auto; padding: 12px; border-radius: 12px;
+  background: var(--bg-container); border: 1px solid var(--bg-divider); font-size: 13px;
+}
+.runtime-conversations-panel ul { list-style: none; padding: 0; }
+.runtime-conversations-panel button { font: inherit; color: inherit; cursor: pointer; }
+.runtime-conversations-panel li button { text-align: start; overflow-wrap: anywhere; width: 100%; }
+.runtime-conversations-search, .runtime-conversations-actions form { display: flex; gap: 6px; }
+.runtime-conversations-panel input:not([type="checkbox"]) { min-width: 0; flex: 1; }
 .runtime-canvas-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
 .runtime-canvas-tabs button { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; font-size: 12px; }
 .runtime-canvas-tabs button[aria-selected="true"] { border-color: var(--accent-border, #f5c2e766); background: var(--accent-soft, #f5c2e71a); color: var(--color-primary, #f5c2e7); }
@@ -789,12 +1070,12 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-empty { margin: auto; padding: 64px 0 40px; text-align: center; color: var(--text-secondary, #a6adc8); font-size: 22px; font-weight: 600; }
 .runtime-chat-message { display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }
 .runtime-chat-message.user { flex-direction: row-reverse; }
-.runtime-chat-avatar { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--bg-divider, #313244); background: var(--bg-container, #181825); color: var(--text-secondary, #a6adc8); font-size: 11px; font-weight: 600; }
-.runtime-chat-message.user .runtime-chat-avatar { border-color: var(--accent-border, #f5c2e766); background: var(--accent-soft, #f5c2e71a); color: var(--color-primary, #f5c2e7); }
-.runtime-chat-bubble { max-width: min(78%, 620px); padding: 10px 14px; border: 1px solid var(--bg-divider, #313244); border-radius: 16px; background: var(--bg-container, #181825); }
-.runtime-chat-message.user .runtime-chat-bubble { border-color: var(--accent-border, #f5c2e766); border-bottom-right-radius: 4px; background: var(--accent-soft, #f5c2e71a); }
-.runtime-chat-message:not(.user) .runtime-chat-bubble { border-bottom-left-radius: 4px; }
-.runtime-chat-bubble p { margin: 0; line-height: 1.7; white-space: pre-wrap; }
+.runtime-chat-bubble { min-width: 0; max-width: min(100%, 70ch); color: var(--text-primary); }
+.runtime-chat-message.user .runtime-chat-bubble {
+  max-width: min(82%, 64ch); border-radius: 14px; padding: 8px 13px;
+  background: var(--accent-soft, var(--bg-container));
+}
+.runtime-chat-bubble > p { margin: 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .runtime-chat-bubble small { display: block; margin-top: 4px; color: var(--text-secondary, #a6adc8); font-size: 11px; }
 .runtime-chat-tool { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; padding: 6px 9px; border: 1px solid var(--bg-divider, #313244); border-radius: 8px; background: var(--bg-secondary); color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5; }
 .runtime-chat-tool-kind { color: var(--color-primary, #f5c2e7); font-weight: 600; }
@@ -809,13 +1090,13 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-error { color: var(--red); font-size: 13px; }
 .runtime-chat-wait { border-left: 3px solid var(--orange); padding-left: 10px; margin: 8px 0; }
 .runtime-chat-row { display: flex; gap: 8px; }
-.runtime-chat-row input { min-width: 0; flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--bg-divider); background: var(--bg-content); color: inherit; }
+.runtime-chat-row textarea { min-width: 0; flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--bg-divider); background: var(--bg-content); color: inherit; font: inherit; resize: vertical; }
 .runtime-chat-row button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--bg-divider); background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; }
 .runtime-chat-row button:disabled { opacity: .5; }
 .runtime-chat-dock { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 2px; background: var(--bg-primary); }
 .runtime-chat-composer { padding: 0; }
 .runtime-chat-composer .runtime-chat-row { align-items: center; padding: 5px 5px 5px 14px; border: 1px solid var(--bg-divider, #313244); border-radius: 24px; background: var(--bg-container, #181825); }
-.runtime-chat-composer .runtime-chat-row input { border: 0; background: transparent; padding: 8px 0; min-height: 24px; }
+.runtime-chat-composer .runtime-chat-row textarea { border: 0; background: transparent; padding: 8px 0; min-height: 24px; }
 .runtime-chat-composer .runtime-chat-row button { height: 34px; min-width: 58px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--color-primary, #f5c2e7); }
 .runtime-chat-composer small { display: block; margin-top: 6px; color: var(--text-secondary); }
 @media (max-width: 640px) {

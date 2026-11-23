@@ -23,19 +23,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.learning_run import LearnerCourseState, LearningRun, LearningWorkspaceContext
-from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningTurn
+from app.models.teaching_runtime import LearningConversation, LearningEvent, LearningExecution, LearningTurn
 from app.schemas.teaching_runtime import (
     AcceptRuntimeTurn,
     CancelRuntimeExecution,
+    CreateRuntimeConversation,
     ResumeRuntimeWait,
     RuntimeArtifact,
     RuntimeCancelResult,
+    RuntimeConversation,
     RuntimeEventPage,
     RuntimeTurnAccepted,
     RuntimeTurnSnapshot,
     RuntimeTurnSummary,
     RuntimeWait,
     RuntimeWaitResumed,
+    UpdateRuntimeConversation,
 )
 from app.services.teaching_runtime.catalog import (
     ExistingLearningEvidencePort,
@@ -67,6 +70,7 @@ from app.services.learning_run_service import LearningRunService
 
 TERMINAL_TURN_STATUSES = {"finished", "failed", "cancelled"}
 RUNNABLE_TURN_STATUSES = {"accepted", "running"}
+ConversationContext = LearningConversation | LearningWorkspaceContext
 
 
 def utcnow() -> datetime:
@@ -173,6 +177,97 @@ class TeachingRuntime:
     async def _course(self, student: int, course_id: int):
         return await LearningRunService()._course(self.db, student, course_id)
 
+    async def _conversation(self, student: int, conversation_id: str, *, lock: bool = False) -> LearningConversation:
+        query = select(LearningConversation).where(
+            LearningConversation.id == conversation_id,
+            LearningConversation.stu_id == student,
+        )
+        if lock:
+            query = query.with_for_update()
+        row = (await self.db.execute(query)).scalar_one_or_none()
+        if row is None:
+            raise problem(404, ErrorCode.NOT_FOUND, "对话不存在")
+        return row
+
+    async def _resolve_context(
+        self, student: int, course_id: int | None, conversation_id: str | None, *, lock: bool
+    ) -> ConversationContext:
+        if conversation_id and conversation_id.startswith("chat-"):
+            context = await self._conversation(student, conversation_id, lock=lock)
+            if course_id is not None and int(context.course_id) != course_id:
+                raise problem(422, ErrorCode.INPUT_INVALID, "conversation_id 与 course_id 不一致")
+            await self._course(student, int(context.course_id))
+            return context
+        if conversation_id:
+            parsed = self.parse_conversation(conversation_id, student)
+            if course_id is not None and parsed != course_id:
+                raise problem(422, ErrorCode.INPUT_INVALID, "conversation_id 与 course_id 不一致")
+            course_id = parsed
+        if course_id is None:
+            raise problem(422, ErrorCode.INPUT_INVALID, "请提供课程或对话标识")
+        await self._course(student, course_id)
+        return await self._context(student, course_id, lock=lock)
+
+    async def _turn_context(self, turn: LearningTurn, *, lock: bool = True) -> ConversationContext:
+        if turn.conversation_id.startswith("chat-"):
+            return await self._conversation(int(turn.stu_id), turn.conversation_id, lock=lock)
+        return await self._context(int(turn.stu_id), self._course_id(turn), lock=lock)
+
+    async def create_conversation(self, student: int, body: CreateRuntimeConversation) -> RuntimeConversation:
+        await self._course(student, body.course_id)
+        row = LearningConversation(
+            id=f"chat-{uuid4().hex}", stu_id=student, course_id=body.course_id, title=body.title,
+        )
+        self.db.add(row)
+        await self.db.flush()
+        result = RuntimeConversation.model_validate(row)
+        await self.db.commit()
+        return result
+
+    async def list_conversations(
+        self, student: int, course_id: int, *, query: str = "", include_archived: bool = False,
+        limit: int = 30, offset: int = 0,
+    ) -> list[RuntimeConversation]:
+        await self._course(student, course_id)
+        statement = select(LearningConversation).where(
+            LearningConversation.stu_id == student, LearningConversation.course_id == course_id,
+        )
+        if not include_archived:
+            statement = statement.where(LearningConversation.archived_at.is_(None))
+        if term := query.strip():
+            message_match = select(LearningTurn.id).where(
+                LearningTurn.conversation_id == LearningConversation.id,
+                LearningTurn.stu_id == student, LearningTurn.deleted_at.is_(None),
+                LearningTurn.input["message"].as_string().icontains(term, autoescape=True),
+            ).exists()
+            statement = statement.where(or_(
+                LearningConversation.title.icontains(term, autoescape=True), message_match,
+            ))
+        rows = await self.db.scalars(statement.order_by(
+            LearningConversation.updated_at.desc(), LearningConversation.id,
+        ).limit(limit).offset(offset))
+        return [RuntimeConversation.model_validate(row) for row in rows]
+
+    async def update_conversation(
+        self, student: int, conversation_id: str, body: UpdateRuntimeConversation,
+    ) -> RuntimeConversation:
+        row = await self._conversation(student, conversation_id, lock=True)
+        await self._course(student, int(row.course_id))
+        if body.title is not None:
+            row.title = body.title
+        if body.archived is not None:
+            row.archived_at = (row.archived_at or utcnow()) if body.archived else None
+        await self.db.flush()
+        await self.db.refresh(row)
+        result = RuntimeConversation.model_validate(row)
+        await self.db.commit()
+        return result
+
+    @staticmethod
+    def _require_open_conversation(context: ConversationContext) -> None:
+        if isinstance(context, LearningConversation) and context.archived_at is not None:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "请先恢复已归档的对话")
+
     async def _context(self, student: int, course_id: int, *, lock: bool = True) -> LearningWorkspaceContext:
         query = select(LearningWorkspaceContext).where(
             LearningWorkspaceContext.stu_id == student,
@@ -224,7 +319,7 @@ class TeachingRuntime:
         turn = await self._turn(student, execution.turn_id, lock=lock)
         return execution, turn
 
-    async def _next_seq(self, context: LearningWorkspaceContext) -> int:
+    async def _next_seq(self, context: ConversationContext) -> int:
         """原子分配会话事件序号。
 
         PostgreSQL 用单条 UPDATE ... RETURNING 串行化并发行；SQLite 单元测试
@@ -234,15 +329,18 @@ class TeachingRuntime:
         if self.db.get_bind().dialect.name == "sqlite":
             context.last_event_seq = int(context.last_event_seq or 0) + 1
             return context.last_event_seq
-        result = await self.db.execute(
-            update(LearningWorkspaceContext).where(
+        if isinstance(context, LearningConversation):
+            statement = update(LearningConversation).where(LearningConversation.id == context.id)
+            sequence = LearningConversation.last_event_seq
+        else:
+            statement = update(LearningWorkspaceContext).where(
                 LearningWorkspaceContext.stu_id == context.stu_id,
                 LearningWorkspaceContext.course_id == context.course_id,
-            ).values(
-                last_event_seq=LearningWorkspaceContext.last_event_seq + 1,
-                updated_at=utcnow(),
-            ).returning(LearningWorkspaceContext.last_event_seq)
-        )
+            )
+            sequence = LearningWorkspaceContext.last_event_seq
+        result = await self.db.execute(statement.values(
+            last_event_seq=sequence + 1, updated_at=utcnow(),
+        ).returning(sequence))
         value = int(result.scalar_one())
         context.last_event_seq = value
         return value
@@ -254,12 +352,12 @@ class TeachingRuntime:
         data: dict[str, Any] | None = None,
         *,
         execution_id: str | None = None,
-        context: LearningWorkspaceContext | None = None,
+        context: ConversationContext | None = None,
         commit: bool = True,
     ) -> int:
         if turn.deleted_at is not None:
             raise TurnCancelled("回合已删除")
-        context = context or await self._context(turn.stu_id, self._course_id(turn))
+        context = context or await self._turn_context(turn)
         seq = await self._next_seq(context)
         event = LearningEvent(
             id=f"evt-{uuid4().hex[:20]}",
@@ -281,6 +379,8 @@ class TeachingRuntime:
 
     @staticmethod
     def _course_id(turn: LearningTurn) -> int:
+        if turn.conversation_id.startswith("chat-"):
+            return int(turn.input["course_id"])
         try:
             return int(turn.conversation_id.rsplit(":", 1)[1])
         except (ValueError, IndexError):
@@ -325,16 +425,9 @@ class TeachingRuntime:
                 and not settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED:
             raise problem(403, ErrorCode.WRITE_NOT_ENABLED,
                           "正式命令适配未启用；当前只允许只读教学动作")
-        course_id = body.course_id or self.parse_conversation(body.conversation_id or "", student)
-        if body.conversation_id:
-            parsed = self.parse_conversation(body.conversation_id, student)
-            if parsed != course_id:
-                raise problem(422, ErrorCode.INPUT_INVALID, "conversation_id 与 course_id 不一致")
-        await self._course(student, course_id)
-        conversation_id = self.conversation_id(student, course_id)
-        context = await self._context(student, course_id, lock=True)
-        if body.expected_revision is not None and int(context.revision or 0) != body.expected_revision:
-            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "会话版本已变化，请刷新后重试")
+        context = await self._resolve_context(student, body.course_id, body.conversation_id, lock=True)
+        course_id = int(context.course_id)
+        conversation_id = context.id if isinstance(context, LearningConversation) else self.conversation_id(student, course_id)
 
         # 能力在受理时收口：显式值必须命中注册表；auto 留给 P4 轻量路由；
         # 旧客户端省略字段时按 tutor 兼容，不能拿关键词猜练习/演示。
@@ -381,9 +474,16 @@ class TeachingRuntime:
                 idempotent=True,
             )
 
+        self._require_open_conversation(context)
+        if body.expected_revision is not None and int(context.revision or 0) != body.expected_revision:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "会话版本已变化，请刷新后重试")
+        if body.expected_teaching_version is not None and int(context.teaching_version or 0) != body.expected_teaching_version:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "教学状态版本已变化，请刷新后重试")
         task_context, task_context_provided = await self._validated_task_context(student, course_id, body)
         payload["task_context"] = task_context
         payload["task_context_provided"] = task_context_provided
+        if isinstance(context, LearningConversation) and not context.revision and context.title == "新对话":
+            context.title = " ".join(body.message.split())[:60] or context.title
 
         turn = LearningTurn(
             id=f"turn-{uuid4().hex[:24]}",
@@ -450,7 +550,7 @@ class TeachingRuntime:
 
     async def snapshot(self, student: int, turn_id: str) -> RuntimeTurnSnapshot:
         turn = await self._turn(student, turn_id)
-        context = await self._context(turn.stu_id, self._course_id(turn), lock=False)
+        context = await self._turn_context(turn, lock=False)
         return self._snapshot(turn, event_floor=int(context.event_floor or 0))
 
     def _snapshot(self, turn: LearningTurn, *, event_floor: int = 0) -> RuntimeTurnSnapshot:
@@ -495,29 +595,41 @@ class TeachingRuntime:
             task_context=dict((turn.input or {}).get("task_context") or {}),
         )
 
-    async def teaching_state(self, student: int, course_id: int) -> dict:
+    async def teaching_state(self, student: int, course_id: int, *, conversation_id: str | None = None) -> dict:
         """P3 未启用教学状态时返回空摘要，保持 API 形状稳定。"""
-        await self._course(student, course_id)
+        if conversation_id:
+            await self._resolve_context(student, course_id, conversation_id, lock=False)
+        else:
+            await self._course(student, course_id)
         return {"schema_version": "teaching-state/1.0.0", "version": 0, "goal": {}, "constraints": [],
                 "evidence": [], "hypotheses": [], "strategy": {}, "artifacts": [], "budget": {}}
 
-    async def list_turns(self, student: int, course_id: int, *, limit: int = 20) -> list[RuntimeTurnSummary]:
+    async def list_turns(
+        self, student: int, course_id: int, *, conversation_id: str | None = None,
+        before_revision: int | None = None, limit: int = 20,
+    ) -> list[RuntimeTurnSummary]:
         await self._course(student, course_id)
+        context = await self._resolve_context(student, course_id, conversation_id, lock=False) if conversation_id else None
+        query = select(LearningTurn).where(
+            LearningTurn.stu_id == student,
+            LearningTurn.conversation_id == (conversation_id or self.conversation_id(student, course_id)),
+            LearningTurn.deleted_at.is_(None),
+        )
+        if before_revision is not None:
+            query = query.where(LearningTurn.revision < before_revision)
         rows = (await self.db.execute(
-            select(LearningTurn).where(
-                LearningTurn.stu_id == student,
-                LearningTurn.conversation_id == self.conversation_id(student, course_id),
-                LearningTurn.deleted_at.is_(None),
-            ).order_by(LearningTurn.created_at.desc()).limit(max(1, min(limit, 50)))
+            query.order_by(LearningTurn.revision.desc()).limit(max(1, min(limit, 50)))
         )).scalars().all()
         return [
             RuntimeTurnSummary(
                 conversation_id=row.conversation_id, turn_id=row.id, status=TurnStatus(row.status),
-                kind=row.kind, message=str((row.input or {}).get("message", ""))[:200],
+                kind=row.kind, message=str((row.input or {}).get("display_message") or
+                                           (row.input or {}).get("message", ""))[:4000 if conversation_id else 200],
                 capability=str((row.input or {}).get("capability") or "tutor"),
                 revision=int(row.revision or 0), created_at=iso(row.created_at),
                 updated_at=iso(row.updated_at), last_event_seq=int(row.last_event_seq or 0),
                 wait_id=row.wait_id,
+                snapshot=self._snapshot(row, event_floor=int(context.event_floor or 0)) if context else None,
             )
             for row in rows
         ]
@@ -526,7 +638,7 @@ class TeachingRuntime:
         self, student: int, turn_id: str, after_seq: int = 0, *, limit: int = 500
     ) -> RuntimeEventPage:
         turn = await self._turn(student, turn_id)
-        context = await self._context(turn.stu_id, self._course_id(turn), lock=False)
+        context = await self._turn_context(turn, lock=False)
         floor = int(context.event_floor or 0)
         if after_seq < floor:
             raise problem(409, ErrorCode.CURSOR_EXPIRED, "事件游标已早于保留窗口，请读取快照后重同步")
@@ -601,7 +713,8 @@ class TeachingRuntime:
             await self.db.commit()
             raise problem(409, ErrorCode.WAIT_EXPIRED, "该等待已过期")
 
-        context = await self._context(student, self._course_id(turn), lock=True)
+        context = await self._turn_context(turn)
+        self._require_open_conversation(context)
         wait_payload = dict(turn.wait_payload or {})
         options = [WaitOption.model_validate(item) for item in (wait_payload.get("options") or [])]
         selected_option = (body.selected_option or "").strip() or None
@@ -638,6 +751,8 @@ class TeachingRuntime:
                 "message": resume_message or (
                     "已批准" if body.approval is True else "已拒绝" if body.approval is False else ""
                 ),
+                "display_message": next((item.label for item in options if item.id == selected_option), ""),
+                "course_id": self._course_id(turn),
                 "resume_from": wait_id,
                 "wait_kind": turn.wait_kind,
                 "wait_payload": wait_payload,
@@ -765,10 +880,13 @@ class TeachingRuntime:
             events_deleted += int(result.rowcount or 0)
             if max_seq:
                 try:
-                    _, student_part, course_part = conversation_id.split(":")
-                    context = await self.db.get(
-                        LearningWorkspaceContext, (int(student_part), int(course_part))
-                    )
+                    if conversation_id.startswith("chat-"):
+                        context = await self.db.get(LearningConversation, conversation_id, with_for_update=True)
+                    else:
+                        _, student_part, course_part = conversation_id.split(":")
+                        context = await self.db.get(
+                            LearningWorkspaceContext, (int(student_part), int(course_part)), with_for_update=True,
+                        )
                 except (ValueError, TypeError):
                     context = None
                 if context is not None:
@@ -800,7 +918,7 @@ class TeachingRuntime:
         )).scalars().first()
         if turn is None or turn.status not in RUNNABLE_TURN_STATUSES:
             return False
-        context = await self._context(turn.stu_id, self._course_id(turn), lock=True)
+        context = await self._turn_context(turn)
         if context.lease_owner and context.lease_owner != owner and context.lease_expires_at and context.lease_expires_at > now:
             await self.db.rollback()
             return False
@@ -836,13 +954,17 @@ class TeachingRuntime:
         return True
 
     async def _release_lease(self, turn: LearningTurn, owner: str) -> None:
-        await self.db.execute(
-            update(LearningWorkspaceContext).where(
+        if turn.conversation_id.startswith("chat-"):
+            statement = update(LearningConversation).where(
+                LearningConversation.id == turn.conversation_id, LearningConversation.lease_owner == owner,
+            )
+        else:
+            statement = update(LearningWorkspaceContext).where(
                 LearningWorkspaceContext.stu_id == turn.stu_id,
                 LearningWorkspaceContext.course_id == self._course_id(turn),
                 LearningWorkspaceContext.lease_owner == owner,
-            ).values(lease_owner=None, lease_expires_at=None, updated_at=utcnow())
-        )
+            )
+        await self.db.execute(statement.values(lease_owner=None, lease_expires_at=None, updated_at=utcnow()))
         await self.db.execute(
             update(LearningTurn).where(
                 LearningTurn.id == turn.id, LearningTurn.lease_owner == owner

@@ -53,7 +53,7 @@ P8 质量评估、发布与退出旧实现（2026-11-22）见[A801 矩阵](audit
 
 Capability 层与意图路由完整改善（2026-11-23）见[计划](plans/一人一课-教学Agent-Capability层与意图路由完整改善计划-2026-11-23.md)、[接口](interfaces/教学Agent-Capability层与意图路由-2026-11-23.md)与[验收](verification/教学Agent-Capability层与意图路由验收-2026-11-23.md)：P0～P3 与 H1～H4 已实施，把意图判断从 `_choice_intent` 正则迁到 7 个核心 Capability（tutor/practice/demo/diagnose/plan/review/task）+ LLM `/route-capability` + 等待选项 + 确定性判分；`AcceptRuntimeTurn` 支持 `capability`/`visual_spec`/`example_id`，等待恢复支持 `selected_option` 与 `WAIT_OPTION_INVALID`；随机示例池、图/树/线性/数组画布、47 小节/26 方法输入审计（0 缺口）、统一 envelope/Activity Trace、Mastery 阶段/题型评分、Trace Memory、多阶段题库出题、上下文预算与 untrusted 包装已落地；`reading`/`exam`、收藏/笔记/资源层/生成式图示/学生模拟器后置。正式命令仍默认关闭，无数据库迁移。
 
-[对话工作台完整体与教学工具体系实施计划](plans/一人一课-对话工作台完整体与教学工具体系实施计划-2026-11-24.md)统一工作台体验、独立会话、自主教学执行、数据结构全课程及跨学科工具兼容的实施与验收。[体验与目标理解讨论记录](plans/一人一课-对话工作台体验与目标理解优化计划-2026-11-24.md)保留按钮取舍与问题复现。
+[对话工作台完整体与教学工具体系实施计划](plans/一人一课-对话工作台完整体与教学工具体系实施计划-2026-11-24.md)统一工作台体验、独立会话、自主教学执行、数据结构全课程及跨学科工具兼容的实施与验收。[体验与目标理解讨论记录](plans/一人一课-对话工作台体验与目标理解优化计划-2026-11-24.md)保留按钮取舍与问题复现。[独立会话验收](verification/对话工作台独立会话验收-2026-11-24.md)记录本机合同与迁移检查。
 
 工作台首版实施顺序见[学习副驾与正式学习流程衔接计划](plans/一人一课-学习副驾与正式学习流程衔接计划-2026-11-16.md)：开放问题按需取证和调整；正式学习保留原任务、独立验证和学情写回。
 
