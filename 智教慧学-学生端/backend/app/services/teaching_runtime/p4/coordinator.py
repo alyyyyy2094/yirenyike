@@ -156,7 +156,11 @@ def validate_decision(
     finalize_only: bool = False,
 ) -> None:
     """所有模型输出在此收口；不通过就不执行、不写教学状态。"""
-    validate_strategy(decision, evidence_count=len(state.evidence))
+    try:
+        validate_strategy(decision, evidence_count=len(state.evidence))
+    except ValueError as exc:
+        # 策略/动作不匹配属于模型输出问题，应走修复重试或兜底，而不是 INTERNAL。
+        raise CoordinatorError(str(exc)[:300]) from exc
     if finalize_only and decision.kind not in ("finish", "respond", "refuse"):
         raise CoordinatorError("最后一次协调者调用只能收尾，不能继续调用工具、专家或等待")
     evidence_ids = {item.id for item in state.evidence}

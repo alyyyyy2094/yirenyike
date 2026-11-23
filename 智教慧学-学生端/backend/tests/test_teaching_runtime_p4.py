@@ -24,7 +24,7 @@ from app.services.teaching_runtime.p4.preflight import (
     graph_algorithm_check_from_message,
     shortest_path_check_from_message,
 )
-from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
+from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime, _defer_goal_scope
 from app.services.teaching_runtime.p4.state import (
     add_artifact,
     add_evidence,
@@ -504,6 +504,91 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved["goal"]["text"], "")
         self.assertEqual(saved["evidence"], [])
 
+    async def test_no_task_new_auto_message_drops_stale_draft_goal(self):
+        runtime = await self.runtime([])
+        context = await runtime._context(101, 10, lock=True)
+        state = empty_state()
+        state.goal.text = "邻接矩阵是啥"
+        state.goal.scope = "node:section-old"
+        state.goal.status = "draft"
+        add_evidence(
+            state, kind="old", ref="old", summary="旧主题证据",
+            run_id="run-old", section_uid="section-old",
+        )
+        context.teaching_state = dump_state(state)
+        context.teaching_version = 1
+        await self.db.commit()
+
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="fresh-bfs-goal",
+            message="带我做一道bfs的题",
+            run_id=None, section_uid=None,
+            command=RuntimeCommand(kind="auto", arguments={}),
+        ))
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        saved = await runtime.teaching_state(101, 10)
+        self.assertEqual(saved["goal"]["text"], "带我做一道bfs的题")
+        self.assertNotIn("邻接矩阵", saved["goal"]["text"])
+        self.assertEqual(saved["evidence"], [])
+
+    async def test_practice_without_evidence_falls_back_to_clarification(self):
+        invalid_practice = {
+            "kind": "tool", "strategy": "practice", "rationale": "直接开始练习",
+            "action": {"name": "find_exercise", "arguments": {"section_code": "6.3", "method": "bfs"}},
+        }
+        runtime = await self.runtime([invalid_practice, invalid_practice])
+        await self.seed_run()
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="practice-no-evidence",
+            message="带我做一道bfs的题",
+            run_id="run-65", section_uid="section-65",
+            command=RuntimeCommand(kind="auto", arguments={}),
+        ))
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "waiting", done.result)
+        self.assertIn("顶点", done.wait.prompt)
+        self.assertIn("起点", done.wait.prompt)
+
+    async def test_resume_vague_choice_executes_wait_prompt_graph(self):
+        wait_decision = {
+            "kind": "wait", "strategy": "clarify", "rationale": "确认题面",
+            "wait": {
+                "kind": "approval",
+                "prompt": (
+                    "我来定题：边表 A-B、A-C、B-D、C-D、D-E，起点 A，"
+                    "练习形式为写出队列变化序列。同意用这道题吗？"
+                ),
+                "expected_fields": ["approval"],
+            },
+        }
+        runtime = await self.runtime([wait_decision])
+        await self.seed_run()
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="vague-wait",
+            message="带我做一道bfs的题",
+            run_id="run-65", section_uid="section-65",
+            command=RuntimeCommand(kind="auto", arguments={}),
+        ))
+        waiting = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(waiting.status.value, "waiting")
+        resumed = await runtime.resume_wait(
+            101, waiting.wait.wait_id,
+            ResumeRuntimeWait(request_id="vague-resume", answer="可以"),
+        )
+        done = await runtime.run_turn(resumed.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        # 恢复回合直接执行等待问题里的图，不再调用协调者。
+        self.assertEqual(len(self.coordinator.payloads), 1)
+        artifact = next(item for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(artifact.data["algorithm"], "bfs")
+        self.assertEqual(
+            artifact.data["graph"]["vertices"], ["A", "B", "C", "D", "E"],
+        )
+        # 补充答案“可以”不能覆盖原目标。
+        saved = await runtime.teaching_state(101, 10)
+        self.assertEqual(saved["goal"]["text"], "6.5 最短路径 · 计算单源最短路径长度")
+
     async def test_explicit_tool_resume_finishes_without_coordinator(self):
         runtime = await self.runtime([])
         await self.seed_run()
@@ -581,6 +666,12 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(check.directed)
         self.assertIsNone(shortest_path_check_from_message("讲讲 Dijkstra 的具体解法。"))
         self.assertIsNone(shortest_path_check_from_message("A-B 2，画一下图。"))
+
+    def test_generic_practice_does_not_lock_wrong_section(self):
+        self.assertTrue(_defer_goal_scope("带我做一道bfs的题", "6.5 最短路径"))
+        self.assertFalse(_defer_goal_scope("带我学最短路径", "6.5 最短路径"))
+        self.assertFalse(_defer_goal_scope("带我做一道 6.3 的题", "6.3 图的遍历"))
+        self.assertFalse(_defer_goal_scope("BFS 图的遍历", "6.3 图的遍历"))
 
     def test_graph_algorithm_preflight_parses_dfs(self):
         check = graph_algorithm_check_from_message(

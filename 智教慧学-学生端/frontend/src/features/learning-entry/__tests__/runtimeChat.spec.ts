@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 import {
-  extractRuntimeReply, formalCommandForAction, runtimeChatCommand, runtimeStatusLabel, runtimeSubmitAnswer,
+  extractRuntimeReply, formalCommandForAction, isEchoedAnswer, runtimeChatCommand, runtimeStatusLabel,
+  runtimeSubmitAnswer,
 } from '../runtimeChat'
 
 function snapshot(overrides: Partial<RuntimeTurnSnapshot> = {}): RuntimeTurnSnapshot {
@@ -107,6 +108,13 @@ describe('runtime chat adapter', () => {
       error: { code: 'INTERNAL', message: '执行失败' },
     }))
     expect(failed.error).toBe('执行失败')
+  })
+
+  it('detects a resumed turn that only echoes the student answer', () => {
+    expect(isEchoedAnswer('随机，你定', '随机，你定')).toBe(true)
+    expect(isEchoedAnswer('  随机，你定 ', '随机，你定')).toBe(true)
+    expect(isEchoedAnswer('好的，我们用 A-B、A-C 做一个 BFS。', '随机，你定')).toBe(false)
+    expect(isEchoedAnswer('', '随机，你定')).toBe(false)
   })
 
   it('labels statuses without inventing success', () => {

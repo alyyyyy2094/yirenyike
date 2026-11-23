@@ -550,6 +550,9 @@ class TeachingRuntime:
 
         context = await self._context(student, self._course_id(turn), lock=True)
         wait_payload = dict(turn.wait_payload or {})
+        # 恢复回合必须继承原回合的运行版本；否则后台会按历史回合默认路由到 P3，
+        # 把补充答案当成 note 回显，P4/P5 的教学状态与协调者都不会执行。
+        runtime_version = (turn.input or {}).get("_runtime_version")
         new_turn = LearningTurn(
             id=f"turn-{uuid4().hex[:24]}",
             stu_id=student,
@@ -572,6 +575,7 @@ class TeachingRuntime:
                 "approval": body.approval,
                 "task_context": dict((turn.input or {}).get("task_context") or {}),
                 "task_context_provided": bool((turn.input or {}).get("task_context_provided")),
+                **({"_runtime_version": runtime_version} if runtime_version else {}),
             },
             wait_payload={"resume_from": wait_id},
             created_at=utcnow(),

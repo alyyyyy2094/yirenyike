@@ -120,6 +120,24 @@ class TeachingRuntimeP3Tests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(duplicate.idempotent)
         self.assertEqual(duplicate.turn_id, resumed.turn_id)
 
+    async def test_resume_inherits_runtime_version_from_wait_turn(self):
+        runtime = await self.runtime()
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="wait-version", message="帮我找资料",
+            command=RuntimeCommand(kind="find_reference", arguments={}),
+        ))
+        turn = await self.db.get(LearningTurn, accepted.turn_id)
+        turn.input = {**(turn.input or {}), "_runtime_version": "p5"}
+        await self.db.commit()
+        waiting = await runtime.run_turn(accepted.turn_id, owner="test-owner")
+        self.assertEqual(waiting.status.value, "waiting")
+        resumed = await runtime.resume_wait(
+            101, waiting.wait.wait_id,
+            ResumeRuntimeWait(request_id="resume-version", answer="BFS"),
+        )
+        resumed_turn = await self.db.get(LearningTurn, resumed.turn_id)
+        self.assertEqual(resumed_turn.input.get("_runtime_version"), "p5")
+
     async def test_cancel_waiting_turn_expires_wait_and_records_generation(self):
         runtime = await self.runtime()
         accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(

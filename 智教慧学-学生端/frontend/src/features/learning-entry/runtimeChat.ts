@@ -212,6 +212,12 @@ export function extractRuntimeReply(snapshot: RuntimeTurnSnapshot): RuntimeChatR
   }
 }
 
+/** 恢复回合若只回显学生答案，不应把答案再显示成一条 AI 回复。 */
+export function isEchoedAnswer(replyText: string, answer: string): boolean {
+  const text = (replyText || '').trim()
+  return !!text && text === (answer || '').trim()
+}
+
 export function runtimeStatusLabel(status: RuntimeTurnSnapshot['status']): string {
   return {
     accepted: '已接收',

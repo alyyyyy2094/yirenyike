@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import time
 from datetime import timedelta
 from typing import Any
@@ -35,7 +36,7 @@ from app.services.teaching_runtime.p4.coordinator import (
     normalize_decision,
     validate_decision,
 )
-from app.services.teaching_runtime.p4.decisions import TeachingDecision
+from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
 from app.services.teaching_runtime.p4.experts import ExpertPort, LiveExpertPort
 from app.services.learning_example_algorithms import circular_queue_trace
 from app.services.teaching_runtime.p4.preflight import (
@@ -65,6 +66,110 @@ from app.services.teaching_runtime.p4.strategies import ACTION_CATALOG
 def _hash(payload: dict[str, Any]) -> str:
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+_VAGUE_CHOICE = re.compile(
+    r"随便|随机|你定|你决定|都可以|都行|按你|用你|用你的例子|来一个|开始吧|"
+    r"^好(?:的)?$|^可以$|^同意$|^行$|没问题"
+)
+_DEFAULT_DRAWINGS: dict[str, dict[str, Any]] = {
+    "bfs": {
+        "algorithm": "bfs",
+        "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
+        "start": "A",
+    },
+    "dfs": {
+        "algorithm": "dfs",
+        "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
+        "start": "A",
+        "directed": False,
+    },
+    "prim": {
+        "algorithm": "prim",
+        "weighted_edges": [["A", "B", 2], ["A", "C", 5], ["B", "C", 1]],
+        "start": "A",
+    },
+    "shortest_path": {
+        "algorithm": "shortest_path",
+        "weighted_edges": [["A", "B", 2], ["A", "C", 5], ["B", "C", 1]],
+        "start": "A",
+        "target_vertex": "C",
+        "path_method": "dijkstra",
+        "directed": False,
+    },
+    "topological": {
+        "algorithm": "topological",
+        "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
+    },
+    "critical_path": {
+        "algorithm": "critical_path",
+        "weighted_edges": [["A", "B", 3], ["A", "C", 2], ["B", "D", 4], ["C", "D", 5]],
+    },
+}
+
+
+_GENERIC_PRACTICE = re.compile(r"带我做|带我学|来一道|做一道|练一道|出.*题|给.*题")
+_SECTION_CODE = re.compile(r"\d+\.\d+")
+
+
+def _defer_goal_scope(message: str, section_name: str) -> bool:
+    """泛化的“带我做一道 BFS 题”不锁定具体小节，避免误锁到最短路径。"""
+    if not _GENERIC_PRACTICE.search(message) or _SECTION_CODE.search(message):
+        return False
+    core = re.sub(r"^\s*\d+(?:\.\d+)?\s*", "", section_name or "")
+    return not core or core not in message
+
+
+def _default_drawing_arguments(text: str) -> dict[str, Any] | None:
+    lower = text.lower()
+    if "关键路径" in text or "aoe" in lower:
+        return dict(_DEFAULT_DRAWINGS["critical_path"])
+    if "拓扑" in text:
+        return dict(_DEFAULT_DRAWINGS["topological"])
+    if "prim" in lower or "普里姆" in text or "最小生成树" in text:
+        return dict(_DEFAULT_DRAWINGS["prim"])
+    if "dfs" in lower or "深度优先" in text:
+        return dict(_DEFAULT_DRAWINGS["dfs"])
+    if "bfs" in lower or "广度优先" in text:
+        return dict(_DEFAULT_DRAWINGS["bfs"])
+    if "最短路径" in text or "dijkstra" in lower:
+        return dict(_DEFAULT_DRAWINGS["shortest_path"])
+    return None
+
+
+def _drawing_from_wait_prompt(prompt: str) -> dict[str, Any] | None:
+    """等待问题里已经给出边表/起点时，同意后直接执行那张图。"""
+    text = f"{prompt} 画图"
+    bfs = bfs_drawing_check_from_message(text)
+    if bfs:
+        return {
+            "algorithm": "bfs",
+            "edges": [list(edge) for edge in bfs.edges],
+            "start": bfs.start,
+        }
+    graph = graph_algorithm_check_from_message(text)
+    if graph:
+        arguments: dict[str, Any] = {"algorithm": graph.algorithm}
+        if graph.weighted_edges is not None:
+            arguments["weighted_edges"] = [list(edge) for edge in graph.weighted_edges]
+        if graph.edges is not None:
+            arguments["edges"] = [list(edge) for edge in graph.edges]
+        if graph.start:
+            arguments["start"] = graph.start
+        if graph.algorithm == "dfs":
+            arguments["directed"] = graph.directed
+        return arguments
+    shortest = shortest_path_check_from_message(text)
+    if shortest:
+        return {
+            "algorithm": "shortest_path",
+            "weighted_edges": [list(edge) for edge in shortest.weighted_edges],
+            "start": shortest.start,
+            "target_vertex": shortest.target,
+            "path_method": "dijkstra",
+            "directed": shortest.directed,
+        }
+    return None
 
 
 class P4TeachingRuntime(TeachingRuntime):
@@ -190,7 +295,18 @@ class P4TeachingRuntime(TeachingRuntime):
         run_id = str(task.get("run_id") or "")
         section_uid = str(task.get("section_uid") or "")
         goal_text = str(task.get("goal") or "")
+        message = str(state.get("message") or "").strip()
+        command_kind = str((state.get("command") or {}).get("kind") or "auto")
         teaching = TeachingState.model_validate(state["teaching"])
+        # 无任务的普通新消息不能沿用上一轮草稿目标（例如旧的“邻接矩阵是啥”）；
+        # 恢复回合保留原目标，避免把补充回答当成新主题。
+        fresh_draft = bool(
+            not state.get("resume") and not state.get("explicit_command")
+            and int(state.get("steps", 0)) == 0
+            and command_kind == "auto" and message
+            and not run_id and not teaching.run_id
+            and teaching.goal.status != "confirmed"
+        )
         reset = False
         if run_id:
             if teaching.run_id != run_id:
@@ -199,6 +315,8 @@ class P4TeachingRuntime(TeachingRuntime):
                 reset = True
         elif teaching.run_id:
             # 从任务回到无任务对话：不沿用上一任务的 BFS/Dijkstra 目标与证据。
+            reset = True
+        elif fresh_draft:
             reset = True
 
         changed = False
@@ -214,6 +332,10 @@ class P4TeachingRuntime(TeachingRuntime):
                 teaching.goal.status = "confirmed"
                 teaching.goal.confirmed_at = now_iso()
                 teaching.goal.version = 1
+            elif fresh_draft:
+                teaching.goal.text = message[:400]
+                teaching.goal.status = "draft"
+                teaching.goal.source_turn_id = turn.id
             changed = True
         elif run_id:
             if section_uid and teaching.section_uid != section_uid:
@@ -238,6 +360,9 @@ class P4TeachingRuntime(TeachingRuntime):
 
     async def _ensure_goal_scope(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
         """目标范围为空时做一次只读目标解析；只填工作状态，不创建任务。"""
+        if state.get("resume"):
+            # 恢复回合的 message 是补充答案，不是新目标；沿用原目标。
+            return state
         teaching = TeachingState.model_validate(state["teaching"])
         if teaching.goal.scope:
             return state
@@ -257,6 +382,19 @@ class P4TeachingRuntime(TeachingRuntime):
         candidate = next((item for item in getattr(resolution, "candidates", []) or []
                           if getattr(item, "section_uid", None)), None)
         if candidate is None:
+            return state
+        section_name = str(getattr(candidate, "section_name", "") or "")
+        if _defer_goal_scope(message, section_name):
+            # 泛化练习请求只保留目标文本，不锁定小节；等学生给出具体图/章节再定位。
+            teaching.goal.text = message[:400]
+            teaching.goal.scope = ""
+            teaching.goal.node_uid = None
+            teaching.goal.status = "draft"
+            teaching.goal.source_turn_id = turn.id
+            state["teaching"] = dump_state(teaching)
+            await self._save_teaching(turn, state, event={
+                "kind": "goal_scope_deferred", "scope": "",
+            })
             return state
         teaching.goal.text = message
         teaching.goal.scope = f"node:{candidate.section_uid}"
@@ -304,12 +442,33 @@ class P4TeachingRuntime(TeachingRuntime):
         state = await self._ensure_goal_scope(turn, state)
         resume = state.get("resume")
         if resume:
+            answer = str(resume.get("answer") or "").strip()
+            wait_payload = dict(resume.get("wait_payload") or {})
+            wait_prompt = str(wait_payload.get("prompt") or "")
+            if (_VAGUE_CHOICE.search(answer)
+                    and not await self._independent_check(
+                        int(state["student_id"]), int(state["course_id"]))):
+                # 学生说“随机/你定/可以”时，直接执行等待问题里已给出的图；
+                # 如果等待问题没给完整图，就用同一主题的默认小图，避免反复追问。
+                # 独立验证期间不触发，避免直接给出答案。
+                source_message = str(wait_payload.get("source_message") or "")
+                drawing = _drawing_from_wait_prompt(f"{wait_prompt} {source_message}")
+                if drawing is None:
+                    teaching = TeachingState.model_validate(state["teaching"])
+                    drawing = _default_drawing_arguments(" ".join([
+                        answer, wait_prompt, source_message, str(state.get("message") or ""),
+                        teaching.goal.text,
+                    ]))
+                if drawing:
+                    state = {**state, "resume": None, "explicit_command": True}
+                    decision = self._tool_decision("simulate_example", drawing, state)
+                    return await self._decision_state(turn, state, decision)
             observation = {
                 "kind": "learner_answer",
-                "text": str(resume.get("answer") or "")[:4000],
+                "text": answer[:4000],
                 "answer_kind": resume.get("answer_kind", "text"),
                 "structured_answer": resume.get("structured_answer"),
-                "wait": dict(resume.get("wait_payload") or {}),
+                "wait": wait_payload,
             }
             return await self._coordinator_decision(turn, {
                 **state, "resume": None, "last_observation": observation,
@@ -484,6 +643,24 @@ class P4TeachingRuntime(TeachingRuntime):
         preference = await self.db.get(UserPreference, student)
         return not (preference is not None and preference.personalization is False)
 
+    @staticmethod
+    def _clarification_wait(message: str) -> WaitDirective:
+        text = message or ""
+        if "bfs" in text.lower() or "广度" in text or "图" in text:
+            return WaitDirective(
+                kind="clarification",
+                prompt=(
+                    "我需要先确认题目信息：请给出图的顶点、边和起点"
+                    "（例如 A-B、A-C，从 A 开始），以及你要写访问顺序、队列变化还是最短路径。"
+                ),
+                expected_fields=["vertices", "edges", "start", "question_type"],
+            )
+        return WaitDirective(
+            kind="clarification",
+            prompt="我需要先确认你的具体问题：请补充题目、范围，或你希望我先核对哪一部分。",
+            expected_fields=["question", "scope"],
+        )
+
     async def _coordinator_decision(self, turn, state: RuntimeGraphState,
                                     *, repair_error: str | None = None,
                                     model_attempts: int = 0) -> RuntimeGraphState:
@@ -523,6 +700,16 @@ class P4TeachingRuntime(TeachingRuntime):
                         turn, state, model_attempts=model_attempts + 1)
                 return {**state, "phase": "failed", "error": {
                     "code": ErrorCode.MODEL_UNAVAILABLE.value, "message": str(exc)[:200]}}
+            if "practice" in str(exc) and "证据" in str(exc):
+                # 模型在缺证据时误选练习：即使只剩收尾预算，也转成澄清等待，
+                # 不把回合直接判失败，也不执行无证据的练习工具。
+                fallback = TeachingDecision(
+                    kind="wait", strategy="clarify",
+                    rationale="缺少题目证据，先澄清再练习。",
+                    expected_observation="学生补充图的顶点、边、起点或题型。",
+                    wait=self._clarification_wait(message),
+                )
+                return await self._apply_decision(turn, state, fallback)
             if finalize_only:
                 return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
@@ -557,6 +744,14 @@ class P4TeachingRuntime(TeachingRuntime):
                 finalize_only=finalize_only,
             )
         except CoordinatorError as exc:
+            if "practice" in str(exc) and "证据" in str(exc):
+                fallback = TeachingDecision(
+                    kind="wait", strategy="clarify",
+                    rationale="缺少题目证据，先澄清再练习。",
+                    expected_observation="学生补充图的顶点、边、起点或题型。",
+                    wait=self._clarification_wait(message),
+                )
+                return await self._apply_decision(turn, state, fallback)
             if finalize_only:
                 return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
@@ -637,6 +832,7 @@ class P4TeachingRuntime(TeachingRuntime):
                     "strategy": decision.strategy,
                     "expected_fields": decision.wait.expected_fields,
                     "evidence_refs": decision.evidence_refs,
+                    "source_message": str(state.get("message") or "")[:400],
                 },
             })
         if decision.kind == "tool" and decision.action:

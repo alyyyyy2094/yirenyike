@@ -10,6 +10,7 @@ import {
 import {
   extractRuntimeReply,
   formalCommandForAction,
+  isEchoedAnswer,
   runtimeChatCommand,
   runtimeStatusLabel,
   runtimeSubmitAnswer,
@@ -300,19 +301,33 @@ function openHistory() {
 async function resumeWait() {
   const answer = waitAnswer.value.trim()
   if (!answer || !waitId.value || busy.value) return
+  const pendingWaitId = waitId.value
+  const pendingPrompt = waitPrompt.value
   busy.value = true
   error.value = ''
+  // 恢复回合也要先显示成学生消息；不能把回显的答案显示成 AI 回复。
+  add('user', answer, '补充回答')
+  waitAnswer.value = ''
+  waitId.value = ''
+  waitPrompt.value = ''
   try {
-    const resumed = await teachingRuntimeApi.resume(waitId.value, {
+    const resumed = await teachingRuntimeApi.resume(pendingWaitId, {
       request_id: runtimeRequestId('preview-chat-resume'),
       answer,
     })
-    waitId.value = ''
-    waitPrompt.value = ''
-    waitAnswer.value = ''
     const snapshot = await waitForTurn(resumed.turn_id)
+    const reply = extractRuntimeReply(snapshot)
+    if (!reply.waiting && !reply.error && isEchoedAnswer(reply.text, answer)) {
+      error.value = '补充已提交，但运行时只回显了答案，没有返回新的说明。请重试或继续提问。'
+      lastStatus.value = runtimeStatusLabel(snapshot.status)
+      return
+    }
     present(snapshot)
   } catch (exc) {
+    // 失败时恢复等待框，允许学生直接重试。
+    waitId.value = pendingWaitId
+    waitPrompt.value = pendingPrompt
+    waitAnswer.value = answer
     error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
   } finally {
     busy.value = false
