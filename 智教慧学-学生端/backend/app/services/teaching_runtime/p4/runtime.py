@@ -40,6 +40,7 @@ from app.services.teaching_runtime.p4.experts import ExpertPort, LiveExpertPort
 from app.services.learning_example_algorithms import circular_queue_trace
 from app.services.teaching_runtime.p4.preflight import (
     CircularQueueCheck,
+    bfs_drawing_check_from_message,
     circular_queue_check_from_message,
     shortest_path_check_from_message,
     stack_operations_from_message,
@@ -343,6 +344,18 @@ class P4TeachingRuntime(TeachingRuntime):
                 },
                 state,
             )
+            return await self._decision_state(turn, state, decision)
+        bfs_draw = bfs_drawing_check_from_message(message)
+        if bfs_draw:
+            state = {**state, "explicit_command": True}
+            arguments: dict[str, Any] = {
+                "algorithm": "bfs",
+                "edges": [list(edge) for edge in bfs_draw.edges],
+                "start": bfs_draw.start,
+            }
+            if bfs_draw.late_marking:
+                arguments["comparison"] = "late_marking"
+            decision = self._tool_decision("simulate_example", arguments, state)
             return await self._decision_state(turn, state, decision)
         return await self._coordinator_decision(turn, {
             **state, "steps": int(state.get("steps", 0)) + 1,

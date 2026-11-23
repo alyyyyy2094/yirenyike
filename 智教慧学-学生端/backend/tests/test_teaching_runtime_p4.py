@@ -19,6 +19,7 @@ from app.services.teaching_runtime.p4.coordinator import CoordinatorError, valid
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
 from app.services.teaching_runtime.p4.preflight import (
+    bfs_drawing_check_from_message,
     circular_queue_check_from_message,
     shortest_path_check_from_message,
 )
@@ -561,6 +562,13 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
             section_uid="section-65",
         )
 
+    def test_bfs_preflight_parses_unweighted_drawing_message(self):
+        check = bfs_drawing_check_from_message("用无向边 A-B、A-C、B-D，从 A 开始画一下 BFS 图。")
+        self.assertIsNotNone(check)
+        self.assertEqual(check.start, "A")
+        self.assertEqual(check.edges, [("A", "B"), ("A", "C"), ("B", "D")])
+        self.assertIsNone(bfs_drawing_check_from_message("A-B 2，从 A 开始画 BFS。"))
+
     def test_shortest_path_preflight_parses_weighted_drawing_message(self):
         check = shortest_path_check_from_message(
             "用带权边 A-B 2、A-C 5、B-C 1，从 A 开始画 Dijkstra 到 C。"
@@ -590,3 +598,19 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(artifact.data["graph"]["target"], "C")
         self.assertTrue(artifact.data["graph"]["edges"])
         self.assertIn("Dijkstra", done.result["text"])
+
+    async def test_bfs_drawing_preflights_to_graph_artifact(self):
+        runtime = await self.runtime([])
+        await self.seed_run()
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="bfs-draw",
+            run_id="run-65", section_uid="section-65",
+            message="用无向边 A-B、A-C、B-D，从 A 开始画一下 BFS 图。",
+        ))
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertEqual(self.coordinator.payloads, [])
+        artifact = next(item for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(artifact.data["algorithm"], "bfs")
+        self.assertEqual(artifact.data["graph"]["vertices"], ["A", "B", "C", "D"])
+        self.assertTrue(artifact.data["steps"])

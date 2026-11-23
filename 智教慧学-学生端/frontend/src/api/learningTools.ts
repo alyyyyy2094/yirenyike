@@ -1,7 +1,9 @@
 import request from '@/utils/request'
 import type { LearningTreeDiagram } from './learningRuns'
 
-export type Algorithm = 'huffman' | 'bfs'
+export type Algorithm = 'huffman' | 'bfs' | 'circular_queue' | 'tree_inorder' | 'tree_traversal'
+  | 'stack' | 'quick_partition' | 'binary_search' | 'shortest_path'
+  | 'dfs' | 'prim' | 'topological' | 'critical_path'
 export type ExampleInput = { algorithm: 'huffman'; weights: number[] }
   | { algorithm: 'bfs'; edges: [string, string][]; start: string; comparison?: 'late_marking'; challenge?: 'next_vertex' | 'queue_state' | 'discovery' }
   | { algorithm: 'circular_queue'; capacity: number; operations: (number | null)[] }

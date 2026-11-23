@@ -44,6 +44,7 @@ export interface RuntimeToolResult {
   status?: string
   graph?: ShortestGraph
   trace?: ShortestStep[]
+  raw?: Record<string, unknown>
 }
 
 export interface RuntimeChatReply {
@@ -169,6 +170,7 @@ function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
     status: typeof data.status === 'string' ? data.status : undefined,
     graph: graph && Array.isArray(graph.nodes) && Array.isArray(graph.edges) ? graph : undefined,
     trace,
+    raw: artifact.type === 'simulate_example' ? data : undefined,
   }
 }
 

@@ -183,3 +183,47 @@ def shortest_path_check_from_message(message: str) -> ShortestPathCheck | None:
     if target not in vertices:
         target = None
     return ShortestPathCheck(weighted_edges=edges, start=start, target=target, directed=directed)
+
+
+@dataclass(frozen=True)
+class BfsDrawingCheck:
+    edges: list[tuple[str, str]]
+    start: str
+    late_marking: bool = False
+
+
+_BFS_EDGE = re.compile(
+    r"(?<![A-Za-z])([A-Z])\s*(?:-|–|—|→|->)\s*([A-Z])(?![A-Za-z])(?!\s*[（(:：]?\s*\d)"
+)
+
+
+def bfs_drawing_check_from_message(message: str) -> BfsDrawingCheck | None:
+    """识别“BFS/广度优先 + 无向边 + 起点 + 画图/演示”请求。"""
+    text = unicodedata.normalize("NFKC", message or "")
+    if not _DRAW_INTENT.search(text):
+        return None
+    if "bfs" not in text.lower() and "广度优先" not in text:
+        return None
+    edges: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for match in _BFS_EDGE.finditer(text):
+        source, target = match.group(1), match.group(2)
+        if source == target:
+            continue
+        key = tuple(sorted((source, target)))
+        if key in seen:
+            continue
+        seen.add(key)
+        edges.append((source, target))
+    if not edges or len(edges) > 12:
+        return None
+    vertices = {vertex for edge in edges for vertex in edge}
+    if len(vertices) > 6:
+        return None
+    start_match = _START_VERTEX.search(text)
+    if not start_match or start_match.group(1) not in vertices:
+        return None
+    return BfsDrawingCheck(
+        edges=edges, start=start_match.group(1),
+        late_marking="不标记" in text and "出队" in text,
+    )
