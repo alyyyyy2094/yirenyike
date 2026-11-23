@@ -70,7 +70,7 @@ DeepTutor 采用两层插件模型：
 - G3：完整版提供 7 个核心 Capability：`tutor`、`practice`、`demo`、`diagnose`、`plan`、`review`、`task`。
 - G4：`practice` 区分 `guided` 与 `independent`；出题后等待作答，作答后确定性判分，独立验证期间禁止答案泄漏。
 - G5：每个 Capability 独立 prompt pack、工具白名单、状态和产物。
-- G6：前端可显式选择模式；等待卡支持结构化选项；旧客户端缺省 `tutor` 兼容。
+- G6：前端可显式选择模式；等待卡默认选项优先，最后一项才展开自由输入；旧客户端缺省 `tutor` 兼容。
 - G7：按 Capability 建立评测、灰度和回退，不一次性切默认入口。
 
 ### 3.2 非目标
@@ -229,15 +229,70 @@ TeachingState.capability_state: dict
 - 模型不可用/输出非法：默认 `tutor`，并给出安全澄清，不直接执行演示或正式写；
 - 路由不决定正式写权限；正式写仍由 `task` + P5 校验。
 
-### 6.3 歧义处理
+### 6.3 歧义处理：选项优先，自由输入兜底
 
-- 选项优先：`出题带练` / `直接演示` / `先讲解`；
-- 一次只问一个决定；
-- 用户回答“随便/你定”时，按当前 Capability 的安全默认继续：
-  - practice → 出题，不直接给完整答案；
-  - demo → 演示；
-  - tutor → 先给简短解释并询问方向；
-  - 不确定 → `tutor` + 一个短澄清。
+`ask_user`/wait 的默认形态是**选项卡片**，不是空输入框：
+
+1. 先给 2～4 个明确选项，每项有短 `label` 和一句 `description`；
+2. 推荐项放第一个，label 末尾标“（推荐）”；
+3. 最后固定一个“以上都不合适，自己说”入口，点击后才展开自由输入；
+4. 自由输入仍保留，但不再作为默认入口；
+5. 一次只问一个决定；同一回合最多一次 `ask_user`；
+6. 用户不选、超时或取消时，按当前 Capability 的安全默认继续，不反复追问。
+
+建议合同：
+
+```json
+{
+  "intro": "你希望我怎么带你做 BFS？",
+  "questions": [
+    {
+      "id": "mode",
+      "header": "练习方式",
+      "prompt": "选择一种方式",
+      "options": [
+        { "id": "guided", "label": "我出题带你做（推荐）", "description": "先给题，你作答后判分" },
+        { "id": "user_graph", "label": "你贴题，我带你算", "description": "你给边表和起点，我逐步带你算" },
+        { "id": "demo", "label": "先完整演示", "description": "直接展示 BFS 全过程" }
+      ],
+      "allow_free_text": true,
+      "free_text_label": "以上都不合适，自己说"
+    }
+  ]
+}
+```
+
+恢复接口接受二选一：
+
+```json
+{ "request_id": "resume-...", "selected_option": "guided" }
+```
+
+或：
+
+```json
+{ "request_id": "resume-...", "answer": "我想先自己画一遍" }
+```
+
+规则：
+
+- `selected_option` 必须属于本次等待的选项；否则 422；
+- 选项和自由文本同时出现时，以 `selected_option` 为准，并记录冲突；
+- 自由输入走原 `answer` 字段，保留可审计文本；
+- 选项/自由文本都进入等待回执，重放幂等；
+- “随便/你定”可以设计成推荐项或自由文本，不再由后端正则决定。
+
+截图场景的期望：
+
+```text
+AI：你希望我怎么带你做 BFS？
+    [我出题带你做（推荐）]
+    [你贴题，我带你算]
+    [先完整演示]
+    以上都不合适，自己说 →
+```
+
+用户点“我出题带你做” → `practice`；点“先完整演示” → `demo`；点“以上都不合适” → 展开输入框。这样意图由用户显式拍板，不靠模型或正则猜。
 
 ### 6.4 删除正则意图判断
 
@@ -254,6 +309,31 @@ P1 完成后删除：
 - 安全/正确性校验。
 
 不得再用关键词决定“练习还是演示”。
+
+### 6.5 “明确数据解析”保留，不作为意图判断
+
+正则/结构化解析继续用于**工具参数提取**，而不是教学意图：
+
+| 用户明确给出 | 解析结果 | 交给 |
+| --- | --- | --- |
+| “依次把 A、B、C 压栈，然后出栈两次” | `["push:A","push:B","push:C","pop","pop"]` | `simulate_example(stack)` |
+| “循环队列容量 4，入队 1、2，出队，入队 3” | `capacity=4`、`operations=[1,2,null,3]` | `simulate_example(circular_queue)` |
+| “带权边 A-B 2、A-C 5，从 A 画 Dijkstra 到 C” | `weighted_edges`、`start`、`target` | `simulate_example(shortest_path)` |
+| “有向边 A→B、A→C，画拓扑排序” | `edges` | `simulate_example(topological)` |
+| “根 A，左 B 右 C” | `root`、`children` | `simulate_example(tree)` |
+
+边界：
+
+- 只解析学生**明确写出**的数据，不补造边、权值、起点或操作；
+- 解析失败或数据不完整：回到 `ask_user` 或结构化表单，不猜；
+- 解析结果必须通过严格 Schema；图/树/数组最多 6 顶点、12 条边等限制不变；
+- 这些解析器归 `practice`/`demo` 内部使用，不负责判断“练习还是演示”；
+- 后续可以把正则换成“LLM 抽取 + JSON Schema 校验”，但**确定性 Schema 校验和复算必须保留**。
+
+判断标准：
+
+> 这段代码是在回答“用户想干什么”，还是“用户给了什么数据/格式是否合法”？
+> 前者交给 Capability/LLM；后者保留为解析器/校验器。
 
 ## 7. Prompt 与工具面
 
@@ -331,7 +411,9 @@ agents/learning_agent/learning_agent/prompts/
 
 - `RuntimeChatPanel` 增加模式选择器；默认“自动”；
 - 显示当前 Capability chip（讲解/出题带练/演示/诊断/规划/复习/任务）；
-- 等待卡支持选项按钮，保留自由输入；
+- 等待卡默认展示 2～4 个选项按钮，最后一项“以上都不合适，自己说”点击后才展开输入框；
+- 选项显示 `label`，可展开 `description`；推荐项排第一；支持键盘选择和移动端；
+- 提交选项时发送 `selected_option`，自由输入时发送 `answer`；两者不能同时为空；
 - 产物按 Capability 渲染：讲解文本、练习题卡、图示、诊断报告、路线草案、复习卡、正式命令回执；
 - 切换模式只在回合边界；切换时明确提示“当前对话上下文会保留/会重置哪些部分”。
 
@@ -341,8 +423,13 @@ agents/learning_agent/learning_agent/prompts/
 - `GET /api/learning/workspace/runtime/capabilities` 返回注册表可见项；
 - `POST /api/learning/workspace/runtime/turns` 响应带 `capability`；
 - `GET /turns/{id}` 快照带 `capability`/`capability_state` 的公开摘要；
+- 等待快照新增 `wait.options[]`、`wait.allow_free_text`、`wait.free_text_label`；
+- `ResumeRuntimeWait` 新增 `selected_option: str | None`；与 `answer` 至少一个非空；
+- `selected_option` 必须命中当前等待选项，否则 422 `WAIT_OPTION_INVALID`；
+- 选项和自由文本同时提交时，以 `selected_option` 为准并记录冲突审计；
+- 等待回执记录 `selected_option`/`answer`，重复请求按原 `request_id` 幂等；
 - 事件新增 `capability_selected`、`capability_finished`；
-- 错误码：`CAPABILITY_UNKNOWN`、`CAPABILITY_CONTEXT_MISSING`、`CAPABILITY_NOT_ALLOWED`。
+- 错误码：`CAPABILITY_UNKNOWN`、`CAPABILITY_CONTEXT_MISSING`、`CAPABILITY_NOT_ALLOWED`、`WAIT_OPTION_INVALID`。
 
 ### 9.3 兼容
 
@@ -359,6 +446,8 @@ agents/learning_agent/learning_agent/prompts/
 
 - 讲解：概念、步骤、教材引用、追问；
 - 出题：默认题面、学生贴题、`随便/你定`、答对、答错、错后补练；
+- 选项卡：点推荐项、点其他项、点“以上都不合适”后自由输入、超时、取消、重复提交、选项与文本冲突、无效选项；
+- 数据解析：明确边表/栈序列/队列容量/树结构/操作序列解析成功；缺边表/起点、非法顶点、超限时不补造；
 - 演示：BFS/DFS/Prim/拓扑/关键路径/树/链表/哈夫曼；
 - 诊断：错题、卡点、先修、无证据；
 - 规划：单节/章节/整门课、目标澄清、路线确认；
@@ -370,8 +459,10 @@ agents/learning_agent/learning_agent/prompts/
 ### 10.2 指标
 
 - 路由准确率（显式 + auto）；
+- 选项命中率、自由输入使用率、无效选项率；
 - 答案泄漏率（practice 作答前出现完整答案）；
 - 出题完成率、判分正确率、反馈可读性；
+- 数据解析成功率、解析失败后的追问率、模型补造数据次数（应为 0）；
 - 串台率（旧目标/旧任务/跨节）；
 - 等待恢复成功率、重复追问率；
 - 首 token 延迟、模型调用数、成本；
@@ -382,6 +473,9 @@ agents/learning_agent/learning_agent/prompts/
 - practice 作答前不出现完整答案；
 - demo 才允许完整步骤；
 - independent 不出现答案/完整演示；
+- 等待卡默认是选项，自由输入只在“以上都不合适”后展开；
+- 无效 `selected_option` 422，重复提交幂等；
+- 明确数据解析成功；缺数据/非法数据不补造，转追问或表单；
 - 能力切换不把旧 run/section/证据带入；
 - 旧客户端不传 capability 的行为不回退；
 - 现有后端全量、Agent、前端、`vue-tsc`、构建、文档自检通过。
@@ -411,16 +505,21 @@ agents/learning_agent/learning_agent/prompts/
 
 - `practice` Capability：出题、等待、判分、反馈；
 - `demo` Capability：完整演示/画图；
-- `ask_user` 选项卡（至少“出题带练/直接演示”）；
-- 删除 `_choice_intent` 的意图分流；
-- 前端模式选择器与等待选项。
+- `ask_user` 选项卡片：2～4 个选项 + “以上都不合适，自己说”；
+- `ResumeRuntimeWait.selected_option` 与 `WAIT_OPTION_INVALID`；
+- 删除 `_choice_intent` 的**意图分流**；`preflight.py` 的明确数据解析保留并归入 practice/demo；
+- 前端模式选择器、等待选项与自由输入展开。
 
 验收：
 
-- “带我做一道 BFS 题” → practice 题面等待；
-- “随便” → 出题，不直接给答案；
+- “带我做一道 BFS 题” → 选项卡片（出题带练/贴题/演示）；
+- 点“我出题带你做” → practice 题面等待；
+- “随便” → 推荐项或自由输入，不直接给答案；
 - 答 C → “回答正确”+ 步骤；
-- “画一下 BFS” → demo 完整步骤；
+- 点“先完整演示” → demo 完整步骤；
+- 点“以上都不合适”才展开输入框；
+- 无效 `selected_option` 返回 422，重复提交按 `request_id` 幂等；
+- 数据解析失败（缺边表/起点）→ 追问或结构化表单，不补造；
 - 不出现重复 AI 回显、无等待框残留。
 
 ### P2：task + review
@@ -483,11 +582,13 @@ agents/learning_agent/learning_agent/prompts/
 - `backend/app/services/teaching_runtime/capabilities/registry.py`（新增）
 - `backend/app/services/teaching_runtime/capabilities/router.py`（新增，auto 路由）
 - `backend/app/services/teaching_runtime/p4/runtime.py`（接注册表/工具面）
+- `backend/app/services/teaching_runtime/p4/preflight.py`（明确数据解析归入 practice/demo）
 - `backend/app/services/teaching_runtime/p4/coordinator.py`（按 Capability 组 prompt）
 - `backend/app/services/teaching_runtime/p4/strategies.py`（工具白名单）
-- `backend/app/schemas/teaching_runtime.py`（`capability` 字段）
-- `backend/app/api/teaching_runtime.py`（能力列表/路由）
+- `backend/app/schemas/teaching_runtime.py`（`capability`、`selected_option`、等待选项字段）
+- `backend/app/api/teaching_runtime.py`（能力列表/路由/恢复校验）
 - `backend/tests/test_teaching_runtime_capabilities.py`（新增）
+- `backend/tests/test_teaching_runtime_p3.py`（等待选项与幂等）
 
 Agent：
 
@@ -498,9 +599,10 @@ Agent：
 前端：
 
 - `frontend/src/features/learning-entry/RuntimeChatPanel.vue`
+- `frontend/src/features/learning-entry/RuntimeWaitCard.vue`（新增：选项优先、自由输入兜底）
 - `frontend/src/features/learning-entry/runtimeChat.ts`
 - `frontend/src/api/teachingRuntime.ts`
-- `frontend/src/features/learning-entry/__tests__/*`（新增场景）
+- `frontend/src/features/learning-entry/__tests__/*`（新增场景：选项、自由输入、无效选项、超时）
 
 文档：
 
@@ -522,16 +624,22 @@ Agent：
    - 首版暴露 `自动/讲解/出题带练/演示`，诊断/规划/复习/任务逐步露出。
 5. `reading`/`exam` 是否进入运行时？
    - 后置，不阻塞 P0～P3。
+6. 等待选项是否必选、超时/取消如何处理？
+   - 默认选项优先；超时或取消按当前 Capability 安全默认继续；自由输入入口始终存在但默认收起。
+7. “以上都不合适”是否作为一个真实选项回传？
+   - 建议作为保留 ID `__free_text__` 回传，便于审计用户是选了自由输入而不是超时。
 
 ## 15. 结论与下一步
 
-先做 **P0 合同与注册表 + P1 practice/demo**。这一步完成后再删除 `_choice_intent`，用“显式 Capability + LLM 路由 + ask_user”替代正则意图判断。
+先做 **P0 合同与注册表 + P1 practice/demo + 选项优先的等待卡**。P1 完成后再删除 `_choice_intent` 的意图分流，用“显式 Capability + LLM 路由 + ask_user”替代；`preflight.py` 的明确数据解析保留并归入 practice/demo。
 
 最小可交付标准：
 
 - `capability` 字段与注册表可路由；
 - practice 出题等待、作答判分、反馈正确；
 - demo 才给完整步骤；
+- 等待卡默认 2～4 个选项，最后一项展开自由输入；
+- 明确数据解析成功，缺数据/非法数据不补造；
 - 旧客户端与现有 1297 项后端/291 项前端回归不退化；
 - 文档、索引、交接同步。
 
