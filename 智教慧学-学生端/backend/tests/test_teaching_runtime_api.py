@@ -150,12 +150,36 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(renamed.json()["title"], "图的遍历")
         self.assertIsNotNone(renamed.json()["archived_at"])
         self.assertEqual((await self.client.get(path + "/conversations", params={"course_id": 10})).json(), [])
+        detail = await self.client.get(conversation)
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertIsNotNone(detail.json()["archived_at"])
+        self.assertEqual((await self.client.get(conversation, headers={"X-Test-Student": "102"})).status_code, 404)
         blocked = await self.client.post(path + "/turns", json={
             "conversation_id": row["id"], "request_id": "archived", "message": "继续",
         })
         self.assertEqual(blocked.status_code, 409)
         restored = await self.client.patch(conversation, json={"archived": False})
         self.assertIsNone(restored.json()["archived_at"])
+        self.assertIsNone((await self.client.get(conversation)).json()["archived_at"])
+
+    async def test_conversation_detail_retains_revision_after_deleted_tail(self):
+        path = "/api/learning/workspace/runtime"
+        chat_id = (await self.client.post(path + "/conversations", json={"course_id": 10})).json()["id"]
+        turn = (await self.client.post(path + "/turns", json={
+            "conversation_id": chat_id, "request_id": "initial", "expected_revision": 0,
+            "command": {"kind": "note", "arguments": {"text": "保留对话版本"}},
+        })).json()
+        self.assertEqual((await self.client.delete(path + "/turns/" + turn["turn_id"])).status_code, 200)
+        visible = (await self.client.get(path + "/turns", params={"course_id": 10, "conversation_id": chat_id})).json()
+        self.assertEqual(visible, [])
+        revision = (await self.client.get(path + "/conversations/" + chat_id)).json()["revision"]
+        self.assertEqual(revision, 1)
+        next_turn = await self.client.post(path + "/turns", json={
+            "conversation_id": chat_id, "request_id": "next", "expected_revision": revision,
+            "command": {"kind": "note", "arguments": {"text": "继续原对话"}},
+        })
+        self.assertEqual(next_turn.status_code, 200, next_turn.text)
+        self.assertEqual(next_turn.json()["revision"], 2)
 
     async def test_wait_resume_over_http(self):
         response = await self.client.post("/api/learning/workspace/runtime/turns", json={

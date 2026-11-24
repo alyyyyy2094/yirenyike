@@ -99,6 +99,13 @@ async def list_runtime_conversations(
     )
 
 
+@router.get("/workspace/runtime/conversations/{conversation_id}", response_model=RuntimeConversation)
+async def read_runtime_conversation(
+    conversation_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    return await build_teaching_runtime(db).read_conversation(user["id"], conversation_id)
+
+
 @router.patch("/workspace/runtime/conversations/{conversation_id}", response_model=RuntimeConversation)
 async def update_runtime_conversation(
     conversation_id: str, data: UpdateRuntimeConversation,

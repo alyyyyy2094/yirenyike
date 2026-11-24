@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
-  RuntimeApiError,
+  runtimeHttpError,
   runtimeRequestId,
   streamRuntimeEvents,
   type RuntimeEvent,
@@ -85,9 +85,13 @@ const editingTitle = ref(false)
 const historyCursor = ref<number | undefined>()
 const historyBusy = ref(false)
 const conversationRevision = ref<number>()
+const conversationInfo = ref<RuntimeConversation | null>(null)
+const conversationNotice = ref('')
 const activeExecution = ref<string | null>(null)
 const activeTurn = ref<string | null>(null)
-const selectedConversation = computed(() => conversations.value.find(item => item.id === conversation.value))
+const selectedConversation = computed(() => conversationInfo.value?.id === conversation.value
+  ? conversationInfo.value
+  : conversations.value.find(item => item.id === conversation.value))
 const legacy = computed(() => {
   const student = auth.user?.id ?? accountStudentId()
   return student && props.courseId ? 'course:' + student + ':' + props.courseId : ''
@@ -325,7 +329,7 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
                           visualSpec: Record<string, unknown> | null = null,
                           forcedCapability?: string, exampleId: string | null = null,
                           attachment?: RuntimeMaterial): Promise<boolean> {
-  if (busy.value) return false
+  if (busy.value || historyBusy.value) return false
   if (!props.courseId) {
     error.value = '请先选择课程。'
     return false
@@ -379,7 +383,7 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     void loadConversations()
     return !error.value
   } catch (exc) {
-    if (expectedScope === scopeVersion) error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
+    await handleSubmissionError(exc, expectedScope)
     return false
   } finally {
     if (expectedScope === scopeVersion) busy.value = false
@@ -540,7 +544,8 @@ function openHistory() {
 async function resumeWait(payload?: { selectedOption: string | null; answer: string }) {
   const answer = (payload?.answer ?? '').trim()
   const selected = payload?.selectedOption ?? null
-  if ((!answer && !selected) || !waitId.value || busy.value || selectedConversation.value?.archived_at) return false
+  if ((!answer && !selected) || !waitId.value || busy.value || historyBusy.value
+    || selectedConversation.value?.archived_at) return false
   const pendingWaitId = waitId.value
   const expectedScope = scopeVersion
   const key = JSON.stringify([pendingWaitId, selected, answer])
@@ -580,7 +585,7 @@ async function resumeWait(payload?: { selectedOption: string | null; answer: str
     present(snapshot)
     return !error.value
   } catch (exc) {
-    if (expectedScope === scopeVersion) error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
+    await handleSubmissionError(exc, expectedScope)
     return false
   } finally {
     if (expectedScope === scopeVersion) busy.value = false
@@ -636,6 +641,8 @@ async function startConversation(expectedScope: number) {
   if (expectedScope !== scopeVersion) return
   reset()
   conversation.value = row.id
+  conversationInfo.value = row
+  conversationNotice.value = ''
   conversationRevision.value = row.revision
   conversations.value = [row, ...conversations.value]
   rememberConversation()
@@ -670,27 +677,69 @@ function restoreMessages(rows: RuntimeTurnSummary[], older: boolean) {
   return newest?.snapshot
 }
 
-async function loadHistory(older = false) {
+async function syncConversationInfo(id: string, expectedScope: number) {
+  if (!id.startsWith('chat-')) return null
+  const row = await teachingRuntimeApi.conversation(id)
+  if (expectedScope !== scopeVersion || id !== conversation.value) return null
+  conversationInfo.value = row
+  conversationRevision.value = Math.max(conversationRevision.value ?? 0, row.revision)
+  return row
+}
+
+async function handleSubmissionError(exc: unknown, expectedScope: number) {
+  if (expectedScope !== scopeVersion) return
+  const problem = runtimeHttpError(exc)
+  error.value = problem?.message ?? String(exc)
+  if (problem?.code !== 'CONFLICT_STALE_REVISION' || !pendingRequest) return
+  try {
+    const row = await syncConversationInfo(conversation.value, expectedScope)
+    if (row?.archived_at && expectedScope === scopeVersion) error.value = ''
+  } catch {
+    // 保留服务器原来的失败原因及输入草稿。
+  }
+}
+
+function openEmptyComposer(message: string) {
+  selectConversation('')
+  conversationNotice.value = message
+  void loadConversations()
+}
+
+async function loadHistory(older = false, restoreLast = false) {
   if (!props.courseId || !conversation.value) return
   const expectedScope = scopeVersion
+  const id = conversation.value
+  const courseId = props.courseId
   historyBusy.value = true
   try {
-    const rows = await teachingRuntimeApi.list(
-      props.courseId, 20, conversation.value, older ? historyCursor.value : undefined,
-    )
+    if (!older) {
+      const info = await syncConversationInfo(id, expectedScope)
+      if (expectedScope !== scopeVersion) return
+      if (restoreLast && info?.archived_at) {
+        openEmptyComposer('上次的对话已归档。可以直接发送新消息，或在对话列表中查看归档记录。')
+        return
+      }
+    }
+    const rows = await teachingRuntimeApi.list(courseId, 20, id, older ? historyCursor.value : undefined)
     if (expectedScope !== scopeVersion) return
     const latest = restoreMessages(rows, older)
     historyCursor.value = rows.length === 20 ? rows[rows.length - 1].revision : undefined
     if (!older) {
-      conversationRevision.value = rows[0]?.revision ?? selectedConversation.value?.revision ?? 0
-      if (latest && isPending(latest)) {
+      conversationRevision.value = Math.max(conversationRevision.value ?? 0, rows[0]?.revision ?? 0)
+      if (latest && isPending(latest) && !selectedConversation.value?.archived_at) {
         busy.value = true
         const settled = await waitForTurn(latest.turn_id, expectedScope)
         if (expectedScope === scopeVersion) present(settled)
       }
     }
   } catch (exc) {
-    if (expectedScope === scopeVersion) error.value = String(exc)
+    if (expectedScope !== scopeVersion) return
+    const problem = runtimeHttpError(exc)
+    if (restoreLast && problem?.status === 404) {
+      openEmptyComposer('上次的对话已找不到，可以直接发送新消息。')
+    } else {
+      error.value = problem?.message ?? String(exc)
+    }
   } finally {
     if (expectedScope === scopeVersion) {
       historyBusy.value = false
@@ -699,7 +748,7 @@ async function loadHistory(older = false) {
   }
 }
 
-function selectConversation(id: string) {
+function selectConversation(id: string, restoreLast = false) {
   scopeVersion += 1
   currentStream?.abort()
   reset()
@@ -709,9 +758,11 @@ function selectConversation(id: string) {
   draft.value = ''
   historyCursor.value = undefined
   conversationRevision.value = undefined
+  conversationInfo.value = null
+  conversationNotice.value = ''
   conversation.value = id
   rememberConversation()
-  void loadHistory()
+  void loadHistory(false, restoreLast)
 }
 
 async function updateConversation(change: { title?: string; archived?: boolean }) {
@@ -720,8 +771,11 @@ async function updateConversation(change: { title?: string; archived?: boolean }
   try {
     const row = await teachingRuntimeApi.updateConversation(conversation.value, change)
     if (expectedScope !== scopeVersion) return
+    conversationInfo.value = row
     conversations.value = conversations.value.map(item => item.id === row.id ? row : item)
+    error.value = ''
     editingTitle.value = false
+    if (change.archived !== undefined) void loadConversations()
   } catch (exc) {
     if (expectedScope === scopeVersion) error.value = String(exc)
   }
@@ -746,7 +800,7 @@ function initializeConversation() {
   conversations.value = []
   historyQuery.value = ''
   archivedVisible.value = false
-  selectConversation(key ? localStorage.getItem(key) || '' : '')
+  selectConversation(key ? localStorage.getItem(key) || '' : '', true)
   void loadConversations()
 }
 
@@ -946,6 +1000,12 @@ watch(() => props.taskContext?.attemptId, () => {
         </div>
       </article>
     </div>
+
+    <p v-if="selectedConversation?.archived_at" class="runtime-chat-status" role="status">
+      这段对话已归档。恢复后可以继续发送。
+      <button type="button" class="runtime-chat-icon" @click="updateConversation({ archived: false })">恢复对话</button>
+    </p>
+    <p v-else-if="conversationNotice" class="runtime-chat-status" role="status">{{ conversationNotice }}</p>
 
     <p v-if="error" class="runtime-chat-error" role="alert">
       {{ error }}

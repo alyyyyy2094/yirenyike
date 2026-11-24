@@ -122,6 +122,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/workspace/runtime/turns', desc: '教学运行时 P3/P5 持久接收回合，支持 auto 路由、校验后的画布与示例输入、本人校对的材料摘录。formal 走 P5 效果账本', status: 'live' },
   { method: 'POST', path: '/learning/workspace/runtime/conversations', desc: '创建本人课程的独立对话', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/conversations', desc: '分页查询、搜索本人独立对话与归档记录', status: 'live' },
+  { method: 'GET', path: '/learning/workspace/runtime/conversations/{conversation_id}', desc: '读取本人对话的当前版本与归档状态，独立于侧栏筛选和分页', status: 'live' },
   { method: 'PATCH', path: '/learning/workspace/runtime/conversations/{conversation_id}', desc: '重命名、归档或恢复本人对话', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/turns', desc: '本人课程或独立对话的最近回合。指定对话时带快照和恢复分页', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/turns/{turn_id}', desc: '教学运行时 P3：本人回合快照，含状态、等待、产物、事件序号与保留下限', status: 'live' },
