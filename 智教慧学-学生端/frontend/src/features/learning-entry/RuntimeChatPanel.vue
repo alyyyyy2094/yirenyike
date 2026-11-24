@@ -9,10 +9,8 @@ import {
   type RuntimeCommand,
   type RuntimeMaterial,
   type RuntimeConversation,
-  type RuntimeTraceEntry,
   type RuntimeTurnSnapshot,
   type RuntimeTurnSummary,
-  type RuntimeUsage,
   type RuntimeWaitOption,
 } from '@/api/teachingRuntime'
 import {
@@ -20,7 +18,6 @@ import {
   formalCommandForAction,
   isEchoedAnswer,
   runtimeChatCommand,
-  runtimeStatusLabel,
   runtimeSubmitAnswer,
   type RuntimeChatKind,
   type RuntimeFormalAction,
@@ -41,12 +38,13 @@ import type { VisualSpec } from '@/api/learningExamples'
 import MasteryStageView from '@/features/learning-runs/MasteryStageView.vue'
 import RuntimeWaitCard from './RuntimeWaitCard.vue'
 import RuntimeTracePanel from './RuntimeTracePanel.vue'
+import { activityFromEvent, recordActivity, summarizeRuntimeTrace, type RuntimeActivity } from './runtimeActivity'
 import RuntimeMarkdown from './RuntimeMarkdown.vue'
 import { accountStorageKey, accountStudentId } from '@/utils/accountSession'
 import { useAuthStore } from '@/stores/auth'
 import LearningHistoryPanel from './LearningHistoryPanel.vue'
 import ManualExampleForm from './ManualExampleForm.vue'
-import { manualAlgorithmLabel, type ManualExamplePayload } from './manualExample'
+import { manualAlgorithmLabel, manualAlgorithmOptions, type ManualExamplePayload } from './manualExample'
 
 const props = defineProps<{
   courseId: number | null
@@ -66,9 +64,7 @@ interface ChatMessage {
   meta?: string
   tools?: RuntimeToolResult[]
   linkedList?: string[] | null
-  capability?: string
-  trace?: RuntimeTraceEntry[]
-  usage?: RuntimeUsage | null
+  activity?: RuntimeActivity[]
   suspendedWait?: RuntimeTurnSnapshot
 }
 
@@ -113,8 +109,7 @@ const waitAllowFreeText = ref(true)
 const waitFreeTextLabel = ref('以上都不合适，自己说')
 const activeWaitSnapshot = ref<RuntimeTurnSnapshot | null>(null)
 const canvasTab = ref<'graph' | 'tree' | 'structure'>('graph')
-const lastStatus = ref('')
-const liveReply = ref<{ text: string; steps: string[] } | null>(null)
+const liveReply = ref<{ text: string; steps: RuntimeActivity[] } | null>(null)
 const lastStrategy = ref('')
 const log = ref<HTMLElement | null>(null)
 const formalEnabled = ref(false)
@@ -203,66 +198,24 @@ function isPending(snapshot: RuntimeTurnSnapshot) {
   return snapshot.status === 'accepted' || snapshot.status === 'running'
 }
 
-const toolProgress: Record<string, string> = {
-  read_visible_source: '正在读取课程教材',
-  find_reference: '正在查公开资料',
-  find_exercise: '正在查可用练习',
-  simulate_example: '正在演算步骤',
-  demonstrate_method: '正在演示方法',
-  analyze_quantitative: '正在复算数据',
-  compare_trace: '正在核对步骤',
-  read_learning_evidence: '正在查本人学习证据',
-  read_review_due: '正在查到期复习',
-  verify_material_quotes: '正在逐字核对引文',
-  review_open_answer: '正在核对作答与量表',
-}
-
 function updateProgress(event: RuntimeEvent) {
   const live = liveReply.value
   if (!live) return
-  let step = ''
-  switch (event.type) {
-    case 'turn_started':
-      live.text = ''
-      live.steps = []
-      break
-    case 'route_started':
-      step = '正在理解问题'
-      break
-    case 'model_started':
-      live.text = typeof event.data.completed_text === 'string' ? event.data.completed_text : ''
-      step = event.data.retry ? '正在重新整理回答' : '正在组织回答'
-      break
-    case 'tool_started':
-      step = toolProgress[String(event.data.name)] || '正在执行学习工具'
-      break
-    case 'tool_finished':
-      step = '正在整理工具结果'
-      break
-    case 'tool_error':
-      step = '工具暂未返回结果'
-      break
-    case 'expert_started':
-      step = '正在请教学专家协助'
-      break
-    case 'model_finished':
-      step = '正在核对回复'
-      break
-    case 'text_preview':
-    case 'text_delta':
-      if (typeof event.data.text === 'string') {
-        const viewport = log.value
-        const follow = viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 120
-        live.text = event.data.text
-        if (follow) void nextTick(() => { if (viewport) viewport.scrollTop = viewport.scrollHeight })
-      }
-      break
+  if (event.type === 'turn_started') {
+    live.text = ''
+    live.steps = []
+  } else if (event.type === 'model_started') {
+    live.text = typeof event.data.completed_text === 'string' ? event.data.completed_text : ''
+  } else if (event.type === 'text_preview' || event.type === 'text_delta') {
+    const text = event.data.text
+    if (typeof text !== 'string') return
+    const viewport = log.value
+    const follow = viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 120
+    live.text = text
+    if (follow) void nextTick(() => { if (viewport) viewport.scrollTop = viewport.scrollHeight })
   }
-  if (!step) return
-  lastStatus.value = step
-  if (live.steps[live.steps.length - 1] !== step) {
-    live.steps.push(step)
-  }
+  const activity = activityFromEvent(event)
+  if (activity) recordActivity(live.steps, activity)
 }
 
 async function waitForTurn(turnId: string, expectedScope: number): Promise<RuntimeTurnSnapshot> {
@@ -277,7 +230,6 @@ async function waitForTurn(turnId: string, expectedScope: number): Promise<Runti
     for (let attempt = 0; isPending(snapshot) && attempt < 3; attempt += 1) {
       if (expectedScope !== scopeVersion) throw new Error('已切换对话')
       activeExecution.value = snapshot.execution_id || null
-      if (!liveReply.value?.steps.length) lastStatus.value = runtimeStatusLabel(snapshot.status)
       let streamError: unknown
       try {
         cursor = Math.max(cursor, snapshot.event_floor || 0)
@@ -295,7 +247,6 @@ async function waitForTurn(turnId: string, expectedScope: number): Promise<Runti
       if (isPending(snapshot) && streamError && attempt === 2) throw streamError
     }
     if (expectedScope !== scopeVersion) throw new Error('已切换对话')
-    lastStatus.value = runtimeStatusLabel(snapshot.status)
     if (isPending(snapshot)) throw new Error('回合仍在处理，可以重新连接查看进度。')
     activeTurn.value = null
     return snapshot
@@ -332,16 +283,15 @@ function pauseWait() {
 function present(snapshot: RuntimeTurnSnapshot, activate = true) {
   const reply = extractRuntimeReply(snapshot)
   if (activate) {
-    lastStatus.value = runtimeStatusLabel(snapshot.status)
     capabilityState.value = snapshot.capability_state || {}
     lastStrategy.value = snapshot.strategy || ''
     activateWait(snapshot)
   }
   if (isPending(snapshot)) return
-  const details = { tools: reply.tools, capability: reply.capability, trace: reply.trace, usage: reply.usage }
+  const details = { tools: reply.tools, activity: summarizeRuntimeTrace(reply.trace) }
   if (reply.waiting) {
     const text = snapshot.result?.response_text && reply.text !== reply.waitPrompt ? reply.text : ''
-    if (text || reply.tools.length || reply.trace.length) add('assistant', text, details)
+    if (text || reply.tools.length || details.activity.length) add('assistant', text, details)
     if (!activate || snapshot.wait?.status !== 'open') {
       add('assistant', reply.waitPrompt, {
         suspendedWait: snapshot.wait?.status === 'open' && snapshot.wait.kind !== 'approval' ? snapshot : undefined,
@@ -412,7 +362,6 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
       material.value = null
       materialStatus.value = ''
     }
-    lastStatus.value = runtimeStatusLabel(accepted.status)
     const snapshot = await waitForTurn(accepted.turn_id, expectedScope)
     if (expectedScope !== scopeVersion) return false
     present(snapshot)
@@ -615,7 +564,6 @@ async function resumeWait(payload?: { selectedOption: string | null; answer: str
     const reply = extractRuntimeReply(snapshot)
     if (!reply.waiting && !reply.error && isEchoedAnswer(reply.text, answer)) {
       error.value = '补充已提交，但运行时只回显了答案，没有返回新的说明。请重试或继续提问。'
-      lastStatus.value = runtimeStatusLabel(snapshot.status)
       return false
     }
     present(snapshot)
@@ -645,7 +593,6 @@ function reset() {
   pdfSelection.value = null
   materialStatus.value = ''
   materialBusy.value = false
-  lastStatus.value = ''
   liveReply.value = null
   formalPending.value = ''
   capabilityState.value = {}
@@ -906,7 +853,7 @@ watch(() => props.taskContext?.attemptId, () => {
         </details>
       </div>
       <div class="runtime-chat-actions">
-        <span class="runtime-chat-status" role="status">{{ lastStatus || (busy ? '执行中…' : '待发送') }}</span>
+        <span v-if="busy && !liveReply && !historyBusy" class="runtime-chat-status" role="status">正在提交</span>
         <button type="button" class="runtime-chat-icon" :disabled="!courseId" @click="newConversation">新对话</button>
         <button v-if="activeExecution" type="button" class="runtime-chat-icon" @click="cancelActive">停止</button>
       </div>
@@ -923,16 +870,12 @@ watch(() => props.taskContext?.attemptId, () => {
           <button v-if="item.suspendedWait && item.suspendedWait.wait?.wait_id !== waitId"
             type="button" class="runtime-chat-icon" :disabled="busy || !!waitId || !!selectedConversation?.archived_at"
             @click="activateWait(item.suspendedWait)">回到这题</button>
-          <div v-for="tool in item.tools" :key="tool.id" class="runtime-chat-tool">
-            <span class="runtime-chat-tool-kind">工具结果 · {{ tool.label }}</span>
-            <span v-if="tool.sectionName">{{ tool.sectionName }}</span>
-            <span v-if="tool.title">{{ tool.title }}</span>
-            <span v-if="tool.algorithm">算法：{{ tool.algorithm }}</span>
-            <span v-if="tool.stepCount != null">步骤：{{ tool.stepCount }} 步</span>
-            <span v-if="tool.sourceCount != null">来源：{{ tool.sourceCount }} 条</span>
-            <span v-if="tool.exerciseCount != null">题型：{{ tool.exerciseCount }} 条</span>
-            <span v-if="tool.runCount != null">可续接：{{ tool.runCount }} 条</span>
-            <span v-if="tool.status">状态：{{ tool.status }}</span>
+          <div v-for="tool in item.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw }">
+            <template v-if="!tool.raw">
+              <span class="runtime-chat-tool-kind">{{ tool.label }}</span>
+              <span v-if="tool.title || tool.sectionName">{{ tool.title || tool.sectionName }}</span>
+              <span v-if="tool.runCount != null">{{ tool.runCount }} 条可续接</span>
+            </template>
             <ul v-if="tool.links?.length" class="runtime-chat-sources">
               <li v-for="source in tool.links" :key="source.url">
                 <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
@@ -968,8 +911,9 @@ watch(() => props.taskContext?.attemptId, () => {
               </li>
             </ul>
             <div v-if="tool.type === 'simulate_example' && tool.raw" class="runtime-chat-drawing">
-              <ShortestPathDrawing v-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" />
-              <ExampleVisual v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw" compact />
+              <ShortestPathDrawing v-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" compact />
+              <ExampleVisual v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw"
+                :title="manualAlgorithmOptions.find(option => option.value === tool.algorithm)?.label" compact />
             </div>
             <div v-if="tool.type === 'demonstrate_method' && tool.raw" class="runtime-chat-method">
               <MethodVisual :detail="tool.raw as unknown as MethodDetail" compact />
@@ -978,19 +922,12 @@ watch(() => props.taskContext?.attemptId, () => {
           <div v-if="item.linkedList" class="runtime-chat-method">
             <LinkedListVisual :values="item.linkedList" label="单链表" />
           </div>
-          <RuntimeTracePanel v-if="item.trace?.length" :trace="item.trace" :usage="item.usage || null" />
+          <RuntimeTracePanel v-if="item.activity?.length" :steps="item.activity" />
         </div>
       </article>
       <article v-if="liveReply" class="runtime-chat-message assistant runtime-chat-live">
         <div class="runtime-chat-bubble">
-          <details class="runtime-chat-progress" v-if="liveReply.steps.length">
-            <summary>
-              <span class="runtime-chat-progress-dot" aria-hidden="true"></span>
-              {{ liveReply.steps[liveReply.steps.length - 1] }}
-            </summary>
-            <ol><li v-for="(step, index) in liveReply.steps" :key="index">{{ step }}</li></ol>
-          </details>
-          <p v-else class="runtime-chat-progress">正在连接工作台</p>
+          <RuntimeTracePanel :steps="liveReply.steps" active />
           <div v-if="liveReply.text" class="runtime-chat-live-text" aria-live="off">{{ liveReply.text }}</div>
         </div>
       </article>
@@ -1217,13 +1154,7 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-formal-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; color: var(--orange); font-size: 12px; }
 .runtime-formal-confirm button { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
 .runtime-formal small { display: block; color: var(--text-secondary); font-size: 11px; margin-top: 4px; }
-.runtime-chat-progress { color: var(--text-secondary); font-size: 13px; }
-.runtime-chat-progress summary { cursor: pointer; }
-.runtime-chat-progress ol { margin: .55em 0; padding-inline-start: 1.75em; }
-.runtime-chat-progress-dot { display: inline-block; width: 6px; height: 6px; margin-inline: 3px 5px; border-radius: 50%; background: currentColor; animation: runtime-chat-pulse 1s ease-in-out infinite alternate; }
 .runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; margin-block-start: 10px; }
-@keyframes runtime-chat-pulse { from { opacity: .35; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .runtime-chat-progress-dot { animation: none; } }
 .runtime-chat-log { display: flex; flex: 1; flex-direction: column; gap: 20px; min-height: 220px; padding: 12px 0; margin: 0; }
 .runtime-chat-empty { margin: auto; padding: 64px 0 40px; text-align: center; color: var(--text-secondary, #a6adc8); font-size: 22px; font-weight: 600; }
 .runtime-chat-message { display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }
@@ -1237,6 +1168,8 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-bubble small { display: block; margin-top: 4px; color: var(--text-secondary, #a6adc8); font-size: 11px; }
 .runtime-chat-tool { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; padding: 6px 9px; border: 1px solid var(--bg-divider, #313244); border-radius: 8px; background: var(--bg-secondary); color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5; }
 .runtime-chat-tool-kind { color: var(--color-primary, #f5c2e7); font-weight: 600; }
+.runtime-chat-tool.visual-result { display: block; border: 0; padding: 0; background: transparent; }
+.runtime-chat-tool.visual-result .runtime-chat-method { margin-top: 0; }
 .runtime-chat-sources { flex: 1 1 100%; margin: 4px 0; padding-inline-start: 20px; font-size: 13px; }
 .runtime-chat-sources li + li { margin-top: 6px; }
 .runtime-chat-sources a { color: var(--color-primary); text-decoration: underline; }

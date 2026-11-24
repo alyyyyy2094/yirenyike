@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
+import { summarizeRuntimeTrace } from '../runtimeActivity'
 import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 import {
   capabilityLabel,
@@ -57,6 +58,45 @@ describe('runtime chat adapter', () => {
     expect(html).toContain('class="arrow"')
     expect(html).toMatch(/<g class="selected"[^>]*><line/)
     expect(html).toMatch(/class="weight"[^>]*>7</)
+  })
+
+  it('highlights only the critical weight when two activities share endpoints', async () => {
+    const html = await renderToString(h(ExampleVisual, {
+      algorithm: 'critical_path',
+      title: '关键路径',
+      compact: true,
+      data: {
+        project: 8,
+        graph: { nodes: ['A', 'B', 'C'], directed: true, edges: [
+          { source: 'A', target: 'B', weight: 2 },
+          { source: 'A', target: 'B', weight: 5 },
+          { source: 'B', target: 'C', weight: 3 },
+        ] },
+        critical_edges: [['A', 'B', 5], ['B', 'C', 3]],
+      },
+    }))
+    expect(html).toContain('graph-diagram layered')
+    const selected = html.match(/<g class="selected"[^>]*>.*?<\/g>/gs) || []
+    expect(selected.map(edge => edge.match(/class="weight"[^>]*>\s*(\d+)/)?.[1])).toEqual(['5', '3'])
+    expect(html).toContain('工期 8')
+    expect(html).not.toContain('critical_path')
+  })
+
+  it('shows one readable activity for a tool call and keeps the learner wait', () => {
+    const entries = [
+      ['理解', '已理解问题与学习目标', null],
+      ['策略', '已选择教学策略', null],
+      ['回答', '已整理回复', null],
+      ['工具', '开始执行只读工具', 'find_reference'],
+      ['工具', '只读工具完成', 'find_reference'],
+      ['状态', '教学状态已更新', null],
+      ['等待', '等待学生补充', null],
+    ] as const
+    const steps = summarizeRuntimeTrace(entries.map(([stage, label, tool]) => ({
+      stage, label, tool, status: 'done', duration_ms: 500, summary: '内部值', source_count: 0,
+    })))
+    expect(steps.map(item => item.label)).toEqual(['理解问题', '查找公开资料', '等待你的回答'])
+    expect(steps[2].state).toBe('waiting')
   })
 
   it('builds note and auto commands', () => {

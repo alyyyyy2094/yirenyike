@@ -245,10 +245,10 @@ _GRAPH_EDGE = re.compile(
 def unweighted_critical_activities(message: str) -> tuple[list[list[str]], list[list[str | int]]]:
     """返回关键路径边表中待补时长的活动和已经给出的带权边。"""
     text = unicodedata.normalize("NFKC", message)
-    weights = {(start, end): int(weight) for start, end, weight in _WEIGHTED_EDGE.findall(text)}
-    edges = dict.fromkeys(_GRAPH_EDGE.findall(text))
-    missing = [list(edge) for edge in edges if edge not in weights]
-    return missing, [[*edge, weights[edge]] for edge in edges if edge in weights]
+    weighted = [[start, end, int(weight)] for start, end, weight in _WEIGHTED_EDGE.findall(text)]
+    known = {(start, end) for start, end, _ in weighted}
+    missing = [list(edge) for edge in dict.fromkeys(_GRAPH_EDGE.findall(text)) if edge not in known]
+    return missing, weighted
 
 
 # (算法, 关键词, 是否需要带权边, 是否有向, 是否需要起点)；DFS 的有向由文本决定。
