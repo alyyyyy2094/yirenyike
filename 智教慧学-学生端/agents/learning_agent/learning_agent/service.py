@@ -4,12 +4,14 @@ import argparse
 from collections import deque
 from datetime import datetime, timezone
 import hmac
+import json
 import logging
 import os
 from pathlib import Path
 
 from dotenv import dotenv_values
 from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import SecretStr
 
 from .llm_planning import LlmPlanningAgent, ModelPlanningInput, ModelPlanningRun
@@ -30,7 +32,7 @@ from .drawing_intent import (
 from .tool_decision import ToolDecisionAgent, ToolDecisionRequest
 from .role_registry import describe_service
 from .workspace_step import WorkspaceStepInput, decide_workspace_step
-from .teaching_step import TeachingStepInput, decide_teaching_step
+from .teaching_step import TeachingStepInput, decide_teaching_step, stream_teaching_step
 from .capability_router import RouteCapabilityInput, decide_capability_route
 from .shared import RoleRejected
 from .shared import CallBudget, CompletionPolicy, Contract, Identifier, ProposalBasis, TrustedContext
@@ -200,13 +202,24 @@ def create_app(settings: ModelSettings, token: SecretStr, agent=None, diagnosis_
 
     @app.post("/teaching/step")
     async def teaching_step(payload: TeachingStepInput, x_service_token: str = Header(default=""),
-                            x_student_id: str = Header(default="")):
+                            x_student_id: str = Header(default=""), accept: str = Header(default="")):
         if not token.get_secret_value() or not hmac.compare_digest(x_service_token, token.get_secret_value()):
             raise HTTPException(401, "服务认证失败")
         if x_student_id != payload.student_id:
             raise HTTPException(403, "可信委托与调用账号不一致")
         if not settings.api_key.get_secret_value():
             raise HTTPException(503, "模型尚未配置")
+        if "application/x-ndjson" in accept:
+            async def frames():
+                try:
+                    async for frame in stream_teaching_step(settings, payload):
+                        yield json.dumps(frame, ensure_ascii=False) + "\n"
+                except RoleRejected:
+                    yield '{"type":"error","code":"MODEL_UNAVAILABLE"}\n'
+                except ValueError:
+                    yield '{"type":"error","code":"MODEL_OUTPUT_INVALID"}\n'
+
+            return StreamingResponse(frames(), media_type="application/x-ndjson")
         try:
             return await decide_teaching_step(settings, payload)
         except (RoleRejected, ValueError):

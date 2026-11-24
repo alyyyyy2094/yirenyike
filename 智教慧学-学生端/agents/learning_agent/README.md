@@ -204,6 +204,10 @@ learning_agent/
 
 `POST /route-capability` 接收后端传入的本轮目标、可选的同会话历史和当前演算条件。输出可带按顺序执行的只读动作（最多三步）、针对当前题目的澄清问题和仅提示约束。动作授权、输入校验及等待恢复由业务后端负责。路由契约更新需要后端与 Agent 协同部署。
 
+## 教学回复流
+
+后端可为 `POST /teaching/step` 发送 `Accept: application/x-ndjson`。Agent 返回受服务令牌保护的 `chunk`、`result` 或 `error` 帧，并在收到完整 DeepSeek 结果后做原决策 Schema 校验。业务端只为普通讲解提取顶层 `reply`，可预览范围由业务端的学习权限决定。其余调用继续用原 JSON 响应。模型流只读取公开正文增量及用量字段。[DeepSeek 接口](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/)
+
 ## 在线资料与开放题动作
 
 协调者使用 `find_reference` 结果中的标题、发布者、语言、出处和状态选择下一步。在线发现条目标为待核。资料导读用于说明原站导航，引用需有受授权的原文证据。

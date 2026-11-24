@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.core.config import settings
@@ -22,6 +24,43 @@ from app.services.teaching_runtime.p4.strategies import (
 from app.services.teaching_runtime.capabilities import get_capability, tools_for
 
 _ANSWER_LEAK = re.compile(r"(正确答案|正确选项|答案是|应选|选\s*[A-DA-D]\s*(?:就|即|是))")
+
+
+_JSON_STRING_PREFIX = re.compile(r'(?:[^"\\\x00-\x1F]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*')
+
+
+def student_reply_prefix(document: str) -> tuple[dict[str, Any], str] | None:
+    """只读取 JSON 顶层 reply 的完整字符，其他字段永远不会进入学生正文。"""
+    raw = document.lstrip()
+    if not raw.startswith("{"):
+        return None
+    decoder = json.JSONDecoder()
+    fields: dict[str, Any] = {}
+    try:
+        while raw[:1] in ("{", ","):
+            raw = raw[1:].lstrip()
+            key, end = decoder.raw_decode(raw)
+            if not isinstance(key, str) or key in fields:
+                return None
+            raw = raw[end:].lstrip()
+            if not raw.startswith(":"):
+                return None
+            raw = raw[1:].lstrip()
+            if key == "reply":
+                if fields.get("kind") not in {"respond", "finish"} or not raw.startswith('"'):
+                    return None
+                match = _JSON_STRING_PREFIX.match(raw, 1)
+                if match is None:
+                    return None
+                text = json.loads('"' + match[0] + '"')
+                # 截断位置可能落在 Unicode 代理项中间。
+                return fields, text.encode("utf-8", errors="ignore").decode("utf-8")
+            value, end = decoder.raw_decode(raw)
+            fields[key] = value
+            raw = raw[end:].lstrip()
+    except (ValueError, RecursionError):
+        return None
+    return None
 
 
 class CoordinatorError(ValueError):
@@ -102,9 +141,16 @@ class TeachingStepClient:
         self.client = client or PlanningClient()
 
     async def decide(self, *, student_id: int, payload: dict[str, Any]) -> tuple[TeachingDecision, dict[str, Any]]:
+        return await self._decide(self.client.teaching_step(student_id, payload))
+
+    async def decide_streaming(self, *, student_id: int, payload: dict[str, Any],
+                               on_chunk: Callable[[str], Awaitable[None]]) -> tuple[TeachingDecision, dict[str, Any]]:
+        return await self._decide(self.client.teaching_step(student_id, payload, on_chunk=on_chunk))
+
+    async def _decide(self, request: Awaitable[dict]) -> tuple[TeachingDecision, dict[str, Any]]:
         try:
             raw = await asyncio.wait_for(
-                self.client.teaching_step(student_id, payload),
+                request,
                 timeout=settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS,
             )
         except TimeoutError as exc:

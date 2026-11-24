@@ -260,16 +260,18 @@ def _system_prompt(capability: str) -> str:
     )
 
 
-async def decide_teaching_step(settings, inputs: TeachingStepInput, transport=None) -> dict:
-    payload = inputs.model_dump(exclude={"student_id", "role"})
-    data = json.dumps(payload, ensure_ascii=False)
+def _messages(inputs: TeachingStepInput, *, stream: bool = False) -> list[dict]:
+    data = json.dumps(inputs.model_dump(exclude={"student_id", "role"}), ensure_ascii=False)
     if len(data) > 24000:
         raise ValueError("协调者委托内容过长")
-    result = await (transport or DeepSeekTransport(settings)).complete([
-        {"role": "system", "content": _system_prompt(inputs.capability)},
-        {"role": "user", "content": data},
-    ])
-    raw = result.content.strip()
+    system = _system_prompt(inputs.capability)
+    if stream:
+        system += "\n用于实时输出时，先写完整的其他 JSON 字段，最后一个字段写 reply。reply 只写给学生直接阅读的正文。"
+    return [{"role": "system", "content": system}, {"role": "user", "content": data}]
+
+
+def _teaching_result(content: str, result) -> dict:
+    raw = content.strip()
     if raw.startswith("```"):
         raw = raw.split("\n", 1)[1] if "\n" in raw else raw
         if raw.rstrip().endswith("```"):
@@ -287,3 +289,18 @@ async def decide_teaching_step(settings, inputs: TeachingStepInput, transport=No
         "prompt_tokens": result.prompt_tokens,
         "completion_tokens": result.completion_tokens,
     }
+
+
+async def decide_teaching_step(settings, inputs: TeachingStepInput, transport=None) -> dict:
+    result = await (transport or DeepSeekTransport(settings)).complete(_messages(inputs))
+    return _teaching_result(result.content, result)
+
+
+async def stream_teaching_step(settings, inputs: TeachingStepInput, transport=None):
+    parts = []
+    async for item in (transport or DeepSeekTransport(settings)).stream(_messages(inputs, stream=True)):
+        if item.content:
+            parts.append(item.content)
+            yield {"type": "chunk", "content": item.content}
+        else:
+            yield {"type": "result", "result": _teaching_result("".join(parts), item)}

@@ -15,7 +15,7 @@ from app.models import Course, KgGraph, Student
 from app.models.learning_run import LearningRun
 from app.models.teaching_runtime import LearningExpertCall
 from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand
-from app.services.teaching_runtime.p4.coordinator import CoordinatorError, validate_decision
+from app.services.teaching_runtime.p4.coordinator import CoordinatorError, student_reply_prefix, validate_decision
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
 from app.services.teaching_runtime.p4.preflight import (
@@ -35,6 +35,17 @@ from app.services.teaching_runtime.p4.state import (
     model_state,
     upsert_hypothesis,
 )
+
+
+def test_stream_preview_accepts_only_the_public_top_level_reply():
+    metadata, preview = student_reply_prefix(
+        r'{"kind":"respond","strategy":"explain","rationale":"内部备注 \"reply\"","reply":"第一段\n第二段\u4e'
+    )
+    assert metadata["kind"] == "respond"
+    assert preview == "第一段\n第二段"
+    assert student_reply_prefix('{"rationale":"内部备注","reply":"缺少已知类型') is None
+    assert student_reply_prefix('{"kind":"tool","strategy":"explain","reply":"工具参数') is None
+    assert student_reply_prefix('{"kind":"respond","nested":{"reply":"内部备注"}}') is None
 
 
 class FakeCoordinator:

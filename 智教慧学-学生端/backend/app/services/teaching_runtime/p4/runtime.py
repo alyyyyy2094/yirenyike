@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.models.consolidation import UserPreference
-from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningExpertCall, LearningTurn
+from app.models.teaching_runtime import LearningExecution, LearningExpertCall, LearningTurn
 from app.schemas.teaching_runtime import ResumeRuntimeWait, RuntimeTurnSnapshot
 from app.services.teaching_runtime.contracts import ErrorCode, WaitKind
 from app.services.teaching_runtime.p3.runtime import (
@@ -34,6 +34,7 @@ from app.services.teaching_runtime.p4.coordinator import (
     build_step_input,
     make_repair_error,
     normalize_decision,
+    student_reply_prefix,
     validate_decision,
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
@@ -55,7 +56,7 @@ from app.services.learning_capabilities import CAPABILITY_BY_SECTION
 from app.services.learning_preview_exposure import record_preview_exposure
 from app.services.learning_questions.multistage import grade_question
 from app.services.learning_reviewed_questions import by_section, practice_variants
-from app.services.security import wrap_untrusted
+from app.services.security import sanitize_assistant_reply, wrap_untrusted
 from app.services.teaching_runtime.capabilities import (
     FREE_TEXT_OPTION,
     get_capability,
@@ -494,6 +495,9 @@ class P4TeachingRuntime(TeachingRuntime):
         previous = list(proposed.get("partial_replies") or [])
         if reply:
             previous.append(reply)
+            turn = await self._turn(proposed["student_id"], proposed["turn_id"])
+            await self._ensure_not_cancelled(turn, int(proposed.get("generation", 0)))
+            await self._event(turn, "text_preview", {"text": "\n\n".join(previous)[:8000]})
         artifacts = list(proposed.get("artifacts") or [])
         artifact = decision.get("artifact") or proposed.get("artifact")
         if artifact and artifact not in artifacts:
@@ -982,6 +986,8 @@ class P4TeachingRuntime(TeachingRuntime):
         if requested == "auto":
             current = teaching.capability if (
                 state.get("resume") and teaching.capability not in ("", "auto")) else None
+            if current is None:
+                await self._event(turn, "route_started")
             route_started = time.monotonic()
             route = await route_capability(
                 student_id=int(state["student_id"]), course_id=int(state["course_id"]),
@@ -993,6 +999,7 @@ class P4TeachingRuntime(TeachingRuntime):
             )
             if current is None:
                 route_ms = max(0, int((time.monotonic() - route_started) * 1000))
+                await self._event(turn, "route_finished", {"duration_ms": route_ms})
                 budget = dict(state.get("budget") or {})
                 budget["route_calls"] = 1
                 state["budget"] = budget
@@ -1903,8 +1910,20 @@ class P4TeachingRuntime(TeachingRuntime):
             allow_open_review=allow_open_review,
         )
         self._bump(state, "model_calls")
+        completed = "\n\n".join(state.get("partial_replies") or [])
+        await self._event(turn, "model_started", {"retry": bool(model_attempts), "completed_text": completed[:8000]})
+        started = time.monotonic()
         try:
-            decision, usage = await self.coordinator.decide(student_id=int(state["student_id"]), payload=payload)
+            if (isinstance(self.coordinator, TeachingStepClient) and capability == "tutor"
+                    and turn.conversation_id.startswith("chat-") and not state.get("task_context")
+                    and not (independent_check or state.get("hints_only") or material_source
+                             or _HINT_REQUEST.search(message) or allow_open_review or critical_path_intro
+                             or model_attempts)):
+                decision, usage = await self._stream_student_reply(
+                    turn, state, payload, teaching, message, completed, section_uid, finalize_only,
+                )
+            else:
+                decision, usage = await self.coordinator.decide(student_id=int(state["student_id"]), payload=payload)
         except CoordinatorError as exc:
             if exc.code == "MODEL_UNAVAILABLE":
                 # 瞬时 5xx/超时只重试一次；预算不足或收尾调用保持失败，避免无限重试。
@@ -1980,7 +1999,51 @@ class P4TeachingRuntime(TeachingRuntime):
                     turn, state, repair_error=make_repair_error(exc), model_attempts=model_attempts + 1)
             return {**state, "phase": "failed", "error": {
                 "code": ErrorCode.MODEL_OUTPUT_INVALID.value, "message": str(exc)[:300]}}
+        await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+        await self._event(turn, "model_finished", {"duration_ms": int((time.monotonic() - started) * 1000)})
         return await self._apply_decision(turn, state, decision)
+
+    async def _stream_student_reply(
+        self, turn, state: RuntimeGraphState, payload: dict[str, Any], teaching: TeachingState,
+        message: str, completed: str, section_uid: str | None, finalize_only: bool,
+    ) -> tuple[TeachingDecision, dict[str, Any]]:
+        """从已授权的普通讲解提取公开正文，终态仍以完整校验结果为准。"""
+        document = ""
+        published = ""
+        last_publish = 0.0
+        authorized = False
+
+        async def publish(chunk: str) -> None:
+            nonlocal document, published, last_publish, authorized
+            document += chunk
+            now = time.monotonic()
+            if now - last_publish < 0.15:
+                return
+            parsed = student_reply_prefix(document)
+            if parsed is None:
+                return
+            metadata, prefix = parsed
+            if len(prefix) - len(published) < 24 or len(prefix) > 3000:
+                return
+            if not authorized:
+                try:
+                    validate_decision(
+                        TeachingDecision.model_validate({**metadata, "reply": prefix}),
+                        state=teaching, message=message, available_tool_names=set(),
+                        remaining=self._remaining(state), independent_check=False,
+                        section_uid=section_uid, finalize_only=finalize_only,
+                    )
+                except ValueError:
+                    return
+                authorized = True
+            await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+            text = "\n\n".join(part for part in (completed, sanitize_assistant_reply(prefix)) if part)
+            await self._event(turn, "text_preview", {"text": text[:8000]})
+            published, last_publish = prefix, now
+
+        return await self.coordinator.decide_streaming(
+            student_id=int(state["student_id"]), payload=payload, on_chunk=publish,
+        )
 
     async def _apply_decision(self, turn, state: RuntimeGraphState,
                               decision: TeachingDecision) -> RuntimeGraphState:
@@ -2328,20 +2391,10 @@ class P4TeachingRuntime(TeachingRuntime):
 
     # ------------------------------------------------------------------ 结束与快照
 
-    async def node_finish(self, state: RuntimeGraphState) -> RuntimeGraphState:
-        result = await super().node_finish(state)
-        turn = await self._turn(state["student_id"], state["turn_id"])
-        teaching = TeachingState.model_validate(state["teaching"])
-        events = (await self.db.execute(
-            select(LearningEvent).where(LearningEvent.turn_id == turn.id)
-            .order_by(LearningEvent.seq.asc()).limit(200)
-        )).scalars().all()
+    async def _finish_result(self, turn: LearningTurn, state: RuntimeGraphState) -> None:
         from app.services.teaching_runtime.result import build_result, merge_result
-        from app.services.teaching_runtime.trace import trace_entries
 
-        collection = [{
-            "type": row.type, "seq": int(row.seq), "data": dict(row.payload or {}),
-        } for row in events]
+        teaching = TeachingState.model_validate(state["teaching"])
         envelope = build_result(
             capability=teaching.capability,
             status="finished",
@@ -2349,13 +2402,11 @@ class P4TeachingRuntime(TeachingRuntime):
             artifacts=list((turn.result or {}).get("artifacts") or []),
             budget={**teaching.budget.model_dump(mode="json"),
                     **dict((state.get("budget") or {}))},
-            trace=trace_entries(collection),
+            trace=await self._result_trace(turn),
             trace_ref=f"turn:{turn.id}:trace",
         )
         turn.result = merge_result(turn.result, envelope)
         turn.result = {**turn.result, "teaching": public_state(teaching)}
-        await self.db.commit()
-        return result
 
     async def run_turn(self, turn_id: str, *, owner: str | None = None):
         """执行结束后返回 P4 快照，保证 run_turn 与 HTTP snapshot 字段一致。"""

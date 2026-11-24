@@ -4,6 +4,7 @@ import {
   RuntimeApiError,
   runtimeRequestId,
   streamRuntimeEvents,
+  type RuntimeEvent,
   teachingRuntimeApi,
   type RuntimeCommand,
   type RuntimeMaterial,
@@ -113,6 +114,7 @@ const waitFreeTextLabel = ref('以上都不合适，自己说')
 const activeWaitSnapshot = ref<RuntimeTurnSnapshot | null>(null)
 const canvasTab = ref<'graph' | 'tree' | 'structure'>('graph')
 const lastStatus = ref('')
+const liveReply = ref<{ text: string; steps: string[] } | null>(null)
 const lastStrategy = ref('')
 const log = ref<HTMLElement | null>(null)
 const formalEnabled = ref(false)
@@ -215,25 +217,74 @@ const toolProgress: Record<string, string> = {
   review_open_answer: '正在核对作答与量表',
 }
 
+function updateProgress(event: RuntimeEvent) {
+  const live = liveReply.value
+  if (!live) return
+  let step = ''
+  switch (event.type) {
+    case 'turn_started':
+      live.text = ''
+      live.steps = []
+      break
+    case 'route_started':
+      step = '正在理解问题'
+      break
+    case 'model_started':
+      live.text = typeof event.data.completed_text === 'string' ? event.data.completed_text : ''
+      step = event.data.retry ? '正在重新整理回答' : '正在组织回答'
+      break
+    case 'tool_started':
+      step = toolProgress[String(event.data.name)] || '正在执行学习工具'
+      break
+    case 'tool_finished':
+      step = '正在整理工具结果'
+      break
+    case 'tool_error':
+      step = '工具暂未返回结果'
+      break
+    case 'expert_started':
+      step = '正在请教学专家协助'
+      break
+    case 'model_finished':
+      step = '正在核对回复'
+      break
+    case 'text_preview':
+    case 'text_delta':
+      if (typeof event.data.text === 'string') {
+        const viewport = log.value
+        const follow = viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 120
+        live.text = event.data.text
+        if (follow) void nextTick(() => { if (viewport) viewport.scrollTop = viewport.scrollHeight })
+      }
+      break
+  }
+  if (!step) return
+  lastStatus.value = step
+  if (live.steps[live.steps.length - 1] !== step) {
+    live.steps.push(step)
+  }
+}
+
 async function waitForTurn(turnId: string, expectedScope: number): Promise<RuntimeTurnSnapshot> {
   const controller = new AbortController()
   currentStream?.abort()
   currentStream = controller
   activeTurn.value = turnId
+  liveReply.value = { text: '', steps: [] }
+  let cursor = 0
   try {
     let snapshot = await teachingRuntimeApi.snapshot(turnId)
     for (let attempt = 0; isPending(snapshot) && attempt < 3; attempt += 1) {
       if (expectedScope !== scopeVersion) throw new Error('已切换对话')
       activeExecution.value = snapshot.execution_id || null
-      lastStatus.value = runtimeStatusLabel(snapshot.status)
+      if (!liveReply.value?.steps.length) lastStatus.value = runtimeStatusLabel(snapshot.status)
       let streamError: unknown
       try {
-        const cursor = Math.max(snapshot.event_floor || 0, attempt ? snapshot.last_event_seq : 0)
+        cursor = Math.max(cursor, snapshot.event_floor || 0)
         await streamRuntimeEvents(turnId, cursor, (event) => {
-          if (expectedScope !== scopeVersion) return
-          if (event.type === 'tool_started') lastStatus.value = toolProgress[String(event.data?.name)] || '正在查询'
-          if (event.type === 'tool_finished') lastStatus.value = '正在整理结果'
-          if (event.type === 'turn_started') lastStatus.value = '正在处理'
+          if (expectedScope !== scopeVersion || currentStream !== controller || event.seq <= cursor) return
+          cursor = event.seq
+          updateProgress(event)
           if (event.execution_id) activeExecution.value = event.execution_id
         }, controller.signal)
       } catch (exc) {
@@ -251,6 +302,7 @@ async function waitForTurn(turnId: string, expectedScope: number): Promise<Runti
   } finally {
     if (currentStream === controller) {
       currentStream = null
+      liveReply.value = null
       activeExecution.value = null
     }
   }
@@ -289,7 +341,7 @@ function present(snapshot: RuntimeTurnSnapshot, activate = true) {
   const details = { tools: reply.tools, capability: reply.capability, trace: reply.trace, usage: reply.usage }
   if (reply.waiting) {
     const text = snapshot.result?.response_text && reply.text !== reply.waitPrompt ? reply.text : ''
-    if (text || reply.tools.length) add('assistant', text, details)
+    if (text || reply.tools.length || reply.trace.length) add('assistant', text, details)
     if (!activate || snapshot.wait?.status !== 'open') {
       add('assistant', reply.waitPrompt, {
         suspendedWait: snapshot.wait?.status === 'open' && snapshot.wait.kind !== 'approval' ? snapshot : undefined,
@@ -594,6 +646,7 @@ function reset() {
   materialStatus.value = ''
   materialBusy.value = false
   lastStatus.value = ''
+  liveReply.value = null
   formalPending.value = ''
   capabilityState.value = {}
   clearSubmitAnswer()
@@ -853,7 +906,7 @@ watch(() => props.taskContext?.attemptId, () => {
         </details>
       </div>
       <div class="runtime-chat-actions">
-        <span class="runtime-chat-status" role="status">{{ busy ? '执行中…' : (lastStatus || '待发送') }}</span>
+        <span class="runtime-chat-status" role="status">{{ lastStatus || (busy ? '执行中…' : '待发送') }}</span>
         <button type="button" class="runtime-chat-icon" :disabled="!courseId" @click="newConversation">新对话</button>
         <button v-if="activeExecution" type="button" class="runtime-chat-icon" @click="cancelActive">停止</button>
       </div>
@@ -926,6 +979,19 @@ watch(() => props.taskContext?.attemptId, () => {
             <LinkedListVisual :values="item.linkedList" label="单链表" />
           </div>
           <RuntimeTracePanel v-if="item.trace?.length" :trace="item.trace" :usage="item.usage || null" />
+        </div>
+      </article>
+      <article v-if="liveReply" class="runtime-chat-message assistant runtime-chat-live">
+        <div class="runtime-chat-bubble">
+          <details class="runtime-chat-progress" v-if="liveReply.steps.length">
+            <summary>
+              <span class="runtime-chat-progress-dot" aria-hidden="true"></span>
+              {{ liveReply.steps[liveReply.steps.length - 1] }}
+            </summary>
+            <ol><li v-for="(step, index) in liveReply.steps" :key="index">{{ step }}</li></ol>
+          </details>
+          <p v-else class="runtime-chat-progress">正在连接工作台</p>
+          <div v-if="liveReply.text" class="runtime-chat-live-text" aria-live="off">{{ liveReply.text }}</div>
         </div>
       </article>
     </div>
@@ -1151,6 +1217,13 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-formal-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; color: var(--orange); font-size: 12px; }
 .runtime-formal-confirm button { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
 .runtime-formal small { display: block; color: var(--text-secondary); font-size: 11px; margin-top: 4px; }
+.runtime-chat-progress { color: var(--text-secondary); font-size: 13px; }
+.runtime-chat-progress summary { cursor: pointer; }
+.runtime-chat-progress ol { margin: .55em 0; padding-inline-start: 1.75em; }
+.runtime-chat-progress-dot { display: inline-block; width: 6px; height: 6px; margin-inline: 3px 5px; border-radius: 50%; background: currentColor; animation: runtime-chat-pulse 1s ease-in-out infinite alternate; }
+.runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; margin-block-start: 10px; }
+@keyframes runtime-chat-pulse { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .runtime-chat-progress-dot { animation: none; } }
 .runtime-chat-log { display: flex; flex: 1; flex-direction: column; gap: 20px; min-height: 220px; padding: 12px 0; margin: 0; }
 .runtime-chat-empty { margin: auto; padding: 64px 0 40px; text-align: center; color: var(--text-secondary, #a6adc8); font-size: 22px; font-weight: 600; }
 .runtime-chat-message { display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }

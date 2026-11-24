@@ -9,7 +9,7 @@ defineProps<{
 
 <template>
   <details v-if="trace.length" class="runtime-trace">
-    <summary>执行轨迹 · {{ trace.length }} 步</summary>
+    <summary>处理过程 · {{ trace.length }} 步</summary>
     <ol>
       <li v-for="(item, index) in trace" :key="`${item.stage}-${index}`">
         <span class="runtime-trace-stage">{{ item.stage }}</span>

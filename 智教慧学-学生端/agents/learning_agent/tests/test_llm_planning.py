@@ -78,6 +78,33 @@ class LlmPlanningTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("student_id", request.content.decode())
         self.assertNotIn("test-only-secret", request.content.decode())
 
+    async def test_stream_yields_only_public_content_and_final_usage(self):
+        frames = [
+            {"choices": [{"delta": {"reasoning_content": "内部内容", "content": "第一段"}}]},
+            {"choices": [{"delta": {"content": "第二段"}}]},
+            {"choices": [{"finish_reason": "stop", "delta": {}}]},
+            {"choices": [], "usage": {"prompt_tokens": 12, "completion_tokens": 5}},
+        ]
+        body = "".join(f"data: {json.dumps(frame)}\n\n" for frame in frames)
+
+        def handle(request):
+            self.assertTrue(json.loads(request.content)["stream"])
+            return httpx.Response(200, text=body + "data: [DONE]\n\n")
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+            parts = [part async for part in DeepSeekTransport(self.settings, client).stream([])]
+        self.assertEqual([part.content for part in parts], ["第一段", "第二段", ""])
+        self.assertEqual((parts[-1].prompt_tokens, parts[-1].completion_tokens), (12, 5))
+
+    async def test_truncated_stream_cannot_be_used_as_a_final_result(self):
+        def handle(request):
+            return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"片段"}}]}\n\n')
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+            with self.assertRaises(RoleRejected) as error:
+                _ = [part async for part in DeepSeekTransport(self.settings, client).stream([])]
+        self.assertEqual(error.exception.code, "MODEL_INCOMPLETE")
+
     async def test_http_failures_are_sanitized_and_counted_without_retry(self):
         for status in (401, 429, 500, 302):
             result = await self.run_model(status=status, response={"secret": "test-only-secret"})

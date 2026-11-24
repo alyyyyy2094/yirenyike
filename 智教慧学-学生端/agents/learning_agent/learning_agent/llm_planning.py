@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import ssl
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -98,6 +99,65 @@ class DeepSeekTransport:
     settings: ModelSettings = field(repr=False)
     client: httpx.AsyncClient | None = field(default=None, repr=False)
 
+    def _request_body(self, messages: list[dict], *, stream: bool) -> dict:
+        return {
+            "model": self.settings.model, "messages": messages, "stream": stream,
+            "response_format": {"type": "json_object"}, "thinking": {"type": "disabled"},
+            "max_tokens": self.settings.max_output_tokens,
+        }
+
+    async def stream(self, messages: list[dict]) -> AsyncIterator[Completion]:
+        client = self.client or httpx.AsyncClient(trust_env=False, follow_redirects=False, verify=ssl.create_default_context())
+        try:
+            async with client.stream(
+                "POST", self.settings.base_url.rstrip("/") + "/chat/completions",
+                headers={"Authorization": "Bearer " + self.settings.api_key.get_secret_value()},
+                json={**self._request_body(messages, stream=True), "stream_options": {"include_usage": True}},
+                timeout=self.settings.timeout_seconds, follow_redirects=False,
+            ) as response:
+                if response.status_code != 200:
+                    raise RoleRejected(f"MODEL_HTTP_{response.status_code}", "模型服务未返回成功响应")
+                reason = None
+                usage = {}
+                length = 0
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    value = line[5:].strip()
+                    if value == "[DONE]":
+                        if reason != "stop" or not length:
+                            raise RoleRejected("MODEL_INCOMPLETE", "模型结果未完整结束")
+                        yield Completion("", _token_count(usage.get("prompt_tokens")), _token_count(usage.get("completion_tokens")))
+                        return
+                    if not value:
+                        continue
+                    frame = json.loads(value)
+                    if frame.get("error"):
+                        raise RoleRejected("MODEL_UNAVAILABLE", "模型流暂不可用")
+                    usage = frame.get("usage") or usage
+                    choices = frame.get("choices") or []
+                    if not choices:
+                        continue
+                    choice = choices[0]
+                    reason = choice.get("finish_reason") or reason
+                    delta = (choice.get("delta") or {}).get("content")
+                    if not isinstance(delta, str) or not delta:
+                        continue
+                    length += len(delta)
+                    if length > 80_000:
+                        raise RoleRejected("MODEL_RESPONSE_TOO_LARGE", "模型响应超过容量限制")
+                    yield Completion(delta)
+                raise RoleRejected("MODEL_INCOMPLETE", "模型流提前结束")
+        except httpx.TimeoutException:
+            raise RoleRejected("MODEL_TIMEOUT", "模型请求超时") from None
+        except httpx.HTTPError:
+            raise RoleRejected("MODEL_UNAVAILABLE", "模型连接失败") from None
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            raise RoleRejected("MODEL_RESPONSE_INVALID", "模型流格式不符合约定") from None
+        finally:
+            if self.client is None:
+                await client.aclose()
+
     async def complete(self, messages: list[dict]) -> Completion:
         owned = self.client is None
         # 使用 Python/系统受信任证书链，兼容本机已安装根证书；始终启用 HTTPS 校验。
@@ -106,9 +166,7 @@ class DeepSeekTransport:
             response = await client.post(
                 self.settings.base_url.rstrip("/") + "/chat/completions",
                 headers={"Authorization": "Bearer " + self.settings.api_key.get_secret_value()},
-                json={"model": self.settings.model, "messages": messages, "stream": False,
-                      "response_format": {"type": "json_object"}, "thinking": {"type": "disabled"},
-                      "max_tokens": self.settings.max_output_tokens},
+                json=self._request_body(messages, stream=False),
                 timeout=self.settings.timeout_seconds, follow_redirects=False,
             )
             if response.status_code != 200:

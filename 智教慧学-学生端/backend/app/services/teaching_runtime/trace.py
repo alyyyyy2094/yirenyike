@@ -7,6 +7,8 @@ from __future__ import annotations
 from typing import Any
 
 _STAGE_LABELS = {
+    "route_finished": ("理解", "已理解问题与学习目标"),
+    "model_finished": ("回答", "已整理回复"),
     "capability_selected": ("能力", "已选择教学能力"),
     "teaching_state_updated": ("状态", "教学状态已更新"),
     "strategy_selected": ("策略", "已选择教学策略"),

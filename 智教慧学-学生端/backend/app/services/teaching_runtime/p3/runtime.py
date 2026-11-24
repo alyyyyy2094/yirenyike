@@ -649,6 +649,7 @@ class TeachingRuntime:
         self, student: int, turn_id: str, after_seq: int = 0, *, limit: int = 500
     ) -> RuntimeEventPage:
         turn = await self._turn(student, turn_id)
+        await self.db.refresh(turn, attribute_names=["status", "last_event_seq"])
         context = await self._turn_context(turn, lock=False)
         floor = int(context.event_floor or 0)
         if after_seq < floor:
@@ -679,7 +680,8 @@ class TeachingRuntime:
             events=events,
             last_seq=int(turn.last_event_seq or 0),
             event_floor=floor,
-            terminal=turn.status in TERMINAL_TURN_STATUSES or turn.status == "waiting",
+            terminal=(turn.status in TERMINAL_TURN_STATUSES or turn.status == "waiting")
+            and (events[-1]["seq"] if events else after_seq) >= int(turn.last_event_seq or 0),
         )
 
     # ------------------------------------------------------------------ 等待、取消、删除
@@ -1430,6 +1432,15 @@ class TeachingRuntime:
         }
         return "请补充" + "、".join(names.get(key, key) for key in missing) + "。"
 
+    async def _result_trace(self, turn: LearningTurn) -> list[dict[str, Any]]:
+        from app.services.teaching_runtime.trace import trace_entries
+
+        rows = (await self.db.execute(
+            select(LearningEvent).where(LearningEvent.turn_id == turn.id)
+            .order_by(LearningEvent.seq.desc()).limit(200)
+        )).scalars().all()
+        return trace_entries([{"type": row.type, "data": row.payload} for row in reversed(rows)])
+
     async def _wait_state(
         self, turn: LearningTurn, state: RuntimeGraphState, wait_decision: dict[str, Any]
     ) -> RuntimeGraphState:
@@ -1456,13 +1467,6 @@ class TeachingRuntime:
         turn.status = TurnStatus.WAITING.value
         from app.services.teaching_runtime.result import build_result, merge_result
 
-        artifacts = list(state.get("artifacts") or [])
-        envelope = build_result(
-            capability=str(state.get("capability") or "tutor"), status="waiting",
-            text="\n\n".join(state.get("partial_replies") or []), artifacts=artifacts,
-            budget=state.get("budget"), trace_ref=f"turn:{turn.id}:trace",
-        )
-        turn.result = merge_result({"artifacts": artifacts}, envelope)
         turn.updated_at = utcnow()
         await self._event(
             turn, "wait",
@@ -1471,6 +1475,13 @@ class TeachingRuntime:
              "allow_free_text": allow_free_text, "free_text_label": free_text_label},
             commit=False,
         )
+        artifacts = list(state.get("artifacts") or [])
+        envelope = build_result(
+            capability=str(state.get("capability") or "tutor"), status="waiting",
+            text="\n\n".join(state.get("partial_replies") or []), artifacts=artifacts,
+            budget=state.get("budget"), trace=await self._result_trace(turn), trace_ref=f"turn:{turn.id}:trace",
+        )
+        turn.result = merge_result({"artifacts": artifacts}, envelope)
         await self.db.commit()
         return {**state, "phase": "waiting", "wait_id": wait_id, "status": TurnStatus.WAITING.value}
 
@@ -1778,8 +1789,12 @@ class TeachingRuntime:
             "status": "finished",
         }, commit=False)
         await self._event(turn, "turn_finished", {"status": "finished"}, commit=False)
+        await self._finish_result(turn, state)
         await self.db.commit()
         return {**state, "phase": "finished", "status": TurnStatus.FINISHED.value, "text": text, "artifacts": artifacts}
+
+    async def _finish_result(self, turn: LearningTurn, state: RuntimeGraphState) -> None:
+        """子运行时在同一事务内补齐终态字段，供事件订阅方立即读取。"""
 
     async def node_fail(self, state: RuntimeGraphState) -> RuntimeGraphState:
         turn = await self._turn(state["student_id"], state["turn_id"])
