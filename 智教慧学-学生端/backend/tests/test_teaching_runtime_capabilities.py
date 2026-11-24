@@ -401,6 +401,69 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((first["found"], first["line_start"], first["line_end"]), (True, 2, 2))
         self.assertEqual((second["found"], second["line_start"]), (False, None))
 
+    async def test_workbench_online_exercise_is_an_original_site_link(self):
+        runtime = await self.runtime(FakeRouter("practice", needs_clarification=True))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        row = {
+            "title": "Binary Search Practice Exercise", "original_title": "Binary Search Practice Exercise",
+            "url": "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/AnalProgram.html#binary-search-practice-exercise",
+            "publisher": "OpenDSA", "kind": "exercise", "language": "英文", "guide": "待核",
+            "review_status": "discovered",
+        }
+        with (patch.object(settings, "TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED", True),
+              patch("app.services.teaching_runtime.catalog.discover", new_callable=AsyncMock) as search):
+            search.return_value = ([row], "searched")
+            accepted = await self.accept(
+                runtime, request_id="public-exercise", run_id=None, section_uid=None, conversation_id=chat.id,
+                capability="auto", message="帮我在线找英文二分查找练习",
+            )
+            done = await runtime.run_turn(accepted.turn_id, owner="cap-test")
+            search.assert_awaited_once_with("二分查找", "英文", "exercise", allow_other_language=False)
+        self.assertEqual(done.status.value, "finished", done.result)
+        artifact = next(item for item in done.artifacts if item.type == "find_reference")
+        self.assertEqual(artifact.data["sources"][-1]["url"], row["url"])
+        self.assertEqual(artifact.data["sources"][-1]["allowed_uses"], ["link"])
+
+    async def test_open_answer_feedback_is_a_recoverable_draft(self):
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        response = "入队时标记，防止同一个点多次进入队列。"
+        wait = TeachingDecision.model_validate({
+            "kind": "wait", "strategy": "clarify",
+            "wait": {"kind": "clarification", "prompt": "请贴出你的原话。", "allow_free_text": True},
+        })
+        review = TeachingDecision.model_validate({
+            "kind": "tool", "strategy": "explain", "action": {
+                "name": "review_open_answer", "arguments": {
+                    "profile": "reasoning", "response": response, "findings": [{
+                        "criterion": "evidence", "quote": "入队时标记",
+                        "suggestion": "补一张有公共邻点的小图，解释为什么只发现一次。",
+                    }],
+                },
+            },
+        })
+        self.coordinator.decide = AsyncMock(side_effect=[(wait, {}), (review, {})])
+        accepted = await self.accept(
+            runtime, request_id="rubric-feedback", run_id=None, section_uid=None, conversation_id=chat.id,
+            capability="auto", message="请按量表点评我的回答。",
+        )
+        first = await runtime.run_turn(accepted.turn_id, owner="cap-test")
+        self.assertEqual(first.status.value, "waiting", first.result)
+        resumed = await runtime.resume_wait(
+            101, first.wait.wait_id, ResumeRuntimeWait(request_id="rubric-answer", answer=response),
+        )
+        done = await runtime.run_turn(resumed.turn_id, owner="cap-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertEqual(done.capability, "tutor")
+        artifact = next(item for item in done.artifacts if item.type == "review_open_answer")
+        self.assertEqual(artifact.status, "draft")
+        self.assertEqual(artifact.data["source_turn"], resumed.turn_id)
+        self.assertIsNone(artifact.data["formal_score"])
+        history = await runtime.list_turns(101, 10, conversation_id=chat.id)
+        self.assertTrue(any(item.artifact_id == artifact.artifact_id for item in history[0].snapshot.artifacts))
+
     async def test_all_curriculum_sections_and_method_names_reach_their_runtime_artifacts(self):
         from app.services.learning_goal_focus import METHOD_NAMES
         from app.services.learning_method_support import SUPPORTS

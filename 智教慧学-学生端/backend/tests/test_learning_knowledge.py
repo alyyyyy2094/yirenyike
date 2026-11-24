@@ -16,6 +16,7 @@ from app.services.learning_knowledge import (
     LearningKnowledgeService, PUBLIC_SOURCES, public_excerpt,
     section_name_for_run, textbook_chunk_title, verified_supplementary_choices,
 )
+from app.services.learning_source_review import source_use_allowed
 from app.services.learning_tutoring_service import LearningTutoringService
 from app.schemas.learning_tutoring import RequestTutoring
 
@@ -48,6 +49,12 @@ class KnowledgeTests(unittest.IsolatedAsyncioTestCase):
         DocumentChunkRow.__table__.create(self.engine,checkfirst=True)
         self.knowledge=LearningKnowledgeService()
         key,title,url=PUBLIC_SOURCES['binary_tree.inorder']
+        # 中序检索用已授权替身验证恢复链路，真实源的正文权限仍由生产目录决定。
+        permission = patch("app.services.learning_knowledge.source_use_allowed", side_effect=(
+            lambda source, use: (source == key and use == "read_excerpt") or source_use_allowed(source, use)
+        ))
+        permission.start()
+        self.addCleanup(permission.stop)
         self.public=dict(resource_id='public:'+key,resource_version='fixture:public',title=title,body='公开教材中序遍历说明。'*8,
                          options=[],source_kind='public',url=url)
         from app.services.learning_catalog import digest
@@ -145,6 +152,13 @@ class KnowledgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['independent_passed'],0)
 
     async def test_public_transport_has_fixed_url_no_identity_no_redirect_and_bounded_body(self):
+        with patch("app.services.learning_knowledge.httpx.AsyncClient") as client:
+            with self.assertRaisesRegex(ValueError, "尚未获准"):
+                await self.knowledge.__class__()._public("stack.lifo")
+            client.assert_not_called()
+        permission = patch("app.services.learning_knowledge.source_use_allowed", return_value=True)
+        permission.start()
+        self.addCleanup(permission.stop)
         original=httpx.AsyncClient
         seen=[]
         html='If a given permutation can be generated, it is uniquely generated '+('stack top pop. '*10)+'stack is empty upon termination. Forbidden triple for stack generability. a &lt; b &lt; c with c first, a second, and b third Partial solution.'

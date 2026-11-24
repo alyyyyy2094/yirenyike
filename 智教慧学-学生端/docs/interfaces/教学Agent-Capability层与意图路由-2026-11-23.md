@@ -167,3 +167,12 @@
 - `TEACHING_RUNTIME_CAPABILITIES_ENABLED=false` 时全部回落 `tutor`；
 - 无迁移，`TeachingState` 新字段为 JSON 可选字段；
 - 回退旧代码时新字段可能被旧 `extra=forbid` 拒绝并回退空状态，属可接受代价。
+
+## 2026-11-24 在线资料与开放题反馈
+
+- `find_reference` 新增可选 `online`（`never`、`fallback`、`expand`）与 `kind`（`reading`、`exercise`）。显式工具调用默认使用原目录，对话根据用户目标选择联网。在线结果返回 `online_status`（`searched`、`empty`、`unavailable`）。来源带 `review_status`、`allowed_uses`，已核条目给出许可证说明、链接和审校版本。备用原站入口在 `alternate_url`。
+- 新增内部工具 `review_open_answer`。输入包含 `profile`、`response`、`findings[]`（`criterion`、`quote`、`suggestion`）及可选 `rubric_id`。三个维度 ID 是 `answer`、`evidence`、`limits`。仅在请求点评本人作答时交给 Agent，逐字校验作答、引文和回合归属。独立验证期间禁用。
+- 沿用对话产物保存和恢复，`review_open_answer` 产物状态为 `draft`。数据含量表 ID、作答回合、三项反馈、`review_status=pending_manual_review`、`formal_score=null` 和 `recorded_grade=false`。结果只面向发出请求的学生。
+- 在线查询仅将已登记的课程词发送给公开搜索端点。目录外结果只返回指向原站的链接和标题。正文读取或入库、站内带练与正式验证分别判断权限。
+
+逐条来源和实测范围见[核对清单](../audits/工作台外部资料逐条核对-2026-11-24.md)及[验收](../verification/工作台在线资料与开放题反馈验收-2026-11-24.md)。

@@ -219,6 +219,7 @@ const toolProgress: Record<string, string> = {
   read_learning_evidence: '正在查本人学习证据',
   read_review_due: '正在查到期复习',
   verify_material_quotes: '正在逐字核对引文',
+  review_open_answer: '正在核对作答与量表',
 }
 
 async function waitForTurn(turnId: string, expectedScope: number): Promise<RuntimeTurnSnapshot> {
@@ -890,9 +891,27 @@ watch(() => props.taskContext?.attemptId, () => {
               <li v-for="source in item.tool.links" :key="source.url">
                 <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
                 <span v-if="source.publisher"> · {{ source.publisher }}</span>
+                <span v-if="source.reviewStatus === 'discovered'"> · 在线发现，待核</span>
+                <span v-else-if="source.reviewStatus === 'catalogued'"> · 原站链接</span>
                 <div v-if="source.guide">{{ source.guide }}</div>
+                <div v-if="source.license">
+                  {{ source.license }}
+                  <a v-if="source.licenseUrl" :href="source.licenseUrl" target="_blank" rel="noopener noreferrer">许可说明</a>
+                </div>
+                <a v-if="source.alternateUrl" :href="source.alternateUrl" target="_blank" rel="noopener noreferrer">备用入口</a>
               </li>
             </ul>
+            <div v-if="item.tool.review?.length" class="runtime-chat-review">
+              <p>待人工复核</p>
+              <ol>
+                <li v-for="entry in item.tool.review" :key="entry.id">
+                  <strong>{{ entry.label }}</strong>
+                  <div v-if="entry.expectation">{{ entry.expectation }}</div>
+                  <blockquote v-if="entry.quote">{{ entry.quote }}</blockquote>
+                  <div>{{ entry.suggestion }}</div>
+                </li>
+              </ol>
+            </div>
             <ul v-if="item.tool.quotes?.length" class="runtime-chat-sources">
               <li v-for="entry in item.tool.quotes" :key="entry.quote">
                 <q>{{ entry.quote }}</q>
@@ -1155,6 +1174,11 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-sources { flex: 1 1 100%; margin: 4px 0; padding-inline-start: 20px; font-size: 13px; }
 .runtime-chat-sources li + li { margin-top: 6px; }
 .runtime-chat-sources a { color: var(--color-primary); text-decoration: underline; }
+.runtime-chat-review { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.runtime-chat-review p { margin: 4px 0; }
+.runtime-chat-review ol { margin: 0; padding-inline-start: 22px; }
+.runtime-chat-review li + li { margin-top: 8px; }
+.runtime-chat-review blockquote { margin: 4px 0; padding-inline-start: 8px; border-inline-start: 2px solid var(--bg-divider); }
 .runtime-material { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
 .runtime-pdf-range { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; }
 .runtime-pdf-range > span { flex-basis: 100%; overflow-wrap: anywhere; }

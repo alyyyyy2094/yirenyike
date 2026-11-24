@@ -48,6 +48,7 @@ from app.services.teaching_runtime.catalog import (
     ExistingStudyPlanPort,
     ExistingVisibleSourcePort,
     MaterialQuoteAdapter,
+    OpenReviewAdapter,
     build_readonly_executor,
 )
 from app.services.teaching_runtime.capabilities import (
@@ -1524,6 +1525,7 @@ class TeachingRuntime:
             review_port=ExistingReviewDuePort(self.db, state["student_id"]),
             study_plan_port=ExistingStudyPlanPort(self.db, state["student_id"]),
             material_quote_adapter=MaterialQuoteAdapter(self.db, turn),
+            open_review_adapter=OpenReviewAdapter(self.db, turn),
         )
         call = ToolCall(
             tool_call_id=str(decision.get("tool_call_id") or f"call-{uuid4().hex[:16]}"),
@@ -1586,6 +1588,10 @@ class TeachingRuntime:
             text = f"公开资料索引\n\n{titles}" if titles else (
                 data.get("clarification") or "没有找到匹配的公开资料。"
             )
+            if data.get("online_status") == "unavailable":
+                text += "\n\n在线检索暂时连不上，当前可查看已登记的资料。"
+            elif data.get("online_status") == "empty":
+                text += "\n\n在线暂未找到匹配的原站入口。"
         elif name == "find_exercise":
             exercises = data.get("exercises") or []
             collections = data.get("collections") or []
@@ -1598,6 +1604,9 @@ class TeachingRuntime:
             source_refs.append(f"attachment:{data['source_turn']}")
             found = sum(item["found"] for item in data["findings"])
             text = f"在附件摘录中逐字核对了 {len(data['findings'])} 条引文，其中 {found} 条能定位。"
+        elif name == "review_open_answer":
+            source_refs.append(f"learner-answer:{data['source_turn']}")
+            text = "根据你的作答给出了逐项修改建议，供你修改和复核。"
         elif name == "simulate_example":
             feedback = data.get("feedback")
             feedback_text = ""
@@ -1690,7 +1699,8 @@ class TeachingRuntime:
             text = str(data)
         artifact = {
             "artifact_id": artifact_id, "type": name, "version": "1.0.0",
-            "status": "validated", "source_refs": source_refs, "dependency_refs": [],
+            "status": "draft" if name == "review_open_answer" else "validated",
+            "source_refs": source_refs, "dependency_refs": [],
             "data": data,
         }
         return text, artifact

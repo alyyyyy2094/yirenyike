@@ -1,15 +1,20 @@
 """P1 首批两个只读动作的合同适配。
 
-- `find_reference`：公开目录、同步纯函数，无学生身份。
+- `find_reference`：公开目录与在线索引，只对外发送公共课程术语。
 - `read_learning_evidence`：本人课程、异步数据库上下文，输出投影不含题面/答案。
 
 生产调用仍通过既有服务；本模块只提供统一执行器所需的窄输入/输出模型。
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+
+from app.core.config import settings
+from app.models.teaching_runtime import LearningTurn
 
 from app.schemas.learning_section import DiagnoseSectionRequest
 from app.schemas.learning_evidence import EvidenceSnapshot
@@ -21,6 +26,10 @@ from app.services.learning_internal_tools import (
 from app.services.learning_memory import read_learning_history
 from app.services.learning_memory.trace_memory import session_summary
 from app.services.learning_materials import MaterialQuoteInput, read_chat_material, verify_quotes
+from app.services.learning_reference_search import discoverable_link
+from app.services.learning_online_search import discover, public_query
+from app.services.learning_open_review import OpenReviewInput, open_review
+from app.services.learning_public_resources import public_exercise_collections
 from app.services.learning_method_visuals import build_visualization
 from app.services.learning_quantitative import QuantitativeInput, analyze
 from app.services.learning_run_service import LearningRunService
@@ -52,6 +61,8 @@ class FindReferenceInput(BaseModel):
 
     query: str = Field(min_length=1, max_length=120)
     section_code: str | None = Field(default=None, pattern=r"^\d{1,2}\.\d{1,2}$")
+    online: Literal["never", "fallback", "expand"] = "never"
+    kind: Literal["reading", "exercise"] = "reading"
 
 
 class ReferenceSource(BaseModel):
@@ -68,6 +79,11 @@ class ReferenceSource(BaseModel):
     use: Literal["link_only"] = "link_only"
     kind: str = "topic"
     version: str = ""
+    license_label: str = ""
+    alternate_url: str | None = None
+    review_status: str = ""
+    review_version: str = ""
+    allowed_uses: list[Literal["link"]] = Field(default_factory=lambda: ["link"])
 
 
 class FindReferenceOutput(BaseModel):
@@ -75,6 +91,7 @@ class FindReferenceOutput(BaseModel):
 
     sources: list[ReferenceSource] = Field(default_factory=list)
     clarification: str | None = None
+    online_status: Literal["searched", "empty", "unavailable"] | None = None
 
 
 class LearningEvidenceInput(BaseModel):
@@ -246,6 +263,19 @@ class MaterialQuoteOutput(BaseModel):
     findings: list[MaterialQuoteFinding]
 
 
+class OpenReviewOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rubric_id: str
+    profile: str
+    topic_rubric_id: str | None
+    topic_checkpoints: list[str]
+    source_turn: str
+    criteria: list[dict[str, Any]]
+    review_status: Literal["pending_manual_review"]
+    formal_score: None
+    recorded_grade: Literal[False]
+
+
 class TraceCompareOutput(BaseModel):
     """检查点核对结果；差异只报告首个已记录字段，不补造未记录步骤。"""
 
@@ -380,7 +410,33 @@ class ExistingStudyPlanPort:
 
 class FindReferenceAdapter:
     async def __call__(self, args: FindReferenceInput, ctx: ToolContext) -> dict[str, Any]:
-        return find_reference(ReferenceInput(query=args.query, section_code=args.section_code))
+        if args.kind == "exercise":
+            if ctx.independent_check_active:
+                return {"sources": [], "clarification": "独立验证期间暂不查外部练习。"}
+            result = {"sources": public_exercise_collections(args.section_code or "")}
+        else:
+            result = find_reference(ReferenceInput(query=args.query, section_code=args.section_code))
+        language = ("英文" if re.search(r"英文|英语", args.query) else
+                    "中文" if re.search(r"中文|汉语", args.query) else None)
+        local = [row for row in result["sources"] if not language or row.get("language") == language]
+        result = {**result, "sources": local}
+        if (args.online == "never" or ctx.independent_check_active
+                or not settings.TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED
+                or args.online == "fallback" and any(row.get("kind", "topic") == "topic" for row in local)):
+            return result
+        topic = public_query(args.query, args.section_code)
+        if not topic:
+            return result
+        links, status = await discover(topic, language or "中文", args.kind, allow_other_language=language is None)
+        if links:
+            known = {row["url"] for row in local}
+            online = []
+            for row in links:
+                if row["url"] not in known and discoverable_link(row["url"]):
+                    online.append(row)
+                    known.add(row["url"])
+            return {"sources": local[:3] + online[:3], "online_status": status}
+        return {**result, "online_status": status}
 
 
 class LearningEvidenceAdapter:
@@ -419,6 +475,32 @@ class MaterialQuoteAdapter:
         if selected is None:
             raise ValueError("本对话还没有可核对的附件摘录。")
         return verify_quotes(args, *selected)
+
+
+class OpenReviewAdapter:
+    def __init__(self, db, turn):
+        self.db = db
+        self.turn = turn
+
+    async def __call__(self, args: OpenReviewInput, ctx: ToolContext) -> dict[str, Any]:
+        message = str((self.turn.input or {}).get("message") or "")
+        sources = [(self.turn.id, message)]
+        if self.turn.conversation_id.startswith("chat-") and re.search(r"上面|上一条|上一轮|刚才", message):
+            previous = await self.db.scalar(select(LearningTurn).where(
+                LearningTurn.stu_id == self.turn.stu_id,
+                LearningTurn.conversation_id == self.turn.conversation_id,
+                LearningTurn.revision < self.turn.revision,
+                LearningTurn.deleted_at.is_(None),
+            ).order_by(LearningTurn.revision.desc()).limit(1))
+            if previous is not None:
+                sources.append((previous.id, str((previous.input or {}).get("message") or "")))
+        material = await read_chat_material(
+            self.db, self.turn, allow_previous=any(term in message for term in ("附件", "原文", "材料")),
+        )
+        if material is not None:
+            source_turn, excerpt = material
+            sources.append((source_turn, excerpt["text"]))
+        return open_review(args, sources)
 
 
 class SimulateExampleAdapter:
@@ -464,13 +546,13 @@ class PortAdapter:
 FIND_REFERENCE = ToolDefinition(
     name="find_reference",
     version="1.0.0",
-    description="从数据结构公开资料目录检索原站入口；只读索引。",
+    description="优先查数据结构资料目录，也可以在线发现教材和练习的原站入口。",
     scope=ToolScope.PUBLIC_CATALOG,
     input_model=FindReferenceInput,
     output_model=FindReferenceOutput,
     read_only=True,
     guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=5.0,
+    timeout_seconds=8.0,
 )
 
 FIND_EXERCISE = ToolDefinition(
@@ -528,6 +610,20 @@ VERIFY_MATERIAL_QUOTES = ToolDefinition(
     scope=ToolScope.CURRENT_STUDENT_COURSE,
     input_model=MaterialQuoteInput,
     output_model=MaterialQuoteOutput,
+    read_only=True,
+    requires_student=True,
+    requires_course=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=5.0,
+)
+
+REVIEW_OPEN_ANSWER = ToolDefinition(
+    name="review_open_answer",
+    version="1.0.0",
+    description="根据学生作答原话保存开放题的逐项反馈和待复核记录。",
+    scope=ToolScope.CURRENT_STUDENT_COURSE,
+    input_model=OpenReviewInput,
+    output_model=OpenReviewOutput,
     read_only=True,
     requires_student=True,
     requires_course=True,
@@ -653,6 +749,7 @@ def build_readonly_executor(
     review_port: Any | None = None,
     study_plan_port: Any | None = None,
     material_quote_adapter: ToolAdapter | None = None,
+    open_review_adapter: ToolAdapter | None = None,
 ) -> ToolExecutor:
     """P3 生产只读目录：所有动作共用同一执行器、授权和错误分型。"""
     definitions: dict[str, tuple[ToolDefinition, ToolAdapter]] = {
@@ -676,4 +773,6 @@ def build_readonly_executor(
         definitions[READ_STUDY_PLAN.name] = (READ_STUDY_PLAN, PortAdapter(study_plan_port))
     if material_quote_adapter is not None:
         definitions[VERIFY_MATERIAL_QUOTES.name] = (VERIFY_MATERIAL_QUOTES, material_quote_adapter)
+    if open_review_adapter is not None:
+        definitions[REVIEW_OPEN_ANSWER.name] = (REVIEW_OPEN_ANSWER, open_review_adapter)
     return ToolExecutor(definitions)

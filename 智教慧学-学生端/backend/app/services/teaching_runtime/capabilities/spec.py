@@ -47,7 +47,7 @@ TUTOR = CapabilitySpec(
     description="讲解、答疑、追问和教材依据；默认能力。",
     prompt_pack="tutor",
     tools=("read_visible_source", "read_learning_evidence", "find_reference", "simulate_example",
-           "analyze_quantitative", "verify_material_quotes",
+           "analyze_quantitative", "verify_material_quotes", "review_open_answer",
            "read_learning_history"),
     artifact_types=("teaching_response", "teaching_finish", "tool_result"),
 )

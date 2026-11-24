@@ -38,6 +38,7 @@ from app.services.teaching_runtime.p4.coordinator import (
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
 from app.services.teaching_runtime.p4.experts import ExpertPort, LiveExpertPort
+from app.services.learning_online_search import public_query
 from app.services.learning_example_algorithms import circular_queue_trace
 from app.services.learning_examples.catalog import (
     ExampleSpec,
@@ -105,6 +106,14 @@ _REFERENCE_REQUEST = re.compile(
     r"(?:找|查|搜|推荐)[^。！？]{0,25}(?:资料|教材|讲义|参考书|出处)|"
     r"(?:用|参考|根据)(?:可信|公开|中文|英文)?(?:资料|教材|讲义)|"
     r"^(?:相关)?(?:资料|来源|出处)(?:呢|在哪|有哪些)?[？?。！!]*$"
+)
+_PUBLIC_EXERCISE = re.compile(r"(?:外部|外站|网上|在线|原站)[^。！？]{0,22}(?:练习|题源|题目)|"
+                              r"(?:找|查|搜|推荐)[^。！？]{0,16}(?:外部|外站|网上|在线|原站)[^。！？]{0,16}题")
+_EXPAND_REFERENCE = re.compile(r"网上|在线|外部|再找|多找|另外的|其他的|别的")
+_OPEN_REVIEW_REQUEST = re.compile(
+    r"按.{0,6}量表|开放题.{0,12}(?:反馈|点评|评价)|"
+    r"(?:点评|评价|批改|评析|看一下|看看|给.{0,9}反馈)[^。！？]{0,18}(?:作答|回答|解答|解法|证明|论证|作文|报告|写作|推导|代码|附件)|"
+    r"(?:作答|回答|解答|解法|证明|论证|作文|报告|写作|推导|代码|附件)[^。！？]{0,18}(?:点评|评价|批改|给.{0,9}反馈)"
 )
 _MATERIAL_FOLLOWUP = re.compile(r"附件|原文|这份材料|刚才.{0,6}(?:文件|题图|表格)|(?:这张|这个)表格")
 # 短追问延续上一轮主题，不按“新草稿目标”清空教学状态；只影响上下文连续性。
@@ -555,6 +564,21 @@ class P4TeachingRuntime(TeachingRuntime):
         resume = state.get("resume")
         if resume:
             return await self._resume_capability(turn, state, resume)
+        message = str(state.get("message") or "")
+        if turn.conversation_id.startswith("chat-") and _OPEN_REVIEW_REQUEST.search(message):
+            if capability != "tutor":
+                state = await self._switch_capability(turn, state, "tutor")
+            return await self._coordinator_decision(turn, {
+                **state, "steps": int(state.get("steps", 0)) + 1,
+            })
+        if turn.conversation_id.startswith("chat-") and _PUBLIC_EXERCISE.search(message):
+            goal = TeachingState.model_validate(state["teaching"]).goal.text
+            query = f"{message} {goal}" if goal and not public_query(message, None) else message
+            arguments = {"query": query[:120], "kind": "exercise", "online": "expand"}
+            if preferred_section := self._reviewed_section(query):
+                arguments["section_code"] = preferred_section
+            return await self._decision_state(turn, {**state, "explicit_command": True},
+                                              self._tool_decision("find_reference", arguments, state))
         if state.get("capability_needs_clarification") and not (turn.input or {}).get("material"):
             if turn.conversation_id.startswith("chat-"):
                 if question := state.get("clarification"):
@@ -567,7 +591,6 @@ class P4TeachingRuntime(TeachingRuntime):
                     **state, "steps": int(state.get("steps", 0)) + 1,
                 })
             return await self._apply_decision(turn, state, self._capability_choice(state, capability))
-        message = str(state.get("message") or "")
         only_hint = state.get("hints_only") and not (
             _GENERIC_PRACTICE.search(message) or _PRACTICE_REQUEST.search(message)
         )
@@ -589,7 +612,7 @@ class P4TeachingRuntime(TeachingRuntime):
         if turn.conversation_id.startswith("chat-") and _REFERENCE_REQUEST.search(message):
             teaching = TeachingState.model_validate(state["teaching"])
             query = message if len(message) > 12 or not teaching.goal.text else f"{message} {teaching.goal.text}"
-            arguments = {"query": query[:120]}
+            arguments = {"query": query[:120], "online": "expand" if _EXPAND_REFERENCE.search(message) else "fallback"}
             if section_code := self._reviewed_section(query):
                 arguments["section_code"] = section_code
             explain = bool(re.search(r"讲讲|讲解|解释|对照|说明|比较|怎么|为什么", message))
@@ -677,6 +700,8 @@ class P4TeachingRuntime(TeachingRuntime):
         return history
 
     async def _decide_after_observation(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
+        if (state.get("decision") or {}).get("name") == "review_open_answer" and state.get("tool_result"):
+            return self._finish_explicit(state)
         # 具体栈序列已有确定性演算：直接收尾，避免模型再选择“让学生预测”而空转。
         if (state.get("decision") or {}).get("name") == "simulate_example":
             tool_result = state.get("tool_result") or {}
@@ -1628,6 +1653,12 @@ class P4TeachingRuntime(TeachingRuntime):
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None)
         capability = str(state.get("capability") or teaching.capability or "tutor")
         observation = dict(state.get("last_observation") or {})
+        learner_input = turn.input or {}
+        review_prompt = (learner_input.get("wait_payload") or {}).get("source_message", "")
+        review_instruction = state.get("message") if state.get("current_action") else learner_input.get("message")
+        allow_open_review = any(_OPEN_REVIEW_REQUEST.search(str(text or "")) for text in (
+            review_instruction, review_prompt,
+        ))
         material_source = None if independent_check else await read_chat_material(
             self.db, turn, allow_previous=bool(_MATERIAL_FOLLOWUP.search(message)),
         )
@@ -1646,6 +1677,7 @@ class P4TeachingRuntime(TeachingRuntime):
             capability=capability,
             hints_only=bool(state.get("hints_only")),
             has_material=bool(material_source),
+            allow_open_review=allow_open_review,
         )
         self._bump(state, "model_calls")
         try:
@@ -1694,6 +1726,8 @@ class P4TeachingRuntime(TeachingRuntime):
             allowed_tools = set(tools_for(capability, independent=independent_check))
             if not material_source:
                 allowed_tools.discard("verify_material_quotes")
+            if not allow_open_review:
+                allowed_tools.discard("review_open_answer")
             if state.get("hints_only"):
                 allowed_tools.difference_update({"simulate_example", "demonstrate_method", "analyze_quantitative"})
             validate_decision(
@@ -1918,7 +1952,7 @@ class P4TeachingRuntime(TeachingRuntime):
         }
         if name == "find_reference":
             state["last_observation"]["source_guides"] = [
-                {key: item[key] for key in ("title", "publisher", "guide") if key in item}
+                {key: item[key] for key in ("title", "publisher", "guide", "review_status") if key in item}
                 for item in (data.get("sources") or [])[:5]
             ]
         if name == "analyze_quantitative":

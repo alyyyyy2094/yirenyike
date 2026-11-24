@@ -1,10 +1,11 @@
 """知识点的原创讲解与公开教材出处。"""
 from app.services.learning_external_exercises import queue_deviation
 from app.services.learning_focus_rules import FOREST_CAPABILITY, SHORTEST_CAPABILITY
-from app.services.learning_reference_search import BFS_READING
+from app.services.learning_reference_search import discoverable_link, published_bfs_reading
+from app.services.learning_source_review import LEGACY_SOURCE_URLS, link_allowed, public_link_review
 
 
-FOCUS_GUIDES = {
+_FOCUS_GUIDES = {
     FOREST_CAPABILITY: dict(
         title="森林遍历怎样对应到二叉树",
         body="设森林的两棵树以 A、E 为根，A 有从左到右的两个孩子 B、C，B 的孩子为 D。"
@@ -21,9 +22,17 @@ FOCUS_GUIDES = {
              "从 D 沿前驱倒推得到 D → B → A，反过来就是 A → B → D。"
              "最短距离按边数计算。访问序列 A → B → C → D 本身不是路径。",
         source_title="MIT OpenCourseWare · 6.006 Recitation 9",
-        url="https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/6afd7e9a85d7d36e204533569f9fccf6_MIT6_006S20_r09.pdf",
+        url=LEGACY_SOURCE_URLS["mit-shortest-recitation"],
     ),
 }
+
+
+def focus_guide(focus_id: str | None) -> dict | None:
+    guide = _FOCUS_GUIDES.get(focus_id)
+    if not guide:
+        return None
+    source = "opendsa-general-tree" if focus_id == FOREST_CAPABILITY else "mit-shortest-recitation"
+    return guide if link_allowed(source) else {**guide, "source_title": "", "url": ""}
 
 
 _BFS_STUDY_POINTS = {
@@ -140,12 +149,12 @@ _STUDY_POINTS = {
 
 _STUDY_SOURCES = {
     "tree": ("OpenDSA：二叉树遍历",
-             "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/BinaryTreeTraversal.html"),
-    "huffman": ("OpenDSA：哈夫曼编码树", "https://github.com/OpenDSA/OpenDSA/blob/master/RST/en/Binary/Huffman.rst"),
+             "opendsa-tree-traversal"),
+    "huffman": ("OpenDSA：哈夫曼编码树", "opendsa-huffman-rst"),
     "brackets": ("Runestone：括号匹配",
-                 "https://runestone.academy/ns/books/published/pythonds3/BasicDS/SimpleBalancedParentheses.html"),
-    "circular_queue": ("JMU CS240：循环数组与计数器", "https://w3.cs.jmu.edu/spragunr/CS240_F12/ConciseNotes.pdf#page=33"),
-    "kmp": ("UBC CPSC 445：KMP 前缀函数", "https://www.cs.ubc.ca/labs/algorithms/Courses/CPSC445-08/Handouts/kmp.pdf"),
+                 "runestone-brackets"),
+    "circular_queue": ("JMU CS240：循环数组与计数器", "jmu-circular-queue"),
+    "kmp": ("UBC CPSC 445：KMP 前缀函数", "ubc-kmp"),
 }
 
 STUDY_ATTEMPT_RULES = {
@@ -170,10 +179,25 @@ def study_track(capability: str, method: str) -> str | None:
     return None
 
 
+def _study_reading(track: str, topic: str) -> tuple[str, str]:
+    if track == "bfs":
+        reading = published_bfs_reading(topic)
+        return reading[:2] if reading else ("", "")
+    title, source_id = _STUDY_SOURCES[track]
+    review = public_link_review(source_id)
+    return (title, review.alternate_url or LEGACY_SOURCE_URLS[source_id]) if review else ("", "")
+
+
+def current_study_links(points: list[dict]) -> list[dict]:
+    """恢复旧任务时按当前准入决定展示引用，保留原学习内容。"""
+    return [point if not point.get("url") or discoverable_link(point["url"])
+            else {**point, "url": "", "source_title": ""} for point in points]
+
+
 def study_points(track: str, preferred: str | None) -> list[dict]:
     points = []
     for topic, point in _STUDY_POINTS[track].items():
-        source_title, url = BFS_READING[topic][:2] if track == "bfs" else _STUDY_SOURCES[track]
+        source_title, url = _study_reading(track, topic)
         points.append(dict(id=topic, **point, source_title=source_title, url=url, recommended=topic == preferred))
     return sorted(points, key=lambda point: not point["recommended"])
 

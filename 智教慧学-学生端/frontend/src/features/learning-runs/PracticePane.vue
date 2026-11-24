@@ -51,7 +51,7 @@ function submit() {
       <figcaption>
         <span v-if="bfs?.visited.length">已访问 {{ bfs.visited.join(' → ') }} · </span>
         题型参考 {{ exercise.source.publisher }}
-        <a v-if="activity.mode === 'practice'" :href="exercise.source.url"
+        <a v-if="activity.mode === 'practice' && exercise.source.url" :href="exercise.source.url"
           target="_blank" rel="noopener noreferrer">查看原练习 ↗</a>
       </figcaption>
     </figure>

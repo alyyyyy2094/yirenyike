@@ -26,7 +26,7 @@ const highlighted = ref('')
     <div v-if="guide" class="diagnosis-block">
       <h3>{{ guide.title }}</h3>
       <p>{{ guide.body }}</p>
-      <a :href="guide.url" target="_blank" rel="noopener noreferrer">{{ guide.source_title }}</a>
+      <a v-if="guide.url" :href="guide.url" target="_blank" rel="noopener noreferrer">{{ guide.source_title }}</a>
     </div>
     <div v-if="example" class="diagnosis-block">
       <h3>看一个例子：沿边写编码</h3>

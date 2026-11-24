@@ -800,7 +800,10 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             support = await self.checkpoint(dict(
                 course_id=10, run_id=run["id"], attempt_id=attempt_id, message="结合教材，看看刚才答错的是哪一类。"))
         self.assertEqual(support["actions"], ["attempt", "sources"])
-        self.assertTrue(any("opendsa.org" in source["url"] for source in support["sources"]))
+        self.assertTrue(any(
+            source["url"] == "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/GraphTraversal.html"
+            for source in support["sources"]
+        ))
         receipt = model.await_args_list[1].args[1]["observations"][0]["result"]
         self.assertEqual((receipt["status"], receipt["answer"], receipt["correct"]), ("submitted", wrong, False))
         self.assertNotIn("question_answer", receipt)

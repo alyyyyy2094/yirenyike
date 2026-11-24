@@ -12,15 +12,16 @@ from app.models.document_chunk import DocumentChunkRow
 from app.models.source_document import SourceDocument
 from app.services.learning_capabilities import capability_for_node
 from app.services.learning_catalog import digest
-from app.services.learning_reference_search import BFS_READING, bfs_reading_topic
+from app.services.learning_reference_search import bfs_reading_topic, published_bfs_reading
+from app.services.learning_source_review import LEGACY_SOURCE_URLS, source_use_allowed
 
 TEXTBOOK_SOURCE = '%数据结构教材.md'
 SECTION_RE = re.compile(r'^\d+\.\d+\s+')
 
 
 PUBLIC_SOURCES = {
-    'stack.lifo': ('princeton-stacks', '普林斯顿 Algorithms：栈与栈可生成排列', 'https://algs4.cs.princeton.edu/13stacks/'),
-    'binary_tree.inorder': ('princeton-bst', '普林斯顿 Algorithms：二叉搜索树与中序遍历', 'https://algs4.cs.princeton.edu/32bst/'),
+    'stack.lifo': ('princeton-stacks', '普林斯顿 Algorithms：栈与栈可生成排列', LEGACY_SOURCE_URLS["princeton-stacks"]),
+    'binary_tree.inorder': ('princeton-bst', '普林斯顿 Algorithms：二叉搜索树与中序遍历', LEGACY_SOURCE_URLS["princeton-bst"]),
 }
 
 
@@ -122,9 +123,11 @@ def curated_bfs_source(run, topic):
     name = section_name_for_run(run) or ''
     method = (getattr(run, 'planning_input', None) or {}).get('general_method')
     if (not str(getattr(run, 'scope', '')).startswith('node:') or not name.startswith('6.3 ')
-            or method not in (None, 'bfs') or topic not in BFS_READING):
+            or method not in (None, 'bfs')):
         return None
-    title, url, body = BFS_READING[topic]
+    if not (reading := published_bfs_reading(topic)):
+        return None
+    title, url, body = reading
     return dict(resource_id=f'public:bfs-{topic}', resource_version=digest([title, url, body]),
                 title=title, url=url, body=body, options=[], source_kind='public')
 
@@ -158,6 +161,8 @@ def document_excerpt(content, keywords):
 class LearningKnowledgeService:
     async def _public(self, scope):
         key, title, url = PUBLIC_SOURCES[scope]
+        if not source_use_allowed(key, "read_excerpt"):
+            raise ValueError("该来源尚未获准由工作台读取正文")
         # 固定URL、HTTPS校验、零重试、禁止重定向；不携带服务令牌、问题或账号。
         async with httpx.AsyncClient(verify=ssl.create_default_context(), trust_env=False, follow_redirects=False,
                                      timeout=4.0) as client:
@@ -254,6 +259,7 @@ class LearningKnowledgeService:
                 if not entry:
                     raise ValueError('公开教材来源不属于本专题')
                 key, _, url = entry
-                if (source['resource_id'] != 'public:' + key or source['url'] != url or
+                if (not source_use_allowed(key, 'read_excerpt') or
+                    source['resource_id'] != 'public:' + key or source['url'] != url or
                     source['resource_version'] != digest(source['body'])):
                     raise ValueError('公开教材来源不属于本专题')

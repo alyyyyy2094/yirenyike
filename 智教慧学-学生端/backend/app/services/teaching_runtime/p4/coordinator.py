@@ -46,10 +46,13 @@ def build_step_input(
     capability: str = "tutor",
     hints_only: bool = False,
     has_material: bool = False,
+    allow_open_review: bool = False,
 ) -> dict[str, Any]:
     allowed_tools = set(tools_for(capability, independent=independent_check))
     if not has_material:
         allowed_tools.discard("verify_material_quotes")
+    if not allow_open_review:
+        allowed_tools.discard("review_open_answer")
     if hints_only:
         allowed_tools.difference_update({"simulate_example", "demonstrate_method", "analyze_quantitative"})
     capability_spec = get_capability(capability)
@@ -133,7 +136,7 @@ def normalize_decision(decision: TeachingDecision) -> TeachingDecision:
     """把明显的策略标签与动作对齐；不改变工具、专家和权限。"""
     if decision.kind == "tool" and decision.action is not None:
         name = decision.action.name
-        if name == "verify_material_quotes":
+        if name in {"verify_material_quotes", "review_open_answer"}:
             decision.strategy = "explain"
         elif name == "analyze_quantitative":
             decision.strategy = "recalculate"

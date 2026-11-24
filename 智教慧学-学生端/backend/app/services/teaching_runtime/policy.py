@@ -57,6 +57,10 @@ POLICIES: dict[str, ActionPolicy] = {
         "verify_material_quotes", True, False, False, False, False, False,
         "同会话本人材料取证，独立验证期间关闭。",
     ),
+    "review_open_answer": ActionPolicy(
+        "review_open_answer", True, False, False, False, False, False,
+        "只给待复核反馈，独立验证期间关闭。",
+    ),
     "formal:resume": ActionPolicy(
         "formal:resume", False, True, False, True, False, True,
         "只恢复本人已有任务，不创建新任务。",

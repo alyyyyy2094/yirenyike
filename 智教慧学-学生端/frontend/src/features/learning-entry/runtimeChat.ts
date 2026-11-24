@@ -45,8 +45,9 @@ export interface RuntimeToolResult {
   algorithm?: string
   stepCount?: number
   sourceCount?: number
-  links?: Array<{ url: string; title: string; publisher: string; guide: string }>
+  links?: Array<{ url: string; title: string; publisher: string; guide: string; reviewStatus?: string; license?: string; licenseUrl?: string; alternateUrl?: string }>
   quotes?: Array<{ quote: string; found: boolean; lineStart: number | null; lineEnd: number | null }>
+  review?: Array<{ id: string; label: string; quote: string | null; suggestion: string; expectation?: string }>
   exerciseCount?: number
   runCount?: number
   status?: string
@@ -161,6 +162,7 @@ const toolLabels: Record<string, string> = {
   demonstrate_method: '方法演示',
   analyze_quantitative: '数据复算',
   verify_material_quotes: '引文核对',
+  review_open_answer: '开放题反馈',
   simulate_example: '确定性演算',
   compare_trace: '步骤核对',
   list_resumable_runs: '可续接任务',
@@ -184,6 +186,14 @@ function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
         lineEnd: typeof item.line_end === 'number' ? item.line_end : null,
       }))
     : undefined
+  const reviewData = [...artifacts].reverse().find(item => item.type === 'review_open_answer')?.data
+  const review = Array.isArray(reviewData?.criteria)
+    ? reviewData.criteria.filter(item => item && typeof item.id === 'string' && typeof item.label === 'string'
+      && typeof item.suggestion === 'string')
+      .map(item => ({ id: item.id as string, label: item.label as string,
+        suggestion: item.suggestion as string, quote: typeof item.quote === 'string' ? item.quote : null,
+        ...(typeof item.expectation === 'string' ? { expectation: item.expectation } : {}) }))
+    : undefined
   const links = new Map<string, NonNullable<RuntimeToolResult['links']>[number]>()
   for (const result of artifacts) {
     const keys = result.type === 'find_reference' ? ['sources']
@@ -198,6 +208,12 @@ function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
           url: row.url, title: row.title,
           publisher: typeof row.publisher === 'string' ? row.publisher : '',
           guide: typeof row.guide === 'string' ? row.guide : '',
+          ...(row.review_status ? { reviewStatus: String(row.review_status) } : {}),
+          ...(row.license_label ? { license: String(row.license_label) } : {}),
+          ...(typeof row.license_url === 'string' && /^https:\/\//i.test(row.license_url)
+            ? { licenseUrl: row.license_url } : {}),
+          ...(typeof row.alternate_url === 'string' && /^https:\/\//i.test(row.alternate_url)
+            ? { alternateUrl: row.alternate_url } : {}),
         })
       }
     }
@@ -213,6 +229,7 @@ function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
     sourceCount: Array.isArray(data.sources) ? data.sources.length : undefined,
     ...(links.size ? { links: [...links.values()] } : {}),
     ...(quotes?.length ? { quotes } : {}),
+    ...(review?.length ? { review } : {}),
     exerciseCount: Array.isArray(data.exercises) ? data.exercises.length : undefined,
     runCount: Array.isArray(data.runs) ? data.runs.length : undefined,
     status: typeof data.status === 'string' ? data.status : undefined,

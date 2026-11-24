@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import re
 
+from app.services.learning_source_review import reviewed_link
+
 
 @dataclass(frozen=True)
 class Publisher:
@@ -33,13 +35,13 @@ class Resource:
     guide: str
     kind: str = "topic"
 
-    def public(self) -> dict:
-        return {
+    def public(self) -> dict | None:
+        return reviewed_link({
             "id": self.id, "title": self.title, "original_title": self.title, "url": self.url,
             "publisher": self.publisher.name, "language": self.publisher.language,
             "license_url": self.publisher.terms_url, "guide": self.guide,
             "use": "link_only", "kind": self.kind, "version": "2026-11-24",
-        }
+        })
 
 
 _HELLO_URL = "https://www.hello-algo.com/"
@@ -160,8 +162,9 @@ def public_references(query: str, section_code: str = "") -> list[dict]:
         if relevance or _section_match(entry, section_code):
             matched.append((entry.kind == "topic", relevance, exact, entry))
     matched.sort(key=lambda item: item[:3], reverse=True)
-    return [entry.public() for _, _, _, entry in matched[:5]]
+    return [link for _, _, _, entry in matched if (link := entry.public()) is not None][:5]
 
 
 def public_exercise_collections(section_code: str) -> list[dict]:
-    return [entry.public() for entry in EXERCISE_COLLECTIONS if _section_match(entry, section_code)]
+    return [link for entry in EXERCISE_COLLECTIONS
+            if _section_match(entry, section_code) and (link := entry.public()) is not None]

@@ -29,7 +29,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     "explain": StrategySpec(
         "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), False,
         ("read_visible_source", "find_reference", "read_learning_evidence",
-         "read_learning_history", "verify_material_quotes"), ("tutoring",),
+         "read_learning_history", "verify_material_quotes", "review_open_answer"), ("tutoring",),
         "用可见来源解释概念；没有小节或来源时仍可做通用概念解释，但不得伪造掌握或来源。",
     ),
     "predict": StrategySpec(
@@ -75,6 +75,10 @@ STRATEGIES: dict[str, StrategySpec] = {
 }
 
 ACTION_CATALOG: dict[str, dict[str, str]] = {
+    "review_open_answer": {
+        "description": "以学生的原话给概念、推理、证明、复杂度、程序或写作的逐项反馈，保存待复核记录。",
+        "arguments": '{"profile":"proof","response":"完整作答原话","findings":[{"criterion":"answer","quote":"逐字引文","suggestion":"具体修改建议"}]}。三项 ID 是 answer、evidence、limits。',
+    },
     "verify_material_quotes": {
         "description": "逐字核对同会话附件摘录中的引文，返回摘录行号与出现次数。",
         "arguments": '{"quotes":["想引用的原句"]}',
@@ -93,7 +97,7 @@ ACTION_CATALOG: dict[str, dict[str, str]] = {
     },
     "find_reference": {
         "description": "按主题和可选小节查公开原站入口。引用可见教材正文请用 read_visible_source。",
-        "arguments": '{"query":"中文 B+ 树","section_code":"7.3"}',
+        "arguments": '{"query":"中文 B+ 树","section_code":"7.3","online":"fallback","kind":"reading"}',
     },
     "find_exercise": {
         "description": "查找已核对的题型和外部练习入口。外站题不计分。",
