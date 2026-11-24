@@ -1028,6 +1028,7 @@ class TeachingRuntime:
         if not await self.claim_turn(turn_id, owner=owner):
             return None
         turn = None
+        final: RuntimeGraphState = {}
         try:
             turn = (await self.db.execute(
                 select(LearningTurn).where(LearningTurn.id == turn_id, LearningTurn.deleted_at.is_(None))
@@ -1041,7 +1042,7 @@ class TeachingRuntime:
             execution = await self._begin_execution(turn)
             state = await self._initial_state(turn)
             graph = self._build_graph()
-            final: RuntimeGraphState = state
+            final = state
             async for value in graph.astream(state, stream_mode="values"):
                 final = value  # type: ignore[assignment]
                 await self._save_snapshot(turn, execution, final)
@@ -1064,7 +1065,7 @@ class TeachingRuntime:
                 if turn is not None and turn.execution_id:
                     execution = await self.db.get(LearningExecution, turn.execution_id)
             if turn is not None:
-                await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, str(exc)[:500])
+                await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, str(exc)[:500], state=final)
                 await self.db.refresh(turn)
                 return self._snapshot(turn)
             raise
@@ -1104,8 +1105,12 @@ class TeachingRuntime:
 
     async def _initial_state(self, turn: LearningTurn) -> RuntimeGraphState:
         prior = (await self.db.execute(
-            select(LearningExecution).where(LearningExecution.turn_id == turn.id)
-            .order_by(LearningExecution.attempt_no.desc()).limit(1)
+            select(LearningExecution).where(
+                LearningExecution.turn_id == turn.id,
+                LearningExecution.id != turn.execution_id,
+                LearningExecution.generation == int(turn.generation or 0),
+                LearningExecution.snapshot.is_not(None),
+            ).order_by(LearningExecution.attempt_no.desc()).limit(1)
         )).scalars().first()
         snapshot = dict(prior.snapshot or {}) if prior and prior.snapshot else {}
         payload = dict(turn.input or {})
@@ -1147,6 +1152,12 @@ class TeachingRuntime:
             "generation": int(turn.generation or 0),
             "status": turn.status,
         }
+        if (snapshot.get("phase") == "decided" and (snapshot.get("decision") or {}).get("kind") == "next_action"
+                and (action := snapshot.get("current_action"))):
+            # 已保存的后续动作拥有自己的指令，恢复时不能退回本轮原始输入或再次消费答题。
+            state.update(message=action["instruction"], capability=action["capability"],
+                         capability_source="plan", explicit_command=False, resume=None,
+                         visual_spec=None, example_id=None)
         if not state.get("phase"):
             state["phase"] = "start"
         if state.get("phase") in ("finished", "failed", "cancelled", "waiting"):
@@ -1194,7 +1205,7 @@ class TeachingRuntime:
             await self.db.commit()
             return
         # 图没有给出终态：保守失败，避免回合永久 running。
-        await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, "运行时未产生终态")
+        await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, "运行时未产生终态", state=state)
 
     async def _ensure_not_cancelled(self, turn: LearningTurn, generation: int) -> None:
         await self.db.refresh(turn)
@@ -1233,7 +1244,8 @@ class TeachingRuntime:
             await self.db.commit()
 
     async def _finalize_failed(
-        self, turn: LearningTurn, execution: LearningExecution | None, code: ErrorCode | str, message: str
+        self, turn: LearningTurn, execution: LearningExecution | None, code: ErrorCode | str, message: str,
+        *, state: RuntimeGraphState | None = None,
     ) -> None:
         if turn.status in TERMINAL_TURN_STATUSES:
             return
@@ -1244,12 +1256,18 @@ class TeachingRuntime:
         turn.updated_at = utcnow()
         from app.services.teaching_runtime.result import build_result, merge_result
 
-        capability = str((turn.input or {}).get("capability") or "tutor")
+        prior_result = dict(turn.result or {})
+        checkpoint = state or (execution.snapshot if execution else None) or {}
+        capability = str(checkpoint.get("capability") or (turn.input or {}).get("capability") or "tutor")
+        completed = "\n\n".join(checkpoint.get("partial_replies") or [])
+        artifacts = list(checkpoint.get("artifacts") or prior_result.get("artifacts") or [])
         envelope = build_result(
-            capability=capability, status="failed", text="", artifacts=[],
-            budget={}, error=error, trace_ref=f"turn:{turn.id}:trace",
+            capability=capability, status="failed",
+            text=completed or str(prior_result.get("response_text") or prior_result.get("text") or ""),
+            artifacts=artifacts, budget=dict(checkpoint.get("budget") or {}),
+            error=error, trace_ref=f"turn:{turn.id}:trace",
         )
-        turn.result = merge_result({**dict(turn.result or {}), "error": error}, envelope)
+        turn.result = merge_result({**prior_result, "artifacts": artifacts}, envelope)
         if execution is not None:
             execution.status = "failed"
             execution.finished_at = utcnow()
@@ -1436,9 +1454,15 @@ class TeachingRuntime:
         }
         turn.wait_expires_at = utcnow() + timedelta(hours=1)
         turn.status = TurnStatus.WAITING.value
-        if state.get("partial_replies"):
-            turn.result = {"response_text": "\n\n".join(state["partial_replies"]),
-                           "artifacts": list(state.get("artifacts") or [])}
+        from app.services.teaching_runtime.result import build_result, merge_result
+
+        artifacts = list(state.get("artifacts") or [])
+        envelope = build_result(
+            capability=str(state.get("capability") or "tutor"), status="waiting",
+            text="\n\n".join(state.get("partial_replies") or []), artifacts=artifacts,
+            budget=state.get("budget"), trace_ref=f"turn:{turn.id}:trace",
+        )
+        turn.result = merge_result({"artifacts": artifacts}, envelope)
         turn.updated_at = utcnow()
         await self._event(
             turn, "wait",
@@ -1761,5 +1785,7 @@ class TeachingRuntime:
         turn = await self._turn(state["student_id"], state["turn_id"])
         error = state.get("error") or {"code": ErrorCode.INTERNAL.value, "message": "运行时失败"}
         execution = await self.db.get(LearningExecution, turn.execution_id) if turn.execution_id else None
-        await self._finalize_failed(turn, execution, error.get("code", ErrorCode.INTERNAL.value), error.get("message", "运行时失败"))
+        await self._finalize_failed(
+            turn, execution, error.get("code", ErrorCode.INTERNAL.value), error.get("message", "运行时失败"), state=state,
+        )
         return {**state, "phase": "failed", "status": TurnStatus.FAILED.value, "error": error}

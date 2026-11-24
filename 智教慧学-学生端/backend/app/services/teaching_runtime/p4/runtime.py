@@ -68,6 +68,7 @@ from app.services.teaching_runtime.p4.preflight import (
     bfs_drawing_check_from_message,
     circular_queue_check_from_message,
     graph_algorithm_check_from_message,
+    unweighted_critical_activities,
     shortest_path_check_from_message,
     stack_operations_from_message,
 )
@@ -95,12 +96,16 @@ def _hash(payload: dict[str, Any]) -> str:
 
 _GENERIC_PRACTICE = re.compile(r"带我做|带我学|来一道|做一道|练一道|出.*题|给.*题")
 _SECTION_CODE = re.compile(r"\d+\.\d+")
+_ACTION_BOUNDARY = re.compile(r"[，,；;。！？]\s*(?=再|然后|接着|最后|随后)")
 _HINT_ONLY = re.compile(
     r"(?:只|先|就)\s*(?:给|要)[^。！？]{0,8}提示|只\s*提示|不剧透|我先(?:回答|答)|我做你看|"
     r"别.{0,6}(?:告诉|给|展示).{0,5}(?:答案|完整步骤|完整解法)|"
     r"不要.{0,6}(?:完整|直接).{0,4}(?:答案|步骤|解法)"
 )
-_HINT_REQUEST = re.compile(r"^\s*(?:(?:请|能|能否|可以|先|只)\s*)*(?:给|来|要|想要|看)[^。！？]{0,12}提示|^\s*提示一下")
+_HINT_REQUEST = re.compile(
+    r"(?:^|[，,。！？；\n])\s*(?:(?:请|能否|能|可以|先|只)\s*)*"
+    r"(?:(?:给|来|要|想要|看)[^。！？]{0,12}提示|提示一下)"
+)
 _PRACTICE_REQUEST = re.compile(r"考我|练习|预测|测验|测试|小测|我来答")
 _AFTER_ANSWER = re.compile(r"(?:等)?我(?:答完|做完|回答后)[，、 ]*再?((?:讲|解释|说明)[^。！？]{1,240})")
 _REFERENCE_REQUEST = re.compile(
@@ -119,6 +124,7 @@ _CRITICAL_PATH_GUIDE = (
     "AOV 网用顶点表示活动，两种表示的含义需要区分。"
 )
 _DRAW_REQUEST = re.compile(r"画.{0,8}图|绘图|图示|有向图|带权图|AOE\s*网", re.I)
+_DRAW_ACTION = re.compile(r"画.{0,8}图|绘图|图示|演示.{0,10}(?:拓扑|关键路径)|(?:拓扑|关键路径).{0,10}演示")
 _TOPIC_SWITCH = re.compile(r"^(?:那[就，, ]*)?(?:换成|换到|改练|改成|换个知识点)")
 _NEXT_PRACTICE = re.compile(r"(?:再来|换|随机(?:来|出)?)(?:一)?道(?:题|练习)?[。！!？?]*")
 _TOPIC_CONTINUATION = re.compile(
@@ -131,6 +137,7 @@ _OPEN_REVIEW_REQUEST = re.compile(
     r"(?:作答|回答|解答|解法|证明|论证|作文|报告|写作|推导|代码|附件)[^。！？]{0,18}(?:点评|评价|批改|给.{0,9}反馈)"
 )
 _MATERIAL_FOLLOWUP = re.compile(r"附件|原文|这份材料|刚才.{0,6}(?:文件|题图|表格)|(?:这张|这个)表格")
+_FOLLOWUP_REFERENCE = re.compile(r"刚才.{0,8}(?:例子|图|题目)|(?:这|那)(?:个|张|道)(?:例子|图|题)|沿用原(?:图|题)")
 # 短追问延续上一轮主题，不按“新草稿目标”清空教学状态；只影响上下文连续性。
 _FOLLOWUP = re.compile(
     r"^(?:那|这|它|其中|还有|然后|所以|为什么|怎么|如何|具体|相关|资料|来源|"
@@ -369,7 +376,8 @@ class P4TeachingRuntime(TeachingRuntime):
             and command_kind == "auto" and message
             and not run_id and not teaching.run_id
             and teaching.goal.status != "confirmed"
-            and not _FOLLOWUP.search(message) and not _TOPIC_CONTINUATION.fullmatch(message)
+            and not (_FOLLOWUP.search(message) or _FOLLOWUP_REFERENCE.search(message)
+                     or _TOPIC_CONTINUATION.fullmatch(message))
         )
         reset = False
         if run_id:
@@ -562,6 +570,18 @@ class P4TeachingRuntime(TeachingRuntime):
                 "free_text_label": wait_payload.get("free_text_label"),
             })
         if resume and wait_payload.get("tool") and not practice_action:
+            if wait_payload.get("critical_activities"):
+                _, supplied = unweighted_critical_activities(learner_text)
+                expected = {tuple(edge) for edge in wait_payload["critical_activities"]}
+                if {tuple(edge[:2]) for edge in supplied} == expected:
+                    arguments = dict(wait_payload["arguments"])
+                    arguments["weighted_edges"] = [*arguments.get("weighted_edges", []), *supplied]
+                    return await self._demo_from_arguments(turn, state, arguments)
+                return await self._wait_state(turn, state, {
+                    "wait_kind": "clarification", "prompt": wait_payload["prompt"],
+                    "binding": dict(wait_payload.get("binding") or {}), "wait_payload": wait_payload,
+                    "allow_free_text": True,
+                })
             if wait_payload["tool"] == "simulate_example" and wait_payload.get("missing") == ["start"]:
                 vertex = re.match(r"^\s*(?:从|起点(?:是|设为|改成)?)?\s*([A-Za-z])(?![A-Za-z])", learner_text)
                 if vertex:
@@ -610,7 +630,8 @@ class P4TeachingRuntime(TeachingRuntime):
             original = str((turn.input or {}).get("message") or "")
             pending = list(state.get("pending_actions") or [])
             if (not pending and not state.get("partial_replies")
-                    and (_PUBLIC_EXERCISE.search(original) or any(_topic_from_message(original).values()))):
+                    and (_PUBLIC_EXERCISE.search(original) or _FOLLOWUP_REFERENCE.search(original)
+                         or any(_topic_from_message(original).values()))):
                 # 单动作的明确主题及出站要求以学生原话为准，不用模型改写覆盖。
                 message = original
                 state["message"] = message
@@ -639,6 +660,31 @@ class P4TeachingRuntime(TeachingRuntime):
             return await self._decision_state(turn, {**state, "explicit_command": True},
                                               self._tool_decision("find_reference", arguments, state))
         scoped_source = is_chat and _REFERENCE_REQUEST.search(message)
+        if (is_chat and not scoped_source and capability in {"tutor", "demo"} and not state.get("hints_only")
+                and not (turn.input or {}).get("material") and not _GENERIC_PRACTICE.search(message)
+                and not _PRACTICE_REQUEST.search(message)):
+            topic = self._active_topic(state, message)
+            algorithm = topic.get("algorithm")
+            if algorithm == "critical_path" and re.search(r"算|演示|画|绘图", message):
+                missing, known = unweighted_critical_activities(message)
+                if missing:
+                    activities = "、".join(f"{start}→{end}" for start, end in missing)
+                    return await self._wait_state(turn, state, {
+                        "wait_kind": "clarification",
+                        "prompt": f"请补上活动 {activities} 的持续时间，格式如 A-B(3)、B-C(4)。",
+                        "wait_payload": {
+                            "tool": "simulate_example", "critical_activities": missing,
+                            "arguments": {"algorithm": "critical_path", "weighted_edges": known},
+                        },
+                        "allow_free_text": True,
+                    })
+                if known:
+                    return await self._demo_from_arguments(
+                        turn, state, {"algorithm": "critical_path", "weighted_edges": known},
+                    )
+            if algorithm and _DRAW_ACTION.search(message) and select_example(algorithm=algorithm, seed=0):
+                state = await self._switch_capability(turn, state, "demo")
+                return await self._demo_turn(turn, state, message)
         short_practice = (is_chat and capability == "practice" and _TOPIC_CONTINUATION.fullmatch(message)
                           and any(self._active_topic(state, message).values()))
         if (state.get("capability_needs_clarification") and not (turn.input or {}).get("material")
@@ -705,6 +751,7 @@ class P4TeachingRuntime(TeachingRuntime):
     def _example_hint(algorithm: str) -> str:
         hints = {
             "bfs": "先写下当前队首，再核对它的邻点里哪些已入过队。只把还没发现的邻点按题目指定顺序放到队尾。",
+            "stack": "从空栈开始，只在右端操作。每次出栈划掉右端一个元素，做完再查看右端。",
             "circular_queue": "把这一步的操作和队列是否满或空分开判断。只有操作成功，才移动相应指针并检查是否回绕。",
             "tree_inorder": "先找到当前子树最左侧还没处理的节点。回到父节点前，先确认左子树是否已经处理完。",
             "tree_traversal": "把这棵树分成根、左子树和右子树，先按题目指定的遍历规则判断根在三者中的位置。",
@@ -726,6 +773,22 @@ class P4TeachingRuntime(TeachingRuntime):
                 return None
             raise ValueError("这段对话还没有可复用的例子，请补充原题或图。")
         arguments = dict(teaching.example_arguments)
+        previous_algorithm = arguments.get("algorithm")
+        topic = _topic_from_message(str(action.get("instruction") or ""))
+        requested_method = action.get("method") or topic.get("method")
+        requested_algorithm = _TOPIC_ALIASES.get(requested_method, requested_method)
+        if requested_algorithm and requested_algorithm != previous_algorithm:
+            if {previous_algorithm, requested_algorithm} != {"bfs", "dfs"}:
+                if allow_missing:
+                    return None
+                raise ValueError("这个方法不能直接沿用原例的数据格式，请提供符合新方法的题目或图。")
+            arguments["algorithm"] = requested_algorithm
+            if requested_algorithm == "dfs":
+                arguments.setdefault("directed", False)
+            elif arguments.pop("directed", False) and action.get("directed") is not False:
+                if allow_missing:
+                    return None
+                raise ValueError("原图是有向图，当前 BFS 只支持无向图。请确认是否按无向边重新演算。")
         if (start := action.get("start")) is not None:
             start = str(start).upper()
             edges = arguments.get("edges") or arguments.get("weighted_edges") or []
@@ -768,7 +831,7 @@ class P4TeachingRuntime(TeachingRuntime):
         # 具体栈序列已有确定性演算：直接收尾，避免模型再选择“让学生预测”而空转。
         if (state.get("decision") or {}).get("name") == "simulate_example":
             tool_result = state.get("tool_result") or {}
-            if tool_result.get("algorithm") == "stack":
+            if tool_result.get("algorithm") == "stack" and "feedback" not in tool_result and tool_result.get("steps"):
                 return self._finish_stack(state)
         observation = state.get("last_observation")
         if observation is None:
@@ -843,7 +906,7 @@ class P4TeachingRuntime(TeachingRuntime):
     def _finish_explicit(self, state: RuntimeGraphState) -> RuntimeGraphState:
         """显式只读命令执行完直接返回工具结果，不再进入协调者。"""
         tool_result = state.get("tool_result") or {}
-        if tool_result.get("algorithm") == "stack":
+        if tool_result.get("algorithm") == "stack" and "feedback" not in tool_result and tool_result.get("steps"):
             return self._finish_stack(state)
         artifact = state.get("artifact")
         text = str(state.get("text") or "").strip() or "只读动作已完成。"
@@ -947,6 +1010,14 @@ class P4TeachingRuntime(TeachingRuntime):
             reason = route.reason
             if route.safe and route.actions and not state.get("resume"):
                 actions = list(route.actions)
+                clauses = _ACTION_BOUNDARY.split(str(state.get("message") or ""))
+                if len(clauses) == len(actions):
+                    for index, (planned, clause) in enumerate(zip(actions, clauses)):
+                        incomplete_aoe = (_topic_from_message(clause)["algorithm"] == "critical_path"
+                                          and unweighted_critical_activities(clause)[0])
+                        if incomplete_aoe or self._explicit_arguments(clause) or _drawing_from_wait_prompt(clause):
+                            # 顺序明确且有可复算的学生原始数据时，模型不能改写题面。
+                            actions[index] = {**planned, "instruction": clause, "reuse_example": False}
                 action = actions.pop(0)
                 capability = action["capability"]
                 state.update(current_action=action, pending_actions=actions, message=action["instruction"])
@@ -2105,9 +2176,11 @@ class P4TeachingRuntime(TeachingRuntime):
             "status": data.get("status"),
             "artifact_id": (state.get("artifact") or {}).get("artifact_id"),
         }
+        if artifact := state.get("artifact"):
+            artifacts = state.get("artifacts") or []
+            if all(item["artifact_id"] != artifact["artifact_id"] for item in artifacts):
+                state["artifacts"] = [*artifacts, artifact]
         if name == "find_reference":
-            if artifact := state.get("artifact"):
-                state["artifacts"] = [*state.get("artifacts", []), artifact]
             state["last_observation"]["source_guides"] = [
                 {key: item[key] for key in ("title", "publisher", "guide", "review_status") if key in item}
                 for item in (data.get("sources") or [])[:5]

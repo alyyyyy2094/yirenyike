@@ -131,7 +131,7 @@ class ShortestPathCheck:
 
 _WEIGHTED_EDGE = re.compile(
     r"(?<![A-Za-z])([A-Z])\s*(?:-|–|—|→|->|=>|至|到)\s*([A-Z])\s*"
-    r"(?:[（(:=：]\s*|权重\s*|权值\s*|权\s*)?(\d{1,2})\s*[)）]?"
+    r"(?:[（(:=：]\s*|权重\s*|权值\s*|权\s*)?(\d{1,2})(?!\d)\s*[)）]?"
 )
 _DRAW_INTENT = re.compile(r"画|图|演示|演算|过程")
 _START_VERTEX = re.compile(
@@ -242,6 +242,15 @@ class GraphAlgorithmCheck:
 _GRAPH_EDGE = re.compile(
     r"(?<![A-Za-z])([A-Z])\s*(?:-|–|—|→|->|=>|至|到)\s*([A-Z])(?![A-Za-z])"
 )
+def unweighted_critical_activities(message: str) -> tuple[list[list[str]], list[list[str | int]]]:
+    """返回关键路径边表中待补时长的活动和已经给出的带权边。"""
+    text = unicodedata.normalize("NFKC", message)
+    weights = {(start, end): int(weight) for start, end, weight in _WEIGHTED_EDGE.findall(text)}
+    edges = dict.fromkeys(_GRAPH_EDGE.findall(text))
+    missing = [list(edge) for edge in edges if edge not in weights]
+    return missing, [[*edge, weights[edge]] for edge in edges if edge in weights]
+
+
 # (算法, 关键词, 是否需要带权边, 是否有向, 是否需要起点)；DFS 的有向由文本决定。
 _GRAPH_ALGORITHMS = (
     ("critical_path", re.compile(r"关键路径|aoe", re.I), True, True, False),

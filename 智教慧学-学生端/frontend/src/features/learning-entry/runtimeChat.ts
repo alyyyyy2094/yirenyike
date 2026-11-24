@@ -38,6 +38,7 @@ export interface RuntimeTaskContext {
 }
 
 export interface RuntimeToolResult {
+  id: string
   type: string
   label: string
   sectionName?: string
@@ -66,7 +67,7 @@ export interface RuntimeChatReply {
   freeTextLabel: string
   error: string
   turnId: string
-  tool: RuntimeToolResult | null
+  tools: RuntimeToolResult[]
   capability: string
   usage: RuntimeUsage | null
   trace: RuntimeTraceEntry[]
@@ -168,10 +169,19 @@ const toolLabels: Record<string, string> = {
   list_resumable_runs: '可续接任务',
 }
 
-function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
-  const artifacts = snapshot.artifacts || []
-  const artifact = [...artifacts].reverse().find(item => toolLabels[item.type])
-  if (!artifact) return null
+function artifactTools(snapshot: RuntimeTurnSnapshot): RuntimeToolResult[] {
+  const seen = new Set<string>()
+  const seenUrls = new Set<string>()
+  const tools: RuntimeToolResult[] = []
+  for (const artifact of snapshot.artifacts || []) {
+    if (!Object.prototype.hasOwnProperty.call(toolLabels, artifact.type) || seen.has(artifact.artifact_id)) continue
+    seen.add(artifact.artifact_id)
+    tools.push(artifactTool(artifact, seenUrls))
+  }
+  return tools
+}
+
+function artifactTool(artifact: RuntimeTurnSnapshot['artifacts'][number], seenUrls: Set<string>): RuntimeToolResult {
   const data = artifact.data || {}
   const steps = Array.isArray(data.steps) ? data.steps.length : undefined
   const graph = data.graph && typeof data.graph === 'object' ? data.graph as ShortestGraph : undefined
@@ -186,39 +196,38 @@ function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
         lineEnd: typeof item.line_end === 'number' ? item.line_end : null,
       }))
     : undefined
-  const reviewData = [...artifacts].reverse().find(item => item.type === 'review_open_answer')?.data
-  const review = Array.isArray(reviewData?.criteria)
-    ? reviewData.criteria.filter(item => item && typeof item.id === 'string' && typeof item.label === 'string'
+  const review = artifact.type === 'review_open_answer' && Array.isArray(data.criteria)
+    ? data.criteria.filter(item => item && typeof item.id === 'string' && typeof item.label === 'string'
       && typeof item.suggestion === 'string')
       .map(item => ({ id: item.id as string, label: item.label as string,
         suggestion: item.suggestion as string, quote: typeof item.quote === 'string' ? item.quote : null,
         ...(typeof item.expectation === 'string' ? { expectation: item.expectation } : {}) }))
     : undefined
-  const links = new Map<string, NonNullable<RuntimeToolResult['links']>[number]>()
-  for (const result of artifacts) {
-    const keys = result.type === 'find_reference' ? ['sources']
-      : result.type === 'find_exercise' ? ['exercises', 'collections'] : []
-    for (const key of keys) {
-      const rows = result.data?.[key]
-      if (!Array.isArray(rows)) continue
-      for (const row of rows) {
-        if (!row || typeof row.url !== 'string' || !/^https:\/\//i.test(row.url)
-          || typeof row.title !== 'string' || links.has(row.url)) continue
-        links.set(row.url, {
-          url: row.url, title: row.title,
-          publisher: typeof row.publisher === 'string' ? row.publisher : '',
-          guide: typeof row.guide === 'string' ? row.guide : '',
-          ...(row.review_status ? { reviewStatus: String(row.review_status) } : {}),
-          ...(row.license_label ? { license: String(row.license_label) } : {}),
-          ...(typeof row.license_url === 'string' && /^https:\/\//i.test(row.license_url)
-            ? { licenseUrl: row.license_url } : {}),
-          ...(typeof row.alternate_url === 'string' && /^https:\/\//i.test(row.alternate_url)
-            ? { alternateUrl: row.alternate_url } : {}),
-        })
-      }
+  const links: NonNullable<RuntimeToolResult['links']> = []
+  const keys = artifact.type === 'find_reference' ? ['sources']
+    : artifact.type === 'find_exercise' ? ['exercises', 'collections'] : []
+  for (const key of keys) {
+    const rows = data[key]
+    if (!Array.isArray(rows)) continue
+    for (const row of rows) {
+      if (!row || typeof row.url !== 'string' || !/^https:\/\//i.test(row.url)
+        || typeof row.title !== 'string' || seenUrls.has(row.url)) continue
+      seenUrls.add(row.url)
+      links.push({
+        url: row.url, title: row.title,
+        publisher: typeof row.publisher === 'string' ? row.publisher : '',
+        guide: typeof row.guide === 'string' ? row.guide : '',
+        ...(row.review_status ? { reviewStatus: String(row.review_status) } : {}),
+        ...(row.license_label ? { license: String(row.license_label) } : {}),
+        ...(typeof row.license_url === 'string' && /^https:\/\//i.test(row.license_url)
+          ? { licenseUrl: row.license_url } : {}),
+        ...(typeof row.alternate_url === 'string' && /^https:\/\//i.test(row.alternate_url)
+          ? { alternateUrl: row.alternate_url } : {}),
+      })
     }
   }
   return {
+    id: artifact.artifact_id,
     type: artifact.type,
     label: toolLabels[artifact.type],
     sectionName: typeof data.section_name === 'string' ? data.section_name : undefined,
@@ -227,7 +236,7 @@ function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
     algorithm: typeof data.algorithm === 'string' ? data.algorithm : undefined,
     stepCount: steps,
     sourceCount: Array.isArray(data.sources) ? data.sources.length : undefined,
-    ...(links.size ? { links: [...links.values()] } : {}),
+    ...(links.length ? { links } : {}),
     ...(quotes?.length ? { quotes } : {}),
     ...(review?.length ? { review } : {}),
     exerciseCount: Array.isArray(data.exercises) ? data.exercises.length : undefined,
@@ -273,7 +282,7 @@ export function extractRuntimeReply(snapshot: RuntimeTurnSnapshot): RuntimeChatR
         ? String(message || (status === 'unknown' ? '效果未知，请刷新原任务核对' : '正式命令失败'))
         : '',
       turnId: snapshot.turn_id,
-      tool: null,
+      tools: [],
       ...meta,
       capability: 'task',
     }
@@ -288,7 +297,7 @@ export function extractRuntimeReply(snapshot: RuntimeTurnSnapshot): RuntimeChatR
     freeTextLabel: snapshot.wait?.free_text_label ?? '以上都不合适，自己说',
     error: error ? String(error.message || error.code || '运行时执行失败') : '',
     turnId: snapshot.turn_id,
-    tool: artifactTool(snapshot),
+    tools: artifactTools(snapshot),
     ...meta,
   }
 }

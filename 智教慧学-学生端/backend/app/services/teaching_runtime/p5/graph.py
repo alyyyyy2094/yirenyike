@@ -8,6 +8,8 @@ from __future__ import annotations
 from typing import Any
 
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState, TeachingRuntime
+from app.services.teaching_runtime.p4.graph import _route_decide as _route_teaching_decide
+from app.services.teaching_runtime.p4.graph import _route_start as _route_teaching_start
 
 try:
     from langgraph.graph import END, START, StateGraph
@@ -17,41 +19,15 @@ except Exception:  # pragma: no cover
 
 
 def _route_start(state: RuntimeGraphState) -> str:
-    phase = state.get("phase") or "start"
-    if phase in ("waiting", "cancelled"):
-        return "end"
-    if phase == "finished":
-        return "finish"
-    if phase == "failed":
-        return "fail"
-    if phase == "decided":
-        kind = (state.get("decision") or {}).get("kind")
-        if kind == "tool":
-            return "tool"
-        if kind == "expert":
-            return "expert"
-        if kind == "formal":
-            return "formal"
-        return "finish"
-    return "decide"
+    if state.get("phase") == "decided" and (state.get("decision") or {}).get("kind") == "formal":
+        return "formal"
+    return _route_teaching_start(state)
 
 
 def _route_decide(state: RuntimeGraphState) -> str:
-    phase = state.get("phase")
-    if phase == "waiting":
-        return "end"
-    if phase == "failed":
-        return "fail"
-    if phase == "decided":
-        kind = (state.get("decision") or {}).get("kind")
-        if kind == "tool":
-            return "tool"
-        if kind == "expert":
-            return "expert"
-        if kind == "formal":
-            return "formal"
-        return "finish"
-    return "fail"
+    if state.get("phase") == "decided" and (state.get("decision") or {}).get("kind") == "formal":
+        return "formal"
+    return _route_teaching_decide(state)
 
 
 def _route_formal(state: RuntimeGraphState) -> str:
@@ -75,7 +51,7 @@ def build_p5_graph(runtime: TeachingRuntime) -> Any:
     )
     builder.add_conditional_edges(
         "decide", _route_decide,
-        {"tool": "tool", "expert": "expert", "formal": "formal",
+        {"decide": "decide", "tool": "tool", "expert": "expert", "formal": "formal",
          "finish": "finish", "fail": "fail", "end": END},
     )
     builder.add_conditional_edges(

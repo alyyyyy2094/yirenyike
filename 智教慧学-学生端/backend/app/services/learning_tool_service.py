@@ -159,11 +159,17 @@ def simulate_example(args: ExampleInput) -> dict:
             f"入栈 {item.split(':', 1)[1]}" if item.startswith("push:") else "出栈"
             for item in args.stack_operations
         )
-        return {
-            "algorithm": args.algorithm,
-            "description": f"栈操作：{moves}。栈顶在右。",
-            "steps": steps,
-        }
+        base = {"algorithm": args.algorithm, "description": f"栈操作：{moves}。栈顶在右。"}
+        if args.mode == "demonstrate":
+            return {**base, "steps": steps}
+        base["question"] = "执行完这些操作后，栈顶是什么？如果栈为空，请填写“空”。"
+        if args.prediction is None:
+            return base
+        top = steps[-1]["top"]
+        prediction = unicodedata.normalize("NFKC", args.prediction).upper()
+        expected = "空" if top is None else top
+        correct = prediction in {"空", "空栈", "栈空"} if top is None else prediction == expected
+        return {**base, "feedback": {"correct": correct, "expected": expected}, "steps": steps}
     if args.algorithm == "quick_partition":
         if args.values is None or any(
             value is not None for value in (

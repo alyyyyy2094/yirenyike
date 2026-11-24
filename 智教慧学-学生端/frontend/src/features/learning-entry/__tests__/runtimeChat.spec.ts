@@ -49,9 +49,9 @@ describe('runtime chat adapter', () => {
         },
       }],
     }))
-    expect(reply.tool?.algorithm).toBe('critical_path')
+    expect(reply.tools[0]?.algorithm).toBe('critical_path')
     const html = await renderToString(h(ExampleVisual, {
-      algorithm: 'critical_path', data: reply.tool?.raw ?? {},
+      algorithm: 'critical_path', data: reply.tools[0]?.raw ?? {},
     }))
     expect(html).toContain('<svg')
     expect(html).toContain('class="arrow"')
@@ -108,7 +108,7 @@ describe('runtime chat adapter', () => {
       },
     }))
     expect(reply.text).toBe('回答正确。')
-    expect(reply.tool?.raw?.feedback).toEqual({ correct: true, expected: 'C' })
+    expect(reply.tools[0]?.raw?.feedback).toEqual({ correct: true, expected: 'C' })
   })
 
   it('prefers result text and falls back to artifact text', () => {
@@ -130,7 +130,8 @@ describe('runtime chat adapter', () => {
         },
       }],
     }))
-    expect(reply.tool).toEqual({
+    expect(reply.tools[0]).toEqual({
+      id: 'a2',
       type: 'read_visible_source',
       label: '可见教材',
       sectionName: '6.5 最短路径',
@@ -142,7 +143,7 @@ describe('runtime chat adapter', () => {
       runCount: undefined,
       status: undefined,
     })
-    expect(JSON.stringify(reply.tool)).not.toContain('Dijkstra')
+    expect(JSON.stringify(reply.tools[0])).not.toContain('Dijkstra')
   })
 
   it('keeps shortest path graph and trace for drawing', () => {
@@ -159,9 +160,9 @@ describe('runtime chat adapter', () => {
         },
       }],
     }))
-    expect(reply.tool?.algorithm).toBe('shortest_path')
-    expect(reply.tool?.graph?.start).toBe('A')
-    expect(reply.tool?.trace).toHaveLength(1)
+    expect(reply.tools[0]?.algorithm).toBe('shortest_path')
+    expect(reply.tools[0]?.graph?.start).toBe('A')
+    expect(reply.tools[0]?.trace).toHaveLength(1)
   })
 
   it('keeps reference links from earlier actions and ignores unsafe or repeated URLs', () => {
@@ -179,8 +180,31 @@ describe('runtime chat adapter', () => {
         ] },
       }],
     }))
-    expect(reply.tool?.links).toEqual([
+    expect(reply.tools.map(tool => tool.type)).toEqual(['find_reference', 'find_exercise'])
+    expect(reply.tools[0].links).toEqual([
       { url: 'https://example.org/kmp', title: 'KMP 讲义', publisher: '教材作者', guide: '' },
+    ])
+    expect(reply.tools[1].links).toBeUndefined()
+  })
+
+  it('keeps distinct drawings with a pending question when history is read again', () => {
+    const artifacts = ['critical_path', 'topological'].map(algorithm => ({
+      artifact_id: algorithm, type: 'simulate_example', version: '1.0.0',
+      status: 'validated' as const, source_refs: [], dependency_refs: [],
+      data: { algorithm, steps: [{ text: algorithm }] },
+    }))
+    const turn = snapshot({
+      status: 'waiting',
+      artifacts: [...artifacts, artifacts[0]],
+      wait: {
+        wait_id: 'draw-and-practice', kind: 'learner_answer', status: 'open', prompt: '请提交你的答案',
+        binding: {}, expires_at: null, consumed_by_turn: null,
+      },
+    })
+    const restored = extractRuntimeReply(JSON.parse(JSON.stringify(turn)))
+    expect(restored.waitPrompt).toBe('请提交你的答案')
+    expect(restored.tools.map(tool => [tool.id, tool.algorithm, tool.stepCount])).toEqual([
+      ['critical_path', 'critical_path', 1], ['topological', 'topological', 1],
     ])
   })
 

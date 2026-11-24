@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import unittest
 
+from app.services.learning_examples.catalog import all_examples, validated_result
+
 from app.services.learning_graph_drawing import (
     critical_path_trace,
     dfs_trace,
@@ -38,6 +40,12 @@ class GraphDrawingTests(unittest.TestCase):
         self.assertEqual(result["project"], 6)
         self.assertEqual(result["earliest"]["D"], 6)
         self.assertIn(["B", "D", 4], result["critical_edges"])
+
+    def test_catalog_recomputes_all_demo_and_practice_contracts(self):
+        for spec in all_examples():
+            with self.subTest(example_id=spec.id):
+                self.assertTrue(validated_result(spec.id)["steps"])
+                self.assertNotIn("expected", spec.public())
 
     def test_simulate_example_exposes_graph_algorithms(self):
         cases = [

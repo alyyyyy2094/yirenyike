@@ -63,8 +63,7 @@ interface ChatMessage {
   text: string
   at: string
   meta?: string
-  tool?: RuntimeToolResult | null
-  method?: MethodDetail | null
+  tools?: RuntimeToolResult[]
   linkedList?: string[] | null
   capability?: string
   trace?: RuntimeTraceEntry[]
@@ -159,7 +158,7 @@ async function runManual(payload: ManualExamplePayload) {
     add(
       'assistant',
       `单链表：head → ${payload.linkedList.join(' → ')} → NULL`,
-      '手动绘图', null, null, payload.linkedList,
+      { meta: '手动绘图', linkedList: payload.linkedList },
     )
     return
   }
@@ -185,18 +184,12 @@ function uid(): string {
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-function add(role: ChatMessage['role'], text: string, meta?: string,
-             tool?: RuntimeToolResult | null, method?: MethodDetail | null,
-             linkedList?: string[] | null, extra?: Partial<ChatMessage>) {
+function add(role: ChatMessage['role'], text: string, extra?: Partial<ChatMessage>) {
   messages.value.push({
     id: uid(),
     role,
     text,
     at: new Date().toISOString(),
-    meta,
-    tool,
-    method,
-    linkedList,
     ...extra,
   })
   void nextTick(() => {
@@ -278,7 +271,7 @@ function pauseWait() {
   if (busy.value || !activeWaitSnapshot.value || activeWaitSnapshot.value.wait?.kind === 'approval') return
   const snapshot = activeWaitSnapshot.value
   if (!messages.value.some(item => item.suspendedWait?.wait?.wait_id === waitId.value)) {
-    add('assistant', waitPrompt.value, undefined, undefined, undefined, undefined, { suspendedWait: snapshot })
+    add('assistant', waitPrompt.value, { suspendedWait: snapshot })
   }
   waitId.value = ''
   activeWaitSnapshot.value = null
@@ -293,27 +286,25 @@ function present(snapshot: RuntimeTurnSnapshot, activate = true) {
     activateWait(snapshot)
   }
   if (isPending(snapshot)) return
+  const details = { tools: reply.tools, capability: reply.capability, trace: reply.trace, usage: reply.usage }
   if (reply.waiting) {
-    if (reply.text && reply.text !== reply.waitPrompt && snapshot.result?.response_text) {
-      add('assistant', reply.text, undefined, reply.tool)
-    }
-    if (!activate || snapshot.wait?.status !== 'open') add('assistant', reply.waitPrompt, undefined,
-      undefined, undefined, undefined, {
+    const text = snapshot.result?.response_text && reply.text !== reply.waitPrompt ? reply.text : ''
+    if (text || reply.tools.length) add('assistant', text, details)
+    if (!activate || snapshot.wait?.status !== 'open') {
+      add('assistant', reply.waitPrompt, {
         suspendedWait: snapshot.wait?.status === 'open' && snapshot.wait.kind !== 'approval' ? snapshot : undefined,
       })
+    }
   } else if (reply.error) {
+    if (reply.text || reply.tools.length) add('assistant', reply.text, details)
     if (activate) error.value = reply.error
     else add('assistant', reply.error)
   } else if (snapshot.status === 'cancelled') {
-    add('assistant', '已停止这条回复。')
-  } else if (reply.text) {
-    add('assistant', reply.text, undefined, reply.tool, null, null, {
-      capability: reply.capability, trace: reply.trace, usage: reply.usage,
-    })
+    add('assistant', '已停止这条回复。', details)
+  } else if (reply.text || reply.tools.length) {
+    add('assistant', reply.text, details)
   } else {
-    add('assistant', '运行时已完成，但没有返回可展示文本。', '无文本结果', reply.tool, null, null, {
-      capability: reply.capability, trace: reply.trace, usage: reply.usage,
-    })
+    add('assistant', '运行时已完成，但没有返回可展示文本。', details)
   }
 }
 
@@ -546,7 +537,9 @@ async function resumeWait(payload?: { selectedOption: string | null; answer: str
   try {
     if (pendingRequest?.key !== key) {
       pendingRequest = { key, id: runtimeRequestId('preview-chat-resume') }
-      add('assistant', waitPrompt.value)
+      if (!messages.value.some(item => item.suspendedWait?.wait?.wait_id === pendingWaitId)) {
+        add('assistant', waitPrompt.value)
+      }
       add('user', answer || waitOptions.value.find(item => item.id === selected)?.label || '继续')
     }
     const resumed = await teachingRuntimeApi.resume(pendingWaitId, {
@@ -871,24 +864,24 @@ watch(() => props.taskContext?.attemptId, () => {
       <p v-if="!messages.length" class="runtime-chat-empty">{{ historyBusy ? '正在恢复对话…' : emptyPrompt }}</p>
       <article v-for="item in messages" :key="item.id" class="runtime-chat-message" :class="item.role">
         <div class="runtime-chat-bubble">
-          <RuntimeMarkdown v-if="item.role === 'assistant'" :text="item.text" />
-          <p v-else>{{ item.text }}</p>
+          <RuntimeMarkdown v-if="item.role === 'assistant' && item.text" :text="item.text" />
+          <p v-else-if="item.role === 'user'">{{ item.text }}</p>
           <small v-if="item.meta">{{ item.meta }}</small>
           <button v-if="item.suspendedWait && item.suspendedWait.wait?.wait_id !== waitId"
             type="button" class="runtime-chat-icon" :disabled="busy || !!waitId || !!selectedConversation?.archived_at"
             @click="activateWait(item.suspendedWait)">回到这题</button>
-          <div v-if="item.tool" class="runtime-chat-tool">
-            <span class="runtime-chat-tool-kind">工具结果 · {{ item.tool.label }}</span>
-            <span v-if="item.tool.sectionName">{{ item.tool.sectionName }}</span>
-            <span v-if="item.tool.title">{{ item.tool.title }}</span>
-            <span v-if="item.tool.algorithm">算法：{{ item.tool.algorithm }}</span>
-            <span v-if="item.tool.stepCount != null">步骤：{{ item.tool.stepCount }} 步</span>
-            <span v-if="item.tool.sourceCount != null">来源：{{ item.tool.sourceCount }} 条</span>
-            <span v-if="item.tool.exerciseCount != null">题型：{{ item.tool.exerciseCount }} 条</span>
-            <span v-if="item.tool.runCount != null">可续接：{{ item.tool.runCount }} 条</span>
-            <span v-if="item.tool.status">状态：{{ item.tool.status }}</span>
-            <ul v-if="item.tool.links?.length" class="runtime-chat-sources">
-              <li v-for="source in item.tool.links" :key="source.url">
+          <div v-for="tool in item.tools" :key="tool.id" class="runtime-chat-tool">
+            <span class="runtime-chat-tool-kind">工具结果 · {{ tool.label }}</span>
+            <span v-if="tool.sectionName">{{ tool.sectionName }}</span>
+            <span v-if="tool.title">{{ tool.title }}</span>
+            <span v-if="tool.algorithm">算法：{{ tool.algorithm }}</span>
+            <span v-if="tool.stepCount != null">步骤：{{ tool.stepCount }} 步</span>
+            <span v-if="tool.sourceCount != null">来源：{{ tool.sourceCount }} 条</span>
+            <span v-if="tool.exerciseCount != null">题型：{{ tool.exerciseCount }} 条</span>
+            <span v-if="tool.runCount != null">可续接：{{ tool.runCount }} 条</span>
+            <span v-if="tool.status">状态：{{ tool.status }}</span>
+            <ul v-if="tool.links?.length" class="runtime-chat-sources">
+              <li v-for="source in tool.links" :key="source.url">
                 <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
                 <span v-if="source.publisher"> · {{ source.publisher }}</span>
                 <span v-if="source.reviewStatus === 'discovered'"> · 在线发现，待核</span>
@@ -901,10 +894,10 @@ watch(() => props.taskContext?.attemptId, () => {
                 <a v-if="source.alternateUrl" :href="source.alternateUrl" target="_blank" rel="noopener noreferrer">备用入口</a>
               </li>
             </ul>
-            <div v-if="item.tool.review?.length" class="runtime-chat-review">
+            <div v-if="tool.review?.length" class="runtime-chat-review">
               <p>待人工复核</p>
               <ol>
-                <li v-for="entry in item.tool.review" :key="entry.id">
+                <li v-for="entry in tool.review" :key="entry.id">
                   <strong>{{ entry.label }}</strong>
                   <div v-if="entry.expectation">{{ entry.expectation }}</div>
                   <blockquote v-if="entry.quote">{{ entry.quote }}</blockquote>
@@ -912,8 +905,8 @@ watch(() => props.taskContext?.attemptId, () => {
                 </li>
               </ol>
             </div>
-            <ul v-if="item.tool.quotes?.length" class="runtime-chat-sources">
-              <li v-for="entry in item.tool.quotes" :key="entry.quote">
+            <ul v-if="tool.quotes?.length" class="runtime-chat-sources">
+              <li v-for="entry in tool.quotes" :key="entry.quote">
                 <q>{{ entry.quote }}</q>
                 <span v-if="entry.found && entry.lineStart !== null">
                   · 摘录第 {{ entry.lineStart }}<template v-if="entry.lineEnd !== entry.lineStart">–{{ entry.lineEnd }}</template> 行
@@ -921,13 +914,13 @@ watch(() => props.taskContext?.attemptId, () => {
                 <span v-else> · 摘录中未找到</span>
               </li>
             </ul>
-            <div v-if="item.tool?.type === 'simulate_example' && item.tool.raw" class="runtime-chat-drawing">
-              <ShortestPathDrawing v-if="item.tool.graph && item.tool.trace?.length" :graph="item.tool.graph" :trace="item.tool.trace" />
-              <ExampleVisual v-else :algorithm="item.tool.algorithm || 'example'" :data="item.tool.raw" compact />
+            <div v-if="tool.type === 'simulate_example' && tool.raw" class="runtime-chat-drawing">
+              <ShortestPathDrawing v-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" />
+              <ExampleVisual v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw" compact />
             </div>
-          </div>
-          <div v-if="item.method || item.tool?.type === 'demonstrate_method'" class="runtime-chat-method">
-            <MethodVisual :detail="item.method || (item.tool?.raw as unknown as MethodDetail)" compact />
+            <div v-if="tool.type === 'demonstrate_method' && tool.raw" class="runtime-chat-method">
+              <MethodVisual :detail="tool.raw as unknown as MethodDetail" compact />
+            </div>
           </div>
           <div v-if="item.linkedList" class="runtime-chat-method">
             <LinkedListVisual :values="item.linkedList" label="单链表" />

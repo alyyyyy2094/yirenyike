@@ -106,11 +106,11 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.cap_flag.start()
         self.addCleanup(self.cap_flag.stop)
 
-    async def runtime(self, router=None):
+    async def runtime(self, router=None, runtime_class=P4TeachingRuntime):
         self.db = self.sessions()
         self.addAsyncCleanup(self.db.close)
         self.coordinator = FakeCoordinator()
-        return P4TeachingRuntime(
+        return runtime_class(
             self.db, coordinator=self.coordinator, experts=FakeExpertPort(),
             capability_router=router or FakeRouter("tutor"),
         )
@@ -175,6 +175,44 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(graph["project"], 7)
         self.assertEqual(graph["critical_edges"], [["A", "B", 3], ["A", "C", 2], ["B", "D", 4], ["C", "D", 5]])
         self.assertIn("零时差的关键活动", done.result["response_text"])
+        router.actions = ()
+        router.needs_clarification = True
+        router.clarification = "请先提供你要画的 AOE 网。"
+        repeated = await self.chat_turn(runtime, chat, "continuity-draw-again", "能画个图给我演示一下吗")
+        self.assertEqual(repeated.status.value, "finished", repeated.result)
+        self.assertTrue(any(item.data.get("algorithm") == "critical_path" for item in repeated.artifacts))
+
+    async def test_continuity_draws_a_new_edge_table_against_the_referenced_topic(self):
+        router = FakeRouter("tutor")
+        runtime = await self.runtime(router)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        await self.chat_turn(runtime, chat, "critical-explain", "为什么关键路径可以有两条？")
+        router.capability = "demo"
+        router.actions = ({"capability": "demo", "instruction": "画出示例图"},)
+        followup = await self.accept(
+            runtime, request_id="critical-edge-table", run_id=None, section_uid=None, conversation_id=chat.id,
+            capability="auto",
+            message="用 A-B(4)、A-C(2)、B-D(3)、C-D(1) 画出这个例子。",
+        )
+        done = await runtime.run_turn(followup.turn_id, owner="continuity")
+        graph = next(item.data for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(graph["algorithm"], "critical_path")
+        self.assertEqual(graph["critical_edges"], [["A", "B", 4], ["B", "D", 3]])
+
+    async def test_continuity_missing_duration_uses_the_students_edges_after_resume(self):
+        runtime = await self.runtime(FakeRouter("demo"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        pending = await self.chat_turn(runtime, chat, "missing-duration", "用我的边表算关键路径：A-B(3)、B-C。")
+        self.assertEqual(pending.status.value, "waiting", pending.result)
+        self.assertIn("B→C", pending.wait.prompt)
+        self.assertFalse(pending.artifacts)
+        resume = await runtime.resume_wait(
+            101, pending.wait.wait_id, ResumeRuntimeWait(request_id="duration", answer="B-C(4)"),
+        )
+        done = await runtime.run_turn(resume.turn_id, owner="continuity")
+        graph = next(item.data for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(graph["critical_edges"], [["A", "B", 3], ["B", "C", 4]])
+        self.assertEqual(graph["project"], 7)
 
     async def test_continuity_critical_edges_exclude_noncritical_branch(self):
         runtime = await self.runtime(FakeRouter("demo"))
@@ -366,6 +404,64 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(done.status.value, "finished", done.result)
         self.assertIn("回答正确", done.result["response_text"])
 
+    async def test_p5_runtime_keeps_two_graphs_and_a_pending_practice(self):
+        from app.services.teaching_runtime.p5.runtime import P5TeachingRuntime
+
+        router = FakeRouter("demo", actions=(
+            {"capability": "demo", "instruction": "演示拓扑排序", "method": "topological"},
+            {"capability": "demo", "instruction": "用有向带权边 A-B(3)、B-C(2) 画图演示关键路径",
+             "method": "critical_path"},
+            {"capability": "practice", "instruction": "出一道 BFS 题", "method": "bfs"},
+        ))
+        runtime = await self.runtime(router, runtime_class=P5TeachingRuntime)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        waiting = await self.chat_turn(
+            runtime, chat, "http-multi",
+            "先演示拓扑排序，再用有向带权边 A-B(3)、B-C(2) 画关键路径，"
+            "最后用无向边 A-B、A-C、B-D 从 A 出发出 BFS 题。",
+        )
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        graphs = [item.data["algorithm"] for item in waiting.artifacts if item.type == "simulate_example"]
+        self.assertEqual(graphs, ["topological", "critical_path"])
+        self.assertIn("A–B、A–C、B–D", waiting.wait.prompt)
+        self.assertIn("访问顺序", waiting.wait.prompt)
+        self.assertEqual(waiting.result["usage"]["tool_calls"], 2)
+        self.assertEqual(waiting.result["usage"]["route_calls"], 1)
+        restored = await runtime.snapshot(101, waiting.turn_id)
+        self.assertEqual(restored.wait.wait_id, waiting.wait.wait_id)
+        self.assertEqual(restored.artifacts, waiting.artifacts)
+
+    async def test_p5_recovery_uses_saved_instruction_and_keeps_completed_artifacts(self):
+        from app.services.teaching_runtime.p5.runtime import P5TeachingRuntime
+
+        router = FakeRouter("tutor")
+        runtime = await self.runtime(router, runtime_class=P5TeachingRuntime)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        accepted = await self.accept(
+            runtime, request_id="p5-recovery", run_id=None, conversation_id=chat.id, section_uid=None,
+            capability="auto", message="先查关键路径的资料，再演示 DFS。",
+        )
+        turn = await runtime._turn(101, accepted.turn_id)
+        prior_execution = await runtime._begin_execution(turn)
+        prior_artifact = {
+            "artifact_id": "saved-source", "type": "find_reference", "version": "1.0.0",
+            "status": "validated", "source_refs": [], "dependency_refs": [], "data": {"sources": []},
+        }
+        await runtime._save_snapshot(turn, prior_execution, {
+            "phase": "decided", "decision": {"kind": "next_action"},
+            "current_action": {
+                "capability": "demo", "instruction": "用无向边 A-B、B-C 从 A 开始画 DFS 图",
+                "method": "dfs",
+            },
+            "partial_replies": ["已保存的资料说明"], "artifacts": [prior_artifact],
+        })
+        result = await runtime.run_turn(accepted.turn_id, owner="p5-recovery-test")
+        self.assertEqual(result.status.value, "finished", result.result)
+        self.assertFalse(router.calls)
+        self.assertIn("已保存的资料说明", result.result["response_text"])
+        self.assertEqual([artifact.type for artifact in result.artifacts], ["find_reference", "simulate_example"])
+        self.assertEqual(result.artifacts[-1].data["algorithm"], "dfs")
+
     async def test_followup_reuses_the_previous_graph_and_revises_start(self):
         router = FakeRouter("demo", actions=(
             {"capability": "demo", "instruction": "用刚才的图从 C 开始", "reuse_example": True, "start": "C"},
@@ -390,6 +486,55 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         data = next(item.data for item in done.artifacts if item.type == "simulate_example")
         self.assertIn("起点：C", data["description"])
         self.assertEqual(data["steps"][0]["queue"], ["C"])
+
+    async def test_followup_can_switch_from_bfs_to_dfs_on_same_undirected_graph(self):
+        router = FakeRouter("demo", actions=(
+            {"capability": "demo", "instruction": "同一张图改做 DFS", "reuse_example": True, "method": "dfs"},
+        ))
+        runtime = await self.runtime(router)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        original = await self.accept(
+            runtime, request_id="graph-bfs", run_id=None, conversation_id=chat.id, section_uid=None,
+            capability="demo", message="用无向边 A-B、A-C、B-D，从 A 开始演示 BFS。",
+        )
+        await runtime.run_turn(original.turn_id, owner="cap-test")
+        followup = await self.accept(
+            runtime, request_id="graph-dfs", run_id=None, conversation_id=chat.id, section_uid=None,
+            capability="auto", message="用刚才的同一张图演示 DFS。",
+        )
+        done = await runtime.run_turn(followup.turn_id, owner="cap-test")
+        data = next(item.data for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(data["algorithm"], "dfs")
+        self.assertEqual(len(data["graph"]["edges"]), 3)
+        self.assertFalse(data["graph"]["directed"])
+
+    async def test_stack_practice_hides_solution_and_scores_once_on_retry(self):
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        turn = await self.accept(
+            runtime, request_id="stack-practice", run_id=None, conversation_id=chat.id,
+            section_uid=None, capability="auto", message="给我一道栈题。",
+        )
+        question = await runtime.run_turn(turn.turn_id, owner="cap-test")
+        self.assertEqual(question.status.value, "waiting", question.result)
+        self.assertEqual(question.wait.kind.value, "learner_answer")
+        self.assertIn("栈顶是什么", question.wait.prompt)
+        self.assertFalse(question.artifacts)
+        hint = await runtime.resume_wait(
+            101, question.wait.wait_id, ResumeRuntimeWait(request_id="stack-hint", answer="我卡住了，能给一点提示吗？"),
+        )
+        guided = await runtime.run_turn(hint.turn_id, owner="cap-test")
+        self.assertEqual(guided.wait.prompt, question.wait.prompt)
+        self.assertIn("右端", guided.result["response_text"])
+        self.assertFalse(guided.artifacts)
+        request = ResumeRuntimeWait(request_id="stack-answer", answer="Ａ")
+        answer = await runtime.resume_wait(101, guided.wait.wait_id, request)
+        duplicate = await runtime.resume_wait(101, guided.wait.wait_id, request)
+        self.assertEqual(answer.turn_id, duplicate.turn_id)
+        done = await runtime.run_turn(answer.turn_id, owner="cap-test")
+        self.assertIn("回答正确", done.result["response_text"])
+        tool = next(item for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(tool.data["feedback"], {"correct": True, "expected": "A"})
 
     async def test_explanation_requested_after_an_answer_survives_the_wait(self):
         runtime = await self.runtime(FakeRouter("practice"))
@@ -805,6 +950,11 @@ class CapabilityApiTests(unittest.IsolatedAsyncioTestCase):
         body = random.json()
         self.assertTrue(body["example_id"])
         self.assertNotIn("expected", body)
+        topology = await self.client.get("/api/learning/examples/random", params={
+            "section_code": "6.6", "method": "topological", "capability": "demo",
+        })
+        self.assertEqual(topology.status_code, 200, topology.text)
+        self.assertEqual(topology.json()["example_id"], "graph-topological-01")
         validate = await self.client.post("/api/learning/examples/validate", json={
             "spec": {"kind": "graph", "algorithm": "bfs",
                      "nodes": ["A", "B", "C"], "edges": [["A", "B"], ["B", "C"]],

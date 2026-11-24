@@ -35,8 +35,9 @@ _TOPICS = {
 }
 _SECTION_TITLES = {name.split(" ", 1)[0]: name.split(" ", 1)[1]
                    for name in CAPABILITY_BY_SECTION if re.match(r"^\d+\.\d+ ", name)}
+_TOPIC_ALIASES = {"Shell sort": "Shellsort", "Shell-sort": "Shellsort"}
 _TERMS = tuple(sorted(
-    set(_TOPICS) | set(_TOPICS.values()) | set(_SECTION_TITLES.values()) | {
+    set(_TOPIC_ALIASES) | set(_TOPICS) | set(_TOPICS.values()) | set(_SECTION_TITLES.values()) | {
         name for spec in CAPABILITY_BY_SECTION.values() for name in spec.node_names
         if 3 <= len(name) <= 20 and not re.match(r"^\d+\.\d+", name)
     }, key=lambda word: (-len(word), word),
@@ -66,7 +67,7 @@ def public_query(message: str, section: str | None) -> str:
         else:
             found = key in normalized or key.replace("+", "+ ") in normalized
         if found:
-            return term
+            return _TOPIC_ALIASES.get(term, term)
     return _SECTION_TITLES.get(section or "", "")
 
 

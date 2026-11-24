@@ -75,7 +75,7 @@ _EXAMPLES: tuple[ExampleSpec, ...] = (
         section_codes=("6.3",), methods=("bfs",),
         arguments={"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
                    "start": "A", "mode": "demonstrate"},
-        input_kind="graph", tags=("遍历", "队列"),
+        expected="ABCD", input_kind="graph", tags=("遍历", "队列"),
     ),
     ExampleSpec(
         id="graph-dfs-01", title="DFS 深度优先遍历", algorithm="dfs",
@@ -93,7 +93,7 @@ _EXAMPLES: tuple[ExampleSpec, ...] = (
     ),
     ExampleSpec(
         id="graph-topological-01", title="拓扑排序", algorithm="topological",
-        section_codes=("6.5",), methods=("topological",),
+        section_codes=("6.6",), methods=("topological",),
         arguments={"algorithm": "topological", "edges": [["A", "B"], ["A", "C"], ["B", "D"], ["C", "D"]],
                    "mode": "demonstrate"},
         input_kind="graph", tags=("有向无环图",), supports_practice=False,
@@ -119,7 +119,7 @@ _EXAMPLES: tuple[ExampleSpec, ...] = (
         id="huffman-01", title="哈夫曼编码与 WPL", algorithm="huffman",
         section_codes=("5.6",), methods=("huffman", "huffman_code"),
         arguments={"algorithm": "huffman", "weights": [5, 7, 10, 15], "mode": "demonstrate"},
-        input_kind="weights", tags=("WPL", "编码"),
+        expected="110", input_kind="weights", tags=("WPL", "编码"),
     ),
     ExampleSpec(
         id="tree-traversal-01", title="二叉树先序/中序/后序", algorithm="tree_traversal",
@@ -136,14 +136,14 @@ _EXAMPLES: tuple[ExampleSpec, ...] = (
         section_codes=("3.3",), methods=("circular_queue",),
         arguments={"algorithm": "circular_queue", "capacity": 4,
                    "operations": [1, 2, None, 3], "mode": "practice"},
-        expected="1,2,1", input_kind="linear", tags=("队列", "下标"),
+        expected="1,3,2", input_kind="linear", tags=("队列", "下标"),
     ),
     ExampleSpec(
         id="stack-01", title="栈的后进先出", algorithm="stack",
-        section_codes=("3.2",), methods=("stack",),
+        section_codes=("3.1",), methods=("stack",),
         arguments={"algorithm": "stack", "stack_operations": ["push:A", "push:B", "push:C", "pop", "pop"],
                    "mode": "practice"},
-        expected="B", input_kind="linear", tags=("栈", "出栈"),
+        expected="A", input_kind="linear", tags=("栈", "出栈"),
     ),
     ExampleSpec(
         id="quick-partition-01", title="快速排序一趟划分", algorithm="quick_partition",
@@ -216,12 +216,17 @@ def validated_result(example_id: str) -> dict[str, Any]:
     args.pop("challenge", None)
     args.pop("prediction", None)
     result = simulate_example(ExampleInput.model_validate(args))
-    if spec.expected and spec.algorithm in {"bfs", "circular_queue", "stack"}:
-        practice_args = dict(spec.arguments)
-        practice_args["prediction"] = spec.expected
-        practice = simulate_example(ExampleInput.model_validate(practice_args))
-        feedback = practice.get("feedback") or {}
-        if not feedback.get("correct"):
+    if spec.supports_demo and not result.get("steps"):
+        raise ValueError(f"示例 {example_id} 缺少演示步骤")
+    if spec.supports_practice:
+        practice_args = practice_arguments(spec)
+        question = simulate_example(ExampleInput.model_validate(practice_args))
+        if not question.get("question") or any(key in question for key in ("steps", "feedback", "expected", "codes", "wpl")):
+            raise ValueError(f"示例 {example_id} 缺少题面或提前展示了答案")
+        if not spec.expected:
+            raise ValueError(f"示例 {example_id} 缺少预期答案")
+        practice = simulate_example(ExampleInput.model_validate({**practice_args, "prediction": spec.expected}))
+        if not (practice.get("feedback") or {}).get("correct"):
             raise ValueError(f"示例 {example_id} 的预期答案无法通过确定性复算")
     return result
 

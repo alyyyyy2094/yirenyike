@@ -29,6 +29,8 @@ def test_online_search_forwards_only_public_topic_terms():
     assert public_query("查线索二叉树，附私人内容甲和 test@example.org", None) == "线索二叉树"
     assert public_query("我的私人报告里写了温度", None) == ""
     assert public_query("更多在线资料", "4.1") == "串"
+    assert public_query("Shell sort exercise，附私人内容甲", None) == "Shellsort"
+    assert public_query("SHELL–SORT", None) == "Shellsort"
 
 
 def test_live_search_combines_catalog_and_discovery_without_private_content(monkeypatch):
