@@ -65,6 +65,7 @@ interface ChatMessage {
   tools?: RuntimeToolResult[]
   linkedList?: string[] | null
   activity?: RuntimeActivity[]
+  tokens?: number
   suspendedWait?: RuntimeTurnSnapshot
 }
 
@@ -288,10 +289,14 @@ function present(snapshot: RuntimeTurnSnapshot, activate = true) {
     activateWait(snapshot)
   }
   if (isPending(snapshot)) return
-  const details = { tools: reply.tools, activity: summarizeRuntimeTrace(reply.trace) }
+  const details = {
+    tools: reply.tools, activity: summarizeRuntimeTrace(reply.trace), tokens: reply.usage?.tokens,
+  }
   if (reply.waiting) {
     const text = snapshot.result?.response_text && reply.text !== reply.waitPrompt ? reply.text : ''
-    if (text || reply.tools.length || details.activity.length) add('assistant', text, details)
+    if (text || reply.tools.length || details.activity.length || (details.tokens ?? 0) > 0) {
+      add('assistant', text, details)
+    }
     if (!activate || snapshot.wait?.status !== 'open') {
       add('assistant', reply.waitPrompt, {
         suspendedWait: snapshot.wait?.status === 'open' && snapshot.wait.kind !== 'approval' ? snapshot : undefined,
@@ -922,7 +927,8 @@ watch(() => props.taskContext?.attemptId, () => {
           <div v-if="item.linkedList" class="runtime-chat-method">
             <LinkedListVisual :values="item.linkedList" label="单链表" />
           </div>
-          <RuntimeTracePanel v-if="item.activity?.length" :steps="item.activity" />
+          <RuntimeTracePanel v-if="item.activity?.length || (item.tokens ?? 0) > 0"
+            :steps="item.activity ?? []" :tokens="item.tokens" />
         </div>
       </article>
       <article v-if="liveReply" class="runtime-chat-message assistant runtime-chat-live">

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
+import RuntimeTracePanel from '../RuntimeTracePanel.vue'
 import { summarizeRuntimeTrace } from '../runtimeActivity'
 import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 import {
@@ -97,6 +98,26 @@ describe('runtime chat adapter', () => {
     })))
     expect(steps.map(item => item.label)).toEqual(['理解问题', '查找公开资料', '等待你的回答'])
     expect(steps[2].state).toBe('waiting')
+  })
+
+  it('shows recorded token totals on the collapsed activity summary', async () => {
+    const steps = [{ key: 'wait', label: '等待你的回答', state: 'waiting' as const }]
+    const settled = await renderToString(h(RuntimeTracePanel, { steps, tokens: 1234 }))
+    expect(settled).toMatch(/<summary\b[^>]*>.*1,234 Tokens.*<\/summary>/)
+    expect(settled).not.toMatch(/<details\b[^>]*\sopen(?:[\s=>])/)
+    const history = await renderToString(h(RuntimeTracePanel, { steps: [], tokens: 1234 }))
+    expect(history).toContain('1,234 Tokens')
+    expect(history).not.toContain('<details')
+  })
+
+  it('hides unrecorded counts and keeps live activity focused on progress', async () => {
+    const steps = [{ key: 'route', label: '理解问题', state: 'running' as const }]
+    const renders = await Promise.all([
+      renderToString(h(RuntimeTracePanel, { steps })),
+      renderToString(h(RuntimeTracePanel, { steps, tokens: 0 })),
+      renderToString(h(RuntimeTracePanel, { steps, tokens: 1234, active: true })),
+    ])
+    for (const html of renders) expect(html).not.toContain('Tokens')
   })
 
   it('builds note and auto commands', () => {

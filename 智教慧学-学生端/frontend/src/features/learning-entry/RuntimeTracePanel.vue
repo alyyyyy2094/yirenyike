@@ -3,11 +3,14 @@ import { computed } from 'vue'
 import { Check, ChevronDown, CircleAlert } from 'lucide-vue-next'
 import type { RuntimeActivity } from './runtimeActivity'
 
-const props = defineProps<{ steps: RuntimeActivity[]; active?: boolean }>()
+const props = defineProps<{ steps: RuntimeActivity[]; active?: boolean; tokens?: number }>()
 const current = computed(() => props.steps[props.steps.length - 1])
 const summary = computed(() => props.active
   ? current.value?.state === 'running' ? `正在${current.value.label}` : current.value?.label || '正在连接工作台'
   : '处理过程')
+const tokenLabel = computed(() => !props.active && props.tokens && props.tokens > 0
+  ? `${props.tokens.toLocaleString('zh-CN')} Tokens`
+  : '')
 </script>
 
 <template>
@@ -15,6 +18,7 @@ const summary = computed(() => props.active
     <summary>
       <span v-if="active" class="activity-pulse" aria-hidden="true"></span>
       <span>{{ summary }}</span>
+      <span v-if="tokenLabel" class="activity-tokens">{{ tokenLabel }}</span>
       <ChevronDown :size="14" class="activity-caret" aria-hidden="true" />
     </summary>
     <ol aria-label="已执行的学习步骤" role="list">
@@ -30,6 +34,7 @@ const summary = computed(() => props.active
     </ol>
   </details>
   <p v-else-if="active" class="runtime-trace-connecting" role="status">正在连接工作台</p>
+  <div v-else-if="tokenLabel" class="runtime-trace activity-tokens">{{ tokenLabel }}</div>
 </template>
 
 <style scoped>
@@ -38,6 +43,7 @@ const summary = computed(() => props.active
 .runtime-trace summary { display: inline-flex; width: fit-content; max-width: 100%; align-items: center; gap: 7px; padding: 5px 0; cursor: pointer; list-style: none; }
 .runtime-trace summary::-webkit-details-marker { display: none; }
 .runtime-trace summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; border-radius: 4px; }
+.activity-tokens { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .activity-caret { opacity: .65; transition: transform .18s ease; }
 .runtime-trace[open] .activity-caret { transform: rotate(180deg); }
 .runtime-trace ol { display: grid; position: relative; width: fit-content; max-width: 100%; gap: 8px; list-style: none; margin: 6px 0 4px; padding: 0; }
