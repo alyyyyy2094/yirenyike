@@ -143,6 +143,8 @@ class RuntimeGraphState(TypedDict, total=False):
     explicit_command: bool
     pending_actions: list[dict[str, Any]]
     current_action: dict[str, Any] | None
+    plan_hints_only: bool
+    tool_history: list[str]
     partial_replies: list[str]
     hints_only: bool
 
@@ -1449,6 +1451,10 @@ class TeachingRuntime:
         payload = dict(wait_decision.get("wait_payload") or {})
         if state.get("pending_actions"):
             payload["pending_actions"] = state["pending_actions"]
+        if state.get("current_action"):
+            payload["current_action"] = state["current_action"]
+        if state.get("plan_hints_only"):
+            payload["plan_hints_only"] = True
         if state.get("hints_only"):
             payload["hints_only"] = True
         prompt = str(wait_decision.get("prompt") or "请补充继续所需的信息。")

@@ -35,6 +35,7 @@ class TeachingAction(BaseModel):
     start: str | None = Field(default=None, max_length=1)
     directed: bool | None = None
     method: str | None = Field(default=None, max_length=40, pattern=r"^[a-z0-9_]+$")
+    hints_only: bool | None = None
 
 
 class CapabilityRouteDecision(BaseModel):
@@ -46,7 +47,7 @@ class CapabilityRouteDecision(BaseModel):
     reason: str = Field(default="", max_length=300)
     needs_clarification: bool = False
     clarification: str = Field(default="", max_length=300)
-    actions: list[TeachingAction] = Field(default_factory=list, max_length=3)
+    actions: list[TeachingAction] = Field(default_factory=list, max_length=6)
     hints_only: bool = False
 
     @field_validator("reason", "clarification", mode="before")

@@ -1847,11 +1847,19 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             ("逻辑结构与存储结构这一小节", ["1.2"], []),
             ("先复习图的存储结构，再学逻辑结构与存储结构", ["6.2", "1.2"], []),
             ("复习第6章，跳过图的存储结构", ["第6章"], ["6.2"]),
+            ("先复习第6章，再复习第3章，第6章跳过6.5，今晚只有25分钟", ["第6章", "第3章"], ["6.5"]),
         ):
             with self.subTest(goal=goal):
                 plan = build_goal_plan(index, 10, [goal], summary)
                 self.assertEqual([ref.name.split()[0] for ref in scope_refs(plan.scope)], included)
                 self.assertEqual([ref.name.split()[0] for ref in plan.excluded], excluded)
+        plan = build_goal_plan(index, 10, [
+            "先复习第6章，再复习第3章，第6章跳过6.5，今晚只有25分钟",
+            "现在只有5分钟",
+        ], summary)
+        self.assertEqual([ref.name.split()[0] for ref in scope_refs(plan.scope)], ["第6章", "第3章"])
+        self.assertEqual([ref.name.split()[0] for ref in plan.excluded], ["6.5"])
+        self.assertEqual(plan.preferences, ["现在只有5分钟"])
         plan = build_goal_plan(index, 10, ["图的存储结构和逻辑结构与存储结构，选哪个？"], summary)
         self.assertEqual(plan.scope.status, "needs_clarification")
         self.assertEqual([option.name.split()[0] for option in plan.scope.options], ["6.2", "1.2"])

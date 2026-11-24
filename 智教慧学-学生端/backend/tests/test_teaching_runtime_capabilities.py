@@ -14,6 +14,7 @@ from app.core.deps import get_current_user
 from app.main import app
 from app.models import Course, KgGraph, Student
 from app.models.learning_run import LearningRun
+from app.models.teaching_runtime import LearningTurn
 from app.schemas.teaching_runtime import (
     AcceptRuntimeTurn, CreateRuntimeConversation, ResumeRuntimeWait, RuntimeCommand,
 )
@@ -43,19 +44,21 @@ class FakeCoordinator:
 
 class FakeRouter:
     def __init__(self, capability: str, confidence: float = 0.9,
-                 needs_clarification: bool = False, *, actions=(), clarification=""):
+                 needs_clarification: bool = False, *, actions=(), clarification="", hints_only=False):
         self.capability = capability
         self.confidence = confidence
         self.needs_clarification = needs_clarification
         self.actions = actions
         self.clarification = clarification
+        self.hints_only = hints_only
         self.calls = []
 
     async def route(self, **kwargs):
         self.calls.append(kwargs)
         return {"capability": self.capability, "confidence": self.confidence,
                 "reason": "fixture", "needs_clarification": self.needs_clarification,
-                "actions": list(self.actions), "clarification": self.clarification}
+                "actions": list(self.actions), "clarification": self.clarification,
+                "hints_only": self.hints_only}
 
 
 class CapabilityRegistryTests(unittest.TestCase):
@@ -430,6 +433,114 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         restored = await runtime.snapshot(101, waiting.turn_id)
         self.assertEqual(restored.wait.wait_id, waiting.wait.wait_id)
         self.assertEqual(restored.artifacts, waiting.artifacts)
+
+    async def test_four_scoped_steps_recover_original_graph_and_wait_before_explanation(self):
+        from app.services.teaching_runtime.p5.runtime import P5TeachingRuntime
+
+        router = FakeRouter("tutor", hints_only=True, actions=(
+            {"capability": "demo", "instruction": "演示关键路径和拓扑排序"},
+            {"capability": "practice", "instruction": "出一道栈题"},
+            {"capability": "tutor", "instruction": "解释答后的过程"},
+        ))
+        runtime = await self.runtime(router, runtime_class=P5TeachingRuntime)
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        waiting = await self.chat_turn(
+            runtime, chat, "scoped-plan", "先画 AOE 关键路径图 A-B(2)、A-C(3)、B-D(4)、C-D(1)，"
+            "再用同一批边画拓扑图，最后给我出一道栈题，等我答完再讲",
+        )
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        graphs = [a.data for a in waiting.artifacts if a.type == "simulate_example"]
+        self.assertEqual([g["algorithm"] for g in graphs], ["critical_path", "topological"])
+        self.assertEqual({(e["source"], e["target"]) for e in graphs[1]["graph"]["edges"]},
+                         {("A", "B"), ("A", "C"), ("B", "D"), ("C", "D")})
+        self.assertFalse(self.coordinator.payloads)
+        self.assertNotIn("先完整演示", [item.label for item in waiting.wait.options])
+        latest = await runtime.snapshot(101, waiting.turn_id)
+        self.assertEqual(latest.wait.wait_id, waiting.wait.wait_id)
+        for request_id, change in (("shorter", "现在只有5分钟"), ("new-step", "第4步改为讲栈的出栈顺序")):
+            updated = await runtime.resume_wait(
+                101, latest.wait.wait_id, ResumeRuntimeWait(request_id=request_id, answer=change),
+            )
+            latest = await runtime.run_turn(updated.turn_id, owner="cap-test")
+            self.assertEqual(latest.wait.prompt, waiting.wait.prompt)
+            self.assertFalse(self.coordinator.payloads)
+        submitted = await runtime.resume_wait(
+            101, latest.wait.wait_id, ResumeRuntimeWait(request_id="scoped-submit", answer="A"),
+        )
+        done = await runtime.run_turn(submitted.turn_id, owner="cap-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("讲解完成", done.result["response_text"])
+        self.assertEqual(self.coordinator.payloads[0]["message"], "讲栈的出栈顺序")
+        self.assertEqual(self.coordinator.payloads[0]["last_observation"]["current_step"]["number"], 4)
+
+    async def test_global_hint_does_not_allow_later_demonstration(self):
+        runtime = await self.runtime(FakeRouter("demo", actions=(
+            {"capability": "demo", "instruction": "用 A-B、B-C 从 A 演示 BFS"},
+            {"capability": "demo", "instruction": "用 A-B、A-C 从 A 演示 DFS"},
+        )))
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        result = await self.chat_turn(
+            runtime, chat, "global-hint",
+            "全程只给提示。先画 BFS 图 A-B、B-C，从 A 开始，再画 DFS 图 A-B、A-C，从 A 开始。",
+        )
+        self.assertEqual(result.status.value, "finished", result.result)
+        self.assertFalse(any(a.type == "simulate_example" for a in result.artifacts))
+        self.assertIn("队首", result.result["response_text"])
+
+    async def test_bfs_checkpoint_and_two_unassisted_variants_are_persisted(self):
+        from app.services.teaching_runtime.p4.bfs_coaching import bfs_probe
+
+        runtime = await self.runtime(FakeRouter("diagnose"))
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        waiting = await self.chat_turn(
+            runtime, chat, "bfs-coach",
+            "帮我诊断 BFS 卡在哪。无向边 A-B、A-C、B-D、C-D，从 A 开始。第 3 步队列=[C,D,D]。",
+        )
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        self.assertIn("第 3 步", waiting.result["response_text"])
+        self.assertNotIn("expected", waiting.model_dump_json())
+
+        async def answer(snapshot, key, *, choice=False):
+            command = {"selected_option" if choice else "answer": key}
+            accepted = await runtime.resume_wait(101, snapshot.wait.wait_id, ResumeRuntimeWait(
+                request_id=f"coach-{snapshot.turn_id}", **command,
+            ))
+            return await runtime.run_turn(accepted.turn_id, owner="coach")
+
+        def context(snapshot):
+            return self.db.get(LearningTurn, snapshot.turn_id, populate_existing=True)
+
+        first = (await context(waiting)).wait_payload["bfs_coaching"]
+        self.assertEqual(first["skill"], "discovery")
+        _, expected = bfs_probe(first["seed"], "discovery")
+        waiting = await answer(waiting, next(key for key in "ABCD" if key != expected), choice=True)
+        self.assertIn("菱形图", waiting.result["response_text"])
+        _, queue_answer = bfs_probe(first["seed"], "queue")
+        waiting = await answer(waiting, queue_answer, choice=True)
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        self.assertIn("独立小测 1/2", waiting.wait.prompt)
+        a = (await context(waiting)).wait_payload["bfs_coaching"]
+        waiting = await answer(waiting, "给个提示")
+        self.assertIn("这题使用了提示", waiting.result["response_text"])
+        self.assertIn("独立小测 1/2", waiting.wait.prompt)
+        b = (await context(waiting)).wait_payload["bfs_coaching"]
+        self.assertNotEqual(a["shapes"][-1], b["shapes"][-1])
+        self.assertNotEqual(b["expected"], "无")
+        self.assertNotIn('"expected"', waiting.model_dump_json())
+        waiting = await answer(waiting, b["expected"])
+        self.assertIn("独立小测 2/2", waiting.wait.prompt)
+        c = (await context(waiting)).wait_payload["bfs_coaching"]
+        self.assertEqual(len(set(c["shapes"])), len(c["shapes"]))
+        self.assertEqual(c["expected"], "无")
+        finished = await answer(waiting, "无")
+        self.assertEqual(finished.status.value, "finished", finished.result)
+        self.assertIn("两道不同结构的新题", finished.result["response_text"])
+        report = next(item.data for item in finished.artifacts if item.type == "practice_feedback")
+        self.assertEqual(report, {"independent_passed": 2, "recorded_grade": False, "skill": "discovery",
+                                  "coaching_verification": "bfs"})
 
     async def test_p5_recovery_uses_saved_instruction_and_keeps_completed_artifacts(self):
         from app.services.teaching_runtime.p5.runtime import P5TeachingRuntime

@@ -39,7 +39,7 @@ def parse_route(raw: Any, *, source: str = "llm") -> CapabilityRoute:
             usage[key] = value
     actions = raw.get("actions")
     validated = []
-    if isinstance(actions, list) and len(actions) <= 3:
+    if isinstance(actions, list) and len(actions) <= 6:
         for item in actions:
             if (not isinstance(item, dict) or not isinstance(item.get("capability"), str)
                     or item["capability"] not in CAPABILITIES or item["capability"] == "task"
@@ -52,6 +52,7 @@ def parse_route(raw: Any, *, source: str = "llm") -> CapabilityRoute:
                 "start": item.get("start") if isinstance(item.get("start"), str) else None,
                 "directed": item.get("directed") if isinstance(item.get("directed"), bool) else None,
                 "method": item["method"][:40] if isinstance(item.get("method"), str) else None,
+                "hints_only": item.get("hints_only") if isinstance(item.get("hints_only"), bool) else None,
             })
     return CapabilityRoute(
         capability=capability,  # type: ignore[arg-type]

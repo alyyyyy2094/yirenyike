@@ -114,7 +114,8 @@ TIME = re.compile(
     r"(?:\d+(?:\.\d+)?|[零一二两三四五六七八九十百半]+)\s*(?:分钟|个?小时)"
     r"\s*(?:之内|以内|以上|以下|左右|内)?"
 )
-TIME_FILLER = re.compile(r"(?:这次|本次|今天|我|可用|时间|时长|改成|改为|控制在|"
+TIME_REVISION = re.compile(r"改成|改为|缩到|缩成|只有|仅有|最多|还剩|不超过|现在|今晚")
+TIME_FILLER = re.compile(r"(?:这次|本次|今天|今晚|现在|暂时|我|可用|时间|时长|改成|改为|缩到|缩成|控制在|"
                          r"想|最好|希望|就好|即可|复习完|完成|[:：\s])*")
 ACTION = re.compile(r"手推|推演|实现|编程|编写|复习|练习|练|学习|理解|计算|算")
 CLAUSE_ACTION = re.compile(r"手推|推演|实现|编程|编写|复习|练习|练|学习|理解|计算|分析|比较|阅读|学|看|做|讲|算")
@@ -363,8 +364,12 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
                 preferences.append(part)
                 continue
             if TIME.search(part):
+                original_part = part
                 part = TIME.sub("", part).strip()
                 if TIME_FILLER.fullmatch(part):
+                    if TIME_REVISION.search(original_part):
+                        preferences = [item for item in preferences if not TIME.search(item)]
+                        preferences.append(original_part)
                     continue
             refs = _refs(index, part)
             tokens = {name for name, pattern in METHODS.items() if pattern.search(part)}
@@ -381,11 +386,21 @@ def build_goal_plan(index, course_id: int, texts: list[str], summary: GoalSummar
             if "traversal_space" in tokens:
                 tokens.discard("bfs")
                 tokens.discard("dfs")
-            if NEG.search(part) or part.endswith("除外"):
+            negation = NEG.search(part)
+            if negation or part.endswith("除外"):
                 # 对混合表达宁可追问，不能把被排除对象变成安排。
                 if re.search(r"(?:但|而|只)(?:学|练|做|复习)", part):
                     unhandled_exclusions.append(part)
                     continue
+                if negation and negation.start():
+                    target = part[negation.end():]
+                    target_refs = _refs(index, target)
+                    target_methods = {name for name in tokens if METHODS[name].search(target)}
+                    if target.strip(" ，,：:。"):
+                        refs, tokens = target_refs, target_methods
+                        prefix = part[:negation.start()].strip()
+                        if not positive and not scope_text and CHAPTER_NUMBER.search(prefix):
+                            positive.append(prefix)
                 excluded.update((ref.uid, ref) for ref in refs)
                 excluded_methods.update(tokens)
                 if not refs and not tokens:

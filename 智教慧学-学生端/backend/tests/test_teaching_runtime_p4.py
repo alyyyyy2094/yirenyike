@@ -147,6 +147,28 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((corrected.old_capacity, corrected.capacity), (4, 5))
         self.assertEqual(corrected.operations, [1, 2, 3, 4, None, 5])
 
+    async def test_same_tool_parameters_cannot_repeat_after_another_call(self):
+        def simulation(edges):
+            return {
+                "kind": "tool", "strategy": "recalculate", "rationale": "核对 BFS",
+                "action": {"name": "simulate_example", "arguments": {
+                    "algorithm": "bfs", "edges": edges, "start": "A",
+                }},
+            }
+
+        first = simulation([["A", "B"], ["A", "C"]])
+        second = simulation([["A", "B"], ["B", "C"]])
+        runtime = await self.runtime([first, second, first, first])
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        with patch.object(settings, "TEACHING_RUNTIME_COORDINATOR_MODEL_CALLS", 4):
+            accepted = await self.accept(runtime, "distinct-tool-calls")
+            snapshot = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(snapshot.status.value, "finished", snapshot.result)
+        self.assertEqual(snapshot.result["usage"]["tool_calls"], 2)
+        self.assertEqual(len([a for a in snapshot.artifacts if a.type == "simulate_example"]), 2)
+        self.assertTrue(any(a.type == "teaching_partial" for a in snapshot.artifacts))
+        self.assertIn("相同工具", self.coordinator.payloads[-1]["repair_error"])
+
     async def test_circular_queue_preflight_finishes_without_model(self):
         runtime = await self.runtime([])
         accepted = await self.accept(

@@ -49,11 +49,13 @@ import { manualAlgorithmLabel, manualAlgorithmOptions, type ManualExamplePayload
 const props = defineProps<{
   courseId: number | null
   taskContext?: RuntimeTaskContext | null
+  canStartGoal?: boolean
 }>()
 const emit = defineEmits<{
   openHistory: []
   openDiagnosis: [attemptId: string]
   taskChanged: []
+  verifyBfs: []
 }>()
 
 interface ChatMessage {
@@ -66,6 +68,7 @@ interface ChatMessage {
   linkedList?: string[] | null
   activity?: RuntimeActivity[]
   tokens?: number
+  offerBfsVerification?: boolean
   suspendedWait?: RuntimeTurnSnapshot
 }
 
@@ -291,6 +294,9 @@ function present(snapshot: RuntimeTurnSnapshot, activate = true) {
   if (isPending(snapshot)) return
   const details = {
     tools: reply.tools, activity: summarizeRuntimeTrace(reply.trace), tokens: reply.usage?.tokens,
+    offerBfsVerification: snapshot.status === 'finished' && snapshot.artifacts.some(artifact =>
+      artifact.type === 'practice_feedback' && artifact.data?.coaching_verification === 'bfs'
+      && artifact.data?.independent_passed === 2),
   }
   if (reply.waiting) {
     const text = snapshot.result?.response_text && reply.text !== reply.waitPrompt ? reply.text : ''
@@ -872,6 +878,8 @@ watch(() => props.taskContext?.attemptId, () => {
           <RuntimeMarkdown v-if="item.role === 'assistant' && item.text" :text="item.text" />
           <p v-else-if="item.role === 'user'">{{ item.text }}</p>
           <small v-if="item.meta">{{ item.meta }}</small>
+          <button v-if="item.offerBfsVerification && canStartGoal" type="button" class="runtime-chat-icon"
+            @click="emit('verifyBfs')">去做正式验证</button>
           <button v-if="item.suspendedWait && item.suspendedWait.wait?.wait_id !== waitId"
             type="button" class="runtime-chat-icon" :disabled="busy || !!waitId || !!selectedConversation?.archived_at"
             @click="activateWait(item.suspendedWait)">回到这题</button>
