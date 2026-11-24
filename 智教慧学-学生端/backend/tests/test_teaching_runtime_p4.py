@@ -357,6 +357,7 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(done.status.value, "finished", done.result)
         self.assertEqual(done.result["text"], "重试后完成。")
         self.assertEqual(len(self.coordinator.payloads), 2)
+        self.assertEqual(done.result["usage"]["model_calls"], 2)
 
     async def test_budget_exhaustion_finishes_with_partial_artifact(self):
         runtime = await self.runtime([

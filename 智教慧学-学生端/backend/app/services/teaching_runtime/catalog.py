@@ -20,7 +20,9 @@ from app.services.learning_internal_tools import (
 )
 from app.services.learning_memory import read_learning_history
 from app.services.learning_memory.trace_memory import session_summary
+from app.services.learning_materials import MaterialQuoteInput, read_chat_material, verify_quotes
 from app.services.learning_method_visuals import build_visualization
+from app.services.learning_quantitative import QuantitativeInput, analyze
 from app.services.learning_run_service import LearningRunService
 from app.services.learning_tool_service import (
     ExampleInput,
@@ -222,6 +224,28 @@ class MethodOutput(BaseModel):
     steps: list[dict[str, Any]]
 
 
+class QuantitativeOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    kind: Literal["arithmetic", "table", "expression"]
+    summary: str
+
+
+class MaterialQuoteFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quote: str
+    found: bool
+    line_start: int | None = Field(ge=1)
+    line_end: int | None = Field(ge=1)
+    occurrences: int = Field(ge=0)
+
+
+class MaterialQuoteOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_turn: str
+    source_name: str
+    findings: list[MaterialQuoteFinding]
+
+
 class TraceCompareOutput(BaseModel):
     """检查点核对结果；差异只报告首个已记录字段，不补造未记录步骤。"""
 
@@ -380,6 +404,23 @@ class DemonstrateMethodAdapter:
             raise ValueError("这个方法没有登记可核对的演示。") from None
 
 
+class QuantitativeAdapter:
+    async def __call__(self, args: QuantitativeInput, ctx: ToolContext) -> dict[str, Any]:
+        return analyze(args)
+
+
+class MaterialQuoteAdapter:
+    def __init__(self, db, turn):
+        self.db = db
+        self.turn = turn
+
+    async def __call__(self, args: MaterialQuoteInput, ctx: ToolContext) -> dict[str, Any]:
+        selected = await read_chat_material(self.db, self.turn, allow_previous=True)
+        if selected is None:
+            raise ValueError("本对话还没有可核对的附件摘录。")
+        return verify_quotes(args, *selected)
+
+
 class SimulateExampleAdapter:
     async def __call__(self, args: ExampleInput, ctx: ToolContext) -> dict[str, Any]:
         return simulate_example(args)
@@ -466,6 +507,32 @@ DEMONSTRATE_METHOD = ToolDefinition(
     read_only=True,
     guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
     timeout_seconds=8.0,
+)
+
+ANALYZE_QUANTITATIVE = ToolDefinition(
+    name="analyze_quantitative",
+    version="1.0.0",
+    description="精确复算算式、核对有限单变量有理式和定义域，或换算同一物理量的单位并统计观测值。",
+    scope=ToolScope.PUBLIC_CATALOG,
+    input_model=QuantitativeInput,
+    output_model=QuantitativeOutput,
+    read_only=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=5.0,
+)
+
+VERIFY_MATERIAL_QUOTES = ToolDefinition(
+    name="verify_material_quotes",
+    version="1.0.0",
+    description="逐字核对同会话附件摘录的引文，返回摘录行号和出现次数。",
+    scope=ToolScope.CURRENT_STUDENT_COURSE,
+    input_model=MaterialQuoteInput,
+    output_model=MaterialQuoteOutput,
+    read_only=True,
+    requires_student=True,
+    requires_course=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=5.0,
 )
 
 COMPARE_TRACE = ToolDefinition(
@@ -585,6 +652,7 @@ def build_readonly_executor(
     history_port: Any | None = None,
     review_port: Any | None = None,
     study_plan_port: Any | None = None,
+    material_quote_adapter: ToolAdapter | None = None,
 ) -> ToolExecutor:
     """P3 生产只读目录：所有动作共用同一执行器、授权和错误分型。"""
     definitions: dict[str, tuple[ToolDefinition, ToolAdapter]] = {
@@ -592,6 +660,7 @@ def build_readonly_executor(
         FIND_EXERCISE.name: (FIND_EXERCISE, FindExerciseAdapter()),
         SIMULATE_EXAMPLE.name: (SIMULATE_EXAMPLE, SimulateExampleAdapter()),
         DEMONSTRATE_METHOD.name: (DEMONSTRATE_METHOD, DemonstrateMethodAdapter()),
+        ANALYZE_QUANTITATIVE.name: (ANALYZE_QUANTITATIVE, QuantitativeAdapter()),
         COMPARE_TRACE.name: (COMPARE_TRACE, CompareTraceAdapter()),
         READ_LEARNING_EVIDENCE.name: (READ_LEARNING_EVIDENCE, LearningEvidenceAdapter(evidence_port)),
     }
@@ -605,4 +674,6 @@ def build_readonly_executor(
         definitions[READ_REVIEW_DUE.name] = (READ_REVIEW_DUE, PortAdapter(review_port))
     if study_plan_port is not None:
         definitions[READ_STUDY_PLAN.name] = (READ_STUDY_PLAN, PortAdapter(study_plan_port))
+    if material_quote_adapter is not None:
+        definitions[VERIFY_MATERIAL_QUOTES.name] = (VERIFY_MATERIAL_QUOTES, material_quote_adapter)
     return ToolExecutor(definitions)

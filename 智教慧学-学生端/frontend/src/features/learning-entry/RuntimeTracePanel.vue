@@ -19,6 +19,7 @@ defineProps<{
     </ol>
     <p v-if="usage" class="runtime-trace-usage">
       模型 {{ usage.model_calls }} 次 · 工具 {{ usage.tool_calls }} 次 · 专家 {{ usage.expert_calls }} 次
+      <span v-if="usage.route_calls"> · 路由 {{ usage.route_calls }} 次</span>
       <span v-if="usage.tokens"> · {{ usage.tokens }} tokens</span>
     </p>
   </details>

@@ -47,6 +47,7 @@ from app.services.teaching_runtime.catalog import (
     ExistingReviewDuePort,
     ExistingStudyPlanPort,
     ExistingVisibleSourcePort,
+    MaterialQuoteAdapter,
     build_readonly_executor,
 )
 from app.services.teaching_runtime.capabilities import (
@@ -693,7 +694,8 @@ class TeachingRuntime:
             raise problem(404, ErrorCode.NOT_FOUND, "等待不存在或已删除")
         # 先查同 request_id 的恢复回合，保证重试不重复消费等待。
         conversation_id = turn.conversation_id
-        resume_digest = canonical_hash({"wait_id": wait_id, **body.model_dump(mode="json")})
+        resume_input = {"wait_id": wait_id, **body.model_dump(mode="json")}
+        resume_digest = canonical_hash(resume_input)
         existing = (await self.db.execute(
             select(LearningTurn).where(
                 LearningTurn.stu_id == student,
@@ -702,8 +704,13 @@ class TeachingRuntime:
             )
         )).scalars().first()
         if existing is not None:
+            valid_revisions = (None, int(turn.revision or 0))
+            same_payload = body.expected_revision in valid_revisions and existing.payload_hash in {
+                canonical_hash({**resume_input, "expected_revision": revision})
+                for revision in valid_revisions
+            }
             if (existing.wait_payload and existing.wait_payload.get("resume_from") == wait_id
-                    and existing.payload_hash == resume_digest):
+                    and same_payload):
                 return RuntimeWaitResumed(
                     conversation_id=existing.conversation_id, turn_id=existing.id,
                     previous_turn_id=turn.id, wait_id=wait_id, status=TurnStatus(existing.status),
@@ -1514,6 +1521,7 @@ class TeachingRuntime:
             history_port=ExistingLearningHistoryPort(self.db, state["student_id"]),
             review_port=ExistingReviewDuePort(self.db, state["student_id"]),
             study_plan_port=ExistingStudyPlanPort(self.db, state["student_id"]),
+            material_quote_adapter=MaterialQuoteAdapter(self.db, turn),
         )
         call = ToolCall(
             tool_call_id=str(decision.get("tool_call_id") or f"call-{uuid4().hex[:16]}"),
@@ -1529,7 +1537,10 @@ class TeachingRuntime:
             return {**state, "phase": "tool_done", "tool_error": error, "steps": int(state.get("steps", 0)) + 1}
         data = result.data or {}
         text, artifact = self._artifact(name, data, state, decision)
-        await self._event(turn, "tool_finished", {"name": name, "duration_ms": result.duration_ms}, commit=False)
+        await self._event(turn, "tool_finished", {
+            "name": name, "duration_ms": result.duration_ms,
+            "source_count": 1 if name == "read_visible_source" else len(data.get("sources") or []),
+        }, commit=False)
         await self._event(turn, "artifact_validated", {
             "artifact_id": artifact["artifact_id"], "type": artifact["type"],
             "status": artifact["status"], "data": artifact.get("data", {}),
@@ -1579,6 +1590,12 @@ class TeachingRuntime:
             text = f"找到 {len(exercises)} 条题库记录和 {len(collections)} 个外部练习入口。"
         elif name == "demonstrate_method":
             text = f"用一道固定例子演示{data.get('label', '')}。\n\n{data.get('summary', '')}"
+        elif name == "analyze_quantitative":
+            text = str(data.get("summary") or "")
+        elif name == "verify_material_quotes":
+            source_refs.append(f"attachment:{data['source_turn']}")
+            found = sum(item["found"] for item in data["findings"])
+            text = f"在附件摘录中逐字核对了 {len(data['findings'])} 条引文，其中 {found} 条能定位。"
         elif name == "simulate_example":
             feedback = data.get("feedback")
             feedback_text = ""

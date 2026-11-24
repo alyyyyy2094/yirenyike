@@ -146,8 +146,12 @@ def search_references(raw_query: str, section_code: str = "") -> dict:
          "publisher": "OpenDSA · Virginia Tech", "language": "英文"}
         for page in pages for title, original, url, guide in [_REFERENCES[page]]
     ]
-    if section_code or not sources or "中文" in query or "汉语" in query:
-        sources = public_references(query, section_code) or sources
+    chinese = "中文" in query or "汉语" in query
+    if section_code or not sources or chinese:
+        selected = public_references(query, section_code)
+        if chinese and not selected:
+            return {"sources": [], "clarification": "当前目录没有匹配的中文资料。可以补充小节名，或改查英文资料。"}
+        sources = selected or sources
     if not sources and not (other_graph or other_traversal):
         if graph_context:
             return {"sources": [], "clarification": "你想了解图的基本概念，还是从一个顶点出发的访问顺序？"}

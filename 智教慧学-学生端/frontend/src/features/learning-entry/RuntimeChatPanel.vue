@@ -28,7 +28,7 @@ import {
 } from './runtimeChat'
 import { fetchOcrResultText, getOcrTaskStatus, submitOcrTask } from '@/api/ocr'
 import { useDocumentLimits } from '@/composables/useDocumentLimits'
-import { getMethod, listMethods, type MethodDetail, type MethodSummary } from '@/api/learningMethods'
+import type { MethodDetail } from '@/api/learningMethods'
 import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vue'
 import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
@@ -36,7 +36,6 @@ import LinkedListVisual from '@/features/learning-runs/LinkedListVisual.vue'
 import GraphCanvas from '@/features/learning-runs/GraphCanvas.vue'
 import TreeCanvas from '@/features/learning-runs/TreeCanvas.vue'
 import StructureTableEditor from '@/features/learning-runs/StructureTableEditor.vue'
-import RandomExampleCard from '@/features/learning-runs/RandomExampleCard.vue'
 import type { VisualSpec } from '@/api/learningExamples'
 import MasteryStageView from '@/features/learning-runs/MasteryStageView.vue'
 import RuntimeWaitCard from './RuntimeWaitCard.vue'
@@ -101,6 +100,7 @@ const draft = ref('')
 const material = ref<RuntimeMaterial | null>(null)
 const materialStatus = ref('')
 const materialBusy = ref(false)
+const pdfSelection = ref<{ file: File; start: number | string; end: number | string } | null>(null)
 const { fileError } = useDocumentLimits()
 const kind = ref<RuntimeChatKind>('auto')
 const capabilityState = ref<Record<string, unknown>>({})
@@ -154,58 +154,6 @@ const submitReady = computed(() => {
   if (submitOptions.value.length) return !!submitChoice.value
   return !!submitText.value.trim()
 })
-const methodChoices = ref<MethodSummary[]>([])
-const methodChoice = ref('')
-const methodLoading = ref(false)
-const methodError = ref('')
-const methodsLoaded = ref(false)
-const methodGroups = computed(() => {
-  const groups: Record<string, MethodSummary[]> = {}
-  for (const item of methodChoices.value) {
-    ;(groups[item.section_code] ||= []).push(item)
-  }
-  return Object.entries(groups).map(([section, items]) => ({ section, items }))
-})
-
-function chooseDefaultMethod() {
-  const preferred = props.taskContext?.methods ?? []
-  const found = preferred.find(method => methodChoices.value.some(item => item.method === method))
-  methodChoice.value = found || methodChoices.value[0]?.method || ''
-}
-
-async function loadMethods() {
-  if (methodsLoaded.value || methodLoading.value) return
-  methodLoading.value = true
-  methodError.value = ''
-  try {
-    methodChoices.value = (await listMethods()).methods
-    methodsLoaded.value = true
-    chooseDefaultMethod()
-  } catch (cause) {
-    methodError.value = cause instanceof Error ? cause.message : '加载方法目录失败'
-  } finally {
-    methodLoading.value = false
-  }
-}
-
-async function showMethod(method: string) {
-  if (!method || methodLoading.value) return
-  methodLoading.value = true
-  methodError.value = ''
-  try {
-    const detail = await getMethod(method)
-    add('assistant', detail.summary || detail.description, '方法演示', null, detail)
-  } catch (cause) {
-    methodError.value = cause instanceof Error ? cause.message : '加载方法演示失败'
-  } finally {
-    methodLoading.value = false
-  }
-}
-
-function onMethodToggle(event: Event) {
-  if ((event.target as HTMLDetailsElement).open) void loadMethods()
-}
-
 async function runManual(payload: ManualExamplePayload) {
   if (payload.linkedList) {
     add(
@@ -260,6 +208,19 @@ function isPending(snapshot: RuntimeTurnSnapshot) {
   return snapshot.status === 'accepted' || snapshot.status === 'running'
 }
 
+const toolProgress: Record<string, string> = {
+  read_visible_source: '正在读取课程教材',
+  find_reference: '正在查公开资料',
+  find_exercise: '正在查可用练习',
+  simulate_example: '正在演算步骤',
+  demonstrate_method: '正在演示方法',
+  analyze_quantitative: '正在复算数据',
+  compare_trace: '正在核对步骤',
+  read_learning_evidence: '正在查本人学习证据',
+  read_review_due: '正在查到期复习',
+  verify_material_quotes: '正在逐字核对引文',
+}
+
 async function waitForTurn(turnId: string, expectedScope: number): Promise<RuntimeTurnSnapshot> {
   const controller = new AbortController()
   currentStream?.abort()
@@ -276,7 +237,8 @@ async function waitForTurn(turnId: string, expectedScope: number): Promise<Runti
         const cursor = Math.max(snapshot.event_floor || 0, attempt ? snapshot.last_event_seq : 0)
         await streamRuntimeEvents(turnId, cursor, (event) => {
           if (expectedScope !== scopeVersion) return
-          if (event.type === 'tool_started') lastStatus.value = '正在查询或演算'
+          if (event.type === 'tool_started') lastStatus.value = toolProgress[String(event.data?.name)] || '正在查询'
+          if (event.type === 'tool_finished') lastStatus.value = '正在整理结果'
           if (event.type === 'turn_started') lastStatus.value = '正在处理'
           if (event.execution_id) activeExecution.value = event.execution_id
         }, controller.signal)
@@ -441,7 +403,6 @@ async function chooseMaterial(event: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file || materialBusy.value || busy.value || waitId.value) return
-  const sourceScope = scopeVersion
   const extension = file.name.split('.').pop()?.toLowerCase()
   const kind: RuntimeMaterial['kind'] | undefined = extension === 'csv' ? 'csv'
     : extension === 'txt' || extension === 'md' ? 'text'
@@ -451,8 +412,34 @@ async function chooseMaterial(event: Event) {
     materialStatus.value = '支持文本、Markdown、CSV、PDF 和 PNG、JPEG、WebP 图片。'
     return
   }
+  if (kind === 'pdf_ocr') {
+    pdfSelection.value = { file, start: 1, end: 1 }
+    materialStatus.value = ''
+    return
+  }
+  pdfSelection.value = null
+  await readMaterial(file, kind)
+}
+
+async function readPdfSelection() {
+  const selection = pdfSelection.value
+  if (!selection || materialBusy.value || busy.value || waitId.value) return
+  const start = Number(selection.start)
+  const end = selection.end === '' ? -1 : Number(selection.end)
+  if (!Number.isSafeInteger(start) || start < 1 || !Number.isSafeInteger(end) || (end !== -1 && end < start)) {
+    materialStatus.value = '请填有效的起止页，留空结束页可读到末页。'
+    return
+  }
+  pdfSelection.value = null
+  await readMaterial(selection.file, 'pdf_ocr', start, end)
+}
+
+async function readMaterial(file: File, kind: RuntimeMaterial['kind'], start = 1, end = 1) {
+  const sourceScope = scopeVersion
   materialBusy.value = true
   materialStatus.value = '正在读取附件…'
+  const pageLabel = end === start ? `第 ${start} 页` : `第 ${start} 页至${end < 0 ? '末页' : `第 ${end} 页`}`
+  const location = kind === 'pdf_ocr' ? ' · ' + pageLabel : ''
   try {
     let extracted: string
     if (kind === 'text' || kind === 'csv') {
@@ -461,16 +448,21 @@ async function chooseMaterial(event: Event) {
     } else {
       const problem = fileError(file)
       if (problem) throw new Error(problem)
-      materialStatus.value = kind === 'pdf_ocr' ? '正在识别 PDF 的第一页…' : '正在识别题图…'
+      materialStatus.value = kind === 'pdf_ocr' ? `正在识别 PDF ${pageLabel}…` : '正在识别题图…'
       const task = await submitOcrTask([file], {
-        lang: 'ch', formula_enable: true, table_enable: true, start_page_id: 0, end_page_id: 0,
+        lang: 'ch', formula_enable: true, table_enable: true, start_page_id: start - 1,
+        end_page_id: end < 0 ? -1 : end - 1,
       })
-      const deadline = Date.now() + 120000
+      const deadline = Date.now() + (kind === 'pdf_ocr' ? 300000 : 120000)
       while (true) {
         if (sourceScope !== scopeVersion) return
         const result = await getOcrTaskStatus(task.task_id)
+        if (sourceScope !== scopeVersion) return
         if (result.status === 'failed') throw new Error(result.error || '识别失败，可以粘贴题面。')
         if (result.status === 'completed') break
+        if (kind === 'pdf_ocr' && result.total_batches) {
+          materialStatus.value = `正在识别 ${pageLabel}，已完成 ${result.completed_batches ?? 0}/${result.total_batches} 批。`
+        }
         if (Date.now() >= deadline) throw new Error('识别超时，可以粘贴题面继续。')
         await new Promise(resolve => window.setTimeout(resolve, 2000))
       }
@@ -478,7 +470,8 @@ async function chooseMaterial(event: Event) {
     }
     if (sourceScope !== scopeVersion) return
     if (!extracted) throw new Error('附件里没有读到文字。')
-    material.value = { kind, name: file.name.replace(/[\r\n]/g, ' ').slice(0, 120), text: extracted.slice(0, 6000) }
+    const name = file.name.replace(/[\r\n]/g, ' ').slice(0, 120 - location.length) + location
+    material.value = { kind, name, text: extracted.slice(0, 6000) }
     materialStatus.value = extracted.length > 6000
       ? '仅载入前 6000 字，请检查范围后发送。'
       : '请核对摘录，尤其是公式、符号和表格。'
@@ -504,22 +497,6 @@ async function runVisual(payload: {
   await runCommand(
     { kind: 'auto', arguments: {} }, label, false,
     payload.spec as unknown as Record<string, unknown>, payload.mode,
-  )
-}
-
-function practiceExample(example: { example_id: string; title: string }) {
-  void runCommand(
-    { kind: 'auto', arguments: {} },
-    `练习随机示例：${example.title}（${example.example_id}）`,
-    false, null, 'practice', example.example_id,
-  )
-}
-
-function demoExample(example: { example_id: string; title: string }) {
-  void runCommand(
-    { kind: 'auto', arguments: {} },
-    `演示随机示例：${example.title}（${example.example_id}）`,
-    false, null, 'demo', example.example_id,
   )
 }
 
@@ -619,6 +596,7 @@ function reset() {
   activeExecution.value = null
   pendingRequest = null
   material.value = null
+  pdfSelection.value = null
   materialStatus.value = ''
   materialBusy.value = false
   lastStatus.value = ''
@@ -836,13 +814,7 @@ onBeforeUnmount(() => {
 watch([() => props.courseId, () => auth.sessionVersion], () => {
   initializeConversation()
   formalEnabled.value = false
-  methodChoices.value = []
-  methodsLoaded.value = false
-  methodChoice.value = ''
   void loadFormalRollout()
-})
-watch(() => props.taskContext?.methods?.join(','), () => {
-  if (methodsLoaded.value) chooseDefaultMethod()
 })
 watch(() => props.taskContext?.attemptId, () => {
   formalPending.value = ''
@@ -921,6 +893,15 @@ watch(() => props.taskContext?.attemptId, () => {
                 <div v-if="source.guide">{{ source.guide }}</div>
               </li>
             </ul>
+            <ul v-if="item.tool.quotes?.length" class="runtime-chat-sources">
+              <li v-for="entry in item.tool.quotes" :key="entry.quote">
+                <q>{{ entry.quote }}</q>
+                <span v-if="entry.found && entry.lineStart !== null">
+                  · 摘录第 {{ entry.lineStart }}<template v-if="entry.lineEnd !== entry.lineStart">–{{ entry.lineEnd }}</template> 行
+                </span>
+                <span v-else> · 摘录中未找到</span>
+              </li>
+            </ul>
             <div v-if="item.tool?.type === 'simulate_example' && item.tool.raw" class="runtime-chat-drawing">
               <ShortestPathDrawing v-if="item.tool.graph && item.tool.trace?.length" :graph="item.tool.graph" :trace="item.tool.trace" />
               <ExampleVisual v-else :algorithm="item.tool.algorithm || 'example'" :data="item.tool.raw" compact />
@@ -960,6 +941,13 @@ watch(() => props.taskContext?.attemptId, () => {
 
     <div class="runtime-chat-dock">
       <form class="runtime-chat-composer" @submit.prevent="send">
+        <div v-if="pdfSelection" class="runtime-pdf-range">
+          <span>{{ pdfSelection.file.name }}</span>
+          <label>起始页 <input v-model.number="pdfSelection.start" type="number" min="1"></label>
+          <label>结束页 <input v-model.number="pdfSelection.end" type="number" min="1" placeholder="末页"></label>
+          <button type="button" @click="readPdfSelection">识别</button>
+          <button type="button" @click="pdfSelection = null">取消</button>
+        </div>
         <div v-if="material" class="runtime-material">
           <label for="runtime-material-excerpt">{{ material.name }}</label>
           <button type="button" class="runtime-chat-icon" @click="material = null; materialStatus = ''">移除</button>
@@ -980,9 +968,9 @@ watch(() => props.taskContext?.attemptId, () => {
         </div>
       </form>
 
-      <div v-if="props.taskContext" class="runtime-chat-tools">
-        <details class="runtime-tool runtime-task">
-          <summary>当前任务</summary>
+      <div v-if="courseId" class="runtime-chat-tools">
+        <details v-if="props.taskContext" class="runtime-tool runtime-task">
+          <summary>学习进度</summary>
           <div class="runtime-tool-body">
             <p class="runtime-task-goal">
               <strong>{{ props.taskContext.goal }}</strong>
@@ -995,34 +983,17 @@ watch(() => props.taskContext?.attemptId, () => {
               <button type="button" :disabled="!props.taskContext.attemptId" @click="openDiagnosis">打开诊断</button>
               <button type="button" @click="openHistory">打开任务历史</button>
             </div>
-            <small>只读动作或任务历史/诊断；正式写入在“更多任务操作”中。</small>
             <MasteryStageView :capability="String(capabilityState.capability || 'tutor')"
               :strategy="lastStrategy" />
-          </div>
-        </details>
-
-        <details class="runtime-tool runtime-history">
-          <summary>学习历史</summary>
-          <div class="runtime-tool-body">
-            <LearningHistoryPanel :course-id="courseId" />
-          </div>
-        </details>
-
-        <details class="runtime-tool runtime-random">
-          <summary>随机示例</summary>
-          <div class="runtime-tool-body">
-            <RandomExampleCard
-              :method="props.taskContext.methods?.[0] || undefined"
-              :capability="'practice'"
-              :disabled="busy"
-              @practice="practiceExample"
-              @demo="demoExample"
-            />
+            <details>
+              <summary>学习历史</summary>
+              <LearningHistoryPanel :course-id="courseId" />
+            </details>
           </div>
         </details>
 
         <details class="runtime-tool runtime-canvas">
-          <summary>画布/表格输入</summary>
+          <summary>添加图或表</summary>
           <div class="runtime-tool-body">
             <div class="runtime-canvas-tabs" role="tablist" aria-label="输入原语">
               <button type="button" role="tab" :aria-selected="canvasTab === 'graph'" @click="canvasTab = 'graph'">图</button>
@@ -1032,41 +1003,17 @@ watch(() => props.taskContext?.attemptId, () => {
             <GraphCanvas v-if="canvasTab === 'graph'" :disabled="busy" @submit="runVisual" />
             <TreeCanvas v-else-if="canvasTab === 'tree'" :disabled="busy" @submit="runVisual" />
             <StructureTableEditor v-else :disabled="busy" @submit="runVisual" />
+            <details>
+              <summary>用表单输入演算数据</summary>
+              <ManualExampleForm :disabled="busy" @submit="runManual" />
+            </details>
           </div>
         </details>
 
-        <details class="runtime-tool runtime-methods" @toggle="onMethodToggle">
-          <summary>方法演示</summary>
-          <div class="runtime-tool-body">
-            <p class="runtime-method-hint">选择方法查看确定性步骤与图示（P6 26 个方法）。</p>
-            <div class="runtime-method-row">
-              <select v-model="methodChoice" :disabled="methodLoading" aria-label="选择方法">
-                <optgroup v-for="group in methodGroups" :key="group.section" :label="group.section">
-                  <option v-for="item in group.items" :key="item.method" :value="item.method">{{ item.label }}</option>
-                </optgroup>
-              </select>
-              <button type="button" :disabled="methodLoading || !methodChoice" @click="showMethod(methodChoice)">
-                {{ methodLoading ? '加载中…' : '查看演示' }}
-              </button>
-            </div>
-            <p v-if="methodError" class="runtime-method-error" role="alert">{{ methodError }}</p>
-          </div>
-        </details>
-
-        <details class="runtime-tool runtime-manual">
-          <summary>手动演算</summary>
-          <div class="runtime-tool-body">
-            <ManualExampleForm :disabled="busy" @submit="runManual" />
-          </div>
-        </details>
-
-        <details class="runtime-tool runtime-formal">
+        <details v-if="props.taskContext && formalEnabled" class="runtime-tool runtime-formal">
           <summary>更多任务操作</summary>
           <div class="runtime-tool-body">
-            <p v-if="!formalEnabled" class="runtime-formal-off">
-              正式命令未启用（需 `TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED=true`）；当前只能走旧活动按钮。
-            </p>
-            <template v-else>
+            <template>
               <div class="runtime-task-actions">
                 <button
                   v-for="item in formalActions"
@@ -1183,7 +1130,6 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-tool-body { max-height: min(46vh, 390px); overflow: auto; padding: 2px 12px 10px; }
 .runtime-formal[open] { border-color: var(--orange); background: var(--bg-secondary); }
 .runtime-formal > summary { color: var(--orange); }
-.runtime-formal-off { margin: 8px 0; color: var(--text-secondary); font-size: 12px; }
 .runtime-submit { display: grid; gap: 8px; margin: 8px 0; padding: 8px; border-radius: 8px; background: var(--bg-secondary); font-size: 12px; }
 .runtime-submit p { margin: 0; color: var(--text-secondary); }
 .runtime-submit label { display: grid; gap: 4px; }
@@ -1210,6 +1156,9 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-sources li + li { margin-top: 6px; }
 .runtime-chat-sources a { color: var(--color-primary); text-decoration: underline; }
 .runtime-material { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.runtime-pdf-range { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; }
+.runtime-pdf-range > span { flex-basis: 100%; overflow-wrap: anywhere; }
+.runtime-pdf-range input { width: 5em; color: inherit; background: var(--bg-secondary); }
 .runtime-material textarea { grid-column: 1 / -1; width: 100%; color: inherit; background: var(--bg-secondary); }
 .runtime-material-status { margin: 0 0 6px; color: var(--text-secondary); font-size: 12px; }
 .runtime-chat-attachment {
@@ -1221,12 +1170,6 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-attachment input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: inherit; }
 .runtime-chat-drawing { flex: 1 1 100%; min-width: 0; }
 .runtime-chat-method { margin-top: 8px; min-width: 0; }
-.runtime-method-hint { margin: 0 0 6px; color: var(--text-secondary); font-size: 11.5px; }
-.runtime-method-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.runtime-method-row select { min-width: 0; flex: 1 1 220px; padding: 6px 8px; border: 1px solid var(--bg-divider); border-radius: 7px; background: var(--bg-content); color: inherit; font-size: 12px; }
-.runtime-method-row button { padding: 6px 10px; border: 1px solid var(--bg-divider); border-radius: 7px; background: transparent; color: inherit; font-size: 12px; }
-.runtime-method-row button:disabled { opacity: .45; }
-.runtime-method-error { margin: 6px 0 0; color: var(--red); font-size: 11.5px; }
 .runtime-chat-error { color: var(--red); font-size: 13px; }
 .runtime-chat-wait { border-left: 3px solid var(--orange); padding-left: 10px; margin: 8px 0; }
 .runtime-chat-row { display: flex; gap: 8px; }

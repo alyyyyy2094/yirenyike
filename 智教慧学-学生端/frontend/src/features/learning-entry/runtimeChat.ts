@@ -46,6 +46,7 @@ export interface RuntimeToolResult {
   stepCount?: number
   sourceCount?: number
   links?: Array<{ url: string; title: string; publisher: string; guide: string }>
+  quotes?: Array<{ quote: string; found: boolean; lineStart: number | null; lineEnd: number | null }>
   exerciseCount?: number
   runCount?: number
   status?: string
@@ -158,6 +159,8 @@ const toolLabels: Record<string, string> = {
   find_reference: '公开资料',
   find_exercise: '练习题型',
   demonstrate_method: '方法演示',
+  analyze_quantitative: '数据复算',
+  verify_material_quotes: '引文核对',
   simulate_example: '确定性演算',
   compare_trace: '步骤核对',
   list_resumable_runs: '可续接任务',
@@ -172,6 +175,15 @@ function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
   const graph = data.graph && typeof data.graph === 'object' ? data.graph as ShortestGraph : undefined
   const trace = data.algorithm === 'shortest_path' && Array.isArray(data.steps)
     ? data.steps as ShortestStep[] : undefined
+  const quotes = artifact.type === 'verify_material_quotes' && Array.isArray(data.findings)
+    ? data.findings
+      .filter(item => item && typeof item.quote === 'string' && typeof item.found === 'boolean')
+      .map(item => ({
+        quote: item.quote as string, found: item.found as boolean,
+        lineStart: typeof item.line_start === 'number' ? item.line_start : null,
+        lineEnd: typeof item.line_end === 'number' ? item.line_end : null,
+      }))
+    : undefined
   const links = new Map<string, NonNullable<RuntimeToolResult['links']>[number]>()
   for (const result of artifacts) {
     const keys = result.type === 'find_reference' ? ['sources']
@@ -194,11 +206,13 @@ function artifactTool(snapshot: RuntimeTurnSnapshot): RuntimeToolResult | null {
     type: artifact.type,
     label: toolLabels[artifact.type],
     sectionName: typeof data.section_name === 'string' ? data.section_name : undefined,
-    title: typeof data.title === 'string' ? data.title : undefined,
+    title: typeof data.title === 'string' ? data.title
+      : typeof data.source_name === 'string' ? data.source_name : undefined,
     algorithm: typeof data.algorithm === 'string' ? data.algorithm : undefined,
     stepCount: steps,
     sourceCount: Array.isArray(data.sources) ? data.sources.length : undefined,
     ...(links.size ? { links: [...links.values()] } : {}),
+    ...(quotes?.length ? { quotes } : {}),
     exerciseCount: Array.isArray(data.exercises) ? data.exercises.length : undefined,
     runCount: Array.isArray(data.runs) ? data.runs.length : undefined,
     status: typeof data.status === 'string' ? data.status : undefined,

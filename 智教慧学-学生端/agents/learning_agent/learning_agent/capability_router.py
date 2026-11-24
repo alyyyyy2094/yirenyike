@@ -49,7 +49,7 @@ class CapabilityRouteDecision(BaseModel):
     actions: list[TeachingAction] = Field(default_factory=list, max_length=3)
     hints_only: bool = False
 
-    @field_validator("reason", mode="before")
+    @field_validator("reason", "clarification", mode="before")
     @classmethod
     def none_to_text(cls, value):
         return "" if value is None else value

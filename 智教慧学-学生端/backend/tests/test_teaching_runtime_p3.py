@@ -119,6 +119,12 @@ class TeachingRuntimeP3Tests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertTrue(duplicate.idempotent)
         self.assertEqual(duplicate.turn_id, resumed.turn_id)
+        with self.assertRaises(Exception) as changed_answer:
+            await runtime.resume_wait(
+                101, waiting.wait.wait_id,
+                ResumeRuntimeWait(request_id="resume-1", answer="DFS"),
+            )
+        self.assertEqual(changed_answer.exception.detail["code"], "CONFLICT_REQUEST_REPLAY")
 
     async def test_resume_inherits_runtime_version_from_wait_turn(self):
         runtime = await self.runtime()

@@ -223,6 +223,27 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("起点：C", data["description"])
         self.assertEqual(data["steps"][0]["queue"], ["C"])
 
+    async def test_explanation_requested_after_an_answer_survives_the_wait(self):
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        start = await self.accept(
+            runtime, request_id="grade-first", run_id=None, section_uid=None, conversation_id=chat.id,
+            capability="auto", message="出一道 2.2 小节的题，等我答完再讲下标约定。",
+        )
+        waiting = await runtime.run_turn(start.turn_id, owner="cap-test")
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        self.assertFalse(self.coordinator.payloads)
+        option = waiting.wait.options[0].id
+        resumed = await runtime.resume_wait(
+            101, waiting.wait.wait_id, ResumeRuntimeWait(request_id="grade-first-answer", selected_option=option),
+        )
+        done = await runtime.run_turn(resumed.turn_id, owner="cap-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("讲解完成。", done.result["response_text"])
+        self.assertTrue(any(item.type == "practice_feedback" for item in done.artifacts))
+        self.assertEqual(self.coordinator.payloads[0]["message"], "讲下标约定")
+
     async def test_model_clarification_asks_about_the_graph_without_mode_options(self):
         question = "这张图从 A 和 B 都能开始。题目指定了哪个起点？"
         runtime = await self.runtime(FakeRouter("tutor", needs_clarification=True, clarification=question))
@@ -244,6 +265,36 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
             message="用无向边 A-B、A-C、B-D、C-D，从 A 开始做 BFS，只给我提示。",
         )
         done = await runtime.run_turn(turn.turn_id, owner="cap-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("队首", done.result["response_text"])
+        self.assertFalse(any(item.type == "simulate_example" for item in done.artifacts))
+
+    async def test_hint_request_without_original_problem_does_not_start_an_unrelated_exercise(self):
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        turn = await self.accept(
+            runtime, request_id="hint-without-problem", run_id=None, section_uid=None, conversation_id=chat.id,
+            capability="auto", message="我先自己试试看，可以只提示我第一步吗？",
+        )
+        done = await runtime.run_turn(turn.turn_id, owner="cap-test")
+        self.assertEqual(done.capability, "tutor")
+        self.assertEqual(self.coordinator.payloads[-1]["permissions"]["answer_permission"], "hints_only")
+        self.assertIsNone(done.wait)
+
+    async def test_start_correction_with_hint_constraint_keeps_the_graph_without_demonstrating(self):
+        runtime = await self.runtime()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, conversation_id=chat.id, request_id="missing-graph-start",
+            message="给 A-B、B-C 演示 BFS。",
+            command=RuntimeCommand(kind="simulate_example", arguments={"algorithm": "bfs", "edges": [["A", "B"], ["B", "C"]]}),
+        ))
+        waiting = await runtime.run_turn(accepted.turn_id, owner="cap-test")
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        resume = await runtime.resume_wait(
+            101, waiting.wait.wait_id, ResumeRuntimeWait(request_id="graph-start-and-hint", answer="B，但先别给答案。"),
+        )
+        done = await runtime.run_turn(resume.turn_id, owner="cap-test")
         self.assertEqual(done.status.value, "finished", done.result)
         self.assertIn("队首", done.result["response_text"])
         self.assertFalse(any(item.type == "simulate_example" for item in done.artifacts))
@@ -324,6 +375,31 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
             )
             await runtime.run_turn(follow.turn_id, owner="cap-test")
             self.assertEqual("learner_material" in self.coordinator.payloads[-1]["last_observation"], index == 0)
+
+    async def test_quote_tool_locates_original_excerpt_lines_and_marks_absent_quotes(self):
+        runtime = await self.runtime()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        self.coordinator.decide = AsyncMock(side_effect=[
+            (TeachingDecision.model_validate({
+                "kind": "tool", "strategy": "explain", "action": {
+                    "name": "verify_material_quotes", "arguments": {"quotes": ["见月色。", "登高望远。"]},
+                },
+            }), {}),
+            (TeachingDecision.model_validate({"kind": "respond", "strategy": "explain", "reply": "逐句核对完成。"}), {}),
+        ])
+        turn = await self.accept(
+            runtime, request_id="quotes", run_id=None, section_uid=None, conversation_id=chat.id,
+            capability="auto", message="核对附件中的两处引文。",
+            material={"kind": "text", "name": "合成文字.txt", "text": "入院门。\n见月色。\n归屋。"},
+        )
+        done = await runtime.run_turn(turn.turn_id, owner="cap-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        artifact = next(item for item in done.artifacts if item.type == "verify_material_quotes")
+        self.assertIn(f"attachment:{turn.turn_id}", artifact.source_refs)
+        first, second = artifact.data["findings"]
+        self.assertEqual((first["found"], first["line_start"], first["line_end"]), (True, 2, 2))
+        self.assertEqual((second["found"], second["line_start"]), (False, None))
 
     async def test_all_curriculum_sections_and_method_names_reach_their_runtime_artifacts(self):
         from app.services.learning_goal_focus import METHOD_NAMES

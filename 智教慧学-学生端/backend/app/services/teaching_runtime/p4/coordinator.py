@@ -45,10 +45,13 @@ def build_step_input(
     finalize_only: bool = False,
     capability: str = "tutor",
     hints_only: bool = False,
+    has_material: bool = False,
 ) -> dict[str, Any]:
     allowed_tools = set(tools_for(capability, independent=independent_check))
+    if not has_material:
+        allowed_tools.discard("verify_material_quotes")
     if hints_only:
-        allowed_tools.discard("simulate_example")
+        allowed_tools.difference_update({"simulate_example", "demonstrate_method", "analyze_quantitative"})
     capability_spec = get_capability(capability)
     payload: dict[str, Any] = {
         "schema_version": DECISION_VERSION,
@@ -130,7 +133,11 @@ def normalize_decision(decision: TeachingDecision) -> TeachingDecision:
     """把明显的策略标签与动作对齐；不改变工具、专家和权限。"""
     if decision.kind == "tool" and decision.action is not None:
         name = decision.action.name
-        if name in {"simulate_example", "compare_trace"} and decision.strategy not in ("predict", "recalculate", "contrast"):
+        if name == "verify_material_quotes":
+            decision.strategy = "explain"
+        elif name == "analyze_quantitative":
+            decision.strategy = "recalculate"
+        elif name in {"simulate_example", "compare_trace"} and decision.strategy not in ("predict", "recalculate", "contrast"):
             decision.strategy = "recalculate"
         elif name in {"read_learning_evidence", "read_visible_source", "find_reference"} and decision.strategy not in ("explain", "predict", "prerequisite"):
             decision.strategy = "explain"

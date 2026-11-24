@@ -131,7 +131,7 @@
   "artifacts": [],
   "sources": ["tool:simulate_example:1.0.0"],
   "render_hints": {"primary": "visual", "practice": true},
-  "usage": {"model_calls": 0, "tool_calls": 1, "tokens": 0, "cost_usd": null, "wall_ms": 120},
+  "usage": {"model_calls": 0, "route_calls": 0, "tool_calls": 1, "tokens": 0, "cost_usd": null, "wall_ms": 120},
   "error": null,
   "trace": [{"stage": "工具", "label": "只读工具完成", "status": "done", "tool": "simulate_example"}],
   "trace_ref": "turn:turn-...:trace"

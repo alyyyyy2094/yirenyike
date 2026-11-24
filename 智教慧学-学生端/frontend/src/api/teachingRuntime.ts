@@ -238,6 +238,7 @@ export interface RuntimeCapabilityList {
 
 export interface RuntimeUsage {
   model_calls: number
+  route_calls?: number
   tool_calls: number
   expert_calls: number
   prompt_tokens: number

@@ -29,7 +29,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     "explain": StrategySpec(
         "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), False,
         ("read_visible_source", "find_reference", "read_learning_evidence",
-         "read_learning_history"), ("tutoring",),
+         "read_learning_history", "verify_material_quotes"), ("tutoring",),
         "用可见来源解释概念；没有小节或来源时仍可做通用概念解释，但不得伪造掌握或来源。",
     ),
     "predict": StrategySpec(
@@ -44,7 +44,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "recalculate": StrategySpec(
         "recalculate", "复算", ("tool", "respond", "propose", "finish", "wait"), False,
-        ("simulate_example", "compare_trace"), (),
+        ("simulate_example", "compare_trace", "analyze_quantitative"), (),
         "有完整输入时用确定性演算；缺输入时先追问，不凭模型口算。",
     ),
     "prerequisite": StrategySpec(
@@ -75,6 +75,14 @@ STRATEGIES: dict[str, StrategySpec] = {
 }
 
 ACTION_CATALOG: dict[str, dict[str, str]] = {
+    "verify_material_quotes": {
+        "description": "逐字核对同会话附件摘录中的引文，返回摘录行号与出现次数。",
+        "arguments": '{"quotes":["想引用的原句"]}',
+    },
+    "analyze_quantitative": {
+        "description": "复算数字、核对单变量有理式及定义域、统计同一物理量并按指定单位换算。",
+        "arguments": '{"expression":"(x^2-1)/(x-1)","comparison":"x+1","variable":"x","excluded":["1"]} 或 {"observations":["1.2","800"],"observation_units":["m","mm"],"unit":"m"}',
+    },
     "read_learning_evidence": {
         "description": "读取本人当前小节证据、错题和卡点；输出不含题面/选项/答案/解析。",
         "arguments": '{"section_uid":"由服务端注入当前小节 UID"}',

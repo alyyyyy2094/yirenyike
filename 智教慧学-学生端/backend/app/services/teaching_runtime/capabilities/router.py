@@ -32,6 +32,11 @@ def parse_route(raw: Any, *, source: str = "llm") -> CapabilityRoute:
     confidence = max(0.0, min(1.0, confidence))
     reason = str(raw.get("reason") or "").strip()[:300]
     needs = bool(raw.get("needs_clarification", False))
+    usage = {}
+    for key in ("prompt_tokens", "completion_tokens"):
+        value = raw.get(key)
+        if type(value) is int and 0 <= value <= 1_000_000:
+            usage[key] = value
     actions = raw.get("actions")
     validated = []
     if isinstance(actions, list) and len(actions) <= 3:
@@ -57,6 +62,7 @@ def parse_route(raw: Any, *, source: str = "llm") -> CapabilityRoute:
         actions=tuple(validated),
         hints_only=raw.get("hints_only") is True,
         clarification=str(raw.get("clarification") or "").strip()[:300],
+        **usage,
     )
 
 
