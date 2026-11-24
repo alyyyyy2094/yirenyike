@@ -1,0 +1,263 @@
+"""通过固定的公开检索端点找课程长尾出处。只发送登记过的公共术语。"""
+from __future__ import annotations
+
+import asyncio
+from collections import OrderedDict
+from html import unescape
+import json
+import re
+from time import monotonic
+import unicodedata
+from urllib.parse import quote, urlsplit, urlunsplit
+
+import httpx
+
+from app.core.config import settings
+from app.services.learning_capabilities import CAPABILITY_BY_SECTION
+
+
+_TOPICS = {
+    "线索二叉树": "Threaded binary tree", "广义表": "Generalized list",
+    "十字链表": "Sparse matrix orthogonal list", "稀疏矩阵": "Sparse matrix",
+    "拓扑排序": "Topological sorting", "关键路径": "Critical path method",
+    "置换选择": "Replacement selection sorting", "败者树": "Tournament tree",
+    "折半查找": "Binary search", "二分查找": "Binary search", "循环队列": "Circular queue",
+    "二叉树遍历": "Binary tree traversal", "二叉搜索树": "Binary search tree",
+    "归并排序": "Merge sort", "快速排序": "Quicksort", "堆排序": "Heapsort",
+    "希尔排序": "Shellsort", "折半插入排序": "Binary insertion sort",
+    "外部排序": "External sorting", "并查集": "Disjoint-set data structure",
+    "最小生成树": "Minimum spanning tree", "最短路径": "Shortest path problem",
+    "b+树": "B+ tree", "b树": "B-tree", "kmp": "Knuth–Morris–Pratt algorithm",
+    "跳表": "Skip list", "散列": "Hash table", "哈希": "Hash table",
+    "广度优先": "Breadth-first search", "深度优先": "Depth-first search",
+    "bfs": "Breadth-first search", "dfs": "Depth-first search", "avl": "AVL tree",
+    "哈夫曼编码": "Huffman coding", "复杂度": "Computational complexity",
+}
+_SECTION_TITLES = {name.split(" ", 1)[0]: name.split(" ", 1)[1]
+                   for name in CAPABILITY_BY_SECTION if re.match(r"^\d+\.\d+ ", name)}
+_TOPIC_ALIASES = {"Shell sort": "Shellsort", "Shell-sort": "Shellsort"}
+_TERMS = tuple(sorted(
+    set(_TOPIC_ALIASES) | set(_TOPICS) | set(_TOPICS.values()) | set(_SECTION_TITLES.values()) | {
+        name for spec in CAPABILITY_BY_SECTION.values() for name in spec.node_names
+        if 3 <= len(name) <= 20 and not re.match(r"^\d+\.\d+", name)
+    }, key=lambda word: (-len(word), word),
+))
+_SITES = {
+    "www.hello-algo.com": "Hello 算法", "oi-wiki.org": "OI Wiki",
+    "opendatastructures.org": "Open Data Structures", "opendsa-server.cs.vt.edu": "OpenDSA",
+    "ocw.mit.edu": "MIT OpenCourseWare", "fa26.datastructur.es": "UC Berkeley CS 61B",
+    "www.icourse163.org": "中国大学 MOOC",
+}
+_LIVE_GUIDE = "在线发现的原站入口，条目的复用许可和教学适用性待核。"
+_OPENDSA_URL = "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/"
+_INDEX: tuple[float, dict] | None = None
+_EXERCISE_HEADING = re.compile(r"\b(?:exercises?|quizzes?|practice|proficiency)\b", re.I)
+_CACHE: OrderedDict[tuple, tuple[float, list[dict]]] = OrderedDict()
+_SLOTS = asyncio.Semaphore(2)
+_INDEX_LOCK = asyncio.Lock()
+
+
+def public_query(message: str, section: str | None) -> str:
+    """返回登记值本身，禁止把原始句子、附件或标识拼到搜索请求。"""
+    normalized = unicodedata.normalize("NFKC", message).casefold().replace("–", "-")
+    for term in _TERMS:
+        key = term.casefold().replace("–", "-")
+        if key.isascii():
+            found = re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", normalized)
+        else:
+            found = key in normalized or key.replace("+", "+ ") in normalized
+        if found:
+            return _TOPIC_ALIASES.get(term, term)
+    return _SECTION_TITLES.get(section or "", "")
+
+
+async def _body(client: httpx.AsyncClient, url: str, limit: int, **kwargs) -> bytes:
+    async with client.stream("GET", url, **kwargs) as response:
+        response.raise_for_status()
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            body.extend(chunk)
+            if len(body) > limit:
+                raise ValueError("在线目录响应超过限制")
+    return bytes(body)
+
+
+async def _json(client: httpx.AsyncClient, url: str, **kwargs) -> dict:
+    data = json.loads(await _body(client, url, 160_000, **kwargs))
+    if not isinstance(data, dict):
+        raise ValueError("在线目录响应不符合预期")
+    return data
+
+
+def _link(title: str, url: str, publisher: str, language: str, *, kind: str, source_id: str = "") -> dict:
+    return {
+        "id": source_id, "title": title, "original_title": title, "url": url, "guide": _LIVE_GUIDE,
+        "publisher": publisher, "language": language, "kind": kind, "use": "link_only",
+        "allowed_uses": ["link"], "review_status": "discovered",
+    }
+
+
+async def _wiki_search(client: httpx.AsyncClient, topic: str, language: str) -> list[dict]:
+    hosts = {"中文": "zh.wikipedia.org", "英文": "en.wikipedia.org"}
+    host = hosts[language]
+    query = _TOPICS.get(topic, topic) if language == "英文" else topic
+    result = await _json(client, f"https://{host}/w/api.php", params={
+        "action": "query", "format": "json", "list": "search", "srnamespace": 0,
+        "srsearch": query, "srlimit": 4, "srprop": "", "maxlag": 3,
+    })
+    if "error" in result:
+        raise ValueError("维基百科检索未完成")
+    items = (result.get("query") or {}).get("search") or []
+    links = [_link(row["title"][:140], f"https://{host}/?curid={row['pageid']}", "维基百科",
+                  language, kind="topic", source_id=f"{host}:{row['pageid']}")
+            for row in items[:4] if isinstance(row, dict) and type(row.get("pageid")) is int
+            and isinstance(row.get("title"), str) and row["title"].strip()]
+    if language == "中文":
+        exact = [row for row in links if query in row["title"]]
+        return exact or links
+    return links
+
+
+async def _brave_search(client: httpx.AsyncClient, topic: str, language: str, kind: str, key: str) -> list[dict]:
+    query = _TOPICS.get(topic, topic) if language == "英文" else topic
+    suffix = (" exercises" if language == "英文" else " 练习") if kind == "exercise" else ""
+    site_filter = " OR ".join("site:" + site for site in _SITES)
+    result = await _json(client, "https://api.search.brave.com/res/v1/web/search",
+                         params={"q": f"{query}{suffix} ({site_filter})", "count": 8,
+                                 "search_lang": "zh-hans" if language == "中文" else "en"},
+                         headers={"X-Subscription-Token": key})
+    links = []
+    for item in (result.get("web") or {}).get("results") or []:
+        if not isinstance(item, dict) or not isinstance(item.get("url"), str):
+            continue
+        try:
+            parts = urlsplit(item["url"])
+            if (parts.scheme != "https" or parts.hostname not in _SITES or parts.username is not None
+                    or parts.port not in (None, 443)):
+                continue
+        except ValueError:
+            continue
+        title = item.get("title")
+        if isinstance(title, str) and title.strip():
+            url = urlunsplit(("https", parts.hostname, parts.path, "", ""))
+            links.append(_link(unescape(title)[:140], url, _SITES[parts.hostname], language, kind=kind))
+    return links
+
+
+def _title_words(value: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", value.casefold().replace("+", " plus ")))
+
+
+def _opendsa_links(index: dict, english_topic: str, kind: str) -> list[dict]:
+    term = _title_words(english_topic).removesuffix(" algorithm")
+    if term == "replacement selection sorting":
+        term = "replacement selection"
+    if not _title_words(english_topic):
+        return []
+    # 搜索只使用原站的标题、模块名和锚点，练习结果要求存在单独的练习标题。
+    match = re.compile(rf"\b{re.escape(term)}s?\b" + (r"(?! tree)" if term == "binary search" else ""))
+    names = index["docnames"]
+    titles = {position: heading for heading, locations in index["alltitles"].items()
+              for position, anchor in locations if anchor is None}
+    ranked = []
+    for heading, locations in index["alltitles"].items():
+        if kind == "exercise" and not _EXERCISE_HEADING.search(heading):
+            continue
+        direct = bool(match.search(_title_words(heading)))
+        for position, anchor in locations:
+            if type(position) is not int or not 0 <= position < len(names):
+                continue
+            parent = titles.get(position, "")
+            if not (direct or kind == "exercise" and match.search(_title_words(parent))):
+                continue
+            name = names[position]
+            if not re.fullmatch(r"[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*", name):
+                continue
+            url = _OPENDSA_URL + name + ".html"
+            if anchor:
+                url += "#" + quote(anchor, safe="")
+            ranked.append((not direct, heading != parent, heading, url))
+    seen = set()
+    links = []
+    for _, _, heading, url in sorted(ranked):
+        if url not in seen:
+            links.append(_link(heading[:140], url, "OpenDSA · Virginia Tech", "英文", kind=kind))
+            seen.add(url)
+    return links[:4]
+
+
+async def _load_opendsa_index(client: httpx.AsyncClient) -> dict:
+    marker = re.compile(rb',"docnames"\s*:\s*\[[^\]]*\]')
+    signature = b"Search.setIndex("
+    body = bytearray()
+    async with client.stream("GET", _OPENDSA_URL + "searchindex.js") as response:
+        response.raise_for_status()
+        async for chunk in response.aiter_bytes():
+            body.extend(chunk)
+            if len(body) > 1_500_000:
+                raise ValueError("OpenDSA 索引响应超过限制")
+            # 当前 Sphinx 索引把两份标题表放在最前。收到它们即可停止下载，不需要词频等数据。
+            if body.startswith(signature + b'{"alltitles":') and (end := marker.search(body)):
+                return json.loads(body[len(signature):end.end()] + b"}")
+    text = body.decode().strip().removesuffix(";")
+    if not text.startswith(signature.decode()) or not text.endswith(")"):
+        raise ValueError("OpenDSA 索引格式变化")
+    data = json.loads(text[len(signature):-1])
+    return {key: data[key] for key in ("alltitles", "docnames")}
+
+
+async def _opendsa_search(client: httpx.AsyncClient, topic: str, kind: str) -> list[dict]:
+    global _INDEX
+    english = _TOPICS.get(topic, topic)
+    if not _title_words(english):
+        return []
+    async with _INDEX_LOCK:
+        if _INDEX and monotonic() - _INDEX[0] < 3600:
+            return _opendsa_links(_INDEX[1], english, kind)
+        index = await _load_opendsa_index(client)
+        _INDEX = (monotonic(), index)
+    return _opendsa_links(_INDEX[1], english, kind)
+
+
+_SEARCH_ERRORS = (OSError, httpx.HTTPError, ValueError, TypeError, AttributeError, KeyError, IndexError)
+
+
+async def discover(topic: str, language: str, kind: str, *, allow_other_language: bool = True) -> tuple[list[dict], str]:
+    if topic not in _TERMS:
+        return [], "empty"
+    key = settings.TEACHING_RUNTIME_BRAVE_SEARCH_KEY.get_secret_value()
+    cache_key = (topic, language, kind, bool(key), allow_other_language)
+    cached = _CACHE.get(cache_key)
+    if cached and monotonic() - cached[0] < 1800:
+        _CACHE.move_to_end(cache_key)
+        return cached[1], "searched" if cached[1] else "empty"
+
+    async def request() -> list[dict]:
+        headers = {"User-Agent": "OneStudentOneLesson/1.0 (data structures course link discovery)"}
+        async with _SLOTS, httpx.AsyncClient(timeout=5.8, follow_redirects=False, headers=headers) as public_client:
+            async with httpx.AsyncClient(timeout=5.8, follow_redirects=False, trust_env=False, headers=headers) as keyed_client:
+                calls = []
+                if key:
+                    calls.append(_brave_search(keyed_client, topic, language, kind, key))
+                if language == "英文" or allow_other_language:
+                    calls.append(_opendsa_search(keyed_client, topic, kind))
+                if kind == "reading":
+                    calls.append(_wiki_search(public_client, topic, language))
+                results = await asyncio.gather(*(
+                    asyncio.wait_for(call, timeout=6.2) for call in calls
+                ), return_exceptions=True)
+        if results and all(isinstance(result, Exception) for result in results):
+            raise ValueError("在线检索暂不可用")
+        rows = [row for result in results if isinstance(result, list) for row in result]
+        if language == "中文":
+            rows.sort(key=lambda row: row["language"] != language)
+        return rows
+
+    try:
+        rows = await asyncio.wait_for(request(), timeout=7.3)
+    except _SEARCH_ERRORS:
+        return [], "unavailable"
+    _CACHE[cache_key] = (monotonic(), rows)
+    if len(_CACHE) > 128:
+        _CACHE.popitem(last=False)
+    return rows, "searched" if rows else "empty"

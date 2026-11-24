@@ -7,13 +7,14 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 import json
 
 from app.services.learning_capabilities import CAPABILITIES
 from app.services.learning_goal_focus import METHOD_CAPABILITIES
+from app.services.learning_section_rules import METHOD_RULES
 from app.services.learning_method_support import SUPPORTS
 from app.services.learning_verification_rules import (
     generate_variants,
@@ -158,6 +159,21 @@ def by_method() -> dict[str, tuple[ReviewedQuestion, ...]]:
         if row.method:
             result.setdefault(row.method, []).append(row)
     return {method: tuple(rows) for method, rows in result.items()}
+
+
+@lru_cache(maxsize=64)
+def practice_variants(section_code: str, method: str) -> tuple[ReviewedQuestion, ...]:
+    """用已登记规则补足对话练习。固定种子让待答题能跨刷新复算。"""
+    from app.services.learning_goal_plan import METHOD_SECTION
+
+    if method not in METHOD_RULES or METHOD_SECTION.get(method) != section_code:
+        return ()
+    variants = generate_variants(METHOD_CAPABILITIES[method], 6,
+                                 f"chat-practice-v1:{section_code}:{method}", method=method, minimum=1)
+    return tuple(
+        replace(_from_instance(instance, section_code, method, "practice"), teacher_review="pending")
+        for instance in variants
+    )
 
 
 def signatures() -> set[str]:

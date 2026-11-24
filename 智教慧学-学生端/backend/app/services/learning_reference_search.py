@@ -1,6 +1,11 @@
 """先用课程术语和口语线索识别主题，再查公开章节白名单。"""
 import re
 import unicodedata
+from urllib.parse import urlsplit
+
+from app.services.learning_public_resources import EXERCISE_COLLECTIONS, RESOURCES, public_references
+from app.services.learning_external_exercises import EXTERNAL_EXERCISES
+from app.services.learning_source_review import LEGACY_SOURCE_URLS, SOURCE_REVIEWS, link_allowed, reviewed_link
 
 from app.services.learning_capabilities import CAPABILITY_BY_ID
 
@@ -8,17 +13,21 @@ from app.services.learning_capabilities import CAPABILITY_BY_ID
 # 只保存章节元数据与自写导读。查询不读业务库，也不发给站外。
 _REFERENCES = {
     "huffman": ("哈夫曼编码树", "Huffman Coding Trees",
-                "https://opendsa.org/OpenDSA/Books/CS3/html/Huffman.html",
+                "https://opendsa-server.cs.vt.edu/ODSA/Books/CS3/html/Huffman.html",
                 "从合并最小权值开始，分步演示如何建树、给边标 0/1、读编码和解码。"),
     "proof": ("哈夫曼编码的最优性", "Proof of Optimality for Huffman Coding",
-              "https://opendsa.org/OpenDSA/Books/CS3/html/HuffProof.html",
+              "https://opendsa-server.cs.vt.edu/ODSA/Books/CS3/html/HuffProof.html",
               "适合在会建树后阅读：为什么可以让最小的两个权值成为兄弟节点，以及如何逐层归约。"),
     "traversal": ("图的遍历", "Graph Traversals",
-                  "https://opendsa.org/OpenDSA/Books/Catalog/html/GraphTraversal.html",
+                  "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/GraphTraversal.html",
                   "对照广度优先搜索（BFS）和深度优先搜索（DFS）的动画，观察队列逐层访问与沿一条路深入的区别。"),
     "graph": ("图的基本概念", "Graphs Chapter Introduction",
-              "https://opendsa.org/OpenDSA/Books/CS3/html/GraphIntro.html",
+              "https://opendsa-server.cs.vt.edu/ODSA/Books/CS3/html/GraphIntro.html",
               "回顾顶点、边、有向图和无向图，再进入遍历算法。"),
+}
+_REFERENCE_IDS = {
+    "huffman": "opendsa-huffman", "proof": "opendsa-huff-proof",
+    "traversal": "opendsa-graph-traversal", "graph": "opendsa-graph-intro",
 }
 
 
@@ -40,6 +49,29 @@ BFS_READING = {
         "即便出队时跳过重复项，也已经多排了一次队。",
     ),
 }
+
+
+def published_bfs_reading(topic: str) -> tuple[str, str, str] | None:
+    key = {"queue": "hello-graph-traversal", "discovery": "opendsa-graph-traversal"}.get(topic)
+    return BFS_READING.get(topic) if link_allowed(key) else None
+
+
+def _link_key(url: str) -> tuple:
+    parts = urlsplit(url)
+    return (parts.hostname, parts.path.rstrip("/"), parts.query)
+
+
+def discoverable_link(url: str) -> bool:
+    """已撤下的入口不能经由在线结果重新出现，包括同页的锚点。"""
+    key = _link_key(url)
+    registered = [(entry.id, entry.url) for entry in (*RESOURCES, *EXERCISE_COLLECTIONS)]
+    registered.extend((_REFERENCE_IDS[key], row[2]) for key, row in _REFERENCES.items())
+    registered.extend((row["id"], row["url"]) for row in EXTERNAL_EXERCISES)
+    registered.extend(LEGACY_SOURCE_URLS.items())
+    registered.extend((source_id, review.alternate_url) for source_id, review in SOURCE_REVIEWS.items()
+                      if review.alternate_url)
+    registered.append(("hello-graph-traversal", BFS_READING["queue"][1]))
+    return all(link_allowed(source_id) for source_id, address in registered if _link_key(address) == key)
 
 
 def bfs_reading_topic(question: str) -> str | None:
@@ -107,7 +139,7 @@ _ENCODING = re.compile(r"编码|编成|前缀码|压缩")
 _PROOF = _terms("最优", "optimality")
 
 
-def search_references(raw_query: str) -> dict:
+def search_references(raw_query: str, section_code: str = "") -> dict:
     query = unicodedata.normalize("NFKC", raw_query).casefold()
     # 标点只隔开词，不把两段英文拼成新的缩写。
     graph_term = _GRAPH_TERMS.search(query)
@@ -140,10 +172,19 @@ def search_references(raw_query: str) -> dict:
         pages.append("graph")
 
     sources = [
-        {"title": title, "original_title": original, "url": url, "guide": guide,
-         "publisher": "OpenDSA · Virginia Tech", "language": "英文"}
+        row
         for page in pages for title, original, url, guide in [_REFERENCES[page]]
+        if (row := reviewed_link({
+            "id": _REFERENCE_IDS[page], "title": title, "original_title": original, "url": url,
+            "guide": guide, "publisher": "OpenDSA · Virginia Tech", "language": "英文",
+        })) is not None
     ]
+    chinese = "中文" in query or "汉语" in query
+    if section_code or not sources or chinese:
+        selected = public_references(query, section_code)
+        if chinese and not selected:
+            return {"sources": [], "clarification": "当前目录没有匹配的中文资料。可以补充小节名，或改查英文资料。"}
+        sources = selected or sources
     if not sources and not (other_graph or other_traversal):
         if graph_context:
             return {"sources": [], "clarification": "你想了解图的基本概念，还是从一个顶点出发的访问顺序？"}

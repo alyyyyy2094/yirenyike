@@ -7,6 +7,7 @@ const props = defineProps<{
   options: RuntimeWaitOption[]
   allowFreeText: boolean
   freeTextLabel: string
+  useComposer?: boolean
   disabled?: boolean
 }>()
 const emit = defineEmits<{
@@ -57,13 +58,13 @@ function submitFreeText() {
       </button>
     </div>
     <button
-      v-if="options.length && allowFreeText && !freeTextOpen"
+      v-if="!useComposer && options.length && allowFreeText && !freeTextOpen"
       type="button"
       class="runtime-wait-free-toggle"
       :disabled="disabled"
       @click="freeTextOpen = true"
     >{{ freeTextLabel }} →</button>
-    <div v-if="(!options.length && allowFreeText) || freeTextOpen" class="runtime-wait-free">
+    <div v-if="!useComposer && ((!options.length && allowFreeText) || freeTextOpen)" class="runtime-wait-free">
       <input
         v-model="answer"
         :disabled="disabled"

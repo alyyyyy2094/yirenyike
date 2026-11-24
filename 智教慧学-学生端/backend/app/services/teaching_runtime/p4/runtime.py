@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import time
+import unicodedata
 from datetime import timedelta
 from typing import Any
 from uuid import uuid4
@@ -18,7 +19,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.models.consolidation import UserPreference
-from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningExpertCall, LearningTurn
+from app.models.teaching_runtime import LearningExecution, LearningExpertCall, LearningTurn
 from app.schemas.teaching_runtime import ResumeRuntimeWait, RuntimeTurnSnapshot
 from app.services.teaching_runtime.contracts import ErrorCode, WaitKind
 from app.services.teaching_runtime.p3.runtime import (
@@ -34,10 +35,12 @@ from app.services.teaching_runtime.p4.coordinator import (
     build_step_input,
     make_repair_error,
     normalize_decision,
+    student_reply_prefix,
     validate_decision,
 )
 from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDirective
 from app.services.teaching_runtime.p4.experts import ExpertPort, LiveExpertPort
+from app.services.learning_online_search import public_query
 from app.services.learning_example_algorithms import circular_queue_trace
 from app.services.learning_examples.catalog import (
     ExampleSpec,
@@ -46,6 +49,15 @@ from app.services.learning_examples.catalog import (
     select_example,
 )
 from app.services.learning_tool_service import ExampleInput, simulate_example
+from app.services.learning_goal_focus import METHOD_NAMES
+from app.services.learning_goal_plan import METHODS, METHOD_SECTION
+from app.services.learning_method_support import SUPPORTS
+from app.services.learning_materials import read_chat_material
+from app.services.learning_capabilities import CAPABILITY_BY_SECTION
+from app.services.learning_preview_exposure import record_preview_exposure
+from app.services.learning_questions.multistage import grade_question
+from app.services.learning_reviewed_questions import by_section, practice_variants
+from app.services.security import sanitize_assistant_reply, wrap_untrusted
 from app.services.teaching_runtime.capabilities import (
     FREE_TEXT_OPTION,
     get_capability,
@@ -53,11 +65,15 @@ from app.services.teaching_runtime.capabilities import (
     tools_for,
 )
 from app.services.teaching_runtime.capabilities.live import LiveCapabilityRouter
+from app.services.teaching_runtime.p4.bfs_coaching import (
+    BFS_COACH_REQUEST, BFS_SKILL_HELP, bfs_probe, bfs_shape, observed_queue, verification_question,
+)
 from app.services.teaching_runtime.p4.preflight import (
     CircularQueueCheck,
     bfs_drawing_check_from_message,
     circular_queue_check_from_message,
     graph_algorithm_check_from_message,
+    unweighted_critical_activities,
     shortest_path_check_from_message,
     stack_operations_from_message,
 )
@@ -85,6 +101,59 @@ def _hash(payload: dict[str, Any]) -> str:
 
 _GENERIC_PRACTICE = re.compile(r"带我做|带我学|来一道|做一道|练一道|出.*题|给.*题")
 _SECTION_CODE = re.compile(r"\d+\.\d+")
+_ACTION_BOUNDARY = re.compile(r"[，,；;。！？\n]\s*(?=再|然后|接着|最后|随后)")
+_HINT_ONLY = re.compile(
+    r"(?:只|先|就)\s*(?:给|要)[^。！？]{0,8}提示|只\s*提示|不剧透|我先(?:回答|答)|我做你看|"
+    r"别.{0,6}(?:告诉|给|展示).{0,5}(?:答案|完整步骤|完整解法)|"
+    r"不要.{0,6}(?:完整|直接).{0,4}(?:答案|步骤|解法)"
+)
+_HINT_REQUEST = re.compile(
+    r"(?:^|[，,。！？；\n])\s*(?:(?:请|能否|能|可以|先|只)\s*)*"
+    r"(?:(?:给|来|要|想要|看)[^。！？]{0,12}提示|提示一下)"
+)
+_PRACTICE_REQUEST = re.compile(r"考我|练习|预测|测验|测试|小测|我来答")
+_AFTER_ANSWER = re.compile(
+    r"(?:等我|我|等)?(?:答完|做完|回答后|作答后)[，、 ]*再?((?:讲|解释|说明)[^，,；;。！？\n]{0,160})"
+)
+_PLAN_WIDE_HINT = re.compile(
+    r"(?:全程|全都|所有步骤|每一步|从头到尾)[^，,；;。！？]{0,12}(?:" + _HINT_ONLY.pattern + r")"
+)
+_PLAN_TIME_CHANGE = re.compile(
+    r"(?:我)?(?:现在|今晚|时间|时长)?\s*(?:只剩|只有|还剩|改成|改为|缩到|缩成)\s*"
+    r"(?:[1-9]\d{0,2}|[一二两三四五六七八九十百]{1,4})\s*分钟[。！ ]*"
+)
+_PLAN_STEP_CHANGE = re.compile(r"(?:把)?第\s*([1-7])\s*步(?:改成|改为)\s*(.{1,400})")
+_REUSE_GRAPH = re.compile(r"(?:同一批|同一组|刚才|上一步|原来|原先)(?:的|那张|那个|这些)?(?:图|边|例子)|复用(?:刚才的)?(?:图|边)")
+_REFERENCE_REQUEST = re.compile(
+    r"(?:找|查|搜|推荐)[^。！？]{0,25}(?:资料|教材|讲义|参考书|出处)|"
+    r"(?:用|参考|根据)(?:可信|公开|中文|英文)?(?:资料|教材|讲义)|"
+    r"^(?:那[，, ]*)?(?:有没有|还有|有|给点|给我)?(?:相关)?(?:资料|来源|出处)"
+    r"(?:吗|呢|在哪|有哪些)?[？?。！!]*$"
+)
+_PUBLIC_EXERCISE = re.compile(r"(?:外部|外站|网上|在线|原站)[^。！？]{0,22}(?:练习|题源|题目)|"
+                              r"(?:找|查|搜|推荐)[^。！？]{0,16}(?:外部|外站|网上|在线|原站)[^。！？]{0,16}题")
+_REFERENCE_EXPLANATION = re.compile(r"讲讲|讲解|解释|对照|说明|比较|怎么|为什么|理解|什么是")
+_CRITICAL_PATH_GUIDE = (
+    "关键路径用 AOE 网说明：顶点表示事件，有向边表示活动，边权是活动耗时。"
+    "从工程源点到汇点耗时最长的路径决定最短完工时间，可以同时有多条关键路径。"
+    "例如两条并行路径分别耗时 7 天和 5 天，工程要等两条都完成，所以最早第 7 天完工。"
+    "AOV 网用顶点表示活动，两种表示的含义需要区分。"
+)
+_DRAW_REQUEST = re.compile(r"画.{0,8}图|绘图|图示|有向图|带权图|AOE\s*网", re.I)
+_DRAW_ACTION = re.compile(r"画[^，,。！？；]{0,18}图|绘图|图示|演示.{0,10}(?:拓扑|关键路径)|(?:拓扑|关键路径).{0,10}演示")
+_TOPIC_SWITCH = re.compile(r"^(?:那[就，, ]*)?(?:换成|换到|改练|改成|换个知识点)")
+_NEXT_PRACTICE = re.compile(r"(?:再来|换|随机(?:来|出)?)(?:一)?道(?:题|练习)?[。！!？?]*")
+_TOPIC_CONTINUATION = re.compile(
+    r"(?:能|可以|请)?(?:给我?|来|出|换|做|练|再来|随机来|随机出)(?:一)?道(?:题|练习)?(?:吗|吧|呢)?[？?。！!]*"
+)
+_EXPAND_REFERENCE = re.compile(r"网上|在线|外部|再找|多找|另外的|其他的|别的")
+_OPEN_REVIEW_REQUEST = re.compile(
+    r"按.{0,6}量表|开放题.{0,12}(?:反馈|点评|评价)|"
+    r"(?:点评|评价|批改|评析|看一下|看看|给.{0,9}反馈)[^。！？]{0,18}(?:作答|回答|解答|解法|证明|论证|作文|报告|写作|推导|代码|附件)|"
+    r"(?:作答|回答|解答|解法|证明|论证|作文|报告|写作|推导|代码|附件)[^。！？]{0,18}(?:点评|评价|批改|给.{0,9}反馈)"
+)
+_MATERIAL_FOLLOWUP = re.compile(r"附件|原文|这份材料|刚才.{0,6}(?:文件|题图|表格)|(?:这张|这个)表格")
+_FOLLOWUP_REFERENCE = re.compile(r"刚才.{0,8}(?:例子|图|题目)|(?:这|那)(?:个|张|道)(?:例子|图|题)|沿用原(?:图|题)")
 # 短追问延续上一轮主题，不按“新草稿目标”清空教学状态；只影响上下文连续性。
 _FOLLOWUP = re.compile(
     r"^(?:那|这|它|其中|还有|然后|所以|为什么|怎么|如何|具体|相关|资料|来源|"
@@ -114,13 +183,13 @@ _TOPIC_ALIASES = {
 
 def _topic_from_message(message: str, goal: str = "") -> dict[str, str]:
     """只提取“题目主题/数据线索”，不判断练习还是演示。"""
-    text = f"{message} {goal}"
-    section = _SECTION_CODE.search(text)
-    method = ""
-    for name, pattern in _METHOD_HINTS:
-        if pattern.search(text):
-            method = name
-            break
+    matches = [(match, name) for name, pattern in METHODS.items() if (match := pattern.search(message))]
+    method = max(matches, key=lambda entry: (len(entry[0][0]), -entry[0].start()))[1] if matches else ""
+    if not method:
+        method = next((name for name, pattern in _METHOD_HINTS if pattern.search(message)), "")
+    section = _SECTION_CODE.search(message)
+    if not method and section is None and goal:
+        return _topic_from_message(goal)
     return {
         "section_code": section.group(0) if section else "",
         "method": method,
@@ -197,23 +266,11 @@ class P4TeachingRuntime(TeachingRuntime):
         # 小节由目标/证据解析，不在 HTTP 层让模型伪造。
         self._section_uid = section_uid
 
-    # ------------------------------------------------------------------ 接收
-
-    async def accept_turn(self, student: int, body):
-        if body.expected_teaching_version is not None:
-            context = await self._context(student, body.course_id or self.parse_conversation(body.conversation_id or "", student), lock=False)
-            if int(context.teaching_version or 0) != int(body.expected_teaching_version):
-                from app.services.teaching_runtime.p3.runtime import problem
-                from app.services.teaching_runtime.contracts import ErrorCode
-
-                raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "教学状态版本已变化，请刷新后重试")
-        return await super().accept_turn(student, body)
-
     # ------------------------------------------------------------------ 状态
 
     async def _initial_state(self, turn) -> RuntimeGraphState:
         state = await super()._initial_state(turn)
-        context = await self._context(turn.stu_id, self._course_id(turn), lock=False)
+        context = await self._turn_context(turn, lock=False)
         teaching = load_state(context.teaching_state)
         payload = dict(turn.input or {})
         resume = state.get("resume")
@@ -221,6 +278,11 @@ class P4TeachingRuntime(TeachingRuntime):
             resume = dict(resume)
             resume["answer_kind"] = payload.get("answer_kind", "text")
             resume["structured_answer"] = payload.get("structured_answer")
+            wait_payload = dict(resume.get("wait_payload") or {})
+            state["pending_actions"] = list(wait_payload.get("pending_actions") or [])
+            state["hints_only"] = bool(wait_payload.get("hints_only"))
+            state["plan_hints_only"] = bool(wait_payload.get("plan_hints_only"))
+            state["current_action"] = wait_payload.get("current_action")
         state.update({
             "teaching": dump_state(teaching),
             "teaching_version": int(context.teaching_version or 0),
@@ -238,7 +300,7 @@ class P4TeachingRuntime(TeachingRuntime):
         return build_p4_graph(self)
 
     async def _save_teaching(self, turn, state: RuntimeGraphState, *, event: dict[str, Any] | None = None) -> None:
-        context = await self._context(turn.stu_id, self._course_id(turn), lock=True)
+        context = await self._turn_context(turn)
         teaching = TeachingState.model_validate(state["teaching"])
         started = float((state.get("budget") or {}).get("started") or time.monotonic())
         teaching.budget.wall_ms = max(teaching.budget.wall_ms, int((time.monotonic() - started) * 1000))
@@ -278,6 +340,18 @@ class P4TeachingRuntime(TeachingRuntime):
         state["budget"] = budget
         state["teaching"] = dump_state(teaching)
 
+    def _record_tokens(self, state: RuntimeGraphState, usage: dict[str, Any]) -> None:
+        budget = dict(state.get("budget") or {})
+        total = 0
+        for key in ("prompt_tokens", "completion_tokens"):
+            value = usage.get(key)
+            if type(value) is int and value >= 0:
+                budget[key] = int(budget.get(key, 0)) + value
+                total += value
+        state["budget"] = budget
+        if total:
+            self._bump(state, "tokens", tokens=total)
+
     async def _partial_finish(self, turn, state: RuntimeGraphState, reason: str) -> RuntimeGraphState:
         teaching = TeachingState.model_validate(state["teaching"])
         last = state.get("last_observation") or {}
@@ -285,6 +359,10 @@ class P4TeachingRuntime(TeachingRuntime):
         text = f"已达到本次只读边界（{reason}）。已保留当前教学状态和已核实结果；没有创建任务、判分或写掌握度。"
         if summary:
             text += f" 已核实内容：{summary[:400]}"
+        remaining_actions = [state.get("current_action"), *state.get("pending_actions", [])]
+        unfinished = [str(item["instruction"])[:160] for item in remaining_actions if item]
+        if unfinished:
+            text += "\n\n还未完成：" + "；".join(unfinished) + "。你可以继续其中任一步。"
         return {**state, "phase": "decided", "decision": {
             "kind": "finish", "text": text, "artifact_type": "teaching_partial",
             "artifact_status": "draft",
@@ -295,6 +373,7 @@ class P4TeachingRuntime(TeachingRuntime):
                     "strategy": teaching.strategy.intent,
                     "budget": state.get("budget") or {},
                     "remaining": self._remaining(state),
+                    "unfinished_instructions": unfinished,
                 },
             },
         }}
@@ -320,7 +399,8 @@ class P4TeachingRuntime(TeachingRuntime):
             and command_kind == "auto" and message
             and not run_id and not teaching.run_id
             and teaching.goal.status != "confirmed"
-            and not _FOLLOWUP.search(message)
+            and not (_FOLLOWUP.search(message) or _FOLLOWUP_REFERENCE.search(message)
+                     or _TOPIC_CONTINUATION.fullmatch(message))
         )
         reset = False
         if run_id:
@@ -338,9 +418,11 @@ class P4TeachingRuntime(TeachingRuntime):
         if reset:
             budget = teaching.budget
             capability = teaching.capability
+            example = teaching.example_arguments if fresh_draft else {}
             teaching = empty_state()
             teaching.budget = budget
             teaching.capability = capability
+            teaching.example_arguments = example
             teaching.run_id = run_id or None
             teaching.section_uid = section_uid or None
             if run_id:
@@ -425,26 +507,187 @@ class P4TeachingRuntime(TeachingRuntime):
         return state
 
     async def node_decide(self, state: RuntimeGraphState) -> RuntimeGraphState:
+        proposed = await self._node_decide(state)
+        pending = list(proposed.get("pending_actions") or [])
+        decision = dict(proposed.get("decision") or {})
+        if (proposed.get("phase") != "decided" or decision.get("kind") != "finish"
+                or decision.get("artifact_type") == "teaching_partial" or not pending):
+            return proposed
+        reply = str(decision.get("text") or proposed.get("text") or "").strip()
+        previous = list(proposed.get("partial_replies") or [])
+        if reply:
+            previous.append(reply)
+            turn = await self._turn(proposed["student_id"], proposed["turn_id"])
+            await self._ensure_not_cancelled(turn, int(proposed.get("generation", 0)))
+            await self._event(turn, "text_preview", {"text": "\n\n".join(previous)[:8000]})
+        artifacts = list(proposed.get("artifacts") or [])
+        artifact = decision.get("artifact") or proposed.get("artifact")
+        if artifact and artifact not in artifacts:
+            artifacts.append(artifact)
+        action = pending.pop(0)
+        if action.get("after_answer"):
+            feedback = (proposed.get("tool_result") or {}).get("feedback")
+            artifact_data = (artifact or {}).get("data") or {}
+            if not isinstance(feedback, dict) and not (
+                (artifact or {}).get("type") == "practice_feedback" and type(artifact_data.get("correct")) is bool
+            ):
+                turn = await self._turn(proposed["student_id"], proposed["turn_id"])
+                return await self._partial_finish(turn, {
+                    **proposed, "partial_replies": previous, "artifacts": artifacts,
+                }, "需要先完成对应作答")
+        return {
+            **proposed, "phase": "decided", "decision": {"kind": "next_action"},
+            "pending_actions": pending, "current_action": action, "partial_replies": previous,
+            "hints_only": bool(proposed.get("plan_hints_only") or action.get("hints_only")),
+            "tool_history": [],
+            "capability": action["capability"], "capability_source": "plan",
+            "message": action["instruction"], "resume": None, "visual_spec": None, "example_id": None,
+            "explicit_command": False, "tool_result": None, "tool_error": None,
+            "expert_result": None, "last_observation": None, "artifact": None, "text": "", "artifacts": artifacts,
+            "steps": int(proposed.get("steps", 0)) + 1,
+        }
+
+    async def _node_decide(self, state: RuntimeGraphState) -> RuntimeGraphState:
         if not settings.TEACHING_RUNTIME_TEACHING_ENABLED:
             return await super().node_decide(state)
         turn = await self._turn(state["student_id"], state["turn_id"])
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
         state = await self._sync_task_context(turn, state)
         if state.get("tool_result") is not None or state.get("expert_result") is not None or state.get("tool_error") is not None:
+            if label := (state.get("decision") or {}).get("practice_lookup"):
+                data = state.get("tool_result") or {}
+                sources = data.get("sources") or []
+                if any(source.get("kind") != "exercise_collection" for source in sources):
+                    text = f"站内暂时没有可用的{label}练习。可以打开下面的原站练习，或把题面带回来一起做。"
+                elif sources:
+                    text = f"暂时没有找到匹配的{label}单题。下面是可以自行查找的课程练习目录。"
+                    if data.get("online_status") == "unavailable":
+                        text += "在线检索暂时连不上。"
+                elif data.get("online_status") == "unavailable" or state.get("tool_error"):
+                    text = f"站内暂时没有可用的{label}练习，外部检索暂时连不上。可以把题面发给我。"
+                else:
+                    text = f"暂时没有找到匹配的{label}练习。可以把题面发给我，或换一个知识点。"
+                return self._finish_explicit({**state, "text": text})
             if state.get("explicit_command"):
                 if state.get("tool_error") is not None:
+                    if state.get("pending_actions"):
+                        return await self._partial_finish(turn, state, "当前步骤的工具未完成")
                     return {**state, "phase": "failed", "error": state["tool_error"]}
+                data = state.get("tool_result") or {}
+                attempted = (state.get("decision") or {}).get("arguments") or {}
+                if (data.get("algorithm") == "bfs" and data.get("feedback", {}).get("correct") is False
+                        and attempted.get("mode") == "practice" and turn.conversation_id.startswith("chat-")
+                        and not state.get("pending_actions")
+                        and not await self._independent_check(turn.stu_id, state["course_id"])):
+                    return await self._start_bfs_coaching(
+                        turn, state, attempted, str(attempted.get("prediction") or ""), wrong_answer=True,
+                    )
                 return self._finish_explicit(state)
             return await self._decide_after_observation(turn, state)
         command = state.get("command") or {"kind": "auto", "arguments": {}}
         resume = state.get("resume")
         wait_payload = dict((resume or {}).get("wait_payload") or {})
         resume_selected = str((resume or {}).get("selected_option") or "")
+        learner_text = str((resume or {}).get("answer") or state.get("message") or "")
+        if not state.get("current_action") and _HINT_ONLY.search(learner_text):
+            state = {**state, "hints_only": True}
+        if (resume and not resume_selected and turn.conversation_id.startswith("chat-")
+                and (wait_payload.get("reviewed_id") or wait_payload.get("missing") == ["prediction"])
+                and _TOPIC_SWITCH.search(learner_text)
+                and (self._reviewed_section(learner_text) or _topic_from_message(learner_text).get("method"))):
+            # 输入框也用于恢复待答。明确换主题时结束原带练，避免把切换请求当答案判分。
+            state = await self._switch_capability(turn, state, "practice")
+            state.update(message=learner_text, pending_actions=[], partial_replies=[], plan_hints_only=False,
+                         hints_only=False, current_action=None, visual_spec=None, example_id=None)
+            return await self._practice_turn(turn, state, learner_text, force_random=True)
+        if resume and not resume_selected and (turn.input or {}).get("wait_kind") != "approval":
+            if _PLAN_TIME_CHANGE.fullmatch(learner_text.strip()):
+                return await self._keep_plan_wait(
+                    turn, state, {**wait_payload, "time_preference": learner_text[:80]},
+                    "已记下新的可用时间。当前题和剩余步骤都保留，可以先完成眼前这一步，之后再继续。",
+                )
+            if revision := _PLAN_STEP_CHANGE.fullmatch(learner_text.strip()):
+                pending = list(state.get("pending_actions") or [])
+                for index, action in enumerate(pending):
+                    if action.get("step_id") == int(revision[1]):
+                        instruction = revision[2]
+                        topic = _topic_from_message(instruction)["method"]
+                        capability = ("practice" if _GENERIC_PRACTICE.search(instruction) else
+                                      "demo" if topic and _DRAW_ACTION.search(instruction) else action["capability"])
+                        is_hint = bool(_HINT_ONLY.search(instruction) or action.get("hints_only"))
+                        pending[index] = {**action, "capability": capability, "instruction": instruction,
+                                          "method": topic or None,
+                                          "reuse_example": bool(_REUSE_GRAPH.search(instruction)),
+                                          "start": None, "directed": None, "hints_only": is_hint}
+                        return await self._keep_plan_wait(
+                            turn, {**state, "pending_actions": pending}, wait_payload,
+                            f"已改第 {revision[1]} 步，当前等待内容保留。",
+                        )
+                return await self._keep_plan_wait(
+                    turn, state, wait_payload, "只能在这里修改尚未开始的步骤，当前等待内容已保留。",
+                )
+        if resume and wait_payload.get("bfs_coaching"):
+            return await self._resume_bfs_coaching(turn, state, resume, wait_payload["bfs_coaching"])
+        if resume and wait_payload.get("reviewed_id"):
+            return await self._resume_reviewed_question(turn, state, resume, wait_payload)
+        if (resume and turn.conversation_id.startswith("chat-") and not state.get("pending_actions")
+                and wait_payload.get("tool") == "simulate_example" and wait_payload.get("missing") == ["prediction"]
+                and (bfs_args := wait_payload.get("arguments") or {}).get("algorithm") == "bfs"
+                and BFS_COACH_REQUEST.search(learner_text)
+                and not await self._independent_check(turn.stu_id, state["course_id"])):
+            return await self._start_bfs_coaching(turn, state, bfs_args, learner_text)
         practice_action = resume_selected in {"change_example", "demo", "random_example"}
+        if (resume and not resume_selected and wait_payload.get("tool") == "simulate_example"
+                and wait_payload.get("missing") == ["prediction"]
+                and (_HINT_REQUEST.search(str(resume.get("answer") or ""))
+                     or _HINT_ONLY.search(str(resume.get("answer") or "")))):
+            prompt = str(wait_payload.get("prompt") or "")
+            args = dict(wait_payload.get("arguments") or {})
+            hint = self._example_hint(str(args.get("algorithm") or ""))
+            return await self._wait_state(turn, {
+                **state, "hints_only": True, "partial_replies": [hint],
+            }, {
+                "wait_kind": "learner_answer", "prompt": prompt,
+                "binding": dict(wait_payload.get("binding") or {}), "wait_payload": wait_payload,
+                "options": wait_payload.get("options"), "allow_free_text": True,
+                "free_text_label": wait_payload.get("free_text_label"),
+            })
         if resume and wait_payload.get("tool") and not practice_action:
+            if wait_payload.get("critical_activities"):
+                _, supplied = unweighted_critical_activities(learner_text)
+                expected = {tuple(edge) for edge in wait_payload["critical_activities"]}
+                if {tuple(edge[:2]) for edge in supplied} == expected:
+                    arguments = dict(wait_payload["arguments"])
+                    arguments["weighted_edges"] = [*arguments.get("weighted_edges", []), *supplied]
+                    return await self._demo_from_arguments(turn, state, arguments)
+                return await self._wait_state(turn, state, {
+                    "wait_kind": "clarification", "prompt": wait_payload["prompt"],
+                    "binding": dict(wait_payload.get("binding") or {}), "wait_payload": wait_payload,
+                    "allow_free_text": True,
+                })
+            if wait_payload["tool"] == "simulate_example" and wait_payload.get("missing") == ["start"]:
+                vertex = re.match(r"^\s*(?:从|起点(?:是|设为|改成)?)?\s*([A-Za-z])(?![A-Za-z])", learner_text)
+                if vertex:
+                    resume = {**resume, "answer": vertex[1].upper()}
             merged = self._merge_resume(command, resume)
             if merged.get("kind") == "wait_more":
                 return await self._wait_state(turn, state, merged)
+            arguments = dict(merged.get("arguments") or {})
+            if (state.get("hints_only") and merged.get("kind") == "simulate_example"
+                    and arguments.get("mode") != "practice"):
+                try:
+                    example = ExampleInput.model_validate(arguments)
+                except ValueError as exc:
+                    return await self._apply_decision(turn, state, self._visual_error_wait(str(exc)))
+                teaching = TeachingState.model_validate(state["teaching"])
+                teaching.example_arguments = example.model_dump(
+                    mode="json", exclude_unset=True, exclude={"mode", "prediction", "challenge", "comparison"},
+                )
+                state["teaching"] = dump_state(teaching)
+                await self._save_teaching(turn, state)
+                return self._finish_with_artifact(
+                    state, self._example_hint(example.algorithm), "teaching_response", {},
+                )
             command = merged
             state = {**state, "command": command, "resume": None, "explicit_command": True}
         kind = command.get("kind") or "auto"
@@ -464,9 +707,94 @@ class P4TeachingRuntime(TeachingRuntime):
         resume = state.get("resume")
         if resume:
             return await self._resume_capability(turn, state, resume)
-        if state.get("capability_needs_clarification"):
-            return await self._apply_decision(turn, state, self._capability_choice(state, capability))
         message = str(state.get("message") or "")
+        is_chat = turn.conversation_id.startswith("chat-")
+        if is_chat:
+            original = str((turn.input or {}).get("message") or "")
+            pending = list(state.get("pending_actions") or [])
+            if (not pending and not state.get("partial_replies")
+                    and (_PUBLIC_EXERCISE.search(original) or _FOLLOWUP_REFERENCE.search(original)
+                         or any(_topic_from_message(original).values()))):
+                # 单动作的明确主题及出站要求以学生原话为准，不用模型改写覆盖。
+                message = original
+                state["message"] = message
+            if (capability == "tutor" and _REFERENCE_REQUEST.search(message)
+                    and _REFERENCE_REQUEST.search(original) and _REFERENCE_EXPLANATION.search(original)):
+                # 路由器有时只保留了检索指令。把需要讲解的剩余要求交回同一轮。
+                if pending and pending[0]["capability"] == "tutor":
+                    message = f"{message} {pending.pop(0)['instruction']}"
+                    state["pending_actions"] = pending
+                elif not pending and not state.get("partial_replies"):
+                    message = original
+                state["message"] = message
+            topic = await self._remember_topic(turn, state, message)
+            if (capability in {"tutor", "diagnose", "practice"} and topic.get("algorithm") == "bfs"
+                    and BFS_COACH_REQUEST.search(message)
+                    and not await self._independent_check(turn.stu_id, state["course_id"])):
+                teaching = TeachingState.model_validate(state["teaching"])
+                bfs_args = _drawing_from_wait_prompt(message) or teaching.example_arguments
+                return await self._start_bfs_coaching(turn, state, bfs_args, message)
+        if is_chat and _OPEN_REVIEW_REQUEST.search(message):
+            if capability != "tutor":
+                state = await self._switch_capability(turn, state, "tutor")
+            return await self._coordinator_decision(turn, {
+                **state, "steps": int(state.get("steps", 0)) + 1,
+            })
+        if turn.conversation_id.startswith("chat-") and _PUBLIC_EXERCISE.search(message):
+            topic = self._active_topic(state, message)
+            query = message if public_query(message, None) else f"{message} {self._topic_label(topic, '')}"
+            arguments = {"query": query[:120], "kind": "exercise", "online": "expand"}
+            if (section := topic.get("section_code")) and not topic.get("method"):
+                arguments["section_code"] = section
+            return await self._decision_state(turn, {**state, "explicit_command": True},
+                                              self._tool_decision("find_reference", arguments, state))
+        scoped_source = is_chat and _REFERENCE_REQUEST.search(message)
+        if (is_chat and not scoped_source and capability in {"tutor", "demo"} and not state.get("hints_only")
+                and not (turn.input or {}).get("material") and not _GENERIC_PRACTICE.search(message)
+                and not _PRACTICE_REQUEST.search(message)):
+            topic = self._active_topic(state, message)
+            algorithm = topic.get("algorithm")
+            if algorithm == "critical_path" and re.search(r"算|演示|画|绘图", message):
+                missing, known = unweighted_critical_activities(message)
+                if missing:
+                    activities = "、".join(f"{start}→{end}" for start, end in missing)
+                    return await self._wait_state(turn, state, {
+                        "wait_kind": "clarification",
+                        "prompt": f"请补上活动 {activities} 的持续时间，格式如 A-B(3)、B-C(4)。",
+                        "wait_payload": {
+                            "tool": "simulate_example", "critical_activities": missing,
+                            "arguments": {"algorithm": "critical_path", "weighted_edges": known},
+                        },
+                        "allow_free_text": True,
+                    })
+                if known:
+                    return await self._demo_from_arguments(
+                        turn, state, {"algorithm": "critical_path", "weighted_edges": known},
+                    )
+            if algorithm and _DRAW_ACTION.search(message) and select_example(algorithm=algorithm, seed=0):
+                state = await self._switch_capability(turn, state, "demo")
+                return await self._demo_turn(turn, state, message)
+        short_practice = (is_chat and capability == "practice" and _TOPIC_CONTINUATION.fullmatch(message)
+                          and any(self._active_topic(state, message).values()))
+        if (state.get("capability_needs_clarification") and not (turn.input or {}).get("material")
+                and not scoped_source and not short_practice):
+            if turn.conversation_id.startswith("chat-"):
+                if question := state.get("clarification"):
+                    return await self._apply_decision(turn, state, TeachingDecision(
+                        kind="wait", strategy="clarify",
+                        wait=WaitDirective(kind="clarification", prompt=question,
+                                           expected_fields=["condition"], allow_free_text=True),
+                    ))
+                return await self._coordinator_decision(turn, {
+                    **state, "steps": int(state.get("steps", 0)) + 1,
+                })
+            return await self._apply_decision(turn, state, self._capability_choice(state, capability))
+        only_hint = state.get("hints_only") and not (
+            _GENERIC_PRACTICE.search(message) or _PRACTICE_REQUEST.search(message)
+        )
+        if state.get("hints_only") and (capability == "demo" or (capability == "practice" and only_hint)):
+            state = await self._switch_capability(turn, state, "tutor")
+            capability = "tutor"
         if capability == "practice":
             return await self._practice_turn(turn, state, message)
         if capability == "demo":
@@ -479,20 +807,123 @@ class P4TeachingRuntime(TeachingRuntime):
             return await self._review_turn(turn, state, message)
         if capability == "task":
             return self._task_chat(turn, state)
+        if turn.conversation_id.startswith("chat-") and _REFERENCE_REQUEST.search(message):
+            topic = self._active_topic(state, message)
+            query = message if public_query(message, None) else f"{message} {self._topic_label(topic, '')}"
+            arguments = {"query": query[:120], "online": "expand" if _EXPAND_REFERENCE.search(message) else "fallback"}
+            if (section_code := topic.get("section_code")) and not topic.get("method"):
+                arguments["section_code"] = section_code
+            explain = bool(_REFERENCE_EXPLANATION.search(message))
+            state = {**state, "explicit_command": not explain}
+            return await self._decision_state(turn, state, self._tool_decision(
+                "find_reference", arguments, state))
         # tutor：保留“学生明确给出数据并要求计算/演示”的确定性前置；
         # 这不是“练习还是演示”的意图判断，而是工具参数抽取。
-        explicit = await self._explicit_drawing_decision(turn, state, message)
+        if state.get("hints_only"):
+            try:
+                example = (self._visual_spec_arguments(state) or self._explicit_arguments(message)
+                           or _drawing_from_wait_prompt(message)
+                           or self._reused_example(state, allow_missing=True))
+            except ValueError as exc:
+                return await self._apply_decision(turn, state, self._visual_error_wait(str(exc)))
+            if example:
+                return self._finish_with_artifact(state, self._example_hint(str(example.get("algorithm") or "")),
+                                                  "teaching_response", {})
+        explicit = None if state.get("hints_only") else await self._explicit_drawing_decision(turn, state, message)
         if explicit is not None:
             return explicit
         return await self._coordinator_decision(turn, {
             **state, "steps": int(state.get("steps", 0)) + 1,
         })
 
+    @staticmethod
+    def _example_hint(algorithm: str) -> str:
+        hints = {
+            "bfs": "先写下当前队首，再核对它的邻点里哪些已入过队。只把还没发现的邻点按题目指定顺序放到队尾。",
+            "stack": "从空栈开始，只在右端操作。每次出栈划掉右端一个元素，做完再查看右端。",
+            "circular_queue": "把这一步的操作和队列是否满或空分开判断。只有操作成功，才移动相应指针并检查是否回绕。",
+            "tree_inorder": "先找到当前子树最左侧还没处理的节点。回到父节点前，先确认左子树是否已经处理完。",
+            "tree_traversal": "把这棵树分成根、左子树和右子树，先按题目指定的遍历规则判断根在三者中的位置。",
+            "shortest_path": "先比较当前已知距离，再对本轮选中点的邻边检查是否需要更新距离。",
+            "binary_search": "先按题目的区间与取整规则计算中点，再比较目标值，确定该缩掉哪一半。",
+            "quick_partition": "先找到题目给的枢轴，核对当前左右边界各自要满足的条件。",
+            "huffman": "每一轮先在还没合并的节点里找最小的两项，合并之后再把新权值放回候选。",
+        }
+        return hints.get(algorithm, "先写出当前状态，再只做一步操作。对照题目的规则检查哪些量应该改变，哪些应该原样保留。")
+
+    @staticmethod
+    def _reused_example(state: RuntimeGraphState, *, allow_missing: bool = False) -> dict[str, Any] | None:
+        action = state.get("current_action") or {}
+        if not action.get("reuse_example"):
+            return None
+        teaching = TeachingState.model_validate(state["teaching"])
+        if not teaching.example_arguments:
+            if allow_missing:
+                return None
+            raise ValueError("这段对话还没有可复用的例子，请补充原题或图。")
+        arguments = dict(teaching.example_arguments)
+        previous_algorithm = arguments.get("algorithm")
+        topic = _topic_from_message(str(action.get("instruction") or ""))
+        requested_method = action.get("method") or topic.get("method")
+        requested_algorithm = _TOPIC_ALIASES.get(requested_method, requested_method)
+        if requested_algorithm and requested_algorithm != previous_algorithm:
+            if requested_algorithm == "topological" and previous_algorithm == "critical_path":
+                edges = list(dict.fromkeys(tuple(edge[:2]) for edge in arguments.get("weighted_edges", [])))
+                return {"algorithm": "topological", "edges": edges}
+            if {previous_algorithm, requested_algorithm} != {"bfs", "dfs"}:
+                if allow_missing:
+                    return None
+                raise ValueError("这个方法不能直接沿用原例的数据格式，请提供符合新方法的题目或图。")
+            arguments["algorithm"] = requested_algorithm
+            if requested_algorithm == "dfs":
+                arguments.setdefault("directed", False)
+            elif arguments.pop("directed", False) and action.get("directed") is not False:
+                if allow_missing:
+                    return None
+                raise ValueError("原图是有向图，当前 BFS 只支持无向图。请确认是否按无向边重新演算。")
+        if (start := action.get("start")) is not None:
+            start = str(start).upper()
+            edges = arguments.get("edges") or arguments.get("weighted_edges") or []
+            vertices = {point for edge in edges for point in edge[:2]}
+            if start not in vertices:
+                if allow_missing:
+                    return None
+                raise ValueError("这个起点不在原图中，请从图里的顶点选择一个起点。")
+            arguments["start"] = start
+        if action.get("directed") is not None:
+            if arguments.get("algorithm") in {"dfs", "shortest_path"}:
+                arguments["directed"] = action["directed"]
+            elif action["directed"] and arguments.get("algorithm") == "bfs":
+                if allow_missing:
+                    return None
+                raise ValueError("当前 BFS 演算只支持无向图，请确认题目要求。")
+        return arguments
+
+    async def _route_history(self, turn) -> list[str]:
+        if not turn.conversation_id.startswith("chat-"):
+            return []
+        rows = await self.db.scalars(select(LearningTurn).where(
+            LearningTurn.stu_id == turn.stu_id, LearningTurn.conversation_id == turn.conversation_id,
+            LearningTurn.revision < turn.revision, LearningTurn.deleted_at.is_(None),
+            LearningTurn.status == "finished",
+        ).order_by(LearningTurn.revision.desc()).limit(4))
+        history = []
+        for row in reversed(list(rows)):
+            message = str((row.input or {}).get("display_message") or (row.input or {}).get("message") or "")[:350]
+            result = str((row.result or {}).get("response_text") or (row.result or {}).get("text") or "")[:450]
+            if message:
+                history.append(f"学生：{message}")
+            if result:
+                history.append(f"助教：{result}")
+        return history
+
     async def _decide_after_observation(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
+        if (state.get("decision") or {}).get("name") == "review_open_answer" and state.get("tool_result"):
+            return self._finish_explicit(state)
         # 具体栈序列已有确定性演算：直接收尾，避免模型再选择“让学生预测”而空转。
         if (state.get("decision") or {}).get("name") == "simulate_example":
             tool_result = state.get("tool_result") or {}
-            if tool_result.get("algorithm") == "stack":
+            if tool_result.get("algorithm") == "stack" and "feedback" not in tool_result and tool_result.get("steps"):
                 return self._finish_stack(state)
         observation = state.get("last_observation")
         if observation is None:
@@ -567,7 +998,7 @@ class P4TeachingRuntime(TeachingRuntime):
     def _finish_explicit(self, state: RuntimeGraphState) -> RuntimeGraphState:
         """显式只读命令执行完直接返回工具结果，不再进入协调者。"""
         tool_result = state.get("tool_result") or {}
-        if tool_result.get("algorithm") == "stack":
+        if tool_result.get("algorithm") == "stack" and "feedback" not in tool_result and tool_result.get("steps"):
             return self._finish_stack(state)
         artifact = state.get("artifact")
         text = str(state.get("text") or "").strip() or "只读动作已完成。"
@@ -639,21 +1070,50 @@ class P4TeachingRuntime(TeachingRuntime):
         requested = str(state.get("capability") or teaching.capability or "tutor").strip().lower()
         source = str(state.get("capability_source") or "default")
         needs_clarification = False
+        route_ms = None
         if requested == "auto":
             current = teaching.capability if (
                 state.get("resume") and teaching.capability not in ("", "auto")) else None
+            if current is None:
+                await self._event(turn, "route_started")
+            route_started = time.monotonic()
             route = await route_capability(
                 student_id=int(state["student_id"]), course_id=int(state["course_id"]),
                 message=str(state.get("message") or ""), current=current,
                 has_task=bool((state.get("task_context") or {}).get("run_id")),
                 port=self.capability_router,
+                history=await self._route_history(turn),
+                current_example=teaching.example_arguments or None,
             )
+            if current is None:
+                route_ms = max(0, int((time.monotonic() - route_started) * 1000))
+                await self._event(turn, "route_finished", {"duration_ms": route_ms})
+                budget = dict(state.get("budget") or {})
+                budget["route_calls"] = 1
+                state["budget"] = budget
+                self._record_tokens(state, {"prompt_tokens": route.prompt_tokens,
+                                            "completion_tokens": route.completion_tokens})
+                teaching = TeachingState.model_validate(state["teaching"])
             capability = route.capability if route.safe else "tutor"
             # tutor 是安全默认：低置信度/需澄清时不要再弹“选模式”，
             # 让协调者基于上一轮上下文给出具体回答或一个具体追问。
             needs_clarification = (not route.safe) and route.capability != "tutor"
+            if route.needs_clarification and route.clarification:
+                needs_clarification = True
+                state["clarification"] = route.clarification
             source = route.source
             reason = route.reason
+            if not state.get("resume"):
+                message = str(state.get("message") or "")
+                actions = self._ordered_actions(message, route.actions if route.safe else (), capability)
+                if actions:
+                    action, *pending = actions
+                    capability = action["capability"]
+                    wide = bool(_PLAN_WIDE_HINT.search(message) or (len(actions) == 1 and route.hints_only))
+                    state.update(current_action=action, pending_actions=pending, message=action["instruction"],
+                                 plan_hints_only=wide, hints_only=wide or bool(action.get("hints_only")))
+                elif route.hints_only:
+                    state["hints_only"] = True
         else:
             try:
                 capability = get_capability(requested).id
@@ -671,16 +1131,58 @@ class P4TeachingRuntime(TeachingRuntime):
             })
             await self._event(turn, "capability_selected", {
                 "capability": capability, "source": source,
-                "reason": reason[:300], "needs_clarification": needs_clarification,
+                "reason": reason[:300], "needs_clarification": needs_clarification, "duration_ms": route_ms,
             })
         state.update(capability=capability, capability_source=source,
                      capability_needs_clarification=needs_clarification)
         return state
 
+    def _ordered_actions(self, message: str, routed: tuple[dict[str, Any], ...], capability: str) -> list[dict]:
+        actions = [dict(item) for item in routed]
+        deferred = _AFTER_ANSWER.search(message)
+        # 明确的末尾“答完再讲”由程序绑定到前面的带练，兼容旧模型只返回练习的结果。
+        if deferred and not message[deferred.end():].strip(" 。！？!?."):
+            message = message[:deferred.start()].rstrip("，,；;。 ")
+        else:
+            deferred = None
+        clauses = _ACTION_BOUNDARY.split(message)
+        if (deferred and actions and actions[-1]["capability"] == "tutor"
+                and any(action["capability"] == "practice" for action in actions[:-1])):
+            actions.pop()
+        if len(clauses) > len(actions) and 1 < len(clauses) <= 6:
+            explicit = []
+            for clause in clauses:
+                method = _topic_from_message(clause)["algorithm"]
+                if method and _DRAW_ACTION.search(clause):
+                    explicit.append({"capability": "demo", "method": method})
+                elif _GENERIC_PRACTICE.search(clause) or _PRACTICE_REQUEST.search(clause):
+                    explicit.append({"capability": "practice"})
+                else:
+                    break
+            if len(explicit) == len(clauses):
+                actions = explicit
+        if deferred and not actions and capability == "practice":
+            actions = [{"capability": "practice", "instruction": message}]
+        if actions and len(actions) == len(clauses):
+            for action, clause in zip(actions, clauses):
+                reuse = bool(_REUSE_GRAPH.search(clause))
+                if (not action.get("instruction") or reuse or _HINT_ONLY.search(clause)
+                        or self._explicit_arguments(clause) or _drawing_from_wait_prompt(clause)
+                        or (_topic_from_message(clause)["algorithm"] == "critical_path"
+                            and unweighted_critical_activities(clause)[0])):
+                    action["instruction"] = clause
+                    action["reuse_example"] = reuse
+                if _HINT_ONLY.search(clause):
+                    action["hints_only"] = True
+        if deferred and actions and actions[-1]["capability"] == "practice":
+            actions.append({"capability": "tutor", "instruction": deferred[1], "after_answer": True})
+        for index, action in enumerate(actions, 1):
+            action["step_id"] = index
+        return actions
+
     def _capability_choice(self, state: RuntimeGraphState, capability: str,
                            prompt: str | None = None) -> TeachingDecision:
-        teaching = TeachingState.model_validate(state["teaching"])
-        topic = _topic_from_message(str(state.get("message") or ""), teaching.goal.text)
+        topic = self._active_topic(state, str(state.get("message") or ""))
         options = self._CAPABILITY_CHOICES.get(capability, self._CAPABILITY_CHOICES["tutor"])
         text = prompt or (
             "你希望我怎么继续？" if capability == "tutor"
@@ -713,6 +1215,10 @@ class P4TeachingRuntime(TeachingRuntime):
         }):
             state = {**state, "message": answer or source_message, "resume": None}
             return await self._dispatch_capability(turn, state, answer or source_message)
+        if topic := wait_payload.get("topic"):
+            # 按钮只决定动作，其主题仍属于创建等待卡时的回合。
+            teaching.topic = dict(topic)
+            state["teaching"] = dump_state(teaching)
         if selected in {"random_example", "change_example", "practice"}:
             state = await self._switch_capability(turn, state, "practice")
             return await self._practice_turn(turn, state, source_message, force_random=True)
@@ -738,6 +1244,11 @@ class P4TeachingRuntime(TeachingRuntime):
         if selected in {"tutor", "diagnose", "plan", "review", "task"}:
             state = await self._switch_capability(turn, state, selected)
             return await self._dispatch_capability(turn, state, source_message or answer)
+        if answer and not selected and wait_payload.get("expected_fields") == ["topic"]:
+            if self._reviewed_section(answer) or _topic_from_message(answer).get("algorithm"):
+                capability = _legacy_wait_capability(wait_payload)
+                state = await self._switch_capability(turn, state, capability)
+                return await self._dispatch_capability(turn, state, answer)
         # 旧等待兼容：没有选项时按等待问题里已给出的主题/数据继续；
         # 这不是新的意图正则，而是历史回合的迁移路径。
         if answer and self._ACCEPT_DEFAULT.search(answer):
@@ -782,6 +1293,9 @@ class P4TeachingRuntime(TeachingRuntime):
     async def _dispatch_capability(self, turn, state: RuntimeGraphState,
                                    message: str) -> RuntimeGraphState:
         capability = str(state.get("capability") or "tutor")
+        if state.get("hints_only") and capability == "demo":
+            state = await self._switch_capability(turn, state, "tutor")
+            capability = "tutor"
         if capability == "practice":
             return await self._practice_turn(turn, state, message, force_random=True)
         if capability == "demo":
@@ -794,7 +1308,7 @@ class P4TeachingRuntime(TeachingRuntime):
             return await self._review_turn(turn, state, message)
         if capability == "task":
             return self._task_chat(turn, state)
-        explicit = await self._explicit_drawing_decision(turn, state, message)
+        explicit = None if state.get("hints_only") else await self._explicit_drawing_decision(turn, state, message)
         if explicit is not None:
             return explicit
         return await self._coordinator_decision(turn, {
@@ -804,21 +1318,54 @@ class P4TeachingRuntime(TeachingRuntime):
     async def _practice_turn(self, turn, state: RuntimeGraphState, message: str, *,
                              force_random: bool = False) -> RuntimeGraphState:
         teaching = TeachingState.model_validate(state["teaching"])
+        if re.search(r"随机(?:来|出|给|选)?一|随便(?:来|出|给)?一|题目你定", message):
+            force_random = True
+        if await self._independent_check(turn.stu_id, state["course_id"]):
+            return self._finish_with_artifact(
+                state, "当前有一题正在独立验证。可以先完成那一题，再回来带练。",
+                "teaching_response", {},
+            )
         try:
-            visual = self._visual_spec_arguments(state)
+            visual = self._visual_spec_arguments(state) or self._reused_example(state)
         except ValueError as exc:
             return await self._apply_decision(turn, state, self._visual_error_wait(str(exc)))
         if visual is not None:
+            if visual.get("algorithm") == "bfs" and re.search(r"下一步|单步|考我一步", message):
+                visual = {**visual, "challenge": "next_vertex"}
             return await self._practice_from_arguments(turn, state, visual)
         selected_id = str(state.get("example_id") or "").strip()
         if selected_id:
             spec = get_example(selected_id)
             if spec is not None and spec.supports_practice:
                 return await self._practice_from_example(turn, state, spec)
-        topic = _topic_from_message(message, teaching.goal.text)
+        topic = (await self._remember_topic(turn, state, message) if turn.conversation_id.startswith("chat-")
+                 else self._active_topic(state, message))
         drawing = _drawing_from_wait_prompt(message) or self._explicit_arguments(message)
         if drawing:
             return await self._practice_from_arguments(turn, state, drawing)
+        if turn.conversation_id.startswith("chat-"):
+            section_code, method = topic.get("section_code"), topic.get("method")
+            if section_code and not method:
+                return await self._reviewed_practice(turn, state, section_code)
+            if method:
+                spec = select_example(
+                    section_code=section_code or None, method=method or None,
+                    capability="practice",
+                    exclude=[str(teaching.capability_state.get("last_example_id") or "")],
+                )
+                if spec is not None:
+                    return await self._practice_from_example(turn, state, spec)
+                if section_code:
+                    return await self._reviewed_practice(turn, state, section_code, method=method or "")
+                return await self._practice_source_fallback(turn, state, topic)
+            return await self._apply_decision(turn, state, TeachingDecision(
+                kind="wait", strategy="clarify",
+                wait=WaitDirective(
+                    kind="clarification", prompt="想练哪个知识点？如果手头有题，可以直接把题面发给我。",
+                    expected_fields=["topic"], allow_free_text=True,
+                    binding={"capability": "practice"},
+                ),
+            ))
         if (not force_random and state.get("capability_source") in {"llm", "auto", "fallback"}
                 and _GENERIC_PRACTICE.search(message)):
             # LLM 路由判为练习，但学生没给题目 → 先让他选输入方式，不直接倒题/给答案。
@@ -866,6 +1413,302 @@ class P4TeachingRuntime(TeachingRuntime):
         return await self._practice_from_arguments(
             turn, state, arguments, example_id=spec.id, title=spec.title)
 
+    async def _remember_topic(self, turn, state: RuntimeGraphState, message: str) -> dict[str, str]:
+        topic = self._active_topic(state, message)
+        teaching = TeachingState.model_validate(state["teaching"])
+        if any(topic.values()) and topic != teaching.topic:
+            teaching.topic = topic
+            state["teaching"] = dump_state(teaching)
+            await self._save_teaching(turn, state)
+        return topic
+
+    def _active_topic(self, state: RuntimeGraphState, message: str) -> dict[str, str]:
+        teaching = TeachingState.model_validate(state["teaching"])
+        topic = _topic_from_message(message)
+        if topic["section_code"] and topic["section_code"] not in by_section():
+            topic["section_code"] = ""
+        if not topic["method"] and not topic["section_code"]:
+            topic["section_code"] = self._reviewed_section(message) or ""
+            method = (state.get("current_action") or {}).get("method")
+            if method in METHOD_SECTION and (not topic["section_code"] or METHOD_SECTION[method] == topic["section_code"]):
+                topic.update(method=method, algorithm=method)
+        if not any(topic.values()):
+            topic = dict(teaching.topic) or _topic_from_message(teaching.goal.text)
+        if not topic.get("section_code"):
+            topic["section_code"] = METHOD_SECTION.get(topic.get("method", ""), "")
+        return topic
+
+    @staticmethod
+    def _topic_label(topic: dict[str, str], default: str = "当前知识点") -> str:
+        method = topic.get("method", "")
+        section = topic.get("section_code", "")
+        name = next((value for value in CAPABILITY_BY_SECTION if value.startswith(f"{section} ")), "")
+        return (METHOD_NAMES.get(method) or {"binary_search": "折半查找", "shortest_path": "最短路径"}.get(method)
+                or name or method or default)
+
+    @staticmethod
+    def _reviewed_section(message: str) -> str | None:
+        number = re.search(r"(?<![\d.])([1-8]\.\d{1,2})(?![\d.])", message)
+        sections = by_section()
+        if number and number[1] in sections:
+            return number[1]
+        if re.search(r"b\s*[+＋]\s*树", message, re.I):
+            return "7.3"
+        names = [
+            (name, code) for section in CAPABILITY_BY_SECTION
+            if " " in section
+            for code, name in [section.split(" ", 1)]
+            if code in sections and len(name) >= 2 and name in message
+        ]
+        return max(names, key=lambda entry: len(entry[0]))[1] if names else None
+
+    async def _reviewed_practice(self, turn, state: RuntimeGraphState, section_code: str,
+                                 *, method: str = "") -> RuntimeGraphState:
+        from app.services.learning_general_resources import exposed_rule_variants
+
+        rows = by_section().get(section_code, ())
+        seen = await exposed_rule_variants(self.db, turn.stu_id, state["course_id"])
+        question = next((row for row in rows if (not method or row.method == method)
+                         and f"rule:{row.structure_signature}" not in seen), None)
+        if question is None and method:
+            question = next((row for row in practice_variants(section_code, method)
+                             if f"rule:{row.structure_signature}" not in seen), None)
+        if question is None:
+            return await self._practice_source_fallback(
+                turn, state, {"section_code": section_code, "method": method},
+            )
+        exposure = await record_preview_exposure(
+            self.db, student=turn.stu_id, course_id=state["course_id"],
+            source_kind="runtime_preview", source_id=question.question_id,
+            variant_signature=f"rule:{question.structure_signature}",
+        )
+        if exposure is None:
+            return self._finish_with_artifact(
+                state, "这道题暂时无法记录曝光。可以稍后重试，或继续看讲解。",
+                "teaching_response", {},
+            )
+        return await self._reviewed_wait(turn, state, question)
+
+    async def _practice_source_fallback(self, turn, state: RuntimeGraphState,
+                                        topic: dict[str, str]) -> RuntimeGraphState:
+        label = self._topic_label(topic)
+        section = topic.get("section_code") or None
+        query = label if public_query(label, None) else ""
+        if not query and topic.get("method"):
+            return self._finish_with_artifact(
+                state, f"暂时没有可用的{label}练习。你可以把题面发给我，或换一个知识点。",
+                "teaching_response", {},
+            )
+        arguments = {"query": query or label, "kind": "exercise", "online": "expand"}
+        # 已知具体方法时，避免用小节的通用外部目录冒充同主题练习。
+        if section and not topic.get("method"):
+            arguments["section_code"] = section
+        result = await self._decision_state(turn, state, self._tool_decision("find_reference", arguments, state))
+        result["decision"]["practice_lookup"] = label
+        return result
+
+    async def _reviewed_wait(self, turn, state: RuntimeGraphState, question) -> RuntimeGraphState:
+        options = [{"id": key, "label": key, "description": text[:200]}
+                   for key, text in question.options.items()]
+        return await self._wait_state(turn, state, {
+            "wait_kind": WaitKind.LEARNER_ANSWER.value,
+            "prompt": question.description,
+            "binding": {"section_code": question.section_code, "question_id": question.question_id},
+            "wait_payload": {"reviewed_id": question.question_id, "section_code": question.section_code,
+                             "reviewed_method": question.method},
+            "options": options[:4], "allow_free_text": True, "free_text_label": "输入作答或请求提示",
+        })
+
+    async def _resume_reviewed_question(self, turn, state: RuntimeGraphState, resume, payload) -> RuntimeGraphState:
+        if await self._independent_check(turn.stu_id, state["course_id"]):
+            return self._finish_with_artifact(
+                state, "先完成当前的独立验证题，再回到带练。", "teaching_response", {},
+            )
+        section = str(payload.get("section_code") or "")
+        rows = by_section().get(section, ())
+        question = next((row for row in rows if row.question_id == payload["reviewed_id"]), None)
+        if question is None and (method := payload.get("reviewed_method")):
+            question = next((row for row in practice_variants(section, str(method))
+                             if row.question_id == payload["reviewed_id"]), None)
+        if question is None:
+            return self._finish_with_artifact(
+                state, "原题版本已更新，请重新出题。", "teaching_response", {},
+            )
+        answer = str(resume.get("answer") or "").strip()
+        if _HINT_REQUEST.search(answer) or _HINT_ONLY.search(answer):
+            return await self._reviewed_wait(turn, {
+                **state, "partial_replies": [question.hint or "先指出题目给了哪些条件，再做第一步。"],
+            }, question)
+        if _NEXT_PRACTICE.fullmatch(answer):
+            return await self._reviewed_practice(turn, state, question.section_code, method=question.method)
+        if question.question_type == "single_choice":
+            selected = str(resume.get("selected_option") or "").upper()
+            typed = re.fullmatch(r"(?:我选|选|答案是)?\s*([ABCD])[。.!！ ]*", answer.upper())
+            answer = selected if selected in question.options else typed[1] if typed else ""
+            if answer not in question.options:
+                return await self._reviewed_wait(turn, {
+                    **state, "partial_replies": ["可以选一个选项，或者告诉我你想核对哪一步。"],
+                }, question)
+        grade = grade_question(question, answer)
+        if grade["status"] != "graded":
+            return self._finish_with_artifact(
+                state, "这道题需要人工复核，当前无法给出确定的评分。",
+                "practice_feedback", {"question_id": question.question_id, "requires_manual_review": True},
+            )
+        reply = "回答正确。" if grade["correct"] else f"这次的答案是 {grade['expected']}。"
+        return self._finish_with_artifact(
+            state, f"{reply}\n\n{grade['explanation']}" if grade["explanation"] else reply,
+            "practice_feedback", {"question_id": question.question_id, "section_code": question.section_code,
+                                  "correct": grade["correct"], "recorded_grade": False},
+        )
+
+    async def _keep_plan_wait(self, turn, state, payload, feedback):
+        return await self._wait_state(turn, {**state, "partial_replies": [feedback]}, {
+            "wait_kind": (turn.input or {}).get("wait_kind"), "prompt": payload.get("prompt"),
+            "binding": payload.get("binding"), "wait_payload": payload,
+            "options": payload.get("options"), "allow_free_text": payload.get("allow_free_text", True),
+            "free_text_label": payload.get("free_text_label"),
+        })
+
+    async def _start_bfs_coaching(self, turn, state, arguments, message, *, wrong_answer=False):
+        feedback = "这次遍历答案和按题面复算的结果不同。" if wrong_answer else ""
+        skill = "queue"
+        shapes = []
+        if arguments.get("algorithm") == "bfs" and arguments.get("edges") and arguments.get("start"):
+            try:
+                shapes = [bfs_shape(arguments["edges"], arguments["start"])]
+                observation = observed_queue(arguments, message)
+            except ValueError as exc:
+                feedback = f"这组队列记录暂不能核对。{str(exc)[:120]}"
+            else:
+                if observation["status"] == "difference":
+                    chosen, expected = observation["chosen"], observation["expected"]
+                    skill = "discovery" if len(chosen) > len(set(chosen)) else "queue"
+                    feedback = f"第 {observation['step']} 步是最早有记录的差异，你写的是 {chosen}。"
+                    if not state.get("hints_only"):
+                        feedback += f"按题面复算，这一步的队列是 {expected}。"
+                elif observation["status"] == "observed_match":
+                    feedback = "你写出的队列检查点都与复算相符。"
+        if not feedback:
+            feedback = "先用一个小问题区分队列顺序和入队标记，再针对卡住的地方练。"
+        coach = {"stage": "probe", "seed": turn.id, "skill": skill, "first_skill": skill,
+                 "missed": [], "steps": 0, "passed": 0, "shapes": shapes}
+        return await self._bfs_coaching_wait(turn, state, coach, feedback)
+
+    async def _bfs_coaching_wait(self, turn, state, coach, feedback):
+        if coach["stage"] == "probe":
+            question, _ = bfs_probe(coach["seed"], coach["skill"])
+            prompt = question["question"]
+            options = [{"id": item["value"], "label": item["value"], "description": item["text"]}
+                       for item in question["options"]]
+        else:
+            from app.services.learning_general_resources import exposed_rule_variants
+            from app.services.learning_run_service import LearningRunService
+
+            await LearningRunService()._lock_student(self.db, turn.stu_id)
+            seen = await exposed_rule_variants(self.db, turn.stu_id, state["course_id"])
+            seen.update(coach["shapes"])
+            question = verification_question(
+                f"{coach['seed']}:{coach['steps']}", coach["skill"], seen, include_new=coach["passed"] == 0,
+            )
+            if question is None:
+                return self._finish_with_artifact(
+                    state, f"{feedback}\n\n暂时没有符合这项能力的新变式。", "practice_feedback",
+                    {"independent_passed": coach["passed"], "recorded_grade": False},
+                )
+            async with self.db.begin_nested() as reservation:
+                for signature in (question["signature"], question["shape"]):
+                    exposure = await record_preview_exposure(
+                        self.db, student=turn.stu_id, course_id=state["course_id"],
+                        source_kind="runtime_preview", source_id=question["signature"], variant_signature=signature,
+                    )
+                    if exposure is None:
+                        await reservation.rollback()
+                        return self._finish_with_artifact(
+                            state, f"{feedback}\n\n暂时无法确认题目是未见变式，请稍后再测。", "practice_feedback",
+                            {"independent_passed": coach["passed"], "recorded_grade": False},
+                        )
+            coach = {**coach, "expected": question["expected"],
+                     "shapes": [*coach["shapes"], question["shape"]]}
+            prompt = f"独立小测 {coach['passed'] + 1}/2\n\n{question['prompt']}"
+            options = []
+        coach = {**coach, "prompt": prompt, "options": options}
+        return await self._wait_state(turn, {**state, "partial_replies": [feedback]}, {
+            "wait_kind": "learner_answer", "prompt": prompt,
+            "binding": {"capability": "practice", "coaching": coach["stage"]},
+            "wait_payload": {"bfs_coaching": coach}, "options": options,
+            "allow_free_text": True, "free_text_label": "输入答案，或说结束小测",
+        })
+
+    async def _resume_bfs_coaching(self, turn, state, resume, coach):
+        answer = str(resume.get("answer") or "").strip()
+        if (re.fullmatch(r"(?:结束(?:小测)?|暂停(?:小测)?|算了|退出)[。！ ]*", answer)
+                or await self._independent_check(turn.stu_id, state["course_id"])):
+            return self._finish_with_artifact(
+                state, f"小测到这里。本次独立答对 {coach['passed']} 道。", "practice_feedback",
+                {"independent_passed": coach["passed"], "recorded_grade": False},
+            )
+        skill = coach["skill"]
+        help_requested = bool(_HINT_REQUEST.search(answer) or _HINT_ONLY.search(answer))
+        if coach["stage"] == "probe":
+            typed = re.fullmatch(r"(?:我选|选|答案是)?\s*([ABCD])[。.!！ ]*", answer.upper())
+            choice = resume.get("selected_option") or (typed[1] if typed else "")
+            if not choice:
+                message = BFS_SKILL_HELP[skill] if help_requested else "请选择一个选项，再核对这一项。"
+                return await self._repeat_bfs_coaching_wait(turn, state, {
+                    **coach, "assisted_probe": bool(coach.get("assisted_probe") or help_requested),
+                }, message)
+            _, expected = bfs_probe(coach["seed"], skill)
+            observed_gap = choice != expected
+            missed = [*coach["missed"], skill] if observed_gap or coach.get("assisted_probe") else coach["missed"]
+            difficulty = (BFS_SKILL_HELP[skill] if observed_gap
+                          else "这一题答对了。")
+            if coach["steps"] == 0:
+                other = "queue" if skill == "discovery" else "discovery"
+                return await self._bfs_coaching_wait(
+                    turn, state, {**coach, "skill": other, "missed": missed, "steps": 1, "assisted_probe": False},
+                    difficulty,
+                )
+            next_skill = missed[0] if missed else coach["first_skill"]
+            return await self._bfs_coaching_wait(
+                turn, state, {**coach, "stage": "verify", "skill": next_skill, "steps": 0},
+                f"{difficulty}\n\n接下来换两张新图，看看你能不能自己完成这一项。",
+            )
+
+        if not help_requested:
+            answer = unicodedata.normalize("NFKC", answer).upper().rstrip("。!. ")
+            if re.fullmatch(r"[A-F，,、→\-\s]+", answer):
+                answer = re.sub(r"[^A-F]", "", answer)
+            elif skill == "discovery" and answer in {"无", "没有", "没有节点"}:
+                answer = "无"
+            else:
+                format_hint = ("请按入队顺序输入节点字母，没有就写「无」。" if skill == "discovery"
+                               else "请从队首到队尾输入节点字母。")
+                return await self._repeat_bfs_coaching_wait(turn, state, coach, format_hint)
+        correct = not help_requested and answer == coach["expected"]
+        passed = coach["passed"] + 1 if correct else 0
+        feedback = ("这题独立答对了。" if correct else
+                    f"{'这题使用了提示。' if help_requested else '这题的答案需要再核对。'}{BFS_SKILL_HELP[skill]}")
+        if passed == 2 or coach["steps"] >= 3:
+            ending = ("两道不同结构的新题均已独立答对。可从学习目标正式验证，进入到期复测。"
+                      if passed == 2 else "本轮小测告一段落，可以继续定向补练后再测。")
+            return self._finish_with_artifact(
+                state, f"{feedback}\n\n{ending}", "practice_feedback",
+                {"independent_passed": passed, "recorded_grade": False, "skill": skill,
+                 "coaching_verification": "bfs"},
+            )
+        return await self._bfs_coaching_wait(turn, state, {
+            **coach, "passed": passed, "steps": coach["steps"] + 1,
+        }, feedback)
+
+    async def _repeat_bfs_coaching_wait(self, turn, state, coach, feedback):
+        return await self._wait_state(turn, {**state, "partial_replies": [feedback]}, {
+            "wait_kind": "learner_answer", "prompt": coach["prompt"],
+            "binding": {"capability": "practice", "coaching": coach["stage"]},
+            "wait_payload": {"bfs_coaching": coach}, "options": coach["options"],
+            "allow_free_text": True, "free_text_label": "输入答案，或说结束小测",
+        })
+
     async def _practice_from_arguments(self, turn, state: RuntimeGraphState,
                                        arguments: dict[str, Any], *,
                                        example_id: str | None = None,
@@ -911,6 +1754,7 @@ class P4TeachingRuntime(TeachingRuntime):
             "pending_question": question[:500],
             "last_example_id": example_id or teaching.capability_state.get("last_example_id"),
         }
+        teaching.example_arguments = {k: v for k, v in args.items() if k not in {"prediction", "mode", "challenge"}}
         set_capability(teaching, "practice", capability_state=capability_state)
         state["teaching"] = dump_state(teaching)
         prompt = f"{result.get('description') or ''}\n\n{question}".strip()
@@ -921,7 +1765,9 @@ class P4TeachingRuntime(TeachingRuntime):
                 kind="learner_answer", prompt=prompt[:500], expected_fields=["prediction"],
                 options=[
                     {"id": "change_example", "label": "换一个示例", "description": "重新随机抽一道"},
-                    {"id": "demo", "label": "先完整演示", "description": "放弃本题，查看完整步骤"},
+                    *([] if state.get("hints_only") or any(
+                        action.get("after_answer") for action in state.get("pending_actions", [])
+                    ) else [{"id": "demo", "label": "先完整演示", "description": "放弃本题，查看完整步骤"}]),
                 ],
                 allow_free_text=True, free_text_label="直接输入答案",
                 binding={
@@ -937,7 +1783,7 @@ class P4TeachingRuntime(TeachingRuntime):
     async def _demo_turn(self, turn, state: RuntimeGraphState, message: str) -> RuntimeGraphState:
         teaching = TeachingState.model_validate(state["teaching"])
         try:
-            visual = self._visual_spec_arguments(state)
+            visual = self._visual_spec_arguments(state) or self._reused_example(state)
         except ValueError as exc:
             return await self._apply_decision(turn, state, self._visual_error_wait(str(exc)))
         if visual is not None:
@@ -953,7 +1799,34 @@ class P4TeachingRuntime(TeachingRuntime):
         drawing = _drawing_from_wait_prompt(message) or self._explicit_arguments(message)
         if drawing:
             return await self._demo_from_arguments(turn, state, drawing)
-        topic = _topic_from_message(message, teaching.goal.text)
+        is_chat = turn.conversation_id.startswith("chat-")
+        topic = await self._remember_topic(turn, state, message) if is_chat else self._active_topic(state, message)
+        method = topic.get("method") if is_chat else (state.get("current_action") or {}).get("method")
+        original = str((turn.input or {}).get("message") or "")
+        if is_chat and topic.get("algorithm") and _DRAW_REQUEST.search(f"{original} {message}"):
+            spec = select_example(algorithm=topic["algorithm"], capability="demo")
+            if spec is not None and spec.input_kind == "graph":
+                return await self._demo_from_arguments(turn, state, spec.arguments, example_id=spec.id)
+        if method not in SUPPORTS:
+            normalized = re.sub(r"\s+", "", message).casefold()
+            names = ((key, re.sub(r"\s+", "", METHOD_NAMES.get(key, key)).casefold()) for key in SUPPORTS)
+            candidates = [(key, len(label)) for key, label in names if label in normalized]
+            method = next((key for key in SUPPORTS if re.search(
+                rf"(?<![a-z0-9_]){key}(?![a-z0-9_])", normalized,
+            )), None)
+            if not method and candidates:
+                method = max(candidates, key=lambda item: item[1])[0]
+        if method:
+            state = {**state, "explicit_command": True}
+            return await self._decision_state(turn, state, self._tool_decision(
+                "demonstrate_method", {"method": method}, state))
+        if is_chat and not any(topic.values()):
+            return await self._apply_decision(turn, state, TeachingDecision(
+                kind="wait", strategy="clarify",
+                wait=WaitDirective(kind="clarification", prompt="你想演示哪个知识点？可以直接说方法或贴题面。",
+                                   expected_fields=["topic"], allow_free_text=True,
+                                   binding={"capability": "demo"}),
+            ))
         spec = select_example(
             section_code=topic.get("section_code") or None,
             method=topic.get("method") or None,
@@ -961,7 +1834,7 @@ class P4TeachingRuntime(TeachingRuntime):
             capability="demo",
             exclude=[str(teaching.capability_state.get("last_example_id") or "")],
         )
-        if spec is None:
+        if spec is None and (topic.get("algorithm") or not is_chat):
             spec = select_example(algorithm=topic.get("algorithm") or None, capability="demo")
         if spec is None:
             return await self._apply_decision(turn, state, self._capability_choice(
@@ -1275,26 +2148,70 @@ class P4TeachingRuntime(TeachingRuntime):
         section_uid = task_section or self._section_uid or (
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None)
         capability = str(state.get("capability") or teaching.capability or "tutor")
+        observation = dict(state.get("last_observation") or {})
+        if action := state.get("current_action"):
+            observation["current_step"] = {
+                "number": action.get("step_id"),
+                "instruction": action["instruction"][:400],
+                "pending_count": len(state.get("pending_actions", [])),
+            }
+        critical_path_intro = (
+            not independent_check and not state.get("hints_only") and observation.get("name") == "find_reference"
+            and teaching.topic.get("method") == "critical_path" and _REFERENCE_EXPLANATION.search(message)
+        )
+        if critical_path_intro:
+            observation["course_facts"] = _CRITICAL_PATH_GUIDE
+        learner_input = turn.input or {}
+        review_prompt = (learner_input.get("wait_payload") or {}).get("source_message", "")
+        review_instruction = state.get("message") if state.get("current_action") else learner_input.get("message")
+        allow_open_review = any(_OPEN_REVIEW_REQUEST.search(str(text or "")) for text in (
+            review_instruction, review_prompt,
+        ))
+        material_source = None if independent_check else await read_chat_material(
+            self.db, turn, allow_previous=bool(_MATERIAL_FOLLOWUP.search(message)),
+        )
+        if material_source:
+            source_turn, material = material_source
+            observation["learner_material"] = {
+                "kind": material["kind"],
+                "excerpt": wrap_untrusted("learner_material", material["text"], ref=source_turn),
+            }
         payload = build_step_input(
-            state=teaching, message=message, last_observation=state.get("last_observation"),
+            state=teaching, message=message, last_observation=observation,
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),
             section_uid=section_uid,
             independent_check=independent_check, remaining=remaining, repair_error=repair_error,
             personalization_enabled=personalization, finalize_only=finalize_only,
             capability=capability,
+            hints_only=bool(state.get("hints_only")),
+            has_material=bool(material_source),
+            allow_open_review=allow_open_review,
         )
         self._bump(state, "model_calls")
+        completed = "\n\n".join(state.get("partial_replies") or [])
+        await self._event(turn, "model_started", {"retry": bool(model_attempts), "completed_text": completed[:8000]})
+        started = time.monotonic()
         try:
-            decision, usage = await self.coordinator.decide(student_id=int(state["student_id"]), payload=payload)
+            if (isinstance(self.coordinator, TeachingStepClient) and capability == "tutor"
+                    and turn.conversation_id.startswith("chat-") and not state.get("task_context")
+                    and not (independent_check or state.get("hints_only") or material_source
+                             or _HINT_REQUEST.search(message) or allow_open_review or critical_path_intro
+                             or model_attempts)):
+                decision, usage = await self._stream_student_reply(
+                    turn, state, payload, teaching, message, completed, section_uid, finalize_only,
+                )
+            else:
+                decision, usage = await self.coordinator.decide(student_id=int(state["student_id"]), payload=payload)
         except CoordinatorError as exc:
             if exc.code == "MODEL_UNAVAILABLE":
                 # 瞬时 5xx/超时只重试一次；预算不足或收尾调用保持失败，避免无限重试。
                 if (not finalize_only and model_attempts < 1
                         and self._remaining(state)["model_calls"] > 0):
-                    self._bump(state, "model_calls")
                     await asyncio.sleep(0.5)
                     return await self._coordinator_decision(
                         turn, state, model_attempts=model_attempts + 1)
+                if state.get("current_action") and (state.get("artifacts") or state.get("partial_replies")):
+                    return await self._partial_finish(turn, state, "当前步骤暂不可用")
                 return {**state, "phase": "failed", "error": {
                     "code": ErrorCode.MODEL_UNAVAILABLE.value, "message": str(exc)[:200]}}
             if "practice" in str(exc) and "证据" in str(exc):
@@ -1310,33 +2227,37 @@ class P4TeachingRuntime(TeachingRuntime):
             if finalize_only:
                 return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
-                self._bump(state, "model_calls")
                 return await self._coordinator_decision(
                     turn, state, repair_error=make_repair_error(exc), model_attempts=model_attempts + 1)
             return {**state, "phase": "failed", "error": {
                 "code": ErrorCode.MODEL_OUTPUT_INVALID.value, "message": str(exc)[:300]}}
-        token_count = sum(value for value in (usage.get("prompt_tokens"), usage.get("completion_tokens"))
-                          if isinstance(value, int) and value >= 0)
-        if token_count:
-            self._bump(state, "tokens", tokens=token_count)
-        last = state.get("last_observation") or {}
+        self._record_tokens(state, usage)
+        if (critical_path_intro and decision.kind in {"respond", "finish"}
+                and re.search(r"(?:AOV\s*[/／、或]\s*AOE|AOE\s*[/／、或]\s*AOV)\s*网", decision.reply or "", re.I)):
+            decision = decision.model_copy(update={"reply": _CRITICAL_PATH_GUIDE, "artifact": None})
         if (decision.kind == "tool" and decision.action is not None
-                and last.get("kind") == "tool" and last.get("name") == decision.action.name
-                and last.get("arguments") == decision.action.arguments):
+                and _hash({"name": decision.action.name, "arguments": decision.action.arguments})
+                in state.get("tool_history", [])):
             if finalize_only:
                 return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
-                self._bump(state, "model_calls")
                 return await self._coordinator_decision(
                     turn, state, repair_error="相同工具参数不能重复调用；请直接核对已有结果、追问或收尾。",
                     model_attempts=model_attempts + 1)
-            return {**state, "phase": "failed", "error": {
-                "code": ErrorCode.MODEL_OUTPUT_INVALID.value, "message": "协调者重复调用相同工具参数"}}
+            return await self._partial_finish(turn, state, "重复查找未获得新结果")
         try:
+            allowed_tools = set(tools_for(capability, independent=independent_check))
+            if not material_source:
+                allowed_tools.discard("verify_material_quotes")
+            if not allow_open_review:
+                allowed_tools.discard("review_open_answer")
+            if state.get("hints_only"):
+                allowed_tools.difference_update({"simulate_example", "demonstrate_method", "analyze_quantitative"})
             validate_decision(
                 normalize_decision(decision), state=teaching, message=message,
-                available_tool_names=set(tools_for(capability, independent=independent_check)),
-                remaining=self._remaining(state), independent_check=independent_check,
+                available_tool_names=allowed_tools,
+                remaining=self._remaining(state),
+                independent_check=independent_check or bool(state.get("hints_only")),
                 section_uid=section_uid,
                 finalize_only=finalize_only,
             )
@@ -1352,12 +2273,55 @@ class P4TeachingRuntime(TeachingRuntime):
             if finalize_only:
                 return await self._partial_finish(turn, state, "协调者收尾")
             if model_attempts < 1 and self._remaining(state)["model_calls"] > 0:
-                self._bump(state, "model_calls")
                 return await self._coordinator_decision(
                     turn, state, repair_error=make_repair_error(exc), model_attempts=model_attempts + 1)
             return {**state, "phase": "failed", "error": {
                 "code": ErrorCode.MODEL_OUTPUT_INVALID.value, "message": str(exc)[:300]}}
+        await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+        await self._event(turn, "model_finished", {"duration_ms": int((time.monotonic() - started) * 1000)})
         return await self._apply_decision(turn, state, decision)
+
+    async def _stream_student_reply(
+        self, turn, state: RuntimeGraphState, payload: dict[str, Any], teaching: TeachingState,
+        message: str, completed: str, section_uid: str | None, finalize_only: bool,
+    ) -> tuple[TeachingDecision, dict[str, Any]]:
+        """从已授权的普通讲解提取公开正文，终态仍以完整校验结果为准。"""
+        document = ""
+        published = ""
+        last_publish = 0.0
+        authorized = False
+
+        async def publish(chunk: str) -> None:
+            nonlocal document, published, last_publish, authorized
+            document += chunk
+            now = time.monotonic()
+            if now - last_publish < 0.15:
+                return
+            parsed = student_reply_prefix(document)
+            if parsed is None:
+                return
+            metadata, prefix = parsed
+            if len(prefix) - len(published) < 24 or len(prefix) > 3000:
+                return
+            if not authorized:
+                try:
+                    validate_decision(
+                        TeachingDecision.model_validate({**metadata, "reply": prefix}),
+                        state=teaching, message=message, available_tool_names=set(),
+                        remaining=self._remaining(state), independent_check=False,
+                        section_uid=section_uid, finalize_only=finalize_only,
+                    )
+                except ValueError:
+                    return
+                authorized = True
+            await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+            text = "\n\n".join(part for part in (completed, sanitize_assistant_reply(prefix)) if part)
+            await self._event(turn, "text_preview", {"text": text[:8000]})
+            published, last_publish = prefix, now
+
+        return await self.coordinator.decide_streaming(
+            student_id=int(state["student_id"]), payload=payload, on_chunk=publish,
+        )
 
     async def _apply_decision(self, turn, state: RuntimeGraphState,
                               decision: TeachingDecision) -> RuntimeGraphState:
@@ -1481,7 +2445,11 @@ class P4TeachingRuntime(TeachingRuntime):
     # ------------------------------------------------------------------ 工具/专家
 
     async def node_tool(self, state: RuntimeGraphState) -> RuntimeGraphState:
+        decision = state.get("decision") or {}
         result = await super().node_tool(state)
+        if decision.get("name") and (result.get("tool_result") is not None or result.get("tool_error")):
+            fingerprint = _hash({"name": decision["name"], "arguments": decision.get("arguments") or {}})
+            result["tool_history"] = list(dict.fromkeys([*state.get("tool_history", []), fingerprint]))
         if result.get("tool_error"):
             self._bump(result, "tool_calls")
             result["last_observation"] = {
@@ -1500,9 +2468,18 @@ class P4TeachingRuntime(TeachingRuntime):
         turn = await self._turn(state["student_id"], state["turn_id"])
         self._bump(state, "tool_calls")
         teaching = TeachingState.model_validate(state["teaching"])
-        name = str((state.get("decision") or {}).get("name") or "tool")
+        decision = state.get("decision") or {}
+        name = str(decision.get("name") or "tool")
+        arguments = dict(decision.get("arguments") or {})
         data = state.get("tool_result") or {}
+        if name == "simulate_example" and data.get("algorithm"):
+            teaching.example_arguments = {
+                key: value for key, value in arguments.items()
+                if key not in {"prediction", "mode", "challenge", "comparison"}
+            }
         summary = str(state.get("text") or "")
+        if name == "read_visible_source":
+            summary = wrap_untrusted("visible_excerpt", summary, ref=str(data.get("chunk_id") or ""), limit=900)
         task = state.get("task_context") or {}
         run_id = str(task.get("run_id") or "") or None
         section_uid = str(task.get("section_uid") or data.get("section_uid") or "") or None
@@ -1539,11 +2516,30 @@ class P4TeachingRuntime(TeachingRuntime):
         state["teaching"] = dump_state(teaching)
         state["last_observation"] = {
             "kind": "tool", "name": name, "ok": True, "summary": summary[:1200],
-            "arguments": dict((state.get("decision") or {}).get("arguments") or {}),
+            "arguments": arguments,
             "algorithm": data.get("algorithm"),
             "status": data.get("status"),
             "artifact_id": (state.get("artifact") or {}).get("artifact_id"),
         }
+        if artifact := state.get("artifact"):
+            artifacts = state.get("artifacts") or []
+            if all(item["artifact_id"] != artifact["artifact_id"] for item in artifacts):
+                state["artifacts"] = [*artifacts, artifact]
+        if name == "find_reference":
+            sources = data.get("sources") or []
+            state["last_observation"].update(
+                source_count=len(sources), online_status=data.get("online_status"),
+                source_guides=[
+                    {key: item[key] for key in ("title", "publisher", "guide", "review_status", "allowed_uses", "kind")
+                     if key in item} for item in sources[:5]
+                ],
+            )
+        if name == "analyze_quantitative":
+            state["last_observation"]["calculation"] = data
+        if name == "verify_material_quotes":
+            state["last_observation"]["quote_check"] = wrap_untrusted(
+                "quote_check", json.dumps(data, ensure_ascii=False), ref=str(data["source_turn"]),
+            )
         await self._save_teaching(turn, state, event={"kind": "tool", "name": name})
 
     async def node_expert(self, state: RuntimeGraphState) -> RuntimeGraphState:
@@ -1681,20 +2677,10 @@ class P4TeachingRuntime(TeachingRuntime):
 
     # ------------------------------------------------------------------ 结束与快照
 
-    async def node_finish(self, state: RuntimeGraphState) -> RuntimeGraphState:
-        result = await super().node_finish(state)
-        turn = await self._turn(state["student_id"], state["turn_id"])
-        teaching = TeachingState.model_validate(state["teaching"])
-        events = (await self.db.execute(
-            select(LearningEvent).where(LearningEvent.turn_id == turn.id)
-            .order_by(LearningEvent.seq.asc()).limit(200)
-        )).scalars().all()
+    async def _finish_result(self, turn: LearningTurn, state: RuntimeGraphState) -> None:
         from app.services.teaching_runtime.result import build_result, merge_result
-        from app.services.teaching_runtime.trace import trace_entries
 
-        collection = [{
-            "type": row.type, "seq": int(row.seq), "data": dict(row.payload or {}),
-        } for row in events]
+        teaching = TeachingState.model_validate(state["teaching"])
         envelope = build_result(
             capability=teaching.capability,
             status="finished",
@@ -1702,13 +2688,11 @@ class P4TeachingRuntime(TeachingRuntime):
             artifacts=list((turn.result or {}).get("artifacts") or []),
             budget={**teaching.budget.model_dump(mode="json"),
                     **dict((state.get("budget") or {}))},
-            trace=trace_entries(collection),
+            trace=await self._result_trace(turn),
             trace_ref=f"turn:{turn.id}:trace",
         )
         turn.result = merge_result(turn.result, envelope)
         turn.result = {**turn.result, "teaching": public_state(teaching)}
-        await self.db.commit()
-        return result
 
     async def run_turn(self, turn_id: str, *, owner: str | None = None):
         """执行结束后返回 P4 快照，保证 run_turn 与 HTTP snapshot 字段一致。"""
@@ -1723,7 +2707,7 @@ class P4TeachingRuntime(TeachingRuntime):
     async def snapshot(self, student: int, turn_id: str) -> RuntimeTurnSnapshot:
         base = await super().snapshot(student, turn_id)
         turn = await self._turn(student, turn_id)
-        context = await self._context(student, self._course_id(turn), lock=False)
+        context = await self._turn_context(turn, lock=False)
         teaching = load_state(context.teaching_state)
         execution = (await self.db.execute(
             select(LearningExecution).where(LearningExecution.turn_id == turn_id)
@@ -1762,9 +2746,10 @@ class P4TeachingRuntime(TeachingRuntime):
             ],
         })
 
-    async def teaching_state(self, student: int, course_id: int) -> dict[str, Any]:
-        await self._course(student, course_id)
-        context = await self._context(student, course_id, lock=False)
+    async def teaching_state(
+        self, student: int, course_id: int, *, conversation_id: str | None = None,
+    ) -> dict[str, Any]:
+        context = await self._resolve_context(student, course_id, conversation_id, lock=False)
         teaching = load_state(context.teaching_state)
         return {**public_state(teaching), "version": int(context.teaching_version or 0)}
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from app.core.config import settings
+from app.models.teaching_runtime import LearningTurn
 from app.services.teaching_runtime.contracts import ErrorCode
 from app.services.teaching_runtime.p3.runtime import RuntimeGraphState, problem
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
@@ -122,11 +123,7 @@ class P5TeachingRuntime(P4TeachingRuntime):
             "error": {"code": code, "message": message[:300]},
         }
 
-    async def node_finish(self, state: RuntimeGraphState) -> RuntimeGraphState:
-        result = await super().node_finish(state)
-        effect = state.get("formal_effect")
-        if effect:
-            turn = await self._turn(state["student_id"], state["turn_id"])
+    async def _finish_result(self, turn: LearningTurn, state: RuntimeGraphState) -> None:
+        await super()._finish_result(turn, state)
+        if effect := state.get("formal_effect"):
             turn.result = {**dict(turn.result or {}), "formal_effect": effect}
-            await self.db.commit()
-        return result

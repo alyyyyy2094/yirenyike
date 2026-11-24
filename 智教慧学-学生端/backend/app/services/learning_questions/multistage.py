@@ -8,7 +8,8 @@ from __future__ import annotations
 import random
 from typing import Any
 
-from app.services.learning_reviewed_questions import by_section, catalog
+from app.services.fill_grading import score_fill
+from app.services.learning_reviewed_questions import ReviewedQuestion, by_section, catalog
 
 
 def _public(question) -> dict[str, Any]:
@@ -90,10 +91,14 @@ def quiz(section_code: str, *, count: int = 3, difficulty: int | None = None,
 
 
 def grade(question_id: str, answer: str) -> dict[str, Any]:
-    """确定性判分已审核选择题；其他题型只做预检。"""
+    """用既有规则判分选择和填空。其余题型返回人工复核边界。"""
     row = next((item for item in catalog() if item.question_id == question_id), None)
     if row is None:
         return {"status": "not_found", "correct": None}
+    return grade_question(row, answer)
+
+
+def grade_question(row: ReviewedQuestion, answer: str) -> dict[str, Any]:
     if row.question_type == "single_choice":
         actual = (answer or "").strip().upper()
         correct = actual == str(row.answer or "").strip().upper()
@@ -103,6 +108,13 @@ def grade(question_id: str, answer: str) -> dict[str, Any]:
             "explanation": row.explanation,
             "hint": row.hint,
             "source": _public(row)["source"],
+        }
+    if row.question_type in {"fill", "Fill_blanks"}:
+        score = score_fill(row.answer, answer)
+        return {
+            "status": "graded", "correct": score == 10.0,
+            "expected": row.answer, "explanation": row.explanation,
+            "hint": row.hint, "source": _public(row)["source"],
         }
     return {
         "status": "needs_review", "correct": None,

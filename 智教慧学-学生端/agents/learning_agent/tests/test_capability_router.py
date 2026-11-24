@@ -35,6 +35,25 @@ class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("相关资料", system)
         self.assertIn("needs_clarification=false", system)
 
+    async def test_router_accepts_four_actions_with_local_hint(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "demo", "confidence": 0.96, "hints_only": False,
+            "actions": [
+                {"capability": "demo", "instruction": "画 AOE"},
+                {"capability": "demo", "instruction": "沿用原图画拓扑", "reuse_example": True},
+                {"capability": "practice", "instruction": "出一道栈题", "hints_only": True},
+                {"capability": "tutor", "instruction": "答完讲解"},
+            ],
+        }), 12, 6)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10, message="先画图再带练"),
+            fake,
+        )
+        self.assertFalse(result["hints_only"])
+        self.assertEqual([action["hints_only"] for action in result["actions"]], [None, None, True, None])
+
     async def test_router_rejects_unknown_capability(self):
         fake = AsyncMock()
         fake.complete.return_value = Completion(json.dumps({

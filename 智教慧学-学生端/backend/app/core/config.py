@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 # 支持从环境变量或.env文件读取字符串形式的DEBUG配置，兼容多种常用真假标识格式并自动转换为布尔值
-from pydantic import field_validator, Field
+from pydantic import field_validator, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 项目根目录（本文件位于 backend/app/core/，向上三级到根目录）
@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_TEACHING_STATE_MAX_BYTES: int = Field(default=65536, ge=4096, le=1048576)
     # Capability 层：显式能力/LLM 路由/等待选项；关闭时全部回落 tutor。
     TEACHING_RUNTIME_CAPABILITIES_ENABLED: bool = True
+    TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED: bool = True
+    TEACHING_RUNTIME_BRAVE_SEARCH_KEY: SecretStr = SecretStr("")
     # P5：显式正式命令适配；默认关闭，关闭时 formal 命令返回 WRITE_NOT_ENABLED。
     TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED: bool = False
     # 仅测试/单请求验证使用：接收后同步执行，不创建后台任务。

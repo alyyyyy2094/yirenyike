@@ -22,8 +22,21 @@ const {
   diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, openDiagnosis, selectMobileTab,
   currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources, statusLabel,
   studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId,
-  view, activityOptions,
+  view, activityOptions, goal,
 } = workspace
+
+const goalEntry = ref<HTMLDetailsElement>()
+const canStartChatGoal = computed(() => !currentRun.value && !goalSession.value && !goal.value.trim())
+
+async function prepareBfsVerification() {
+  if (!canStartChatGoal.value) return
+  goal.value = '只练 BFS 手推，做两道未见的独立验证题'
+  await nextTick()
+  if (goalEntry.value) {
+    goalEntry.value.open = true
+    goalEntry.value.querySelector('textarea')?.focus()
+  }
+}
 
 const runtimeTaskContext = computed(() => {
   const run = currentRun.value
@@ -198,7 +211,7 @@ onBeforeUnmount(() => {
           </div>
         </details>
       </div>
-      <details v-if="!currentRun && !goalSession?.plan" class="goal-entry" :open="!!goalSession">
+      <details v-if="!currentRun && !goalSession?.plan" ref="goalEntry" class="goal-entry" :open="!!goalSession">
         <summary>开始新的学习目标</summary>
         <GoalConversation />
       </details>
@@ -255,9 +268,11 @@ onBeforeUnmount(() => {
         v-if="mobileTab !== 'route'"
         :course-id="courseId"
         :task-context="runtimeTaskContext"
+        :can-start-goal="canStartChatGoal"
         @open-history="openHistory"
         @open-diagnosis="openRuntimeDiagnosis"
         @task-changed="refreshRuntimeTask"
+        @verify-bfs="prepareBfsVerification"
       >
         <div v-if="currentRun || !requestedTask" class="conversation-grid">
           <section class="conversation-thread" aria-label="学习对话">

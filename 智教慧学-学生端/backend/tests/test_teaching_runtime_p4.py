@@ -15,7 +15,7 @@ from app.models import Course, KgGraph, Student
 from app.models.learning_run import LearningRun
 from app.models.teaching_runtime import LearningExpertCall
 from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand
-from app.services.teaching_runtime.p4.coordinator import CoordinatorError, validate_decision
+from app.services.teaching_runtime.p4.coordinator import CoordinatorError, student_reply_prefix, validate_decision
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
 from app.services.teaching_runtime.p4.preflight import (
@@ -35,6 +35,17 @@ from app.services.teaching_runtime.p4.state import (
     model_state,
     upsert_hypothesis,
 )
+
+
+def test_stream_preview_accepts_only_the_public_top_level_reply():
+    metadata, preview = student_reply_prefix(
+        r'{"kind":"respond","strategy":"explain","rationale":"内部备注 \"reply\"","reply":"第一段\n第二段\u4e'
+    )
+    assert metadata["kind"] == "respond"
+    assert preview == "第一段\n第二段"
+    assert student_reply_prefix('{"rationale":"内部备注","reply":"缺少已知类型') is None
+    assert student_reply_prefix('{"kind":"tool","strategy":"explain","reply":"工具参数') is None
+    assert student_reply_prefix('{"kind":"respond","nested":{"reply":"内部备注"}}') is None
 
 
 class FakeCoordinator:
@@ -135,6 +146,28 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual((corrected.old_capacity, corrected.capacity), (4, 5))
         self.assertEqual(corrected.operations, [1, 2, 3, 4, None, 5])
+
+    async def test_same_tool_parameters_cannot_repeat_after_another_call(self):
+        def simulation(edges):
+            return {
+                "kind": "tool", "strategy": "recalculate", "rationale": "核对 BFS",
+                "action": {"name": "simulate_example", "arguments": {
+                    "algorithm": "bfs", "edges": edges, "start": "A",
+                }},
+            }
+
+        first = simulation([["A", "B"], ["A", "C"]])
+        second = simulation([["A", "B"], ["B", "C"]])
+        runtime = await self.runtime([first, second, first, first])
+        runtime._ensure_goal_scope = AsyncMock(side_effect=lambda turn, state: state)
+        with patch.object(settings, "TEACHING_RUNTIME_COORDINATOR_MODEL_CALLS", 4):
+            accepted = await self.accept(runtime, "distinct-tool-calls")
+            snapshot = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(snapshot.status.value, "finished", snapshot.result)
+        self.assertEqual(snapshot.result["usage"]["tool_calls"], 2)
+        self.assertEqual(len([a for a in snapshot.artifacts if a.type == "simulate_example"]), 2)
+        self.assertTrue(any(a.type == "teaching_partial" for a in snapshot.artifacts))
+        self.assertIn("相同工具", self.coordinator.payloads[-1]["repair_error"])
 
     async def test_circular_queue_preflight_finishes_without_model(self):
         runtime = await self.runtime([])
@@ -357,6 +390,7 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(done.status.value, "finished", done.result)
         self.assertEqual(done.result["text"], "重试后完成。")
         self.assertEqual(len(self.coordinator.payloads), 2)
+        self.assertEqual(done.result["usage"]["model_calls"], 2)
 
     async def test_budget_exhaustion_finishes_with_partial_artifact(self):
         runtime = await self.runtime([

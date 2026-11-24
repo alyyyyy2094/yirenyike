@@ -1,15 +1,20 @@
 """P1 首批两个只读动作的合同适配。
 
-- `find_reference`：公开目录、同步纯函数，无学生身份。
+- `find_reference`：公开目录与在线索引，只对外发送公共课程术语。
 - `read_learning_evidence`：本人课程、异步数据库上下文，输出投影不含题面/答案。
 
 生产调用仍通过既有服务；本模块只提供统一执行器所需的窄输入/输出模型。
 """
 from __future__ import annotations
 
-from typing import Any, Protocol
+import re
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+
+from app.core.config import settings
+from app.models.teaching_runtime import LearningTurn
 
 from app.schemas.learning_section import DiagnoseSectionRequest
 from app.schemas.learning_evidence import EvidenceSnapshot
@@ -20,6 +25,13 @@ from app.services.learning_internal_tools import (
 )
 from app.services.learning_memory import read_learning_history
 from app.services.learning_memory.trace_memory import session_summary
+from app.services.learning_materials import MaterialQuoteInput, read_chat_material, verify_quotes
+from app.services.learning_reference_search import discoverable_link
+from app.services.learning_online_search import discover, public_query
+from app.services.learning_open_review import OpenReviewInput, open_review
+from app.services.learning_public_resources import public_exercise_collections
+from app.services.learning_method_visuals import build_visualization
+from app.services.learning_quantitative import QuantitativeInput, analyze
 from app.services.learning_run_service import LearningRunService
 from app.services.learning_tool_service import (
     ExampleInput,
@@ -48,6 +60,9 @@ class FindReferenceInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     query: str = Field(min_length=1, max_length=120)
+    section_code: str | None = Field(default=None, pattern=r"^\d{1,2}\.\d{1,2}$")
+    online: Literal["never", "fallback", "expand"] = "never"
+    kind: Literal["reading", "exercise"] = "reading"
 
 
 class ReferenceSource(BaseModel):
@@ -59,6 +74,16 @@ class ReferenceSource(BaseModel):
     guide: str
     publisher: str
     language: str
+    id: str = ""
+    license_url: str = ""
+    use: Literal["link_only"] = "link_only"
+    kind: str = "topic"
+    version: str = ""
+    license_label: str = ""
+    alternate_url: str | None = None
+    review_status: str = ""
+    review_version: str = ""
+    allowed_uses: list[Literal["link"]] = Field(default_factory=lambda: ["link"])
 
 
 class FindReferenceOutput(BaseModel):
@@ -66,6 +91,7 @@ class FindReferenceOutput(BaseModel):
 
     sources: list[ReferenceSource] = Field(default_factory=list)
     clarification: str | None = None
+    online_status: Literal["searched", "empty", "unavailable"] | None = None
 
 
 class LearningEvidenceInput(BaseModel):
@@ -199,6 +225,55 @@ class ExerciseOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     exercises: list[dict[str, Any]] = Field(default_factory=list)
+    collections: list[ReferenceSource] = Field(default_factory=list)
+
+
+class MethodInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    method: str = Field(min_length=1, max_length=40, pattern=r"^[a-z0-9_]+$")
+
+
+class MethodOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    method: str
+    label: str
+    summary: str
+    steps: list[dict[str, Any]]
+
+
+class QuantitativeOutput(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    kind: Literal["arithmetic", "table", "expression"]
+    summary: str
+
+
+class MaterialQuoteFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quote: str
+    found: bool
+    line_start: int | None = Field(ge=1)
+    line_end: int | None = Field(ge=1)
+    occurrences: int = Field(ge=0)
+
+
+class MaterialQuoteOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_turn: str
+    source_name: str
+    findings: list[MaterialQuoteFinding]
+
+
+class OpenReviewOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rubric_id: str
+    profile: str
+    topic_rubric_id: str | None
+    topic_checkpoints: list[str]
+    source_turn: str
+    criteria: list[dict[str, Any]]
+    review_status: Literal["pending_manual_review"]
+    formal_score: None
+    recorded_grade: Literal[False]
 
 
 class TraceCompareOutput(BaseModel):
@@ -335,7 +410,33 @@ class ExistingStudyPlanPort:
 
 class FindReferenceAdapter:
     async def __call__(self, args: FindReferenceInput, ctx: ToolContext) -> dict[str, Any]:
-        return find_reference(ReferenceInput(query=args.query))
+        if args.kind == "exercise":
+            if ctx.independent_check_active:
+                return {"sources": [], "clarification": "独立验证期间暂不查外部练习。"}
+            result = {"sources": public_exercise_collections(args.section_code or "")}
+        else:
+            result = find_reference(ReferenceInput(query=args.query, section_code=args.section_code))
+        language = ("英文" if re.search(r"英文|英语", args.query) else
+                    "中文" if re.search(r"中文|汉语", args.query) else None)
+        local = [row for row in result["sources"] if not language or row.get("language") == language]
+        result = {**result, "sources": local}
+        if (args.online == "never" or ctx.independent_check_active
+                or not settings.TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED
+                or args.online == "fallback" and any(row.get("kind", "topic") == "topic" for row in local)):
+            return result
+        topic = public_query(args.query, args.section_code)
+        if not topic:
+            return result
+        links, status = await discover(topic, language or "中文", args.kind, allow_other_language=language is None)
+        if links:
+            known = {row["url"] for row in local}
+            online = []
+            for row in links:
+                if row["url"] not in known and discoverable_link(row["url"]):
+                    online.append(row)
+                    known.add(row["url"])
+            return {"sources": local[:3] + online[:3], "online_status": status}
+        return {**result, "online_status": status}
 
 
 class LearningEvidenceAdapter:
@@ -349,6 +450,57 @@ class LearningEvidenceAdapter:
 class FindExerciseAdapter:
     async def __call__(self, args: ExerciseInput, ctx: ToolContext) -> dict[str, Any]:
         return find_exercise(args)
+
+
+class DemonstrateMethodAdapter:
+    async def __call__(self, args: MethodInput, ctx: ToolContext) -> dict[str, Any]:
+        try:
+            return build_visualization(args.method)
+        except KeyError:
+            raise ValueError("这个方法没有登记可核对的演示。") from None
+
+
+class QuantitativeAdapter:
+    async def __call__(self, args: QuantitativeInput, ctx: ToolContext) -> dict[str, Any]:
+        return analyze(args)
+
+
+class MaterialQuoteAdapter:
+    def __init__(self, db, turn):
+        self.db = db
+        self.turn = turn
+
+    async def __call__(self, args: MaterialQuoteInput, ctx: ToolContext) -> dict[str, Any]:
+        selected = await read_chat_material(self.db, self.turn, allow_previous=True)
+        if selected is None:
+            raise ValueError("本对话还没有可核对的附件摘录。")
+        return verify_quotes(args, *selected)
+
+
+class OpenReviewAdapter:
+    def __init__(self, db, turn):
+        self.db = db
+        self.turn = turn
+
+    async def __call__(self, args: OpenReviewInput, ctx: ToolContext) -> dict[str, Any]:
+        message = str((self.turn.input or {}).get("message") or "")
+        sources = [(self.turn.id, message)]
+        if self.turn.conversation_id.startswith("chat-") and re.search(r"上面|上一条|上一轮|刚才", message):
+            previous = await self.db.scalar(select(LearningTurn).where(
+                LearningTurn.stu_id == self.turn.stu_id,
+                LearningTurn.conversation_id == self.turn.conversation_id,
+                LearningTurn.revision < self.turn.revision,
+                LearningTurn.deleted_at.is_(None),
+            ).order_by(LearningTurn.revision.desc()).limit(1))
+            if previous is not None:
+                sources.append((previous.id, str((previous.input or {}).get("message") or "")))
+        material = await read_chat_material(
+            self.db, self.turn, allow_previous=any(term in message for term in ("附件", "原文", "材料")),
+        )
+        if material is not None:
+            source_turn, excerpt = material
+            sources.append((source_turn, excerpt["text"]))
+        return open_review(args, sources)
 
 
 class SimulateExampleAdapter:
@@ -394,13 +546,13 @@ class PortAdapter:
 FIND_REFERENCE = ToolDefinition(
     name="find_reference",
     version="1.0.0",
-    description="在数据结构公开 OpenDSA 索引中检索章节；只读。",
+    description="优先查数据结构资料目录，也可以在线发现教材和练习的原站入口。",
     scope=ToolScope.PUBLIC_CATALOG,
     input_model=FindReferenceInput,
     output_model=FindReferenceOutput,
     read_only=True,
     guard_policy=GuardPolicy.ALLOW_DURING_INDEPENDENT_CHECK,
-    timeout_seconds=5.0,
+    timeout_seconds=8.0,
 )
 
 FIND_EXERCISE = ToolDefinition(
@@ -425,6 +577,58 @@ SIMULATE_EXAMPLE = ToolDefinition(
     read_only=True,
     guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
     timeout_seconds=8.0,
+)
+
+DEMONSTRATE_METHOD = ToolDefinition(
+    name="demonstrate_method",
+    version="1.0.0",
+    description="按已登记的课程方法演示可复算的固定例子。",
+    scope=ToolScope.PUBLIC_CATALOG,
+    input_model=MethodInput,
+    output_model=MethodOutput,
+    read_only=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=8.0,
+)
+
+ANALYZE_QUANTITATIVE = ToolDefinition(
+    name="analyze_quantitative",
+    version="1.0.0",
+    description="精确复算算式、核对有限单变量有理式和定义域，或换算同一物理量的单位并统计观测值。",
+    scope=ToolScope.PUBLIC_CATALOG,
+    input_model=QuantitativeInput,
+    output_model=QuantitativeOutput,
+    read_only=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=5.0,
+)
+
+VERIFY_MATERIAL_QUOTES = ToolDefinition(
+    name="verify_material_quotes",
+    version="1.0.0",
+    description="逐字核对同会话附件摘录的引文，返回摘录行号和出现次数。",
+    scope=ToolScope.CURRENT_STUDENT_COURSE,
+    input_model=MaterialQuoteInput,
+    output_model=MaterialQuoteOutput,
+    read_only=True,
+    requires_student=True,
+    requires_course=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=5.0,
+)
+
+REVIEW_OPEN_ANSWER = ToolDefinition(
+    name="review_open_answer",
+    version="1.0.0",
+    description="根据学生作答原话保存开放题的逐项反馈和待复核记录。",
+    scope=ToolScope.CURRENT_STUDENT_COURSE,
+    input_model=OpenReviewInput,
+    output_model=OpenReviewOutput,
+    read_only=True,
+    requires_student=True,
+    requires_course=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=5.0,
 )
 
 COMPARE_TRACE = ToolDefinition(
@@ -544,12 +748,16 @@ def build_readonly_executor(
     history_port: Any | None = None,
     review_port: Any | None = None,
     study_plan_port: Any | None = None,
+    material_quote_adapter: ToolAdapter | None = None,
+    open_review_adapter: ToolAdapter | None = None,
 ) -> ToolExecutor:
     """P3 生产只读目录：所有动作共用同一执行器、授权和错误分型。"""
     definitions: dict[str, tuple[ToolDefinition, ToolAdapter]] = {
         FIND_REFERENCE.name: (FIND_REFERENCE, FindReferenceAdapter()),
         FIND_EXERCISE.name: (FIND_EXERCISE, FindExerciseAdapter()),
         SIMULATE_EXAMPLE.name: (SIMULATE_EXAMPLE, SimulateExampleAdapter()),
+        DEMONSTRATE_METHOD.name: (DEMONSTRATE_METHOD, DemonstrateMethodAdapter()),
+        ANALYZE_QUANTITATIVE.name: (ANALYZE_QUANTITATIVE, QuantitativeAdapter()),
         COMPARE_TRACE.name: (COMPARE_TRACE, CompareTraceAdapter()),
         READ_LEARNING_EVIDENCE.name: (READ_LEARNING_EVIDENCE, LearningEvidenceAdapter(evidence_port)),
     }
@@ -563,4 +771,8 @@ def build_readonly_executor(
         definitions[READ_REVIEW_DUE.name] = (READ_REVIEW_DUE, PortAdapter(review_port))
     if study_plan_port is not None:
         definitions[READ_STUDY_PLAN.name] = (READ_STUDY_PLAN, PortAdapter(study_plan_port))
+    if material_quote_adapter is not None:
+        definitions[VERIFY_MATERIAL_QUOTES.name] = (VERIFY_MATERIAL_QUOTES, material_quote_adapter)
+    if open_review_adapter is not None:
+        definitions[REVIEW_OPEN_ANSWER.name] = (REVIEW_OPEN_ANSWER, open_review_adapter)
     return ToolExecutor(definitions)

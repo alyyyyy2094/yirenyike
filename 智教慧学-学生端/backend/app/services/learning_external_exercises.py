@@ -5,6 +5,7 @@ import re
 from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace
 from app.services.learning_checkpoint_coaching import hash_checkpoint_fields
 from app.services.learning_reviewed_questions import by_section
+from app.services.learning_source_review import reviewed_link
 from app.services.learning_verification_rules import VerificationInstance, _optionize
 
 
@@ -44,9 +45,19 @@ _TREE_EXERCISES = {
 }
 
 
+EXTERNAL_EXERCISES = (_BFS_EXERCISE, _QUEUE_EXERCISE, *_TREE_EXERCISES.values())
+
+
+def publish_exercise(exercise: dict) -> dict:
+    entry = exercise["source"]
+    attribution = reviewed_link(entry)
+    return {**exercise, "source": attribution or {**entry, "url": "", "catalog_url": "", "license_url": ""}}
+
+
 def exercise_candidates(section_code: str, method: str = "") -> list[dict]:
-    result = [entry.copy() for entry in (_BFS_EXERCISE, _QUEUE_EXERCISE, *_TREE_EXERCISES.values())
-              if entry["section_code"] == section_code and method in ("", entry["method"])]
+    result = [link for entry in EXTERNAL_EXERCISES
+              if entry["section_code"] == section_code and method in ("", entry["method"])
+              and (link := reviewed_link(entry)) is not None]
     for row in by_section().get(section_code, ()):
         if method and row.method and row.method != method:
             continue

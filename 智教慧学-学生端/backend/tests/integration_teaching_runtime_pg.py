@@ -5,12 +5,14 @@
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 import unittest
 from datetime import timedelta
 from uuid import uuid4
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -18,7 +20,7 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from app.core.database import Base
 from app.models import Course, KgGraph, Student
 from app.models.teaching_runtime import LearningEvent, LearningTurn
-from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand
+from app.schemas.teaching_runtime import AcceptRuntimeTurn, CreateRuntimeConversation, ResumeRuntimeWait, RuntimeCommand
 from app.services.teaching_runtime.p3.runtime import TeachingRuntime, utcnow
 
 PG_URL = os.getenv("TEST_TEACHING_RUNTIME_POSTGRES_URL")
@@ -99,6 +101,54 @@ class TeachingRuntimeP3PostgresTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(Exception) as caught:
                 await runtime.event_page(901, accepted.turn_id, 0)
             self.assertEqual(caught.exception.detail["code"], "CURSOR_EXPIRED")
+
+    async def test_independent_conversations_have_separate_cursors_and_leases(self):
+        async with self.sessions() as db:
+            runtime = TeachingRuntime(db)
+            first = await runtime.create_conversation(901, CreateRuntimeConversation(course_id=910))
+            second = await runtime.create_conversation(901, CreateRuntimeConversation(course_id=910))
+            command = RuntimeCommand(kind="note", arguments={"text": "验证"})
+            one = await runtime.accept_turn(901, AcceptRuntimeTurn(
+                conversation_id=first.id, request_id="same", command=command,
+            ))
+            two = await runtime.accept_turn(901, AcceptRuntimeTurn(
+                conversation_id=second.id, request_id="same", command=command,
+            ))
+            self.assertEqual((one.revision, two.revision), (1, 1))
+            self.assertEqual((one.last_event_seq, two.last_event_seq), (2, 2))
+            self.assertTrue(await runtime.claim_turn(one.turn_id, owner="first"))
+            self.assertTrue(await runtime.claim_turn(two.turn_id, owner="second"))
+            self.assertFalse(await runtime.claim_turn(one.turn_id, owner="other"))
+            page = await runtime.event_page(901, two.turn_id, 0)
+            self.assertTrue(page.events)
+            self.assertEqual({event["conversation_id"] for event in page.events}, {second.id})
+
+    async def test_wait_can_only_be_consumed_once_when_both_sessions_preloaded_it(self):
+        async with self.sessions() as db:
+            runtime = TeachingRuntime(db)
+            chat = await runtime.create_conversation(901, CreateRuntimeConversation(course_id=910))
+            accepted = await runtime.accept_turn(901, AcceptRuntimeTurn(
+                conversation_id=chat.id, request_id="competing-wait",
+                command=RuntimeCommand(kind="find_reference", arguments={}),
+            ))
+            waiting = await runtime.run_turn(accepted.turn_id, owner="pg")
+        async with self.sessions() as first, self.sessions() as second:
+            # 模拟 HTTP 层为了选择执行版本提前读取同一个等待项。
+            preloaded = [
+                await session.scalar(select(LearningTurn).where(LearningTurn.wait_id == waiting.wait.wait_id))
+                for session in (first, second)
+            ]
+            self.assertEqual([turn.wait_status for turn in preloaded], ["open", "open"])
+            results = await asyncio.gather(*(
+                TeachingRuntime(session).resume_wait(901, waiting.wait.wait_id, ResumeRuntimeWait(
+                    request_id=f"consume-{index}", answer="BFS", expected_revision=waiting.revision,
+                ))
+                for index, session in enumerate((first, second))
+            ), return_exceptions=True)
+            errors = [item for item in results if isinstance(item, Exception)]
+            self.assertEqual(len(errors), 1, results)
+            self.assertIsInstance(errors[0], HTTPException)
+            self.assertEqual(errors[0].detail["code"], "WAIT_CONSUMED")
 
 
 if __name__ == "__main__":

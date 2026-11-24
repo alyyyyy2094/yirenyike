@@ -48,12 +48,12 @@ function cell(value: unknown) {
     <header class="method-head">
       <div>
         <p class="method-eyebrow">{{ detail.section_code }} · {{ detail.label }}</p>
-        <p class="method-summary">{{ detail.summary }}</p>
+        <p v-if="!compact" class="method-summary">{{ detail.summary }}</p>
       </div>
-      <span class="method-chip">{{ detail.diagram_type }}</span>
+      <span v-if="!compact" class="method-chip">{{ detail.diagram_type }}</span>
     </header>
-    <p v-if="detail.limitations" class="method-limit">限制：{{ detail.limitations }}</p>
-    <div v-if="detail.boundary_cases.length" class="method-chips">
+    <p v-if="!compact && detail.limitations" class="method-limit">限制：{{ detail.limitations }}</p>
+    <div v-if="!compact && detail.boundary_cases.length" class="method-chips">
       <span v-for="item in detail.boundary_cases" :key="item" class="method-chip soft">{{ item }}</span>
     </div>
 
@@ -63,7 +63,7 @@ function cell(value: unknown) {
           <button type="button" @click="selectedStep = index">
             <span class="step-index">{{ index + 1 }}</span>
             <span class="step-body">
-              <span v-for="key in stepHeaders" :key="key" class="kv">
+              <span v-for="key in (compact ? stepHeaders.filter(name => step[name] != null) : stepHeaders)" :key="key" class="kv">
                 <b>{{ key }}</b><span>{{ cell((step as Record<string, unknown>)[key]) }}</span>
               </span>
             </span>
@@ -72,7 +72,7 @@ function cell(value: unknown) {
       </ol>
 
       <section class="method-panel">
-        <div class="method-panel-head">
+        <div v-if="!compact" class="method-panel-head">
           <h3>图示</h3>
           <span class="method-mono">{{ detail.rule_id || detail.capability_id }}</span>
         </div>
@@ -97,6 +97,13 @@ function cell(value: unknown) {
         <p v-else class="method-muted">该方法没有独立图示，请以步骤表为准。</p>
       </section>
     </div>
+    <details v-if="compact && (detail.limitations || detail.boundary_cases.length)" class="method-notes">
+      <summary>适用条件</summary>
+      <p v-if="detail.limitations">{{ detail.limitations }}</p>
+      <ul v-if="detail.boundary_cases.length">
+        <li v-for="item in detail.boundary_cases" :key="item">{{ item }}</li>
+      </ul>
+    </details>
   </section>
 </template>
 
@@ -127,6 +134,9 @@ function cell(value: unknown) {
 .method-table-wrap th, .method-table-wrap td { padding: 6px 7px; border-bottom: 1px solid var(--bg-divider); text-align: left; vertical-align: top; }
 .method-table-wrap th { color: var(--text-secondary); font-weight: 600; }
 .method-table-wrap tr.active td { background: var(--accent-soft, rgba(220, 90, 150, .12)); }
+.method-notes { font-size: 12px; color: var(--text-secondary); }
+.method-notes summary { cursor: pointer; }
+.method-notes p { margin: 6px 0; }
 .method-timeline { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
 .method-timeline li { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .method-timeline .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-primary); }

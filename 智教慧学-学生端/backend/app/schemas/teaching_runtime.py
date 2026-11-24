@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.services.teaching_runtime.contracts import ArtifactRef, TurnStatus, WaitSpec
 
@@ -31,6 +31,43 @@ class RuntimeCommand(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
 
 
+ConversationTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class CreateRuntimeConversation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    course_id: int = Field(gt=0, lt=2**63)
+    title: ConversationTitle = "新对话"
+
+
+class UpdateRuntimeConversation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: ConversationTitle | None = None
+    archived: bool | None = None
+
+
+class RuntimeConversation(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    course_id: int
+    title: str
+    revision: int
+    archived_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class RuntimeMaterial(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120, pattern=r"^[^\r\n]+$")
+    text: str = Field(min_length=1, max_length=6000)
+    kind: Literal["text", "csv", "image_ocr", "pdf_ocr"]
+
+
 class AcceptRuntimeTurn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -38,6 +75,7 @@ class AcceptRuntimeTurn(BaseModel):
     course_id: int | None = Field(default=None, gt=0, lt=2**63)
     conversation_id: str | None = Field(default=None, min_length=1, max_length=64)
     message: str = Field(default="", max_length=4000)
+    material: RuntimeMaterial | None = None
     # 画布/表格/参数表单提交的语义字段；由后端严格校验后再转工具参数。
     visual_spec: dict[str, Any] | None = None
     # 前端从随机示例卡选中的预置示例；后端只接受池内 ID。
@@ -189,6 +227,7 @@ class RuntimeEventPage(BaseModel):
 
 
 class RuntimeTurnSummary(BaseModel):
+    snapshot: RuntimeTurnSnapshot | None = None
     model_config = ConfigDict(extra="forbid")
 
     conversation_id: str

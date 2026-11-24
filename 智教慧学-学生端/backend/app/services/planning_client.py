@@ -1,4 +1,7 @@
 """向受服务令牌保护的独立 Agent 发可信委托；模型凭据留在 Agent 环境。"""
+import json
+from collections.abc import Awaitable, Callable
+
 import httpx
 from fastapi import HTTPException
 from app.core.config import settings
@@ -61,7 +64,8 @@ class PlanningClient:
         except (httpx.HTTPError, ValueError, TypeError):
             raise HTTPException(503, "能力路由暂不可用") from None
 
-    async def teaching_step(self, student: int, payload: dict) -> dict:
+    async def teaching_step(self, student: int, payload: dict, *,
+                            on_chunk: Callable[[str], Awaitable[None]] | None = None) -> dict:
         """P4 协调者单步决策；只返回结构化建议，不提交业务命令。"""
         if not settings.PLANNING_AGENT_URL:
             raise HTTPException(503, "教学协调者尚未配置")
@@ -70,23 +74,50 @@ class PlanningClient:
                 trust_env=False, follow_redirects=False,
                 timeout=settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS,
             ) as client:
-                response = await client.post(
-                    settings.PLANNING_AGENT_URL.rstrip("/") + "/teaching/step",
-                    json={**payload, "student_id": str(student)},
-                    headers={"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)},
-                )
-                if response.status_code == 503:
-                    raise HTTPException(503, "教学协调者模型暂不可用")
-                if response.status_code != 200 or len(response.content) > 80_000:
-                    raise ValueError
-                result = response.json()
-                if not isinstance(result, dict) or not isinstance(result.get("decision"), dict):
-                    raise ValueError
-                return result
+                headers = {"X-Service-Token": settings.AI_SERVICE_TOKEN, "X-Student-ID": str(student)}
+                if on_chunk:
+                    headers["Accept"] = "application/x-ndjson"
+                async with client.stream(
+                    "POST", settings.PLANNING_AGENT_URL.rstrip("/") + "/teaching/step",
+                    json={**payload, "student_id": str(student)}, headers=headers,
+                ) as response:
+                    if response.status_code != 200:
+                        raise HTTPException(response.status_code, "教学协调者暂不可用")
+                    if on_chunk and response.headers.get("Content-Type", "").startswith("application/x-ndjson"):
+                        result = await self._teaching_frames(response, on_chunk)
+                    else:
+                        # 旧版 Agent 仍可按原 JSON 合同返回。
+                        if len(await response.aread()) > 80_000:
+                            raise ValueError
+                        result = response.json()
+                    if not isinstance(result, dict) or not isinstance(result.get("decision"), dict):
+                        raise ValueError
+                    return result
         except HTTPException:
             raise
         except (httpx.HTTPError, ValueError, TypeError):
             raise HTTPException(503, "教学协调者连接失败或响应异常，未采纳任何教学动作") from None
+
+    @staticmethod
+    async def _teaching_frames(response: httpx.Response, on_chunk: Callable[[str], Awaitable[None]]) -> dict:
+        size = 0
+        async for line in response.aiter_lines():
+            size += len(line)
+            if size > 500_000:
+                raise ValueError("教学协调者事件流超长")
+            if not line:
+                continue
+            frame = json.loads(line)
+            if frame.get("type") == "chunk" and isinstance(frame.get("content"), str):
+                await on_chunk(frame["content"])
+            elif frame.get("type") == "result":
+                return frame.get("result")
+            elif frame.get("type") == "error":
+                status = 422 if frame.get("code") == "MODEL_OUTPUT_INVALID" else 503
+                raise HTTPException(status, "教学协调者未返回完整有效的决策")
+            else:
+                raise ValueError("教学协调者事件不符合约定")
+        raise ValueError("教学协调者未返回最终决策")
 
     async def replan_local(self, payload):
         if not settings.PLANNING_AGENT_URL:

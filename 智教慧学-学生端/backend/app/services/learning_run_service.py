@@ -27,8 +27,8 @@ from app.services.learning_inorder_recall import exposed_review_resources
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import exposed_rule_variants, focused_verification_resources, prepare_general
-from app.services.learning_external_exercises import queue_deviation
-from app.services.learning_focus_guides import study_review_point
+from app.services.learning_external_exercises import publish_exercise, queue_deviation
+from app.services.learning_focus_guides import current_study_links, study_review_point
 from app.services.mastery_service import MasteryService
 from app.services.planning_client import PlanningClient
 from app.services.practice_service import PracticeService
@@ -940,20 +940,20 @@ class LearningRunService:
             from app.services.learning_section_rules import huffman_worked_example
             content["worked_example"] = huffman_worked_example(run.id)
         if resource.kind == "material" and resource.content.get("source", {}).get("anchor", {}).get("role") == "primary":
-            from app.services.learning_focus_guides import FOCUS_GUIDES
+            from app.services.learning_focus_guides import focus_guide
             focus_id = ((run.planning_input or {}).get("goal_capability") or {}).get("capability_id")
-            if focus_id in FOCUS_GUIDES:
-                content["public_guide"] = FOCUS_GUIDES[focus_id]
+            if guide := focus_guide(focus_id):
+                content["public_guide"] = guide
         study_points = (run.planning_input or {}).get("study_points")
         if resource.kind == "material" and activity.position == 0 and study_points:
-            content["study_points"] = study_points
+            content["study_points"] = current_study_links(study_points)
         if resource.kind == "question" and resource.content.get("answer_fields"):
             content["answer_fields"] = resource.content["answer_fields"]
             content["diagram"] = resource.content.get("diagram")
             if resource.content.get("field_input") == "integer":
                 content["field_input"] = "integer"
         if resource.kind == "question" and resource.content.get("external_exercise"):
-            content["external_exercise"] = resource.content["external_exercise"]
+            content["external_exercise"] = publish_exercise(resource.content["external_exercise"])
         return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
 
     async def acknowledge(self, db, student, activity_id, body):

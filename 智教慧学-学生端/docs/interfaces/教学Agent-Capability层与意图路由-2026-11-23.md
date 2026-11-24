@@ -1,6 +1,6 @@
 # 教学 Agent Capability 层与意图路由
 
-> 类型：接口 | 状态：已实现并本机验证 | 创建：2026-11-23 | 更新：2026-11-23 | 负责人：实施 AI Agent
+> 类型：接口 | 状态：已实现并本机验证 | 创建：2026-11-23 | 更新：2026-11-24 | 负责人：实施 AI Agent
 > 关联：[计划](../plans/一人一课-教学Agent-Capability层与意图路由完整改善计划-2026-11-23.md) / [验收](../verification/教学Agent-Capability层与意图路由验收-2026-11-23.md) / [P4 教学状态](教学AgentP4教学状态与协调者接口-2026-11-20.md) / [P5 正式命令](教学AgentP5正式命令适配-2026-11-20.md)
 > 边界：本层不替换 P3 持久回合、P5 正式命令、P6 内容与 P7 学情；正式写默认关闭不变；无数据库迁移。
 
@@ -18,7 +18,7 @@
 | `review` | 复习 | hints_only | review_only |
 | `task` | 任务 | full | formal |
 
-合同在 `backend/app/services/teaching_runtime/capabilities/spec.py`：`CapabilitySpec` 声明 prompt 包、工具白名单、必需上下文、答案策略、写策略、退出条件与产物类型。注册表是显式能力、auto 路由、工具过滤和前端模式选择器的唯一事实源。
+合同在 `backend/app/services/teaching_runtime/capabilities/spec.py`。`CapabilitySpec` 声明 prompt 包、工具白名单、必需上下文、答案策略、写策略、退出条件与产物类型。主对话采用 auto，显式能力字段供旧客户端及结构化操作使用。
 
 ## 2. 回合字段
 
@@ -41,9 +41,15 @@
 | `visual_spec` | 画布/表格/参数表单语义输入，严格 Schema 校验后才转工具参数；非法输入返回澄清等待，不执行 |
 | `example_id` | 随机示例池 ID；后端只接受池内示例 |
 
-能力持久化在 `TeachingState.capability`/`capability_state` JSON，不新增数据库列；恢复回合继承原能力，不在回合内切换。
+能力持久化在 `TeachingState.capability`/`capability_state` JSON。独立对话在等待中可继承原能力和待办动作。已验证演算输入存于同一会话，供后续按需引用。
 
 ## 3. auto 路由
+
+独立会话通过受保护的 `POST /route-capability` 传最多四个同会话已完成回合的短文本以及当前演算的原始条件。可选输出包括最多六个有序 `actions`、`hints_only` 和一条 `clarification`。每个动作可单独带 `hints_only`，省略兼容旧路由。动作只读，允许引用原例并更改起点或有向性。后端保存步骤编号、当前局部约束及剩余动作；末尾的答后讲解要等对应带练有核对结果才执行。协调者读取当前步骤、来源用途及在线状态，同一动作内的重复调用走受限修正或部分收尾。正式任务按现有确认接口执行。路由与协调者一并部署。
+
+等待态通过 `result.response_text`、`artifacts` 和 `result.usage` 保留已完成的讲解、按执行顺序排列的结果以及本回合用量，`wait` 保留原题与待补参数。P4 与 P5 走同一套教学动作转移，P5 额外处理显式正式命令。继续作答沿用版本与幂等校验，剩余动作随等待持久化。后续动作失败时，失败回执可与前面已完成的内容一起读取。
+
+动作可携带已登记的课程方法 ID。自然语言演示和方法按钮复用 26 个确定性方法的结构化载荷。明确小节的题库带练使用审核题版本与现有预览曝光签名，题面和选项可恢复。提交前隐藏解答。带练反馈为只读教学结果，正式评分继续走任务服务。
 
 - 前端默认发送 `capability="auto"`。
 - `agents /route-capability` 只输出 `{capability, confidence, reason, needs_clarification}`；只允许注册表 ID。
@@ -125,7 +131,7 @@
   "artifacts": [],
   "sources": ["tool:simulate_example:1.0.0"],
   "render_hints": {"primary": "visual", "practice": true},
-  "usage": {"model_calls": 0, "tool_calls": 1, "tokens": 0, "cost_usd": null, "wall_ms": 120},
+  "usage": {"model_calls": 0, "route_calls": 0, "tool_calls": 1, "tokens": 0, "cost_usd": null, "wall_ms": 120},
   "error": null,
   "trace": [{"stage": "工具", "label": "只读工具完成", "status": "done", "tool": "simulate_example"}],
   "trace_ref": "turn:turn-...:trace"
@@ -161,3 +167,16 @@
 - `TEACHING_RUNTIME_CAPABILITIES_ENABLED=false` 时全部回落 `tutor`；
 - 无迁移，`TeachingState` 新字段为 JSON 可选字段；
 - 回退旧代码时新字段可能被旧 `extra=forbid` 拒绝并回退空状态，属可接受代价。
+
+## 2026-11-24 BFS 对话诊断与独立小测
+
+学习工作台可根据已提交的 BFS 检查点核对首个观测差异，或用队列状态、入队标记两类小测定位后续练习。小测绑定本人会话等待，答案键只保存在内部回合；学习者求助后换题。两道不同结构、未受助的题通过后，`practice_feedback` 提供 `coaching_verification=bfs`、`independent_passed=2` 和 `recorded_grade=false`。页面允许预填正式目标，仍需学生确认；后续复测沿用原任务账本与排期。
+
+## 2026-11-24 在线资料与开放题反馈
+
+- `find_reference` 新增可选 `online`（`never`、`fallback`、`expand`）与 `kind`（`reading`、`exercise`）。显式工具调用默认使用原目录，对话根据用户目标选择联网。在线结果返回 `online_status`（`searched`、`empty`、`unavailable`）。来源带 `review_status`、`allowed_uses`，已核条目给出许可证说明、链接和审校版本。备用原站入口在 `alternate_url`。
+- 新增内部工具 `review_open_answer`。输入包含 `profile`、`response`、`findings[]`（`criterion`、`quote`、`suggestion`）及可选 `rubric_id`。三个维度 ID 是 `answer`、`evidence`、`limits`。仅在请求点评本人作答时交给 Agent，逐字校验作答、引文和回合归属。独立验证期间禁用。
+- 沿用对话产物保存和恢复，`review_open_answer` 产物状态为 `draft`。数据含量表 ID、作答回合、三项反馈、`review_status=pending_manual_review`、`formal_score=null` 和 `recorded_grade=false`。结果只面向发出请求的学生。
+- 在线查询仅将已登记的课程词发送给公开搜索端点。目录外结果只返回指向原站的链接和标题。正文读取或入库、站内带练与正式验证分别判断权限。
+
+逐条来源和实测范围见[核对清单](../audits/工作台外部资料逐条核对-2026-11-24.md)及[验收](../verification/工作台在线资料与开放题反馈验收-2026-11-24.md)。

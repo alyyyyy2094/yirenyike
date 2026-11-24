@@ -200,3 +200,16 @@ learning_agent/
 `PlanningAgent.plan(request, context)` 只产生建议。`TrustedContext` 必须由后端从当前登录态、任务和版本构造；`validate_proposal` 可供后端适配前复用，仍不能代替真实资源重查、鉴权、数据库事务、请求幂等或写回回执。两棵新树是首链可校准默认值，由可信完成策略控制，不是所有学习目标的通用达标线。
 
 后续模型凭据与 AgentArts 平台凭据分别配置，真实凭据不进入源码、样例或 Git。首轮交接见仓库 `docs/interfaces/B线首轮规划契约-2026-11-03.md`；当前结构及诊断格式见 `docs/interfaces/三角色边界与诊断契约-2026-11-03.md`，本次验证见 `docs/verification/三角色结构与诊断契约验收-2026-11-03.md`。
+## 教学动作路由
+
+`POST /route-capability` 接收后端传入的本轮目标、可选的同会话历史和当前演算条件。输出可带按顺序执行的只读动作（最多六项）、针对当前题目的澄清问题和仅提示约束。动作的 `hints_only` 可省略或设为布尔值；只有明确全程仅提示或单动作时才使用根约束。答后讲解由后端绑定到对应作答，协调者的 `last_observation` 带当前步骤和来源用途。动作授权、输入校验及等待恢复由业务后端负责。路由契约更新需要后端与 Agent 协同部署。
+
+## 教学回复流
+
+后端可为 `POST /teaching/step` 发送 `Accept: application/x-ndjson`。Agent 返回受服务令牌保护的 `chunk`、`result` 或 `error` 帧，并在收到完整 DeepSeek 结果后做原决策 Schema 校验。业务端只为普通讲解提取顶层 `reply`，可预览范围由业务端的学习权限决定。其余调用继续用原 JSON 响应。模型流只读取公开正文增量及用量字段。[DeepSeek 接口](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/)
+
+## 在线资料与开放题动作
+
+协调者使用 `find_reference` 结果中的标题、发布者、语言、出处和状态选择下一步。在线发现条目标为待核。资料导读用于说明原站导航，引用需有受授权的原文证据。
+
+`review_open_answer` 仅在学生请点评本人作答时列入允许的动作。用学生完整原话，选择概念、推理、证明、复杂度、程序或写作量表。按结论、依据、边界给可核对的逐项修改建议。没有收到作答时先请学生补充。产物由后端验证并标为待人工复核，正式分数由现有业务入口处理。详见[运行时契约](../../docs/interfaces/教学Agent-Capability层与意图路由-2026-11-23.md)。

@@ -5,6 +5,12 @@ export type RuntimeTurnStatus = 'accepted' | 'running' | 'waiting' | 'finished' 
 export type RuntimeWaitKind = 'learner_answer' | 'clarification' | 'approval'
 export type RuntimeWaitStatus = 'open' | 'consumed' | 'expired'
 
+export interface RuntimeMaterial {
+  name: string
+  text: string
+  kind: 'text' | 'csv' | 'image_ocr' | 'pdf_ocr'
+}
+
 export interface RuntimeCommand {
   kind: 'auto' | 'note' | 'formal' | 'read_learning_evidence' | 'read_visible_source'
     | 'find_reference' | 'find_exercise' | 'simulate_example' | 'compare_trace'
@@ -181,6 +187,7 @@ export interface RuntimeRollout {
 }
 
 export interface RuntimeTurnSummary {
+  snapshot?: RuntimeTurnSnapshot | null
   conversation_id: string
   turn_id: string
   status: RuntimeTurnStatus
@@ -231,6 +238,7 @@ export interface RuntimeCapabilityList {
 
 export interface RuntimeUsage {
   model_calls: number
+  route_calls?: number
   tool_calls: number
   expert_calls: number
   prompt_tokens: number
@@ -281,11 +289,34 @@ async function detailError(response: Response): Promise<RuntimeApiError> {
   return new RuntimeApiError(message, response.status, code)
 }
 
+export interface RuntimeConversation {
+  id: string
+  course_id: number
+  title: string
+  revision: number
+  archived_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 export const teachingRuntimeApi = {
+  conversations: (courseId: number, query = '', includeArchived = false, offset = 0) =>
+    request.get<RuntimeConversation[]>(`${endpoint}/conversations`, {
+      params: { course_id: courseId, query, include_archived: includeArchived, limit: 30, offset },
+    }),
+
+  createConversation: (courseId: number) =>
+    request.post<RuntimeConversation>(`${endpoint}/conversations`, { course_id: courseId }),
+
+  updateConversation: (id: string, body: { title?: string; archived?: boolean }) =>
+    request.patch<RuntimeConversation>(`${endpoint}/conversations/${encodeURIComponent(id)}`, body),
+
   accept: (body: {
     course_id: number
+    conversation_id?: string
     request_id: string
     message?: string
+    material?: RuntimeMaterial
     capability?: string
     visual_spec?: Record<string, unknown> | null
     example_id?: string | null
@@ -296,8 +327,10 @@ export const teachingRuntimeApi = {
     expected_teaching_version?: number
   }) => request.post<RuntimeTurnAccepted>(`${endpoint}/turns`, body, { timeout: 20000 }),
 
-  list: (courseId: number, limit = 20) =>
-    request.get<RuntimeTurnSummary[]>(`${endpoint}/turns`, { params: { course_id: courseId, limit } }),
+  list: (courseId: number, limit = 20, conversationId?: string, beforeRevision?: number) =>
+    request.get<RuntimeTurnSummary[]>(`${endpoint}/turns`, {
+      params: { course_id: courseId, limit, conversation_id: conversationId, before_revision: beforeRevision },
+    }),
 
   state: (courseId: number) =>
     request.get<RuntimeTeachingState>(`${endpoint}/teaching-state`, { params: { course_id: courseId } }),

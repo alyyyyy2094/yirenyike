@@ -22,6 +22,8 @@ def _route_start(state: RuntimeGraphState) -> str:
         return "fail"
     if phase == "decided":
         kind = (state.get("decision") or {}).get("kind")
+        if kind == "next_action":
+            return "decide"
         return "tool" if kind == "tool" else ("expert" if kind == "expert" else "finish")
     return "decide"
 
@@ -34,6 +36,8 @@ def _route_decide(state: RuntimeGraphState) -> str:
         return "fail"
     if phase == "decided":
         kind = (state.get("decision") or {}).get("kind")
+        if kind == "next_action":
+            return "decide"
         if kind == "tool":
             return "tool"
         if kind == "expert":
@@ -58,7 +62,7 @@ def build_p4_graph(runtime: TeachingRuntime) -> Any:
     )
     builder.add_conditional_edges(
         "decide", _route_decide,
-        {"tool": "tool", "expert": "expert", "finish": "finish", "fail": "fail", "end": END},
+        {"decide": "decide", "tool": "tool", "expert": "expert", "finish": "finish", "fail": "fail", "end": END},
     )
     builder.add_edge("tool", "decide")
     builder.add_edge("expert", "decide")

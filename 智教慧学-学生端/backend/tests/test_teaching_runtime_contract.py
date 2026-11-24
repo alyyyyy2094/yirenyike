@@ -14,6 +14,7 @@ from app.services.teaching_runtime.catalog import (
     ExistingLearningEvidencePort,
     LearningEvidenceInput,
     build_executor,
+    build_readonly_executor,
 )
 from app.services.teaching_runtime.contracts import (
     CONTRACT_VERSION,
@@ -81,6 +82,38 @@ class TeachingRuntimeContractTests(unittest.IsolatedAsyncioTestCase):
             student_id=7, course_id=1, section_uid="section-6-3",
             node_uids=("node-a", "node-b"), personalization_enabled=True,
         )
+
+    async def test_quantitative_uses_exact_arithmetic_and_preserves_observation_units(self):
+        executor = build_readonly_executor(self.port)
+        for number, arguments, checks in (
+            (1, {"expression": "(0.1 + 0.2) × 2", "comparison": "0.6"},
+             {"exact": "3/5", "equal": True}),
+            (2, {"observations": ["36.2", "36.7", "36.3"], "unit": "°C"},
+             {"count": 3, "minimum": "181/5", "maximum": "367/10", "mean": "182/5", "unit": "°C"}),
+            (3, {"expression": "(x^2-1)/(x-1)", "comparison": "x+1", "variable": "x", "excluded": ["1"]},
+             {"equal": True, "excluded_left": ["1"], "excluded_right": ["1"]}),
+            (4, {"expression": "(x^2-1)/(x-1)", "comparison": "x+1", "variable": "x"},
+             {"equal": False, "same_on_common_domain": True, "excluded_left": ["1"], "excluded_right": []}),
+            (5, {"observations": ["32", "273.15", "15"], "observation_units": ["°F", "K", "°C"], "unit": "°C"},
+             {"count": 3, "mean": "5", "minimum": "0", "maximum": "15"}),
+        ):
+            result = await executor.execute(ToolCall(
+                tool_call_id=f"quantitative-{number}", name="analyze_quantitative",
+                version="1.0.0", arguments=arguments,
+            ), self.ctx)
+            self.assertTrue(result.ok, result)
+            self.assertEqual({key: result.data[key] for key in checks}, checks)
+        blocked = await executor.execute(ToolCall(
+            tool_call_id="quantitative-blocked", name="analyze_quantitative",
+            version="1.0.0", arguments={"expression": "1 + 2"},
+        ), self.ctx.model_copy(update={"independent_check_active": True}))
+        self.assertFalse(blocked.ok)
+        incompatible = await executor.execute(ToolCall(
+            tool_call_id="quantitative-incompatible-units", name="analyze_quantitative",
+            version="1.0.0",
+            arguments={"observations": ["1", "2"], "observation_units": ["m", "s"], "unit": "m"},
+        ), self.ctx)
+        self.assertFalse(incompatible.ok)
 
     async def test_find_reference_runs_without_student_context(self):
         result = await self.executor.execute(

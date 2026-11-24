@@ -16,7 +16,7 @@ defineProps<{ point: LearningStudyPoint }>()
       <dt>例子</dt><dd>{{ point.example }}</dd>
       <dt>自查</dt><dd>{{ point.check }}</dd>
     </dl>
-    <a :href="point.url" target="_blank" rel="noopener noreferrer">{{ point.source_title }} ↗</a>
+    <a v-if="point.url" :href="point.url" target="_blank" rel="noopener noreferrer">{{ point.source_title }} ↗</a>
   </article>
 </template>
 

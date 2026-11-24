@@ -45,6 +45,22 @@ POLICIES: dict[str, ActionPolicy] = {
         "simulate_example", True, False, False, False, False, False,
         "独立验证期间可能直接算出当前题，默认拒绝。",
     ),
+    "demonstrate_method": ActionPolicy(
+        "demonstrate_method", True, False, False, False, False, False,
+        "独立验证期间不展示可能相近的完整例题。",
+    ),
+    "analyze_quantitative": ActionPolicy(
+        "analyze_quantitative", True, False, False, False, False, False,
+        "计算结果可直接给出数值，独立验证期间关闭。",
+    ),
+    "verify_material_quotes": ActionPolicy(
+        "verify_material_quotes", True, False, False, False, False, False,
+        "同会话本人材料取证，独立验证期间关闭。",
+    ),
+    "review_open_answer": ActionPolicy(
+        "review_open_answer", True, False, False, False, False, False,
+        "只给待复核反馈，独立验证期间关闭。",
+    ),
     "formal:resume": ActionPolicy(
         "formal:resume", False, True, False, True, False, True,
         "只恢复本人已有任务，不创建新任务。",

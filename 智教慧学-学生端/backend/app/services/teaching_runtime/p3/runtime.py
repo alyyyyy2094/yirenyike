@@ -23,19 +23,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.learning_run import LearnerCourseState, LearningRun, LearningWorkspaceContext
-from app.models.teaching_runtime import LearningEvent, LearningExecution, LearningTurn
+from app.models.teaching_runtime import LearningConversation, LearningEvent, LearningExecution, LearningTurn
 from app.schemas.teaching_runtime import (
     AcceptRuntimeTurn,
     CancelRuntimeExecution,
+    CreateRuntimeConversation,
     ResumeRuntimeWait,
     RuntimeArtifact,
     RuntimeCancelResult,
+    RuntimeConversation,
     RuntimeEventPage,
     RuntimeTurnAccepted,
     RuntimeTurnSnapshot,
     RuntimeTurnSummary,
     RuntimeWait,
     RuntimeWaitResumed,
+    UpdateRuntimeConversation,
 )
 from app.services.teaching_runtime.catalog import (
     ExistingLearningEvidencePort,
@@ -44,6 +47,8 @@ from app.services.teaching_runtime.catalog import (
     ExistingReviewDuePort,
     ExistingStudyPlanPort,
     ExistingVisibleSourcePort,
+    MaterialQuoteAdapter,
+    OpenReviewAdapter,
     build_readonly_executor,
 )
 from app.services.teaching_runtime.capabilities import (
@@ -67,6 +72,7 @@ from app.services.learning_run_service import LearningRunService
 
 TERMINAL_TURN_STATUSES = {"finished", "failed", "cancelled"}
 RUNNABLE_TURN_STATUSES = {"accepted", "running"}
+ConversationContext = LearningConversation | LearningWorkspaceContext
 
 
 def utcnow() -> datetime:
@@ -104,6 +110,7 @@ class RuntimeGraphState(TypedDict, total=False):
     capability: str
     capability_source: str
     capability_needs_clarification: bool
+    clarification: str
     phase: str
     decision: dict[str, Any] | None
     tool_result: dict[str, Any] | None
@@ -134,6 +141,12 @@ class RuntimeGraphState(TypedDict, total=False):
     visual_spec: dict[str, Any] | None
     example_id: str | None
     explicit_command: bool
+    pending_actions: list[dict[str, Any]]
+    current_action: dict[str, Any] | None
+    plan_hints_only: bool
+    tool_history: list[str]
+    partial_replies: list[str]
+    hints_only: bool
 
 
 class RuntimeRunnerProtocol(Protocol):
@@ -172,6 +185,97 @@ class TeachingRuntime:
 
     async def _course(self, student: int, course_id: int):
         return await LearningRunService()._course(self.db, student, course_id)
+
+    async def _conversation(self, student: int, conversation_id: str, *, lock: bool = False) -> LearningConversation:
+        query = select(LearningConversation).where(
+            LearningConversation.id == conversation_id,
+            LearningConversation.stu_id == student,
+        )
+        if lock:
+            query = query.with_for_update()
+        row = (await self.db.execute(query)).scalar_one_or_none()
+        if row is None:
+            raise problem(404, ErrorCode.NOT_FOUND, "对话不存在")
+        return row
+
+    async def _resolve_context(
+        self, student: int, course_id: int | None, conversation_id: str | None, *, lock: bool
+    ) -> ConversationContext:
+        if conversation_id and conversation_id.startswith("chat-"):
+            context = await self._conversation(student, conversation_id, lock=lock)
+            if course_id is not None and int(context.course_id) != course_id:
+                raise problem(422, ErrorCode.INPUT_INVALID, "conversation_id 与 course_id 不一致")
+            await self._course(student, int(context.course_id))
+            return context
+        if conversation_id:
+            parsed = self.parse_conversation(conversation_id, student)
+            if course_id is not None and parsed != course_id:
+                raise problem(422, ErrorCode.INPUT_INVALID, "conversation_id 与 course_id 不一致")
+            course_id = parsed
+        if course_id is None:
+            raise problem(422, ErrorCode.INPUT_INVALID, "请提供课程或对话标识")
+        await self._course(student, course_id)
+        return await self._context(student, course_id, lock=lock)
+
+    async def _turn_context(self, turn: LearningTurn, *, lock: bool = True) -> ConversationContext:
+        if turn.conversation_id.startswith("chat-"):
+            return await self._conversation(int(turn.stu_id), turn.conversation_id, lock=lock)
+        return await self._context(int(turn.stu_id), self._course_id(turn), lock=lock)
+
+    async def create_conversation(self, student: int, body: CreateRuntimeConversation) -> RuntimeConversation:
+        await self._course(student, body.course_id)
+        row = LearningConversation(
+            id=f"chat-{uuid4().hex}", stu_id=student, course_id=body.course_id, title=body.title,
+        )
+        self.db.add(row)
+        await self.db.flush()
+        result = RuntimeConversation.model_validate(row)
+        await self.db.commit()
+        return result
+
+    async def list_conversations(
+        self, student: int, course_id: int, *, query: str = "", include_archived: bool = False,
+        limit: int = 30, offset: int = 0,
+    ) -> list[RuntimeConversation]:
+        await self._course(student, course_id)
+        statement = select(LearningConversation).where(
+            LearningConversation.stu_id == student, LearningConversation.course_id == course_id,
+        )
+        if not include_archived:
+            statement = statement.where(LearningConversation.archived_at.is_(None))
+        if term := query.strip():
+            message_match = select(LearningTurn.id).where(
+                LearningTurn.conversation_id == LearningConversation.id,
+                LearningTurn.stu_id == student, LearningTurn.deleted_at.is_(None),
+                LearningTurn.input["message"].as_string().icontains(term, autoescape=True),
+            ).exists()
+            statement = statement.where(or_(
+                LearningConversation.title.icontains(term, autoescape=True), message_match,
+            ))
+        rows = await self.db.scalars(statement.order_by(
+            LearningConversation.updated_at.desc(), LearningConversation.id,
+        ).limit(limit).offset(offset))
+        return [RuntimeConversation.model_validate(row) for row in rows]
+
+    async def update_conversation(
+        self, student: int, conversation_id: str, body: UpdateRuntimeConversation,
+    ) -> RuntimeConversation:
+        row = await self._conversation(student, conversation_id, lock=True)
+        await self._course(student, int(row.course_id))
+        if body.title is not None:
+            row.title = body.title
+        if body.archived is not None:
+            row.archived_at = (row.archived_at or utcnow()) if body.archived else None
+        await self.db.flush()
+        await self.db.refresh(row)
+        result = RuntimeConversation.model_validate(row)
+        await self.db.commit()
+        return result
+
+    @staticmethod
+    def _require_open_conversation(context: ConversationContext) -> None:
+        if isinstance(context, LearningConversation) and context.archived_at is not None:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "请先恢复已归档的对话")
 
     async def _context(self, student: int, course_id: int, *, lock: bool = True) -> LearningWorkspaceContext:
         query = select(LearningWorkspaceContext).where(
@@ -224,7 +328,7 @@ class TeachingRuntime:
         turn = await self._turn(student, execution.turn_id, lock=lock)
         return execution, turn
 
-    async def _next_seq(self, context: LearningWorkspaceContext) -> int:
+    async def _next_seq(self, context: ConversationContext) -> int:
         """原子分配会话事件序号。
 
         PostgreSQL 用单条 UPDATE ... RETURNING 串行化并发行；SQLite 单元测试
@@ -234,15 +338,18 @@ class TeachingRuntime:
         if self.db.get_bind().dialect.name == "sqlite":
             context.last_event_seq = int(context.last_event_seq or 0) + 1
             return context.last_event_seq
-        result = await self.db.execute(
-            update(LearningWorkspaceContext).where(
+        if isinstance(context, LearningConversation):
+            statement = update(LearningConversation).where(LearningConversation.id == context.id)
+            sequence = LearningConversation.last_event_seq
+        else:
+            statement = update(LearningWorkspaceContext).where(
                 LearningWorkspaceContext.stu_id == context.stu_id,
                 LearningWorkspaceContext.course_id == context.course_id,
-            ).values(
-                last_event_seq=LearningWorkspaceContext.last_event_seq + 1,
-                updated_at=utcnow(),
-            ).returning(LearningWorkspaceContext.last_event_seq)
-        )
+            )
+            sequence = LearningWorkspaceContext.last_event_seq
+        result = await self.db.execute(statement.values(
+            last_event_seq=sequence + 1, updated_at=utcnow(),
+        ).returning(sequence))
         value = int(result.scalar_one())
         context.last_event_seq = value
         return value
@@ -254,12 +361,12 @@ class TeachingRuntime:
         data: dict[str, Any] | None = None,
         *,
         execution_id: str | None = None,
-        context: LearningWorkspaceContext | None = None,
+        context: ConversationContext | None = None,
         commit: bool = True,
     ) -> int:
         if turn.deleted_at is not None:
             raise TurnCancelled("回合已删除")
-        context = context or await self._context(turn.stu_id, self._course_id(turn))
+        context = context or await self._turn_context(turn)
         seq = await self._next_seq(context)
         event = LearningEvent(
             id=f"evt-{uuid4().hex[:20]}",
@@ -281,6 +388,8 @@ class TeachingRuntime:
 
     @staticmethod
     def _course_id(turn: LearningTurn) -> int:
+        if turn.conversation_id.startswith("chat-"):
+            return int(turn.input["course_id"])
         try:
             return int(turn.conversation_id.rsplit(":", 1)[1])
         except (ValueError, IndexError):
@@ -325,16 +434,9 @@ class TeachingRuntime:
                 and not settings.TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED:
             raise problem(403, ErrorCode.WRITE_NOT_ENABLED,
                           "正式命令适配未启用；当前只允许只读教学动作")
-        course_id = body.course_id or self.parse_conversation(body.conversation_id or "", student)
-        if body.conversation_id:
-            parsed = self.parse_conversation(body.conversation_id, student)
-            if parsed != course_id:
-                raise problem(422, ErrorCode.INPUT_INVALID, "conversation_id 与 course_id 不一致")
-        await self._course(student, course_id)
-        conversation_id = self.conversation_id(student, course_id)
-        context = await self._context(student, course_id, lock=True)
-        if body.expected_revision is not None and int(context.revision or 0) != body.expected_revision:
-            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "会话版本已变化，请刷新后重试")
+        context = await self._resolve_context(student, body.course_id, body.conversation_id, lock=True)
+        course_id = int(context.course_id)
+        conversation_id = context.id if isinstance(context, LearningConversation) else self.conversation_id(student, course_id)
 
         # 能力在受理时收口：显式值必须命中注册表；auto 留给 P4 轻量路由；
         # 旧客户端省略字段时按 tutor 兼容，不能拿关键词猜练习/演示。
@@ -353,6 +455,8 @@ class TeachingRuntime:
             capability_source = "auto" if capability == "auto" else "explicit"
 
         payload = body.model_dump(mode="json")
+        if body.material is None:
+            payload.pop("material", None)
         payload["course_id"] = course_id
         payload["capability"] = capability
         payload["capability_source"] = capability_source
@@ -381,9 +485,18 @@ class TeachingRuntime:
                 idempotent=True,
             )
 
+        self._require_open_conversation(context)
+        if body.expected_revision is not None and int(context.revision or 0) != body.expected_revision:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "会话版本已变化，请刷新后重试")
+        if body.expected_teaching_version is not None and int(context.teaching_version or 0) != body.expected_teaching_version:
+            raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "教学状态版本已变化，请刷新后重试")
         task_context, task_context_provided = await self._validated_task_context(student, course_id, body)
         payload["task_context"] = task_context
         payload["task_context_provided"] = task_context_provided
+        if body.material is not None:
+            payload["display_message"] = f"{body.message}\n\n附件：{body.material.name}"
+        if isinstance(context, LearningConversation) and not context.revision and context.title == "新对话":
+            context.title = " ".join(body.message.split())[:60] or context.title
 
         turn = LearningTurn(
             id=f"turn-{uuid4().hex[:24]}",
@@ -450,7 +563,7 @@ class TeachingRuntime:
 
     async def snapshot(self, student: int, turn_id: str) -> RuntimeTurnSnapshot:
         turn = await self._turn(student, turn_id)
-        context = await self._context(turn.stu_id, self._course_id(turn), lock=False)
+        context = await self._turn_context(turn, lock=False)
         return self._snapshot(turn, event_floor=int(context.event_floor or 0))
 
     def _snapshot(self, turn: LearningTurn, *, event_floor: int = 0) -> RuntimeTurnSnapshot:
@@ -495,29 +608,41 @@ class TeachingRuntime:
             task_context=dict((turn.input or {}).get("task_context") or {}),
         )
 
-    async def teaching_state(self, student: int, course_id: int) -> dict:
+    async def teaching_state(self, student: int, course_id: int, *, conversation_id: str | None = None) -> dict:
         """P3 未启用教学状态时返回空摘要，保持 API 形状稳定。"""
-        await self._course(student, course_id)
+        if conversation_id:
+            await self._resolve_context(student, course_id, conversation_id, lock=False)
+        else:
+            await self._course(student, course_id)
         return {"schema_version": "teaching-state/1.0.0", "version": 0, "goal": {}, "constraints": [],
                 "evidence": [], "hypotheses": [], "strategy": {}, "artifacts": [], "budget": {}}
 
-    async def list_turns(self, student: int, course_id: int, *, limit: int = 20) -> list[RuntimeTurnSummary]:
+    async def list_turns(
+        self, student: int, course_id: int, *, conversation_id: str | None = None,
+        before_revision: int | None = None, limit: int = 20,
+    ) -> list[RuntimeTurnSummary]:
         await self._course(student, course_id)
+        context = await self._resolve_context(student, course_id, conversation_id, lock=False) if conversation_id else None
+        query = select(LearningTurn).where(
+            LearningTurn.stu_id == student,
+            LearningTurn.conversation_id == (conversation_id or self.conversation_id(student, course_id)),
+            LearningTurn.deleted_at.is_(None),
+        )
+        if before_revision is not None:
+            query = query.where(LearningTurn.revision < before_revision)
         rows = (await self.db.execute(
-            select(LearningTurn).where(
-                LearningTurn.stu_id == student,
-                LearningTurn.conversation_id == self.conversation_id(student, course_id),
-                LearningTurn.deleted_at.is_(None),
-            ).order_by(LearningTurn.created_at.desc()).limit(max(1, min(limit, 50)))
+            query.order_by(LearningTurn.revision.desc()).limit(max(1, min(limit, 50)))
         )).scalars().all()
         return [
             RuntimeTurnSummary(
                 conversation_id=row.conversation_id, turn_id=row.id, status=TurnStatus(row.status),
-                kind=row.kind, message=str((row.input or {}).get("message", ""))[:200],
+                kind=row.kind, message=str((row.input or {}).get("display_message") or
+                                           (row.input or {}).get("message", ""))[:4000 if conversation_id else 200],
                 capability=str((row.input or {}).get("capability") or "tutor"),
                 revision=int(row.revision or 0), created_at=iso(row.created_at),
                 updated_at=iso(row.updated_at), last_event_seq=int(row.last_event_seq or 0),
                 wait_id=row.wait_id,
+                snapshot=self._snapshot(row, event_floor=int(context.event_floor or 0)) if context else None,
             )
             for row in rows
         ]
@@ -526,7 +651,8 @@ class TeachingRuntime:
         self, student: int, turn_id: str, after_seq: int = 0, *, limit: int = 500
     ) -> RuntimeEventPage:
         turn = await self._turn(student, turn_id)
-        context = await self._context(turn.stu_id, self._course_id(turn), lock=False)
+        await self.db.refresh(turn, attribute_names=["status", "last_event_seq"])
+        context = await self._turn_context(turn, lock=False)
         floor = int(context.event_floor or 0)
         if after_seq < floor:
             raise problem(409, ErrorCode.CURSOR_EXPIRED, "事件游标已早于保留窗口，请读取快照后重同步")
@@ -556,7 +682,8 @@ class TeachingRuntime:
             events=events,
             last_seq=int(turn.last_event_seq or 0),
             event_floor=floor,
-            terminal=turn.status in TERMINAL_TURN_STATUSES or turn.status == "waiting",
+            terminal=(turn.status in TERMINAL_TURN_STATUSES or turn.status == "waiting")
+            and (events[-1]["seq"] if events else after_seq) >= int(turn.last_event_seq or 0),
         )
 
     # ------------------------------------------------------------------ 等待、取消、删除
@@ -564,7 +691,9 @@ class TeachingRuntime:
     async def resume_wait(self, student: int, wait_id: str, body: ResumeRuntimeWait) -> RuntimeWaitResumed:
         query = select(LearningTurn).where(
             LearningTurn.wait_id == wait_id, LearningTurn.stu_id == student
-        )
+        ).execution_options(populate_existing=True)
+        # 路由层可能已按等待项读取过运行版本。取得行锁后刷新 ORM 对象，
+        # 避免第二个实例沿用先前读到的 open 状态再次消费等待。
         if self.db.get_bind().dialect.name != "sqlite":
             query = query.with_for_update()
         turn = (await self.db.execute(query)).scalars().first()
@@ -572,6 +701,8 @@ class TeachingRuntime:
             raise problem(404, ErrorCode.NOT_FOUND, "等待不存在或已删除")
         # 先查同 request_id 的恢复回合，保证重试不重复消费等待。
         conversation_id = turn.conversation_id
+        resume_input = {"wait_id": wait_id, **body.model_dump(mode="json")}
+        resume_digest = canonical_hash(resume_input)
         existing = (await self.db.execute(
             select(LearningTurn).where(
                 LearningTurn.stu_id == student,
@@ -580,7 +711,13 @@ class TeachingRuntime:
             )
         )).scalars().first()
         if existing is not None:
-            if existing.wait_payload and (existing.wait_payload.get("resume_from") == wait_id):
+            valid_revisions = (None, int(turn.revision or 0))
+            same_payload = body.expected_revision in valid_revisions and existing.payload_hash in {
+                canonical_hash({**resume_input, "expected_revision": revision})
+                for revision in valid_revisions
+            }
+            if (existing.wait_payload and existing.wait_payload.get("resume_from") == wait_id
+                    and same_payload):
                 return RuntimeWaitResumed(
                     conversation_id=existing.conversation_id, turn_id=existing.id,
                     previous_turn_id=turn.id, wait_id=wait_id, status=TurnStatus(existing.status),
@@ -601,7 +738,8 @@ class TeachingRuntime:
             await self.db.commit()
             raise problem(409, ErrorCode.WAIT_EXPIRED, "该等待已过期")
 
-        context = await self._context(student, self._course_id(turn), lock=True)
+        context = await self._turn_context(turn)
+        self._require_open_conversation(context)
         wait_payload = dict(turn.wait_payload or {})
         options = [WaitOption.model_validate(item) for item in (wait_payload.get("options") or [])]
         selected_option = (body.selected_option or "").strip() or None
@@ -629,7 +767,7 @@ class TeachingRuntime:
             stu_id=student,
             conversation_id=conversation_id,
             request_id=body.request_id,
-            payload_hash=canonical_hash({"wait_id": wait_id, **body.model_dump(mode="json")}),
+            payload_hash=resume_digest,
             kind="resume",
             status=TurnStatus.ACCEPTED.value,
             revision=int(context.revision or 0) + 1,
@@ -638,6 +776,8 @@ class TeachingRuntime:
                 "message": resume_message or (
                     "已批准" if body.approval is True else "已拒绝" if body.approval is False else ""
                 ),
+                "display_message": next((item.label for item in options if item.id == selected_option), ""),
+                "course_id": self._course_id(turn),
                 "resume_from": wait_id,
                 "wait_kind": turn.wait_kind,
                 "wait_payload": wait_payload,
@@ -765,10 +905,13 @@ class TeachingRuntime:
             events_deleted += int(result.rowcount or 0)
             if max_seq:
                 try:
-                    _, student_part, course_part = conversation_id.split(":")
-                    context = await self.db.get(
-                        LearningWorkspaceContext, (int(student_part), int(course_part))
-                    )
+                    if conversation_id.startswith("chat-"):
+                        context = await self.db.get(LearningConversation, conversation_id, with_for_update=True)
+                    else:
+                        _, student_part, course_part = conversation_id.split(":")
+                        context = await self.db.get(
+                            LearningWorkspaceContext, (int(student_part), int(course_part)), with_for_update=True,
+                        )
                 except (ValueError, TypeError):
                     context = None
                 if context is not None:
@@ -800,7 +943,7 @@ class TeachingRuntime:
         )).scalars().first()
         if turn is None or turn.status not in RUNNABLE_TURN_STATUSES:
             return False
-        context = await self._context(turn.stu_id, self._course_id(turn), lock=True)
+        context = await self._turn_context(turn)
         if context.lease_owner and context.lease_owner != owner and context.lease_expires_at and context.lease_expires_at > now:
             await self.db.rollback()
             return False
@@ -836,13 +979,17 @@ class TeachingRuntime:
         return True
 
     async def _release_lease(self, turn: LearningTurn, owner: str) -> None:
-        await self.db.execute(
-            update(LearningWorkspaceContext).where(
+        if turn.conversation_id.startswith("chat-"):
+            statement = update(LearningConversation).where(
+                LearningConversation.id == turn.conversation_id, LearningConversation.lease_owner == owner,
+            )
+        else:
+            statement = update(LearningWorkspaceContext).where(
                 LearningWorkspaceContext.stu_id == turn.stu_id,
                 LearningWorkspaceContext.course_id == self._course_id(turn),
                 LearningWorkspaceContext.lease_owner == owner,
-            ).values(lease_owner=None, lease_expires_at=None, updated_at=utcnow())
-        )
+            )
+        await self.db.execute(statement.values(lease_owner=None, lease_expires_at=None, updated_at=utcnow()))
         await self.db.execute(
             update(LearningTurn).where(
                 LearningTurn.id == turn.id, LearningTurn.lease_owner == owner
@@ -885,6 +1032,7 @@ class TeachingRuntime:
         if not await self.claim_turn(turn_id, owner=owner):
             return None
         turn = None
+        final: RuntimeGraphState = {}
         try:
             turn = (await self.db.execute(
                 select(LearningTurn).where(LearningTurn.id == turn_id, LearningTurn.deleted_at.is_(None))
@@ -898,7 +1046,7 @@ class TeachingRuntime:
             execution = await self._begin_execution(turn)
             state = await self._initial_state(turn)
             graph = self._build_graph()
-            final: RuntimeGraphState = state
+            final = state
             async for value in graph.astream(state, stream_mode="values"):
                 final = value  # type: ignore[assignment]
                 await self._save_snapshot(turn, execution, final)
@@ -921,7 +1069,7 @@ class TeachingRuntime:
                 if turn is not None and turn.execution_id:
                     execution = await self.db.get(LearningExecution, turn.execution_id)
             if turn is not None:
-                await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, str(exc)[:500])
+                await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, str(exc)[:500], state=final)
                 await self.db.refresh(turn)
                 return self._snapshot(turn)
             raise
@@ -961,8 +1109,12 @@ class TeachingRuntime:
 
     async def _initial_state(self, turn: LearningTurn) -> RuntimeGraphState:
         prior = (await self.db.execute(
-            select(LearningExecution).where(LearningExecution.turn_id == turn.id)
-            .order_by(LearningExecution.attempt_no.desc()).limit(1)
+            select(LearningExecution).where(
+                LearningExecution.turn_id == turn.id,
+                LearningExecution.id != turn.execution_id,
+                LearningExecution.generation == int(turn.generation or 0),
+                LearningExecution.snapshot.is_not(None),
+            ).order_by(LearningExecution.attempt_no.desc()).limit(1)
         )).scalars().first()
         snapshot = dict(prior.snapshot or {}) if prior and prior.snapshot else {}
         payload = dict(turn.input or {})
@@ -1004,6 +1156,12 @@ class TeachingRuntime:
             "generation": int(turn.generation or 0),
             "status": turn.status,
         }
+        if (snapshot.get("phase") == "decided" and (snapshot.get("decision") or {}).get("kind") == "next_action"
+                and (action := snapshot.get("current_action"))):
+            # 已保存的后续动作拥有自己的指令，恢复时不能退回本轮原始输入或再次消费答题。
+            state.update(message=action["instruction"], capability=action["capability"],
+                         capability_source="plan", explicit_command=False, resume=None,
+                         visual_spec=None, example_id=None)
         if not state.get("phase"):
             state["phase"] = "start"
         if state.get("phase") in ("finished", "failed", "cancelled", "waiting"):
@@ -1051,7 +1209,7 @@ class TeachingRuntime:
             await self.db.commit()
             return
         # 图没有给出终态：保守失败，避免回合永久 running。
-        await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, "运行时未产生终态")
+        await self._finalize_failed(turn, execution, ErrorCode.INTERNAL, "运行时未产生终态", state=state)
 
     async def _ensure_not_cancelled(self, turn: LearningTurn, generation: int) -> None:
         await self.db.refresh(turn)
@@ -1090,7 +1248,8 @@ class TeachingRuntime:
             await self.db.commit()
 
     async def _finalize_failed(
-        self, turn: LearningTurn, execution: LearningExecution | None, code: ErrorCode | str, message: str
+        self, turn: LearningTurn, execution: LearningExecution | None, code: ErrorCode | str, message: str,
+        *, state: RuntimeGraphState | None = None,
     ) -> None:
         if turn.status in TERMINAL_TURN_STATUSES:
             return
@@ -1101,12 +1260,18 @@ class TeachingRuntime:
         turn.updated_at = utcnow()
         from app.services.teaching_runtime.result import build_result, merge_result
 
-        capability = str((turn.input or {}).get("capability") or "tutor")
+        prior_result = dict(turn.result or {})
+        checkpoint = state or (execution.snapshot if execution else None) or {}
+        capability = str(checkpoint.get("capability") or (turn.input or {}).get("capability") or "tutor")
+        completed = "\n\n".join(checkpoint.get("partial_replies") or [])
+        artifacts = list(checkpoint.get("artifacts") or prior_result.get("artifacts") or [])
         envelope = build_result(
-            capability=capability, status="failed", text="", artifacts=[],
-            budget={}, error=error, trace_ref=f"turn:{turn.id}:trace",
+            capability=capability, status="failed",
+            text=completed or str(prior_result.get("response_text") or prior_result.get("text") or ""),
+            artifacts=artifacts, budget=dict(checkpoint.get("budget") or {}),
+            error=error, trace_ref=f"turn:{turn.id}:trace",
         )
-        turn.result = merge_result({**dict(turn.result or {}), "error": error}, envelope)
+        turn.result = merge_result({**prior_result, "artifacts": artifacts}, envelope)
         if execution is not None:
             execution.status = "failed"
             execution.finished_at = utcnow()
@@ -1269,12 +1434,29 @@ class TeachingRuntime:
         }
         return "请补充" + "、".join(names.get(key, key) for key in missing) + "。"
 
+    async def _result_trace(self, turn: LearningTurn) -> list[dict[str, Any]]:
+        from app.services.teaching_runtime.trace import trace_entries
+
+        rows = (await self.db.execute(
+            select(LearningEvent).where(LearningEvent.turn_id == turn.id)
+            .order_by(LearningEvent.seq.desc()).limit(200)
+        )).scalars().all()
+        return trace_entries([{"type": row.type, "data": row.payload} for row in reversed(rows)])
+
     async def _wait_state(
         self, turn: LearningTurn, state: RuntimeGraphState, wait_decision: dict[str, Any]
     ) -> RuntimeGraphState:
         wait_id = f"wait-{uuid4().hex[:20]}"
         binding = dict(wait_decision.get("binding") or {})
         payload = dict(wait_decision.get("wait_payload") or {})
+        if state.get("pending_actions"):
+            payload["pending_actions"] = state["pending_actions"]
+        if state.get("current_action"):
+            payload["current_action"] = state["current_action"]
+        if state.get("plan_hints_only"):
+            payload["plan_hints_only"] = True
+        if state.get("hints_only"):
+            payload["hints_only"] = True
         prompt = str(wait_decision.get("prompt") or "请补充继续所需的信息。")
         options = [dict(item) for item in (wait_decision.get("options") or []) if isinstance(item, dict)]
         allow_free_text = bool(wait_decision.get("allow_free_text", True))
@@ -1289,6 +1471,8 @@ class TeachingRuntime:
         }
         turn.wait_expires_at = utcnow() + timedelta(hours=1)
         turn.status = TurnStatus.WAITING.value
+        from app.services.teaching_runtime.result import build_result, merge_result
+
         turn.updated_at = utcnow()
         await self._event(
             turn, "wait",
@@ -1297,6 +1481,13 @@ class TeachingRuntime:
              "allow_free_text": allow_free_text, "free_text_label": free_text_label},
             commit=False,
         )
+        artifacts = list(state.get("artifacts") or [])
+        envelope = build_result(
+            capability=str(state.get("capability") or "tutor"), status="waiting",
+            text="\n\n".join(state.get("partial_replies") or []), artifacts=artifacts,
+            budget=state.get("budget"), trace=await self._result_trace(turn), trace_ref=f"turn:{turn.id}:trace",
+        )
+        turn.result = merge_result({"artifacts": artifacts}, envelope)
         await self.db.commit()
         return {**state, "phase": "waiting", "wait_id": wait_id, "status": TurnStatus.WAITING.value}
 
@@ -1374,6 +1565,8 @@ class TeachingRuntime:
             history_port=ExistingLearningHistoryPort(self.db, state["student_id"]),
             review_port=ExistingReviewDuePort(self.db, state["student_id"]),
             study_plan_port=ExistingStudyPlanPort(self.db, state["student_id"]),
+            material_quote_adapter=MaterialQuoteAdapter(self.db, turn),
+            open_review_adapter=OpenReviewAdapter(self.db, turn),
         )
         call = ToolCall(
             tool_call_id=str(decision.get("tool_call_id") or f"call-{uuid4().hex[:16]}"),
@@ -1389,7 +1582,10 @@ class TeachingRuntime:
             return {**state, "phase": "tool_done", "tool_error": error, "steps": int(state.get("steps", 0)) + 1}
         data = result.data or {}
         text, artifact = self._artifact(name, data, state, decision)
-        await self._event(turn, "tool_finished", {"name": name, "duration_ms": result.duration_ms}, commit=False)
+        await self._event(turn, "tool_finished", {
+            "name": name, "duration_ms": result.duration_ms,
+            "source_count": 1 if name == "read_visible_source" else len(data.get("sources") or []),
+        }, commit=False)
         await self._event(turn, "artifact_validated", {
             "artifact_id": artifact["artifact_id"], "type": artifact["type"],
             "status": artifact["status"], "data": artifact.get("data", {}),
@@ -1429,12 +1625,29 @@ class TeachingRuntime:
             )
         elif name == "find_reference":
             sources = data.get("sources") or []
-            text = "公开资料索引：" + "、".join(item.get("title", "") for item in sources[:5] if item.get("title"))
-            if not text.strip("：、 "):
-                text = data.get("clarification") or "没有找到匹配的公开资料。"
+            titles = "、".join(item["title"] for item in sources[:5] if item.get("title"))
+            text = f"公开资料索引\n\n{titles}" if titles else (
+                data.get("clarification") or "没有找到匹配的公开资料。"
+            )
+            if data.get("online_status") == "unavailable":
+                text += "\n\n在线检索暂时连不上，当前可查看已登记的资料。"
+            elif data.get("online_status") == "empty":
+                text += "\n\n在线暂未找到匹配的原站入口。"
         elif name == "find_exercise":
             exercises = data.get("exercises") or []
-            text = f"已核对来源的练习题型 {len(exercises)} 条。"
+            collections = data.get("collections") or []
+            text = f"找到 {len(exercises)} 条题库记录和 {len(collections)} 个外部练习入口。"
+        elif name == "demonstrate_method":
+            text = f"用一道固定例子演示{data.get('label', '')}。\n\n{data.get('summary', '')}"
+        elif name == "analyze_quantitative":
+            text = str(data.get("summary") or "")
+        elif name == "verify_material_quotes":
+            source_refs.append(f"attachment:{data['source_turn']}")
+            found = sum(item["found"] for item in data["findings"])
+            text = f"在附件摘录中逐字核对了 {len(data['findings'])} 条引文，其中 {found} 条能定位。"
+        elif name == "review_open_answer":
+            source_refs.append(f"learner-answer:{data['source_turn']}")
+            text = "根据你的作答给出了逐项修改建议，供你修改和复核。"
         elif name == "simulate_example":
             feedback = data.get("feedback")
             feedback_text = ""
@@ -1485,6 +1698,16 @@ class TeachingRuntime:
                     f"{data.get('description', '')}\n\n" + "\n".join(lines) +
                     f"\n目标 {data.get('target')}：{' → '.join(route) if route else '不可达'}；距离 {data.get('distance')}。"
                 )
+            elif data.get("algorithm") == "critical_path":
+                times = "、".join(f"{node}（{data['earliest'][node]} / {data['latest'][node]}）"
+                                 for node in data["order"])
+                activities = "、".join(f"{start}→{end}（{duration}）"
+                                     for start, end, duration in data["critical_edges"])
+                text = (
+                    f"{data['description']}\n\n按拓扑序正推最早时间，逆拓扑序倒推最迟时间。"
+                    f"各事件的最早 / 最迟时间为 {times}。\n\n"
+                    f"零时差的关键活动为 {activities}。关键活动的工期延误会推迟整个工程。"
+                )
             elif data.get("algorithm") == "huffman":
                 text = (
                     f"{data.get('description', '')}\n\nWPL={data.get('wpl')}；编码："
@@ -1527,7 +1750,8 @@ class TeachingRuntime:
             text = str(data)
         artifact = {
             "artifact_id": artifact_id, "type": name, "version": "1.0.0",
-            "status": "validated", "source_refs": source_refs, "dependency_refs": [],
+            "status": "draft" if name == "review_open_answer" else "validated",
+            "source_refs": source_refs, "dependency_refs": [],
             "data": data,
         }
         return text, artifact
@@ -1537,6 +1761,8 @@ class TeachingRuntime:
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
         decision = state.get("decision") or {}
         text = str(decision.get("text") or state.get("text") or "本轮已结束。")
+        if state.get("partial_replies"):
+            text = "\n\n".join([*state["partial_replies"], text])
         artifact = decision.get("artifact") or state.get("artifact")
         artifacts = list(state.get("artifacts") or [])
         if artifact and artifact.get("artifact_id") not in {item.get("artifact_id") for item in artifacts}:
@@ -1569,12 +1795,18 @@ class TeachingRuntime:
             "status": "finished",
         }, commit=False)
         await self._event(turn, "turn_finished", {"status": "finished"}, commit=False)
+        await self._finish_result(turn, state)
         await self.db.commit()
         return {**state, "phase": "finished", "status": TurnStatus.FINISHED.value, "text": text, "artifacts": artifacts}
+
+    async def _finish_result(self, turn: LearningTurn, state: RuntimeGraphState) -> None:
+        """子运行时在同一事务内补齐终态字段，供事件订阅方立即读取。"""
 
     async def node_fail(self, state: RuntimeGraphState) -> RuntimeGraphState:
         turn = await self._turn(state["student_id"], state["turn_id"])
         error = state.get("error") or {"code": ErrorCode.INTERNAL.value, "message": "运行时失败"}
         execution = await self.db.get(LearningExecution, turn.execution_id) if turn.execution_id else None
-        await self._finalize_failed(turn, execution, error.get("code", ErrorCode.INTERNAL.value), error.get("message", "运行时失败"))
+        await self._finalize_failed(
+            turn, execution, error.get("code", ErrorCode.INTERNAL.value), error.get("message", "运行时失败"), state=state,
+        )
         return {**state, "phase": "failed", "status": TurnStatus.FAILED.value, "error": error}

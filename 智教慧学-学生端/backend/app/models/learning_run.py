@@ -111,6 +111,10 @@ class LearningPreviewExposure(Base):
     variant_signature = Column(String(200), nullable=False)
     created_at = Column(DateTime, nullable=False, server_default=func.now())
     __table_args__ = (
+        CheckConstraint(
+            "source_kind IN ('discussion_preview','coaching_preview','self_test_preview','runtime_preview')",
+            name="ck_learning_preview_source",
+        ),
         UniqueConstraint("stu_id", "course_id", "source_kind", "source_id", "variant_signature",
                          name="uq_learning_preview_exposure"),
         Index("ix_learning_preview_exposures_student", "stu_id", "course_id", "created_at"),

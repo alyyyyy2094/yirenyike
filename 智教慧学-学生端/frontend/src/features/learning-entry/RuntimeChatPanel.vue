@@ -1,30 +1,32 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   RuntimeApiError,
   runtimeRequestId,
+  streamRuntimeEvents,
+  type RuntimeEvent,
   teachingRuntimeApi,
   type RuntimeCommand,
-  type RuntimeCapability,
-  type RuntimeTraceEntry,
+  type RuntimeMaterial,
+  type RuntimeConversation,
   type RuntimeTurnSnapshot,
-  type RuntimeUsage,
+  type RuntimeTurnSummary,
   type RuntimeWaitOption,
 } from '@/api/teachingRuntime'
 import {
-  capabilityLabel,
   extractRuntimeReply,
   formalCommandForAction,
   isEchoedAnswer,
   runtimeChatCommand,
-  runtimeStatusLabel,
   runtimeSubmitAnswer,
   type RuntimeChatKind,
   type RuntimeFormalAction,
   type RuntimeTaskContext,
   type RuntimeToolResult,
 } from './runtimeChat'
-import { getMethod, listMethods, type MethodDetail, type MethodSummary } from '@/api/learningMethods'
+import { fetchOcrResultText, getOcrTaskStatus, submitOcrTask } from '@/api/ocr'
+import { useDocumentLimits } from '@/composables/useDocumentLimits'
+import type { MethodDetail } from '@/api/learningMethods'
 import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vue'
 import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
@@ -32,23 +34,28 @@ import LinkedListVisual from '@/features/learning-runs/LinkedListVisual.vue'
 import GraphCanvas from '@/features/learning-runs/GraphCanvas.vue'
 import TreeCanvas from '@/features/learning-runs/TreeCanvas.vue'
 import StructureTableEditor from '@/features/learning-runs/StructureTableEditor.vue'
-import RandomExampleCard from '@/features/learning-runs/RandomExampleCard.vue'
 import type { VisualSpec } from '@/api/learningExamples'
 import MasteryStageView from '@/features/learning-runs/MasteryStageView.vue'
 import RuntimeWaitCard from './RuntimeWaitCard.vue'
 import RuntimeTracePanel from './RuntimeTracePanel.vue'
+import { activityFromEvent, recordActivity, summarizeRuntimeTrace, type RuntimeActivity } from './runtimeActivity'
+import RuntimeMarkdown from './RuntimeMarkdown.vue'
+import { accountStorageKey, accountStudentId } from '@/utils/accountSession'
+import { useAuthStore } from '@/stores/auth'
 import LearningHistoryPanel from './LearningHistoryPanel.vue'
 import ManualExampleForm from './ManualExampleForm.vue'
-import { manualAlgorithmLabel, type ManualExamplePayload } from './manualExample'
+import { manualAlgorithmLabel, manualAlgorithmOptions, type ManualExamplePayload } from './manualExample'
 
 const props = defineProps<{
   courseId: number | null
   taskContext?: RuntimeTaskContext | null
+  canStartGoal?: boolean
 }>()
 const emit = defineEmits<{
   openHistory: []
   openDiagnosis: [attemptId: string]
   taskChanged: []
+  verifyBfs: []
 }>()
 
 interface ChatMessage {
@@ -57,19 +64,45 @@ interface ChatMessage {
   text: string
   at: string
   meta?: string
-  tool?: RuntimeToolResult | null
-  method?: MethodDetail | null
+  tools?: RuntimeToolResult[]
   linkedList?: string[] | null
-  capability?: string
-  trace?: RuntimeTraceEntry[]
-  usage?: RuntimeUsage | null
+  activity?: RuntimeActivity[]
+  tokens?: number
+  offerBfsVerification?: boolean
+  suspendedWait?: RuntimeTurnSnapshot
 }
 
 const messages = ref<ChatMessage[]>([])
+const auth = useAuthStore()
+const conversations = ref<RuntimeConversation[]>([])
+const conversation = ref('')
+const historyQuery = ref('')
+const archivedVisible = ref(false)
+const listOffset = ref(0)
+const moreConversations = ref(false)
+const renameDraft = ref('')
+const editingTitle = ref(false)
+const historyCursor = ref<number | undefined>()
+const historyBusy = ref(false)
+const conversationRevision = ref<number>()
+const activeExecution = ref<string | null>(null)
+const activeTurn = ref<string | null>(null)
+const selectedConversation = computed(() => conversations.value.find(item => item.id === conversation.value))
+const legacy = computed(() => {
+  const student = auth.user?.id ?? accountStudentId()
+  return student && props.courseId ? 'course:' + student + ':' + props.courseId : ''
+})
+let scopeVersion = 0
+let currentStream: AbortController | null = null
+let pendingRequest: { key: string; id: string } | null = null
+let waitRevision: number | undefined
 const draft = ref('')
+const material = ref<RuntimeMaterial | null>(null)
+const materialStatus = ref('')
+const materialBusy = ref(false)
+const pdfSelection = ref<{ file: File; start: number | string; end: number | string } | null>(null)
+const { fileError } = useDocumentLimits()
 const kind = ref<RuntimeChatKind>('auto')
-const capability = ref('auto')
-const capabilities = ref<RuntimeCapability[]>([])
 const capabilityState = ref<Record<string, unknown>>({})
 const busy = ref(false)
 const error = ref('')
@@ -78,10 +111,10 @@ const waitPrompt = ref('')
 const waitOptions = ref<RuntimeWaitOption[]>([])
 const waitAllowFreeText = ref(true)
 const waitFreeTextLabel = ref('以上都不合适，自己说')
+const activeWaitSnapshot = ref<RuntimeTurnSnapshot | null>(null)
 const canvasTab = ref<'graph' | 'tree' | 'structure'>('graph')
-const lastStatus = ref('')
+const liveReply = ref<{ text: string; steps: RuntimeActivity[] } | null>(null)
 const lastStrategy = ref('')
-const currentCapabilityText = computed(() => capabilityLabel(String(capabilityState.value.capability || capability.value)))
 const log = ref<HTMLElement | null>(null)
 const formalEnabled = ref(false)
 const formalPending = ref<RuntimeFormalAction | ''>('')
@@ -121,64 +154,12 @@ const submitReady = computed(() => {
   if (submitOptions.value.length) return !!submitChoice.value
   return !!submitText.value.trim()
 })
-const methodChoices = ref<MethodSummary[]>([])
-const methodChoice = ref('')
-const methodLoading = ref(false)
-const methodError = ref('')
-const methodsLoaded = ref(false)
-const methodGroups = computed(() => {
-  const groups: Record<string, MethodSummary[]> = {}
-  for (const item of methodChoices.value) {
-    ;(groups[item.section_code] ||= []).push(item)
-  }
-  return Object.entries(groups).map(([section, items]) => ({ section, items }))
-})
-
-function chooseDefaultMethod() {
-  const preferred = props.taskContext?.methods ?? []
-  const found = preferred.find(method => methodChoices.value.some(item => item.method === method))
-  methodChoice.value = found || methodChoices.value[0]?.method || ''
-}
-
-async function loadMethods() {
-  if (methodsLoaded.value || methodLoading.value) return
-  methodLoading.value = true
-  methodError.value = ''
-  try {
-    methodChoices.value = (await listMethods()).methods
-    methodsLoaded.value = true
-    chooseDefaultMethod()
-  } catch (cause) {
-    methodError.value = cause instanceof Error ? cause.message : '加载方法目录失败'
-  } finally {
-    methodLoading.value = false
-  }
-}
-
-async function showMethod(method: string) {
-  if (!method || methodLoading.value) return
-  methodLoading.value = true
-  methodError.value = ''
-  try {
-    const detail = await getMethod(method)
-    add('assistant', detail.summary || detail.description, '方法演示', null, detail)
-  } catch (cause) {
-    methodError.value = cause instanceof Error ? cause.message : '加载方法演示失败'
-  } finally {
-    methodLoading.value = false
-  }
-}
-
-function onMethodToggle(event: Event) {
-  if ((event.target as HTMLDetailsElement).open) void loadMethods()
-}
-
 async function runManual(payload: ManualExamplePayload) {
   if (payload.linkedList) {
     add(
       'assistant',
       `单链表：head → ${payload.linkedList.join(' → ')} → NULL`,
-      '手动绘图', null, null, payload.linkedList,
+      { meta: '手动绘图', linkedList: payload.linkedList },
     )
     return
   }
@@ -204,18 +185,12 @@ function uid(): string {
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-function add(role: ChatMessage['role'], text: string, meta?: string,
-             tool?: RuntimeToolResult | null, method?: MethodDetail | null,
-             linkedList?: string[] | null, extra?: Partial<ChatMessage>) {
+function add(role: ChatMessage['role'], text: string, extra?: Partial<ChatMessage>) {
   messages.value.push({
     id: uid(),
     role,
     text,
     at: new Date().toISOString(),
-    meta,
-    tool,
-    method,
-    linkedList,
     ...extra,
   })
   void nextTick(() => {
@@ -223,98 +198,298 @@ function add(role: ChatMessage['role'], text: string, meta?: string,
   })
 }
 
-async function waitForTurn(turnId: string): Promise<RuntimeTurnSnapshot> {
-  const deadline = Date.now() + 90000
-  let snapshot: RuntimeTurnSnapshot | null = null
-  while (Date.now() < deadline) {
-    snapshot = await teachingRuntimeApi.snapshot(turnId)
-    lastStatus.value = runtimeStatusLabel(snapshot.status)
-    if (['finished', 'failed', 'cancelled', 'waiting'].includes(snapshot.status)) return snapshot
-    await new Promise(resolve => setTimeout(resolve, 400))
-  }
-  if (snapshot) return snapshot
-  throw new Error('运行时回合超时，请稍后刷新。')
+function isPending(snapshot: RuntimeTurnSnapshot) {
+  return snapshot.status === 'accepted' || snapshot.status === 'running'
 }
 
-function present(snapshot: RuntimeTurnSnapshot) {
+function updateProgress(event: RuntimeEvent) {
+  const live = liveReply.value
+  if (!live) return
+  if (event.type === 'turn_started') {
+    live.text = ''
+    live.steps = []
+  } else if (event.type === 'model_started') {
+    live.text = typeof event.data.completed_text === 'string' ? event.data.completed_text : ''
+  } else if (event.type === 'text_preview' || event.type === 'text_delta') {
+    const text = event.data.text
+    if (typeof text !== 'string') return
+    const viewport = log.value
+    const follow = viewport && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 120
+    live.text = text
+    if (follow) void nextTick(() => { if (viewport) viewport.scrollTop = viewport.scrollHeight })
+  }
+  const activity = activityFromEvent(event)
+  if (activity) recordActivity(live.steps, activity)
+}
+
+async function waitForTurn(turnId: string, expectedScope: number): Promise<RuntimeTurnSnapshot> {
+  const controller = new AbortController()
+  currentStream?.abort()
+  currentStream = controller
+  activeTurn.value = turnId
+  liveReply.value = { text: '', steps: [] }
+  let cursor = 0
+  try {
+    let snapshot = await teachingRuntimeApi.snapshot(turnId)
+    for (let attempt = 0; isPending(snapshot) && attempt < 3; attempt += 1) {
+      if (expectedScope !== scopeVersion) throw new Error('已切换对话')
+      activeExecution.value = snapshot.execution_id || null
+      let streamError: unknown
+      try {
+        cursor = Math.max(cursor, snapshot.event_floor || 0)
+        await streamRuntimeEvents(turnId, cursor, (event) => {
+          if (expectedScope !== scopeVersion || currentStream !== controller || event.seq <= cursor) return
+          cursor = event.seq
+          updateProgress(event)
+          if (event.execution_id) activeExecution.value = event.execution_id
+        }, controller.signal)
+      } catch (exc) {
+        if (controller.signal.aborted) throw exc
+        streamError = exc
+      }
+      snapshot = await teachingRuntimeApi.snapshot(turnId)
+      if (isPending(snapshot) && streamError && attempt === 2) throw streamError
+    }
+    if (expectedScope !== scopeVersion) throw new Error('已切换对话')
+    if (isPending(snapshot)) throw new Error('回合仍在处理，可以重新连接查看进度。')
+    activeTurn.value = null
+    return snapshot
+  } finally {
+    if (currentStream === controller) {
+      currentStream = null
+      liveReply.value = null
+      activeExecution.value = null
+    }
+  }
+}
+
+function activateWait(snapshot: RuntimeTurnSnapshot) {
+  if (snapshot.wait?.status !== 'open') return
+  activeWaitSnapshot.value = snapshot
+  waitId.value = snapshot.wait.wait_id
+  waitRevision = snapshot.revision
+  waitPrompt.value = snapshot.wait.prompt || '请补充信息后继续。'
+  waitOptions.value = snapshot.wait.options || []
+  waitAllowFreeText.value = snapshot.wait.allow_free_text ?? true
+  waitFreeTextLabel.value = snapshot.wait.free_text_label || '输入回答'
+}
+
+function pauseWait() {
+  if (busy.value || !activeWaitSnapshot.value || activeWaitSnapshot.value.wait?.kind === 'approval') return
+  const snapshot = activeWaitSnapshot.value
+  if (!messages.value.some(item => item.suspendedWait?.wait?.wait_id === waitId.value)) {
+    add('assistant', waitPrompt.value, { suspendedWait: snapshot })
+  }
+  waitId.value = ''
+  activeWaitSnapshot.value = null
+}
+
+function present(snapshot: RuntimeTurnSnapshot, activate = true) {
   const reply = extractRuntimeReply(snapshot)
-  lastStatus.value = runtimeStatusLabel(snapshot.status)
-  capabilityState.value = snapshot.capability_state || {}
-  lastStrategy.value = snapshot.strategy || ''
+  if (activate) {
+    capabilityState.value = snapshot.capability_state || {}
+    lastStrategy.value = snapshot.strategy || ''
+    activateWait(snapshot)
+  }
+  if (isPending(snapshot)) return
+  const details = {
+    tools: reply.tools, activity: summarizeRuntimeTrace(reply.trace), tokens: reply.usage?.tokens,
+    offerBfsVerification: snapshot.status === 'finished' && snapshot.artifacts.some(artifact =>
+      artifact.type === 'practice_feedback' && artifact.data?.coaching_verification === 'bfs'
+      && artifact.data?.independent_passed === 2),
+  }
   if (reply.waiting) {
-    waitId.value = reply.waitId || ''
-    waitPrompt.value = reply.waitPrompt || '请补充信息后继续。'
-    waitOptions.value = reply.waitOptions || []
-    waitAllowFreeText.value = reply.allowFreeText
-    waitFreeTextLabel.value = reply.freeTextLabel
-    add('assistant', `需要补充：${waitPrompt.value}`, '等待恢复', null, null, null, {
-      capability: reply.capability,
-    })
+    const text = snapshot.result?.response_text && reply.text !== reply.waitPrompt ? reply.text : ''
+    if (text || reply.tools.length || details.activity.length || (details.tokens ?? 0) > 0) {
+      add('assistant', text, details)
+    }
+    if (!activate || snapshot.wait?.status !== 'open') {
+      add('assistant', reply.waitPrompt, {
+        suspendedWait: snapshot.wait?.status === 'open' && snapshot.wait.kind !== 'approval' ? snapshot : undefined,
+      })
+    }
   } else if (reply.error) {
-    error.value = reply.error
-  } else if (reply.text) {
-    add('assistant', reply.text, capabilityLabel(reply.capability), reply.tool, null, null, {
-      capability: reply.capability, trace: reply.trace, usage: reply.usage,
-    })
+    if (reply.text || reply.tools.length) add('assistant', reply.text, details)
+    if (activate) error.value = reply.error
+    else add('assistant', reply.error)
+  } else if (snapshot.status === 'cancelled') {
+    add('assistant', '已停止这条回复。', details)
+  } else if (reply.text || reply.tools.length) {
+    add('assistant', reply.text, details)
   } else {
-    add('assistant', '运行时已完成，但没有返回可展示文本。', '无文本结果', reply.tool, null, null, {
-      capability: reply.capability, trace: reply.trace, usage: reply.usage,
-    })
+    add('assistant', '运行时已完成，但没有返回可展示文本。', details)
   }
 }
 
 async function runCommand(command: RuntimeCommand, label: string, clearDraft = false,
                           visualSpec: Record<string, unknown> | null = null,
-                          forcedCapability?: string, exampleId: string | null = null): Promise<boolean> {
+                          forcedCapability?: string, exampleId: string | null = null,
+                          attachment?: RuntimeMaterial): Promise<boolean> {
   if (busy.value) return false
   if (!props.courseId) {
     error.value = '请先选择课程。'
     return false
   }
+  if (selectedConversation.value?.archived_at) {
+    error.value = '请先恢复已归档的对话。'
+    return false
+  }
+  const expectedScope = scopeVersion
   error.value = ''
   busy.value = true
-  waitId.value = ''
-  waitPrompt.value = ''
-  waitOptions.value = []
-  add('user', label, capabilityLabel(forcedCapability || capability.value))
   try {
+    if (!conversation.value || conversation.value === legacy.value) {
+      await startConversation(expectedScope)
+      if (attachment && expectedScope === scopeVersion) material.value = { ...attachment }
+    }
+    if (expectedScope !== scopeVersion) return false
+    const key = JSON.stringify([conversation.value, command, label, visualSpec, forcedCapability, exampleId, attachment, props.taskContext?.runId])
+    if (pendingRequest?.key !== key) {
+      pendingRequest = { key, id: runtimeRequestId('preview-chat') }
+      add('user', attachment ? label + '\n\n附件：' + attachment.name : label)
+    }
     const accepted = await teachingRuntimeApi.accept({
       course_id: props.courseId,
-      request_id: runtimeRequestId('preview-chat'),
+      conversation_id: conversation.value,
+      request_id: pendingRequest.id,
       message: label,
-      capability: forcedCapability || capability.value,
+      material: attachment,
+      capability: forcedCapability || 'auto',
       visual_spec: visualSpec,
       example_id: exampleId,
       command,
       run_id: props.taskContext?.runId ?? null,
       section_uid: props.taskContext?.sectionUid ?? null,
+      expected_revision: conversationRevision.value,
     })
-    lastStatus.value = runtimeStatusLabel(accepted.status)
-    const snapshot = await waitForTurn(accepted.turn_id)
+    if (expectedScope !== scopeVersion) return false
+    pendingRequest = null
+    conversationRevision.value = accepted.revision
+    waitId.value = ''
+    waitPrompt.value = ''
+    waitOptions.value = []
+    if (clearDraft) {
+      draft.value = ''
+      material.value = null
+      materialStatus.value = ''
+    }
+    const snapshot = await waitForTurn(accepted.turn_id, expectedScope)
+    if (expectedScope !== scopeVersion) return false
     present(snapshot)
-    if (clearDraft) draft.value = ''
+    void loadConversations()
     return !error.value
   } catch (exc) {
-    error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
+    if (expectedScope === scopeVersion) error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
     return false
   } finally {
-    busy.value = false
+    if (expectedScope === scopeVersion) busy.value = false
   }
 }
 
 async function send() {
   const content = draft.value.trim()
-  if (!content) return
-  await runCommand(runtimeChatCommand(kind.value, content), content, true)
+  if (!content || historyBusy.value || materialBusy.value) return
+  if (waitId.value && waitAllowFreeText.value) {
+    if (await resumeWait({ selectedOption: null, answer: content })) draft.value = ''
+    return
+  }
+  const attachment = material.value
+  if (attachment && !attachment.text.trim()) {
+    materialStatus.value = '附件摘录为空，请填入文字或移除附件。'
+    return
+  }
+  await runCommand(runtimeChatCommand(kind.value, content), content, true, null, undefined, null,
+    attachment ? { ...attachment, text: attachment.text.trim() } : undefined)
 }
 
-async function loadCapabilities() {
-  try {
-    const result = await teachingRuntimeApi.capabilities()
-    capabilities.value = result.caps
-  } catch {
-    capabilities.value = []
+async function chooseMaterial(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || materialBusy.value || busy.value || waitId.value) return
+  const extension = file.name.split('.').pop()?.toLowerCase()
+  const kind: RuntimeMaterial['kind'] | undefined = extension === 'csv' ? 'csv'
+    : extension === 'txt' || extension === 'md' ? 'text'
+    : extension === 'pdf' ? 'pdf_ocr'
+    : extension && ['png', 'jpg', 'jpeg', 'webp'].includes(extension) ? 'image_ocr' : undefined
+  if (!kind) {
+    materialStatus.value = '支持文本、Markdown、CSV、PDF 和 PNG、JPEG、WebP 图片。'
+    return
   }
+  if (kind === 'pdf_ocr') {
+    pdfSelection.value = { file, start: 1, end: 1 }
+    materialStatus.value = ''
+    return
+  }
+  pdfSelection.value = null
+  await readMaterial(file, kind)
+}
+
+async function readPdfSelection() {
+  const selection = pdfSelection.value
+  if (!selection || materialBusy.value || busy.value || waitId.value) return
+  const start = Number(selection.start)
+  const end = selection.end === '' ? -1 : Number(selection.end)
+  if (!Number.isSafeInteger(start) || start < 1 || !Number.isSafeInteger(end) || (end !== -1 && end < start)) {
+    materialStatus.value = '请填有效的起止页，留空结束页可读到末页。'
+    return
+  }
+  pdfSelection.value = null
+  await readMaterial(selection.file, 'pdf_ocr', start, end)
+}
+
+async function readMaterial(file: File, kind: RuntimeMaterial['kind'], start = 1, end = 1) {
+  const sourceScope = scopeVersion
+  materialBusy.value = true
+  materialStatus.value = '正在读取附件…'
+  const pageLabel = end === start ? `第 ${start} 页` : `第 ${start} 页至${end < 0 ? '末页' : `第 ${end} 页`}`
+  const location = kind === 'pdf_ocr' ? ' · ' + pageLabel : ''
+  try {
+    let extracted: string
+    if (kind === 'text' || kind === 'csv') {
+      if (file.size > 65536) throw new Error('附件过长，请选取需要讨论的段落或表格。')
+      extracted = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()).trim()
+    } else {
+      const problem = fileError(file)
+      if (problem) throw new Error(problem)
+      materialStatus.value = kind === 'pdf_ocr' ? `正在识别 PDF ${pageLabel}…` : '正在识别题图…'
+      const task = await submitOcrTask([file], {
+        lang: 'ch', formula_enable: true, table_enable: true, start_page_id: start - 1,
+        end_page_id: end < 0 ? -1 : end - 1,
+      })
+      const deadline = Date.now() + (kind === 'pdf_ocr' ? 300000 : 120000)
+      while (true) {
+        if (sourceScope !== scopeVersion) return
+        const result = await getOcrTaskStatus(task.task_id)
+        if (sourceScope !== scopeVersion) return
+        if (result.status === 'failed') throw new Error(result.error || '识别失败，可以粘贴题面。')
+        if (result.status === 'completed') break
+        if (kind === 'pdf_ocr' && result.total_batches) {
+          materialStatus.value = `正在识别 ${pageLabel}，已完成 ${result.completed_batches ?? 0}/${result.total_batches} 批。`
+        }
+        if (Date.now() >= deadline) throw new Error('识别超时，可以粘贴题面继续。')
+        await new Promise(resolve => window.setTimeout(resolve, 2000))
+      }
+      extracted = await fetchOcrResultText(task.task_id)
+    }
+    if (sourceScope !== scopeVersion) return
+    if (!extracted) throw new Error('附件里没有读到文字。')
+    const name = file.name.replace(/[\r\n]/g, ' ').slice(0, 120 - location.length) + location
+    material.value = { kind, name, text: extracted.slice(0, 6000) }
+    materialStatus.value = extracted.length > 6000
+      ? '仅载入前 6000 字，请检查范围后发送。'
+      : '请核对摘录，尤其是公式、符号和表格。'
+  } catch (exc) {
+    if (sourceScope === scopeVersion) materialStatus.value = exc instanceof Error ? exc.message : String(exc)
+  } finally {
+    if (sourceScope === scopeVersion) materialBusy.value = false
+  }
+}
+
+function composerEnter(event: KeyboardEvent) {
+  if (event.isComposing) return
+  event.preventDefault()
+  void send()
 }
 
 async function runVisual(payload: {
@@ -326,22 +501,6 @@ async function runVisual(payload: {
   await runCommand(
     { kind: 'auto', arguments: {} }, label, false,
     payload.spec as unknown as Record<string, unknown>, payload.mode,
-  )
-}
-
-function practiceExample(example: { example_id: string; title: string }) {
-  void runCommand(
-    { kind: 'auto', arguments: {} },
-    `练习随机示例：${example.title}（${example.example_id}）`,
-    false, null, 'practice', example.example_id,
-  )
-}
-
-function demoExample(example: { example_id: string; title: string }) {
-  void runCommand(
-    { kind: 'auto', arguments: {} },
-    `演示随机示例：${example.title}（${example.example_id}）`,
-    false, null, 'demo', example.example_id,
   )
 }
 
@@ -381,37 +540,50 @@ function openHistory() {
 async function resumeWait(payload?: { selectedOption: string | null; answer: string }) {
   const answer = (payload?.answer ?? '').trim()
   const selected = payload?.selectedOption ?? null
-  if ((!answer && !selected) || !waitId.value || busy.value) return
+  if ((!answer && !selected) || !waitId.value || busy.value || selectedConversation.value?.archived_at) return false
   const pendingWaitId = waitId.value
-  const pendingPrompt = waitPrompt.value
+  const expectedScope = scopeVersion
+  const key = JSON.stringify([pendingWaitId, selected, answer])
   busy.value = true
   error.value = ''
-  // 恢复回合也要先显示成学生消息；不能把回显的答案显示成 AI 回复。
-  add('user', answer || waitOptions.value.find(item => item.id === selected)?.label || '继续', '补充回答')
-  waitId.value = ''
-  waitPrompt.value = ''
-  waitOptions.value = []
   try {
+    if (pendingRequest?.key !== key) {
+      pendingRequest = { key, id: runtimeRequestId('preview-chat-resume') }
+      if (!messages.value.some(item => item.suspendedWait?.wait?.wait_id === pendingWaitId)) {
+        add('assistant', waitPrompt.value)
+      }
+      add('user', answer || waitOptions.value.find(item => item.id === selected)?.label || '继续')
+    }
     const resumed = await teachingRuntimeApi.resume(pendingWaitId, {
-      request_id: runtimeRequestId('preview-chat-resume'),
+      request_id: pendingRequest.id,
+      expected_revision: waitRevision,
       ...(selected ? { selected_option: selected } : {}),
       ...(answer ? { answer } : {}),
     })
-    const snapshot = await waitForTurn(resumed.turn_id)
+    if (expectedScope !== scopeVersion) return false
+    pendingRequest = null
+    conversationRevision.value = resumed.revision
+    for (const item of messages.value) {
+      if (item.suspendedWait?.wait?.wait_id === pendingWaitId) item.suspendedWait = undefined
+    }
+    activeWaitSnapshot.value = null
+    waitId.value = ''
+    waitPrompt.value = ''
+    waitOptions.value = []
+    const snapshot = await waitForTurn(resumed.turn_id, expectedScope)
+    if (expectedScope !== scopeVersion) return false
     const reply = extractRuntimeReply(snapshot)
     if (!reply.waiting && !reply.error && isEchoedAnswer(reply.text, answer)) {
       error.value = '补充已提交，但运行时只回显了答案，没有返回新的说明。请重试或继续提问。'
-      lastStatus.value = runtimeStatusLabel(snapshot.status)
-      return
+      return false
     }
     present(snapshot)
+    return !error.value
   } catch (exc) {
-    // 失败时恢复等待框，允许学生直接重试。
-    waitId.value = pendingWaitId
-    waitPrompt.value = pendingPrompt
-    error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
+    if (expectedScope === scopeVersion) error.value = exc instanceof RuntimeApiError ? exc.message : String(exc)
+    return false
   } finally {
-    busy.value = false
+    if (expectedScope === scopeVersion) busy.value = false
   }
 }
 
@@ -423,10 +595,166 @@ function reset() {
   waitOptions.value = []
   waitAllowFreeText.value = true
   waitFreeTextLabel.value = '以上都不合适，自己说'
-  lastStatus.value = ''
+  activeWaitSnapshot.value = null
+  waitRevision = undefined
+  activeTurn.value = null
+  activeExecution.value = null
+  pendingRequest = null
+  material.value = null
+  pdfSelection.value = null
+  materialStatus.value = ''
+  materialBusy.value = false
+  liveReply.value = null
   formalPending.value = ''
   capabilityState.value = {}
   clearSubmitAnswer()
+}
+
+function rememberConversation() {
+  const key = accountStorageKey('runtime-conversation:' + props.courseId)
+  if (key) localStorage.setItem(key, conversation.value)
+}
+
+async function loadConversations(append = false) {
+  if (!props.courseId) return
+  const expectedScope = scopeVersion
+  const offset = append ? listOffset.value : 0
+  try {
+    const rows = await teachingRuntimeApi.conversations(props.courseId, historyQuery.value, archivedVisible.value, offset)
+    if (expectedScope !== scopeVersion) return
+    conversations.value = append ? [...conversations.value, ...rows] : rows
+    listOffset.value = offset + rows.length
+    moreConversations.value = rows.length === 30
+  } catch (exc) {
+    if (expectedScope === scopeVersion) error.value = String(exc)
+  }
+}
+
+async function startConversation(expectedScope: number) {
+  if (!props.courseId) return
+  const row = await teachingRuntimeApi.createConversation(props.courseId)
+  if (expectedScope !== scopeVersion) return
+  reset()
+  conversation.value = row.id
+  conversationRevision.value = row.revision
+  conversations.value = [row, ...conversations.value]
+  rememberConversation()
+}
+
+async function newConversation() {
+  const expectedScope = ++scopeVersion
+  currentStream?.abort()
+  busy.value = true
+  try {
+    await startConversation(expectedScope)
+    if (expectedScope === scopeVersion) {
+      draft.value = ''
+      historyCursor.value = undefined
+    }
+  } catch (exc) {
+    if (expectedScope === scopeVersion) error.value = String(exc)
+  } finally {
+    if (expectedScope === scopeVersion) busy.value = false
+  }
+}
+
+function restoreMessages(rows: RuntimeTurnSummary[], older: boolean) {
+  const previous = older ? messages.value : []
+  messages.value = []
+  const newest = rows[0]
+  for (const row of [...rows].reverse()) {
+    if (row.message) add('user', row.message)
+    if (row.snapshot) present(row.snapshot, !older && row === newest)
+  }
+  messages.value.push(...previous)
+  return newest?.snapshot
+}
+
+async function loadHistory(older = false) {
+  if (!props.courseId || !conversation.value) return
+  const expectedScope = scopeVersion
+  historyBusy.value = true
+  try {
+    const rows = await teachingRuntimeApi.list(
+      props.courseId, 20, conversation.value, older ? historyCursor.value : undefined,
+    )
+    if (expectedScope !== scopeVersion) return
+    const latest = restoreMessages(rows, older)
+    historyCursor.value = rows.length === 20 ? rows[rows.length - 1].revision : undefined
+    if (!older) {
+      conversationRevision.value = rows[0]?.revision ?? selectedConversation.value?.revision ?? 0
+      if (latest && isPending(latest)) {
+        busy.value = true
+        const settled = await waitForTurn(latest.turn_id, expectedScope)
+        if (expectedScope === scopeVersion) present(settled)
+      }
+    }
+  } catch (exc) {
+    if (expectedScope === scopeVersion) error.value = String(exc)
+  } finally {
+    if (expectedScope === scopeVersion) {
+      historyBusy.value = false
+      if (!older) busy.value = false
+    }
+  }
+}
+
+function selectConversation(id: string) {
+  scopeVersion += 1
+  currentStream?.abort()
+  reset()
+  busy.value = false
+  historyBusy.value = false
+  editingTitle.value = false
+  draft.value = ''
+  historyCursor.value = undefined
+  conversationRevision.value = undefined
+  conversation.value = id
+  rememberConversation()
+  void loadHistory()
+}
+
+async function updateConversation(change: { title?: string; archived?: boolean }) {
+  if (!selectedConversation.value) return
+  const expectedScope = scopeVersion
+  try {
+    const row = await teachingRuntimeApi.updateConversation(conversation.value, change)
+    if (expectedScope !== scopeVersion) return
+    conversations.value = conversations.value.map(item => item.id === row.id ? row : item)
+    editingTitle.value = false
+  } catch (exc) {
+    if (expectedScope === scopeVersion) error.value = String(exc)
+  }
+}
+
+function reloadConversation() {
+  reset()
+  void loadHistory()
+}
+
+async function cancelActive() {
+  if (!activeExecution.value) return
+  try {
+    await teachingRuntimeApi.cancel(activeExecution.value, { request_id: runtimeRequestId('chat-cancel') })
+  } catch (exc) {
+    error.value = String(exc)
+  }
+}
+
+function initializeConversation() {
+  const key = accountStorageKey('runtime-conversation:' + props.courseId)
+  conversations.value = []
+  historyQuery.value = ''
+  archivedVisible.value = false
+  selectConversation(key ? localStorage.getItem(key) || '' : '')
+  void loadConversations()
+}
+
+function onStorage(event: StorageEvent) {
+  if (event.key === 'token') {
+    conversations.value = []
+    selectConversation('')
+  }
 }
 
 async function loadFormalRollout() {
@@ -479,20 +807,19 @@ async function executeFormal() {
 }
 
 onMounted(() => {
-  void loadCapabilities()
+  initializeConversation()
+  window.addEventListener('storage', onStorage)
   void loadFormalRollout()
 })
-watch(() => props.courseId, () => {
-  reset()
+onBeforeUnmount(() => {
+  scopeVersion += 1
+  currentStream?.abort()
+  window.removeEventListener('storage', onStorage)
+})
+watch([() => props.courseId, () => auth.sessionVersion], () => {
+  initializeConversation()
   formalEnabled.value = false
-  methodChoices.value = []
-  methodsLoaded.value = false
-  methodChoice.value = ''
-  void loadCapabilities()
   void loadFormalRollout()
-})
-watch(() => props.taskContext?.methods?.join(','), () => {
-  if (methodsLoaded.value) chooseDefaultMethod()
 })
 watch(() => props.taskContext?.attemptId, () => {
   formalPending.value = ''
@@ -505,84 +832,174 @@ watch(() => props.taskContext?.attemptId, () => {
     <header class="runtime-chat-head">
       <div class="runtime-chat-head-main">
         <span class="runtime-chat-eyebrow">学习助手</span>
-        <div class="runtime-chat-mode">
-          <label>
-            <span>模式</span>
-            <select v-model="capability" :disabled="busy" aria-label="教学能力模式">
-              <option value="auto">自动（推荐）</option>
-              <option v-for="item in capabilities" :key="item.id" :value="item.id">{{ item.label }}</option>
-              <option v-if="!capabilities.length" value="tutor">讲解</option>
-              <option v-if="!capabilities.length" value="practice">出题带练</option>
-              <option v-if="!capabilities.length" value="demo">演示</option>
-            </select>
-          </label>
-          <span class="runtime-chat-chip">{{ currentCapabilityText }}</span>
-        </div>
+        <details v-if="courseId" class="runtime-conversations">
+          <summary>{{ selectedConversation?.title || (conversation === legacy && legacy ? '旧对话记录' : '对话记录') }}</summary>
+          <div class="runtime-conversations-panel">
+            <form class="runtime-conversations-search" @submit.prevent="loadConversations()">
+              <input v-model="historyQuery" placeholder="查找对话" aria-label="查找对话" maxlength="120">
+              <button type="submit">搜索</button>
+            </form>
+            <label><input v-model="archivedVisible" type="checkbox" @change="loadConversations()"> 显示归档</label>
+            <ul>
+              <li v-for="item in conversations" :key="item.id">
+                <button type="button" :aria-current="item.id === conversation" @click="selectConversation(item.id)">
+                  {{ item.title }}{{ item.archived_at ? '（已归档）' : '' }}
+                </button>
+              </li>
+              <li v-if="legacy"><button type="button" @click="selectConversation(legacy)">旧对话记录</button></li>
+            </ul>
+            <button v-if="moreConversations" type="button" @click="loadConversations(true)">更多对话</button>
+            <div v-if="selectedConversation" class="runtime-conversations-actions">
+              <form v-if="editingTitle" @submit.prevent="updateConversation({ title: renameDraft.trim() })">
+                <input v-model="renameDraft" maxlength="120" aria-label="对话名称">
+                <button type="submit" :disabled="!renameDraft.trim()">保存</button>
+                <button type="button" @click="editingTitle = false">取消</button>
+              </form>
+              <button v-else type="button" @click="renameDraft = selectedConversation.title; editingTitle = true">重命名</button>
+              <button type="button" @click="updateConversation({ archived: !selectedConversation.archived_at })">
+                {{ selectedConversation.archived_at ? '恢复对话' : '归档' }}
+              </button>
+            </div>
+          </div>
+        </details>
       </div>
       <div class="runtime-chat-actions">
-        <span class="runtime-chat-status" role="status">{{ busy ? '执行中…' : (lastStatus || '待发送') }}</span>
-        <button type="button" class="runtime-chat-icon" title="清空本次对话" @click="reset">清空</button>
+        <span v-if="busy && !liveReply && !historyBusy" class="runtime-chat-status" role="status">正在提交</span>
+        <button type="button" class="runtime-chat-icon" :disabled="!courseId" @click="newConversation">新对话</button>
+        <button v-if="activeExecution" type="button" class="runtime-chat-icon" @click="cancelActive">停止</button>
       </div>
     </header>
 
     <div ref="log" class="runtime-chat-log" role="log" aria-live="polite">
-      <p v-if="!messages.length" class="runtime-chat-empty">{{ emptyPrompt }}</p>
+      <button v-if="historyCursor" class="runtime-chat-icon" type="button" :disabled="historyBusy" @click="loadHistory(true)">更早的消息</button>
+      <p v-if="!messages.length" class="runtime-chat-empty">{{ historyBusy ? '正在恢复对话…' : emptyPrompt }}</p>
       <article v-for="item in messages" :key="item.id" class="runtime-chat-message" :class="item.role">
-        <span class="runtime-chat-avatar" aria-hidden="true">{{ item.role === 'user' ? '你' : 'AI' }}</span>
         <div class="runtime-chat-bubble">
-          <p>{{ item.text }}</p>
+          <RuntimeMarkdown v-if="item.role === 'assistant' && item.text" :text="item.text" />
+          <p v-else-if="item.role === 'user'">{{ item.text }}</p>
           <small v-if="item.meta">{{ item.meta }}</small>
-          <div v-if="item.tool" class="runtime-chat-tool">
-            <span class="runtime-chat-tool-kind">工具结果 · {{ item.tool.label }}</span>
-            <span v-if="item.tool.sectionName">{{ item.tool.sectionName }}</span>
-            <span v-if="item.tool.title">{{ item.tool.title }}</span>
-            <span v-if="item.tool.algorithm">算法：{{ item.tool.algorithm }}</span>
-            <span v-if="item.tool.stepCount != null">步骤：{{ item.tool.stepCount }} 步</span>
-            <span v-if="item.tool.sourceCount != null">来源：{{ item.tool.sourceCount }} 条</span>
-            <span v-if="item.tool.exerciseCount != null">题型：{{ item.tool.exerciseCount }} 条</span>
-            <span v-if="item.tool.runCount != null">可续接：{{ item.tool.runCount }} 条</span>
-            <span v-if="item.tool.status">状态：{{ item.tool.status }}</span>
-            <div v-if="item.tool?.type === 'simulate_example' && item.tool.raw" class="runtime-chat-drawing">
-              <ShortestPathDrawing v-if="item.tool.graph && item.tool.trace?.length" :graph="item.tool.graph" :trace="item.tool.trace" />
-              <ExampleVisual v-else :algorithm="item.tool.algorithm || 'example'" :data="item.tool.raw" compact />
+          <button v-if="item.offerBfsVerification && canStartGoal" type="button" class="runtime-chat-icon"
+            @click="emit('verifyBfs')">去做正式验证</button>
+          <button v-if="item.suspendedWait && item.suspendedWait.wait?.wait_id !== waitId"
+            type="button" class="runtime-chat-icon" :disabled="busy || !!waitId || !!selectedConversation?.archived_at"
+            @click="activateWait(item.suspendedWait)">回到这题</button>
+          <div v-for="tool in item.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw }">
+            <template v-if="!tool.raw">
+              <span class="runtime-chat-tool-kind">{{ tool.label }}</span>
+              <span v-if="tool.title || tool.sectionName">{{ tool.title || tool.sectionName }}</span>
+              <span v-if="tool.runCount != null">{{ tool.runCount }} 条可续接</span>
+            </template>
+            <ul v-if="tool.links?.length" class="runtime-chat-sources">
+              <li v-for="source in tool.links" :key="source.url">
+                <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
+                <span v-if="source.publisher"> · {{ source.publisher }}</span>
+                <span v-if="source.reviewStatus === 'discovered'"> · 在线发现，待核</span>
+                <span v-else-if="source.reviewStatus === 'catalogued'"> · 原站链接</span>
+                <div v-if="source.guide">{{ source.guide }}</div>
+                <div v-if="source.license">
+                  {{ source.license }}
+                  <a v-if="source.licenseUrl" :href="source.licenseUrl" target="_blank" rel="noopener noreferrer">许可说明</a>
+                </div>
+                <a v-if="source.alternateUrl" :href="source.alternateUrl" target="_blank" rel="noopener noreferrer">备用入口</a>
+              </li>
+            </ul>
+            <div v-if="tool.review?.length" class="runtime-chat-review">
+              <p>待人工复核</p>
+              <ol>
+                <li v-for="entry in tool.review" :key="entry.id">
+                  <strong>{{ entry.label }}</strong>
+                  <div v-if="entry.expectation">{{ entry.expectation }}</div>
+                  <blockquote v-if="entry.quote">{{ entry.quote }}</blockquote>
+                  <div>{{ entry.suggestion }}</div>
+                </li>
+              </ol>
             </div>
-          </div>
-          <div v-if="item.method" class="runtime-chat-method">
-            <MethodVisual :detail="item.method" compact />
+            <ul v-if="tool.quotes?.length" class="runtime-chat-sources">
+              <li v-for="entry in tool.quotes" :key="entry.quote">
+                <q>{{ entry.quote }}</q>
+                <span v-if="entry.found && entry.lineStart !== null">
+                  · 摘录第 {{ entry.lineStart }}<template v-if="entry.lineEnd !== entry.lineStart">–{{ entry.lineEnd }}</template> 行
+                </span>
+                <span v-else> · 摘录中未找到</span>
+              </li>
+            </ul>
+            <div v-if="tool.type === 'simulate_example' && tool.raw" class="runtime-chat-drawing">
+              <ShortestPathDrawing v-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" compact />
+              <ExampleVisual v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw"
+                :title="manualAlgorithmOptions.find(option => option.value === tool.algorithm)?.label" compact />
+            </div>
+            <div v-if="tool.type === 'demonstrate_method' && tool.raw" class="runtime-chat-method">
+              <MethodVisual :detail="tool.raw as unknown as MethodDetail" compact />
+            </div>
           </div>
           <div v-if="item.linkedList" class="runtime-chat-method">
             <LinkedListVisual :values="item.linkedList" label="单链表" />
           </div>
-          <RuntimeTracePanel v-if="item.trace?.length" :trace="item.trace" :usage="item.usage || null" />
+          <RuntimeTracePanel v-if="item.activity?.length || (item.tokens ?? 0) > 0"
+            :steps="item.activity ?? []" :tokens="item.tokens" />
+        </div>
+      </article>
+      <article v-if="liveReply" class="runtime-chat-message assistant runtime-chat-live">
+        <div class="runtime-chat-bubble">
+          <RuntimeTracePanel :steps="liveReply.steps" active />
+          <div v-if="liveReply.text" class="runtime-chat-live-text" aria-live="off">{{ liveReply.text }}</div>
         </div>
       </article>
     </div>
 
-    <p v-if="error" class="runtime-chat-error" role="alert">{{ error }}</p>
+    <p v-if="error" class="runtime-chat-error" role="alert">
+      {{ error }}
+      <button v-if="conversation && !busy" class="runtime-chat-icon" type="button" @click="reloadConversation">
+        {{ activeTurn ? '重新连接' : '刷新对话' }}
+      </button>
+    </p>
     <RuntimeWaitCard
       v-if="waitId"
       :prompt="waitPrompt"
       :options="waitOptions"
       :allow-free-text="waitAllowFreeText"
       :free-text-label="waitFreeTextLabel"
-      :disabled="busy"
+      use-composer
+      :disabled="busy || !!selectedConversation?.archived_at"
       @resume="resumeWait"
     />
+    <button v-if="waitId && activeWaitSnapshot?.wait?.kind !== 'approval'" :disabled="busy"
+      type="button" class="runtime-chat-icon runtime-pause-wait" @click="pauseWait">先放一放</button>
 
     <slot />
 
     <div class="runtime-chat-dock">
       <form class="runtime-chat-composer" @submit.prevent="send">
+        <div v-if="pdfSelection" class="runtime-pdf-range">
+          <span>{{ pdfSelection.file.name }}</span>
+          <label>起始页 <input v-model.number="pdfSelection.start" type="number" min="1"></label>
+          <label>结束页 <input v-model.number="pdfSelection.end" type="number" min="1" placeholder="末页"></label>
+          <button type="button" @click="readPdfSelection">识别</button>
+          <button type="button" @click="pdfSelection = null">取消</button>
+        </div>
+        <div v-if="material" class="runtime-material">
+          <label for="runtime-material-excerpt">{{ material.name }}</label>
+          <button type="button" class="runtime-chat-icon" @click="material = null; materialStatus = ''">移除</button>
+          <textarea id="runtime-material-excerpt" v-model="material.text" :disabled="busy" maxlength="6000" rows="4" />
+        </div>
+        <p v-if="materialStatus" class="runtime-material-status" role="status">{{ materialStatus }}</p>
         <div class="runtime-chat-row">
-          <input v-model="draft" :disabled="busy || !courseId" maxlength="4000"
-            placeholder="问学习助手：例如“给我一个 BFS 的提示”" aria-label="学习助手输入">
-          <button type="submit" :disabled="busy || !draft.trim() || !courseId">发送</button>
+          <label class="runtime-chat-attachment" title="添加题图或材料" aria-label="添加题图或材料">
+            <span aria-hidden="true">{{ materialBusy ? '…' : '＋' }}</span>
+            <input type="file" accept=".txt,.md,.csv,.pdf,.png,.jpeg,.jpg,.webp"
+              :disabled="busy || materialBusy || historyBusy || !!waitId || !courseId || !!selectedConversation?.archived_at"
+              aria-label="添加题图或材料" @change="chooseMaterial">
+          </label>
+          <textarea v-model="draft" :disabled="busy || historyBusy || !courseId || !!selectedConversation?.archived_at" maxlength="4000"
+            :placeholder="waitId && waitAllowFreeText ? '回答、补充条件或请我给提示' : '问学习助手：例如“给我一个 BFS 的提示”'"
+            aria-label="学习助手输入" rows="1" @keydown.enter.exact="composerEnter" />
+          <button type="submit" :disabled="busy || materialBusy || historyBusy || !draft.trim() || !courseId || !!selectedConversation?.archived_at">发送</button>
         </div>
       </form>
 
-      <div v-if="props.taskContext" class="runtime-chat-tools">
-        <details class="runtime-tool runtime-task">
-          <summary>当前任务</summary>
+      <div v-if="courseId" class="runtime-chat-tools">
+        <details v-if="props.taskContext" class="runtime-tool runtime-task">
+          <summary>学习进度</summary>
           <div class="runtime-tool-body">
             <p class="runtime-task-goal">
               <strong>{{ props.taskContext.goal }}</strong>
@@ -595,34 +1012,17 @@ watch(() => props.taskContext?.attemptId, () => {
               <button type="button" :disabled="!props.taskContext.attemptId" @click="openDiagnosis">打开诊断</button>
               <button type="button" @click="openHistory">打开任务历史</button>
             </div>
-            <small>只读动作或任务历史/诊断；正式写入在“更多任务操作”中。</small>
-            <MasteryStageView :capability="String(capabilityState.capability || capability)"
+            <MasteryStageView :capability="String(capabilityState.capability || 'tutor')"
               :strategy="lastStrategy" />
-          </div>
-        </details>
-
-        <details class="runtime-tool runtime-history">
-          <summary>学习历史</summary>
-          <div class="runtime-tool-body">
-            <LearningHistoryPanel :course-id="courseId" />
-          </div>
-        </details>
-
-        <details class="runtime-tool runtime-random">
-          <summary>随机示例</summary>
-          <div class="runtime-tool-body">
-            <RandomExampleCard
-              :method="props.taskContext.methods?.[0] || undefined"
-              :capability="'practice'"
-              :disabled="busy"
-              @practice="practiceExample"
-              @demo="demoExample"
-            />
+            <details>
+              <summary>学习历史</summary>
+              <LearningHistoryPanel :course-id="courseId" />
+            </details>
           </div>
         </details>
 
         <details class="runtime-tool runtime-canvas">
-          <summary>画布/表格输入</summary>
+          <summary>添加图或表</summary>
           <div class="runtime-tool-body">
             <div class="runtime-canvas-tabs" role="tablist" aria-label="输入原语">
               <button type="button" role="tab" :aria-selected="canvasTab === 'graph'" @click="canvasTab = 'graph'">图</button>
@@ -632,41 +1032,17 @@ watch(() => props.taskContext?.attemptId, () => {
             <GraphCanvas v-if="canvasTab === 'graph'" :disabled="busy" @submit="runVisual" />
             <TreeCanvas v-else-if="canvasTab === 'tree'" :disabled="busy" @submit="runVisual" />
             <StructureTableEditor v-else :disabled="busy" @submit="runVisual" />
+            <details>
+              <summary>用表单输入演算数据</summary>
+              <ManualExampleForm :disabled="busy" @submit="runManual" />
+            </details>
           </div>
         </details>
 
-        <details class="runtime-tool runtime-methods" @toggle="onMethodToggle">
-          <summary>方法演示</summary>
-          <div class="runtime-tool-body">
-            <p class="runtime-method-hint">选择方法查看确定性步骤与图示（P6 26 个方法）。</p>
-            <div class="runtime-method-row">
-              <select v-model="methodChoice" :disabled="methodLoading" aria-label="选择方法">
-                <optgroup v-for="group in methodGroups" :key="group.section" :label="group.section">
-                  <option v-for="item in group.items" :key="item.method" :value="item.method">{{ item.label }}</option>
-                </optgroup>
-              </select>
-              <button type="button" :disabled="methodLoading || !methodChoice" @click="showMethod(methodChoice)">
-                {{ methodLoading ? '加载中…' : '查看演示' }}
-              </button>
-            </div>
-            <p v-if="methodError" class="runtime-method-error" role="alert">{{ methodError }}</p>
-          </div>
-        </details>
-
-        <details class="runtime-tool runtime-manual">
-          <summary>手动演算</summary>
-          <div class="runtime-tool-body">
-            <ManualExampleForm :disabled="busy" @submit="runManual" />
-          </div>
-        </details>
-
-        <details class="runtime-tool runtime-formal">
+        <details v-if="props.taskContext && formalEnabled" class="runtime-tool runtime-formal">
           <summary>更多任务操作</summary>
           <div class="runtime-tool-body">
-            <p v-if="!formalEnabled" class="runtime-formal-off">
-              正式命令未启用（需 `TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED=true`）；当前只能走旧活动按钮。
-            </p>
-            <template v-else>
+            <template>
               <div class="runtime-task-actions">
                 <button
                   v-for="item in formalActions"
@@ -730,10 +1106,18 @@ watch(() => props.taskContext?.attemptId, () => {
 }
 .runtime-chat-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
 .runtime-chat-head-main { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.runtime-chat-mode { display: flex; align-items: center; gap: 8px; }
-.runtime-chat-mode label { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-secondary); }
-.runtime-chat-mode select { padding: 5px 8px; border-radius: 7px; border: 1px solid var(--bg-divider); background: var(--bg-content); color: inherit; font-size: 12px; }
-.runtime-chat-chip { display: inline-flex; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--accent-border, #f5c2e766); background: var(--accent-soft, #f5c2e71a); color: var(--color-primary, #f5c2e7); font-size: 11px; }
+.runtime-conversations { position: relative; }
+.runtime-conversations summary { cursor: pointer; color: var(--text-primary); font-size: 13px; max-width: 40ch; overflow-wrap: anywhere; }
+.runtime-conversations-panel {
+  position: absolute; z-index: 5; inset-inline-start: 0; inset-block-start: calc(100% + 8px);
+  width: min(280px, 70vw); max-height: 50vh; overflow: auto; padding: 12px; border-radius: 12px;
+  background: var(--bg-container); border: 1px solid var(--bg-divider); font-size: 13px;
+}
+.runtime-conversations-panel ul { list-style: none; padding: 0; }
+.runtime-conversations-panel button { font: inherit; color: inherit; cursor: pointer; }
+.runtime-conversations-panel li button { text-align: start; overflow-wrap: anywhere; width: 100%; }
+.runtime-conversations-search, .runtime-conversations-actions form { display: flex; gap: 6px; }
+.runtime-conversations-panel input:not([type="checkbox"]) { min-width: 0; flex: 1; }
 .runtime-canvas-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
 .runtime-canvas-tabs button { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; font-size: 12px; }
 .runtime-canvas-tabs button[aria-selected="true"] { border-color: var(--accent-border, #f5c2e766); background: var(--accent-soft, #f5c2e71a); color: var(--color-primary, #f5c2e7); }
@@ -775,7 +1159,6 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-tool-body { max-height: min(46vh, 390px); overflow: auto; padding: 2px 12px 10px; }
 .runtime-formal[open] { border-color: var(--orange); background: var(--bg-secondary); }
 .runtime-formal > summary { color: var(--orange); }
-.runtime-formal-off { margin: 8px 0; color: var(--text-secondary); font-size: 12px; }
 .runtime-submit { display: grid; gap: 8px; margin: 8px 0; padding: 8px; border-radius: 8px; background: var(--bg-secondary); font-size: 12px; }
 .runtime-submit p { margin: 0; color: var(--text-secondary); }
 .runtime-submit label { display: grid; gap: 4px; }
@@ -785,37 +1168,55 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-formal-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; color: var(--orange); font-size: 12px; }
 .runtime-formal-confirm button { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; }
 .runtime-formal small { display: block; color: var(--text-secondary); font-size: 11px; margin-top: 4px; }
+.runtime-chat-live-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; margin-block-start: 10px; }
 .runtime-chat-log { display: flex; flex: 1; flex-direction: column; gap: 20px; min-height: 220px; padding: 12px 0; margin: 0; }
 .runtime-chat-empty { margin: auto; padding: 64px 0 40px; text-align: center; color: var(--text-secondary, #a6adc8); font-size: 22px; font-weight: 600; }
 .runtime-chat-message { display: flex; gap: 10px; align-items: flex-start; padding: 0; background: transparent; }
 .runtime-chat-message.user { flex-direction: row-reverse; }
-.runtime-chat-avatar { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--bg-divider, #313244); background: var(--bg-container, #181825); color: var(--text-secondary, #a6adc8); font-size: 11px; font-weight: 600; }
-.runtime-chat-message.user .runtime-chat-avatar { border-color: var(--accent-border, #f5c2e766); background: var(--accent-soft, #f5c2e71a); color: var(--color-primary, #f5c2e7); }
-.runtime-chat-bubble { max-width: min(78%, 620px); padding: 10px 14px; border: 1px solid var(--bg-divider, #313244); border-radius: 16px; background: var(--bg-container, #181825); }
-.runtime-chat-message.user .runtime-chat-bubble { border-color: var(--accent-border, #f5c2e766); border-bottom-right-radius: 4px; background: var(--accent-soft, #f5c2e71a); }
-.runtime-chat-message:not(.user) .runtime-chat-bubble { border-bottom-left-radius: 4px; }
-.runtime-chat-bubble p { margin: 0; line-height: 1.7; white-space: pre-wrap; }
+.runtime-chat-bubble { min-width: 0; max-width: min(100%, 70ch); color: var(--text-primary); }
+.runtime-chat-message.user .runtime-chat-bubble {
+  max-width: min(82%, 64ch); border-radius: 14px; padding: 8px 13px;
+  background: var(--accent-soft, var(--bg-container));
+}
+.runtime-chat-bubble > p { margin: 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .runtime-chat-bubble small { display: block; margin-top: 4px; color: var(--text-secondary, #a6adc8); font-size: 11px; }
 .runtime-chat-tool { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; padding: 6px 9px; border: 1px solid var(--bg-divider, #313244); border-radius: 8px; background: var(--bg-secondary); color: var(--text-secondary, #a6adc8); font-size: 11.5px; line-height: 1.5; }
 .runtime-chat-tool-kind { color: var(--color-primary, #f5c2e7); font-weight: 600; }
+.runtime-chat-tool.visual-result { display: block; border: 0; padding: 0; background: transparent; }
+.runtime-chat-tool.visual-result .runtime-chat-method { margin-top: 0; }
+.runtime-chat-sources { flex: 1 1 100%; margin: 4px 0; padding-inline-start: 20px; font-size: 13px; }
+.runtime-chat-sources li + li { margin-top: 6px; }
+.runtime-chat-sources a { color: var(--color-primary); text-decoration: underline; }
+.runtime-chat-review { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.runtime-chat-review p { margin: 4px 0; }
+.runtime-chat-review ol { margin: 0; padding-inline-start: 22px; }
+.runtime-chat-review li + li { margin-top: 8px; }
+.runtime-chat-review blockquote { margin: 4px 0; padding-inline-start: 8px; border-inline-start: 2px solid var(--bg-divider); }
+.runtime-material { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.runtime-pdf-range { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; }
+.runtime-pdf-range > span { flex-basis: 100%; overflow-wrap: anywhere; }
+.runtime-pdf-range input { width: 5em; color: inherit; background: var(--bg-secondary); }
+.runtime-material textarea { grid-column: 1 / -1; width: 100%; color: inherit; background: var(--bg-secondary); }
+.runtime-material-status { margin: 0 0 6px; color: var(--text-secondary); font-size: 12px; }
+.runtime-chat-attachment {
+  position: relative; display: grid; flex: 0 0 40px; min-height: 40px; place-items: center;
+  border-radius: 10px; font-size: 22px; cursor: pointer;
+}
+.runtime-chat-attachment:focus-within { outline: 2px solid var(--color-primary); }
+.runtime-chat-attachment:has(input:disabled) { opacity: .5; cursor: default; }
+.runtime-chat-attachment input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: inherit; }
 .runtime-chat-drawing { flex: 1 1 100%; min-width: 0; }
 .runtime-chat-method { margin-top: 8px; min-width: 0; }
-.runtime-method-hint { margin: 0 0 6px; color: var(--text-secondary); font-size: 11.5px; }
-.runtime-method-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.runtime-method-row select { min-width: 0; flex: 1 1 220px; padding: 6px 8px; border: 1px solid var(--bg-divider); border-radius: 7px; background: var(--bg-content); color: inherit; font-size: 12px; }
-.runtime-method-row button { padding: 6px 10px; border: 1px solid var(--bg-divider); border-radius: 7px; background: transparent; color: inherit; font-size: 12px; }
-.runtime-method-row button:disabled { opacity: .45; }
-.runtime-method-error { margin: 6px 0 0; color: var(--red); font-size: 11.5px; }
 .runtime-chat-error { color: var(--red); font-size: 13px; }
 .runtime-chat-wait { border-left: 3px solid var(--orange); padding-left: 10px; margin: 8px 0; }
 .runtime-chat-row { display: flex; gap: 8px; }
-.runtime-chat-row input { min-width: 0; flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--bg-divider); background: var(--bg-content); color: inherit; }
+.runtime-chat-row textarea { min-width: 0; flex: 1; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--bg-divider); background: var(--bg-content); color: inherit; font: inherit; resize: vertical; }
 .runtime-chat-row button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--bg-divider); background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; }
 .runtime-chat-row button:disabled { opacity: .5; }
 .runtime-chat-dock { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 2px; background: var(--bg-primary); }
 .runtime-chat-composer { padding: 0; }
 .runtime-chat-composer .runtime-chat-row { align-items: center; padding: 5px 5px 5px 14px; border: 1px solid var(--bg-divider, #313244); border-radius: 24px; background: var(--bg-container, #181825); }
-.runtime-chat-composer .runtime-chat-row input { border: 0; background: transparent; padding: 8px 0; min-height: 24px; }
+.runtime-chat-composer .runtime-chat-row textarea { border: 0; background: transparent; padding: 8px 0; min-height: 24px; }
 .runtime-chat-composer .runtime-chat-row button { height: 34px; min-width: 58px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--color-primary, #f5c2e7); }
 .runtime-chat-composer small { display: block; margin-top: 6px; color: var(--text-secondary); }
 @media (max-width: 640px) {

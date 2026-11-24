@@ -29,7 +29,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     "explain": StrategySpec(
         "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), False,
         ("read_visible_source", "find_reference", "read_learning_evidence",
-         "read_learning_history"), ("tutoring",),
+         "read_learning_history", "verify_material_quotes", "review_open_answer"), ("tutoring",),
         "用可见来源解释概念；没有小节或来源时仍可做通用概念解释，但不得伪造掌握或来源。",
     ),
     "predict": StrategySpec(
@@ -44,7 +44,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     ),
     "recalculate": StrategySpec(
         "recalculate", "复算", ("tool", "respond", "propose", "finish", "wait"), False,
-        ("simulate_example", "compare_trace"), (),
+        ("simulate_example", "compare_trace", "analyze_quantitative"), (),
         "有完整输入时用确定性演算；缺输入时先追问，不凭模型口算。",
     ),
     "prerequisite": StrategySpec(
@@ -75,6 +75,18 @@ STRATEGIES: dict[str, StrategySpec] = {
 }
 
 ACTION_CATALOG: dict[str, dict[str, str]] = {
+    "review_open_answer": {
+        "description": "以学生的原话给概念、推理、证明、复杂度、程序或写作的逐项反馈，保存待复核记录。",
+        "arguments": '{"profile":"proof","response":"完整作答原话","findings":[{"criterion":"answer","quote":"逐字引文","suggestion":"具体修改建议"}]}。三项 ID 是 answer、evidence、limits。',
+    },
+    "verify_material_quotes": {
+        "description": "逐字核对同会话附件摘录中的引文，返回摘录行号与出现次数。",
+        "arguments": '{"quotes":["想引用的原句"]}',
+    },
+    "analyze_quantitative": {
+        "description": "复算数字、核对单变量有理式及定义域、统计同一物理量并按指定单位换算。",
+        "arguments": '{"expression":"(x^2-1)/(x-1)","comparison":"x+1","variable":"x","excluded":["1"]} 或 {"observations":["1.2","800"],"observation_units":["m","mm"],"unit":"m"}',
+    },
     "read_learning_evidence": {
         "description": "读取本人当前小节证据、错题和卡点；输出不含题面/选项/答案/解析。",
         "arguments": '{"section_uid":"由服务端注入当前小节 UID"}',
@@ -84,11 +96,11 @@ ACTION_CATALOG: dict[str, dict[str, str]] = {
         "arguments": '{"section_uid":"由服务端注入当前小节 UID"}',
     },
     "find_reference": {
-        "description": "检索公开资料索引；只返回来源，不替代具体算例结论。",
-        "arguments": '{"query":"BFS"}',
+        "description": "按主题和可选小节查公开原站入口。引用可见教材正文请用 read_visible_source。",
+        "arguments": '{"query":"中文 B+ 树","section_code":"7.3","online":"fallback","kind":"reading"}',
     },
     "find_exercise": {
-        "description": "查找已审核的外部练习题型；不计分。",
+        "description": "查找已核对的题型和外部练习入口。外站题不计分。",
         "arguments": '{"section_code":"6.3","method":"bfs"}',
     },
     "simulate_example": {

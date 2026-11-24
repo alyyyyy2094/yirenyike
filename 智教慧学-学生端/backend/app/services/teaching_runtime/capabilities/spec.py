@@ -47,6 +47,7 @@ TUTOR = CapabilitySpec(
     description="讲解、答疑、追问和教材依据；默认能力。",
     prompt_pack="tutor",
     tools=("read_visible_source", "read_learning_evidence", "find_reference", "simulate_example",
+           "analyze_quantitative", "verify_material_quotes", "review_open_answer",
            "read_learning_history"),
     artifact_types=("teaching_response", "teaching_finish", "tool_result"),
 )
@@ -69,7 +70,7 @@ DEMO = CapabilitySpec(
     label="演示",
     description="确定性演算、画图和方法演示；只有这里允许直接给完整步骤。",
     prompt_pack="demo",
-    tools=("read_visible_source", "find_reference", "simulate_example"),
+    tools=("read_visible_source", "find_reference", "simulate_example", "demonstrate_method"),
     required_context=("course_id",),
     answer_policy="full",
     artifact_types=("simulate_example", "method_demo", "teaching_response"),
@@ -134,6 +135,11 @@ class CapabilityRoute:
     reason: str
     needs_clarification: bool = False
     source: str = "llm"
+    actions: tuple[dict, ...] = ()
+    hints_only: bool = False
+    clarification: str = ""
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
 
     @property
     def safe(self) -> bool:

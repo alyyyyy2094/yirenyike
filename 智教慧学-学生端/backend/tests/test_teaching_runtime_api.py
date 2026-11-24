@@ -101,6 +101,62 @@ class TeachingRuntimeApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status_code, 503, response.text)
             self.assertEqual(response.json()["detail"]["code"], "RUNTIME_DRAINING")
 
+    async def test_independent_conversation_history_and_wait(self):
+        path = "/api/learning/workspace/runtime"
+        first = (await self.client.post(path + "/conversations", json={"course_id": 10})).json()["id"]
+        second = (await self.client.post(path + "/conversations", json={"course_id": 10})).json()["id"]
+        wait_turn = await self.client.post(path + "/turns", json={
+            "conversation_id": first, "expected_revision": 0, "request_id": "first",
+            "message": "图遍历的资料", "command": {"kind": "find_reference", "arguments": {}},
+        })
+        self.assertEqual(wait_turn.status_code, 200, wait_turn.text)
+        note = await self.client.post(path + "/turns", json={
+            "conversation_id": second, "expected_revision": 0, "request_id": "first",
+            "message": "快速排序", "command": {"kind": "note", "arguments": {"text": "快排记录"}},
+        })
+        self.assertEqual(note.status_code, 200, note.text)
+        self.assertEqual(note.json()["revision"], 1)
+        replay = await self.client.post(path + "/turns", json={
+            "conversation_id": second, "expected_revision": 0, "request_id": "first",
+            "message": "快速排序", "command": {"kind": "note", "arguments": {"text": "快排记录"}},
+        })
+        self.assertTrue(replay.json()["idempotent"], replay.text)
+        stale = await self.client.post(path + "/turns", json={
+            "conversation_id": second, "expected_revision": 0, "request_id": "stale", "message": "旧版本",
+        })
+        self.assertEqual(stale.status_code, 409, stale.text)
+        history = (await self.client.get(path + "/turns", params={"course_id": 10, "conversation_id": first})).json()
+        self.assertEqual(len(history), 1)
+        snapshot = history[0]["snapshot"]
+        self.assertEqual(snapshot["wait"]["status"], "open")
+        resumed = await self.client.post(path + f"/waits/{snapshot['wait']['wait_id']}/resume", json={
+            "request_id": "answer", "answer": "BFS", "expected_revision": snapshot["revision"],
+        })
+        self.assertEqual(resumed.status_code, 200, resumed.text)
+        done = (await self.client.get(path + f"/turns/{resumed.json()['turn_id']}")).json()
+        self.assertEqual((done["status"], done["course_id"], done["conversation_id"]), ("finished", 10, first))
+        self.assertEqual((await self.client.get(path + "/turns", params={"course_id": 10})).json(), [])
+        found = (await self.client.get(path + "/conversations", params={"course_id": 10, "query": "快速排序"})).json()
+        self.assertEqual([row["id"] for row in found], [second])
+        foreign = await self.client.get(path + "/turns", params={"course_id": 10, "conversation_id": first},
+                                        headers={"X-Test-Student": "102"})
+        self.assertEqual(foreign.status_code, 404, foreign.text)
+
+    async def test_rename_archive_and_restore_conversation(self):
+        path = "/api/learning/workspace/runtime"
+        row = (await self.client.post(path + "/conversations", json={"course_id": 10})).json()
+        conversation = path + "/conversations/" + row["id"]
+        renamed = await self.client.patch(conversation, json={"title": "  图的遍历  ", "archived": True})
+        self.assertEqual(renamed.json()["title"], "图的遍历")
+        self.assertIsNotNone(renamed.json()["archived_at"])
+        self.assertEqual((await self.client.get(path + "/conversations", params={"course_id": 10})).json(), [])
+        blocked = await self.client.post(path + "/turns", json={
+            "conversation_id": row["id"], "request_id": "archived", "message": "继续",
+        })
+        self.assertEqual(blocked.status_code, 409)
+        restored = await self.client.patch(conversation, json={"archived": False})
+        self.assertIsNone(restored.json()["archived_at"])
+
     async def test_wait_resume_over_http(self):
         response = await self.client.post("/api/learning/workspace/runtime/turns", json={
             "course_id": 10, "request_id": "http-wait", "message": "找资料",

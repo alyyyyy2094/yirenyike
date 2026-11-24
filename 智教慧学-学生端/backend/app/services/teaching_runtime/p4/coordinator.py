@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.core.config import settings
@@ -22,6 +24,43 @@ from app.services.teaching_runtime.p4.strategies import (
 from app.services.teaching_runtime.capabilities import get_capability, tools_for
 
 _ANSWER_LEAK = re.compile(r"(正确答案|正确选项|答案是|应选|选\s*[A-DA-D]\s*(?:就|即|是))")
+
+
+_JSON_STRING_PREFIX = re.compile(r'(?:[^"\\\x00-\x1F]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*')
+
+
+def student_reply_prefix(document: str) -> tuple[dict[str, Any], str] | None:
+    """只读取 JSON 顶层 reply 的完整字符，其他字段永远不会进入学生正文。"""
+    raw = document.lstrip()
+    if not raw.startswith("{"):
+        return None
+    decoder = json.JSONDecoder()
+    fields: dict[str, Any] = {}
+    try:
+        while raw[:1] in ("{", ","):
+            raw = raw[1:].lstrip()
+            key, end = decoder.raw_decode(raw)
+            if not isinstance(key, str) or key in fields:
+                return None
+            raw = raw[end:].lstrip()
+            if not raw.startswith(":"):
+                return None
+            raw = raw[1:].lstrip()
+            if key == "reply":
+                if fields.get("kind") not in {"respond", "finish"} or not raw.startswith('"'):
+                    return None
+                match = _JSON_STRING_PREFIX.match(raw, 1)
+                if match is None:
+                    return None
+                text = json.loads('"' + match[0] + '"')
+                # 截断位置可能落在 Unicode 代理项中间。
+                return fields, text.encode("utf-8", errors="ignore").decode("utf-8")
+            value, end = decoder.raw_decode(raw)
+            fields[key] = value
+            raw = raw[end:].lstrip()
+    except (ValueError, RecursionError):
+        return None
+    return None
 
 
 class CoordinatorError(ValueError):
@@ -44,8 +83,17 @@ def build_step_input(
     personalization_enabled: bool = True,
     finalize_only: bool = False,
     capability: str = "tutor",
+    hints_only: bool = False,
+    has_material: bool = False,
+    allow_open_review: bool = False,
 ) -> dict[str, Any]:
     allowed_tools = set(tools_for(capability, independent=independent_check))
+    if not has_material:
+        allowed_tools.discard("verify_material_quotes")
+    if not allow_open_review:
+        allowed_tools.discard("review_open_answer")
+    if hints_only:
+        allowed_tools.difference_update({"simulate_example", "demonstrate_method", "analyze_quantitative"})
     capability_spec = get_capability(capability)
     payload: dict[str, Any] = {
         "schema_version": DECISION_VERSION,
@@ -73,7 +121,7 @@ def build_step_input(
         "permissions": {
             "independent_check": bool(independent_check),
             "answer_permission": "hints_only" if (
-                independent_check or capability_spec.answer_policy != "full") else "material_only",
+                independent_check or hints_only or capability_spec.answer_policy != "full") else "material_only",
             "personalization": bool(personalization_enabled),
             # 最后一次协调者调用必须收尾，避免预算耗尽后只剩“只读边界”。
             "finalize_only": bool(finalize_only),
@@ -93,9 +141,16 @@ class TeachingStepClient:
         self.client = client or PlanningClient()
 
     async def decide(self, *, student_id: int, payload: dict[str, Any]) -> tuple[TeachingDecision, dict[str, Any]]:
+        return await self._decide(self.client.teaching_step(student_id, payload))
+
+    async def decide_streaming(self, *, student_id: int, payload: dict[str, Any],
+                               on_chunk: Callable[[str], Awaitable[None]]) -> tuple[TeachingDecision, dict[str, Any]]:
+        return await self._decide(self.client.teaching_step(student_id, payload, on_chunk=on_chunk))
+
+    async def _decide(self, request: Awaitable[dict]) -> tuple[TeachingDecision, dict[str, Any]]:
         try:
             raw = await asyncio.wait_for(
-                self.client.teaching_step(student_id, payload),
+                request,
                 timeout=settings.TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS,
             )
         except TimeoutError as exc:
@@ -127,7 +182,11 @@ def normalize_decision(decision: TeachingDecision) -> TeachingDecision:
     """把明显的策略标签与动作对齐；不改变工具、专家和权限。"""
     if decision.kind == "tool" and decision.action is not None:
         name = decision.action.name
-        if name in {"simulate_example", "compare_trace"} and decision.strategy not in ("predict", "recalculate", "contrast"):
+        if name in {"verify_material_quotes", "review_open_answer"}:
+            decision.strategy = "explain"
+        elif name == "analyze_quantitative":
+            decision.strategy = "recalculate"
+        elif name in {"simulate_example", "compare_trace"} and decision.strategy not in ("predict", "recalculate", "contrast"):
             decision.strategy = "recalculate"
         elif name in {"read_learning_evidence", "read_visible_source", "find_reference"} and decision.strategy not in ("explain", "predict", "prerequisite"):
             decision.strategy = "explain"

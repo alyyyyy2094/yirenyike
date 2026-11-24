@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
+import RuntimeTracePanel from '../RuntimeTracePanel.vue'
+import { summarizeRuntimeTrace } from '../runtimeActivity'
 import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 import {
   capabilityLabel,
@@ -34,6 +39,87 @@ function snapshot(overrides: Partial<RuntimeTurnSnapshot> = {}): RuntimeTurnSnap
 }
 
 describe('runtime chat adapter', () => {
+  it('renders the weighted AOE graph and highlights a critical activity', async () => {
+    const reply = extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'critical-path-drawing', type: 'simulate_example', version: '1.0.0',
+        status: 'validated', source_refs: [], dependency_refs: [],
+        data: {
+          algorithm: 'critical_path', description: '关键路径',
+          graph: { nodes: ['A', 'B'], edges: [{ source: 'A', target: 'B', weight: 7 }], directed: true },
+          critical_edges: [['A', 'B', 7]], steps: [{ active: 'A', text: 'A：ve=0，vl=0。' }],
+        },
+      }],
+    }))
+    expect(reply.tools[0]?.algorithm).toBe('critical_path')
+    const html = await renderToString(h(ExampleVisual, {
+      algorithm: 'critical_path', data: reply.tools[0]?.raw ?? {},
+    }))
+    expect(html).toContain('<svg')
+    expect(html).toContain('class="arrow"')
+    expect(html).toMatch(/<g class="selected"[^>]*><line/)
+    expect(html).toMatch(/class="weight"[^>]*>7</)
+  })
+
+  it('highlights only the critical weight when two activities share endpoints', async () => {
+    const html = await renderToString(h(ExampleVisual, {
+      algorithm: 'critical_path',
+      title: '关键路径',
+      compact: true,
+      data: {
+        project: 8,
+        graph: { nodes: ['A', 'B', 'C'], directed: true, edges: [
+          { source: 'A', target: 'B', weight: 2 },
+          { source: 'A', target: 'B', weight: 5 },
+          { source: 'B', target: 'C', weight: 3 },
+        ] },
+        critical_edges: [['A', 'B', 5], ['B', 'C', 3]],
+      },
+    }))
+    expect(html).toContain('graph-diagram layered')
+    const selected = html.match(/<g class="selected"[^>]*>.*?<\/g>/gs) || []
+    expect(selected.map(edge => edge.match(/class="weight"[^>]*>\s*(\d+)/)?.[1])).toEqual(['5', '3'])
+    expect(html).toContain('工期 8')
+    expect(html).not.toContain('critical_path')
+  })
+
+  it('shows one readable activity for a tool call and keeps the learner wait', () => {
+    const entries = [
+      ['理解', '已理解问题与学习目标', null],
+      ['策略', '已选择教学策略', null],
+      ['回答', '已整理回复', null],
+      ['工具', '开始执行只读工具', 'find_reference'],
+      ['工具', '只读工具完成', 'find_reference'],
+      ['状态', '教学状态已更新', null],
+      ['等待', '等待学生补充', null],
+    ] as const
+    const steps = summarizeRuntimeTrace(entries.map(([stage, label, tool]) => ({
+      stage, label, tool, status: 'done', duration_ms: 500, summary: '内部值', source_count: 0,
+    })))
+    expect(steps.map(item => item.label)).toEqual(['理解问题', '查找公开资料', '等待你的回答'])
+    expect(steps[2].state).toBe('waiting')
+  })
+
+  it('shows recorded token totals on the collapsed activity summary', async () => {
+    const steps = [{ key: 'wait', label: '等待你的回答', state: 'waiting' as const }]
+    const settled = await renderToString(h(RuntimeTracePanel, { steps, tokens: 1234 }))
+    expect(settled).toMatch(/<summary\b[^>]*>.*1,234 Tokens.*<\/summary>/)
+    expect(settled).not.toMatch(/<details\b[^>]*\sopen(?:[\s=>])/)
+    const history = await renderToString(h(RuntimeTracePanel, { steps: [], tokens: 1234 }))
+    expect(history).toContain('1,234 Tokens')
+    expect(history).not.toContain('<details')
+  })
+
+  it('hides unrecorded counts and keeps live activity focused on progress', async () => {
+    const steps = [{ key: 'route', label: '理解问题', state: 'running' as const }]
+    const renders = await Promise.all([
+      renderToString(h(RuntimeTracePanel, { steps })),
+      renderToString(h(RuntimeTracePanel, { steps, tokens: 0 })),
+      renderToString(h(RuntimeTracePanel, { steps, tokens: 1234, active: true })),
+    ])
+    for (const html of renders) expect(html).not.toContain('Tokens')
+  })
+
   it('builds note and auto commands', () => {
     expect(runtimeChatCommand('note', 'hi')).toEqual({ kind: 'note', arguments: { text: 'hi' } })
     expect(runtimeChatCommand('auto', 'hi')).toEqual({ kind: 'auto', arguments: {} })
@@ -83,7 +169,7 @@ describe('runtime chat adapter', () => {
       },
     }))
     expect(reply.text).toBe('回答正确。')
-    expect(reply.tool?.raw?.feedback).toEqual({ correct: true, expected: 'C' })
+    expect(reply.tools[0]?.raw?.feedback).toEqual({ correct: true, expected: 'C' })
   })
 
   it('prefers result text and falls back to artifact text', () => {
@@ -105,7 +191,8 @@ describe('runtime chat adapter', () => {
         },
       }],
     }))
-    expect(reply.tool).toEqual({
+    expect(reply.tools[0]).toEqual({
+      id: 'a2',
       type: 'read_visible_source',
       label: '可见教材',
       sectionName: '6.5 最短路径',
@@ -117,7 +204,7 @@ describe('runtime chat adapter', () => {
       runCount: undefined,
       status: undefined,
     })
-    expect(JSON.stringify(reply.tool)).not.toContain('Dijkstra')
+    expect(JSON.stringify(reply.tools[0])).not.toContain('Dijkstra')
   })
 
   it('keeps shortest path graph and trace for drawing', () => {
@@ -134,9 +221,52 @@ describe('runtime chat adapter', () => {
         },
       }],
     }))
-    expect(reply.tool?.algorithm).toBe('shortest_path')
-    expect(reply.tool?.graph?.start).toBe('A')
-    expect(reply.tool?.trace).toHaveLength(1)
+    expect(reply.tools[0]?.algorithm).toBe('shortest_path')
+    expect(reply.tools[0]?.graph?.start).toBe('A')
+    expect(reply.tools[0]?.trace).toHaveLength(1)
+  })
+
+  it('keeps reference links from earlier actions and ignores unsafe or repeated URLs', () => {
+    const reply = extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'reference', type: 'find_reference', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [], data: { sources: [
+          { url: 'https://example.org/kmp', title: 'KMP 讲义', publisher: '教材作者' },
+          { url: 'javascript:alert(1)', title: '不安全链接' },
+        ] },
+      }, {
+        artifact_id: 'exercise', type: 'find_exercise', version: '1.0.0', status: 'validated',
+        source_refs: [], dependency_refs: [], data: { collections: [
+          { url: 'https://example.org/kmp', title: '重复链接' },
+        ] },
+      }],
+    }))
+    expect(reply.tools.map(tool => tool.type)).toEqual(['find_reference', 'find_exercise'])
+    expect(reply.tools[0].links).toEqual([
+      { url: 'https://example.org/kmp', title: 'KMP 讲义', publisher: '教材作者', guide: '' },
+    ])
+    expect(reply.tools[1].links).toBeUndefined()
+  })
+
+  it('keeps distinct drawings with a pending question when history is read again', () => {
+    const artifacts = ['critical_path', 'topological'].map(algorithm => ({
+      artifact_id: algorithm, type: 'simulate_example', version: '1.0.0',
+      status: 'validated' as const, source_refs: [], dependency_refs: [],
+      data: { algorithm, steps: [{ text: algorithm }] },
+    }))
+    const turn = snapshot({
+      status: 'waiting',
+      artifacts: [...artifacts, artifacts[0]],
+      wait: {
+        wait_id: 'draw-and-practice', kind: 'learner_answer', status: 'open', prompt: '请提交你的答案',
+        binding: {}, expires_at: null, consumed_by_turn: null,
+      },
+    })
+    const restored = extractRuntimeReply(JSON.parse(JSON.stringify(turn)))
+    expect(restored.waitPrompt).toBe('请提交你的答案')
+    expect(restored.tools.map(tool => [tool.id, tool.algorithm, tool.stepCount])).toEqual([
+      ['critical_path', 'critical_path', 1], ['topological', 'topological', 1],
+    ])
   })
 
   it('keeps wait and error separate from answer text', () => {

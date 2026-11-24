@@ -24,6 +24,7 @@ def contains_prompt_injection(text: str) -> bool:
 def wrap_untrusted(source: str, text: str, *, ref: str = "", limit: int = 6000) -> str:
     body = (text or "")[:max(200, limit)]
     body = _URL.sub("[URL_REMOVED]", body)
+    body = body.replace(UNTRUSTED_OPEN, "[DATA_LABEL]").replace(UNTRUSTED_CLOSE, "[DATA_LABEL]")
     return (
         f"{UNTRUSTED_OPEN} source={source[:80]} ref={ref[:160]}\n"
         f"{body}\n{UNTRUSTED_CLOSE}"

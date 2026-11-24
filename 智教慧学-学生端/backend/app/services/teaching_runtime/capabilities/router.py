@@ -13,7 +13,8 @@ from .spec import CapabilityId, CapabilityRoute
 
 class CapabilityRouterPort(Protocol):
     async def route(self, *, student_id: int, course_id: int, message: str,
-                    current: str | None = None, has_task: bool = False) -> dict[str, Any]:
+                    current: str | None = None, has_task: bool = False,
+                    history: list[str] | None = None, current_example: dict | None = None) -> dict[str, Any]:
         ...
 
 
@@ -31,12 +32,38 @@ def parse_route(raw: Any, *, source: str = "llm") -> CapabilityRoute:
     confidence = max(0.0, min(1.0, confidence))
     reason = str(raw.get("reason") or "").strip()[:300]
     needs = bool(raw.get("needs_clarification", False))
+    usage = {}
+    for key in ("prompt_tokens", "completion_tokens"):
+        value = raw.get(key)
+        if type(value) is int and 0 <= value <= 1_000_000:
+            usage[key] = value
+    actions = raw.get("actions")
+    validated = []
+    if isinstance(actions, list) and len(actions) <= 6:
+        for item in actions:
+            if (not isinstance(item, dict) or not isinstance(item.get("capability"), str)
+                    or item["capability"] not in CAPABILITIES or item["capability"] == "task"
+                    or not isinstance(item.get("instruction"), str) or not item["instruction"].strip()):
+                validated.clear()
+                break
+            validated.append({
+                "capability": item["capability"], "instruction": item["instruction"][:1200],
+                "reuse_example": item.get("reuse_example") is True,
+                "start": item.get("start") if isinstance(item.get("start"), str) else None,
+                "directed": item.get("directed") if isinstance(item.get("directed"), bool) else None,
+                "method": item["method"][:40] if isinstance(item.get("method"), str) else None,
+                "hints_only": item.get("hints_only") if isinstance(item.get("hints_only"), bool) else None,
+            })
     return CapabilityRoute(
         capability=capability,  # type: ignore[arg-type]
         confidence=confidence,
         reason=reason or "模型路由",
         needs_clarification=needs,
         source=source,
+        actions=tuple(validated),
+        hints_only=raw.get("hints_only") is True,
+        clarification=str(raw.get("clarification") or "").strip()[:300],
+        **usage,
     )
 
 
@@ -44,6 +71,8 @@ async def route_capability(
     *, student_id: int, course_id: int, message: str,
     current: str | None = None, has_task: bool = False,
     port: CapabilityRouterPort | None = None,
+    history: list[str] | None = None,
+    current_example: dict | None = None,
 ) -> CapabilityRoute:
     """执行 auto 路由；任何异常都降级为 tutor，不抛给回合执行器。"""
     if not message.strip():
@@ -57,9 +86,15 @@ async def route_capability(
     if port is None:
         return default_route(source="fallback", reason="路由端口未配置")
     try:
+        context = {}
+        if history:
+            context["history"] = history
+        if current_example:
+            context["current_example"] = current_example
         raw = await port.route(
             student_id=student_id, course_id=course_id, message=message[:4000],
             current=current, has_task=has_task,
+            **context,
         )
     except Exception:
         return default_route(source="fallback", reason="路由模型不可用，按讲解安全兜底")

@@ -10,6 +10,7 @@ from .llm_planning import DeepSeekTransport
 from .prompts import prompt_system
 
 CAPABILITY_IDS = ("tutor", "practice", "demo", "diagnose", "plan", "review", "task")
+CapabilityId = Literal["tutor", "practice", "demo", "diagnose", "plan", "review", "task"]
 
 
 class RouteCapabilityInput(BaseModel):
@@ -21,18 +22,35 @@ class RouteCapabilityInput(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     current: str | None = Field(default=None, max_length=32)
     has_task: bool = False
+    history: list[str] = Field(default_factory=list, max_length=8)
+    current_example: dict | None = None
+
+
+class TeachingAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    capability: CapabilityId
+    instruction: str = Field(min_length=1, max_length=1200)
+    reuse_example: bool = False
+    start: str | None = Field(default=None, max_length=1)
+    directed: bool | None = None
+    method: str | None = Field(default=None, max_length=40, pattern=r"^[a-z0-9_]+$")
+    hints_only: bool | None = None
 
 
 class CapabilityRouteDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     schema_version: Literal["capability-route/1.0.0"] = "capability-route/1.0.0"
-    capability: Literal["tutor", "practice", "demo", "diagnose", "plan", "review", "task"]
+    capability: CapabilityId
     confidence: float = Field(ge=0, le=1)
     reason: str = Field(default="", max_length=300)
     needs_clarification: bool = False
+    clarification: str = Field(default="", max_length=300)
+    actions: list[TeachingAction] = Field(default_factory=list, max_length=6)
+    hints_only: bool = False
 
-    @field_validator("reason", mode="before")
+    @field_validator("reason", "clarification", mode="before")
     @classmethod
     def none_to_text(cls, value):
         return "" if value is None else value
@@ -62,6 +80,9 @@ async def decide_capability_route(settings, inputs: RouteCapabilityInput, transp
         "confidence": decision.confidence,
         "reason": decision.reason,
         "needs_clarification": decision.needs_clarification,
+        "clarification": decision.clarification,
+        "actions": [action.model_dump(mode="json") for action in decision.actions],
+        "hints_only": decision.hints_only,
         "prompt_tokens": raw.prompt_tokens,
         "completion_tokens": raw.completion_tokens,
     }

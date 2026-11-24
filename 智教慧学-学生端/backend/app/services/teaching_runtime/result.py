@@ -16,6 +16,7 @@ class RuntimeUsage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     model_calls: int = Field(default=0, ge=0)
+    route_calls: int = Field(default=0, ge=0)
     tool_calls: int = Field(default=0, ge=0)
     expert_calls: int = Field(default=0, ge=0)
     prompt_tokens: int = Field(default=0, ge=0)
@@ -57,6 +58,7 @@ def usage_from_budget(budget: dict[str, Any] | None, *, wall_ms: int = 0) -> Run
     data = dict(budget or {})
     return RuntimeUsage(
         model_calls=int(data.get("model_calls") or 0),
+        route_calls=int(data.get("route_calls") or 0),
         tool_calls=int(data.get("tool_calls") or 0),
         expert_calls=int(data.get("expert_calls") or 0),
         prompt_tokens=int(data.get("prompt_tokens") or 0),
@@ -70,7 +72,7 @@ def usage_from_budget(budget: dict[str, Any] | None, *, wall_ms: int = 0) -> Run
 def render_hints_for(artifacts: list[dict[str, Any]]) -> dict[str, Any]:
     types = {str(item.get("type") or "") for item in artifacts if isinstance(item, dict)}
     hints = {"primary": "text"}
-    if types & {"simulate_example", "method_demo"}:
+    if types & {"simulate_example", "method_demo", "demonstrate_method"}:
         hints["primary"] = "visual"
         hints["visual"] = True
     if types & {"practice_question", "practice_feedback"}:

@@ -26,11 +26,6 @@ def test_reference_search_retrieves_the_matching_chapter(query, first_page):
 
 
 @pytest.mark.parametrize("query", [
-    "循环队列入队出队后怎么数元素？",
-    "二叉树一层一层访问，左孩子和右孩子哪个先出队？",
-    "从无向图的顶点找带权最短路径，每轮怎么选最小值？",
-    "最小生成树为什么每次选权值最小的边？",
-    "拓扑排序时入度为 0 的顶点什么时候入队？",
     "普通文件怎么解码？",
     "最小的两个数怎么合并？",
     "图书馆排队借书",
@@ -52,3 +47,19 @@ def test_reference_search_asks_for_context_when_evidence_is_weak(query):
     result = find_reference(ReferenceInput(query=query))
     assert result["sources"] == []
     assert "？" in result["clarification"]
+
+
+@pytest.mark.parametrize(("query", "source_id"), [
+    ("循环队列入队出队后怎么数元素？", "hello-stacks-queues"),
+    ("二叉树一层一层访问，左孩子和右孩子哪个先出队？", "hello-tree"),
+    ("从无向图的顶点找带权最短路径，每轮怎么选最小值？", "oi-shortest-path"),
+    ("找个中文资料讲讲 B+ 树", "oi-bplus"),
+    ("KMP 模式匹配的 next 表", "oi-kmp"),
+    ("最小生成树为什么每次选权值最小的边？", "oi-mst"),
+    ("拓扑排序时入度为 0 的顶点什么时候入队？", "oi-topology"),
+])
+def test_reference_search_returns_specific_link_only_materials(query, source_id):
+    source = find_reference(ReferenceInput(query=query))["sources"][0]
+    assert source["id"] == source_id
+    assert source["use"] == "link_only"
+    assert source["license_url"].startswith("https://")
