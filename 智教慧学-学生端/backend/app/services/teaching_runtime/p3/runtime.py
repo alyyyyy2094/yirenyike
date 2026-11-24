@@ -686,7 +686,9 @@ class TeachingRuntime:
     async def resume_wait(self, student: int, wait_id: str, body: ResumeRuntimeWait) -> RuntimeWaitResumed:
         query = select(LearningTurn).where(
             LearningTurn.wait_id == wait_id, LearningTurn.stu_id == student
-        )
+        ).execution_options(populate_existing=True)
+        # 路由层可能已按等待项读取过运行版本。取得行锁后刷新 ORM 对象，
+        # 避免第二个实例沿用先前读到的 open 状态再次消费等待。
         if self.db.get_bind().dialect.name != "sqlite":
             query = query.with_for_update()
         turn = (await self.db.execute(query)).scalars().first()

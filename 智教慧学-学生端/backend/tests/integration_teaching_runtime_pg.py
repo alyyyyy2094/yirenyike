@@ -5,12 +5,14 @@
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 import unittest
 from datetime import timedelta
 from uuid import uuid4
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -120,6 +122,33 @@ class TeachingRuntimeP3PostgresTests(unittest.IsolatedAsyncioTestCase):
             page = await runtime.event_page(901, two.turn_id, 0)
             self.assertTrue(page.events)
             self.assertEqual({event["conversation_id"] for event in page.events}, {second.id})
+
+    async def test_wait_can_only_be_consumed_once_when_both_sessions_preloaded_it(self):
+        async with self.sessions() as db:
+            runtime = TeachingRuntime(db)
+            chat = await runtime.create_conversation(901, CreateRuntimeConversation(course_id=910))
+            accepted = await runtime.accept_turn(901, AcceptRuntimeTurn(
+                conversation_id=chat.id, request_id="competing-wait",
+                command=RuntimeCommand(kind="find_reference", arguments={}),
+            ))
+            waiting = await runtime.run_turn(accepted.turn_id, owner="pg")
+        async with self.sessions() as first, self.sessions() as second:
+            # 模拟 HTTP 层为了选择执行版本提前读取同一个等待项。
+            preloaded = [
+                await session.scalar(select(LearningTurn).where(LearningTurn.wait_id == waiting.wait.wait_id))
+                for session in (first, second)
+            ]
+            self.assertEqual([turn.wait_status for turn in preloaded], ["open", "open"])
+            results = await asyncio.gather(*(
+                TeachingRuntime(session).resume_wait(901, waiting.wait.wait_id, ResumeRuntimeWait(
+                    request_id=f"consume-{index}", answer="BFS", expected_revision=waiting.revision,
+                ))
+                for index, session in enumerate((first, second))
+            ), return_exceptions=True)
+            errors = [item for item in results if isinstance(item, Exception)]
+            self.assertEqual(len(errors), 1, results)
+            self.assertIsInstance(errors[0], HTTPException)
+            self.assertEqual(errors[0].detail["code"], "WAIT_CONSUMED")
 
 
 if __name__ == "__main__":
