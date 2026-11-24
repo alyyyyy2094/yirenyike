@@ -399,6 +399,7 @@ docs/
 
 ### 工程与交付记录：engineering
 
+- [对话工作台后续优化清单](engineering/对话工作台后续优化清单-2026-11-24.md)记录问题共性、优先级和验收条件。
 - [Agent 开发交接](engineering/Agent开发交接-2026-11-03.md)（当前轮入口）
 - [Agent 开发交接历史](engineering/Agent开发交接历史-截至2026-11-03.md)（已过期的轮次事实）
 - [STATUS 历史快照（截至 2026-11-04）](engineering/STATUS历史快照-截至2026-11-04.md)
