@@ -178,7 +178,8 @@ def critical_path_trace(weighted_edges: list[WeightedEdge]) -> dict:
     critical_edges = [
         (source, target, weight)
         for source, target, weight in weighted_edges
-        if earliest[source] + weight == earliest[target] and latest[source] + weight == latest[target]
+        # 活动开始时刻没有余量，才属于关键路径。
+        if earliest[source] + weight == latest[target]
     ]
     steps = [
         {"text": f"{node}：ve={earliest[node]}，vl={latest[node]}。", "active": node,

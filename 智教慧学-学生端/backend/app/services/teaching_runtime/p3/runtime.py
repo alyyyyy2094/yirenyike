@@ -1657,6 +1657,16 @@ class TeachingRuntime:
                     f"{data.get('description', '')}\n\n" + "\n".join(lines) +
                     f"\n目标 {data.get('target')}：{' → '.join(route) if route else '不可达'}；距离 {data.get('distance')}。"
                 )
+            elif data.get("algorithm") == "critical_path":
+                times = "、".join(f"{node}（{data['earliest'][node]} / {data['latest'][node]}）"
+                                 for node in data["order"])
+                activities = "、".join(f"{start}→{end}（{duration}）"
+                                     for start, end, duration in data["critical_edges"])
+                text = (
+                    f"{data['description']}\n\n按拓扑序正推最早时间，逆拓扑序倒推最迟时间。"
+                    f"各事件的最早 / 最迟时间为 {times}。\n\n"
+                    f"零时差的关键活动为 {activities}。关键活动的工期延误会推迟整个工程。"
+                )
             elif data.get("algorithm") == "huffman":
                 text = (
                     f"{data.get('description', '')}\n\nWPL={data.get('wpl')}；编码："

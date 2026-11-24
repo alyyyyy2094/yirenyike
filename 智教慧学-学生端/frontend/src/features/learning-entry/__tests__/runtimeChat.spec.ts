@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
 import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 import {
   capabilityLabel,
@@ -34,6 +37,28 @@ function snapshot(overrides: Partial<RuntimeTurnSnapshot> = {}): RuntimeTurnSnap
 }
 
 describe('runtime chat adapter', () => {
+  it('renders the weighted AOE graph and highlights a critical activity', async () => {
+    const reply = extractRuntimeReply(snapshot({
+      artifacts: [{
+        artifact_id: 'critical-path-drawing', type: 'simulate_example', version: '1.0.0',
+        status: 'validated', source_refs: [], dependency_refs: [],
+        data: {
+          algorithm: 'critical_path', description: '关键路径',
+          graph: { nodes: ['A', 'B'], edges: [{ source: 'A', target: 'B', weight: 7 }], directed: true },
+          critical_edges: [['A', 'B', 7]], steps: [{ active: 'A', text: 'A：ve=0，vl=0。' }],
+        },
+      }],
+    }))
+    expect(reply.tool?.algorithm).toBe('critical_path')
+    const html = await renderToString(h(ExampleVisual, {
+      algorithm: 'critical_path', data: reply.tool?.raw ?? {},
+    }))
+    expect(html).toContain('<svg')
+    expect(html).toContain('class="arrow"')
+    expect(html).toMatch(/<g class="selected"[^>]*><line/)
+    expect(html).toMatch(/class="weight"[^>]*>7</)
+  })
+
   it('builds note and auto commands', () => {
     expect(runtimeChatCommand('note', 'hi')).toEqual({ kind: 'note', arguments: { text: 'hi' } })
     expect(runtimeChatCommand('auto', 'hi')).toEqual({ kind: 'auto', arguments: {} })

@@ -124,6 +124,174 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
             command=RuntimeCommand(kind="auto", arguments={}), **kwargs,
         ))
 
+    async def chat_turn(self, runtime, chat, request_id, message):
+        turn = await self.accept(runtime, request_id=request_id, message=message, capability="auto",
+                                 conversation_id=chat.id, run_id=None, section_uid=None)
+        return await runtime.run_turn(turn.turn_id, owner="continuity")
+
+    async def test_continuity_source_and_explanation_are_both_delivered(self):
+        router = FakeRouter("tutor", actions=(
+            {"capability": "tutor", "instruction": "查阅一下关于关键路径的资料。"},
+        ))
+        runtime = await self.runtime(router)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        explanation = TeachingDecision.model_validate({
+            "kind": "respond", "strategy": "explain",
+            "reply": "在 AOV/AOE 网中，关键路径是从工程起点到终点耗时最长的一条路径。",
+            "artifact": {"type": "teaching_response", "data": {}},
+        })
+        with patch.object(self.coordinator, "decide", AsyncMock(return_value=(explanation, {}))) as teacher, \
+                patch("app.services.teaching_runtime.catalog.discover", AsyncMock(return_value=([], "empty"))):
+            done = await self.chat_turn(runtime, chat, "continuity-source-explain",
+                                        "查阅一下关于关键路径的资料，带我理解一下什么是关键路径")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("耗时最长", done.result["response_text"])
+        self.assertNotIn("AOV/AOE", done.result["response_text"])
+        self.assertIn("边权是活动耗时", teacher.await_args.kwargs["payload"]["last_observation"]["course_facts"])
+        self.assertTrue(any(item.type == "find_reference" for item in done.artifacts))
+        self.assertEqual(teacher.await_args.kwargs["payload"]["last_observation"]["name"], "find_reference")
+
+    async def test_continuity_source_only_keeps_the_link_results(self):
+        runtime = await self.runtime(FakeRouter("tutor"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        with patch("app.services.teaching_runtime.catalog.discover", AsyncMock(return_value=([], "empty"))):
+            done = await self.chat_turn(runtime, chat, "continuity-source-only", "查阅一下关于关键路径的资料")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertTrue(any(item.type == "find_reference" for item in done.artifacts))
+        self.assertFalse(self.coordinator.payloads)
+
+    async def test_continuity_draw_followup_prefers_the_critical_path_network(self):
+        router = FakeRouter("tutor")
+        runtime = await self.runtime(router)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        await self.chat_turn(runtime, chat, "continuity-critical-intro", "什么是关键路径？")
+        router.capability = "demo"
+        router.actions = ({"capability": "demo", "instruction": "演示关键路径", "method": "critical_path"},)
+        done = await self.chat_turn(runtime, chat, "continuity-draw", "能画个图给我演示一下吗")
+        graph = next(item.data for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(graph["algorithm"], "critical_path")
+        self.assertTrue(graph["graph"]["directed"])
+        self.assertTrue(all("weight" in edge for edge in graph["graph"]["edges"]))
+        self.assertEqual(graph["project"], 7)
+        self.assertEqual(graph["critical_edges"], [["A", "B", 3], ["A", "C", 2], ["B", "D", 4], ["C", "D", 5]])
+        self.assertIn("零时差的关键活动", done.result["response_text"])
+
+    async def test_continuity_critical_edges_exclude_noncritical_branch(self):
+        runtime = await self.runtime(FakeRouter("demo"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        turn = await self.accept(runtime, request_id="continuity-critical-slack", run_id=None, section_uid=None,
+                                 conversation_id=chat.id, capability="demo", message="画关键路径的图",
+                                 visual_spec={"algorithm": "critical_path", "kind": "graph",
+                                              "weighted_edges": [["A", "B", 5], ["A", "C", 1], ["C", "D", 1]]})
+        done = await runtime.run_turn(turn.turn_id, owner="continuity")
+        data = next(item.data for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(data["critical_edges"], [["A", "B", 5]])
+
+    async def test_continuity_shell_sort_follows_short_request_and_grades(self):
+        from app.services.learning_reviewed_questions import practice_variants
+
+        router = FakeRouter("tutor")
+        runtime = await self.runtime(router)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        await self.chat_turn(runtime, chat, "continuity-shell-intro", "希尔排序怎么做？")
+        router.capability = "practice"
+        waiting = await self.chat_turn(runtime, chat, "continuity-shell-ask", "能给道题吗")
+        self.assertIn("希尔排序", waiting.wait.prompt)
+        row = next(item for item in practice_variants("8.2", "shell_sort")
+                   if item.question_id == waiting.wait.binding["question_id"])
+        self.assertNotIn("expected", waiting.result)
+        self.assertNotIn(row.explanation, str(waiting.model_dump()))
+        resumed = await runtime.resume_wait(
+            101, waiting.wait.wait_id,
+            ResumeRuntimeWait(request_id="continuity-shell-answer", selected_option=row.answer),
+        )
+        done = await runtime.run_turn(resumed.turn_id, owner="continuity")
+        self.assertTrue(next(item.data["correct"] for item in done.artifacts if item.type == "practice_feedback"))
+        next_round = await self.chat_turn(runtime, chat, "continuity-shell-random", "随机来一道")
+        self.assertIn("希尔排序", next_round.wait.prompt)
+        self.assertNotEqual(next_round.wait.binding["question_id"], row.question_id)
+        resumed = await runtime.resume_wait(
+            101, next_round.wait.wait_id,
+            ResumeRuntimeWait(request_id="continuity-shell-random-wait", answer="随机来一道"),
+        )
+        changed = await runtime.run_turn(resumed.turn_id, owner="continuity")
+        self.assertIn("希尔排序", changed.wait.prompt)
+        self.assertNotEqual(changed.wait.binding["question_id"], next_round.wait.binding["question_id"])
+
+    async def test_continuity_binary_insertion_is_not_binary_search(self):
+        runtime = await self.runtime(FakeRouter("practice", actions=(
+            {"capability": "practice", "instruction": "给我一道折半插入排序题。", "method": "binary_insert"},
+        )))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        waiting = await self.chat_turn(runtime, chat, "continuity-binary", "给我一道折半插入排序题。")
+        self.assertEqual(waiting.wait.binding["section_code"], "8.2")
+        self.assertIn(".binary_insert.", waiting.wait.binding["question_id"])
+        self.assertFalse(any(item.type == "simulate_example" for item in waiting.artifacts))
+
+    async def test_continuity_explicit_topic_switch_is_honored(self):
+        router = FakeRouter("tutor")
+        runtime = await self.runtime(router)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        await self.chat_turn(runtime, chat, "continuity-switch-shell", "解释一下希尔排序。")
+        router.capability = "practice"
+        router.actions = ({"capability": "practice", "instruction": "给我一道希尔排序题。", "method": "shell_sort"},)
+        waiting = await self.chat_turn(runtime, chat, "continuity-switch-bfs", "换成 BFS，给我一道题。")
+        self.assertTrue(waiting.wait)
+        self.assertNotIn("希尔排序", waiting.wait.prompt)
+        self.assertEqual(waiting.wait.binding["arguments"]["algorithm"], "bfs")
+        resumed = await runtime.resume_wait(
+            101, waiting.wait.wait_id,
+            ResumeRuntimeWait(request_id="continuity-switch-back",
+                              answer="换成折半插入排序，给我一道题。"),
+        )
+        changed = await runtime.run_turn(resumed.turn_id, owner="continuity")
+        self.assertIn(".binary_insert.", changed.wait.binding["question_id"])
+        self.assertFalse(any(item.type == "practice_feedback" for item in changed.artifacts))
+
+    async def test_continuity_unknown_topic_asks_for_one(self):
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        waiting = await self.chat_turn(runtime, chat, "continuity-no-topic", "随机来一道")
+        self.assertIn("哪个知识点", waiting.wait.prompt)
+        self.assertFalse(waiting.wait.options)
+        resumed = await runtime.resume_wait(
+            101, waiting.wait.wait_id, ResumeRuntimeWait(request_id="continuity-no-topic-answer", answer="希尔排序"),
+        )
+        selected = await runtime.run_turn(resumed.turn_id, owner="continuity")
+        self.assertIn("希尔排序", selected.wait.prompt)
+        following = await self.chat_turn(runtime, chat, "continuity-no-topic-followup", "再来一道")
+        self.assertIn("希尔排序", following.wait.prompt)
+        self.assertNotEqual(following.wait.binding["question_id"], selected.wait.binding["question_id"])
+
+    async def test_continuity_exhausted_site_questions_search_only_the_requested_topic(self):
+        from app.services.learning_reviewed_questions import by_section
+
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        seen = {f"rule:{item.structure_signature}" for item in by_section()["5.4"]}
+        with patch("app.services.learning_general_resources.exposed_rule_variants", AsyncMock(return_value=seen)), \
+                patch("app.services.teaching_runtime.catalog.discover", AsyncMock(return_value=([], "empty"))) as search:
+            done = await self.chat_turn(runtime, chat, "continuity-external-empty", "出一道 5.4 线索二叉树的题")
+        self.assertEqual(done.status.value, "finished", done.result)
+        args = search.await_args.args
+        self.assertEqual((args[0], args[2]), ("线索二叉树", "exercise"))
+        self.assertIn("线索二叉树", done.result["response_text"])
+        self.assertIsNone(done.wait)
+
+    async def test_continuity_search_outage_does_not_erase_the_topic(self):
+        from app.services.learning_reviewed_questions import practice_variants
+
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        seen = {f"rule:{item.structure_signature}" for item in practice_variants("8.2", "shell_sort")}
+        with patch("app.services.learning_general_resources.exposed_rule_variants", AsyncMock(return_value=seen)), \
+                patch("app.services.teaching_runtime.catalog.discover", AsyncMock(return_value=([], "unavailable"))) as search:
+            done = await self.chat_turn(runtime, chat, "continuity-external-down", "出一道希尔排序的题")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertEqual(search.await_args.args[0], "希尔排序")
+        self.assertIn("希尔排序", done.result["response_text"])
+        self.assertIn("暂时连不上", done.result["response_text"])
+
     async def test_explicit_practice_wait_then_answer_gets_feedback_without_leak(self):
         runtime = await self.runtime()
         accepted = await self.accept(

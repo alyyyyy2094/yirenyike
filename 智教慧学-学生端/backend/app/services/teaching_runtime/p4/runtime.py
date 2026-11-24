@@ -48,12 +48,13 @@ from app.services.learning_examples.catalog import (
 )
 from app.services.learning_tool_service import ExampleInput, simulate_example
 from app.services.learning_goal_focus import METHOD_NAMES
+from app.services.learning_goal_plan import METHODS, METHOD_SECTION
 from app.services.learning_method_support import SUPPORTS
 from app.services.learning_materials import read_chat_material
 from app.services.learning_capabilities import CAPABILITY_BY_SECTION
 from app.services.learning_preview_exposure import record_preview_exposure
-from app.services.learning_questions.multistage import grade as grade_reviewed_question
-from app.services.learning_reviewed_questions import by_section
+from app.services.learning_questions.multistage import grade_question
+from app.services.learning_reviewed_questions import by_section, practice_variants
 from app.services.security import wrap_untrusted
 from app.services.teaching_runtime.capabilities import (
     FREE_TEXT_OPTION,
@@ -105,10 +106,24 @@ _AFTER_ANSWER = re.compile(r"(?:等)?我(?:答完|做完|回答后)[，、 ]*再
 _REFERENCE_REQUEST = re.compile(
     r"(?:找|查|搜|推荐)[^。！？]{0,25}(?:资料|教材|讲义|参考书|出处)|"
     r"(?:用|参考|根据)(?:可信|公开|中文|英文)?(?:资料|教材|讲义)|"
-    r"^(?:相关)?(?:资料|来源|出处)(?:呢|在哪|有哪些)?[？?。！!]*$"
+    r"^(?:那[，, ]*)?(?:有没有|还有|有|给点|给我)?(?:相关)?(?:资料|来源|出处)"
+    r"(?:吗|呢|在哪|有哪些)?[？?。！!]*$"
 )
 _PUBLIC_EXERCISE = re.compile(r"(?:外部|外站|网上|在线|原站)[^。！？]{0,22}(?:练习|题源|题目)|"
                               r"(?:找|查|搜|推荐)[^。！？]{0,16}(?:外部|外站|网上|在线|原站)[^。！？]{0,16}题")
+_REFERENCE_EXPLANATION = re.compile(r"讲讲|讲解|解释|对照|说明|比较|怎么|为什么|理解|什么是")
+_CRITICAL_PATH_GUIDE = (
+    "关键路径用 AOE 网说明：顶点表示事件，有向边表示活动，边权是活动耗时。"
+    "从工程源点到汇点耗时最长的路径决定最短完工时间，可以同时有多条关键路径。"
+    "例如两条并行路径分别耗时 7 天和 5 天，工程要等两条都完成，所以最早第 7 天完工。"
+    "AOV 网用顶点表示活动，两种表示的含义需要区分。"
+)
+_DRAW_REQUEST = re.compile(r"画.{0,8}图|绘图|图示|有向图|带权图|AOE\s*网", re.I)
+_TOPIC_SWITCH = re.compile(r"^(?:那[就，, ]*)?(?:换成|换到|改练|改成|换个知识点)")
+_NEXT_PRACTICE = re.compile(r"(?:再来|换|随机(?:来|出)?)(?:一)?道(?:题|练习)?[。！!？?]*")
+_TOPIC_CONTINUATION = re.compile(
+    r"(?:能|可以|请)?(?:给我?|来|出|换|做|练|再来|随机来|随机出)(?:一)?道(?:题|练习)?(?:吗|吧|呢)?[？?。！!]*"
+)
 _EXPAND_REFERENCE = re.compile(r"网上|在线|外部|再找|多找|另外的|其他的|别的")
 _OPEN_REVIEW_REQUEST = re.compile(
     r"按.{0,6}量表|开放题.{0,12}(?:反馈|点评|评价)|"
@@ -145,11 +160,13 @@ _TOPIC_ALIASES = {
 
 def _topic_from_message(message: str, goal: str = "") -> dict[str, str]:
     """只提取“题目主题/数据线索”，不判断练习还是演示。"""
-    method = next((name for name, pattern in _METHOD_HINTS if pattern.search(message)), "")
+    matches = [(match, name) for name, pattern in METHODS.items() if (match := pattern.search(message))]
+    method = max(matches, key=lambda entry: (len(entry[0][0]), -entry[0].start()))[1] if matches else ""
+    if not method:
+        method = next((name for name, pattern in _METHOD_HINTS if pattern.search(message)), "")
     section = _SECTION_CODE.search(message)
-    if not method and section is None:
-        method = next((name for name, pattern in _METHOD_HINTS if pattern.search(goal)), "")
-        section = _SECTION_CODE.search(goal)
+    if not method and section is None and goal:
+        return _topic_from_message(goal)
     return {
         "section_code": section.group(0) if section else "",
         "method": method,
@@ -352,7 +369,7 @@ class P4TeachingRuntime(TeachingRuntime):
             and command_kind == "auto" and message
             and not run_id and not teaching.run_id
             and teaching.goal.status != "confirmed"
-            and not _FOLLOWUP.search(message)
+            and not _FOLLOWUP.search(message) and not _TOPIC_CONTINUATION.fullmatch(message)
         )
         reset = False
         if run_id:
@@ -491,6 +508,20 @@ class P4TeachingRuntime(TeachingRuntime):
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
         state = await self._sync_task_context(turn, state)
         if state.get("tool_result") is not None or state.get("expert_result") is not None or state.get("tool_error") is not None:
+            if label := (state.get("decision") or {}).get("practice_lookup"):
+                data = state.get("tool_result") or {}
+                sources = data.get("sources") or []
+                if any(source.get("kind") != "exercise_collection" for source in sources):
+                    text = f"站内暂时没有可用的{label}练习。可以打开下面的原站练习，或把题面带回来一起做。"
+                elif sources:
+                    text = f"暂时没有找到匹配的{label}单题。下面是可以自行查找的课程练习目录。"
+                    if data.get("online_status") == "unavailable":
+                        text += "在线检索暂时连不上。"
+                elif data.get("online_status") == "unavailable" or state.get("tool_error"):
+                    text = f"站内暂时没有可用的{label}练习，外部检索暂时连不上。可以把题面发给我。"
+                else:
+                    text = f"暂时没有找到匹配的{label}练习。可以把题面发给我，或换一个知识点。"
+                return self._finish_explicit({**state, "text": text})
             if state.get("explicit_command"):
                 if state.get("tool_error") is not None:
                     return {**state, "phase": "failed", "error": state["tool_error"]}
@@ -503,6 +534,15 @@ class P4TeachingRuntime(TeachingRuntime):
         learner_text = str((resume or {}).get("answer") or state.get("message") or "")
         if _HINT_ONLY.search(learner_text):
             state = {**state, "hints_only": True}
+        if (resume and not resume_selected and turn.conversation_id.startswith("chat-")
+                and (wait_payload.get("reviewed_id") or wait_payload.get("missing") == ["prediction"])
+                and _TOPIC_SWITCH.search(learner_text)
+                and (self._reviewed_section(learner_text) or _topic_from_message(learner_text).get("method"))):
+            # 输入框也用于恢复待答。明确换主题时结束原带练，避免把切换请求当答案判分。
+            state = await self._switch_capability(turn, state, "practice")
+            state.update(message=learner_text, pending_actions=[], partial_replies=[],
+                         current_action=None, visual_spec=None, example_id=None)
+            return await self._practice_turn(turn, state, learner_text, force_random=True)
         if resume and wait_payload.get("reviewed_id"):
             return await self._resume_reviewed_question(turn, state, resume, wait_payload)
         practice_action = resume_selected in {"change_example", "demo", "random_example"}
@@ -565,21 +605,44 @@ class P4TeachingRuntime(TeachingRuntime):
         if resume:
             return await self._resume_capability(turn, state, resume)
         message = str(state.get("message") or "")
-        if turn.conversation_id.startswith("chat-") and _OPEN_REVIEW_REQUEST.search(message):
+        is_chat = turn.conversation_id.startswith("chat-")
+        if is_chat:
+            original = str((turn.input or {}).get("message") or "")
+            pending = list(state.get("pending_actions") or [])
+            if (not pending and not state.get("partial_replies")
+                    and (_PUBLIC_EXERCISE.search(original) or any(_topic_from_message(original).values()))):
+                # 单动作的明确主题及出站要求以学生原话为准，不用模型改写覆盖。
+                message = original
+                state["message"] = message
+            if (capability == "tutor" and _REFERENCE_REQUEST.search(message)
+                    and _REFERENCE_REQUEST.search(original) and _REFERENCE_EXPLANATION.search(original)):
+                # 路由器有时只保留了检索指令。把需要讲解的剩余要求交回同一轮。
+                if pending and pending[0]["capability"] == "tutor":
+                    message = f"{message} {pending.pop(0)['instruction']}"
+                    state["pending_actions"] = pending
+                elif not pending and not state.get("partial_replies"):
+                    message = original
+                state["message"] = message
+            await self._remember_topic(turn, state, message)
+        if is_chat and _OPEN_REVIEW_REQUEST.search(message):
             if capability != "tutor":
                 state = await self._switch_capability(turn, state, "tutor")
             return await self._coordinator_decision(turn, {
                 **state, "steps": int(state.get("steps", 0)) + 1,
             })
         if turn.conversation_id.startswith("chat-") and _PUBLIC_EXERCISE.search(message):
-            goal = TeachingState.model_validate(state["teaching"]).goal.text
-            query = f"{message} {goal}" if goal and not public_query(message, None) else message
+            topic = self._active_topic(state, message)
+            query = message if public_query(message, None) else f"{message} {self._topic_label(topic, '')}"
             arguments = {"query": query[:120], "kind": "exercise", "online": "expand"}
-            if preferred_section := self._reviewed_section(query):
-                arguments["section_code"] = preferred_section
+            if (section := topic.get("section_code")) and not topic.get("method"):
+                arguments["section_code"] = section
             return await self._decision_state(turn, {**state, "explicit_command": True},
                                               self._tool_decision("find_reference", arguments, state))
-        if state.get("capability_needs_clarification") and not (turn.input or {}).get("material"):
+        scoped_source = is_chat and _REFERENCE_REQUEST.search(message)
+        short_practice = (is_chat and capability == "practice" and _TOPIC_CONTINUATION.fullmatch(message)
+                          and any(self._active_topic(state, message).values()))
+        if (state.get("capability_needs_clarification") and not (turn.input or {}).get("material")
+                and not scoped_source and not short_practice):
             if turn.conversation_id.startswith("chat-"):
                 if question := state.get("clarification"):
                     return await self._apply_decision(turn, state, TeachingDecision(
@@ -610,12 +673,12 @@ class P4TeachingRuntime(TeachingRuntime):
         if capability == "task":
             return self._task_chat(turn, state)
         if turn.conversation_id.startswith("chat-") and _REFERENCE_REQUEST.search(message):
-            teaching = TeachingState.model_validate(state["teaching"])
-            query = message if len(message) > 12 or not teaching.goal.text else f"{message} {teaching.goal.text}"
+            topic = self._active_topic(state, message)
+            query = message if public_query(message, None) else f"{message} {self._topic_label(topic, '')}"
             arguments = {"query": query[:120], "online": "expand" if _EXPAND_REFERENCE.search(message) else "fallback"}
-            if section_code := self._reviewed_section(query):
+            if (section_code := topic.get("section_code")) and not topic.get("method"):
                 arguments["section_code"] = section_code
-            explain = bool(re.search(r"讲讲|讲解|解释|对照|说明|比较|怎么|为什么", message))
+            explain = bool(_REFERENCE_EXPLANATION.search(message))
             state = {**state, "explicit_command": not explain}
             return await self._decision_state(turn, state, self._tool_decision(
                 "find_reference", arguments, state))
@@ -918,8 +981,7 @@ class P4TeachingRuntime(TeachingRuntime):
 
     def _capability_choice(self, state: RuntimeGraphState, capability: str,
                            prompt: str | None = None) -> TeachingDecision:
-        teaching = TeachingState.model_validate(state["teaching"])
-        topic = _topic_from_message(str(state.get("message") or ""), teaching.goal.text)
+        topic = self._active_topic(state, str(state.get("message") or ""))
         options = self._CAPABILITY_CHOICES.get(capability, self._CAPABILITY_CHOICES["tutor"])
         text = prompt or (
             "你希望我怎么继续？" if capability == "tutor"
@@ -952,6 +1014,10 @@ class P4TeachingRuntime(TeachingRuntime):
         }):
             state = {**state, "message": answer or source_message, "resume": None}
             return await self._dispatch_capability(turn, state, answer or source_message)
+        if topic := wait_payload.get("topic"):
+            # 按钮只决定动作，其主题仍属于创建等待卡时的回合。
+            teaching.topic = dict(topic)
+            state["teaching"] = dump_state(teaching)
         if selected in {"random_example", "change_example", "practice"}:
             state = await self._switch_capability(turn, state, "practice")
             return await self._practice_turn(turn, state, source_message, force_random=True)
@@ -979,8 +1045,9 @@ class P4TeachingRuntime(TeachingRuntime):
             return await self._dispatch_capability(turn, state, source_message or answer)
         if answer and not selected and wait_payload.get("expected_fields") == ["topic"]:
             if self._reviewed_section(answer) or _topic_from_message(answer).get("algorithm"):
-                state = await self._switch_capability(turn, state, "practice")
-                return await self._practice_turn(turn, state, answer)
+                capability = _legacy_wait_capability(wait_payload)
+                state = await self._switch_capability(turn, state, capability)
+                return await self._dispatch_capability(turn, state, answer)
         # 旧等待兼容：没有选项时按等待问题里已给出的主题/数据继续；
         # 这不是新的意图正则，而是历史回合的迁移路径。
         if answer and self._ACCEPT_DEFAULT.search(answer):
@@ -1070,28 +1137,36 @@ class P4TeachingRuntime(TeachingRuntime):
             spec = get_example(selected_id)
             if spec is not None and spec.supports_practice:
                 return await self._practice_from_example(turn, state, spec)
-        topic = _topic_from_message(message, teaching.goal.text)
+        topic = (await self._remember_topic(turn, state, message) if turn.conversation_id.startswith("chat-")
+                 else self._active_topic(state, message))
         drawing = _drawing_from_wait_prompt(message) or self._explicit_arguments(message)
         if drawing:
             return await self._practice_from_arguments(turn, state, drawing)
-        if turn.conversation_id.startswith("chat-") and (topic.get("section_code") or not topic.get("algorithm")):
-            section_code = self._reviewed_section(message) or self._reviewed_section(teaching.goal.text)
-            if section_code:
-                method = "bplus_order" if re.search(r"b\s*[+＋]\s*树", message, re.I) else ""
-                return await self._reviewed_practice(turn, state, section_code, method=method)
-        if (not force_random and not (turn.conversation_id.startswith("chat-") and topic.get("algorithm"))
-                and state.get("capability_source") in {"llm", "auto", "fallback"}
+        if turn.conversation_id.startswith("chat-"):
+            section_code, method = topic.get("section_code"), topic.get("method")
+            if section_code and not method:
+                return await self._reviewed_practice(turn, state, section_code)
+            if method:
+                spec = select_example(
+                    section_code=section_code or None, method=method or None,
+                    capability="practice",
+                    exclude=[str(teaching.capability_state.get("last_example_id") or "")],
+                )
+                if spec is not None:
+                    return await self._practice_from_example(turn, state, spec)
+                if section_code:
+                    return await self._reviewed_practice(turn, state, section_code, method=method or "")
+                return await self._practice_source_fallback(turn, state, topic)
+            return await self._apply_decision(turn, state, TeachingDecision(
+                kind="wait", strategy="clarify",
+                wait=WaitDirective(
+                    kind="clarification", prompt="想练哪个知识点？如果手头有题，可以直接把题面发给我。",
+                    expected_fields=["topic"], allow_free_text=True,
+                    binding={"capability": "practice"},
+                ),
+            ))
+        if (not force_random and state.get("capability_source") in {"llm", "auto", "fallback"}
                 and _GENERIC_PRACTICE.search(message)):
-            if turn.conversation_id.startswith("chat-"):
-                return await self._apply_decision(turn, state, TeachingDecision(
-                    kind="wait", strategy="clarify",
-                    wait=WaitDirective(
-                        kind="clarification", prompt="想练哪个知识点？如果手头有题，可以直接把题面发给我。",
-                        expected_fields=["topic"],
-                        options=[{"id": "random_example", "label": "随机来一道"}],
-                        binding={"capability": "practice"},
-                    ),
-                ))
             # LLM 路由判为练习，但学生没给题目 → 先让他选输入方式，不直接倒题/给答案。
             return await self._apply_decision(
                 turn, state, self._capability_choice(state, "practice"))
@@ -1137,6 +1212,39 @@ class P4TeachingRuntime(TeachingRuntime):
         return await self._practice_from_arguments(
             turn, state, arguments, example_id=spec.id, title=spec.title)
 
+    async def _remember_topic(self, turn, state: RuntimeGraphState, message: str) -> dict[str, str]:
+        topic = self._active_topic(state, message)
+        teaching = TeachingState.model_validate(state["teaching"])
+        if any(topic.values()) and topic != teaching.topic:
+            teaching.topic = topic
+            state["teaching"] = dump_state(teaching)
+            await self._save_teaching(turn, state)
+        return topic
+
+    def _active_topic(self, state: RuntimeGraphState, message: str) -> dict[str, str]:
+        teaching = TeachingState.model_validate(state["teaching"])
+        topic = _topic_from_message(message)
+        if topic["section_code"] and topic["section_code"] not in by_section():
+            topic["section_code"] = ""
+        if not topic["method"] and not topic["section_code"]:
+            topic["section_code"] = self._reviewed_section(message) or ""
+            method = (state.get("current_action") or {}).get("method")
+            if method in METHOD_SECTION and (not topic["section_code"] or METHOD_SECTION[method] == topic["section_code"]):
+                topic.update(method=method, algorithm=method)
+        if not any(topic.values()):
+            topic = dict(teaching.topic) or _topic_from_message(teaching.goal.text)
+        if not topic.get("section_code"):
+            topic["section_code"] = METHOD_SECTION.get(topic.get("method", ""), "")
+        return topic
+
+    @staticmethod
+    def _topic_label(topic: dict[str, str], default: str = "当前知识点") -> str:
+        method = topic.get("method", "")
+        section = topic.get("section_code", "")
+        name = next((value for value in CAPABILITY_BY_SECTION if value.startswith(f"{section} ")), "")
+        return (METHOD_NAMES.get(method) or {"binary_search": "折半查找", "shortest_path": "最短路径"}.get(method)
+                or name or method or default)
+
     @staticmethod
     def _reviewed_section(message: str) -> str | None:
         number = re.search(r"(?<![\d.])([1-8]\.\d{1,2})(?![\d.])", message)
@@ -1161,10 +1269,12 @@ class P4TeachingRuntime(TeachingRuntime):
         seen = await exposed_rule_variants(self.db, turn.stu_id, state["course_id"])
         question = next((row for row in rows if (not method or row.method == method)
                          and f"rule:{row.structure_signature}" not in seen), None)
+        if question is None and method:
+            question = next((row for row in practice_variants(section_code, method)
+                             if f"rule:{row.structure_signature}" not in seen), None)
         if question is None:
-            return self._finish_with_artifact(
-                state, f"{section_code} 这一节的题库里暂时没有没做过的题。你可以换个小节，或贴一道题继续。",
-                "teaching_response", {},
+            return await self._practice_source_fallback(
+                turn, state, {"section_code": section_code, "method": method},
             )
         exposure = await record_preview_exposure(
             self.db, student=turn.stu_id, course_id=state["course_id"],
@@ -1178,6 +1288,24 @@ class P4TeachingRuntime(TeachingRuntime):
             )
         return await self._reviewed_wait(turn, state, question)
 
+    async def _practice_source_fallback(self, turn, state: RuntimeGraphState,
+                                        topic: dict[str, str]) -> RuntimeGraphState:
+        label = self._topic_label(topic)
+        section = topic.get("section_code") or None
+        query = label if public_query(label, None) else ""
+        if not query and topic.get("method"):
+            return self._finish_with_artifact(
+                state, f"暂时没有可用的{label}练习。你可以把题面发给我，或换一个知识点。",
+                "teaching_response", {},
+            )
+        arguments = {"query": query or label, "kind": "exercise", "online": "expand"}
+        # 已知具体方法时，避免用小节的通用外部目录冒充同主题练习。
+        if section and not topic.get("method"):
+            arguments["section_code"] = section
+        result = await self._decision_state(turn, state, self._tool_decision("find_reference", arguments, state))
+        result["decision"]["practice_lookup"] = label
+        return result
+
     async def _reviewed_wait(self, turn, state: RuntimeGraphState, question) -> RuntimeGraphState:
         options = [{"id": key, "label": key, "description": text[:200]}
                    for key, text in question.options.items()]
@@ -1185,7 +1313,8 @@ class P4TeachingRuntime(TeachingRuntime):
             "wait_kind": WaitKind.LEARNER_ANSWER.value,
             "prompt": question.description,
             "binding": {"section_code": question.section_code, "question_id": question.question_id},
-            "wait_payload": {"reviewed_id": question.question_id, "section_code": question.section_code},
+            "wait_payload": {"reviewed_id": question.question_id, "section_code": question.section_code,
+                             "reviewed_method": question.method},
             "options": options[:4], "allow_free_text": True, "free_text_label": "输入作答或请求提示",
         })
 
@@ -1194,8 +1323,12 @@ class P4TeachingRuntime(TeachingRuntime):
             return self._finish_with_artifact(
                 state, "先完成当前的独立验证题，再回到带练。", "teaching_response", {},
             )
-        rows = by_section().get(str(payload.get("section_code") or ""), ())
+        section = str(payload.get("section_code") or "")
+        rows = by_section().get(section, ())
         question = next((row for row in rows if row.question_id == payload["reviewed_id"]), None)
+        if question is None and (method := payload.get("reviewed_method")):
+            question = next((row for row in practice_variants(section, str(method))
+                             if row.question_id == payload["reviewed_id"]), None)
         if question is None:
             return self._finish_with_artifact(
                 state, "原题版本已更新，请重新出题。", "teaching_response", {},
@@ -1205,7 +1338,7 @@ class P4TeachingRuntime(TeachingRuntime):
             return await self._reviewed_wait(turn, {
                 **state, "partial_replies": [question.hint or "先指出题目给了哪些条件，再做第一步。"],
             }, question)
-        if re.fullmatch(r"(?:再来一道|换(?:一)?道(?:题)?)[。！! ]*", answer):
+        if _NEXT_PRACTICE.fullmatch(answer):
             return await self._reviewed_practice(turn, state, question.section_code, method=question.method)
         if question.question_type == "single_choice":
             selected = str(resume.get("selected_option") or "").upper()
@@ -1215,7 +1348,7 @@ class P4TeachingRuntime(TeachingRuntime):
                 return await self._reviewed_wait(turn, {
                     **state, "partial_replies": ["可以选一个选项，或者告诉我你想核对哪一步。"],
                 }, question)
-        grade = grade_reviewed_question(question.question_id, answer)
+        grade = grade_question(question, answer)
         if grade["status"] != "graded":
             return self._finish_with_artifact(
                 state, "这道题需要人工复核，当前无法给出确定的评分。",
@@ -1316,7 +1449,14 @@ class P4TeachingRuntime(TeachingRuntime):
         drawing = _drawing_from_wait_prompt(message) or self._explicit_arguments(message)
         if drawing:
             return await self._demo_from_arguments(turn, state, drawing)
-        method = (state.get("current_action") or {}).get("method")
+        is_chat = turn.conversation_id.startswith("chat-")
+        topic = await self._remember_topic(turn, state, message) if is_chat else self._active_topic(state, message)
+        method = topic.get("method") if is_chat else (state.get("current_action") or {}).get("method")
+        original = str((turn.input or {}).get("message") or "")
+        if is_chat and topic.get("algorithm") and _DRAW_REQUEST.search(f"{original} {message}"):
+            spec = select_example(algorithm=topic["algorithm"], capability="demo")
+            if spec is not None and spec.input_kind == "graph":
+                return await self._demo_from_arguments(turn, state, spec.arguments, example_id=spec.id)
         if method not in SUPPORTS:
             normalized = re.sub(r"\s+", "", message).casefold()
             names = ((key, re.sub(r"\s+", "", METHOD_NAMES.get(key, key)).casefold()) for key in SUPPORTS)
@@ -1330,7 +1470,13 @@ class P4TeachingRuntime(TeachingRuntime):
             state = {**state, "explicit_command": True}
             return await self._decision_state(turn, state, self._tool_decision(
                 "demonstrate_method", {"method": method}, state))
-        topic = _topic_from_message(message, teaching.goal.text)
+        if is_chat and not any(topic.values()):
+            return await self._apply_decision(turn, state, TeachingDecision(
+                kind="wait", strategy="clarify",
+                wait=WaitDirective(kind="clarification", prompt="你想演示哪个知识点？可以直接说方法或贴题面。",
+                                   expected_fields=["topic"], allow_free_text=True,
+                                   binding={"capability": "demo"}),
+            ))
         spec = select_example(
             section_code=topic.get("section_code") or None,
             method=topic.get("method") or None,
@@ -1338,7 +1484,7 @@ class P4TeachingRuntime(TeachingRuntime):
             capability="demo",
             exclude=[str(teaching.capability_state.get("last_example_id") or "")],
         )
-        if spec is None:
+        if spec is None and (topic.get("algorithm") or not is_chat):
             spec = select_example(algorithm=topic.get("algorithm") or None, capability="demo")
         if spec is None:
             return await self._apply_decision(turn, state, self._capability_choice(
@@ -1653,6 +1799,12 @@ class P4TeachingRuntime(TeachingRuntime):
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None)
         capability = str(state.get("capability") or teaching.capability or "tutor")
         observation = dict(state.get("last_observation") or {})
+        critical_path_intro = (
+            not independent_check and not state.get("hints_only") and observation.get("name") == "find_reference"
+            and teaching.topic.get("method") == "critical_path" and _REFERENCE_EXPLANATION.search(message)
+        )
+        if critical_path_intro:
+            observation["course_facts"] = _CRITICAL_PATH_GUIDE
         learner_input = turn.input or {}
         review_prompt = (learner_input.get("wait_payload") or {}).get("source_message", "")
         review_instruction = state.get("message") if state.get("current_action") else learner_input.get("message")
@@ -1710,6 +1862,9 @@ class P4TeachingRuntime(TeachingRuntime):
             return {**state, "phase": "failed", "error": {
                 "code": ErrorCode.MODEL_OUTPUT_INVALID.value, "message": str(exc)[:300]}}
         self._record_tokens(state, usage)
+        if (critical_path_intro and decision.kind in {"respond", "finish"}
+                and re.search(r"(?:AOV\s*[/／、或]\s*AOE|AOE\s*[/／、或]\s*AOV)\s*网", decision.reply or "", re.I)):
+            decision = decision.model_copy(update={"reply": _CRITICAL_PATH_GUIDE, "artifact": None})
         last = state.get("last_observation") or {}
         if (decision.kind == "tool" and decision.action is not None
                 and last.get("kind") == "tool" and last.get("name") == decision.action.name
@@ -1951,6 +2106,8 @@ class P4TeachingRuntime(TeachingRuntime):
             "artifact_id": (state.get("artifact") or {}).get("artifact_id"),
         }
         if name == "find_reference":
+            if artifact := state.get("artifact"):
+                state["artifacts"] = [*state.get("artifacts", []), artifact]
             state["last_observation"]["source_guides"] = [
                 {key: item[key] for key in ("title", "publisher", "guide", "review_status") if key in item}
                 for item in (data.get("sources") or [])[:5]

@@ -24,6 +24,7 @@ _TOPICS = {
     "折半查找": "Binary search", "二分查找": "Binary search", "循环队列": "Circular queue",
     "二叉树遍历": "Binary tree traversal", "二叉搜索树": "Binary search tree",
     "归并排序": "Merge sort", "快速排序": "Quicksort", "堆排序": "Heapsort",
+    "希尔排序": "Shellsort", "折半插入排序": "Binary insertion sort",
     "外部排序": "External sorting", "并查集": "Disjoint-set data structure",
     "最小生成树": "Minimum spanning tree", "最短路径": "Shortest path problem",
     "b+树": "B+ tree", "b树": "B-tree", "kmp": "Knuth–Morris–Pratt algorithm",
@@ -217,7 +218,7 @@ async def _opendsa_search(client: httpx.AsyncClient, topic: str, kind: str) -> l
     return _opendsa_links(_INDEX[1], english, kind)
 
 
-_SEARCH_ERRORS = (TimeoutError, httpx.HTTPError, ValueError, TypeError, AttributeError, KeyError, IndexError)
+_SEARCH_ERRORS = (OSError, httpx.HTTPError, ValueError, TypeError, AttributeError, KeyError, IndexError)
 
 
 async def discover(topic: str, language: str, kind: str, *, allow_other_language: bool = True) -> tuple[list[dict], str]:
