@@ -47,12 +47,16 @@ async function send(answer?: string) {
     <form v-if="preview" @submit.prevent="choice && send(choice)">
       <fieldset :disabled="disabled || busy">
         <legend>{{ preview.question }}</legend>
-        <label v-for="option in preview.options" :key="option.value" class="option">
-          <input v-model="choice" type="radio" :name="`checkpoint-${attemptId}`" :value="option.value" />
+        <p class="selection-help">先选一个答案，再点「核对自测」。</p>
+        <label v-for="option in preview.options" :key="option.value" class="option" :class="{ checked: choice === option.value }">
+          <input
+            v-model="choice" type="radio" :name="`checkpoint-${attemptId}`" :value="option.value"
+            @change="feedback = ''; error = ''"
+          />
           {{ option.text }}
         </label>
       </fieldset>
-      <button type="submit" class="ws-btn" :disabled="disabled || busy || !choice">核对自测</button>
+      <button type="submit" class="ws-btn primary" :disabled="disabled || busy || !choice">核对自测</button>
     </form>
     <p v-if="feedback" role="status">{{ feedback }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -66,4 +70,14 @@ async function send(answer?: string) {
 .checkpoint-practice form { margin-bottom: 8px; }
 .checkpoint-practice fieldset { border: 0; margin: 0 0 8px; padding: 0; min-width: 0; }
 .checkpoint-practice legend { margin-bottom: 6px; }
+.checkpoint-practice .selection-help { margin: 0 0 8px; font-size: 13px; color: var(--text-secondary); }
+.checkpoint-practice .option input {
+  position: static;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  opacity: 1;
+  pointer-events: auto;
+  accent-color: var(--color-primary);
+}
 </style>
