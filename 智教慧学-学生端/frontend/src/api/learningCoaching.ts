@@ -5,7 +5,7 @@ export interface TraversalPreview {
   options: { value: string; text: string }[]
 }
 
-export type CheckpointMethod = 'circular_queue' | 'kmp_next' | 'hash_probe'
+export type CheckpointMethod = 'circular_queue' | 'kmp_next' | 'hash_probe' | 'quick_partition'
 
 export interface CoachingTurn {
   id: string

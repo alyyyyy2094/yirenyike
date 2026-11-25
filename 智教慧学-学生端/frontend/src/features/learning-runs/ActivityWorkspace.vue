@@ -7,6 +7,7 @@ import LearningMarkdown from './LearningMarkdown.vue'
 import ReadingPane from './ReadingPane.vue'
 import LearningStudyPointCard from './LearningStudyPointCard.vue'
 import PracticePane from './PracticePane.vue'
+import CheckpointPractice from './CheckpointPractice.vue'
 import VerificationPane from './VerificationPane.vue'
 import BfsActivitySupport from './BfsActivitySupport.vue'
 import LearningTree from './LearningTree.vue'
@@ -38,6 +39,8 @@ const focusedPath = computed(() => {
 })
 const reviewRequested = ref(false)
 const openResult = ref<string>()
+const quickPartitionFeedback = computed(() => resultActivity.value?.checkpoint_method === 'quick_partition'
+  && Boolean(lastResult.value?.diagnosis?.checkpoint_deviation))
 const showInlineQuiz = computed(() => props.conversation
   && currentRun.value?.status === 'active' && lastResult.value?.receipt.status === 'synced'
   && lastResult.value.receipt.correct === false && resultActivity.value?.diagnostic_check === 'bfs')
@@ -170,10 +173,14 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
       </div>
       <p v-if="resultActivity" class="ws-muted">对应活动：{{ displayActivityTitle(resultActivity.title) }}</p>
       <p v-if="lastResult.receipt.assisted">本题使用过帮助，保留练习结果，独立验证需要另换新题。</p>
-      <p v-if="lastResult.diagnosis?.checkpoint_deviation && !resultActivity?.checkpoint_method" class="ws-note">
+      <p v-if="lastResult.diagnosis?.checkpoint_deviation && (!resultActivity?.checkpoint_method || quickPartitionFeedback)" class="ws-note">
         首个有偏差的检查值是 <strong>{{ lastResult.diagnosis.checkpoint_deviation.label }}</strong>。
         你填的是 {{ lastResult.diagnosis.checkpoint_deviation.chosen }}，应为 {{ lastResult.diagnosis.checkpoint_deviation.expected }}。
       </p>
+      <p v-if="quickPartitionFeedback">{{ lastResult.diagnosis?.method }}</p>
+      <CheckpointPractice v-if="quickPartitionFeedback && currentRun?.status === 'active' && resultActivity?.mode === 'practice'
+        && lastResult.receipt.status === 'synced'" :key="lastResult.receipt.id"
+        :course-id="currentRun.course_id" :run-id="currentRun.id" :attempt-id="lastResult.receipt.id" :disabled="disabled" />
       <details v-if="lastResult.diagnosis?.study_point" :key="lastResult.receipt.id" class="conversation-result-details">
         <summary>回看教材 · {{ lastResult.diagnosis.study_point.title }}</summary>
         <LearningStudyPointCard :point="lastResult.diagnosis.study_point" />
@@ -197,7 +204,7 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
           </button>
         </div>
         <p v-if="lastResult.diagnosis.focus !== 'correct'">{{ lastResult.canRetryPractice ? '可以先用另一道练习题试试，再开始独立验证。' : resultActivity?.mode === 'practice' ? '对照解析，核对本题哪里出错，再继续当前安排。' : diagnosisFocusText }}</p>
-        <p>方法：{{ lastResult.diagnosis.method || '见上方解析' }}</p>
+        <p v-if="!quickPartitionFeedback">方法：{{ lastResult.diagnosis.method || '见上方解析' }}</p>
         </div>
       </component>
       <p v-if="lastResult.receipt.status === 'synced'" class="ws-muted">已保存</p>
@@ -211,7 +218,7 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <button v-if="props.conversation && resultActivity?.checkpoint_method && lastResult.receipt.status === 'synced'"
           class="ws-btn primary" :disabled="disabled" @click="emit('askCheckpoint')">核对这次错在哪一步</button>
         <button v-if="lastResult.canRetryPractice && currentRun?.status === 'active' && !showInlineQuiz" class="ws-btn"
-          :class="{ primary: !resultActivity?.checkpoint_method }" :disabled="disabled" @click="tasks.retryPractice(lastResult.receipt.id)">再练一题</button>
+          :class="{ primary: !resultActivity?.checkpoint_method || quickPartitionFeedback }" :disabled="disabled" @click="tasks.retryPractice(lastResult.receipt.id)">再练一题</button>
         <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn" :class="{ primary: !lastResult.canRetryPractice && !showInlineQuiz }" :disabled="disabled" @click="continueActivity">
           {{ currentActivity.mode === 'independent_check' ? (showInlineQuiz ? '直接去验证' : '继续独立验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
         </button>

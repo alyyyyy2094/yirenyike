@@ -43,7 +43,24 @@ function submit() {
 
 <template>
   <div class="practice-pane">
-    <p class="question">{{ content.question_description }}</p>
+    <p class="question">{{ content.quick_partition_practice?.instructions ?? content.question_description }}</p>
+    <div v-if="content.quick_partition_practice" class="partition-array">
+      <table aria-label="一趟划分的初始数组">
+        <tbody>
+          <tr>
+            <th scope="row">下标</th>
+            <td v-for="(_, index) in content.quick_partition_practice.values" :key="index">{{ index }}</td>
+          </tr>
+          <tr>
+            <th scope="row">值</th>
+            <td v-for="(value, index) in content.quick_partition_practice.values" :key="index">
+              <strong v-if="index === 0">{{ value }}<span class="partition-pivot">（枢轴）</span></strong>
+              <template v-else>{{ value }}</template>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <figure v-if="exercise" class="exercise-graph">
       <LearningExampleGraph v-if="bfs" :graph="bfs.graph"
         :step="{ text: '', order: bfs.visited }"
@@ -76,7 +93,8 @@ function submit() {
           :aria-label="`下标 ${slot - 1}`" @click="fields[slotField] = String(slot - 1)">{{ slot - 1 }}</button>
       </div>
     </template>
-    <div v-else-if="content.answer_fields?.length" class="ws-actions">
+    <div v-else-if="content.answer_fields?.length" class="ws-actions"
+      :class="{ 'partition-checkpoints': content.quick_partition_practice }">
       <label v-for="label in content.answer_fields" :key="label" class="field-label">
         {{ integerFields ? label : label + ' 的编码' }}
         <input v-model="fields[label]" type="text" :size="integerFields ? 4 : 9" inputmode="numeric"
@@ -91,7 +109,7 @@ function submit() {
     <p v-if="hint && !conversation" class="ws-note hint"><Lightbulb :size="16" />{{ hint }}</p>
     <div class="ws-actions">
       <button class="ws-btn primary" :disabled="disabled || !(content.answer_fields?.length ? validFields : choice)" @click="submit">
-        <Send :size="14" />提交答案
+        <Send :size="14" />{{ content.quick_partition_practice ? '提交检查值' : '提交答案' }}
       </button>
       <button v-if="!conversation" :disabled="disabled" @click="tasks.help">通用提示</button>
     </div>
@@ -107,4 +125,9 @@ figcaption a { margin-left: 8px; color: var(--color-primary); }
 .trace-checkpoint { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; border: 1px solid var(--bg-divider); }
 .trace-checkpoint label { display: grid; gap: 4px; }
 .trace-checkpoint input { width: 3.5em; min-height: 38px; text-align: center; color: inherit; background: var(--bg-primary); border: 1px solid var(--bg-divider); border-radius: 6px; }
+.partition-array { overflow-x: auto; margin: 12px 0; }
+.partition-array table { border-collapse: collapse; }
+.partition-array th, .partition-array td { padding: 6px 8px; border: 1px solid var(--bg-divider); text-align: center; white-space: nowrap; }
+.partition-pivot { color: var(--text-secondary); font-size: 0.85em; }
+.partition-checkpoints { display: grid; gap: 8px; justify-items: start; }
 </style>

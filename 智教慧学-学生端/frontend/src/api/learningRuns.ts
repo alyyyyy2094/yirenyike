@@ -187,6 +187,7 @@ export interface ActivityContent {
   question_description?: string
   question_options?: string[] | Record<string, string>
   answer_fields?: string[]
+  quick_partition_practice?: { values: number[]; instructions: string }
   diagram?: LearningTreeDiagram | null
   external_exercise?: (
     { form: 'next_vertex' | 'queue_state' | 'visit_order'; graph: ExampleGraph; visited: string[] }

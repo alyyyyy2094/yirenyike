@@ -2208,6 +2208,78 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                      if step["action_option_id"] == "tree.huffman_wpl:huffman_code")
         await self.req("runs", self.create_body(second, later), 409)
 
+    async def test_quick_partition_pilot_practises_checkpoints_then_verifies_whole_partition(self):
+        self.load_textbook_snapshot()
+        goal = await self.confirm(await self.goal("我想练快速排序的第一次划分"))
+        step = (await self.route(goal))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+        while next(row for row in run["activities"] if row["id"] == run["current_activity_id"])["mode"] == "learn":
+            run = await self.ack((await self.enter(run))["run"])
+
+        opened = await self.enter(run)
+        run = opened["run"]
+        current = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+        attempt_id = current["attempt"]["id"]
+        resource = self.session.get(LearningResource, self.session.get(LearningAttempt, attempt_id).resource_id)
+        content = resource.content
+        self.assertEqual(len(opened["content"]["answer_fields"]), 3)
+        self.assertEqual(set(opened["content"]["quick_partition_practice"]), {"values", "instructions"})
+        self.assertNotIn("question_answer", opened["content"])
+        self.assertNotIn("question_explanation", opened["content"])
+        self.assertEqual(opened["content"]["question_options"], {})
+        await self.req(f"attempts/{attempt_id}/submit", self.cmd(run, answer="1"), 422)
+        first, second, third = content["question_answer"].split(",")
+        wrong = ",".join((str(int(first) + 1), second, str(int(third) + 1)))
+        submitted = await self.req(f"attempts/{attempt_id}/submit", self.cmd(run, answer=wrong))
+        self.assertFalse(submitted["receipt"]["correct"])
+        self.assertTrue(submitted["can_retry_practice"])
+        self.assertEqual(submitted["diagnosis"]["checkpoint_deviation"], {
+            "label": content["answer_fields"][0], "chosen": str(int(first) + 1), "expected": first,
+        })
+        self.assertIn("从右向左", submitted["diagnosis"]["method"])
+        run = submitted["run"]
+        self.assertEqual(run["independent_passed"], 0)
+        self.assertEqual((await self.req(f"attempts/{attempt_id}/result"))["diagnosis"],
+                         submitted["diagnosis"])
+
+        count = self.session.query(ExerciseRecord).count()
+        preview_id = str(uuid4())
+        context = dict(course_id=10, run_id=run["id"], attempt_id=attempt_id)
+        preview = await self.req("workspace/conversation", dict(
+            **context, request_id=preview_id, message="给我一道检查点变式。",
+        ))
+        self.assertEqual(preview["turn"]["evidence"]["method"], "quick_partition")
+        issue = checkpoint_issue(content, wrong)
+        _, _, expected = checkpoint_preview("quick_partition", issue, f"{attempt_id}:{preview_id}")
+        feedback = await self.req("workspace/conversation", dict(
+            **context, request_id=str(uuid4()), message=f"变式选 {expected}", coaching_preview_id=preview_id,
+        ))
+        self.assertEqual(feedback["turn"]["reply"], "变式答对了。")
+        self.assertEqual(self.session.query(ExerciseRecord).count(), count)
+
+        run = await self.req(f"attempts/{attempt_id}/retry-practice", self.cmd(run))
+        retry = await self.enter(run)
+        self.assertNotEqual(retry["content"]["quick_partition_practice"]["values"],
+                            opened["content"]["quick_partition_practice"]["values"])
+        run = await self.answer(retry["run"], method="quick_partition")
+        seen = {content["variant_id"]}
+        for _ in range(2):
+            verification = await self.enter(run)
+            run = verification["run"]
+            current = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+            self.assertEqual(current["mode"], "independent_check")
+            self.assertNotIn("quick_partition_practice", verification["content"])
+            self.assertNotIn("question_answer", verification["content"])
+            self.assertIn("划分后的序列", verification["content"]["question_description"])
+            attempt = self.session.get(LearningAttempt, current["attempt"]["id"])
+            variant_id = self.session.get(LearningResource, attempt.resource_id).content["variant_id"]
+            self.assertNotIn(variant_id, seen)
+            seen.add(variant_id)
+            run = await self.answer(run, method="quick_partition")
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+        self.assertTrue(any((item.card_meta or {}).get("method") == "quick_partition"
+                            for item in self.session.query(ReviewItem).all()))
+
     async def test_fine_method_rules_can_complete(self):
         self.load_textbook_snapshot()
         for goal, method in (

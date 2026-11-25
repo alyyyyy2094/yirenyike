@@ -954,6 +954,10 @@ class LearningRunService:
                 content["field_input"] = "integer"
         if resource.kind == "question" and resource.content.get("external_exercise"):
             content["external_exercise"] = publish_exercise(resource.content["external_exercise"])
+        if activity.mode == "practice" and (partition := resource.content.get("quick_partition_practice")):
+            content["quick_partition_practice"] = {
+                "values": partition["values"], "instructions": partition["instructions"],
+            }
         return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
 
     async def acknowledge(self, db, student, activity_id, body):
@@ -1027,7 +1031,7 @@ class LearningRunService:
                         raise HTTPException(422, "请按访问顺序填写所有节点，每个节点一次")
                 elif resource.content.get("field_input") == "integer":
                     if len(answers) != len(fields) or any(not re.fullmatch(r"[0-9]{1,2}", part) for part in answers):
-                        raise HTTPException(422, "请为每次插入填写一个非负整数下标")
+                        raise HTTPException(422, "请为每个检查值填写一个 0 到 99 的整数")
                     answers = [str(int(part)) for part in answers]
                 elif len(answers) != len(fields) or any(not re.fullmatch(r"[01]{1,16}", part) for part in answers):
                     raise HTTPException(422, "请为每个字符填写一串由 0 和 1 组成的编码")
@@ -1134,6 +1138,10 @@ class LearningRunService:
         exercise = content.get("external_exercise") or {}
         deviation = (queue_deviation(content, attempt.answer or "")
                      if attempt.correct is False and exercise.get("form") == "circular_trace" else None)
+        partition_issue = (checkpoint_issue(content, attempt.answer)
+                           if attempt.correct is False and content.get("quick_partition_practice") else None)
+        if partition_issue:
+            deviation = partition_issue.label, str(partition_issue.expected), partition_issue.selected
         return {
             "kind": "rule_variant",
             "focus": focus,
@@ -1146,7 +1154,7 @@ class LearningRunService:
             "path_feedback": LearningRunService._path_feedback(content, attempt),
             "checkpoint_deviation": dict(zip(("label", "expected", "chosen"), deviation)) if deviation else None,
             "assisted": bool(attempt.assisted),
-            "method": content.get("hint", ""),
+            "method": partition_issue.hint if partition_issue else content.get("hint", ""),
             "explanation": content.get("question_explanation", ""),
             "source": content.get("source", {}),
             "next_action": "review_rule" if focus != "correct" else "continue",

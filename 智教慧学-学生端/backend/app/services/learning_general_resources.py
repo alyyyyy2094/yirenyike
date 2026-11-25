@@ -21,7 +21,9 @@ from app.schemas.learning_goal import GoalCapabilityStep, GoalMaterialAnchor
 from app.schemas.learning_target import TargetCandidate
 from app.services.learning_capabilities import CAPABILITIES, capability_for_id, practice_match
 from app.services.learning_catalog import resource_version
-from app.services.learning_checkpoint_coaching import CAPABILITY_METHODS, checkpoint_method, checkpoint_shape, focused_check
+from app.services.learning_checkpoint_coaching import (
+    CAPABILITY_METHODS, adapt_quick_partition_practice, checkpoint_method, checkpoint_shape, focused_check,
+)
 from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_hash_exercise, adapt_queue_exercise, adapt_tree_exercise
 from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
@@ -367,6 +369,8 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         adapt_queue_exercise(content)
     if instance.capability_id == "section.7.4" and mode == "practice":
         adapt_hash_exercise(content)
+    if method == "quick_partition" and mode == "practice":
+        adapt_quick_partition_practice(content)
     if study_track(instance.capability_id, method) == "tree":
         adapt_tree_exercise(content)
     if content.get("answer_fields") or exercise_form or instance.rule_id in ("queue.circular_counter.v1", "section.4.1.v1"):
