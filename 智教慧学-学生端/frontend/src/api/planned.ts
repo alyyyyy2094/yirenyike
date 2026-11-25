@@ -84,6 +84,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/evaluation-methods', desc: 'P6/A604 评价方式与评分量表目录：单选、概念、证明、编程静态检查、人工审阅', status: 'live' },
   { method: 'POST', path: '/learning/evaluation-methods/{mode}/check', desc: 'P6/A604 机器预检：证明/概念/编程均需人工审阅，不自动宣称通过', status: 'live' },
   { method: 'GET', path: '/learning/evidence/snapshot', desc: 'P7/A701 本人学情证据快照：facts/hypotheses/unknowns；只读，不建第二套掌握度', status: 'live' },
+  { method: 'GET', path: '/learning/weakness-profile', desc: '后端已实现：本人课程 active/pending/resolved 弱点、strengths、unknowns 与教学备注，带证据引用；只读，不建任务、不写掌握度；前端待接入', status: 'planned' },
   { method: 'GET', path: '/learning/study-plans/revision-proposal', desc: 'P7/A702 只读路线修订建议：已验证移除、薄弱保留/新增、失效标记；需确认后才生成草案', status: 'live' },
   { method: 'GET', path: '/learning/catalogs', desc: '本人可用的已准备课程与审核资源目录', status: 'live' },
   { method: 'GET', path: '/learning/runs/{run_id}/workspace-coaching', desc: '恢复本人任务下按作答回执保存的错因追问和变式自测结果', status: 'live' },

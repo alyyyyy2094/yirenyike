@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.services.learning_evidence_snapshot import LearningEvidenceSnapshotService
+from app.services.learning_weakness_profile import LearningWeaknessProfileService
 
 router = APIRouter()
 
@@ -17,3 +18,13 @@ async def read_evidence_snapshot(
 ):
     """本人课程证据快照；只读，不创建第二个掌握度或复习队列。"""
     return await LearningEvidenceSnapshotService().build(db, user["id"], course_id)
+
+
+@router.get("/learning/weakness-profile")
+async def read_weakness_profile(
+    course_id: int = Query(gt=0, lt=2**63),
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """本人课程只读弱点画像；不写掌握度，不创建任务。"""
+    return await LearningWeaknessProfileService().build(db, user["id"], course_id)
