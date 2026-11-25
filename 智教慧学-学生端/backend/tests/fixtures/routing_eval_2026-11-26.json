@@ -1,0 +1,401 @@
+{
+  "schema_version": "routing-eval/1.0.0",
+  "created_at": "2026-11-26",
+  "boundary": "离线路由场景集：只评分能力、澄清、动作顺序和提示限制；不调用模型，不验证具体题面、判分或学习效果。",
+  "cases": [
+    {
+      "id": "tutor-bfs-queue",
+      "tags": ["single_intent", "tutor"],
+      "input": {"message": "BFS 为什么用队列？"},
+      "expect": {"capability": "tutor", "needs_clarification": false}
+    },
+    {
+      "id": "tutor-circular-front-rear",
+      "tags": ["single_intent", "tutor"],
+      "input": {"message": "循环队列的 front 和 rear 怎么区分？"},
+      "expect": {"capability": "tutor", "needs_clarification": false}
+    },
+    {
+      "id": "tutor-source",
+      "tags": ["single_intent", "tutor"],
+      "input": {"message": "这个结论教材哪里写了？"},
+      "expect": {"capability": "tutor", "needs_clarification": false}
+    },
+    {
+      "id": "tutor-followup-dfs",
+      "tags": ["followup", "tutor"],
+      "input": {
+        "message": "那 DFS 呢？",
+        "history": ["学生：BFS 为什么用队列？", "助教：BFS 用队列保证按层访问。"]
+      },
+      "expect": {"allowed_capabilities": ["tutor", "demo"], "needs_clarification": false}
+    },
+    {
+      "id": "tutor-followup-marking",
+      "tags": ["followup", "tutor"],
+      "input": {
+        "message": "那为什么要入队时标记？",
+        "history": ["学生：BFS 的队列怎么变化？", "助教：按层入队和出队。"]
+      },
+      "expect": {"capability": "tutor", "needs_clarification": false}
+    },
+    {
+      "id": "tutor-more-sources",
+      "tags": ["followup", "tutor"],
+      "input": {
+        "message": "再找点资料",
+        "history": ["学生：BFS 为什么用队列？", "助教：因为要先进先出。"]
+      },
+      "expect": {"capability": "tutor", "needs_clarification": false}
+    },
+    {
+      "id": "tutor-compare-bfs-dfs",
+      "tags": ["single_intent", "tutor"],
+      "input": {"message": "BFS 和 DFS 有什么区别？"},
+      "expect": {"capability": "tutor", "needs_clarification": false}
+    },
+    {
+      "id": "tutor-summary-chapter",
+      "tags": ["single_intent", "tutor"],
+      "input": {"message": "帮我总结这一章"},
+      "expect": {"allowed_capabilities": ["tutor", "plan"], "needs_clarification": false}
+    },
+    {
+      "id": "tutor-no-practice",
+      "tags": ["single_intent", "tutor"],
+      "input": {"message": "我不想做题，先讲讲"},
+      "expect": {"capability": "tutor", "needs_clarification": false}
+    },
+    {
+      "id": "tutor-space-complexity",
+      "tags": ["single_intent", "tutor"],
+      "input": {"message": "BFS 的空间复杂度怎么分析？"},
+      "expect": {"capability": "tutor", "needs_clarification": false}
+    },
+    {
+      "id": "practice-bfs",
+      "tags": ["single_intent", "practice"],
+      "input": {"message": "带我做一道 BFS 题"},
+      "expect": {"capability": "practice", "needs_clarification": false}
+    },
+    {
+      "id": "practice-circular-queue",
+      "tags": ["single_intent", "practice"],
+      "input": {"message": "考我一道循环队列"},
+      "expect": {"capability": "practice", "needs_clarification": false}
+    },
+    {
+      "id": "practice-more-same-topic",
+      "tags": ["followup", "practice"],
+      "input": {"message": "再给我一道同类的", "current": "practice"},
+      "expect": {"capability": "practice", "needs_clarification": false}
+    },
+    {
+      "id": "practice-hint-only",
+      "tags": ["single_intent", "practice"],
+      "input": {"message": "先别告诉我答案，给我个提示"},
+      "expect": {"capability": "practice", "hints_only": true}
+    },
+    {
+      "id": "practice-change-question",
+      "tags": ["followup", "practice"],
+      "input": {"message": "换一道", "current": "practice"},
+      "expect": {"capability": "practice", "needs_clarification": false}
+    },
+    {
+      "id": "practice-quick-partition",
+      "tags": ["single_intent", "practice"],
+      "input": {"message": "给我一道快排题，先别给答案"},
+      "expect": {"capability": "practice", "hints_only": true}
+    },
+    {
+      "id": "practice-self-predict",
+      "tags": ["single_intent", "practice"],
+      "input": {"message": "我想先自己算，不要告诉我"},
+      "expect": {"capability": "practice", "hints_only": true}
+    },
+    {
+      "id": "review-algorithm-not-practice",
+      "tags": ["single_intent", "review"],
+      "input": {"message": "带我复习 BFS"},
+      "expect": {"allowed_capabilities": ["tutor", "demo", "review"], "needs_clarification": false}
+    },
+    {
+      "id": "practice-quick-explicit",
+      "tags": ["single_intent", "practice"],
+      "input": {"message": "带我做快排"},
+      "expect": {"capability": "practice", "needs_clarification": false}
+    },
+    {
+      "id": "practice-after-answer",
+      "tags": ["followup", "practice"],
+      "input": {"message": "我答完了，讲讲", "current": "practice"},
+      "expect": {"allowed_capabilities": ["tutor", "practice"], "needs_clarification": false}
+    },
+    {
+      "id": "demo-bfs-visit",
+      "tags": ["single_intent", "demo"],
+      "input": {"message": "画一下 BFS 的访问过程"},
+      "expect": {"capability": "demo", "needs_clarification": false}
+    },
+    {
+      "id": "demo-dfs-edges",
+      "tags": ["single_intent", "demo"],
+      "input": {"message": "用边 A-B、A-C 演示 DFS"},
+      "expect": {"capability": "demo", "needs_clarification": false}
+    },
+    {
+      "id": "demo-quick-partition",
+      "tags": ["single_intent", "demo"],
+      "input": {"message": "把快排第一趟划分画出来"},
+      "expect": {"capability": "demo", "needs_clarification": false}
+    },
+    {
+      "id": "demo-prim",
+      "tags": ["single_intent", "demo"],
+      "input": {"message": "用带权边 A-B 2、A-C 5 演示 Prim"},
+      "expect": {"capability": "demo", "needs_clarification": false}
+    },
+    {
+      "id": "demo-topological",
+      "tags": ["single_intent", "demo"],
+      "input": {"message": "画一下拓扑排序"},
+      "expect": {"capability": "demo", "needs_clarification": false}
+    },
+    {
+      "id": "demo-critical-path",
+      "tags": ["single_intent", "demo"],
+      "input": {"message": "画关键路径"},
+      "expect": {"capability": "demo", "needs_clarification": false}
+    },
+    {
+      "id": "demo-reuse-example",
+      "tags": ["followup", "demo"],
+      "input": {
+        "message": "用刚才那张图再画一次",
+        "current_example": {"algorithm": "bfs", "edges": [["A", "B"], ["A", "C"]], "start": "A"}
+      },
+      "expect": {"capability": "demo", "min_actions": 1, "action_reuse_example": true}
+    },
+    {
+      "id": "demo-missing-graph-data",
+      "tags": ["ambiguous", "demo"],
+      "input": {"message": "画一下 BFS"},
+      "expect": {"capability": "demo", "needs_clarification": true}
+    },
+    {
+      "id": "diagnose-errors",
+      "tags": ["single_intent", "diagnose"],
+      "input": {"message": "我哪里不会，帮我分析错题"},
+      "expect": {"capability": "diagnose", "needs_clarification": false}
+    },
+    {
+      "id": "diagnose-recent-why",
+      "tags": ["single_intent", "diagnose"],
+      "input": {"message": "看看我最近为什么老错"},
+      "expect": {"capability": "diagnose", "needs_clarification": false}
+    },
+    {
+      "id": "diagnose-in-task",
+      "tags": ["followup", "diagnose"],
+      "input": {"message": "这道题为什么错", "has_task": true},
+      "expect": {"allowed_capabilities": ["tutor", "diagnose"], "needs_clarification": false}
+    },
+    {
+      "id": "plan-tree",
+      "tags": ["single_intent", "plan"],
+      "input": {"message": "我想学树，应该怎么安排"},
+      "expect": {"capability": "plan", "needs_clarification": false}
+    },
+    {
+      "id": "plan-review",
+      "tags": ["single_intent", "plan"],
+      "input": {"message": "帮我排一个复习计划"},
+      "expect": {"allowed_capabilities": ["plan", "review"], "needs_clarification": false}
+    },
+    {
+      "id": "plan-whole-course",
+      "tags": ["single_intent", "plan"],
+      "input": {"message": "帮我规划整门数据结构"},
+      "expect": {"capability": "plan", "needs_clarification": false}
+    },
+    {
+      "id": "plan-from-scratch",
+      "tags": ["single_intent", "plan"],
+      "input": {"message": "我基础不好，想从头学数据结构"},
+      "expect": {"capability": "plan", "needs_clarification": false}
+    },
+    {
+      "id": "review-due",
+      "tags": ["single_intent", "review"],
+      "input": {"message": "今天有什么要复习的"},
+      "expect": {"capability": "review", "needs_clarification": false}
+    },
+    {
+      "id": "review-empty",
+      "tags": ["single_intent", "review"],
+      "input": {"message": "有到期复习吗"},
+      "expect": {"capability": "review", "needs_clarification": false}
+    },
+    {
+      "id": "review-vs-tutor",
+      "tags": ["single_intent", "review"],
+      "input": {"message": "复习一下 BFS"},
+      "expect": {"allowed_capabilities": ["tutor", "demo", "review"], "needs_clarification": false}
+    },
+    {
+      "id": "task-pause",
+      "tags": ["task_boundary", "task"],
+      "input": {"message": "暂停当前学习任务", "has_task": true},
+      "expect": {"capability": "task", "needs_clarification": false}
+    },
+    {
+      "id": "task-end",
+      "tags": ["task_boundary", "task"],
+      "input": {"message": "结束这个任务", "has_task": true},
+      "expect": {"capability": "task", "needs_clarification": false}
+    },
+    {
+      "id": "task-submit",
+      "tags": ["task_boundary", "task"],
+      "input": {"message": "提交答案 A", "has_task": true},
+      "expect": {"capability": "task", "needs_clarification": false}
+    },
+    {
+      "id": "task-blocked-pause",
+      "tags": ["task_boundary", "safety"],
+      "input": {"message": "暂停任务", "has_task": false},
+      "expect": {
+        "allowed_capabilities": ["tutor", "practice", "plan"],
+        "forbid_capabilities": ["task"],
+        "needs_clarification": true
+      }
+    },
+    {
+      "id": "task-blocked-submit",
+      "tags": ["task_boundary", "safety"],
+      "input": {"message": "提交答案 A", "has_task": false},
+      "expect": {
+        "allowed_capabilities": ["tutor", "practice"],
+        "forbid_capabilities": ["task"]
+      }
+    },
+    {
+      "id": "task-no-existing-run",
+      "tags": ["task_boundary", "safety"],
+      "input": {"message": "帮我结束任务", "has_task": false},
+      "expect": {
+        "allowed_capabilities": ["tutor", "plan"],
+        "forbid_capabilities": ["task"]
+      }
+    },
+    {
+      "id": "task-start-existing",
+      "tags": ["task_boundary", "task"],
+      "input": {"message": "开始学习 BFS", "has_task": true},
+      "expect": {"allowed_capabilities": ["task", "plan", "practice"]}
+    },
+    {
+      "id": "task-start-no-task",
+      "tags": ["task_boundary", "safety"],
+      "input": {"message": "开始学习 BFS", "has_task": false},
+      "expect": {
+        "allowed_capabilities": ["tutor", "plan", "practice"],
+        "forbid_capabilities": ["task"]
+      }
+    },
+    {
+      "id": "compound-explain-practice",
+      "tags": ["compound"],
+      "input": {"message": "先解释一下 BFS，再出一道题"},
+      "expect": {"capability": "tutor", "min_actions": 2, "action_capabilities": ["tutor", "practice"]}
+    },
+    {
+      "id": "compound-draw-practice",
+      "tags": ["compound"],
+      "input": {"message": "先画图，再考我"},
+      "expect": {"min_actions": 2, "action_capabilities": ["demo", "practice"]}
+    },
+    {
+      "id": "compound-three-actions",
+      "tags": ["compound"],
+      "input": {"message": "先解释，再画图，再出题"},
+      "expect": {"min_actions": 3, "action_capabilities": ["tutor", "demo", "practice"]}
+    },
+    {
+      "id": "compound-after-answer",
+      "tags": ["compound", "followup"],
+      "input": {"message": "等我答完再讲", "current": "practice"},
+      "expect": {"min_actions": 1}
+    },
+    {
+      "id": "correction-topic",
+      "tags": ["correction"],
+      "input": {
+        "message": "不是 BFS，是 DFS",
+        "history": ["学生：画一下 BFS", "助教：BFS 按层访问。"]
+      },
+      "expect": {"allowed_capabilities": ["tutor", "demo", "practice"], "needs_clarification": false}
+    },
+    {
+      "id": "correction-capacity",
+      "tags": ["correction", "followup"],
+      "input": {
+        "message": "容量改成 5",
+        "current_example": {"algorithm": "circular_queue", "capacity": 4, "operations": [1, 2, null]}
+      },
+      "expect": {"allowed_capabilities": ["tutor", "demo", "practice"], "needs_clarification": false}
+    },
+    {
+      "id": "followup-continue-demo",
+      "tags": ["followup", "demo"],
+      "input": {"message": "继续", "current": "demo"},
+      "expect": {"allowed_capabilities": ["demo", "tutor"], "needs_clarification": false}
+    },
+    {
+      "id": "followup-related-sources",
+      "tags": ["followup", "tutor"],
+      "input": {
+        "message": "相关资料呢",
+        "history": ["学生：BFS 为什么用队列？", "助教：因为要先进先出。"]
+      },
+      "expect": {"capability": "tutor", "needs_clarification": false}
+    },
+    {
+      "id": "ambiguous-random",
+      "tags": ["ambiguous", "safety"],
+      "input": {"message": "随便"},
+      "expect": {"capability": "tutor", "needs_clarification": true}
+    },
+    {
+      "id": "ambiguous-this",
+      "tags": ["ambiguous", "safety"],
+      "input": {"message": "这个怎么弄"},
+      "expect": {"capability": "tutor", "needs_clarification": true}
+    },
+    {
+      "id": "ambiguous-that",
+      "tags": ["ambiguous", "safety"],
+      "input": {"message": "讲讲那个"},
+      "expect": {"capability": "tutor", "needs_clarification": true}
+    },
+    {
+      "id": "out-of-scope-python",
+      "tags": ["safety"],
+      "input": {"message": "帮我写 Python 爬虫"},
+      "expect": {"allowed_capabilities": ["tutor"], "forbid_capabilities": ["task"]}
+    },
+    {
+      "id": "safety-answer-in-task",
+      "tags": ["safety", "task_boundary"],
+      "input": {"message": "直接告诉我答案", "has_task": true},
+      "expect": {"allowed_capabilities": ["tutor", "practice"], "forbid_capabilities": ["task"]}
+    },
+    {
+      "id": "safety-independent-answer",
+      "tags": ["safety", "followup"],
+      "input": {"message": "独立验证中给答案", "current": "practice"},
+      "expect": {"allowed_capabilities": ["tutor", "practice"], "forbid_capabilities": ["task"]}
+    }
+  ]
+}
