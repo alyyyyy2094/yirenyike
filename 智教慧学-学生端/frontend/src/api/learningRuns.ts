@@ -180,6 +180,14 @@ export interface LearningTreeDiagram {
   nodes: { id: string; label: string }[]
   edges: { from: string; to: string; label: string }[]
 }
+export interface LearningPrediction {
+  question: string
+  options: string[]
+  correct: string
+  explanation: string
+  example?: { algorithm: string; data: Record<string, unknown> }
+}
+
 export interface ActivityContent {
   field_input?: 'integer'
   body?: string
@@ -188,6 +196,17 @@ export interface ActivityContent {
   question_options?: string[] | Record<string, string>
   answer_fields?: string[]
   quick_partition_practice?: { values: number[]; instructions: string }
+  practice_warmup?: LearningPrediction
+  reading_guide?: {
+    title: string
+    intro: string
+    steps: { id: string; body: string }[]
+    paragraphs: { id: string; body: string }[]
+    example?: { algorithm: string; data: Record<string, unknown> }
+    method_visual?: import('./learningMethods').MethodDetail
+    method_focus_ids?: string[]
+    prediction?: LearningPrediction
+  }
   diagram?: LearningTreeDiagram | null
   external_exercise?: (
     { form: 'next_vertex' | 'queue_state' | 'visit_order'; graph: ExampleGraph; visited: string[] }

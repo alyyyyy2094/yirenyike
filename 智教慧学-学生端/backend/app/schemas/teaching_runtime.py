@@ -68,6 +68,13 @@ class RuntimeMaterial(BaseModel):
     kind: Literal["text", "csv", "image_ocr", "pdf_ocr"]
 
 
+class RuntimeReadingFocus(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    activity_id: str = Field(min_length=1, max_length=64)
+    focus_id: str = Field(pattern=r"^[a-f0-9]{20}:(paragraphs|steps|example|method):[0-9]{1,4}$")
+
+
 class AcceptRuntimeTurn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -86,6 +93,7 @@ class AcceptRuntimeTurn(BaseModel):
     # 当前学习任务上下文：前端从 runtimeTaskContext 带入，后端校验归属后作为本轮权威范围。
     run_id: str | None = Field(default=None, max_length=64)
     section_uid: str | None = Field(default=None, max_length=160)
+    reading_focus: RuntimeReadingFocus | None = None
     expected_revision: int | None = Field(default=None, ge=0)
     expected_teaching_version: int | None = Field(default=None, ge=0)
 
@@ -93,6 +101,11 @@ class AcceptRuntimeTurn(BaseModel):
     def require_course_or_conversation(self):
         if self.course_id is None and not self.conversation_id:
             raise ValueError("course_id 与 conversation_id 至少提供一个")
+        if self.reading_focus and (
+            not self.run_id or not self.message.strip() or self.material or self.visual_spec or self.example_id
+            or (self.command and self.command.kind != "auto") or self.capability not in (None, "tutor")
+        ):
+            raise ValueError("引用阅读位置需要当前任务和一条解释问题")
         return self
 
 

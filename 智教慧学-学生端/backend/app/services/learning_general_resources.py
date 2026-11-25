@@ -550,6 +550,9 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
             method=method or None,
         )
+        # 仅在留足两道结构不同的验证题时补上首练。已确认只阅读的任务不进入此分支。
+        if untimed and not practice and len(variants) >= 3:
+            needs_rule_practice = True
         if practice or needs_rule_practice:
             excluded = await exposed_rule_variants(db, student, course.course_id)
             excluded.update(item.signature for item in variants)

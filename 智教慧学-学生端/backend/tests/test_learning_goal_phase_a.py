@@ -1363,6 +1363,45 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(checked), 2)
                 self.assertNotIn(seen, checked)
 
+    async def test_formal_reading_and_practice_cover_every_section(self):
+        index = self.load_textbook_snapshot()
+        path = "workspace/conversation"
+        self.assertEqual(len(index.sections), 47)
+        for name, node in index.sections.items():
+            with self.subTest(section=name):
+                result = await self.req(path, dict(course_id=10, request_id=str(uuid4()),
+                                                  message=f"讲讲 {name}，再给我一道题"))
+                transition = await self.req(path + "/transition", dict(course_id=10, turn_id=result["turn"]["id"]))
+                goal = await self.confirm(transition["goal_session"])
+                step = (await self.route(goal))["next_step"]
+                self.assertEqual(step["capability"]["section_uid"], node["uid"])
+                run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+                opened = await self.enter(run)
+                guide = opened["content"]["reading_guide"]
+                self.assertTrue(guide["title"])
+                if visual := guide.get("method_visual"):
+                    self.assertGreaterEqual(len(visual["steps"]), 2)
+                    self.assertEqual(len(guide["method_focus_ids"]), len(visual["steps"]))
+                else:
+                    self.assertGreaterEqual(len(guide["steps"]), 2)
+                self.assertTrue(guide["paragraphs"])
+                self.assertEqual(len({item["id"] for item in guide["steps"] + guide["paragraphs"]}),
+                                 len(guide["steps"] + guide["paragraphs"]))
+                run = await self.ack(opened["run"])
+                while next(item for item in run["activities"] if item["id"] == run["current_activity_id"])["mode"] == "learn":
+                    run = await self.ack((await self.enter(run))["run"])
+                opened = await self.enter(run)
+                run = opened["run"]
+                current = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+                self.assertEqual(current["mode"], "practice")
+                content = opened["content"]
+                warmup = content["practice_warmup"]
+                self.assertIn(warmup["correct"], warmup["options"])
+                self.assertNotEqual(warmup["question"], content["question_description"])
+                self.assertNotIn("question_answer", content)
+                self.assertEqual([item["mode"] for item in run["activities"]].count("independent_check"), 2)
+                await self.req(f"runs/{run['id']}/commands", self.cmd(run, action="end"))
+
     async def test_checkpoint_coaching_repairs_three_topics_and_projects_independent_evidence(self):
         index = self.load_textbook_snapshot()
         graph, _ = textbook_snapshot()
@@ -2214,7 +2253,14 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         step = (await self.route(goal))["next_step"]
         run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
         while next(row for row in run["activities"] if row["id"] == run["current_activity_id"])["mode"] == "learn":
-            run = await self.ack((await self.enter(run))["run"])
+            opened_reading = await self.enter(run)
+            guide = opened_reading["content"]["reading_guide"]
+            frames = guide["example"]["data"]["steps"]
+            self.assertEqual(frames[0]["hole"], 0)
+            self.assertEqual(frames[-1]["array"], [4, 3, 5, 8, 7])
+            self.assertEqual(frames[-1]["pivot_position"], 2)
+            self.assertNotIn("**稳定**", opened_reading["content"]["body"].split("**快速排序**")[0])
+            run = await self.ack(opened_reading["run"])
 
         opened = await self.enter(run)
         run = opened["run"]

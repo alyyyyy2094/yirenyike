@@ -16,7 +16,7 @@ import { useLearningWorkspaceContext } from './workspaceContext'
 
 const ws = useLearningWorkspaceContext()
 const props = defineProps<{ conversation?: boolean }>()
-const emit = defineEmits<{ askCheckpoint: [] }>()
+const emit = defineEmits<{ askCheckpoint: []; askReading: [activityId: string, focusId: string, label: string] }>()
 const {
   currentRun, currentActivity, view, busy, resultLoading, pendingEffects,
   lastResult, resultActivity, diagnosisFocusText, modeLabels, checkCount,
@@ -244,7 +244,9 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
       <template v-if="view && view.activityId === currentActivity.id">
         <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body"
           :example="view.content.worked_example" :guide="view.content.public_guide" :study-points="view.content.study_points"
-          :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter">
+          :reading="view.content.reading_guide"
+          :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter"
+          @ask-reading="(id, label) => emit('askReading', view!.activityId, id, label)">
           <BfsActivitySupport v-if="isBfsTask && currentActivity.mode === 'learn'" />
         </ReadingPane>
         <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" :conversation="conversation" />

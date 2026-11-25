@@ -58,6 +58,7 @@ from app.services.learning_preview_exposure import record_preview_exposure
 from app.services.learning_questions.multistage import grade_question
 from app.services.learning_reviewed_questions import by_section, practice_variants
 from app.services.security import sanitize_assistant_reply, wrap_untrusted
+from app.services.learning_reading_guide import quick_reading_answer
 from app.services.teaching_runtime.capabilities import (
     FREE_TEXT_OPTION,
     get_capability,
@@ -559,6 +560,11 @@ class P4TeachingRuntime(TeachingRuntime):
         turn = await self._turn(state["student_id"], state["turn_id"])
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
         state = await self._sync_task_context(turn, state)
+        if focus := (state.get("task_context") or {}).get("reading_focus"):
+            if (quick_reading_answer(focus, state["message"])
+                    or await self._independent_check(state["student_id"], state["course_id"])):
+                return await self._reading_fallback(state, focus)
+            return await self._coordinator_decision(turn, state)
         if state.get("tool_result") is not None or state.get("expert_result") is not None or state.get("tool_error") is not None:
             if label := (state.get("decision") or {}).get("practice_lookup"):
                 data = state.get("tool_result") or {}
@@ -2208,7 +2214,8 @@ class P4TeachingRuntime(TeachingRuntime):
         remaining = self._remaining(state)
         if remaining["model_calls"] <= 0 or remaining["steps"] < 0:
             return await self._partial_finish(turn, state, "协调者预算")
-        finalize_only = remaining["model_calls"] <= 1
+        focus = (state.get("task_context") or {}).get("reading_focus")
+        finalize_only = remaining["model_calls"] <= 1 or bool(focus)
         teaching = TeachingState.model_validate(state["teaching"])
         message = str(state.get("message") or "")
         if state.get("last_observation") and isinstance(state["last_observation"], dict):
@@ -2222,6 +2229,25 @@ class P4TeachingRuntime(TeachingRuntime):
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None)
         capability = str(state.get("capability") or teaching.capability or "tutor")
         observation = dict(state.get("last_observation") or {})
+        if focus:
+            if independent_check:
+                return await self._reading_fallback(state, focus)
+            prior = await self.db.scalar(select(LearningTurn).where(
+                LearningTurn.stu_id == turn.stu_id,
+                LearningTurn.conversation_id == turn.conversation_id,
+                LearningTurn.revision < turn.revision, LearningTurn.deleted_at.is_(None),
+                LearningTurn.status == "finished",
+            ).order_by(LearningTurn.revision.desc()).limit(1))
+            previous = ((prior.input or {}).get("task_context") or {}).get("reading_focus") if prior else None
+            observation["reading_focus"] = {
+                "label": focus["label"],
+                "excerpt": wrap_untrusted("reading_focus", focus["excerpt"], ref=focus["focus_id"], limit=1800),
+            }
+            if previous == focus:
+                observation["reading_focus"]["previous_question"] = wrap_untrusted(
+                    "previous_question", str((prior.input or {}).get("message") or ""), limit=400)
+                observation["reading_focus"]["previous_answer"] = wrap_untrusted(
+                    "previous_answer", str((prior.result or {}).get("response_text") or ""), limit=900)
         if action := state.get("current_action"):
             observation["current_step"] = {
                 "number": action.get("step_id"),
@@ -2260,6 +2286,9 @@ class P4TeachingRuntime(TeachingRuntime):
             has_material=bool(material_source),
             allow_open_review=allow_open_review,
         )
+        if focus:
+            payload["available_actions"] = []
+            payload["available_experts"] = []
         self._bump(state, "model_calls")
         completed = "\n\n".join(state.get("partial_replies") or [])
         await self._event(turn, "model_started", {"retry": bool(model_attempts), "completed_text": completed[:8000]})
@@ -2276,6 +2305,8 @@ class P4TeachingRuntime(TeachingRuntime):
             else:
                 decision, usage = await self.coordinator.decide(student_id=int(state["student_id"]), payload=payload)
         except CoordinatorError as exc:
+            if focus:
+                return await self._reading_fallback(state, focus)
             if exc.code == "MODEL_UNAVAILABLE":
                 # 瞬时 5xx/超时只重试一次；预算不足或收尾调用保持失败，避免无限重试。
                 if (not finalize_only and model_attempts < 1
@@ -2335,6 +2366,8 @@ class P4TeachingRuntime(TeachingRuntime):
                 finalize_only=finalize_only,
             )
         except CoordinatorError as exc:
+            if focus:
+                return await self._reading_fallback(state, focus)
             if "practice" in str(exc) and "证据" in str(exc):
                 fallback = TeachingDecision(
                     kind="wait", strategy="clarify",

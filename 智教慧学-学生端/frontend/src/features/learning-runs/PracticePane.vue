@@ -5,6 +5,7 @@ import type { ActivityContent, LearningActivity } from '@/api/learningRuns'
 import { useLearningWorkspaceContext } from './workspaceContext'
 import LearningTree from './LearningTree.vue'
 import LearningExampleGraph from './LearningExampleGraph.vue'
+import LearningPrediction from './LearningPrediction.vue'
 
 const props = defineProps<{ activity: LearningActivity; content: ActivityContent; disabled: boolean; verification?: boolean; conversation?: boolean }>()
 const ws = useLearningWorkspaceContext()
@@ -43,6 +44,10 @@ function submit() {
 
 <template>
   <div class="practice-pane">
+    <details v-if="content.practice_warmup && activity.mode === 'practice'" :key="activity.id">
+      <summary>先用另一道小题热身</summary>
+      <LearningPrediction :check="content.practice_warmup" label="热身自测" />
+    </details>
     <p class="question">{{ content.quick_partition_practice?.instructions ?? content.question_description }}</p>
     <div v-if="content.quick_partition_practice" class="partition-array">
       <table aria-label="一趟划分的初始数组">
@@ -106,12 +111,14 @@ function submit() {
       <span class="option-key" aria-hidden="true">{{ option.key }}</span>
       <span>{{ option.text }}</span>
     </label>
-    <p v-if="hint && !conversation" class="ws-note hint"><Lightbulb :size="16" />{{ hint }}</p>
+    <p v-if="hint && (activity.mode === 'practice' || !conversation)" class="ws-note hint"><Lightbulb :size="16" />{{ hint }}</p>
     <div class="ws-actions">
       <button class="ws-btn primary" :disabled="disabled || !(content.answer_fields?.length ? validFields : choice)" @click="submit">
         <Send :size="14" />{{ content.quick_partition_practice ? '提交检查值' : '提交答案' }}
       </button>
-      <button v-if="!conversation" :disabled="disabled" @click="tasks.help">通用提示</button>
+      <button v-if="activity.mode === 'practice' || !conversation" :disabled="disabled" @click="tasks.help">
+        {{ activity.mode === 'practice' ? '看一步提示' : '通用提示' }}
+      </button>
     </div>
     <p v-if="activity.attempt?.assisted" class="ws-muted">已请求过本题帮助，本题记为辅助练习。</p>
     <p v-if="verification" class="ws-muted">使用提示后，本题会作为辅助练习，系统将另选新题验证。</p>

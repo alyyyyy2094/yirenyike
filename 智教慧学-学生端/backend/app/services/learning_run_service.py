@@ -27,6 +27,8 @@ from app.services.learning_inorder_recall import exposed_review_resources
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import exposed_rule_variants, focused_verification_resources, prepare_general
+from app.services.learning_practice_warmups import practice_warmup
+from app.services.learning_reading_guide import reading_body, reading_guide
 from app.services.learning_external_exercises import publish_exercise, queue_deviation
 from app.services.learning_focus_guides import current_study_links, study_review_point
 from app.services.mastery_service import MasteryService
@@ -936,6 +938,8 @@ class LearningRunService:
         # 任何内容发出前，首次曝光事务已经提交；独立题绝不附答案、解析或提示。
         content = {"body": resource.content["body"]} if resource.kind == "material" else {
             "question_description": resource.content["question_description"], "question_options": resource.content["question_options"]}
+        if resource.kind == "material":
+            content.update(body=reading_body(run, resource), reading_guide=reading_guide(run, resource))
         if resource.kind == "material" and (run.planning_input or {}).get("general_method") == "huffman_code":
             from app.services.learning_section_rules import huffman_worked_example
             content["worked_example"] = huffman_worked_example(run.id)
@@ -958,6 +962,10 @@ class LearningRunService:
             content["quick_partition_practice"] = {
                 "values": partition["values"], "instructions": partition["instructions"],
             }
+        if activity.mode == "practice" and (warmup := practice_warmup(run)):
+            if not any(item.mode == "practice" and item.position < activity.position
+                       for item in await self._activities(db, run)):
+                content["practice_warmup"] = warmup
         return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
 
     async def acknowledge(self, db, student, activity_id, body):
@@ -1003,7 +1011,11 @@ class LearningRunService:
             run.version += 1
             self._save_command(db, student, run, "help:" + attempt_id, body, fingerprint)
             await db.commit()
-        return {"run": await self.read(db, student, run.id), "hint": resource.content["hint"]}
+        hint = resource.content["hint"]
+        if resource.review_source == "general-bank-v2026-11-08":
+            # 旧题库的 hint 实际上可能是完整解析，练习中的提示只引导找条件。
+            hint = "先找出题目限定的结构、输入和要求的结果，再用对应规则逐项检查。提交后可以查看完整推导。"
+        return {"run": await self.read(db, student, run.id), "hint": hint}
 
     async def submit(self, db, student, attempt_id, body):
         await self._lock_student(db, student)

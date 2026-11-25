@@ -1,14 +1,15 @@
 """细方法确定性规则：目标路由、规则注册、变式签名与关键算法口径。"""
 import math
 import unittest
-
 from types import SimpleNamespace
 
 from app.schemas.learning_goal import GoalSummary
 from app.services.learning_example_algorithms import linear_probe_trace
 from app.services.learning_general_resources import _merge_textbook_bodies
-from app.services.learning_goal_focus import known_focus_gaps
+from app.services.learning_goal_focus import METHOD_NAMES, known_focus_gaps
 from app.services.learning_goal_plan import build_goal_plan
+from app.services.learning_practice_warmups import practice_warmup
+from app.services.learning_reading_guide import reading_focus, reading_guide
 from app.services.learning_section_rules import (
     _build_max_heap,
     _double_hash_trace,
@@ -132,6 +133,24 @@ class MethodRoutingTests(unittest.TestCase):
 
 
 class MethodRuleTests(unittest.TestCase):
+    def test_each_registered_method_has_a_reading_position_and_distinct_warmup(self):
+        resource = SimpleNamespace(title="公开教材", version="test",
+                                   content={"body": "按当前方法逐步推导。"})
+        for method in METHOD_NAMES:
+            with self.subTest(method=method):
+                run = SimpleNamespace(planning_input={"general_method": method})
+                guide = reading_guide(run, resource)
+                if guide["steps"]:
+                    focus_id = guide["steps"][0]["id"]
+                elif guide.get("method_focus_ids"):
+                    focus_id = guide["method_focus_ids"][0]
+                else:
+                    focus_id = guide["example"]["data"]["steps"][0]["focus_id"]
+                self.assertTrue(reading_focus(guide, focus_id)[1])
+                warmup = practice_warmup(run)
+                self.assertNotIn(warmup["question"], guide["intro"])
+                self.assertIn(warmup["correct"], warmup["options"])
+
     def test_every_method_generates_three_unseen_style_variants(self):
         for _, method, capability, _ in METHOD_CASES:
             with self.subTest(method=method):

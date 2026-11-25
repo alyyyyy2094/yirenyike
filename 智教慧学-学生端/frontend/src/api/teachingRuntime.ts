@@ -54,6 +54,12 @@ export interface RuntimeTaskBinding {
   section_uid?: string | null
   goal?: string
   status?: string
+  reading_focus?: RuntimeReadingFocus & { label: string }
+}
+
+export interface RuntimeReadingFocus {
+  activity_id: string
+  focus_id: string
 }
 
 export interface RuntimeTurnSnapshot {
@@ -333,6 +339,7 @@ export const teachingRuntimeApi = {
     command?: RuntimeCommand
     run_id?: string | null
     section_uid?: string | null
+    reading_focus?: RuntimeReadingFocus
     expected_revision?: number
     expected_teaching_version?: number
   }) => request.post<RuntimeTurnAccepted>(`${endpoint}/turns`, body, { timeout: 20000 }),

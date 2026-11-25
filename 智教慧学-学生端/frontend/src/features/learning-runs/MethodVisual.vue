@@ -97,6 +97,7 @@ function cell(value: unknown) {
         <p v-else class="method-muted">该方法没有独立图示，请以步骤表为准。</p>
       </section>
     </div>
+    <slot name="step-actions" :index="selectedStep" />
     <details v-if="compact && (detail.limitations || detail.boundary_cases.length)" class="method-notes">
       <summary>适用条件</summary>
       <p v-if="detail.limitations">{{ detail.limitations }}</p>

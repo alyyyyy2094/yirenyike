@@ -26,6 +26,7 @@ const {
 } = workspace
 
 const goalEntry = ref<HTMLDetailsElement>()
+const runtimeChatPanel = ref<InstanceType<typeof RuntimeChatPanel>>()
 const canStartChatGoal = computed(() => !currentRun.value && !goalSession.value && !goal.value.trim())
 
 async function prepareBfsVerification() {
@@ -265,6 +266,7 @@ onBeforeUnmount(() => {
       </section>
 
       <RuntimeChatPanel
+        ref="runtimeChatPanel"
         v-if="mobileTab !== 'route'"
         :course-id="courseId"
         :task-context="runtimeTaskContext"
@@ -277,7 +279,7 @@ onBeforeUnmount(() => {
         <div v-if="currentRun || !requestedTask" class="conversation-grid">
           <section class="conversation-thread" aria-label="学习对话">
             <div v-if="currentRun" class="conversation-activity">
-              <ActivityWorkspace />
+              <ActivityWorkspace @ask-reading="(activityId, focusId, label) => runtimeChatPanel?.quoteReading(activityId, focusId, label)" />
             </div>
             <GoalCard v-if="!currentRun && goalSession?.plan" mode="confirm" conversation />
           </section>
