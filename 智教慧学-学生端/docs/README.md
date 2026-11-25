@@ -31,6 +31,8 @@ Agent 预算收尾与工作台接续见[计划](plans/一人一课-Agent预算�
 
 完整体改善的执行主计划见[教学 Agent 重构与全课程交付实施计划](plans/一人一课-教学Agent完整体重构与全课程交付实施计划-2026-11-19.md)：共同协议与框架原型、动态教学和正式任务衔接、全知识点能力建设、故障恢复、分层验收与回退；实施前先读[提 PR 主线衔接记录](engineering/教学Agent重构计划主线衔接记录-2026-11-19.md)，阶段进度见 STATUS。
 
+正式任务三阶段的证据类型、错因定位、阅读到练习返回和复验细化见[正式任务三阶段教学细化计划](plans/一人一课-正式任务三阶段教学细化计划-2026-11-25.md)。
+
 P0/P1 基线与合同（2026-11-19）先读[基线环境](engineering/教学Agent基线与环境记录-2026-11-19.md)、[旧版对照基线](engineering/教学Agent旧版对照基线-2026-11-19.md)和[运行时现状审计](audits/教学Agent运行时现状与缺口-2026-11-19.md)；课程分母见[47 小节覆盖清单](audits/数据结构课程能力覆盖清单-2026-11-19.md)、[机器可读 JSON](engineering/coverage/curriculum-coverage-2026-11-19.json)与[实库快照](engineering/coverage/live-course-snapshot-2026-11-19.json)，持久化设计见[最小方案](audits/教学运行时持久化盘点与最小方案-2026-11-19.md)，跨框架字段与 API 草案见[运行时合同](interfaces/教学Agent运行时合同-2026-11-19.md)，24 例故障场景见[场景清单](engineering/agent-runtime-scenarios-2026-11-19.json)，合同与宿主结果见[验收](verification/教学Agent运行时合同与场景宿主验收-2026-11-19.md)。G0 工程层已放行（远端 main `cf83cbb6`、实库 `047`、服务重启与约定回归通过）；真实模型/浏览器/教师审校仍未验证，只读执行器与场景宿主未接入默认入口。
 
 P2 根运行时选型（2026-11-19）见[选型决策](plans/一人一课-教学Agent根运行时选型决策-2026-11-19.md)与[候选实验验收](verification/教学Agent根运行时候选实验验收-2026-11-19.md)：两候选在同一合同/测试模型/工具下通过等待重启、工具提交后崩溃、取消、迟到结果、并发与事件重放；真实 `deepseek-flash` 工具/流式/JSON/错误/用量已记录。选择 LangGraph 作为唯一生产根运行时（backend 持久编排、agents 单步模型决策）；PydanticAI+DBOS 候选实验代码已在 P8/A804 删除，选型证据与依赖审计保留；依赖与许可证见[审计](engineering/p2/dependency-audit-2026-11-19.json)，原始结果见[场景汇总](engineering/p2/scenario-host-langgraph-2026-11-19.json)与[真实模型](engineering/p2/real-model-2026-11-19.json)。未接默认路由、无迁移、未做 PostgreSQL checkpointer/多实例/浏览器/目标部署。
