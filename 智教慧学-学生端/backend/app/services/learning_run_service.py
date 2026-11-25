@@ -288,8 +288,11 @@ class LearningRunService:
                                "passed": any(row.status == "completed" for row in entries),
                                "first_pass": (bool(first.correct and not first.assisted)
                                               if first and (first.submitted_at or first.assisted) else None)})
-            verification_checks = {"checks": checks,
-                                   "retest": await quick_retest_status(db, run) if run.phase == "verified" else None}
+            verification_checks = {
+                "checks": checks,
+                "retest": await quick_retest_status(db, run) if run.phase == "verified" else None,
+                "fallback_reason": (planning.get("verification_checks") or {}).get("fallback_reason", ""),
+            }
         quick_checks = verification_checks if planning.get("quick_partition_checks") else None
         eligible = {
             activity.id: resource for activity in activities

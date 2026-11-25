@@ -756,7 +756,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         run = await self.ack((await self.enter(run))["run"])
         run = await self.answer((await self.enter(run))["run"], method="shell_sort")
         checks = run["verification_checks"]["checks"]
-        self.assertEqual([item["label"] for item in checks], ["完整推演", "变式迁移"])
+        self.assertEqual([item["label"] for item in checks], ["完整推演", "关键结果迁移"])
         self.assertEqual(len({item["form"] for item in checks}), 2)
         self.assertFalse(any(item["passed"] for item in checks))
         run = await self.answer((await self.enter(run))["run"], method="shell_sort")

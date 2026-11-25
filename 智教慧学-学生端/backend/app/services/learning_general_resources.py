@@ -28,7 +28,7 @@ from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_h
 from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS, boundary_instance, verification_content
-from app.services.learning_two_evidence import evidence_of, form_for_instance, forms_for
+from app.services.learning_two_evidence import evidence_of, plan_forms
 from app.services.learning_verification_rules import (
     VerificationInstance,
     generate_variants,
@@ -371,6 +371,11 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         code += ":practice"
     if focus_label:
         code = f"focus:{instance.signature}:{mode}"
+    if mode == "independent_check" and evidence_form:
+        # 同一变式可能因回退轮换挂到不同证据；把形式纳入资源身份，避免覆盖旧任务。
+        prefix = "focus" if focus_label else "general"
+        digest = sha256(f"{instance.signature}:{evidence_form}".encode()).hexdigest()[:24]
+        code = f"{prefix}:{candidate.capability_id}:e:{digest}"
     if exercise_form:
         adapt_bfs_exercise(instance, content, exercise_form)
     if instance.capability_id == "queue.circular_counter" and mode == "practice":
@@ -554,6 +559,7 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     practice_reserve: LearningResource | None = None
     selected_checks: list[LearningResource] = []
     verification_forms: list[dict] = []
+    fallback_reason = ""
     if verification:
         seed = request_seed or "dry-run"
         practice_form = ("queue_state" if study_focus == "queue" else "next_vertex") if external_bfs else ""
@@ -583,9 +589,11 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                 db, course, candidate, variants.pop(0), method, "practice", focus_label=focus_label,
                 exercise_form=practice_form,
             )]
-        forms = forms_for(candidate.capability_id, method)
+        forms, assignments, fallback_reason = plan_forms(variants, candidate.capability_id, method)
+        if not forms:
+            raise HTTPException(409, "没有足够的未见验证变式，无法组成两项证据")
         for index, item in enumerate(variants):
-            form, label = form_for_instance(forms, item.signature, index)
+            form, label = assignments[index]
             if method == "quick_partition":
                 rule_resources.append(await _rule_resource(
                     db, course, candidate, boundary_instance(item) if form == "bounds" else item,
@@ -609,16 +617,15 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                   and row.content.get("variant_id") not in seen_variants]
         if len(unseen) < len(forms):
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
-        for slot, (form, label) in enumerate(forms):
+        for item in forms:
             resource = next((row for row in unseen
-                             if (evidence_of(row.content) or {}).get("form") == form), None)
+                             if (evidence_of(row.content) or {}).get("form") == item["form"]), None)
             if resource is None:
-                raise HTTPException(409, f"缺少「{label}」的未见验证题")
+                raise HTTPException(409, f"缺少「{item['label']}」的未见验证题")
             selected_checks.append(resource)
         if len({row.id for row in selected_checks}) < len(forms):
             raise HTTPException(409, "两项证据需要不同的未见验证题")
-        verification_forms = [{"form": form, "label": label, "slot": slot}
-                              for slot, (form, label) in enumerate(forms)]
+        verification_forms = forms
 
     resources = [*reading, *practice, *rule_resources] + ([practice_reserve] if practice_reserve else [])
     proposal_resources = [*reading, *practice, *selected_checks]
@@ -636,6 +643,8 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         planning_input["general_method"] = method
     if verification_forms:
         planning_input["verification_checks"] = {"forms": verification_forms}
+        if fallback_reason:
+            planning_input["verification_checks"]["fallback_reason"] = fallback_reason
     if method == "quick_partition" and selected_checks:
         planning_input["quick_partition_checks"] = True
     if practice_reserve:
@@ -710,14 +719,16 @@ async def focused_verification_resources(db, course, run, capability_id, skill, 
         content.update(question_description=question, question_type="Fill_blanks", question_options={},
                        question_answer=str(answer), question_explanation=f"复算后，{label}是 {answer}。",
                        hint=hint, answer_fields=[label], field_input="integer", checkpoint_skill=skill)
+        form_code = ""
         if forms:
             form, form_label = forms[index % len(forms)]
             content["verification_evidence"] = {
                 "form": form, "label": form_label, "slot": index % len(forms),
             }
+            form_code = ":" + sha256(form.encode()).hexdigest()[:4]
         resources.append(await _upsert_resource(
             db, course=course, scope=run.scope,
-            code=f"checkpoint:{capability_id}:{instance.signature}:{skill}",
+            code=f"checkpoint:{capability_id}:{instance.signature}:{skill}{form_code}",
             title=label + " · 独立验证", kind="question", content=content,
             modes=["independent_check"], difficulty=instance.difficulty,
             minutes=3, review_source="general-rule-v1",

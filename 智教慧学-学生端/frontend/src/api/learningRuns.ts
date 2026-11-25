@@ -155,6 +155,7 @@ export interface LearningRun {
   verification_checks?: {
     checks: { form: string; label: string; slot: number; passed: boolean; first_pass: boolean | null }[]
     retest: { status: 'scheduled' | 'due'; due_at: string } | { status: 'passed' | 'needs_practice'; checked_at: string } | null
+    fallback_reason?: string
   }
   quick_partition_checks?: {
     checks: { form: 'partition' | 'bounds'; label: string; passed: boolean; first_pass: boolean | null }[]
