@@ -714,7 +714,7 @@ class P4TeachingRuntime(TeachingRuntime):
             return await self._decision_state(turn, state, decision)
         if (not resume and state.get("capability") == "auto"
                 and turn.conversation_id.startswith("chat-") and _NEXT_PRACTICE.fullmatch(learner_text.strip())
-                and not (state.get("task_context") or {}).get("run_id")
+                and not self._has_started_task(state)
                 and not ((turn.input or {}).get("material") or state.get("visual_spec") or state.get("example_id"))):
             if prior_question := await self._last_graded_chat_practice(turn):
                 replacement = await self._replace_chat_practice(turn, state, prior_question)
@@ -1091,6 +1091,11 @@ class P4TeachingRuntime(TeachingRuntime):
         ),
     }
 
+    @staticmethod
+    def _has_started_task(state: RuntimeGraphState) -> bool:
+        task_context = state.get("task_context") or {}
+        return bool(task_context.get("run_id") and task_context.get("status") in {"active", "paused"})
+
     async def _resolve_capability(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
         """在回合边界确定能力；只在切换时清空 capability_state。"""
         if not settings.TEACHING_RUNTIME_CAPABILITIES_ENABLED:
@@ -1106,16 +1111,17 @@ class P4TeachingRuntime(TeachingRuntime):
         source = str(state.get("capability_source") or "default")
         needs_clarification = False
         route_ms = None
+        has_task = self._has_started_task(state)
+        message = str(state.get("message") or "")
         if requested == "auto":
             current = teaching.capability if (
                 state.get("resume") and teaching.capability not in ("", "auto")) else None
-            has_task = bool((state.get("task_context") or {}).get("run_id"))
             if current is None:
                 await self._event(turn, "route_started")
             route_started = time.monotonic()
             route = await route_capability(
                 student_id=int(state["student_id"]), course_id=int(state["course_id"]),
-                message=str(state.get("message") or ""), current=current,
+                message=message, current=current,
                 has_task=has_task,
                 port=self.capability_router,
                 history=await self._route_history(turn),
@@ -1130,32 +1136,25 @@ class P4TeachingRuntime(TeachingRuntime):
                 self._record_tokens(state, {"prompt_tokens": route.prompt_tokens,
                                             "completion_tokens": route.completion_tokens})
                 teaching = TeachingState.model_validate(state["teaching"])
+            task_blocked = route.capability == "task" and not has_task
             capability = route.capability if route.safe else "tutor"
             # tutor 是安全默认：低置信度/需澄清时不要再弹“选模式”，
             # 让协调者基于上一轮上下文给出具体回答或一个具体追问。
             needs_clarification = (not route.safe) and route.capability != "tutor"
-            if route.needs_clarification and route.clarification:
+            if route.needs_clarification and route.clarification and not task_blocked:
                 needs_clarification = True
                 state["clarification"] = route.clarification
             source = route.source
             reason = route.reason
-            if not state.get("resume"):
-                message = str(state.get("message") or "")
-                wrong_task = (route.capability == "task" and not has_task
-                              and turn.conversation_id.startswith("chat-") and _NEXT_PRACTICE.fullmatch(message.strip()))
-                if wrong_task:
-                    capability, source, reason = "practice", "context", "无正式任务的对话换题"
-                    needs_clarification = False
-                actions = self._ordered_actions(
-                    message, route.actions if route.safe and not wrong_task else (), capability,
-                )
+            if not state.get("resume") and not task_blocked:
+                actions = self._ordered_actions(message, route.actions if route.safe else (), capability)
                 if actions:
                     action, *pending = actions
                     capability = action["capability"]
                     wide = bool(_PLAN_WIDE_HINT.search(message) or (len(actions) == 1 and route.hints_only))
                     state.update(current_action=action, pending_actions=pending, message=action["instruction"],
                                  plan_hints_only=wide, hints_only=wide or bool(action.get("hints_only")))
-                elif route.hints_only and not wrong_task:
+                elif route.hints_only:
                     state["hints_only"] = True
         else:
             try:
@@ -1164,6 +1163,12 @@ class P4TeachingRuntime(TeachingRuntime):
                 capability = "tutor"
                 source = "fallback"
             reason = "显式能力" if source == "explicit" else "默认能力"
+            task_blocked = capability == "task" and not has_task
+        if task_blocked:
+            practice = turn.conversation_id.startswith("chat-") and _NEXT_PRACTICE.fullmatch(message.strip())
+            capability = "practice" if practice else "tutor"
+            source, reason = "context", "当前会话没有已开始的正式任务"
+            needs_clarification = False
         changed = teaching.capability != capability
         if changed:
             set_capability(teaching, capability)
@@ -1324,6 +1329,8 @@ class P4TeachingRuntime(TeachingRuntime):
 
     async def _switch_capability(self, turn, state: RuntimeGraphState,
                                  capability: str) -> RuntimeGraphState:
+        if capability == "task" and not self._has_started_task(state):
+            capability = "tutor"
         teaching = TeachingState.model_validate(state["teaching"])
         set_capability(teaching, capability)
         state["teaching"] = dump_state(teaching)
@@ -2152,14 +2159,11 @@ class P4TeachingRuntime(TeachingRuntime):
 
     def _task_chat(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
         context = dict(state.get("task_context") or {})
-        if not context.get("run_id"):
-            text = "当前没有可操作的正式任务。请先在目标确认/路线页创建任务，或使用“开始学习”。"
-        else:
-            text = (
-                f"当前任务是「{context.get('goal') or '学习任务'}」。"
-                "开始/暂停/继续/结束/换题/提交必须使用正式操作按钮；"
-                "普通聊天不会写任务、作答或掌握度。"
-            )
+        text = (
+            f"当前任务是「{context.get('goal') or '学习任务'}」。"
+            "开始/暂停/继续/结束/换题/提交必须使用正式操作按钮；"
+            "普通聊天不会写任务、作答或掌握度。"
+        )
         return self._finish_with_artifact(state, text, "teaching_response",
                                           {"run_id": context.get("run_id"),
                                            "status": context.get("status")})

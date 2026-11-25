@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from fastapi import Request
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import settings
@@ -14,7 +15,7 @@ from app.core.deps import get_current_user
 from app.main import app
 from app.models import Course, KgGraph, Student
 from app.models.learning_run import LearningRun
-from app.models.teaching_runtime import LearningTurn
+from app.models.teaching_runtime import LearningTurn, LearningTurnEffect
 from app.schemas.teaching_runtime import (
     AcceptRuntimeTurn, CreateRuntimeConversation, ResumeRuntimeWait, RuntimeCommand,
 )
@@ -326,6 +327,35 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(router.calls[-1]["has_task"])
         self.assertEqual(result.capability, "task")
         self.assertIn("正式操作按钮", result.result["response_text"])
+
+    async def test_p5_task_chat_requires_a_started_run(self):
+        from app.services.teaching_runtime.p5.runtime import P5TeachingRuntime
+
+        router = FakeRouter("task")
+        runtime = await self.runtime(router, runtime_class=P5TeachingRuntime)
+        run = await self.db.get(LearningRun, "run-63")
+        run.status, run.phase = "awaiting_confirmation", "ready"
+        await self.db.commit()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        requests = (
+            ("auto", None, None, "现在开始正式任务"),
+            ("auto", run.id, run.node_uid, "把这项正式任务暂停"),
+            ("task", None, None, "结束正式学习"),
+        )
+        for index, (capability, run_id, section_uid, message) in enumerate(requests):
+            with self.subTest(message=message):
+                turn = await self.accept(
+                    runtime, request_id=f"unstarted-task-{index}", conversation_id=chat.id,
+                    capability=capability, run_id=run_id, section_uid=section_uid, message=message,
+                )
+                result = await runtime.run_turn(turn.turn_id, owner="continuity")
+                self.assertEqual(result.capability, "tutor")
+                self.assertIn("讲解完成", result.result["response_text"])
+        self.assertEqual([call["has_task"] for call in router.calls], [False, False])
+        self.assertIsNone(await self.db.scalar(select(LearningTurnEffect.id)))
+        self.assertEqual(list(await self.db.scalars(select(LearningRun.id))), [run.id])
+        await self.db.refresh(run)
+        self.assertEqual(run.status, "awaiting_confirmation")
 
     async def test_replacing_a_pending_simulation_does_not_grade_it(self):
         runtime = await self.runtime(FakeRouter("practice"))
