@@ -4,7 +4,7 @@ import { renderToString } from 'vue/server-renderer'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
 import RuntimeTracePanel from '../RuntimeTracePanel.vue'
 import { summarizeRuntimeTrace } from '../runtimeActivity'
-import type { RuntimeTurnSnapshot } from '@/api/teachingRuntime'
+import { runtimeHttpError, type RuntimeTurnSnapshot } from '@/api/teachingRuntime'
 import {
   capabilityLabel,
   extractRuntimeReply, formalCommandForAction, isEchoedAnswer, runtimeChatCommand, runtimeStatusLabel,
@@ -39,6 +39,19 @@ function snapshot(overrides: Partial<RuntimeTurnSnapshot> = {}): RuntimeTurnSnap
 }
 
 describe('runtime chat adapter', () => {
+  it('preserves the server explanation for a conversation conflict', () => {
+    const error = runtimeHttpError({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: { detail: { code: 'CONFLICT_STALE_REVISION', message: '请先恢复已归档的对话' } },
+      },
+    })
+    expect(error).toMatchObject({
+      status: 409, code: 'CONFLICT_STALE_REVISION', message: '请先恢复已归档的对话',
+    })
+  })
+
   it('renders the weighted AOE graph and highlights a critical activity', async () => {
     const reply = extractRuntimeReply(snapshot({
       artifacts: [{

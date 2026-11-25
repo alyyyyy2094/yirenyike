@@ -257,6 +257,11 @@ class TeachingRuntime:
         ).limit(limit).offset(offset))
         return [RuntimeConversation.model_validate(row) for row in rows]
 
+    async def read_conversation(self, student: int, conversation_id: str) -> RuntimeConversation:
+        row = await self._conversation(student, conversation_id)
+        await self._course(student, int(row.course_id))
+        return RuntimeConversation.model_validate(row)
+
     async def update_conversation(
         self, student: int, conversation_id: str, body: UpdateRuntimeConversation,
     ) -> RuntimeConversation:
