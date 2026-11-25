@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.models.consolidation import ReviewGradeLog, ReviewItem
 from app.services.consolidation_service import CARD_TARGET, LEARNING_RECALL, ReviewService, _utcnow
 from app.services.learning_goal_focus import METHOD_NAMES
-from app.services.learning_verification_rules import generate_variants, instance_content, method_rule_id
+from app.services.learning_verification_rules import generate_variants, has_verification_rule, instance_content, method_rule_id
 
 METHOD_RECALL = "method_recall"
 
@@ -57,6 +57,29 @@ async def schedule_method_recall(db, run, capability_id: str, method: str, *, ve
         ))
 
 
+async def schedule_verification_recall(db, run, capability_id: str, *, title: str = ""):
+    """为没有细方法的知识点安排次日新变式；调用方已持学生行锁。"""
+    binding = ReviewItem.card_meta["verification_run_id"].as_string()
+    existing = (await db.execute(select(ReviewItem.id).where(
+        ReviewItem.stu_id == run.stu_id, ReviewItem.target_type == CARD_TARGET,
+        ReviewItem.card_meta["kind"].as_string() == METHOD_RECALL,
+        ReviewItem.card_meta["course_id"].as_integer() == run.course_id,
+        ReviewItem.card_meta["kg_id"].as_integer() == run.kg_id,
+        ReviewItem.card_meta["node_uid"].as_string() == run.node_uid,
+        binding == run.id,
+    ).limit(1))).scalar_one_or_none()
+    if existing is None:
+        now = _utcnow()
+        meta = dict(kind=METHOD_RECALL, title=f"{title or '本知识点'} · 隔日复验",
+                    verified_at=now.isoformat(), course_id=run.course_id, kg_id=run.kg_id,
+                    node_uid=run.node_uid, capability_id=capability_id, method="", seen=[])
+        meta["verification_run_id"] = run.id
+        db.add(ReviewItem(
+            stu_id=run.stu_id, target_type=CARD_TARGET, interval_days=1, due_date=now + timedelta(days=1),
+            card_meta=meta,
+        ))
+
+
 async def quick_retest_status(db, run):
     item = (await db.execute(select(ReviewItem).where(
         ReviewItem.stu_id == run.stu_id, ReviewItem.target_type == CARD_TARGET,
@@ -86,8 +109,9 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
     capability_id = str(meta.get("capability_id") or "")
     if attempt_id is None:
         if active is None:
-            if not method or not method_rule_id(capability_id, method):
-                raise HTTPException(409, "这张复习卡的方法规则已变化")
+            valid_rule = method_rule_id(capability_id, method) if method else has_verification_rule(capability_id)
+            if not valid_rule:
+                raise HTTPException(409, "这张复习卡的知识点规则已变化")
             excluded = await exposed_rule_variants(db, student, course.course_id)
             excluded.update(str(value) for value in meta.get("seen") or [])
             from app.services.learning_quick_partition_checks import METHOD, boundary_instance
@@ -95,11 +119,11 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
             def suitable(instance):
                 if quick_retest:
                     return f"rule:{boundary_instance(instance).signature}" not in excluded
-                return bool(instance.options) and len(instance.options) == 4
+                return (bool(instance.options) and len(instance.options) == 4) or bool(instance.answer_fields)
 
             try:
                 variant = generate_variants(
-                    capability_id, 1, uuid4().hex, method=method, excluded=excluded,
+                    capability_id, 1, uuid4().hex, method=method or None, excluded=excluded,
                     suitable=suitable,
                 )[0]
             except ValueError:
@@ -112,17 +136,25 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
             await db.commit()
         question = active["content"]
         return dict(attempt_id=active["attempt_id"], question=question["question_description"],
-                    options=question["question_options"])
+                    options=question["question_options"],
+                    answer_fields=question.get("answer_fields"),
+                    field_input=question.get("field_input"))
     if active is None or attempt_id != active["attempt_id"]:
         raise HTTPException(409, "复习题已更新，请重新打开复习卡")
     question = active["content"]
     key = question["question_answer"]
-    correct = answer == key
+    if question.get("answer_fields"):
+        def normalize(value):
+            return ",".join(part.strip() for part in str(value or "").split(","))
+        correct = normalize(answer) == normalize(key)
+    else:
+        correct = answer == key
     rating = "good" if correct else "forget"
     now = _utcnow()
     ReviewService.schedule_rating(item, rating, now)
     receipt = dict(attempt_id=attempt_id, answer=answer, correct=correct,
-                   expected=question["question_options"][key], explanation=question["question_explanation"],
+                   expected=(question.get("question_options") or {}).get(key, key),
+                   explanation=question["question_explanation"],
                    due_date=item.due_date.isoformat())
     meta.update(active=None, receipt=receipt)
     if meta.get("verification_run_id"):

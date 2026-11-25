@@ -28,6 +28,7 @@ from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_h
 from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS, boundary_instance, verification_content
+from app.services.learning_two_evidence import evidence_of, form_for_instance, forms_for
 from app.services.learning_verification_rules import (
     VerificationInstance,
     generate_variants,
@@ -351,8 +352,14 @@ async def _practice_resources(db, course, candidate: TargetCandidate, capability
 
 async def _rule_resource(db, course, candidate: TargetCandidate, instance,
                          method: str = "", mode: str = "independent_check", *, focus_label: str = "",
-                         exercise_form: str = "", quick_check: str = "") -> LearningResource:
+                         exercise_form: str = "", quick_check: str = "",
+                         evidence_form: str = "", evidence_label: str = "",
+                         evidence_slot: int = -1) -> LearningResource:
     content = verification_content(instance, quick_check) if quick_check else instance_content(instance)
+    if mode == "independent_check" and evidence_form:
+        content["verification_evidence"] = {
+            "form": evidence_form, "label": evidence_label, "slot": evidence_slot,
+        }
     suffix = "练习" if mode == "practice" else "验证"
     code = f"general:{candidate.capability_id}:v:{instance.signature}"
     if method:
@@ -465,7 +472,7 @@ async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate,
     try:
         needs_rule_practice = method or focus_id or _section_rule_practice(candidate.capability_id, method)
         quick_check = method == "quick_partition"
-        variants = generate_variants(focus_id or candidate.capability_id, 8 if quick_check else 6, seed,
+        variants = generate_variants(focus_id or candidate.capability_id, 8 if quick_check else 12, seed,
                                      method=method or None, excluded=seen,
                                      minimum=5 if quick_check else 3 if needs_rule_practice else 2)
     except ValueError:
@@ -546,11 +553,12 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     rule_resources: list[LearningResource] = []
     practice_reserve: LearningResource | None = None
     selected_checks: list[LearningResource] = []
+    verification_forms: list[dict] = []
     if verification:
         seed = request_seed or "dry-run"
         practice_form = ("queue_state" if study_focus == "queue" else "next_vertex") if external_bfs else ""
         variants = list(prepared.variants) if prepared else generate_variants(
-            candidate.capability_id, 8 if method == "quick_partition" else 6,
+            candidate.capability_id, 8 if method == "quick_partition" else 12,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
             method=method or None,
         )
@@ -575,18 +583,21 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                 db, course, candidate, variants.pop(0), method, "practice", focus_label=focus_label,
                 exercise_form=practice_form,
             )]
-        if method == "quick_partition":
-            for index, item in enumerate(variants):
-                form = "bounds" if index % 2 else "partition"
+        forms = forms_for(candidate.capability_id, method)
+        for index, item in enumerate(variants):
+            form, label = form_for_instance(forms, item.signature, index)
+            if method == "quick_partition":
                 rule_resources.append(await _rule_resource(
                     db, course, candidate, boundary_instance(item) if form == "bounds" else item,
-                    method, quick_check=form,
+                    method, quick_check=form, evidence_form=form, evidence_label=label,
+                    evidence_slot=index % len(forms),
                 ))
-        else:
-            rule_resources = [await _rule_resource(
-                db, course, candidate, item, method, focus_label=focus_label,
-                exercise_form=("queue_state" if index % 2 == 0 else "visit_order") if external_bfs else "",
-            ) for index, item in enumerate(variants)]
+            else:
+                rule_resources.append(await _rule_resource(
+                    db, course, candidate, item, method, focus_label=focus_label,
+                    exercise_form=(form if method == "bfs" else ""),
+                    evidence_form=form, evidence_label=label, evidence_slot=index % len(forms),
+                ))
         exposed = set((await db.execute(
             select(LearningExposure.resource_id).where(
                 LearningExposure.stu_id == student,
@@ -596,17 +607,18 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         seen_variants = await exposed_rule_variants(db, student, course.course_id) if needs_rule_practice else set()
         unseen = [row for row in rule_resources if row.id not in exposed
                   and row.content.get("variant_id") not in seen_variants]
-        if len(unseen) < 2:
+        if len(unseen) < len(forms):
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
-        if method == "quick_partition":
-            for form in QUICK_CHECK_FORMS:
-                resource = next((row for row in unseen
-                                 if row.content["quick_partition_verification"]["form"] == form), None)
-                if resource is None:
-                    raise HTTPException(409, f"缺少「{QUICK_CHECK_FORMS[form]}」的未见验证题")
-                selected_checks.append(resource)
-        else:
-            selected_checks = unseen[:2]
+        for slot, (form, label) in enumerate(forms):
+            resource = next((row for row in unseen
+                             if (evidence_of(row.content) or {}).get("form") == form), None)
+            if resource is None:
+                raise HTTPException(409, f"缺少「{label}」的未见验证题")
+            selected_checks.append(resource)
+        if len({row.id for row in selected_checks}) < len(forms):
+            raise HTTPException(409, "两项证据需要不同的未见验证题")
+        verification_forms = [{"form": form, "label": label, "slot": slot}
+                              for slot, (form, label) in enumerate(forms)]
 
     resources = [*reading, *practice, *rule_resources] + ([practice_reserve] if practice_reserve else [])
     proposal_resources = [*reading, *practice, *selected_checks]
@@ -622,6 +634,8 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     planning_input = _planning_input(candidate, goal, None if untimed else minutes, policy)
     if method:
         planning_input["general_method"] = method
+    if verification_forms:
+        planning_input["verification_checks"] = {"forms": verification_forms}
     if method == "quick_partition" and selected_checks:
         planning_input["quick_partition_checks"] = True
     if practice_reserve:
@@ -662,7 +676,8 @@ async def exposed_rule_variants(db, student: int, course_id: int, *, except_acti
     return seen
 
 
-async def focused_verification_resources(db, course, run, capability_id, skill, count, reserve):
+async def focused_verification_resources(db, course, run, capability_id, skill, count, reserve,
+                                           forms: list[tuple[str, str]] | None = None):
     """在学生确认补练时冻结同一检查点的新实例，保留额外的独立换题资源。"""
     student, course_id = run.stu_id, run.course_id
     method = CAPABILITY_METHODS[capability_id]
@@ -689,12 +704,17 @@ async def focused_verification_resources(db, course, run, capability_id, skill, 
     except ValueError:
         return []
     resources = []
-    for instance in instances:
+    for index, instance in enumerate(instances):
         question, label, answer, hint = focused_check(method, instance.source["instance"], skill)
         content = instance_content(instance)
         content.update(question_description=question, question_type="Fill_blanks", question_options={},
                        question_answer=str(answer), question_explanation=f"复算后，{label}是 {answer}。",
                        hint=hint, answer_fields=[label], field_input="integer", checkpoint_skill=skill)
+        if forms:
+            form, form_label = forms[index % len(forms)]
+            content["verification_evidence"] = {
+                "form": form, "label": form_label, "slot": index % len(forms),
+            }
         resources.append(await _upsert_resource(
             db, course=course, scope=run.scope,
             code=f"checkpoint:{capability_id}:{instance.signature}:{skill}",

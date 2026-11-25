@@ -120,7 +120,13 @@ export const gradeReviewItem = (id: number, rating: 'forget' | 'hard' | 'good', 
     submission ? { headers: { 'Idempotency-Key': submission.requestId } } : undefined)
 }
 
-export interface RecallQuestion { attempt_id: string; question: string; options: Record<string, string> }
+export interface RecallQuestion {
+  attempt_id: string
+  question: string
+  options: Record<string, string>
+  answer_fields?: string[] | null
+  field_input?: 'integer' | null
+}
 export interface RecallReceipt { attempt_id: string; answer: string; correct: boolean; expected: string; explanation: string; due_date: string }
 export const enterReviewRecall = (id: number): Promise<RecallQuestion> => request.post(`/review/${id}/recall/enter`)
 export const submitReviewRecall = (id: number, attempt_id: string, answer: string): Promise<RecallReceipt> =>
