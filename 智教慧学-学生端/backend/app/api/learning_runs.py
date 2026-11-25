@@ -344,6 +344,11 @@ async def enter(activity_id: str, data: RunCommand, user=Depends(get_current_use
     return await LearningRunService().enter(db, user["id"], activity_id, data)
 
 
+@router.get("/activities/{activity_id}/review")
+async def review_activity(activity_id: str, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await LearningRunService().review_activity(db, user["id"], activity_id)
+
+
 @router.post("/activities/{activity_id}/acknowledge")
 async def acknowledge(activity_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await LearningRunService().acknowledge(db, user["id"], activity_id, data)

@@ -138,7 +138,7 @@ def stack_trace(operations: list[str]) -> list[dict]:
 
 
 def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
-                          scheme: str = "pit") -> list[dict]:
+                          scheme: str = "pit", detailed: bool = False) -> list[dict]:
     """第一趟划分；默认教材挖坑法（基准移到左端）。"""
     if pivot_index < 0 or pivot_index >= len(values):
         raise ValueError("pivot_index 超出数组范围")
@@ -150,30 +150,54 @@ def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
             array[0], array[pivot_index] = array[pivot_index], array[0]
             steps.append({"text": f"把基准 {pivot} 换到左端，数组={array}", "array": array.copy()})
         low, high = 0, len(array) - 1
+        if detailed:
+            def frame(label: str, text: str, hole: int | None) -> None:
+                steps.append(dict(label=label, text=text, low=low, high=high, hole=hole,
+                                  pivot=pivot, array=array.copy()))
+
+            frame("保存枢轴", f"把枢轴 {pivot} 单独保存。左端成为空位，先从右端寻找能填左边的值。", low)
         while low < high:
             while low < high and array[high] >= pivot:
+                if detailed:
+                    frame("右指针继续左移", f"下标 {high} 的 {array[high]} ≥ 枢轴 {pivot}，留在右侧，high 左移。", low)
                 high -= 1
             if low < high:
+                if detailed:
+                    frame("右指针停位", f"下标 {high} 的 {array[high]} < 枢轴 {pivot}，high 停在这里。", low)
                 array[low] = array[high]
-                steps.append({
-                    "text": f"从右向左找到 {array[low]} < 基准 {pivot}，填入左坑 {low}，数组={array}",
-                    "array": array.copy(), "low": low, "high": high,
-                })
+                if detailed:
+                    frame("写回左侧", f"把 {array[low]} 填入下标 {low}，原来的下标 {high} 成为空位。", high)
+                else:
+                    steps.append({
+                        "text": f"从右向左找到 {array[low]} < 基准 {pivot}，填入左坑 {low}，数组={array}",
+                        "array": array.copy(), "low": low, "high": high,
+                    })
                 low += 1
             while low < high and array[low] <= pivot:
+                if detailed:
+                    frame("左指针继续右移", f"下标 {low} 的 {array[low]} ≤ 枢轴 {pivot}，留在左侧，low 右移。", high)
                 low += 1
             if low < high:
+                if detailed:
+                    frame("左指针停位", f"下标 {low} 的 {array[low]} > 枢轴 {pivot}，low 停在这里。", high)
                 array[high] = array[low]
-                steps.append({
-                    "text": f"从左向右找到 {array[high]} > 基准 {pivot}，填入右坑 {high}，数组={array}",
-                    "array": array.copy(), "low": low, "high": high,
-                })
+                if detailed:
+                    frame("写回右侧", f"把 {array[high]} 填入下标 {high}，原来的下标 {low} 成为空位。", low)
+                else:
+                    steps.append({
+                        "text": f"从左向右找到 {array[high]} > 基准 {pivot}，填入右坑 {high}，数组={array}",
+                        "array": array.copy(), "low": low, "high": high,
+                    })
                 high -= 1
         array[low] = pivot
-        steps.append({
-            "text": f"基准 {pivot} 填入位置 {low}，第一趟划分完成，数组={array}",
-            "array": array.copy(), "pivot_position": low,
-        })
+        if detailed:
+            frame("枢轴归位", f"low 和 high 在下标 {low} 相遇。把保存的 {pivot} 放回这里，两侧随后可分别排序。", None)
+            steps[-1]["pivot_position"] = low
+        else:
+            steps.append({
+                "text": f"基准 {pivot} 填入位置 {low}，第一趟划分完成，数组={array}",
+                "array": array.copy(), "pivot_position": low,
+            })
         return steps
     if scheme == "lomuto":
         if pivot_index != len(array) - 1:

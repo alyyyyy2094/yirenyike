@@ -89,6 +89,7 @@ export interface GeneralDiagnosis {
   diagram?: LearningTreeDiagram | null
   path_feedback?: { label: string; chosen: string; expected: string }[]
   checkpoint_deviation?: { label: string; chosen: string; expected: string } | null
+  quick_verification_review?: { missing: string; practice: LearningPrediction }
   assisted: boolean
   method: string
   explanation: string
@@ -105,6 +106,7 @@ export interface LearningActivity {
   answer_format?: 'fields' | 'tree_order' | null
   diagnostic_check?: 'bfs' | 'tree' | null
   checkpoint_method?: CheckpointMethod | null
+  quick_verification_form?: 'partition' | 'bounds' | null
   attempt: LearningReceipt | null
 }
 export interface LearningDecision {
@@ -147,6 +149,10 @@ export interface LearningRun {
   }
   current_activity_id: string | null
   independent_passed: number
+  quick_partition_checks?: {
+    checks: { form: 'partition' | 'bounds'; label: string; passed: boolean; first_pass: boolean | null }[]
+    retest: { status: 'scheduled' | 'due'; due_at: string } | { status: 'passed' | 'needs_practice'; checked_at: string } | null
+  }
   learning_outcome?: {
     method: CheckpointMethod
     last_difficulty: { attempt_id: string; label: string; observation: string } | null
@@ -180,6 +186,14 @@ export interface LearningTreeDiagram {
   nodes: { id: string; label: string }[]
   edges: { from: string; to: string; label: string }[]
 }
+export interface LearningPrediction {
+  question: string
+  options: string[]
+  correct: string
+  explanation: string
+  example?: { algorithm: string; data: Record<string, unknown> }
+}
+
 export interface ActivityContent {
   field_input?: 'integer'
   body?: string
@@ -187,6 +201,21 @@ export interface ActivityContent {
   question_description?: string
   question_options?: string[] | Record<string, string>
   answer_fields?: string[]
+  quick_partition_practice?: { values: number[]; instructions: string }
+  quick_partition_verification?: {
+    form: 'partition' | 'bounds'; values: number[]; label: string; instructions: string; reasons?: Record<string, string>
+  }
+  practice_warmup?: LearningPrediction
+  reading_guide?: {
+    title: string
+    intro: string
+    steps: { id: string; body: string }[]
+    paragraphs: { id: string; body: string }[]
+    example?: { algorithm: string; data: Record<string, unknown> }
+    method_visual?: import('./learningMethods').MethodDetail
+    method_focus_ids?: string[]
+    prediction?: LearningPrediction
+  }
   diagram?: LearningTreeDiagram | null
   external_exercise?: (
     { form: 'next_vertex' | 'queue_state' | 'visit_order'; graph: ExampleGraph; visited: string[] }
@@ -205,6 +234,11 @@ export interface LearningMutationResult {
   explanation?: string
   diagnosis?: GeneralDiagnosis
   can_retry_practice?: boolean
+}
+
+export type LearningActivityReview = { kind: 'reading'; content: ActivityContent } | {
+  kind: 'answer'; receipt: LearningReceipt; content?: ActivityContent; notice?: string;
+  student_answer: string | null; correct_answer?: string | null; explanation?: string;
 }
 
 export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
@@ -749,6 +783,7 @@ export const learningRunsApi = {
   list: (params: { limit?: number; offset?: number; resumable?: boolean } = {}) =>
     request.get<LearningRun[]>('/learning/runs', { params: { summary: true, ...params } }),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
+  review: (id: string) => request.get<LearningActivityReview>(`/learning/activities/${encodeURIComponent(id)}/review`),
   result: (id: string) => request.get<LearningMutationResult>(`/learning/attempts/${encodeURIComponent(id)}/result`),
   explainGeneral: (id: string) => request.post<{ explanation: string; hint: string; method: string; source: Record<string, unknown> }>(
     `/learning/attempts/${encodeURIComponent(id)}/explain`, {}),

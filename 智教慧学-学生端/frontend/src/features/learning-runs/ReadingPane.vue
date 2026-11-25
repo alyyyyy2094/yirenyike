@@ -1,17 +1,28 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { ActivityContent } from '@/api/learningRuns'
 import LearningMarkdown from './LearningMarkdown.vue'
 import LearningTree from './LearningTree.vue'
 import LearningToolPanel from './LearningToolPanel.vue'
 import LearningStudyPointCard from './LearningStudyPointCard.vue'
+import ExampleVisual from './ExampleVisual.vue'
+import MethodVisual from './MethodVisual.vue'
+import LearningPrediction from './LearningPrediction.vue'
 
-defineProps<{
+const props = defineProps<{
   body: string; label: string; disabled: boolean; example?: ActivityContent['worked_example']
   guide?: ActivityContent['public_guide']; studyPoints?: ActivityContent['study_points']
+  reading?: ActivityContent['reading_guide']; review?: boolean
 }>()
-const emit = defineEmits<{ acknowledge: [] }>()
+const emit = defineEmits<{ acknowledge: []; askReading: [id: string, label: string] }>()
 const highlighted = ref('')
+const stepIndex = ref(0)
+const step = computed(() => props.reading?.steps[stepIndex.value])
+
+function paragraphPreview(body: string) {
+  const text = body.replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim()
+  return text.length > 24 ? text.slice(0, 24) + '…' : text
+}
 </script>
 
 <template>
@@ -22,7 +33,45 @@ const highlighted = ref('')
         <LearningStudyPointCard v-for="point in studyPoints" :key="point.id" :point="point" />
       </div>
     </section>
-    <LearningMarkdown :content="body" />
+    <section v-if="reading?.title" class="reading-guide">
+      <h3 v-if="!reading.example">{{ reading.title }}</h3>
+      <p v-if="reading.intro">{{ reading.intro }}</p>
+      <ExampleVisual v-if="reading.example" :algorithm="reading.example.algorithm"
+        :data="reading.example.data" :title="reading.title" compact>
+        <template #step-actions="{ step: frame }">
+          <button v-if="!review && frame?.focus_id" type="button" :disabled="disabled"
+            @click="emit('askReading', frame.focus_id, frame.label)">问这一步</button>
+        </template>
+      </ExampleVisual>
+      <MethodVisual v-else-if="reading.method_visual" :detail="reading.method_visual" compact>
+        <template #step-actions="{ index }">
+          <div v-if="!review && reading.method_focus_ids?.[index]" class="ws-actions">
+            <button type="button" :disabled="disabled"
+              @click="emit('askReading', reading.method_focus_ids[index], `${reading.title} · 第 ${index + 1} 步`)">问这一步</button>
+          </div>
+        </template>
+      </MethodVisual>
+      <template v-else-if="step">
+        <p class="reading-step" aria-live="polite">{{ step.body }}</p>
+        <div class="ws-actions" aria-label="推导步骤">
+          <button type="button" :disabled="stepIndex === 0" @click="stepIndex--">上一步</button>
+          <span>第 {{ stepIndex + 1 }} / {{ reading.steps.length }} 步</span>
+          <button type="button" :disabled="stepIndex + 1 >= reading.steps.length" @click="stepIndex++">下一步</button>
+          <button v-if="!review" type="button" :disabled="disabled"
+            @click="emit('askReading', step.id, `${reading.title} · 第 ${stepIndex + 1} 步`)">问这一步</button>
+        </div>
+      </template>
+      <LearningPrediction v-if="reading.prediction" :check="reading.prediction" label="先预测一步" />
+    </section>
+    <details v-if="reading?.paragraphs.length" class="reading-textbook" :open="!reading.title">
+      <summary>教材原文</summary>
+      <LearningMarkdown :content="body" />
+      <div v-if="!review" class="ws-actions" aria-label="按教材段落提问">
+        <button v-for="(paragraph, index) in reading.paragraphs" :key="paragraph.id" type="button" :disabled="disabled"
+          @click="emit('askReading', paragraph.id, `教材第 ${index + 1} 段`)">问「{{ paragraphPreview(paragraph.body) }}」</button>
+      </div>
+    </details>
+    <LearningMarkdown v-else :content="body" />
     <div v-if="guide" class="diagnosis-block">
       <h3>{{ guide.title }}</h3>
       <p>{{ guide.body }}</p>
@@ -38,9 +87,9 @@ const highlighted = ref('')
       <LearningTree :diagram="example.diagram" :paths="[example.paths[highlighted] || '']" label="哈夫曼编码示例树" />
       <p v-if="highlighted" aria-live="polite">{{ highlighted }}：{{ example.paths[highlighted].split('').join(' → ') }}，编码是 {{ example.paths[highlighted] }}。</p>
     </div>
-    <LearningToolPanel v-if="example" initial-algorithm="huffman" />
+    <LearningToolPanel v-if="example && !review" initial-algorithm="huffman" />
     <slot />
-    <div class="ws-actions">
+    <div v-if="!review" class="ws-actions">
       <button class="ws-btn primary" :disabled="disabled" @click="emit('acknowledge')">{{ label }}</button>
     </div>
   </div>
@@ -50,4 +99,8 @@ const highlighted = ref('')
 .study-points { margin-bottom: 20px; }
 .study-points h3 { margin: 0 0 10px; font-size: 15px; }
 .study-point-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(276px, 100%), 1fr)); gap: 10px; }
+.reading-guide h3 { margin: 0; }
+.reading-guide, .reading-textbook { margin-bottom: 16px; }
+.reading-step { padding: 12px; border-radius: 8px; background: var(--bg-content); }
+.reading-textbook summary { cursor: pointer; margin-bottom: 8px; }
 </style>

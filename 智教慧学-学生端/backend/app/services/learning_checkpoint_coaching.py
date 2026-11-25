@@ -1,8 +1,8 @@
-"""针对循环队列、KMP 与哈希线性探测复算本人回执。"""
+"""复算本人回执中已提交的算法检查值。"""
 from dataclasses import dataclass
 from random import Random
 
-from app.services.learning_example_algorithms import circular_queue_trace, linear_probe_trace
+from app.services.learning_example_algorithms import circular_queue_trace, linear_probe_trace, quick_partition_trace
 from app.services.learning_section_rules import _kmp_next
 
 
@@ -41,6 +41,16 @@ _QUEUE_HINTS = {
     "rear": "核对这次操作是否成功入队。只有成功入队才移动 rear，到表尾后取模回绕。",
     "count": "先判断操作有没有成功。成功入队才加 1，成功出队才减 1，跳过的操作不改 count。",
 }
+_QUICK_PARTITION_RULE = "section.8.3.quick_partition.v1"
+_QUICK_INSTRUCTIONS = (
+    "做一趟教材挖坑法划分。下标从 0 开始，保存首元素为枢轴，high 先从右往左扫描。"
+    "若两指针直接相遇，首次写回的值就是枢轴。"
+)
+_QUICK_CHECKPOINTS = {
+    "high_stop": ("第一次 high 停下的下标", "从右向左找第一个小于枢轴的数。若一直没找到，high 停在 low 的位置。"),
+    "left_fill": ("下标 0 首次写回的值", "先确定 high 停在哪里，再看该位置的原值。两指针直接相遇时放回保存的枢轴。"),
+    "pivot_index": ("枢轴最终归位的下标", "交替填左右两侧的空位，直到 low 和 high 相遇，再把保存的枢轴放回相遇位置。"),
+}
 
 
 @dataclass(frozen=True)
@@ -57,6 +67,8 @@ class CheckpointIssue:
 def checkpoint_method(content):
     source = (content or {}).get("source") or {}
     if source.get("kind") == "verified_variant" and source.get("rule_version") == "v1":
+        if source.get("rule_id") == _QUICK_PARTITION_RULE and content.get("quick_partition_practice"):
+            return "quick_partition"
         return _RULES.get(source.get("rule_id"))
     return None
 
@@ -160,6 +172,48 @@ def _hash_issue(content, answer, instance):
     return None
 
 
+def _quick_values(trace):
+    return (trace[0].get("high", 0), trace[0]["array"][0], trace[-1]["pivot_position"])
+
+
+def _quick_stem(values):
+    return f"数组 [{', '.join(map(str, values))}]。{_QUICK_INSTRUCTIONS}"
+
+
+def adapt_quick_partition_practice(content: dict) -> None:
+    instance = content["source"]["instance"]
+    values = instance["values"]
+    trace = quick_partition_trace(values)
+    if trace[-1]["array"] != instance["result"]:
+        raise ValueError("快排检查点与正式规则的最终序列不一致")
+    content.update(
+        question_description=_quick_stem(values),
+        question_type="Fill_blanks", question_options={}, field_input="integer",
+        answer_fields=[label for label, _ in _QUICK_CHECKPOINTS.values()],
+        question_answer=",".join(map(str, _quick_values(trace))),
+        question_explanation="\n\n".join(step["text"] for step in trace),
+        hint="先保存首元素和左右下标。按 high、low 的顺序推演，最后在两指针相遇处放回枢轴。",
+        quick_partition_practice={"values": list(values), "instructions": _QUICK_INSTRUCTIONS},
+    )
+
+
+def _quick_partition_issue(content, answer, instance):
+    trace = quick_partition_trace(instance["values"])
+    expected_values = _quick_values(trace)
+    values = [int(value) for value in answer.split(",")]
+    if (instance["values"] != content["quick_partition_practice"]["values"]
+            or trace[-1]["array"] != instance["result"] or len(values) != len(expected_values)
+            or [label for label, _ in _QUICK_CHECKPOINTS.values()] != content["answer_fields"]
+            or ",".join(map(str, expected_values)) != content["question_answer"]):
+        raise ValueError("冻结快排题面或答案与复算不一致")
+    for position, (skill, chosen, expected) in enumerate(zip(_QUICK_CHECKPOINTS, values, expected_values), 1):
+        if chosen != expected:
+            label, hint = _QUICK_CHECKPOINTS[skill]
+            return CheckpointIssue(label, skill, f"首个有偏差的检查值是「{label}」，你填了 {chosen}。",
+                                   hint, str(chosen), position, expected)
+    return None
+
+
 def focused_check(method, instance, skill):
     """在同一正式规则实例上选定可验证原检查点的题面和参考值。"""
     if method == "circular_queue" and skill in _QUEUE_HINTS:
@@ -189,7 +243,10 @@ def checkpoint_issue(content, answer):
     method = checkpoint_method(content)
     if not method:
         return None
-    functions = {"circular_queue": _queue_issue, "kmp_next": _kmp_issue, "hash_probe": _hash_issue}
+    functions = {
+        "circular_queue": _queue_issue, "kmp_next": _kmp_issue, "hash_probe": _hash_issue,
+        "quick_partition": _quick_partition_issue,
+    }
     try:
         instance = content["source"]["instance"]
         if skill := content.get("checkpoint_skill"):
@@ -224,6 +281,13 @@ def _checkpoint_question(method, skill, rng):
         index = rng.choice((4, 5)) if skill == "offset" else rng.choice((5, 6, 7))
         return (f"模式串 {pattern}，按教材口径从 1 开始且 next[1]=0。next[{index}] 是多少？",
                 _kmp_next(pattern)[index - 1], range(7))
+    if method == "quick_partition":
+        # 正式题有 6～8 个元素；自测用更短的数组，只核对刚才出错的一项。
+        values = rng.sample(range(10, 90), 5)
+        index = tuple(_QUICK_CHECKPOINTS).index(skill)
+        expected = _quick_values(quick_partition_trace(values))[index]
+        choices = values if skill == "left_fill" else range(len(values))
+        return f"{_quick_stem(values)} 请选择「{_QUICK_CHECKPOINTS[skill][0]}」。", expected, choices
     size = 5
     first = rng.randint(1, 7) * size + (3 if skill == "probe" else 4)
     keys = [first, first + size, first + 2 * size]

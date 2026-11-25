@@ -134,8 +134,11 @@ function activeClass(position: number) {
         </div>
         <div v-else-if="algorithm === 'quick_partition' && arrayValues.length" class="array-visual">
           <span v-for="(value, position) in arrayValues" :key="position" class="array-cell"
-            :class="activeClass(position)">{{ value }}</span>
-          <p>low={{ step?.low ?? '—' }} · high={{ step?.high ?? '—' }}<template v-if="step?.pivot_position != null"> · 基准位置 {{ step.pivot_position }}</template></p>
+            :class="activeClass(position)">
+            <small v-if="step?.pivot != null">{{ position }}</small>
+            {{ position === step?.hole ? '空' : value }}
+          </span>
+          <p><template v-if="step?.pivot != null">枢轴 {{ step.pivot }} · </template>low={{ step?.low ?? '—' }} · high={{ step?.high ?? '—' }}<template v-if="step?.pivot_position != null"> · 基准位置 {{ step.pivot_position }}</template></p>
         </div>
         <div v-else-if="algorithm === 'binary_search'" class="binary-visual">
           <p>区间 [{{ step?.low ?? '—' }}, {{ step?.high ?? '—' }}] · mid={{ step?.mid ?? '—' }} · 比较 {{ step?.value ?? '—' }}</p>
@@ -163,6 +166,7 @@ function activeClass(position: number) {
       <button type="button" :disabled="index === 0" @click="index--">上一步</button>
       <span class="example-step-count">第 {{ index + 1 }} / {{ steps.length }} 步</span>
       <button class="next-step" type="button" :disabled="index + 1 >= steps.length" @click="index++">下一步</button>
+      <slot name="step-actions" :step="step" />
     </div>
   </section>
 </template>
@@ -201,6 +205,7 @@ function activeClass(position: number) {
 .stack-visual p { flex: 1 1 100%; margin: 2px 0 0; color: var(--text-secondary); font-size: 11px; }
 .array-visual { display: flex; flex-wrap: wrap; gap: 4px; }
 .array-cell { min-width: 30px; padding: 5px 7px; border: 1px solid var(--bg-divider); border-radius: 5px; text-align: center; font-size: 12px; }
+.array-cell small { display: block; color: var(--text-secondary); font-size: 10px; }
 .array-cell.low { border-color: var(--color-primary); }
 .array-cell.high { border-color: var(--color-warn, #d08a2e); }
 .array-cell.mid { background: var(--accent-soft); }

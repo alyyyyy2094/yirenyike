@@ -69,6 +69,7 @@ from app.services.teaching_runtime.contracts import (
 )
 from app.services.teaching_runtime.model_step import ModelStepClient, ModelStepDecision
 from app.services.learning_run_service import LearningRunService
+from app.services.learning_reading_guide import quick_reading_answer, reading_focus, reading_guide
 
 TERMINAL_TURN_STATUSES = {"finished", "failed", "cancelled"}
 RUNNABLE_TURN_STATUSES = {"accepted", "running"}
@@ -257,6 +258,11 @@ class TeachingRuntime:
         ).limit(limit).offset(offset))
         return [RuntimeConversation.model_validate(row) for row in rows]
 
+    async def read_conversation(self, student: int, conversation_id: str) -> RuntimeConversation:
+        row = await self._conversation(student, conversation_id)
+        await self._course(student, int(row.course_id))
+        return RuntimeConversation.model_validate(row)
+
     async def update_conversation(
         self, student: int, conversation_id: str, body: UpdateRuntimeConversation,
     ) -> RuntimeConversation:
@@ -422,12 +428,24 @@ class TeachingRuntime:
             actual_section = str(run.node_uid or "")
         if section_uid and actual_section and section_uid != actual_section:
             raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "section_uid 与当前学习任务不一致")
-        return {
+        context = {
             "run_id": str(run.id),
             "section_uid": section_uid or actual_section,
             "goal": str(run.goal or ""),
             "status": str(run.status or ""),
-        }, True
+        }
+        if focus := body.reading_focus:
+            control = LearningRunService()
+            activity = await control._current(self.db, run)
+            if (run.status != "active" or activity is None or activity.id != focus.activity_id
+                    or activity.stu_id != student or activity.mode != "learn" or activity.status != "in_progress"):
+                raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "当前阅读位置已变化，请重新选择")
+            resource = await control._resource(self.db, run, activity)
+            selected = reading_focus(reading_guide(run, resource), focus.focus_id) if resource.kind == "material" else None
+            if selected is None:
+                raise problem(409, ErrorCode.CONFLICT_STALE_REVISION, "阅读段落或演示已更新，请重新选择")
+            context["reading_focus"] = {**focus.model_dump(), "label": selected[0], "excerpt": selected[1]}
+        return context, True
 
     async def accept_turn(self, student: int, body: AcceptRuntimeTurn) -> RuntimeTurnAccepted:
         if body.command is not None and body.command.kind == "formal" \
@@ -457,6 +475,8 @@ class TeachingRuntime:
         payload = body.model_dump(mode="json")
         if body.material is None:
             payload.pop("material", None)
+        if body.reading_focus is None:
+            payload.pop("reading_focus", None)
         payload["course_id"] = course_id
         payload["capability"] = capability
         payload["capability_source"] = capability_source
@@ -495,6 +515,8 @@ class TeachingRuntime:
         payload["task_context_provided"] = task_context_provided
         if body.material is not None:
             payload["display_message"] = f"{body.message}\n\n附件：{body.material.name}"
+        if focus := task_context.get("reading_focus"):
+            payload["display_message"] = f"{body.message}\n\n引用：{focus['label']}"
         if isinstance(context, LearningConversation) and not context.revision and context.title == "新对话":
             context.title = " ".join(body.message.split())[:60] or context.title
 
@@ -1288,9 +1310,22 @@ class TeachingRuntime:
 
     # ------------------------------------------------------------------ 图节点
 
+    async def _reading_fallback(self, state: RuntimeGraphState, focus: dict) -> RuntimeGraphState:
+        if await self._independent_check(state["student_id"], state["course_id"]):
+            text = "当前有未提交的独立验证。可以提交后再继续追问这份资料。"
+        else:
+            text = quick_reading_answer(focus, state["message"]) or (
+                f"可以先对照「{focus['label']}」。\n\n{focus['excerpt']}\n\n详细问答暂时不可用。"
+            )
+        return {**state, "phase": "decided", "decision": {
+            "kind": "finish", "text": text, "artifact_type": "tutoring", "artifact_status": "validated",
+        }}
+
     async def node_decide(self, state: RuntimeGraphState) -> RuntimeGraphState:
         turn = await self._turn(state["student_id"], state["turn_id"])
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
+        if focus := (state.get("task_context") or {}).get("reading_focus"):
+            return await self._reading_fallback(state, focus)
         if state.get("tool_result") is not None:
             return await self._decide_after_tool(state)
         command = state.get("command") or {"kind": "auto", "arguments": {}}

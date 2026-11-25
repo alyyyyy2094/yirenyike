@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import request from '@/utils/request'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
 
@@ -53,6 +54,12 @@ export interface RuntimeTaskBinding {
   section_uid?: string | null
   goal?: string
   status?: string
+  reading_focus?: RuntimeReadingFocus & { label: string }
+}
+
+export interface RuntimeReadingFocus {
+  activity_id: string
+  focus_id: string
 }
 
 export interface RuntimeTurnSnapshot {
@@ -272,21 +279,27 @@ export class RuntimeApiError extends Error {
 
 const endpoint = '/learning/workspace/runtime'
 
-async function detailError(response: Response): Promise<RuntimeApiError> {
+function responseError(status: number, payload: unknown): RuntimeApiError {
+  const detail = payload && typeof payload === 'object' && 'detail' in payload ? payload.detail : payload
   let code = 'INTERNAL'
-  let message = `请求失败（${response.status}）`
-  try {
-    const payload = await response.json()
-    const detail = payload?.detail ?? payload
-    if (typeof detail === 'string') message = detail
-    else if (detail && typeof detail === 'object') {
-      code = String(detail.code ?? code)
-      message = String(detail.message ?? message)
-    }
-  } catch {
-    // 保留状态码兜底文案。
+  let message = `请求失败（${status}）`
+  if (typeof detail === 'string' && detail) message = detail
+  else if (detail && typeof detail === 'object') {
+    if ('code' in detail && typeof detail.code === 'string') code = detail.code
+    if ('message' in detail && typeof detail.message === 'string') message = detail.message
   }
-  return new RuntimeApiError(message, response.status, code)
+  return new RuntimeApiError(message, status, code)
+}
+
+export function runtimeHttpError(error: unknown): RuntimeApiError | null {
+  if (error instanceof RuntimeApiError) return error
+  if (isAxiosError(error) && error.response) return responseError(error.response.status, error.response.data)
+  return null
+}
+
+async function detailError(response: Response): Promise<RuntimeApiError> {
+  const payload: unknown = await response.json().catch(() => undefined)
+  return responseError(response.status, payload)
 }
 
 export interface RuntimeConversation {
@@ -308,6 +321,9 @@ export const teachingRuntimeApi = {
   createConversation: (courseId: number) =>
     request.post<RuntimeConversation>(`${endpoint}/conversations`, { course_id: courseId }),
 
+  conversation: (id: string) =>
+    request.get<RuntimeConversation>(`${endpoint}/conversations/${encodeURIComponent(id)}`),
+
   updateConversation: (id: string, body: { title?: string; archived?: boolean }) =>
     request.patch<RuntimeConversation>(`${endpoint}/conversations/${encodeURIComponent(id)}`, body),
 
@@ -323,6 +339,7 @@ export const teachingRuntimeApi = {
     command?: RuntimeCommand
     run_id?: string | null
     section_uid?: string | null
+    reading_focus?: RuntimeReadingFocus
     expected_revision?: number
     expected_teaching_version?: number
   }) => request.post<RuntimeTurnAccepted>(`${endpoint}/turns`, body, { timeout: 20000 }),

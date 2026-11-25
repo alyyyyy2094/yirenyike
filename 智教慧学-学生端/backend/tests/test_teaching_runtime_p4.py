@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.config import settings
 from app.core.database import Base
 from app.models import Course, KgGraph, Student
-from app.models.learning_run import LearningRun
+from app.models.learning_run import LearningActivity, LearningCatalog, LearningResource, LearningRun
 from app.models.teaching_runtime import LearningExpertCall
-from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand
+from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand, RuntimeReadingFocus
+from app.services.learning_catalog import resource_version
+from app.services.learning_reading_guide import reading_guide
 from app.services.teaching_runtime.p4.coordinator import CoordinatorError, student_reply_prefix, validate_decision
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
@@ -520,6 +522,68 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
             and event["data"].get("kind") == "task_context_reset"
             for event in page.events
         ))
+
+    async def test_reading_focus_keeps_the_exact_frame_and_followup_without_consuming_wait(self):
+        runtime = await self.runtime([
+            {"kind": "wait", "strategy": "clarify",
+             "wait": {"kind": "clarification", "prompt": "用什么例子继续？", "allow_free_text": True}},
+            {"kind": "finish", "strategy": "finish", "reply": "按这一帧的比较条件继续解释。"},
+        ])
+        unrelated = await self.accept(runtime, "reading-existing-wait", "继续")
+        waiting = await runtime.run_turn(unrelated.turn_id, owner="p4-test")
+        self.assertEqual(waiting.status.value, "waiting")
+        self.coordinator.payloads.clear()
+        await self.seed_run("run-83", "section-83", goal="快速排序第一次划分")
+        run = await self.db.get(LearningRun, "run-83")
+        run.planning_input = {"general_method": "quick_partition", "target": {"section_name": "8.3 交换排序"}}
+        resource = LearningResource(
+            id="reading-83", course_id=10, code="preview-reading", scope="node:section-83",
+            title="8.3 交换排序 · 主教材", kind="material", content={"body": "**快速排序**：选枢轴后划分。"},
+            modes=["learn"], estimated_minutes=4, reviewed=True, review_source="fixture",
+        )
+        resource.version = resource_version(resource)
+        self.db.add(LearningCatalog(course_id=10, kg_id=20, node_name="8.3 交换排序", node_uid="section-83"))
+        self.db.add(resource)
+        self.db.add(LearningActivity(id="activity-83", stu_id=101, run_id=run.id, position=0,
+                                     resource_id=resource.id, resource_version=resource.version,
+                                     mode="learn", status="in_progress"))
+        await self.db.commit()
+        frames = reading_guide(run, resource)["example"]["data"]["steps"]
+        stop = next(frame for frame in frames if frame["label"] == "右指针停位")
+        ending = frames[-1]
+
+        def request(index, frame, question):
+            return AcceptRuntimeTurn(
+                course_id=10, request_id=f"reading-frame-{index}", run_id=run.id, section_uid="section-83",
+                message=question, capability="tutor",
+                reading_focus=RuntimeReadingFocus(activity_id="activity-83", focus_id=frame["focus_id"]),
+            )
+
+        for index, frame, expected in [(0, stop, "4 < 枢轴 5"), (1, ending, "相遇")]:
+            accepted = await runtime.accept_turn(101, request(index, frame, "为什么停这里？"))
+            done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+            self.assertEqual(done.status.value, "finished", done.result)
+            self.assertIn(expected, done.result["text"])
+            self.assertEqual(done.task_context["reading_focus"]["focus_id"], frame["focus_id"])
+        self.assertEqual(self.coordinator.payloads, [])
+        followup = await runtime.accept_turn(101, request(2, ending, "左边是否已经有序？"))
+        await runtime.run_turn(followup.turn_id, owner="p4-test")
+        payload = self.coordinator.payloads[0]
+        self.assertEqual(payload["available_actions"], [])
+        context = payload["last_observation"]["reading_focus"]
+        self.assertIn("相遇", context["excerpt"])
+        self.assertIn("为什么停这里", context["previous_question"])
+        self.assertNotIn("4 < 枢轴 5", context["previous_answer"])
+        with self.assertRaises(HTTPException) as foreign:
+            await runtime.accept_turn(102, request(3, ending, "为什么停这里？"))
+        self.assertEqual(foreign.exception.status_code, 404)
+        stale = request(4, {"focus_id": "0" * 20 + ":example:0"}, "为什么停这里？")
+        with self.assertRaises(HTTPException) as changed:
+            await runtime.accept_turn(101, stale)
+        self.assertEqual(changed.exception.status_code, 409)
+        still_waiting = await runtime.snapshot(101, unrelated.turn_id)
+        self.assertEqual(still_waiting.wait.status.value, "open")
+        self.assertEqual(run.version, 1)
 
     async def test_no_task_context_clears_previous_task_state(self):
         runtime = await self.runtime([])

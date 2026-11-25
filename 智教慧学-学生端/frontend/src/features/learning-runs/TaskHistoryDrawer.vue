@@ -4,6 +4,7 @@ import { RefreshCw, Trash2, X } from 'lucide-vue-next'
 import type { LearningRun } from '@/api/learningRuns'
 import { useLearningWorkspaceContext } from './workspaceContext'
 
+const emit = defineEmits<{ review: [run: LearningRun] }>()
 const ws = useLearningWorkspaceContext()
 const {
   currentRun, runs, visibleRuns, finished, statusLabel, checkCount, tasks, loading, busy,
@@ -140,6 +141,7 @@ onBeforeUnmount(() => document.removeEventListener('click', closeMenu))
             </button>
             <div v-if="menuFor === run.id" class="ws-task-popover" role="menu">
               <button role="menuitem" @click.stop="openRun(run)">打开任务</button>
+              <button role="menuitem" @click.stop="emit('review', run)">回看步骤</button>
               <button v-if="deletable(run)" role="menuitem" class="danger" @click.stop="startDelete(run)">
                 彻底删除
               </button>

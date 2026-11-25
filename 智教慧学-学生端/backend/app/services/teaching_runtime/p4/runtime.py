@@ -58,6 +58,7 @@ from app.services.learning_preview_exposure import record_preview_exposure
 from app.services.learning_questions.multistage import grade_question
 from app.services.learning_reviewed_questions import by_section, practice_variants
 from app.services.security import sanitize_assistant_reply, wrap_untrusted
+from app.services.learning_reading_guide import quick_reading_answer
 from app.services.teaching_runtime.capabilities import (
     FREE_TEXT_OPTION,
     get_capability,
@@ -142,7 +143,13 @@ _CRITICAL_PATH_GUIDE = (
 _DRAW_REQUEST = re.compile(r"画.{0,8}图|绘图|图示|有向图|带权图|AOE\s*网", re.I)
 _DRAW_ACTION = re.compile(r"画[^，,。！？；]{0,18}图|绘图|图示|演示.{0,10}(?:拓扑|关键路径)|(?:拓扑|关键路径).{0,10}演示")
 _TOPIC_SWITCH = re.compile(r"^(?:那[就，, ]*)?(?:换成|换到|改练|改成|换个知识点)")
-_NEXT_PRACTICE = re.compile(r"(?:再来|换|随机(?:来|出)?)(?:一)?道(?:题|练习)?[。！!？?]*")
+_NEXT_PRACTICE = re.compile(
+    r"(?:(?:这|那)(?:一)?道题(?:目)?(?:不太好|不合适|太难了?|太简单了?)[，,。！! ]+)?"
+    r"(?:那[就，, ]*)?(?:能不能|能否|能|可以|请|麻烦)?\s*(?:帮我|给我)?\s*"
+    r"(?:(?:再)?换(?:一?道(?:题|练习)?|个(?:题目?|练习)|一?题)|"
+    r"(?:再来|随机(?:来|出)?)(?:一)?道(?:题|练习)?)"
+    r"(?:吗|吧|呢)?[。！!？?]*"
+)
 _TOPIC_CONTINUATION = re.compile(
     r"(?:能|可以|请)?(?:给我?|来|出|换|做|练|再来|随机来|随机出)(?:一)?道(?:题|练习)?(?:吗|吧|呢)?[？?。！!]*"
 )
@@ -400,7 +407,7 @@ class P4TeachingRuntime(TeachingRuntime):
             and not run_id and not teaching.run_id
             and teaching.goal.status != "confirmed"
             and not (_FOLLOWUP.search(message) or _FOLLOWUP_REFERENCE.search(message)
-                     or _TOPIC_CONTINUATION.fullmatch(message))
+                     or _TOPIC_CONTINUATION.fullmatch(message) or _NEXT_PRACTICE.fullmatch(message))
         )
         reset = False
         if run_id:
@@ -553,6 +560,11 @@ class P4TeachingRuntime(TeachingRuntime):
         turn = await self._turn(state["student_id"], state["turn_id"])
         await self._ensure_not_cancelled(turn, int(state.get("generation", 0)))
         state = await self._sync_task_context(turn, state)
+        if focus := (state.get("task_context") or {}).get("reading_focus"):
+            if (quick_reading_answer(focus, state["message"])
+                    or await self._independent_check(state["student_id"], state["course_id"])):
+                return await self._reading_fallback(state, focus)
+            return await self._coordinator_decision(turn, state)
         if state.get("tool_result") is not None or state.get("expert_result") is not None or state.get("tool_error") is not None:
             if label := (state.get("decision") or {}).get("practice_lookup"):
                 data = state.get("tool_result") or {}
@@ -626,6 +638,11 @@ class P4TeachingRuntime(TeachingRuntime):
                 return await self._keep_plan_wait(
                     turn, state, wait_payload, "只能在这里修改尚未开始的步骤，当前等待内容已保留。",
                 )
+        if (resume and resume_selected in {"", FREE_TEXT_OPTION}
+                and turn.conversation_id.startswith("chat-") and _NEXT_PRACTICE.fullmatch(learner_text.strip())):
+            replacement = await self._replace_chat_practice(turn, state, wait_payload)
+            if replacement is not None:
+                return replacement
         if resume and wait_payload.get("bfs_coaching"):
             return await self._resume_bfs_coaching(turn, state, resume, wait_payload["bfs_coaching"])
         if resume and wait_payload.get("reviewed_id"):
@@ -701,6 +718,14 @@ class P4TeachingRuntime(TeachingRuntime):
         if kind != "auto":
             decision = self._tool_decision(kind, dict(command.get("arguments") or {}), state)
             return await self._decision_state(turn, state, decision)
+        if (not resume and state.get("capability") == "auto"
+                and turn.conversation_id.startswith("chat-") and _NEXT_PRACTICE.fullmatch(learner_text.strip())
+                and not self._has_started_task(state)
+                and not ((turn.input or {}).get("material") or state.get("visual_spec") or state.get("example_id"))):
+            if prior_question := await self._last_graded_chat_practice(turn):
+                replacement = await self._replace_chat_practice(turn, state, prior_question)
+                if replacement is not None:
+                    return replacement
         state = await self._ensure_goal_scope(turn, state)
         state = await self._resolve_capability(turn, state)
         capability = str(state.get("capability") or "tutor")
@@ -917,6 +942,22 @@ class P4TeachingRuntime(TeachingRuntime):
                 history.append(f"助教：{result}")
         return history
 
+    async def _last_graded_chat_practice(self, turn) -> dict[str, Any]:
+        """只绑定紧邻的带练判分回合，避免把换题请求挂到更早的主题。"""
+        prior = await self.db.scalar(select(LearningTurn).where(
+            LearningTurn.stu_id == turn.stu_id, LearningTurn.conversation_id == turn.conversation_id,
+            LearningTurn.revision < turn.revision, LearningTurn.deleted_at.is_(None),
+        ).order_by(LearningTurn.revision.desc()).limit(1))
+        if prior is None or prior.kind != "resume" or prior.status != "finished":
+            return {}
+        for artifact in (prior.result or {}).get("artifacts", []):
+            data = artifact.get("data") or {}
+            if ((artifact.get("type") == "practice_feedback" and type(data.get("correct")) is bool)
+                    or (artifact.get("type") == "simulate_example"
+                        and type((data.get("feedback") or {}).get("correct")) is bool)):
+                return (prior.input or {}).get("wait_payload") or {}
+        return {}
+
     async def _decide_after_observation(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
         if (state.get("decision") or {}).get("name") == "review_open_answer" and state.get("tool_result"):
             return self._finish_explicit(state)
@@ -1056,6 +1097,11 @@ class P4TeachingRuntime(TeachingRuntime):
         ),
     }
 
+    @staticmethod
+    def _has_started_task(state: RuntimeGraphState) -> bool:
+        task_context = state.get("task_context") or {}
+        return bool(task_context.get("run_id") and task_context.get("status") in {"active", "paused"})
+
     async def _resolve_capability(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
         """在回合边界确定能力；只在切换时清空 capability_state。"""
         if not settings.TEACHING_RUNTIME_CAPABILITIES_ENABLED:
@@ -1071,6 +1117,8 @@ class P4TeachingRuntime(TeachingRuntime):
         source = str(state.get("capability_source") or "default")
         needs_clarification = False
         route_ms = None
+        has_task = self._has_started_task(state)
+        message = str(state.get("message") or "")
         if requested == "auto":
             current = teaching.capability if (
                 state.get("resume") and teaching.capability not in ("", "auto")) else None
@@ -1079,8 +1127,8 @@ class P4TeachingRuntime(TeachingRuntime):
             route_started = time.monotonic()
             route = await route_capability(
                 student_id=int(state["student_id"]), course_id=int(state["course_id"]),
-                message=str(state.get("message") or ""), current=current,
-                has_task=bool((state.get("task_context") or {}).get("run_id")),
+                message=message, current=current,
+                has_task=has_task,
                 port=self.capability_router,
                 history=await self._route_history(turn),
                 current_example=teaching.example_arguments or None,
@@ -1094,17 +1142,17 @@ class P4TeachingRuntime(TeachingRuntime):
                 self._record_tokens(state, {"prompt_tokens": route.prompt_tokens,
                                             "completion_tokens": route.completion_tokens})
                 teaching = TeachingState.model_validate(state["teaching"])
+            task_blocked = route.capability == "task" and not has_task
             capability = route.capability if route.safe else "tutor"
             # tutor 是安全默认：低置信度/需澄清时不要再弹“选模式”，
             # 让协调者基于上一轮上下文给出具体回答或一个具体追问。
             needs_clarification = (not route.safe) and route.capability != "tutor"
-            if route.needs_clarification and route.clarification:
+            if route.needs_clarification and route.clarification and not task_blocked:
                 needs_clarification = True
                 state["clarification"] = route.clarification
             source = route.source
             reason = route.reason
-            if not state.get("resume"):
-                message = str(state.get("message") or "")
+            if not state.get("resume") and not task_blocked:
                 actions = self._ordered_actions(message, route.actions if route.safe else (), capability)
                 if actions:
                     action, *pending = actions
@@ -1121,6 +1169,12 @@ class P4TeachingRuntime(TeachingRuntime):
                 capability = "tutor"
                 source = "fallback"
             reason = "显式能力" if source == "explicit" else "默认能力"
+            task_blocked = capability == "task" and not has_task
+        if task_blocked:
+            practice = turn.conversation_id.startswith("chat-") and _NEXT_PRACTICE.fullmatch(message.strip())
+            capability = "practice" if practice else "tutor"
+            source, reason = "context", "当前会话没有已开始的正式任务"
+            needs_clarification = False
         changed = teaching.capability != capability
         if changed:
             set_capability(teaching, capability)
@@ -1281,6 +1335,8 @@ class P4TeachingRuntime(TeachingRuntime):
 
     async def _switch_capability(self, turn, state: RuntimeGraphState,
                                  capability: str) -> RuntimeGraphState:
+        if capability == "task" and not self._has_started_task(state):
+            capability = "tutor"
         teaching = TeachingState.model_validate(state["teaching"])
         set_capability(teaching, capability)
         state["teaching"] = dump_state(teaching)
@@ -1518,6 +1574,32 @@ class P4TeachingRuntime(TeachingRuntime):
                              "reviewed_method": question.method},
             "options": options[:4], "allow_free_text": True, "free_text_label": "输入作答或请求提示",
         })
+
+    async def _replace_chat_practice(self, turn, state, question: dict[str, Any]) -> RuntimeGraphState | None:
+        reviewed = bool(question.get("reviewed_id") and question.get("section_code"))
+        algorithm = (question.get("arguments") or {}).get("algorithm")
+        simulated = bool(question.get("tool") == "simulate_example"
+                         and question.get("missing") == ["prediction"] and algorithm)
+        if not (reviewed or simulated):
+            return None
+        if await self._independent_check(turn.stu_id, state["course_id"]):
+            return self._finish_with_artifact(
+                state, "先完成当前的独立验证题，再回到带练。", "teaching_response", {},
+            )
+        state = await self._switch_capability(turn, state, "practice")
+        if reviewed:
+            return await self._reviewed_practice(
+                turn, state, question["section_code"], method=question.get("reviewed_method") or "",
+            )
+        old_example = question.get("example_id")
+        candidate = select_example(
+            algorithm=algorithm, capability="practice", exclude=[old_example] if old_example else (),
+        )
+        if candidate is not None and candidate.id != old_example:
+            return await self._practice_from_example(turn, state, candidate)
+        if section := METHOD_SECTION.get(algorithm):
+            return await self._reviewed_practice(turn, state, section, method=algorithm)
+        return await self._practice_source_fallback(turn, state, {"method": algorithm})
 
     async def _resume_reviewed_question(self, turn, state: RuntimeGraphState, resume, payload) -> RuntimeGraphState:
         if await self._independent_check(turn.stu_id, state["course_id"]):
@@ -2083,14 +2165,11 @@ class P4TeachingRuntime(TeachingRuntime):
 
     def _task_chat(self, turn, state: RuntimeGraphState) -> RuntimeGraphState:
         context = dict(state.get("task_context") or {})
-        if not context.get("run_id"):
-            text = "当前没有可操作的正式任务。请先在目标确认/路线页创建任务，或使用“开始学习”。"
-        else:
-            text = (
-                f"当前任务是「{context.get('goal') or '学习任务'}」。"
-                "开始/暂停/继续/结束/换题/提交必须使用正式操作按钮；"
-                "普通聊天不会写任务、作答或掌握度。"
-            )
+        text = (
+            f"当前任务是「{context.get('goal') or '学习任务'}」。"
+            "开始/暂停/继续/结束/换题/提交必须使用正式操作按钮；"
+            "普通聊天不会写任务、作答或掌握度。"
+        )
         return self._finish_with_artifact(state, text, "teaching_response",
                                           {"run_id": context.get("run_id"),
                                            "status": context.get("status")})
@@ -2135,7 +2214,8 @@ class P4TeachingRuntime(TeachingRuntime):
         remaining = self._remaining(state)
         if remaining["model_calls"] <= 0 or remaining["steps"] < 0:
             return await self._partial_finish(turn, state, "协调者预算")
-        finalize_only = remaining["model_calls"] <= 1
+        focus = (state.get("task_context") or {}).get("reading_focus")
+        finalize_only = remaining["model_calls"] <= 1 or bool(focus)
         teaching = TeachingState.model_validate(state["teaching"])
         message = str(state.get("message") or "")
         if state.get("last_observation") and isinstance(state["last_observation"], dict):
@@ -2149,6 +2229,25 @@ class P4TeachingRuntime(TeachingRuntime):
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None)
         capability = str(state.get("capability") or teaching.capability or "tutor")
         observation = dict(state.get("last_observation") or {})
+        if focus:
+            if independent_check:
+                return await self._reading_fallback(state, focus)
+            prior = await self.db.scalar(select(LearningTurn).where(
+                LearningTurn.stu_id == turn.stu_id,
+                LearningTurn.conversation_id == turn.conversation_id,
+                LearningTurn.revision < turn.revision, LearningTurn.deleted_at.is_(None),
+                LearningTurn.status == "finished",
+            ).order_by(LearningTurn.revision.desc()).limit(1))
+            previous = ((prior.input or {}).get("task_context") or {}).get("reading_focus") if prior else None
+            observation["reading_focus"] = {
+                "label": focus["label"],
+                "excerpt": wrap_untrusted("reading_focus", focus["excerpt"], ref=focus["focus_id"], limit=1800),
+            }
+            if previous == focus:
+                observation["reading_focus"]["previous_question"] = wrap_untrusted(
+                    "previous_question", str((prior.input or {}).get("message") or ""), limit=400)
+                observation["reading_focus"]["previous_answer"] = wrap_untrusted(
+                    "previous_answer", str((prior.result or {}).get("response_text") or ""), limit=900)
         if action := state.get("current_action"):
             observation["current_step"] = {
                 "number": action.get("step_id"),
@@ -2187,6 +2286,9 @@ class P4TeachingRuntime(TeachingRuntime):
             has_material=bool(material_source),
             allow_open_review=allow_open_review,
         )
+        if focus:
+            payload["available_actions"] = []
+            payload["available_experts"] = []
         self._bump(state, "model_calls")
         completed = "\n\n".join(state.get("partial_replies") or [])
         await self._event(turn, "model_started", {"retry": bool(model_attempts), "completed_text": completed[:8000]})
@@ -2203,6 +2305,8 @@ class P4TeachingRuntime(TeachingRuntime):
             else:
                 decision, usage = await self.coordinator.decide(student_id=int(state["student_id"]), payload=payload)
         except CoordinatorError as exc:
+            if focus:
+                return await self._reading_fallback(state, focus)
             if exc.code == "MODEL_UNAVAILABLE":
                 # 瞬时 5xx/超时只重试一次；预算不足或收尾调用保持失败，避免无限重试。
                 if (not finalize_only and model_attempts < 1
@@ -2262,6 +2366,8 @@ class P4TeachingRuntime(TeachingRuntime):
                 finalize_only=finalize_only,
             )
         except CoordinatorError as exc:
+            if focus:
+                return await self._reading_fallback(state, focus)
             if "practice" in str(exc) and "证据" in str(exc):
                 fallback = TeachingDecision(
                     kind="wait", strategy="clarify",

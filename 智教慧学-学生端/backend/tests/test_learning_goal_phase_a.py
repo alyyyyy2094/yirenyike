@@ -20,7 +20,7 @@ from app.core.deps import get_current_user
 from app.main import app
 from app.models.document_chunk import DocumentChunkRow
 from app.models.consolidation import ReviewGradeLog, ReviewItem
-from app.models.learning_run import (LearningAttempt, LearningCoachingTurn, LearningDiagnosis, LearningDiscussionTurn,
+from app.models.learning_run import (LearningAttempt, LearningCoachingTurn, LearningDiagnosis, LearningDiscussionTurn, LearningExposure,
                                      LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun,
                                      LearningWorkspaceContext)
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
@@ -1363,6 +1363,45 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(checked), 2)
                 self.assertNotIn(seen, checked)
 
+    async def test_formal_reading_and_practice_cover_every_section(self):
+        index = self.load_textbook_snapshot()
+        path = "workspace/conversation"
+        self.assertEqual(len(index.sections), 47)
+        for name, node in index.sections.items():
+            with self.subTest(section=name):
+                result = await self.req(path, dict(course_id=10, request_id=str(uuid4()),
+                                                  message=f"讲讲 {name}，再给我一道题"))
+                transition = await self.req(path + "/transition", dict(course_id=10, turn_id=result["turn"]["id"]))
+                goal = await self.confirm(transition["goal_session"])
+                step = (await self.route(goal))["next_step"]
+                self.assertEqual(step["capability"]["section_uid"], node["uid"])
+                run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+                opened = await self.enter(run)
+                guide = opened["content"]["reading_guide"]
+                self.assertTrue(guide["title"])
+                if visual := guide.get("method_visual"):
+                    self.assertGreaterEqual(len(visual["steps"]), 2)
+                    self.assertEqual(len(guide["method_focus_ids"]), len(visual["steps"]))
+                else:
+                    self.assertGreaterEqual(len(guide["steps"]), 2)
+                self.assertTrue(guide["paragraphs"])
+                self.assertEqual(len({item["id"] for item in guide["steps"] + guide["paragraphs"]}),
+                                 len(guide["steps"] + guide["paragraphs"]))
+                run = await self.ack(opened["run"])
+                while next(item for item in run["activities"] if item["id"] == run["current_activity_id"])["mode"] == "learn":
+                    run = await self.ack((await self.enter(run))["run"])
+                opened = await self.enter(run)
+                run = opened["run"]
+                current = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+                self.assertEqual(current["mode"], "practice")
+                content = opened["content"]
+                warmup = content["practice_warmup"]
+                self.assertIn(warmup["correct"], warmup["options"])
+                self.assertNotEqual(warmup["question"], content["question_description"])
+                self.assertNotIn("question_answer", content)
+                self.assertEqual([item["mode"] for item in run["activities"]].count("independent_check"), 2)
+                await self.req(f"runs/{run['id']}/commands", self.cmd(run, action="end"))
+
     async def test_checkpoint_coaching_repairs_three_topics_and_projects_independent_evidence(self):
         index = self.load_textbook_snapshot()
         graph, _ = textbook_snapshot()
@@ -2207,6 +2246,159 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         later = next(step for step in route["steps"]
                      if step["action_option_id"] == "tree.huffman_wpl:huffman_code")
         await self.req("runs", self.create_body(second, later), 409)
+
+    async def test_quick_partition_pilot_practises_checkpoints_then_verifies_whole_partition(self):
+        self.load_textbook_snapshot()
+        goal = await self.confirm(await self.goal("我想练快速排序的第一次划分"))
+        step = (await self.route(goal))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+        reading_id = run["current_activity_id"]
+        await self.req(f"activities/{reading_id}/review", status=409)
+        while next(row for row in run["activities"] if row["id"] == run["current_activity_id"])["mode"] == "learn":
+            opened_reading = await self.enter(run)
+            guide = opened_reading["content"]["reading_guide"]
+            frames = guide["example"]["data"]["steps"]
+            self.assertEqual(frames[0]["hole"], 0)
+            self.assertEqual(frames[-1]["array"], [4, 3, 5, 8, 7])
+            self.assertEqual(frames[-1]["pivot_position"], 2)
+            self.assertNotIn("**稳定**", opened_reading["content"]["body"].split("**快速排序**")[0])
+            run = await self.ack(opened_reading["run"])
+            activity_id = opened_reading["run"]["current_activity_id"]
+            exposures = self.session.query(LearningExposure).count()
+            review = await self.req(f"activities/{activity_id}/review")
+            self.assertEqual(review, {"kind": "reading", "content": opened_reading["content"]})
+            self.assertEqual(self.session.query(LearningExposure).count(), exposures)
+            self.assertEqual((await self.req(f"runs/{run['id']}"))["version"], run["version"])
+        self.uid = 102
+        await self.req(f"activities/{reading_id}/review", status=404)
+        self.uid = 101
+
+        opened = await self.enter(run)
+        run = opened["run"]
+        current = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+        review_path = f"activities/{current['id']}/review"
+        await self.req(review_path, status=409)
+        attempt_id = current["attempt"]["id"]
+        resource = self.session.get(LearningResource, self.session.get(LearningAttempt, attempt_id).resource_id)
+        content = resource.content
+        self.assertEqual(len(opened["content"]["answer_fields"]), 3)
+        self.assertEqual(set(opened["content"]["quick_partition_practice"]), {"values", "instructions"})
+        self.assertNotIn("question_answer", opened["content"])
+        self.assertNotIn("question_explanation", opened["content"])
+        self.assertEqual(opened["content"]["question_options"], {})
+        await self.req(f"attempts/{attempt_id}/submit", self.cmd(run, answer="1"), 422)
+        first, second, third = content["question_answer"].split(",")
+        wrong = ",".join((str(int(first) + 1), second, str(int(third) + 1)))
+        submitted = await self.req(f"attempts/{attempt_id}/submit", self.cmd(run, answer=wrong))
+        self.assertFalse(submitted["receipt"]["correct"])
+        self.assertTrue(submitted["can_retry_practice"])
+        self.assertEqual(submitted["diagnosis"]["checkpoint_deviation"], {
+            "label": content["answer_fields"][0], "chosen": str(int(first) + 1), "expected": first,
+        })
+        self.assertIn("从右向左", submitted["diagnosis"]["method"])
+        run = submitted["run"]
+        self.assertEqual(run["independent_passed"], 0)
+        self.assertEqual((await self.req(f"attempts/{attempt_id}/result"))["diagnosis"],
+                         submitted["diagnosis"])
+
+        count = self.session.query(ExerciseRecord).count()
+        review = await self.req(review_path)
+        self.assertEqual(review["receipt"], submitted["receipt"])
+        self.assertEqual(review["student_answer"], submitted["diagnosis"]["student_answer_text"])
+        self.assertEqual(review["correct_answer"], submitted["diagnosis"]["correct_answer_text"])
+        self.assertEqual(review["content"]["quick_partition_practice"], opened["content"]["quick_partition_practice"])
+        self.assertEqual(self.session.query(ExerciseRecord).count(), count)
+        self.assertEqual((await self.req(f"runs/{run['id']}"))["current_activity_id"], run["current_activity_id"])
+        preview_id = str(uuid4())
+        context = dict(course_id=10, run_id=run["id"], attempt_id=attempt_id)
+        preview = await self.req("workspace/conversation", dict(
+            **context, request_id=preview_id, message="给我一道检查点变式。",
+        ))
+        self.assertEqual(preview["turn"]["evidence"]["method"], "quick_partition")
+        issue = checkpoint_issue(content, wrong)
+        _, _, expected = checkpoint_preview("quick_partition", issue, f"{attempt_id}:{preview_id}")
+        feedback = await self.req("workspace/conversation", dict(
+            **context, request_id=str(uuid4()), message=f"变式选 {expected}", coaching_preview_id=preview_id,
+        ))
+        self.assertEqual(feedback["turn"]["reply"], "变式答对了。")
+        self.assertEqual(self.session.query(ExerciseRecord).count(), count)
+
+        run = await self.req(f"attempts/{attempt_id}/retry-practice", self.cmd(run))
+        retry = await self.enter(run)
+        self.assertNotEqual(retry["content"]["quick_partition_practice"]["values"],
+                            opened["content"]["quick_partition_practice"]["values"])
+        run = await self.answer(retry["run"], method="quick_partition")
+        seen = {content["variant_id"]}
+        for form in ("partition", "partition", "bounds", "bounds"):
+            verification = await self.enter(run)
+            run = verification["run"]
+            current = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+            self.assertEqual(current["mode"], "independent_check")
+            await self.req(f"activities/{current['id']}/review", status=409)
+            await self.req(review_path, status=409)
+            self.assertNotIn("quick_partition_practice", verification["content"])
+            self.assertNotIn("question_answer", verification["content"])
+            self.assertNotIn("question_explanation", verification["content"])
+            info = verification["content"]["quick_partition_verification"]
+            self.assertEqual(info["form"], form)
+            attempt = self.session.get(LearningAttempt, current["attempt"]["id"])
+            question = self.session.get(LearningResource, attempt.resource_id).content
+            variant_id = question["variant_id"]
+            self.assertNotIn(variant_id, seen)
+            seen.add(variant_id)
+            if form == "partition":
+                self.assertEqual(len(verification["content"]["answer_fields"]), len(info["values"]) + 1)
+                self.assertNotIn("reasons", info)
+                if run["quick_partition_checks"]["checks"][0]["first_pass"] is None:
+                    values = question["question_answer"].split(",")
+                    values[-1] = str((int(values[-1]) + 1) % len(info["values"]))
+                    result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=",".join(values)))
+                    self.assertFalse(result["receipt"]["correct"])
+                    self.assertEqual(result["diagnosis"]["quick_verification_review"]["missing"], "枢轴归位下标")
+                    run = result["run"]
+                    self.assertEqual(run["independent_passed"], 0)
+                    continue
+            else:
+                self.assertEqual(info["values"][0], info["values"][-1])
+                self.assertEqual(len(info["reasons"]), 3)
+                if run["quick_partition_checks"]["checks"][1]["first_pass"] is None:
+                    await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer="0,9"), 422)
+                    _, reason = question["question_answer"].split(",")
+                    wrong = f"{len(info['values']) - 1},{reason}"
+                    result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=wrong))
+                    self.assertFalse(result["receipt"]["correct"])
+                    self.assertEqual(result["diagnosis"]["quick_verification_review"]["missing"], "首次停位下标")
+                    run = result["run"]
+                    self.assertEqual(run["independent_passed"], 1)
+                    continue
+            run = await self.answer(run, method="quick_partition")
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+        self.assertEqual((await self.req(review_path))["kind"], "answer")
+        report = run["quick_partition_checks"]
+        self.assertEqual([(item["passed"], item["first_pass"]) for item in report["checks"]],
+                         [(True, False), (True, False)])
+        self.assertEqual(report["retest"]["status"], "scheduled")
+        card = next(item for item in self.session.query(ReviewItem).all()
+                    if (item.card_meta or {}).get("verification_run_id") == run["id"])
+        path = f"http://test/api/review/{card.id}/recall"
+        self.assertEqual((await self.client.post(f"{path}/enter")).status_code, 409)
+        from app.services.consolidation_service import _utcnow
+        card.due_date = _utcnow()
+        self.session.commit()
+        entered = await self.client.post(f"{path}/enter")
+        self.assertEqual(entered.status_code, 200, entered.text)
+        question = entered.json()
+        self.assertIn("首次扫描时", question["question"])
+        self.session.refresh(card)
+        active = card.card_meta["active"]["content"]
+        self.assertNotIn(active["variant_id"], seen)
+        submitted = await self.client.post(f"{path}/submit", json={
+            "attempt_id": question["attempt_id"], "answer": active["question_answer"],
+        })
+        self.assertEqual(submitted.status_code, 200, submitted.text)
+        self.assertTrue(submitted.json()["correct"])
+        refreshed = await self.req(f"runs/{run['id']}")
+        self.assertEqual(refreshed["quick_partition_checks"]["retest"]["status"], "passed")
 
     async def test_fine_method_rules_can_complete(self):
         self.load_textbook_snapshot()
