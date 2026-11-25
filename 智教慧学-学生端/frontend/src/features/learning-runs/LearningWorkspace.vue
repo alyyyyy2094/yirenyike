@@ -268,7 +268,7 @@ onBeforeUnmount(() => {
       <RuntimeChatPanel
         ref="runtimeChatPanel"
         v-if="mobileTab !== 'route'"
-        :course-id="courseId"
+        :course-id="currentRun?.course_id ?? courseId"
         :task-context="runtimeTaskContext"
         :can-start-goal="canStartChatGoal"
         @open-history="openHistory"
