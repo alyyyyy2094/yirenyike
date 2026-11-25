@@ -13,6 +13,8 @@ import BfsActivitySupport from './BfsActivitySupport.vue'
 import LearningTree from './LearningTree.vue'
 import TutoringDiagnosticCheck from './TutoringDiagnosticCheck.vue'
 import { useLearningWorkspaceContext } from './workspaceContext'
+import LearningPrediction from './LearningPrediction.vue'
+import { formatUtcDateTime } from '@/utils/datetime'
 
 const ws = useLearningWorkspaceContext()
 const props = defineProps<{ conversation?: boolean }>()
@@ -41,6 +43,15 @@ const reviewRequested = ref(false)
 const openResult = ref<string>()
 const quickPartitionFeedback = computed(() => resultActivity.value?.checkpoint_method === 'quick_partition'
   && Boolean(lastResult.value?.diagnosis?.checkpoint_deviation))
+const quickVerificationReview = computed(() => lastResult.value?.diagnosis?.quick_verification_review)
+const retrySameVerification = computed(() => Boolean(quickVerificationReview.value && currentActivity.value?.quick_verification_form
+  && currentActivity.value.quick_verification_form === resultActivity.value?.quick_verification_form))
+const retestText = computed(() => {
+  const retest = currentRun.value?.quick_partition_checks?.retest
+  if (!retest) return ''
+  if ('due_at' in retest) return retest.status === 'due' ? '已到期，可以开始' : `${formatUtcDateTime(retest.due_at)} 后可开始`
+  return retest.status === 'passed' ? '已独立答对新题' : '首轮新题还需巩固'
+})
 const showInlineQuiz = computed(() => props.conversation
   && currentRun.value?.status === 'active' && lastResult.value?.receipt.status === 'synced'
   && lastResult.value.receipt.correct === false && resultActivity.value?.diagnostic_check === 'bfs')
@@ -137,7 +148,17 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <h2>{{ currentRun.status === 'completed' ? (currentRun.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次范围独立验证通过') : '本次任务已结束' }}</h2>
         <p v-if="currentRun.status === 'ended'">已保留这次的学习和作答记录；未完成的活动不会计为完成。</p>
         <p v-else-if="currentRun.completion_policy.completion_mode === 'learned'">已完成安排的阅读或练习，本次不计独立验证通过。</p>
-        <dl v-if="currentRun.learning_outcome" class="learning-outcome">
+        <dl v-if="currentRun.quick_partition_checks" class="learning-outcome">
+          <dt>本次独立验证</dt>
+          <dd v-for="check in currentRun.quick_partition_checks.checks" :key="check.form">
+            {{ check.label }} · {{ check.passed ? (check.first_pass ? '首次独立通过' : '用新题独立通过') : '还待验证' }}
+          </dd>
+          <template v-if="retestText">
+            <dt>隔日复验</dt>
+            <dd>{{ retestText }}</dd>
+          </template>
+        </dl>
+        <dl v-else-if="currentRun.learning_outcome" class="learning-outcome">
           <dt>这次卡在哪里</dt>
           <dd>{{ currentRun.learning_outcome.last_difficulty?.observation ?? '本次没有记录到可定位的偏差。' }}</dd>
           <dt>已经能独立完成</dt>
@@ -178,6 +199,13 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         你填的是 {{ lastResult.diagnosis.checkpoint_deviation.chosen }}，应为 {{ lastResult.diagnosis.checkpoint_deviation.expected }}。
       </p>
       <p v-if="quickPartitionFeedback">{{ lastResult.diagnosis?.method }}</p>
+      <div v-if="quickVerificationReview" :key="lastResult.receipt.id">
+        <p class="ws-note">还需要用新题独立验证「{{ quickVerificationReview.missing }}」。</p>
+        <details class="conversation-result-details">
+          <summary>先回看并练一步</summary>
+          <LearningPrediction :check="quickVerificationReview.practice" label="补练" />
+        </details>
+      </div>
       <CheckpointPractice v-if="quickPartitionFeedback && currentRun?.status === 'active' && resultActivity?.mode === 'practice'
         && lastResult.receipt.status === 'synced'" :key="lastResult.receipt.id"
         :course-id="currentRun.course_id" :run-id="currentRun.id" :attempt-id="lastResult.receipt.id" :disabled="disabled" />
@@ -220,7 +248,7 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <button v-if="lastResult.canRetryPractice && currentRun?.status === 'active' && !showInlineQuiz" class="ws-btn"
           :class="{ primary: !resultActivity?.checkpoint_method || quickPartitionFeedback }" :disabled="disabled" @click="tasks.retryPractice(lastResult.receipt.id)">再练一题</button>
         <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn" :class="{ primary: !lastResult.canRetryPractice && !showInlineQuiz }" :disabled="disabled" @click="continueActivity">
-          {{ currentActivity.mode === 'independent_check' ? (showInlineQuiz ? '直接去验证' : '继续独立验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
+          {{ retrySameVerification ? '用新题重试这一项' : currentActivity.mode === 'independent_check' ? (showInlineQuiz ? '直接去验证' : '继续独立验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
         </button>
         <button v-if="!resultActivity?.diagnostic_check && !resultActivity?.checkpoint_method && lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
         <button v-if="lastResult.receipt.status === 'synced' && resultActivity && resultActivity.answer_format !== 'fields'"
@@ -249,7 +277,8 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
           @ask-reading="(id, label) => emit('askReading', view!.activityId, id, label)">
           <BfsActivitySupport v-if="isBfsTask && currentActivity.mode === 'learn'" />
         </ReadingPane>
-        <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :activity="currentActivity" :content="view.content" :disabled="disabled" :conversation="conversation" />
+        <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :key="currentActivity.id"
+          :activity="currentActivity" :content="view.content" :disabled="disabled" :conversation="conversation" />
         <PracticePane v-else :activity="currentActivity" :content="view.content" :disabled="disabled" :conversation="conversation" />
       </template>
       <button v-else class="ws-btn primary" :disabled="disabled" @click="tasks.enter">

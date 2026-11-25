@@ -89,6 +89,7 @@ export interface GeneralDiagnosis {
   diagram?: LearningTreeDiagram | null
   path_feedback?: { label: string; chosen: string; expected: string }[]
   checkpoint_deviation?: { label: string; chosen: string; expected: string } | null
+  quick_verification_review?: { missing: string; practice: LearningPrediction }
   assisted: boolean
   method: string
   explanation: string
@@ -105,6 +106,7 @@ export interface LearningActivity {
   answer_format?: 'fields' | 'tree_order' | null
   diagnostic_check?: 'bfs' | 'tree' | null
   checkpoint_method?: CheckpointMethod | null
+  quick_verification_form?: 'partition' | 'bounds' | null
   attempt: LearningReceipt | null
 }
 export interface LearningDecision {
@@ -147,6 +149,10 @@ export interface LearningRun {
   }
   current_activity_id: string | null
   independent_passed: number
+  quick_partition_checks?: {
+    checks: { form: 'partition' | 'bounds'; label: string; passed: boolean; first_pass: boolean | null }[]
+    retest: { status: 'scheduled' | 'due'; due_at: string } | { status: 'passed' | 'needs_practice'; checked_at: string } | null
+  }
   learning_outcome?: {
     method: CheckpointMethod
     last_difficulty: { attempt_id: string; label: string; observation: string } | null
@@ -196,6 +202,9 @@ export interface ActivityContent {
   question_options?: string[] | Record<string, string>
   answer_fields?: string[]
   quick_partition_practice?: { values: number[]; instructions: string }
+  quick_partition_verification?: {
+    form: 'partition' | 'bounds'; values: number[]; label: string; instructions: string; reasons?: Record<string, string>
+  }
   practice_warmup?: LearningPrediction
   reading_guide?: {
     title: string

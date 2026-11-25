@@ -2309,22 +2309,73 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                             opened["content"]["quick_partition_practice"]["values"])
         run = await self.answer(retry["run"], method="quick_partition")
         seen = {content["variant_id"]}
-        for _ in range(2):
+        for form in ("partition", "partition", "bounds", "bounds"):
             verification = await self.enter(run)
             run = verification["run"]
             current = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
             self.assertEqual(current["mode"], "independent_check")
             self.assertNotIn("quick_partition_practice", verification["content"])
             self.assertNotIn("question_answer", verification["content"])
-            self.assertIn("划分后的序列", verification["content"]["question_description"])
+            self.assertNotIn("question_explanation", verification["content"])
+            info = verification["content"]["quick_partition_verification"]
+            self.assertEqual(info["form"], form)
             attempt = self.session.get(LearningAttempt, current["attempt"]["id"])
-            variant_id = self.session.get(LearningResource, attempt.resource_id).content["variant_id"]
+            question = self.session.get(LearningResource, attempt.resource_id).content
+            variant_id = question["variant_id"]
             self.assertNotIn(variant_id, seen)
             seen.add(variant_id)
+            if form == "partition":
+                self.assertEqual(len(verification["content"]["answer_fields"]), len(info["values"]) + 1)
+                self.assertNotIn("reasons", info)
+                if run["quick_partition_checks"]["checks"][0]["first_pass"] is None:
+                    values = question["question_answer"].split(",")
+                    values[-1] = str((int(values[-1]) + 1) % len(info["values"]))
+                    result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=",".join(values)))
+                    self.assertFalse(result["receipt"]["correct"])
+                    self.assertEqual(result["diagnosis"]["quick_verification_review"]["missing"], "枢轴归位下标")
+                    run = result["run"]
+                    self.assertEqual(run["independent_passed"], 0)
+                    continue
+            else:
+                self.assertEqual(info["values"][0], info["values"][-1])
+                self.assertEqual(len(info["reasons"]), 3)
+                if run["quick_partition_checks"]["checks"][1]["first_pass"] is None:
+                    await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer="0,9"), 422)
+                    _, reason = question["question_answer"].split(",")
+                    wrong = f"{len(info['values']) - 1},{reason}"
+                    result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=wrong))
+                    self.assertFalse(result["receipt"]["correct"])
+                    self.assertEqual(result["diagnosis"]["quick_verification_review"]["missing"], "首次停位下标")
+                    run = result["run"]
+                    self.assertEqual(run["independent_passed"], 1)
+                    continue
             run = await self.answer(run, method="quick_partition")
         self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
-        self.assertTrue(any((item.card_meta or {}).get("method") == "quick_partition"
-                            for item in self.session.query(ReviewItem).all()))
+        report = run["quick_partition_checks"]
+        self.assertEqual([(item["passed"], item["first_pass"]) for item in report["checks"]],
+                         [(True, False), (True, False)])
+        self.assertEqual(report["retest"]["status"], "scheduled")
+        card = next(item for item in self.session.query(ReviewItem).all()
+                    if (item.card_meta or {}).get("verification_run_id") == run["id"])
+        path = f"http://test/api/review/{card.id}/recall"
+        self.assertEqual((await self.client.post(f"{path}/enter")).status_code, 409)
+        from app.services.consolidation_service import _utcnow
+        card.due_date = _utcnow()
+        self.session.commit()
+        entered = await self.client.post(f"{path}/enter")
+        self.assertEqual(entered.status_code, 200, entered.text)
+        question = entered.json()
+        self.assertIn("首次扫描时", question["question"])
+        self.session.refresh(card)
+        active = card.card_meta["active"]["content"]
+        self.assertNotIn(active["variant_id"], seen)
+        submitted = await self.client.post(f"{path}/submit", json={
+            "attempt_id": question["attempt_id"], "answer": active["question_answer"],
+        })
+        self.assertEqual(submitted.status_code, 200, submitted.text)
+        self.assertTrue(submitted.json()["correct"])
+        refreshed = await self.req(f"runs/{run['id']}")
+        self.assertEqual(refreshed["quick_partition_checks"]["retest"]["status"], "passed")
 
     async def test_fine_method_rules_can_complete(self):
         self.load_textbook_snapshot()

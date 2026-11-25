@@ -18,6 +18,12 @@ const bfs = computed(() => exercise.value && 'graph' in exercise.value ? exercis
 const trace = computed(() => exercise.value?.form === 'circular_trace' ? exercise.value : undefined)
 const treeOrder = computed(() => exercise.value?.form === 'tree_order')
 const integerFields = computed(() => props.content.field_input === 'integer')
+const verification = computed(() => props.content.quick_partition_verification)
+const partitionArray = computed(() => props.content.quick_partition_practice ?? verification.value)
+const reasonField = computed(() => {
+  const labels = props.content.answer_fields
+  return verification.value?.reasons && labels?.length ? labels[labels.length - 1] : undefined
+})
 const validFields = computed(() => {
   if (treeOrder.value) return visited.value.length === props.content.answer_fields?.length
   const pattern = trace.value ? /^[0-9]$/ : integerFields.value ? /^[0-9]{1,2}$/ : /^[01]{1,16}$/
@@ -48,17 +54,17 @@ function submit() {
       <summary>先用另一道小题热身</summary>
       <LearningPrediction :check="content.practice_warmup" label="热身自测" />
     </details>
-    <p class="question">{{ content.quick_partition_practice?.instructions ?? content.question_description }}</p>
-    <div v-if="content.quick_partition_practice" class="partition-array">
+    <p class="question">{{ partitionArray?.instructions ?? content.question_description }}</p>
+    <div v-if="partitionArray" class="partition-array">
       <table aria-label="一趟划分的初始数组">
         <tbody>
           <tr>
             <th scope="row">下标</th>
-            <td v-for="(_, index) in content.quick_partition_practice.values" :key="index">{{ index }}</td>
+            <td v-for="(_, index) in partitionArray.values" :key="index">{{ index }}</td>
           </tr>
           <tr>
             <th scope="row">值</th>
-            <td v-for="(value, index) in content.quick_partition_practice.values" :key="index">
+            <td v-for="(value, index) in partitionArray.values" :key="index">
               <strong v-if="index === 0">{{ value }}<span class="partition-pivot">（枢轴）</span></strong>
               <template v-else>{{ value }}</template>
             </td>
@@ -99,13 +105,20 @@ function submit() {
       </div>
     </template>
     <div v-else-if="content.answer_fields?.length" class="ws-actions"
-      :class="{ 'partition-checkpoints': content.quick_partition_practice }">
-      <label v-for="label in content.answer_fields" :key="label" class="field-label">
+      :class="{ 'partition-checkpoints': content.quick_partition_practice, 'partition-verification': verification }">
+      <label v-for="label in content.answer_fields.filter(item => item !== reasonField)" :key="label" class="field-label">
         {{ integerFields ? label : label + ' 的编码' }}
         <input v-model="fields[label]" type="text" :size="integerFields ? 4 : 9" inputmode="numeric"
           :maxlength="integerFields ? 2 : 16" autocomplete="off" :disabled="disabled" />
       </label>
     </div>
+    <fieldset v-if="reasonField && verification?.reasons" class="partition-reasons">
+      <legend>{{ reasonField }}</legend>
+      <label v-for="(text, key) in verification.reasons" :key="key" class="option" :class="{ checked: fields[reasonField] === key }">
+        <input v-model="fields[reasonField]" type="radio" :name="`quick-reason-${activity.id}`" :value="key" :disabled="disabled" />
+        {{ text }}
+      </label>
+    </fieldset>
     <label v-for="option in activityOptions" :key="option.key" class="option" :class="{ checked: choice === option.key }">
       <input v-model="choice" type="radio" name="learning-answer" :value="option.key" :disabled="disabled" />
       <span class="option-key" aria-hidden="true">{{ option.key }}</span>
@@ -121,7 +134,7 @@ function submit() {
       </button>
     </div>
     <p v-if="activity.attempt?.assisted" class="ws-muted">已请求过本题帮助，本题记为辅助练习。</p>
-    <p v-if="verification" class="ws-muted">使用提示后，本题会作为辅助练习，系统将另选新题验证。</p>
+    <p v-if="props.verification" class="ws-muted">使用提示后，本题会作为辅助练习，系统将另选新题验证。</p>
   </div>
 </template>
 
@@ -137,4 +150,6 @@ figcaption a { margin-left: 8px; color: var(--color-primary); }
 .partition-array th, .partition-array td { padding: 6px 8px; border: 1px solid var(--bg-divider); text-align: center; white-space: nowrap; }
 .partition-pivot { color: var(--text-secondary); font-size: 0.85em; }
 .partition-checkpoints { display: grid; gap: 8px; justify-items: start; }
+.partition-verification { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); gap: 8px; }
+.partition-reasons { min-width: 0; margin: 12px 0; border: 1px solid var(--bg-divider); border-radius: 8px; }
 </style>

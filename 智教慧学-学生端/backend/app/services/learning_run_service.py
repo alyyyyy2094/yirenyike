@@ -28,6 +28,7 @@ from app.services.learning_topics import topic, policy_for, required_checks, var
 from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import exposed_rule_variants, focused_verification_resources, prepare_general
 from app.services.learning_practice_warmups import practice_warmup
+from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS, review_after_miss
 from app.services.learning_reading_guide import reading_body, reading_guide
 from app.services.learning_external_exercises import publish_exercise, queue_deviation
 from app.services.learning_focus_guides import current_study_links, study_review_point
@@ -267,6 +268,19 @@ class LearningRunService:
             or (planning.get("target") or {}).get("section_uid")
         policy = policy_for(run)
         outcome = self._checkpoint_outcome(run, policy, activities, attempts, resources)
+        quick_checks = None
+        if planning.get("quick_partition_checks"):
+            from app.services.learning_recall import quick_retest_status
+            checks = []
+            for form, label in QUICK_CHECK_FORMS.items():
+                entries = [item for item in activities if item.resource_id in resources and
+                           (resources[item.resource_id].content.get("quick_partition_verification") or {}).get("form") == form]
+                first = next((attempts[item.id] for item in entries if item.id in attempts), None)
+                checks.append({"form": form, "label": label,
+                               "passed": any(item.status == "completed" for item in entries),
+                               "first_pass": (bool(first.correct and not first.assisted)
+                                              if first and (first.submitted_at or first.assisted) else None)})
+            quick_checks = {"checks": checks, "retest": await quick_retest_status(db, run) if run.phase == "verified" else None}
         eligible = {
             activity.id: resource for activity in activities
             if (resource := resources.get(activity.resource_id)) and resource.reviewed
@@ -284,6 +298,7 @@ class LearningRunService:
                                               for a in run.proposal["activities"]]) if run.proposal and run.status == "awaiting_confirmation" else None,
                     planning_requests=run.planning_requests, completion_policy=policy, current_activity_id=current,
                     learning_outcome=outcome,
+                    **({"quick_partition_checks": quick_checks} if quick_checks is not None else {}),
                     explanation=self._explanation(run), diagnoses=[public_diagnosis(d) for d in diagnoses],
                     tutorings=[public_tutoring(t) for t in tutorings],
                     tutoring_budget=tutoring_usage(run, tutorings, activities, budget),
@@ -292,6 +307,8 @@ class LearningRunService:
                                      title=resources[a.resource_id].title if a.resource_id in resources else "资源已不可用",
                                      resource_version=a.resource_version,
                                      answer_format=self._answer_format(resources.get(a.resource_id)),
+                                     **({"quick_verification_form": (resources[a.resource_id].content.get("quick_partition_verification") or {}).get("form")}
+                                        if quick_checks and a.resource_id in resources and a.mode == "independent_check" else {}),
                                      diagnostic_check=(
                                          traversal_family(eligible[a.id].content)
                                          if run.scope.startswith("node:") and a.id in eligible else None
@@ -962,6 +979,8 @@ class LearningRunService:
             content["quick_partition_practice"] = {
                 "values": partition["values"], "instructions": partition["instructions"],
             }
+        if activity.mode == "independent_check" and (verification := resource.content.get("quick_partition_verification")):
+            content["quick_partition_verification"] = verification
         if activity.mode == "practice" and (warmup := practice_warmup(run)):
             if not any(item.mode == "practice" and item.position < activity.position
                        for item in await self._activities(db, run)):
@@ -1045,6 +1064,9 @@ class LearningRunService:
                     if len(answers) != len(fields) or any(not re.fullmatch(r"[0-9]{1,2}", part) for part in answers):
                         raise HTTPException(422, "请为每个检查值填写一个 0 到 99 的整数")
                     answers = [str(int(part)) for part in answers]
+                    reasons = (resource.content.get("quick_partition_verification") or {}).get("reasons")
+                    if reasons and answers[-1] not in reasons:
+                        raise HTTPException(422, "请选择一个有效的停位依据")
                 elif len(answers) != len(fields) or any(not re.fullmatch(r"[01]{1,16}", part) for part in answers):
                     raise HTTPException(422, "请为每个字符填写一串由 0 和 1 组成的编码")
                 answer = ",".join(answers)
@@ -1117,6 +1139,8 @@ class LearningRunService:
                     )
                     if point:
                         diagnosis["study_point"] = point
+                    if activity.mode == "independent_check" and resource.content.get("quick_partition_verification"):
+                        diagnosis["quick_verification_review"] = review_after_miss(resource.content, attempt.answer)
                 result["diagnosis"] = diagnosis
             if activity.mode == "practice" and attempt.correct is False and attempt.status == "synced":
                 result["can_retry_practice"] = bool(await self._practice_reserve(db, run, activity))
@@ -1137,11 +1161,13 @@ class LearningRunService:
         focus = "wrong" if attempt.correct is False else ("assisted" if attempt.assisted else "correct")
         options = content.get("question_options") or {}
         fields = content.get("answer_fields") or []
+        reasons = (content.get("quick_partition_verification") or {}).get("reasons") or {}
         def display(answer):
             if not answer:
                 return answer
             if fields:
-                return "；".join(f"{label} = {value}" for label, value in zip(fields, answer.split(",")))
+                return "；".join(f"{label} = {reasons.get(value, value) if label == fields[-1] else value}"
+                               for label, value in zip(fields, answer.split(",")))
             if isinstance(options, dict):
                 return options.get(answer, answer)
             if isinstance(options, list) and answer in ("A", "B", "C", "D") and len(options) > ord(answer) - ord("A"):
@@ -1314,6 +1340,9 @@ class LearningRunService:
         activities = await self._activities(db, run)
         used = {a.resource_id for a in activities}
         resources = await self._run_resources(db, run)
+        failed_resource = next((resource for resource in resources if resource.id == failed.resource_id), None)
+        check_form = ((failed_resource.content.get("quick_partition_verification") or {}).get("form")
+                      if failed_resource is not None else None)
         used_shapes = {variant(r) for r in resources if r.id in used}
         exposed = set((await db.execute(select(LearningExposure.resource_id).where(LearningExposure.stu_id == run.stu_id,
                     LearningExposure.resource_id.in_([r.id for r in resources])))).scalars().all())
@@ -1324,6 +1353,7 @@ class LearningRunService:
                          or policy_for(run).get("capability_id") in CAPABILITY_METHODS else set())
         replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed
                             and variant(r) and variant(r) not in used_shapes | seen_variants
+                            and (r.content.get("quick_partition_verification") or {}).get("form") == check_form
                             and r.content.get("checkpoint_skill") == planning.get("checkpoint_check_skill")), None)
         if replacement and (run.planning_input or {}).get("confirmed_goal"):
             by_id = {row.id: row for row in resources}
@@ -1332,11 +1362,19 @@ class LearningRunService:
         if replacement:
             await self._validate_bound_resource(db, run, replacement)
         if replacement:
-            db.add(LearningActivity(id=uid(), stu_id=run.stu_id, run_id=run.id, position=max(a.position for a in activities) + 1,
+            position = max(a.position for a in activities) + 1
+            if check_form:
+                position = failed.position + 1
+                for activity in reversed(activities):
+                    if activity.position >= position:
+                        activity.position += 1
+                        await db.flush()
+            db.add(LearningActivity(id=uid(), stu_id=run.stu_id, run_id=run.id, position=position,
                 resource_id=replacement.id, resource_version=replacement.version, mode="independent_check", status="pending"))
             await db.flush()
         else:
-            run.gaps = [f"没有足够的未见且变式不同的新题，独立验证要求保持{required_checks(run)}题"]
+            run.gaps = ([f"缺少「{QUICK_CHECK_FORMS[check_form]}」的未见新题，稍后可重新安排"]
+                        if check_form else [f"没有足够的未见且变式不同的新题，独立验证要求保持{required_checks(run)}题"])
 
     async def _advance(self, db, run):
         await db.flush()
@@ -1373,7 +1411,8 @@ class LearningRunService:
                     from app.services.learning_recall import schedule_method_recall
                     from app.services.learning_verification_rules import method_rule_id
                     if method_rule_id(capability_id, method):
-                        await schedule_method_recall(db, run, capability_id, method)
+                        await schedule_method_recall(db, run, capability_id, method,
+                                                     verify_run=bool(run.planning_input.get("quick_partition_checks")))
         else:
             run.status, run.phase = "blocked", "needs_resources"
             run.gaps = run.gaps or ["独立验证证据不足，请补齐新题；当前不判定任务完成"]

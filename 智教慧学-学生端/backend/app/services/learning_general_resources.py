@@ -27,6 +27,7 @@ from app.services.learning_checkpoint_coaching import (
 from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_hash_exercise, adapt_queue_exercise, adapt_tree_exercise
 from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
+from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS, boundary_instance, verification_content
 from app.services.learning_verification_rules import (
     VerificationInstance,
     generate_variants,
@@ -350,8 +351,8 @@ async def _practice_resources(db, course, candidate: TargetCandidate, capability
 
 async def _rule_resource(db, course, candidate: TargetCandidate, instance,
                          method: str = "", mode: str = "independent_check", *, focus_label: str = "",
-                         exercise_form: str = "") -> LearningResource:
-    content = instance_content(instance)
+                         exercise_form: str = "", quick_check: str = "") -> LearningResource:
+    content = verification_content(instance, quick_check) if quick_check else instance_content(instance)
     suffix = "练习" if mode == "practice" else "验证"
     code = f"general:{candidate.capability_id}:v:{instance.signature}"
     if method:
@@ -380,7 +381,8 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
     return await _upsert_resource(
         db, course=course, scope=f"node:{candidate.node_uid}",
         code=code,
-        title=f"{focus_label or (METHOD_NAMES[method] if method else candidate.action or candidate.capability_id)} · {suffix}",
+        title=(f"快排划分 · {QUICK_CHECK_FORMS[quick_check]}" if quick_check else
+               f"{focus_label or (METHOD_NAMES[method] if method else candidate.action or candidate.capability_id)} · {suffix}"),
         kind="question", content=content, modes=[mode],
         difficulty=instance.difficulty, minutes=3, review_source="general-rule-v1",
     )
@@ -462,8 +464,10 @@ async def confirmed_inputs(db, course, student: int, candidate: TargetCandidate,
     seen = await exposed_rule_variants(db, student, course.course_id)
     try:
         needs_rule_practice = method or focus_id or _section_rule_practice(candidate.capability_id, method)
-        variants = generate_variants(focus_id or candidate.capability_id, 6, seed, method=method or None,
-                                     excluded=seen, minimum=3 if needs_rule_practice else 2)
+        quick_check = method == "quick_partition"
+        variants = generate_variants(focus_id or candidate.capability_id, 8 if quick_check else 6, seed,
+                                     method=method or None, excluded=seen,
+                                     minimum=5 if quick_check else 3 if needs_rule_practice else 2)
     except ValueError:
         raise HTTPException(409, "缺少足够的未见独立验证变式") from None
     return ConfirmedInputs(reading, variants, tuple(materials), focus_id)
@@ -546,7 +550,7 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         seed = request_seed or "dry-run"
         practice_form = ("queue_state" if study_focus == "queue" else "next_vertex") if external_bfs else ""
         variants = list(prepared.variants) if prepared else generate_variants(
-            candidate.capability_id, 6,
+            candidate.capability_id, 8 if method == "quick_partition" else 6,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
             method=method or None,
         )
@@ -571,10 +575,18 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                 db, course, candidate, variants.pop(0), method, "practice", focus_label=focus_label,
                 exercise_form=practice_form,
             )]
-        rule_resources = [await _rule_resource(
-            db, course, candidate, item, method, focus_label=focus_label,
-            exercise_form=("queue_state" if index % 2 == 0 else "visit_order") if external_bfs else "",
-        ) for index, item in enumerate(variants)]
+        if method == "quick_partition":
+            for index, item in enumerate(variants):
+                form = "bounds" if index % 2 else "partition"
+                rule_resources.append(await _rule_resource(
+                    db, course, candidate, boundary_instance(item) if form == "bounds" else item,
+                    method, quick_check=form,
+                ))
+        else:
+            rule_resources = [await _rule_resource(
+                db, course, candidate, item, method, focus_label=focus_label,
+                exercise_form=("queue_state" if index % 2 == 0 else "visit_order") if external_bfs else "",
+            ) for index, item in enumerate(variants)]
         exposed = set((await db.execute(
             select(LearningExposure.resource_id).where(
                 LearningExposure.stu_id == student,
@@ -586,7 +598,15 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                   and row.content.get("variant_id") not in seen_variants]
         if len(unseen) < 2:
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
-        selected_checks = unseen[:2]
+        if method == "quick_partition":
+            for form in QUICK_CHECK_FORMS:
+                resource = next((row for row in unseen
+                                 if row.content["quick_partition_verification"]["form"] == form), None)
+                if resource is None:
+                    raise HTTPException(409, f"缺少「{QUICK_CHECK_FORMS[form]}」的未见验证题")
+                selected_checks.append(resource)
+        else:
+            selected_checks = unseen[:2]
 
     resources = [*reading, *practice, *rule_resources] + ([practice_reserve] if practice_reserve else [])
     proposal_resources = [*reading, *practice, *selected_checks]
@@ -602,6 +622,8 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     planning_input = _planning_input(candidate, goal, None if untimed else minutes, policy)
     if method:
         planning_input["general_method"] = method
+    if method == "quick_partition" and selected_checks:
+        planning_input["quick_partition_checks"] = True
     if practice_reserve:
         planning_input["practice_reserve_id"] = practice_reserve.id
     if track:
@@ -624,7 +646,7 @@ async def exposed_rule_variants(db, student: int, course_id: int, *, except_acti
     seen = {value for content in rows if (value := (content or {}).get("variant_id"))}
     recalls = (await db.execute(select(ReviewItem.card_meta["seen"]).where(
         ReviewItem.stu_id == student, ReviewItem.target_type == "card",
-        ReviewItem.card_meta["kind"].as_string() == LEARNING_RECALL,
+        ReviewItem.card_meta["kind"].as_string().in_((LEARNING_RECALL, "method_recall")),
         ReviewItem.card_meta["course_id"].as_integer() == course_id,
     ))).scalars()
     for values in recalls:
