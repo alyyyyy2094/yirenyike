@@ -259,6 +259,7 @@ npm run dev
 | 随机示例与可视化输入 | `GET /api/learning/examples/random`、`GET /api/learning/examples`、`POST /api/learning/examples/validate`：预置示例池按小节/方法/算法取随机题/演示；Graph/Tree/Linear/Array/Weight/String 画布与表格统一校验；练习响应不返回预期答案。 |
 | 到期独立复习 | `GET /api/review/due` 返回到期卡片，`POST /api/review/{item_id}/recall/enter` 打开未见题，`POST /api/review/{item_id}/recall/submit` 核对结果并更新原 SM-2 排期。首批覆盖循环队列计数器。 |
 | 快排独立验证试点 | 活动 `enter` 返回完整划分或等值停位的输入项，答后回执提供补练，`GET /api/learning/runs/{run_id}` 投影两项通过及隔日复验。见[试点验收](docs/verification/工作台定向纠错与学习结果验收-2026-11-17.md#快排独立验证试点2026-11-25)。 |
+| 学习步骤回看 | `GET /api/learning/activities/{activity_id}/review` 回看本人已读资料与已交作答，保持当前步骤及独立验证保护。见[回看接口](docs/interfaces/学习工作台MCP工具-2026-11-13.md#学习步骤回看)。 |
 | 正式阅读与首练 | `POST /api/learning/activities/{activity_id}/enter` 提供按小节和方法的推导、可引用的教材段落或演示帧，以及首练不计分热身。向 `POST /api/learning/workspace/runtime/turns` 提交 `reading_focus` 可在同一对话解释引用位置。见[接口](docs/interfaces/教学运行时任务上下文与显式工具收尾-2026-11-23.md#阅读位置追问2026-11-25)。 |
 | 受助验证题换题 | `POST /api/learning/attempts/{id}/replace`（JWT、request_id、expected_version；仅本人当前已受助未提交的独立验证题；保留曝光，沿用新变式规则，不产生作答成绩） |
 | 作答诊断 | `POST /api/learning/attempts/{id}/diagnose`（request_id/expected_version；已提交本人证据→真实模型→暂定解释/核验与建议，持久幂等、每尝试2次/每任务4次诊断预算）；`GET /api/learning/attempts/{id}/diagnosis`（只读）；前端 `/student/plan` 任务进度可主动分析，刷新从任务读口恢复；见[接口](docs/interfaces/诊断Agent真实闭环-2026-11-03.md)与[开发交接](docs/engineering/Agent开发交接-2026-11-03.md) |

@@ -20,7 +20,7 @@ from app.core.deps import get_current_user
 from app.main import app
 from app.models.document_chunk import DocumentChunkRow
 from app.models.consolidation import ReviewGradeLog, ReviewItem
-from app.models.learning_run import (LearningAttempt, LearningCoachingTurn, LearningDiagnosis, LearningDiscussionTurn,
+from app.models.learning_run import (LearningAttempt, LearningCoachingTurn, LearningDiagnosis, LearningDiscussionTurn, LearningExposure,
                                      LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun,
                                      LearningWorkspaceContext)
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
@@ -2252,6 +2252,8 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         goal = await self.confirm(await self.goal("我想练快速排序的第一次划分"))
         step = (await self.route(goal))["next_step"]
         run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+        reading_id = run["current_activity_id"]
+        await self.req(f"activities/{reading_id}/review", status=409)
         while next(row for row in run["activities"] if row["id"] == run["current_activity_id"])["mode"] == "learn":
             opened_reading = await self.enter(run)
             guide = opened_reading["content"]["reading_guide"]
@@ -2261,10 +2263,21 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(frames[-1]["pivot_position"], 2)
             self.assertNotIn("**稳定**", opened_reading["content"]["body"].split("**快速排序**")[0])
             run = await self.ack(opened_reading["run"])
+            activity_id = opened_reading["run"]["current_activity_id"]
+            exposures = self.session.query(LearningExposure).count()
+            review = await self.req(f"activities/{activity_id}/review")
+            self.assertEqual(review, {"kind": "reading", "content": opened_reading["content"]})
+            self.assertEqual(self.session.query(LearningExposure).count(), exposures)
+            self.assertEqual((await self.req(f"runs/{run['id']}"))["version"], run["version"])
+        self.uid = 102
+        await self.req(f"activities/{reading_id}/review", status=404)
+        self.uid = 101
 
         opened = await self.enter(run)
         run = opened["run"]
         current = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+        review_path = f"activities/{current['id']}/review"
+        await self.req(review_path, status=409)
         attempt_id = current["attempt"]["id"]
         resource = self.session.get(LearningResource, self.session.get(LearningAttempt, attempt_id).resource_id)
         content = resource.content
@@ -2289,6 +2302,13 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                          submitted["diagnosis"])
 
         count = self.session.query(ExerciseRecord).count()
+        review = await self.req(review_path)
+        self.assertEqual(review["receipt"], submitted["receipt"])
+        self.assertEqual(review["student_answer"], submitted["diagnosis"]["student_answer_text"])
+        self.assertEqual(review["correct_answer"], submitted["diagnosis"]["correct_answer_text"])
+        self.assertEqual(review["content"]["quick_partition_practice"], opened["content"]["quick_partition_practice"])
+        self.assertEqual(self.session.query(ExerciseRecord).count(), count)
+        self.assertEqual((await self.req(f"runs/{run['id']}"))["current_activity_id"], run["current_activity_id"])
         preview_id = str(uuid4())
         context = dict(course_id=10, run_id=run["id"], attempt_id=attempt_id)
         preview = await self.req("workspace/conversation", dict(
@@ -2314,6 +2334,8 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             run = verification["run"]
             current = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
             self.assertEqual(current["mode"], "independent_check")
+            await self.req(f"activities/{current['id']}/review", status=409)
+            await self.req(review_path, status=409)
             self.assertNotIn("quick_partition_practice", verification["content"])
             self.assertNotIn("question_answer", verification["content"])
             self.assertNotIn("question_explanation", verification["content"])
@@ -2351,6 +2373,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                     continue
             run = await self.answer(run, method="quick_partition")
         self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+        self.assertEqual((await self.req(review_path))["kind"], "answer")
         report = run["quick_partition_checks"]
         self.assertEqual([(item["passed"], item["first_pass"]) for item in report["checks"]],
                          [(True, False), (True, False)])

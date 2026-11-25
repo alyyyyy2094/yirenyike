@@ -12,7 +12,7 @@ import LearningPrediction from './LearningPrediction.vue'
 const props = defineProps<{
   body: string; label: string; disabled: boolean; example?: ActivityContent['worked_example']
   guide?: ActivityContent['public_guide']; studyPoints?: ActivityContent['study_points']
-  reading?: ActivityContent['reading_guide']
+  reading?: ActivityContent['reading_guide']; review?: boolean
 }>()
 const emit = defineEmits<{ acknowledge: []; askReading: [id: string, label: string] }>()
 const highlighted = ref('')
@@ -39,13 +39,13 @@ function paragraphPreview(body: string) {
       <ExampleVisual v-if="reading.example" :algorithm="reading.example.algorithm"
         :data="reading.example.data" :title="reading.title" compact>
         <template #step-actions="{ step: frame }">
-          <button v-if="frame?.focus_id" type="button" :disabled="disabled"
+          <button v-if="!review && frame?.focus_id" type="button" :disabled="disabled"
             @click="emit('askReading', frame.focus_id, frame.label)">问这一步</button>
         </template>
       </ExampleVisual>
       <MethodVisual v-else-if="reading.method_visual" :detail="reading.method_visual" compact>
         <template #step-actions="{ index }">
-          <div v-if="reading.method_focus_ids?.[index]" class="ws-actions">
+          <div v-if="!review && reading.method_focus_ids?.[index]" class="ws-actions">
             <button type="button" :disabled="disabled"
               @click="emit('askReading', reading.method_focus_ids[index], `${reading.title} · 第 ${index + 1} 步`)">问这一步</button>
           </div>
@@ -57,7 +57,7 @@ function paragraphPreview(body: string) {
           <button type="button" :disabled="stepIndex === 0" @click="stepIndex--">上一步</button>
           <span>第 {{ stepIndex + 1 }} / {{ reading.steps.length }} 步</span>
           <button type="button" :disabled="stepIndex + 1 >= reading.steps.length" @click="stepIndex++">下一步</button>
-          <button type="button" :disabled="disabled"
+          <button v-if="!review" type="button" :disabled="disabled"
             @click="emit('askReading', step.id, `${reading.title} · 第 ${stepIndex + 1} 步`)">问这一步</button>
         </div>
       </template>
@@ -66,7 +66,7 @@ function paragraphPreview(body: string) {
     <details v-if="reading?.paragraphs.length" class="reading-textbook" :open="!reading.title">
       <summary>教材原文</summary>
       <LearningMarkdown :content="body" />
-      <div class="ws-actions" aria-label="按教材段落提问">
+      <div v-if="!review" class="ws-actions" aria-label="按教材段落提问">
         <button v-for="(paragraph, index) in reading.paragraphs" :key="paragraph.id" type="button" :disabled="disabled"
           @click="emit('askReading', paragraph.id, `教材第 ${index + 1} 段`)">问「{{ paragraphPreview(paragraph.body) }}」</button>
       </div>
@@ -87,9 +87,9 @@ function paragraphPreview(body: string) {
       <LearningTree :diagram="example.diagram" :paths="[example.paths[highlighted] || '']" label="哈夫曼编码示例树" />
       <p v-if="highlighted" aria-live="polite">{{ highlighted }}：{{ example.paths[highlighted].split('').join(' → ') }}，编码是 {{ example.paths[highlighted] }}。</p>
     </div>
-    <LearningToolPanel v-if="example" initial-algorithm="huffman" />
+    <LearningToolPanel v-if="example && !review" initial-algorithm="huffman" />
     <slot />
-    <div class="ws-actions">
+    <div v-if="!review" class="ws-actions">
       <button class="ws-btn primary" :disabled="disabled" @click="emit('acknowledge')">{{ label }}</button>
     </div>
   </div>

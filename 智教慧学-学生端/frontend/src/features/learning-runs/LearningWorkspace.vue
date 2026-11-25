@@ -9,6 +9,8 @@ import TaskInfoDetails from './TaskInfoDetails.vue'
 import DiagnosisDrawer from './DiagnosisDrawer.vue'
 import TaskHistoryDrawer from './TaskHistoryDrawer.vue'
 import WorkspaceActivityHistory from './WorkspaceActivityHistory.vue'
+import ActivityReviewDialog from './ActivityReviewDialog.vue'
+import type { LearningRun } from '@/api/learningRuns'
 import { learningWorkspaceKey } from './workspaceContext'
 import { useLearningWorkspace } from './useLearningWorkspace'
 import RuntimeChatPanel from '@/features/learning-entry/RuntimeChatPanel.vue'
@@ -19,7 +21,7 @@ provide(learningWorkspaceKey, workspace)
 const {
   router, tasks, currentRun, goalSession, error, catalogError, listError, notice,
   busy, busyText, pending, loading, reading, requestedTask, resumableRun, mobileTab,
-  diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, openHistory, openDiagnosis, selectMobileTab,
+  diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, closeHistory, openHistory, openDiagnosis, selectMobileTab,
   currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources, statusLabel,
   studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId,
   view, activityOptions, goal,
@@ -88,19 +90,26 @@ const goalTitle = computed(() => currentRun.value?.goal || goalSession.value?.or
 const drawerOpen = computed(() => diagnosisOpen.value || historyOpen.value)
 const routePanel = ref<HTMLElement | null>(null)
 const routeToggle = ref<HTMLButtonElement | null>(null)
-const statusSteps = computed(() => {
-  if (!currentRun.value) return []
-  return currentRun.value.activities.filter(item =>
-    item.id === currentActivity.value?.id || item.status === 'completed')
-})
+const activityReview = ref<InstanceType<typeof ActivityReviewDialog>>()
 async function showConversationRoute() {
   if (mobileTab.value === 'route') return selectMobileTab('study')
   await selectMobileTab('route')
   routePanel.value?.focus()
 }
+function showActivityReview(activityId?: string) {
+  activityReview.value?.open(activityId)
+}
+
 async function showConversationResult(attemptId: string) {
   await selectMobileTab('study')
   await tasks.readResult(attemptId)
+}
+
+async function reviewHistoryRun(run: LearningRun) {
+  closeHistory()
+  if (currentRun.value?.id !== run.id) await tasks.open(run)
+  await nextTick()
+  if (currentRun.value?.id === run.id) showActivityReview()
 }
 const root = ref<HTMLElement | null>(null)
 const drawerHost = ref<HTMLElement | null>(null)
@@ -193,24 +202,14 @@ onBeforeUnmount(() => {
               aria-controls="conversation-route-panel" :aria-expanded="mobileTab === 'route'" @click="showConversationRoute">
               <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '任务路线' }}
             </button>
-            <button class="ws-btn" @click="openHistory"><History :size="14" />历史</button>
+            <button class="ws-btn" @click="openHistory"><History :size="14" />任务历史</button>
           </div>
         </div>
       </header>
       <div class="conversation-scroll">
       <div v-if="currentRun" class="conversation-utility">
         <TaskInfoDetails />
-        <details v-if="statusSteps.length" class="conversation-trace conversation-tool">
-          <summary>查看学习过程</summary>
-          <div class="conversation-tool-body">
-            <ul>
-              <li v-for="item in statusSteps" :key="item.id">
-                <span>{{ item.status === 'completed' ? '已完成' : '当前' }}</span>
-                {{ item.title }}
-              </li>
-            </ul>
-          </div>
-        </details>
+        <button type="button" class="ws-btn" @click="showActivityReview()"><History :size="14" />回看步骤</button>
       </div>
       <details v-if="!currentRun && !goalSession?.plan" ref="goalEntry" class="goal-entry" :open="!!goalSession">
         <summary>开始新的学习目标</summary>
@@ -291,7 +290,7 @@ onBeforeUnmount(() => {
           tabindex="-1" aria-label="目标与路线">
           <GoalCard mode="summary" />
           <ConfirmedRoutePanel />
-          <WorkspaceActivityHistory compact @result="showConversationResult" />
+          <WorkspaceActivityHistory compact @review="showActivityReview" @result="showConversationResult" />
         </aside>
       </div>
       </div>
@@ -299,11 +298,12 @@ onBeforeUnmount(() => {
 
     </div>
 
+    <ActivityReviewDialog v-if="currentRun" :key="currentRun.id" ref="activityReview" :run="currentRun" />
     <Teleport to="body">
       <div v-if="drawerOpen" ref="drawerHost" class="learning-workspace-layer">
         <div class="ws-backdrop" @click="closeDrawers" />
         <DiagnosisDrawer v-if="diagnosisOpen" />
-        <TaskHistoryDrawer v-else-if="historyOpen" />
+        <TaskHistoryDrawer v-else-if="historyOpen" @review="reviewHistoryRun" />
       </div>
     </Teleport>
   </div>

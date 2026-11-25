@@ -321,6 +321,13 @@
   font-size: 13px;
 }
 .ws-search:focus { border-color: var(--accent-border); outline: 0; }
+.ws-reader-dialog { max-height: min(780px, calc(100dvh - 32px)); margin: auto; padding: 0; color: var(--text-primary); background: var(--bg-container); border: 1px solid var(--bg-divider); border-radius: 16px; }
+.ws-reader-dialog[open] { display: flex; flex-direction: column; }
+.ws-reader-dialog::backdrop { background: rgb(0 0 0 / .52); }
+.ws-reader-header, .ws-reader-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+.ws-reader-header { border-bottom: 1px solid var(--bg-divider); }
+.ws-reader-header h2 { margin: 0; font-size: 17px; }
+.ws-reader-footer { justify-content: flex-end; border-top: 1px solid var(--bg-divider); }
 .ws-delete-confirm {
   display: grid;
   gap: 10px;

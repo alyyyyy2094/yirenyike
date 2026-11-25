@@ -236,6 +236,11 @@ export interface LearningMutationResult {
   can_retry_practice?: boolean
 }
 
+export type LearningActivityReview = { kind: 'reading'; content: ActivityContent } | {
+  kind: 'answer'; receipt: LearningReceipt; content?: ActivityContent; notice?: string;
+  student_answer: string | null; correct_answer?: string | null; explanation?: string;
+}
+
 export interface GoalResolution { status: 'resolved' | 'needs_clarification' | 'needs_resources'; choices: LearningCatalog[]; message: string }
 export interface GoalConstraint { text: string; quote: string }
 export interface GoalSpan { role: 'current' | 'condition' | 'excluded'; text: string; quote: string }
@@ -778,6 +783,7 @@ export const learningRunsApi = {
   list: (params: { limit?: number; offset?: number; resumable?: boolean } = {}) =>
     request.get<LearningRun[]>('/learning/runs', { params: { summary: true, ...params } }),
   read: (id: string) => request.get<LearningRun>(`/learning/runs/${encodeURIComponent(id)}`),
+  review: (id: string) => request.get<LearningActivityReview>(`/learning/activities/${encodeURIComponent(id)}/review`),
   result: (id: string) => request.get<LearningMutationResult>(`/learning/attempts/${encodeURIComponent(id)}/result`),
   explainGeneral: (id: string) => request.post<{ explanation: string; hint: string; method: string; source: Record<string, unknown> }>(
     `/learning/attempts/${encodeURIComponent(id)}/explain`, {}),

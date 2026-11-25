@@ -25,6 +25,7 @@ from app.services.learning_checkpoint_coaching import (CAPABILITY_METHODS, CHECK
 from app.services.learning_activity_constraints import expected_modes, validate_new_plan
 from app.services.learning_inorder_recall import exposed_review_resources
 from app.services.learning_topics import topic, policy_for, required_checks, variant
+from app.services.learning_tool_access import require_answer_tool_access
 from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import exposed_rule_variants, focused_verification_resources, prepare_general
 from app.services.learning_practice_warmups import practice_warmup
@@ -896,12 +897,16 @@ class LearningRunService:
             await self._call_planner(db, student, run_id, payload)
         return await self.read(db, student, run_id)
 
-    async def _activity_command(self, db, student, activity_id, kind, body):
-        await self._lock_student(db, student)
+    async def _owned_activity(self, db, student, activity_id):
         activity = (await db.execute(select(LearningActivity).where(LearningActivity.id == activity_id,
                      LearningActivity.stu_id == student))).scalars().first()
         if activity is None:
             raise HTTPException(404, "活动不存在")
+        return activity
+
+    async def _activity_command(self, db, student, activity_id, kind, body):
+        await self._lock_student(db, student)
+        activity = await self._owned_activity(db, student, activity_id)
         run = await self._run(db, student, activity.run_id, True)
         prior, fingerprint = await self._command(db, student, run.id, kind + ":" + activity_id, body)
         if prior:
@@ -953,27 +958,39 @@ class LearningRunService:
         elif prior.result.get("replaced"):
             return {"run": await self.read(db, student, run.id), "content": None, "notice": "该活动已换为新题"}
         # 任何内容发出前，首次曝光事务已经提交；独立题绝不附答案、解析或提示。
-        content = {"body": resource.content["body"]} if resource.kind == "material" else {
-            "question_description": resource.content["question_description"], "question_options": resource.content["question_options"]}
-        if resource.kind == "material":
-            content.update(body=reading_body(run, resource), reading_guide=reading_guide(run, resource))
-        if resource.kind == "material" and (run.planning_input or {}).get("general_method") == "huffman_code":
+        content = self._reading_content(run, activity, resource) if resource.kind == "material" else self._question_content(activity, resource)
+        if activity.mode == "practice" and (warmup := practice_warmup(run)):
+            if not any(item.mode == "practice" and item.position < activity.position
+                       for item in await self._activities(db, run)):
+                content["practice_warmup"] = warmup
+        return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
+
+    @staticmethod
+    def _reading_content(run, activity, resource):
+        content = dict(body=reading_body(run, resource), reading_guide=reading_guide(run, resource))
+        if (run.planning_input or {}).get("general_method") == "huffman_code":
             from app.services.learning_section_rules import huffman_worked_example
             content["worked_example"] = huffman_worked_example(run.id)
-        if resource.kind == "material" and resource.content.get("source", {}).get("anchor", {}).get("role") == "primary":
+        if resource.content.get("source", {}).get("anchor", {}).get("role") == "primary":
             from app.services.learning_focus_guides import focus_guide
             focus_id = ((run.planning_input or {}).get("goal_capability") or {}).get("capability_id")
             if guide := focus_guide(focus_id):
                 content["public_guide"] = guide
         study_points = (run.planning_input or {}).get("study_points")
-        if resource.kind == "material" and activity.position == 0 and study_points:
+        if activity.position == 0 and study_points:
             content["study_points"] = current_study_links(study_points)
-        if resource.kind == "question" and resource.content.get("answer_fields"):
+        return content
+
+    @staticmethod
+    def _question_content(activity, resource):
+        content = {"question_description": resource.content["question_description"],
+                   "question_options": resource.content["question_options"]}
+        if resource.content.get("answer_fields"):
             content["answer_fields"] = resource.content["answer_fields"]
             content["diagram"] = resource.content.get("diagram")
             if resource.content.get("field_input") == "integer":
                 content["field_input"] = "integer"
-        if resource.kind == "question" and resource.content.get("external_exercise"):
+        if resource.content.get("external_exercise"):
             content["external_exercise"] = publish_exercise(resource.content["external_exercise"])
         if activity.mode == "practice" and (partition := resource.content.get("quick_partition_practice")):
             content["quick_partition_practice"] = {
@@ -981,11 +998,37 @@ class LearningRunService:
             }
         if activity.mode == "independent_check" and (verification := resource.content.get("quick_partition_verification")):
             content["quick_partition_verification"] = verification
-        if activity.mode == "practice" and (warmup := practice_warmup(run)):
-            if not any(item.mode == "practice" and item.position < activity.position
-                       for item in await self._activities(db, run)):
-                content["practice_warmup"] = warmup
-        return {"run": await self.read(db, student, run.id), "content": content, "notice": ""}
+        return content
+
+    async def review_activity(self, db, student, activity_id):
+        """回看已读材料和已提交回执，与当前任务执行分开。"""
+        await self._lock_student(db, student)
+        activity = await self._owned_activity(db, student, activity_id)
+        run = await self._run(db, student, activity.run_id)
+        await require_answer_tool_access(db, student)
+        if activity.mode == "learn" and activity.status == "completed":
+            resource = await self._resource(db, run, activity)
+            return {"kind": "reading", "content": self._reading_content(run, activity, resource)}
+
+        attempt = await db.scalar(select(LearningAttempt).where(
+            LearningAttempt.stu_id == student, LearningAttempt.run_id == run.id,
+            LearningAttempt.activity_id == activity.id, LearningAttempt.status.in_(("graded", "synced")),
+        ))
+        if attempt is None:
+            raise HTTPException(409, "完成阅读或提交作答后才能回看这一步。")
+        result = {"kind": "answer", "receipt": self._receipt(attempt), "student_answer": attempt.answer}
+        try:
+            resource = await self._resource(db, run, activity)
+        except HTTPException as error:
+            if error.status_code != 409:
+                raise
+            return {**result, "notice": "原题资料已变更，仍可查看当时提交的答案和结果。"}
+        if resource.id != attempt.resource_id or resource.version != attempt.resource_version:
+            return {**result, "notice": "原题资料已变更，仍可查看当时提交的答案和结果。"}
+        feedback = self._general_diagnosis(resource, attempt)
+        return {**result, "content": self._question_content(activity, resource),
+                "student_answer": feedback["student_answer_text"], "correct_answer": feedback["correct_answer_text"],
+                "explanation": feedback["explanation"]}
 
     async def acknowledge(self, db, student, activity_id, body):
         run, activity, prior, fingerprint = await self._activity_command(db, student, activity_id, "acknowledge", body)
