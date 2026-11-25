@@ -269,6 +269,77 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(".binary_insert.", waiting.wait.binding["question_id"])
         self.assertFalse(any(item.type == "simulate_example" for item in waiting.artifacts))
 
+    async def test_p5_replaces_the_latest_chat_practice_before_and_after_grading(self):
+        from app.services.teaching_runtime.p5.runtime import P5TeachingRuntime
+
+        router = FakeRouter("tutor", actions=(
+            {"capability": "tutor", "instruction": "讲解快速排序的核心思路", "method": "quick_partition"},
+            {"capability": "demo", "instruction": "用数组演示快速排序", "method": "quick_partition"},
+            {"capability": "practice", "instruction": "出一道快速排序题", "method": "quick_partition"},
+        ))
+        runtime = await self.runtime(router, runtime_class=P5TeachingRuntime)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        first = await self.chat_turn(
+            runtime, chat, "quick-sort-multi",
+            "带我学习快速排序，告诉我其核心思路，然后用一个数组画流程图，最后出一道题。",
+        )
+        first_id = first.wait.binding["question_id"]
+        self.assertIn(".quick_partition.", first_id)
+        self.assertTrue(any(item.type == "simulate_example" for item in first.artifacts))
+        answered = await runtime.resume_wait(
+            101, first.wait.wait_id, ResumeRuntimeWait(request_id="quick-sort-answer", selected_option="B"),
+        )
+        graded = await runtime.run_turn(answered.turn_id, owner="continuity")
+        self.assertTrue(any(item.type == "practice_feedback" for item in graded.artifacts))
+        router.capability, router.actions = "task", ()
+        calls_before = len(router.calls)
+
+        runtime = await self.runtime(router, runtime_class=P5TeachingRuntime)
+        next_question = await self.chat_turn(runtime, chat, "quick-sort-next", "能换一道题吗")
+        second_id = next_question.wait.binding["question_id"]
+        self.assertIn(".quick_partition.", second_id)
+        self.assertNotEqual(second_id, first_id)
+
+        replaced = await runtime.resume_wait(101, next_question.wait.wait_id, ResumeRuntimeWait(
+            request_id="quick-sort-reject", answer="这道题不太好，换一道题",
+        ))
+        third = await runtime.run_turn(replaced.turn_id, owner="continuity")
+        third_id = third.wait.binding["question_id"]
+        self.assertIn(".quick_partition.", third_id)
+        self.assertNotIn(third_id, {first_id, second_id})
+        self.assertFalse(any(item.type == "practice_feedback" for item in third.artifacts))
+        self.assertEqual(len(router.calls), calls_before)
+
+        other = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        unbound = await self.chat_turn(runtime, other, "unbound-replace", "能换一道题吗")
+        self.assertIn("哪个知识点", unbound.wait.prompt)
+
+    async def test_formal_task_change_still_routes_to_task(self):
+        router = FakeRouter("task")
+        runtime = await self.runtime(router)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        turn = await self.accept(
+            runtime, request_id="formal-change", conversation_id=chat.id, capability="auto",
+            message="把当前正式任务的独立验证题换一道。",
+        )
+        result = await runtime.run_turn(turn.turn_id, owner="continuity")
+        self.assertTrue(router.calls[-1]["has_task"])
+        self.assertEqual(result.capability, "task")
+        self.assertIn("正式操作按钮", result.result["response_text"])
+
+    async def test_replacing_a_pending_simulation_does_not_grade_it(self):
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        first = await self.chat_turn(runtime, chat, "bfs-example", "出一道 BFS 题。")
+        old_example = first.wait.binding["example_id"]
+        resumed = await runtime.resume_wait(101, first.wait.wait_id, ResumeRuntimeWait(
+            request_id="bfs-replace", answer="这道题不合适，换一题吧",
+        ))
+        replacement = await runtime.run_turn(resumed.turn_id, owner="continuity")
+        self.assertEqual(replacement.wait.binding["arguments"]["algorithm"], "bfs")
+        self.assertNotEqual(replacement.wait.binding["example_id"], old_example)
+        self.assertFalse(any(item.data.get("feedback") for item in replacement.artifacts))
+
     async def test_continuity_explicit_topic_switch_is_honored(self):
         router = FakeRouter("tutor")
         runtime = await self.runtime(router)
