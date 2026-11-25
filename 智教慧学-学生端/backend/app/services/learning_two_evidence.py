@@ -146,8 +146,27 @@ def check_forms(planning: dict | None) -> list[dict]:
     return list(value.get("forms") or [])
 
 
+def _generic_practice(content: dict, correct: str, chosen: str, question: str) -> dict | None:
+    options = content.get("question_options") or {}
+    choices = [correct]
+    if chosen and chosen != correct:
+        choices.append(chosen)
+    elif isinstance(options, dict):
+        other = next((value for value in options.values() if value != correct), None)
+        if other:
+            choices.append(other)
+    if len(choices) < 2:
+        choices.append("以上都不对")
+    return {
+        "question": question,
+        "options": choices[:2],
+        "correct": correct,
+        "explanation": content.get("question_explanation") or "",
+    }
+
+
 def review_after_miss(content: dict, answer: str | None) -> dict:
-    """返回首个不一致项；快排沿用已有的补练小题。"""
+    """返回首个不一致项和可做的一步自测；快排沿用已有的补练小题。"""
     if content.get("quick_partition_verification"):
         return quick_review_after_miss(content, answer)
     fields = content.get("answer_fields") or []
@@ -159,7 +178,13 @@ def review_after_miss(content: dict, answer: str | None) -> dict:
             actual = chosen[index] if index < len(chosen) else ""
             target = wanted[index] if index < len(wanted) else ""
             if actual != target:
-                return {"missing": label, "chosen": actual, "expected": target, "practice": None}
+                return {
+                    "missing": label,
+                    "chosen": actual,
+                    "expected": target,
+                    "practice": _generic_practice(content, target, actual,
+                                                  f"本题「{label}」的正确值是哪一项？"),
+                }
     evidence = evidence_of(content) or {}
     options = content.get("question_options") or {}
     chosen = options.get(answer or "", answer or "") if isinstance(options, dict) else (answer or "")
@@ -168,5 +193,5 @@ def review_after_miss(content: dict, answer: str | None) -> dict:
         "missing": evidence.get("label") or "本题",
         "chosen": chosen,
         "expected": wanted,
-        "practice": None,
+        "practice": _generic_practice(content, str(wanted), str(chosen), "本题的正确结论是哪一项？"),
     }

@@ -21,7 +21,7 @@ from app.services.consolidation_service import PreferenceService, ReviewService
 from app.services.daily_service import DailyService
 from app.services.learning_catalog import SCOPE, digest, resource_version, verify_catalog
 from app.services.learning_checkpoint_coaching import (CAPABILITY_METHODS, CHECKED_ACTIONS, FOCUSED_PROOFS,
-                                                       checkpoint_issue, checkpoint_method)
+                                                       checkpoint_issue, checkpoint_method, checkpoint_preview)
 from app.services.learning_activity_constraints import expected_modes, validate_new_plan
 from app.services.learning_inorder_recall import exposed_review_resources
 from app.services.learning_topics import topic, policy_for, required_checks, variant
@@ -984,7 +984,10 @@ class LearningRunService:
 
     @staticmethod
     def _reading_content(run, activity, resource):
-        content = dict(body=reading_body(run, resource), reading_guide=reading_guide(run, resource))
+        guide = reading_guide(run, resource)
+        content = dict(body=reading_body(run, resource), reading_guide=guide)
+        if activity.position == 0 and not guide.get("prediction") and (check := practice_warmup(run)):
+            content["reading_check"] = check
         if (run.planning_input or {}).get("general_method") == "huffman_code":
             from app.services.learning_section_rules import huffman_worked_example
             content["worked_example"] = huffman_worked_example(run.id)
@@ -1203,9 +1206,25 @@ class LearningRunService:
                         diagnosis["study_point"] = point
                     if activity.mode == "independent_check" and (evidence_of(resource.content)
                                                                  or resource.content.get("quick_partition_verification")):
-                        diagnosis["verification_review"] = review_after_miss(resource.content, attempt.answer)
+                        review = review_after_miss(resource.content, attempt.answer)
+                        method = checkpoint_method(resource.content)
+                        issue = checkpoint_issue(resource.content, attempt.answer) if method else None
+                        if method and issue and method != "quick_partition":
+                            try:
+                                preview, hint, correct = checkpoint_preview(
+                                    method, issue, f"{attempt.id}:review")
+                                options = [item["text"] for item in preview["options"]]
+                                correct_text = next(item["text"] for item in preview["options"]
+                                                    if item["value"] == correct)
+                                review["practice"] = {
+                                    "question": preview["question"], "options": options,
+                                    "correct": correct_text, "explanation": hint,
+                                }
+                            except (KeyError, ValueError):
+                                pass
+                        diagnosis["verification_review"] = review
                         if resource.content.get("quick_partition_verification"):
-                            diagnosis["quick_verification_review"] = diagnosis["verification_review"]
+                            diagnosis["quick_verification_review"] = review
                 result["diagnosis"] = diagnosis
             if activity.mode == "practice" and attempt.correct is False and attempt.status == "synced":
                 result["can_retry_practice"] = bool(await self._practice_reserve(db, run, activity))
@@ -1447,6 +1466,23 @@ class LearningRunService:
             run.gaps = ([f"缺少「{QUICK_CHECK_FORMS.get(check_form, label)}」的未见新题，稍后可重新安排"]
                         if check_form else [f"没有足够的未见且变式不同的新题，独立验证要求保持{required_checks(run)}题"])
 
+    async def _preferred_retest_form(self, db, run, activities):
+        forms = check_forms(run.planning_input or {})
+        if not forms:
+            return ""
+        resources = {row.id: row for row in await self._run_resources(db, run)}
+        attempts = {row.activity_id: row for row in (await db.execute(
+            select(LearningAttempt).where(LearningAttempt.stu_id == run.stu_id,
+                                          LearningAttempt.run_id == run.id))).scalars().all()}
+        for item in forms:
+            entries = [activity for activity in activities
+                       if activity.mode == "independent_check" and activity.resource_id in resources
+                       and (evidence_of(resources[activity.resource_id].content) or {}).get("form") == item["form"]]
+            first = next((attempts[activity.id] for activity in entries if activity.id in attempts), None)
+            if first and (not first.correct or first.assisted):
+                return item["form"]
+        return forms[-1]["form"]
+
     async def _advance(self, db, run):
         await db.flush()
         if run.status in ("ended", "completed", "paused"):
@@ -1478,13 +1514,16 @@ class LearningRunService:
             if self._is_general(run) and check_forms(run.planning_input or {}):
                 method = str((run.planning_input or {}).get("general_method") or "")
                 capability_id = str(policy_for(run).get("capability_id") or "")
+                preferred = await self._preferred_retest_form(db, run, activities)
                 from app.services.learning_recall import schedule_method_recall, schedule_verification_recall
                 from app.services.learning_verification_rules import method_rule_id
                 if method and capability_id and method_rule_id(capability_id, method):
-                    await schedule_method_recall(db, run, capability_id, method, verify_run=True)
+                    await schedule_method_recall(db, run, capability_id, method, verify_run=True,
+                                                 preferred_form=preferred)
                 elif capability_id:
                     await schedule_verification_recall(db, run, capability_id,
-                                                       title=run.node_name or run.goal)
+                                                       title=run.node_name or run.goal,
+                                                       preferred_form=preferred)
         else:
             run.status, run.phase = "blocked", "needs_resources"
             run.gaps = run.gaps or ["独立验证证据不足，请补齐新题；当前不判定任务完成"]

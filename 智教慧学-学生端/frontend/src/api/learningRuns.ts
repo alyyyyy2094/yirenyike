@@ -215,6 +215,7 @@ export interface ActivityContent {
     form: 'partition' | 'bounds'; values: number[]; label: string; instructions: string; reasons?: Record<string, string>
   }
   practice_warmup?: LearningPrediction
+  reading_check?: LearningPrediction
   reading_guide?: {
     title: string
     intro: string
