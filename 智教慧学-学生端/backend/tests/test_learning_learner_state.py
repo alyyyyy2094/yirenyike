@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from app.schemas.learning_weakness import WeaknessItem, WeaknessProfile, WeaknessSummary
 from app.services.learning_learner_state import (
+    compact_learner_state,
     course_node_names,
     hint_dependence,
     mastery_items,
@@ -92,6 +93,27 @@ class LearnerStateProjectionTests(unittest.TestCase):
         self.assertEqual(item.assisted_attempts, 3)
         self.assertEqual(item.assisted_rate, 0.3)
         self.assertIsNone(hint_dependence(0, 0, 30).assisted_rate)
+
+    def test_compact_card_keeps_only_decision_fields(self):
+        from app.schemas.learning_personalization import LearnerStateSnapshot
+        snapshot = LearnerStateSnapshot(
+            course_id=1, course_name="数据结构", captured_at=datetime(2026, 11, 26, 12, 0),
+            evidence_version="ev", review_due_total=2,
+            weak_nodes=[{
+                "node_name": "BFS", "section_uid": "s1", "section_name": "6.3 图的遍历",
+                "belief": 0.2, "uncertainty": 0.2, "mastery_degree": 1.0,
+                "mastery_band": "weak", "mastery_label": "薄弱", "answered": 2, "correct": 0,
+            }],
+            weaknesses=[{
+                "weakness_id": "w1", "status": "active", "claim": "BFS 入队标记",
+                "section_uid": "s1", "section_name": "6.3 图的遍历", "next_probe": "先练一次",
+            }],
+        )
+        card = compact_learner_state(snapshot)
+        self.assertEqual(card["weak_nodes"][0]["node_name"], "BFS")
+        self.assertEqual(card["weaknesses"][0]["claim"], "BFS 入队标记")
+        self.assertEqual(card["review_due_total"], 2)
+        self.assertNotIn("evidence_refs", card["weak_nodes"][0])
 
 
 if __name__ == "__main__":

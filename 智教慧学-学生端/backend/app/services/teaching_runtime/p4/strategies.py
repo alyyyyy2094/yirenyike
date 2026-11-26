@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 
@@ -177,3 +178,56 @@ def available_experts() -> list[dict[str, object]]:
         {"role": role, "description": item["description"], "purposes": item["purposes"]}
         for role, item in EXPERT_CATALOG.items()
     ]
+
+
+def recommend_scaffold(*, current_strategy: str, hint_rung: int, independent_check: bool,
+                       learner_card: dict[str, Any] | None = None) -> dict[str, Any]:
+    """给协调者的支架建议；只建议上限，不能替代独立验证。
+
+    规则保持可解释：独立验证封顶；薄弱节点优先对照/示例；提示已经较高时
+    才升级到讲解；受助比例偏高时减少提示、增加独立尝试。
+    """
+    rung = max(0, min(5, int(hint_rung or 0)))
+    if independent_check:
+        return {
+            "recommended_strategy": "verify",
+            "scaffold_level": rung,
+            "hint_rung": rung,
+            "max_hint_rung": 2,
+            "answer_policy": "hints_only",
+            "fade_rule": "独立验证期间不升级到完整解；学生独立通过后结束。",
+            "rationale": "当前有未提交的独立验证，优先守住独立完成。",
+        }
+    card = learner_card or {}
+    weak_nodes = card.get("weak_nodes") or []
+    weak = weak_nodes[0] if weak_nodes and isinstance(weak_nodes[0], dict) else None
+    if weak is not None and float(weak.get("mastery_degree") or 0) < 1.5:
+        recommended = "contrast"
+        max_rung = 3
+        rationale = f"最近薄弱点是 {weak.get('node_name', '当前知识点')}，先用对照/例子建立区别。"
+    elif rung >= 3:
+        recommended = "explain"
+        max_rung = 5
+        rationale = "同一难点已连续给出较高提示，先用完整讲解加迁移题收口。"
+    elif rung == 0:
+        recommended = "predict" if current_strategy in ("clarify", "explain") else current_strategy
+        max_rung = 3
+        rationale = "先让学生尝试或预测，避免一上来就替学生做。"
+    else:
+        recommended = "explain"
+        max_rung = 4
+        rationale = "学生已有尝试，给最小必要提示并观察是否接住。"
+    assisted = card.get("hint_assisted_rate")
+    if isinstance(assisted, (int, float)) and assisted >= 0.5:
+        max_rung = max(1, max_rung - 1)
+        recommended = "practice"
+        rationale += " 受助作答比例偏高，优先独立尝试并减少提示。"
+    return {
+        "recommended_strategy": recommended,
+        "scaffold_level": rung,
+        "hint_rung": rung,
+        "max_hint_rung": max_rung,
+        "answer_policy": "full",
+        "fade_rule": "学生接住提示（独立说出关键区别或做对下一步）后回到 rung 0；没有新尝试不升级。",
+        "rationale": rationale,
+    }

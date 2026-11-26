@@ -92,6 +92,17 @@ class TeachingStrategy(BaseModel):
     status: Literal["active", "done", "stale"] = "active"
 
 
+class TeachingStrategyAttempt(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    strategy: StrategyIntent = "clarify"
+    scaffold_level: int = Field(default=0, ge=0, le=5)
+    hint_rung: int = Field(default=0, ge=0, le=5)
+    outcome: str = Field(default="", max_length=40)
+    evidence_ref: str = Field(default="", max_length=160)
+    started_turn_id: str | None = None
+
+
 class TeachingBudget(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -144,6 +155,10 @@ class TeachingState(BaseModel):
     evidence: list[TeachingEvidence] = Field(default_factory=list, max_length=24)
     hypotheses: list[TeachingHypothesis] = Field(default_factory=list, max_length=8)
     strategy: TeachingStrategy = Field(default_factory=TeachingStrategy)
+    scaffold_level: int = Field(default=0, ge=0, le=5)
+    hint_rung: int = Field(default=0, ge=0, le=5)
+    last_take_up: bool = False
+    strategy_attempts: list[TeachingStrategyAttempt] = Field(default_factory=list, max_length=12)
     artifacts: list[TeachingArtifact] = Field(default_factory=list, max_length=12)
     pending: TeachingPending | None = None
     budget: TeachingBudget = Field(default_factory=TeachingBudget)
@@ -394,6 +409,11 @@ def model_state(state: TeachingState) -> dict[str, Any]:
             for item in hypotheses
         ],
         "strategy": state.strategy.model_dump(mode="json"),
+        "scaffold": {
+            "level": state.scaffold_level,
+            "hint_rung": state.hint_rung,
+            "last_take_up": state.last_take_up,
+        },
         "budget": state.budget.model_dump(mode="json"),
         "version": state.version,
     }

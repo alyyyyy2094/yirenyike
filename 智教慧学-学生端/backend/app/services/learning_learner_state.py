@@ -198,6 +198,55 @@ def preferences(row: UserPreference | None, enabled: bool) -> LearnerPreferences
     )
 
 
+def compact_learner_state(snapshot: LearnerStateSnapshot, *, limit: int = 3) -> dict:
+    """给协调者的最小学生卡；只带当前任务最相关的字段，控制上下文。"""
+    return {
+        "personalization_enabled": snapshot.personalization_enabled,
+        "weak_nodes": [
+            {
+                "node_name": item.node_name,
+                "section_name": item.section_name,
+                "mastery_degree": item.mastery_degree,
+                "mastery_band": item.mastery_band,
+                "uncertainty": item.uncertainty,
+            }
+            for item in snapshot.weak_nodes[:limit]
+        ],
+        "weaknesses": [
+            {
+                "claim": item.claim,
+                "section_name": item.section_name,
+                "method": item.method,
+                "severity": item.severity,
+                "next_probe": item.next_probe,
+            }
+            for item in snapshot.weaknesses[:limit]
+        ],
+        "misconceptions": [
+            {
+                "description": item.description,
+                "node_name": item.node_name,
+                "suggestion": item.suggestion,
+            }
+            for item in snapshot.misconceptions[:2]
+        ],
+        "review_due_total": snapshot.review_due_total,
+        "hint_assisted_rate": snapshot.hint_dependence.assisted_rate,
+        "next": {
+            "section_uid": snapshot.next_section_uid,
+            "section_name": snapshot.next_section_name,
+            "action": snapshot.next_action,
+            "reason": snapshot.next_reason,
+            "minutes": snapshot.next_minutes,
+        },
+        "preferences": {
+            "explanation_style": snapshot.preferences.explanation_style,
+            "strictness": snapshot.preferences.strictness,
+        },
+        "note": "只读学生卡；薄弱不等于已掌握，不能替代独立验证。",
+    }
+
+
 class LearningLearnerStateService:
     """组合现有账本，输出只读学生卡；不提交事务。"""
 

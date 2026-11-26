@@ -63,6 +63,23 @@ class TeachingStepTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["completion_tokens"], 12)
         self.assertNotIn("student_id", fake.complete.await_args.args[0][1]["content"])
 
+    async def test_personalization_context_is_optional_and_sent_to_model(self):
+        inputs = TeachingStepInput.model_validate(dict(
+            PAYLOAD, personalization_context={
+                "weak_nodes": [{"node_name": "BFS", "mastery_band": "weak"}],
+                "review_due_total": 2,
+            },
+            teaching_policy={"max_hint_rung": 2, "recommended_strategy": "verify"},
+        ))
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(__import__("json").dumps(DECISION), 30, 12)
+        await decide_teaching_step(self.settings, inputs, fake)
+        sent = fake.complete.await_args.args[0][1]["content"]
+        self.assertIn("personalization_context", sent)
+        self.assertIn("BFS", sent)
+        self.assertIn("teaching_policy", sent)
+        self.assertIn("max_hint_rung", sent)
+
     async def test_tool_arguments_json_string_is_normalized(self):
         inputs = TeachingStepInput.model_validate(PAYLOAD)
         fake = AsyncMock()

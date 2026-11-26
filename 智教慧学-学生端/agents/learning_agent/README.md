@@ -208,6 +208,8 @@ learning_agent/
 
 `POST /route-capability` 接收后端传入的本轮目标、可选的同会话历史和当前演算条件。输出可带按顺序执行的只读动作（最多六项）、针对当前题目的澄清问题和仅提示约束。动作的 `hints_only` 可省略或设为布尔值；只有明确全程仅提示或单动作时才使用根约束。答后讲解由后端绑定到对应作答，协调者的 `last_observation` 带当前步骤和来源用途。动作授权、输入校验及等待恢复由业务后端负责。路由契约更新需要后端与 Agent 协同部署。
 
+`/teaching/step` 入参新增可选 `personalization_context`（只读学生卡摘要）和 `teaching_policy`（支架上限建议：`recommended_strategy`、`hint_rung`、`max_hint_rung`、`fade_rule`）。Agent 只读；独立验证时 `max_hint_rung` 不超过 2，不得给完整解。缺省兼容旧请求。接口见[学生卡与学习主线](../../docs/interfaces/学生卡与学习主线-2026-11-26.md)。
+
 ## 教学回复流
 
 后端可为 `POST /teaching/step` 发送 `Accept: application/x-ndjson`。Agent 返回受服务令牌保护的 `chunk`、`result` 或 `error` 帧，并在收到完整 DeepSeek 结果后做原决策 Schema 校验。业务端只为普通讲解提取顶层 `reply`，可预览范围由业务端的学习权限决定。其余调用继续用原 JSON 响应。模型流只读取公开正文增量及用量字段。[DeepSeek 接口](https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/)
