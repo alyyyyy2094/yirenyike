@@ -161,7 +161,12 @@ class MethodRuleTests(unittest.TestCase):
                     self.assertEqual(item.source["instance"]["method"], method)
                     if method == "huffman_code":
                         facts = item.source["instance"]
-                        self.assertEqual(item.answer.split(","), [facts["codes"][label] for label in item.answer_fields])
+                        if facts.get("ask") == "lengths":
+                            self.assertEqual(item.answer.split(","),
+                                             [str(len(facts["codes"][char])) for char in facts["targets"]])
+                        else:
+                            self.assertEqual(item.answer.split(","),
+                                             [facts["codes"][char] for char in facts["targets"]])
                     else:
                         self.assertTrue(item.options[item.answer].strip())
                         self.assertIn(item.answer, item.options)
@@ -215,8 +220,12 @@ class MethodRuleTests(unittest.TestCase):
 
     def test_expression_number_base_and_hash_rules_match_reference(self):
         for item in generate_variants("section.3.2", 6, "expr-eval", method="expression_eval", minimum=6):
+            instance = item.source["instance"]
+            if instance.get("ask") == "postfix":
+                self.assertEqual(item.options[item.answer], instance["postfix"])
+                continue
             stack = []
-            for token in item.source["instance"]["postfix"].split():
+            for token in instance["postfix"].split():
                 if token in ("+", "-", "*"):
                     right, left = stack.pop(), stack.pop()
                     stack.append(left + right if token == "+" else left - right if token == "-" else left * right)
@@ -227,25 +236,38 @@ class MethodRuleTests(unittest.TestCase):
         codes = {2: "b", 8: "o", 16: "X"}
         for item in generate_variants("section.3.2", 6, "base-out", method="number_base_out", minimum=6):
             instance = item.source["instance"]
-            self.assertEqual(item.options[item.answer], format(instance["value"], codes[instance["base"]]))
+            expected = format(instance["value"], codes[instance["base"]])
+            if instance.get("ask") == "digits":
+                self.assertEqual(int(item.options[item.answer]), len(expected))
+            else:
+                self.assertEqual(item.options[item.answer], expected)
         for item in generate_variants("section.3.2", 6, "base-in", method="number_base_in", minimum=6):
             instance = item.source["instance"]
-            self.assertEqual(int(item.options[item.answer]), int(instance["text"], instance["base"]))
+            if instance.get("ask") == "weight":
+                self.assertEqual(int(item.options[item.answer]),
+                                 instance["base"] ** (len(instance["text"]) - 1))
+            else:
+                self.assertEqual(int(item.options[item.answer]), int(instance["text"], instance["base"]))
 
         for item in generate_variants("section.7.4", 6, "hash-chain", method="hash_chain", minimum=6):
             instance = item.source["instance"]
             buckets = _hash_chain_buckets(instance["size"], instance["keys"])
-            expected = " -> ".join(map(str, buckets[instance["index"]]))
-            self.assertEqual(item.options[item.answer], expected)
+            if instance.get("ask") == "longest":
+                self.assertEqual(int(item.options[item.answer]), max(map(len, buckets)))
+            else:
+                expected = " -> ".join(map(str, buckets[instance["index"]]))
+                self.assertEqual(item.options[item.answer], expected)
         for item in generate_variants("section.7.4", 6, "hash-quadratic", method="hash_quadratic", minimum=6):
             instance = item.source["instance"]
             trace = _quadratic_probe_trace(instance["size"], instance["keys"])
-            expected = trace[instance["keys"].index(instance["target"])][-1]
+            path = trace[instance["keys"].index(instance["target"])]
+            expected = len(path) if instance.get("ask") == "probes" else path[-1]
             self.assertEqual(int(item.options[item.answer]), expected)
         for item in generate_variants("section.7.4", 6, "hash-double", method="hash_double", minimum=6):
             instance = item.source["instance"]
             trace = _double_hash_trace(instance["size"], instance["keys"])
-            expected = trace[instance["keys"].index(instance["target"])][-1]
+            path = trace[instance["keys"].index(instance["target"])]
+            expected = len(path) if instance.get("ask") == "probes" else path[-1]
             self.assertEqual(int(item.options[item.answer]), expected)
 
     def test_rehash_iterative_huffman_merge_and_radix_rules_match_reference(self):
@@ -253,7 +275,8 @@ class MethodRuleTests(unittest.TestCase):
             instance = item.source["instance"]
             trace = linear_probe_trace(instance["new_size"], instance["keys"])
             self.assertEqual(instance["new_index"], trace[-1][-1])
-            self.assertEqual(int(item.options[item.answer]), trace[-1][-1])
+            expected = instance["new_size"] if instance.get("ask") == "size" else trace[-1][-1]
+            self.assertEqual(int(item.options[item.answer]), expected)
 
         for method in ("inorder_iterative", "preorder_iterative"):
             for item in generate_variants("section.5.3", 6, f"iter-{method}", method=method, minimum=6):
@@ -265,7 +288,8 @@ class MethodRuleTests(unittest.TestCase):
         for item in generate_variants("tree.huffman_wpl", 6, "huffman-decode", method="huffman_decode", minimum=6):
             instance = item.source["instance"]
             self.assertEqual(instance["encoded"], "".join(instance["codes"][char] for char in instance["text"]))
-            self.assertEqual(item.options[item.answer], instance["text"])
+            expected = len(instance["encoded"]) if instance.get("ask") == "length" else instance["text"]
+            self.assertEqual(item.options[item.answer], str(expected))
 
         for item in generate_variants("section.8.5", 6, "merge-full", method="merge_sort_full", minimum=6):
             instance = item.source["instance"]
@@ -282,25 +306,36 @@ class MethodRuleTests(unittest.TestCase):
     def test_remaining_coverage_rules_match_reference(self):
         for item in generate_variants("section.1.5", 6, "traversal-space", method="traversal_space", minimum=6):
             instance = item.source["instance"]
-            expected = "O(h)" if instance["mode"] == "tree_recursive" else "O(n)"
+            if instance.get("ask") == "structure":
+                expected = ("递归调用栈和 visited 标记" if instance["mode"] == "tree_recursive" else
+                            ("队列和 visited 标记" if instance["mode"] == "graph_bfs" else "栈和 visited 标记"))
+            else:
+                expected = "O(h)" if instance["mode"] == "tree_recursive" else "O(n)"
             self.assertEqual(item.options[item.answer], expected)
 
         for item in generate_variants("section.4.2", 6, "sparse-triple", method="sparse_triple", minimum=6):
             instance = item.source["instance"]
             table = instance["table"]
             self.assertEqual(table, sorted(table))
-            expected = table[instance["index"]]
-            self.assertEqual(item.options[item.answer], f"({expected[0]},{expected[1]},{expected[2]})")
+            if instance.get("ask") == "count":
+                self.assertEqual(int(item.options[item.answer]), len(table))
+            else:
+                expected = table[instance["index"]]
+                self.assertEqual(item.options[item.answer], f"({expected[0]},{expected[1]},{expected[2]})")
         for item in generate_variants("section.4.2", 6, "sparse-cross", method="sparse_cross", minimum=6):
             instance = item.source["instance"]
-            expected = f"第 {instance['row']} 行链表和第 {instance['col']} 列链表"
-            self.assertEqual(item.options[item.answer], expected)
+            if instance.get("ask") == "count":
+                self.assertEqual(int(item.options[item.answer]), len(instance["entries"]))
+            else:
+                expected = f"第 {instance['row']} 行链表和第 {instance['col']} 列链表"
+                self.assertEqual(item.options[item.answer], expected)
 
         for item in generate_variants("section.5.3", 6, "threaded", method="threaded_inorder", minimum=6):
             instance = item.source["instance"]
             sequence = instance["sequence"]
-            self.assertEqual(instance["successor"], sequence[sequence.index(instance["node"]) + 1])
-            self.assertEqual(int(item.options[item.answer]), instance["successor"])
+            expected = (instance["predecessor"] if instance.get("ask") == "predecessor"
+                        else instance["successor"])
+            self.assertEqual(int(item.options[item.answer]), expected)
         for item in generate_variants("section.5.3", 6, "postorder-iter", method="postorder_iterative", minimum=6):
             instance = item.source["instance"]
             self.assertEqual(set(instance["visited"]), set(instance["values"]))
@@ -333,7 +368,10 @@ class MethodRuleTests(unittest.TestCase):
 
         for item in generate_variants("section.7.3", 6, "avl", method="avl_rotate", minimum=6):
             instance = item.source["instance"]
-            self.assertIn(instance["mode"], item.options[item.answer])
+            if instance.get("ask") == "root":
+                self.assertEqual(int(item.options[item.answer]), sorted(instance["order"])[1])
+            else:
+                self.assertIn(instance["mode"], item.options[item.answer])
         for item in generate_variants("section.7.3", 6, "btree", method="btree_order", minimum=6):
             instance = item.source["instance"]
             order, ask = instance["order"], instance["ask"]
@@ -347,14 +385,19 @@ class MethodRuleTests(unittest.TestCase):
 
         for item in generate_variants("section.8.5", 6, "multiway", method="multiway_merge", minimum=6):
             instance = item.source["instance"]
-            expected = sorted(value for values in instance["lists"] for value in values)[:3]
+            merged = sorted(value for values in instance["lists"] for value in values)
+            expected = merged[-3:] if instance.get("ask") == "last" else merged[:3]
             self.assertEqual(item.options[item.answer], " ".join(map(str, expected)))
         for item in generate_variants("section.8.7", 6, "replacement", method="replacement_selection", minimum=6):
             instance = item.source["instance"]
-            self.assertEqual(int(item.options[item.answer]), 2 * instance["memory"])
+            expected = (math.ceil(instance["records"] / (2 * instance["memory"]))
+                        if instance.get("ask") == "runs" else 2 * instance["memory"])
+            self.assertEqual(int(item.options[item.answer]), expected)
         for item in generate_variants("section.8.7", 6, "loser", method="loser_tree", minimum=6):
             instance = item.source["instance"]
-            self.assertEqual(int(item.options[item.answer]), int(math.log2(instance["leaves"])))
+            expected = (instance["leaves"] - 1 if instance.get("ask") == "internal"
+                        else int(math.log2(instance["leaves"])))
+            self.assertEqual(int(item.options[item.answer]), expected)
 
 
 class TextbookMergeTests(unittest.TestCase):

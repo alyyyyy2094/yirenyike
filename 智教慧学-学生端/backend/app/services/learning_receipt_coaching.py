@@ -14,7 +14,9 @@ from app.services.learning_checkpoint_coaching import checkpoint_issue, checkpoi
 from app.services.learning_preview_exposure import preview_signature, record_preview_exposure
 from app.services.learning_run_service import LearningRunService, now
 from app.services.learning_tool_access import require_answer_tool_access
-from app.services.learning_traversal_diagnosis import traversal_comparison, traversal_family, traversal_preview
+from app.services.learning_traversal_diagnosis import (
+    TREE_ORDERS, traversal_comparison, traversal_family, traversal_preview,
+)
 
 
 MAX_TURNS = 12
@@ -58,6 +60,28 @@ def _explain(content, family, selected, position):
 
 def _coaching_basis(content, attempt):
     method = checkpoint_method(content)
+    if method == "tree_order":
+        instance = content["source"]["instance"]
+        tree_method = TREE_ORDERS[instance["mode"]][0]
+        issue = checkpoint_issue(content, attempt.answer)
+        if instance.get("ask") == "kth":
+            if issue is None:
+                raise ValueError("缺少可用的检查值")
+            # 局部题只提交一个结点，回执的“首个差异位置”固定为第 1 项；
+            # 具体是遍历序列第几个结点放在 checkpoint 标签里。
+            evidence = {"selected": [issue.selected], "position": 1,
+                        "method": tree_method, "checkpoint": issue.label,
+                        "observation": issue.observation}
+            return evidence, issue.observation + issue.hint + \
+                "回执只保留提交结果，可以定位序列偏差，无法确认当时是怎样推导的。", issue
+        selected, _, difference = traversal_comparison(
+            content, attempt.answer, content["question_answer"])
+        if difference is None or not selected:
+            raise ValueError("回执没有可定位的差异")
+        evidence = {"selected": selected, "position": difference, "method": tree_method}
+        reply = _explain(content, "tree", selected, difference) + \
+            "回执只保留提交结果，可以定位序列偏差，无法确认当时是怎样推导的。"
+        return evidence, reply, None
     if method:
         issue = checkpoint_issue(content, attempt.answer)
         if issue is None:

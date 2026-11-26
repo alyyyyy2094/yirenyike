@@ -1221,6 +1221,9 @@ class LearningRunService:
                         review = review_after_miss(resource.content, attempt.answer)
                         method = checkpoint_method(resource.content)
                         issue = checkpoint_issue(resource.content, attempt.answer) if method else None
+                        if issue is not None:
+                            review.update(missing=issue.label, chosen=issue.selected,
+                                          expected=str(issue.expected))
                         if method and issue and method != "quick_partition":
                             try:
                                 preview, hint, correct = checkpoint_preview(
@@ -1272,10 +1275,10 @@ class LearningRunService:
         exercise = content.get("external_exercise") or {}
         deviation = (queue_deviation(content, attempt.answer or "")
                      if attempt.correct is False and exercise.get("form") == "circular_trace" else None)
-        partition_issue = (checkpoint_issue(content, attempt.answer)
-                           if attempt.correct is False and content.get("quick_partition_practice") else None)
-        if partition_issue:
-            deviation = partition_issue.label, str(partition_issue.expected), partition_issue.selected
+        checkpoint = (checkpoint_issue(content, attempt.answer)
+                      if attempt.correct is False else None)
+        if checkpoint:
+            deviation = checkpoint.label, str(checkpoint.expected), checkpoint.selected
         return {
             "kind": "rule_variant",
             "focus": focus,
@@ -1288,7 +1291,7 @@ class LearningRunService:
             "path_feedback": LearningRunService._path_feedback(content, attempt),
             "checkpoint_deviation": dict(zip(("label", "expected", "chosen"), deviation)) if deviation else None,
             "assisted": bool(attempt.assisted),
-            "method": partition_issue.hint if partition_issue else content.get("hint", ""),
+            "method": checkpoint.hint if checkpoint else content.get("hint", ""),
             "explanation": content.get("question_explanation", ""),
             "source": content.get("source", {}),
             "next_action": "review_rule" if focus != "correct" else "continue",

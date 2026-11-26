@@ -530,6 +530,115 @@ export interface WeaknessProfile {
   note: string
 }
 
+export interface LearningMemoryPlanNode {
+  turn_id: string
+  revision: number | null
+  capability: string
+  status: string
+  goal: string
+  strategy: string
+}
+
+export interface LearningMemoryExecutionNode {
+  turn_id: string
+  revision: number | null
+  type: string
+  status: string
+  source_refs: string[]
+  summary: string
+}
+
+export interface LearningMemory {
+  course_id: number
+  conversation_count: number
+  session: {
+    turn_count: number
+    capabilities: Record<string, number>
+    recent_goals: string[]
+    failed_turns: number
+    plan_nodes: LearningMemoryPlanNode[]
+    execution_nodes: LearningMemoryExecutionNode[]
+    note: string
+  }
+  profile: {
+    weak_concepts: string[]
+    teaching_notes: string[]
+    source: string
+    read_only: boolean
+  }
+  boundary: string
+}
+
+export interface GoalContract {
+  schema_version: string
+  goal_id: string
+  version: number
+  status: string
+  outcome: string
+  include: { kind: string; ref: string; label: string }[]
+  exclude: { kind: string; ref: string; label: string }[]
+  constraints: string[]
+  success_evidence: string[]
+  time_budget_minutes: number | null
+  raw_quotes: string[]
+  notes: string
+}
+
+export interface GoalAnchor {
+  schema_version: string
+  anchor_id: string
+  level: 'section' | 'method' | 'micro_topic' | 'misconception'
+  label: string
+  section_uid: string | null
+  section_name: string | null
+  method: string | null
+  micro_topic_id: string | null
+  can_teach: boolean
+  can_verify: boolean
+  resource_refs: string[]
+  verification_rule: string | null
+  question_tags: string[]
+  confidence: string
+  source: string
+  action_option_id: string | null
+}
+
+export interface GoalRouteStep {
+  schema_version: string
+  step_id: string
+  position: number
+  anchor_id: string
+  capability: string
+  action: string
+  resource_refs: string[]
+  verification_rule: string | null
+  can_verify: boolean
+  estimated_minutes: number
+  depends_on: string[]
+  status: 'planned' | 'blocked' | 'reading_only'
+  note: string
+}
+
+export interface GoalRoute {
+  schema_version: string
+  goal_id: string
+  steps: GoalRouteStep[]
+  blocked: string[]
+  notes: string
+}
+
+export interface GoalContractView {
+  id: string
+  goal_id: string
+  version: number
+  status: string
+  outcome: string
+  contract: GoalContract
+  anchors: GoalAnchor[]
+  route: GoalRoute
+  created_at: string | null
+}
+
 export const studyPlanApi = {
   courseStatus: (courseId: number, windowDays = 30) => request.post<CourseStatus>(
     '/learning/courses/status', { course_id: courseId, window_days: windowDays }, { timeout: 30000 }),
@@ -558,4 +667,11 @@ export const studyPlanApi = {
     `/learning/study-plans/${planId}/archive`, {}, { timeout: 30000 }),
   end: (planId: number) => request.post<StudyPlanRead>(
     `/learning/study-plans/${planId}/end`, {}, { timeout: 30000 }),
+  learningMemory: (courseId: number, limit = 20) => request.get<LearningMemory>(
+    '/learning/learning-memory', { params: { course_id: courseId, limit }, timeout: 30000 }),
+  currentContract: (courseId: number) => request.get<GoalContractView>(
+    '/learning/goals/contracts/current', { params: { course_id: courseId }, timeout: 30000 }),
+  routeProposal: (goalId: string, version: number) => request.post<GoalRoute>(
+    `/learning/goals/contracts/${encodeURIComponent(goalId)}/route-proposal`,
+    {}, { params: { version }, timeout: 30000 }),
 }

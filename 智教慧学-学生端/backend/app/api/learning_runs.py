@@ -257,6 +257,20 @@ async def confirmed_goal_route(session_id: str, version: int = Query(ge=1),
     return await route_for_version(db, user["id"], session_id, version)
 
 
+@router.get("/goals/contracts/current")
+async def current_goal_contract(course_id: int = Query(gt=0, lt=2**63),
+                                user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """读取本人该课程最近一份已确认目标合同；只读，不创建任务。"""
+    from app.services.learning_goal_contract_service import LearningGoalContractService
+    row = (await db.execute(select(LearningGoalContract).where(
+        LearningGoalContract.stu_id == user["id"],
+        LearningGoalContract.course_id == course_id,
+    ).order_by(LearningGoalContract.created_at.desc(), LearningGoalContract.id.desc()).limit(1))).scalars().first()
+    if row is None:
+        raise HTTPException(404, "当前课程还没有已确认的目标合同")
+    return LearningGoalContractService.public(row)
+
+
 @router.get("/goals/contracts/{goal_id}")
 async def read_goal_contract(goal_id: str, version: int = Query(ge=1),
                              user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):

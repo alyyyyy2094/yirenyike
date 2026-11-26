@@ -64,13 +64,15 @@ class GoalContractServiceTests(unittest.TestCase):
         self.assertEqual(anchors[0].method, "bfs")
         self.assertTrue(anchors[0].can_verify)
         self.assertEqual(anchors[0].verification_rule, "section.6.3.bfs.v1")
-        self.assertEqual(goal_route.steps[0].anchor_id, anchors[0].anchor_id)
+        micro = next(item for item in anchors if item.level == "micro_topic"
+                     and item.micro_topic_id == "bfs.discovery")
+        self.assertEqual(goal_route.steps[0].anchor_id, micro.anchor_id)
         self.assertEqual(goal_route.steps[0].status, "planned")
         self.assertTrue(goal_route.steps[0].can_verify)
         self.assertTrue(any(item.level == "micro_topic" and item.micro_topic_id == "bfs.discovery"
                             for item in anchors))
 
-    def test_anchor_for_step_prefers_action_option(self):
+    def test_anchor_for_step_prefers_micro_topic_when_no_action_option(self):
         confirmed, route = _confirmed()
         _, anchors, _ = LearningGoalContractService.build(
             student=101, course_id=10, session_id="session-2",
@@ -82,9 +84,28 @@ class GoalContractServiceTests(unittest.TestCase):
             reason="练习 BFS", minutes=20, state="start", method="bfs",
             capability_id="section.6.3", capability=_capability(),
         )
+        micro = next(item for item in anchors if item.level == "micro_topic"
+                     and item.micro_topic_id == "bfs.discovery")
         self.assertEqual(
             LearningGoalContractService.anchor_for_step(record, step),
-            anchors[0].anchor_id,
+            micro.anchor_id,
+        )
+
+    def test_anchor_for_step_keeps_explicit_action_option(self):
+        confirmed, route = _confirmed()
+        routed = route.model_copy(update={"steps": [
+            route.steps[0].model_copy(update={"action_option_id": "opt-1"}),
+        ]})
+        _, anchors, _ = LearningGoalContractService.build(
+            student=101, course_id=10, session_id="session-3",
+            confirmed=confirmed, confirmed_route=routed,
+        )
+        record = SimpleNamespace(anchors=[anchor.model_dump(mode="json") for anchor in anchors])
+        step = routed.steps[0]
+        expected = next(item for item in anchors if item.action_option_id == "opt-1")
+        self.assertEqual(
+            LearningGoalContractService.anchor_for_step(record, step),
+            expected.anchor_id,
         )
 
 

@@ -54,6 +54,89 @@ class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["hints_only"])
         self.assertEqual([action["hints_only"] for action in result["actions"]], [None, None, True, None])
 
+    async def test_router_drops_task_when_no_task_exists(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "task", "confidence": 0.9, "needs_clarification": False,
+            "actions": [{"capability": "task", "instruction": "暂停任务"}],
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10, message="暂停任务", has_task=False),
+            fake,
+        )
+        self.assertEqual(result["capability"], "tutor")
+        self.assertNotIn("task", [action["capability"] for action in result["actions"]])
+        self.assertTrue(result["needs_clarification"])
+
+    async def test_router_keeps_answer_request_out_of_task(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "task", "confidence": 0.9, "needs_clarification": False,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="直接告诉我答案", has_task=True),
+            fake,
+        )
+        self.assertEqual(result["capability"], "tutor")
+
+    async def test_router_treats_hint_only_request_as_practice(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="先别告诉我答案，给我个提示"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "practice")
+        self.assertTrue(result["hints_only"])
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_continues_current_capability_without_clarifying(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "demo", "confidence": 0.85, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="继续", current="demo"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "demo")
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_keeps_out_of_scope_python_as_tutor(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "plan", "confidence": 0.7, "needs_clarification": False,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="帮我写 Python 爬虫"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "tutor")
+
+    async def test_router_starts_existing_task_after_explicit_start(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.8, "needs_clarification": False,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="开始学习 BFS", has_task=True),
+            fake,
+        )
+        self.assertEqual(result["capability"], "task")
+
     async def test_router_rejects_unknown_capability(self):
         fake = AsyncMock()
         fake.complete.return_value = Completion(json.dumps({
