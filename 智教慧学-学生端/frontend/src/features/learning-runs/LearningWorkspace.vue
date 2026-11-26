@@ -105,8 +105,8 @@ async function showConversationRoute() {
   await selectMobileTab('route')
   routePanel.value?.focus()
 }
-function showActivityReview(activityId?: string) {
-  activityReview.value?.open(activityId)
+function showActivityReview(activityId?: string, focusId?: string) {
+  activityReview.value?.open(activityId, focusId)
 }
 
 async function showConversationResult(attemptId: string) {

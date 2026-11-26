@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import type { ActivityContent } from '@/api/learningRuns'
 import LearningMarkdown from './LearningMarkdown.vue'
 import LearningTree from './LearningTree.vue'
@@ -12,12 +12,26 @@ import LearningPrediction from './LearningPrediction.vue'
 const props = defineProps<{
   body: string; label: string; disabled: boolean; example?: ActivityContent['worked_example']
   guide?: ActivityContent['public_guide']; studyPoints?: ActivityContent['study_points']
-  reading?: ActivityContent['reading_guide']; check?: ActivityContent['reading_check']; review?: boolean
+  reading?: ActivityContent['reading_guide']; check?: ActivityContent['reading_check']; review?: boolean; focusId?: string
 }>()
 const emit = defineEmits<{ acknowledge: []; askReading: [id: string, label: string] }>()
 const highlighted = ref('')
-const stepIndex = ref(0)
+const stepIndex = ref(Math.max(0, props.reading?.steps.findIndex(item => item.id === props.focusId) ?? -1))
 const step = computed(() => props.reading?.steps[stepIndex.value])
+const guideElement = ref<HTMLElement>()
+const paragraphElement = ref<HTMLElement>()
+const focusParagraph = computed(() => props.reading?.paragraphs.find(item => item.id === props.focusId))
+const exampleSteps = props.reading?.example?.data.steps as { focus_id?: string }[] | undefined
+const exampleIndex = props.focusId ? exampleSteps?.findIndex(item => item.focus_id === props.focusId) ?? -1 : -1
+const methodIndex = props.focusId ? props.reading?.method_focus_ids?.indexOf(props.focusId) ?? -1 : -1
+
+onMounted(async () => {
+  if (!props.focusId) return
+  await nextTick()
+  const target = paragraphElement.value ?? guideElement.value
+  target?.scrollIntoView({ block: 'start' })
+  target?.focus({ preventScroll: true })
+})
 
 function paragraphPreview(body: string) {
   const text = body.replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim()
@@ -33,17 +47,20 @@ function paragraphPreview(body: string) {
         <LearningStudyPointCard v-for="point in studyPoints" :key="point.id" :point="point" />
       </div>
     </section>
-    <section v-if="reading?.title" class="reading-guide">
+    <section v-if="focusParagraph" ref="paragraphElement" tabindex="-1" class="reading-step" aria-label="对应教材段落">
+      <LearningMarkdown :content="focusParagraph.body" />
+    </section>
+    <section v-if="reading?.title" ref="guideElement" tabindex="-1" class="reading-guide">
       <h3 v-if="!reading.example">{{ reading.title }}</h3>
       <p v-if="reading.intro">{{ reading.intro }}</p>
       <ExampleVisual v-if="reading.example" :algorithm="reading.example.algorithm"
-        :data="reading.example.data" :title="reading.title" compact>
+        :data="reading.example.data" :title="reading.title" :initial-step="Math.max(0, exampleIndex)" compact>
         <template #step-actions="{ step: frame }">
           <button v-if="!review && frame?.focus_id" type="button" :disabled="disabled"
             @click="emit('askReading', frame.focus_id, frame.label)">问这一步</button>
         </template>
       </ExampleVisual>
-      <MethodVisual v-else-if="reading.method_visual" :detail="reading.method_visual" compact>
+      <MethodVisual v-else-if="reading.method_visual" :detail="reading.method_visual" :initial-step="Math.max(0, methodIndex)" compact>
         <template #step-actions="{ index }">
           <div v-if="!review && reading.method_focus_ids?.[index]" class="ws-actions">
             <button type="button" :disabled="disabled"

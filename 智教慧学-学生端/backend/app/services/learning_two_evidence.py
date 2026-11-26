@@ -85,7 +85,10 @@ def forms_for(capability_id: str, method: str = "") -> list[tuple[str, str]]:
 
 def form_key(instance, family: str) -> str | None:
     """从生成器已有元数据识别问题形状；没有可用元数据时返回 None。"""
-    data = ((instance.source or {}).get("instance") or {})
+    return _instance_form((instance.source or {}).get("instance") or {}, family)
+
+
+def _instance_form(data: dict, family: str) -> str | None:
     if family == "process":
         names = ("ask", "mode", "kind", "form", "operation", "method")
     elif family == "operation":
@@ -158,23 +161,36 @@ def check_forms(planning: dict | None) -> list[dict]:
     return list(value.get("forms") or [])
 
 
-def _generic_practice(content: dict, correct: str, chosen: str, question: str) -> dict | None:
-    options = content.get("question_options") or {}
-    choices = [correct]
-    if chosen and chosen != correct:
-        choices.append(chosen)
-    elif isinstance(options, dict):
-        other = next((value for value in options.values() if value != correct), None)
-        if other:
-            choices.append(other)
-    if len(choices) < 2:
-        choices.append("以上都不对")
-    return {
-        "question": question,
-        "options": choices[:2],
-        "correct": correct,
-        "explanation": content.get("question_explanation") or "",
-    }
+def variant_practice(content: dict, capability: str, method: str, seed: str, excluded: set[str]) -> dict | None:
+    """通用补练使用同规则、同题形的新例，找不到时仅显示原题反馈。"""
+    from app.services.learning_external_exercises import adapt_bfs_exercise
+    from app.services.learning_verification_rules import generate_variants, instance_content
+
+    source = content.get("source") or {}
+    original = source.get("instance")
+    if not original or not capability:
+        return None
+    family = evidence_family(capability, method)
+    original_form = _instance_form(original, family)
+    exercise_form = (content.get("external_exercise") or {}).get("form")
+
+    def suitable(item):
+        return (item.rule_id == source.get("rule_id") and item.source.get("instance") != original
+                and item.description != content.get("question_description")
+                and len(item.options) >= 2 and not item.answer_fields
+                and form_key(item, family) == original_form)
+
+    new = generate_variants(capability, 1, seed, method=method or None,
+                            excluded=excluded, suitable=suitable, minimum=0)
+    if not new:
+        return None
+    question = instance_content(new[0])
+    if method == "bfs" and exercise_form in ("queue_state", "visit_order", "next_vertex"):
+        adapt_bfs_exercise(new[0], question, exercise_form)
+    options = question["question_options"]
+    return {"question": question["question_description"], "options": list(options.values()),
+            "correct": options[question["question_answer"]], "explanation": question["question_explanation"],
+            "variant_id": question["variant_id"]}
 
 
 def review_after_miss(content: dict, answer: str | None) -> dict:
@@ -194,8 +210,6 @@ def review_after_miss(content: dict, answer: str | None) -> dict:
                     "missing": label,
                     "chosen": actual,
                     "expected": target,
-                    "practice": _generic_practice(content, target, actual,
-                                                  f"本题「{label}」的正确值是哪一项？"),
                 }
     evidence = evidence_of(content) or {}
     options = content.get("question_options") or {}
@@ -205,5 +219,4 @@ def review_after_miss(content: dict, answer: str | None) -> dict:
         "missing": evidence.get("label") or "本题",
         "chosen": chosen,
         "expected": wanted,
-        "practice": _generic_practice(content, str(wanted), str(chosen), "本题的正确结论是哪一项？"),
     }

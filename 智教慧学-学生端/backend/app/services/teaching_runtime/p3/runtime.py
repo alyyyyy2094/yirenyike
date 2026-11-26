@@ -101,6 +101,7 @@ class TurnCancelled(Exception):
 
 
 class RuntimeGraphState(TypedDict, total=False):
+    practice_hint_rung: int
     turn_id: str
     conversation_id: str
     student_id: int

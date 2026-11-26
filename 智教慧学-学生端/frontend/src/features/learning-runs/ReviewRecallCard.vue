@@ -12,6 +12,7 @@ const choice = ref('')
 const fields = ref<Record<string, string>>({})
 const busy = ref(false)
 const error = ref('')
+const focus = computed(() => receipt.value?.focus ?? question.value?.focus)
 const hasOptions = computed(() => Object.keys(question.value?.options || {}).length > 0)
 const answer = computed(() => hasOptions.value ? choice.value
   : (question.value?.answer_fields || []).map(label => fields.value[label]?.trim() || '').join(','))
@@ -48,6 +49,10 @@ async function act(submit = false) {
   <article class="recall-card">
     <h3>{{ item.card_meta?.title }}</h3>
     <p>你在 {{ formatUtcDate(item.card_meta?.verified_at) }} 通过了独立验证。今天换一组操作，看看还能否自己推演。</p>
+    <p v-if="focus">{{ receipt ? '本次复查' : '复查内容' }}「{{ focus.actual }}」。
+      <template v-if="focus.requested && !focus.matched">原定「{{ focus.requested }}」暂无可用新题。</template>
+    </p>
+    <p v-else-if="item.card_meta?.preferred_label">优先复查「{{ item.card_meta.preferred_label }}」。</p>
     <p v-if="item.last_result">上次复习{{ item.last_result === 'good' ? '独立答对' : '需要再练' }}。</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <div v-if="receipt" role="status">

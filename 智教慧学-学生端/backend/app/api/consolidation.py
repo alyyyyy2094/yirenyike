@@ -191,13 +191,13 @@ async def review_grade(item_id: int, data: ReviewGradeRequest,
     return ReviewItemOut.model_validate(item, from_attributes=True)
 
 
-@router.post("/review/{item_id}/recall/enter", response_model=ReviewRecallQuestion)
+@router.post("/review/{item_id}/recall/enter", response_model=ReviewRecallQuestion, response_model_exclude_none=True)
 async def review_recall_enter(item_id: int, user: dict = Depends(get_current_user),
                               db: AsyncSession = Depends(get_db)):
     return await queue_recall(db, user["id"], item_id)
 
 
-@router.post("/review/{item_id}/recall/submit", response_model=ReviewRecallReceipt)
+@router.post("/review/{item_id}/recall/submit", response_model=ReviewRecallReceipt, response_model_exclude_none=True)
 async def review_recall_submit(item_id: int, data: ReviewRecallAnswer, user: dict = Depends(get_current_user),
                                db: AsyncSession = Depends(get_db)):
     return await queue_recall(db, user["id"], item_id, attempt_id=data.attempt_id, answer=data.answer)

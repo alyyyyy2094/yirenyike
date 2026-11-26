@@ -180,8 +180,33 @@ class ReceiptCoaching:
         if wants_preview or on_preview:
             if issue:
                 seed = request_id if wants_preview else current_preview
-                preview, hint, expected = checkpoint_preview(evidence["method"], issue, f"{attempt.id}:{seed}")
+                original = await db.get(LearningCoachingTurn, (attempt_id, seed)) if on_preview and not wants_preview and seed else None
+                stored = original.result if original else {}
+                if stored.get("_preview_answer"):
+                    preview, hint, expected = stored["preview"], stored["_preview_hint"], stored["_preview_answer"]
+                elif stored.get("preview", {}).get("question", "").startswith("本题「"):
+                    # 升级前已打开的自测仍按当时展示的选项答题。
+                    preview, hint = stored["preview"], issue.hint
+                    expected = next((item["value"] for item in preview["options"] if item["text"] == str(issue.expected)), None)
+                else:
+                    excluded = {item.content["variant_id"] for item in await self.control._run_resources(db, run)
+                                if item.content.get("variant_id")}
+                    try:
+                        preview, hint, expected = checkpoint_preview(
+                            checkpoint_method(content), issue, f"{attempt.id}:{seed}", content=content, excluded=excluded,
+                        )
+                    except (KeyError, ValueError):
+                        raise HTTPException(409, "这个检查点暂时没有可用的新变式。可先回看原题解析。") from None
+                if signature := preview.pop("variant_id", None):
+                    exposure = await record_preview_exposure(
+                        db, student=student, course_id=run.course_id, source_kind="coaching_preview",
+                        source_id=attempt_id, variant_signature=signature,
+                    )
+                    if exposure is None:
+                        raise HTTPException(409, "暂时无法确认这道新题的曝光记录，请稍后再试。")
                 result["_preview_request"] = seed
+                if wants_preview:
+                    result.update(_preview_answer=expected, _preview_hint=hint)
             else:
                 preview, hint, expected = traversal_preview(traversal_family(content), attempt.id)
                 result["_preview_request"] = request_id if wants_preview else previous.result.get("_preview_request")

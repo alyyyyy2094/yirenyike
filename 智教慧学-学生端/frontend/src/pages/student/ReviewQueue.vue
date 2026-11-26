@@ -35,8 +35,9 @@ const gradingId = ref<number | null>(null)
 
 /** 拍板：卡与题分区——题/知识点跳练习，卡在复习页翻卡闭环 */
 const practiceItems = computed(() => items.value.filter((i) => i.target_type !== 'card'))
-const cardItems = computed(() => items.value.filter(i => i.target_type === 'card' && i.card_meta?.kind !== 'learning_recall'))
-const recallItems = computed(() => items.value.filter(i => i.card_meta?.kind === 'learning_recall'))
+const isRecall = (item: ReviewItem) => item.card_meta?.kind === 'learning_recall' || item.card_meta?.kind === 'method_recall'
+const cardItems = computed(() => items.value.filter(item => item.target_type === 'card' && !isRecall(item)))
+const recallItems = computed(() => items.value.filter(isRecall))
 const flippedIds = ref<Set<number>>(new Set())
 
 function toggleFlip(id: number) {

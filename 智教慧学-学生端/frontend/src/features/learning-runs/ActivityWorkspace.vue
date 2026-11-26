@@ -21,7 +21,7 @@ const props = defineProps<{ conversation?: boolean }>()
 const emit = defineEmits<{
   askCheckpoint: []
   askReading: [activityId: string, focusId: string, label: string]
-  reviewReading: [activityId: string]
+  reviewReading: [activityId: string, focusId?: string]
 }>()
 const {
   currentRun, currentActivity, view, busy, resultLoading, pendingEffects,
@@ -263,8 +263,10 @@ const lastReading = computed(() => currentRun.value?.activities
         <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn" :class="{ primary: !lastResult.canRetryPractice && !showInlineQuiz }" :disabled="disabled" @click="continueActivity">
           {{ retrySameVerification ? '用新题重试这一项' : currentActivity.mode === 'independent_check' ? (showInlineQuiz ? '直接去验证' : '继续独立验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
         </button>
-        <button v-if="lastReading && lastResult.receipt.correct === false" :disabled="disabled"
-          @click="emit('reviewReading', lastReading.id)">回看对应阅读</button>
+        <button v-if="lastResult.diagnosis?.reading_review && lastResult.receipt.correct === false" :disabled="disabled"
+          @click="emit('reviewReading', lastResult.diagnosis.reading_review.activity_id, lastResult.diagnosis.reading_review.focus_id)">回看对应步骤</button>
+        <button v-else-if="lastReading && lastResult.receipt.correct === false" :disabled="disabled"
+          @click="emit('reviewReading', lastReading.id)">回看本节阅读</button>
         <button v-if="!resultActivity?.diagnostic_check && !resultActivity?.checkpoint_method && lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
         <button v-if="lastResult.receipt.status === 'synced' && resultActivity && resultActivity.answer_format !== 'fields'"
           @click="openTutoring(resultActivity.id)"><MessageCircle :size="14" />问 AI</button>

@@ -593,6 +593,14 @@ class P4TeachingRuntime(TeachingRuntime):
                     return {**state, "phase": "failed", "error": state["tool_error"]}
                 data = state.get("tool_result") or {}
                 attempted = (state.get("decision") or {}).get("arguments") or {}
+                feedback = data.get("feedback") or {}
+                if attempted.get("mode") == "practice" and type(feedback.get("correct")) is bool:
+                    rung = int(state.get("practice_hint_rung") or 0)
+                    await self._record_scaffold(
+                        turn, state, outcome=("assisted" if rung else "independent") +
+                        ("_correct" if feedback["correct"] else "_incorrect"),
+                        evidence_ref=f"example:{turn.id}", observed_rung=rung,
+                    )
                 if (data.get("algorithm") == "bfs" and data.get("feedback", {}).get("correct") is False
                         and attempted.get("mode") == "practice" and turn.conversation_id.startswith("chat-")
                         and not state.get("pending_actions")
@@ -669,18 +677,21 @@ class P4TeachingRuntime(TeachingRuntime):
                 and not await self._independent_check(turn.stu_id, state["course_id"])):
             return await self._start_bfs_coaching(turn, state, bfs_args, learner_text)
         practice_action = resume_selected in {"change_example", "demo", "random_example"}
-        if (resume and not resume_selected and wait_payload.get("tool") == "simulate_example"
+        if (resume and resume_selected in ("", FREE_TEXT_OPTION) and wait_payload.get("tool") == "simulate_example"
                 and wait_payload.get("missing") == ["prediction"]
                 and (_HINT_REQUEST.search(str(resume.get("answer") or ""))
                      or _HINT_ONLY.search(str(resume.get("answer") or "")))):
             prompt = str(wait_payload.get("prompt") or "")
             args = dict(wait_payload.get("arguments") or {})
             hint = self._example_hint(str(args.get("algorithm") or ""))
+            await self._record_scaffold(turn, state, outcome="hint_requested", observed_rung=1,
+                                        evidence_ref=f"example:{turn.id}")
             return await self._wait_state(turn, {
                 **state, "hints_only": True, "partial_replies": [hint],
             }, {
                 "wait_kind": "learner_answer", "prompt": prompt,
-                "binding": dict(wait_payload.get("binding") or {}), "wait_payload": wait_payload,
+                "binding": dict(wait_payload.get("binding") or {}),
+                "wait_payload": {**wait_payload, "practice_hint_rung": 1},
                 "options": wait_payload.get("options"), "allow_free_text": True,
                 "free_text_label": wait_payload.get("free_text_label"),
             })
@@ -721,7 +732,8 @@ class P4TeachingRuntime(TeachingRuntime):
                     state, self._example_hint(example.algorithm), "teaching_response", {},
                 )
             command = merged
-            state = {**state, "command": command, "resume": None, "explicit_command": True}
+            state = {**state, "command": command, "resume": None, "explicit_command": True,
+                     "practice_hint_rung": int(wait_payload.get("practice_hint_rung") or 0)}
         kind = command.get("kind") or "auto"
         # note/显式工具命令不需要目标范围解析；只有 auto 教学回合才解析，
         # 避免把“记录一条备注”也变成一次目标服务查询。
@@ -1594,7 +1606,7 @@ class P4TeachingRuntime(TeachingRuntime):
         result["decision"]["practice_lookup"] = label
         return result
 
-    async def _reviewed_wait(self, turn, state: RuntimeGraphState, question) -> RuntimeGraphState:
+    async def _reviewed_wait(self, turn, state: RuntimeGraphState, question, *, hint_rung: int = 0) -> RuntimeGraphState:
         options = [{"id": key, "label": key, "description": text[:200]}
                    for key, text in question.options.items()]
         return await self._wait_state(turn, state, {
@@ -1602,7 +1614,7 @@ class P4TeachingRuntime(TeachingRuntime):
             "prompt": question.description,
             "binding": {"section_code": question.section_code, "question_id": question.question_id},
             "wait_payload": {"reviewed_id": question.question_id, "section_code": question.section_code,
-                             "reviewed_method": question.method},
+                             "reviewed_method": question.method, "practice_hint_rung": hint_rung},
             "options": options[:4], "allow_free_text": True, "free_text_label": "输入作答或请求提示",
         })
 
@@ -1648,10 +1660,14 @@ class P4TeachingRuntime(TeachingRuntime):
                 state, "原题版本已更新，请重新出题。", "teaching_response", {},
             )
         answer = str(resume.get("answer") or "").strip()
+        hint_rung = int(payload.get("practice_hint_rung") or 0)
+        assisted = hint_rung > 0
         if _HINT_REQUEST.search(answer) or _HINT_ONLY.search(answer):
+            await self._record_scaffold(turn, state, outcome="hint_requested", observed_rung=1,
+                                        evidence_ref=f"question:{question.question_id}")
             return await self._reviewed_wait(turn, {
                 **state, "partial_replies": [question.hint or "先指出题目给了哪些条件，再做第一步。"],
-            }, question)
+            }, question, hint_rung=1)
         if _NEXT_PRACTICE.fullmatch(answer):
             return await self._reviewed_practice(turn, state, question.section_code, method=question.method)
         if question.question_type == "single_choice":
@@ -1661,7 +1677,7 @@ class P4TeachingRuntime(TeachingRuntime):
             if answer not in question.options:
                 return await self._reviewed_wait(turn, {
                     **state, "partial_replies": ["可以选一个选项，或者告诉我你想核对哪一步。"],
-                }, question)
+                }, question, hint_rung=hint_rung)
         grade = grade_question(question, answer)
         if grade["status"] != "graded":
             return self._finish_with_artifact(
@@ -1670,10 +1686,12 @@ class P4TeachingRuntime(TeachingRuntime):
             )
         await self._record_scaffold(
             turn, state,
-            outcome="independent_correct" if grade["correct"] else "independent_incorrect",
-            evidence_ref=f"question:{question.question_id}",
+            outcome=("assisted" if assisted else "independent") + ("_correct" if grade["correct"] else "_incorrect"),
+            evidence_ref=f"question:{question.question_id}", observed_rung=hint_rung,
         )
         reply = "回答正确。" if grade["correct"] else f"这次的答案是 {grade['expected']}。"
+        if grade["correct"] and assisted:
+            reply += " 这次用过提示，可以换一道同类题自己试一遍。"
         if not grade["correct"]:
             misconception = (question.option_misconceptions or {}).get(str(answer).upper())
             if isinstance(misconception, dict) and misconception.get("claim"):
@@ -1681,7 +1699,7 @@ class P4TeachingRuntime(TeachingRuntime):
         return self._finish_with_artifact(
             state, f"{reply}\n\n{grade['explanation']}" if grade["explanation"] else reply,
             "practice_feedback", {"question_id": question.question_id, "section_code": question.section_code,
-                                  "correct": grade["correct"], "recorded_grade": False},
+                                  "correct": grade["correct"], "assisted": assisted, "recorded_grade": False},
         )
 
     async def _keep_plan_wait(self, turn, state, payload, feedback):
@@ -1782,13 +1800,13 @@ class P4TeachingRuntime(TeachingRuntime):
                 }, message)
             _, expected = bfs_probe(coach["seed"], skill)
             observed_gap = choice != expected
+            assisted = bool(coach.get("assisted_probe") or help_requested)
             await self._record_scaffold(
                 turn, state,
-                outcome=("assisted_incorrect" if help_requested else
-                         "independent_incorrect" if observed_gap else "independent_correct"),
+                outcome=("assisted" if assisted else "independent") + ("_incorrect" if observed_gap else "_correct"),
                 evidence_ref=f"bfs:{skill}:{coach.get('seed')}",
             )
-            missed = [*coach["missed"], skill] if observed_gap or coach.get("assisted_probe") else coach["missed"]
+            missed = [*coach["missed"], skill] if observed_gap or assisted else coach["missed"]
             difficulty = (BFS_SKILL_HELP[skill] if observed_gap
                           else "这一题答对了。")
             if coach["steps"] == 0:
@@ -1816,7 +1834,7 @@ class P4TeachingRuntime(TeachingRuntime):
         correct = not help_requested and answer == coach["expected"]
         await self._record_scaffold(
             turn, state,
-            outcome=("assisted_correct" if help_requested else
+            outcome=("hint_requested" if help_requested else
                      "independent_correct" if correct else "independent_incorrect"),
             evidence_ref=f"bfs:{skill}:{coach.get('seed')}",
         )
@@ -2267,18 +2285,17 @@ class P4TeachingRuntime(TeachingRuntime):
         return card
 
     async def _record_scaffold(self, turn, state: RuntimeGraphState, *, outcome: str,
-                               evidence_ref: str = "", persist: bool = True) -> None:
+                               evidence_ref: str = "", persist: bool = True, observed_rung: int | None = None) -> None:
         """记录一次提示阶梯结果；只改教学状态，不影响判分和账本。"""
         teaching = TeachingState.model_validate(state["teaching"])
         independent = await self._independent_check(int(state["student_id"]), int(state["course_id"]))
-        before = len(teaching.strategy_attempts)
         attempt = apply_outcome(
             teaching, outcome=outcome, evidence_ref=evidence_ref,
-            independent_check=independent, turn_id=turn.id,
+            independent_check=independent, turn_id=turn.id, observed_rung=observed_rung,
         )
         state["teaching"] = dump_state(teaching)
         if persist:
-            if attempt is not None and len(teaching.strategy_attempts) > before:
+            if attempt is not None:
                 await LearningStrategyAttemptService().record(
                     self.db, int(state["student_id"]), int(state["course_id"]), teaching, attempt,
                 )

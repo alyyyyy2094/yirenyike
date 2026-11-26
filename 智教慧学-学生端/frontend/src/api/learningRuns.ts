@@ -91,6 +91,7 @@ export interface GeneralDiagnosis {
   checkpoint_deviation?: { label: string; chosen: string; expected: string } | null
   verification_review?: { missing: string; chosen?: string; expected?: string; practice?: LearningPrediction | null }
   quick_verification_review?: { missing: string; chosen?: string; expected?: string; practice?: LearningPrediction | null }
+  reading_review?: { activity_id: string; focus_id: string }
   assisted: boolean
   method: string
   explanation: string

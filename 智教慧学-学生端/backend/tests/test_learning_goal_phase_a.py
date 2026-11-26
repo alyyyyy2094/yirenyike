@@ -20,7 +20,7 @@ from app.core.deps import get_current_user
 from app.main import app
 from app.models.document_chunk import DocumentChunkRow
 from app.models.consolidation import ReviewGradeLog, ReviewItem
-from app.models.learning_run import (LearningAttempt, LearningCoachingTurn, LearningDiagnosis, LearningDiscussionTurn, LearningExposure,
+from app.models.learning_run import (LearningActivity, LearningAttempt, LearningCoachingTurn, LearningDiagnosis, LearningDiscussionTurn, LearningExposure,
                                      LearningGoalSession, LearningGoalSessionTurn, LearningResource, LearningRun,
                                      LearningWorkspaceContext)
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep
@@ -2441,6 +2441,10 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                     result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=",".join(values)))
                     self.assertFalse(result["receipt"]["correct"])
                     self.assertEqual(result["diagnosis"]["quick_verification_review"]["missing"], "枢轴归位下标")
+                    reading = result["diagnosis"]["reading_review"]
+                    self.assertIn(":example:", reading["focus_id"])
+                    material = self.session.get(LearningActivity, reading["activity_id"])
+                    self.assertEqual((material.mode, material.status, material.run_id), ("learn", "completed", run["id"]))
                     run = result["run"]
                     self.assertEqual(run["independent_passed"], 0)
                     continue
@@ -2474,7 +2478,16 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         entered = await self.client.post(f"{path}/enter")
         self.assertEqual(entered.status_code, 200, entered.text)
         question = entered.json()
-        self.assertIn("首次扫描时", question["question"])
+        self.assertIn("枢轴归位下标", question["answer_fields"])
+        self.assertEqual(question["focus"], {"requested": "完整推演一次划分", "actual": "完整推演一次划分", "matched": True})
+        self.assertEqual(question, (await self.client.post(f"{path}/enter")).json())
+        due = (await self.client.get("http://test/api/review/due")).json()
+        public = next(item["card_meta"] for item in due["items"] if item["id"] == card.id)
+        self.assertEqual(public["preferred_label"], "完整推演一次划分")
+        self.assertNotIn("active", public)
+        self.assertEqual((await self.client.post(f"http://test/api/review/{card.id}/grade", json={"rating": "good"})).status_code, 409)
+        invalid = await self.client.post(f"{path}/submit", json={"attempt_id": question["attempt_id"], "answer": "A"})
+        self.assertEqual(invalid.status_code, 422)
         self.session.refresh(card)
         active = card.card_meta["active"]["content"]
         self.assertNotIn(active["variant_id"], seen)
@@ -2483,6 +2496,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         })
         self.assertEqual(submitted.status_code, 200, submitted.text)
         self.assertTrue(submitted.json()["correct"])
+        self.assertEqual(submitted.json()["focus"], question["focus"])
         refreshed = await self.req(f"runs/{run['id']}")
         self.assertEqual(refreshed["quick_partition_checks"]["retest"]["status"], "passed")
 

@@ -6,9 +6,9 @@ import LearningExampleGraph from './LearningExampleGraph.vue'
 import LearningTree from './LearningTree.vue'
 import GraphDiagram from './GraphDiagram.vue'
 
-const props = defineProps<{ algorithm: string; data: Record<string, unknown>; title?: string; compact?: boolean }>()
-const index = ref(0)
-watch(() => props.data, () => { index.value = 0 })
+const props = defineProps<{ algorithm: string; data: Record<string, unknown>; title?: string; compact?: boolean; initialStep?: number }>()
+const index = ref(props.initialStep ?? 0)
+watch(() => props.data, () => { index.value = props.initialStep ?? 0 })
 
 const steps = computed<Array<Record<string, any>>>(() =>
   Array.isArray(props.data.steps) ? props.data.steps as Array<Record<string, any>> : [])
