@@ -1388,6 +1388,97 @@ class LearningCourseStatusService:
 class LearningStudyPlanService:
     """学习路线草案/确认/读取；只写计划表，不写任务或学习账本。"""
 
+    async def draft_from_contract(self, db, student: int, contract) -> StudyPlanRead | None:
+        """把已确认目标合同冻结的路线落成学习路线草案。
+
+        只在本人该课程还没有 active/draft 路线时写入，避免每次开始任务都
+        覆盖学生在路线页手工生成的草案；已有路线时保持原样。
+        """
+        request_id = f"contract:{contract.id}"[:80]
+        existing = (await db.execute(select(LearningStudyPlan).where(
+            LearningStudyPlan.stu_id == student,
+            LearningStudyPlan.course_id == contract.course_id,
+            LearningStudyPlan.status.in_(("active", "draft")),
+        ))).scalars().first()
+        if existing is not None:
+            return None
+        duplicate = (await db.execute(select(LearningStudyPlan).where(
+            LearningStudyPlan.stu_id == student,
+            LearningStudyPlan.course_id == contract.course_id,
+            LearningStudyPlan.request_id == request_id,
+        ))).scalars().first()
+        if duplicate is not None:
+            return None
+        context = await _load_context(db, student, contract.course_id)
+        anchors = {item.get("anchor_id"): item for item in (contract.anchors or [])}
+        raw_steps = (contract.route or {}).get("steps") or []
+        steps: list[StudyPlanStep] = []
+        for position, raw in enumerate(raw_steps, start=1):
+            if raw.get("status") == "blocked":
+                continue
+            anchor = anchors.get(raw.get("anchor_id")) or {}
+            found = context.section_map.get(str(anchor.get("section_uid") or ""))
+            if found is None:
+                continue
+            _, section = found
+            method = str(anchor.get("method") or "")
+            method_progress = None
+            if method:
+                method_progress = next((item for item in section.methods if item.method == method), None)
+                if method_progress is None:
+                    continue
+            capability = raw.get("capability") or "practice"
+            action = ("review" if capability == "review" else
+                      "start" if raw.get("status") == "reading_only" else
+                      "continue" if capability == "practice" else "start")
+            stage = "verify" if raw.get("can_verify") else "new"
+            minutes = max(1, min(int(raw.get("estimated_minutes") or 20), 120))
+            snapshot = StudyPlanStepEvidence(
+                captured_at=context.status.captured_at, status=section.status,
+                flags=section.flags, evidence=section.evidence,
+            )
+            steps.append(_step_from_status(
+                section, position=len(steps) + 1, action=action, stage=stage,
+                reason_code="contract_route",
+                reason_text=str(raw.get("action") or raw.get("note") or "按已确认目标合同推进")[:500],
+                estimated_minutes=minutes, snapshot=snapshot, method=method_progress,
+            ))
+        if not steps:
+            return None
+        summary = (
+            f"按已确认目标合同生成 {len(steps)} 步路线；"
+            "只提供导航，学习任务、独立验证和进展仍由现有账本决定。"
+        )
+        plan = LearningStudyPlan(
+            stu_id=student, course_id=context.course.course_id, kg_id=context.course.kg_id,
+            status="draft", goal_text=contract.outcome, weekly_minutes=WEEKLY_DEFAULT,
+            summary=summary,
+            rationale="依据目标合同、锚点和当前学情生成；不自动激活，需在路线页确认。",
+            evidence_version=context.status.evidence_version,
+            evidence_captured_at=context.status.captured_at,
+            request_id=request_id,
+        )
+        db.add(plan)
+        await db.flush()
+        rows = []
+        for step in steps:
+            row = LearningStudyPlanStep(
+                plan_id=plan.id, position=step.position,
+                chapter_uid=step.chapter_uid, chapter_name=step.chapter_name,
+                section_uid=step.section_uid, section_name=step.section_name,
+                capability_id=step.capability_id, action=step.action, stage=step.stage,
+                reason_code=step.reason_code, reason_text=step.reason_text,
+                estimated_minutes=step.estimated_minutes,
+                evidence_snapshot=(
+                    step.evidence_snapshot.model_dump(mode="json")
+                    if step.evidence_snapshot else None
+                ),
+            )
+            db.add(row)
+            rows.append(row)
+        await db.flush()
+        return _plan_read(plan, rows, context)
+
     async def draft(self, db, student: int, data: StudyPlanDraftRequest) -> StudyPlanRead:
         weekly = max(WEEKLY_MIN, min(int(data.weekly_minutes), WEEKLY_MAX))
         request_id = (data.request_id or "").strip() or None

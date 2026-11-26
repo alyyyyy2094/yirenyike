@@ -1068,27 +1068,45 @@ def _section_5_3(seed: str, difficulty: int, mode: str | None = None, *,
         modes["level"] = _levelorder(tree)
     mode = mode or rng.choice(["pre", "in", "post"])
     labels = {"pre": "先序", "in": "中序", "post": "后序", "level": "层次"}
-    correct = _seq(modes[mode])
-    others = [_seq(value) for key, value in modes.items() if key != mode]
-    distractors = _distinct(correct, others + [
-        _seq(list(reversed(modes[mode]))), _seq(sorted(values)), _seq(values[1:] + values[:1]),
-    ], 3)
+    # 方法级目标在“完整遍历序列”和“第 k 个访问结点”之间换形状；
+    # 小节级仍保留完整序列，避免同节同时出现无法比较的局部问题。
+    ask = "kth" if method and _index(f"5.3.ask:{seed}", 2) == 0 else "full"
     tree_text = _tree_text(tree)
-    question = (
-        f"二叉树的结构为 {tree_text}（括号内依次为左、右子树，空子树记为“空”）。"
-        f"{labels[mode]}遍历序列是（ ）。"
-    )
+    if ask == "kth":
+        kth = rng.randrange(1, len(modes[mode]) + 1)
+        correct = str(modes[mode][kth - 1])
+        distractors = _distinct(correct, [str(value) for value in modes[mode] if str(value) != correct] + ["空"], 3)
+        question = (
+            f"二叉树的结构为 {tree_text}（括号内依次为左、右子树，空子树记为“空”）。"
+            f"按{labels[mode]}遍历，第 {kth} 个被访问的结点是（ ）。"
+        )
+        explanation = f"{labels[mode]}序列为 {_seq(modes[mode])}，第 {kth} 个是 {correct}。"
+    else:
+        correct = _seq(modes[mode])
+        others = [_seq(value) for key, value in modes.items() if key != mode]
+        distractors = _distinct(correct, others + [
+            _seq(list(reversed(modes[mode]))), _seq(sorted(values)), _seq(values[1:] + values[:1]),
+        ], 3)
+        question = (
+            f"二叉树的结构为 {tree_text}（括号内依次为左、右子树，空子树记为“空”）。"
+            f"{labels[mode]}遍历序列是（ ）。"
+        )
+        explanation = f"按{labels[mode]}遍历规则访问，得到 {correct}。"
     instance = {"values": values, "tree": tree_text, "mode": mode,
                 "pre": modes["pre"], "in": modes["in"], "post": modes["post"]}
     if mode == "level":
         instance["level"] = modes["level"]
+    if ask == "kth":
+        instance["ask"] = "kth"
+        instance["kth"] = kth
+    elif method:
+        instance["ask"] = "full"
     if method:
         instance["method"] = method
     hint = ("层次：逐层从左到右；先序：根左右；中序：左根右；后序：左右根。"
             if mode == "level" else "先序：根左右；中序：左根右；后序：左右根。")
     return _make(
-        rule_id, "section.5.3", question, correct, distractors,
-        f"按{labels[mode]}遍历规则访问，得到 {correct}。", hint,
+        rule_id, "section.5.3", question, correct, distractors, explanation, hint,
         instance, difficulty, seed,
     )
 
@@ -2049,25 +2067,39 @@ def _insertion_pass(values: list[int], passes: int) -> list[int]:
 def _section_8_2(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"8.2:{seed}")
     values = rng.sample(range(10, 99), rng.randint(6, 8))
-    passes = rng.randint(2, len(values) - 2)
-    result = _insertion_pass(values, passes)
-    correct = _seq(result)
-    distractors = _distinct(correct, [
-        _seq(_insertion_pass(values, passes - 1)),
-        _seq(_insertion_pass(values, passes + 1)),
-        _seq(values),
-        _seq(sorted(values)),
-        _seq(list(reversed(values))),
-    ], 3)
-    question = (
-        f"对序列 [{', '.join(map(str, values))}] 做直接插入排序，"
-        f"第 {passes} 趟（从第 2 个元素开始计）结束后的序列是（ ）。"
-    )
+    mode = "pass" if _index(f"8.2.mode:{seed}", 2) == 0 else "final"
+    if mode == "final":
+        result = sorted(values)
+        correct = _seq(result)
+        distractors = _distinct(correct, [
+            _seq(_insertion_pass(values, len(values) - 2)),
+            _seq(values), _seq(list(reversed(values))),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做直接插入排序，"
+            "完整排序结束后的序列是（ ）。"
+        )
+        explanation = f"逐趟把当前元素插入前面已排序部分，最终得到 {correct}。"
+        instance = {"values": values, "mode": mode, "result": result}
+    else:
+        passes = rng.randint(2, len(values) - 2)
+        result = _insertion_pass(values, passes)
+        correct = _seq(result)
+        distractors = _distinct(correct, [
+            _seq(_insertion_pass(values, passes - 1)),
+            _seq(_insertion_pass(values, passes + 1)),
+            _seq(values), _seq(sorted(values)), _seq(list(reversed(values))),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做直接插入排序，"
+            f"第 {passes} 趟（从第 2 个元素开始计）结束后的序列是（ ）。"
+        )
+        explanation = f"前 {passes + 1} 个元素已局部有序，其余保持原序。"
+        instance = {"values": values, "passes": passes, "mode": mode, "result": result}
     return _make(
-        "section.8.2.v1", "section.8.2", question, correct, distractors,
-        f"前 {passes + 1} 个元素已局部有序，其余保持原序。",
+        "section.8.2.v1", "section.8.2", question, correct, distractors, explanation,
         "每趟把当前元素插入前面已排序部分的正确位置。",
-        {"values": values, "passes": passes, "result": result}, difficulty, seed,
+        instance, difficulty, seed,
     )
 
 
@@ -2082,22 +2114,37 @@ def _bubble_pass(values: list[int]) -> list[int]:
 def _section_8_3(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"8.3:{seed}")
     values = rng.sample(range(10, 99), rng.randint(6, 8))
-    result = _bubble_pass(values)
-    correct = _seq(result)
-    second = _bubble_pass(result)
-    distractors = _distinct(correct, [
-        _seq(values), _seq(second), _seq(sorted(values)),
-        _seq(list(reversed(values))), _seq(values[1:] + values[:1]),
-    ], 3)
-    question = (
-        f"对序列 [{', '.join(map(str, values))}] 做一趟冒泡排序（从前往后比较相邻元素，"
-        f"大的向后交换），一趟结束后的序列是（ ）。"
-    )
+    mode = "pass" if _index(f"8.3.mode:{seed}", 2) == 0 else "final"
+    if mode == "final":
+        result = sorted(values)
+        correct = _seq(result)
+        distractors = _distinct(correct, [
+            _seq(_bubble_pass(values)), _seq(values), _seq(list(reversed(values))),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做冒泡排序（从前往后比较相邻元素，"
+            "大的向后交换），完整排序结束后的序列是（ ）。"
+        )
+        explanation = "每一趟把当前未排序部分的最大值冒泡到末尾，最终得到有序序列。"
+        instance = {"values": values, "mode": mode, "result": result}
+    else:
+        result = _bubble_pass(values)
+        correct = _seq(result)
+        second = _bubble_pass(result)
+        distractors = _distinct(correct, [
+            _seq(values), _seq(second), _seq(sorted(values)),
+            _seq(list(reversed(values))), _seq(values[1:] + values[:1]),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做一趟冒泡排序（从前往后比较相邻元素，"
+            f"大的向后交换），一趟结束后的序列是（ ）。"
+        )
+        explanation = "每趟把当前未排序部分的最大值冒泡到末尾。"
+        instance = {"values": values, "mode": mode, "result": result}
     return _make(
-        "section.8.3.v1", "section.8.3", question, correct, distractors,
-        "每趟把当前未排序部分的最大值冒泡到末尾。",
+        "section.8.3.v1", "section.8.3", question, correct, distractors, explanation,
         "相邻比较，逆序则交换；一趟至少确定一个最大元素的位置。",
-        {"values": values, "result": result}, difficulty, seed,
+        instance, difficulty, seed,
     )
 
 
@@ -2111,23 +2158,38 @@ def _selection_pass(values: list[int]) -> list[int]:
 def _section_8_4(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"8.4:{seed}")
     values = rng.sample(range(10, 99), rng.randint(6, 8))
-    result = _selection_pass(values)
-    correct = _seq(result)
-    second = _selection_pass(result[1:])
-    second = [result[0]] + second
-    distractors = _distinct(correct, [
-        _seq(values), _seq(second), _seq(sorted(values)),
-        _seq(list(reversed(values))), _seq(values[1:] + values[:1]),
-    ], 3)
-    question = (
-        f"对序列 [{', '.join(map(str, values))}] 做一趟简单选择排序（每趟选最小元素放到未排序区首位），"
-        f"一趟结束后的序列是（ ）。"
-    )
+    mode = "pass" if _index(f"8.4.mode:{seed}", 2) == 0 else "final"
+    if mode == "final":
+        result = sorted(values)
+        correct = _seq(result)
+        distractors = _distinct(correct, [
+            _seq(_selection_pass(values)), _seq(values), _seq(list(reversed(values))),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做简单选择排序（每趟选最小元素放到未排序区首位），"
+            "完整排序结束后的序列是（ ）。"
+        )
+        explanation = "每趟在未排序区选最小元素，已排序区逐步扩大，最终得到有序序列。"
+        instance = {"values": values, "mode": mode, "result": result}
+    else:
+        result = _selection_pass(values)
+        correct = _seq(result)
+        second = _selection_pass(result[1:])
+        second = [result[0]] + second
+        distractors = _distinct(correct, [
+            _seq(values), _seq(second), _seq(sorted(values)),
+            _seq(list(reversed(values))), _seq(values[1:] + values[:1]),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做一趟简单选择排序（每趟选最小元素放到未排序区首位），"
+            f"一趟结束后的序列是（ ）。"
+        )
+        explanation = "第一趟在全体元素中选最小者与第一个元素交换。"
+        instance = {"values": values, "mode": mode, "result": result}
     return _make(
-        "section.8.4.v1", "section.8.4", question, correct, distractors,
-        "第一趟在全体元素中选最小者与第一个元素交换。",
+        "section.8.4.v1", "section.8.4", question, correct, distractors, explanation,
         "选择排序每趟只交换一次，已排序区逐步扩大。",
-        {"values": values, "result": result}, difficulty, seed,
+        instance, difficulty, seed,
     )
 
 
@@ -2250,25 +2312,42 @@ def _merge_sort_full_instance(seed: str, difficulty: int) -> VerificationInstanc
     rng = random.Random(f"8.5.full:{seed}")
     values = rng.sample(range(10, 99), rng.randint(6, 9))
     passes = _merge_sort_passes(values)
-    pass_index = rng.randint(1, len(passes))
-    result = passes[pass_index - 1]
-    correct = _seq(result)
-    previous = passes[pass_index - 2] if pass_index > 1 else values
-    distractors = _distinct(correct, [
-        _seq(previous), _seq(values), _seq(sorted(values)), _seq(list(reversed(result))),
-    ], 3)
-    question = (
-        f"对序列 [{', '.join(map(str, values))}] 做自底向上的二路归并排序"
-        f"（第 1 趟相邻两个长度为 1 的段合并，第 2 趟长度为 2，依此类推）。"
-        f"第 {pass_index} 趟结束后的序列是（ ）。"
-    )
+    mode = "pass" if _index(f"merge.mode:{seed}", 2) == 0 else "final"
+    if mode == "final":
+        result = sorted(values)
+        pass_index = len(passes)
+        correct = _seq(result)
+        distractors = _distinct(correct, [
+            _seq(passes[-1]), _seq(values), _seq(list(reversed(result))),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做自底向上的二路归并排序"
+            f"（第 1 趟相邻两个长度为 1 的段合并，第 2 趟长度为 2，依此类推）。"
+            "完整排序结束后的序列是（ ）。"
+        )
+        explanation = f"逐趟合并相邻有序段，最终得到 {correct}。"
+        instance = {"method": "merge_sort_full", "values": values, "passes": passes,
+                    "mode": mode, "pass_index": pass_index, "result": result}
+    else:
+        pass_index = rng.randint(1, len(passes))
+        result = passes[pass_index - 1]
+        correct = _seq(result)
+        previous = passes[pass_index - 2] if pass_index > 1 else values
+        distractors = _distinct(correct, [
+            _seq(previous), _seq(values), _seq(sorted(values)), _seq(list(reversed(result))),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做自底向上的二路归并排序"
+            f"（第 1 趟相邻两个长度为 1 的段合并，第 2 趟长度为 2，依此类推）。"
+            f"第 {pass_index} 趟结束后的序列是（ ）。"
+        )
+        explanation = f"逐趟合并相邻有序段，第 {pass_index} 趟后得到 {correct}。"
+        instance = {"method": "merge_sort_full", "values": values, "passes": passes,
+                    "mode": mode, "pass_index": pass_index, "result": result}
     return _make(
-        "section.8.5.merge_sort.v1", "section.8.5", question, correct, distractors,
-        f"逐趟合并相邻有序段，第 {pass_index} 趟后得到 {correct}。",
+        "section.8.5.merge_sort.v1", "section.8.5", question, correct, distractors, explanation,
         "每趟把相邻两个有序段合并成一个更长的有序段；最后不足一段的直接保留。",
-        {"method": "merge_sort_full", "values": values, "passes": passes,
-         "pass_index": pass_index, "result": result},
-        difficulty, seed,
+        instance, difficulty, seed,
     )
 
 
@@ -2314,18 +2393,32 @@ def _multiway_merge_instance(seed: str, difficulty: int) -> VerificationInstance
 def _section_8_6(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"8.6:{seed}")
     values = rng.sample(range(10, 100), rng.randint(5, 6))
-    result = sorted(values, key=lambda value: (value % 10, values.index(value)))
-    correct = _seq(result)
-    tens = _seq(sorted(values, key=lambda value: (value // 10, value % 10)))
-    distractors = _distinct(correct, [_seq(values), tens, _seq(list(reversed(values)))], 3)
-    question = (
-        f"对序列 [{', '.join(map(str, values))}] 进行基数排序，第一趟按个位分配—收集后的序列是（ ）。"
-    )
+    mode = "first_pass" if _index(f"8.6.mode:{seed}", 2) == 0 else "final"
+    if mode == "final":
+        result = sorted(values)
+        correct = _seq(result)
+        first = sorted(values, key=lambda value: (value % 10, values.index(value)))
+        distractors = _distinct(correct, [
+            _seq(first), _seq(values), _seq(list(reversed(values))),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 进行基数排序（十进制，低位优先），"
+            "完整排序结束后的序列是（ ）。"
+        )
+        explanation = "先按个位稳定排序，再按十位收集，最终得到有序序列。"
+    else:
+        result = sorted(values, key=lambda value: (value % 10, values.index(value)))
+        correct = _seq(result)
+        tens = _seq(sorted(values, key=lambda value: (value // 10, value % 10)))
+        distractors = _distinct(correct, [_seq(values), tens, _seq(list(reversed(values)))], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 进行基数排序，第一趟按个位分配—收集后的序列是（ ）。"
+        )
+        explanation = "基数排序第一趟按最低位（个位）稳定分配到 0～9 号桶，再按桶序收集。"
     return _make(
-        "section.8.6.v1", "section.8.6", question, correct, distractors,
-        "基数排序第一趟按最低位（个位）稳定分配到 0～9 号桶，再按桶序收集。",
+        "section.8.6.v1", "section.8.6", question, correct, distractors, explanation,
         "低位优先：先按个位稳定排序，再按十位，依此类推。",
-        {"values": values, "result": result}, difficulty, seed,
+        {"values": values, "mode": mode, "result": result}, difficulty, seed,
     )
 
 
@@ -2347,25 +2440,41 @@ def _radix_sort_full_instance(seed: str, difficulty: int) -> VerificationInstanc
     rng = random.Random(f"8.6.full:{seed}")
     values = rng.sample(range(100, 999), rng.randint(5, 7))
     passes = _radix_passes(values)
-    pass_index = rng.randint(2, len(passes))
-    result = passes[pass_index - 1]
-    correct = _seq(result)
-    previous = passes[pass_index - 2] if pass_index > 1 else values
-    distractors = _distinct(correct, [
-        _seq(previous), _seq(values), _seq(sorted(values)), _seq(list(reversed(result))),
-    ], 3)
-    place = ("个位", "十位", "百位")[pass_index - 1]
-    question = (
-        f"对序列 [{', '.join(map(str, values))}] 做低位优先的基数排序，"
-        f"第 {pass_index} 趟按{place}分配—收集后的序列是（ ）。"
-    )
+    mode = "pass" if _index(f"radix.mode:{seed}", 2) == 0 else "final"
+    if mode == "final":
+        result = sorted(values)
+        pass_index = len(passes)
+        correct = _seq(result)
+        distractors = _distinct(correct, [
+            _seq(passes[-1]), _seq(values), _seq(list(reversed(result))),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做低位优先的基数排序，"
+            "完整排序结束后的序列是（ ）。"
+        )
+        explanation = "低位优先逐趟稳定分配—收集，最终得到有序序列。"
+        instance = {"method": "radix_sort_full", "values": values, "passes": passes,
+                    "mode": mode, "pass_index": pass_index, "result": result}
+    else:
+        pass_index = rng.randint(2, len(passes))
+        result = passes[pass_index - 1]
+        correct = _seq(result)
+        previous = passes[pass_index - 2] if pass_index > 1 else values
+        distractors = _distinct(correct, [
+            _seq(previous), _seq(values), _seq(sorted(values)), _seq(list(reversed(result))),
+        ], 3)
+        place = ("个位", "十位", "百位")[pass_index - 1]
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做低位优先的基数排序，"
+            f"第 {pass_index} 趟按{place}分配—收集后的序列是（ ）。"
+        )
+        explanation = f"低位优先逐趟稳定分配—收集，第 {pass_index} 趟（{place}）后得到 {correct}。"
+        instance = {"method": "radix_sort_full", "values": values, "passes": passes,
+                    "mode": mode, "pass_index": pass_index, "result": result}
     return _make(
-        "section.8.6.radix_sort.v1", "section.8.6", question, correct, distractors,
-        f"低位优先逐趟稳定分配—收集，第 {pass_index} 趟（{place}）后得到 {correct}。",
+        "section.8.6.radix_sort.v1", "section.8.6", question, correct, distractors, explanation,
         "每趟按当前位稳定分配到 0～9 号桶，再按桶号顺序收集；低位先排，高位后影响结果。",
-        {"method": "radix_sort_full", "values": values, "passes": passes,
-         "pass_index": pass_index, "result": result},
-        difficulty, seed,
+        instance, difficulty, seed,
     )
 
 
@@ -2503,7 +2612,7 @@ def _doubly_pointer_instance(seed: str, difficulty: int, method: str) -> Verific
 
 
 def _floyd_matrix_instance(seed: str, difficulty: int) -> VerificationInstance:
-    """从同一轮旧矩阵计算整轮，分别考一次更新和最终各点对结果。"""
+    """同一轮旧矩阵分别考完整两轮矩阵，或指定轮次的一个更新格。"""
     rng = random.Random(f"floyd:{seed}")
     ab, ac, cb = rng.randint(12, 22), rng.randint(1, 5), rng.randint(1, 5)
     ba = rng.randint(1, 5)
@@ -2517,22 +2626,57 @@ def _floyd_matrix_instance(seed: str, difficulty: int) -> VerificationInstance:
                       for j in range(3)] for i in range(3)]
         rounds.append(distances)
 
-    def matrix(rows):
-        return " / ".join(" ".join("∞" if value == math.inf else str(value)
-                                   for value in row) for row in rows)
+    def cell(value):
+        return "∞" if value == math.inf else str(value)
 
-    first, final, start = matrix(rounds[0]), matrix(rounds[-1]), matrix(initial)
-    correct = f"{first}；{final}"
+    def matrix(rows):
+        return " / ".join(" ".join(cell(value) for value in row) for row in rows)
+
+    def plain(rows):
+        return [[None if value == math.inf else value for value in row] for row in rows]
+
+    start = matrix(initial)
+    mode = "first_final" if _index(f"floyd.mode:{seed}", 2) == 0 else "cell"
+    if mode == "cell":
+        round_index = rng.randrange(3)
+        row, column = rng.randrange(3), rng.randrange(3)
+        middle = "ABC"[round_index]
+        correct = cell(rounds[round_index][row][column])
+        others = [cell(rounds[round_index][r][c]) for r in range(3) for c in range(3)
+                  if (r, c) != (row, column)]
+        distractors = _distinct(correct, [
+            cell(initial[row][column]), cell(rounds[-1][row][column]), *others,
+        ], 3)
+        question = (
+            "有向带权图按 A、B、C 排列，初始距离矩阵各行为 "
+            f"{start}（/ 分行，∞ 表示无直接边）。按 A、B、C 为中间点执行 Floyd："
+            f"本题只核对 {middle} 这一轮；A 这一轮及全部三轮后的完整矩阵仍按同一规则复算。"
+            f"仅完成 {middle} 这一轮后，D[{row}][{column}] 是多少？"
+        )
+        explanation = (
+            f"经 {middle} 松弛后，D[{row}][{column}] 更新为 {correct}。"
+            "Floyd 每轮只基于上一轮矩阵，不读取本轮已更新的其他格。"
+        )
+    else:
+        first, final = matrix(rounds[0]), matrix(rounds[-1])
+        correct = f"{first}；{final}"
+        distractors = [f"{start}；{final}", f"{first}；{first}", f"{final}；{final}"]
+        question = (
+            "有向带权图按 A、B、C 排列，初始距离矩阵各行为 "
+            f"{start}（/ 分行，∞ 表示无直接边）。按 A、B、C 为中间点执行 Floyd："
+            "仅完成 A 这一轮后及全部三轮结束后的距离矩阵，分别是什么？"
+        )
+        explanation = (
+            f"每轮比较旧距离与经本轮中间点的两段距离之和。经 A 后为 {first}；"
+            f"继续经 B、C 后为 {final}。"
+        )
     return _make(
-        "section.6.5.floyd.v1", "section.6.5",
-        "有向带权图按 A、B、C 排列，初始距离矩阵各行为 "
-        f"{start}（/ 分行，∞ 表示无直接边）。按 A、B、C 为中间点执行 Floyd："
-        "仅完成 A 这一轮后及全部三轮结束后的距离矩阵，分别是什么？",
-        correct, [f"{start}；{final}", f"{first}；{first}", f"{final}；{final}"],
-        f"每轮比较旧距离与经本轮中间点的两段距离之和。经 A 后为 {first}；"
-        f"继续经 B、C 后为 {final}。",
+        "section.6.5.floyd.v1", "section.6.5", question, correct, distractors, explanation,
         "整轮都使用上轮矩阵，逐格比较 D[i,j] 和 D[i,k]+D[k,j]，无穷大表示当前不可达。",
-        {"initial": start, "intermediates": ["A", "B", "C"], "method": "floyd"}, difficulty, seed,
+        {"initial": start, "intermediates": ["A", "B", "C"], "method": "floyd",
+         "mode": mode, "rounds": [plain(rows) for rows in rounds],
+         **({"round": round_index, "row": row, "column": column} if mode == "cell" else {})},
+        difficulty, seed,
     )
 
 
@@ -2686,37 +2830,59 @@ def _prim_instance(seed: str, difficulty: int) -> VerificationInstance:
     def edge_text(rows):
         return "，".join(f"{a}-{b}({weight})" for a, b, weight in rows)
 
-    correct = f"{edge_text(selected)}；总权值 {total}"
-    parent = list(range(size + 1))
+    mode = "edges_total" if _index(f"prim.mode:{seed}", 2) == 0 else "prefix_total"
+    if mode == "prefix_total":
+        steps = rng.randint(1, len(selected))
+        prefix = selected[:steps]
+        prefix_total = sum(weight for _, _, weight in prefix)
+        correct = prefix_total
+        distractors = _distinct(correct, [
+            total, prefix_total - 1, prefix_total + 1,
+            sum(weight for _, _, weight in selected[:max(1, steps - 1)]),
+        ], 3)
+        question = (
+            f"无向带权图顶点 1～{size}，边为 {{{edge_text(edges)}}}。从顶点 1 出发，"
+            "按 Prim 算法（每次选连接已选集合与未选集合的最小边；权重互不相同）"
+            f"完成前 {steps} 条选边后，累计权值和是（ ）。"
+        )
+        explanation = (
+            f"从顶点 1 开始，每轮加入连接已选集合的最小边；前 {steps} 条为 "
+            f"{edge_text(prefix)}，累计权值 {prefix_total}。"
+        )
+    else:
+        correct = f"{edge_text(selected)}；总权值 {total}"
+        parent = list(range(size + 1))
 
-    def find(value):
-        while parent[value] != value:
-            parent[value] = parent[parent[value]]
-            value = parent[value]
-        return value
+        def find(value):
+            while parent[value] != value:
+                parent[value] = parent[parent[value]]
+                value = parent[value]
+            return value
 
-    kruskal = []
-    for a, b, weight in sorted(edges, key=lambda item: (item[2], item[0], item[1])):
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[rb] = ra
-            kruskal.append((a, b, weight))
-    distractors = _distinct(correct, [
-        f"{edge_text(kruskal)}；总权值 {total}",
-        f"总权值 {total}",
-        f"{edge_text(list(reversed(selected)))}；总权值 {total}",
-    ], 3)
-    question = (
-        f"无向带权图顶点 1～{size}，边为 {{{edge_text(edges)}}}。从顶点 1 出发，"
-        "按 Prim 算法（每次选连接已选集合与未选集合的最小边；权重互不相同）"
-        "依次选入的边及总权值是（ ）。"
-    )
+        kruskal = []
+        for a, b, weight in sorted(edges, key=lambda item: (item[2], item[0], item[1])):
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[rb] = ra
+                kruskal.append((a, b, weight))
+        distractors = _distinct(correct, [
+            f"{edge_text(kruskal)}；总权值 {total}",
+            f"总权值 {total}",
+            f"{edge_text(list(reversed(selected)))}；总权值 {total}",
+        ], 3)
+        question = (
+            f"无向带权图顶点 1～{size}，边为 {{{edge_text(edges)}}}。从顶点 1 出发，"
+            "按 Prim 算法（每次选连接已选集合与未选集合的最小边；权重互不相同）"
+            "依次选入的边及总权值是（ ）。"
+        )
+        explanation = (
+            f"从顶点 1 开始，每轮加入连接已选集合的最小边，选入 {edge_text(selected)}，总权值 {total}。"
+        )
     return _make(
-        "section.6.4.prim.v1", "section.6.4", question, correct, distractors,
-        f"从顶点 1 开始，每轮加入连接已选集合的最小边，选入 {edge_text(selected)}，总权值 {total}。",
+        "section.6.4.prim.v1", "section.6.4", question, correct, distractors, explanation,
         "维护已选顶点集合；每轮在跨集合的边中选权值最小的一条，直到加入 n-1 条边。",
-        {"method": "prim", "start": 1, "edges": edges,
-         "selected": selected, "total": total},
+        {"method": "prim", "start": 1, "edges": edges, "selected": selected, "total": total,
+         "mode": mode, **({"steps": steps, "prefix_total": prefix_total} if mode == "prefix_total" else {})},
         difficulty, seed,
     )
 
@@ -2734,26 +2900,40 @@ def _shell_pass(values: list[int], gap: int) -> list[int]:
 
 
 def _shell_sort_instance(seed: str, difficulty: int) -> VerificationInstance:
-    """希尔排序：指定第一趟增量，核验分组插入后的序列。"""
+    """希尔排序：指定第一趟增量，或核验完整排序结果。"""
     rng = random.Random(f"shell-sort:{seed}")
     values = rng.sample(range(10, 99), rng.randint(6, 8))
     gap = len(values) // 2
-    result = _shell_pass(values, gap)
-    correct = _seq(result)
-    distractors = _distinct(correct, [
-        _seq(_insertion_pass(values, len(values) - 2)),
-        _seq(values), _seq(sorted(values)), _seq(_shell_pass(values, max(1, gap - 1))),
-    ], 3)
-    question = (
-        f"对序列 [{', '.join(map(str, values))}] 做希尔排序，第一趟增量 d={gap}，"
-        "完成这一趟后的序列是（ ）。"
-    )
+    mode = "pass" if _index(f"shell.mode:{seed}", 2) == 0 else "final"
+    if mode == "final":
+        result = sorted(values)
+        correct = _seq(result)
+        distractors = _distinct(correct, [
+            _seq(_shell_pass(values, gap)), _seq(values), _seq(list(reversed(values))),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做希尔排序（增量依次折半），"
+            "完整排序结束后的序列是（ ）。"
+        )
+        explanation = "按增量分组做插入排序，并逐步缩小增量，最终得到有序序列。"
+        instance = {"method": "shell_sort", "values": values, "gap": gap, "mode": mode, "result": result}
+    else:
+        result = _shell_pass(values, gap)
+        correct = _seq(result)
+        distractors = _distinct(correct, [
+            _seq(_insertion_pass(values, len(values) - 2)),
+            _seq(values), _seq(sorted(values)), _seq(_shell_pass(values, max(1, gap - 1))),
+        ], 3)
+        question = (
+            f"对序列 [{', '.join(map(str, values))}] 做希尔排序，第一趟增量 d={gap}，"
+            "完成这一趟后的序列是（ ）。"
+        )
+        explanation = f"按增量 {gap} 分成若干组分别做插入排序，得到 {correct}。"
+        instance = {"method": "shell_sort", "values": values, "gap": gap, "mode": mode, "result": result}
     return _make(
-        "section.8.2.shell_sort.v1", "section.8.2", question, correct, distractors,
-        f"按增量 {gap} 分成若干组分别做插入排序，得到 {correct}。",
+        "section.8.2.shell_sort.v1", "section.8.2", question, correct, distractors, explanation,
         "从第 d+1 个元素开始，以 d 为间隔向前比较并移动；每组的相对顺序保持稳定。",
-        {"method": "shell_sort", "values": values, "gap": gap, "result": result},
-        difficulty, seed,
+        instance, difficulty, seed,
     )
 
 
@@ -2898,23 +3078,44 @@ def _floyd_each_instance(seed: str, difficulty: int) -> VerificationInstance:
                       for column in range(size)] for row in range(size)]
         rounds.append([row[:] for row in distances])
     start = matrix(initial)
-    correct = "；".join(matrix(rows) for rows in rounds)
-    distractors = _distinct(correct, [
-        f"{matrix(rounds[0])}；{matrix(rounds[-1])}",
-        f"{start}；{start}；{start}",
-        f"{matrix(rounds[-1])}；{matrix(rounds[-1])}；{matrix(rounds[-1])}",
-    ], 3)
-    question = (
-        "有向带权图按 A、B、C 排列，初始距离矩阵各行为 "
-        f"{start}（/ 分行，∞ 表示无直接边）。按 A、B、C 依次作为中间点执行 Floyd，"
-        "逐轮松弛后的三个矩阵分别是什么？"
-    )
+    mode = "all_rounds" if _index(f"floyd-each.mode:{seed}", 2) == 0 else "single_round"
+    if mode == "single_round":
+        round_index = rng.randrange(3)
+        middle = "ABC"[round_index]
+        correct = matrix(rounds[round_index])
+        distractors = _distinct(correct, [
+            start, matrix(rounds[-1]),
+            *(matrix(rows) for index, rows in enumerate(rounds) if index != round_index),
+        ], 3)
+        question = (
+            "有向带权图按 A、B、C 排列，初始距离矩阵各行为 "
+            f"{start}（/ 分行，∞ 表示无直接边）。按 A、B、C 依次作为中间点执行 Floyd："
+            f"仅完成 {middle} 这一轮后的距离矩阵是什么？"
+        )
+        explanation = (
+            f"每一轮都基于上一轮矩阵，逐格比较 D[i,j] 与 D[i,k]+D[k,j]；"
+            f"经 {middle} 后得到 {correct}。"
+        )
+    else:
+        correct = "；".join(matrix(rows) for rows in rounds)
+        distractors = [
+            f"{matrix(rounds[0])}；{matrix(rounds[-1])}",
+            f"{start}；{start}；{start}",
+            f"{matrix(rounds[-1])}；{matrix(rounds[-1])}；{matrix(rounds[-1])}",
+        ]
+        question = (
+            "有向带权图按 A、B、C 排列，初始距离矩阵各行为 "
+            f"{start}（/ 分行，∞ 表示无直接边）。按 A、B、C 依次作为中间点执行 Floyd，"
+            "逐轮松弛后的三个矩阵分别是什么？"
+        )
+        explanation = "每一轮都基于上一轮矩阵，逐格比较 D[i,j] 与 D[i,k]+D[k,j]；三个矩阵按 A、B、C 顺序给出。"
     return _make(
-        "section.6.5.floyd_each.v1", "section.6.5", question, correct, distractors,
-        "每一轮都基于上一轮矩阵，逐格比较 D[i,j] 与 D[i,k]+D[k,j]；三个矩阵按 A、B、C 顺序给出。",
+        "section.6.5.floyd_each.v1", "section.6.5", question, correct, distractors, explanation,
         "不要在原矩阵上连续覆盖；每轮保存一份新矩阵，再用它进入下一轮。",
-        {"method": "floyd_each", "initial": start,
-         "rounds": [matrix(rows) for rows in rounds]},
+        {"method": "floyd_each", "initial": start, "mode": mode,
+         "rounds": [[[None if value == math.inf else value for value in row] for row in matrix_rows]
+                    for matrix_rows in rounds],
+         **({"round": round_index} if mode == "single_round" else {})},
         difficulty, seed,
     )
 

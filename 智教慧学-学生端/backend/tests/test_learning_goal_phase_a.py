@@ -1156,6 +1156,45 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                            if row["section_uid"] == bfs["section_uid"])
             self.assertNotEqual(section["progress"]["verification_status"], "verified")
 
+    async def test_confirmed_goal_auto_writes_contract_route_as_plan_draft(self):
+        self.load_textbook_snapshot()
+        graph, _ = textbook_snapshot()
+        with patch("app.services.learning_course_status_service.load_scope",
+                   new=AsyncMock(return_value=(None, graph, {}))):
+            current = await self.req("study-plans/current?course_id=10")
+            self.assertEqual(current["status"], "none")
+            confirmed = await self.confirm(await self.goal(
+                "复习 6.3 图的广度优先遍历（BFS），完成独立验证"))
+            step = (await self.route(confirmed))["next_step"]
+            self.assertIsNotNone(step)
+            await self.adopt(await self.req("runs", self.create_body(confirmed, step)))
+            current = await self.req("study-plans/current?course_id=10")
+            contract = await self.req("goals/contracts/current?course_id=10")
+        self.assertEqual(contract["goal_id"].startswith("goal:"), True)
+        self.assertTrue(contract["anchors"])
+        anchor_by_id = {item["anchor_id"]: item for item in contract["anchors"]}
+        self.assertEqual(anchor_by_id[contract["route"]["steps"][0]["anchor_id"]]["section_uid"],
+                         step["section_uid"])
+        self.assertEqual(current["status"], "resolved")
+        draft = current["draft"]
+        self.assertIsNotNone(draft)
+        self.assertEqual(draft["status"], "draft")
+        self.assertTrue(draft["steps"])
+        self.assertEqual(draft["steps"][0]["section_uid"], step["section_uid"])
+
+    async def test_contract_route_does_not_overwrite_existing_plan(self):
+        self.load_textbook_snapshot()
+        graph, _ = textbook_snapshot()
+        with patch("app.services.learning_course_status_service.load_scope",
+                   new=AsyncMock(return_value=(None, graph, {}))):
+            manual = await self.req("study-plans/draft", {"course_id": 10, "goal": "6.3 图的遍历"})
+            confirmed = await self.confirm(await self.goal(
+                "复习 6.3 图的广度优先遍历（BFS），完成独立验证"))
+            step = (await self.route(confirmed))["next_step"]
+            await self.adopt(await self.req("runs", self.create_body(confirmed, step)))
+            current = await self.req("study-plans/current?course_id=10")
+        self.assertEqual(current["draft"]["plan_id"], manual["plan_id"])
+
     async def test_workspace_combines_discussion_artifacts_formal_goal_and_receipt(self):
         self.load_textbook_snapshot()
         endpoint = "workspace/conversation"

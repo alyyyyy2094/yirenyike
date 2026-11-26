@@ -11,6 +11,32 @@ _RULES = {
     "section.4.1.v1": "kmp_next",
     "section.7.4.v1": "hash_probe",
 }
+# 树遍历、Floyd/Prim 和排序的检查点统一按规则族识别，不复制题包。
+_SEQUENCE_RULES = {
+    "section.5.3.v1": "tree_order",
+    "section.5.3.preorder.v1": "tree_order",
+    "section.5.3.inorder.v1": "tree_order",
+    "section.5.3.postorder.v1": "tree_order",
+    "section.5.3.levelorder.v1": "tree_order",
+    "section.8.2.v1": "sequence",
+    "section.8.2.shell_sort.v1": "sequence",
+    "section.8.3.v1": "sequence",
+    "section.8.4.v1": "sequence",
+    "section.8.4.heap_sort.v1": "sequence",
+    "section.8.5.v1": "sequence",
+    "section.8.5.merge_sort.v1": "sequence",
+    "section.8.6.v1": "sequence",
+    "section.8.6.radix_sort.v1": "sequence",
+}
+_FLOYD_RULES = {"section.6.5.floyd.v1", "section.6.5.floyd_each.v1"}
+_PRIM_RULES = {"section.6.4.prim.v1"}
+_TREE_LABELS = {"pre": "先序", "in": "中序", "post": "后序", "level": "层次"}
+_TREE_DETAIL = {
+    "pre": "先访问当前节点，再进入左子树，最后右子树。",
+    "in": "递归中序要先走完当前节点的左子树，返回后才访问当前节点，接着走右子树。",
+    "post": "先走完左子树和右子树，最后访问当前节点。",
+    "level": "按层从左到右访问。",
+}
 CAPABILITY_METHODS = {
     "queue.circular_counter": "circular_queue",
     "section.4.1": "kmp_next",
@@ -35,6 +61,14 @@ FOCUSED_PROOFS = {
 def checkpoint_shape(method, instance):
     if method == "hash_probe":
         return instance["size"], tuple(instance["keys"])
+    if method == "tree_order":
+        return instance.get("tree"), instance.get("mode")
+    if method == "floyd":
+        return instance.get("initial"), tuple(tuple(row) for row in instance.get("rounds") or ())
+    if method == "prim":
+        return tuple(instance.get("edges") or ())
+    if method == "sequence":
+        return tuple(instance.get("values") or instance.get("result") or ())
     return instance["capacity"], tuple(tuple(pair) for pair in instance["operations"])
 _QUEUE_HINTS = {
     "front": "核对这次操作是否成功出队。只有成功出队才移动 front，到表尾后取模回绕。",
@@ -61,20 +95,193 @@ class CheckpointIssue:
     hint: str
     selected: str
     position: int | None = None
-    expected: int | None = None
+    expected: int | str | None = None
 
 
 def checkpoint_method(content):
     source = (content or {}).get("source") or {}
-    if source.get("kind") == "verified_variant" and source.get("rule_version") == "v1":
-        if source.get("rule_id") == _QUICK_PARTITION_RULE and content.get("quick_partition_practice"):
-            return "quick_partition"
-        return _RULES.get(source.get("rule_id"))
-    return None
+    if source.get("kind") != "verified_variant" or source.get("rule_version") != "v1":
+        return None
+    rule_id = source.get("rule_id")
+    if rule_id == _QUICK_PARTITION_RULE and content.get("quick_partition_practice"):
+        return "quick_partition"
+    if method := _RULES.get(rule_id):
+        return method
+    if rule_id in _FLOYD_RULES:
+        return "floyd"
+    if rule_id in _PRIM_RULES:
+        return "prim"
+    return _SEQUENCE_RULES.get(rule_id)
 
 
 def _choice(content, key):
     return content["question_options"][key]
+
+
+def _answer_text(content, answer):
+    """把选项字母还原为文本；填空或旧回执保持原值。"""
+    options = content.get("question_options") or {}
+    if isinstance(options, dict) and answer in options:
+        return str(options[answer])
+    return str(answer or "")
+
+
+def _sequence_hint(content):
+    source = content.get("source") or {}
+    rule_id = str(source.get("rule_id") or "")
+    instance = source.get("instance") or {}
+    if rule_id.startswith("section.5.3"):
+        mode = str(instance.get("mode") or "in")
+        order = {"pre": "根左右", "in": "左根右", "post": "左右根",
+                 "level": "逐层从左到右"}.get(mode, "按遍历顺序")
+        return f"{_TREE_LABELS.get(mode, '遍历')}规则：{order}。先按子树整体核对，再看空子树返回。"
+    if rule_id == "section.8.2.shell_sort.v1":
+        return "按当前增量 d 分组，每组做插入排序；只在本组内向前比较，跨组不交换。"
+    if rule_id == "section.8.2.v1":
+        return "直接插入排序第 i 趟把当前元素插入前面已排序部分的正确位置，未处理部分保持原序。"
+    if rule_id == "section.8.3.v1":
+        return "冒泡排序相邻比较，逆序交换；一趟至少把一个最大值送到未排序区末尾。"
+    if rule_id == "section.8.4.heap_sort.v1":
+        return "建堆从最后一个非叶结点开始向下调整；第一趟交换堆顶与末尾后，只调整剩余堆。"
+    if rule_id == "section.8.4.v1":
+        return "简单选择排序每趟在未排序区选最小元素，与未排序区首位交换一次。"
+    if rule_id in ("section.8.5.v1", "section.8.5.merge_sort.v1"):
+        return "归并时每次取两段当前较小者；整趟基于上一趟的结果，不重排已有序段内部。"
+    if rule_id in ("section.8.6.v1", "section.8.6.radix_sort.v1"):
+        return "基数排序按当前位分配再收集，保持上一趟的相对顺序；注意低位先排。"
+    return "从第一个不一致的位置开始，按算法每一步重新核对，不要只看最终结果。"
+
+
+def _sequence_issue(content, answer, instance):
+    selected = _answer_text(content, answer)
+    expected = _answer_text(content, content.get("question_answer"))
+    if selected == expected:
+        return None
+    hint = _sequence_hint(content)
+    tree = str((content.get("source") or {}).get("rule_id") or "").startswith("section.5.3")
+    if tree:
+        hint = f"{hint} {_TREE_DETAIL.get(str(instance.get('mode') or 'in'), '')}".strip()
+    if instance.get("ask") == "kth":
+        kth = instance.get("kth")
+        label = f"第 {kth} 个访问结点"
+        return CheckpointIssue(
+            label, "seq:0", f"你选的是 {selected}，不是{label}。", hint, selected,
+            position=kth, expected=expected,
+        )
+    wanted = expected.split()
+    chosen = selected.split()
+    if len(wanted) != len(chosen):
+        return CheckpointIssue(
+            "完整序列", "sequence", f"你提交的是「{selected}」，与复算结果长度不同。",
+            hint, selected, expected=expected,
+        )
+    for index, (want, seen) in enumerate(zip(wanted, chosen)):
+        if want != seen:
+            label = f"第 {index + 1} 个访问结点" if tree else f"第 {index + 1} 个元素"
+            return CheckpointIssue(
+                label, f"seq:{index}", f"首个不一致的是{label}，你填了 {seen}。",
+                hint, seen, index + 1, want,
+            )
+    return None
+
+
+def _matrix_cells(text):
+    rows = [row.strip() for row in str(text or "").split("/")]
+    return [[cell for cell in row.split() if cell] for row in rows]
+
+
+def _floyd_issue(content, answer, instance):
+    selected = _answer_text(content, answer)
+    expected = _answer_text(content, content.get("question_answer"))
+    if selected == expected:
+        return None
+    hint = "Floyd 每轮都基于上一轮矩阵，逐格比较 D[i,j] 与 D[i,k]+D[k,j]；∞ 表示当前不可达。"
+    if instance.get("mode") == "cell":
+        round_index = int(instance.get("round") or 0)
+        middle = ("ABC"[round_index] if round_index < 3 else str(round_index + 1))
+        label = f"经 {middle} 后 D[{instance.get('row')}][{instance.get('column')}]"
+        return CheckpointIssue(
+            label, f"cell:{round_index}:{instance.get('row')}:{instance.get('column')}",
+            f"你选的是 {selected}，{label} 复算后应为 {expected}。", hint, selected, expected=expected,
+        )
+    if instance.get("mode") == "single_round":
+        round_index = int(instance.get("round") or 0)
+        middle = ("ABC"[round_index] if round_index < 3 else str(round_index + 1))
+        wanted_cells, chosen_cells = _matrix_cells(expected), _matrix_cells(selected)
+        for row in range(min(len(wanted_cells), len(chosen_cells))):
+            for column in range(min(len(wanted_cells[row]), len(chosen_cells[row]))):
+                want, seen = wanted_cells[row][column], chosen_cells[row][column]
+                if want != seen:
+                    label = f"经 {middle} 后 D[{row}][{column}]"
+                    return CheckpointIssue(
+                        label, f"cell:{round_index}:{row}:{column}",
+                        f"首个不一致的矩阵格是「{label}」，你填了 {seen}。",
+                        hint, seen, row * 10 + column + 1, want,
+                    )
+        return None
+    wanted, chosen = expected.split("；"), selected.split("；")
+    rounds = instance.get("rounds") or []
+    labels = list(instance.get("intermediates") or ["A", "B", "C"])
+    for round_index in range(min(len(wanted), len(chosen))):
+        wanted_cells, chosen_cells = _matrix_cells(wanted[round_index]), _matrix_cells(chosen[round_index])
+        for row in range(min(len(wanted_cells), len(chosen_cells))):
+            for column in range(min(len(wanted_cells[row]), len(chosen_cells[row]))):
+                want, seen = wanted_cells[row][column], chosen_cells[row][column]
+                if want == seen:
+                    continue
+                if len(wanted) == 1:
+                    label = f"D[{row}][{column}]"
+                elif round_index == len(wanted) - 1:
+                    label = f"最终 D[{row}][{column}]"
+                else:
+                    middle = labels[round_index] if round_index < len(labels) else str(round_index + 1)
+                    label = f"经 {middle} 后 D[{row}][{column}]"
+                skill = f"cell:{round_index}:{row}:{column}"
+                return CheckpointIssue(
+                    label, skill, f"首个不一致的矩阵格是「{label}」，你填了 {seen}。",
+                    hint, seen, row * 10 + column + 1, want,
+                )
+    return CheckpointIssue(
+        "距离矩阵", "matrix", "你提交的矩阵格式与复算结果不同，无法逐格核对。",
+        hint, selected, expected=expected,
+    )
+
+
+def _prim_issue(content, answer, instance):
+    selected = _answer_text(content, answer)
+    expected = _answer_text(content, content.get("question_answer"))
+    if selected == expected:
+        return None
+    hint = "每轮只在连接已选顶点集合与未选顶点集合的边中选权值最小的一条；选够 n-1 条为止。"
+    if instance.get("mode") == "prefix_total":
+        steps = instance.get("steps")
+        label = f"前 {steps} 条选边的累计权值"
+        return CheckpointIssue(
+            label, "prefix", f"你选的是 {selected}，{label} 复算后应为 {expected}。",
+            "把前 k 条已选边的权值相加；不要提前加入后面的边。", selected, expected=expected,
+        )
+    if "；总权值 " not in expected or "；总权值 " not in selected:
+        return CheckpointIssue(
+            "最小生成树", "prim", "你提交的结果无法拆分选边与总权值。", hint, selected, expected=expected,
+        )
+    wanted_edges, wanted_total = expected.split("；总权值 ", 1)
+    chosen_edges, chosen_total = selected.split("；总权值 ", 1)
+    wanted = [item for item in wanted_edges.split("，") if item]
+    chosen = [item for item in chosen_edges.split("，") if item]
+    for index in range(min(len(wanted), len(chosen))):
+        if wanted[index] != chosen[index]:
+            label = f"第 {index + 1} 条选入的边"
+            return CheckpointIssue(
+                label, f"edge:{index}", f"首个不一致的是{label}，你填了 {chosen[index]}。",
+                hint, chosen[index], index + 1, wanted[index],
+            )
+    if wanted_total != chosen_total:
+        return CheckpointIssue(
+            "最小生成树总权值", "total", f"选边顺序一致，但总权值填了 {chosen_total}。",
+            "把已选各条边的权值相加；不要重复计算或漏加最后一条。",
+            chosen_total, expected=wanted_total,
+        )
+    return None
 
 
 def _queue_issue(content, answer, instance):
@@ -236,6 +443,43 @@ def focused_check(method, instance, skill):
             if len(path) > 1 and (skill == "probe" or 0 in path[1:]):
                 hint = "遇到占用时按「(当前下标 + 1) mod 表长」继续。"
                 return stem + f"填写关键字 {key} 最终写入的下标。", f"插入 {key} 的下标", path[-1], hint
+    if method == "tree_order" and skill.startswith("seq:"):
+        index = int(skill.split(":", 1)[1])
+        mode = str(instance.get("mode") or "in")
+        sequence = list(instance.get(mode) or [])
+        if 0 <= index < len(sequence):
+            label = f"第 {index + 1} 个访问结点"
+            hint = _sequence_hint({"source": {"rule_id": f"section.5.3.{mode}.v1", "instance": instance}})
+            return f"这棵树的{_TREE_LABELS.get(mode, '遍历')}序列中，{label}是什么？", label, sequence[index], hint
+    if method == "sequence" and skill.startswith("seq:"):
+        index = int(skill.split(":", 1)[1])
+        result = instance.get("result")
+        if result is None and instance.get("passes"):
+            result = instance["passes"][-1]
+        if result and 0 <= index < len(result):
+            label = f"第 {index + 1} 个元素"
+            return f"本题结果中，{label}应是什么？", label, result[index], _sequence_hint({"source": {"instance": instance}})
+    if method == "floyd" and skill.startswith("cell:"):
+        _, round_index, row, column = skill.split(":")
+        rounds = instance.get("rounds") or []
+        index = int(round_index)
+        if 0 <= index < len(rounds):
+            value = rounds[index][int(row)][int(column)]
+            expected = "∞" if value is None else value
+            label = f"第 {index + 1} 轮 D[{row}][{column}]"
+            return f"完成第 {index + 1} 轮 Floyd 后，D[{row}][{column}] 应是多少？", label, expected, \
+                "每轮基于上一轮矩阵，比较 D[i,j] 与 D[i,k]+D[k,j]。"
+    if method == "prim" and skill.startswith("edge:"):
+        index = int(skill.split(":", 1)[1])
+        selected = list(instance.get("selected") or [])
+        if 0 <= index < len(selected):
+            a, b, weight = selected[index]
+            label = f"第 {index + 1} 条选入的边"
+            return f"Prim 第 {index + 1} 条选入的边是什么？", label, f"{a}-{b}({weight})", \
+                "每轮选连接已选集合与未选集合的最小边。"
+    if method == "prim" and skill == "total":
+        return "这棵最小生成树的总权值是多少？", "总权值", instance.get("total"), \
+            "把已选各条边的权值相加。"
     return None
 
 
@@ -245,7 +489,8 @@ def checkpoint_issue(content, answer):
         return None
     functions = {
         "circular_queue": _queue_issue, "kmp_next": _kmp_issue, "hash_probe": _hash_issue,
-        "quick_partition": _quick_partition_issue,
+        "quick_partition": _quick_partition_issue, "tree_order": _sequence_issue,
+        "sequence": _sequence_issue, "floyd": _floyd_issue, "prim": _prim_issue,
     }
     try:
         instance = content["source"]["instance"]
@@ -262,7 +507,16 @@ def checkpoint_issue(content, answer):
         return None
 
 
-def _checkpoint_question(method, skill, rng):
+def _checkpoint_question(method, issue, rng):
+    skill = issue.skill
+    if method not in ("circular_queue", "kmp_next", "quick_partition"):
+        expected = "" if issue.expected is None else str(issue.expected)
+        chosen = str(issue.selected or "")
+        values = [expected]
+        if chosen and chosen != expected:
+            values.append(chosen)
+        values.extend(["以上都不对", "无法判断"])
+        return (f"本题「{issue.label}」的正确值是哪一项？", expected, list(dict.fromkeys(values)))
     if method == "circular_queue":
         # 正式规则容量为 5～9；自测使用容量 3，并安排回绕或跳过操作。
         values = rng.sample(range(1, 10), 4)
@@ -301,7 +555,7 @@ def _checkpoint_question(method, skill, rng):
 
 def checkpoint_preview(method, issue, seed):
     rng = Random(f"checkpoint-coaching.v1:{seed}")
-    question, answer, range_of_options = _checkpoint_question(method, issue.skill, rng)
+    question, answer, range_of_options = _checkpoint_question(method, issue, rng)
     alternatives = [value for value in range_of_options if value != answer]
     choices = [answer, *rng.sample(alternatives, min(3, len(alternatives)))]
     rng.shuffle(choices)

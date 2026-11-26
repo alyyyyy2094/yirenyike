@@ -38,13 +38,16 @@ def _load_predictions(path: str | Path) -> dict:
 
 
 async def _live_predictions(eval_set: RoutingEvalSet, agent_url: str, token: str,
-                            student_id: str) -> dict:
+                            student_id: str, retries: int = 2) -> dict:
+    import asyncio
+
     import httpx
 
     url = agent_url.rstrip("/") + "/route-capability"
     headers = {"X-Service-Token": token, "X-Student-ID": student_id}
     predictions = {}
-    async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=60) as client:
+    transient = {429, 500, 502, 503, 504}
+    async with httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=90) as client:
         for case in eval_set.cases:
             payload = {
                 "schema_version": "capability-route/1.0.0",
@@ -56,8 +59,13 @@ async def _live_predictions(eval_set: RoutingEvalSet, agent_url: str, token: str
                 "history": case.input.history,
                 "current_example": case.input.current_example,
             }
-            response = await client.post(url, json=payload, headers=headers)
-            if response.status_code != 200:
+            for attempt in range(retries + 1):
+                response = await client.post(url, json=payload, headers=headers)
+                if response.status_code == 200:
+                    break
+                if response.status_code in transient and attempt < retries:
+                    await asyncio.sleep(1.5 * (attempt + 1))
+                    continue
                 raise RuntimeError(f"{case.id} 路由请求失败：HTTP {response.status_code}")
             predictions[case.id] = response.json()
     return predictions
@@ -71,6 +79,8 @@ def main() -> int:
     parser.add_argument("--token", default=os.environ.get("PLANNING_SERVICE_TOKEN", ""),
                         help="实时模式的服务令牌；默认读 PLANNING_SERVICE_TOKEN")
     parser.add_argument("--student-id", default="900", help="实时模式的学生 ID")
+    parser.add_argument("--retries", type=int, default=2, choices=range(0, 6),
+                        help="实时模式对 429/5xx 的重试次数，默认 2")
     parser.add_argument("--output", help="把汇总写到指定 JSON 文件")
     args = parser.parse_args()
 
@@ -83,7 +93,7 @@ def main() -> int:
         if not args.token:
             parser.error("实时模式需要 --token 或 PLANNING_SERVICE_TOKEN")
         predictions = asyncio.run(_live_predictions(
-            eval_set, args.agent_url, args.token, args.student_id,
+            eval_set, args.agent_url, args.token, args.student_id, retries=args.retries,
         ))
     summary = evaluate(eval_set, predictions)
     payload = summary.model_dump(mode="json")

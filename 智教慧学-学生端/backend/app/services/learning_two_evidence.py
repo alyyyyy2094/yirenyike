@@ -116,6 +116,15 @@ def plan_forms(instances, capability_id: str, method: str = "") -> tuple[list[di
         if key and key not in distinct:
             distinct.append(key)
     if len(distinct) >= 2:
+        # 让“完整推演/完整序列”优先落在证据一，局部状态或迁移落在证据二；
+        # 生成器顺序不稳定时不因抽到局部形式而把两类证据的展示名对调。
+        def form_rank(key: str) -> tuple[int, str]:
+            value = key.lower()
+            full = any(token in value for token in
+                       ("full", "sequence", "first_final", "all_rounds", "edges_total"))
+            return (0 if full else 1, value)
+
+        distinct.sort(key=form_rank)
         selected = distinct[:2]
         forms = [{"form": key, "label": labels[index], "slot": index}
                  for index, key in enumerate(selected)]

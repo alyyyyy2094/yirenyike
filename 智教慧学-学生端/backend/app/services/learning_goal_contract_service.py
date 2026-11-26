@@ -1,6 +1,7 @@
 """已确认目标的合同、锚点与路线：只生成结构，不创建任务或写账本。"""
 from __future__ import annotations
 
+import logging
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -54,6 +55,19 @@ class LearningGoalContractService:
         )
         db.add(row)
         await db.flush()
+        try:
+            # 合同路线首次落成学习路线草案；已有 active/draft 时不覆盖。
+            # 嵌套事务保证路线写入失败不会回滚正在创建的学习任务；测试替身
+            # 没有 begin_nested 时退化为直接调用，由调用方回滚。
+            from app.services.learning_course_status_service import LearningStudyPlanService
+            nested = getattr(db, "begin_nested", None)
+            if nested is None:
+                await LearningStudyPlanService().draft_from_contract(db, student, row)
+            else:
+                async with nested():
+                    await LearningStudyPlanService().draft_from_contract(db, student, row)
+        except Exception as exc:  # pragma: no cover - 数据缺口时保持任务可创建
+            logging.getLogger(__name__).warning("目标合同路线未写入学习路线草案：%s", exc)
         return row
 
     @staticmethod
@@ -169,11 +183,18 @@ class LearningGoalContractService:
                 if not topic.can_verify or any(item.micro_topic_id == topic.id for item in anchors):
                     continue
                 anchors.append(topic.to_anchor(step.section_uid, step.title))
+            micro_anchor = next((item for item in anchors
+                                 if item.level == "micro_topic" and item.can_verify
+                                 and item.section_uid == step.section_uid
+                                 and (item.method or "") == (step.method or "")), None)
+            # 没有显式安排时，路线步骤直接引用微知识点锚点；显式安排仍保留原锚点。
+            route_anchor_id = (micro_anchor.anchor_id
+                               if micro_anchor is not None and not step.action_option_id else anchor_id)
             step_id = f"route:{session_id}:{confirmed.version}:{index}"
             steps.append(RouteStep(
                 step_id=step_id,
                 position=index,
-                anchor_id=anchor_id,
+                anchor_id=route_anchor_id,
                 capability="tutor" if reading_only else "practice",
                 action=(step.reason or f"{step.title}：{step.method or '完成本节'}")[:120],
                 resource_refs=resource_refs,
@@ -203,6 +224,14 @@ class LearningGoalContractService:
                             if item.action_option_id == step.action_option_id), None)
             if matched is not None:
                 return matched.anchor_id
+        # 没有显式安排时，优先把任务锚到已登记且有验证规则的微知识点；
+        # 这样任务仍只绑一个锚点，但弱点画像和复习能落到更细的节点。
+        micro = next((item for item in anchors
+                      if item.level == "micro_topic" and item.can_verify
+                      and item.section_uid == step.section_uid
+                      and (item.method or "") == (step.method or "")), None)
+        if micro is not None:
+            return micro.anchor_id
         matched = next((item for item in anchors
                         if item.section_uid == step.section_uid and (item.method or "") == (step.method or "")),
                        None)
