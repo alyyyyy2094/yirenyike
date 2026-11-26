@@ -8,7 +8,13 @@ from fastapi.testclient import TestClient
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.main import app
-from app.schemas.learning_personalization import LearnerStateSnapshot, LearningSpine, WeaknessContestOut
+from app.schemas.learning_personalization import (
+    LearnerStateSnapshot,
+    LearningSpine,
+    ReflectionFeedback,
+    ReflectionOut,
+    WeaknessContestOut,
+)
 
 
 class LearningPersonalizationApiTests(unittest.TestCase):
@@ -83,3 +89,35 @@ class WeaknessContestApiTests(unittest.TestCase):
             response = self.client.get("/api/learning/weakness-contests?course_id=1")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["total"], 1)
+
+
+class ReflectionApiTests(unittest.TestCase):
+    def setUp(self):
+        app.dependency_overrides[get_current_user] = lambda: {"id": 60, "user_type": "student"}
+        app.dependency_overrides[get_db] = lambda: AsyncMock()
+        self.client = TestClient(app)
+        self.item = ReflectionOut(
+            id=1, course_id=1, phase="after", response="原来我错在出队标记。",
+            feedback=ReflectionFeedback(score=2, suggestion="补一句下一步。", next_prompt="下次先写目标。"),
+            created_at=datetime(2026, 11, 26, 12, 0),
+        )
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
+    def test_create_reflection(self):
+        with patch("app.api.learning_personalization.LearningReflectionService.create",
+                   AsyncMock(return_value=self.item)):
+            response = self.client.post("/api/learning/reflections", json={
+                "course_id": 1, "phase": "after", "response": "原来我错在出队标记。",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["feedback"]["score"], 2)
+
+    def test_long_term_attribution(self):
+        report = {"course_id": 1, "sample_size": 0, "by_strategy": [], "note": "无样本"}
+        with patch("app.api.learning_personalization.LearningStrategyAttemptService.long_term_report",
+                   AsyncMock(return_value=report)):
+            response = self.client.get("/api/learning/strategy-attribution/long-term?course_id=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["sample_size"], 0)

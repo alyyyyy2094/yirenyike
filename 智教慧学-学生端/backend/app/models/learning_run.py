@@ -443,3 +443,28 @@ class LearningMemoryNode(Base):
         CheckConstraint("confidence IN ('low','medium','high')", name="ck_memory_node_confidence"),
         Index("ix_learning_memory_nodes_owner", "stu_id", "course_id", "updated_at"),
     )
+
+class LearningReflection(Base):
+    """SRL 反思记录：任务前/中/后由学生主动写，系统给确定性反馈。
+
+    只用于教学策略回流，不写掌握度、不改变判分和正式账本。
+    """
+    __tablename__ = "learning_reflections"
+    id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id", ondelete="CASCADE"), nullable=False)
+    run_id = Column(String(64), nullable=True)
+    section_uid = Column(String(160), nullable=True)
+    phase = Column(String(16), nullable=False)
+    prompt = Column(Text, nullable=False, default="", server_default="")
+    response = Column(Text, nullable=False)
+    feedback = Column(JSON, nullable=False, default=dict)
+    self_rating = Column(Integer, nullable=True)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    __table_args__ = (
+        CheckConstraint("phase IN ('before','during','after')", name="ck_reflection_phase"),
+        CheckConstraint("self_rating IS NULL OR (self_rating >= 1 AND self_rating <= 5)",
+                        name="ck_reflection_self_rating"),
+        Index("ix_learning_reflections_owner", "stu_id", "course_id", "created_at"),
+        Index("ix_learning_reflections_run", "stu_id", "run_id", "created_at"),
+    )

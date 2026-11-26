@@ -187,6 +187,59 @@ class WeaknessContestList(BaseModel):
     total: int = 0
 
 
+ReflectionPhase = Literal["before", "during", "after"]
+
+
+class ReflectionCheck(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    item: str = Field(min_length=1, max_length=80)
+    met: bool = False
+
+
+class ReflectionFeedback(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    score: int = Field(default=0, ge=0, le=3)
+    checklist: list[ReflectionCheck] = Field(default_factory=list, max_length=4)
+    suggestion: str = Field(default="", max_length=300)
+    next_prompt: str = Field(default="", max_length=200)
+
+
+class ReflectionCreate(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    course_id: int = Field(gt=0)
+    phase: ReflectionPhase
+    response: str = Field(min_length=1, max_length=2000)
+    run_id: str | None = Field(default=None, max_length=64)
+    section_uid: str | None = Field(default=None, max_length=160)
+    self_rating: int | None = Field(default=None, ge=1, le=5)
+
+
+class ReflectionOut(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    id: int
+    course_id: int
+    phase: ReflectionPhase
+    run_id: str | None = Field(default=None, max_length=64)
+    section_uid: str | None = Field(default=None, max_length=160)
+    prompt: str = ""
+    response: str = ""
+    feedback: ReflectionFeedback = Field(default_factory=ReflectionFeedback)
+    self_rating: int | None = Field(default=None, ge=1, le=5)
+    created_at: datetime
+
+
+class ReflectionList(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    course_id: int
+    items: list[ReflectionOut] = Field(default_factory=list)
+    total: int = 0
+
+
 class LearnerStateSnapshot(BaseModel):
     """跨会话学生卡；只读投影，模型不写。"""
 
@@ -220,6 +273,8 @@ class LearnerStateSnapshot(BaseModel):
     preferences: LearnerPreferences = Field(default_factory=LearnerPreferences)
     strategy_history: list[LearnerStrategyAttempt] = Field(default_factory=list, max_length=12)
     strategy_history_available: bool = False
+    reflections: list[ReflectionOut] = Field(default_factory=list, max_length=3)
+    reflection_available: bool = False
     note: str = "只读学生卡；不是掌握度结论，不写账本，模型只能提出建议。"
 
 

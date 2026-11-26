@@ -24,7 +24,7 @@ from app.services.teaching_runtime.p4.strategies import (
 )
 from app.services.teaching_runtime.capabilities import get_capability, tools_for
 
-_ANSWER_LEAK = re.compile(r"(正确答案|正确选项|答案是|应选|选\s*[A-DA-D]\s*(?:就|即|是))")
+from app.services.teaching_runtime.release_gate import detect_answer_leak
 
 
 _JSON_STRING_PREFIX = re.compile(r'(?:[^"\\\x00-\x1F]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*')
@@ -283,7 +283,7 @@ def validate_decision(
             raise CoordinatorError("专家输入引用了未授权证据")
     if decision.kind in ("respond", "propose", "finish", "refuse"):
         text = decision.reply
-        if independent_check and _ANSWER_LEAK.search(text):
+        if independent_check and detect_answer_leak(text):
             raise CoordinatorError("独立验证期间不能直接给出答案", "INDEPENDENT_CHECK_PROTECTED")
     if decision.kind == "wait":
         if not decision.wait or not decision.wait.prompt.strip():

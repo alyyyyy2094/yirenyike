@@ -236,6 +236,10 @@ def recommend_scaffold(*, current_strategy: str, hint_rung: int, independent_che
         rationale += " 学生偏好引导式，先让其预测。"
     if prefs.get("pace") == "fast":
         max_rung = max(1, max_rung - 1)
+    reflection = card.get("last_reflection") if isinstance(card.get("last_reflection"), dict) else None
+    if reflection and reflection.get("phase") in ("during", "after") and int(reflection.get("score") or 0) < 2:
+        recommended = "reflect"
+        rationale += " 上次反思缺少可执行信息，先用一句复述/卡点把学习过程说清楚。"
     return {
         "recommended_strategy": recommended,
         "scaffold_level": rung,

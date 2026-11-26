@@ -6,11 +6,15 @@ from app.core.deps import get_current_user
 from app.schemas.learning_personalization import (
     LearnerStateSnapshot,
     LearningSpine,
+    ReflectionCreate,
+    ReflectionList,
+    ReflectionOut,
     WeaknessContestCreate,
     WeaknessContestList,
     WeaknessContestOut,
 )
 from app.services.learning_learner_state import LearningLearnerStateService
+from app.services.learning_reflection import LearningReflectionService
 from app.services.learning_spine import LearningSpineService
 from app.services.learning_strategy_attempts import LearningStrategyAttemptService
 from app.services.learning_weakness_contest import LearningWeaknessContestService
@@ -69,6 +73,19 @@ async def read_strategy_attribution(
     return await LearningStrategyAttemptService().report(db, user["id"], course_id)
 
 
+@router.get("/learning/strategy-attribution/long-term")
+async def read_strategy_long_term_attribution(
+    course_id: int = Query(gt=0, lt=2**63),
+    window_days: int = Query(default=30, ge=1, le=180),
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """策略尝试后的同课程作答与复习流水；只做关联，不做因果结论。"""
+    return await LearningStrategyAttemptService().long_term_report(
+        db, user["id"], course_id, window_days=window_days,
+    )
+
+
 @router.post("/learning/weakness-contests", response_model=WeaknessContestOut)
 async def create_weakness_contest(
     data: WeaknessContestCreate,
@@ -110,3 +127,29 @@ async def resolve_weakness_contest(
         raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/learning/reflections", response_model=ReflectionOut)
+async def create_reflection(
+    data: ReflectionCreate,
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """记录任务前/中/后反思并返回确定性反馈；不写掌握度。"""
+    return await LearningReflectionService().create(db, user["id"], data)
+
+
+@router.get("/learning/reflections", response_model=ReflectionList)
+async def list_reflections(
+    course_id: int = Query(gt=0, lt=2**63),
+    run_id: str | None = Query(default=None, max_length=64),
+    phase: str | None = Query(default=None, pattern="^(before|during|after)$"),
+    limit: int = Query(default=20, ge=1, le=50),
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """本人反思记录；只读，可按任务和阶段筛选。"""
+    items = await LearningReflectionService().list(
+        db, user["id"], course_id, run_id=run_id, phase=phase, limit=limit,
+    )
+    return {"course_id": course_id, "items": items, "total": len(items)}

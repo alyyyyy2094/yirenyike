@@ -22,6 +22,7 @@ from app.services.learning_tutoring_service import LearningTutoringService
 from app.services.learning_topics import TOPICS, topic, resolve_goal
 from app.services.learning_catalog import verify_catalog
 from app.services.learning_run_service import LearningRunService
+from app.services.learning_write_entry import LearningWriteEntry
 
 from app.services.learning_receipt_coaching import CoachingMessage, ReceiptCoaching
 from app.services.learning_workspace_discussion import DiscussionMessage, WorkspaceDiscussion
@@ -246,8 +247,7 @@ async def read_goal_session(session_id: str, user=Depends(get_current_user), db:
 @router.post("/goals/sessions/{session_id}/confirmation")
 async def confirm_goal_session(session_id: str, data: ConfirmGoal, user=Depends(get_current_user),
                                db: AsyncSession = Depends(get_db)):
-    from app.services.learning_confirmed_goal import confirm_goal
-    return await confirm_goal(db, user["id"], session_id, data)
+    return await LearningWriteEntry(db).confirm_goal(user["id"], session_id, data)
 
 
 @router.get("/goals/sessions/{session_id}/route")
@@ -363,7 +363,7 @@ async def runs(summary: bool = Query(False), limit: int = Query(20, ge=1, le=100
 
 @router.post("/runs")
 async def create_run(data: CreateRun, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await LearningRunService().create(db, user["id"], data)
+    return await LearningWriteEntry(db).create_run(user["id"], data)
 
 
 @router.get("/runs/{run_id}")
@@ -378,12 +378,12 @@ async def delete_run(run_id: str, user=Depends(get_current_user), db: AsyncSessi
 
 @router.post("/runs/{run_id}/commands")
 async def control_run(run_id: str, data: ControlRun, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await LearningRunService().control(db, user["id"], run_id, data)
+    return await LearningWriteEntry(db).control_run(user["id"], run_id, data)
 
 
 @router.post("/activities/{activity_id}/enter")
 async def enter(activity_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await LearningRunService().enter(db, user["id"], activity_id, data)
+    return await LearningWriteEntry(db).enter_activity(user["id"], activity_id, data)
 
 
 @router.get("/activities/{activity_id}/review")
@@ -393,17 +393,17 @@ async def review_activity(activity_id: str, user=Depends(get_current_user), db: 
 
 @router.post("/activities/{activity_id}/acknowledge")
 async def acknowledge(activity_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await LearningRunService().acknowledge(db, user["id"], activity_id, data)
+    return await LearningWriteEntry(db).acknowledge_activity(user["id"], activity_id, data)
 
 
 @router.post("/attempts/{attempt_id}/help")
 async def help_attempt(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await LearningRunService().help(db, user["id"], attempt_id, data)
+    return await LearningWriteEntry(db).help_attempt(user["id"], attempt_id, data)
 
 
 @router.post("/attempts/{attempt_id}/submit")
 async def submit_attempt(attempt_id: str, data: SubmitAttempt, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await LearningRunService().submit(db, user["id"], attempt_id, data)
+    return await LearningWriteEntry(db).submit_attempt(user["id"], attempt_id, data)
 
 
 @router.get("/attempts/{attempt_id}/result")
@@ -413,12 +413,12 @@ async def attempt_result(attempt_id: str, user=Depends(get_current_user), db: As
 
 @router.post("/attempts/{attempt_id}/replace")
 async def replace_assisted_check(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await LearningRunService().replace_assisted_check(db, user["id"], attempt_id, data)
+    return await LearningWriteEntry(db).replace_attempt(user["id"], attempt_id, data)
 
 
 @router.post("/attempts/{attempt_id}/retry-practice")
 async def retry_practice(attempt_id: str, data: RunCommand, user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    return await LearningRunService().retry_practice(db, user["id"], attempt_id, data)
+    return await LearningWriteEntry(db).retry_practice(user["id"], attempt_id, data)
 
 
 @router.post("/attempts/{attempt_id}/explain")

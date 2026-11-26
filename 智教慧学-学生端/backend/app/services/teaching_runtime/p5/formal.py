@@ -22,11 +22,11 @@ from app.schemas.learning_goal import ConfirmGoal
 from app.schemas.learning_run import ConfirmedGoalRef, ControlRun, CreateRun, RunCommand, SubmitAttempt
 from app.services.learning_confirmed_goal import (
     bind_confirmed_route,
-    confirm_goal,
     current_confirmation,
     owned_session,
 )
 from app.services.learning_run_service import LearningRunService
+from app.services.learning_write_entry import LearningWriteEntry
 from app.services.teaching_runtime.p3.runtime import canonical_hash, utcnow
 
 
@@ -152,6 +152,7 @@ class FormalCommandAdapter:
     def __init__(self, db, *, runs: LearningRunService | None = None):
         self.db = db
         self.runs = runs or LearningRunService()
+        self.writes = LearningWriteEntry(db, runs=self.runs)
 
     async def execute(self, *, student: int, turn, arguments: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -265,10 +266,10 @@ class FormalCommandAdapter:
                     method=command.method or None,
                 ),
             )
-            return await self.runs.create(self.db, student, body)
+            return await self.writes.create_run(student, body)
         if command.action == "confirm_goal":
-            return await confirm_goal(
-                self.db, student, str(command.goal_session_id),
+            return await self.writes.confirm_goal(
+                student, str(command.goal_session_id),
                 ConfirmGoal(
                     expected_turn=int(command.expected_turn),
                     action_option_id=command.action_option_id,
@@ -279,8 +280,8 @@ class FormalCommandAdapter:
                 ),
             )
         if command.action in RUN_ACTIONS:
-            return await self.runs.control(
-                self.db, student, str(command.run_id),
+            return await self.writes.control_run(
+                student, str(command.run_id),
                 ControlRun(
                     request_id=effect_id,
                     expected_version=int(command.expected_version),
@@ -289,8 +290,8 @@ class FormalCommandAdapter:
                 ),
             )
         if command.action == "submit":
-            return await self.runs.submit(
-                self.db, student, str(command.attempt_id),
+            return await self.writes.submit_attempt(
+                student, str(command.attempt_id),
                 SubmitAttempt(
                     request_id=effect_id,
                     expected_version=int(command.expected_version),
@@ -302,14 +303,14 @@ class FormalCommandAdapter:
             expected_version=int(command.expected_version),
         )
         if command.action == "help":
-            return await self.runs.help(self.db, student, str(command.attempt_id), body)
+            return await self.writes.help_attempt(student, str(command.attempt_id), body)
         if command.action == "replace":
-            return await self.runs.replace_assisted_check(
-                self.db, student, str(command.attempt_id), body
+            return await self.writes.replace_attempt(
+                student, str(command.attempt_id), body
             )
         if command.action == "retry_practice":
-            return await self.runs.retry_practice(
-                self.db, student, str(command.attempt_id), body
+            return await self.writes.retry_practice(
+                student, str(command.attempt_id), body
             )
         raise FormalCommandError("未支持的正式命令", status_code=422, code="INPUT_INVALID")
 
