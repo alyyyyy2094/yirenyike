@@ -520,8 +520,17 @@ class LearningRunService:
                 raise HTTPException(409, "当前不是所选方法的下一步")
             if step.action_option_id and (confirmed.selections or step.capability) and requested_action is None:
                 raise HTTPException(409, "请从已确认路线选择具体安排")
-            return await self._create_general(db, student, body, course, fingerprint,
-                                              confirmed, binding.candidate, binding.inputs, step)
+            from app.services.learning_goal_contract_service import LearningGoalContractService
+
+            goal_contract = await LearningGoalContractService().ensure(
+                db, student, course, session.id, confirmed, binding.route,
+            )
+            return await self._create_general(
+                db, student, body, course, fingerprint,
+                confirmed, binding.candidate, binding.inputs, step,
+                goal_contract_id=goal_contract.id,
+                goal_anchor_id=LearningGoalContractService.anchor_for_step(goal_contract, step),
+            )
         if body.scope.startswith("node:"):
             from app.services.learning_goal_focus import FOCUSED_TARGETS, doubly_method, known_focus_gaps
             from app.services.learning_goal_plan import METHODS
@@ -555,7 +564,9 @@ class LearningRunService:
         return await self.read(db, student, run.id)
 
     async def _create_general(self, db, student, body, course, fingerprint,
-                              confirmed=None, candidate=None, prepared=None, step=None):
+                              confirmed=None, candidate=None, prepared=None, step=None,
+                              goal_contract_id: str | None = None,
+                              goal_anchor_id: str | None = None):
         """通用任务：已确认 UID + 教材/练习快照 + 确定性安排，不调用模型。"""
         from app.schemas.learning_target import ResolveTarget
         from app.services.learning_agent_budget import new_policy
@@ -631,6 +642,7 @@ class LearningRunService:
             id=uid(), stu_id=student, course_id=body.course_id, goal=goal,
             scope=body.scope, agent_policy=new_policy(), minutes=confirmed.minutes if confirmed else body.minutes,
             kg_id=course.kg_id, node_name=candidate.node_name, node_uid=candidate.node_uid,
+            goal_contract_id=goal_contract_id, goal_anchor_id=goal_anchor_id,
             version=1, goal_version=1, planning_requests=0,
             status="awaiting_confirmation", phase="ready", gaps=[],
             proposal=plan.proposal, planning_input=plan.planning_input,

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, model_validator
 CONTRACT_VERSION = "agent-contracts/1.0.0"
 
 AnchorLevel = Literal["section", "method", "micro_topic", "misconception"]
+GoalScopeKind = Literal["section", "method", "micro_topic", "misconception", "chapter", "course"]
 GoalStatus = Literal["draft", "confirmed", "superseded"]
 WeaknessStatus = Literal["active", "pending", "resolved", "insufficient"]
 WeaknessSeverity = Literal["low", "medium", "high"]
@@ -26,7 +27,7 @@ class GoalScopeRef(BaseModel):
 
     model_config = {"extra": "forbid", "strict": True}
 
-    kind: AnchorLevel
+    kind: GoalScopeKind
     ref: str = Field(min_length=1, max_length=160)
     label: str = Field(default="", max_length=255)
 
@@ -84,6 +85,7 @@ class Anchor(BaseModel):
     question_tags: list[str] = Field(default_factory=list, max_length=16)
     confidence: WeaknessConfidence = "low"
     source: str = Field(default="manual", max_length=80)
+    action_option_id: str | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def scope_matches_level(self):
@@ -190,7 +192,7 @@ class GoalRoute(BaseModel):
 
     schema_version: Literal[CONTRACT_VERSION] = CONTRACT_VERSION
     goal_id: str = Field(min_length=1, max_length=64)
-    steps: list[RouteStep] = Field(min_length=1, max_length=32)
+    steps: list[RouteStep] = Field(min_length=1, max_length=60)
     blocked: list[str] = Field(default_factory=list, max_length=8)
     notes: str = Field(default="", max_length=500)
 
