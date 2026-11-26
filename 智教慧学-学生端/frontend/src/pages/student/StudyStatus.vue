@@ -2,6 +2,7 @@
 import { onMounted } from 'vue'
 import CourseStatusPanel from '@/features/study-plan/CourseStatusPanel.vue'
 import EvidenceSnapshotPanel from '@/features/study-plan/EvidenceSnapshotPanel.vue'
+import WeaknessProfilePanel from '@/features/study-plan/WeaknessProfilePanel.vue'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
 import { formatCapturedAt, sectionNavigationLocation } from '@/features/study-plan/model'
 
@@ -81,6 +82,7 @@ onMounted(async () => {
           :error="evidenceError"
           @retry="loadEvidence"
         />
+        <WeaknessProfilePanel :course-id="courseId" />
         <section class="aly-panel study-next">
           <div>
             <h3>学情看完之后</h3>

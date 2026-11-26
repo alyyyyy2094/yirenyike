@@ -443,6 +443,93 @@ export interface PlanRevisionProposal {
   note: string
 }
 
+export interface WeaknessEvidenceSummary {
+  answered: number
+  wrong_total: number
+  recent_answered: number
+  recent_accuracy: number | null
+  open_stuck: number
+  active_mistakes: number
+  review_due: number
+  mastery_degree: number
+  mastery_band: 'untracked' | 'weak' | 'developing' | 'solid' | 'proficient'
+  evidence_strength: 'strong' | 'medium' | 'weak' | 'insufficient'
+}
+
+export interface WeaknessItem {
+  weakness_id: string
+  scope: 'section' | 'method' | 'node'
+  status: 'active' | 'pending' | 'resolved' | 'insufficient'
+  severity: 'low' | 'medium' | 'high'
+  confidence: 'low' | 'medium' | 'high'
+  claim: string
+  basis: string
+  section_uid: string
+  section_name: string
+  method: string | null
+  method_label: string | null
+  node_name: string | null
+  evidence_refs: string[]
+  evidence: WeaknessEvidenceSummary
+  next_probe: string
+  resolved_by: string | null
+}
+
+export interface WeaknessStrength {
+  strength_id: string
+  scope: 'section' | 'method' | 'node'
+  claim: string
+  section_uid: string
+  section_name: string
+  method: string | null
+  method_label: string | null
+  node_name: string | null
+  evidence_refs: string[]
+  evidence: WeaknessEvidenceSummary
+}
+
+export interface WeaknessUnknown {
+  section_uid: string
+  section_name: string
+  method: string | null
+  method_label: string | null
+  reason: string
+}
+
+export interface WeaknessTeachingNote {
+  note_id: string
+  section_uid: string
+  section_name: string
+  method: string | null
+  note: string
+  source: 'checkpoint_feedback' | 'mistake_pattern' | 'stuck_point' | 'review_due'
+  evidence_ref: string
+}
+
+export interface WeaknessProfile {
+  schema_version: string
+  status: 'resolved' | 'rejected'
+  message: string
+  course_id: number
+  captured_at: string
+  evidence_version: string
+  window_days: number
+  personalization_enabled: boolean
+  summary: {
+    active: number
+    pending: number
+    resolved: number
+    strengths: number
+    unknowns: number
+    high_severity: number
+  }
+  weaknesses: WeaknessItem[]
+  strengths: WeaknessStrength[]
+  unknowns: WeaknessUnknown[]
+  teaching_notes: WeaknessTeachingNote[]
+  note: string
+}
+
 export const studyPlanApi = {
   courseStatus: (courseId: number, windowDays = 30) => request.post<CourseStatus>(
     '/learning/courses/status', { course_id: courseId, window_days: windowDays }, { timeout: 30000 }),
@@ -459,6 +546,8 @@ export const studyPlanApi = {
     '/learning/study-plans/current', { params: { course_id: courseId }, timeout: 30000 }),
   evidenceSnapshot: (courseId: number) => request.get<EvidenceSnapshot>(
     '/learning/evidence/snapshot', { params: { course_id: courseId }, timeout: 30000 }),
+  weaknessProfile: (courseId: number) => request.get<WeaknessProfile>(
+    '/learning/weakness-profile', { params: { course_id: courseId }, timeout: 30000 }),
   revisionProposal: (courseId: number) => request.get<PlanRevisionProposal>(
     '/learning/study-plans/revision-proposal', { params: { course_id: courseId }, timeout: 30000 }),
   read: (planId: number) => request.get<StudyPlanRead>(
