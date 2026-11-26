@@ -7,13 +7,15 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 import json
+import re
 
 from app.services.learning_capabilities import CAPABILITIES
 from app.services.learning_goal_focus import METHOD_CAPABILITIES
+from app.services.learning_micro_topics import misconceptions_for
 from app.services.learning_section_rules import METHOD_RULES
 from app.services.learning_method_support import SUPPORTS
 from app.services.learning_verification_rules import (
@@ -62,6 +64,18 @@ class ReviewedQuestion:
     teacher_review: str
     source: dict
     answer_fields: tuple[str, ...] = ()
+    # 选项级误区绑定：{"B": {"id": "...", "claim": "..."}}；只用于错答反馈。
+    option_misconceptions: dict[str, dict[str, str]] = field(default_factory=dict)
+
+
+def _bind_misconceptions(options: dict[str, str], answer: str,
+                         section_code: str, method: str) -> dict[str, dict[str, str]]:
+    items = misconceptions_for(section_code, method)
+    if not items or not options:
+        return {}
+    answer_letters = set(re.findall(r"[A-Za-z]", (answer or "").upper()))
+    wrong = [letter for letter in options if letter.upper() not in answer_letters]
+    return {letter: items[index % len(items)] for index, letter in enumerate(wrong)}
 
 
 def _section_capabilities() -> dict[str, str]:
@@ -101,6 +115,8 @@ def _from_instance(instance, section_code: str, method: str, item_kind: str) -> 
         teacher_review=teacher_review_status(),
         source=dict(instance.source),
         answer_fields=answer_fields,
+        option_misconceptions=_bind_misconceptions(options, str(content.get("question_answer") or ""),
+                                                   section_code, method),
     )
 
 

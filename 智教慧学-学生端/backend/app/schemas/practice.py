@@ -9,6 +9,7 @@ class QuestionCreate(BaseModel):
     question_description: str
     question_answer: str
     question_options: Optional[Any] = None
+    option_misconceptions: Optional[Any] = None
     question_type: str
     question_difficulty: int
     question_explanation: Optional[str] = None
@@ -24,6 +25,7 @@ class QuestionResponse(BaseModel):
     question_description: str
     question_answer: str
     question_options: Optional[Any] = None
+    option_misconceptions: Optional[Any] = None
     question_type: str
     question_difficulty: int
     question_explanation: Optional[str] = None
@@ -63,6 +65,9 @@ class ExerciseRecordResponse(BaseModel):
     do_isTrue: Optional[bool] = None
     iserror_firstly: Optional[bool] = None
     assisted: Optional[bool] = None
+    # 错答时按所选干扰项返回误区假设；不给答案、不改判分。
+    misconception: Optional[str] = None
+    misconception_id: Optional[str] = None
     created_at: datetime
     class Config:
         from_attributes = True

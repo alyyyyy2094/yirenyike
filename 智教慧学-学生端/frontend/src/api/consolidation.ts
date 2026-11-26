@@ -157,6 +157,9 @@ export interface Preference {
   goal: string | null
   explanation_style: 'neutral' | 'example' | 'exam'
   strictness: 'direct' | 'socratic'
+  answer_policy: 'full' | 'hints_only'
+  examples_first: boolean
+  pace: 'slow' | 'normal' | 'fast'
   personalization: boolean
 }
 

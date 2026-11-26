@@ -101,6 +101,9 @@ class PreferenceOut(BaseModel):
     goal: Optional[str]
     explanation_style: str
     strictness: str
+    answer_policy: Literal["full", "hints_only"] = "full"
+    examples_first: bool = False
+    pace: Literal["slow", "normal", "fast"] = "normal"
     personalization: bool
 
     class Config:
@@ -112,4 +115,7 @@ class PreferenceUpdate(BaseModel):
     goal: Optional[str] = Field(default=None, max_length=255)
     explanation_style: Optional[Literal["neutral", "example", "exam"]] = None
     strictness: Optional[Literal["direct", "socratic"]] = None
+    answer_policy: Optional[Literal["full", "hints_only"]] = None
+    examples_first: Optional[bool] = None
+    pace: Optional[Literal["slow", "normal", "fast"]] = None
     personalization: Optional[bool] = None

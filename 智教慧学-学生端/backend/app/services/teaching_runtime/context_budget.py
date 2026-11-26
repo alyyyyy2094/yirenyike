@@ -27,8 +27,8 @@ def trim_text(text: str, max_tokens: int) -> str:
 def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str, Any]:
     """按字段优先级裁剪协调者输入；返回新 dict，不写回状态。"""
     data = dict(payload)
-    priority = ("message", "last_observation", "teaching_state", "available_actions",
-                "available_experts", "budget", "permissions")
+    priority = ("message", "last_observation", "teaching_state", "personalization_context",
+                "teaching_policy", "available_actions", "available_experts", "budget", "permissions")
     total = estimate_tokens(str(data))
     if total <= max_tokens:
         data["_context_budget"] = {"estimated_tokens": total, "max_tokens": max_tokens,

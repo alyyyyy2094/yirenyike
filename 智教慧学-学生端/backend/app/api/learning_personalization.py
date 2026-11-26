@@ -1,11 +1,19 @@
-"""个性化学习只读接口：学生卡与学习主线。"""
-from fastapi import APIRouter, Depends, Query
+"""个性化学习接口：学生卡、学习主线和弱点异议。"""
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.schemas.learning_personalization import LearnerStateSnapshot, LearningSpine
+from app.schemas.learning_personalization import (
+    LearnerStateSnapshot,
+    LearningSpine,
+    WeaknessContestCreate,
+    WeaknessContestList,
+    WeaknessContestOut,
+)
 from app.services.learning_learner_state import LearningLearnerStateService
 from app.services.learning_spine import LearningSpineService
+from app.services.learning_strategy_attempts import LearningStrategyAttemptService
+from app.services.learning_weakness_contest import LearningWeaknessContestService
 
 router = APIRouter()
 
@@ -34,3 +42,71 @@ async def read_learning_spine(
     return await LearningSpineService().build(
         db, user["id"], course_id, window_days=window_days,
     )
+
+
+@router.get("/learning/strategy-attempts")
+async def read_strategy_attempts(
+    course_id: int = Query(gt=0, lt=2**63),
+    anchor_id: str | None = Query(default=None, max_length=64),
+    limit: int = Query(default=20, ge=1, le=100),
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """本人教学策略尝试历史；只读，不写掌握度。"""
+    rows = await LearningStrategyAttemptService().list(
+        db, user["id"], course_id, anchor_id=anchor_id, limit=limit,
+    )
+    return {"course_id": course_id, "items": rows, "total": len(rows)}
+
+
+@router.get("/learning/strategy-attribution")
+async def read_strategy_attribution(
+    course_id: int = Query(gt=0, lt=2**63),
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """策略使用与结果汇总；不把相关性写成教学因果。"""
+    return await LearningStrategyAttemptService().report(db, user["id"], course_id)
+
+
+@router.post("/learning/weakness-contests", response_model=WeaknessContestOut)
+async def create_weakness_contest(
+    data: WeaknessContestCreate,
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """对弱点画像提出异议；只记录并安排核验，不直接改证据。"""
+    try:
+        return await LearningWeaknessContestService().create(db, user["id"], data)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/learning/weakness-contests", response_model=WeaknessContestList)
+async def list_weakness_contests(
+    course_id: int = Query(gt=0, lt=2**63),
+    limit: int = Query(default=50, ge=1, le=100),
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """本人弱点异议历史；只读，不改变画像。"""
+    return await LearningWeaknessContestService().list(db, user["id"], course_id, limit=limit)
+
+
+@router.patch("/learning/weakness-contests/{contest_id}", response_model=WeaknessContestOut)
+async def resolve_weakness_contest(
+    contest_id: int,
+    status: str = Query(pattern="^(verified|upheld|rejected)$"),
+    resolution: str = Query(default="", max_length=40),
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """处理异议：只改异议状态，证据仍由原验证/复习账本决定。"""
+    try:
+        return await LearningWeaknessContestService().resolve(
+            db, user["id"], contest_id, status=status, resolution=resolution,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))

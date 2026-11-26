@@ -29,6 +29,7 @@ class TeachingStepInput(BaseModel):
     permissions: dict = Field(default_factory=dict)
     personalization_context: dict | None = Field(default=None)
     teaching_policy: dict = Field(default_factory=dict)
+    context_budget: dict = Field(default_factory=dict)
     repair_error: str | None = Field(default=None, max_length=500)
 
 

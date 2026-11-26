@@ -158,6 +158,13 @@ class FormalCommandAdapter:
             command = FormalCommand.model_validate(arguments)
         except Exception as exc:
             raise FormalCommandError(f"正式命令参数不合法：{str(exc)[:240]}") from exc
+        from app.services.teaching_runtime.policy import policy_for
+        policy = policy_for(f"formal:{command.action}")
+        if policy is None or not policy.formal_write:
+            raise FormalCommandError(
+                f"正式命令未登记统一策略：{command.action}",
+                status_code=500, code="POLICY_MISSING",
+            )
         effect_id = f"rt-{turn.id}-{command.action}"
         if len(effect_id) > 100:
             effect_id = effect_id[:100]

@@ -135,6 +135,8 @@ export interface ExerciseRecord {
   do_isTrue?: boolean | null;
   iserror_firstly?: boolean | null;
   assisted?: boolean | null;
+  misconception?: string | null;
+  misconception_id?: string | null;
   created_at: string;
 }
 

@@ -92,7 +92,9 @@ from app.services.teaching_runtime.p4.state import (
     set_strategy,
     upsert_hypothesis,
 )
+from app.services.teaching_runtime.p4.scaffold import apply_outcome
 from app.services.teaching_runtime.p4.strategies import ACTION_CATALOG
+from app.services.learning_strategy_attempts import LearningStrategyAttemptService
 
 
 def _hash(payload: dict[str, Any]) -> str:
@@ -1260,6 +1262,13 @@ class P4TeachingRuntime(TeachingRuntime):
         selected = str(resume.get("selected_option") or "").strip()
         wait_payload = dict(resume.get("wait_payload") or {})
         teaching = TeachingState.model_validate(state["teaching"])
+        if _HINT_REQUEST.search(answer) or _HINT_ONLY.search(answer):
+            # 求助不算新的真实尝试：不升级，只记录学生没有独立作答。
+            await self._record_scaffold(
+                turn, state, outcome="hint_requested",
+                evidence_ref=f"turn:{turn.id}",
+            )
+            teaching = TeachingState.model_validate(state["teaching"])
         source_message = str(wait_payload.get("source_message") or teaching.goal.text
                              or wait_payload.get("prompt") or "")
         # 新等待卡的选项优先；自由输入入口用保留 ID。
@@ -1637,7 +1646,16 @@ class P4TeachingRuntime(TeachingRuntime):
                 state, "这道题需要人工复核，当前无法给出确定的评分。",
                 "practice_feedback", {"question_id": question.question_id, "requires_manual_review": True},
             )
+        await self._record_scaffold(
+            turn, state,
+            outcome="independent_correct" if grade["correct"] else "independent_incorrect",
+            evidence_ref=f"question:{question.question_id}",
+        )
         reply = "回答正确。" if grade["correct"] else f"这次的答案是 {grade['expected']}。"
+        if not grade["correct"]:
+            misconception = (question.option_misconceptions or {}).get(str(answer).upper())
+            if isinstance(misconception, dict) and misconception.get("claim"):
+                reply += f"\n\n可能误区：{misconception['claim']}。"
         return self._finish_with_artifact(
             state, f"{reply}\n\n{grade['explanation']}" if grade["explanation"] else reply,
             "practice_feedback", {"question_id": question.question_id, "section_code": question.section_code,
@@ -1742,6 +1760,12 @@ class P4TeachingRuntime(TeachingRuntime):
                 }, message)
             _, expected = bfs_probe(coach["seed"], skill)
             observed_gap = choice != expected
+            await self._record_scaffold(
+                turn, state,
+                outcome=("assisted_incorrect" if help_requested else
+                         "independent_incorrect" if observed_gap else "independent_correct"),
+                evidence_ref=f"bfs:{skill}:{coach.get('seed')}",
+            )
             missed = [*coach["missed"], skill] if observed_gap or coach.get("assisted_probe") else coach["missed"]
             difficulty = (BFS_SKILL_HELP[skill] if observed_gap
                           else "这一题答对了。")
@@ -1768,6 +1792,12 @@ class P4TeachingRuntime(TeachingRuntime):
                                else "请从队首到队尾输入节点字母。")
                 return await self._repeat_bfs_coaching_wait(turn, state, coach, format_hint)
         correct = not help_requested and answer == coach["expected"]
+        await self._record_scaffold(
+            turn, state,
+            outcome=("assisted_correct" if help_requested else
+                     "independent_correct" if correct else "independent_incorrect"),
+            evidence_ref=f"bfs:{skill}:{coach.get('seed')}",
+        )
         passed = coach["passed"] + 1 if correct else 0
         feedback = ("这题独立答对了。" if correct else
                     f"{'这题使用了提示。' if help_requested else '这题的答案需要再核对。'}{BFS_SKILL_HELP[skill]}")
@@ -2211,6 +2241,28 @@ class P4TeachingRuntime(TeachingRuntime):
         state["personalization_context"] = card
         return card
 
+    async def _record_scaffold(self, turn, state: RuntimeGraphState, *, outcome: str,
+                               evidence_ref: str = "", persist: bool = True) -> None:
+        """记录一次提示阶梯结果；只改教学状态，不影响判分和账本。"""
+        teaching = TeachingState.model_validate(state["teaching"])
+        independent = await self._independent_check(int(state["student_id"]), int(state["course_id"]))
+        before = len(teaching.strategy_attempts)
+        attempt = apply_outcome(
+            teaching, outcome=outcome, evidence_ref=evidence_ref,
+            independent_check=independent, turn_id=turn.id,
+        )
+        state["teaching"] = dump_state(teaching)
+        if persist:
+            if attempt is not None and len(teaching.strategy_attempts) > before:
+                await LearningStrategyAttemptService().record(
+                    self.db, int(state["student_id"]), int(state["course_id"]), teaching, attempt,
+                )
+            await self._save_teaching(turn, state, event={
+                "kind": "scaffold_updated", "outcome": outcome,
+                "hint_rung": teaching.hint_rung, "scaffold_level": teaching.scaffold_level,
+                "last_take_up": teaching.last_take_up,
+            })
+
     @staticmethod
     def _clarification_wait(message: str) -> WaitDirective:
         text = message or ""
@@ -2297,6 +2349,18 @@ class P4TeachingRuntime(TeachingRuntime):
                 "kind": material["kind"],
                 "excerpt": wrap_untrusted("learner_material", material["text"], ref=source_turn),
             }
+        if observation.get("kind") == "tool" and state.get("scaffold_processed_turn") != turn.id:
+            data = observation.get("result") if isinstance(observation.get("result"), dict) else {}
+            feedback = data.get("feedback") if isinstance(data.get("feedback"), dict) else {}
+            correct = feedback.get("correct") if type(feedback.get("correct")) is bool else data.get("correct")
+            if type(correct) is bool:
+                await self._record_scaffold(
+                    turn, state,
+                    outcome="independent_correct" if correct else "independent_incorrect",
+                    evidence_ref=f"tool:{observation.get('name') or 'tool'}",
+                )
+                state["scaffold_processed_turn"] = turn.id
+                teaching = TeachingState.model_validate(state["teaching"])
         payload = build_step_input(
             state=teaching, message=message, last_observation=observation,
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),

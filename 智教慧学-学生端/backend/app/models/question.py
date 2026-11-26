@@ -15,6 +15,8 @@ class Question(OwnedResource, Base):
     question_description = Column(Text, nullable=False)
     question_answer = Column(Text, nullable=False)
     question_options = Column(JSON, nullable=True)
+    # 选项级误区绑定：{"A": "misconception_id 或一句话误区", ...}；仅用于错答反馈，不改判分。
+    option_misconceptions = Column(JSON, nullable=True)
     question_type = Column(String(32), nullable=False)
     question_difficulty = Column(SmallInteger, nullable=False)
     question_explanation = Column(Text, nullable=True)

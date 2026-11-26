@@ -170,6 +170,13 @@ class RouteStep(BaseModel):
     verification_rule: str | None = Field(default=None, max_length=160)
     can_verify: bool = False
     estimated_minutes: int = Field(default=20, ge=1, le=120)
+    # P4 课程规划 v2：先修、复习到期、成功率估计和可解释理由；只读，不改任务。
+    prerequisite_refs: list[str] = Field(default_factory=list, max_length=8)
+    review_due_refs: list[str] = Field(default_factory=list, max_length=8)
+    estimated_success: float | None = Field(default=None, ge=0, le=1)
+    # 课程规划 v2：目标成功率区间（最近发展区），不是模型自评置信度。
+    target_success: float = Field(default=0.75, ge=0.5, le=0.9)
+    why: str = Field(default="", max_length=500)
     depends_on: list[str] = Field(default_factory=list, max_length=8)
     status: RouteStepStatus = "planned"
     note: str = Field(default="", max_length=240)

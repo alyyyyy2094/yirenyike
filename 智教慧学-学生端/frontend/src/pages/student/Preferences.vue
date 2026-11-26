@@ -15,6 +15,9 @@ const form = reactive({
   goal: '',
   style: 'neutral',
   strictness: 'direct',
+  answerPolicy: 'full' as 'full' | 'hints_only',
+  examplesFirst: false,
+  pace: 'normal' as 'slow' | 'normal' | 'fast',
   personalization: true,
 })
 
@@ -29,6 +32,17 @@ const strictnessOptions = [
   { value: 'socratic', label: '引导优先', desc: '先提问引导思考，逐步给提示' },
 ]
 
+const answerPolicyOptions = [
+  { value: 'full', label: '可以完整讲解', desc: '需要时给完整步骤和答案' },
+  { value: 'hints_only', label: '只给提示', desc: '优先让学生自己完成，不给完整解' },
+]
+
+const paceOptions = [
+  { value: 'slow', label: '慢一点', desc: '每步多确认，提示更细' },
+  { value: 'normal', label: '正常', desc: '按默认节奏推进' },
+  { value: 'fast', label: '快一点', desc: '减少重复解释，直入重点' },
+]
+
 onMounted(async () => {
   try {
     const pref = await fetchPreferences()
@@ -36,6 +50,9 @@ onMounted(async () => {
     form.goal = pref.goal || ''
     form.style = pref.explanation_style
     form.strictness = pref.strictness
+    form.answerPolicy = pref.answer_policy || 'full'
+    form.examplesFirst = Boolean(pref.examples_first)
+    form.pace = pref.pace || 'normal'
     form.personalization = pref.personalization
     loaded.value = true
   } catch (e: any) {
@@ -52,6 +69,9 @@ async function save() {
       goal: form.goal || null,
       explanation_style: form.style as 'neutral' | 'example' | 'exam',
       strictness: form.strictness as 'direct' | 'socratic',
+      answer_policy: form.answerPolicy,
+      examples_first: form.examplesFirst,
+      pace: form.pace,
       personalization: form.personalization,
     })
     form.examDate = pref.exam_date ? pref.exam_date.slice(0, 10) : ''
@@ -122,6 +142,31 @@ const capabilityNotes: { name: string; note: string }[] = [
                 <span class="opt-desc">{{ o.desc }}</span>
               </button>
               <span class="form-hint">用于后续对话和练习页引导默认态；题目提示级别、讲解及不剧透规则优先</span>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label">答案策略</label>
+            <div class="form-body option-list">
+              <button v-for="o in answerPolicyOptions" :key="o.value" class="option" :class="{ on: form.answerPolicy === o.value }" @click="form.answerPolicy = o.value as 'full' | 'hints_only'">
+                <span class="opt-label">{{ o.label }}</span>
+                <span class="opt-desc">{{ o.desc }}</span>
+              </button>
+              <span class="form-hint">只影响教学建议；独立验证、判分和答案保护仍按原规则</span>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label class="form-label">例子与节奏</label>
+            <div class="form-body option-list">
+              <button class="option" :class="{ on: form.examplesFirst }" @click="form.examplesFirst = !form.examplesFirst">
+                <span class="opt-label">例子优先</span>
+                <span class="opt-desc">抽象概念先给具体例子，再回到定义</span>
+              </button>
+              <button v-for="o in paceOptions" :key="o.value" class="option" :class="{ on: form.pace === o.value }" @click="form.pace = o.value as 'slow' | 'normal' | 'fast'">
+                <span class="opt-label">{{ o.label }}</span>
+                <span class="opt-desc">{{ o.desc }}</span>
+              </button>
             </div>
           </div>
 

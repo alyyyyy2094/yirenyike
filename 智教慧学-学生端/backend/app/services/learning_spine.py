@@ -13,6 +13,7 @@ from app.schemas.learning_personalization import (
     LearnerStateSnapshot,
     SpineAction,
     SpineGoal,
+    SpineMetacognition,
     SpineNext,
     SpinePlan,
     SpineTask,
@@ -156,6 +157,22 @@ def next_step(primary: SpineAction, plan: StudyPlanRead | None,
                      success_criteria="完成当前任务并独立通过验证")
 
 
+def _metacognition(primary: SpineAction) -> SpineMetacognition:
+    if primary.kind == "review":
+        return SpineMetacognition(
+            before="先不看资料，回忆这一项的关键步骤和易错点。",
+            during="核对答案时只标记差异，不急着看完整解析。",
+            after="合上资料，用自己的话复述一次，并写下仍不确定的点。",
+        )
+    if primary.kind == "continue_task":
+        return SpineMetacognition(
+            before="先回顾上次卡点和本次目标，再决定第一步。",
+            during="每一步先预测，再对照系统反馈；不要只等答案。",
+            after="任务结束后写一句“我原来错在哪、现在怎么区分”。",
+        )
+    return SpineMetacognition()
+
+
 def _goal(state: LearnerStateSnapshot, contract: LearningGoalContract | None,
           plan: StudyPlanRead | None) -> SpineGoal:
     if contract is not None:
@@ -246,6 +263,7 @@ class LearningSpineService:
             review_due=state.review_due_total,
             next=follow,
             why=why[:8],
+            metacognition=_metacognition(primary),
             note="学习主线只读；任务、判分和掌握度仍由现有账本决定。",
         )
 

@@ -40,8 +40,19 @@ class LearningMemoryService:
             payload = snapshot.model_dump(mode="json")
         except Exception:
             payload = {}
+        try:
+            from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
+            lifecycle_nodes = await LearningMemoryLifecycleService().list_nodes(
+                db, student, course_id, limit=30,
+            )
+            lifecycle_available = True
+        except Exception:
+            # 迁移 054 未执行时保持旧 L1/L2/L3 记忆可用。
+            lifecycle_nodes, lifecycle_available = [], False
         return {
             "course_id": course_id,
             "conversation_count": len(conversations),
+            "lifecycle_nodes": lifecycle_nodes,
+            "lifecycle_available": lifecycle_available,
             **read_learning_history(payload, turns),
         }

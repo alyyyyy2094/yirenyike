@@ -75,6 +75,8 @@ class LearnerMisconception(BaseModel):
     question_type: str | None = Field(default=None, max_length=32)
     evidence: str = Field(default="", max_length=500)
     status: Literal["active", "resolved"] = "active"
+    first_seen: datetime | None = None
+    last_seen: datetime | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -131,6 +133,10 @@ class LearnerPreferences(BaseModel):
 
     explanation_style: str = Field(default="neutral", max_length=16)
     strictness: str = Field(default="direct", max_length=16)
+    # 教学偏好：只影响建议，不改判分与账本。
+    answer_policy: Literal["full", "hints_only"] = "full"
+    examples_first: bool = False
+    pace: Literal["slow", "normal", "fast"] = "normal"
     personalization: bool = True
     goal: str | None = Field(default=None, max_length=255)
     exam_date: datetime | None = None
@@ -145,6 +151,40 @@ class LearnerStrategyAttempt(BaseModel):
     outcome: str = Field(default="", max_length=40)
     evidence_ref: str = Field(default="", max_length=160)
     created_at: datetime | None = None
+
+
+class WeaknessContestCreate(BaseModel):
+    """学生对弱点画像提出异议；只记录争议，不直接改证据。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    course_id: int = Field(gt=0)
+    weakness_id: str = Field(min_length=1, max_length=80)
+    reason: str = Field(default="", max_length=1000)
+
+
+class WeaknessContestOut(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    id: int
+    course_id: int
+    weakness_id: str
+    section_uid: str | None = Field(default=None, max_length=160)
+    claim: str = ""
+    reason: str = ""
+    status: Literal["open", "verified", "upheld", "rejected"] = "open"
+    resolution: str = ""
+    next_probe: str = "用一道同形式新题核验；通过后再更新画像。"
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class WeaknessContestList(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+
+    course_id: int
+    items: list[WeaknessContestOut] = Field(default_factory=list)
+    total: int = 0
 
 
 class LearnerStateSnapshot(BaseModel):
@@ -247,6 +287,17 @@ class SpineNext(BaseModel):
     success_criteria: str = Field(default="", max_length=300)
 
 
+class SpineMetacognition(BaseModel):
+    """任务前/中/后的自我调节提示；只读文案，不记录对错。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    before: str = "先说出目标、已知条件和成功标准，再开始。"
+    during: str = "每一步先预测下一步，再对照反馈；卡住时说明卡在哪。"
+    after: str = "用自己的话复述关键区别，并写下一个仍不确定的点。"
+    question_quality: str = "问 AI 时带上题目、你已试到哪一步、卡在哪里。"
+
+
 class LearningSpine(BaseModel):
     """学生可见的唯一学习主线；只读，不创建任务。"""
 
@@ -265,4 +316,5 @@ class LearningSpine(BaseModel):
     review_due: int = Field(default=0, ge=0)
     next: SpineNext | None = None
     why: list[str] = Field(default_factory=list, max_length=8)
+    metacognition: SpineMetacognition = Field(default_factory=SpineMetacognition)
     note: str = "学习主线只读；任务、判分和掌握度仍由现有账本决定。"
