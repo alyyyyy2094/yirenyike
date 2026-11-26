@@ -29,7 +29,17 @@ const {
 
 const goalEntry = ref<HTMLDetailsElement>()
 const runtimeChatPanel = ref<InstanceType<typeof RuntimeChatPanel>>()
+const chatTaskMode = ref(true)
 const canStartChatGoal = computed(() => !currentRun.value && !goalSession.value && !goal.value.trim())
+
+function syncChatTaskMode(enabled: boolean) {
+  chatTaskMode.value = enabled
+  if (!enabled && mobileTab.value === 'route') void selectMobileTab('study')
+}
+
+watch(() => currentRun.value?.id, runId => {
+  if (runId) chatTaskMode.value = true
+})
 
 async function prepareBfsVerification() {
   if (!canStartChatGoal.value) return
@@ -86,7 +96,9 @@ const studySectionLabels: Record<string, string> = {
   pending_verification: '待独立验证', unevaluated: '尚未评估',
 }
 
-const goalTitle = computed(() => currentRun.value?.goal || goalSession.value?.original_goal || '学习对话')
+const goalTitle = computed(() =>
+  (chatTaskMode.value ? currentRun.value?.goal : '') || goalSession.value?.original_goal || '学习对话',
+)
 const drawerOpen = computed(() => diagnosisOpen.value || historyOpen.value)
 const routePanel = ref<HTMLElement | null>(null)
 const routeToggle = ref<HTMLButtonElement | null>(null)
@@ -187,7 +199,7 @@ onBeforeUnmount(() => {
         <div class="conversation-heading-inner">
           <div class="conversation-title">
             <h1 tabindex="-1" :title="goalTitle">{{ goalTitle }}</h1>
-            <span v-if="currentRun" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
+            <span v-if="currentRun && chatTaskMode" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
               {{ statusLabel(currentRun) }}
             </span>
           </div>
@@ -198,7 +210,7 @@ onBeforeUnmount(() => {
             <router-link class="ws-btn ws-plan-link" to="/student/route">
               学习路线
             </router-link>
-            <button v-if="currentRun" ref="routeToggle" class="ws-btn conversation-route-toggle"
+            <button v-if="currentRun && chatTaskMode" ref="routeToggle" class="ws-btn conversation-route-toggle"
               aria-controls="conversation-route-panel" :aria-expanded="mobileTab === 'route'" @click="showConversationRoute">
               <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '任务路线' }}
             </button>
@@ -207,7 +219,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
       <div class="conversation-scroll">
-      <div v-if="currentRun" class="conversation-utility">
+      <div v-if="currentRun && chatTaskMode" class="conversation-utility">
         <TaskInfoDetails />
         <button type="button" class="ws-btn" @click="showActivityReview()"><History :size="14" />回看步骤</button>
       </div>
@@ -274,10 +286,11 @@ onBeforeUnmount(() => {
         @open-diagnosis="openRuntimeDiagnosis"
         @task-changed="refreshRuntimeTask"
         @verify-bfs="prepareBfsVerification"
+        @task-mode-change="syncChatTaskMode"
       >
         <div v-if="currentRun || !requestedTask" class="conversation-grid">
           <section class="conversation-thread" aria-label="学习对话">
-            <div v-if="currentRun" class="conversation-activity">
+            <div v-if="currentRun && chatTaskMode" class="conversation-activity">
               <ActivityWorkspace @ask-reading="(activityId, focusId, label) => runtimeChatPanel?.quoteReading(activityId, focusId, label)"
             @review-reading="showActivityReview" />
             </div>
@@ -286,7 +299,7 @@ onBeforeUnmount(() => {
         </div>
       </RuntimeChatPanel>
 
-      <div v-if="currentRun && mobileTab === 'route'" class="conversation-grid">
+      <div v-if="currentRun && chatTaskMode && mobileTab === 'route'" class="conversation-grid">
         <aside id="conversation-route-panel" ref="routePanel" class="conversation-sidebar"
           tabindex="-1" aria-label="目标与路线">
           <GoalCard mode="summary" />
