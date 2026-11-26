@@ -40,6 +40,7 @@ class QuestionIngestItem(BaseModel):
     question_answer: str = Field(min_length=1, max_length=400)
     question_type: str = Field(max_length=32)
     question_options: Optional[list[str] | dict] = None
+    option_misconceptions: Optional[dict] = None
     question_explanation: Optional[str] = None
     kg_node_name: Optional[str] = Field(default=None, max_length=128)
     kg_id: Optional[int] = None
@@ -131,6 +132,33 @@ async def get_question(question_id: int, db: AsyncSession = Depends(get_db)):
     if result is None:
         raise HTTPException(status_code=404, detail="题目不存在")
     return result
+
+
+@router.get("/questions/{question_id}/calibration")
+async def question_calibration(
+    question_id: int,
+    min_attempts: int = Query(default=3, ge=1, le=100),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """单题难度校准（CTT p 值）；只读统计，不改题库难度。"""
+    from app.services.question_calibration import calibrate_question
+    result = await calibrate_question(db, question_id, min_attempts=min_attempts)
+    if result is None:
+        raise HTTPException(status_code=404, detail="题目不存在")
+    return result
+
+
+@router.get("/calibration")
+async def course_calibration(
+    course_id: int = Query(..., ge=1),
+    min_attempts: int = Query(default=3, ge=1, le=100),
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """课程题目难度校准汇总；只读，不自动改题。"""
+    from app.services.question_calibration import calibrate_course
+    return await calibrate_course(db, course_id, min_attempts=min_attempts)
 
 
 @router.post("/submit", response_model=ExerciseSubmissionResponse, response_model_exclude_unset=True)

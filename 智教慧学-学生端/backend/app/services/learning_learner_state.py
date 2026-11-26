@@ -34,6 +34,7 @@ from app.schemas.learning_weakness import WeaknessProfile
 from app.services.consolidation_service import ReviewService
 from app.services.learning_course_status_service import LearningCourseStatusService
 from app.services.learning_run_service import now
+from app.services.learning_strategy_attempts import LearningStrategyAttemptService
 from app.services.learning_weakness_profile import LearningWeaknessProfileService
 
 _UNCERTAINTY = {"strong": 0.10, "medium": 0.20, "weak": 0.35, "insufficient": 0.50}
@@ -195,6 +196,9 @@ def preferences(row: UserPreference | None, enabled: bool) -> LearnerPreferences
         personalization=enabled,
         goal=(row.goal if row is not None else None),
         exam_date=(row.exam_date if row is not None else None),
+        answer_policy=(getattr(row, "answer_policy", "full") if row is not None else "full"),
+        examples_first=bool(getattr(row, "examples_first", False)) if row is not None else False,
+        pace=(getattr(row, "pace", "normal") if row is not None else "normal"),
     )
 
 
@@ -242,6 +246,9 @@ def compact_learner_state(snapshot: LearnerStateSnapshot, *, limit: int = 3) -> 
         "preferences": {
             "explanation_style": snapshot.preferences.explanation_style,
             "strictness": snapshot.preferences.strictness,
+            "answer_policy": snapshot.preferences.answer_policy,
+            "examples_first": snapshot.preferences.examples_first,
+            "pace": snapshot.preferences.pace,
         },
         "note": "只读学生卡；薄弱不等于已掌握，不能替代独立验证。",
     }
@@ -286,6 +293,14 @@ class LearningLearnerStateService:
         due_payload = await ReviewService().due_items(student, db, limit=50)
         hint = await self._hint_dependence(db, student, course_id, window_days)
         engagement = await self._engagement(db, student, course_id, status)
+        try:
+            strategy_history = await LearningStrategyAttemptService().list(
+                db, student, course_id, limit=12,
+            )
+            strategy_available = True
+        except Exception:
+            # 迁移 054 尚未执行时保持学生卡可用；不把缺表错误带进教学回合。
+            strategy_history, strategy_available = [], False
         return LearnerStateSnapshot(
             course_id=status.course_id,
             course_name=status.course_name,
@@ -310,8 +325,8 @@ class LearningLearnerStateService:
             hint_dependence=hint,
             engagement=engagement,
             preferences=preferences(pref, True),
-            strategy_history=[],
-            strategy_history_available=False,
+            strategy_history=strategy_history,
+            strategy_history_available=strategy_available,
             note="只读学生卡：掌握度是账本投影，误区/卡点是观察，模型不能写掌握度。",
         )
 
@@ -330,6 +345,8 @@ class LearningLearnerStateService:
                 question_type=(str(row.question_type)[:32] if row.question_type else None),
                 evidence=str(row.evidence or "")[:500],
                 status="active" if row.status == "active" else "resolved",
+                first_seen=getattr(row, "first_seen", None),
+                last_seen=getattr(row, "last_seen", None),
                 created_at=row.created_at,
                 updated_at=row.updated_at,
             )

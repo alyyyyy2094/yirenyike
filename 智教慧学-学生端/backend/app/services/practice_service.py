@@ -50,6 +50,7 @@ class PracticeService:
             question_description=data.question_description,
             question_answer=data.question_answer,
             question_options=data.question_options,
+            option_misconceptions=data.option_misconceptions,
             question_type=data.question_type,
             question_difficulty=data.question_difficulty,
             question_explanation=data.question_explanation,
@@ -86,7 +87,9 @@ class PracticeService:
         if course.course_name != "数据结构":
             raise ValueError("仅支持数据结构课程")
         from app.services.course_scope import load_scope
+        from app.services.question_validation import validate_batch
         course, _, nodes = await load_scope(db, course.course_id, lock=True)
+        validation = await validate_batch(db, items, course.course_id)
         ingested, skipped, warnings = 0, [], []
         for idx, item in enumerate(items):
             name = item.kg_node_name
@@ -131,6 +134,9 @@ class PracticeService:
                 question_description=description[:800],
                 question_answer=answer[:400],
                 question_options=options,
+                option_misconceptions=(item.option_misconceptions
+                                       if isinstance(getattr(item, "option_misconceptions", None), dict)
+                                       else None),
                 question_type=qtype,
                 question_difficulty=max(1, min(difficulty, 5)),
                 question_explanation=(item.question_explanation or "").strip() or None,
@@ -143,9 +149,43 @@ class PracticeService:
             # 选项质量 lint（卷题入库规范清理立项 M2）：已入库，提醒随响应透出供前端明牌
             for w in lint_question(qtype, description, options, answer):
                 warnings.append({"index": idx, "warning": w})
+            check = validation[idx] if idx < len(validation) else {}
+            if check.get("status") in {"needs_review", "rejected"}:
+                warnings.append({
+                    "index": idx,
+                    "warning": "独立校验：" + "；".join(check.get("reasons") or []),
+                    "validation": check.get("status"),
+                })
         await db.commit()
         return {"ingested": ingested, "skipped": skipped,
-                "warnings": warnings, "course_id": course.course_id}
+                "warnings": warnings, "validation": validation,
+                "course_id": course.course_id}
+
+    @staticmethod
+    def _with_misconception(response: ExerciseRecordResponse, question: Question,
+                            stu_answer: str) -> ExerciseRecordResponse:
+        """错答时按所选选项返回误区假设；只是反馈，不改判分和掌握度。"""
+        if response.do_isTrue is not False:
+            return response
+        mapping = question.option_misconceptions
+        if not isinstance(mapping, dict):
+            return response
+        letters = re.findall(r"[A-Za-z]", (stu_answer or "").upper())
+        for letter in letters:
+            value = mapping.get(letter) or mapping.get(letter.upper())
+            if isinstance(value, dict):
+                claim = str(value.get("claim") or value.get("description") or "").strip()
+                mid = str(value.get("id") or "").strip() or None
+            elif isinstance(value, str):
+                claim, mid = value.strip(), None
+            else:
+                continue
+            if claim or mid:
+                return response.model_copy(update={
+                    "misconception": claim[:300] or None,
+                    "misconception_id": mid[:80] if mid else None,
+                })
+        return response
 
     @staticmethod
     def _letters_in_options(answer: str, options: list[str]) -> bool:
@@ -272,7 +312,9 @@ class PracticeService:
             await db.commit() if commit else await db.flush()
             await db.refresh(existing_record)
             if not apply_effects:
-                return ExerciseRecordResponse.model_validate(existing_record)
+                return self._with_misconception(
+                    ExerciseRecordResponse.model_validate(existing_record), question, data.do_stu_answer,
+                )
             # 更新知识点掌握度（做题闭环）
             await self._update_mastery(
                 stu_id=stu_id,
@@ -289,7 +331,9 @@ class PracticeService:
             # 入 SM-2 复习队列（P1 巩固闭环）——放在响应序列化之后：
             # enqueue 的唯一约束冲突回滚会使 session 内实例过期，若先入队再序列化
             # 会令 ExerciseRecordResponse 取属性时抛 MissingGreenlet（实测 Q30 重复错答 400）
-            response = ExerciseRecordResponse.model_validate(existing_record)
+            response = self._with_misconception(
+                ExerciseRecordResponse.model_validate(existing_record), question, data.do_stu_answer,
+            )
             await self._enqueue_review(
                 stu_id=stu_id,
                 question_id=data.question_id,
@@ -323,7 +367,9 @@ class PracticeService:
             await db.commit() if commit else await db.flush()
             await db.refresh(record)
             if not apply_effects:
-                return ExerciseRecordResponse.model_validate(record)
+                return self._with_misconception(
+                    ExerciseRecordResponse.model_validate(record), question, data.do_stu_answer,
+                )
             # 更新知识点掌握度（做题闭环）
             await self._update_mastery(
                 stu_id=stu_id,
@@ -338,7 +384,9 @@ class PracticeService:
                 difficulty=question_difficulty,
             )
             # 入 SM-2 复习队列（P1 巩固闭环）——同上，先序列化响应再入队
-            response = ExerciseRecordResponse.model_validate(record)
+            response = self._with_misconception(
+                ExerciseRecordResponse.model_validate(record), question, data.do_stu_answer,
+            )
             await self._enqueue_review(
                 stu_id=stu_id,
                 question_id=data.question_id,

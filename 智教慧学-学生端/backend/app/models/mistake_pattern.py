@@ -40,6 +40,9 @@ class MistakePattern(Base):
     status = Column(String(16), nullable=False, default="active", server_default="active")
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    # 弱点生命周期：首次出现/最近出现；解析时间仍由 resolved_at 表示。
+    first_seen = Column(DateTime(timezone=True), nullable=True)
+    last_seen = Column(DateTime(timezone=True), nullable=True)
     resolved_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (

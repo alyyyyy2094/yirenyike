@@ -4,7 +4,7 @@
 review_items 的卡片扩展（target_type='card' + card_meta）与评分流水表
 review_grade_log 对应 alembic 016/017（知识点闪卡 + 学习日历周报）。
 """
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func, CheckConstraint, Index, true, text
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func, CheckConstraint, Index, true, false, text
 from sqlalchemy.dialects.postgresql import JSONB
 from app.core.database import Base
 
@@ -84,9 +84,15 @@ class UserPreference(Base):
     explanation_style = Column(String(16), nullable=False, default="neutral", server_default="neutral")
     strictness = Column(String(16), nullable=False, default="direct", server_default="direct")
     personalization = Column(Boolean, nullable=False, default=True, server_default=true())
+    # 教学偏好：答案策略、例子优先、节奏；只影响教学建议，不改判分和账本。
+    answer_policy = Column(String(16), nullable=False, default="full", server_default="full")
+    examples_first = Column(Boolean, nullable=False, default=False, server_default=false())
+    pace = Column(String(16), nullable=False, default="normal", server_default="normal")
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (
         CheckConstraint("explanation_style IN ('neutral','example','exam')", name="ck_pref_style"),
         CheckConstraint("strictness IN ('direct','socratic')", name="ck_pref_strictness"),
+        CheckConstraint("answer_policy IN ('full','hints_only')", name="ck_pref_answer_policy"),
+        CheckConstraint("pace IN ('slow','normal','fast')", name="ck_pref_pace"),
     )

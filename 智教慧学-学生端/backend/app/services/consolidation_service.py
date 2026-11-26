@@ -85,6 +85,9 @@ class PreferenceService:
         pref.stu_id = stu_id
         pref.explanation_style = "neutral"
         pref.strictness = "direct"
+        pref.answer_policy = "full"
+        pref.examples_first = False
+        pref.pace = "normal"
         pref.personalization = True
         return pref
 

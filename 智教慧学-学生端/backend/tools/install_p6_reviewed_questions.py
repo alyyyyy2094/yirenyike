@@ -105,6 +105,7 @@ async def main() -> int:
                 question_description=row.description,
                 question_answer=row.answer,
                 question_options=row.options or None,
+                option_misconceptions=row.option_misconceptions or None,
                 question_type=row.question_type,
                 question_difficulty=row.difficulty,
                 question_explanation=row.explanation,

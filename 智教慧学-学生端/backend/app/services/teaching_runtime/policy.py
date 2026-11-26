@@ -61,6 +61,10 @@ POLICIES: dict[str, ActionPolicy] = {
         "review_open_answer", True, False, False, False, False, False,
         "只给待复核反馈，独立验证期间关闭。",
     ),
+    "formal:start": ActionPolicy(
+        "formal:start", False, True, False, True, False, True,
+        "从已确认路线启动下一步；只创建本人任务，不跳过确认。",
+    ),
     "formal:resume": ActionPolicy(
         "formal:resume", False, True, False, True, False, True,
         "只恢复本人已有任务，不创建新任务。",

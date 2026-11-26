@@ -36,17 +36,19 @@ class MistakePatternService:
             existing.description = data.description
             existing.suggestion = data.suggestion
             existing.evidence = data.evidence
+            existing.last_seen = datetime.now(timezone.utc)
             if data.course_id is not None:
                 existing.course_id = data.course_id
             await db.commit()
             await db.refresh(existing)
             return existing
 
+        now = datetime.now(timezone.utc)
         item = MistakePattern(
             stu_id=student_id, course_id=data.course_id, kg_id=data.kg_id,
             kg_node_name=name, kg_node_uid=uid, question_type=data.question_type,
             description=data.description, suggestion=data.suggestion, evidence=data.evidence,
-            source=data.source, status="active",
+            source=data.source, status="active", first_seen=now, last_seen=now,
         )
         db.add(item)
         await db.commit()
@@ -80,6 +82,8 @@ class MistakePatternService:
             if key == "status" and value != item.status:
                 item.resolved_at = datetime.now(timezone.utc) if value == "resolved" else None
             setattr(item, key, value)
+        if item.status == "active":
+            item.last_seen = datetime.now(timezone.utc)
         await db.commit()
         await db.refresh(item)
         return item

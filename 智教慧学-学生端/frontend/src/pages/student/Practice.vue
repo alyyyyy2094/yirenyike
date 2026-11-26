@@ -218,6 +218,7 @@
           <div class="scroll-area">
             <div class="explanation-content" v-if="isAnswerSubmitted">
               <p><strong>正确答案：</strong> <span v-html="renderMathText(currentQuestion.question_answer)"></span></p>
+              <p class="mt-2" v-if="lastRecord?.misconception"><strong>可能误区：</strong>{{ lastRecord.misconception }}</p>
               <p class="mt-2" v-if="currentQuestion.question_explanation"><span v-html="renderMathText(currentQuestion.question_explanation)"></span></p>
             </div>
             <div class="unsubmitted-notice" v-else>
@@ -538,7 +539,12 @@ const TYPE_LABEL: Record<string, string> = {
 const typeLabel = (t: string) => TYPE_LABEL[t] ?? t
 
 // 提交返回的判分记录（do_isTrue 客观题对错；do_score 主观题得分）
-const lastRecord = ref<{ do_isTrue?: boolean | null; do_score?: number | null } | null>(null)
+const lastRecord = ref<{
+  do_isTrue?: boolean | null
+  do_score?: number | null
+  misconception?: string | null
+  misconception_id?: string | null
+} | null>(null)
 const verdictClass = computed(() => {
   if (!lastRecord.value) return ''
   if (lastRecord.value.do_isTrue === true) return 'correct'

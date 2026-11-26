@@ -141,7 +141,13 @@ def build_step_input(
     }
     if repair_error:
         payload["repair_error"] = repair_error[:500]
-    return payload
+    # 统一上下文预算：超限时按字段优先级裁剪，不改变业务事实。
+    from app.core.config import settings
+    from app.services.teaching_runtime.context_budget import fit_payload
+    fitted = fit_payload(payload, max_tokens=settings.TEACHING_RUNTIME_CONTEXT_TOKENS)
+    budget_meta = fitted.pop("_context_budget", {})
+    fitted["context_budget"] = budget_meta
+    return fitted
 
 
 class TeachingStepClient:

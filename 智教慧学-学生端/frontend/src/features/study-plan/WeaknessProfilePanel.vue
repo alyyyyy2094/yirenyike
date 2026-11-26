@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { personalizationApi } from '@/api/personalization'
 import { studyPlanApi, type WeaknessItem, type WeaknessProfile } from '@/api/studyPlan'
 
 const props = defineProps<{ courseId: number | null }>()
 const router = useRouter()
 
 const profile = ref<WeaknessProfile | null>(null)
+const contests = ref<Array<{ id: number; weakness_id: string; claim: string; reason: string; status: string; next_probe: string }>>([])
 const loading = ref(false)
 const error = ref('')
 
@@ -28,10 +31,18 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    profile.value = await studyPlanApi.weaknessProfile(props.courseId)
-  } catch (exc) {
-    profile.value = null
-    error.value = exc instanceof Error ? exc.message : String(exc)
+    const [profileResult, contestResult] = await Promise.allSettled([
+      studyPlanApi.weaknessProfile(props.courseId),
+      personalizationApi.weaknessContests(props.courseId),
+    ])
+    if (profileResult.status === 'fulfilled') {
+      profile.value = profileResult.value
+    } else {
+      profile.value = null
+      error.value = profileResult.reason instanceof Error
+        ? profileResult.reason.message : String(profileResult.reason)
+    }
+    contests.value = contestResult.status === 'fulfilled' ? contestResult.value.items : []
   } finally {
     loading.value = false
   }
@@ -45,6 +56,31 @@ function statusLabel(status: string) {
 
 function severityLabel(severity: string) {
   return { high: '高', medium: '中', low: '低' }[severity] ?? severity
+}
+
+function confidenceLabel(confidence: string) {
+  return { high: '高', medium: '中', low: '低' }[confidence] ?? confidence
+}
+
+async function contest(item: WeaknessItem) {
+  if (!props.courseId) return
+  try {
+    const { value } = await ElMessageBox.prompt(
+      '写下你不认同的依据或你已掌握的证据；系统只记录争议并安排一次核验，不会直接改画像。',
+      '我不认同这条弱点',
+      { inputType: 'textarea', inputPlaceholder: '例如：这类题我已经连续做对，愿意用新题验证', confirmButtonText: '提交异议', cancelButtonText: '取消' },
+    )
+    if (!value?.trim()) return
+    await personalizationApi.createWeaknessContest({
+      course_id: props.courseId,
+      weakness_id: item.weakness_id,
+      reason: value.trim(),
+    })
+    ElMessage.success('已记录异议；完成一次同形式新题核验后再更新画像。')
+  } catch (exc: any) {
+    if (exc === 'cancel' || exc === 'close') return
+    ElMessage.error(exc?.response?.data?.detail || exc?.message || '提交异议失败')
+  }
 }
 
 function actionLabel(item: WeaknessItem) {
@@ -111,15 +147,29 @@ function goItem(item: WeaknessItem) {
             <span>{{ item.section_name }}</span>
             <span v-if="item.method_label">· {{ item.method_label }}</span>
             <span>证据 {{ item.evidence_refs.length }} 条</span>
+            <span>置信度 {{ confidenceLabel(item.confidence) }}</span>
             <span>下一步：{{ item.next_probe }}</span>
           </div>
           <div class="weakness-actions">
             <button class="weakness-action" type="button" @click="goItem(item)">{{ actionLabel(item) }}</button>
             <button class="weakness-action muted" type="button" @click="router.push('/student/review')">先去复习</button>
+            <button class="weakness-action muted" type="button" @click="contest(item)">我不认同</button>
           </div>
         </article>
       </section>
       <p v-else class="weakness-muted">暂时没有需要优先处理的弱点。</p>
+
+      <section v-if="contests.length" class="weakness-group">
+        <h4>已提异议</h4>
+        <article v-for="item in contests.slice(0, 3)" :key="item.id" class="weakness-item">
+          <div class="weakness-item-head">
+            <span class="weakness-badge">{{ item.status }}</span>
+            <strong>{{ item.claim || item.weakness_id }}</strong>
+          </div>
+          <p>{{ item.reason }}</p>
+          <div class="weakness-meta"><span>{{ item.next_probe }}</span></div>
+        </article>
+      </section>
 
       <section v-if="resolvedWeaknesses.length" class="weakness-group">
         <h4>已解决</h4>

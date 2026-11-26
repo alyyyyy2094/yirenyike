@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.main import app
-from app.schemas.learning_personalization import LearnerStateSnapshot, LearningSpine
+from app.schemas.learning_personalization import LearnerStateSnapshot, LearningSpine, WeaknessContestOut
 
 
 class LearningPersonalizationApiTests(unittest.TestCase):
@@ -51,3 +51,35 @@ class LearningPersonalizationApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WeaknessContestApiTests(unittest.TestCase):
+    def setUp(self):
+        app.dependency_overrides[get_current_user] = lambda: {"id": 60, "user_type": "student"}
+        app.dependency_overrides[get_db] = lambda: AsyncMock()
+        self.client = TestClient(app)
+        self.item = WeaknessContestOut(
+            id=1, course_id=1, weakness_id="weakness:section:s1",
+            claim="测试弱点", reason="我已经会了", status="open",
+            created_at=datetime(2026, 11, 26, 12, 0),
+        )
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+
+    def test_create_contest(self):
+        with patch("app.api.learning_personalization.LearningWeaknessContestService.create",
+                   AsyncMock(return_value=self.item)):
+            response = self.client.post("/api/learning/weakness-contests", json={
+                "course_id": 1, "weakness_id": "weakness:section:s1", "reason": "我已经会了",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "open")
+        self.assertIn("核验", response.json()["next_probe"])
+
+    def test_list_contests(self):
+        with patch("app.api.learning_personalization.LearningWeaknessContestService.list",
+                   AsyncMock(return_value={"course_id": 1, "items": [self.item], "total": 1})):
+            response = self.client.get("/api/learning/weakness-contests?course_id=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["total"], 1)

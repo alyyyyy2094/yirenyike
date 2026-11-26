@@ -222,12 +222,26 @@ def recommend_scaffold(*, current_strategy: str, hint_rung: int, independent_che
         max_rung = max(1, max_rung - 1)
         recommended = "practice"
         rationale += " 受助作答比例偏高，优先独立尝试并减少提示。"
+    prefs = card.get("preferences") if isinstance(card.get("preferences"), dict) else {}
+    answer_policy = "full"
+    if prefs.get("answer_policy") == "hints_only":
+        answer_policy = "hints_only"
+        max_rung = min(max_rung, 2)
+        rationale += " 学生选择只看提示，不给完整解。"
+    if prefs.get("examples_first") and recommended in ("explain", "predict"):
+        recommended = "contrast"
+        rationale += " 学生偏好例子优先，先用对照/示例。"
+    if prefs.get("strictness") == "socratic" and recommended == "explain" and max_rung < 3:
+        recommended = "predict"
+        rationale += " 学生偏好引导式，先让其预测。"
+    if prefs.get("pace") == "fast":
+        max_rung = max(1, max_rung - 1)
     return {
         "recommended_strategy": recommended,
         "scaffold_level": rung,
         "hint_rung": rung,
         "max_hint_rung": max_rung,
-        "answer_policy": "full",
+        "answer_policy": answer_policy,
         "fade_rule": "学生接住提示（独立说出关键区别或做对下一步）后回到 rung 0；没有新尝试不升级。",
         "rationale": rationale,
     }

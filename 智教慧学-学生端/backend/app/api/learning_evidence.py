@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """P7/A701 学情证据快照接口：事实、观察假设和未知分区。"""
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
@@ -48,3 +49,82 @@ async def read_weakness_profile(
 ):
     """本人课程只读弱点画像；不写掌握度，不创建任务。"""
     return await LearningWeaknessProfileService().build(db, user["id"], course_id)
+
+
+class MemoryNodeCreate(BaseModel):
+    course_id: int = Field(gt=0)
+    node_type: str = Field(pattern="^(evidence|fact|abstract)$")
+    claim: str = Field(min_length=1, max_length=2000)
+    source_ref: str = Field(default="self", max_length=160)
+    confidence: str = Field(default="low", pattern="^(low|medium|high)$")
+
+
+class MemoryNodeSupersede(BaseModel):
+    claim: str = Field(min_length=1, max_length=2000)
+    confidence: str = Field(default="low", pattern="^(low|medium|high)$")
+    source_ref: str = Field(default="correction", max_length=160)
+
+
+@router.get("/learning/memory-nodes")
+async def list_memory_nodes(
+    course_id: int = Query(gt=0, lt=2**63),
+    status: str | None = Query(default=None, pattern="^(active|superseded|deleted)$"),
+    limit: int = Query(default=50, ge=1, le=200),
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """Trace Memory 生命周期节点；只读。"""
+    from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
+    items = await LearningMemoryLifecycleService().list_nodes(
+        db, user["id"], course_id, status=status, limit=limit,
+    )
+    return {"course_id": course_id, "items": items, "total": len(items)}
+
+
+@router.post("/learning/memory-nodes")
+async def create_memory_node(
+    data: MemoryNodeCreate,
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """记录一条可纠正的记忆节点；不写掌握度、不改变判分。"""
+    from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
+    try:
+        return await LearningMemoryLifecycleService().create(
+            db, user["id"], data.course_id, node_type=data.node_type,
+            claim=data.claim, source_ref=data.source_ref, confidence=data.confidence,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/learning/memory-nodes/{node_id}/supersede")
+async def supersede_memory_node(
+    node_id: str,
+    data: MemoryNodeSupersede,
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """用新断言替代旧节点，旧节点保留时效并标 superseded。"""
+    from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
+    try:
+        return await LearningMemoryLifecycleService().supersede(
+            db, user["id"], node_id, claim=data.claim,
+            confidence=data.confidence, source_ref=data.source_ref,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.delete("/learning/memory-nodes/{node_id}")
+async def delete_memory_node(
+    node_id: str,
+    user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """软删除记忆节点；原始学习账本不受影响。"""
+    from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
+    try:
+        return await LearningMemoryLifecycleService().delete(db, user["id"], node_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))

@@ -53,6 +53,8 @@ export interface LearnerMisconception {
   question_type: string | null
   evidence: string
   status: 'active' | 'resolved'
+  first_seen: string | null
+  last_seen: string | null
   created_at: string | null
   updated_at: string | null
 }
@@ -99,6 +101,9 @@ export interface LearnerEngagement {
 export interface LearnerPreferences {
   explanation_style: string
   strictness: string
+  answer_policy: 'full' | 'hints_only'
+  examples_first: boolean
+  pace: 'slow' | 'normal' | 'fast'
   personalization: boolean
   goal: string | null
   exam_date: string | null
@@ -198,6 +203,13 @@ export interface SpineNext {
   success_criteria: string
 }
 
+export interface SpineMetacognition {
+  before: string
+  during: string
+  after: string
+  question_quality: string
+}
+
 export interface LearningSpine {
   status: 'resolved' | 'rejected'
   message: string
@@ -212,7 +224,22 @@ export interface LearningSpine {
   review_due: number
   next: SpineNext | null
   why: string[]
+  metacognition: SpineMetacognition
   note: string
+}
+
+export interface WeaknessContest {
+  id: number
+  course_id: number
+  weakness_id: string
+  section_uid: string | null
+  claim: string
+  reason: string
+  status: 'open' | 'verified' | 'upheld' | 'rejected'
+  resolution: string
+  next_probe: string
+  created_at: string
+  updated_at: string | null
 }
 
 export const personalizationApi = {
@@ -223,5 +250,16 @@ export const personalizationApi = {
   learningSpine: (courseId: number, windowDays = 30) => request.get<LearningSpine>(
     '/learning/learning-spine',
     { params: { course_id: courseId, window_days: windowDays }, timeout: 30000 },
+  ),
+  strategyAttempts: (courseId: number, limit = 20) => request.get(
+    '/learning/strategy-attempts', { params: { course_id: courseId, limit }, timeout: 30000 },
+  ),
+  strategyAttribution: (courseId: number) => request.get(
+    '/learning/strategy-attribution', { params: { course_id: courseId }, timeout: 30000 },
+  ),
+  createWeaknessContest: (data: { course_id: number; weakness_id: string; reason: string }) =>
+    request.post<WeaknessContest>('/learning/weakness-contests', data, { timeout: 30000 }),
+  weaknessContests: (courseId: number) => request.get<{ course_id: number; items: WeaknessContest[]; total: number }>(
+    '/learning/weakness-contests', { params: { course_id: courseId }, timeout: 30000 },
   ),
 }

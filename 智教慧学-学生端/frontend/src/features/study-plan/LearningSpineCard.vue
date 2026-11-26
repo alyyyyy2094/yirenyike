@@ -161,6 +161,16 @@ function planLabel() {
         完成后：{{ next.title }}<span v-if="next.success_criteria"> · {{ next.success_criteria }}</span>
       </p>
 
+      <details v-if="spine.metacognition" class="spine-meta">
+        <summary>任务前 / 中 / 后自检</summary>
+        <ul>
+          <li><strong>开始前：</strong>{{ spine.metacognition.before }}</li>
+          <li><strong>进行中：</strong>{{ spine.metacognition.during }}</li>
+          <li><strong>结束后：</strong>{{ spine.metacognition.after }}</li>
+          <li><strong>怎么问：</strong>{{ spine.metacognition.question_quality }}</li>
+        </ul>
+      </details>
+
       <div class="spine-toggles">
         <button class="spine-link" type="button" @click="showWhy = !showWhy">
           {{ showWhy ? '收起理由' : '为什么这样排' }}
@@ -209,6 +219,9 @@ function planLabel() {
 .spine-evidence, .spine-review { font-size: 10px; color: var(--text-tertiary); }
 .spine-link { padding: 0; border: 0; background: transparent; font-size: 11px; color: var(--orange); cursor: pointer; }
 .spine-next { margin: 0; font-size: 11px; line-height: 1.6; color: var(--text-secondary); }
+.spine-meta { font-size: 11px; color: var(--text-secondary); }
+.spine-meta summary { cursor: pointer; color: var(--text-tertiary); }
+.spine-meta ul { margin: 6px 0 0; padding-inline-start: 18px; line-height: 1.7; }
 .spine-toggles { display: flex; gap: 14px; }
 .spine-why-list { margin: 0; padding-inline-start: 18px; font-size: 11px; line-height: 1.7; color: var(--text-secondary); }
 .spine-note, .spine-muted { margin: 0; font-size: 10px; line-height: 1.6; color: var(--text-tertiary); }

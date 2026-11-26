@@ -2,6 +2,9 @@
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, func
 from app.core.database import Base
 
+# SQLite（内存测试库）不支持 BIGINT 主键自增，方言级回退 INTEGER；PostgreSQL 不受影响
+_PK_BIGINT = BigInteger().with_variant(Integer, "sqlite")
+
 
 class LearningCatalog(Base):
     __tablename__ = "learning_catalogs"
@@ -367,4 +370,76 @@ class LearningGoalSessionTurn(Base):
         UniqueConstraint('session_id', 'turn_index', name='uq_goal_turn_index'),
         CheckConstraint("status IN ('pending','completed','failed')", name='ck_goal_turn_status'),
         Index('ix_learning_goal_session_turns_stu_created', 'stu_id', 'created_at'),
+    )
+
+class LearningStrategyAttempt(Base):
+    """教学策略尝试：记录策略、支架/提示等级、结果和证据引用。
+
+    只用于教学策略归因，不写掌握度、不改变判分和正式账本。
+    """
+    __tablename__ = "learning_strategy_attempts"
+    id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id", ondelete="CASCADE"), nullable=False)
+    anchor_id = Column(String(64), nullable=True)
+    section_uid = Column(String(160), nullable=True)
+    strategy = Column(String(40), nullable=False)
+    scaffold_level = Column(Integer, nullable=False, default=0, server_default="0")
+    hint_rung = Column(Integer, nullable=False, default=0, server_default="0")
+    outcome = Column(String(40), nullable=False, default="", server_default="")
+    evidence_ref = Column(String(160), nullable=False, default="", server_default="")
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    __table_args__ = (
+        CheckConstraint("scaffold_level >= 0 AND scaffold_level <= 5", name="ck_strategy_attempt_scaffold"),
+        CheckConstraint("hint_rung >= 0 AND hint_rung <= 5", name="ck_strategy_attempt_rung"),
+        Index("ix_learning_strategy_attempts_owner", "stu_id", "course_id", "created_at"),
+        Index("ix_learning_strategy_attempts_anchor", "stu_id", "anchor_id", "created_at"),
+    )
+
+
+class LearningWeaknessContest(Base):
+    """学生对弱点画像的异议；只记录争议并安排核验，不直接改证据。"""
+    __tablename__ = "learning_weakness_contests"
+    id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id", ondelete="CASCADE"), nullable=False)
+    weakness_id = Column(String(80), nullable=False)
+    section_uid = Column(String(160), nullable=True)
+    claim = Column(Text, nullable=False, default="", server_default="")
+    reason = Column(Text, nullable=False, default="", server_default="")
+    status = Column(String(20), nullable=False, default="open", server_default="open")
+    resolution = Column(String(40), nullable=False, default="", server_default="")
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+    __table_args__ = (
+        CheckConstraint("status IN ('open','verified','upheld','rejected')", name="ck_weakness_contest_status"),
+        Index("ix_learning_weakness_contests_owner", "stu_id", "course_id", "created_at"),
+        Index("ix_learning_weakness_contests_weakness", "stu_id", "weakness_id"),
+    )
+
+
+class LearningMemoryNode(Base):
+    """Trace Memory 生命周期节点：证据/事实/抽象，支持失效、替代和删除。
+
+    只存需要跨会话保留和纠正的记忆节点；会话摘要仍由回合派生。
+    """
+    __tablename__ = "learning_memory_nodes"
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id", ondelete="CASCADE"), nullable=False)
+    node_type = Column(String(16), nullable=False)
+    claim = Column(Text, nullable=False)
+    source_ref = Column(String(160), nullable=False, default="", server_default="")
+    confidence = Column(String(16), nullable=False, default="low", server_default="low")
+    valid_from = Column(DateTime, nullable=True)
+    valid_to = Column(DateTime, nullable=True)
+    status = Column(String(16), nullable=False, default="active", server_default="active")
+    supersedes_id = Column(String(64), nullable=True)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+    __table_args__ = (
+        CheckConstraint("node_type IN ('evidence','fact','abstract')", name="ck_memory_node_type"),
+        CheckConstraint("status IN ('active','superseded','deleted')", name="ck_memory_node_status"),
+        CheckConstraint("confidence IN ('low','medium','high')", name="ck_memory_node_confidence"),
+        Index("ix_learning_memory_nodes_owner", "stu_id", "course_id", "updated_at"),
     )

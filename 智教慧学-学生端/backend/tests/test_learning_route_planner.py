@@ -89,3 +89,65 @@ class RoutePlannerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RoutePlannerV2Tests(unittest.TestCase):
+    def _contract(self, budget=None):
+        return GoalContract(
+            goal_id="goal:v2", outcome="掌握 BFS 和循环队列",
+            include=[
+                GoalScopeRef(kind="section", ref="s63", label="6.3 图的遍历"),
+                GoalScopeRef(kind="section", ref="s33", label="3.3 循环队列"),
+            ],
+            success_evidence=["两道题独立通过"], time_budget_minutes=budget,
+        )
+
+    def _anchor(self, anchor_id, uid, name):
+        return Anchor(
+            anchor_id=anchor_id, level="section", label=name,
+            section_uid=uid, section_name=name,
+            can_teach=True, can_verify=True,
+            resource_refs=["section:" + uid], verification_rule="rule:v1",
+        )
+
+    def _weakness(self, uid, name, status="active"):
+        return WeaknessItem(
+            weakness_id="weakness:" + uid, status=status, severity="high",
+            confidence="high", claim="测试弱点", section_uid=uid, section_name=name,
+            evidence_refs=["attempt:" + uid],
+            evidence=WeaknessEvidenceSummary(answered=3, wrong_total=2, review_due=2),
+            next_probe="先补练",
+        )
+
+    def test_prerequisite_blocks_when_unmet(self):
+        route = propose_route(
+            self._contract(),
+            [self._anchor("a63", "s63", "6.3 图的遍历")],
+            _profile(self._weakness("s33", "3.3 循环队列")),
+        )
+        step = route.steps[0]
+        self.assertEqual(step.status, "blocked")
+        self.assertIn("section:3.3", step.prerequisite_refs)
+        self.assertIn("先修", step.why)
+
+    def test_time_budget_trims_steps(self):
+        route = propose_route(
+            self._contract(budget=20),
+            [self._anchor("a63", "s63", "6.3 图的遍历"),
+             self._anchor("a33", "s33", "3.3 循环队列")],
+            _profile(),
+        )
+        self.assertEqual(len(route.steps), 1)
+        self.assertIn("跳过 1 步", route.notes)
+
+    def test_success_estimate_and_review_refs(self):
+        route = propose_route(
+            self._contract(),
+            [self._anchor("a33", "s33", "3.3 循环队列")],
+            _profile(self._weakness("s33", "3.3 循环队列")),
+        )
+        step = route.steps[0]
+        self.assertEqual(step.estimated_success, 0.25)
+        self.assertEqual(step.target_success, 0.75)
+        self.assertIn("review:s33", step.review_due_refs)
+        self.assertIn("到期复习", step.why)

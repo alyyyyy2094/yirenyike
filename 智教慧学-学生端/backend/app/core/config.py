@@ -74,6 +74,8 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_TURN_TIMEOUT_SECONDS: int = Field(default=45, ge=5, le=300)
     TEACHING_RUNTIME_COORDINATOR_TIMEOUT_SECONDS: int = Field(default=20, ge=3, le=120)
     TEACHING_RUNTIME_EXPERT_TIMEOUT_SECONDS: int = Field(default=20, ge=3, le=120)
+    # 协调者上下文预算（估算 token）；超限时按字段优先级裁剪，不阻断教学。
+    TEACHING_RUNTIME_CONTEXT_TOKENS: int = Field(default=12000, ge=2000, le=60000)
     TEACHING_RUNTIME_TEACHING_STATE_MAX_BYTES: int = Field(default=65536, ge=4096, le=1048576)
     # Capability 层：显式能力/LLM 路由/等待选项；关闭时全部回落 tutor。
     TEACHING_RUNTIME_CAPABILITIES_ENABLED: bool = True
