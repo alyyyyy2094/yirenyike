@@ -13,7 +13,8 @@ from app.models.course import Course
 from app.models.kg_graph import KgGraph
 from app.models.learning_run import (LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
-                                     LearningAgentCall, LearningAgentDecision, LearningWorkspaceContext)
+                                     LearningAgentCall, LearningAgentDecision, LearningWorkspaceContext,
+                                     LearningReflection, LearningStrategyAttempt)
 from app.models.question import Question
 from app.models.user import Student
 from app.schemas.practice import ExerciseRecordCreate
@@ -468,7 +469,12 @@ class LearningRunService:
         return result
 
     async def delete_run(self, db, student, run_id):
-        """彻底删除一次学习历史；只允许已结束的任务，保持学习中的状态不被误删。"""
+        """彻底删除一次学习历史；只允许已结束的任务，保持学习中的状态不被误删。
+
+        删除范围只覆盖本次任务专属记录：活动、作答、辅导、诊断、命令、反思和
+        策略尝试。课程级 ``learning_memory_nodes`` / ``learning_weakness_contests``
+        是跨任务长期画像，不随单次任务删除；需要纠正时走各自的失效/异议流程。
+        """
         await self._lock_student(db, student)
         run = (await db.execute(select(LearningRun).where(
             LearningRun.id == run_id, LearningRun.stu_id == student).with_for_update())).scalar_one_or_none()
@@ -487,6 +493,11 @@ class LearningRunService:
         for model in (LearningTutoring, LearningDiagnosis, LearningAgentDecision,
                       LearningAgentCall, LearningCommand):
             await db.execute(delete(model).where(model.run_id == run.id))
+        # 反思和策略尝试是任务专属教学记录；课程级记忆与弱点异议保留，不在此删除。
+        await db.execute(delete(LearningReflection).where(
+            LearningReflection.stu_id == student, LearningReflection.run_id == run.id))
+        await db.execute(delete(LearningStrategyAttempt).where(
+            LearningStrategyAttempt.stu_id == student, LearningStrategyAttempt.run_id == run.id))
         if activity_ids:
             await db.execute(delete(LearningExposure).where(LearningExposure.activity_id.in_(activity_ids)))
         await db.execute(delete(LearningAttempt).where(LearningAttempt.run_id == run.id))

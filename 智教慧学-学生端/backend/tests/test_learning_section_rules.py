@@ -1,5 +1,6 @@
 """全章节 44 个小节验证规则：结构变式、独立复算与确定性。"""
 import heapq
+import itertools
 import math
 import unittest
 from collections import deque
@@ -56,6 +57,28 @@ def _post_from_pre_in(pre: list, ino: list) -> list:
             + _post_from_pre_in(pre[1 + index:], ino[index + 1:]) + [root])
 
 
+def _postfix_from_infix(infix: str) -> str:
+    """独立用调度场算法把 + - * 中缀表达式转成后缀，用于核对生成器。"""
+    precedence = {"+": 1, "-": 1, "*": 2}
+    output, stack = [], []
+    for char in infix:
+        if char.isalpha():
+            output.append(char)
+        elif char == "(":
+            stack.append(char)
+        elif char == ")":
+            while stack[-1] != "(":
+                output.append(stack.pop())
+            stack.pop()
+        else:
+            while stack and stack[-1] != "(" and precedence[stack[-1]] >= precedence[char]:
+                output.append(stack.pop())
+            stack.append(char)
+    while stack:
+        output.append(stack.pop())
+    return "".join(output)
+
+
 def _dfs_order(size: int, edges: list[tuple[int, int]]) -> list[int]:
     adjacency = {index: [] for index in range(1, size + 1)}
     for a, b in edges:
@@ -103,6 +126,29 @@ def _mst_weight(size: int, edges: list[tuple[int, int, int]]) -> int:
     return total
 
 
+def _mst_first_edge(size: int, edges: list[tuple[int, int, int]]) -> tuple[int, int, int]:
+    parent = list(range(size + 1))
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]; x = parent[x]
+        return x
+    for a, b, weight in sorted(edges, key=lambda item: item[2]):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+            return a, b, weight
+    raise AssertionError("图不连通，Kruskal 无法选出边")
+
+
+def _topological_orders(size: int, edges: list[tuple[int, int]]) -> list[list[int]]:
+    orders = []
+    for order in itertools.permutations(range(1, size + 1)):
+        position = {node: index for index, node in enumerate(order)}
+        if all(position[a] < position[b] for a, b in edges):
+            orders.append(list(order))
+    return orders
+
+
 def _dijkstra(size: int, edges: list[tuple[int, int, int]], target: int) -> int:
     graph = {index: [] for index in range(1, size + 1)}
     for a, b, weight in edges:
@@ -144,6 +190,19 @@ def _selection_pass(values: list[int]) -> list[int]:
     index = min(range(len(result)), key=lambda item: result[item])
     result[0], result[index] = result[index], result[0]
     return result
+
+
+# 独立维护“场景 →（最适合算法，是否稳定）”，用于核对 8.8 的选型题。
+_SORT_SCENARIO_ANSWERS = {
+    "要求稳定，最坏时间复杂度 O(n log n)，允许 O(n) 额外空间": ("归并排序", True),
+    "要求原地排序，平均时间复杂度 O(n log n)，不要求稳定": ("快速排序", False),
+    "要求原地排序，最坏时间复杂度 O(n log n)，不要求稳定": ("堆排序", False),
+    "序列基本有序，要求稳定，希望比较次数尽量少": ("直接插入排序", True),
+    "关键字是固定位数的整数，要求稳定且时间复杂度 O(d(n+r))": ("基数排序", True),
+    "要求稳定，最坏 O(n log n)，且需要外部排序场景下的多路合并": ("归并排序", True),
+    "数据量很小，要求稳定且实现简单": ("直接插入排序", True),
+    "要求平均 O(n log n)，希望划分过程原地进行，不要求稳定": ("快速排序", False),
+}
 
 
 class SectionRuleStructureTests(unittest.TestCase):
@@ -202,8 +261,11 @@ class SectionRuleCorrectnessTests(unittest.TestCase):
             source = variant.source["instance"]
             values = source["values"]
             after = values[:source["insert_at"] - 1] + [source["insert_value"]] + values[source["insert_at"] - 1:]
-            result = after[:source["delete_at"] - 1] + after[source["delete_at"]:]
-            self.assertEqual(variant.options[variant.answer], _seq(result))
+            if source["ask"] == "after_insert":
+                expected = after
+            else:
+                expected = after[:source["delete_at"] - 1] + after[source["delete_at"]:]
+            self.assertEqual(variant.options[variant.answer], _seq(expected))
 
     def test_sequential_moves(self):
         for variant in _answers("section.2.2"):
@@ -216,7 +278,10 @@ class SectionRuleCorrectnessTests(unittest.TestCase):
         for variant in _answers("section.2.3"):
             source = variant.source["instance"]
             expected = list(reversed(source["values"])) if source["method"] == "head" else list(source["values"])
-            self.assertEqual(variant.options[variant.answer], _seq(expected))
+            if source["ask"] == "head":
+                self.assertEqual(int(variant.options[variant.answer]), expected[0])
+            else:
+                self.assertEqual(variant.options[variant.answer], _seq(expected))
 
     def test_doubly_linked_list_order(self):
         for variant in _answers("section.2.4"):
@@ -232,7 +297,11 @@ class SectionRuleCorrectnessTests(unittest.TestCase):
     def test_circular_predecessor(self):
         for variant in _answers("section.2.5"):
             source = variant.source["instance"]
-            expected = source["values"][source["index"] - 1]
+            values, index = source["values"], source["index"]
+            if source["ask"] == "predecessor":
+                expected = values[index - 1]
+            else:
+                expected = values[(index + 1) % len(values)]
             self.assertEqual(int(variant.options[variant.answer]), expected)
 
     def test_static_linked_traversal(self):
@@ -242,7 +311,10 @@ class SectionRuleCorrectnessTests(unittest.TestCase):
             while cursor != -1:
                 traversal.append(source["values"][cursor])
                 cursor = source["next"][cursor]
-            self.assertEqual(variant.options[variant.answer], _seq(traversal))
+            if source["ask"] == "kth":
+                self.assertEqual(int(variant.options[variant.answer]), traversal[source["position"] - 1])
+            else:
+                self.assertEqual(variant.options[variant.answer], _seq(traversal))
 
     def test_ordered_merge(self):
         for variant in _answers("section.2.8"):
@@ -280,10 +352,11 @@ class SectionRuleCorrectnessTests(unittest.TestCase):
         for variant in _answers("section.3.2"):
             source = variant.source["instance"]
             infix = source["infix"]
+            postfix = _postfix_from_infix(infix)
+            numeric = infix
             for letter, value in values.items():
-                infix = infix.replace(letter, str(value))
-            expected = eval(infix)  # 生成器输出完全括号化的 + - * 表达式
-            postfix = source["postfix"]
+                numeric = numeric.replace(letter, str(value))
+            expected = eval(numeric)  # 生成器输出完全括号化的 + - * 表达式
             stack = []
             for token in postfix:
                 if token.isalpha():
@@ -293,18 +366,33 @@ class SectionRuleCorrectnessTests(unittest.TestCase):
                     stack.append({"+": lambda a, b: a + b, "-": lambda a, b: a - b,
                                   "*": lambda a, b: a * b}[token](left, right))
             self.assertEqual(stack[0], expected)
-            self.assertEqual(variant.options[variant.answer], postfix)
+            self.assertEqual(source["postfix"], postfix)
+            if source["ask"] == "token":
+                self.assertEqual(variant.options[variant.answer], postfix[source["position"] - 1])
+            else:
+                self.assertEqual(variant.options[variant.answer], postfix)
 
     def test_kmp_next(self):
         for variant in _answers("section.4.1"):
             source = variant.source["instance"]
-            self.assertEqual(variant.options[variant.answer], _seq(_kmp_next(source["pattern"])))
+            nxt = _kmp_next(source["pattern"])
+            if source["ask"] == "entry":
+                self.assertEqual(int(variant.options[variant.answer]), nxt[source["position"] - 1])
+            else:
+                self.assertEqual(variant.options[variant.answer], _seq(nxt))
 
     def test_matrix_index(self):
         for variant in _answers("section.4.2"):
             source = variant.source["instance"]
-            expected = source["i"] * (source["i"] + 1) // 2 + source["j"]
-            self.assertEqual(int(variant.options[variant.answer]), expected)
+            if source["ask"] == "inverse":
+                index, row = source["index"], 0
+                while index >= (row + 1) * (row + 2) // 2:
+                    row += 1
+                column = index - row * (row + 1) // 2
+                self.assertEqual(variant.options[variant.answer], f"a[{row}][{column}]")
+            else:
+                expected = source["i"] * (source["i"] + 1) // 2 + source["j"]
+                self.assertEqual(int(variant.options[variant.answer]), expected)
 
     def test_generalized_list(self):
         for variant in _answers("section.4.3"):
@@ -426,18 +514,41 @@ class SectionRuleCorrectnessTests(unittest.TestCase):
     def test_minimum_spanning_tree(self):
         for variant in _answers("section.6.4"):
             source = variant.source["instance"]
-            self.assertEqual(int(variant.options[variant.answer]), _mst_weight(source["size"], source["edges"]))
+            if source["ask"] == "first":
+                a, b, weight = _mst_first_edge(source["size"], source["edges"])
+                self.assertEqual(variant.options[variant.answer], f"{a}-{b}({weight})")
+            else:
+                self.assertEqual(int(variant.options[variant.answer]), _mst_weight(source["size"], source["edges"]))
 
     def test_dijkstra(self):
         for variant in _answers("section.6.5"):
             source = variant.source["instance"]
             expected = _dijkstra(source["size"], source["edges"], source["target"])
-            self.assertEqual(int(variant.options[variant.answer]), expected)
+            if source["ask"] == "path":
+                path = [int(item) for item in variant.options[variant.answer].split("→")]
+                self.assertEqual(path[0], 1)
+                self.assertEqual(path[-1], source["target"])
+                self.assertEqual(len(set(path)), len(path))
+                weights = {(a, b): weight for a, b, weight in source["edges"]}
+                weights.update({(b, a): weight for a, b, weight in source["edges"]})
+                total = 0
+                for start, end in zip(path, path[1:]):
+                    self.assertIn((start, end), weights)
+                    total += weights[(start, end)]
+                self.assertEqual(total, expected)
+            else:
+                self.assertEqual(int(variant.options[variant.answer]), expected)
 
     def test_topological_order_options(self):
         for variant in _answers("section.6.6"):
             source = variant.source["instance"]
             edges = source["edges"]
+            orders = _topological_orders(source["size"], edges)
+            if source["ask"] == "ends":
+                self.assertEqual(len(orders), 1, "首尾问法要求拓扑序列唯一")
+                expected = f"首 {orders[0][0]}，尾 {orders[0][-1]}"
+                self.assertEqual(variant.options[variant.answer], expected)
+                continue
             def valid(text):
                 order = [int(item) for item in text.split()]
                 position = {node: index for index, node in enumerate(order)}
@@ -456,6 +567,9 @@ class SectionRuleCorrectnessTests(unittest.TestCase):
     def test_bst_comparisons(self):
         for variant in _answers("section.7.3"):
             source = variant.source["instance"]
+            if source["ask"] == "root":
+                self.assertEqual(int(variant.options[variant.answer]), source["keys"][0])
+                continue
             tree = {}
             for key in source["keys"]:
                 if not tree:
@@ -496,36 +610,47 @@ class SectionRuleCorrectnessTests(unittest.TestCase):
     def test_insertion_sort_pass(self):
         for variant in _answers("section.8.2"):
             source = variant.source["instance"]
-            self.assertEqual(variant.options[variant.answer], _seq(_insertion_pass(source["values"], source["passes"])))
+            expected = (sorted(source["values"]) if source["mode"] == "final"
+                        else _insertion_pass(source["values"], source["passes"]))
+            self.assertEqual(variant.options[variant.answer], _seq(expected))
 
     def test_bubble_sort_pass(self):
         for variant in _answers("section.8.3"):
             source = variant.source["instance"]
-            self.assertEqual(variant.options[variant.answer], _seq(_bubble_pass(source["values"])))
+            expected = (sorted(source["values"]) if source["mode"] == "final"
+                        else _bubble_pass(source["values"]))
+            self.assertEqual(variant.options[variant.answer], _seq(expected))
 
     def test_selection_sort_pass(self):
         for variant in _answers("section.8.4"):
             source = variant.source["instance"]
-            self.assertEqual(variant.options[variant.answer], _seq(_selection_pass(source["values"])))
+            expected = (sorted(source["values"]) if source["mode"] == "final"
+                        else _selection_pass(source["values"]))
+            self.assertEqual(variant.options[variant.answer], _seq(expected))
 
     def test_merge_two_sorted(self):
         for variant in _answers("section.8.5"):
             source = variant.source["instance"]
             left, right = source["left"], source["right"]
-            merged, i, j = [], 0, 0
+            merged, i, j, comparisons = [], 0, 0, 0
             while i < len(left) and j < len(right):
+                comparisons += 1
                 if left[i] <= right[j]:
                     merged.append(left[i]); i += 1
                 else:
                     merged.append(right[j]); j += 1
             merged.extend(left[i:]); merged.extend(right[j:])
-            self.assertEqual(variant.options[variant.answer], _seq(merged))
+            if source["ask"] == "comparisons":
+                self.assertEqual(int(variant.options[variant.answer]), comparisons)
+            else:
+                self.assertEqual(variant.options[variant.answer], _seq(merged))
 
     def test_radix_first_pass(self):
         for variant in _answers("section.8.6"):
             source = variant.source["instance"]
             values = source["values"]
-            expected = sorted(values, key=lambda value: value % 10)
+            expected = (sorted(values) if source["mode"] == "final"
+                        else sorted(values, key=lambda value: value % 10))
             self.assertEqual(variant.options[variant.answer], _seq(expected))
 
     def test_external_sort(self):
@@ -539,7 +664,9 @@ class SectionRuleCorrectnessTests(unittest.TestCase):
     def test_sorting_selection(self):
         for variant in _answers("section.8.8"):
             source = variant.source["instance"]
-            self.assertEqual(variant.options[variant.answer], source["answer"])
+            algorithm, stable = _SORT_SCENARIO_ANSWERS[source["scenario"]]
+            expected = ("稳定" if stable else "不稳定") if source["ask"] == "stability" else algorithm
+            self.assertEqual(variant.options[variant.answer], expected)
 
 
 if __name__ == "__main__":

@@ -51,6 +51,34 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def course_id_from_card_meta(meta) -> int | None:
+    """从复习项快照解析课程：优先顶层 course_id，其次卡片身份里的 course_id。
+
+    快照来自 Python 写入，但历史行可能缺字段或类型不规整；解析失败返回 None，
+    不把猜测值写进课程级归因。
+    """
+    payload = meta if isinstance(meta, dict) else {}
+    identity = payload.get("identity")
+    identity = identity if isinstance(identity, dict) else {}
+    for raw in (payload.get("course_id"), identity.get("course_id")):
+        if raw is None:
+            continue
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+async def resolve_review_course_id(db: AsyncSession, item: ReviewItem) -> int | None:
+    """评分流水写入课程：卡片快照优先，题目型回查题目归属，推不出留空。"""
+    course_id = course_id_from_card_meta(item.card_meta)
+    if course_id is not None:
+        return course_id
+    if item.target_type == "question" and item.question_id is not None:
+        return await db.scalar(
+            select(Question.course_id).where(Question.question_id == item.question_id))
+    return None
 
 
 class PreferenceService:
@@ -224,6 +252,7 @@ class ReviewService:
             review_item_id=item.id,
             target_type=item.target_type,
             grade=data.rating,
+            course_id=await resolve_review_course_id(db, item),
         ))
         await db.commit()
         await db.refresh(item)

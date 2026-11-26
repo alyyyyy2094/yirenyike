@@ -8,7 +8,13 @@ from sqlalchemy import select
 from app.models.consolidation import ReviewGradeLog, ReviewItem
 from app.models.learning_run import LearningExposure, LearningResource
 from app.models.learning_receipt import LearningReviewExposure
-from app.services.consolidation_service import CARD_TARGET, LEARNING_RECALL, ReviewService, _utcnow
+from app.services.consolidation_service import (
+    CARD_TARGET,
+    LEARNING_RECALL,
+    ReviewService,
+    _utcnow,
+    course_id_from_card_meta,
+)
 from app.services.learning_catalog import SCOPE
 
 
@@ -89,7 +95,8 @@ async def inorder_recall(db, student, item, meta, course, *, attempt_id, answer)
                    expected=options[content["question_answer"]], explanation=content["question_explanation"],
                    due_date=item.due_date.isoformat())
     item.card_meta = dict(meta, active=None, receipt=receipt)
-    db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET, grade=rating))
+    db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET,
+                          grade=rating, course_id=course_id_from_card_meta(meta)))
     # 复测只更新复习排期与日志；不能改写原任务通过结论或凭空增加掌握度。
     await db.commit()
     return receipt

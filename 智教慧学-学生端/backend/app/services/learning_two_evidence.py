@@ -129,13 +129,16 @@ def plan_forms(instances, capability_id: str, method: str = "") -> tuple[list[di
         forms = [{"form": key, "label": labels[index], "slot": index}
                  for index, key in enumerate(selected)]
         assignments = []
-        for key in keys:
+        for index, key in enumerate(keys):
             if key == selected[0]:
                 assignments.append((selected[0], labels[0]))
             elif key == selected[1]:
                 assignments.append((selected[1], labels[1]))
             else:
-                assignments.append((key or "primary", labels[1]))
+                # 生成器可能出现第三种形状；两项证据只保留已选的两个槽位，
+                # 未选形状按顺序归入槽位，避免 evidence_form 与 forms 不一致。
+                slot = index % len(selected)
+                assignments.append((selected[slot], labels[slot]))
         return forms, assignments, ""
     if len(instances) < 2:
         return [], [], "insufficient_variants"

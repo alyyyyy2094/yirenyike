@@ -25,6 +25,19 @@ def _index(seed: str, size: int) -> int:
     return int(hashlib.sha256(seed.encode("utf-8")).hexdigest(), 16) % size
 
 
+def _seed_variant(seed: str, size: int = 2) -> int:
+    """优先用生成器种子末尾的序号轮流选择问法，避免同批变式全落一种形状。
+
+    非 `...:<序号>` 形式的种子仍回退到稳定哈希，保证可复现。
+    """
+    if size <= 0:
+        return 0
+    try:
+        return int(seed.rsplit(":", 1)[-1]) % size
+    except (TypeError, ValueError):
+        return _index(seed, size)
+
+
 def _seq(values) -> str:
     return " ".join(str(value) for value in values)
 
@@ -926,7 +939,7 @@ def _section_4_1(seed: str, difficulty: int) -> VerificationInstance:
 def _section_4_2(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"4.2:{seed}")
     n = rng.randint(4, 8)
-    ask = "index" if _index(f"4.2.ask:{seed}", 2) == 0 else "inverse"
+    ask = "index" if _seed_variant(seed, 2) == 0 else "inverse"
     if ask == "inverse":
         index = rng.randrange(1, n * (n + 1) // 2)
         row = 0
@@ -1029,7 +1042,7 @@ def _sparse_cross_instance(seed: str, difficulty: int) -> VerificationInstance:
     rng = random.Random(f"4.2.cross:{seed}")
     rows, cols = rng.randint(4, 7), rng.randint(4, 7)
     entries = _sparse_matrix_entries(rng, rows, cols, rng.randint(3, 5))
-    ask = "chains" if _index(f"cross.ask:{seed}", 2) == 0 else "count"
+    ask = "chains" if _seed_variant(seed, 2) == 0 else "count"
     row, col, _ = rng.choice(entries)
     if ask == "count":
         correct = str(len(entries))
@@ -2033,7 +2046,7 @@ def _avl_rotate_instance(seed: str, difficulty: int) -> VerificationInstance:
         order, rotation = [high, low, middle], "LR 型：先左旋后右旋"
     else:
         order, rotation = [low, high, middle], "RL 型：先右旋后左旋"
-    ask = "rotation" if _index(f"avl.ask:{seed}", 2) == 0 else "root"
+    ask = "rotation" if _seed_variant(seed, 2) == 0 else "root"
     if ask == "root":
         correct = str(middle)
         distractors = _distinct(correct, [str(low), str(high), str(low + high), str(high - low)], 3)

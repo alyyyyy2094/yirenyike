@@ -18,7 +18,8 @@ from app.models.daily import DailyProfile
 from app.models.learning_receipt import LearningReviewExposure
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand, LearningTopic,
-                                     LearningWorkspaceContext)
+                                     LearningWorkspaceContext, LearningReflection, LearningStrategyAttempt,
+                                     LearningMemoryNode, LearningWeaknessContest)
 from app.schemas.learning_run import CreateRun, ControlRun, RunCommand, SubmitAttempt
 from app.services.learning_catalog import install_catalog, reviewed_pack, resource_version
 from app.services.learning_run_service import LearningRunService
@@ -64,7 +65,9 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
         models = (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, Student, Course, KgGraph, Question, ExerciseRecord, UserPreference, StudentKnowledgeMastery,
                   StudentCourseMastery, ReviewItem, DailyProfile, LearningCatalog,
                   LearningResource, LearnerCourseState, LearningRun, LearningActivity, LearningExposure, LearningAttempt,
-                  LearningCommand, LearningTopic, LearningReviewExposure, LearningWorkspaceContext)
+                  LearningCommand, LearningTopic, LearningReviewExposure, LearningWorkspaceContext,
+                  LearningReflection, LearningStrategyAttempt, LearningMemoryNode,
+                  LearningWeaknessContest)
         for model in models:
             model.__table__.create(self.engine)
         self.session = Session(self.engine, expire_on_commit=False)
@@ -307,6 +310,18 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
             **self.body(run).model_dump(), action="end"))
         activity_ids = [row.id for row in self.session.query(LearningActivity).filter(
             LearningActivity.run_id == run["id"]).all()]
+        self.session.add_all([
+            LearningReflection(stu_id=101, course_id=10, run_id=run["id"], phase="after",
+                               response="本次任务反思", feedback={}),
+            LearningReflection(stu_id=101, course_id=10, run_id=None, phase="after",
+                               response="课程级历史反思", feedback={}),
+            LearningStrategyAttempt(stu_id=101, course_id=10, run_id=run["id"], strategy="contrast"),
+            LearningStrategyAttempt(stu_id=101, course_id=10, run_id=None, strategy="legacy"),
+            LearningMemoryNode(id="memory-1", stu_id=101, course_id=10, node_type="fact",
+                               claim="课程级记忆节点"),
+            LearningWeaknessContest(stu_id=101, course_id=10, weakness_id="weak-1"),
+        ])
+        self.session.commit()
 
         result = await self.service.delete_run(self.db, 101, run["id"])
         self.assertTrue(result["deleted"])
@@ -316,6 +331,18 @@ class LearningRunTests(unittest.IsolatedAsyncioTestCase):
             count = self.session.execute(select(func.count()).select_from(model).where(
                 model.run_id == run["id"])).scalar_one()
             self.assertEqual(count, 0, model.__name__)
+        self.assertEqual(self.session.execute(select(func.count()).select_from(LearningReflection).where(
+            LearningReflection.run_id == run["id"])).scalar_one(), 0)
+        self.assertEqual(self.session.execute(select(func.count()).select_from(LearningStrategyAttempt).where(
+            LearningStrategyAttempt.run_id == run["id"])).scalar_one(), 0)
+        # 课程级记忆、弱点异议和无法归到任务的历史记录不随单次任务删除。
+        self.assertEqual(self.session.execute(select(func.count()).select_from(LearningReflection).where(
+            LearningReflection.run_id.is_(None))).scalar_one(), 1)
+        self.assertEqual(self.session.execute(select(func.count()).select_from(LearningStrategyAttempt).where(
+            LearningStrategyAttempt.run_id.is_(None))).scalar_one(), 1)
+        self.assertIsNotNone(self.session.get(LearningMemoryNode, "memory-1"))
+        self.assertEqual(self.session.execute(select(func.count()).select_from(LearningWeaknessContest).where(
+            LearningWeaknessContest.weakness_id == "weak-1")).scalar_one(), 1)
         if activity_ids:
             exposures = self.session.execute(select(func.count()).select_from(LearningExposure).where(
                 LearningExposure.activity_id.in_(activity_ids))).scalar_one()

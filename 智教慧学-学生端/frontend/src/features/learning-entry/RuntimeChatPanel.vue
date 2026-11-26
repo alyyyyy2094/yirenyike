@@ -47,12 +47,21 @@ import { useAuthStore } from '@/stores/auth'
 import LearningHistoryPanel from './LearningHistoryPanel.vue'
 import ManualExampleForm from './ManualExampleForm.vue'
 import ConversationHistoryDialog from './ConversationHistoryDialog.vue'
+import SrlReflectionCard from '@/features/study-plan/SrlReflectionCard.vue'
 import { manualAlgorithmLabel, manualAlgorithmOptions, type ManualExamplePayload } from './manualExample'
+import {
+  readRuntimeTaskMode,
+  resolveRuntimeTaskMode,
+  saveRuntimeTaskMode,
+  shouldActivateTaskMode,
+} from './runtimeTaskMode'
 
 const props = defineProps<{
   courseId: number | null
   taskContext?: RuntimeTaskContext | null
   canStartGoal?: boolean
+  /** 页面打开时就带着任务参数：首次加载按恢复处理，不当作主动进入新任务。 */
+  initialTaskRequested?: boolean
 }>()
 const emit = defineEmits<{
   openHistory: []
@@ -111,14 +120,46 @@ let pendingRequest: { key: string; id: string } | null = null
 let waitRevision: number | undefined
 const draft = ref('')
 const composer = ref<HTMLTextAreaElement>()
+const reflectionEntry = ref<HTMLDetailsElement>()
 const readingQuote = ref<(RuntimeReadingFocus & { runId: string; label: string }) | null>(null)
-const taskContextEnabled = ref(Boolean(props.taskContext))
+const taskContextEnabled = ref(false)
 const task = computed(() => taskContextEnabled.value ? props.taskContext ?? null : null)
-function setTaskContextEnabled(enabled: boolean) {
-  taskContextEnabled.value = enabled
+/** 模式按对话保存；只有用户主动切换或任务切换才增加版本，异步恢复不增加。 */
+let taskModeRevision = 0
+let latestTurnRunId: string | null = null
+let lastTaskRunId: string | null = props.taskContext?.runId ?? null
+let sawTaskRun = Boolean(lastTaskRunId)
+
+function emitTaskMode(enabled: boolean) {
   emit('taskModeChange', enabled)
 }
-watch(taskContextEnabled, value => emit('taskModeChange', value))
+
+function persistTaskMode(enabled = taskContextEnabled.value) {
+  saveRuntimeTaskMode(props.courseId, conversation.value, enabled)
+}
+
+function setTaskContextEnabled(enabled: boolean, persist = true) {
+  const next = enabled && Boolean(props.taskContext)
+  taskContextEnabled.value = next
+  taskModeRevision += 1
+  if (persist) persistTaskMode(next)
+  emitTaskMode(next)
+}
+
+function closeReflection() {
+  if (reflectionEntry.value) reflectionEntry.value.open = false
+}
+
+/** 恢复顺序：本对话保存值 → 最近回合是否绑定当前任务 → 普通模式。 */
+function restoreTaskMode(latestRunId: string | null = latestTurnRunId) {
+  taskContextEnabled.value = resolveRuntimeTaskMode({
+    hasTask: Boolean(props.taskContext),
+    saved: readRuntimeTaskMode(props.courseId, conversation.value),
+    currentRunId: props.taskContext?.runId ?? null,
+    latestRunId,
+  })
+  emitTaskMode(taskContextEnabled.value)
+}
 const activeReadingQuote = computed(() => {
   const quote = readingQuote.value
   const current = task.value
@@ -126,8 +167,21 @@ const activeReadingQuote = computed(() => {
     && current.activityId === quote.activity_id && current.activityMode === 'learn'
     ? quote : null
 })
-watch(() => props.taskContext?.runId, (runId, previous) => {
-  if (runId && runId !== previous) setTaskContextEnabled(true)
+watch(() => props.taskContext?.runId, runId => {
+  const next = runId ?? null
+  if (!next) {
+    lastTaskRunId = null
+    return
+  }
+  if (!sawTaskRun) {
+    // 首次拿到任务：页面本来就有任务时按保存值恢复；否则视为用户刚进入新任务。
+    sawTaskRun = true
+    if (props.initialTaskRequested) restoreTaskMode()
+    else setTaskContextEnabled(true)
+  } else if (shouldActivateTaskMode(lastTaskRunId, next)) {
+    setTaskContextEnabled(true)
+  }
+  lastTaskRunId = next
 })
 const material = ref<RuntimeMaterial | null>(null)
 const materialStatus = ref('')
@@ -719,11 +773,14 @@ async function startConversation(expectedScope: number) {
   if (expectedScope !== scopeVersion) return
   reset()
   conversation.value = row.id
+  latestTurnRunId = null
   conversationInfo.value = row
   conversationNotice.value = ''
   conversationRevision.value = row.revision
   conversations.value = [row, ...conversations.value]
   rememberConversation()
+  // 新行沿用当前模式；新对话按钮会在之后显式改为普通模式。
+  persistTaskMode()
   void loadConversations()
 }
 
@@ -793,6 +850,7 @@ async function loadHistory(older = false, restoreLast = false) {
   const id = conversation.value
   const courseId = props.courseId
   historyBusy.value = true
+  const modeAtStart = taskModeRevision
   try {
     if (!older) {
       const info = await syncConversationInfo(id, expectedScope)
@@ -816,6 +874,8 @@ async function loadHistory(older = false, restoreLast = false) {
       }
     }
     if (!older) {
+      latestTurnRunId = latest?.task_context?.run_id ?? null
+      if (modeAtStart === taskModeRevision) restoreTaskMode(latestTurnRunId)
       const context = latest?.task_context
       if (context?.run_id && context.reading_focus) {
         const { activity_id, focus_id, label } = context.reading_focus
@@ -858,6 +918,8 @@ function selectConversation(id: string, restoreLast = false) {
   conversationInfo.value = null
   conversationNotice.value = ''
   conversation.value = id
+  latestTurnRunId = null
+  restoreTaskMode(null)
   rememberConversation()
   void loadHistory(false, restoreLast)
 }
@@ -931,6 +993,8 @@ function initializeConversation() {
   listRequest += 1
   conversationHistory.value?.close()
   const key = accountStorageKey('runtime-conversation:' + props.courseId)
+  lastTaskRunId = props.taskContext?.runId ?? null
+  sawTaskRun = Boolean(lastTaskRunId)
   conversations.value = []
   conversationsError.value = ''
   conversationsLoading.value = false
@@ -1037,12 +1101,13 @@ watch(() => props.taskContext?.attemptId, () => {
       <div class="runtime-chat-actions">
         <span v-if="busy && !liveReply && !historyBusy" class="runtime-chat-status" role="status">正在提交</span>
         <button v-if="courseId" type="button" class="runtime-chat-icon" aria-haspopup="dialog" @click="showConversations">对话历史</button>
+        <span v-if="props.taskContext && !taskContextEnabled" class="runtime-chat-status runtime-task-mode-hint">有进行中任务，可切回任务模式</span>
         <button
           v-if="props.taskContext"
           type="button"
           class="runtime-chat-icon"
           :aria-pressed="taskContextEnabled"
-          :title="taskContextEnabled ? '当前消息带任务上下文；点击切换普通对话' : '当前是普通对话；点击绑定当前任务'"
+          :title="taskContextEnabled ? '当前消息带任务上下文；点击切换普通对话' : '当前是普通对话；有进行中任务，可点击切回任务模式'"
           @click="setTaskContextEnabled(!taskContextEnabled)"
         >{{ taskContextEnabled ? '任务模式' : '普通模式' }}</button>
         <button type="button" class="runtime-chat-icon" :disabled="!courseId" @click="newConversation">新对话</button>
@@ -1254,6 +1319,17 @@ watch(() => props.taskContext?.attemptId, () => {
           </div>
         </details>
 
+        <details v-if="courseId" ref="reflectionEntry" class="runtime-tool runtime-reflection">
+          <summary>学习反思（可跳过）</summary>
+          <div class="runtime-tool-body">
+            <div class="runtime-reflection-head">
+              <span>写一句有助于调整下一步；暂时不写也不影响对话。</span>
+              <button type="button" class="runtime-chat-icon" @click="closeReflection">稍后再说（跳过）</button>
+            </div>
+            <SrlReflectionCard :course-id="courseId" :run-id="props.taskContext?.runId ?? null" />
+          </div>
+        </details>
+
         <details v-if="task && formalEnabled" class="runtime-tool runtime-formal">
           <summary>更多任务操作</summary>
           <div class="runtime-tool-body">
@@ -1333,6 +1409,7 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-sub { margin: 4px 0 0; color: var(--text-secondary); font-size: 12px; }
 .runtime-chat-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .runtime-chat-status { font-size: 12px; color: var(--text-secondary); }
+.runtime-task-mode-hint { overflow-wrap: anywhere; }
 .runtime-chat-link, .runtime-chat-icon { font-size: 12px; color: var(--color-primary); background: transparent; border: 0; cursor: pointer; text-decoration: underline; }
 .runtime-task-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
 .runtime-task-actions button { padding: 5px 9px; border-radius: 7px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; font-size: 12px; }
@@ -1364,6 +1441,10 @@ watch(() => props.taskContext?.attemptId, () => {
 }
 .runtime-tool[open] > summary { color: inherit; padding-bottom: 2px; }
 .runtime-tool-body { max-height: min(46vh, 390px); overflow: auto; padding: 2px 12px 10px; }
+.runtime-reflection { min-width: 0; max-width: 100%; }
+.runtime-reflection .runtime-tool-body { overflow-x: hidden; }
+.runtime-reflection-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; color: var(--text-secondary); font-size: 11.5px; line-height: 1.6; }
+.runtime-reflection-head span { min-width: 0; overflow-wrap: anywhere; }
 .runtime-formal[open] { border-color: var(--orange); background: var(--bg-secondary); }
 .runtime-formal > summary { color: var(--orange); }
 .runtime-submit { display: grid; gap: 8px; margin: 8px 0; padding: 8px; border-radius: 8px; background: var(--bg-secondary); font-size: 12px; }

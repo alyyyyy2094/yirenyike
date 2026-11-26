@@ -37,6 +37,7 @@ class LearningStrategyAttemptService:
         row = LearningStrategyAttempt(
             stu_id=student,
             course_id=course_id,
+            run_id=teaching.run_id,
             anchor_id=None,
             section_uid=teaching.section_uid,
             strategy=attempt.strategy,
@@ -105,7 +106,8 @@ class LearningStrategyAttemptService:
         """跨后续验证/复习的长期归因；只做时间关联，不写成教学因果。
 
         - 后续验证：策略尝试之后同课程、同学生的已提交作答；
-        - 后续保持：策略尝试之后的复习评分流水（全课程口径，复习日志没有 course_id）。
+        - 后续保持：策略尝试之后同课程的复习评分流水；旧日志没有课程字段，
+          无法确认归属，不计入课程级保持。
         """
         window_days = min(max(int(window_days), 1), 180)
         cutoff = now() - timedelta(days=window_days)
@@ -130,6 +132,7 @@ class LearningStrategyAttemptService:
         ).order_by(LearningAttempt.submitted_at.asc()).limit(2000))).scalars().all()
         review_rows = (await db.execute(select(ReviewGradeLog).where(
             ReviewGradeLog.stu_id == student,
+            ReviewGradeLog.course_id == course_id,
             ReviewGradeLog.created_at >= cutoff,
         ).order_by(ReviewGradeLog.created_at.asc()).limit(2000))).scalars().all()
 
@@ -170,5 +173,6 @@ class LearningStrategyAttemptService:
             "sample_size": len(attempts),
             "by_strategy": sorted(by_strategy.values(), key=lambda item: -item["attempts"]),
             "note": ("按策略尝试后的同课程作答和复习流水做时间关联；"
-                     "复习日志为全课程口径，不能解释为策略因果或掌握度结论。"),
+                     "旧复习日志无课程字段，不计入课程级保持；"
+                     "不能解释为策略因果或掌握度结论。"),
         }

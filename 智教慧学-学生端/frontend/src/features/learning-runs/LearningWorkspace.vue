@@ -30,16 +30,13 @@ const {
 const goalEntry = ref<HTMLDetailsElement>()
 const runtimeChatPanel = ref<InstanceType<typeof RuntimeChatPanel>>()
 const chatTaskMode = ref(true)
+const initialTaskRequested = Boolean(requestedTask.value)
 const canStartChatGoal = computed(() => !currentRun.value && !goalSession.value && !goal.value.trim())
 
 function syncChatTaskMode(enabled: boolean) {
   chatTaskMode.value = enabled
   if (!enabled && mobileTab.value === 'route') void selectMobileTab('study')
 }
-
-watch(() => currentRun.value?.id, runId => {
-  if (runId) chatTaskMode.value = true
-})
 
 async function prepareBfsVerification() {
   if (!canStartChatGoal.value) return
@@ -282,6 +279,7 @@ onBeforeUnmount(() => {
         :course-id="currentRun?.course_id ?? courseId"
         :task-context="runtimeTaskContext"
         :can-start-goal="canStartChatGoal"
+        :initial-task-requested="initialTaskRequested"
         @open-history="openHistory"
         @open-diagnosis="openRuntimeDiagnosis"
         @task-changed="refreshRuntimeTask"

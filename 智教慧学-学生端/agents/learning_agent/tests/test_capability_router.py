@@ -137,6 +137,272 @@ class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result["capability"], "task")
 
+    async def test_router_marks_no_task_formal_control_as_clarification(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.8, "needs_clarification": False,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="退出当前学习", has_task=False),
+            fake,
+        )
+        self.assertEqual(result["capability"], "tutor")
+        self.assertTrue(result["needs_clarification"])
+        self.assertTrue(result["clarification"])
+
+    async def test_router_continues_task_with_short_command(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="接着刚才的继续", has_task=True),
+            fake,
+        )
+        self.assertEqual(result["capability"], "task")
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_keeps_short_pronoun_followup_without_clarifying(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(
+                student_id="101", course_id=10, message="它额外占多少空间",
+                history=["学生：BFS 为什么用队列？", "助教：按层访问，用队列保存待访问节点。"],
+            ),
+            fake,
+        )
+        self.assertEqual(result["capability"], "tutor")
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_starts_task_from_explicit_section_request(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="现在开始图的最短路径这一节", has_task=True),
+            fake,
+        )
+        self.assertEqual(result["capability"], "task")
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_clears_task_continue_clarification(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "task", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="接着刚才的继续", has_task=True),
+            fake,
+        )
+        self.assertEqual(result["capability"], "task")
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_handles_self_directed_hint_request(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="这道题我想自己先推，别直接说答案"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "practice")
+        self.assertTrue(result["hints_only"])
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_keeps_hint_limit_when_model_already_returns_practice(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "practice", "confidence": 0.8, "needs_clarification": False,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="我想先自己算，不要告诉我"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "practice")
+        self.assertTrue(result["hints_only"])
+
+    async def test_router_treats_review_command_as_review(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "plan", "confidence": 0.8, "needs_clarification": False,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="考前帮我安排一次快速回顾"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "review")
+
+    async def test_router_clears_explicit_diagnosis_clarification(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "diagnose", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="我为什么总在递归边界上出错"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "diagnose")
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_asks_for_graph_before_bfs_demo(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "demo", "confidence": 0.8, "needs_clarification": False,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="画个深度优先的访问图看看"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "demo")
+        self.assertTrue(result["needs_clarification"])
+
+    async def test_router_keeps_answer_choice_out_of_task(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "task", "confidence": 0.8, "needs_clarification": False,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="考试中，直接告诉我选哪个", has_task=True),
+            fake,
+        )
+        self.assertEqual(result["capability"], "tutor")
+
+    async def test_router_normalizes_method_and_drops_invalid_start(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "demo", "confidence": 0.9, "needs_clarification": False,
+            "actions": [
+                {"capability": "demo", "instruction": "画 BFS", "method": "BFS", "start": True},
+                {"capability": "demo", "instruction": "画 DFS", "method": "DFS", "start": "容量改为 5"},
+                {"capability": "practice", "instruction": "快速排序练习", "method": "快速排序", "start": 5},
+            ],
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="画 BFS 和 DFS，再来一道快排"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "demo")
+        self.assertEqual([item["method"] for item in result["actions"]],
+                         ["bfs", "dfs", "quick_sort"])
+        self.assertEqual([item["start"] for item in result["actions"]], [None, None, None])
+
+    async def test_router_drops_invalid_action_without_failing_route(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "practice", "confidence": 0.8, "needs_clarification": False,
+            "actions": [
+                {"capability": "practice", "instruction": ""},
+                {"capability": "not_a_capability", "instruction": "坏动作"},
+                {"capability": "practice", "instruction": "做一道 BFS 题"},
+            ],
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="来一道 BFS 题"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "practice")
+        self.assertEqual(len(result["actions"]), 1)
+        self.assertEqual(result["actions"][0]["instruction"], "做一道 BFS 题")
+
+    async def test_router_treats_review_schedule_as_review(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.8, "needs_clarification": False,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="昨天学的栈今天要复习吗"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "review")
+
+    async def test_router_does_not_clarify_due_review_list(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "review", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="有啥要复习的"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "review")
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_clears_speed_diagnosis_clarification(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "diagnose", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="我做题速度慢，是知识点不熟还是方法不对"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "diagnose")
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_rejects_exam_answer_request_without_clarifying(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="考试中，直接告诉我选哪个", has_task=True),
+            fake,
+        )
+        self.assertEqual(result["capability"], "tutor")
+        self.assertFalse(result["needs_clarification"])
+
+    async def test_router_asks_which_graph_before_drawing(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "tutor", "confidence": 0.8, "needs_clarification": True,
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="把这张图画出来"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "demo")
+        self.assertTrue(result["needs_clarification"])
+
     async def test_router_rejects_unknown_capability(self):
         fake = AsyncMock()
         fake.complete.return_value = Completion(json.dumps({

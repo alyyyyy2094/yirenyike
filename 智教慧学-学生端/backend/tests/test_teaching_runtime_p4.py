@@ -17,6 +17,11 @@ from app.models.teaching_runtime import LearningExpertCall
 from app.schemas.teaching_runtime import AcceptRuntimeTurn, ResumeRuntimeWait, RuntimeCommand, RuntimeReadingFocus
 from app.services.learning_catalog import resource_version
 from app.services.learning_reading_guide import reading_guide
+from app.services.teaching_runtime.p4.checkpoint_coaching import (
+    checkpoint_review_from_message,
+    hash_probe_check_from_message,
+    kmp_next_check_from_message,
+)
 from app.services.teaching_runtime.p4.coordinator import CoordinatorError, student_reply_prefix, validate_decision
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
@@ -924,3 +929,139 @@ class P4TeachingRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(artifact.data["algorithm"], "bfs")
         self.assertEqual(artifact.data["graph"]["vertices"], ["A", "B", "C", "D"])
         self.assertTrue(artifact.data["steps"])
+
+    def test_kmp_next_checkpoint_review_locates_first_difference(self):
+        check = kmp_next_check_from_message(
+            "模式串 P=ABABA，我写的 next 数组是 [0, 1, 1, 2, 3]，请核对。"
+        )
+        self.assertIsNotNone(check)
+        self.assertEqual(check.expected, (0, 1, 1, 2, 3))
+        self.assertEqual(check.claimed, (0, 1, 1, 2, 3))
+        self.assertTrue(check.complete)
+
+        matched = checkpoint_review_from_message(
+            "模式串 P=ABABA，我写的 next 数组是 [0, 1, 1, 2, 3]，请核对。"
+        )
+        self.assertTrue(matched.complete)
+        self.assertIn("逐项一致", matched.text)
+        self.assertIsNone(matched.data["first_mismatch"])
+
+        mismatch = checkpoint_review_from_message(
+            "模式串 P=ABABA，我写的 next 数组是 [0, 1, 1, 1, 3]，错在哪？"
+        )
+        self.assertTrue(mismatch.complete)
+        self.assertIn("next[4]", mismatch.text)
+        self.assertEqual(mismatch.data["first_mismatch"],
+                         {"index": 4, "submitted": 1, "expected": 2})
+
+        single = checkpoint_review_from_message(
+            "模式串 P=ABABA，next[4] 我写的是 1，对不对？"
+        )
+        self.assertTrue(single.complete)
+        self.assertEqual(single.data["first_mismatch"],
+                         {"index": 4, "submitted": 1, "expected": 2})
+        self.assertIn("最长相等前后缀", single.text)
+        self.assertNotIn("掌握度", single.text)
+
+        single_ok = checkpoint_review_from_message(
+            "模式串 P=ABABA，next[2]=1，对不对？"
+        )
+        self.assertTrue(single_ok.complete)
+        self.assertIsNone(single_ok.data["first_mismatch"])
+
+    def test_hash_probe_checkpoint_review_locates_first_conflict(self):
+        check = hash_probe_check_from_message(
+            "哈希表长度 11，散列函数 H(key)=key mod 11，依次插入 22、33、44，"
+            "用线性探测。我写的下标是 [0, 1, 2]，请核对。"
+        )
+        self.assertIsNotNone(check)
+        self.assertEqual(check.size, 11)
+        self.assertEqual(check.keys, (22, 33, 44))
+        self.assertEqual(check.expected, (0, 1, 2))
+        self.assertEqual(check.paths[1], (0, 1))
+        self.assertTrue(check.complete)
+
+        matched = checkpoint_review_from_message(
+            "哈希表长度 11，依次插入 22、33、44，用线性探测。我写的下标是 [0, 1, 2]，请核对。"
+        )
+        self.assertTrue(matched.complete)
+        self.assertIn("逐项一致", matched.text)
+        self.assertIsNone(matched.data["first_mismatch"])
+
+        mismatch = checkpoint_review_from_message(
+            "哈希表长度 11，依次插入 22、33、44，用线性探测。我写的下标是 [0, 2, 2]，哪里错了？"
+        )
+        self.assertTrue(mismatch.complete)
+        self.assertIn("关键字 33", mismatch.text)
+        self.assertIn("0→1", mismatch.text)
+        self.assertEqual(mismatch.data["first_mismatch"],
+                         {"key": 33, "submitted": 2, "expected": 1})
+
+        single = checkpoint_review_from_message(
+            "哈希表长度 11，依次插入 22、33、44，用线性探测。"
+            "关键字 44 的位置我写的是 3，对不对？"
+        )
+        self.assertTrue(single.complete)
+        self.assertEqual(single.data["first_mismatch"],
+                         {"key": 44, "submitted": 3, "expected": 2})
+
+    def test_checkpoint_review_asks_for_missing_data_without_guessing(self):
+        kmp = checkpoint_review_from_message(
+            "帮我核对 KMP 的 next 数组，我写的是 [0, 1, 1]，不对吗？"
+        )
+        self.assertFalse(kmp.complete)
+        self.assertIn("模式串 P", kmp.text)
+        self.assertIn("不会猜", kmp.text)
+
+        hashed = checkpoint_review_from_message(
+            "哈希线性探测，我写的下标是 [0, 1, 2]，请核对。"
+        )
+        self.assertFalse(hashed.complete)
+        self.assertIn("哈希表长度", hashed.text)
+        self.assertIn("关键字序列", hashed.text)
+        self.assertNotIn("推导", hashed.text)
+
+        self.assertIsNone(checkpoint_review_from_message("解释一下 KMP 的 next 数组怎么求。"))
+        self.assertIsNone(checkpoint_review_from_message("哈希线性探测怎么做？"))
+        self.assertIsNone(checkpoint_review_from_message(
+            "哈希表长度 11，依次插入 22、33、44，用二次探测。我写的下标是 0,1,2，请核对。"
+        ))
+
+    async def test_kmp_checkpoint_review_finishes_without_model(self):
+        runtime = await self.runtime([])
+        accepted = await self.accept(
+            runtime, "p4-kmp-check",
+            "模式串 P=ABABA，我写的 next 数组是 [0, 1, 1, 1, 3]，请核对错在哪。",
+        )
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("next[4]", done.result["text"])
+        self.assertIn("复算应为 2", done.result["text"])
+        self.assertEqual(self.coordinator.payloads, [])
+        artifact = next(item for item in done.artifacts if item.type == "teaching_response")
+        self.assertEqual(artifact.data["checkpoint_review"], "kmp_next")
+        self.assertFalse(artifact.data["recorded_grade"])
+
+    async def test_hash_checkpoint_review_finishes_without_model(self):
+        runtime = await self.runtime([])
+        accepted = await self.accept(
+            runtime, "p4-hash-check",
+            "哈希表长度 11，依次插入 22、33、44，用线性探测。我写的下标是 [0, 2, 2]，请核对。",
+        )
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("关键字 33", done.result["text"])
+        self.assertIn("复算应为 1", done.result["text"])
+        self.assertEqual(self.coordinator.payloads, [])
+
+    async def test_checkpoint_review_missing_data_finishes_with_question(self):
+        runtime = await self.runtime([])
+        accepted = await self.accept(
+            runtime, "p4-checkpoint-missing",
+            "哈希线性探测，我写的下标是 [0, 1, 2]，请核对。",
+        )
+        done = await runtime.run_turn(accepted.turn_id, owner="p4-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        self.assertIn("哈希表长度", done.result["text"])
+        self.assertIn("关键字序列", done.result["text"])
+        self.assertEqual(self.coordinator.payloads, [])
