@@ -2,7 +2,7 @@
 from collections import deque
 from random import Random
 
-from app.services.learning_section_rules import _make, _random_graph
+from app.services.learning_section_rules import _distinct, _index, _make, _random_graph
 
 
 FOREST_CAPABILITY = "tree.forest.traversal"
@@ -41,16 +41,32 @@ def forest_instance(seed, difficulty):
     if len(roots) == 1:
         roots_reversed = " ".join([a, *traverse(children[a][::-1], True)])
     order = "、".join(f"{node} 的孩子从左到右为 {'、'.join(kids)}" for node, kids in children.items() if kids)
-    correct = f"{pre} / {post}"
+    ask = "both" if _index(f"forest.ask:{seed}", 2) == 0 else "pre"
+    if ask == "pre":
+        correct = pre
+        distractors = _distinct(correct, [post, roots_reversed, " ".join(reversed(pre.split()))], 3)
+        question = (
+            f"根结点从左到右为 {'、'.join(roots)}。{order}，其余为叶子。"
+            "按从左到右遍历，森林的先根序列是什么？（森林依次处理每棵树。）"
+        )
+        explanation = f"先根时先访问根再遍历孩子，结果是 {pre}。"
+        instance = {"roots": roots, "children": children, "ask": ask}
+    else:
+        correct = f"{pre} / {post}"
+        distractors = [f"{post} / {pre}", f"{pre} / {pre}", f"{roots_reversed} / {post}"]
+        question = (
+            f"根结点从左到右为 {'、'.join(roots)}。{order}，其余为叶子。"
+            "按从左到右遍历，先根序列和后根序列分别是什么？（森林依次处理每棵树。）"
+        )
+        explanation = (
+            f"先根时先访问根再遍历孩子，结果是 {pre}。后根等孩子都访问完才访问根，结果是 {post}。"
+            "转为左孩子右兄弟表示后，分别对应二叉树的先序和中序。"
+        )
+        instance = {"roots": roots, "children": children, "ask": ask}
     return _make(
-        FOREST_RULE, FOREST_CAPABILITY,
-        f"根结点从左到右为 {'、'.join(roots)}。{order}，其余为叶子。"
-        "按从左到右遍历，先根序列和后根序列分别是什么？（森林依次处理每棵树。）",
-        correct, [f"{post} / {pre}", f"{pre} / {pre}", f"{roots_reversed} / {post}"],
-        f"先根时先访问根再遍历孩子，结果是 {pre}。后根等孩子都访问完才访问根，结果是 {post}。"
-        "转为左孩子右兄弟表示后，分别对应二叉树的先序和中序。",
+        FOREST_RULE, FOREST_CAPABILITY, question, correct, distractors, explanation,
         "从左到右处理每棵树。区分访问根的时机，先根在孩子之前，后根在孩子之后。",
-        {"roots": roots, "children": children}, difficulty, seed,
+        instance, difficulty, seed,
     )
 
 
@@ -102,21 +118,37 @@ def shortest_instance(seed, difficulty):
 
     path_text = as_text(path)
     edge_count = len(path) - 1
-    correct = f"{path_text}，{edge_count} 条边"
-    distractors = [f"{as_text(other)}，{len(other) - 1} 条边" for other in alternatives[:2]]
-    distractors.append(f"{path_text}，{edge_count + 1} 条边")
-    distractors.append(f"{as_text(alternatives[0])}，{edge_count} 条边")
-    if distractors[-1] in distractors[:-1]:
-        distractors[-1] = f"{as_text(path[::-1])}，{edge_count} 条边"
+    ask = "path" if _index(f"shortest.ask:{seed}", 2) == 0 else "distance"
+    if ask == "distance":
+        correct = str(edge_count)
+        distractors = _distinct(correct, [str(edge_count - 1), str(edge_count + 1),
+                                          str(len(path)), str(len(edges))], 3)
+        question = (
+            f"无权无向图的边为 {'、'.join(f'{a}–{b}' for a, b in edges)}。从 {start} 做 BFS，"
+            f"按编号升序处理邻点。从 {start} 到 {target} 的最短路径长度（边数）是（ ）。"
+        )
+        explanation = f"BFS 首次发现 {target} 的层数就是最短边数；前驱链为 {path_text}，共 {edge_count} 条边。"
+        instance = {"edges": edges, "start": start, "target": target, "ask": ask}
+    else:
+        correct = f"{path_text}，{edge_count} 条边"
+        distractors = [f"{as_text(other)}，{len(other) - 1} 条边" for other in alternatives[:2]]
+        distractors.append(f"{path_text}，{edge_count + 1} 条边")
+        distractors.append(f"{as_text(alternatives[0])}，{edge_count} 条边")
+        if distractors[-1] in distractors[:-1]:
+            distractors[-1] = f"{as_text(path[::-1])}，{edge_count} 条边"
+        question = (
+            f"无权无向图的边为 {'、'.join(f'{a}–{b}' for a, b in edges)}。从 {start} 做 BFS，"
+            f"按编号升序处理邻点，首次入队时记录前驱。从 {start} 到 {target} 的前驱链还原出的最短路径及边数是什么？"
+        )
+        explanation = (
+            f"首次发现时记录前驱。从 {target} 沿前驱回到 {start}，然后反转得到 {path_text}。"
+            f"路径长按边计，是 {edge_count}，不用访问序列代替前驱链。"
+        )
+        instance = {"edges": edges, "start": start, "target": target, "ask": ask}
     return _make(
-        SHORTEST_RULE, SHORTEST_CAPABILITY,
-        f"无权无向图的边为 {'、'.join(f'{a}–{b}' for a, b in edges)}。从 {start} 做 BFS，"
-        f"按编号升序处理邻点，首次入队时记录前驱。从 {start} 到 {target} 的前驱链还原出的最短路径及边数是什么？",
-        correct, distractors[:3],
-        f"首次发现时记录前驱。从 {target} 沿前驱回到 {start}，然后反转得到 {path_text}。"
-        f"路径长按边计，是 {edge_count}，不用访问序列代替前驱链。",
+        SHORTEST_RULE, SHORTEST_CAPABILITY, question, correct, distractors[:3], explanation,
         "先按层记录每个点第一次从哪里进入队列，再从目标沿前驱倒推，最后反转。",
-        {"edges": edges, "start": start, "target": target}, difficulty, seed,
+        instance, difficulty, seed,
     )
 
 

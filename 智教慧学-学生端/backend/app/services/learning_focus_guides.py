@@ -245,6 +245,8 @@ def study_review_topic(question: dict, answer: str) -> str | None:
     if rule_id == STUDY_ATTEMPT_RULES["circular_queue"]:
         return "circular_count" if instance["ask"] == "count" else "circular_index"
     if rule_id == STUDY_ATTEMPT_RULES["kmp"]:
+        if instance.get("ask") == "entry":
+            return "kmp_index"
         lengths = [0] + [value - 1 for value in instance["next"][1:]]
         without_offset = " ".join(str(value) for value in lengths)
         return "kmp_index" if displayed == without_offset else "kmp_border"

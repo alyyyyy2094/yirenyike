@@ -321,6 +321,21 @@ def _queue_issue(content, answer, instance):
 def _kmp_issue(content, answer, instance):
     selected = _choice(content, answer)
     expected = _kmp_next(instance["pattern"])
+    if instance.get("ask") == "entry":
+        position = int(instance["position"])
+        target = expected[position - 1]
+        chosen = int(selected)
+        if chosen == target:
+            return None
+        hint = (
+            "先截出 P[1..j-1]，找最长相等的真前缀与真后缀，再按教材口径换算。"
+            if position > 1 else "教材约定 next[1]=0，先核对起算下标。"
+        )
+        return CheckpointIssue(
+            f"next[{position}]", "offset" if position == 1 else "border",
+            f"你选的 next[{position}] 是 {chosen}，复算应为 {target}。",
+            hint, selected, position, target,
+        )
     if list(map(int, _choice(content, content["question_answer"]).split())) != expected:
         raise ValueError("冻结 next 参考值不一致")
     try:
@@ -495,12 +510,14 @@ def checkpoint_issue(content, answer):
     try:
         instance = content["source"]["instance"]
         if skill := content.get("checkpoint_skill"):
-            _, label, expected, hint = focused_check(method, instance, skill)
-            chosen = int(answer)
-            if str(expected) == content["question_answer"] and chosen != expected:
-                return CheckpointIssue(label, skill, f"你填的「{label}」是 {chosen}，与题面复算不一致。",
-                                       hint, str(chosen), expected=expected)
-            return None
+            focused = focused_check(method, instance, skill)
+            if focused is not None:
+                _, label, expected, hint = focused
+                chosen = int(answer)
+                if str(expected) == content["question_answer"] and chosen != expected:
+                    return CheckpointIssue(label, skill, f"你填的「{label}」是 {chosen}，与题面复算不一致。",
+                                           hint, str(chosen), expected=expected)
+                return None
         return functions[method](content, answer, instance)
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         # 题面、答案或规则实例缺失时，旧回执仍可读，具体错因不参与判定。

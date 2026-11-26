@@ -1494,8 +1494,12 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                 resource = self.session.get(LearningResource, self.session.get(LearningAttempt, attempt_id).resource_id)
                 content = resource.content
                 if method == "kmp_next":
-                    lengths = " ".join(["0", *(str(value - 1) for value in content["source"]["instance"]["next"][1:])])
-                    wrong = next(key for key, value in content["question_options"].items() if value == lengths)
+                    instance = content["source"]["instance"]
+                    if instance.get("ask") == "entry":
+                        wrong = next(key for key in "ABCD" if key != content["question_answer"])
+                    else:
+                        lengths = " ".join(["0", *(str(value - 1) for value in instance["next"][1:])])
+                        wrong = next(key for key, value in content["question_options"].items() if value == lengths)
                 else:
                     parts = content["question_answer"].split(",")
                     parts[0] = "9" if parts[0] != "9" else "8"
@@ -2149,8 +2153,11 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                     wrong = ",".join(values)
                     expected = "circular_index"
                 else:
-                    lengths = " ".join(["0", *(str(value - 1) for value in instance["next"][1:])])
-                    wrong = next(key for key, option in resource["question_options"].items() if option == lengths)
+                    if instance.get("ask") == "entry":
+                        wrong = next(key for key in "ABCD" if key != resource["question_answer"])
+                    else:
+                        lengths = " ".join(["0", *(str(value - 1) for value in instance["next"][1:])])
+                        wrong = next(key for key, option in resource["question_options"].items() if option == lengths)
                     expected = "kmp_index"
                 result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=wrong))
                 review = result["diagnosis"]["study_point"]
