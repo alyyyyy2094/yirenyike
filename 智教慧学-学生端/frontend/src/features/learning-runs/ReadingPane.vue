@@ -12,7 +12,7 @@ import LearningPrediction from './LearningPrediction.vue'
 const props = defineProps<{
   body: string; label: string; disabled: boolean; example?: ActivityContent['worked_example']
   guide?: ActivityContent['public_guide']; studyPoints?: ActivityContent['study_points']
-  reading?: ActivityContent['reading_guide']; review?: boolean
+  reading?: ActivityContent['reading_guide']; check?: ActivityContent['reading_check']; review?: boolean
 }>()
 const emit = defineEmits<{ acknowledge: []; askReading: [id: string, label: string] }>()
 const highlighted = ref('')
@@ -88,6 +88,7 @@ function paragraphPreview(body: string) {
       <p v-if="highlighted" aria-live="polite">{{ highlighted }}：{{ example.paths[highlighted].split('').join(' → ') }}，编码是 {{ example.paths[highlighted] }}。</p>
     </div>
     <LearningToolPanel v-if="example && !review" initial-algorithm="huffman" />
+    <LearningPrediction v-if="check && !review" :check="check" label="读完自检" />
     <slot />
     <div v-if="!review" class="ws-actions">
       <button class="ws-btn primary" :disabled="disabled" @click="emit('acknowledge')">{{ label }}</button>

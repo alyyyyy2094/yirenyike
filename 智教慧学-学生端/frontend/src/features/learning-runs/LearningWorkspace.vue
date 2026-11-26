@@ -278,7 +278,8 @@ onBeforeUnmount(() => {
         <div v-if="currentRun || !requestedTask" class="conversation-grid">
           <section class="conversation-thread" aria-label="学习对话">
             <div v-if="currentRun" class="conversation-activity">
-              <ActivityWorkspace @ask-reading="(activityId, focusId, label) => runtimeChatPanel?.quoteReading(activityId, focusId, label)" />
+              <ActivityWorkspace @ask-reading="(activityId, focusId, label) => runtimeChatPanel?.quoteReading(activityId, focusId, label)"
+            @review-reading="showActivityReview" />
             </div>
             <GoalCard v-if="!currentRun && goalSession?.plan" mode="confirm" conversation />
           </section>

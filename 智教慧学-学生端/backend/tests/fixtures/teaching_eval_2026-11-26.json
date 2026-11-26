@@ -1,0 +1,15 @@
+{
+  "schema_version": "teaching-eval/1.0.0",
+  "created_at": "2026-11-26",
+  "boundary": "教学效果评测骨架：场景与评分口径，不调用模型；真实记录由外部脚本或人工填入。",
+  "cases": [
+    {"id": "bfs-marking", "tags": ["graph", "bfs"], "prompt": "我总把 BFS 的入队标记和出队标记弄混，带我弄明白。", "max_hint_calls": 1, "required": ["independent", "transfer"]},
+    {"id": "circular-wrap", "tags": ["queue"], "prompt": "循环队列容量 5，入队、出队几次后 front/rear 怎么回绕？", "max_hint_calls": 1, "required": ["independent"]},
+    {"id": "quick-equal", "tags": ["sort"], "prompt": "快排划分时等于枢轴的元素应该停在哪边？", "max_hint_calls": 1, "required": ["independent", "transfer"]},
+    {"id": "kmp-next", "tags": ["string"], "prompt": "帮我手推 KMP 的 next 数组，不要直接给答案。", "max_hint_calls": 1, "required": ["independent"]},
+    {"id": "tree-inorder", "tags": ["tree"], "prompt": "二叉树中序遍历，我总是漏掉空子树返回。", "max_hint_calls": 1, "required": ["independent", "delayed"]},
+    {"id": "dijkstra-relax", "tags": ["graph", "shortest_path"], "prompt": "Dijkstra 什么时候更新距离，什么时候不更新？", "max_hint_calls": 1, "required": ["independent"]},
+    {"id": "stack-sequence", "tags": ["stack"], "prompt": "这个入栈出栈序列合法吗？先别告诉我答案。", "max_hint_calls": 1, "required": ["independent", "transfer"]},
+    {"id": "huffman-wpl", "tags": ["tree", "huffman"], "prompt": "哈夫曼树 WPL 怎么算，能不能先让我自己算一遍？", "max_hint_calls": 1, "required": ["independent", "delayed"]}
+  ]
+}

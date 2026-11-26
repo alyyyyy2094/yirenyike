@@ -12,8 +12,8 @@ from app.models.consolidation import ReviewItem, UserPreference
 from app.models.daily import DailyProfile
 from app.models.learning_receipt import LearningReviewExposure
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis,
-                                     LearningCatalog, LearningResource, LearnerCourseState, LearningRun,
-                                     LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
+                                     LearningCatalog, LearningResource, LearnerCourseState, LearningGoalContract,
+                                     LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
                                      LearningDiscussionTurn, LearningTopic)
 from app.schemas.learning_run import CreateRun, ControlRun, RunCommand
 from app.schemas.learning_target import TargetCandidate, TargetReadiness, TargetResolution
@@ -70,7 +70,7 @@ class GeneralTaskTests(unittest.IsolatedAsyncioTestCase):
         models = (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, Student, Course, KgGraph,
                   Question, ExerciseRecord, UserPreference, StudentKnowledgeMastery, StudentCourseMastery, ReviewItem,
                   DailyProfile, LearningCatalog, LearningResource, LearnerCourseState,
-                  LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
+                  LearningGoalContract, LearningRun, LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
                   LearningDiscussionTurn, LearningTopic, LearningReviewExposure)
         for model in models:
             model.__table__.create(self.engine)

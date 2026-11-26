@@ -50,6 +50,28 @@ class LearnerCourseState(Base):
     personalization = Column(Boolean, nullable=False, default=True)
 
 
+class LearningGoalContract(Base):
+    """已确认目标的合同、锚点和只读路线；任务只引用合同和当前锚点。"""
+
+    __tablename__ = "learning_goal_contracts"
+    id = Column(String(64), primary_key=True)
+    stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False, index=True)
+    course_id = Column(BigInteger, ForeignKey("courses.course_id", ondelete="CASCADE"), nullable=False, index=True)
+    goal_id = Column(String(80), nullable=False)
+    version = Column(Integer, nullable=False)
+    status = Column(String(20), nullable=False, default="confirmed")
+    outcome = Column(Text, nullable=False)
+    contract = Column(JSON, nullable=False)
+    anchors = Column(JSON, nullable=False)
+    route = Column(JSON, nullable=False)
+    created_at = Column(DateTime, nullable=False, server_default=func.now())
+    updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+    __table_args__ = (
+        UniqueConstraint("stu_id", "goal_id", "version", name="uq_learning_goal_contract_version"),
+        Index("ix_learning_goal_contracts_owner", "stu_id", "course_id", "updated_at"),
+    )
+
+
 class LearningRun(Base):
     __tablename__ = "learning_runs"
     id = Column(String(64), primary_key=True)
@@ -65,6 +87,10 @@ class LearningRun(Base):
     kg_id = Column(BigInteger, nullable=False)
     node_name = Column(String(128), nullable=False)
     node_uid = Column(String(160), nullable=False)
+    goal_contract_id = Column(
+        String(64), ForeignKey("learning_goal_contracts.id", ondelete="SET NULL"), nullable=True, index=True,
+    )
+    goal_anchor_id = Column(String(64), nullable=True)
     planning_requests = Column(Integer, nullable=False, default=0)
     agent_policy = Column(JSON, nullable=True)
     planning_started_at = Column(DateTime, nullable=True)

@@ -19,6 +19,7 @@ const trace = computed(() => exercise.value?.form === 'circular_trace' ? exercis
 const treeOrder = computed(() => exercise.value?.form === 'tree_order')
 const integerFields = computed(() => props.content.field_input === 'integer')
 const verification = computed(() => props.content.quick_partition_verification)
+const evidence = computed(() => props.content.verification_evidence)
 const partitionArray = computed(() => props.content.quick_partition_practice ?? verification.value)
 const reasonField = computed(() => {
   const labels = props.content.answer_fields
@@ -55,6 +56,7 @@ function submit() {
       <LearningPrediction :check="content.practice_warmup" label="热身自测" />
     </details>
     <p class="question">{{ partitionArray?.instructions ?? content.question_description }}</p>
+    <p v-if="props.verification && evidence" class="ws-note">本次证据：{{ evidence.label }}</p>
     <div v-if="partitionArray" class="partition-array">
       <table aria-label="一趟划分的初始数组">
         <tbody>

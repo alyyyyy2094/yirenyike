@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { enterReviewRecall, submitReviewRecall, type RecallQuestion, type RecallReceipt, type ReviewItem } from '@/api/consolidation'
 import { accountSnapshot, isCurrentAccount } from '@/utils/accountSession'
 import { formatUtcDate } from '@/utils/datetime'
@@ -9,8 +9,14 @@ const emit = defineEmits<{ done: [] }>()
 const question = ref<RecallQuestion>()
 const receipt = ref<RecallReceipt>()
 const choice = ref('')
+const fields = ref<Record<string, string>>({})
 const busy = ref(false)
 const error = ref('')
+const hasOptions = computed(() => Object.keys(question.value?.options || {}).length > 0)
+const answer = computed(() => hasOptions.value ? choice.value
+  : (question.value?.answer_fields || []).map(label => fields.value[label]?.trim() || '').join(','))
+const valid = computed(() => hasOptions.value ? Boolean(choice.value)
+  : Boolean(question.value?.answer_fields?.length) && (question.value?.answer_fields || []).every(label => fields.value[label]?.trim()))
 
 async function act(submit = false) {
   if (busy.value) return
@@ -19,11 +25,15 @@ async function act(submit = false) {
   try {
     const account = accountSnapshot()
     if (submit && question.value) {
-      const response = await submitReviewRecall(item.id, question.value.attempt_id, choice.value)
+      const response = await submitReviewRecall(item.id, question.value.attempt_id, answer.value)
       if (isCurrentAccount(account)) receipt.value = response
     } else {
       const response = await enterReviewRecall(item.id)
-      if (isCurrentAccount(account)) question.value = response
+      if (isCurrentAccount(account)) {
+        question.value = response
+        choice.value = ''
+        fields.value = {}
+      }
     }
   } catch (err) {
     const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
@@ -47,14 +57,22 @@ async function act(submit = false) {
       <button class="aly-btn" @click="emit('done')">完成</button>
     </div>
     <form v-else-if="question" @submit.prevent="act(true)">
-      <fieldset>
+      <fieldset v-if="hasOptions">
         <legend>{{ question.question }}</legend>
         <label v-for="(text, key) in question.options" :key="key">
           <input v-model="choice" type="radio" :name="`recall-${item.id}`" :value="key" :disabled="busy" />
           {{ text }}
         </label>
       </fieldset>
-      <button class="aly-btn" :disabled="!choice || busy">提交复习答案</button>
+      <fieldset v-else-if="question.answer_fields?.length" class="recall-fields">
+        <legend>{{ question.question }}</legend>
+        <label v-for="label in question.answer_fields" :key="label">
+          {{ label }}
+          <input v-model="fields[label]" type="text" :inputmode="question.field_input === 'integer' ? 'numeric' : 'text'"
+            :maxlength="question.field_input === 'integer' ? 2 : 16" autocomplete="off" :disabled="busy" />
+        </label>
+      </fieldset>
+      <button class="aly-btn" :disabled="!valid || busy">提交复习答案</button>
     </form>
     <button v-else class="aly-btn" :disabled="busy" @click="act()">开始独立复习</button>
   </article>

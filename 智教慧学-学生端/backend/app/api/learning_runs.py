@@ -8,7 +8,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.course import Course
 from app.models.kg_graph import KgGraph
-from app.models.learning_run import LearningTopic
+from app.models.learning_run import LearningGoalContract, LearningTopic
 from app.schemas.learning_run import CreateRun, ControlRun, RunBody, RunCommand, SubmitAttempt, ResolveGoal, ResolveRunSource
 from app.schemas.learning_goal import ConfirmGoal, MessageGoalSession, StartGoalSession, UnderstandGoal
 from app.schemas.learning_target import ResolveTarget
@@ -255,6 +255,34 @@ async def confirmed_goal_route(session_id: str, version: int = Query(ge=1),
                                user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     from app.services.learning_confirmed_goal import route_for_version
     return await route_for_version(db, user["id"], session_id, version)
+
+
+@router.get("/goals/contracts/{goal_id}")
+async def read_goal_contract(goal_id: str, version: int = Query(ge=1),
+                             user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """读取本人已确认目标的合同、锚点和路线；只读，不创建任务。"""
+    from app.services.learning_goal_contract_service import LearningGoalContractService
+    row = (await db.execute(select(LearningGoalContract).where(
+        LearningGoalContract.stu_id == user["id"],
+        LearningGoalContract.goal_id == goal_id,
+        LearningGoalContract.version == version,
+    ))).scalars().first()
+    if row is None:
+        raise HTTPException(404, "目标合同不存在或不可访问")
+    return LearningGoalContractService.public(row)
+
+
+@router.post("/goals/contracts/{goal_id}/route-proposal")
+async def propose_goal_route(goal_id: str, version: int = Query(ge=1),
+                             user=Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """按本人弱点和合同锚点生成只读路线草案；不创建任务。"""
+    from app.services.learning_route_planner import LearningRoutePlannerService
+    try:
+        return await LearningRoutePlannerService().propose_for_contract(
+            db, user["id"], goal_id, version,
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from None
 
 
 @router.post("/targets/resolve")

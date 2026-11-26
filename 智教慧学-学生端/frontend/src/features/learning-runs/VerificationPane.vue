@@ -7,7 +7,7 @@ defineProps<{ activity: LearningActivity; content: ActivityContent; disabled: bo
 
 <template>
   <div class="verification-pane">
-    <p v-if="!conversation" class="ws-note">独立验证：本题不计帮助，答错或使用提示会自动换新变式；通过后仍需完成所需题数。</p>
+    <p v-if="!conversation" class="ws-note">独立验证：本题是两项证据之一；答错或使用提示会替换这一项，已通过的另一项保留。</p>
     <PracticePane :activity="activity" :content="content" :disabled="disabled" :conversation="conversation" :verification="!conversation" />
   </div>
 </template>

@@ -18,7 +18,11 @@ import { formatUtcDateTime } from '@/utils/datetime'
 
 const ws = useLearningWorkspaceContext()
 const props = defineProps<{ conversation?: boolean }>()
-const emit = defineEmits<{ askCheckpoint: []; askReading: [activityId: string, focusId: string, label: string] }>()
+const emit = defineEmits<{
+  askCheckpoint: []
+  askReading: [activityId: string, focusId: string, label: string]
+  reviewReading: [activityId: string]
+}>()
 const {
   currentRun, currentActivity, view, busy, resultLoading, pendingEffects,
   lastResult, resultActivity, diagnosisFocusText, modeLabels, checkCount,
@@ -43,11 +47,15 @@ const reviewRequested = ref(false)
 const openResult = ref<string>()
 const quickPartitionFeedback = computed(() => resultActivity.value?.checkpoint_method === 'quick_partition'
   && Boolean(lastResult.value?.diagnosis?.checkpoint_deviation))
-const quickVerificationReview = computed(() => lastResult.value?.diagnosis?.quick_verification_review)
-const retrySameVerification = computed(() => Boolean(quickVerificationReview.value && currentActivity.value?.quick_verification_form
-  && currentActivity.value.quick_verification_form === resultActivity.value?.quick_verification_form))
+const verificationChecks = computed(() => currentRun.value?.verification_checks ?? currentRun.value?.quick_partition_checks)
+const verificationReview = computed(() => lastResult.value?.diagnosis?.verification_review
+  ?? lastResult.value?.diagnosis?.quick_verification_review)
+const currentForm = computed(() => currentActivity.value?.verification_form ?? currentActivity.value?.quick_verification_form)
+const resultForm = computed(() => resultActivity.value?.verification_form ?? resultActivity.value?.quick_verification_form)
+const retrySameVerification = computed(() => Boolean(verificationReview.value && currentForm.value
+  && currentForm.value === resultForm.value))
 const retestText = computed(() => {
-  const retest = currentRun.value?.quick_partition_checks?.retest
+  const retest = verificationChecks.value?.retest
   if (!retest) return ''
   if ('due_at' in retest) return retest.status === 'due' ? '已到期，可以开始' : `${formatUtcDateTime(retest.due_at)} 后可开始`
   return retest.status === 'passed' ? '已独立答对新题' : '首轮新题还需巩固'
@@ -89,6 +97,8 @@ watch(() => ws.lastResult.value, async value => {
 })
 
 const activityStatus: Record<string, string> = { completed: '已完成', replaced: '已换题', in_progress: '当前活动', pending: '待完成' }
+const lastReading = computed(() => currentRun.value?.activities
+  .filter(item => item.mode === 'learn' && item.status === 'completed').slice(-1)[0])
 </script>
 
 <template>
@@ -148,9 +158,9 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <h2>{{ currentRun.status === 'completed' ? (currentRun.completion_policy.completion_mode === 'learned' ? '本次学习完成' : '本次范围独立验证通过') : '本次任务已结束' }}</h2>
         <p v-if="currentRun.status === 'ended'">已保留这次的学习和作答记录；未完成的活动不会计为完成。</p>
         <p v-else-if="currentRun.completion_policy.completion_mode === 'learned'">已完成安排的阅读或练习，本次不计独立验证通过。</p>
-        <dl v-if="currentRun.quick_partition_checks" class="learning-outcome">
+        <dl v-if="verificationChecks" class="learning-outcome">
           <dt>本次独立验证</dt>
-          <dd v-for="check in currentRun.quick_partition_checks.checks" :key="check.form">
+          <dd v-for="check in verificationChecks.checks" :key="check.form">
             {{ check.label }} · {{ check.passed ? (check.first_pass ? '首次独立通过' : '用新题独立通过') : '还待验证' }}
           </dd>
           <template v-if="retestText">
@@ -199,12 +209,15 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         你填的是 {{ lastResult.diagnosis.checkpoint_deviation.chosen }}，应为 {{ lastResult.diagnosis.checkpoint_deviation.expected }}。
       </p>
       <p v-if="quickPartitionFeedback">{{ lastResult.diagnosis?.method }}</p>
-      <div v-if="quickVerificationReview" :key="lastResult.receipt.id">
-        <p class="ws-note">还需要用新题独立验证「{{ quickVerificationReview.missing }}」。</p>
-        <details class="conversation-result-details">
+      <div v-if="verificationReview" :key="lastResult.receipt.id">
+        <p class="ws-note">还需要用新题独立验证「{{ verificationReview.missing }}」。</p>
+        <details v-if="verificationReview.practice" class="conversation-result-details">
           <summary>先回看并练一步</summary>
-          <LearningPrediction :check="quickVerificationReview.practice" label="补练" />
+          <LearningPrediction :check="verificationReview.practice" label="补练" />
         </details>
+        <p v-else-if="verificationReview.expected" class="ws-muted">
+          正确答案：{{ verificationReview.expected }}；你的答案：{{ verificationReview.chosen || '—' }}。
+        </p>
       </div>
       <CheckpointPractice v-if="quickPartitionFeedback && currentRun?.status === 'active' && resultActivity?.mode === 'practice'
         && lastResult.receipt.status === 'synced'" :key="lastResult.receipt.id"
@@ -250,6 +263,8 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <button v-if="currentRun?.status === 'active' && currentActivity && !pendingEffects.length" class="ws-btn" :class="{ primary: !lastResult.canRetryPractice && !showInlineQuiz }" :disabled="disabled" @click="continueActivity">
           {{ retrySameVerification ? '用新题重试这一项' : currentActivity.mode === 'independent_check' ? (showInlineQuiz ? '直接去验证' : '继续独立验证') : currentActivity.mode === 'practice' ? '进入下一题练习' : '进入下一活动' }}
         </button>
+        <button v-if="lastReading && lastResult.receipt.correct === false" :disabled="disabled"
+          @click="emit('reviewReading', lastReading.id)">回看对应阅读</button>
         <button v-if="!resultActivity?.diagnostic_check && !resultActivity?.checkpoint_method && lastResult.receipt.correct === false && resultActivity?.answer_format !== 'fields'" :disabled="disabled" @click="openDiagnosis(lastResult.receipt.id)">查看作答诊断</button>
         <button v-if="lastResult.receipt.status === 'synced' && resultActivity && resultActivity.answer_format !== 'fields'"
           @click="openTutoring(resultActivity.id)"><MessageCircle :size="14" />问 AI</button>
@@ -273,6 +288,7 @@ const activityStatus: Record<string, string> = { completed: '已完成', replace
         <ReadingPane v-if="view.content.body" :key="view.activityId" :body="view.content.body"
           :example="view.content.worked_example" :guide="view.content.public_guide" :study-points="view.content.study_points"
           :reading="view.content.reading_guide"
+          :check="view.content.reading_check"
           :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter"
           @ask-reading="(id, label) => emit('askReading', view!.activityId, id, label)">
           <BfsActivitySupport v-if="isBfsTask && currentActivity.mode === 'learn'" />

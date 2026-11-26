@@ -745,6 +745,31 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((run["status"], run["phase"], run["independent_passed"]), ("completed", "verified", 2))
         self.assertIsNone((await self.route(session))["next_step"])
 
+    async def test_generic_method_uses_two_evidence_checks(self):
+        self.load_textbook_snapshot()
+        session = await self.confirm(await self.goal("带我练希尔排序"))
+        step = (await self.route(session))["next_step"]
+        created = await self.req("runs", self.create_body(session, step))
+        self.assertEqual([row["mode"] for row in created["proposal"]["activities"]],
+                         ["learn", "practice", "independent_check", "independent_check"])
+        run = await self.adopt(created)
+        run = await self.ack((await self.enter(run))["run"])
+        run = await self.answer((await self.enter(run))["run"], method="shell_sort")
+        checks = run["verification_checks"]["checks"]
+        self.assertEqual([item["label"] for item in checks], ["完整推演", "关键结果迁移"])
+        self.assertEqual(len({item["form"] for item in checks}), 2)
+        self.assertFalse(any(item["passed"] for item in checks))
+        run = await self.answer((await self.enter(run))["run"], method="shell_sort")
+        self.assertEqual([item["passed"] for item in run["verification_checks"]["checks"]], [True, False])
+        before = len(run["activities"])
+        run = await self.answer((await self.enter(run))["run"], wrong=True, method="shell_sort")
+        self.assertEqual([item["passed"] for item in run["verification_checks"]["checks"]], [True, False])
+        self.assertGreater(len(run["activities"]), before)
+        run = await self.answer((await self.enter(run))["run"], method="shell_sort")
+        self.assertEqual((run["status"], run["phase"]), ("completed", "verified"))
+        self.assertEqual([item["passed"] for item in run["verification_checks"]["checks"]], [True, True])
+        self.assertIsNotNone(run["verification_checks"]["retest"])
+
     async def test_colloquial_bfs_traversal_phrase_uses_bfs_reading_and_verification(self):
         """复现盲测原句：确认 6.3，阅读/练习/验证均为 BFS，而不是 6.5 Dijkstra。"""
 
@@ -821,7 +846,8 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
             pilot = content["external_exercise"]
             self.assertEqual(pilot["form"], form)
             self.assertNotIn(pilot["graph"]["edges"], graphs)
-            self.assertEqual(set(content), {"question_description", "question_options", "external_exercise"})
+            self.assertEqual(set(content), {"question_description", "question_options", "external_exercise",
+                                            "verification_evidence"})
             graphs.append(pilot["graph"]["edges"])
             order, steps = bfs_trace(pilot["graph"]["edges"], "1")
             expected = " → ".join(steps[2]["queue"]) if form == "queue_state" else " ".join(order)
