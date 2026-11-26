@@ -3,6 +3,7 @@ import { onMounted } from 'vue'
 import CourseStatusPanel from '@/features/study-plan/CourseStatusPanel.vue'
 import EvidenceSnapshotPanel from '@/features/study-plan/EvidenceSnapshotPanel.vue'
 import WeaknessProfilePanel from '@/features/study-plan/WeaknessProfilePanel.vue'
+import StrategyAttributionPanel from '@/features/study-plan/StrategyAttributionPanel.vue'
 import LearningMemoryPanel from '@/features/study-plan/LearningMemoryPanel.vue'
 import ContractRoutePanel from '@/features/study-plan/ContractRoutePanel.vue'
 import LearningSpineCard from '@/features/study-plan/LearningSpineCard.vue'
@@ -89,6 +90,7 @@ onMounted(async () => {
           @retry="loadEvidence"
         />
         <WeaknessProfilePanel :course-id="courseId" />
+        <StrategyAttributionPanel :course-id="courseId" />
         <ContractRoutePanel :course-id="courseId" />
         <LearningMemoryPanel :course-id="courseId" />
         <section class="aly-panel study-next">

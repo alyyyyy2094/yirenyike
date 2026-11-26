@@ -10,6 +10,27 @@ export type SpineActionKind = 'continue_task' | 'start_task' | 'review' | 'verif
 export type SpineNextKind = 'task' | 'review' | 'verify' | 'plan' | 'none'
 export type SpinePlanStatus = 'active' | 'draft' | 'none'
 
+export interface StrategyAttributionRow {
+  strategy: string
+  attempts: number
+  followup_attempts: number
+  followup_correct: number
+  independent_followup_correct: number
+  retention_reviews: number
+  retention_good: number
+  followup_accuracy: number | null
+  independent_followup_rate: number | null
+  retention_rate: number | null
+}
+
+export interface StrategyAttributionLongTerm {
+  course_id: number
+  window_days: number
+  sample_size: number
+  by_strategy: StrategyAttributionRow[]
+  note: string
+}
+
 export interface LearnerMasteryItem {
   node_name: string
   section_uid: string
@@ -286,6 +307,11 @@ export const personalizationApi = {
   strategyAttribution: (courseId: number) => request.get(
     '/learning/strategy-attribution', { params: { course_id: courseId }, timeout: 30000 },
   ),
+  strategyAttributionLongTerm: (courseId: number, windowDays = 30) =>
+    request.get<StrategyAttributionLongTerm>(
+      '/learning/strategy-attribution/long-term',
+      { params: { course_id: courseId, window_days: windowDays }, timeout: 30000 },
+    ),
   createWeaknessContest: (data: { course_id: number; weakness_id: string; reason: string }) =>
     request.post<WeaknessContest>('/learning/weakness-contests', data, { timeout: 30000 }),
   weaknessContests: (courseId: number) => request.get<{ course_id: number; items: WeaknessContest[]; total: number }>(
