@@ -30,10 +30,13 @@ const graphExercise = computed(() => exercise.value && 'graph' in exercise.value
 const partition = computed(() => record.value?.content?.quick_partition_practice
   ?? record.value?.content?.quick_partition_verification)
 
-async function choose(item: LearningActivity) {
+const readingFocus = ref<string>()
+
+async function choose(item: LearningActivity, focusId?: string) {
   if (!canReview(item)) return
   const request = ++requestId
   selection.value = item.id
+  readingFocus.value = focusId
   record.value = undefined
   loading.value = true
   error.value = ''
@@ -50,13 +53,13 @@ async function choose(item: LearningActivity) {
   }
 }
 
-function open(activityId?: string) {
+function open(activityId?: string, focusId?: string) {
   if (!dialog.value || dialog.value.open) return
   dialog.value.showModal()
   const reviewable = props.run.activities.filter(canReview)
   const initial = reviewable.find(item => item.id === activityId) ?? reviewable[reviewable.length - 1]
   if (initial) {
-    void choose(initial)
+    void choose(initial, initial.id === activityId ? focusId : undefined)
     void nextTick(() => steps.value?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
   }
 }
@@ -64,6 +67,7 @@ function open(activityId?: string) {
 function reset() {
   requestId += 1
   selection.value = ''
+  readingFocus.value = undefined
   record.value = undefined
   error.value = ''
   loading.value = false
@@ -102,9 +106,9 @@ defineExpose({ open })
         <p v-if="loading" class="ws-muted" role="status">正在读取这一步…</p>
         <div v-else-if="error">
           <p class="ws-note ws-danger" role="alert">{{ error }}</p>
-          <button v-if="selected" type="button" class="ws-btn" @click="choose(selected)">重新读取</button>
+          <button v-if="selected" type="button" class="ws-btn" @click="choose(selected, readingFocus)">重新读取</button>
         </div>
-        <ReadingPane v-else-if="record?.kind === 'reading'" :key="selection" review
+        <ReadingPane v-else-if="record?.kind === 'reading'" :key="selection" review :focus-id="readingFocus"
           :body="record.content.body ?? ''" :reading="record.content.reading_guide" :example="record.content.worked_example"
           :guide="record.content.public_guide" :study-points="record.content.study_points" label="" :disabled="false" />
         <div v-else-if="record?.kind === 'answer'">

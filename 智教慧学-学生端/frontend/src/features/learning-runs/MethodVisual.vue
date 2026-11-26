@@ -4,10 +4,10 @@ import type { LearningTreeDiagram } from '@/api/learningRuns'
 import type { MethodDetail, MethodDiagram } from '@/api/learningMethods'
 import LearningTree from './LearningTree.vue'
 
-const props = defineProps<{ detail: MethodDetail; compact?: boolean }>()
-const selectedStep = ref(0)
+const props = defineProps<{ detail: MethodDetail; compact?: boolean; initialStep?: number }>()
+const selectedStep = ref(props.initialStep ?? 0)
 
-watch(() => props.detail.method, () => { selectedStep.value = 0 })
+watch(() => props.detail.method, () => { selectedStep.value = props.initialStep ?? 0 })
 
 const activeDiagram = computed<MethodDiagram | null>(() => {
   const step = props.detail.steps[selectedStep.value] as Record<string, unknown> | undefined

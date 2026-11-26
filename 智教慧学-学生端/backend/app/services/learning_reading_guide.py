@@ -106,6 +106,43 @@ def reading_focus(guide: dict, focus_id: str) -> tuple[str, str] | None:
     return None
 
 
+def repair_reading_focus(guide: dict, method: str, skill: str, point: str = "") -> str | None:
+    """按已核对的操作找相符的教材段落或演示。没有可靠映射时回看整节。"""
+    quick_labels = {"high_stop": "右指针停位", "left_fill": "写回左侧", "pivot_index": "枢轴归位"}
+    for step in (guide.get("example") or {}).get("data", {}).get("steps", []):
+        if method == "quick_partition" and step.get("label") == quick_labels.get(skill):
+            return step["focus_id"]
+
+    terms = {
+        "discovery": ("入队时标记", "首次发现"), "queue": ("队尾", "先进先出"),
+        "circular_count": ("count", "元素个数"), "circular_index": ("取模", "回绕"),
+        "kmp_index": ("next[1]", "下标从 1"), "kmp_border": ("真前后缀", "最长相等"),
+        "tree_order": ("左根右", "根左右", "左右根"), "tree_trace": ("空子树", "回到父"),
+        "huffman_edges": ("左边记 0", "右边记 1"), "huffman_leaf": ("叶子", "叶结点"),
+        "bracket_close": ("栈空", "右括号多余"), "bracket_end": ("栈非空", "栈中还有"),
+    }.get(point)
+    if not terms:
+        terms = {
+            "hash_probe": ("回绕", "取模", "线性探测"), "circular_queue": ("回绕", "取模"),
+            "kmp_next": ("前后缀", "next"), "tree_order": ("遍历", "访问"),
+            "floyd": ("松弛", "中间点"), "prim": ("最小边", "未选集合"),
+        }.get(method, ())
+        if method == "circular_queue" and skill in ("front", "rear", "count"):
+            terms = (skill,)
+        if method == "kmp_next" and skill == "offset":
+            terms = ("next[1]", "下标从 1")
+        if method == "hash_probe" and skill == "collisions":
+            terms = ("冲突次数", "记一次冲突")
+    if not terms:
+        return None
+    visual_ids = guide.get("method_focus_ids") or []
+    visual_steps = (guide.get("method_visual") or {}).get("steps") or []
+    anchors = [(focus, " ".join(str(step.get(key, "")) for key in ("title", "label", "text", "description")))
+               for focus, step in zip(visual_ids, visual_steps)]
+    anchors.extend((item["id"], item["body"]) for name in ("steps", "paragraphs") for item in guide.get(name, []))
+    return next((focus for term in terms for focus, body in anchors if term.casefold() in body.casefold()), None)
+
+
 def quick_reading_answer(focus: dict, question: str) -> str | None:
     if ":example:" not in focus["focus_id"]:
         return None

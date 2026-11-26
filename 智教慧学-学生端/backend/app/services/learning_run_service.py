@@ -31,8 +31,8 @@ from app.services.learning_evidence import planning_facts
 from app.services.learning_general_resources import exposed_rule_variants, focused_verification_resources, prepare_general
 from app.services.learning_practice_warmups import practice_warmup
 from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS
-from app.services.learning_two_evidence import check_forms, evidence_of, review_after_miss
-from app.services.learning_reading_guide import reading_body, reading_guide
+from app.services.learning_two_evidence import check_forms, evidence_of, review_after_miss, variant_practice
+from app.services.learning_reading_guide import reading_body, reading_guide, repair_reading_focus
 from app.services.learning_external_exercises import publish_exercise, queue_deviation
 from app.services.learning_focus_guides import current_study_links, study_review_point
 from app.services.mastery_service import MasteryService
@@ -1221,33 +1221,81 @@ class LearningRunService:
             if resource is not None and resource.version == attempt.resource_version and self._is_general(run):
                 diagnosis = self._general_diagnosis(resource, attempt)
                 if attempt.correct is False:
+                    method = checkpoint_method(resource.content)
+                    issue = checkpoint_issue(resource.content, attempt.answer) if method else None
+                    skill = issue.skill if issue else ""
+                    quick_check = resource.content.get("quick_partition_verification")
+                    if quick_check:
+                        method = "quick_partition"
+                        missing = review_after_miss(resource.content, attempt.answer)["missing"]
+                        if quick_check["form"] == "bounds":
+                            skill = "high_stop"
+                        elif missing == "枢轴归位下标":
+                            skill = "pivot_index"
                     point = study_review_point(
                         (run.planning_input or {}).get("study_points", []), resource.content,
                         attempt.answer or "",
                     )
                     if point:
                         diagnosis["study_point"] = point
+                    if skill or point:
+                        for reading in reversed(await self._activities(db, run)):
+                            if reading.mode != "learn" or reading.status != "completed" or reading.position >= activity.position:
+                                continue
+                            try:
+                                material = await self._resource(db, run, reading)
+                            except HTTPException as exc:
+                                if exc.status_code != 409:
+                                    raise
+                                continue
+                            focus = repair_reading_focus(reading_guide(run, material), method or "",
+                                                         skill, (point or {}).get("id", ""))
+                            if focus:
+                                diagnosis["reading_review"] = {"activity_id": reading.id, "focus_id": focus}
+                                break
                     if activity.mode == "independent_check" and (evidence_of(resource.content)
                                                                  or resource.content.get("quick_partition_verification")):
                         review = review_after_miss(resource.content, attempt.answer)
-                        method = checkpoint_method(resource.content)
-                        issue = checkpoint_issue(resource.content, attempt.answer) if method else None
                         if issue is not None:
                             review.update(missing=issue.label, chosen=issue.selected,
                                           expected=str(issue.expected))
+                        excluded = {item.content.get("variant_id") for item in await self._run_resources(db, run)
+                                    if item.content.get("variant_id")}
                         if method and issue and method != "quick_partition":
                             try:
                                 preview, hint, correct = checkpoint_preview(
-                                    method, issue, f"{attempt.id}:review")
+                                    method, issue, f"{attempt.id}:review", content=resource.content, excluded=excluded)
                                 options = [item["text"] for item in preview["options"]]
                                 correct_text = next(item["text"] for item in preview["options"]
                                                     if item["value"] == correct)
                                 review["practice"] = {
                                     "question": preview["question"], "options": options,
                                     "correct": correct_text, "explanation": hint,
+                                    "variant_id": preview.get("variant_id"),
                                 }
                             except (KeyError, ValueError):
                                 pass
+                        if not review.get("practice") and not issue:
+                            try:
+                                review["practice"] = variant_practice(
+                                    resource.content, str(policy_for(run).get("capability_id") or ""),
+                                    str((run.planning_input or {}).get("general_method") or ""),
+                                    f"{attempt.id}:review", excluded,
+                                )
+                            except ValueError:
+                                pass
+                        if practice := review.get("practice"):
+                            if signature := practice.pop("variant_id", None):
+                                from app.services.learning_preview_exposure import record_preview_exposure
+
+                                exposure = await record_preview_exposure(
+                                    db, student=student, course_id=run.course_id, source_kind="coaching_preview",
+                                    source_id=attempt.id, variant_signature=signature,
+                                )
+                                if exposure is None:
+                                    review.pop("practice")
+                                else:
+                                    await db.commit()
                         diagnosis["verification_review"] = review
                         if resource.content.get("quick_partition_verification"):
                             diagnosis["quick_verification_review"] = review
@@ -1541,15 +1589,16 @@ class LearningRunService:
                 method = str((run.planning_input or {}).get("general_method") or "")
                 capability_id = str(policy_for(run).get("capability_id") or "")
                 preferred = await self._preferred_retest_form(db, run, activities)
+                form_labels = {row["form"]: row["label"] for row in check_forms(run.planning_input or {})}
                 from app.services.learning_recall import schedule_method_recall, schedule_verification_recall
                 from app.services.learning_verification_rules import method_rule_id
                 if method and capability_id and method_rule_id(capability_id, method):
                     await schedule_method_recall(db, run, capability_id, method, verify_run=True,
-                                                 preferred_form=preferred)
+                                                 preferred_form=preferred, form_labels=form_labels)
                 elif capability_id:
                     await schedule_verification_recall(db, run, capability_id,
                                                        title=run.node_name or run.goal,
-                                                       preferred_form=preferred)
+                                                       preferred_form=preferred, form_labels=form_labels)
         else:
             run.status, run.phase = "blocked", "needs_resources"
             run.gaps = run.gaps or ["独立验证证据不足，请补齐新题；当前不判定任务完成"]

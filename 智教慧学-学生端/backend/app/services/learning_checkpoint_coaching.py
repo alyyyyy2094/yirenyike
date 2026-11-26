@@ -68,6 +68,8 @@ def checkpoint_shape(method, instance):
     if method == "prim":
         return tuple(instance.get("edges") or ())
     if method == "sequence":
+        if "left" in instance and "right" in instance:
+            return tuple(instance["left"]), tuple(instance["right"])
         return tuple(instance.get("values") or instance.get("result") or ())
     return instance["capacity"], tuple(tuple(pair) for pair in instance["operations"])
 _QUEUE_HINTS = {
@@ -168,6 +170,9 @@ def _sequence_issue(content, answer, instance):
             label, "seq:0", f"你选的是 {selected}，不是{label}。", hint, selected,
             position=kth, expected=expected,
         )
+    if instance.get("ask") == "comparisons":
+        return CheckpointIssue("比较次数", "comparisons", f"你填了 {selected} 次，需要核对比较过程。",
+                               hint, selected, expected=expected)
     wanted = expected.split()
     chosen = selected.split()
     if len(wanted) != len(chosen):
@@ -236,7 +241,8 @@ def _floyd_issue(content, answer, instance):
                 else:
                     middle = labels[round_index] if round_index < len(labels) else str(round_index + 1)
                     label = f"经 {middle} 后 D[{row}][{column}]"
-                skill = f"cell:{round_index}:{row}:{column}"
+                checked_round = len(rounds) - 1 if round_index == len(wanted) - 1 and rounds else round_index
+                skill = f"cell:{checked_round}:{row}:{column}"
                 return CheckpointIssue(
                     label, skill, f"首个不一致的矩阵格是「{label}」，你填了 {seen}。",
                     hint, seen, row * 10 + column + 1, want,
@@ -260,12 +266,11 @@ def _prim_issue(content, answer, instance):
             label, "prefix", f"你选的是 {selected}，{label} 复算后应为 {expected}。",
             "把前 k 条已选边的权值相加；不要提前加入后面的边。", selected, expected=expected,
         )
-    if "；总权值 " not in expected or "；总权值 " not in selected:
-        return CheckpointIssue(
-            "最小生成树", "prim", "你提交的结果无法拆分选边与总权值。", hint, selected, expected=expected,
-        )
     wanted_edges, wanted_total = expected.split("；总权值 ", 1)
-    chosen_edges, chosen_total = selected.split("；总权值 ", 1)
+    chosen_edges, _, chosen_total = selected.partition("；总权值 ")
+    if chosen_edges.startswith("总权值 "):
+        return CheckpointIssue("第 1 条选入的边", "edge:0", "这项只填写了总权值，缺少选边顺序。",
+                               hint, selected, 1, wanted_edges.split("，", 1)[0])
     wanted = [item for item in wanted_edges.split("，") if item]
     chosen = [item for item in chosen_edges.split("，") if item]
     for index in range(min(len(wanted), len(chosen))):
@@ -526,14 +531,6 @@ def checkpoint_issue(content, answer):
 
 def _checkpoint_question(method, issue, rng):
     skill = issue.skill
-    if method not in ("circular_queue", "kmp_next", "quick_partition"):
-        expected = "" if issue.expected is None else str(issue.expected)
-        chosen = str(issue.selected or "")
-        values = [expected]
-        if chosen and chosen != expected:
-            values.append(chosen)
-        values.extend(["以上都不对", "无法判断"])
-        return (f"本题「{issue.label}」的正确值是哪一项？", expected, list(dict.fromkeys(values)))
     if method == "circular_queue":
         # 正式规则容量为 5～9；自测使用容量 3，并安排回绕或跳过操作。
         values = rng.sample(range(1, 10), 4)
@@ -570,13 +567,102 @@ def _checkpoint_question(method, issue, rng):
     return stem + f"关键字 {keys[index]} 最终插入哪个下标？", paths[index][-1], range(size)
 
 
-def checkpoint_preview(method, issue, seed):
+def _project_checkpoint(method, skill, instance, variant):
+    if method == "floyd" and skill.startswith("cell:"):
+        round_index, row, column = map(int, skill.split(":")[1:])
+        rounds = instance["rounds"]
+        if round_index >= len(rounds):
+            return None
+        if row == column or round_index in (row, column):
+            row, column = (index for index in range(len(rounds)) if index != round_index)
+        before = rounds[round_index - 1] if round_index else _matrix_cells(instance["initial"])
+        before = [["∞" if value is None else str(value) for value in line] for line in before]
+        via = str(rounds[round_index][row][column]) if rounds[round_index][row][column] is not None else "∞"
+        initial = " / ".join(" ".join(line) for line in before)
+        choices = [before[row][column], before[row][round_index], before[round_index][column], "∞", "0"]
+        return (f"上一轮距离矩阵为 {initial}（/ 分行，下标从 0 开始）。"
+                f"本轮只经下标 {round_index} 的顶点松弛，更新后的 D[{row}][{column}] 是多少？", via, choices)
+    if method == "prim" and skill.startswith("edge:"):
+        index = int(skill.split(":")[1])
+        selected = instance["selected"]
+        if index >= len(selected):
+            return None
+        visited = {1, *(end for _, end, _ in selected[:index])}
+        edges = [f"{min(a, b)}-{max(a, b)}({weight})" for a, b, weight in instance["edges"]]
+        a, b, weight = selected[index]
+        return (f"无向图边（括号内为权值）：{'，'.join(edges)}。"
+                f"Prim 已选顶点 {{{', '.join(map(str, sorted(visited)))}}}，下一条加入哪条边？",
+                f"{min(a, b)}-{max(a, b)}({weight})", edges)
+    if method in ("tree_order", "sequence") and skill.startswith("seq:"):
+        index = int(skill.split(":")[1])
+        mode = str(instance.get("mode") or "in")
+        if method == "tree_order":
+            sequence = list(instance.get(mode) or ())
+            if index >= len(sequence):
+                return None
+            return (f"二叉树为 {instance['tree']}。按{_TREE_LABELS.get(mode, '指定')}遍历，"
+                    f"第 {index + 1} 个访问结点是什么？", sequence[index], sequence)
+        # 同题形的答案给出原规则所要求的那一趟序列，复用其位置和值。
+        sequences = [str(value).split() for value in variant.options.values()]
+        answer = str(variant.options[variant.answer]).split()
+        if index >= len(answer) or not all(part.lstrip("-").isdigit() for part in answer):
+            return None
+        return (f"{variant.description}\n这次只核对结果的第 {index + 1} 个元素。", answer[index],
+                [line[index] for line in sequences if index < len(line)] + answer)
+    return variant.description, variant.options.get(variant.answer, ""), list(variant.options.values())
+
+
+def _generated_checkpoint(method, issue, seed, content, excluded):
+    from app.services.learning_verification_rules import generate_variants, method_rule_id
+
+    source = content.get("source") or {}
+    original = source.get("instance") or {}
+    rule = str(source.get("rule_id") or "")
+    capability = ".".join(rule.split(".")[:3])
+    method_id = original.get("method")
+    if not method_rule_id(capability, method_id):
+        method_id = None
+    skill = issue.skill
+    if method == "tree_order" and original.get("ask") == "kth" and issue.position:
+        skill = f"seq:{issue.position - 1}"
+    if method in ("tree_order", "sequence") and skill == "sequence":
+        skill = "seq:1"
+    used = set(excluded or ()) | {content.get("variant_id") or ""}
+
+    def suitable(variant):
+        data = variant.source["instance"]
+        if variant.rule_id != rule or checkpoint_shape(method, data) == checkpoint_shape(method, original):
+            return False
+        if method in ("tree_order", "sequence"):
+            if data.get("mode") != original.get("mode"):
+                return False
+        if method == "prim" and skill == "prefix" and data.get("mode") != "prefix_total":
+            return False
+            if method == "sequence" and data.get("ask") != original.get("ask"):
+                return False
+        projected = _project_checkpoint(method, skill, data, variant)
+        return bool(projected and projected[1] != "" and
+                    any(str(value) != str(projected[1]) for value in projected[2]))
+
+    variant = generate_variants(capability, 1, str(seed), method=method_id, excluded=used, suitable=suitable)[0]
+    return (*_project_checkpoint(method, skill, variant.source["instance"], variant), f"rule:{variant.signature}")
+
+
+def checkpoint_preview(method, issue, seed, *, content=None, excluded=None):
     rng = Random(f"checkpoint-coaching.v1:{seed}")
-    question, answer, range_of_options = _checkpoint_question(method, issue, rng)
-    alternatives = [value for value in range_of_options if value != answer]
+    signature = None
+    if method in ("circular_queue", "kmp_next", "quick_partition", "hash_probe"):
+        question, answer, range_of_options = _checkpoint_question(method, issue, rng)
+    else:
+        question, answer, range_of_options, signature = _generated_checkpoint(method, issue, seed, content or {}, excluded)
+    answer = str(answer)
+    alternatives = list(dict.fromkeys(str(value) for value in range_of_options if str(value) != answer))
     choices = [answer, *rng.sample(alternatives, min(3, len(alternatives)))]
     rng.shuffle(choices)
     options = [{"value": key, "text": str(value)} for key, value in zip("ABCD", choices)]
     hint = ("先写下所求下标之前的字符串，检查最长相等的真前后缀，再按教材口径换算。"
             if method == "kmp_next" else issue.hint)
-    return {"question": question, "options": options}, hint, "ABCD"[choices.index(answer)]
+    preview = {"question": question, "options": options}
+    if signature:
+        preview["variant_id"] = signature
+    return preview, hint, "ABCD"[choices.index(answer)]

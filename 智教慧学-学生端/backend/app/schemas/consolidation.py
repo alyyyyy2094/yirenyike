@@ -76,13 +76,22 @@ class ReviewGradeRequest(BaseModel):
 
 class ReviewRecallAnswer(BaseModel):
     attempt_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    answer: Literal["A", "B", "C", "D"]
+    answer: str = Field(min_length=1, max_length=500)
+
+
+class ReviewRecallFocus(BaseModel):
+    requested: str | None = None
+    actual: str
+    matched: bool
 
 
 class ReviewRecallQuestion(BaseModel):
     attempt_id: str
     question: str
     options: dict[str, str]
+    answer_fields: list[str] | None = None
+    field_input: str | None = None
+    focus: ReviewRecallFocus | None = None
 
 
 class ReviewRecallReceipt(BaseModel):
@@ -92,6 +101,7 @@ class ReviewRecallReceipt(BaseModel):
     expected: str
     explanation: str
     due_date: datetime
+    focus: ReviewRecallFocus | None = None
 
 
 # ---------------- 偏好设置 ----------------

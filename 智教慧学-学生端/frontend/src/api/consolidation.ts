@@ -84,9 +84,10 @@ export interface ReviewCardMeta {
   description: string | null
   chapter_path: string | null
   source: string | null
-  kind?: 'learning_recall'
+  kind?: 'learning_recall' | 'method_recall'
   title?: string
   verified_at?: string
+  preferred_label?: string | null
 }
 
 export interface ReviewItem {
@@ -120,14 +121,16 @@ export const gradeReviewItem = (id: number, rating: 'forget' | 'hard' | 'good', 
     submission ? { headers: { 'Idempotency-Key': submission.requestId } } : undefined)
 }
 
+export interface RecallFocus { requested?: string | null; actual: string; matched: boolean }
 export interface RecallQuestion {
   attempt_id: string
   question: string
   options: Record<string, string>
   answer_fields?: string[] | null
   field_input?: 'integer' | null
+  focus?: RecallFocus | null
 }
-export interface RecallReceipt { attempt_id: string; answer: string; correct: boolean; expected: string; explanation: string; due_date: string }
+export interface RecallReceipt { attempt_id: string; answer: string; correct: boolean; expected: string; explanation: string; due_date: string; focus?: RecallFocus | null }
 export const enterReviewRecall = (id: number): Promise<RecallQuestion> => request.post(`/review/${id}/recall/enter`)
 export const submitReviewRecall = (id: number, attempt_id: string, answer: string): Promise<RecallReceipt> =>
   request.post(`/review/${id}/recall/submit`, { attempt_id, answer })

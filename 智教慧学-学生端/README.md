@@ -261,7 +261,7 @@ npm run dev
 | 工作台 MCP | `POST /api/learning/mcp`（JWT；`find_reference` 查教材，`find_exercise` 查外部题型，`simulate_example` 分步演算） |
 | 对话绘图 | `POST /api/learning/examples/resolve`（JWT；Agent 只提取 BFS 边、起点和目标步骤，后端校验后调用 `simulate_example`；独立验证须先记受助；不写学习账本、无迁移） |
 | 随机示例与可视化输入 | `GET /api/learning/examples/random`、`GET /api/learning/examples`、`POST /api/learning/examples/validate`：预置示例池按小节/方法/算法取随机题/演示；Graph/Tree/Linear/Array/Weight/String 画布与表格统一校验；练习响应不返回预期答案。 |
-| 到期独立复习 | `GET /api/review/due` 返回到期卡片，`POST /api/review/{item_id}/recall/enter` 打开未见题，`POST /api/review/{item_id}/recall/submit` 核对结果并更新原 SM-2 排期。首批覆盖循环队列计数器。 |
+| 到期独立复习 | `GET /api/review/due` 返回到期卡片，`POST /api/review/{item_id}/recall/enter` 打开未见题，`POST /api/review/{item_id}/recall/submit` 核对结果并更新原 SM-2 排期。支持循环队列和方法复验，打开题目和作答回执可包含实际复查项。方法复验支持单选和填空。 |
 | 快排独立验证试点 | 活动 `enter` 返回完整划分或等值停位的输入项，答后回执提供补练，`GET /api/learning/runs/{run_id}` 投影两项通过及隔日复验。见[试点验收](docs/verification/工作台定向纠错与学习结果验收-2026-11-17.md#快排独立验证试点2026-11-25)。 |
 | 学习步骤回看 | `GET /api/learning/activities/{activity_id}/review` 回看本人已读资料与已交作答，保持当前步骤及独立验证保护。见[回看接口](docs/interfaces/学习工作台MCP工具-2026-11-13.md#学习步骤回看)。 |
 | 正式阅读与首练 | `POST /api/learning/activities/{activity_id}/enter` 提供按小节和方法的推导、可引用的教材段落或演示帧，以及首练不计分热身。向 `POST /api/learning/workspace/runtime/turns` 提交 `reading_focus` 可在同一对话解释引用位置。见[接口](docs/interfaces/教学运行时任务上下文与显式工具收尾-2026-11-23.md#阅读位置追问2026-11-25)。 |

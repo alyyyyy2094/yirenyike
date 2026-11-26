@@ -3,7 +3,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from app.services.learning_recall import METHOD_RECALL, schedule_method_recall, schedule_verification_recall
+from app.schemas.consolidation import ReviewRecallAnswer, ReviewRecallQuestion
+from app.services.learning_recall import METHOD_RECALL, _recall_variant, schedule_method_recall, schedule_verification_recall
 from app.services.learning_verification_rules import generate_variants
 
 
@@ -47,6 +48,30 @@ class MethodRecallTests(unittest.IsolatedAsyncioTestCase):
             suitable=lambda instance: bool(instance.answer_fields),
         )[0]
         self.assertTrue(variant.answer_fields)
+
+    def test_bfs_recall_uses_requested_queue_state(self):
+        meta = {"verification_run_id": "run", "preferred_form": "queue_state"}
+        question = _recall_variant("section.6.3", "bfs", meta, set(), "test:queue")
+        self.assertEqual(question["external_exercise"]["form"], "queue_state")
+        self.assertIn("队列从队首到队尾", question["question_description"])
+        self.assertEqual(question["recall_focus"], {"requested": "队列状态", "actual": "队列状态", "matched": True})
+
+    def test_partition_recall_preserves_fields_and_accepts_the_answer_contract(self):
+        meta = {"verification_run_id": "run", "preferred_form": "partition"}
+        question = _recall_variant("section.8.3", "quick_partition", meta, set(), "test:partition")
+        payload = ReviewRecallQuestion(attempt_id="a" * 32, question=question["question_description"],
+                                       options=question["question_options"], answer_fields=question["answer_fields"],
+                                       field_input=question["field_input"], focus=question["recall_focus"])
+        self.assertEqual(payload.answer_fields[-1], "枢轴归位下标")
+        self.assertTrue(payload.focus.matched)
+        self.assertEqual(ReviewRecallAnswer(attempt_id=payload.attempt_id, answer=question["question_answer"]).answer,
+                         question["question_answer"])
+
+    def test_unavailable_preferred_form_reports_fallback(self):
+        meta = {"verification_run_id": "run", "preferred_form": "old", "preferred_label": "原形式"}
+        question = _recall_variant("section.7.3", "avl_rotate", meta, set(), "test:fallback")
+        self.assertEqual(question["recall_focus"]["requested"], "原形式")
+        self.assertFalse(question["recall_focus"]["matched"])
 
     def test_p6_method_variants_are_single_choice(self):
         for capability_id, method in (

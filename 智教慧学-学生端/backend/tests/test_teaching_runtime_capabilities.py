@@ -867,7 +867,15 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(finished.status.value, "finished", finished.result)
         feedback = next(item.data for item in finished.artifacts if item.type == "practice_feedback")
         self.assertTrue(feedback["correct"])
+        self.assertTrue(feedback["assisted"])
         self.assertFalse(feedback["recorded_grade"])
+        from app.models.learning_run import LearningStrategyAttempt
+
+        attempts = (await self.db.scalars(select(LearningStrategyAttempt).where(
+            LearningStrategyAttempt.evidence_ref == f"question:{question_id}",
+        ))).all()
+        self.assertEqual({(item.outcome, item.hint_rung) for item in attempts},
+                         {("hint_requested", 1), ("assisted_correct", 1)})
 
     async def test_natural_language_demonstration_uses_registered_method_and_can_restore_artifact(self):
         runtime = await self.runtime(FakeRouter("demo"))

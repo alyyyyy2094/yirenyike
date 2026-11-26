@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app.core.account_scope import visible
 from app.models.consolidation import ReviewItem
-from app.services.consolidation_service import LEARNING_RECALL
+from app.services.consolidation_service import LEARNING_RECALL, METHOD_RECALL
 from app.models.document_chunk import DocumentChunkRow
 from app.models.learning_run import (LearningAttempt, LearningCatalog, LearningDiagnosis, LearningDiscussionTurn,
                                      LearningExposure, LearningResource, LearningRun)
@@ -669,7 +669,7 @@ async def exposed_rule_variants(db, student: int, course_id: int, *, except_acti
     seen = {value for content in rows if (value := (content or {}).get("variant_id"))}
     recalls = (await db.execute(select(ReviewItem.card_meta["seen"]).where(
         ReviewItem.stu_id == student, ReviewItem.target_type == "card",
-        ReviewItem.card_meta["kind"].as_string().in_((LEARNING_RECALL, "method_recall")),
+        ReviewItem.card_meta["kind"].as_string().in_((LEARNING_RECALL, METHOD_RECALL)),
         ReviewItem.card_meta["course_id"].as_integer() == course_id,
     ))).scalars()
     for values in recalls:

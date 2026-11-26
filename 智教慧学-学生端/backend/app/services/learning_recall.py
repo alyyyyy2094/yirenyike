@@ -9,16 +9,14 @@ from app.models.consolidation import ReviewGradeLog, ReviewItem
 from app.services.consolidation_service import (
     CARD_TARGET,
     LEARNING_RECALL,
+    METHOD_RECALL,
     ReviewService,
     _utcnow,
     course_id_from_card_meta,
 )
 from app.services.learning_goal_focus import METHOD_NAMES
-from app.services.learning_two_evidence import evidence_family, form_key
+from app.services.learning_two_evidence import evidence_family, form_key, forms_for
 from app.services.learning_verification_rules import generate_variants, has_verification_rule, instance_content, method_rule_id
-
-METHOD_RECALL = "method_recall"
-
 
 async def schedule_queue_recall(db, run):
     """调用方已持有学生行锁，与正式任务回执同事务提交。"""
@@ -39,7 +37,7 @@ async def schedule_queue_recall(db, run):
 
 
 async def schedule_method_recall(db, run, capability_id: str, method: str, *, verify_run: bool = False,
-                                 preferred_form: str = ""):
+                                 preferred_form: str = "", form_labels: dict | None = None):
     """为已完成的方法任务安排次日新变式；调用方已持学生行锁。"""
     binding = ReviewItem.card_meta["verification_run_id"].as_string()
     existing = (await db.execute(select(ReviewItem.id).where(
@@ -61,6 +59,9 @@ async def schedule_method_recall(db, run, capability_id: str, method: str, *, ve
             meta["title"] += " · 隔日复验"
         if preferred_form:
             meta["preferred_form"] = preferred_form
+        if form_labels:
+            meta["form_labels"] = form_labels
+            meta["preferred_label"] = form_labels.get(preferred_form)
         db.add(ReviewItem(
             stu_id=run.stu_id, target_type=CARD_TARGET, interval_days=1, due_date=now + timedelta(days=1),
             card_meta=meta,
@@ -68,7 +69,7 @@ async def schedule_method_recall(db, run, capability_id: str, method: str, *, ve
 
 
 async def schedule_verification_recall(db, run, capability_id: str, *, title: str = "",
-                                       preferred_form: str = ""):
+                                       preferred_form: str = "", form_labels: dict | None = None):
     """为没有细方法的知识点安排次日新变式；调用方已持学生行锁。"""
     binding = ReviewItem.card_meta["verification_run_id"].as_string()
     existing = (await db.execute(select(ReviewItem.id).where(
@@ -87,6 +88,9 @@ async def schedule_verification_recall(db, run, capability_id: str, *, title: st
         meta["verification_run_id"] = run.id
         if preferred_form:
             meta["preferred_form"] = preferred_form
+        if form_labels:
+            meta["form_labels"] = form_labels
+            meta["preferred_label"] = form_labels.get(preferred_form)
         db.add(ReviewItem(
             stu_id=run.stu_id, target_type=CARD_TARGET, interval_days=1, due_date=now + timedelta(days=1),
             card_meta=meta,
@@ -103,8 +107,61 @@ async def quick_retest_status(db, run):
         return None
     result = (item.card_meta or {}).get("first_retest")
     if result:
-        return {"status": "passed" if result["correct"] else "needs_practice", "checked_at": result["checked_at"]}
-    return {"status": "due" if item.due_date <= _utcnow() else "scheduled", "due_at": item.due_date.isoformat()}
+        return {"status": "passed" if result["correct"] else "needs_practice", "checked_at": result["checked_at"],
+                "focus": result.get("focus")}
+    return {"status": "due" if item.due_date <= _utcnow() else "scheduled", "due_at": item.due_date.isoformat(),
+            "preferred_label": (item.card_meta or {}).get("preferred_label")}
+
+
+def _recall_variant(capability_id, method, meta, excluded, seed):
+    from app.services.learning_external_exercises import adapt_bfs_exercise
+    from app.services.learning_quick_partition_checks import METHOD, boundary_instance, verification_content
+
+    special = bool(meta.get("verification_run_id"))
+    preferred = str(meta.get("preferred_form") or "")
+    family = evidence_family(capability_id, method)
+    labels = {**dict(forms_for(capability_id, method)), **(meta.get("form_labels") or {})}
+    forced = None
+    if special and method == METHOD:
+        forced = preferred if preferred in ("partition", "bounds") else "bounds"
+    elif special and method == "bfs":
+        forced = preferred if preferred in ("queue_state", "visit_order") else "visit_order"
+
+    def suitable(item):
+        if forced == "bounds":
+            return f"rule:{boundary_instance(item).signature}" not in excluded
+        return len(item.options) == 4 or bool(item.answer_fields)
+
+    def matches(item):
+        return suitable(item) and form_key(item, family) == preferred
+
+    candidates = []
+    if preferred and not forced:
+        candidates = generate_variants(capability_id, 1, seed, method=method or None, excluded=excluded,
+                                       suitable=matches, minimum=0)
+    if not candidates:
+        candidates = generate_variants(capability_id, 1, seed, method=method or None,
+                                       excluded=excluded, suitable=suitable, minimum=0)
+    if not candidates and forced == "bounds":
+        forced = "partition"
+        candidates = generate_variants(capability_id, 1, seed, method=method or None,
+                                       excluded=excluded, suitable=suitable, minimum=0)
+    if not candidates:
+        raise ValueError("没有可用的复验变式")
+    variant = candidates[0]
+    question = instance_content(boundary_instance(variant) if forced == "bounds" else variant)
+    if forced == "partition":
+        question = verification_content(variant, forced)
+    elif forced in ("queue_state", "visit_order"):
+        adapt_bfs_exercise(variant, question, forced)
+    actual = forced or form_key(variant, family)
+    if special and (preferred or actual):
+        question["recall_focus"] = {
+            "requested": meta.get("preferred_label") or labels.get(preferred),
+            "actual": labels.get(actual) or "同方法的其他新题",
+            "matched": bool(preferred and actual == preferred),
+        }
+    return question
 
 
 async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_id=None, answer=None):
@@ -127,39 +184,10 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
                 raise HTTPException(409, "这张复习卡的知识点规则已变化")
             excluded = await exposed_rule_variants(db, student, course.course_id)
             excluded.update(str(value) for value in meta.get("seen") or [])
-            from app.services.learning_quick_partition_checks import METHOD, boundary_instance
-            quick_retest = method == METHOD and bool(meta.get("verification_run_id"))
-            preferred_form = str(meta.get("preferred_form") or "")
-            family = evidence_family(capability_id, method)
-
-            def base_suitable(instance):
-                if quick_retest:
-                    return f"rule:{boundary_instance(instance).signature}" not in excluded
-                return (bool(instance.options) and len(instance.options) == 4) or bool(instance.answer_fields)
-
-            def suitable(instance):
-                if not base_suitable(instance):
-                    return False
-                if preferred_form and method != "bfs":
-                    key = form_key(instance, family)
-                    if key and key != preferred_form:
-                        return False
-                return True
-
             try:
-                variant = generate_variants(
-                    capability_id, 1, uuid4().hex, method=method or None, excluded=excluded,
-                    suitable=suitable,
-                )[0]
+                question = _recall_variant(capability_id, method, meta, excluded, uuid4().hex)
             except ValueError:
-                try:
-                    variant = generate_variants(
-                        capability_id, 1, uuid4().hex, method=method or None, excluded=excluded,
-                        suitable=base_suitable,
-                    )[0]
-                except ValueError:
-                    raise HTTPException(409, f"暂时没有新的{METHOD_NAMES.get(method, method)}复习题") from None
-            question = instance_content(boundary_instance(variant) if quick_retest else variant)
+                raise HTTPException(409, f"暂时没有新的{METHOD_NAMES.get(method, method)}复习题") from None
             active = dict(attempt_id=uuid4().hex, content=question)
             meta["active"] = active
             meta["seen"] = [*meta.get("seen", []), question["variant_id"]]
@@ -169,16 +197,23 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
         return dict(attempt_id=active["attempt_id"], question=question["question_description"],
                     options=question["question_options"],
                     answer_fields=question.get("answer_fields"),
-                    field_input=question.get("field_input"))
+                    field_input=question.get("field_input"), focus=question.get("recall_focus"))
     if active is None or attempt_id != active["attempt_id"]:
         raise HTTPException(409, "复习题已更新，请重新打开复习卡")
     question = active["content"]
     key = question["question_answer"]
     if question.get("answer_fields"):
-        def normalize(value):
-            return ",".join(part.strip() for part in str(value or "").split(","))
-        correct = normalize(answer) == normalize(key)
+        fields = [part.strip() for part in str(answer or "").split(",")]
+        if len(fields) != len(question["answer_fields"]) or not all(fields):
+            raise HTTPException(422, "请填写所有复验项")
+        if question.get("field_input") == "integer":
+            if any(not value.isascii() or not value.isdecimal() or len(value) > 2 for value in fields):
+                raise HTTPException(422, "请填写 0 到 99 的整数")
+            fields = [str(int(value)) for value in fields]
+        correct = fields == [part.strip() for part in key.split(",")]
     else:
+        if answer not in question["question_options"]:
+            raise HTTPException(422, "请选择有效的复验选项")
         correct = answer == key
     rating = "good" if correct else "forget"
     now = _utcnow()
@@ -186,10 +221,11 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
     receipt = dict(attempt_id=attempt_id, answer=answer, correct=correct,
                    expected=(question.get("question_options") or {}).get(key, key),
                    explanation=question["question_explanation"],
-                   due_date=item.due_date.isoformat())
+                   due_date=item.due_date.isoformat(), focus=question.get("recall_focus"))
     meta.update(active=None, receipt=receipt)
     if meta.get("verification_run_id"):
-        meta.setdefault("first_retest", {"correct": correct, "checked_at": now.isoformat()})
+        meta.setdefault("first_retest", {"correct": correct, "checked_at": now.isoformat(),
+                                         "focus": question.get("recall_focus")})
     item.card_meta = meta
     db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET,
                           grade=rating, course_id=course_id_from_card_meta(meta)))
@@ -215,6 +251,8 @@ async def queue_recall(db, student: int, item_id: int, *, attempt_id=None, answe
         raise HTTPException(409, "课程图谱已变化，请完成新版任务后再复习")
     if meta.get("kind") == METHOD_RECALL:
         return await _method_recall(db, student, item, meta, course, attempt_id=attempt_id, answer=answer)
+    if attempt_id and answer not in ("A", "B", "C", "D"):
+        raise HTTPException(422, "请选择有效的复验选项")
     if meta.get("scope") == "binary_tree.inorder":
         from app.services.learning_inorder_recall import inorder_recall
         return await inorder_recall(db, student, item, meta, course, attempt_id=attempt_id, answer=answer)

@@ -109,8 +109,7 @@ class TwoEvidenceTests(unittest.TestCase):
         result = review_after_miss(content, "B")
         self.assertEqual(result["missing"], "完整推演")
         self.assertEqual((result["chosen"], result["expected"]), ("乙", "甲"))
-        self.assertEqual(result["practice"]["correct"], "甲")
-        self.assertIn("甲", result["practice"]["options"])
+        self.assertNotIn("practice", result)
 
     def test_fill_blank_review_reports_first_mismatch(self):
         content = {
@@ -121,8 +120,7 @@ class TwoEvidenceTests(unittest.TestCase):
         result = review_after_miss(content, "2,8")
         self.assertEqual(result["missing"], "写回值")
         self.assertEqual((result["chosen"], result["expected"]), ("8", "7"))
-        self.assertEqual(result["practice"]["correct"], "7")
-        self.assertIn("7", result["practice"]["options"])
+        self.assertNotIn("practice", result)
 
 
 if __name__ == "__main__":

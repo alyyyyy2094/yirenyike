@@ -42,6 +42,20 @@ class ScaffoldLadderTests(unittest.TestCase):
         apply_outcome(state, outcome="independent_incorrect", evidence_ref="q1")
         apply_outcome(state, outcome="independent_incorrect", evidence_ref="q1")
         self.assertEqual(len(state.strategy_attempts), 1)
+        self.assertEqual(state.hint_rung, 1)
+
+    def test_full_buffer_still_returns_new_observation_at_given_rung(self):
+        state = empty_state()
+        for index in range(13):
+            turn = f"turn-{index}"
+            attempt = apply_outcome(state, outcome="assisted_correct", evidence_ref="same-question",
+                                    turn_id=turn, observed_rung=1)
+            self.assertEqual(attempt.started_turn_id, turn)
+            self.assertEqual(attempt.hint_rung, 1)
+        self.assertEqual(len(state.strategy_attempts), 12)
+        self.assertEqual(state.hint_rung, 0)
+        self.assertIsNone(apply_outcome(state, outcome="assisted_correct", evidence_ref="same-question",
+                                       turn_id="turn-12", observed_rung=1))
 
 
 if __name__ == "__main__":

@@ -40,6 +40,7 @@ EASE_MAX = 2.8
 # 概念闪卡（知识点闪卡立项）：target_type 扩展值与批量上限（拍板：单次 ≤10 提示分批）
 CARD_TARGET = "card"
 LEARNING_RECALL = "learning_recall"
+METHOD_RECALL = "method_recall"
 CARD_BATCH_LIMIT = 10
 
 logger = logging.getLogger(__name__)
@@ -127,7 +128,7 @@ class ReviewService:
         item = await self._get_owned(stu_id, item_id, db)
         if item is None:
             raise HTTPException(404, "复习项不存在")
-        if (item.card_meta or {}).get("kind") == LEARNING_RECALL:
+        if (item.card_meta or {}).get("kind") in (LEARNING_RECALL, METHOD_RECALL):
             raise HTTPException(409, "请从独立复测入口打开这张卡")
         prompt, answer = item.kg_node_name, None
         if item.target_type == "question":
@@ -219,7 +220,7 @@ class ReviewService:
         item = await self._get_owned(stu_id, item_id, db)
         if item is None:
             return None, 0
-        if (item.card_meta or {}).get("kind") == LEARNING_RECALL:
+        if (item.card_meta or {}).get("kind") in (LEARNING_RECALL, METHOD_RECALL):
             raise HTTPException(409, "这张复习卡需要作答才能更新排期")
         expected = getattr(data, "expected_due_date", None)
         if expected is not None:
@@ -502,8 +503,8 @@ class ReviewService:
     def _to_out(self, r: ReviewItem, now: datetime) -> dict:
         overdue = max(0, (now - r.due_date).days)
         meta = r.card_meta if r.target_type == CARD_TARGET else None
-        if meta and meta.get("kind") == LEARNING_RECALL:
-            meta = {key: meta[key] for key in ("kind", "title", "verified_at")}
+        if meta and meta.get("kind") in (LEARNING_RECALL, METHOD_RECALL):
+            meta = {key: meta[key] for key in ("kind", "title", "verified_at", "preferred_label") if key in meta}
         return {
             "id": r.id,
             "target_type": r.target_type,
