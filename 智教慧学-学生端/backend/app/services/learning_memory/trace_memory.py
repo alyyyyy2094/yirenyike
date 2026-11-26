@@ -7,8 +7,52 @@ from __future__ import annotations
 from typing import Any
 
 
+def plan_nodes(turns: list[dict[str, Any]], *, limit: int = 8) -> list[dict[str, Any]]:
+    """L2：从已持久回合提取目标、策略和动作，不保存题面或答案。"""
+    nodes: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for row in turns:
+        goal = str(row.get("goal") or row.get("message") or "").strip()
+        strategy = str(row.get("strategy") or "").strip()
+        key = (goal[:120], strategy)
+        if not goal or key in seen:
+            continue
+        seen.add(key)
+        nodes.append({
+            "turn_id": str(row.get("turn_id") or ""),
+            "revision": row.get("revision"),
+            "capability": str(row.get("capability") or "tutor"),
+            "status": str(row.get("status") or ""),
+            "goal": goal[:120],
+            "strategy": strategy[:80],
+        })
+        if len(nodes) >= limit:
+            break
+    return nodes
+
+
+def execution_nodes(turns: list[dict[str, Any]], *, limit: int = 12) -> list[dict[str, Any]]:
+    """L3：从回合产物提取工具/证据摘要；只保留类型、状态和引用。"""
+    nodes: list[dict[str, Any]] = []
+    for row in turns:
+        for artifact in (row.get("artifacts") or [])[:3]:
+            if not isinstance(artifact, dict) or not artifact.get("type"):
+                continue
+            nodes.append({
+                "turn_id": str(row.get("turn_id") or ""),
+                "revision": row.get("revision"),
+                "type": str(artifact.get("type"))[:80],
+                "status": str(artifact.get("status") or "")[:24],
+                "source_refs": [str(ref)[:160] for ref in (artifact.get("source_refs") or [])[:8]],
+                "summary": str(artifact.get("summary") or "")[:160],
+            })
+            if len(nodes) >= limit:
+                return nodes
+    return nodes
+
+
 def session_summary(turns: list[dict[str, Any]], *, limit: int = 12) -> dict[str, Any]:
-    """从最近回合派生会话摘要；输入应已按本人/课程过滤。"""
+    """从最近回合派生 L1/L2/L3 会话摘要；输入应已按本人/课程过滤。"""
     rows = list(turns[:limit])
     capabilities: dict[str, int] = {}
     goals: list[str] = []
@@ -26,7 +70,9 @@ def session_summary(turns: list[dict[str, Any]], *, limit: int = 12) -> dict[str
         "capabilities": capabilities,
         "recent_goals": goals[:5],
         "failed_turns": errors,
-        "note": "会话摘要只来自本人最近回合，不是掌握度结论。",
+        "plan_nodes": plan_nodes(rows),
+        "execution_nodes": execution_nodes(rows),
+        "note": "L1/L2/L3 只来自本人最近回合；不是掌握度结论。",
     }
 
 

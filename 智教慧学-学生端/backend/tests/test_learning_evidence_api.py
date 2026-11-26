@@ -39,6 +39,20 @@ class EvidenceSnapshotApiTests(unittest.TestCase):
         self.assertEqual(response.json()["facts"][0]["kind"], "verified_method")
         self.assertIn("facts", response.json()["note"])
 
+    def test_micro_topics_lists_pilot_entries(self):
+        response = self.client.get("/api/learning/micro-topics")
+        self.assertEqual(response.status_code, 200)
+        ids = {item["id"] for item in response.json()["topics"]}
+        self.assertIn("bfs.discovery", ids)
+        self.assertIn("kmp.next", ids)
+
+    def test_learning_memory_is_read_only(self):
+        with patch("app.services.learning_memory.LearningMemoryService.build",
+                   AsyncMock(return_value={"course_id": 1, "session": {"turn_count": 2}})):
+            response = self.client.get("/api/learning/learning-memory?course_id=1")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["session"]["turn_count"], 2)
+
     def test_weakness_profile_is_read_only(self):
         profile = WeaknessProfile(
             course_id=1,

@@ -343,10 +343,19 @@ class ExistingLearningHistoryPort:
             ).order_by(LearningTurn.created_at.desc()).limit(args.limit)
         )).scalars().all()
         turns = [{
+            "turn_id": row.id,
+            "revision": row.revision,
             "capability": str((row.input or {}).get("capability") or "tutor"),
             "message": str((row.input or {}).get("message") or "")[:120],
             "goal": str(((row.result or {}).get("teaching") or {}).get("goal", {}).get("text") or ""),
+            "strategy": str((((row.result or {}).get("teaching") or {}).get("strategy") or {}).get("intent") or ""),
             "status": row.status,
+            "artifacts": [{
+                "type": str((item or {}).get("type") or ""),
+                "status": str((item or {}).get("status") or ""),
+                "source_refs": list((item or {}).get("source_refs") or [])[:8],
+                "summary": str(((item or {}).get("data") or {}).get("summary") or "")[:160],
+            } for item in ((row.result or {}).get("artifacts") or [])[:3]],
         } for row in rows]
         try:
             snapshot = await LearningEvidenceSnapshotService().build(
