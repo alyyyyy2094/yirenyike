@@ -69,6 +69,10 @@ from app.services.teaching_runtime.capabilities.live import LiveCapabilityRouter
 from app.services.teaching_runtime.p4.bfs_coaching import (
     BFS_COACH_REQUEST, BFS_SKILL_HELP, bfs_probe, bfs_shape, observed_queue, verification_question,
 )
+from app.services.teaching_runtime.p4.checkpoint_coaching import (
+    CheckpointReview,
+    checkpoint_review_from_message,
+)
 from app.services.teaching_runtime.p4.preflight import (
     CircularQueueCheck,
     bfs_drawing_check_from_message,
@@ -598,6 +602,15 @@ class P4TeachingRuntime(TeachingRuntime):
                     )
                 return self._finish_explicit(state)
             return await self._decide_after_observation(turn, state)
+        # KMP next / 哈希线性探测的核对请求在能力路由之前确定性收尾，
+        # 避免为了“定位第一个差异”再调用模型；数据不全时也只做追问。
+        if (turn.conversation_id.startswith("chat-") and not state.get("resume")
+                and not state.get("hints_only") and not state.get("current_action")
+                and not state.get("pending_actions") and not state.get("plan_hints_only")
+                and (state.get("command") or {}).get("kind") in (None, "auto")):
+            review = checkpoint_review_from_message(str(state.get("message") or ""))
+            if review is not None:
+                return self._finish_checkpoint_review(state, review)
         command = state.get("command") or {"kind": "auto", "arguments": {}}
         resume = state.get("resume")
         wait_payload = dict((resume or {}).get("wait_payload") or {})
@@ -1051,6 +1064,15 @@ class P4TeachingRuntime(TeachingRuntime):
             "artifact_status": "validated",
             "artifact": artifact,
         }}
+
+    def _finish_checkpoint_review(self, state: RuntimeGraphState,
+                                  review: CheckpointReview) -> RuntimeGraphState:
+        """检查点复算直接收尾；只读核对，不判分、不写掌握度。"""
+        return self._finish_with_artifact(state, review.text, "teaching_response", {
+            "checkpoint_review": review.method,
+            "complete": review.complete,
+            **review.data,
+        })
 
     def _finish_stack(self, state: RuntimeGraphState) -> RuntimeGraphState:
         steps = list((state.get("tool_result") or {}).get("steps") or [])
@@ -2055,6 +2077,9 @@ class P4TeachingRuntime(TeachingRuntime):
                 state = {**state, "explicit_command": True}
                 return await self._decision_state(turn, state, self._tool_decision(
                     "simulate_example", arguments, state))
+        review = checkpoint_review_from_message(message)
+        if review is not None:
+            return self._finish_checkpoint_review(state, review)
         arguments = self._explicit_arguments(message)
         if arguments:
             state = {**state, "explicit_command": True}

@@ -6,7 +6,13 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.models.consolidation import ReviewGradeLog, ReviewItem
-from app.services.consolidation_service import CARD_TARGET, LEARNING_RECALL, ReviewService, _utcnow
+from app.services.consolidation_service import (
+    CARD_TARGET,
+    LEARNING_RECALL,
+    ReviewService,
+    _utcnow,
+    course_id_from_card_meta,
+)
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_two_evidence import evidence_family, form_key
 from app.services.learning_verification_rules import generate_variants, has_verification_rule, instance_content, method_rule_id
@@ -185,7 +191,8 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
     if meta.get("verification_run_id"):
         meta.setdefault("first_retest", {"correct": correct, "checked_at": now.isoformat()})
     item.card_meta = meta
-    db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET, grade=rating))
+    db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET,
+                          grade=rating, course_id=course_id_from_card_meta(meta)))
     await db.commit()
     return receipt
 
@@ -247,6 +254,7 @@ async def queue_recall(db, student: int, item_id: int, *, attempt_id=None, answe
                    due_date=item.due_date.isoformat())
     meta.update(active=None, receipt=receipt)
     item.card_meta = meta
-    db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET, grade=rating))
+    db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET,
+                          grade=rating, course_id=course_id_from_card_meta(meta)))
     await db.commit()
     return receipt

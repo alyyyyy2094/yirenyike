@@ -52,15 +52,17 @@ def _huffman_wpl(weights):
 
 def _binary_exit(array, target):
     low, high = 0, len(array) - 1
+    steps = 0
     while low <= high:
         mid = (low + high) // 2
+        steps += 1
         if array[mid] == target:
-            return low, high
+            return low, high, steps
         if array[mid] < target:
             low = mid + 1
         else:
             high = mid - 1
-    return low, high
+    return low, high, steps
 
 
 class VerificationRuleTests(unittest.TestCase):
@@ -95,15 +97,23 @@ class VerificationRuleTests(unittest.TestCase):
 
     def test_huffman_answers_from_independent_solver(self):
         for item in generate_variants("tree.huffman_wpl", 8, "huffman-check"):
-            expected = _huffman_wpl(item.source["instance"]["weights"])
-            self.assertEqual(item.options[item.answer], str(expected))
+            source = item.source["instance"]
+            if source["ask"] == "first_merge":
+                left, right = heapq.nsmallest(2, source["weights"])
+                expected = f"{left}+{right}={left + right}"
+            else:
+                expected = str(_huffman_wpl(source["weights"]))
+            self.assertEqual(item.options[item.answer], expected)
 
     def test_binary_answers_from_independent_simulation(self):
         for item in generate_variants("search.binary_exit", 8, "binary-check"):
             source = item.source["instance"]
-            low, high = _binary_exit(source["array"], source["target"])
-            self.assertEqual(item.options[item.answer], f"low={low}, high={high}")
-            self.assertGreater(low, high)
+            low, high, steps = _binary_exit(source["array"], source["target"])
+            if source["ask"] == "comparisons":
+                self.assertEqual(int(item.options[item.answer]), steps)
+            else:
+                self.assertEqual(item.options[item.answer], f"low={low}, high={high}")
+                self.assertGreater(low, high)
 
     def test_near_miss_options_are_present(self):
         queue = generate_variants("queue.circular_counter", 1, "near-queue")[0]

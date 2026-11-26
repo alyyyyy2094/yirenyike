@@ -59,6 +59,8 @@ class ReviewGradeLog(Base):
     评分行为本身的同事务流水，非钩子；2026-10-11 起积累，不回溯——
     此前日期的"复习完成"无流水可查，周报该维度如实按流水统计。
     不设 review_items 外键：删除复习项不影响历史完成计数（分析日志语义）。
+    course_id 为迁移 056 新增：新流水从卡片快照或题目归属解析课程写库；
+    旧流水推不出课程时保留 NULL，课程级长期归因不计入这部分历史。
     """
     __tablename__ = "review_grade_log"
 
@@ -67,6 +69,7 @@ class ReviewGradeLog(Base):
     review_item_id = Column(BigInteger, nullable=False)
     target_type = Column(String(16), nullable=False)
     grade = Column(String(16), nullable=False)
+    course_id = Column(BigInteger, nullable=True, index=True)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
 
     __table_args__ = (

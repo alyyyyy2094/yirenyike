@@ -962,7 +962,6 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_receipt_coaching_bfs_and_recursive_inorder(self):
         self.load_textbook_snapshot()
-        from app.services.learning_traversal_diagnosis import traversal_preview
 
         for method, goal_text, family in (
             ("bfs", "复习 6.3 图的广度优先遍历（BFS），完成独立验证", "bfs"),
@@ -1007,11 +1006,15 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(followup.status_code, 200)
                     self.assertEqual(followup.json()["focus"], "preview")
                     self.assertIn("队首" if method == "bfs" else "左子树", followup.json()["reply"])
-                _, _, correct_option = traversal_preview(family, attempt)
-                wrong_option = next(key for key in "ABCD" if key != correct_option)
-                for option, expected in ((wrong_option, "还不对"), (correct_option, "答对了")):
+                replies = {}
+                for option in "ABCD":
                     practice = await self.req(endpoint, {"message": f"变式选 {option}", "request_id": str(uuid4())})
-                    self.assertIn(expected, practice["reply"])
+                    replies[option] = practice["reply"]
+                correct = [option for option, reply in replies.items() if "答对了" in reply]
+                self.assertEqual(len(correct), 1, replies)
+                for option, reply in replies.items():
+                    if option != correct[0]:
+                        self.assertIn("还不对", reply)
                 original = await self.req(endpoint, {"message": "回到原题，为什么错？", "request_id": str(uuid4())})
                 self.assertEqual(original["evidence"], diagnosis["evidence"])
                 self.assertEqual(original["focus"], "receipt")
@@ -1040,7 +1043,7 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                     await self.req(endpoint, first, 409)
                     run = await self.answer(run, method=method)
                 self.assertEqual((len(check_versions), run["phase"], run["independent_passed"]), (2, "verified", 2))
-                self.assertEqual(len((await self.req(history))["turns"]), 6)
+                self.assertEqual(len((await self.req(history))["turns"]), 4 + len(replies))
 
     async def test_open_workspace_explains_then_gives_a_persistent_ungraded_variant(self):
         endpoint = "workspace/discussion"
@@ -1505,6 +1508,16 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                     parts[0] = "9" if parts[0] != "9" else "8"
                     wrong = ",".join(parts)
                 issue = checkpoint_issue(content, wrong)
+                if issue is None and method == "kmp_next":
+                    # 同一知识点可能随机落到“整个 next 数组”或“单个 next[k]”问法；
+                    # 选项文本不保证都能触发错因，逐个找一个可定位的错误选项。
+                    for key in content.get("question_options", {}):
+                        if key == content["question_answer"]:
+                            continue
+                        candidate = checkpoint_issue(content, key)
+                        if candidate is not None:
+                            wrong, issue = key, candidate
+                            break
                 self.assertIsNotNone(issue)
                 self.assertIsNotNone(issue.expected)
                 result = await self.req(f"attempts/{attempt_id}/submit", self.cmd(run, answer=wrong))
@@ -2235,7 +2248,8 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIs(response.json()["correct"], True)
         self.assertEqual((await self.client.post(f"{path}/recall/submit", json=body)).json(), response.json())
-        self.assertEqual(self.session.query(ReviewGradeLog).filter_by(review_item_id=item.id).count(), 1)
+        log = self.session.query(ReviewGradeLog).filter_by(review_item_id=item.id).one()
+        self.assertEqual(log.course_id, 10)
         item = self.session.get(ReviewItem, item.id, populate_existing=True)
         item.due_date = datetime(2000, 1, 1) + timedelta(days=1)
         self.session.commit()

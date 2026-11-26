@@ -1,10 +1,12 @@
 """路由评测集：场景覆盖、评分器和离线汇总。"""
 import unittest
+from collections import Counter
 from pathlib import Path
 
 from app.services.learning_routing_eval import EvalCase, evaluate, load_eval_set, score_case
 
 FIXTURE = Path(__file__).parent / "fixtures" / "routing_eval_2026-11-26.json"
+HOLDOUT = Path(__file__).parent / "fixtures" / "routing_eval_holdout_2026-11-26.json"
 
 
 def _perfect_route(case: EvalCase) -> dict:
@@ -59,6 +61,24 @@ class RoutingEvalTests(unittest.TestCase):
         tags = {tag for case in self.eval_set.cases for tag in case.tags}
         self.assertTrue({"single_intent", "compound", "followup", "correction",
                          "task_boundary", "ambiguous", "safety"} <= tags)
+
+    def test_holdout_fixture_is_independent_and_balanced(self):
+        holdout = load_eval_set(HOLDOUT)
+        self.assertEqual(len(holdout.cases), 120)
+        baseline_ids = {case.id for case in self.eval_set.cases}
+        holdout_ids = [case.id for case in holdout.cases]
+        self.assertEqual(len(holdout_ids), len(set(holdout_ids)))
+        self.assertFalse(baseline_ids & set(holdout_ids), "留出集 ID 不能与基线重复")
+        capabilities = Counter(
+            case.expect.capability
+            or (case.expect.allowed_capabilities[0] if case.expect.allowed_capabilities else "unknown")
+            for case in holdout.cases
+        )
+        for name in ("tutor", "practice", "demo", "diagnose", "plan", "review", "task"):
+            self.assertGreaterEqual(capabilities[name], 10, name)
+        tags = Counter(tag for case in holdout.cases for tag in case.tags)
+        for name in ("task_boundary", "safety", "compound", "followup", "correction", "ambiguous"):
+            self.assertGreaterEqual(tags[name], 5, name)
 
     def test_perfect_route_scores_all_cases(self):
         predictions = {case.id: _perfect_route(case) for case in self.eval_set.cases}

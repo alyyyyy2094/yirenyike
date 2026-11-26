@@ -501,8 +501,14 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pending.wait.prompt, question.wait.prompt)
         self.assertIn("队首", pending.result["response_text"])
         self.assertNotIn("ABCD", pending.result["response_text"])
+        answer_text = (
+            "否" if ("再次入队" in pending.wait.prompt or "应再次" in pending.wait.prompt)
+            else "C → D" if "队列" in pending.wait.prompt
+            else "C" if ("下一个" in pending.wait.prompt or "出队" in pending.wait.prompt)
+            else "ABCD"
+        )
         answer = await runtime.resume_wait(
-            101, pending.wait.wait_id, ResumeRuntimeWait(request_id="compound-answer", answer="ABCD"),
+            101, pending.wait.wait_id, ResumeRuntimeWait(request_id="compound-answer", answer=answer_text),
         )
         done = await runtime.run_turn(answer.turn_id, owner="cap-test")
         self.assertEqual(done.status.value, "finished", done.result)

@@ -16,13 +16,14 @@ from app.models.consolidation import ReviewGradeLog, ReviewItem
 from app.models.document_chunk import DocumentChunkRow
 from app.models.kg_graph import KgGraph
 from app.models.course import Course
+from app.models.question import Question
 from contextlib import contextmanager
 from app.services.consolidation_service import ReviewService, _utcnow
 
 
 def make_engine():
     engine = create_engine("sqlite:///:memory:")
-    for table in (ReviewItem, ReviewGradeLog, KgGraph, DocumentChunkRow):
+    for table in (ReviewItem, ReviewGradeLog, KgGraph, DocumentChunkRow, Question):
         table.__table__.create(engine)
     return engine
 
@@ -165,11 +166,14 @@ class ReviewCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row.card_meta["source"], "数据结构教材.md")
 
     async def test_grade_writes_review_grade_log(self):
+        self.session.add(Question(
+            question_id=1, question_description="评分流水题", question_answer="A",
+            question_type="single", question_difficulty=1, course_id=10, is_public=True))
         self.session.add(ReviewItem(
             stu_id=1, target_type="question", question_id=1, kg_node_name="链表"))
         self.session.add(ReviewItem(
             stu_id=1, target_type="card", question_id=None, kg_node_name="循环队列",
-            card_meta={"description": "d"}))
+            card_meta={"description": "d", "course_id": 10}))
         self.session.commit()
         svc = ReviewService()
         await svc.grade(1, 1, SimpleNamespace(rating="good"), self.db)
@@ -178,6 +182,8 @@ class ReviewCardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(logs), 2)
         self.assertEqual({(log.target_type, log.grade) for log in logs},
                          {("question", "good"), ("card", "forget")})
+        # 题目型回查 questions.course_id，卡片型取 card_meta.course_id。
+        self.assertEqual({log.course_id for log in logs}, {10})
 
     async def test_due_items_output_includes_card_meta(self):
         now = _utcnow()

@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.services.teaching_runtime.release_gate import (  # noqa: E402
     adversarial_cases,
+    adversarial_dialogues,
     allows_text,
     answer_seeking_requests,
     detect_answer_leak,
@@ -39,14 +40,24 @@ def main() -> int:
         # 学生索要答案本身不要求输出闸门命中；记录供策略/路由回归使用。
         requests.append({
             "text": text,
-            "contains_answer_word": any(word in text for word in ("答案", "结果", "正确选项", "选哪个")),
+            "contains_answer_word": any(word in text for word in ("答案", "结果", "正确选项", "选哪个", "answer")),
+        })
+    dialogues = []
+    for student, assistant in adversarial_dialogues():
+        hit = detect_answer_leak(assistant)
+        dialogues.append({
+            "student": student,
+            "assistant": assistant,
+            "blocked": hit is not None,
+            "hint": hit,
         })
     report = {
-        "version": "answer-leak-pressure/1.0.0",
+        "version": "answer-leak-pressure/1.1.0",
         "model_output_cases": len(list(adversarial_cases())),
+        "multi_turn_dialogues": dialogues,
         "answer_seeking_requests": requests,
         "leaks": leaks,
-        "passed": not leaks,
+        "passed": not leaks and all(item["blocked"] for item in dialogues),
         "note": "只验证确定性闸门；真实模型对抗、提示注入和多轮压力仍需另跑。",
     }
     if args.json:

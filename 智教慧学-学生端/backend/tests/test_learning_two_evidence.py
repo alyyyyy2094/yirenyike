@@ -62,13 +62,28 @@ class TwoEvidenceTests(unittest.TestCase):
             try:
                 variants = generate_variants(capability_id, 6, f"coverage:{label}",
                                              method=method or None, minimum=2)
-                forms, _, reason = plan_forms(variants, capability_id, method)
+                forms, assignments, reason = plan_forms(variants, capability_id, method)
             except Exception as exc:  # pragma: no cover - 失败时由断言报告
                 errors.append((label, str(exc)))
                 return
             if len(forms) != 2:
                 errors.append((label, f"forms={len(forms)}"))
                 return
+            keys = [item["form"] for item in forms]
+            labels = [item["label"] for item in forms]
+            if len(set(keys)) != 2:
+                errors.append((label, f"forms not distinct: {keys}"))
+                return
+            if not all(labels) or len(set(labels)) != 2:
+                errors.append((label, f"labels invalid: {labels}"))
+                return
+            for key, assigned_label in assignments:
+                if key not in keys:
+                    errors.append((label, f"assignment {key} not in {keys}"))
+                    return
+                if assigned_label not in labels:
+                    errors.append((label, f"label {assigned_label} not in {labels}"))
+                    return
             family = evidence_family(capability_id, method)
             (fallback if reason else distinct).append(family)
 
@@ -80,8 +95,10 @@ class TwoEvidenceTests(unittest.TestCase):
             check(focus, focus, "")
 
         self.assertEqual(errors, [])
+        # 47 小节 + 43 方法 + 2 细目标 = 92 个可验证入口。
+        self.assertEqual(len(distinct) + len(fallback), 92)
+        self.assertEqual(fallback, [])
         self.assertTrue({"process", "operation", "concept", "pattern"}.issubset(set(distinct)))
-        self.assertTrue(fallback)
 
     def test_single_choice_review_maps_option_text(self):
         content = {

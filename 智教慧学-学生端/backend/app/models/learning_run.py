@@ -381,6 +381,8 @@ class LearningStrategyAttempt(Base):
     id = Column(_PK_BIGINT, primary_key=True, autoincrement=True)
     stu_id = Column(BigInteger, ForeignKey("students.stu_id", ondelete="CASCADE"), nullable=False)
     course_id = Column(BigInteger, ForeignKey("courses.course_id", ondelete="CASCADE"), nullable=False)
+    # 迁移 056：记录本次尝试所属正式任务；历史行留空，删除任务时只清理能精确归属的行。
+    run_id = Column(String(64), nullable=True, index=True)
     anchor_id = Column(String(64), nullable=True)
     section_uid = Column(String(160), nullable=True)
     strategy = Column(String(40), nullable=False)

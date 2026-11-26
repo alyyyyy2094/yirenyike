@@ -4,6 +4,7 @@ from __future__ import annotations
 import unittest
 from types import SimpleNamespace
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.database import Base
@@ -34,7 +35,7 @@ class PersonalizationLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_strategy_attempts_record_and_report(self):
         async with self.sessions() as db:
             service = LearningStrategyAttemptService()
-            teaching = SimpleNamespace(section_uid="node-6.3")
+            teaching = SimpleNamespace(section_uid="node-6.3", run_id="run-1")
             await service.record(db, 101, 10, teaching, TeachingStrategyAttempt(
                 strategy="contrast", scaffold_level=1, hint_rung=1,
                 outcome="independent_correct", evidence_ref="q1",
@@ -46,6 +47,8 @@ class PersonalizationLifecycleTests(unittest.IsolatedAsyncioTestCase):
             await db.commit()
             rows = await service.list(db, 101, 10)
             self.assertEqual(len(rows), 2)
+            persisted = (await db.execute(select(LearningStrategyAttempt))).scalars().all()
+            self.assertEqual({row.run_id for row in persisted}, {"run-1"})
             report = await service.report(db, 101, 10)
             self.assertEqual(report["sample_size"], 2)
             bucket = report["by_strategy"][0]
@@ -93,6 +96,15 @@ class PersonalizationLifecycleTests(unittest.IsolatedAsyncioTestCase):
             ))
             db.add(ReviewGradeLog(
                 stu_id=101, review_item_id=1, target_type="node", grade="good",
+                course_id=10, created_at=base + timedelta(days=1),
+            ))
+            # 另一门课的流水和缺少课程字段的旧流水都不应进入本课程保持口径。
+            db.add(ReviewGradeLog(
+                stu_id=101, review_item_id=2, target_type="node", grade="forget",
+                course_id=11, created_at=base + timedelta(days=1),
+            ))
+            db.add(ReviewGradeLog(
+                stu_id=101, review_item_id=3, target_type="node", grade="forget",
                 created_at=base + timedelta(days=1),
             ))
             await db.commit()
@@ -106,6 +118,7 @@ class PersonalizationLifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bucket["retention_reviews"], 1)
             self.assertEqual(bucket["retention_rate"], 1.0)
             self.assertIn("不能解释为策略因果", report["note"])
+            self.assertIn("旧复习日志无课程字段", report["note"])
 
     async def test_preference_defaults_include_teaching_fields(self):
         async with self.sessions() as db:
