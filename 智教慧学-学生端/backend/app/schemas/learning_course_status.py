@@ -29,6 +29,8 @@ NavigationStage = Literal["continue", "weak", "new", "verify"]
 PlanStatus = Literal["draft", "active", "superseded", "archived", "ended"]
 MasteryBand = Literal["untracked", "weak", "developing", "solid", "proficient"]
 EvidenceStrength = Literal["strong", "medium", "weak", "insufficient"]
+AttentionKind = Literal["continue_task", "review_due", "weak", "verify", "start"]
+AttentionTarget = Literal["workbench", "review", "practice", "stuck", "mistakes", "route"]
 
 
 class CourseStatusRequest(BaseModel):
@@ -240,6 +242,27 @@ class ChapterStatus(BaseModel):
     conclusion: str = ""
 
 
+class CourseAttentionItem(BaseModel):
+    """学情首屏的优先处理条目；只读派生，不创建任务、不写账本。"""
+
+    model_config = {"extra": "forbid", "strict": True}
+
+    kind: AttentionKind
+    priority: int = Field(default=0, ge=0, le=1000)
+    title: str = Field(min_length=1, max_length=300)
+    section_uid: str | None = None
+    chapter_uid: str | None = None
+    capability_id: str | None = None
+    method: str | None = Field(default=None, max_length=32)
+    reason: str = Field(default="", max_length=300)
+    action_label: str = Field(default="去处理", max_length=20)
+    target: AttentionTarget = "workbench"
+    run_id: str | None = None
+    minutes: int | None = Field(default=None, ge=1, le=120)
+    evidence_refs: list[str] = Field(default_factory=list)
+    sample_size: int = Field(default=0, ge=0)
+
+
 class CourseStatus(BaseModel):
     model_config = {"extra": "forbid", "strict": True}
 
@@ -256,6 +279,8 @@ class CourseStatus(BaseModel):
     conclusions: list[str] = Field(default_factory=list)
     suggestions: list[SectionStatus] = Field(default_factory=list)
     next_step: SectionStatus | None = None
+    headline: str = ""
+    attention: list[CourseAttentionItem] = Field(default_factory=list)
     route_version: str = "course-status-v2"
 
 

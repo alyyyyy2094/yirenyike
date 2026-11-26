@@ -376,6 +376,67 @@ class PlanReadTests(unittest.TestCase):
         self.assertIn("需重新生成", read.message)
 
 
+class CourseAttentionTests(unittest.TestCase):
+    def test_continue_task_precedes_review_and_weak_without_duplicate_section(self):
+        status, _ = _course_status(
+            evidence_by_uid={
+                "u-6.3": _evidence(
+                    answered=4, correct=2, wrong_total=2, open_stuck=1, review_due=2,
+                    mastery_degree=1.0, refs=["wrong:1", "stuck:2"],
+                    sources=["exercise_record", "stuck_point", "review_item"],
+                ),
+                "u-3.3": _evidence(review_due=2, sources=["review_item"]),
+            },
+            progress_by_uid={"u-6.3": _progress("in_progress", run_id="run-bfs")},
+        )
+        kinds = [item.kind for item in status.attention]
+        self.assertEqual(kinds[0], "continue_task")
+        self.assertIn("review_due", kinds)
+        self.assertEqual(
+            sum(1 for item in status.attention if item.section_uid == "u-6.3"), 1,
+        )
+        self.assertEqual(status.attention[0].run_id, "run-bfs")
+        self.assertEqual(status.attention[0].section_uid, "u-6.3")
+        self.assertIn("先收尾进行中的任务", status.headline)
+
+    def test_no_records_offers_start_and_readable_headline(self):
+        status, _ = _course_status()
+        self.assertEqual(status.attention[0].kind, "start")
+        self.assertEqual(status.attention[0].action_label, "开始学习")
+        self.assertIn("还没有学习记录", status.headline)
+
+    def test_all_verified_has_no_attention(self):
+        uids = ["u-3.1", "u-3.3", "u-6.1", "u-6.2", "u-6.3"]
+        evidence = {
+            uid: _evidence(
+                answered=2, correct=2, run_ids=[f"run:{uid}"], sources=["learning_run"],
+            )
+            for uid in uids
+        }
+        progress = {
+            uid: _progress("completed", "verified", f"run:{uid}") for uid in uids
+        }
+        status, _ = _course_status(evidence_by_uid=evidence, progress_by_uid=progress)
+        self.assertEqual(status.attention, [])
+        self.assertIn("全部", status.headline)
+
+    def test_attention_is_capped_and_keeps_one_item_per_section(self):
+        status, _ = _course_status(
+            evidence_by_uid={
+                uid: _evidence(
+                    answered=2, wrong_total=2, mastery_degree=1.0,
+                    sources=["exercise_record"],
+                )
+                for uid in ["u-3.1", "u-3.3", "u-6.1", "u-6.2", "u-6.3"]
+            },
+        )
+        self.assertLessEqual(len(status.attention), 5)
+        self.assertEqual(
+            len({item.section_uid for item in status.attention if item.section_uid}),
+            len([item for item in status.attention if item.section_uid]),
+        )
+
+
 class ApiRegistrationTests(unittest.TestCase):
     def test_endpoints_are_registered(self):
         from app.main import app

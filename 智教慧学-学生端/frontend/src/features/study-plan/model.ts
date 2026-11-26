@@ -163,6 +163,23 @@ export function stepReadinessText(step: StudyPlanStep): string {
   return step.reason_text || '按当前证据安排'
 }
 
+/** 路线步骤的下一句具体理由：优先用快照计数，避免每步重复同一句话。 */
+export function stepReasonText(step: StudyPlanStep): string {
+  if (!step.available) return '小节已不在当前课程图，需重新生成草案。'
+  if (step.completed) return '已完成独立验证。'
+  const evidence = step.evidence_snapshot?.evidence
+  const parts = []
+  if (evidence?.review_due) parts.push(`到期复习 ${evidence.review_due}`)
+  if (evidence?.wrong_total) parts.push(`错题 ${evidence.wrong_total}`)
+  if (evidence?.open_stuck) parts.push(`卡点 ${evidence.open_stuck}`)
+  if (evidence?.active_mistakes) parts.push(`错题共性 ${evidence.active_mistakes}`)
+  if (parts.length) return `本人${parts.join('、')}，优先处理这些。`
+  if (step.progress.status === 'in_progress') return '已有进行中的任务，可继续。'
+  if (step.reason_text) return step.reason_text
+  if (step.flags.pending_verification) return '有学习记录，尚未独立验证。'
+  return '按当前证据安排。'
+}
+
 export function hasAnyRecords(learner: CourseStatusLearner): boolean {
   return learner.has_records || learner.answered > 0 || learner.wrong_total > 0
     || learner.open_stuck > 0 || learner.active_mistakes > 0 || learner.review_due > 0

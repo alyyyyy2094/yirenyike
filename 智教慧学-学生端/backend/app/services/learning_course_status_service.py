@@ -38,6 +38,7 @@ from app.schemas.learning_course_status import (
 from app.schemas.learning_target import TargetReadiness
 from app.services.course_scope import load_scope
 from app.services.learning_capabilities import Capability, capability_for_section
+from app.services.learning_course_attention import build_course_attention
 from app.services.learning_catalog import digest
 from app.services.learning_checkpoint_coaching import CAPABILITY_METHODS
 from app.services.learning_chapter_service import (
@@ -837,9 +838,11 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
             course_id=int(course.course_id), course_name=str(course.course_name),
             captured_at=captured_at, evidence_version=evidence_version,
             window_days=window_days, learner=learner, sources=sources,
+            headline="课程图谱中没有可安排的章节。",
         )
     next_step = suggestions[0] if suggestions else None
     conclusions = _course_conclusions(learner, chapters)
+    headline, attention = build_course_attention(learner, chapters)
     message = (
         f"已读取 {len(chapters)} 章 {len(sections)} 个小节；"
         f"已验证 {learner.verified}、进行中 {learner.in_progress}、"
@@ -855,6 +858,7 @@ def build_course_status(course, chapters: list[ChapterStatus], captured_at: date
         window_days=window_days, learner=learner, sources=sources,
         chapters=chapters, conclusions=conclusions,
         suggestions=suggestions, next_step=next_step,
+        headline=headline, attention=attention,
     )
 
 

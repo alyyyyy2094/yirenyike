@@ -1,63 +1,157 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import CourseStatusPanel from '@/features/study-plan/CourseStatusPanel.vue'
-import EvidenceSnapshotPanel from '@/features/study-plan/EvidenceSnapshotPanel.vue'
-import WeaknessProfilePanel from '@/features/study-plan/WeaknessProfilePanel.vue'
-import StrategyAttributionPanel from '@/features/study-plan/StrategyAttributionPanel.vue'
-import LearningMemoryPanel from '@/features/study-plan/LearningMemoryPanel.vue'
-import ContractRoutePanel from '@/features/study-plan/ContractRoutePanel.vue'
-import LearningSpineCard from '@/features/study-plan/LearningSpineCard.vue'
-import SrlReflectionCard from '@/features/study-plan/SrlReflectionCard.vue'
+import { computed, onMounted, ref } from 'vue'
+import { BookOpen, RefreshCw, Route } from 'lucide-vue-next'
+import AttentionList from '@/features/study-plan/AttentionList.vue'
+import CourseMap from '@/features/study-plan/CourseMap.vue'
+import SectionEvidenceDrawer from '@/features/study-plan/SectionEvidenceDrawer.vue'
+import StudyHeadline from '@/features/study-plan/StudyHeadline.vue'
+import { sectionNavigationLocation } from '@/features/study-plan/model'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
-import { formatCapturedAt, sectionNavigationLocation } from '@/features/study-plan/model'
+import type { CourseAttentionItem, SectionStatus } from '@/api/studyPlan'
 
 const {
-  router, courses, courseId, status, evidence, capturedAt, loading, statusError, windowDays,
-  evidenceLoading, evidenceError,
-  explanation, explaining, explainError,
-  loadCourses, loadStatus, loadEvidence, setWindowDays, explainStatus,
+  router, courses, courseId, status, loading, statusError,
+  loadCourses, loadStatus,
 } = useStudyPlan()
 
-function openSection(section: Parameters<typeof sectionNavigationLocation>[1]) {
+const attention = computed(() => status.value?.attention ?? [])
+const chapters = computed(() => status.value?.chapters ?? [])
+const selected = ref<SectionStatus | null>(null)
+const drawerOpen = ref(false)
+
+function findSection(uid: string | null): SectionStatus | null {
+  if (!uid) return null
+  for (const chapter of chapters.value) {
+    const match = chapter.sections.find(section => section.section_uid === uid)
+    if (match) return match
+  }
+  return null
+}
+
+function openAttention(item: CourseAttentionItem) {
+  if (item.target === 'review') {
+    void router.push('/student/review')
+    return
+  }
+  if (item.target === 'route') {
+    void router.push('/student/route')
+    return
+  }
   if (!courseId.value) return
-  void router.push(sectionNavigationLocation(courseId.value, section))
+  if (item.run_id) {
+    void router.push({ path: '/student/plan', query: { task: item.run_id } })
+    return
+  }
+  if (item.section_uid) {
+    void router.push(sectionNavigationLocation(courseId.value, {
+      section_uid: item.section_uid,
+      chapter_uid: item.chapter_uid || '',
+      capability_id: item.capability_id,
+      method: item.method,
+    }))
+    return
+  }
+  void router.push('/student/route')
+}
+
+function openEvidence(item: CourseAttentionItem) {
+  const section = findSection(item.section_uid)
+  if (section) {
+    selected.value = section
+    drawerOpen.value = true
+    return
+  }
+  openAttention(item)
+}
+
+function openSection(section: SectionStatus) {
+  selected.value = section
+  drawerOpen.value = true
+}
+
+function openFromDrawer(section: SectionStatus, method?: string | null) {
+  if (!courseId.value) return
+  drawerOpen.value = false
+  void router.push(sectionNavigationLocation(courseId.value, {
+    section_uid: section.section_uid,
+    chapter_uid: section.chapter_uid,
+    capability_id: section.capability_id,
+    method: method ?? null,
+  }))
+}
+
+function practiceNode(nodeName: string) {
+  if (!courseId.value) return
+  drawerOpen.value = false
+  void router.push({
+    path: '/student/practice/panel',
+    query: { mode: 'flow', module: String(courseId.value), names: nodeName },
+  })
+}
+
+function openReview() {
+  drawerOpen.value = false
+  void router.push('/student/review')
+}
+
+function openStuck(id: string) {
+  drawerOpen.value = false
+  void router.push({ path: '/student/stuck', query: { focus_stuck: id } })
+}
+
+function openMistakes() {
+  drawerOpen.value = false
+  void router.push('/student/mistakes')
+}
+
+function openRoute() {
+  drawerOpen.value = false
+  void router.push('/student/route')
+}
+
+function openArchive() {
+  void router.push('/student/evidence')
+}
+
+function onCourseChange() {
+  selected.value = null
+  drawerOpen.value = false
+  void loadStatus()
 }
 
 async function refresh() {
-  await Promise.allSettled([loadStatus(), loadEvidence()])
+  await loadStatus()
 }
 
 onMounted(async () => {
   await loadCourses()
-  if (courseId.value) await Promise.allSettled([loadStatus(), loadEvidence()])
+  if (courseId.value) await loadStatus()
 })
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
-    <div class="aly-container study-page">
-      <header class="page-head">
-        <div>
-          <h1 class="page-title">课程学情</h1>
-          <p class="page-sub">
-            这一页只回答“我现在处于什么状态、哪里会、哪里不会、证据够不够”。
-            开始、继续、复习和本周安排在学习路线页。
-          </p>
+  <div class="aly-page dotgrid study-page">
+    <div class="aly-container study-shell">
+      <header class="study-topbar">
+        <div class="topbar-title">
+          <p class="topbar-eyebrow mono">学习诊断</p>
+          <h1>课程学情</h1>
         </div>
-        <div class="page-actions">
+        <div class="topbar-actions">
           <label v-if="courses.length" class="course-select">
             <span>课程</span>
-            <select v-model="courseId" @change="loadStatus">
+            <select v-model="courseId" @change="onCourseChange">
               <option v-for="course in courses" :key="course.course_id" :value="course.course_id">
                 {{ course.course_name }}
               </option>
             </select>
           </label>
-          <span v-if="capturedAt" class="captured mono">采集于 {{ formatCapturedAt(capturedAt) }}</span>
-          <button class="aly-btn-ghost" :disabled="loading" @click="refresh">
-            {{ loading ? '刷新中…' : '刷新学情' }}
+          <button class="aly-btn-ghost" type="button" :disabled="loading" @click="refresh">
+            <RefreshCw :size="14" /> {{ loading ? '刷新中…' : '刷新' }}
           </button>
-          <button class="aly-btn" @click="router.push('/student/route')">查看学习路线</button>
+          <router-link class="aly-btn-ghost" to="/student/route">
+            <Route :size="14" /> 学习路线
+          </router-link>
         </div>
       </header>
 
@@ -67,55 +161,199 @@ onMounted(async () => {
       </section>
 
       <template v-else>
-        <LearningSpineCard :course-id="courseId" />
-        <SrlReflectionCard :course-id="courseId" />
-        <CourseStatusPanel
+        <StudyHeadline
           :status="status"
           :loading="loading"
           :error="statusError"
-          :window-days="windowDays"
-          :explanation="explanation"
-          :explaining="explaining"
-          :explain-error="explainError"
-          @retry="loadStatus"
+          @retry="refresh"
           @route="router.push('/student/route')"
-          @window="setWindowDays"
-          @open="openSection"
-          @explain="explainStatus"
+          @archive="openArchive"
         />
-        <EvidenceSnapshotPanel
-          :snapshot="evidence"
-          :loading="evidenceLoading"
-          :error="evidenceError"
-          @retry="loadEvidence"
-        />
-        <WeaknessProfilePanel :course-id="courseId" />
-        <StrategyAttributionPanel :course-id="courseId" />
-        <ContractRoutePanel :course-id="courseId" />
-        <LearningMemoryPanel :course-id="courseId" />
-        <section class="aly-panel study-next">
-          <div>
-            <h3>学情看完之后</h3>
-            <p>路线页会根据这份学情生成可确认的章节/小节安排；计划只导航，不绑定任务。</p>
-          </div>
-          <button class="aly-btn" @click="router.push('/student/route')">去学习路线</button>
+
+        <template v-if="status">
+          <AttentionList
+            :items="attention"
+            :loading="loading"
+            @open="openAttention"
+            @evidence="openEvidence"
+            @route="router.push('/student/route')"
+          />
+
+          <CourseMap :chapters="chapters" @select="openSection" />
+
+          <footer class="study-foot">
+            <span>只解释已有证据；掌握度、判分和任务进度仍按原账本。</span>
+            <div class="foot-actions">
+              <button class="aly-btn-ghost" type="button" @click="openArchive">
+                <BookOpen :size="14" /> 完整证据与学习档案
+              </button>
+              <button class="aly-btn-ghost" type="button" @click="router.push('/student/route')">
+                <Route :size="14" /> 去学习路线
+              </button>
+            </div>
+          </footer>
+        </template>
+
+        <section v-else-if="statusError" class="aly-panel error-state" role="alert">
+          <p>{{ statusError }}</p>
+          <button class="aly-btn-ghost" type="button" @click="refresh">重新读取</button>
         </section>
       </template>
     </div>
+
+    <SectionEvidenceDrawer
+      :open="drawerOpen"
+      :section="selected"
+      :course-id="courseId"
+      @close="drawerOpen = false"
+      @open-section="openFromDrawer"
+      @practice="practiceNode"
+      @review="openReview"
+      @stuck="openStuck"
+      @mistakes="openMistakes"
+      @route="openRoute"
+    />
   </div>
 </template>
 
 <style scoped lang="scss">
-.study-page { display: flex; flex-direction: column; gap: 18px; }
-.page-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
-.page-title { margin: 0; font-size: 22px; font-weight: 800; color: var(--text-primary); }
-.page-sub { margin: 6px 0 0; font-size: 12px; line-height: 1.7; color: var(--text-tertiary); max-width: 760px; }
-.page-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.course-select { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-secondary); }
-.course-select select { border: 1px solid var(--bg-divider); border-radius: var(--radius-sm); padding: 5px 8px; background: var(--bg-content); color: var(--text-primary); font: inherit; }
-.captured { font-size: 10px; color: var(--text-tertiary); }
-.empty-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 20px; color: var(--text-secondary); }
-.study-next { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-.study-next h3 { margin: 0 0 4px; font-size: 13px; color: var(--text-primary); }
-.study-next p { margin: 0; font-size: 11px; line-height: 1.7; color: var(--text-tertiary); }
+.study-page {
+  padding-top: 24px;
+}
+
+.study-shell {
+  gap: 16px;
+}
+
+.study-topbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 0 2px;
+}
+
+.topbar-eyebrow {
+  margin: 0 0 3px;
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: var(--text-tertiary);
+}
+
+.topbar-title h1 {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.2;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.course-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.course-select select {
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: var(--bg-content);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+}
+
+.study-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 4px 2px 10px;
+  border-top: 1px dashed var(--bg-divider);
+  margin-top: 2px;
+  padding-top: 14px;
+}
+
+.study-foot > span {
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+.foot-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.error-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: var(--red);
+  font-size: 12px;
+}
+
+.error-state p {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .study-page {
+    padding: 18px 14px 30px;
+  }
+
+  .study-topbar {
+    align-items: flex-start;
+  }
+
+  .topbar-actions {
+    width: 100%;
+  }
+
+  .course-select {
+    flex: 1;
+  }
+
+  .course-select select {
+    width: 100%;
+  }
+
+  .study-foot {
+    align-items: flex-start;
+  }
+
+  .foot-actions {
+    width: 100%;
+  }
+
+  .foot-actions .aly-btn-ghost {
+    flex: 1;
+    justify-content: center;
+  }
+}
 </style>

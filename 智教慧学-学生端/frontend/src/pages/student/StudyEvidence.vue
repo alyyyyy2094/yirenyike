@@ -1,0 +1,406 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import {
+  Archive, ArrowLeft, Brain, ChartNoAxesCombined, FileText, RefreshCw, Sparkles, Target,
+} from 'lucide-vue-next'
+import ContractRoutePanel from '@/features/study-plan/ContractRoutePanel.vue'
+import EvidenceSnapshotPanel from '@/features/study-plan/EvidenceSnapshotPanel.vue'
+import LearningMemoryPanel from '@/features/study-plan/LearningMemoryPanel.vue'
+import StrategyAttributionPanel from '@/features/study-plan/StrategyAttributionPanel.vue'
+import WeaknessProfilePanel from '@/features/study-plan/WeaknessProfilePanel.vue'
+import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
+
+type TabKey = 'overview' | 'weakness' | 'strategy' | 'memory' | 'contract'
+const tabs = [
+  { key: 'overview' as const, label: '证据快照', icon: Archive, hint: '事实、观察与未知' },
+  { key: 'weakness' as const, label: '弱点画像', icon: Target, hint: '待补、待验证与已解决' },
+  { key: 'strategy' as const, label: '策略效果', icon: ChartNoAxesCombined, hint: '哪些讲法更有帮助' },
+  { key: 'memory' as const, label: '学习记忆', icon: Brain, hint: '最近目标与执行记录' },
+  { key: 'contract' as const, label: '目标合同', icon: FileText, hint: '目标原话与成功证据' },
+]
+const activeTab = ref<TabKey>('overview')
+const activeMeta = computed(() => tabs.find(tab => tab.key === activeTab.value) ?? tabs[0])
+
+const {
+  router, courses, courseId, status, statusError, explaining, explanation, explainError,
+  evidence, evidenceLoading, evidenceError,
+  loadCourses, loadStatus, loadEvidence, explainStatus,
+} = useStudyPlan()
+
+function selectTab(key: TabKey) {
+  activeTab.value = key
+}
+
+function onCourseChange() {
+  void Promise.allSettled([loadStatus(), loadEvidence()])
+}
+
+async function refresh() {
+  await Promise.allSettled([loadStatus(), loadEvidence()])
+}
+
+async function explain() {
+  await explainStatus()
+}
+
+onMounted(async () => {
+  await loadCourses()
+  if (courseId.value) await Promise.allSettled([loadStatus(), loadEvidence()])
+})
+</script>
+
+<template>
+  <div class="aly-page dotgrid evidence-page">
+    <div class="aly-container evidence-shell">
+      <header class="evidence-topbar">
+        <div class="topbar-title">
+          <button class="back-link" type="button" @click="router.push('/student/study')">
+            <ArrowLeft :size="14" /> 返回课程学情
+          </button>
+          <p class="topbar-eyebrow mono">学习档案</p>
+          <h1>证据与学习档案</h1>
+          <p class="topbar-sub">完整证据、弱点画像、策略效果和运行时记忆；默认只读，不进入日常学习首屏。</p>
+        </div>
+        <div class="topbar-actions">
+          <label v-if="courses.length" class="course-select">
+            <span>课程</span>
+            <select v-model="courseId" @change="onCourseChange">
+              <option v-for="course in courses" :key="course.course_id" :value="course.course_id">
+                {{ course.course_name }}
+              </option>
+            </select>
+          </label>
+          <button class="aly-btn-ghost" type="button" @click="refresh">
+            <RefreshCw :size="14" /> 刷新
+          </button>
+        </div>
+      </header>
+
+      <section v-if="!courses.length" class="aly-panel empty-state">
+        <p>当前没有已就绪的课程目录。请先在知识库准备课程图谱与审核资源。</p>
+        <router-link class="aly-btn-ghost" to="/student/library">去知识库</router-link>
+      </section>
+
+      <template v-else>
+        <section class="ai-explain aly-panel" aria-label="AI 解释课程学情">
+          <div class="ai-explain-copy">
+            <p class="ai-eyebrow mono"><Sparkles :size="13" /> 只读解释</p>
+            <h2>让 AI 解释这份学情</h2>
+            <p>只把已有规则结论和摘要交给模型；不新增证据、不写评级或掌握度。模型不可用时保留规则结论。</p>
+          </div>
+          <button class="aly-btn-ghost" type="button" :disabled="explaining || !status" @click="explain">
+            {{ explaining ? '正在生成…' : '生成只读解释' }}
+          </button>
+          <p v-if="explanation" class="ai-result">{{ explanation.explanation }}</p>
+          <p v-else-if="explainError" class="ai-error" role="alert">{{ explainError }}</p>
+          <p v-if="statusError" class="ai-error" role="alert">{{ statusError }}</p>
+        </section>
+
+        <nav class="archive-tabs" aria-label="学习档案分区">
+          <button
+            v-for="tab in tabs"
+            :key="tab.key"
+            type="button"
+            class="archive-tab"
+            :class="{ active: activeTab === tab.key }"
+            :aria-selected="activeTab === tab.key"
+            @click="selectTab(tab.key)"
+          >
+            <component :is="tab.icon" :size="15" />
+            <span>{{ tab.label }}</span>
+            <small>{{ tab.hint }}</small>
+          </button>
+        </nav>
+
+        <section class="archive-content" :aria-label="activeMeta.label">
+          <template v-if="activeTab === 'overview'">
+            <EvidenceSnapshotPanel
+              :snapshot="evidence"
+              :loading="evidenceLoading"
+              :error="evidenceError"
+              @retry="loadEvidence"
+            />
+          </template>
+          <WeaknessProfilePanel v-else-if="activeTab === 'weakness'" :course-id="courseId" />
+          <StrategyAttributionPanel v-else-if="activeTab === 'strategy'" :course-id="courseId" />
+          <LearningMemoryPanel v-else-if="activeTab === 'memory'" :course-id="courseId" />
+          <ContractRoutePanel v-else-if="activeTab === 'contract'" :course-id="courseId" />
+        </section>
+
+        <footer class="evidence-foot">
+          <span>档案只保留已有证据和只读建议；任务、判分和掌握度仍按原账本。</span>
+          <button class="aly-btn-ghost" type="button" @click="router.push('/student/study')">
+            <ArrowLeft :size="14" /> 回到课程学情
+          </button>
+        </footer>
+      </template>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.evidence-page {
+  padding-top: 24px;
+}
+
+.evidence-shell {
+  gap: 16px;
+}
+
+.evidence-topbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 0 2px;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  margin-bottom: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.back-link:hover {
+  color: var(--color-primary);
+}
+
+.topbar-eyebrow {
+  margin: 0 0 3px;
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: var(--color-primary);
+}
+
+.topbar-title h1 {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.25;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.topbar-sub {
+  margin: 6px 0 0;
+  max-width: 720px;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--text-tertiary);
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.course-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.course-select select {
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: var(--bg-content);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+}
+
+.ai-explain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 18px;
+  align-items: center;
+  background:
+    radial-gradient(110% 140% at 0% 0%, var(--accent-soft), transparent 52%),
+    var(--bg-secondary);
+}
+
+.ai-explain-copy h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.ai-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 4px;
+  font-size: 10px;
+  letter-spacing: .06em;
+  color: var(--color-primary);
+}
+
+.ai-explain-copy p:not(.ai-eyebrow) {
+  margin: 5px 0 0;
+  max-width: 720px;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--text-tertiary);
+}
+
+.ai-result,
+.ai-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+.ai-result {
+  border: 1px solid var(--bg-divider);
+  background: var(--bg-container);
+  color: var(--text-secondary);
+}
+
+.ai-error {
+  color: var(--red);
+}
+
+.archive-tabs {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 4px;
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
+}
+
+.archive-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  transition: background .16s ease, border-color .16s ease, color .16s ease;
+}
+
+.archive-tab span {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.archive-tab small {
+  font-size: 9px;
+  color: var(--text-tertiary);
+}
+
+.archive-tab:hover {
+  background: var(--bg-content);
+}
+
+.archive-tab.active {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--color-primary);
+}
+
+.archive-tab.active small {
+  color: var(--text-secondary);
+}
+
+.archive-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.evidence-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 2px 8px;
+  border-top: 1px dashed var(--bg-divider);
+}
+
+.evidence-foot span {
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .evidence-page {
+    padding: 18px 14px 30px;
+  }
+
+  .evidence-topbar {
+    align-items: flex-start;
+  }
+
+  .topbar-actions {
+    width: 100%;
+  }
+
+  .course-select {
+    flex: 1;
+  }
+
+  .course-select select {
+    width: 100%;
+  }
+
+  .ai-explain {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-explain .aly-btn-ghost {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .archive-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .archive-tab {
+    flex: 0 0 auto;
+  }
+
+  .archive-tab small {
+    display: none;
+  }
+
+  .evidence-foot .aly-btn-ghost {
+    width: 100%;
+    justify-content: center;
+  }
+}
+</style>
