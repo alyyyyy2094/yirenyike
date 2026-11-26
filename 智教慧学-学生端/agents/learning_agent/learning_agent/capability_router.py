@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .llm_planning import DeepSeekTransport
 from .prompts import prompt_system
@@ -26,8 +27,47 @@ class RouteCapabilityInput(BaseModel):
     current_example: dict | None = None
 
 
+_METHOD_ALIASES = {
+    "广度优先": "bfs", "广度优先遍历": "bfs",
+    "深度优先": "dfs", "深度优先遍历": "dfs",
+    "快速排序": "quick_sort", "快排": "quick_sort",
+    "快速划分": "quick_partition", "快排划分": "quick_partition",
+    "拓扑排序": "topological", "关键路径": "critical_path",
+    "最小生成树": "prim", "最短路径": "dijkstra",
+    "哈夫曼": "huffman", "哈夫曼编码": "huffman_code",
+    "二分查找": "binary_search", "折半查找": "binary_search",
+    "循环队列": "circular_queue",
+}
+
+
+def normalize_method(value) -> str | None:
+    """把模型可能返回的算法写法归一为小写标识；无法识别时返回 None。"""
+    if value is None or isinstance(value, bool):
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if text in _METHOD_ALIASES:
+        return _METHOD_ALIASES[text]
+    text = text.lower().replace("-", "_").replace(" ", "_")
+    text = re.sub(r"[^a-z0-9_]", "", text)
+    return text[:40] or None
+
+
+def normalize_start(value) -> str | None:
+    """起始顶点只接受单个字符；布尔/数字/整句一律丢弃，交给后端追问。"""
+    if value is None or isinstance(value, bool):
+        return None
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if len(text) != 1 or text.isspace():
+        return None
+    return text.upper()
+
+
 class TeachingAction(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
 
     capability: CapabilityId
     instruction: str = Field(min_length=1, max_length=1200)
@@ -36,6 +76,21 @@ class TeachingAction(BaseModel):
     directed: bool | None = None
     method: str | None = Field(default=None, max_length=40, pattern=r"^[a-z0-9_]+$")
     hints_only: bool | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_optional_fields(cls, data):
+        if not isinstance(data, dict):
+            return data
+        value = dict(data)
+        value["method"] = normalize_method(value.get("method"))
+        value["start"] = normalize_start(value.get("start"))
+        for key in ("reuse_example", "directed", "hints_only"):
+            if key in value and value[key] is not None and not isinstance(value[key], bool):
+                value.pop(key, None)
+        if not isinstance(value.get("instruction"), str):
+            value["instruction"] = str(value.get("instruction") or "").strip()
+        return value
 
 
 class CapabilityRouteDecision(BaseModel):
@@ -54,6 +109,26 @@ class CapabilityRouteDecision(BaseModel):
     @classmethod
     def none_to_text(cls, value):
         return "" if value is None else value
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_invalid_actions(cls, data):
+        """模型偶尔会返回缺能力/缺指令的动作；丢掉坏动作，不拖垮整次路由。"""
+        if not isinstance(data, dict) or not isinstance(data.get("actions"), list):
+            return data
+        value = dict(data)
+        actions = []
+        for item in data["actions"]:
+            if not isinstance(item, dict):
+                continue
+            if item.get("capability") not in CAPABILITY_IDS:
+                continue
+            instruction = item.get("instruction")
+            if not isinstance(instruction, str) or not instruction.strip():
+                continue
+            actions.append(item)
+        value["actions"] = actions
+        return value
 
 
 def _drop_task_actions(decision: CapabilityRouteDecision) -> None:

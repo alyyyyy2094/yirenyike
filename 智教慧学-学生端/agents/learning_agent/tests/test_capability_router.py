@@ -137,6 +137,47 @@ class CapabilityRouterTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result["capability"], "task")
 
+    async def test_router_normalizes_method_and_drops_invalid_start(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "demo", "confidence": 0.9, "needs_clarification": False,
+            "actions": [
+                {"capability": "demo", "instruction": "画 BFS", "method": "BFS", "start": True},
+                {"capability": "demo", "instruction": "画 DFS", "method": "DFS", "start": "容量改为 5"},
+                {"capability": "practice", "instruction": "快速排序练习", "method": "快速排序", "start": 5},
+            ],
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="画 BFS 和 DFS，再来一道快排"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "demo")
+        self.assertEqual([item["method"] for item in result["actions"]],
+                         ["bfs", "dfs", "quick_sort"])
+        self.assertEqual([item["start"] for item in result["actions"]], [None, None, None])
+
+    async def test_router_drops_invalid_action_without_failing_route(self):
+        fake = AsyncMock()
+        fake.complete.return_value = Completion(json.dumps({
+            "capability": "practice", "confidence": 0.8, "needs_clarification": False,
+            "actions": [
+                {"capability": "practice", "instruction": ""},
+                {"capability": "not_a_capability", "instruction": "坏动作"},
+                {"capability": "practice", "instruction": "做一道 BFS 题"},
+            ],
+        }), 1, 1)
+        result = await decide_capability_route(
+            self.settings,
+            RouteCapabilityInput(student_id="101", course_id=10,
+                                 message="来一道 BFS 题"),
+            fake,
+        )
+        self.assertEqual(result["capability"], "practice")
+        self.assertEqual(len(result["actions"]), 1)
+        self.assertEqual(result["actions"][0]["instruction"], "做一道 BFS 题")
+
     async def test_router_rejects_unknown_capability(self):
         fake = AsyncMock()
         fake.complete.return_value = Completion(json.dumps({
