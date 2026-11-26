@@ -144,7 +144,7 @@ function openHistory() {
 }
 
 async function refresh() {
-  await Promise.allSettled([loadPlan(), loadHistory()])
+  await loadPlan()
 }
 
 function onCourseChange() {
@@ -155,7 +155,7 @@ function onCourseChange() {
 
 onMounted(async () => {
   await loadCourses()
-  if (courseId.value) await Promise.allSettled([loadPlan(), loadHistory()])
+  if (courseId.value) await loadPlan()
 })
 </script>
 
