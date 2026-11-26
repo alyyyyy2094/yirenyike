@@ -4,10 +4,18 @@
 """
 from __future__ import annotations
 
+from datetime import timedelta
+
 from sqlalchemy import select
 
-from app.models.learning_run import LearningStrategyAttempt
+from app.models.consolidation import ReviewGradeLog
+from app.models.learning_run import (
+    LearningAttempt,
+    LearningRun,
+    LearningStrategyAttempt,
+)
 from app.schemas.learning_personalization import LearnerStrategyAttempt
+from app.services.learning_run_service import now
 
 
 def _to_schema(row: LearningStrategyAttempt) -> LearnerStrategyAttempt:
@@ -90,4 +98,77 @@ class LearningStrategyAttemptService:
             "sample_size": len(rows),
             "by_strategy": sorted(by_strategy.values(), key=lambda item: -item["attempts"]),
             "note": "只做策略使用与结果汇总，不把相关性写成教学因果。",
+        }
+
+    async def long_term_report(self, db, student: int, course_id: int, *,
+                               window_days: int = 30, limit: int = 200) -> dict:
+        """跨后续验证/复习的长期归因；只做时间关联，不写成教学因果。
+
+        - 后续验证：策略尝试之后同课程、同学生的已提交作答；
+        - 后续保持：策略尝试之后的复习评分流水（全课程口径，复习日志没有 course_id）。
+        """
+        window_days = min(max(int(window_days), 1), 180)
+        cutoff = now() - timedelta(days=window_days)
+        attempts = (await db.execute(select(LearningStrategyAttempt).where(
+            LearningStrategyAttempt.stu_id == student,
+            LearningStrategyAttempt.course_id == course_id,
+            LearningStrategyAttempt.created_at >= cutoff,
+        ).order_by(LearningStrategyAttempt.created_at.asc()).limit(min(max(limit, 1), 500)))).scalars().all()
+        if not attempts:
+            return {
+                "course_id": course_id, "window_days": window_days,
+                "sample_size": 0, "by_strategy": [],
+                "note": "窗口内没有策略尝试；不能判断长期效果。",
+            }
+        attempt_rows = (await db.execute(select(LearningAttempt).join(
+            LearningRun, LearningRun.id == LearningAttempt.run_id,
+        ).where(
+            LearningRun.stu_id == student,
+            LearningRun.course_id == course_id,
+            LearningAttempt.submitted_at.is_not(None),
+            LearningAttempt.submitted_at >= cutoff,
+        ).order_by(LearningAttempt.submitted_at.asc()).limit(2000))).scalars().all()
+        review_rows = (await db.execute(select(ReviewGradeLog).where(
+            ReviewGradeLog.stu_id == student,
+            ReviewGradeLog.created_at >= cutoff,
+        ).order_by(ReviewGradeLog.created_at.asc()).limit(2000))).scalars().all()
+
+        by_strategy: dict[str, dict] = {}
+        for attempt in attempts:
+            bucket = by_strategy.setdefault(attempt.strategy, {
+                "strategy": attempt.strategy, "attempts": 0,
+                "followup_attempts": 0, "followup_correct": 0,
+                "independent_followup_correct": 0,
+                "retention_reviews": 0, "retention_good": 0,
+            })
+            bucket["attempts"] += 1
+            followups = [row for row in attempt_rows
+                         if row.submitted_at and row.submitted_at > attempt.created_at]
+            bucket["followup_attempts"] += len(followups)
+            bucket["followup_correct"] += sum(1 for row in followups if row.correct is True)
+            bucket["independent_followup_correct"] += sum(
+                1 for row in followups if row.correct is True and not row.assisted
+            )
+            reviews = [row for row in review_rows if row.created_at > attempt.created_at]
+            bucket["retention_reviews"] += len(reviews)
+            bucket["retention_good"] += sum(1 for row in reviews if row.grade in ("good", "hard"))
+        for bucket in by_strategy.values():
+            total = bucket["followup_attempts"]
+            bucket["followup_accuracy"] = (
+                round(bucket["followup_correct"] / total, 3) if total else None
+            )
+            bucket["independent_followup_rate"] = (
+                round(bucket["independent_followup_correct"] / total, 3) if total else None
+            )
+            reviews = bucket["retention_reviews"]
+            bucket["retention_rate"] = (
+                round(bucket["retention_good"] / reviews, 3) if reviews else None
+            )
+        return {
+            "course_id": course_id,
+            "window_days": window_days,
+            "sample_size": len(attempts),
+            "by_strategy": sorted(by_strategy.values(), key=lambda item: -item["attempts"]),
+            "note": ("按策略尝试后的同课程作答和复习流水做时间关联；"
+                     "复习日志为全课程口径，不能解释为策略因果或掌握度结论。"),
         }

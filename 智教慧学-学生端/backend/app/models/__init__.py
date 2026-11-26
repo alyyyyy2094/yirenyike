@@ -25,7 +25,9 @@ from app.models.account_task import AccountTask  # noqa: F401
 from app.models.mistake_pattern import MistakePattern  # noqa: F401
 from app.models.learning_run import (LearningAgentCall, LearningAgentDecision, LearningTutoring, LearningDiagnosis, LearningTopic, LearningCatalog, LearningResource, LearnerCourseState, LearningGoalContract, LearningRun,
                                      LearningActivity, LearningExposure, LearningAttempt, LearningCommand,
-                                     LearningSectionAsk, LearningGoalSession, LearningGoalSessionTurn)  # noqa: F401
+                                     LearningSectionAsk, LearningGoalSession, LearningGoalSessionTurn,
+                                     LearningReflection, LearningStrategyAttempt, LearningWeaknessContest,
+                                     LearningMemoryNode)  # noqa: F401
 from app.models.study_plan import LearningStudyPlan, LearningStudyPlanStep  # noqa: F401
 from app.models.learning_receipt import LearningReceipt, LearningReviewExposure  # noqa: F401
 from app.models.teaching_runtime import (  # noqa: F401

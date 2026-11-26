@@ -146,6 +146,8 @@ export interface LearnerStateSnapshot {
   preferences: LearnerPreferences
   strategy_history: LearnerStrategyAttempt[]
   strategy_history_available: boolean
+  reflections: ReflectionRecord[]
+  reflection_available: boolean
   note: string
 }
 
@@ -228,6 +230,33 @@ export interface LearningSpine {
   note: string
 }
 
+export type ReflectionPhase = 'before' | 'during' | 'after'
+
+export interface ReflectionCheck {
+  item: string
+  met: boolean
+}
+
+export interface ReflectionFeedback {
+  score: number
+  checklist: ReflectionCheck[]
+  suggestion: string
+  next_prompt: string
+}
+
+export interface ReflectionRecord {
+  id: number
+  course_id: number
+  phase: ReflectionPhase
+  run_id: string | null
+  section_uid: string | null
+  prompt: string
+  response: string
+  feedback: ReflectionFeedback
+  self_rating: number | null
+  created_at: string
+}
+
 export interface WeaknessContest {
   id: number
   course_id: number
@@ -262,4 +291,17 @@ export const personalizationApi = {
   weaknessContests: (courseId: number) => request.get<{ course_id: number; items: WeaknessContest[]; total: number }>(
     '/learning/weakness-contests', { params: { course_id: courseId }, timeout: 30000 },
   ),
+  createReflection: (data: {
+    course_id: number
+    phase: ReflectionPhase
+    response: string
+    run_id?: string | null
+    section_uid?: string | null
+    self_rating?: number | null
+  }) => request.post<ReflectionRecord>('/learning/reflections', data, { timeout: 30000 }),
+  reflections: (courseId: number, params: { runId?: string; phase?: ReflectionPhase; limit?: number } = {}) =>
+    request.get<{ course_id: number; items: ReflectionRecord[]; total: number }>(
+      '/learning/reflections',
+      { params: { course_id: courseId, run_id: params.runId, phase: params.phase, limit: params.limit ?? 20 }, timeout: 30000 },
+    ),
 }

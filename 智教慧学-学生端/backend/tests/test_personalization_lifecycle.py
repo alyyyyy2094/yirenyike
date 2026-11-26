@@ -8,7 +8,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.database import Base
 from app.models import Course, Student
+from app.models.consolidation import ReviewGradeLog
+from app.models.learning_run import LearningAttempt, LearningRun, LearningStrategyAttempt
 from app.services.consolidation_service import PreferenceService
+from app.services.learning_run_service import now
 from app.services.learning_memory_lifecycle import LearningMemoryLifecycleService
 from app.services.learning_strategy_attempts import LearningStrategyAttemptService
 from app.services.teaching_runtime.p4.state import TeachingStrategyAttempt
@@ -68,6 +71,41 @@ class PersonalizationLifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(deleted["status"], "deleted")
             with self.assertRaises(LookupError):
                 await service.delete(db, 102, replacement["id"])
+
+    async def test_long_term_attribution_links_followups(self):
+        from datetime import timedelta
+        base = now() - timedelta(days=2)
+        async with self.sessions() as db:
+            db.add(LearningRun(
+                id="run-1", stu_id=101, course_id=10, goal="BFS", scope="6.3",
+                minutes=20, version=1, goal_version=1, status="active", phase="practice",
+                kg_id=20, node_name="BFS", node_uid="node-1",
+            ))
+            db.add(LearningStrategyAttempt(
+                stu_id=101, course_id=10, strategy="contrast",
+                scaffold_level=1, hint_rung=1, outcome="independent_incorrect",
+                evidence_ref="q0", created_at=base,
+            ))
+            db.add(LearningAttempt(
+                id="attempt-1", stu_id=101, run_id="run-1", activity_id="act-1",
+                resource_id="res-1", resource_version="v1", answer="A", correct=True,
+                assisted=False, status="submitted", submitted_at=base + timedelta(days=1),
+            ))
+            db.add(ReviewGradeLog(
+                stu_id=101, review_item_id=1, target_type="node", grade="good",
+                created_at=base + timedelta(days=1),
+            ))
+            await db.commit()
+            service = LearningStrategyAttemptService()
+            report = await service.long_term_report(db, 101, 10, window_days=7)
+            self.assertEqual(report["sample_size"], 1)
+            bucket = report["by_strategy"][0]
+            self.assertEqual(bucket["followup_attempts"], 1)
+            self.assertEqual(bucket["independent_followup_correct"], 1)
+            self.assertEqual(bucket["followup_accuracy"], 1.0)
+            self.assertEqual(bucket["retention_reviews"], 1)
+            self.assertEqual(bucket["retention_rate"], 1.0)
+            self.assertIn("不能解释为策略因果", report["note"])
 
     async def test_preference_defaults_include_teaching_fields(self):
         async with self.sessions() as db:

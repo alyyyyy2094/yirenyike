@@ -34,6 +34,7 @@ from app.schemas.learning_weakness import WeaknessProfile
 from app.services.consolidation_service import ReviewService
 from app.services.learning_course_status_service import LearningCourseStatusService
 from app.services.learning_run_service import now
+from app.services.learning_reflection import LearningReflectionService
 from app.services.learning_strategy_attempts import LearningStrategyAttemptService
 from app.services.learning_weakness_profile import LearningWeaknessProfileService
 
@@ -250,6 +251,15 @@ def compact_learner_state(snapshot: LearnerStateSnapshot, *, limit: int = 3) -> 
             "examples_first": snapshot.preferences.examples_first,
             "pace": snapshot.preferences.pace,
         },
+        "last_reflection": (
+            {
+                "phase": snapshot.reflections[0].phase,
+                "score": snapshot.reflections[0].feedback.score,
+                "suggestion": snapshot.reflections[0].feedback.suggestion,
+                "next_prompt": snapshot.reflections[0].feedback.next_prompt,
+            }
+            if snapshot.reflections else None
+        ),
         "note": "只读学生卡；薄弱不等于已掌握，不能替代独立验证。",
     }
 
@@ -301,6 +311,14 @@ class LearningLearnerStateService:
         except Exception:
             # 迁移 054 尚未执行时保持学生卡可用；不把缺表错误带进教学回合。
             strategy_history, strategy_available = [], False
+        try:
+            reflections = await LearningReflectionService().recent(
+                db, student, course_id, limit=3,
+            )
+            reflection_available = True
+        except Exception:
+            # 迁移 055 尚未执行时保持学生卡可用。
+            reflections, reflection_available = [], False
         return LearnerStateSnapshot(
             course_id=status.course_id,
             course_name=status.course_name,
@@ -327,6 +345,8 @@ class LearningLearnerStateService:
             preferences=preferences(pref, True),
             strategy_history=strategy_history,
             strategy_history_available=strategy_available,
+            reflections=reflections,
+            reflection_available=reflection_available,
             note="只读学生卡：掌握度是账本投影，误区/卡点是观察，模型不能写掌握度。",
         )
 

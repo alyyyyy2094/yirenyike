@@ -6,6 +6,7 @@ import WeaknessProfilePanel from '@/features/study-plan/WeaknessProfilePanel.vue
 import LearningMemoryPanel from '@/features/study-plan/LearningMemoryPanel.vue'
 import ContractRoutePanel from '@/features/study-plan/ContractRoutePanel.vue'
 import LearningSpineCard from '@/features/study-plan/LearningSpineCard.vue'
+import SrlReflectionCard from '@/features/study-plan/SrlReflectionCard.vue'
 import { useStudyPlan } from '@/features/study-plan/useStudyPlan'
 import { formatCapturedAt, sectionNavigationLocation } from '@/features/study-plan/model'
 
@@ -66,6 +67,7 @@ onMounted(async () => {
 
       <template v-else>
         <LearningSpineCard :course-id="courseId" />
+        <SrlReflectionCard :course-id="courseId" />
         <CourseStatusPanel
           :status="status"
           :loading="loading"

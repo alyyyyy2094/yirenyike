@@ -101,6 +101,47 @@ POLICIES: dict[str, ActionPolicy] = {
         "formal:confirm_goal", False, True, False, False, False, True,
         "确认目标草案；版本使用 goal session turn。",
     ),
+    # 直接 REST 与 P5 共用的规范化写入口；仍落到原服务原账本。
+    "goal:confirm": ActionPolicy(
+        "goal:confirm", False, True, False, True, False, True,
+        "确认本人目标草案；版本使用 goal session turn。",
+    ),
+    "run:create": ActionPolicy(
+        "run:create", False, True, False, True, False, True,
+        "创建本人学习任务；正式路线和资源校验仍在原服务。",
+    ),
+    "run:control": ActionPolicy(
+        "run:control", False, True, False, True, False, True,
+        "暂停、恢复、结束或确认本人任务；仍校验版本与归属。",
+    ),
+    "run:enter": ActionPolicy(
+        "run:enter", False, True, False, True, False, True,
+        "进入本人当前活动；不跳过活动顺序。",
+    ),
+    "run:acknowledge": ActionPolicy(
+        "run:acknowledge", False, True, False, True, False, True,
+        "确认已读/已完成活动；仍走原任务状态机。",
+    ),
+    "run:submit": ActionPolicy(
+        "run:submit", False, True, False, True, False, True,
+        "提交本人任务作答；仍走原判分、掌握度和回执。",
+    ),
+    "run:help": ActionPolicy(
+        "run:help", False, False, False, True, False, True,
+        "独立验证中必须先由学生确认求助。",
+    ),
+    "run:replace": ActionPolicy(
+        "run:replace", False, False, False, True, False, True,
+        "只对已求助的独立验证题换题。",
+    ),
+    "run:retry_practice": ActionPolicy(
+        "run:retry_practice", False, True, False, True, False, True,
+        "只重试本人错后补练。",
+    ),
+    "practice:submit": ActionPolicy(
+        "practice:submit", False, True, False, False, False, True,
+        "提交普通练习题；仍走原判分、回执和账本。",
+    ),
 }
 
 
