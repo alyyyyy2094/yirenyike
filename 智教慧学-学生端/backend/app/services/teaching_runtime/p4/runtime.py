@@ -2190,6 +2190,27 @@ class P4TeachingRuntime(TeachingRuntime):
         preference = await self.db.get(UserPreference, student)
         return not (preference is not None and preference.personalization is False)
 
+    async def _personalization_context(self, state: RuntimeGraphState, enabled: bool) -> dict[str, Any] | None:
+        """每回合只构建一次学生卡；失败降级为空，不阻断教学。"""
+        if "personalization_context" in state:
+            return state.get("personalization_context")
+        if not enabled:
+            state["personalization_context"] = None
+            return None
+        try:
+            from app.services.learning_learner_state import (
+                LearningLearnerStateService,
+                compact_learner_state,
+            )
+            snapshot = await LearningLearnerStateService().build(
+                self.db, int(state["student_id"]), int(state["course_id"]),
+            )
+            card = compact_learner_state(snapshot) if snapshot.personalization_enabled else None
+        except Exception:
+            card = None
+        state["personalization_context"] = card
+        return card
+
     @staticmethod
     def _clarification_wait(message: str) -> WaitDirective:
         text = message or ""
@@ -2224,6 +2245,7 @@ class P4TeachingRuntime(TeachingRuntime):
                 message = text
         independent_check = await self._independent_check(int(state["student_id"]), int(state["course_id"]))
         personalization = await self._personalization_enabled(int(state["student_id"]))
+        personalization_context = await self._personalization_context(state, personalization)
         task_section = str((state.get("task_context") or {}).get("section_uid") or "")
         section_uid = task_section or self._section_uid or (
             teaching.goal.scope[5:] if teaching.goal.scope.startswith("node:") else None)
@@ -2280,7 +2302,9 @@ class P4TeachingRuntime(TeachingRuntime):
             student_id=int(state["student_id"]), course_id=int(state["course_id"]),
             section_uid=section_uid,
             independent_check=independent_check, remaining=remaining, repair_error=repair_error,
-            personalization_enabled=personalization, finalize_only=finalize_only,
+            personalization_enabled=personalization,
+            personalization_context=personalization_context,
+            finalize_only=finalize_only,
             capability=capability,
             hints_only=bool(state.get("hints_only")),
             has_material=bool(material_source),

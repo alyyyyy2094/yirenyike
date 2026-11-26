@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { studyPlanApi, type WeaknessProfile } from '@/api/studyPlan'
+import { useRouter } from 'vue-router'
+import { studyPlanApi, type WeaknessItem, type WeaknessProfile } from '@/api/studyPlan'
 
 const props = defineProps<{ courseId: number | null }>()
+const router = useRouter()
 
 const profile = ref<WeaknessProfile | null>(null)
 const loading = ref(false)
@@ -43,6 +45,27 @@ function statusLabel(status: string) {
 
 function severityLabel(severity: string) {
   return { high: '高', medium: '中', low: '低' }[severity] ?? severity
+}
+
+function actionLabel(item: WeaknessItem) {
+  if (item.status === 'resolved') return '去复习'
+  if (item.status === 'pending') return '去验证'
+  if (item.method) return '去练'
+  return '去学'
+}
+
+function goItem(item: WeaknessItem) {
+  if (!props.courseId) return
+  if (item.status === 'resolved' || !item.section_uid) {
+    void router.push('/student/review')
+    return
+  }
+  const query: Record<string, string> = {
+    course_id: String(props.courseId),
+    section_uid: item.section_uid,
+  }
+  if (item.method) query.method = item.method
+  void router.push({ path: '/student/plan', query })
 }
 </script>
 
@@ -90,6 +113,10 @@ function severityLabel(severity: string) {
             <span>证据 {{ item.evidence_refs.length }} 条</span>
             <span>下一步：{{ item.next_probe }}</span>
           </div>
+          <div class="weakness-actions">
+            <button class="weakness-action" type="button" @click="goItem(item)">{{ actionLabel(item) }}</button>
+            <button class="weakness-action muted" type="button" @click="router.push('/student/review')">先去复习</button>
+          </div>
         </article>
       </section>
       <p v-else class="weakness-muted">暂时没有需要优先处理的弱点。</p>
@@ -105,6 +132,9 @@ function severityLabel(severity: string) {
           <div class="weakness-meta">
             <span>{{ item.section_name }}</span>
             <span>依据：{{ item.resolved_by || '独立验证' }}</span>
+          </div>
+          <div class="weakness-actions">
+            <button class="weakness-action" type="button" @click="goItem(item)">{{ actionLabel(item) }}</button>
           </div>
         </article>
       </section>
@@ -158,6 +188,9 @@ function severityLabel(severity: string) {
 .weakness-badge.resolved { color: var(--green); }
 .weakness-severity { font-size: 10px; color: var(--text-tertiary); }
 .weakness-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 5px; font-size: 10px; color: var(--text-tertiary); }
+.weakness-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.weakness-action { padding: 4px 9px; border: 1px solid var(--bg-divider); border-radius: 999px; background: var(--bg-content); font-size: 10px; color: var(--text-primary); cursor: pointer; }
+.weakness-action.muted { color: var(--text-tertiary); }
 .weakness-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .weakness-chips span { padding: 4px 8px; border-radius: 999px; background: var(--bg-secondary); font-size: 11px; color: var(--text-secondary); }
 .weakness-chips.muted span { color: var(--text-tertiary); }

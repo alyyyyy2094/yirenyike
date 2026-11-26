@@ -19,6 +19,7 @@ from app.services.teaching_runtime.p4.strategies import (
     EXPERT_CATALOG,
     available_actions,
     available_experts,
+    recommend_scaffold,
     validate_strategy,
 )
 from app.services.teaching_runtime.capabilities import get_capability, tools_for
@@ -81,6 +82,7 @@ def build_step_input(
     remaining: dict[str, int],
     repair_error: str | None = None,
     personalization_enabled: bool = True,
+    personalization_context: dict[str, Any] | None = None,
     finalize_only: bool = False,
     capability: str = "tutor",
     hints_only: bool = False,
@@ -118,6 +120,14 @@ def build_step_input(
             "tool_calls_left": max(0, remaining.get("tool_calls", 0)),
             "steps_left": max(0, remaining.get("steps", 0)),
         },
+        **({"personalization_context": personalization_context}
+           if personalization_context else {}),
+        "teaching_policy": recommend_scaffold(
+            current_strategy=state.strategy.intent,
+            hint_rung=state.hint_rung,
+            independent_check=independent_check,
+            learner_card=personalization_context,
+        ),
         "permissions": {
             "independent_check": bool(independent_check),
             "answer_permission": "hints_only" if (

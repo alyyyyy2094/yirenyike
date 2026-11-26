@@ -22,6 +22,7 @@ import {
   navigationLocation, planNextStepText, verificationCoverageText,
 } from '@/features/study-plan/model'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
+import LearningSpineCard from '@/features/study-plan/LearningSpineCard.vue'
 import request from '@/utils/request'
 import { accountSnapshot, accountStorageKey, isCurrentAccount } from '@/utils/accountSession'
 
@@ -56,6 +57,7 @@ const insightVisible = computed(() => learningCalendar.value !== null || weeklyR
 // ========== 课程学情 + 已确认学习路线（首页主入口；旧版分析保留在折叠区） ==========
 const studyStatus = ref<CourseStatus | null>(null)
 const studyPlan = ref<StudyPlanRead | null>(null)
+const studyCourseId = ref<number | null>(null)
 const studyLoading = ref(false)
 const studyError = ref('')
 const activeStudyPlan = computed(() => studyPlan.value?.status === 'active' ? studyPlan.value : null)
@@ -72,6 +74,7 @@ async function loadStudyOverview() {
     const catalogs = await learningRunsApi.catalogs()
     const course = catalogs[0]
     if (!course) return
+    studyCourseId.value = course.course_id
     const [statusResult, planResult] = await Promise.all([
       studyPlanApi.courseStatus(course.course_id),
       studyPlanApi.current(course.course_id),
@@ -757,6 +760,7 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
       <!-- 学习概览：学科进度为主内容，课程学情与学习路线为右侧栏 -->
       <section class="section">
         <div class="aly-section-title">学习概览</div>
+        <LearningSpineCard :course-id="studyCourseId" class="study-spine" />
         <div class="dash-layout">
           <!-- 主列：学科进度网格 -->
           <div class="main-col">
@@ -1528,6 +1532,7 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
 
 /* 学习概览（原学习仪表盘）：学科进度为主内容列，AI 建议收为右侧栏；窄屏收单列。
    不设 align-items:start——两栏面板等高（拉伸对齐）更整齐 */
+.study-spine { margin-top: 12px; }
 .dash-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 420px;

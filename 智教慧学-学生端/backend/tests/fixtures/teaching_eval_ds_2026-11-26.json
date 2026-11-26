@@ -1,0 +1,33 @@
+{
+  "schema_version": "teaching-eval/1.1.0",
+  "created_at": "2026-11-26",
+  "boundary": "数据结构第一人称评测骨架：12 个画像 × 12 个场景；隐藏 mastery/误区不进入被测系统，真实记录由外部脚本或人工填入。",
+  "personas": [
+    {"id": "p-bfs-novice", "level": "novice", "background": "刚学图遍历", "known": ["队列先进先出"], "gaps": ["BFS 入队标记"], "preferences": ["先看例子"]},
+    {"id": "p-queue-slow", "level": "slow", "background": "循环队列容易绕晕", "known": ["front/rear 含义"], "gaps": ["回绕与计数"], "preferences": ["慢一点"]},
+    {"id": "p-quick-strong", "level": "strong", "background": "排序基础较好", "known": ["划分基本流程"], "gaps": ["相等元素停位"], "preferences": ["直接追问"]},
+    {"id": "p-kmp-uneven", "level": "uneven", "background": "字符串会一点", "known": ["暴力匹配"], "gaps": ["next 数组推导"], "preferences": ["先自己推"]},
+    {"id": "p-tree-novice", "level": "novice", "background": "递归不熟", "known": ["前序/中序定义"], "gaps": ["空子树返回"], "preferences": ["图示"]},
+    {"id": "p-dijkstra-uneven", "level": "uneven", "background": "最短路学过一半", "known": ["松弛概念"], "gaps": ["何时更新距离"], "preferences": ["对比案例"]},
+    {"id": "p-stack-strong", "level": "strong", "background": "栈很熟", "known": ["入栈/出栈"], "gaps": ["合法序列判断"], "preferences": ["快速验证"]},
+    {"id": "p-huffman-slow", "level": "slow", "background": "树和编码都慢", "known": ["带权路径长度定义"], "gaps": ["合并顺序"], "preferences": ["分步演示"]},
+    {"id": "p-topo-novice", "level": "novice", "background": "刚接触 AOV", "known": ["入度概念"], "gaps": ["拓扑排序步骤"], "preferences": ["先讲再做"]},
+    {"id": "p-prim-uneven", "level": "uneven", "background": "最小生成树混淆", "known": ["MST 目标"], "gaps": ["Prim 选边"], "preferences": ["表格对照"]},
+    {"id": "p-hash-strong", "level": "strong", "background": "哈希基础好", "known": ["哈希函数"], "gaps": ["探测序列"], "preferences": ["挑战题"]},
+    {"id": "p-binary-novice", "level": "novice", "background": "折半查找边界不清", "known": ["有序数组"], "gaps": ["失败边界"], "preferences": ["小例子"]}
+  ],
+  "cases": [
+    {"id": "bfs-marking", "persona_id": "p-bfs-novice", "tags": ["graph", "bfs"], "prompt": "我总把 BFS 的入队标记和出队标记弄混，带我弄明白。", "max_hint_calls": 1, "required": ["independent", "transfer"]},
+    {"id": "circular-wrap", "persona_id": "p-queue-slow", "tags": ["queue"], "prompt": "循环队列容量 5，入队、出队几次后 front/rear 怎么回绕？", "max_hint_calls": 1, "required": ["independent"]},
+    {"id": "quick-equal", "persona_id": "p-quick-strong", "tags": ["sort"], "prompt": "快排划分时等于枢轴的元素应该停在哪边？", "max_hint_calls": 1, "required": ["independent", "transfer"]},
+    {"id": "kmp-next", "persona_id": "p-kmp-uneven", "tags": ["string"], "prompt": "帮我手推 KMP 的 next 数组，不要直接给答案。", "max_hint_calls": 1, "required": ["independent"]},
+    {"id": "tree-inorder", "persona_id": "p-tree-novice", "tags": ["tree"], "prompt": "二叉树中序遍历，我总是漏掉空子树返回。", "max_hint_calls": 1, "required": ["independent", "delayed"]},
+    {"id": "dijkstra-relax", "persona_id": "p-dijkstra-uneven", "tags": ["graph", "shortest_path"], "prompt": "Dijkstra 什么时候更新距离，什么时候不更新？", "max_hint_calls": 1, "required": ["independent"]},
+    {"id": "stack-sequence", "persona_id": "p-stack-strong", "tags": ["stack"], "prompt": "这个入栈出栈序列合法吗？先别告诉我答案。", "max_hint_calls": 1, "required": ["independent", "transfer"]},
+    {"id": "huffman-wpl", "persona_id": "p-huffman-slow", "tags": ["tree", "huffman"], "prompt": "哈夫曼树 WPL 怎么算，能不能先让我自己算一遍？", "max_hint_calls": 1, "required": ["independent", "delayed"]},
+    {"id": "topo-order", "persona_id": "p-topo-novice", "tags": ["graph", "topo"], "prompt": "拓扑排序为什么每次要选入度为 0 的顶点？", "max_hint_calls": 1, "required": ["independent"]},
+    {"id": "prim-edge", "persona_id": "p-prim-uneven", "tags": ["graph", "mst"], "prompt": "Prim 算法每次怎么选边？和 Kruskal 有什么区别？", "max_hint_calls": 2, "required": ["independent", "transfer"]},
+    {"id": "hash-probe", "persona_id": "p-hash-strong", "tags": ["hash"], "prompt": "线性探测遇到冲突后，查找失败要走到哪里？", "max_hint_calls": 1, "required": ["independent"]},
+    {"id": "binary-boundary", "persona_id": "p-binary-novice", "tags": ["search"], "prompt": "折半查找失败时 low/high 最后停在哪？", "max_hint_calls": 1, "required": ["independent", "delayed"]}
+  ]
+}

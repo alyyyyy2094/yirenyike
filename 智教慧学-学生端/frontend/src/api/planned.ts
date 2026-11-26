@@ -85,6 +85,8 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/evaluation-methods/{mode}/check', desc: 'P6/A604 机器预检：证明/概念/编程均需人工审阅，不自动宣称通过', status: 'live' },
   { method: 'GET', path: '/learning/evidence/snapshot', desc: 'P7/A701 本人学情证据快照：facts/hypotheses/unknowns；只读，不建第二套掌握度', status: 'live' },
   { method: 'GET', path: '/learning/weakness-profile', desc: '本人课程 active/pending/resolved 弱点、strengths、unknowns 与教学备注，带证据引用；只读，不建任务、不写掌握度；学情页已接弱点画像卡', status: 'live' },
+  { method: 'GET', path: '/learning/learner-state', desc: '本人课程学生卡：薄弱知识点、弱点、误区、卡点、到期复习、提示依赖和偏好；只读投影，不写掌握度', status: 'live' },
+  { method: 'GET', path: '/learning/learning-spine', desc: '本人课程学习主线：目标、路线步骤、当前任务、到期复习和唯一下一步；只读，不创建任务', status: 'live' },
   { method: 'GET', path: '/learning/learning-memory', desc: '本人课程 L1 会话摘要、L2 计划节点和 L3 执行节点；只读，不返回答案或掌握度；学情页已接学习记忆卡', status: 'live' },
   { method: 'GET', path: '/learning/micro-topics', desc: '微知识点试点目录：BFS 标记、循环队列回绕、快排相等元素、KMP next；只返回教材/验证就绪情况，不建任务', status: 'planned' },
   { method: 'GET', path: '/learning/goals/contracts/current', desc: '本人该课程最近一份已确认目标合同；只读，不创建任务；学情页已接合同卡', status: 'live' },

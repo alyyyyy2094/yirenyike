@@ -148,6 +148,8 @@ class RuntimeGraphState(TypedDict, total=False):
     tool_history: list[str]
     partial_replies: list[str]
     hints_only: bool
+    # P4：当前回合只读学生卡摘要；按回合缓存，不每步重查。
+    personalization_context: dict[str, Any] | None
 
 
 class RuntimeRunnerProtocol(Protocol):
