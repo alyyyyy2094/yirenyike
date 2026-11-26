@@ -111,11 +111,17 @@ let waitRevision: number | undefined
 const draft = ref('')
 const composer = ref<HTMLTextAreaElement>()
 const readingQuote = ref<(RuntimeReadingFocus & { runId: string; label: string }) | null>(null)
+const taskContextEnabled = ref(Boolean(props.taskContext))
+const task = computed(() => taskContextEnabled.value ? props.taskContext ?? null : null)
 const activeReadingQuote = computed(() => {
   const quote = readingQuote.value
-  const task = props.taskContext
-  return quote && task?.runId === quote.runId && task.activityId === quote.activity_id && task.activityMode === 'learn'
+  const current = task.value
+  return quote && current?.runId === quote.runId
+    && current.activityId === quote.activity_id && current.activityMode === 'learn'
     ? quote : null
+})
+watch(() => props.taskContext?.runId, (runId, previous) => {
+  if (runId && runId !== previous) taskContextEnabled.value = true
 })
 const material = ref<RuntimeMaterial | null>(null)
 const materialStatus = ref('')
@@ -139,9 +145,9 @@ const log = ref<HTMLElement | null>(null)
 function scrollViewport() { return log.value?.closest<HTMLElement>('.conversation-scroll') ?? log.value }
 
 function quoteReading(activityId: string, focusId: string, label: string) {
-  const task = props.taskContext
-  if (!task || task.activityId !== activityId || task.activityMode !== 'learn' || busy.value) return
-  readingQuote.value = { runId: task.runId, activity_id: activityId, focus_id: focusId, label }
+  const current = task.value
+  if (!current || current.activityId !== activityId || current.activityMode !== 'learn' || busy.value) return
+  readingQuote.value = { runId: current.runId, activity_id: activityId, focus_id: focusId, label }
   void nextTick(() => composer.value?.focus())
 }
 
@@ -162,7 +168,7 @@ const submitFields = reactive<Record<string, string>>({})
 const submitTreeOrder = ref('')
 const submitText = ref('')
 const submitAnswer = computed(() => {
-  const context = props.taskContext
+  const context = task.value
   if (!context) return ''
   return runtimeSubmitAnswer(context, {
     choice: submitChoice.value,
@@ -171,11 +177,11 @@ const submitAnswer = computed(() => {
     text: submitText.value,
   })
 })
-const emptyPrompt = computed(() => props.taskContext ? '关于当前任务，想先做什么？' : '有什么可以帮你？')
-const submitFieldLabels = computed(() => props.taskContext?.answerFields ?? [])
-const submitOptions = computed(() => props.taskContext?.answerOptions ?? [])
+const emptyPrompt = computed(() => task.value ? '关于当前任务，想先做什么？' : '有什么可以帮你？')
+const submitFieldLabels = computed(() => task.value?.answerFields ?? [])
+const submitOptions = computed(() => task.value?.answerOptions ?? [])
 const submitReady = computed(() => {
-  const context = props.taskContext
+  const context = task.value
   if (!context) return false
   if (context.answerFormat === 'fields' && submitFieldLabels.value.length) {
     return submitFieldLabels.value.every(label => (submitFields[label] ?? '').trim())
@@ -375,7 +381,7 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
       if (quote && expectedScope === scopeVersion) readingQuote.value = quote
     }
     if (expectedScope !== scopeVersion) return false
-    const key = JSON.stringify([conversation.value, command, label, visualSpec, forcedCapability, exampleId, attachment, props.taskContext?.runId, quote?.focus_id])
+    const key = JSON.stringify([conversation.value, command, label, visualSpec, forcedCapability, exampleId, attachment, task.value?.runId, quote?.focus_id])
     if (pendingRequest?.key !== key) {
       pendingRequest = { key, id: runtimeRequestId('preview-chat') }
       add('user', quote ? label + '\n\n引用：' + quote.label : attachment ? label + '\n\n附件：' + attachment.name : label)
@@ -390,8 +396,8 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
       visual_spec: visualSpec,
       example_id: exampleId,
       command,
-      run_id: props.taskContext?.runId ?? null,
-      section_uid: props.taskContext?.sectionUid ?? null,
+      run_id: task.value?.runId ?? null,
+      section_uid: task.value?.sectionUid ?? null,
       reading_focus: quote ? { activity_id: quote.activity_id, focus_id: quote.focus_id } : undefined,
       expected_revision: conversationRevision.value,
     })
@@ -546,7 +552,7 @@ async function runVisual(payload: {
 }
 
 function readEvidence() {
-  const sectionUid = props.taskContext?.sectionUid
+  const sectionUid = task.value?.sectionUid
   if (sectionUid) {
     void runCommand(
       { kind: 'read_learning_evidence', arguments: { section_uid: sectionUid } },
@@ -556,7 +562,7 @@ function readEvidence() {
 }
 
 function readSource() {
-  const sectionUid = props.taskContext?.sectionUid
+  const sectionUid = task.value?.sectionUid
   if (sectionUid) {
     void runCommand(
       { kind: 'read_visible_source', arguments: { section_uid: sectionUid } },
@@ -570,7 +576,7 @@ function listRuns() {
 }
 
 function openDiagnosis() {
-  const attemptId = props.taskContext?.attemptId
+  const attemptId = task.value?.attemptId
   if (attemptId) emit('openDiagnosis', attemptId)
 }
 
@@ -722,6 +728,9 @@ async function newConversation() {
   try {
     await startConversation(expectedScope)
     if (expectedScope === scopeVersion) {
+      // 新对话默认普通模式，不继承当前正式任务的 run_id/section_uid。
+      taskContextEnabled.value = false
+      readingQuote.value = null
       draft.value = ''
       historyCursor.value = undefined
     }
@@ -871,6 +880,33 @@ async function updateConversation(change: { title?: string; archived?: boolean }
   }
 }
 
+async function archiveConversation(id: string, archived: boolean) {
+  if (savingConversation.value) return
+  const expectedScope = scopeVersion
+  savingConversation.value = true
+  conversationsError.value = ''
+  try {
+    const row = await teachingRuntimeApi.updateConversation(id, { archived })
+    if (expectedScope !== scopeVersion) return
+    conversations.value = conversations.value.map(item => item.id === row.id ? row : item)
+    if (id === conversation.value) {
+      conversationInfo.value = row
+      conversationNotice.value = archived
+        ? '当前对话已归档；可在对话历史中恢复或查看。'
+        : ''
+    }
+    void loadConversations()
+  } catch (exc) {
+    if (expectedScope === scopeVersion) {
+      const message = runtimeHttpError(exc)?.message ?? '对话归档操作未保存，请重试。'
+      if (conversationHistory.value?.isOpen()) conversationsError.value = message
+      else error.value = message
+    }
+  } finally {
+    if (expectedScope === scopeVersion) savingConversation.value = false
+  }
+}
+
 function reloadConversation() {
   reset()
   void loadHistory()
@@ -930,7 +966,7 @@ function formalLabel(action: RuntimeFormalAction): string {
 }
 
 function formalAttemptAvailable(action: RuntimeFormalAction): boolean {
-  const context = props.taskContext
+  const context = task.value
   if (!context) return false
   return action === 'retry_practice'
     ? !!(context.attemptId || context.lastAttemptId)
@@ -944,7 +980,7 @@ function requestFormal(action: RuntimeFormalAction) {
 
 async function executeFormal() {
   const action = formalPending.value
-  const context = props.taskContext
+  const context = task.value
   if (!action || !context || busy.value) return
   const command = formalCommandForAction(action, context, action === 'submit' ? submitAnswer.value : null)
   formalPending.value = ''
@@ -995,6 +1031,14 @@ watch(() => props.taskContext?.attemptId, () => {
       <div class="runtime-chat-actions">
         <span v-if="busy && !liveReply && !historyBusy" class="runtime-chat-status" role="status">正在提交</span>
         <button v-if="courseId" type="button" class="runtime-chat-icon" aria-haspopup="dialog" @click="showConversations">对话历史</button>
+        <button
+          v-if="props.taskContext"
+          type="button"
+          class="runtime-chat-icon"
+          :aria-pressed="taskContextEnabled"
+          :title="taskContextEnabled ? '当前消息带任务上下文；点击切换普通对话' : '当前是普通对话；点击绑定当前任务'"
+          @click="taskContextEnabled = !taskContextEnabled"
+        >{{ taskContextEnabled ? '任务模式' : '普通模式' }}</button>
         <button type="button" class="runtime-chat-icon" :disabled="!courseId" @click="newConversation">新对话</button>
         <button v-if="activeExecution" type="button" class="runtime-chat-icon" @click="cancelActive">停止</button>
       </div>
@@ -1003,7 +1047,8 @@ watch(() => props.taskContext?.attemptId, () => {
       :rows="conversations" :current-id="conversation" :legacy-id="legacy"
       :query="historyQuery" :include-archived="archivedVisible" :loading="conversationsLoading"
       :error="conversationsError" :has-more="moreConversations" :has-actions="!!selectedConversation"
-      @filter="filterConversations" @select="openStoredConversation" @more="loadConversations(true)">
+      @filter="filterConversations" @select="openStoredConversation" @more="loadConversations(true)"
+      @archive="archiveConversation">
       <div v-if="selectedConversation" class="runtime-conversations-actions">
         <form v-if="editingTitle" @submit.prevent="updateConversation({ title: renameDraft.trim() })">
           <input v-model="renameDraft" class="ws-search" maxlength="120" aria-label="对话名称">
@@ -1162,18 +1207,18 @@ watch(() => props.taskContext?.attemptId, () => {
       </form>
 
       <div v-if="courseId" class="runtime-chat-tools">
-        <details v-if="props.taskContext" class="runtime-tool runtime-task">
+        <details v-if="task" class="runtime-tool runtime-task">
           <summary>学习进度</summary>
           <div class="runtime-tool-body">
             <p class="runtime-task-goal">
-              <strong>{{ props.taskContext.goal }}</strong>
-              <span>{{ props.taskContext.status }} · {{ props.taskContext.activityTitle || '无当前活动' }}</span>
+              <strong>{{ task.goal }}</strong>
+              <span>{{ task.status }} · {{ task.activityTitle || '无当前活动' }}</span>
             </p>
             <div class="runtime-task-actions">
-              <button type="button" :disabled="busy || !props.taskContext.sectionUid" @click="readEvidence">读本人证据</button>
-              <button type="button" :disabled="busy || !props.taskContext.sectionUid" @click="readSource">读可见教材</button>
+              <button type="button" :disabled="busy || !task.sectionUid" @click="readEvidence">读本人证据</button>
+              <button type="button" :disabled="busy || !task.sectionUid" @click="readSource">读可见教材</button>
               <button type="button" :disabled="busy" @click="listRuns">查可续接任务</button>
-              <button type="button" :disabled="!props.taskContext.attemptId" @click="openDiagnosis">打开诊断</button>
+              <button type="button" :disabled="!task.attemptId" @click="openDiagnosis">打开诊断</button>
               <button type="button" @click="openHistory">打开任务历史</button>
             </div>
             <MasteryStageView :capability="String(capabilityState.capability || 'tutor')"
@@ -1203,7 +1248,7 @@ watch(() => props.taskContext?.attemptId, () => {
           </div>
         </details>
 
-        <details v-if="props.taskContext && formalEnabled" class="runtime-tool runtime-formal">
+        <details v-if="task && formalEnabled" class="runtime-tool runtime-formal">
           <summary>更多任务操作</summary>
           <div class="runtime-tool-body">
             <template>
@@ -1217,15 +1262,15 @@ watch(() => props.taskContext?.attemptId, () => {
                 >{{ item.label }}</button>
               </div>
               <div v-if="formalPending === 'submit'" class="runtime-submit">
-                <p v-if="props.taskContext.questionDescription">{{ props.taskContext.questionDescription }}</p>
-                <template v-if="props.taskContext.answerFormat === 'fields' && submitFieldLabels.length">
+                <p v-if="task.questionDescription">{{ task.questionDescription }}</p>
+                <template v-if="task.answerFormat === 'fields' && submitFieldLabels.length">
                   <label v-for="label in submitFieldLabels" :key="label">
-                    <span>{{ props.taskContext.fieldInput === 'integer' ? label : label + ' 的编码' }}</span>
-                    <input v-model="submitFields[label]" type="text" :inputmode="props.taskContext.fieldInput === 'integer' ? 'numeric' : 'text'"
-                      :maxlength="props.taskContext.fieldInput === 'integer' ? 2 : 16" autocomplete="off" :disabled="busy">
+                    <span>{{ task.fieldInput === 'integer' ? label : label + ' 的编码' }}</span>
+                    <input v-model="submitFields[label]" type="text" :inputmode="task.fieldInput === 'integer' ? 'numeric' : 'text'"
+                      :maxlength="task.fieldInput === 'integer' ? 2 : 16" autocomplete="off" :disabled="busy">
                   </label>
                 </template>
-                <label v-else-if="props.taskContext.answerFormat === 'tree_order'">
+                <label v-else-if="task.answerFormat === 'tree_order'">
                   <span>访问顺序（用英文逗号分隔）</span>
                   <input v-model="submitTreeOrder" type="text" autocomplete="off" :disabled="busy"
                     placeholder="例如 A,B,C">
