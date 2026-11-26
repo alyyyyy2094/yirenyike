@@ -59,6 +59,7 @@ const emit = defineEmits<{
   openDiagnosis: [attemptId: string]
   taskChanged: []
   verifyBfs: []
+  taskModeChange: [enabled: boolean]
 }>()
 
 interface ChatMessage {
@@ -113,6 +114,11 @@ const composer = ref<HTMLTextAreaElement>()
 const readingQuote = ref<(RuntimeReadingFocus & { runId: string; label: string }) | null>(null)
 const taskContextEnabled = ref(Boolean(props.taskContext))
 const task = computed(() => taskContextEnabled.value ? props.taskContext ?? null : null)
+function setTaskContextEnabled(enabled: boolean) {
+  taskContextEnabled.value = enabled
+  emit('taskModeChange', enabled)
+}
+watch(taskContextEnabled, value => emit('taskModeChange', value))
 const activeReadingQuote = computed(() => {
   const quote = readingQuote.value
   const current = task.value
@@ -121,7 +127,7 @@ const activeReadingQuote = computed(() => {
     ? quote : null
 })
 watch(() => props.taskContext?.runId, (runId, previous) => {
-  if (runId && runId !== previous) taskContextEnabled.value = true
+  if (runId && runId !== previous) setTaskContextEnabled(true)
 })
 const material = ref<RuntimeMaterial | null>(null)
 const materialStatus = ref('')
@@ -729,7 +735,7 @@ async function newConversation() {
     await startConversation(expectedScope)
     if (expectedScope === scopeVersion) {
       // 新对话默认普通模式，不继承当前正式任务的 run_id/section_uid。
-      taskContextEnabled.value = false
+      setTaskContextEnabled(false)
       readingQuote.value = null
       draft.value = ''
       historyCursor.value = undefined
@@ -1037,7 +1043,7 @@ watch(() => props.taskContext?.attemptId, () => {
           class="runtime-chat-icon"
           :aria-pressed="taskContextEnabled"
           :title="taskContextEnabled ? '当前消息带任务上下文；点击切换普通对话' : '当前是普通对话；点击绑定当前任务'"
-          @click="taskContextEnabled = !taskContextEnabled"
+          @click="setTaskContextEnabled(!taskContextEnabled)"
         >{{ taskContextEnabled ? '任务模式' : '普通模式' }}</button>
         <button type="button" class="runtime-chat-icon" :disabled="!courseId" @click="newConversation">新对话</button>
         <button v-if="activeExecution" type="button" class="runtime-chat-icon" @click="cancelActive">停止</button>
