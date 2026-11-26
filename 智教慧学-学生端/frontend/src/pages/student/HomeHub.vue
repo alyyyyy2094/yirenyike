@@ -15,12 +15,6 @@ import { fetchDailyToday, type DailyToday, type DailyCourseSnapshot } from '@/ap
 import { fetchLearningCalendar, fetchWeeklyReport, type LearningCalendar, type WeeklyReport } from '@/api/insights'
 import { fetchCourses, fetchDashboardNewQuestion, fetchDashboardRecordQuestion, type Course } from '@/api/practice'
 import { fetchCurrentUser, updateProfile } from '@/api/auth'
-import { learningRunsApi } from '@/api/learningRuns'
-import { studyPlanApi, type CourseStatus, type StudyPlanRead } from '@/api/studyPlan'
-import {
-  evidenceCoverageText, formatCapturedAt, formatPercent, masteryScore,
-  navigationLocation, planNextStepText, verificationCoverageText,
-} from '@/features/study-plan/model'
 import ShaderAmbient from '@/components/ShaderAmbient.vue'
 import LearningSpineCard from '@/features/study-plan/LearningSpineCard.vue'
 import request from '@/utils/request'
@@ -54,47 +48,8 @@ const learningCalendar = ref<LearningCalendar | null>(null)
 const weeklyReport = ref<WeeklyReport | null>(null)
 const insightVisible = computed(() => learningCalendar.value !== null || weeklyReport.value !== null)
 
-// ========== 课程学情 + 已确认学习路线（首页主入口；旧版分析保留在折叠区） ==========
-const studyStatus = ref<CourseStatus | null>(null)
-const studyPlan = ref<StudyPlanRead | null>(null)
+// ========== 学习主线：首页只保留一张行动卡；详细学情和路线各自成页 ==========
 const studyCourseId = ref<number | null>(null)
-const studyLoading = ref(false)
-const studyError = ref('')
-const activeStudyPlan = computed(() => studyPlan.value?.status === 'active' ? studyPlan.value : null)
-const studyConclusions = computed(() => (studyStatus.value?.conclusions ?? []).slice(0, 2))
-const studyNextStep = computed(() => activeStudyPlan.value?.next_step ?? null)
-const studyPlanLabel = computed(() => activeStudyPlan.value
-  ? `${activeStudyPlan.value.progress.completed}/${activeStudyPlan.value.progress.total} 步`
-  : '尚未生成')
-
-async function loadStudyOverview() {
-  studyLoading.value = true
-  studyError.value = ''
-  try {
-    const catalogs = await learningRunsApi.catalogs()
-    const course = catalogs[0]
-    if (!course) return
-    studyCourseId.value = course.course_id
-    const [statusResult, planResult] = await Promise.all([
-      studyPlanApi.courseStatus(course.course_id),
-      studyPlanApi.current(course.course_id),
-    ])
-    studyStatus.value = statusResult
-    studyPlan.value = planResult.current
-  } catch {
-    studyError.value = '课程学情暂不可用，可稍后在课程学情页重试。'
-  } finally {
-    studyLoading.value = false
-  }
-}
-
-function goStudyNext() {
-  if (activeStudyPlan.value && studyNextStep.value) {
-    router.push(navigationLocation(activeStudyPlan.value, studyNextStep.value))
-    return
-  }
-  router.push('/student/study')
-}
 
 /** 热力格色阶：按当日做题数分四档（0 / 1~2 / 3~5 / ≥6），aly 粉色由浅到深 */
 function heatLevel(answered: number): number {
@@ -326,6 +281,7 @@ async function loadSubjects(externalProgress?: Record<string, number> | null) {
     if (!courses || courses.length === 0) {
       // 冷启动诚实空态：不造假数据，引导去建库
       subjects.value = []
+      studyCourseId.value = null
       return
     }
     // 先构建基础学科列表（进度取 student_course_mastery.course_process 0~1，无记录按 0）
@@ -347,6 +303,7 @@ async function loadSubjects(externalProgress?: Record<string, number> | null) {
       }
     })
     subjects.value = baseSubjects
+    studyCourseId.value = baseSubjects[0]?.id ?? null
 
     // 并行获取每个学科的随机题目
     const promises = baseSubjects.map(async (s) => {
@@ -382,6 +339,7 @@ async function loadSubjects(externalProgress?: Record<string, number> | null) {
     console.error('获取学科列表失败:', error)
     ElMessage.error('获取学科列表失败')
     subjects.value = []
+    studyCourseId.value = null
     subjectsError.value = true
   } finally {
     subjectsLoading.value = false
@@ -462,7 +420,6 @@ onMounted(async () => {
     weeklyReport.value = weekly.value
   }
   loadSubjects(progressValue)
-  void loadStudyOverview()
 })
 
 const greeting = computed(() => {
@@ -490,7 +447,6 @@ const stats = computed<StatCard[]>(() => [
   { label: '学科平均进度', value: avgProgress.value === null ? '--' : `${Math.round(avgProgress.value * 100)}%`, icon: 'M3 3v18h18M7 15l4-6 3 3 5-8' },
   { label: '今日待复习', value: dueCount.value === null ? '--' : String(dueCount.value), icon: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6', to: '/student/review', nudge: (dueCount.value ?? 0) > 0 },
   { label: '未解决卡点', value: openStuckCount.value === null ? '--' : String(openStuckCount.value), icon: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z', to: '/student/stuck', nudge: (openStuckCount.value ?? 0) > 0 },
-  { label: '学习路线', value: studyPlanLabel.value, icon: 'M8 2v4M16 2v4M3 8h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', to: '/student/route', nudge: Boolean(studyNextStep.value) },
   { label: '今日专注', value: todayFocusMinutes.value === null ? '--' : `${todayFocusMinutes.value} 分`, icon: 'M12 8v4l3 3M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z' },
 ])
 
@@ -515,9 +471,6 @@ const nudgeTasks = computed<NudgeTask[]>(() => {
   const tasks: NudgeTask[] = []
   if ((dueCount.value ?? 0) > 0) tasks.push({ text: `${dueCount.value} 题到期待复习`, to: '/student/review', action: '去复习' })
   if ((openStuckCount.value ?? 0) > 0) tasks.push({ text: `${openStuckCount.value} 个卡点待解决`, to: '/student/stuck', action: '看卡点' })
-  if (activeStudyPlan.value?.next_step) {
-    tasks.push({ text: `学习路线下一步：${activeStudyPlan.value.next_step.section_name}`, to: '/student/route', action: '看路线' })
-  }
   return tasks
 })
 
@@ -757,10 +710,15 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
         </div>
       </section>
 
-      <!-- 学习概览：学科进度为主内容，课程学情与学习路线为右侧栏 -->
+      <!-- 学习概览：学习主线只保留一张行动卡，课程学情/学习路线给一跳入口 -->
       <section class="section">
         <div class="aly-section-title">学习概览</div>
         <LearningSpineCard :course-id="studyCourseId" class="study-spine" />
+        <div class="home-shortcuts">
+          <router-link class="aly-btn-ghost" to="/student/study">课程学情</router-link>
+          <router-link class="aly-btn-ghost" to="/student/route">学习路线</router-link>
+          <router-link class="aly-btn-ghost" to="/student/evidence">学习档案</router-link>
+        </div>
         <div class="dash-layout">
           <!-- 主列：学科进度网格 -->
           <div class="main-col">
@@ -814,63 +772,6 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
             </section>
           </div>
 
-          <!-- 侧栏：课程学情 + 已确认路线 -->
-          <div class="side-col">
-            <section class="aly-panel study-overview-panel">
-              <div class="study-overview-head">
-                <div>
-                  <div class="aly-section-title">课程学情</div>
-                  <p v-if="studyStatus" class="study-overview-sub mono">
-                    采集于 {{ formatCapturedAt(studyStatus.captured_at) }} · {{ studyStatus.window_days }} 天窗口
-                  </p>
-                </div>
-                <button class="aly-btn-ghost" @click="router.push('/student/study')">完整学情</button>
-              </div>
-
-              <div v-if="studyLoading && !studyStatus" class="study-overview-state">正在读取课程学情…</div>
-              <div v-else-if="studyError" class="study-overview-state" role="alert">{{ studyError }}</div>
-              <template v-else-if="studyStatus">
-                <ul class="study-conclusion-list">
-                  <li v-for="(item, index) in studyConclusions" :key="index">{{ item }}</li>
-                  <li v-if="!studyConclusions.length">{{ studyStatus.message }}</li>
-                </ul>
-                <div v-if="studyStatus.learner" class="study-metric-row">
-                  <span>{{ evidenceCoverageText(studyStatus.learner) }}</span>
-                  <span>{{ verificationCoverageText(studyStatus.learner) }}</span>
-                  <span>掌握度 {{ masteryScore(studyStatus.learner.average_mastery) }}</span>
-                  <span>近期正确率 {{ formatPercent(studyStatus.learner.recent_accuracy) }}</span>
-                </div>
-                <button class="aly-btn study-detail-btn" @click="router.push('/student/study')">查看完整学情</button>
-              </template>
-            </section>
-
-            <section class="aly-panel study-route-panel">
-              <div class="study-overview-head">
-                <div>
-                  <div class="aly-section-title">学习路线</div>
-                  <p class="study-overview-sub">只负责先学什么、每周怎么排</p>
-                </div>
-                <button class="aly-btn-ghost" @click="router.push('/student/route')">完整路线</button>
-              </div>
-              <template v-if="activeStudyPlan">
-                <div class="study-route-head">
-                  <span>本周路线</span>
-                  <span class="mono">{{ studyPlanLabel }}</span>
-                </div>
-                <p class="study-route-next">{{ planNextStepText(activeStudyPlan) }}</p>
-                <div class="study-route-actions">
-                  <button class="aly-btn" @click="goStudyNext">
-                    {{ studyNextStep ? '继续路线下一步' : '查看学习路线' }}
-                  </button>
-                  <button class="aly-btn-ghost" @click="router.push('/student/route')">看完整路线</button>
-                </div>
-              </template>
-              <template v-else>
-                <p class="study-route-next">还没有确认学习路线。先看学情，再生成一条可确认的导航。</p>
-                <button class="aly-btn" @click="router.push('/student/route')">生成学习路线</button>
-              </template>
-            </section>
-          </div>
         </div>
       </section>
 
@@ -1530,20 +1431,25 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   }
 }
 
-/* 学习概览（原学习仪表盘）：学科进度为主内容列，AI 建议收为右侧栏；窄屏收单列。
-   不设 align-items:start——两栏面板等高（拉伸对齐）更整齐 */
+/* 学习概览：学习主线 + 学科进度单列；学情/路线不再重复侧卡 */
 .study-spine { margin-top: 12px; }
-.dash-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 420px;
-  gap: 16px;
-  margin-top: 14px;
+.home-shortcuts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
 }
 
-@media (max-width: 1100px) {
-  .dash-layout {
-    grid-template-columns: 1fr;
-  }
+.home-shortcuts .aly-btn-ghost {
+  padding: 5px 12px;
+  font-size: 11px;
+}
+
+.dash-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin-top: 14px;
 }
 
 .main-col {
@@ -1554,116 +1460,10 @@ const featureGroups: { group: string; items: FeatureCard[] }[] = [
   align-items: stretch;
 }
 
-
-/* 侧栏 AI 建议（面板拉伸到与主列等高） */
-.side-col {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-/* 课程学情 + 学习路线：首页主入口 */
-.study-overview-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.study-overview-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.study-overview-sub {
-  margin: 4px 0 0;
-  font-size: 10px;
-  color: var(--text-tertiary);
-}
-
-.study-overview-state {
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.7;
-}
-
-.study-conclusion-list {
-  margin: 0;
-  padding-left: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.study-conclusion-list li {
-  font-size: 11px;
-  line-height: 1.65;
-  color: var(--text-secondary);
-}
-
-.study-metric-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 10px;
-  color: var(--text-tertiary);
-}
-
-.study-metric-row span {
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--bg-content);
-  border: 1px solid var(--bg-divider);
-}
-
-.study-detail-btn {
-  align-self: flex-start;
-}
-
-.study-route-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.study-route-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.study-route-next {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.study-route-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 @media (max-width: 520px) {
-  .study-overview-head {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .study-detail-btn,
-  .study-route-actions .aly-btn,
-  .study-route-actions .aly-btn-ghost {
-    width: 100%;
-  }
-
-  .study-metric-row span {
-    flex: 1 1 100%;
+  .home-shortcuts .aly-btn-ghost {
+    flex: 1;
+    justify-content: center;
   }
 }
 
