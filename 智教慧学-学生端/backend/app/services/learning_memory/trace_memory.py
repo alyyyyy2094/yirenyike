@@ -81,9 +81,8 @@ def learner_profile(snapshot: dict[str, Any] | None) -> dict[str, Any]:
     data = dict(snapshot or {})
     weak: list[str] = []
     notes: list[str] = []
-    for item in (data.get("sections") or [])[:48]:
-        if not isinstance(item, dict):
-            continue
+    sections = [item for item in (data.get("sections") or [])[:48] if isinstance(item, dict)]
+    for item in sections:
         evidence = item.get("evidence") or {}
         name = str(item.get("section_name") or item.get("section_code") or "")
         if not name:
@@ -92,8 +91,24 @@ def learner_profile(snapshot: dict[str, Any] | None) -> dict[str, Any]:
             weak.append(name[:80])
         if (evidence.get("open_stuck") or 0) > 0:
             notes.append(f"{name}：有未解决卡点")
+    if not sections:
+        # P7 EvidenceSnapshot 用 facts/hypotheses/unknowns；兼容该口径。
+        for item in (data.get("hypotheses") or [])[:8]:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("scope") or item.get("claim") or "").strip()
+            if name:
+                weak.append(name[:80])
+                notes.append(f"{name}：{str(item.get('basis') or '观察假设')[:120]}")
+        for item in (data.get("facts") or [])[:8]:
+            if not isinstance(item, dict):
+                continue
+            if item.get("kind") in {"attempt_record", "review_due"}:
+                name = str(item.get("label") or "").strip()
+                if name:
+                    weak.append(name[:80])
     return {
-        "weak_concepts": weak[:8],
+        "weak_concepts": list(dict.fromkeys(weak))[:8],
         "teaching_notes": (notes or ["暂无足够证据形成教学备注"])[:8],
         "source": "learner_evidence_snapshot",
         "read_only": True,

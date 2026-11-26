@@ -1,7 +1,12 @@
 """轻量 Trace Memory：L1 摘要、L2 计划节点、L3 执行节点。"""
 import unittest
 
-from app.services.learning_memory.trace_memory import execution_nodes, plan_nodes, session_summary
+from app.services.learning_memory.trace_memory import (
+    execution_nodes,
+    learner_profile,
+    plan_nodes,
+    session_summary,
+)
 
 
 ROWS = [
@@ -34,6 +39,18 @@ class TraceMemoryTests(unittest.TestCase):
         self.assertEqual([item["type"] for item in nodes], ["read_visible_source", "simulate_example"])
         self.assertEqual(nodes[0]["source_refs"], ["tool:read_visible_source:1.0.0"])
         self.assertNotIn("answer", nodes[0])
+
+    def test_learner_profile_accepts_evidence_snapshot_shape(self):
+        profile = learner_profile({
+            "hypotheses": [{
+                "scope": "6.3 图的遍历", "claim": "BFS 标记可能混淆",
+                "basis": "最近 3 次错题", "confidence": "medium",
+            }],
+            "facts": [{"kind": "review_due", "label": "循环队列", "detail": "到期 2 项"}],
+        })
+        self.assertIn("6.3 图的遍历", profile["weak_concepts"])
+        self.assertIn("循环队列", profile["weak_concepts"])
+        self.assertTrue(profile["read_only"])
 
     def test_session_summary_has_three_layers(self):
         summary = session_summary(ROWS)
