@@ -38,7 +38,7 @@ watch(() => props.courseId, load, { immediate: true })
     <div class="memory-head">
       <div>
         <h3>学习记忆</h3>
-        <p>只读 L1 会话摘要、L2 计划节点和 L3 执行节点；不返回答案，不写掌握度。</p>
+        <p>只读最近会话摘要、计划节点和执行节点；不返回答案，不写掌握度。</p>
       </div>
       <button class="aly-btn-ghost" type="button" :disabled="loading || !courseId" @click="load">
         {{ loading ? '读取中…' : '刷新记忆' }}
@@ -64,7 +64,7 @@ watch(() => props.courseId, load, { immediate: true })
       </section>
 
       <section v-if="planNodes.length" class="memory-group">
-        <h4>L2 计划节点</h4>
+        <h4>计划节点</h4>
         <article v-for="node in planNodes" :key="`${node.turn_id}:${node.capability}`" class="memory-item">
           <div class="memory-item-head">
             <span class="memory-badge">{{ node.capability }}</span>
@@ -76,7 +76,7 @@ watch(() => props.courseId, load, { immediate: true })
       </section>
 
       <section v-if="executionNodes.length" class="memory-group">
-        <h4>L3 执行节点</h4>
+        <h4>执行节点</h4>
         <article v-for="node in executionNodes" :key="`${node.turn_id}:${node.type}`" class="memory-item">
           <div class="memory-item-head">
             <span class="memory-badge">{{ node.type }}</span>

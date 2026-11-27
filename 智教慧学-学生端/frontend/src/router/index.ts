@@ -45,6 +45,8 @@ const router = createRouter({
         // 课程学情只做证据解释；学习路线独立成页；任务仍进 /student/plan 对话工作台。
         { path: 'study', component: () => import('@/pages/student/StudyStatus.vue') },
         { path: 'route', component: () => import('@/pages/student/StudyRoute.vue') },
+        // 学习档案：完整证据、弱点画像、策略效果、学习记忆与目标合同；默认不进入学情首屏。
+        { path: 'evidence', component: () => import('@/pages/student/StudyEvidence.vue') },
         // 默认进入双专题任务与提交后的按需诊断；公开预览仍独立。
         { path: 'agent', redirect: to => ({ path: '/student/plan', query: {
           ...to.query, assistant_mode: '1', ...(typeof to.query.turn === 'string' ? { assistant_turn: to.query.turn } : {}),

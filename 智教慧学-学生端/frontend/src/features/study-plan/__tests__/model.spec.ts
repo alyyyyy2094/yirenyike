@@ -4,7 +4,7 @@ import {
   bandForScore, categoryCards, evidenceCoverageText, evidenceStrengthLabels,
   formatPercent, formatPoints, hasAnyRecords, masteryBandLabels, masteryScore,
   navigationLocation, planNextStepText, planProgressText, planStatusLabels,
-  scheduleTone, sectionNavigationLocation, stepReadinessText, trendTone,
+  scheduleTone, sectionNavigationLocation, stepReadinessText, stepReasonText, trendTone,
   verificationCoverageText, weeklyMinutesLabel,
 } from '../model'
 
@@ -101,6 +101,22 @@ describe('study plan model', () => {
     expect(stepReadinessText(step())).toContain('错题')
     expect(stepReadinessText(step({ progress: { ...step().progress, status: 'in_progress' } })))
       .toContain('继续')
+  })
+
+  it('uses snapshot counts in route step reasons', () => {
+    const rich = step({
+      evidence_snapshot: {
+        captured_at: '2026-11-16T08:00:00',
+        status: 'observed_difficulty',
+        flags: step().flags,
+        evidence: {
+          review_due: 2, wrong_total: 3, open_stuck: 1, active_mistakes: 0,
+        } as never,
+      },
+    })
+    expect(stepReasonText(rich)).toContain('错题 3')
+    expect(stepReasonText(rich)).toContain('卡点 1')
+    expect(stepReasonText(step({ reason_text: '有到期复习项。' }))).toContain('到期复习')
   })
 
   it('formats weekly time and record presence', () => {

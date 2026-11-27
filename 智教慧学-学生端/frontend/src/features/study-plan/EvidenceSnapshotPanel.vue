@@ -29,7 +29,7 @@ const unknowns = computed(() => (props.snapshot?.unknowns ?? []).slice(0, 8))
   <section class="aly-panel evidence-panel" aria-label="学情证据分区">
     <header class="panel-head">
       <div>
-        <p class="eyebrow mono">P7 · A701</p>
+        <p class="eyebrow mono">证据快照</p>
         <h3>事实、观察与未知</h3>
         <p class="sub">事实只来自本人已落库记录；观察假设不是掌握度结论。</p>
       </div>

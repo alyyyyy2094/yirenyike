@@ -8,6 +8,8 @@ export type NavigationStage = 'continue' | 'weak' | 'new' | 'verify'
 export type PlanStatus = 'draft' | 'active' | 'superseded' | 'archived' | 'ended'
 export type MasteryBand = 'untracked' | 'weak' | 'developing' | 'solid' | 'proficient'
 export type EvidenceStrength = 'strong' | 'medium' | 'weak' | 'insufficient'
+export type AttentionKind = 'continue_task' | 'review_due' | 'weak' | 'verify' | 'start'
+export type AttentionTarget = 'workbench' | 'review' | 'practice' | 'stuck' | 'mistakes' | 'route'
 
 export interface EvidenceFlags {
   verified: boolean
@@ -78,8 +80,16 @@ export interface SectionRecommendation {
   can_verify: boolean
 }
 
+export interface MethodProgress {
+  method: string
+  label: string
+  capability_id: string
+  can_verify: boolean
+  progress: SectionStatus['progress']
+}
+
 export interface SectionStatus {
-  methods?: { method: string; label: string; capability_id: string; can_verify: boolean; progress: SectionStatus['progress'] }[]
+  methods?: MethodProgress[]
   section_uid: string
   section_name: string
   chapter_uid: string
@@ -183,6 +193,23 @@ export interface ChapterStatus {
   conclusion: string
 }
 
+export interface CourseAttentionItem {
+  kind: AttentionKind
+  priority: number
+  title: string
+  section_uid: string | null
+  chapter_uid: string | null
+  capability_id: string | null
+  method: string | null
+  reason: string
+  action_label: string
+  target: AttentionTarget
+  run_id: string | null
+  minutes: number | null
+  evidence_refs: string[]
+  sample_size: number
+}
+
 export interface CourseStatus {
   status: 'resolved' | 'rejected'
   message: string
@@ -197,6 +224,8 @@ export interface CourseStatus {
   conclusions: string[]
   suggestions: SectionStatus[]
   next_step: SectionStatus | null
+  headline?: string
+  attention?: CourseAttentionItem[]
   route_version: string
 }
 
