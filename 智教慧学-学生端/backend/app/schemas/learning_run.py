@@ -77,7 +77,7 @@ class RunCommand(RunBody):
 
 
 class ControlRun(RunCommand):
-    action: Literal["confirm", "pause", "resume", "end", "replan"]
+    action: Literal["confirm", "pause", "suspend_for_chat", "resume", "end", "replan"]
     decision_id: str | None = None
 
 

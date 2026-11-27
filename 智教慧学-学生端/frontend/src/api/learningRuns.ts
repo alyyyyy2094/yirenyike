@@ -137,6 +137,7 @@ export interface LearningRun {
   status: 'planning' | 'awaiting_confirmation' | 'active' | 'paused' | 'completed' | 'ended' | 'blocked'
   phase: string
   gaps: string[]
+  can_resume_verification?: boolean
   created_at: string
   updated_at: string
   planning_requests: number

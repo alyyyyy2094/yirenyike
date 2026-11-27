@@ -196,6 +196,39 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
                                  conversation_id=chat.id, run_id=None, section_uid=None)
         return await runtime.run_turn(turn.turn_id, owner="continuity")
 
+    async def test_ordinary_chat_practice_allows_unseen_formal_check_and_protects_open_attempt(self):
+        from app.models.learning_run import LearningActivity, LearningAttempt, LearningCatalog, LearningResource
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime(FakeRouter("practice"))
+        run = await self.db.get(LearningRun, "run-63")
+        run.status = "paused"
+        self.db.add(LearningCatalog(course_id=10, kg_id=20, node_name="图的遍历", node_uid="section-63"))
+        self.db.add(LearningResource(
+            id="formal-pending-resource", course_id=10, code="formal-pending", title="正式题",
+            kind="question", scope="node:section-63", version="v1", content={"variant_id": "rule:fixture"},
+            modes=["independent_check"], estimated_minutes=3, reviewed=True, review_source="fixture",
+        ))
+        self.db.add(LearningActivity(
+            id="formal-pending", stu_id=101, run_id=run.id, position=1, resource_id="formal-pending-resource",
+            resource_version="v1", mode="independent_check", status="pending",
+        ))
+        await self.db.commit()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        practice = await self.chat_turn(runtime, chat, "ordinary-pending-formal", "快排带练")
+        self.assertIsNotNone(practice.wait, practice.result)
+        self.assertIn("核对一步", practice.wait.prompt)
+        activity = await self.db.get(LearningActivity, "formal-pending")
+        activity.status = "in_progress"
+        self.db.add(LearningAttempt(
+            id="formal-open", stu_id=101, run_id=run.id, activity_id=activity.id,
+            resource_id=activity.resource_id, resource_version="v1", status="open",
+        ))
+        await self.db.commit()
+        protected = await self.chat_turn(runtime, chat, "ordinary-open-formal", "快排带练")
+        self.assertIsNone(protected.wait, protected.result)
+        self.assertIn("正在独立验证", protected.result["response_text"])
+
     async def test_course_checkpoint_wait_reuses_verified_choice_for_transfer_and_recall(self):
         from datetime import timedelta
         from app.services.teaching_runtime.p3.runtime import utcnow

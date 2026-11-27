@@ -1314,7 +1314,7 @@ class TeachingRuntime:
     # ------------------------------------------------------------------ 图节点
 
     async def _reading_fallback(self, state: RuntimeGraphState, focus: dict) -> RuntimeGraphState:
-        if await self._independent_check(state["student_id"], state["course_id"]):
+        if await self._independent_check(state["student_id"], state["course_id"], state=state):
             text = "当前有未提交的独立验证。可以提交后再继续追问这份资料。"
         else:
             text = quick_reading_answer(focus, state["message"]) or (
@@ -1586,7 +1586,7 @@ class TeachingRuntime:
             arguments.setdefault("course_id", state["course_id"])
         section_uid = arguments.get("section_uid")
         personalization = await self._personalization(state["student_id"], state["course_id"])
-        independent_check = await self._independent_check(state["student_id"], state["course_id"])
+        independent_check = await self._independent_check(state["student_id"], state["course_id"], state=state)
         ctx = ToolContext(
             student_id=state["student_id"], course_id=state["course_id"],
             section_uid=str(section_uid) if section_uid else None,
@@ -1638,12 +1638,14 @@ class TeachingRuntime:
         row = await self.db.get(LearnerCourseState, (student, course_id))
         return bool(row.personalization) if row is not None else True
 
-    async def _independent_check(self, student: int, course_id: int) -> bool:
+    async def _independent_check(self, student: int, course_id: int, *, state: RuntimeGraphState | None = None) -> bool:
         """当前是否有未受助独立验证；与工作台共用同一守卫。"""
         from app.services.learning_tool_registry import guard_independent
 
+        ordinary = bool(state and str(state.get("conversation_id") or "").startswith("chat-")
+                        and state.get("task_context_provided") and not (state.get("task_context") or {}).get("run_id"))
         try:
-            await guard_independent(self.db, student, course_id)
+            await guard_independent(self.db, student, course_id, exposed_only=ordinary)
         except HTTPException as exc:
             if exc.status_code == 409:
                 return True

@@ -64,13 +64,15 @@ REGISTRY = {
 }
 
 
-async def guard_independent(db, student, course_id=None):
+async def guard_independent(db, student, course_id=None, *, exposed_only=False):
     query = select(LearningActivity.id).join(LearningRun, LearningRun.id == LearningActivity.run_id).outerjoin(
         LearningAttempt, LearningAttempt.activity_id == LearningActivity.id).where(
         LearningRun.stu_id == student, LearningActivity.stu_id == student,
         LearningRun.status.in_(("active", "paused")), LearningActivity.mode == "independent_check",
         LearningActivity.status.in_(("pending", "in_progress")),
         or_(LearningAttempt.id.is_(None), LearningAttempt.assisted.is_(False), LearningAttempt.assisted.is_(None)))
+    if exposed_only:
+        query = query.where(LearningAttempt.status == "open")
     # 只保护当前活动，不阻断任务里尚未轮到的后续验证题。
     first = (await db.scalars(select(LearningRun).where(
         LearningRun.stu_id == student, LearningRun.status.in_(("active", "paused")),

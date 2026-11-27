@@ -569,7 +569,7 @@ class P4TeachingRuntime(TeachingRuntime):
         state = await self._sync_task_context(turn, state)
         if focus := (state.get("task_context") or {}).get("reading_focus"):
             if (quick_reading_answer(focus, state["message"])
-                    or await self._independent_check(state["student_id"], state["course_id"])):
+                    or await self._independent_check(state["student_id"], state["course_id"], state=state)):
                 return await self._reading_fallback(state, focus)
             return await self._coordinator_decision(turn, state)
         if state.get("tool_result") is not None or state.get("expert_result") is not None or state.get("tool_error") is not None:
@@ -605,7 +605,7 @@ class P4TeachingRuntime(TeachingRuntime):
                 if (data.get("algorithm") == "bfs" and data.get("feedback", {}).get("correct") is False
                         and attempted.get("mode") == "practice" and turn.conversation_id.startswith("chat-")
                         and not state.get("pending_actions")
-                        and not await self._independent_check(turn.stu_id, state["course_id"])):
+                        and not await self._independent_check(turn.stu_id, state["course_id"], state=state)):
                     return await self._start_bfs_coaching(
                         turn, state, attempted, str(attempted.get("prediction") or ""), wrong_answer=True,
                     )
@@ -705,7 +705,7 @@ class P4TeachingRuntime(TeachingRuntime):
                 and wait_payload.get("tool") == "simulate_example" and wait_payload.get("missing") == ["prediction"]
                 and (bfs_args := wait_payload.get("arguments") or {}).get("algorithm") == "bfs"
                 and BFS_COACH_REQUEST.search(learner_text)
-                and not await self._independent_check(turn.stu_id, state["course_id"])):
+                and not await self._independent_check(turn.stu_id, state["course_id"], state=state)):
             return await self._start_bfs_coaching(turn, state, bfs_args, learner_text)
         practice_action = resume_selected in {"change_example", "demo", "random_example"}
         if (resume and resume_selected in ("", FREE_TEXT_OPTION) and wait_payload.get("tool") == "simulate_example"
@@ -813,7 +813,7 @@ class P4TeachingRuntime(TeachingRuntime):
             topic = await self._remember_topic(turn, state, message)
             if (capability in {"tutor", "diagnose", "practice"} and topic.get("algorithm") == "bfs"
                     and BFS_COACH_REQUEST.search(message)
-                    and not await self._independent_check(turn.stu_id, state["course_id"])):
+                    and not await self._independent_check(turn.stu_id, state["course_id"], state=state)):
                 teaching = TeachingState.model_validate(state["teaching"])
                 bfs_args = _drawing_from_wait_prompt(message) or teaching.example_arguments
                 return await self._start_bfs_coaching(turn, state, bfs_args, message)
@@ -1450,7 +1450,7 @@ class P4TeachingRuntime(TeachingRuntime):
         teaching = TeachingState.model_validate(state["teaching"])
         if re.search(r"随机(?:来|出|给|选)?一|随便(?:来|出|给)?一|题目你定", message):
             force_random = True
-        if await self._independent_check(turn.stu_id, state["course_id"]):
+        if await self._independent_check(turn.stu_id, state["course_id"], state=state):
             return self._finish_with_artifact(
                 state, "当前有一题正在独立验证。可以先完成那一题，再回来带练。",
                 "teaching_response", {},
@@ -1658,7 +1658,7 @@ class P4TeachingRuntime(TeachingRuntime):
                          and question.get("missing") == ["prediction"] and algorithm)
         if not (reviewed or simulated):
             return None
-        if await self._independent_check(turn.stu_id, state["course_id"]):
+        if await self._independent_check(turn.stu_id, state["course_id"], state=state):
             return self._finish_with_artifact(
                 state, "先完成当前的独立验证题，再回到带练。", "teaching_response", {},
             )
@@ -1678,7 +1678,7 @@ class P4TeachingRuntime(TeachingRuntime):
         return await self._practice_source_fallback(turn, state, {"method": algorithm})
 
     async def _resume_reviewed_question(self, turn, state: RuntimeGraphState, resume, payload) -> RuntimeGraphState:
-        if await self._independent_check(turn.stu_id, state["course_id"]):
+        if await self._independent_check(turn.stu_id, state["course_id"], state=state):
             return self._finish_with_artifact(
                 state, "先完成当前的独立验证题，再回到带练。", "teaching_response", {},
             )
@@ -1752,7 +1752,7 @@ class P4TeachingRuntime(TeachingRuntime):
             and not state.get("current_action")
             and not state.get("pending_actions")
             and not (turn.input or {}).get("material")
-            and not await self._independent_check(turn.stu_id, state["course_id"])
+            and not await self._independent_check(turn.stu_id, state["course_id"], state=state)
         )
 
     def _checkpoint_pilot_result(self, state, message, method, **details):
@@ -2156,7 +2156,7 @@ class P4TeachingRuntime(TeachingRuntime):
     async def _resume_bfs_coaching(self, turn, state, resume, coach):
         answer = str(resume.get("answer") or "").strip()
         if (re.fullmatch(r"(?:结束(?:小测)?|暂停(?:小测)?|算了|退出)[。！ ]*", answer)
-                or await self._independent_check(turn.stu_id, state["course_id"])):
+                or await self._independent_check(turn.stu_id, state["course_id"], state=state)):
             return self._finish_with_artifact(
                 state, f"小测到这里。本次独立答对 {coach['passed']} 道。", "practice_feedback",
                 {"independent_passed": coach["passed"], "recorded_grade": False},
@@ -2668,7 +2668,7 @@ class P4TeachingRuntime(TeachingRuntime):
                                evidence_ref: str = "", persist: bool = True, observed_rung: int | None = None) -> None:
         """记录一次提示阶梯结果；只改教学状态，不影响判分和账本。"""
         teaching = TeachingState.model_validate(state["teaching"])
-        independent = await self._independent_check(int(state["student_id"]), int(state["course_id"]))
+        independent = await self._independent_check(int(state["student_id"]), int(state["course_id"]), state=state)
         attempt = apply_outcome(
             teaching, outcome=outcome, evidence_ref=evidence_ref,
             independent_check=independent, turn_id=turn.id, observed_rung=observed_rung,
@@ -2717,7 +2717,7 @@ class P4TeachingRuntime(TeachingRuntime):
             text = state["last_observation"].get("text")
             if isinstance(text, str) and text:
                 message = text
-        independent_check = await self._independent_check(int(state["student_id"]), int(state["course_id"]))
+        independent_check = await self._independent_check(int(state["student_id"]), int(state["course_id"]), state=state)
         personalization = await self._personalization_enabled(int(state["student_id"]))
         personalization_context = await self._personalization_context(state, personalization)
         task_section = str((state.get("task_context") or {}).get("section_uid") or "")

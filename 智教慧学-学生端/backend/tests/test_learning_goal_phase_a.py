@@ -2333,6 +2333,99 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                      if step["action_option_id"] == "tree.huffman_wpl:huffman_code")
         await self.req("runs", self.create_body(second, later), 409)
 
+    async def quick_partition_at_verification(self):
+        self.load_textbook_snapshot()
+        goal = await self.confirm(await self.goal("我想练快速排序的第一次划分"))
+        step = (await self.route(goal))["next_step"]
+        run = await self.adopt(await self.req("runs", self.create_body(goal, step)))
+        activities = {item["id"]: item for item in run["activities"]}
+        while activities[run["current_activity_id"]]["mode"] != "independent_check":
+            opened = await self.enter(run)
+            run = (await self.ack(opened["run"]) if "body" in opened["content"]
+                   else await self.answer(opened["run"], method="quick_partition"))
+        return run
+
+    async def test_resume_replenishes_exhausted_quick_partition_forms_without_losing_attempts(self):
+        from app.services.teaching_runtime.p4.pilot import partition_shape
+
+        run = await self.quick_partition_at_verification()
+        saved = self.session.get(LearningRun, run["id"])
+        used = {row.resource_id for row in self.session.query(LearningActivity).filter_by(run_id=run["id"])}
+        inputs = saved.planning_input
+        saved.planning_input = {**inputs, "bound_resources": {key: value for key, value in inputs["bound_resources"].items()
+                                                               if key in used}}
+        self.session.commit()
+        seen = set()
+
+        async def fail_current(run):
+            opened = await self.enter(run)
+            run = opened["run"]
+            activity = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+            attempt = self.session.get(LearningAttempt, activity["attempt"]["id"])
+            resource = self.session.get(LearningResource, attempt.resource_id)
+            shape = partition_shape(opened["content"]["quick_partition_verification"]["values"])
+            self.assertNotIn(shape, seen)
+            seen.add(shape)
+            wrong = resource.content["question_answer"].split(",")
+            wrong[0] = str(int(wrong[0]) + 1)
+            result = await self.req(f"attempts/{attempt.id}/submit", self.cmd(run, answer=",".join(wrong)))
+            self.assertFalse(result["receipt"]["correct"])
+            return result["run"]
+
+        # 复现已落库的旧受阻状态，后续走真实生成器而非伪造候选。
+        with patch("app.services.learning_run_service.replacement_rule_resource", new=AsyncMock(return_value=None)):
+            run = await fail_current(run)
+            run = await fail_current(run)
+        self.assertEqual((run["status"], run["independent_passed"]), ("blocked", 0))
+        self.assertTrue(run["can_resume_verification"])
+        original_ids = {item["id"] for item in run["activities"]}
+        commands = f"runs/{run['id']}/commands"
+        resume = self.cmd(run, action="resume")
+        active = await self.req(commands, resume)
+        self.assertEqual(active, await self.req(commands, resume))
+        self.assertEqual((active["status"], active["independent_passed"]), ("active", 0))
+        self.assertEqual({item["verification_form"] for item in active["activities"] if item["status"] == "pending"},
+                         {"bounds", "partition"})
+        self.assertTrue(original_ids.issubset(item["id"] for item in active["activities"]))
+        active = await fail_current(active)
+        self.assertEqual((active["status"], active["independent_passed"]), ("active", 0))
+        for form in ("partition", "bounds"):
+            opened = await self.enter(active)
+            info = opened["content"]["quick_partition_verification"]
+            self.assertEqual(info["form"], form)
+            self.assertNotIn(partition_shape(info["values"]), seen)
+            active = await self.answer(opened["run"], method="quick_partition")
+        self.assertEqual((active["phase"], active["independent_passed"]), ("verified", 2))
+
+    async def test_switch_to_chat_parks_formal_run_and_replaces_only_revealed_check(self):
+        from app.services.learning_tool_registry import guard_independent
+
+        run = await self.quick_partition_at_verification()
+        run = (await self.enter(run))["run"]
+        first = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+        run = await self.answer(run, method="quick_partition")
+        run = (await self.enter(run))["run"]
+        current = next(item for item in run["activities"] if item["id"] == run["current_activity_id"])
+        with self.assertRaises(HTTPException):
+            await guard_independent(self.db, 101, 10, exposed_only=True)
+        commands = f"runs/{run['id']}/commands"
+        suspend = self.cmd(run, action="suspend_for_chat")
+        paused = await self.req(commands, suspend)
+        self.assertEqual(paused, await self.req(commands, suspend))
+        self.assertEqual((paused["status"], paused["independent_passed"]), ("paused", 1))
+        self.assertEqual(next(item for item in paused["activities"] if item["id"] == first["id"])["status"], "completed")
+        invalidated = next(item for item in paused["activities"] if item["id"] == current["id"])
+        self.assertEqual(invalidated["attempt"]["status"], "replaced")
+        self.assertFalse(invalidated["attempt"]["answer_saved"])
+        await guard_independent(self.db, 101, 10, exposed_only=True)
+        with self.assertRaises(HTTPException):
+            await guard_independent(self.db, 101, 10)
+        active = await self.req(commands, self.cmd(paused, action="resume"))
+        next_item = next(item for item in active["activities"] if item["id"] == active["current_activity_id"])
+        self.assertEqual(next_item["verification_form"], current["verification_form"])
+        self.assertNotEqual(next_item["id"], current["id"])
+        await self.req(f"attempts/{current['attempt']['id']}/submit", self.cmd(active, answer="0,1"), status=409)
+
     async def test_quick_partition_pilot_practises_checkpoints_then_verifies_whole_partition(self):
         self.load_textbook_snapshot()
         goal = await self.confirm(await self.goal("我想练快速排序的第一次划分"))

@@ -126,7 +126,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'GET', path: '/learning/runs/{run_id}', desc: '读取进度、回执、学习结果、来源状态与调用审计；用任务绑定的确认版本读路线、用 section_uid 定位诊断小节', status: 'live' },
   { method: 'GET', path: '/learning/activities/{activity_id}/review', desc: '只读回看本人已读活动的教材和演示，或已提交活动的题面与回执；保留独立验证保护', status: 'live' },
   { method: 'DELETE', path: '/learning/runs/{run_id}', desc: '彻底删除本人已结束或受阻的历史任务及活动、作答、辅导、诊断、模型调用审计；进行中任务 409；掌握度与复习排期为独立学习数据，不回滚', status: 'live' },
-  { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、恢复、主动结束或重新规划；工作台顶部任务操作复用，校验当前版本', status: 'live' },
+  { method: 'POST', path: '/learning/runs/{run_id}/commands', desc: '确认安排、暂停、切普通对话并暂存任务、恢复（含已受阻的独立验证）、结束或重新规划；校验当前版本', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/confirm', desc: '本人确认局部补习；校验依据摘要和版本，幂等插入未开始后缀', status: 'live' },
   { method: 'POST', path: '/learning/runs/{run_id}/adjustments/{decision_id}/dismiss', desc: '本人拒绝本次局部建议，幂等保留原安排', status: 'live' },
   { method: 'POST', path: '/learning/activities/{activity_id}/enter', desc: '返回版本化教材推导及可引用位置，或无答案的正式题干。快排独立验证分别返回完整划分和等值停位的输入项', status: 'live' },

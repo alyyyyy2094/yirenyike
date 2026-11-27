@@ -88,6 +88,20 @@ function refreshRuntimeTask() {
   void tasks.readCurrent()
 }
 
+async function suspendRuntimeTask() {
+  const run = currentRun.value
+  if (!run || !['active', 'paused'].includes(run.status)) return true
+  const activity = currentActivity.value
+  if (run.status === 'paused' && !(activity?.mode === 'independent_check' && activity.attempt?.status === 'open')) return true
+  const result = await tasks.control('suspend_for_chat')
+  return result?.id === run.id && result.status === 'paused'
+}
+
+async function resumeRuntimeTask() {
+  const result = await tasks.control('resume')
+  if (result?.status === 'active') runtimeChatPanel.value?.enableTaskMode()
+}
+
 const studySectionLabels: Record<string, string> = {
   verified: '已独立验证', in_progress: '进行中', observed_difficulty: '观察到困难',
   pending_verification: '待独立验证', unevaluated: '尚未评估',
@@ -206,8 +220,10 @@ onBeforeUnmount(() => {
             </button>
             <button v-if="currentRun?.status === 'active'" type="button" class="ws-btn" :disabled="disabled"
               @click="tasks.control('pause')">暂停任务</button>
-            <button v-if="currentRun?.status === 'paused'" type="button" class="ws-btn" :disabled="disabled"
-              @click="tasks.control('resume')">继续任务</button>
+            <button v-if="currentRun?.status === 'paused' || currentRun?.can_resume_verification" type="button"
+              class="ws-btn" :disabled="disabled" @click="resumeRuntimeTask">
+              {{ currentRun.can_resume_verification ? '继续独立验证' : '继续任务' }}
+            </button>
             <button v-if="currentRun && !['completed', 'ended'].includes(currentRun.status)" type="button"
               class="ws-btn" :disabled="disabled || endConfirm" @click="endConfirm = true">结束任务</button>
             <router-link class="ws-btn ws-plan-link" to="/student/route">
@@ -292,6 +308,7 @@ onBeforeUnmount(() => {
         v-if="mobileTab !== 'route'"
         :course-id="currentRun?.course_id ?? courseId"
         :task-context="runtimeTaskContext"
+        :suspend-task="suspendRuntimeTask"
         :can-start-goal="canStartChatGoal"
         :initial-task-requested="initialTaskRequested"
         @open-history="openHistory"

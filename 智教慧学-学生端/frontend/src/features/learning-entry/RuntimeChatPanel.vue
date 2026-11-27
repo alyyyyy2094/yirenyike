@@ -59,6 +59,7 @@ import {
 const props = defineProps<{
   courseId: number | null
   taskContext?: RuntimeTaskContext | null
+  suspendTask?: () => Promise<boolean>
   canStartGoal?: boolean
   /** 页面打开时就带着任务参数：首次加载按恢复处理，不当作主动进入新任务。 */
   initialTaskRequested?: boolean
@@ -146,6 +147,25 @@ function setTaskContextEnabled(enabled: boolean, persist = true) {
   emitTaskMode(next)
 }
 
+const switchingTaskMode = ref(false)
+async function toggleTaskMode() {
+  if (busy.value || historyBusy.value || switchingTaskMode.value) return
+  if (!taskContextEnabled.value) {
+    setTaskContextEnabled(true)
+    return
+  }
+  const scope = scopeVersion
+  switchingTaskMode.value = true
+  try {
+    if (props.suspendTask && !await props.suspendTask()) return
+    if (scope !== scopeVersion) return
+    parkTaskWait()
+    setTaskContextEnabled(false)
+  } finally {
+    switchingTaskMode.value = false
+  }
+}
+
 function closeReflection() {
   if (reflectionEntry.value) reflectionEntry.value.open = false
 }
@@ -211,7 +231,7 @@ function quoteReading(activityId: string, focusId: string, label: string) {
   void nextTick(() => composer.value?.focus())
 }
 
-defineExpose({ quoteReading })
+defineExpose({ quoteReading, enableTaskMode: () => setTaskContextEnabled(true) })
 const formalEnabled = ref(false)
 const formalPending = ref<RuntimeFormalAction | ''>('')
 const formalActions: Array<{ action: RuntimeFormalAction; label: string; needsAttempt: boolean }> = [
@@ -359,8 +379,13 @@ async function waitForTurn(turnId: string, expectedScope: number): Promise<Runti
   }
 }
 
+function canActivateWait(snapshot: RuntimeTurnSnapshot) {
+  const runId = snapshot.task_context?.run_id
+  return !runId || (task.value?.runId === runId && !['paused', 'completed', 'ended'].includes(task.value.status))
+}
+
 function activateWait(snapshot: RuntimeTurnSnapshot) {
-  if (snapshot.wait?.status !== 'open') return
+  if (snapshot.wait?.status !== 'open' || !canActivateWait(snapshot)) return
   activeWaitSnapshot.value = snapshot
   waitId.value = snapshot.wait.wait_id
   waitRevision = snapshot.revision
@@ -380,7 +405,20 @@ function pauseWait() {
   activeWaitSnapshot.value = null
 }
 
+function parkTaskWait() {
+  if (!activeWaitSnapshot.value?.task_context?.run_id) return
+  if (activeWaitSnapshot.value.wait?.kind !== 'approval') {
+    pauseWait()
+    return
+  }
+  waitId.value = ''
+  waitPrompt.value = ''
+  waitOptions.value = []
+  activeWaitSnapshot.value = null
+}
+
 function present(snapshot: RuntimeTurnSnapshot, activate = true, storedAt?: string | null) {
+  activate = activate && (!snapshot.wait || canActivateWait(snapshot))
   const reply = extractRuntimeReply(snapshot)
   if (activate) {
     capabilityState.value = snapshot.capability_state || {}
@@ -422,7 +460,7 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
                           visualSpec: Record<string, unknown> | null = null,
                           forcedCapability?: string, exampleId: string | null = null,
                           attachment?: RuntimeMaterial, quote?: NonNullable<typeof readingQuote.value>): Promise<boolean> {
-  if (busy.value || historyBusy.value) return false
+  if (busy.value || historyBusy.value || switchingTaskMode.value) return false
   if (!props.courseId) {
     error.value = '请先选择课程。'
     return false
@@ -435,6 +473,8 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
   error.value = ''
   busy.value = true
   try {
+    if (!taskContextEnabled.value && props.suspendTask && !await props.suspendTask()) return false
+    if (expectedScope !== scopeVersion) return false
     if (!conversation.value || conversation.value === legacy.value) {
       await startConversation(expectedScope)
       if (attachment && expectedScope === scopeVersion) material.value = { ...attachment }
@@ -491,7 +531,8 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
 
 async function send() {
   const content = draft.value.trim()
-  if (!content || historyBusy.value || materialBusy.value) return
+  if (!content || historyBusy.value || materialBusy.value || switchingTaskMode.value) return
+  if (activeWaitSnapshot.value && !canActivateWait(activeWaitSnapshot.value)) parkTaskWait()
   if (activeReadingQuote.value) {
     await runCommand({ kind: 'auto', arguments: {} }, content, true, null, 'tutor', null, undefined, activeReadingQuote.value)
     return
@@ -864,6 +905,10 @@ async function loadHistory(older = false, restoreLast = false) {
     if (expectedScope !== scopeVersion) return
     const anchor = older ? log.value?.querySelector('.runtime-chat-message') : null
     const oldTop = anchor?.getBoundingClientRect().top
+    if (!older) {
+      latestTurnRunId = rows[0]?.snapshot?.task_context?.run_id ?? null
+      if (modeAtStart === taskModeRevision) restoreTaskMode(latestTurnRunId)
+    }
     const latest = restoreMessages(rows, older)
     historyCursor.value = rows.length === 20 ? rows[rows.length - 1].revision : undefined
     if (anchor && oldTop !== undefined) {
@@ -874,15 +919,13 @@ async function loadHistory(older = false, restoreLast = false) {
       }
     }
     if (!older) {
-      latestTurnRunId = latest?.task_context?.run_id ?? null
-      if (modeAtStart === taskModeRevision) restoreTaskMode(latestTurnRunId)
       const context = latest?.task_context
       if (context?.run_id && context.reading_focus) {
         const { activity_id, focus_id, label } = context.reading_focus
         readingQuote.value = { runId: context.run_id, activity_id, focus_id, label }
       }
       conversationRevision.value = Math.max(conversationRevision.value ?? 0, rows[0]?.revision ?? 0)
-      if (latest && isPending(latest) && !selectedConversation.value?.archived_at) {
+      if (latest && isPending(latest) && canActivateWait(latest) && !selectedConversation.value?.archived_at) {
         busy.value = true
         const settled = await waitForTurn(latest.turn_id, expectedScope)
         if (expectedScope === scopeVersion) present(settled)
@@ -1107,8 +1150,9 @@ watch(() => props.taskContext?.attemptId, () => {
           type="button"
           class="runtime-chat-icon"
           :aria-pressed="taskContextEnabled"
-          :title="taskContextEnabled ? '当前消息带任务上下文；点击切换普通对话' : '当前是普通对话；有进行中任务，可点击切回任务模式'"
-          @click="setTaskContextEnabled(!taskContextEnabled)"
+          :disabled="busy || historyBusy || switchingTaskMode"
+          :title="taskContextEnabled ? '切到普通对话，暂停任务并保留已保存的进度' : '切回任务模式，查看当前任务'"
+          @click="toggleTaskMode"
         >{{ taskContextEnabled ? '任务模式' : '普通模式' }}</button>
         <button type="button" class="runtime-chat-icon" :disabled="!courseId" @click="newConversation">新对话</button>
         <button v-if="activeExecution" type="button" class="runtime-chat-icon" @click="cancelActive">停止</button>
@@ -1150,7 +1194,7 @@ watch(() => props.taskContext?.attemptId, () => {
           <small v-if="item.meta">{{ item.meta }}</small>
           <button v-if="item.offerBfsVerification && canStartGoal" type="button" class="runtime-chat-icon"
             @click="emit('verifyBfs')">去做正式验证</button>
-          <button v-if="item.suspendedWait && item.suspendedWait.wait?.wait_id !== waitId"
+          <button v-if="item.suspendedWait && canActivateWait(item.suspendedWait) && item.suspendedWait.wait?.wait_id !== waitId"
             type="button" class="runtime-chat-icon" :disabled="busy || !!waitId || !!selectedConversation?.archived_at"
             @click="activateWait(item.suspendedWait)">回到这题</button>
           <div v-for="tool in item.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw }">
