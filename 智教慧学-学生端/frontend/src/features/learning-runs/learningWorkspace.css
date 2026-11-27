@@ -426,6 +426,8 @@
   max-width: var(--conversation-width);
   margin-inline: auto;
 }
+.workspace-end-confirm { max-width: var(--conversation-width); margin: 8px auto 0; }
+.workspace-end-confirm p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .conversation-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .conversation-title h1 {
   max-width: min(54vw, 720px);
@@ -777,6 +779,8 @@ html[data-theme='light'] .conversation-reply { border-color: var(--bg-divider); 
   .conversation-workspace { --conversation-gutter: 13px; }
   .conversation-scroll { padding-top: 14px; scrollbar-gutter: auto; }
   .conversation-heading { padding-block: 7px; }
+  .conversation-workspace[data-has-run="true"] .conversation-heading-inner { flex-wrap: wrap; row-gap: 6px; }
+  .conversation-workspace[data-has-run="true"] .conversation-title { flex-basis: 100%; }
   .conversation-heading .ws-btn { padding: 7px 8px; min-height: 40px; }
   .conversation-title h1 { max-width: 44vw; font-size: 15px; }
   .ws-plan-link { display: none; }

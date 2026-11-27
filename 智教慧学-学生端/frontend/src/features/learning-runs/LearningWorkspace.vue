@@ -20,11 +20,11 @@ const workspace = useLearningWorkspace()
 provide(learningWorkspaceKey, workspace)
 const {
   router, tasks, currentRun, goalSession, error, catalogError, listError, notice,
-  busy, busyText, pending, loading, reading, requestedTask, resumableRun, mobileTab,
+  busy, busyText, disabled, pending, loading, reading, requestedTask, resumableRun, mobileTab,
   diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, closeHistory, openHistory, openDiagnosis, selectMobileTab,
   currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources, statusLabel,
   studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId,
-  view, activityOptions, goal,
+  view, activityOptions, goal, endConfirm, end,
 } = workspace
 
 const goalEntry = ref<HTMLDetailsElement>()
@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
         <div class="conversation-heading-inner">
           <div class="conversation-title">
             <h1 tabindex="-1" :title="goalTitle">{{ goalTitle }}</h1>
-            <span v-if="currentRun && chatTaskMode" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
+            <span v-if="currentRun" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
               {{ statusLabel(currentRun) }}
             </span>
           </div>
@@ -204,6 +204,12 @@ onBeforeUnmount(() => {
             <button v-if="resumableRun && !currentRun" class="ws-btn" @click="tasks.open(resumableRun)">
               继续上次学习<ArrowRight :size="14" />
             </button>
+            <button v-if="currentRun?.status === 'active'" type="button" class="ws-btn" :disabled="disabled"
+              @click="tasks.control('pause')">暂停任务</button>
+            <button v-if="currentRun?.status === 'paused'" type="button" class="ws-btn" :disabled="disabled"
+              @click="tasks.control('resume')">继续任务</button>
+            <button v-if="currentRun && !['completed', 'ended'].includes(currentRun.status)" type="button"
+              class="ws-btn" :disabled="disabled || endConfirm" @click="endConfirm = true">结束任务</button>
             <router-link class="ws-btn ws-plan-link" to="/student/route">
               学习路线
             </router-link>
@@ -212,6 +218,14 @@ onBeforeUnmount(() => {
               <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '任务路线' }}
             </button>
             <button class="ws-btn" @click="openHistory"><History :size="14" />任务历史</button>
+          </div>
+        </div>
+        <div v-if="endConfirm && currentRun && !['completed', 'ended'].includes(currentRun.status)"
+          class="ws-note workspace-end-confirm" role="group" aria-label="确认结束任务">
+          <p>结束「{{ currentRun.goal }}」后，已保存的学习和作答会保留，未完成的活动仍显示未完成。</p>
+          <div class="ws-actions">
+            <button type="button" class="ws-btn primary" :disabled="disabled" @click="end">确认结束</button>
+            <button type="button" class="ws-btn" @click="endConfirm = false">取消</button>
           </div>
         </div>
       </header>

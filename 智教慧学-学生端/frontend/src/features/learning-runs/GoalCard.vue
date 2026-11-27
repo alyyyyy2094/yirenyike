@@ -11,7 +11,7 @@ const ws = useLearningWorkspaceContext()
 const {
   goalSession, editGoal, disabled, resolving, acceptConfirmedSession, startConfirmedStep, restoreSession,
   clarificationAnswer, clarify,
-  currentRun, statusLabel, checkCount, endConfirm, tasks, end, overview,
+  currentRun, statusLabel, checkCount, overview,
 } = ws
 
 const methodNames: Record<string, string> = {
@@ -109,18 +109,8 @@ async function modifyGoal() {
       <span v-if="currentRun.confirmed_goal?.reading_only">本次只阅读，不计独立通过</span>
       <span v-else-if="checkCount(currentRun) > 0">独立验证 {{ currentRun.independent_passed }} / {{ checkCount(currentRun) }}</span>
     </div>
-    <div class="ws-actions">
-      <button v-if="currentRun.status === 'active'" :disabled="disabled" @click="tasks.control('pause')">暂停</button>
-      <button v-if="currentRun.status === 'paused'" :disabled="disabled" @click="tasks.control('resume')">继续任务</button>
-      <button v-if="!['completed', 'ended'].includes(currentRun.status)" :disabled="disabled" @click="endConfirm = true">结束本次任务</button>
-      <button v-if="['completed', 'ended'].includes(currentRun.status)" @click="overview">开始新目标</button>
-    </div>
-    <div v-if="endConfirm" class="ws-note">
-      <p>结束后保留已完成的学习与作答，未验证部分仍显示未完成。</p>
-      <div class="ws-actions">
-        <button class="ws-btn primary" :disabled="disabled" @click="end">确认结束</button>
-        <button @click="endConfirm = false">继续学习</button>
-      </div>
+    <div v-if="['completed', 'ended'].includes(currentRun.status)" class="ws-actions">
+      <button @click="overview">开始新目标</button>
     </div>
   </section>
 </template>
