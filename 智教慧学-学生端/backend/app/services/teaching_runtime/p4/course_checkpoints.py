@@ -1,0 +1,189 @@
+"""把已登记的课程规则接入对话练习。题面与判分密钥仅在服务端冻结。"""
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
+from functools import lru_cache
+import re
+import unicodedata
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.services.learning_capabilities import CAPABILITIES, SECTION_GOAL_ALIASES
+from app.services.learning_goal_capabilities import FOCUS_BY_ID
+from app.services.learning_goal_focus import METHOD_CAPABILITIES, METHOD_NAMES
+from app.services.learning_two_evidence import evidence_family, form_key
+from app.services.learning_verification_rules import VerificationInstance, generate_variants
+
+
+@dataclass(frozen=True)
+class CourseTopic:
+    key: str
+    label: str
+    capability: str
+    method: str = ""
+
+
+def _text(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).split()).casefold()
+
+
+@lru_cache(maxsize=1)
+def course_registry() -> tuple[dict[str, CourseTopic], dict[str, tuple[str, ...]], dict[str, tuple[str, ...]]]:
+    topics: dict[str, CourseTopic] = {}
+    aliases: dict[str, set[str]] = defaultdict(set)
+    related: dict[str, set[str]] = defaultdict(set)
+
+    def register(topic: CourseTopic, names: tuple[str, ...]):
+        topics[topic.key] = topic
+        for name in (topic.label, *names):
+            aliases[_text(name)].add(topic.key)
+
+    for capability in CAPABILITIES:
+        title = capability.section_names[0]
+        code, name = title.split(" ", 1)
+        key = f"section:{code}"
+        register(CourseTopic(key, title, capability.capability_id),
+                 (code, name, f"第{code}节", f"{code}节", *SECTION_GOAL_ALIASES.get(title, ())))
+        for alias in (*capability.node_names, *capability.practice_node_names):
+            related[_text(alias)].add(key)
+    for method, capability in METHOD_CAPABILITIES.items():
+        key = method if method in ("bfs", "quick_partition") else f"method:{method}"
+        register(CourseTopic(key, METHOD_NAMES[method], capability, method), (method,))
+    for focus in FOCUS_BY_ID.values():
+        register(CourseTopic(focus.capability_id, focus.label, focus.capability_id), ())
+    # 对话可练已有确定性题面。两项正式任务的准入仍由原规则维护。
+    register(CourseTopic("method:dfs", "DFS", "section.6.3", "dfs"), ("深度优先搜索", "深度优先遍历"))
+    register(CourseTopic("method:dijkstra", "Dijkstra", "section.6.5", "dijkstra"),
+             ("迪杰斯特拉", "Dijkstra算法"))
+    for name, exact in {
+        "BFS": "bfs", "快速排序": "quick_partition", "快排": "quick_partition",
+        "广度优先搜索": "bfs", "广度优先遍历": "bfs",
+        "循环队列": "section:3.3", "KMP": "section:4.1", "KMP算法": "section:4.1",
+        "哈希": "section:7.4", "哈希线性探测": "section:7.4",
+        "拓扑排序": "section:6.6", "数据项": "section:1.1",
+        "Floyd算法": "method:floyd", "Prim算法": "method:prim", "链地址法": "method:hash_chain",
+    }.items():
+        aliases[_text(name)] = {exact}
+    return (topics, {name: tuple(sorted(keys)) for name, keys in aliases.items()},
+            {name: tuple(sorted(keys)) for name, keys in related.items()})
+
+
+_ENTRY = re.compile(r"^(?:请\s*)?(?:(?P<suffix>.+?)\s*(?P<action>隔日复验|带练|小测)|"
+                    r"(?:带我练习|带我练|练习一下)\s*(?P<prefix>.+))\s*[。！!？?]*$")
+
+
+def request(message: str) -> tuple[str, tuple[str, ...], bool] | None:
+    match = _ENTRY.fullmatch(unicodedata.normalize("NFKC", message).strip())
+    if match is None:
+        return None
+    target = _text((match["suffix"] or match["prefix"]).rstrip("。！!？?"))
+    _, exact, related = course_registry()
+    action = match["action"] or "带练"
+    if keys := exact.get(target):
+        return action, keys, False
+    if keys := related.get(target):
+        return action, keys, True
+    return None
+
+
+class RuleQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    topic: str
+    shape: str
+    field: str
+    rule_id: str
+    rule_version: str
+    description: str
+    choices: dict[str, str] = Field(default_factory=dict, max_length=4)
+    answer_fields: list[str] = Field(default_factory=list)
+    key: str
+    hint: str
+    explanation: str
+
+    @model_validator(mode="after")
+    def validate_question(self):
+        if self.answer_fields:
+            if self.choices or len(self.key.split(",")) != len(self.answer_fields):
+                raise ValueError("填空字段与规则答案不匹配")
+        elif self.key not in self.choices or len(self.choices) < 2:
+            raise ValueError("选项与规则答案不匹配")
+        return self
+
+    def prompt(self) -> str:
+        if self.choices:
+            options = "\n".join(f"{label}. {text}" for label, text in self.choices.items())
+            return f"{self.description}\n\n{options}"
+        fields = "、".join(self.answer_fields)
+        return f"{self.description}\n\n按以下顺序用逗号分隔作答：{fields}。"
+
+    def answer(self, message: str) -> tuple[str, ...] | None:
+        text = unicodedata.normalize("NFKC", message).strip().rstrip("。！!").strip()
+        if self.choices:
+            if text.upper() in self.choices:
+                return (text.upper(),)
+            matches = [key for key, value in self.choices.items() if _text(value) == _text(text)]
+            return tuple(matches) if len(matches) == 1 else None
+        parts = tuple(part.strip() for part in re.split(r"[,、]", text))
+        if len(parts) == len(self.answer_fields) and all(re.fullmatch(r"[01]{1,16}", part) for part in parts):
+            return parts
+        return None
+
+    def help(self) -> str:
+        value = self.choices.get(self.key, self.key)
+        if self.hint and (len(value) < 4 or _text(value) not in _text(self.hint)):
+            return self.hint
+        return "先圈出题面给的条件，按题目指定的规则推一步。"
+
+
+def _supports_question(instance: VerificationInstance, topic: CourseTopic) -> bool:
+    facts = instance.source.get("instance") or {}
+    if topic.method == "dfs" and facts.get("method") != "dfs":
+        return False
+    if topic.capability == "section.6.5" and facts.get("ask") == "path":
+        # 旧题只给一条标准路径。若最短路径并列，换另一个实例，避免错判。
+        distances = {int(vertex): distance for vertex, distance in facts["distance"].items()}
+        ways = {vertex: int(vertex == 1) for vertex in distances}
+        for vertex in sorted(distances, key=distances.__getitem__):
+            for a, b, weight in facts["edges"]:
+                if vertex == b:
+                    a, b = b, a
+                if vertex == a and distances[a] + weight == distances[b]:
+                    ways[b] += ways[a]
+        if ways[facts["target"]] != 1:
+            return False
+    if topic.capability == "section.6.6" and not topic.method and facts.get("ask") == "ends":
+        # 首尾无指定破平规则时，必须各自唯一。
+        size = facts["size"]
+        edges = facts["edges"]
+        if any(len({edge[end] for edge in edges}) != size - 1 for end in (0, 1)):
+            return False
+    if instance.answer_fields:
+        return all(re.fullmatch(r"[01]{1,16}", field) for field in instance.answer.split(","))
+    return len(instance.options) == 4 and len(set(instance.options.values())) == 4
+
+
+def select_question(topic_key: str, focus: str, stage: str, seen: set[str]) -> RuleQuestion | None:
+    topic = course_registry()[0].get(topic_key)
+    if topic is None:
+        return None
+    method = None if topic.method in ("dfs", "dijkstra") else topic.method or None
+    family = evidence_family(topic.capability, topic.method)
+    instances = generate_variants(
+        topic.capability, 12, f"course-checkpoint-v1:{topic.key}:{stage}", method=method,
+        excluded=seen, minimum=0, suitable=lambda item: _supports_question(item, topic),
+    )
+    if not instances:
+        return None
+    if stage in ("contrast", "transfer", "recall"):
+        # 换问法优先。对照阶段在可用组中挑题面更短的一题。
+        instance = min(instances, key=lambda item: (
+            form_key(item, family) in (None, focus),
+            len(item.description) if stage == "contrast" else 0,
+        ))
+    else:
+        instance = min(instances, key=lambda item: form_key(item, family) != focus)
+    return RuleQuestion(topic=topic.key, shape=f"rule:{instance.signature}", field=form_key(instance, family) or "result",
+                        rule_id=instance.rule_id, rule_version=instance.rule_version, description=instance.description,
+                        choices=instance.options if not instance.answer_fields else {}, answer_fields=list(instance.answer_fields),
+                        key=instance.answer, hint=instance.hint, explanation=instance.explanation)

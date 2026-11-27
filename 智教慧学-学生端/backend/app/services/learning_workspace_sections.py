@@ -8,12 +8,11 @@ from sqlalchemy import select
 
 from app.core.account_scope import visible
 from app.models.document_chunk import DocumentChunkRow
-from app.models.learning_run import LearningActivity, LearningResource, LearningRun
 from app.schemas.learning_target import ResolveTarget
 from app.services import course_scope
 from app.services.learning_capabilities import capability_for_section, descriptors_for_text
-from app.services.learning_chapter_service import ACTIVE_RUN_STATUSES
-from app.services.learning_general_resources import _clean_textbook_body, exposed_rule_variants, textbook_rows
+from app.services.learning_general_resources import (_clean_textbook_body, exposed_rule_variants,
+                                                     reserved_verification_variants, textbook_rows)
 from app.services.learning_goal_focus import FOCUSED_TARGETS, METHOD_NAMES, READING_ONLY_METHODS, known_focus_gaps
 from app.services.learning_goal_plan import METHODS, METHOD_SECTION
 from app.services.learning_goal_scope import _section_codes
@@ -137,14 +136,8 @@ async def visible_sources(db, course, student, ids):
 
 async def section_preview(db, course_id, student, section, request_id, *, worked=False):
     # 已编入本人任务的题也需要保留，避免作答前被开放讲解提前曝光。
-    frozen = (await db.scalars(select(LearningResource.content["variant_id"].as_string())
-        .join(LearningActivity, LearningActivity.resource_id == LearningResource.id)
-        .join(LearningRun, LearningRun.id == LearningActivity.run_id)
-        .where(LearningRun.stu_id == student, LearningRun.course_id == course_id,
-               LearningRun.status.in_(ACTIVE_RUN_STATUSES),
-               LearningActivity.mode == "independent_check"))).all()
     seen = await exposed_rule_variants(db, student, course_id)
-    seen.update(value for value in frozen if value)
+    seen.update(await reserved_verification_variants(db, student, course_id))
     try:
         instance = generate_variants(section.capability.capability_id, 4,
                                      f"workspace:{student}:{course_id}:{request_id}",

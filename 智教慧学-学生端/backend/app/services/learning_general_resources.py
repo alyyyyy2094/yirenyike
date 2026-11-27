@@ -14,7 +14,7 @@ from app.core.account_scope import visible
 from app.models.consolidation import ReviewItem
 from app.services.consolidation_service import LEARNING_RECALL, METHOD_RECALL
 from app.models.document_chunk import DocumentChunkRow
-from app.models.learning_run import (LearningAttempt, LearningCatalog, LearningDiagnosis, LearningDiscussionTurn,
+from app.models.learning_run import (LearningActivity, LearningAttempt, LearningCatalog, LearningDiagnosis, LearningDiscussionTurn,
                                      LearningExposure, LearningResource, LearningRun)
 from app.models.question import Question
 from app.schemas.learning_goal import GoalCapabilityStep, GoalMaterialAnchor
@@ -661,6 +661,33 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     )
 
 
+async def reserved_verification_variants(db, student: int, course_id: int, *, include_pilot_shapes: bool = False) -> set[str]:
+    """开放带练避开已编入本人未结束任务的独立题。"""
+    from app.services.learning_chapter_service import ACTIVE_RUN_STATUSES
+
+    rows = (await db.scalars(select(LearningResource.content)
+        .join(LearningActivity, LearningActivity.resource_id == LearningResource.id)
+        .join(LearningRun, LearningRun.id == LearningActivity.run_id)
+        .where(LearningRun.stu_id == student, LearningRun.course_id == course_id,
+               LearningRun.status.in_(ACTIVE_RUN_STATUSES),
+               LearningActivity.mode == "independent_check"))).all()
+    variants = {value for content in rows if (value := (content or {}).get("variant_id"))}
+    if include_pilot_shapes:
+        variants.update(_pilot_shapes(rows))
+    return variants
+
+
+def _pilot_shapes(contents) -> set[str]:
+    from app.services.teaching_runtime.p4.pilot import source_shape
+
+    result = set()
+    for content in contents:
+        instance = ((content or {}).get("source") or {}).get("instance") or {}
+        if shape := source_shape(instance, instance.get("method", "")):
+            result.add(shape)
+    return result
+
+
 async def exposed_rule_variants(db, student: int, course_id: int, *, except_activity: str = "",
                                 include_pilot_shapes: bool = False) -> set[str]:
     from app.services.learning_preview_exposure import preview_variant_signatures
@@ -672,12 +699,7 @@ async def exposed_rule_variants(db, student: int, course_id: int, *, except_acti
     contents = list(rows)
     seen = {value for content in contents if (value := (content or {}).get("variant_id"))}
     if include_pilot_shapes:
-        from app.services.teaching_runtime.p4.pilot import source_shape
-
-        for content in contents:
-            instance = ((content or {}).get("source") or {}).get("instance") or {}
-            if shape := source_shape(instance, instance.get("method", "")):
-                seen.add(shape)
+        seen.update(_pilot_shapes(contents))
     recalls = (await db.execute(select(ReviewItem.card_meta["seen"]).where(
         ReviewItem.stu_id == student, ReviewItem.target_type == "card",
         ReviewItem.card_meta["kind"].as_string().in_((LEARNING_RECALL, METHOD_RECALL)),

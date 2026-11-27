@@ -142,7 +142,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/diagnoses/{diagnosis_id}/checks', desc: '本人能力小题核验，校验版本及幂等，树图小测保存后自动发起诊断，小测不计成绩', status: 'live' },
   { method: 'GET', path: '/learning/attempts/{attempt_id}/result', desc: '查看本人已提交作答、解析、教材回看及可用补练；不重放作答', status: 'live' },
   { method: 'POST', path: '/learning/attempts/{attempt_id}/retry-practice', desc: '已同步错练习可插入一次不同变式补练；幂等，不计独立验证', status: 'live' },
-  { method: 'POST', path: '/learning/workspace/runtime/turns', desc: '持久接收对话回合，支持 auto 路由、画布、本人材料摘录及阅读位置引用。BFS 与快排试点复用等待续答，正式命令走 P5 效果账本', status: 'live' },
+  { method: 'POST', path: '/learning/workspace/runtime/turns', desc: '持久接收对话回合，支持 auto 路由、画布、本人材料摘录及阅读位置引用。全课程带练复用等待续答，正式命令走 P5 效果账本', status: 'live' },
   { method: 'POST', path: '/learning/workspace/runtime/conversations', desc: '创建本人课程的独立对话', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/conversations', desc: '分页查询、搜索本人独立对话与归档记录', status: 'live' },
   { method: 'GET', path: '/learning/workspace/runtime/conversations/{conversation_id}', desc: '读取本人对话的当前版本与归档状态，独立于侧栏筛选和分页', status: 'live' },

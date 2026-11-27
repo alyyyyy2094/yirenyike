@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from app.services.learning_example_algorithms import bfs_trace, quick_partition_trace
 from app.services.learning_verification_rules import generate_variants
 from app.services.teaching_runtime.p4.bfs_coaching import bfs_shape
+from app.services.teaching_runtime.p4.course_checkpoints import RuleQuestion, course_registry, select_question
 
 
 Method = Literal["bfs", "quick_partition"]
@@ -123,6 +124,14 @@ class Question(BaseModel):
     field: FieldName
     vertex: Vertex | None = None
 
+    @property
+    def topic(self) -> Method:
+        return self.problem.method
+
+    @property
+    def shape(self) -> str:
+        return self.problem.shape
+
     @model_validator(mode="after")
     def validate_field(self):
         graph_field = self.field in ("queue", "added")
@@ -151,7 +160,7 @@ class PilotWait(BaseModel):
     version: Literal[1] = 1
     case_id: str
     mode: Mode
-    question: Question
+    question: Question | RuleQuestion
     stage: Stage
     focus: str
     seen: list[str] = Field(default_factory=list, max_length=12)
@@ -219,7 +228,9 @@ def supplied_observation(problem: Problem, message: str) -> tuple[Question, str]
     return None
 
 
-def parse_answer(question: Question, message: str) -> tuple[str, ...] | None:
+def parse_answer(question: Question | RuleQuestion, message: str) -> tuple[str, ...] | None:
+    if isinstance(question, RuleQuestion):
+        return question.answer(message)
     text = unicodedata.normalize("NFKC", message).strip().rstrip("。！!").strip()
     if isinstance(question.problem, Graph):
         if text in {"[]", "空", "无", "空队列", "没有"}:
@@ -244,7 +255,9 @@ def parse_answer(question: Question, message: str) -> tuple[str, ...] | None:
     return (str(int(match[1])),) if match else None
 
 
-def expected(question: Question) -> tuple[str, ...]:
+def expected(question: Question | RuleQuestion) -> tuple[str, ...]:
+    if isinstance(question, RuleQuestion):
+        return tuple(question.key.split(","))
     problem = question.problem
     if isinstance(problem, Graph):
         _, steps = bfs_trace(problem.edges, problem.start, neighbor_order=problem.neighbor_order)
@@ -267,7 +280,9 @@ def expected(question: Question) -> tuple[str, ...]:
     return (str(final["pivot_position"]),)
 
 
-def focus_for(question: Question, answer: tuple[str, ...]) -> str:
+def focus_for(question: Question | RuleQuestion, answer: tuple[str, ...]) -> str:
+    if isinstance(question, RuleQuestion):
+        return question.field
     if isinstance(question.problem, Graph):
         return "discovery" if len(set(answer)) < len(answer) else "fifo"
     if question.field in {"high_stop", "high_value"}:
@@ -330,15 +345,15 @@ def _graph_predictions(graph: Graph) -> dict[str, tuple[tuple[str, ...], ...]]:
             for vertex, value in normal_rows.items()}
 
 
-def needs_direction_check(question: Question, answer: tuple[str, ...]) -> bool:
-    if not isinstance(question.problem, Graph) or question.vertex is None:
+def needs_direction_check(question: Question | RuleQuestion, answer: tuple[str, ...]) -> bool:
+    if not isinstance(question, Question) or not isinstance(question.problem, Graph) or question.vertex is None:
         return False
     normal, _, front, reversed_queue = _graph_predictions(question.problem)[question.vertex]
     return answer != normal and answer == front == reversed_queue
 
 
-def direction_feedback(question: Question, answer: tuple[str, ...]) -> str:
-    if not isinstance(question.problem, Graph) or question.vertex is None:
+def direction_feedback(question: Question | RuleQuestion, answer: tuple[str, ...]) -> str:
+    if not isinstance(question, Question) or not isinstance(question.problem, Graph) or question.vertex is None:
         return ""
     normal, _, front, reversed_queue = _graph_predictions(question.problem)[question.vertex]
     if answer == normal:
@@ -399,7 +414,9 @@ def candidates(method: Method, focus: str, stage: Stage, seen: set[str]):
     return (row[1:] for row in _candidate_rows(method, focus, stage) if row[0] not in seen)
 
 
-def choose_question(method: Method, focus: str, stage: Stage, seen: set[str], mode: Mode):
+def choose_question(method: str, focus: str, stage: Stage, seen: set[str], mode: Mode):
+    if method not in TOPICS:
+        return select_question(method, focus, stage, seen), False
     items = list(candidates(method, focus, stage, seen))
     if not items:
         return None, False
@@ -415,7 +432,15 @@ def choose_question(method: Method, focus: str, stage: Stage, seen: set[str], mo
     return selected[0], improves
 
 
-def display_answer(question: Question, value: tuple[str, ...]) -> str:
+def topic_label(key: str) -> str:
+    if key in TOPICS:
+        return TOPICS[key]
+    return course_registry()[0][key].label
+
+
+def display_answer(question: Question | RuleQuestion, value: tuple[str, ...]) -> str:
+    if isinstance(question, RuleQuestion):
+        return question.choices[value[0]] if question.choices else "、".join(value)
     if question.field in {"queue", "added", "partition"}:
         return "[" + "、".join(value) + "]"
     return "、".join(value)

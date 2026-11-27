@@ -63,6 +63,34 @@ class FakeRouter:
 
 
 class CapabilityRegistryTests(unittest.TestCase):
+    def test_course_checkpoint_registry_supplies_each_stage_and_keeps_exact_scope(self):
+        from app.services.teaching_runtime.p4 import course_checkpoints, pilot
+
+        registry, _, _ = course_checkpoints.course_registry()
+        self.assertEqual(sum(key.startswith("section:") for key in registry), 47)
+        self.assertEqual(len(registry), 94)
+        self.assertEqual(course_checkpoints.request("KMP 带练"), ("带练", ("section:4.1",), False))
+        self.assertEqual(course_checkpoints.request("中序遍历小测"), ("小测", ("method:inorder",), False))
+        self.assertEqual(course_checkpoints.request("链地址法带练"), ("带练", ("method:hash_chain",), False))
+        self.assertEqual(course_checkpoints.request("红黑树带练"), ("带练", ("section:7.3",), True))
+        for topic in registry.values():
+            with self.subTest(topic=topic.key):
+                focus = {"bfs": "fifo", "quick_partition": "scan"}.get(topic.key, "")
+                seen = set()
+                for stage in ("probe", "practice", "contrast", "transfer", "recall"):
+                    question, _ = pilot.choose_question(topic.key, focus, stage, seen, "fixed")
+                    self.assertIsNotNone(question)
+                    self.assertEqual(question.topic, topic.key)
+                    self.assertNotIn(question.shape, seen)
+                    seen.add(question.shape)
+                    expected = pilot.expected(question)
+                    if isinstance(question, course_checkpoints.RuleQuestion):
+                        focus = question.field
+                        answer = ",".join(expected)
+                    else:
+                        answer = pilot.display_answer(question, expected)
+                    self.assertEqual(pilot.parse_answer(question, answer), expected)
+
     def test_checkpoint_pilot_exposure_excludes_equivalent_formal_variants(self):
         from app.services.learning_verification_rules import generate_variants
         from app.services.teaching_runtime.p4 import pilot
@@ -143,6 +171,7 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.cap_flag = patch.object(settings, "TEACHING_RUNTIME_CAPABILITIES_ENABLED", True)
         self.cap_flag.start()
         self.addCleanup(self.cap_flag.stop)
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "off"))
 
     async def runtime(self, router=None, runtime_class=P4TeachingRuntime):
         self.db = self.sessions()
@@ -166,6 +195,73 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         turn = await self.accept(runtime, request_id=request_id, message=message, capability="auto",
                                  conversation_id=chat.id, run_id=None, section_uid=None)
         return await runtime.run_turn(turn.turn_id, owner="continuity")
+
+    async def test_course_checkpoint_wait_reuses_verified_choice_for_transfer_and_recall(self):
+        from datetime import timedelta
+        from app.services.teaching_runtime.p3.runtime import utcnow
+        from app.services.teaching_runtime.p4 import course_checkpoints, pilot
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        router = FakeRouter("tutor")
+        runtime = await self.runtime(router)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+
+        async def pending(snap, stage):
+            self.assertIsNotNone(snap.wait, snap.result)
+            row = await self.db.get(LearningTurn, snap.turn_id, populate_existing=True)
+            record = pilot.PilotWait.model_validate(row.wait_payload["checkpoint_pilot"])
+            self.assertEqual(record.stage, stage)
+            self.assertIsInstance(record.question, course_checkpoints.RuleQuestion)
+            self.assertNotIn('"key":', snap.model_dump_json())
+            self.assertNotIn(record.question.explanation, snap.wait.prompt)
+            return record.question
+
+        async def choose(snap, value):
+            accepted = await runtime.resume_wait(101, snap.wait.wait_id, ResumeRuntimeWait(
+                request_id=f"course-{snap.turn_id}", selected_option=value,
+            ))
+            return await runtime.run_turn(accepted.turn_id, owner="course-checkpoint")
+
+        probe = await self.chat_turn(runtime, chat, "course-kmp", "KMP 带练")
+        first = await pending(probe, "probe")
+        self.assertEqual(first.topic, "section:4.1")
+        self.assertIn("模式串", probe.wait.prompt)
+        self.assertEqual({item.id for item in probe.wait.options}, set("ABCD"))
+        practice = await choose(probe, next(key for key in first.choices if key != first.key))
+        second = await pending(practice, "practice")
+        contrast = await choose(practice, next(key for key in second.choices if key != second.key))
+        third = await pending(contrast, "contrast")
+        self.assertIn(second.explanation, contrast.result["response_text"])
+        transfer = await choose(contrast, third.key)
+        unassisted = await pending(transfer, "transfer")
+        done = await choose(transfer, unassisted.key)
+        self.assertTrue(done.artifacts[-1].data["correct"])
+        self.assertIn("4.1 串隔日复验", done.result["response_text"])
+        stored = await self.db.get(LearningTurn, done.turn_id, populate_existing=True)
+        stored.created_at = utcnow() - timedelta(hours=26)
+        await self.db.commit()
+        recalled = await self.chat_turn(runtime, chat, "course-kmp-recall", "4.1 串隔日复验")
+        last = await pending(recalled, "recall")
+        self.assertEqual(len({question.shape for question in (first, second, third, unassisted, last)}), 5)
+        receipt = await choose(recalled, last.key)
+        self.assertEqual(receipt.artifacts[-1].data["phase"], "delayed_transfer")
+        self.assertFalse(receipt.artifacts[-1].data["recorded_grade"])
+        self.assertFalse(router.calls)
+        self.assertFalse(self.coordinator.payloads)
+
+    async def test_course_checkpoint_requires_confirmation_for_related_section(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        reply = await self.chat_turn(runtime, chat, "course-node", "红黑树带练")
+        self.assertEqual(reply.wait.kind, "clarification")
+        self.assertIn("暂无单独核验规则", reply.wait.prompt)
+        self.assertEqual([option.id for option in reply.wait.options], ["section:7.3"])
+        resumed = await runtime.resume_wait(101, reply.wait.wait_id, ResumeRuntimeWait(
+            request_id="course-node-confirm", selected_option="section:7.3",
+        ))
+        result = await runtime.run_turn(resumed.turn_id, owner="course-checkpoint")
+        self.assertEqual(result.wait.kind, "learner_answer")
 
     async def test_continuity_source_and_explanation_are_both_delivered(self):
         router = FakeRouter("tutor", actions=(
@@ -1327,6 +1423,39 @@ class CapabilityApiTests(unittest.IsolatedAsyncioTestCase):
         import httpx
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(self.client.aclose)
+
+    async def test_course_checkpoint_http_opens_all_eight_chapters(self):
+        from app.models.learning_run import LearningPreviewExposure
+
+        for name, value in {
+            "TEACHING_RUNTIME_TEACHING_ENABLED": True, "TEACHING_RUNTIME_CAPABILITIES_ENABLED": True,
+            "TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED": True, "TEACHING_RUNTIME_CANARY_PERCENT": 100,
+            "TEACHING_RUNTIME_INLINE_RUN": True, "TEACHING_RUNTIME_CHECKPOINT_PILOT": "fixed",
+        }.items():
+            self.enterContext(patch.object(settings, name, value))
+        prefix = "/api/learning/workspace/runtime"
+        messages = (
+            "时间复杂度带练", "2.2 带练", "循环队列带练", "KMP 带练",
+            "哈夫曼编码带练", "Dijkstra带练", "链地址法带练", "归并排序带练",
+        )
+        for index, message in enumerate(messages):
+            with self.subTest(message=message):
+                chat = await self.client.post(f"{prefix}/conversations", json={"course_id": 10})
+                self.assertEqual(chat.status_code, 200, chat.text)
+                response = await self.client.post(f"{prefix}/turns", json={
+                    "course_id": 10, "conversation_id": chat.json()["id"], "request_id": f"course-http-{index}",
+                    "message": message, "capability": "auto", "command": {"kind": "auto"},
+                })
+                self.assertEqual(response.status_code, 200, response.text)
+                turn = await self.client.get(f"{prefix}/turns/{response.json()['turn_id']}")
+                self.assertEqual(turn.json()["status"], "waiting", turn.text)
+                wait = turn.json()["wait"]
+                self.assertEqual(wait["kind"], "learner_answer")
+                self.assertNotIn('"key":', turn.text)
+                self.assertEqual(len(wait["options"]), 0 if message == "哈夫曼编码带练" else 4)
+        async with self.sessions() as db:
+            self.assertEqual(await db.scalar(select(func.count()).select_from(LearningPreviewExposure)), 8)
+            self.assertEqual(await db.scalar(select(func.count()).select_from(LearningTurnEffect)), 0)
 
     async def test_checkpoint_pilot_http_wait_events_and_account_boundaries(self):
         from app.models.consolidation import ReviewItem
