@@ -25,27 +25,34 @@ def trim_text(text: str, max_tokens: int) -> str:
 
 
 def fit_payload(payload: dict[str, Any], *, max_tokens: int = 12000) -> dict[str, Any]:
-    """按字段优先级裁剪协调者输入；返回新 dict，不写回状态。"""
+    """先保留题面、约束与权限，再按预算丢弃可选上下文。"""
     data = dict(payload)
-    priority = ("message", "last_observation", "teaching_state", "personalization_context",
-                "teaching_policy", "available_actions", "available_experts", "budget", "permissions")
-    total = estimate_tokens(str(data))
-    if total <= max_tokens:
-        data["_context_budget"] = {"estimated_tokens": total, "max_tokens": max_tokens,
-                                   "trimmed": False}
-        return data
-    for key in priority:
-        if key not in data:
-            continue
-        if isinstance(data[key], str):
-            data[key] = trim_text(data[key], max(200, max_tokens // 4))
-        elif isinstance(data[key], list):
-            data[key] = data[key][: max(1, len(data[key]) // 2)]
-        elif isinstance(data[key], dict):
-            data[key] = {k: v for k, v in list(data[key].items())[:8]}
-        total = estimate_tokens(str(data))
-        if total <= max_tokens:
-            break
-    data["_context_budget"] = {"estimated_tokens": estimate_tokens(str(data)),
-                               "max_tokens": max_tokens, "trimmed": True}
+    dropped: list[str] = []
+
+    def estimate() -> int:
+        return estimate_tokens(str(data))
+
+    if estimate() > max_tokens:
+        optional = ("personalization_context", "available_experts", "available_actions")
+        for key in optional:
+            if estimate() <= max_tokens:
+                break
+            if data.pop(key, None):
+                dropped.append(key)
+        if estimate() > max_tokens and isinstance(data.get("teaching_policy"), dict):
+            policy = data["teaching_policy"]
+            protected = ("answer_policy", "max_hint_rung", "hint_rung", "scaffold_level", "recommended_strategy")
+            data["teaching_policy"] = {key: policy[key] for key in protected if key in policy}
+            if data["teaching_policy"] != policy:
+                dropped.append("teaching_policy.details")
+        if estimate() > max_tokens and isinstance(data.get("teaching_state"), dict):
+            snapshot = data["teaching_state"]
+            required = ("task", "capability", "goal", "constraints", "strategy", "scaffold", "version")
+            data["teaching_state"] = {key: snapshot[key] for key in required if key in snapshot}
+            if data["teaching_state"] != snapshot:
+                dropped.append("teaching_state.history")
+    actual = estimate()
+    data["_context_budget"] = {"estimated_tokens": actual, "max_tokens": max_tokens,
+                               "trimmed": actual > max_tokens or bool(dropped),
+                               "fits": actual <= max_tokens, "dropped_fields": dropped}
     return data

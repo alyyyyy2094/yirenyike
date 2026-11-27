@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import unittest
 from unittest.mock import patch
@@ -17,8 +18,8 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 from app.core.database import Base
 from app.core.config import settings
 from app.models import Course, KgGraph, Student
-from app.models.teaching_runtime import LearningExpertCall
-from app.schemas.teaching_runtime import AcceptRuntimeTurn
+from app.models.teaching_runtime import LearningExpertCall, LearningTurn
+from app.schemas.teaching_runtime import AcceptRuntimeTurn, CreateRuntimeConversation, ResumeRuntimeWait
 from app.services.teaching_runtime.p4.decisions import TeachingDecision
 from app.services.teaching_runtime.p4.experts import FakeExpertPort
 from app.services.teaching_runtime.p4.runtime import P4TeachingRuntime
@@ -75,6 +76,37 @@ class TeachingRuntimeP4PostgresTests(unittest.IsolatedAsyncioTestCase):
             await db.flush()
             db.add(Course(course_id=910, course_name="数据结构", kg_id=920, is_public=True))
             await db.commit()
+
+    async def test_checkpoint_pilot_parallel_chats_reserve_distinct_questions(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CAPABILITIES_ENABLED", True))
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "shadow"))
+
+        async def issue(method, number):
+            async with self.sessions() as db:
+                runtime = P4TeachingRuntime(db, coordinator=FakeCoordinator(), experts=FakeExpertPort())
+                chat = await runtime.create_conversation(901, CreateRuntimeConversation(course_id=910))
+                accepted = await runtime.accept_turn(901, AcceptRuntimeTurn(
+                    course_id=910, conversation_id=chat.id, request_id=f"pg-pilot-{number}",
+                    message=f"{method}带练", capability="auto",
+                ))
+                snap = await runtime.run_turn(accepted.turn_id, owner=f"pg-pilot-instance-{number}")
+                self.assertIsNotNone(snap.wait, snap.result)
+                saved = await db.get(LearningTurn, snap.turn_id, populate_existing=True)
+                return snap, saved.wait_payload["checkpoint_pilot"]["seen"][-1]
+
+        for offset, method in ((0, "BFS"), (2, "快排")):
+            first, second = await asyncio.wait_for(asyncio.gather(
+                issue(method, offset), issue(method, offset + 1),
+            ), timeout=15)
+            self.assertNotEqual(first[1], second[1])
+            async with self.sessions() as db:
+                runtime = P4TeachingRuntime(db, coordinator=FakeCoordinator(), experts=FakeExpertPort())
+                resumed = await runtime.resume_wait(901, first[0].wait.wait_id, ResumeRuntimeWait(
+                    request_id=f"pg-pilot-resume-{offset}", answer="结束小测",
+                ))
+                result = await runtime.run_turn(resumed.turn_id, owner="pg-pilot-restart")
+                self.assertEqual(result.status.value, "finished", result.result)
+                self.assertIn("已结束这道题", result.result["response_text"])
 
     async def test_teaching_state_and_expert_audit_on_real_postgres(self):
         async with self.sessions() as db:

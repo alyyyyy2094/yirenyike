@@ -32,6 +32,7 @@ from app.services.learning_general_resources import exposed_rule_variants, focus
 from app.services.learning_practice_warmups import practice_warmup
 from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS
 from app.services.learning_two_evidence import check_forms, evidence_of, review_after_miss, variant_practice
+from app.services.learning_verification_rules import exposed_checkpoint_structure
 from app.services.learning_reading_guide import reading_body, reading_guide, repair_reading_focus
 from app.services.learning_external_exercises import publish_exercise, queue_deviation
 from app.services.learning_focus_guides import current_study_links, study_review_point
@@ -873,7 +874,9 @@ class LearningRunService:
             total += resource.estimated_minutes
             if step.get("mode") == "independent_check":
                 exposure = await db.get(LearningExposure, (run.stu_id, resource.id))
-                if exposure or not variant(resource) or variant(resource) in shapes or variant(resource) in seen_variants:
+                if (exposure or not variant(resource) or variant(resource) in shapes
+                        or variant(resource) in seen_variants
+                        or exposed_checkpoint_structure(resource.content.get("source"), seen_variants)):
                     raise HTTPException(409, "通用验证题已见、用过帮助或变式重复")
                 shapes.add(variant(resource))
         if total > run.minutes and not (run.planning_input or {}).get("confirmed_goal"):
@@ -966,11 +969,14 @@ class LearningRunService:
             from app.services.learning_goal_capabilities import FOCUS_BY_ID
             planning = run.planning_input or {}
             scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
-            cross_mode_seen = (activity.mode == "independent_check"
-                               and (planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID
-                                    or policy_for(run).get("capability_id") in CAPABILITY_METHODS)
-                               and variant(resource) in await exposed_rule_variants(
-                                   db, student, run.course_id, except_activity=activity.id))
+            cross_mode_seen = False
+            if activity.mode == "independent_check" and (
+                planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID
+                or policy_for(run).get("capability_id") in CAPABILITY_METHODS
+            ):
+                seen = await exposed_rule_variants(db, student, run.course_id, except_activity=activity.id)
+                cross_mode_seen = (variant(resource) in seen
+                                   or exposed_checkpoint_structure(resource.content.get("source"), seen))
             review_seen = resource.id in await exposed_review_resources(db, student, run.course_id)
             if activity.mode == "independent_check" and (review_seen or cross_mode_seen or (exposure and exposure.activity_id != activity.id)):
                 activity.status = "replaced"
@@ -1515,6 +1521,7 @@ class LearningRunService:
                          or policy_for(run).get("capability_id") in CAPABILITY_METHODS else set())
         replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed
                             and variant(r) and variant(r) not in used_shapes | seen_variants
+                            and not exposed_checkpoint_structure(r.content.get("source"), seen_variants)
                             and (resource_form(r) == check_form if check_form else True)
                             and r.content.get("checkpoint_skill") == planning.get("checkpoint_check_skill")), None)
         if replacement and (run.planning_input or {}).get("confirmed_goal"):

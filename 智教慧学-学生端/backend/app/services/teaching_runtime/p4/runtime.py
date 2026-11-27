@@ -66,6 +66,7 @@ from app.services.teaching_runtime.capabilities import (
     tools_for,
 )
 from app.services.teaching_runtime.capabilities.live import LiveCapabilityRouter
+from app.services.teaching_runtime.p4 import pilot
 from app.services.teaching_runtime.p4.bfs_coaching import (
     BFS_COACH_REQUEST, BFS_SKILL_HELP, bfs_probe, bfs_shape, observed_queue, verification_question,
 )
@@ -624,6 +625,21 @@ class P4TeachingRuntime(TeachingRuntime):
         wait_payload = dict((resume or {}).get("wait_payload") or {})
         resume_selected = str((resume or {}).get("selected_option") or "")
         learner_text = str((resume or {}).get("answer") or state.get("message") or "")
+        if resume and "checkpoint_pilot" in wait_payload:
+            return await self._resume_checkpoint_pilot(turn, state, learner_text, wait_payload["checkpoint_pilot"])
+        if resume and "checkpoint_pilot_input" in wait_payload:
+            method = wait_payload["checkpoint_pilot_input"]
+            if await self._checkpoint_pilot_allowed(turn, state):
+                return await self._checkpoint_pilot_entry(
+                    turn, state, f"{pilot.TOPICS[method]}核对 {learner_text}", clarification_retry=True,
+                )
+            return self._checkpoint_pilot_result(state, "已结束题面补充，可以继续原有学习流程。", method)
+        if (not resume and command.get("kind") in (None, "auto")
+                and state.get("capability") in (None, "auto", "tutor", "practice", "diagnose")
+                and not _ACTION_BOUNDARY.search(learner_text)
+                and (pilot.ENTRY.match(learner_text) or pilot.QUICK_PRACTICE.fullmatch(learner_text))
+                and await self._checkpoint_pilot_allowed(turn, state)):
+            return await self._checkpoint_pilot_entry(turn, state, learner_text)
         if not state.get("current_action") and _HINT_ONLY.search(learner_text):
             state = {**state, "hints_only": True}
         if (resume and not resume_selected and turn.conversation_id.startswith("chat-")
@@ -1442,6 +1458,8 @@ class P4TeachingRuntime(TeachingRuntime):
         drawing = _drawing_from_wait_prompt(message) or self._explicit_arguments(message)
         if drawing:
             return await self._practice_from_arguments(turn, state, drawing)
+        if topic.get("algorithm") == "quick_partition" and await self._checkpoint_pilot_allowed(turn, state):
+            return await self._checkpoint_pilot_entry(turn, state, f"快排带练 {message}")
         if turn.conversation_id.startswith("chat-"):
             section_code, method = topic.get("section_code"), topic.get("method")
             if section_code and not method:
@@ -1710,7 +1728,308 @@ class P4TeachingRuntime(TeachingRuntime):
             "free_text_label": payload.get("free_text_label"),
         })
 
+
+    async def _checkpoint_pilot_allowed(self, turn, state: RuntimeGraphState) -> bool:
+        return (
+            settings.TEACHING_RUNTIME_CHECKPOINT_PILOT != "off"
+            and turn.conversation_id.startswith("chat-")
+            and not (state.get("task_context") or {}).get("run_id")
+            and not state.get("current_action")
+            and not state.get("pending_actions")
+            and not (turn.input or {}).get("material")
+            and not await self._independent_check(turn.stu_id, state["course_id"])
+        )
+
+    def _checkpoint_pilot_result(self, state, message, method, **details):
+        return self._finish_with_artifact(
+            {**state, "capability": "practice"}, message, "practice_feedback",
+            {"checkpoint_pilot": method, "recorded_grade": False, **details},
+        )
+
+    @staticmethod
+    def _pilot_input_error(exc: ValueError) -> str:
+        if hasattr(exc, "errors"):
+            return str(exc.errors(include_url=False)[0]["msg"]).removeprefix("Value error, ")
+        return str(exc)
+
+    async def _checkpoint_pilot_entry(self, turn, state, message, *, clarification_retry=False):
+        entry = pilot.ENTRY.match(message)
+        topic = entry["topic"] if entry else "快排"
+        method: pilot.Method = "quick_partition" if topic in ("快排", "快速排序") else "bfs"
+        if entry and entry["kind"] == "隔日复验":
+            return await self._checkpoint_pilot_recall(turn, state, method)
+        try:
+            problem = pilot.parse_prompt(method, message)
+        except ValueError as exc:
+            reason = self._pilot_input_error(exc)
+            if clarification_retry:
+                return self._checkpoint_pilot_result(state, reason, method)
+            return await self._wait_state(turn, {**state, "capability": "practice"}, {
+                "wait_kind": "clarification", "prompt": reason[:350],
+                "binding": {"capability": "practice"},
+                "wait_payload": {"checkpoint_pilot_input": method},
+            })
+        if clarification_retry and problem is None:
+            return self._checkpoint_pilot_result(state, "题面仍不完整，本轮未判对错。", method)
+        return await self._start_checkpoint_pilot(turn, state, method, problem, message)
+
+    async def _checkpoint_pilot_history(self, turn, state, method, *, same_chat=False):
+        query = select(LearningTurn).where(
+            LearningTurn.stu_id == turn.stu_id,
+            LearningTurn.input["course_id"].as_integer() == state["course_id"],
+            LearningTurn.id != turn.id, LearningTurn.deleted_at.is_(None),
+            LearningTurn.status == "finished",
+            LearningTurn.wait_payload["checkpoint_completion"]["method"].as_string() == method,
+        )
+        if same_chat:
+            query = query.where(LearningTurn.conversation_id == turn.conversation_id)
+        else:
+            query = query.where(LearningTurn.created_at >= utcnow() - timedelta(days=30))
+        return await self.db.scalar(query.order_by(LearningTurn.created_at.desc(), LearningTurn.id.desc()).limit(1))
+
+    async def _start_checkpoint_pilot(self, turn, state, method, problem, message, *, wrong_answer=False):
+        mode = settings.TEACHING_RUNTIME_CHECKPOINT_PILOT
+        stage: pilot.Stage = "probe"
+        focus = "fifo" if method == "bfs" else "scan"
+        feedback = ("最终答案和按题面复算的结果不同，先核对一个中间步骤。" if wrong_answer
+                    else "先核对一个步骤。可以直接回答，也可以说「结束小测」。")
+        question = None
+        seen = [problem.shape] if problem else []
+        if problem:
+            try:
+                if observation := pilot.supplied_observation(problem, message):
+                    selected, raw = observation
+                    target = pilot.expected(selected)
+                    answer = pilot.parse_answer(selected, raw)
+                    if answer is None:
+                        return self._checkpoint_pilot_result(state, "这条记录的格式还无法核对，请重写该步骤。", method)
+                    focus = pilot.focus_for(selected, answer)
+                    stage = "transfer" if answer == target else "practice"
+                    feedback = ("你提交的这一步与题面复算一致。换一题独立试试。" if stage == "transfer"
+                                else f"你写的 {pilot.display_answer(selected, answer)} 与这一步的复算有差异。"
+                                     f"{pilot.teaching_hint(method, focus)}")
+                elif re.search(r"队列\s*[:：=]|high\s*(?:=|停在)|归位\s*[:：=]", message, re.I):
+                    return self._checkpoint_pilot_result(
+                        state, "请明确要核对的操作位置和答案，例如「处理完 C 后队列=[D]」或「high=2」。", method,
+                    )
+                elif isinstance(problem, pilot.Graph):
+                    question = pilot.Question(problem=problem, field="queue", vertex=problem.start)
+                    stage = "practice"
+                else:
+                    question = pilot.Question(problem=problem, field="high_stop")
+                    stage = "practice"
+            except ValueError as exc:
+                return self._checkpoint_pilot_result(state, self._pilot_input_error(exc), method)
+        prior_focus = None
+        if problem is None and not wrong_answer and await self._personalization_enabled(turn.stu_id):
+            previous = await self._checkpoint_pilot_history(turn, state, method)
+            if previous:
+                earlier = previous.wait_payload["checkpoint_completion"]
+                if not earlier["correct"]:
+                    focus = prior_focus = earlier["focus"]
+                    stage = "practice"
+                    feedback = "上次的新题还没独立做对，这次先核对同一个检查点。"
+        return await self._issue_checkpoint_pilot(
+            turn, state, method, focus=focus, stage=stage, mode=mode, seen=seen,
+            feedback=feedback, case_id=turn.id, question=question, prior_focus=prior_focus,
+        )
+
+    async def _issue_checkpoint_pilot(self, turn, state, method, *, focus, stage, mode, seen, feedback,
+                                      case_id, question=None, probes=0, prior_focus=None, recall_origin=None,
+                                      locked=False):
+        from app.services.learning_general_resources import exposed_rule_variants
+        from app.services.learning_run_service import LearningRunService
+
+        if stage != "recall" and len(seen) >= 8:
+            return self._checkpoint_pilot_result(state, "这次带练已到题数上限。可以稍后重新开始。", method)
+        if not locked:
+            await LearningRunService()._lock_student(self.db, turn.stu_id)
+        known = set(seen)
+        known.update(await exposed_rule_variants(self.db, turn.stu_id, state["course_id"], include_pilot_shapes=True))
+        alternative = False
+        if question is None:
+            question, alternative = pilot.choose_question(method, focus, stage, known, mode)
+        if question is None:
+            return self._checkpoint_pilot_result(state, f"{feedback}\n\n暂时没有合适的未见新题。", method)
+        shape = question.problem.shape
+        async with self.db.begin_nested() as reservation:
+            for signature in dict.fromkeys([*seen, shape] if case_id == turn.id else [shape]):
+                exposure = await record_preview_exposure(
+                    self.db, student=turn.stu_id, course_id=state["course_id"], source_kind="runtime_preview",
+                    source_id=f"pilot:{turn.id}", variant_signature=signature,
+                )
+                if exposure is None:
+                    await reservation.rollback()
+                    return self._checkpoint_pilot_result(state, "这道题的曝光状态无法确认，请稍后重试。", method)
+        record = pilot.PilotWait(
+            case_id=case_id, mode=mode, question=question, stage=stage, focus=focus,
+            seen=list(dict.fromkeys([*seen, shape])), probes=probes + int(stage == "probe"),
+            prior_focus=prior_focus, recall_origin=recall_origin,
+        )
+        await self._event(turn, "teaching_state_updated", {
+            "kind": "checkpoint_pilot_selected", "method": method, "stage": stage, "mode": mode,
+            "case_id": case_id, "field": question.field,
+            **({"active_has_advantage": alternative} if stage == "probe" and mode != "fixed" else {}),
+        }, commit=False)
+        return await self._checkpoint_pilot_wait(turn, state, record, feedback)
+
+    async def _checkpoint_pilot_wait(self, turn, state, record: pilot.PilotWait, feedback: str):
+        stage_label = {"probe": "核对一步", "practice": "定向练习", "contrast": "换一种做法",
+                       "transfer": "独立新题", "recall": "隔日无提示新题"}
+        return await self._wait_state(turn, {**state, "capability": "practice", "partial_replies": [feedback]}, {
+            "wait_kind": "learner_answer",
+            "prompt": f"{stage_label[record.stage]}\n\n{record.question.prompt()}",
+            "binding": {"capability": "practice", "checkpoint_pilot": stage_label[record.stage]},
+            "wait_payload": {"checkpoint_pilot": record.model_dump(mode="json")},
+            "allow_free_text": True, "free_text_label": "输入答案，或说结束小测",
+        })
+
+    async def _resume_checkpoint_pilot(self, turn, state, message, raw):
+        try:
+            record = pilot.PilotWait.model_validate(raw)
+        except ValueError:
+            return self._finish_with_artifact(
+                state, "这道核对题的规则版本已变化，请重新开始带练。", "teaching_response", {},
+            )
+        method = record.question.problem.method
+        if not await self._checkpoint_pilot_allowed(turn, state):
+            return self._checkpoint_pilot_result(state, "已结束本轮对话小测，当前可继续原有学习流程。", method)
+        if (pilot.ENTRY.match(message) or pilot.QUICK_PRACTICE.fullmatch(message)) and not _ACTION_BOUNDARY.search(message):
+            if record.stage == "recall":
+                self._checkpoint_recall_receipt(turn, record)
+            return await self._checkpoint_pilot_entry(turn, state, message)
+        if re.fullmatch(r"(?:结束(?:小测)?|暂停(?:小测)?|跳过|退出|算了|换题|换图)[。！! ]*", message.strip()) or _TOPIC_SWITCH.search(message):
+            if record.stage == "recall":
+                self._checkpoint_recall_receipt(turn, record)
+            return self._checkpoint_pilot_result(state, "已结束这道题。可以发来新题面继续。", method)
+        if _HINT_REQUEST.search(message) or _HINT_ONLY.search(message) or re.fullmatch(r"提示[。？?！! ]*", message):
+            if record.stage == "recall":
+                self._checkpoint_recall_receipt(turn, record)
+                return self._checkpoint_pilot_result(
+                    state, "本次隔日复验已结束。若想看提示，可以开始普通带练。", method, assisted=True,
+                )
+            if record.stage == "transfer":
+                return await self._advance_checkpoint_pilot(
+                    turn, state, record, "practice", record.focus, "先切回带练。完成后会换一道新题独立尝试。",
+                )
+            if record.assisted:
+                return await self._checkpoint_pilot_wait(turn, state, record, "刚才的提示仍适用，可以先试一次。")
+            record = record.model_copy(update={"assisted": True})
+            return await self._checkpoint_pilot_wait(
+                turn, state, record, pilot.teaching_hint(method, record.focus, contrast=record.stage == "contrast"),
+            )
+        answer = pilot.parse_answer(record.question, message)
+        if answer is None:
+            if record.format_retry:
+                if record.stage == "recall":
+                    self._checkpoint_recall_receipt(turn, record)
+                return self._checkpoint_pilot_result(
+                    state, "仍无法识别作答格式。本次未判对错，可以重新开始带练。", method,
+                )
+            record = record.model_copy(update={"format_retry": True})
+            return await self._checkpoint_pilot_wait(
+                turn, state, record, "请按题目要求只填写队列、数组、数值或下标。",
+            )
+        target = pilot.expected(record.question)
+        correct = answer == target
+        await self._event(turn, "teaching_state_updated", {
+            "kind": "checkpoint_pilot_observed", "method": method, "case_id": record.case_id,
+            "stage": record.stage, "field": record.question.field, "correct": correct, "assisted": record.assisted,
+            "format_retry": record.format_retry, "prior_checkpoint_used": record.prior_focus is not None,
+        }, commit=False)
+        if record.stage in ("transfer", "recall"):
+            return self._finish_checkpoint_pilot(turn, state, record, correct)
+        if correct or record.stage == "contrast":
+            note = ("这一步答对了。" if correct and not record.assisted else
+                    "这一步用过提示。" if correct else "这个检查点仍需练习。")
+            return await self._advance_checkpoint_pilot(turn, state, record, "transfer", record.focus,
+                                                        f"{note}接下来换一道未见题，自己试一次。")
+        focus = pilot.focus_for(record.question, answer)
+        if record.stage == "probe" and record.probes < 2 and pilot.needs_direction_check(record.question, answer):
+            return await self._advance_checkpoint_pilot(
+                turn, state, record, "probe", "orientation", "这一步有几种可能，请再核对一次队列的书写方向。",
+            )
+        next_stage: pilot.Stage = "practice" if record.stage == "probe" else "contrast"
+        direction = pilot.direction_feedback(record.question, answer) if record.focus == "orientation" else ""
+        return await self._advance_checkpoint_pilot(
+            turn, state, record, next_stage, focus,
+            direction or pilot.teaching_hint(method, focus, contrast=next_stage == "contrast"),
+        )
+
+    async def _advance_checkpoint_pilot(self, turn, state, record, stage, focus, feedback):
+        return await self._issue_checkpoint_pilot(
+            turn, state, record.question.problem.method, stage=stage, focus=focus,
+            mode=record.mode, seen=record.seen, feedback=feedback, case_id=record.case_id,
+            probes=record.probes, prior_focus=record.prior_focus,
+        )
+
+    @staticmethod
+    def _checkpoint_recall_receipt(turn, record):
+        turn.wait_payload = {**(turn.wait_payload or {}), "checkpoint_recall": record.recall_origin}
+
+    def _finish_checkpoint_pilot(self, turn, state, record, correct):
+        method = record.question.problem.method
+        receipt = f"这道独立新题{'答对了' if correct else '还需要再练'}。"
+        if record.stage == "recall":
+            self._checkpoint_recall_receipt(turn, record)
+            return self._checkpoint_pilot_result(state, receipt, method, correct=correct, phase="delayed_transfer")
+        turn.wait_payload = {**(turn.wait_payload or {}), "checkpoint_completion": {
+            "version": 1, "method": method, "focus": record.focus, "correct": correct,
+            "case_id": record.case_id, "mode": record.mode, "seen": record.seen,
+        }}
+        due = iso(turn.created_at + timedelta(days=1))
+        return self._checkpoint_pilot_result(
+            state, f"{receipt}24～72 小时内回到这个对话，输入「{pilot.TOPICS[method]}隔日复验」可做一题不同结构的无提示新题。",
+            method, correct=correct, phase="immediate_transfer", recall_available_at=due,
+        )
+
+    async def _checkpoint_pilot_recall(self, turn, state, method):
+        from app.services.learning_run_service import LearningRunService
+
+        await LearningRunService()._lock_student(self.db, turn.stu_id)
+        recent = await self._checkpoint_pilot_history(turn, state, method, same_chat=True)
+        if recent is None:
+            return self._checkpoint_pilot_result(state, "这个对话还没有该方法的独立小测，请先完成一次带练。", method)
+        elapsed = utcnow() - recent.created_at
+        if elapsed < timedelta(days=1):
+            return self._checkpoint_pilot_result(
+                state, "现在还未满 24 小时，请到期后回来做无提示新题。", method,
+                recall_available_at=iso(recent.created_at + timedelta(days=1)),
+            )
+        if elapsed > timedelta(days=3):
+            return self._checkpoint_pilot_result(state, "本轮隔日复验窗口已结束，可以重新开始带练。", method)
+        previous = await self.db.scalar(select(LearningTurn.id).where(
+            LearningTurn.stu_id == turn.stu_id, LearningTurn.conversation_id == turn.conversation_id,
+            LearningTurn.deleted_at.is_(None),
+            (LearningTurn.wait_payload["checkpoint_recall"].as_string() == recent.id)
+            | ((LearningTurn.wait_payload["checkpoint_pilot"]["recall_origin"].as_string() == recent.id)
+               & (LearningTurn.wait_status == "open") & (LearningTurn.wait_expires_at > utcnow()))
+            | ((LearningTurn.input["wait_payload"]["checkpoint_pilot"]["recall_origin"].as_string() == recent.id)
+               & LearningTurn.status.in_(("accepted", "running"))),
+        ).limit(1))
+        if previous:
+            return self._checkpoint_pilot_result(state, "这个对话中已有同一轮隔日复验，请查看之前的题或结果。", method)
+        summary = recent.wait_payload["checkpoint_completion"]
+        return await self._issue_checkpoint_pilot(
+            turn, state, method, stage="recall", focus=summary["focus"], mode=summary["mode"],
+            seen=summary["seen"], feedback="请自己完成这道新题。", case_id=summary["case_id"],
+            recall_origin=recent.id, locked=True,
+        )
+
     async def _start_bfs_coaching(self, turn, state, arguments, message, *, wrong_answer=False):
+        if await self._checkpoint_pilot_allowed(turn, state):
+            try:
+                problem = pilot.parse_prompt("bfs", message)
+                if problem is None and arguments.get("edges") and arguments.get("start"):
+                    problem = pilot.Graph(
+                        edges=arguments["edges"], start=arguments["start"],
+                        neighbor_order=arguments.get("neighbor_order") or {},
+                    )
+            except ValueError as exc:
+                return self._checkpoint_pilot_result(state, self._pilot_input_error(exc), "bfs")
+            return await self._start_checkpoint_pilot(
+                turn, state, "bfs", problem, message, wrong_answer=wrong_answer,
+            )
         feedback = "这次遍历答案和按题面复算的结果不同。" if wrong_answer else ""
         skill = "queue"
         shapes = []
@@ -1869,6 +2188,13 @@ class P4TeachingRuntime(TeachingRuntime):
         args = dict(arguments)
         args["mode"] = "practice"
         args.pop("prediction", None)
+        if (args.get("algorithm") == "quick_partition" and args.get("partition_scheme", "pit") == "pit"
+                and args.get("values") and await self._checkpoint_pilot_allowed(turn, state)):
+            try:
+                problem = pilot.Partition(values=args["values"], pivot_index=args.get("pivot_index", 0))
+            except ValueError as exc:
+                return self._checkpoint_pilot_result(state, self._pilot_input_error(exc), "quick_partition")
+            return await self._start_checkpoint_pilot(turn, state, "quick_partition", problem, state["message"])
         try:
             result = simulate_example(ExampleInput.model_validate(args))
         except Exception as exc:
@@ -2419,6 +2745,10 @@ class P4TeachingRuntime(TeachingRuntime):
         if focus:
             payload["available_actions"] = []
             payload["available_experts"] = []
+        if payload["context_budget"].get("fits") is False:
+            if focus:
+                return await self._reading_fallback(state, focus)
+            return await self._partial_finish(turn, state, "当前题面与必要约束超出上下文预算")
         self._bump(state, "model_calls")
         completed = "\n\n".join(state.get("partial_replies") or [])
         await self._event(turn, "model_started", {"retry": bool(model_attempts), "completed_text": completed[:8000]})

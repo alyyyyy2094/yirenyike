@@ -31,6 +31,7 @@ from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FO
 from app.services.learning_two_evidence import evidence_of, plan_forms
 from app.services.learning_verification_rules import (
     VerificationInstance,
+    exposed_checkpoint_structure,
     generate_variants,
     has_verification_rule,
     instance_content,
@@ -563,16 +564,17 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     if verification:
         seed = request_seed or "dry-run"
         practice_form = ("queue_state" if study_focus == "queue" else "next_vertex") if external_bfs else ""
+        seen_variants = await exposed_rule_variants(db, student, course.course_id)
         variants = list(prepared.variants) if prepared else generate_variants(
             candidate.capability_id, 8 if method == "quick_partition" else 12,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
-            method=method or None,
+            method=method or None, excluded=seen_variants,
         )
         # 仅在留足两道结构不同的验证题时补上首练。已确认只阅读的任务不进入此分支。
         if untimed and not practice and len(variants) >= 3:
             needs_rule_practice = True
         if practice or needs_rule_practice:
-            excluded = await exposed_rule_variants(db, student, course.course_id)
+            excluded = seen_variants.copy()
             excluded.update(item.signature for item in variants)
             try:
                 reserve = generate_variants(focus_id or candidate.capability_id, 1, f"{course.course_id}:{candidate.node_uid}:{seed}:practice",
@@ -612,9 +614,9 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                 LearningExposure.resource_id.in_([row.id for row in rule_resources]),
             )
         )).scalars().all())
-        seen_variants = await exposed_rule_variants(db, student, course.course_id) if needs_rule_practice else set()
         unseen = [row for row in rule_resources if row.id not in exposed
-                  and row.content.get("variant_id") not in seen_variants]
+                  and row.content.get("variant_id") not in seen_variants
+                  and not exposed_checkpoint_structure(row.content.get("source"), seen_variants)]
         if len(unseen) < len(forms):
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
         for item in forms:
@@ -659,14 +661,23 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     )
 
 
-async def exposed_rule_variants(db, student: int, course_id: int, *, except_activity: str = "") -> set[str]:
+async def exposed_rule_variants(db, student: int, course_id: int, *, except_activity: str = "",
+                                include_pilot_shapes: bool = False) -> set[str]:
     from app.services.learning_preview_exposure import preview_variant_signatures
 
     rows = (await db.execute(select(LearningResource.content)
         .join(LearningExposure, LearningExposure.resource_id == LearningResource.id)
         .where(LearningExposure.stu_id == student, LearningExposure.activity_id != except_activity,
                LearningResource.course_id == course_id))).scalars()
-    seen = {value for content in rows if (value := (content or {}).get("variant_id"))}
+    contents = list(rows)
+    seen = {value for content in contents if (value := (content or {}).get("variant_id"))}
+    if include_pilot_shapes:
+        from app.services.teaching_runtime.p4.pilot import source_shape
+
+        for content in contents:
+            instance = ((content or {}).get("source") or {}).get("instance") or {}
+            if shape := source_shape(instance, instance.get("method", "")):
+                seen.add(shape)
     recalls = (await db.execute(select(ReviewItem.card_meta["seen"]).where(
         ReviewItem.stu_id == student, ReviewItem.target_type == "card",
         ReviewItem.card_meta["kind"].as_string().in_((LEARNING_RECALL, METHOD_RECALL)),

@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     TEACHING_RUNTIME_MODEL_STEP_ENABLED: bool = False
     # P4：协调者、教学状态与按需专家。总开关关闭时回到 P3 只读回执。
     TEACHING_RUNTIME_TEACHING_ENABLED: bool = False
+    # 双专题试点：fixed 只走固定题，shadow 另记主动建议，active 用于隔离对照。
+    TEACHING_RUNTIME_CHECKPOINT_PILOT: Literal["off", "fixed", "shadow", "active"] = "off"
     TEACHING_RUNTIME_COORDINATOR_MODEL_CALLS: int = Field(default=3, ge=1, le=8)
     TEACHING_RUNTIME_EXPERT_CALLS: int = Field(default=1, ge=0, le=3)
     TEACHING_RUNTIME_TOOL_CALLS: int = Field(default=4, ge=0, le=10)

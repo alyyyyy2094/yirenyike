@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import settings
@@ -63,6 +63,40 @@ class FakeRouter:
 
 
 class CapabilityRegistryTests(unittest.TestCase):
+    def test_checkpoint_pilot_exposure_excludes_equivalent_formal_variants(self):
+        from app.services.learning_verification_rules import generate_variants
+        from app.services.teaching_runtime.p4 import pilot
+
+        def small_plan(item):
+            instance = item.source["instance"]
+            return instance["method"] != "bfs" or instance["size"] <= 6
+
+        for method, section in pilot.SECTIONS.items():
+            first = generate_variants(section, 1, "pilot-shape", method=method, suitable=small_plan)[0]
+            signature = pilot.source_shape(first.source["instance"], method)
+            self.assertTrue(signature)
+            following = generate_variants(section, 1, "pilot-shape", method=method, suitable=small_plan,
+                                          excluded={signature})[0]
+            self.assertNotEqual(pilot.source_shape(following.source["instance"], method), signature)
+        problem = pilot.parse_prompt("quick_partition", "快排核对 [3,5,7,5]，枢轴下标 1")
+        self.assertEqual(problem.shape, pilot.partition_shape([50, 30, 70, 50]))
+
+    def test_checkpoint_pilot_context_budget_keeps_current_input_and_permissions(self):
+        from app.services.teaching_runtime.context_budget import fit_payload
+
+        policy = {f"note_{index}": "说明" * 125 for index in range(8)}
+        policy.update(answer_policy="hints_only", max_hint_rung=2)
+        payload = {"message": "当前图从 A 出发", "scope": {"course_id": 10},
+                   "tool_permissions": ["compare_trace"], "teaching_policy": policy}
+        result = fit_payload(payload, max_tokens=512)
+        self.assertEqual(result["teaching_policy"], {"answer_policy": "hints_only", "max_hint_rung": 2})
+        self.assertEqual(result["tool_permissions"], ["compare_trace"])
+        self.assertEqual(result["_context_budget"]["dropped_fields"], ["teaching_policy.details"])
+        self.assertTrue(result["_context_budget"]["fits"])
+        result = fit_payload(payload, max_tokens=16)
+        self.assertFalse(result["_context_budget"]["fits"])
+        self.assertEqual(result["message"], payload["message"])
+
     def test_registry_has_seven_core_capabilities_and_tools(self):
         self.assertEqual(set(CAPABILITIES), {
             "tutor", "practice", "demo", "diagnose", "plan", "review", "task",
@@ -649,6 +683,136 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report, {"independent_passed": 2, "recorded_grade": False, "skill": "discovery",
                                   "coaching_verification": "bfs"})
 
+
+    async def test_checkpoint_pilot_bfs_preserves_order_and_binds_delayed_transfer(self):
+        from datetime import timedelta
+
+        from app.services.teaching_runtime.p3.runtime import utcnow
+        from app.services.teaching_runtime.p4 import pilot
+        from app.services.teaching_runtime.p5.runtime import P5TeachingRuntime
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "shadow"))
+        router = FakeRouter("diagnose")
+        runtime = await self.runtime(router, runtime_class=P5TeachingRuntime)
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        submitted = await self.chat_turn(
+            runtime, chat, "bfs-pilot-order",
+            "BFS 核对 无向边 A-B1、A-B2、B1-D、B2-D，从 A 开始。"
+            "A 的邻接顺序为 [B2,B1]。第 2 步队列=[B2,B1]。",
+        )
+        self.assertIsNotNone(submitted.wait, submitted.result)
+        self.assertIn("与题面复算一致", submitted.result["response_text"])
+        self.assertIn("独立新题", submitted.wait.prompt)
+        self.assertNotIn('"expected"', submitted.model_dump_json())
+        self.assertNotIn("neighbor_order", submitted.model_dump_json())
+
+        async def answer(snapshot, value, request_id):
+            command = ResumeRuntimeWait(request_id=request_id, answer=value)
+            first = await runtime.resume_wait(101, snapshot.wait.wait_id, command)
+            duplicate = await runtime.resume_wait(101, snapshot.wait.wait_id, command)
+            self.assertEqual(first.turn_id, duplicate.turn_id)
+            return await runtime.run_turn(first.turn_id, owner="pilot")
+
+        async def private(snapshot):
+            return await self.db.get(LearningTurn, snapshot.turn_id, populate_existing=True)
+
+        initial = (await private(submitted)).wait_payload["checkpoint_pilot"]
+        question = pilot.Question.model_validate(initial["question"])
+        self.assertNotIn(question.problem.shape, initial["seen"][:-1])
+        result = await answer(submitted, pilot.display_answer(question, pilot.expected(question)), "bfs-pilot-first")
+        self.assertEqual(result.artifacts[-1].data["phase"], "immediate_transfer")
+        self.assertTrue(result.artifacts[-1].data["correct"])
+        self.assertFalse(result.artifacts[-1].data["recorded_grade"])
+
+        early = await self.chat_turn(runtime, chat, "bfs-pilot-early", "BFS隔日复验")
+        self.assertIn("未满 24", early.result["response_text"])
+        completed = await private(result)
+        completed.created_at = utcnow() - timedelta(hours=25)
+        await self.db.commit()
+
+        delayed = await self.chat_turn(runtime, chat, "bfs-pilot-due", "BFS隔日复验")
+        self.assertIsNotNone(delayed.wait, delayed.result)
+        self.assertIn("隔日无提示新题", delayed.wait.prompt)
+        saved = (await private(delayed)).wait_payload["checkpoint_pilot"]
+        fresh = pilot.Question.model_validate(saved["question"])
+        self.assertNotIn(fresh.problem.shape, initial["seen"])
+        self.assertEqual(saved["recall_origin"], result.turn_id)
+        replay = await runtime.snapshot(101, delayed.turn_id)
+        self.assertEqual(replay.wait.wait_id, delayed.wait.wait_id)
+        delayed_result = await answer(delayed, pilot.display_answer(fresh, pilot.expected(fresh)), "bfs-pilot-retest")
+        self.assertEqual(delayed_result.artifacts[-1].data["phase"], "delayed_transfer")
+        repeated = await self.chat_turn(runtime, chat, "bfs-pilot-repeated", "BFS隔日复验")
+        self.assertIn("已有同一轮", repeated.result["response_text"])
+        self.assertFalse(router.calls)
+        self.assertFalse(self.coordinator.payloads)
+
+    async def test_checkpoint_pilot_quick_partition_changes_method_after_a_new_miss(self):
+        from app.services.teaching_runtime.p4 import pilot
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+
+        async def answer(snapshot, value):
+            accepted = await runtime.resume_wait(101, snapshot.wait.wait_id, ResumeRuntimeWait(
+                request_id=f"quick-{snapshot.turn_id}", answer=value,
+            ))
+            return await runtime.run_turn(accepted.turn_id, owner="quick-pilot")
+
+        async def wait(snapshot):
+            self.assertIsNotNone(snapshot.wait, snapshot.result)
+            row = await self.db.get(LearningTurn, snapshot.turn_id, populate_existing=True)
+            self.assertNotIn('"expected"', snapshot.model_dump_json())
+            return pilot.PilotWait.model_validate(row.wait_payload["checkpoint_pilot"])
+
+        clarified = await self.chat_turn(runtime, chat, "quick-invalid", "快排核对 Lomuto [5,3,7,5]")
+        self.assertEqual(clarified.wait.kind, "clarification")
+        practice = await answer(clarified, "挖坑法 [5,3,7,5]，high=3")
+        first = await wait(practice)
+        self.assertEqual(first.stage, "practice")
+        helped = await answer(practice, "给个提示")
+        self.assertTrue((await wait(helped)).assisted)
+        invalid = await answer(helped, "还没确定")
+        second = await wait(invalid)
+        self.assertTrue(second.format_retry)
+        self.assertEqual(second.question, first.question)
+        switched = await answer(invalid, "99")
+        third = await wait(switched)
+        self.assertEqual(third.stage, "contrast")
+        self.assertFalse(third.assisted)
+        self.assertIn("逐个比较", switched.result["response_text"])
+        self.assertLess(len(third.question.problem.values), len(first.question.problem.values))
+        self.assertNotEqual(first.question.problem.shape, third.question.problem.shape)
+        passed = await answer(switched, pilot.display_answer(third.question, pilot.expected(third.question)))
+        transfer = await wait(passed)
+        self.assertEqual(transfer.stage, "transfer")
+        self.assertFalse(transfer.assisted)
+        answer_value = pilot.display_answer(transfer.question, pilot.expected(transfer.question))
+        finished = await answer(passed, answer_value)
+        self.assertTrue(finished.artifacts[-1].data["correct"])
+        self.assertFalse(finished.artifacts[-1].data["recorded_grade"])
+        self.assertFalse(self.coordinator.payloads)
+
+    async def test_checkpoint_pilot_task_mode_and_rollback_keep_existing_chain(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        formal = await self.accept(runtime, request_id="formal-pilot-boundary",
+                                   message="BFS带练", capability="tutor", conversation_id=chat.id)
+        formal_result = await runtime.run_turn(formal.turn_id, owner="task")
+        self.assertNotIn("checkpoint_pilot", formal_result.model_dump_json())
+
+        other = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        waiting = await self.chat_turn(runtime, other, "pilot-fallback", "快排带练")
+        self.assertIsNotNone(waiting.wait, waiting.result)
+        with patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "off"):
+            accepted = await runtime.resume_wait(101, waiting.wait.wait_id, ResumeRuntimeWait(
+                request_id="pilot-off-resume", answer="2",
+            ))
+            result = await runtime.run_turn(accepted.turn_id, owner="off")
+        self.assertIn("已结束", result.result["response_text"])
+        self.assertNotIn("correct", result.artifacts[-1].data)
+
     async def test_p5_recovery_uses_saved_instruction_and_keeps_completed_artifacts(self):
         from app.services.teaching_runtime.p5.runtime import P5TeachingRuntime
 
@@ -1155,7 +1319,7 @@ class CapabilityApiTests(unittest.IsolatedAsyncioTestCase):
                 yield db
 
         async def current_user(request: Request):
-            return {"id": 101}
+            return {"id": int(request.headers.get("x-fixture-user", "101"))}
 
         self.addCleanup(app.dependency_overrides.clear)
         app.dependency_overrides[get_db] = db_override
@@ -1163,6 +1327,58 @@ class CapabilityApiTests(unittest.IsolatedAsyncioTestCase):
         import httpx
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(self.client.aclose)
+
+    async def test_checkpoint_pilot_http_wait_events_and_account_boundaries(self):
+        from app.models.consolidation import ReviewItem
+        from app.models.learning import StudentCourseMastery
+        from app.models.learning_run import LearningAttempt, LearningCommand, LearningPreviewExposure
+
+        for name, value in {
+            "TEACHING_RUNTIME_TEACHING_ENABLED": True, "TEACHING_RUNTIME_CAPABILITIES_ENABLED": True,
+            "TEACHING_RUNTIME_FORMAL_COMMANDS_ENABLED": True, "TEACHING_RUNTIME_CANARY_PERCENT": 100,
+            "TEACHING_RUNTIME_INLINE_RUN": True, "TEACHING_RUNTIME_CHECKPOINT_PILOT": "shadow",
+        }.items():
+            self.enterContext(patch.object(settings, name, value))
+        async with self.sessions() as db:
+            db.add(Student(stu_id=102, stu_name="合成乙"))
+            await db.commit()
+
+        prefix = "/api/learning/workspace/runtime"
+        chat = await self.client.post(f"{prefix}/conversations", json={"course_id": 10})
+        self.assertEqual(chat.status_code, 200, chat.text)
+        response = await self.client.post(f"{prefix}/turns", json={
+            "course_id": 10, "conversation_id": chat.json()["id"], "request_id": "http-pilot",
+            "message": "快排核对 [5,3,7,5]，high=1", "capability": "auto", "command": {"kind": "auto"},
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        url = f"{prefix}/turns/{response.json()['turn_id']}"
+        response = await self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.text)
+        wait = response.json()["wait"]
+        self.assertIn("独立新题", wait["prompt"])
+        self.assertNotIn('"expected"', response.text)
+        self.assertNotIn('"wait_payload"', response.text)
+        stranger = {"x-fixture-user": "102"}
+        self.assertEqual((await self.client.get(url, headers=stranger)).status_code, 404)
+        resume_url = f"{prefix}/waits/{wait['wait_id']}/resume"
+        body = {"request_id": "http-pilot-answer", "answer": "99"}
+        self.assertEqual((await self.client.post(resume_url, json=body, headers=stranger)).status_code, 404)
+        resumed = await self.client.post(resume_url, json=body)
+        again = await self.client.post(resume_url, json=body)
+        self.assertEqual(resumed.status_code, 200, resumed.text)
+        self.assertEqual(resumed.json()["turn_id"], again.json()["turn_id"])
+        final_url = f"{prefix}/turns/{resumed.json()['turn_id']}"
+        final = await self.client.get(final_url)
+        self.assertEqual(final.json()["status"], "finished")
+        self.assertNotIn('"expected"', final.text)
+        events = await self.client.get(f"{final_url}/events")
+        self.assertEqual(events.status_code, 200, events.text)
+        self.assertIn("checkpoint_pilot_observed", events.text)
+        self.assertNotIn('"expected"', events.text)
+        async with self.sessions() as db:
+            for model in (LearningAttempt, LearningCommand, LearningTurnEffect, StudentCourseMastery, ReviewItem):
+                self.assertEqual(await db.scalar(select(func.count()).select_from(model)), 0, model.__name__)
+            self.assertEqual(await db.scalar(select(func.count()).select_from(LearningPreviewExposure)), 2)
 
     async def test_capabilities_and_examples_endpoints(self):
         caps = await self.client.get("/api/learning/workspace/runtime/capabilities")
