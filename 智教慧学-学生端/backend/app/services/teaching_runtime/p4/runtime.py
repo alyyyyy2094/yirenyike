@@ -2014,13 +2014,13 @@ class P4TeachingRuntime(TeachingRuntime):
         question = record.question
         course_question = isinstance(question, course_checkpoints.RuleQuestion)
         if record.standalone:
-            source = exercise_reference(question.topic) if question.reference_id else None
+            source = exercise_reference(question.topic, reference_id=question.reference_id) if question.reference_id else None
             heading = f"站内新题 · 题型参考 {source['publisher']}" if source else "站内新题"
             existing_urls = {item.get("url") for artifact in state.get("artifacts") or []
                              if artifact.get("type") == "find_reference"
                              for item in artifact.get("data", {}).get("sources", [])}
             if source and source["url"] not in existing_urls and not record.assisted and not record.format_retry:
-                sources = dict(source, kind="exercise", guide="本站用自己的题面和规则复算。原站可另行练习。")
+                sources = dict(source, kind="exercise", guide=source.get("guide") or "原站可另行练习。")
                 _, artifact = self._artifact("find_reference", {"sources": [sources]}, state, {})
                 state = {**state, "artifacts": [*(state.get("artifacts") or []), artifact]}
         else:

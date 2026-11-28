@@ -1484,6 +1484,8 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         replacement = pilot.PilotWait.model_validate((await runtime.db.get(LearningTurn, second.turn_id)).wait_payload["checkpoint_pilot"])
         self.assertEqual(replacement.question.field, "visit_order")
         self.assertNotEqual(record.question.shape, replacement.question.shape)
+        self.assertEqual(replacement.question.reference_id, "mit-6006.bfs-ps5.v1")
+        self.assertIn("MIT OpenCourseWare", second.wait.prompt)
 
     async def test_online_queue_exercise_falls_back_and_picks_the_first_observed_miss(self):
         from app.services.teaching_runtime.p4 import pilot
@@ -1499,6 +1501,9 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("在线检索暂不可用", waiting.result["response_text"])
         record = pilot.PilotWait.model_validate((await runtime.db.get(LearningTurn, waiting.turn_id)).wait_payload["checkpoint_pilot"])
         self.assertEqual(record.question.field, "queue_trace")
+        self.assertEqual(record.question.reference_id, "toronto-esc190.circular-queue-q5.v1")
+        self.assertTrue(any(row["id"] == "leetcode.circular-queue-622.v1" for artifact in waiting.artifacts
+                            if artifact.type == "find_reference" for row in artifact.data.get("sources", [])))
         values = record.question.key.split(",")
         values[1] = str((int(values[1]) + 1) % 10)
         resumed = await runtime.resume_wait(101, waiting.wait.wait_id,

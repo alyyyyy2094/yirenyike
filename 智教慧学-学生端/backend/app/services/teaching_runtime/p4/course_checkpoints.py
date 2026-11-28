@@ -219,7 +219,7 @@ def select_external_question(method: str, focus: str, previous: str, seen: set[s
     forms = EXERCISE_FORMS[method]
     next_index = (forms.index(previous) + 1) % len(forms) if previous in forms else 0
     form = focus or forms[next_index]
-    reference = exercise_reference(method)
+    reference = exercise_reference(method, form=form)
     capability = "section.6.3" if method == "bfs" else "queue.circular_counter"
     instances = generate_variants(
         capability, 1, f"external-practice-v1:{method}:{form}",

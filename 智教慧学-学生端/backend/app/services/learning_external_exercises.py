@@ -30,6 +30,42 @@ _QUEUE_EXERCISE = {
     "url": "https://splice.cs.vt.edu/catalog/item/13274",
     "catalog_url": "https://splice.cs.vt.edu/catalog/item/13274",
 }
+_MIT_BFS = {
+    "id": "mit-6006.bfs-ps5.v1",
+    "title": "MIT 6.006 作业 5 · BFS 访问顺序",
+    "section_code": "6.3",
+    "method": "bfs",
+    "publisher": "MIT OpenCourseWare",
+    "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/resources/mit6_006s20_ps5_questions/",
+    "guide": "第 5-1(c) 题要求按指定邻接顺序做广度优先遍历并记录访问顺序。",
+}
+_CHALMERS_BFS = {
+    "id": "chalmers.bfs-a1d.v1",
+    "title": "Chalmers 图练习 A1(d) · BFS 读图",
+    "section_code": "6.3",
+    "method": "bfs",
+    "publisher": "Chalmers University of Technology",
+    "url": "https://chalmersgu-data-structure-courses.github.io/general-course-information/exercises/6-graphs.html#undirected-graphs-a",
+    "guide": "在无向图练习 A1(d) 中按给定起点和字母顺序逐步选择下一个访问点。",
+}
+_TORONTO_QUEUE = {
+    "id": "toronto-esc190.circular-queue-q5.v1",
+    "title": "多伦多大学 ESC190 期末第 5 题 · 循环队列",
+    "section_code": "3.3",
+    "method": "circular_counter",
+    "publisher": "多伦多大学 ESC190",
+    "url": "https://www.cs.toronto.edu/~guerzhoy/190/exam/2024/paper.pdf#page=6",
+    "guide": "第 5 题展示环形数组的入队、出队和回绕。站内作答请按题面定义的下标口径。",
+}
+_LEETCODE_QUEUE = {
+    "id": "leetcode.circular-queue-622.v1",
+    "title": "LeetCode 622 · 设计循环队列",
+    "section_code": "3.3",
+    "method": "circular_counter",
+    "publisher": "LeetCode",
+    "url": "https://leetcode.com/problems/design-circular-queue/description/",
+    "guide": "固定容量循环队列编程题，可对照入队、出队和队头读值练习。",
+}
 _TREE_EXERCISES = {
     mode: {
         **_BFS_EXERCISE, "id": f"opendsa.tree-{method}.v1", "title": f"二叉树{label}点选",
@@ -45,7 +81,14 @@ _TREE_EXERCISES = {
 }
 
 
-EXTERNAL_EXERCISES = (_BFS_EXERCISE, _QUEUE_EXERCISE, *_TREE_EXERCISES.values())
+EXTERNAL_EXERCISES = (
+    _BFS_EXERCISE, _MIT_BFS, _CHALMERS_BFS, _QUEUE_EXERCISE, _TORONTO_QUEUE, _LEETCODE_QUEUE,
+    *_TREE_EXERCISES.values(),
+)
+_PILOT_REFERENCES = {
+    "bfs": (_BFS_EXERCISE, {"visit_order": _MIT_BFS, "next_vertex": _CHALMERS_BFS}),
+    "circular_queue": (_QUEUE_EXERCISE, {"queue_trace": _TORONTO_QUEUE, "queue_result": _LEETCODE_QUEUE}),
+}
 
 
 def publish_exercise(exercise: dict, *, include_links: bool = True) -> dict:
@@ -57,10 +100,15 @@ def publish_exercise(exercise: dict, *, include_links: bool = True) -> dict:
     return {**exercise, "source": attribution}
 
 
+def exercise_references(section_code: str, method: str = "") -> list[dict]:
+    method = "circular_counter" if method == "circular_queue" else method
+    return [link for entry in EXTERNAL_EXERCISES
+            if entry["section_code"] == section_code and method in ("", entry["method"])
+            and (link := reviewed_link({"kind": "exercise", "language": "英文", **entry})) is not None]
+
+
 def exercise_candidates(section_code: str, method: str = "") -> list[dict]:
-    result = [link for entry in EXTERNAL_EXERCISES
-              if entry["section_code"] == section_code and method in ("", entry["method"])
-              and (link := reviewed_link(entry)) is not None]
+    result = exercise_references(section_code, method)
     for row in by_section().get(section_code, ()):
         if method and row.method and row.method != method:
             continue
@@ -237,6 +285,12 @@ def adapt_bfs_exercise(instance: VerificationInstance, content: dict, form: str,
     )
 
 
-def exercise_reference(method: str) -> dict | None:
-    entry = {"bfs": _BFS_EXERCISE, "circular_queue": _QUEUE_EXERCISE}.get(method)
-    return reviewed_link(entry) if entry else None
+def exercise_reference(method: str, *, form: str = "", reference_id: str | None = None) -> dict | None:
+    if method not in _PILOT_REFERENCES:
+        return None
+    primary, related = _PILOT_REFERENCES[method]
+    if reference_id is not None:
+        # 恢复题面须匹配原出处，避免撤回时被替换成另一出版社。
+        entry = next((row for row in (primary, *related.values()) if row["id"] == reference_id), None)
+        return reviewed_link(entry) if entry else None
+    return reviewed_link(related.get(form, primary)) or reviewed_link(primary)

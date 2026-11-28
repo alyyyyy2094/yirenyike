@@ -19,7 +19,7 @@ from app.services.learning_open_review import OpenReviewInput, open_review
 from app.services.learning_public_resources import EXERCISE_COLLECTIONS, RESOURCES, public_references
 from app.services.learning_reference_search import discoverable_link
 from app.services.learning_source_review import SOURCE_REVIEWS, reviewed_link
-from app.services.teaching_runtime.catalog import FindReferenceAdapter, FindReferenceInput
+from app.services.teaching_runtime.catalog import FindReferenceAdapter, FindReferenceInput, FindReferenceOutput
 from app.services.teaching_runtime.contracts import ToolContext
 
 
@@ -45,6 +45,29 @@ def test_online_search_forwards_only_public_topic_terms():
     assert public_query("从一个点出发，先看直接相连的点，再逐层往外访问", None) == "广度优先遍历"
     assert public_query("二分图的染色判定", None) == "二分图"
     assert public_query("用字符串的相等前后缀减少回退的匹配方法", None) == "KMP"
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("找 BFS 公开练习", {"opendsa.bfs-trace.v1", "mit-6006.bfs-ps5.v1", "chalmers.bfs-a1d.v1"}),
+    ("找循环队列公开练习", {"opendsa.circular-queue-trace.v1", "toronto-esc190.circular-queue-q5.v1",
+                         "leetcode.circular-queue-622.v1"}),
+])
+def test_external_exercise_catalog_works_offline_and_respects_withdrawal(query, expected):
+    args = FindReferenceInput(query=query, kind="exercise")
+    ctx = ToolContext(student_id=101, course_id=10)
+    with patch("app.services.teaching_runtime.catalog.discover", AsyncMock()) as search:
+        result = FindReferenceOutput.model_validate(asyncio.run(FindReferenceAdapter()(args, ctx)))
+        search.assert_not_awaited()
+    rows = [row for row in result.sources if row.kind == "exercise"]
+    assert {row.id for row in rows} == expected
+    assert all(row.allowed_uses == ["link"] for row in rows)
+    chosen = rows[-1]
+    with patch.dict(SOURCE_REVIEWS, {chosen.id: replace(SOURCE_REVIEWS[chosen.id], decision="withdrawn")}):
+        result = asyncio.run(FindReferenceAdapter()(args, ctx))
+        assert chosen.id not in {row["id"] for row in result["sources"]}
+        assert not discoverable_link(chosen.url)
+    restricted = asyncio.run(FindReferenceAdapter()(args, ToolContext(independent_check_active=True)))
+    assert not restricted["sources"]
 
 
 def test_unknown_topic_can_find_relevant_public_navigation_without_manual_registration():
