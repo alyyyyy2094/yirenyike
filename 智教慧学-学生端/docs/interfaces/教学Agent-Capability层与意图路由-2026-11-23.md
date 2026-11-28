@@ -112,6 +112,7 @@
 - `POST /api/learning/examples/validate`：`GraphSpec`/`TreeSpec`/`LinearSpec`/`ArraySpec`/`WeightSpec`/`StringSpec` 语义校验，返回工具参数或错误；不执行演算。
 - `backend/tools/check_visual_input_coverage.py`：47 小节/26 方法输入审计；当前 41 小节有输入、6 个小节只读、26 方法均登记、0 缺口。
 - 示例池在 `backend/app/services/learning_examples/catalog.py`，读取时用 `simulate_example` 严格复算；坏示例不进入课堂。
+- 工作台“添加图或表”打开绘图画布。图和二叉树可用样例或空白起步，拖动节点实时更新连线。画布数据沿用 `VisualSpec` 校验和演示路由，BFS 也可提交练习。坐标保留在当前会话的前端草稿中。线性结构和数组使用表单编辑。
 
 ## 7. diagnose / plan / review / task
 

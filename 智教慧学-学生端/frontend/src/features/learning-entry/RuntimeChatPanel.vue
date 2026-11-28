@@ -33,9 +33,7 @@ import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
 import ProcessVisual from '@/features/learning-runs/ProcessVisual.vue'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
 import LinkedListVisual from '@/features/learning-runs/LinkedListVisual.vue'
-import GraphCanvas from '@/features/learning-runs/GraphCanvas.vue'
-import TreeCanvas from '@/features/learning-runs/TreeCanvas.vue'
-import StructureTableEditor from '@/features/learning-runs/StructureTableEditor.vue'
+import StructureCanvasDialog from './StructureCanvasDialog.vue'
 import type { VisualSpec } from '@/api/learningExamples'
 import MasteryStageView from '@/features/learning-runs/MasteryStageView.vue'
 import RuntimeWaitCard from './RuntimeWaitCard.vue'
@@ -46,7 +44,6 @@ import { accountStorageKey, accountStudentId } from '@/utils/accountSession'
 import { formatUtcDateTime } from '@/utils/datetime'
 import { useAuthStore } from '@/stores/auth'
 import LearningHistoryPanel from './LearningHistoryPanel.vue'
-import ManualExampleForm from './ManualExampleForm.vue'
 import ConversationHistoryDialog from './ConversationHistoryDialog.vue'
 import SrlReflectionCard from '@/features/study-plan/SrlReflectionCard.vue'
 import { manualAlgorithmLabel, manualAlgorithmOptions, type ManualExamplePayload } from './manualExample'
@@ -221,7 +218,8 @@ const waitOptions = ref<RuntimeWaitOption[]>([])
 const waitAllowFreeText = ref(true)
 const waitFreeTextLabel = ref('以上都不合适，自己说')
 const activeWaitSnapshot = ref<RuntimeTurnSnapshot | null>(null)
-const canvasTab = ref<'graph' | 'tree' | 'structure'>('graph')
+const canvasDialog = ref<InstanceType<typeof StructureCanvasDialog>>()
+const canvasDraftKey = ref(0)
 const liveReply = ref<{ text: string; steps: RuntimeActivity[] } | null>(null)
 const lastStrategy = ref('')
 const log = ref<HTMLElement | null>(null)
@@ -677,7 +675,6 @@ function composerEnter(event: KeyboardEvent) {
 
 async function runVisual(payload: {
   spec: VisualSpec
-  arguments: Record<string, unknown>
   mode: 'practice' | 'demo'
 }) {
   const label = payload.mode === 'practice' ? '用画布数据出一道题' : '用画布数据演示'
@@ -871,6 +868,7 @@ async function newConversation() {
   try {
     await startConversation(expectedScope)
     if (expectedScope === scopeVersion) {
+      canvasDraftKey.value += 1
       // 新对话默认普通模式，不继承当前正式任务的 run_id/section_uid。
       setTaskContextEnabled(false)
       readingQuote.value = null
@@ -988,6 +986,7 @@ async function loadHistory(older = false, restoreLast = false) {
 
 function selectConversation(id: string, restoreLast = false) {
   scopeVersion += 1
+  if (id !== conversation.value) canvasDraftKey.value += 1
   currentStream?.abort()
   reset()
   busy.value = false
@@ -1399,23 +1398,9 @@ watch(() => props.taskContext?.attemptId, () => {
           </div>
         </details>
 
-        <details class="runtime-tool runtime-canvas">
-          <summary>添加图或表</summary>
-          <div class="runtime-tool-body">
-            <div class="runtime-canvas-tabs" role="tablist" aria-label="输入原语">
-              <button type="button" role="tab" :aria-selected="canvasTab === 'graph'" @click="canvasTab = 'graph'">图</button>
-              <button type="button" role="tab" :aria-selected="canvasTab === 'tree'" @click="canvasTab = 'tree'">树</button>
-              <button type="button" role="tab" :aria-selected="canvasTab === 'structure'" @click="canvasTab = 'structure'">线性/数组</button>
-            </div>
-            <GraphCanvas v-if="canvasTab === 'graph'" :disabled="busy" @submit="runVisual" />
-            <TreeCanvas v-else-if="canvasTab === 'tree'" :disabled="busy" @submit="runVisual" />
-            <StructureTableEditor v-else :disabled="busy" @submit="runVisual" />
-            <details>
-              <summary>用表单输入演算数据</summary>
-              <ManualExampleForm :disabled="busy" @submit="runManual" />
-            </details>
-          </div>
-        </details>
+        <button class="runtime-tool-trigger" type="button" aria-haspopup="dialog" @click="canvasDialog?.open()">添加图或表</button>
+        <StructureCanvasDialog :key="`${courseId}:${auth.sessionVersion}:${canvasDraftKey}`" ref="canvasDialog" :disabled="busy"
+          @submit="runVisual" @manual="runManual" />
 
         <details v-if="courseId" ref="reflectionEntry" class="runtime-tool runtime-reflection">
           <summary>学习反思（可跳过）</summary>
@@ -1499,9 +1484,6 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-conversations-actions, .runtime-conversations-actions form { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .runtime-conversations-actions input { min-width: min(165px, 100%); flex: 1; }
 .runtime-message-time { display: block; margin-bottom: 4px; color: var(--text-secondary); font-size: 11px; }
-.runtime-canvas-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
-.runtime-canvas-tabs button { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; font-size: 12px; }
-.runtime-canvas-tabs button[aria-selected="true"] { border-color: var(--accent-border, #f5c2e766); background: var(--accent-soft, #f5c2e71a); color: var(--color-primary, #f5c2e7); }
 .runtime-chat-eyebrow { margin: 0; font-size: 12px; color: var(--text-secondary); }
 .runtime-chat h2 { margin: 0; font-size: 16px; }
 .runtime-chat-sub { margin: 4px 0 0; color: var(--text-secondary); font-size: 12px; }
@@ -1518,6 +1500,17 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-task small { color: var(--text-secondary); font-size: 11px; }
 .runtime-chat-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 2px 0 0; }
 .runtime-tool { border: 1px solid var(--bg-divider); border-radius: 999px; background: transparent; padding: 0; }
+.runtime-tool-trigger {
+  padding: 5px 11px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
 .runtime-tool > summary {
   display: inline-flex;
   align-items: center;
