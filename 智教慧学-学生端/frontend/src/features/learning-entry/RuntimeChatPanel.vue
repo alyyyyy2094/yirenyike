@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { History, MessageSquarePlus } from 'lucide-vue-next'
 import {
   runtimeHttpError,
   runtimeRequestId,
@@ -1163,7 +1164,6 @@ watch(() => props.taskContext?.attemptId, () => {
       </div>
       <div class="runtime-chat-actions">
         <span v-if="busy && !liveReply && !historyBusy" class="runtime-chat-status" role="status">正在提交</span>
-        <button v-if="courseId" type="button" class="runtime-chat-icon" aria-haspopup="dialog" @click="showConversations">对话历史</button>
         <span v-if="props.taskContext && !taskContextEnabled" class="runtime-chat-status runtime-task-mode-hint">有进行中任务，可切回任务模式</span>
         <button
           v-if="props.taskContext"
@@ -1174,7 +1174,6 @@ watch(() => props.taskContext?.attemptId, () => {
           :title="taskContextEnabled ? '切到普通对话，暂停任务并保留已保存的进度' : '切回任务模式，查看当前任务'"
           @click="toggleTaskMode"
         >{{ taskContextEnabled ? '任务模式' : '普通模式' }}</button>
-        <button type="button" class="runtime-chat-icon" :disabled="!courseId" @click="newConversation">新对话</button>
         <button v-if="activeExecution" type="button" class="runtime-chat-icon" @click="cancelActive">停止</button>
       </div>
     </header>
@@ -1309,6 +1308,14 @@ watch(() => props.taskContext?.attemptId, () => {
     <slot />
 
     <div class="runtime-chat-dock">
+      <div v-if="courseId" class="runtime-chat-dock-actions" role="group" aria-label="会话操作">
+        <button type="button" class="ws-btn small" @click="newConversation">
+          <MessageSquarePlus :size="14" aria-hidden="true" />新对话
+        </button>
+        <button type="button" class="ws-btn small" aria-haspopup="dialog" @click="showConversations">
+          <History :size="14" aria-hidden="true" />对话历史
+        </button>
+      </div>
       <form class="runtime-chat-composer" @submit.prevent="send">
         <div v-if="pdfSelection" class="runtime-pdf-range">
           <span>{{ pdfSelection.file.name }}</span>
@@ -1576,6 +1583,7 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-row button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--bg-divider); background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; }
 .runtime-chat-row button:disabled { opacity: .5; }
 .runtime-chat-dock { position: sticky; bottom: 0; z-index: 2; padding: 8px 0 2px; background: var(--bg-primary); }
+.runtime-chat-dock-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-block-end: 6px; }
 .runtime-chat-composer { padding: 0; }
 .runtime-reading-quote { display: flex; align-items: center; gap: 8px; margin: 0 0 6px 10px; color: var(--text-secondary); font-size: 13px; }
 .runtime-chat-composer .runtime-chat-row { align-items: center; padding: 5px 5px 5px 14px; border: 1px solid var(--bg-divider, #313244); border-radius: 24px; background: var(--bg-container, #181825); }
