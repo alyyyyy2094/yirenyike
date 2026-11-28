@@ -48,9 +48,10 @@ def test_online_search_forwards_only_public_topic_terms():
 
 
 @pytest.mark.parametrize(("query", "expected"), [
-    ("找 BFS 公开练习", {"opendsa.bfs-trace.v1", "mit-6006.bfs-ps5.v1", "chalmers.bfs-a1d.v1"}),
+    ("找 BFS 公开练习", {"opendsa.bfs-trace.v1", "mit-6006.bfs-ps5.v1", "chalmers.bfs-a1d.v1",
+                       "ods.graph-connectivity-12-4.v1"}),
     ("找循环队列公开练习", {"opendsa.circular-queue-trace.v1", "toronto-esc190.circular-queue-q5.v1",
-                         "leetcode.circular-queue-622.v1"}),
+                         "leetcode.circular-queue-622.v1", "ods.arrayqueue-2-3.v1"}),
 ])
 def test_external_exercise_catalog_works_offline_and_respects_withdrawal(query, expected):
     args = FindReferenceInput(query=query, kind="exercise")
@@ -68,6 +69,35 @@ def test_external_exercise_catalog_works_offline_and_respects_withdrawal(query, 
         assert not discoverable_link(chosen.url)
     restricted = asyncio.run(FindReferenceAdapter()(args, ToolContext(independent_check_active=True)))
     assert not restricted["sources"]
+
+
+def test_all_registered_curriculum_topics_search_then_have_a_solvable_question():
+    from app.services.learning_tool_topics import topic_from_message
+    from app.services.teaching_runtime.p4 import course_checkpoints as course
+
+    registry = course.course_registry()[0]
+    assert len(registry) == 94
+    for key, item in registry.items():
+        message = f"网上找一道{item.label}题"
+        actual = course.exercise_topic(topic_from_message(message), message)
+        assert actual == ("circular_queue" if key == "section:3.3" else key)
+        label, section = course.exercise_scope(actual)
+        assert section and public_query(label, section), key
+        assert course.select_external_question(actual, "", "", set(), prefer_inline=True), key
+
+
+def test_inline_sources_require_explicit_permission_and_exclude_seen_questions():
+    from app.services.teaching_runtime.p4 import course_checkpoints as course
+
+    for topic in ("bfs", "circular_queue"):
+        question = course.select_external_question(topic, "", "", set(), prefer_inline=True)
+        assert question.inline_source
+        followup = course.select_external_question(topic, "", "", {question.shape}, prefer_inline=True)
+        assert not followup.inline_source
+        old = SOURCE_REVIEWS[question.reference_id]
+        with patch.dict(SOURCE_REVIEWS, {question.reference_id: replace(old, decision="link_only")}):
+            switched = course.select_external_question(topic, "", "", set(), prefer_inline=True)
+            assert not switched.inline_source
 
 
 def test_unknown_topic_can_find_relevant_public_navigation_without_manual_registration():

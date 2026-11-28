@@ -5,7 +5,7 @@ import re
 from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace
 from app.services.learning_checkpoint_coaching import hash_checkpoint_fields
 from app.services.learning_reviewed_questions import by_section
-from app.services.learning_source_review import reviewed_link
+from app.services.learning_source_review import reviewed_link, source_use_allowed
 from app.services.learning_verification_rules import VerificationInstance, _optionize
 
 
@@ -66,6 +66,20 @@ _LEETCODE_QUEUE = {
     "url": "https://leetcode.com/problems/design-circular-queue/description/",
     "guide": "固定容量循环队列编程题，可对照入队、出队和队头读值练习。",
 }
+_ODS_BFS = {
+    "id": "ods.graph-connectivity-12-4.v1",
+    "title": "Open Data Structures · 练习 12.4",
+    "section_code": "6.3", "method": "bfs", "publisher": "Pat Morin",
+    "url": "https://opendatastructures.org/ods-python/12_4_Discussion_Exercises.html",
+    "guide": "据伪代码版的连通性练习改编成单选题，许可 CC BY 2.5 CA。",
+}
+_ODS_QUEUE = {
+    "id": "ods.arrayqueue-2-3.v1",
+    "title": "Open Data Structures · 2.3 ArrayQueue",
+    "section_code": "3.3", "method": "circular_counter", "publisher": "Pat Morin",
+    "url": "https://opendatastructures.org/ods-python/2_3_ArrayQueue_Array_Based_.html",
+    "guide": "据伪代码版的环形数组入队规则改编成单选题，许可 CC BY 2.5 CA。",
+}
 _TREE_EXERCISES = {
     mode: {
         **_BFS_EXERCISE, "id": f"opendsa.tree-{method}.v1", "title": f"二叉树{label}点选",
@@ -82,7 +96,8 @@ _TREE_EXERCISES = {
 
 
 EXTERNAL_EXERCISES = (
-    _BFS_EXERCISE, _MIT_BFS, _CHALMERS_BFS, _QUEUE_EXERCISE, _TORONTO_QUEUE, _LEETCODE_QUEUE,
+    _BFS_EXERCISE, _ODS_BFS, _MIT_BFS, _CHALMERS_BFS,
+    _QUEUE_EXERCISE, _ODS_QUEUE, _TORONTO_QUEUE, _LEETCODE_QUEUE,
     *_TREE_EXERCISES.values(),
 )
 _PILOT_REFERENCES = {
@@ -294,3 +309,10 @@ def exercise_reference(method: str, *, form: str = "", reference_id: str | None 
         entry = next((row for row in (primary, *related.values()) if row["id"] == reference_id), None)
         return reviewed_link(entry) if entry else None
     return reviewed_link(related.get(form, primary)) or reviewed_link(primary)
+
+
+def inline_exercise_reference(reference_id: str) -> dict | None:
+    if not source_use_allowed(reference_id, "inline_practice"):
+        return None
+    entry = next((row for row in EXTERNAL_EXERCISES if row["id"] == reference_id), None)
+    return reviewed_link(entry) if entry else None

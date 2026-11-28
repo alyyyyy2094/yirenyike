@@ -10,7 +10,9 @@ import unicodedata
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.services.learning_capabilities import CAPABILITIES, SECTION_GOAL_ALIASES
-from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_queue_exercise, exercise_reference
+from app.services.learning_external_exercises import (
+    adapt_bfs_exercise, adapt_queue_exercise, exercise_reference, inline_exercise_reference,
+)
 from app.services.learning_goal_capabilities import FOCUS_BY_ID
 from app.services.learning_goal_focus import METHOD_CAPABILITIES, METHOD_NAMES
 from app.services.learning_two_evidence import evidence_family, form_key
@@ -95,6 +97,49 @@ def request(message: str) -> tuple[str, tuple[str, ...], bool] | None:
     return None
 
 
+def exercise_topic(scope: dict[str, str], message: str) -> str:
+    topics, aliases, _ = course_registry()
+    method, section = scope.get("method", ""), scope.get("section_code", "")
+    text = _text(message)
+    # 完整登记名优先，避免把「拓扑排序与关键路径」压成单一方法。
+    names = [(name, keys[0]) for name, keys in aliases.items()
+             if len(name) >= 3 and len(keys) == 1 and name in text
+             and (not name.isascii() or re.search(rf"(?<![a-z0-9_.]){re.escape(name)}(?![a-z0-9_.])", text))]
+    if names:
+        key = max(names, key=lambda item: len(item[0]))[1]
+        return "circular_queue" if key == "section:3.3" else key
+    if method in EXERCISE_TOPICS:
+        return method
+    if f"method:{method}" in topics:
+        return f"method:{method}"
+    if method in topics:
+        return method
+    if section == "3.3":
+        return "circular_queue"
+    if f"section:{section}" in topics:
+        return f"section:{section}"
+    return ""
+
+
+def exercise_scope(key: str) -> tuple[str, str]:
+    if key == "circular_queue":
+        return EXERCISE_TOPICS[key], "3.3"
+    if focus := FOCUS_BY_ID.get(key):
+        return focus.label, focus.sources[0][0]
+    topic = course_registry()[0][key]
+    section = topic.key.removeprefix("section:") if topic.key.startswith("section:") else next(
+        (cap.section_names[0].split()[0] for cap in CAPABILITIES if cap.capability_id == topic.capability), "",
+    )
+    return topic.label, section
+
+
+def related_exercise_topics(message: str) -> tuple[str, ...]:
+    _, _, related = course_registry()
+    text = _text(message)
+    matches = [key for key in related if len(key) >= 3 and key in text]
+    return related[max(matches, key=len)] if matches else ()
+
+
 class RuleQuestion(BaseModel):
     model_config = ConfigDict(extra="forbid")
     topic: str
@@ -109,6 +154,7 @@ class RuleQuestion(BaseModel):
     hint: str
     explanation: str
     reference_id: str | None = None
+    inline_source: bool = False
 
     @model_validator(mode="after")
     def validate_question(self):
@@ -207,15 +253,48 @@ def exercise_focus(method: str, message: str) -> str:
             return "visit_order"
         if re.search(r"队列状态|队首|入队顺序", message):
             return "queue_state"
-    elif re.search(r"队头|元素|最终结果", message):
-        return "queue_result"
-    elif re.search(r"回绕|指针|front|rear|count|操作状态", message, re.I):
-        return "queue_trace"
+    elif method == "circular_queue":
+        if re.search(r"队头|元素|最终结果", message):
+            return "queue_result"
+        if re.search(r"回绕|指针|front|rear|count|操作状态", message, re.I):
+            return "queue_trace"
     return ""
 
 
-def select_external_question(method: str, focus: str, previous: str, seen: set[str]) -> RuleQuestion | None:
-    """生成本站原创题面，再套用已登记的外部题型和可复算检查点。"""
+_INLINE_QUESTIONS = {
+    "bfs": RuleQuestion(
+        topic="bfs", shape="external:ods.graph-connectivity-12-4.v1", field="connectivity",
+        rule_id="ods.graph-connectivity-12-4", rule_version="v1", reference_id="ods.graph-connectivity-12-4.v1",
+        inline_source=True,
+        description="给定用邻接表存储的非空无向图，共 n 个顶点、m 条边。下面哪种操作能在 O(n+m) 时间判定图是否连通？",
+        choices={"A": "只检查每个顶点是否至少有一个邻点。",
+                 "B": "只检查边数是否至少为 n−1。",
+                 "C": "任选一个顶点做 BFS，检查访问到的顶点数是否等于 n。",
+                 "D": "任选一个顶点，只沿着编号递增的方向搜索。"},
+        key="C", hint="想想从固定起点做一次 BFS 会覆盖哪些顶点。",
+        explanation="一次 BFS 恰好覆盖起点所在的连通分量。它只扫描已访问顶点及其邻接表，时间上界为 O(n+m)。",
+    ),
+    "circular_queue": RuleQuestion(
+        topic="circular_queue", shape="external:ods.arrayqueue-2-3.v1", field="insert_slot",
+        rule_id="ods.arrayqueue-2-3", rule_version="v1", reference_id="ods.arrayqueue-2-3.v1",
+        inline_source=True,
+        description="一个环形数组队列的数组长度为 8，下标从 0 开始。队头在下标 6，目前有 4 个元素。此次入队无需扩容，新元素写入哪个下标？",
+        choices={"A": "0", "B": "1", "C": "2", "D": "6"},
+        key="C", hint="从队头往后数，已占用的位置和新位置都要按数组长度取模。",
+        explanation="已占用的下标依次为 6、7、0、1。新元素写入 (6+4) mod 8，即下标 2。",
+    ),
+}
+
+
+def select_external_question(method: str, focus: str, previous: str, seen: set[str], *,
+                             prefer_inline: bool = False) -> RuleQuestion | None:
+    """优先分配可站内作答的授权练习，其余复用课程规则与曝光去重。"""
+    inline_key = "bfs" if method == "section:6.3" else method
+    inline = _INLINE_QUESTIONS.get(inline_key) if prefer_inline and not focus else None
+    if inline and inline.shape not in seen and inline_exercise_reference(inline.reference_id):
+        return inline if inline.topic == method else inline.model_copy(update={"topic": method})
+    if method not in EXERCISE_FORMS:
+        return select_question(method, previous, "contrast" if previous else "probe", seen)
     forms = EXERCISE_FORMS[method]
     next_index = (forms.index(previous) + 1) % len(forms) if previous in forms else 0
     form = focus or forms[next_index]

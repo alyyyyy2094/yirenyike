@@ -1515,6 +1515,59 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         history = await runtime.list_turns(101, 10, conversation_id=chat.id)
         self.assertEqual(history[0].snapshot.artifacts[0].data, feedback)
 
+    async def test_licensed_bfs_exercise_is_visible_and_gradeable_inside_chat(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED", False))
+        runtime = await self.runtime(FakeRouter("tutor"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        first = await self.chat_turn(runtime, chat, "inline-bfs", "网上找一道 BFS 题给我做")
+        self.assertEqual(first.status, "waiting", first.result)
+        self.assertIn("Pat Morin", first.wait.prompt)
+        self.assertIn("CC BY 2.5 CA", first.wait.prompt)
+        self.assertIn("判定图是否连通", first.wait.prompt)
+        self.assertEqual([option.id for option in first.wait.options], list("ABCD"))
+        rows = [row for item in first.artifacts if item.type == "find_reference" for row in item.data["sources"]]
+        self.assertTrue(any(row["id"] == "ods.graph-connectivity-12-4.v1" and "creativecommons.org" in row["license_url"]
+                            for row in rows))
+        submitted = await runtime.resume_wait(101, first.wait.wait_id,
+                                              ResumeRuntimeWait(request_id="inline-bfs-answer", selected_option="C"))
+        result = await runtime.run_turn(submitted.turn_id, owner="inline-exercise")
+        receipt = next(item.data for item in result.artifacts if item.type == "practice_feedback")
+        self.assertTrue(receipt["inline_source"] and receipt["correct"])
+        self.assertIn("连通分量", result.result["response_text"])
+
+        queue = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        waiting = await self.chat_turn(runtime, queue, "inline-arrayqueue", "网上找一道循环队列题")
+        self.assertEqual(waiting.status, "waiting")
+        self.assertIn("ArrayQueue", waiting.wait.prompt)
+        self.assertIn("队头在下标 6", waiting.wait.prompt)
+        resumed = await runtime.resume_wait(101, waiting.wait.wait_id,
+                                           ResumeRuntimeWait(request_id="inline-arrayqueue-answer", selected_option="C"))
+        graded = await runtime.run_turn(resumed.turn_id, owner="inline-exercise")
+        self.assertIn("下标 2", graded.result["response_text"])
+
+    async def test_online_kmp_exercise_runs_search_and_returns_local_wait_if_no_inline_source(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime(FakeRouter("tutor"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        with (patch.object(settings, "TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED", True),
+              patch("app.services.teaching_runtime.catalog.discover", new=AsyncMock(return_value=([], "empty"))) as search):
+            first = await self.chat_turn(runtime, chat, "course-kmp-online", "网上找一道 KMP 题给我做")
+        search.assert_awaited_once()
+        query, language, kind = search.await_args.args
+        self.assertEqual((query.casefold(), language, kind), ("kmp", "中文", "exercise"))
+        self.assertEqual(search.await_args.kwargs, {"allow_other_language": True})
+        self.assertEqual(first.status, "waiting", first.result)
+        self.assertIn("站内新题", first.wait.prompt)
+        frozen = (await runtime.db.get(LearningTurn, first.turn_id)).wait_payload["checkpoint_pilot"]["question"]
+        self.assertEqual(frozen["topic"], "section:4.1")
+        switched = await runtime.resume_wait(101, first.wait.wait_id, ResumeRuntimeWait(
+            request_id="course-kmp-switch", answer="网上找一道红黑树题给我做",
+        ))
+        result = await runtime.run_turn(switched.turn_id, owner="inline-exercise")
+        self.assertEqual(result.wait.kind, "clarification")
+        self.assertIn("相关小节", result.wait.prompt)
+
     async def test_open_answer_feedback_is_a_recoverable_draft(self):
         runtime = await self.runtime(FakeRouter("practice"))
         chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))

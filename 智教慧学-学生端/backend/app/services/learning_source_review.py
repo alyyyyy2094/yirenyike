@@ -102,6 +102,14 @@ SOURCE_REVIEWS = {
     "leetcode.circular-queue-622.v1": SourceReview(
         "平台公开题页，站内复用许可待核", "https://leetcode.com/terms/", version="2026-11-29",
     ),
+    "ods.graph-connectivity-12-4.v1": replace(
+        _ODS, policy_url="https://creativecommons.org/licenses/by/2.5/ca/",
+        decision="approved", allowed_uses=("link", "inline_practice"), version="2026-11-29",
+    ),
+    "ods.arrayqueue-2-3.v1": replace(
+        _ODS, policy_url="https://creativecommons.org/licenses/by/2.5/ca/",
+        decision="approved", allowed_uses=("link", "inline_practice"), version="2026-11-29",
+    ),
     "opendsa.tree-preorder.v1": _OPEN_DSA,
     "opendsa.tree-inorder.v1": _OPEN_DSA,
     "opendsa.tree-postorder.v1": _OPEN_DSA,

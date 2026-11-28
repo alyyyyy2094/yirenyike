@@ -42,7 +42,7 @@ from app.services.teaching_runtime.p4.decisions import TeachingDecision, WaitDir
 from app.services.teaching_runtime.p4.experts import ExpertPort, LiveExpertPort
 from app.services.learning_online_search import public_query
 from app.services.learning_example_algorithms import circular_queue_trace
-from app.services.learning_external_exercises import exercise_reference
+from app.services.learning_external_exercises import exercise_reference, inline_exercise_reference
 from app.services.learning_examples.catalog import (
     ExampleSpec,
     get_example,
@@ -154,7 +154,7 @@ _PUBLIC_EXERCISE = re.compile(r"(?:外部|外站|网上|在线|原站)[^。！�
 _EXERCISE_CARD_REQUEST = re.compile(
     r"(?:出|给我|来|找|搜|查|选|换|想(?:做|练)|带我(?:做|练))[^，,。！？；]{0,24}(?:一道|一题)|出题|考我"
 )
-_EXERCISE_ONLINE = re.compile(r"网上|上网|在线|联网|外部|外站|原站|原题|公开题")
+_EXERCISE_ONLINE = re.compile(r"网上|上网|在线|联网|外部|外站|站外|原站|原题|公开题")
 _REFERENCE_EXPLANATION = re.compile(r"讲讲|讲解|解释|对照|说明|比较|怎么|为什么|理解|什么是")
 _CRITICAL_PATH_GUIDE = (
     "关键路径用 AOE 网说明：顶点表示事件，有向边表示活动，边权是活动耗时。"
@@ -618,6 +618,15 @@ class P4TeachingRuntime(TeachingRuntime):
         wait_payload = dict((resume or {}).get("wait_payload") or {})
         resume_selected = str((resume or {}).get("selected_option") or "")
         learner_text = str((resume or {}).get("answer") or state.get("message") or "")
+        if (resume and not resume_selected and _EXERCISE_ONLINE.search(learner_text)
+                and _EXERCISE_CARD_REQUEST.search(learner_text) and not _ACTION_BOUNDARY.search(learner_text)
+                and not (wait_payload.get("checkpoint_pilot") or {}).get("standalone")
+                and not wait_payload.get("pending_actions") and (turn.input or {}).get("wait_kind") == "learner_answer"):
+            scope = self._active_topic(state, learner_text)
+            if ((topic_key := course_checkpoints.exercise_topic(scope, learner_text))
+                    and not self._problem_data_supplied(learner_text, topic_algorithm=scope.get("algorithm", ""))
+                    and await self._checkpoint_pilot_allowed(turn, state)):
+                return await self._request_external_practice(turn, state, topic_key, learner_text)
         if resume and "checkpoint_pilot" in wait_payload:
             return await self._resume_checkpoint_pilot(turn, state, learner_text, wait_payload["checkpoint_pilot"])
         if resume and "checkpoint_course_topics" in wait_payload:
@@ -643,12 +652,19 @@ class P4TeachingRuntime(TeachingRuntime):
                 and state.get("capability") in (None, "auto", "tutor", "practice", "diagnose")
                 and not _ACTION_BOUNDARY.search(learner_text)):
             topic = self._active_topic(state, learner_text)
-            method = topic.get("algorithm") or ("circular_queue" if topic.get("section_code") == "3.3" else "")
-            if (method in course_checkpoints.EXERCISE_TOPICS and _EXERCISE_CARD_REQUEST.search(learner_text)
+            if (_EXERCISE_ONLINE.search(learner_text) and _EXERCISE_CARD_REQUEST.search(learner_text)
+                    and not state.get("pending_actions") and not state.get("current_action")
+                    and not course_checkpoints.exercise_topic(_topic_from_message(learner_text), learner_text)
+                    and (related := course_checkpoints.related_exercise_topics(learner_text))
+                    and await self._checkpoint_pilot_allowed(turn, state)):
+                return await self._checkpoint_course_entry(turn, state, ("外部带练", related, True))
+            method = course_checkpoints.exercise_topic(topic, learner_text)
+            if (method and (method in course_checkpoints.EXERCISE_TOPICS or _EXERCISE_ONLINE.search(learner_text))
+                    and _EXERCISE_CARD_REQUEST.search(learner_text)
                     and not state.get("pending_actions") and not state.get("current_action")
                     and not _REUSE_GRAPH.search(learner_text) and not _OPEN_REVIEW_REQUEST.search(learner_text)
                     and not ((turn.input or {}).get("material") or state.get("visual_spec") or state.get("example_id"))
-                    and not self._problem_data_supplied(learner_text, topic_algorithm=method)
+                    and not self._problem_data_supplied(learner_text, topic_algorithm=topic.get("algorithm", ""))
                     and await self._checkpoint_pilot_allowed(turn, state)):
                 return await self._request_external_practice(turn, state, method, learner_text)
             legacy_entry = pilot.ENTRY.match(learner_text) or pilot.QUICK_PRACTICE.fullmatch(learner_text)
@@ -1872,6 +1888,8 @@ class P4TeachingRuntime(TeachingRuntime):
                 "wait_payload": {"checkpoint_course_topics": topics[:4], "checkpoint_course_action": action},
             })
         method = topics[0]
+        if action == "外部带练":
+            return await self._request_external_practice(turn, state, method, "外部出题")
         if action == "隔日复验":
             return await self._checkpoint_pilot_recall(turn, state, method)
         return await self._start_checkpoint_pilot(turn, state, method, None, "")
@@ -1880,9 +1898,12 @@ class P4TeachingRuntime(TeachingRuntime):
         await self._remember_topic(turn, state, message)
         focus = course_checkpoints.exercise_focus(method, message)
         if _EXERCISE_ONLINE.search(message):
-            label = course_checkpoints.EXERCISE_TOPICS[method]
+            label, section = course_checkpoints.exercise_scope(method)
+            query = public_query(message, section or None) or label
             language = " 英文" if "英文" in message else " 中文" if "中文" in message else ""
-            arguments = {"query": label + language, "kind": "exercise", "online": "expand"}
+            arguments = {"query": query + language, "kind": "exercise", "online": "expand"}
+            if section:
+                arguments["section_code"] = section
             decision = self._tool_decision("find_reference", arguments, state)
             result = await self._decision_state(turn, state, decision)
             result["decision"]["external_practice"] = {"method": method, "focus": focus, "previous": previous}
@@ -1892,7 +1913,7 @@ class P4TeachingRuntime(TeachingRuntime):
     async def _start_external_practice(self, turn, state, method, *, focus="", previous="", online_status=""):
         if not await self._checkpoint_pilot_allowed(turn, state):
             return self._checkpoint_pilot_result(state, "请先完成当前的独立验证，再开始对话练习。", method)
-        label = course_checkpoints.EXERCISE_TOPICS[method]
+        label, _ = course_checkpoints.exercise_scope(method)
         state = await self._switch_capability(turn, state, "practice")
         teaching = TeachingState.model_validate(state["teaching"])
         prior = teaching.capability_state.get("external_practice") or {}
@@ -1908,6 +1929,7 @@ class P4TeachingRuntime(TeachingRuntime):
         return await self._issue_checkpoint_pilot(
             turn, state, method, focus=focus, stage="practice", mode=settings.TEACHING_RUNTIME_CHECKPOINT_PILOT,
             seen=[], feedback=feedback, case_id=turn.id, prior_focus=previous, standalone=True,
+            prefer_inline=bool(online_status),
         )
 
     async def _start_checkpoint_pilot(self, turn, state, method, problem, message, *, wrong_answer=False):
@@ -1959,7 +1981,7 @@ class P4TeachingRuntime(TeachingRuntime):
 
     async def _issue_checkpoint_pilot(self, turn, state, method, *, focus, stage, mode, seen, feedback,
                                       case_id, question=None, probes=0, prior_focus=None, recall_origin=None,
-                                      locked=False, standalone=False):
+                                      locked=False, standalone=False, prefer_inline=False):
         from app.services.learning_general_resources import exposed_rule_variants, reserved_verification_variants
         from app.services.learning_run_service import LearningRunService
 
@@ -1975,14 +1997,17 @@ class P4TeachingRuntime(TeachingRuntime):
         ))
         alternative = False
         if standalone:
-            question = course_checkpoints.select_external_question(method, focus, prior_focus or "", known)
+            question = course_checkpoints.select_external_question(
+                method, focus, prior_focus or "", known, prefer_inline=prefer_inline,
+            )
+            if question and question.inline_source:
+                feedback = "下面这道授权外部练习可直接在对话里作答。"
         elif question is None:
             question, alternative = pilot.choose_question(method, focus, stage, known, mode)
         if question is None:
             if standalone and not any(item["type"] == "find_reference" for item in state.get("artifacts") or []):
-                return await self._practice_source_fallback(turn, state, {
-                    "method": method, "section_code": "3.3" if method == "circular_queue" else "6.3",
-                })
+                _, section = course_checkpoints.exercise_scope(method)
+                return await self._practice_source_fallback(turn, state, {"section_code": section})
             return self._checkpoint_pilot_result(state, f"{feedback}\n\n暂时没有合适的未见新题。", method)
         shape = question.shape
         async with self.db.begin_nested() as reservation:
@@ -2014,8 +2039,14 @@ class P4TeachingRuntime(TeachingRuntime):
         question = record.question
         course_question = isinstance(question, course_checkpoints.RuleQuestion)
         if record.standalone:
-            source = exercise_reference(question.topic, reference_id=question.reference_id) if question.reference_id else None
-            heading = f"站内新题 · 题型参考 {source['publisher']}" if source else "站内新题"
+            if question.inline_source:
+                source = inline_exercise_reference(question.reference_id)
+                if source is None:
+                    return self._checkpoint_pilot_result(state, "这道外部题的来源已撤回。可以说「换一道」继续。", question.topic)
+                heading = f"授权外部题 · {source['publisher']}《{source['title']}》· 中文改编 · CC BY 2.5 CA"
+            else:
+                source = exercise_reference(question.topic, reference_id=question.reference_id) if question.reference_id else None
+                heading = f"站内新题 · 题型参考 {source['publisher']}" if source else "站内新题"
             existing_urls = {item.get("url") for artifact in state.get("artifacts") or []
                              if artifact.get("type") == "find_reference"
                              for item in artifact.get("data", {}).get("sources", [])}
@@ -2132,12 +2163,14 @@ class P4TeachingRuntime(TeachingRuntime):
             or re.match(r"^换(?:题|图)(?:[。！! ]|$)", message)
         ):
             topic = _topic_from_message(message)
-            method = topic.get("algorithm") or method
-            if ((topic.get("section_code") and not topic.get("algorithm"))
-                    or method not in course_checkpoints.EXERCISE_TOPICS
-                    or self._problem_data_supplied(message, topic_algorithm=method)):
+            target = course_checkpoints.exercise_topic(topic, message)
+            if (not target and _EXERCISE_ONLINE.search(message)
+                    and (related := course_checkpoints.related_exercise_topics(message))):
+                return await self._checkpoint_course_entry(turn, state, ("外部带练", related, True))
+            if ((any(topic.values()) and not target)
+                    or self._problem_data_supplied(message, topic_algorithm=topic.get("algorithm", ""))):
                 return await self._practice_turn(turn, state, message, force_random=True)
-            return await self._request_external_practice(turn, state, method, message, previous=record.focus)
+            return await self._request_external_practice(turn, state, target or method, message, previous=record.focus)
         if _HINT_REQUEST.search(message) or _HINT_ONLY.search(message) or re.fullmatch(r"提示[。？?！! ]*", message):
             record = record.model_copy(update={"assisted": True})
             return await self._checkpoint_pilot_wait(turn, state, record, question.help())
@@ -2170,7 +2203,8 @@ class P4TeachingRuntime(TeachingRuntime):
             difference = {"label": label, "chosen": chosen, "expected": expected}
             text = f"「{label}」需要再核对。你选了 {chosen}，复算结果为 {expected}。"
         result = {"method": method, "form": question.field, "correct": correct, "assisted": record.assisted,
-                  "difference": difference, "reference_id": question.reference_id, "recorded_grade": False}
+                  "difference": difference, "reference_id": question.reference_id, "recorded_grade": False,
+                  "inline_source": question.inline_source}
         teaching = TeachingState.model_validate(state["teaching"])
         teaching.capability_state["external_practice"] = {"method": method, "form": question.field}
         add_evidence(teaching, kind="practice_feedback", ref=f"exercise:{turn.id}", summary=text, data=result)
@@ -2179,16 +2213,20 @@ class P4TeachingRuntime(TeachingRuntime):
                                     outcome=("assisted" if record.assisted else "independent")
                                     + ("_correct" if correct else "_incorrect"))
         suggestion = await self._external_practice_suggestion(turn, state, question, result)
+        if question.inline_source:
+            text = f"{text}\n\n{question.explanation}"
         return self._finish_with_artifact(state, f"{text}\n\n{suggestion}", "practice_feedback", result)
 
     async def _external_practice_suggestion(self, turn, state, question, result: dict) -> str:
         # 模型只选教学建议。判分、首差和确定性讲解始终来自冻结题面。
-        if question.topic == "bfs":
+        if question.topic == "bfs" and not question.inline_source:
             choices = {"rule": "按队首先出和入队即标记的规则复查。",
                        "trace": "把每次处理后的队列和已访问序列分两行记下来，再核对一次。"}
-        else:
+        elif question.topic == "circular_queue" and not question.inline_source:
             choices = {"rule": "先判断这次操作是否成功，再更新下标和 count。",
                        "trace": "每一步分别记录 front、rear、count，遇到末尾下标时检查取模。"}
+        else:
+            choices = {"rule": question.help(), "trace": "把题面给出的条件和你用到的规则逐项对照，再试一道同类题。"}
         selected = "rule" if result["correct"] else "trace"
         remaining = self._remaining(state)
         if remaining["model_calls"] > 0 and not state.get("hints_only"):
