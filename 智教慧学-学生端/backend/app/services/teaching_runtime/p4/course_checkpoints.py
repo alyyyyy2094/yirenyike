@@ -10,10 +10,18 @@ import unicodedata
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.services.learning_capabilities import CAPABILITIES, SECTION_GOAL_ALIASES
+from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_queue_exercise, exercise_reference
 from app.services.learning_goal_capabilities import FOCUS_BY_ID
 from app.services.learning_goal_focus import METHOD_CAPABILITIES, METHOD_NAMES
 from app.services.learning_two_evidence import evidence_family, form_key
-from app.services.learning_verification_rules import VerificationInstance, generate_variants
+from app.services.learning_verification_rules import (
+    VerificationInstance, checkpoint_structure, generate_variants, instance_content,
+)
+
+
+EXERCISE_TOPICS = {"bfs": "BFS", "circular_queue": "循环队列"}
+EXERCISE_FORMS = {"bfs": ("queue_state", "visit_order", "next_vertex"),
+                  "circular_queue": ("queue_trace", "queue_result")}
 
 
 @dataclass(frozen=True)
@@ -100,6 +108,7 @@ class RuleQuestion(BaseModel):
     key: str
     hint: str
     explanation: str
+    reference_id: str | None = None
 
     @model_validator(mode="after")
     def validate_question(self):
@@ -125,7 +134,8 @@ class RuleQuestion(BaseModel):
             matches = [key for key, value in self.choices.items() if _text(value) == _text(text)]
             return tuple(matches) if len(matches) == 1 else None
         parts = tuple(part.strip() for part in re.split(r"[,、]", text))
-        if len(parts) == len(self.answer_fields) and all(re.fullmatch(r"[01]{1,16}", part) for part in parts):
+        pattern = r"[0-9]" if self.field == "queue_trace" else r"[01]{1,16}"
+        if len(parts) == len(self.answer_fields) and all(re.fullmatch(pattern, part) for part in parts):
             return parts
         return None
 
@@ -187,3 +197,50 @@ def select_question(topic_key: str, focus: str, stage: str, seen: set[str]) -> R
                         rule_id=instance.rule_id, rule_version=instance.rule_version, description=instance.description,
                         choices=instance.options if not instance.answer_fields else {}, answer_fields=list(instance.answer_fields),
                         key=instance.answer, hint=instance.hint, explanation=instance.explanation)
+
+
+def exercise_focus(method: str, message: str) -> str:
+    if method == "bfs":
+        if re.search(r"下一(?:步|个)|单步", message):
+            return "next_vertex"
+        if re.search(r"访问顺序|遍历序列|完整遍历", message):
+            return "visit_order"
+        if re.search(r"队列状态|队首|入队顺序", message):
+            return "queue_state"
+    elif re.search(r"队头|元素|最终结果", message):
+        return "queue_result"
+    elif re.search(r"回绕|指针|front|rear|count|操作状态", message, re.I):
+        return "queue_trace"
+    return ""
+
+
+def select_external_question(method: str, focus: str, previous: str, seen: set[str]) -> RuleQuestion | None:
+    """生成本站原创题面，再套用已登记的外部题型和可复算检查点。"""
+    forms = EXERCISE_FORMS[method]
+    next_index = (forms.index(previous) + 1) % len(forms) if previous in forms else 0
+    form = focus or forms[next_index]
+    reference = exercise_reference(method)
+    capability = "section.6.3" if method == "bfs" else "queue.circular_counter"
+    instances = generate_variants(
+        capability, 1, f"external-practice-v1:{method}:{form}",
+        method="bfs" if method == "bfs" else None, excluded=seen, minimum=0,
+        suitable=(lambda item: item.source["instance"]["ask"] in {"front", "contents"})
+        if form == "queue_result" else None,
+    )
+    if not instances:
+        return None
+    instance = instances[0]
+    content = instance_content(instance)
+    if reference and method == "bfs":
+        adapt_bfs_exercise(instance, content, form, targeted=True)
+    elif reference and form == "queue_trace":
+        adapt_queue_exercise(content, targeted=True)
+    elif not reference:
+        form = "result"
+    return RuleQuestion(
+        topic=method, shape=checkpoint_structure(instance.source) or content["variant_id"], field=form,
+        rule_id=instance.rule_id, rule_version=instance.rule_version, description=content["question_description"],
+        choices=content["question_options"], answer_fields=content.get("answer_fields", []),
+        key=content["question_answer"], hint=content["hint"], explanation=content["question_explanation"],
+        reference_id=reference["id"] if reference else None,
+    )

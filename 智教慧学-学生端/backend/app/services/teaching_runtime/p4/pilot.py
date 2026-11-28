@@ -101,7 +101,7 @@ def partition_shape(values: list[int], pivot_index: int = 0) -> str:
 
 def source_shape(instance: dict, method: str) -> str:
     """正式变式与对话试点共用的结构签名。"""
-    if method == "bfs" and type(instance.get("size")) is int and 2 <= instance["size"] <= 6:
+    if method == "bfs" and type(instance.get("size")) is int and 2 <= instance["size"] <= 7:
         edges = instance.get("edges")
         if isinstance(edges, list) and edges and all(
             isinstance(edge, (list, tuple)) and len(edge) == 2
@@ -169,6 +169,7 @@ class PilotWait(BaseModel):
     assisted: bool = False
     prior_focus: str | None = None
     recall_origin: str | None = None
+    standalone: bool = False
 
 
 def parse_prompt(method: Method, message: str) -> Problem | None:

@@ -42,8 +42,8 @@ def bfs_probe(seed: str, skill: str) -> tuple[dict, str]:
 def bfs_shape(edges: list, start: str) -> str:
     """固定起点，按所有重标号取最小表示，避免换字母重发同一结构。"""
     vertices = sorted({start, *(vertex for edge in edges for vertex in edge)})
-    if len(vertices) > 6:
-        raise ValueError("对话变式最多六个顶点")
+    if len(vertices) > 7:
+        raise ValueError("结构签名最多支持七个顶点")
     shapes = []
     for labels in permutations(vertex for vertex in vertices if vertex != start):
         mapping = {vertex: index for index, vertex in enumerate((start, *labels))}

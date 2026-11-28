@@ -40,7 +40,7 @@ _TOPICS = {
     "bfs": "Breadth-first search", "dfs": "Depth-first search", "avl": "AVL tree",
     "哈夫曼编码": "Huffman coding", "复杂度": "Computational complexity",
     "字典树": "Trie", "二分图": "Bipartite graph", "Kruskal": "Kruskal",
-    "栈": "Stack",
+    "栈": "Stack", "循环队列": "Circular queue",
 }
 _SECTION_TITLES = {name.split(" ", 1)[0]: name.split(" ", 1)[1]
                    for name in CAPABILITY_BY_SECTION if re.match(r"^\d+\.\d+ ", name)}

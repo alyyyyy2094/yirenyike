@@ -48,10 +48,13 @@ _TREE_EXERCISES = {
 EXTERNAL_EXERCISES = (_BFS_EXERCISE, _QUEUE_EXERCISE, *_TREE_EXERCISES.values())
 
 
-def publish_exercise(exercise: dict) -> dict:
+def publish_exercise(exercise: dict, *, include_links: bool = True) -> dict:
     entry = exercise["source"]
-    attribution = reviewed_link(entry)
-    return {**exercise, "source": attribution or {**entry, "url": "", "catalog_url": "", "license_url": ""}}
+    reviewed = reviewed_link(entry)
+    attribution = reviewed or entry
+    if not include_links or reviewed is None:
+        attribution = {**attribution, "url": "", "catalog_url": "", "license_url": "", "alternate_url": ""}
+    return {**exercise, "source": attribution}
 
 
 def exercise_candidates(section_code: str, method: str = "") -> list[dict]:
@@ -82,11 +85,21 @@ def exercise_candidates(section_code: str, method: str = "") -> list[dict]:
 QUEUE_FIELDS = ("front", "rear", "count")
 
 
-def adapt_queue_exercise(content: dict) -> None:
+def adapt_queue_exercise(content: dict, *, targeted: bool = False) -> None:
     problem = content["source"]["instance"]
     operations = [value for _, value in problem["operations"]]
     steps = circular_queue_trace(problem["capacity"], operations)
-    checkpoints = [step for step in steps if step["number"] in (len(steps) // 3, len(steps) * 2 // 3, len(steps))]
+    if targeted:
+        # 优先核对回绕或被拒绝的操作，再核对终态。
+        boundary = [after["number"] for before, after in zip(steps, steps[1:-1])
+                    if after["count"] == before["count"] or after["front"] < before["front"]
+                    or after["rear"] < before["rear"]]
+        eligible = boundary or list(range(2, len(steps)))
+        checkpoint = eligible[int(content["variant_id"][-8:], 16) % len(eligible)]
+        numbers = (checkpoint, len(steps))
+    else:
+        numbers = (len(steps) // 3, len(steps) * 2 // 3, len(steps))
+    checkpoints = [step for step in steps if step["number"] in numbers]
     labels = [f"第 {step['number']} 步 {field}" for step in checkpoints for field in QUEUE_FIELDS]
     values = [str(step[field]) for step in checkpoints for field in QUEUE_FIELDS]
     moves = "、".join(f"{i}) " + ("出队" if value is None else f"入队 {value}")
@@ -95,7 +108,8 @@ def adapt_queue_exercise(content: dict) -> None:
         question_type="Fill_blanks", answer_fields=labels, question_options={},
         question_answer=",".join(values),
         question_description=f"容量 {problem['capacity']}，从空队列开始。队满跳过入队，队空跳过出队。"
-                             "front 指向队头，rear 指向下一写入位置。请预测各检查点的三个值。",
+                             "front 指向队头，rear 指向下一写入位置，下标从 0 开始并按容量取模。"
+                             "请预测各检查点的三个值。",
         question_explanation="\n\n".join(
             f"第 {step['number']} 步：{step['text']} front={step['front']}，rear={step['rear']}，count={step['count']}。"
             for step in steps
@@ -160,31 +174,36 @@ def adapt_tree_exercise(content: dict) -> None:
     content["question_description"] = content["question_description"].replace("序列是（ ）。", "序列是什么？请按顺序点选节点。")
 
 
-def bfs_exercise_answer(form: str, order: list[str], steps: list[dict]) -> str:
+def bfs_exercise_answer(form: str, order: list[str], steps: list[dict], checkpoint: int = 2) -> str:
     if form == "next_vertex":
-        return steps[2]["queue"][0]
+        return steps[checkpoint]["queue"][0]
     if form == "queue_state":
-        return " → ".join(steps[2]["queue"])
+        return " → ".join(steps[checkpoint]["queue"])
     return " ".join(order)
 
 
-def adapt_bfs_exercise(instance: VerificationInstance, content: dict, form: str) -> None:
+def adapt_bfs_exercise(instance: VerificationInstance, content: dict, form: str, *, targeted: bool = False) -> None:
     """保留审核规则和图的曝光签名，只改变同一实例的提问方式。"""
     graph = instance.source["instance"]
     edges = [(str(a), str(b)) for a, b in graph["edges"]]
     vertices = [str(node) for node in range(1, graph["size"] + 1)]
     order, steps = bfs_trace(edges, "1")
+    checkpoint_index = 2
+    if targeted and form != "visit_order":
+        candidates = [index for index in range(2, len(steps) - 1) if len(steps[index]["queue"]) >= 2]
+        if candidates:
+            checkpoint_index = candidates[int(instance.signature[-8:], 16) % len(candidates)]
     introduction = (
         "从顶点 1 开始做 BFS。取队首进行访问，把尚未标记的邻点按编号升序入队，入队时标记。"
         f"无向边为 {'、'.join(f'{a}–{b}' for a, b in edges)}。"
     )
     visited = []
-    answer = bfs_exercise_answer(form, order, steps)
+    answer = bfs_exercise_answer(form, order, steps, checkpoint_index)
     if form == "visit_order":
         question = "完整访问顺序是什么？"
         distractors = sorted(instance.options.values())
     else:
-        checkpoint = steps[2]
+        checkpoint = steps[checkpoint_index]
         visited = checkpoint["order"]
         queue = checkpoint["queue"]
         prefix = "、".join(visited)
@@ -213,5 +232,11 @@ def adapt_bfs_exercise(instance: VerificationInstance, content: dict, form: str)
             "form": form,
             "graph": {"vertices": vertices, "edges": edges},
             "visited": visited,
+            **({"checkpoint": checkpoint_index} if targeted and form != "visit_order" else {}),
         },
     )
+
+
+def exercise_reference(method: str) -> dict | None:
+    entry = {"bfs": _BFS_EXERCISE, "circular_queue": _QUEUE_EXERCISE}.get(method)
+    return reviewed_link(entry) if entry else None
