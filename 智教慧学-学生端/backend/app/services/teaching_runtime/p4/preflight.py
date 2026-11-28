@@ -129,16 +129,92 @@ class ShortestPathCheck:
     directed: bool = False
 
 
+_VERTEX = r"[A-Z\u3400-\u9fff]"
+_EDGE_OPERATOR = r"(?:->|=>|-|–|—|→|连接(?:到|至)?|连(?:到|至|着)?|至|到)"
+_EDGE_PAIR = rf"(?<![A-Za-z])({_VERTEX})\s*{_EDGE_OPERATOR}\s*({_VERTEX})(?![A-Za-z])"
 _WEIGHTED_EDGE = re.compile(
-    r"(?<![A-Za-z])([A-Z])\s*(?:-|–|—|→|->|=>|至|到)\s*([A-Z])\s*"
-    r"(?:[（(:=：]\s*|权重\s*|权值\s*|权\s*)?(\d{1,2})(?!\d)\s*[)）]?"
+    _EDGE_PAIR + r"\s*(?:[（(:=：]\s*|权重\s*|权值\s*|权\s*)?(\d{1,2})(?!\d)\s*[)）]?"
 )
 _DRAW_INTENT = re.compile(r"画|图|演示|演算|过程")
 _START_VERTEX = re.compile(
-    r"(?:从|起点|源点)\s*(?:是|为|：|:)?\s*([A-Z])"
+    rf"(?:从|起点|源点)\s*(?:是|为|：|:)?\s*(?:顶点|节点|结点)?\s*({_VERTEX})"
     r"(?=\s*(?:开始|出发|起|到|画|演示|[，,。；;、\s]|$))"
 )
-_TARGET_VERTEX = re.compile(r"(?:到|终点|目标)\s*(?:是|为|：|:)?\s*([A-Z])(?![A-Za-z])")
+_TARGET_VERTEX = re.compile(
+    rf"(?:终点|目标|到)\s*(?:是|为|：|:)?\s*({_VERTEX})(?![A-Za-z])"
+    r"(?=\s*(?:的|为止|[，,。；;、\s]|$))"
+)
+ARRAY_LITERAL = re.compile(r"[\[［【]([^\]］】\r\n]*)[\]］】]")
+_UNBRACKETED_ARRAY = re.compile(r"(?:数组|(?:有序)?序列)\s*(?:为|是|:|=)?\s*(-?\d+(?:\s*[,，、]\s*-?\d+)+)")
+_TARGET_VALUE = re.compile(r"(?:目标(?:值)?|待查(?:值)?|查找|折半搜索|找)[\s值]*(?:为|是|=|：|:)?\s*(-?\d+)(?![\d.])")
+_GRAPH_DATA = re.compile(
+    r"(?:边表|边集|顶点|结点|节点)\s*(?:为|是|[：:])|"
+    r"(?:边表|边集)\s*[\[(（{]|邻接(?:表|矩阵)\s*[：:]|(?:甲|乙|丙).{0,8}(?:连接|连边|相连)"
+)
+GRAPH_ALGORITHMS = frozenset({"bfs", "dfs", "shortest_path", "prim", "kruskal", "topological", "critical_path"})
+
+
+def graph_data_supplied(text: str) -> bool:
+    return bool(graph_edges_supplied(text) or _START_VERTEX.search(text)
+                or _TARGET_VERTEX.search(text) or re.search(r"(?:起点|终点|源点)\s*[：:]", text))
+
+
+def graph_edges_supplied(text: str) -> bool:
+    return bool(_GRAPH_EDGE.search(text) or _GRAPH_DATA.search(text))
+
+
+def graph_input_question(message: str, algorithm: str) -> str:
+    text = unicodedata.normalize("NFKC", message)
+    pairs = _GRAPH_EDGE.findall(text)
+    weighted = algorithm in {"shortest_path", "prim", "critical_path"}
+    if not pairs:
+        example = "甲—乙(3)、乙—丙(2)" if weighted else "甲连乙、甲连丙"
+        return f"请补充图的边，例如「{example}」"
+    if weighted and set(pairs) - {(a, b) for a, b, _ in _WEIGHTED_EDGE.findall(text)}:
+        return "请补上每条边的权值，例如「甲—乙(3)」"
+    vertices = {vertex for pair in pairs for vertex in pair}
+    if len(vertices) > 6 or len(pairs) > 12:
+        return "请把图缩小到最多 6 个顶点、12 条边，再继续演算"
+    if algorithm in {"bfs", "dfs", "shortest_path", "prim"}:
+        start = _START_VERTEX.search(text)
+        if not start or start[1] not in vertices:
+            return "请从边表中选一个起点，例如「从甲开始」"
+    return "请确认边的两个端点及其方向，例如「甲连乙」或「甲→乙」"
+
+
+def integer_array(text: str) -> list[int] | None:
+    """读取学生提供的整数数组。遇到坏数据由上层询问，不抽换成范例。"""
+    text = unicodedata.normalize("NFKC", text)
+    match = ARRAY_LITERAL.search(text) or _UNBRACKETED_ARRAY.search(text)
+    if not match:
+        return None
+    tokens = re.split(r"[,，、\s]+", match[1].strip())
+    if not 2 <= len(tokens) <= 12 or any(not re.fullmatch(r"-?\d{1,2}", token) for token in tokens):
+        raise ValueError("数组需要 2–12 个 -99 到 99 的整数，例如 [1, 3, 5, 7]")
+    return [int(token) for token in tokens]
+
+
+def binary_search_arguments(text: str) -> dict | None:
+    normalized = unicodedata.normalize("NFKC", text)
+    values = integer_array(normalized)
+    targets = _TARGET_VALUE.findall(normalized)
+    if values is None:
+        return None
+    if not targets:
+        raise ValueError("请补充要查找的目标值，例如「目标是 7」")
+    if values != sorted(values):
+        raise ValueError("折半查找需要非降序数组，请确认数组顺序")
+    if not -99 <= int(targets[-1]) <= 99:
+        raise ValueError("目标值需要是 -99 到 99 的整数")
+    return {"algorithm": "binary_search", "values": values, "target": int(targets[-1])}
+
+
+def replace_array_in_problem(original: str, reply: str) -> str:
+    normalized = unicodedata.normalize("NFKC", original)
+    new = unicodedata.normalize("NFKC", reply)
+    if ARRAY_LITERAL.search(new) or _UNBRACKETED_ARRAY.search(new):
+        normalized = _UNBRACKETED_ARRAY.sub("", ARRAY_LITERAL.sub("", normalized))
+    return f"{normalized}\n{reply}"
 
 
 def shortest_path_check_from_message(message: str) -> ShortestPathCheck | None:
@@ -193,9 +269,7 @@ class BfsDrawingCheck:
     late_marking: bool = False
 
 
-_BFS_EDGE = re.compile(
-    r"(?<![A-Za-z])([A-Z])\s*(?:-|–|—|→|->)\s*([A-Z])(?![A-Za-z])(?!\s*[（(:：]?\s*\d)"
-)
+_BFS_EDGE = re.compile(_EDGE_PAIR + r"(?!\s*[（(:：]?\s*\d)")
 
 
 def bfs_drawing_check_from_message(message: str) -> BfsDrawingCheck | None:
@@ -239,9 +313,7 @@ class GraphAlgorithmCheck:
     directed: bool = True
 
 
-_GRAPH_EDGE = re.compile(
-    r"(?<![A-Za-z])([A-Z])\s*(?:-|–|—|→|->|=>|至|到)\s*([A-Z])(?![A-Za-z])"
-)
+_GRAPH_EDGE = re.compile(_EDGE_PAIR)
 def unweighted_critical_activities(message: str) -> tuple[list[list[str]], list[list[str | int]]]:
     """返回关键路径边表中待补时长的活动和已经给出的带权边。"""
     text = unicodedata.normalize("NFKC", message)
@@ -260,17 +332,21 @@ _GRAPH_ALGORITHMS = (
 )
 
 
-def graph_algorithm_check_from_message(message: str) -> GraphAlgorithmCheck | None:
+def graph_algorithm_check_from_message(message: str, *, algorithm_hint: str = "") -> GraphAlgorithmCheck | None:
     """识别 DFS/Prim/拓扑/关键路径的绘图请求并返回确定性参数。
 
-    必须同时出现算法名、边表和绘图/演示意图，避免把概念问答误判成演算。
+    自然问答要求出现算法名、边表和演示意图。已进入演示或带练时可传具体算法。
     树和链表的结构不适合从口语稳定推断，仍由前端表单显式填写。
     """
     text = unicodedata.normalize("NFKC", message or "")
-    if not _DRAW_INTENT.search(text):
+    if not algorithm_hint and not _DRAW_INTENT.search(text):
         return None
     candidates = []
     for algorithm, pattern, weighted, directed, needs_start in _GRAPH_ALGORITHMS:
+        if algorithm_hint:
+            if algorithm == algorithm_hint:
+                candidates.append((0, algorithm, weighted, directed, needs_start))
+            continue
         match = pattern.search(text)
         if match:
             candidates.append((match.start(), algorithm, weighted, directed, needs_start))
@@ -279,7 +355,7 @@ def graph_algorithm_check_from_message(message: str) -> GraphAlgorithmCheck | No
     # 同时提到多个算法时，以最先出现的算法名为准，避免固定优先级误判。
     _, algorithm, weighted, directed, needs_start = min(candidates, key=lambda item: item[0])
     if directed is None:
-        directed = "有向" in text and "无向" not in text
+        directed = ("有向" in text or bool(re.search(r"→|->|=>", text))) and "无向" not in text
 
     edges: list[tuple[str, str]] = []
     weighted_edges: list[tuple[str, str, int]] = []
@@ -294,6 +370,8 @@ def graph_algorithm_check_from_message(message: str) -> GraphAlgorithmCheck | No
                 continue
             seen.add(key)
             weighted_edges.append((source, target, weight))
+        if set(_GRAPH_EDGE.findall(text)) - {(start, end) for start, end, _ in weighted_edges}:
+            return None
         vertices = {vertex for source, target, _ in weighted_edges for vertex in (source, target)}
     else:
         for match in _GRAPH_EDGE.finditer(text):

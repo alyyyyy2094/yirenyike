@@ -192,9 +192,10 @@
 .focus-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--bg-divider); }
 .question { white-space: pre-wrap; font-size: 15px; line-height: 1.85; color: var(--text-primary); }
 .ws-card p.question { font-size: 15px; line-height: 1.85; }
-.option { display: flex; align-items: center; gap: 11px; min-height: 56px; margin-bottom: 9px; padding: 12px 14px; border: 1px solid var(--border-subtle, var(--bg-divider)); border-radius: 12px; background: var(--bg-primary); color: var(--text-secondary); font-size: 14px; line-height: 1.6; cursor: pointer; transition: border-color .16s ease, background .16s ease; }
+.option { position: relative; display: flex; align-items: center; gap: 11px; min-height: 56px; margin-bottom: 9px; padding: 12px 14px; border: 1px solid var(--border-subtle, var(--bg-divider)); border-radius: 12px; background: var(--bg-primary); color: var(--text-secondary); font-size: 14px; line-height: 1.6; cursor: pointer; transition: border-color .16s ease, background .16s ease; }
 .option:hover:not(:has(input:disabled)) { border-color: var(--accent-border); background: var(--accent-soft); }
 .option.checked { border-color: var(--color-primary); background: var(--accent-soft); color: var(--text-primary); }
+/* 保留原生选项焦点，定位在本行，避免聚焦时滚动外层页面。 */
 .option input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .option:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .option-key { display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 8px; background: var(--bg-container); color: var(--text-secondary); font-size: 12px; font-weight: 700; }
@@ -426,6 +427,8 @@
   max-width: var(--conversation-width);
   margin-inline: auto;
 }
+.workspace-end-confirm { max-width: var(--conversation-width); margin: 8px auto 0; }
+.workspace-end-confirm p { margin: 0 0 8px; overflow-wrap: anywhere; }
 .conversation-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .conversation-title h1 {
   max-width: min(54vw, 720px);
@@ -777,6 +780,8 @@ html[data-theme='light'] .conversation-reply { border-color: var(--bg-divider); 
   .conversation-workspace { --conversation-gutter: 13px; }
   .conversation-scroll { padding-top: 14px; scrollbar-gutter: auto; }
   .conversation-heading { padding-block: 7px; }
+  .conversation-workspace[data-has-run="true"] .conversation-heading-inner { flex-wrap: wrap; row-gap: 6px; }
+  .conversation-workspace[data-has-run="true"] .conversation-title { flex-basis: 100%; }
   .conversation-heading .ws-btn { padding: 7px 8px; min-height: 40px; }
   .conversation-title h1 { max-width: 44vw; font-size: 15px; }
   .ws-plan-link { display: none; }

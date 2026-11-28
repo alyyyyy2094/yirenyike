@@ -116,6 +116,7 @@ async def quick_retest_status(db, run):
 def _recall_variant(capability_id, method, meta, excluded, seed):
     from app.services.learning_external_exercises import adapt_bfs_exercise
     from app.services.learning_quick_partition_checks import METHOD, boundary_instance, verification_content
+    from app.services.teaching_runtime.p4.pilot import source_shape
 
     special = bool(meta.get("verification_run_id"))
     preferred = str(meta.get("preferred_form") or "")
@@ -128,8 +129,11 @@ def _recall_variant(capability_id, method, meta, excluded, seed):
         forced = preferred if preferred in ("queue_state", "visit_order") else "visit_order"
 
     def suitable(item):
+        variant = boundary_instance(item) if forced == "bounds" else item
+        if (shape := source_shape(variant.source["instance"], method)) and shape in excluded:
+            return False
         if forced == "bounds":
-            return f"rule:{boundary_instance(item).signature}" not in excluded
+            return f"rule:{variant.signature}" not in excluded
         return len(item.options) == 4 or bool(item.answer_fields)
 
     def matches(item):
@@ -182,7 +186,8 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
             valid_rule = method_rule_id(capability_id, method) if method else has_verification_rule(capability_id)
             if not valid_rule:
                 raise HTTPException(409, "这张复习卡的知识点规则已变化")
-            excluded = await exposed_rule_variants(db, student, course.course_id)
+            excluded = await exposed_rule_variants(db, student, course.course_id,
+                                                   include_pilot_shapes=method in ("bfs", "quick_partition"))
             excluded.update(str(value) for value in meta.get("seen") or [])
             try:
                 question = _recall_variant(capability_id, method, meta, excluded, uuid4().hex)
@@ -190,7 +195,11 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
                 raise HTTPException(409, f"暂时没有新的{METHOD_NAMES.get(method, method)}复习题") from None
             active = dict(attempt_id=uuid4().hex, content=question)
             meta["active"] = active
-            meta["seen"] = [*meta.get("seen", []), question["variant_id"]]
+            from app.services.teaching_runtime.p4.pilot import source_shape
+
+            shape = source_shape(question["source"]["instance"], method)
+            signatures = [question["variant_id"], shape] if shape else [question["variant_id"]]
+            meta["seen"] = list(dict.fromkeys([*meta.get("seen", []), *signatures]))
             item.card_meta = meta
             await db.commit()
         question = active["content"]

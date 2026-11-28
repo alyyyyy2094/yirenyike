@@ -20,11 +20,11 @@ const workspace = useLearningWorkspace()
 provide(learningWorkspaceKey, workspace)
 const {
   router, tasks, currentRun, goalSession, error, catalogError, listError, notice,
-  busy, busyText, pending, loading, reading, requestedTask, resumableRun, mobileTab,
+  busy, busyText, disabled, pending, loading, reading, requestedTask, resumableRun, mobileTab,
   diagnosisOpen, tutoringOpen, historyOpen, closeDrawers, closeHistory, openHistory, openDiagnosis, selectMobileTab,
   currentActivity, resolving, lastResult, resultActivity, closeTutoringDrawer, relatedSources, statusLabel,
   studyNavigation, studyNavigationLoading, studyNavigationError, chooseStudySection, courseId,
-  view, activityOptions, goal,
+  view, activityOptions, goal, endConfirm, end,
 } = workspace
 
 const goalEntry = ref<HTMLDetailsElement>()
@@ -86,6 +86,20 @@ function openRuntimeDiagnosis(attemptId: string) {
 
 function refreshRuntimeTask() {
   void tasks.readCurrent()
+}
+
+async function suspendRuntimeTask() {
+  const run = currentRun.value
+  if (!run || !['active', 'paused'].includes(run.status)) return true
+  const activity = currentActivity.value
+  if (run.status === 'paused' && !(activity?.mode === 'independent_check' && activity.attempt?.status === 'open')) return true
+  const result = await tasks.control('suspend_for_chat')
+  return result?.id === run.id && result.status === 'paused'
+}
+
+async function resumeRuntimeTask() {
+  const result = await tasks.control('resume')
+  if (result?.status === 'active') runtimeChatPanel.value?.enableTaskMode()
 }
 
 const studySectionLabels: Record<string, string> = {
@@ -196,7 +210,7 @@ onBeforeUnmount(() => {
         <div class="conversation-heading-inner">
           <div class="conversation-title">
             <h1 tabindex="-1" :title="goalTitle">{{ goalTitle }}</h1>
-            <span v-if="currentRun && chatTaskMode" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
+            <span v-if="currentRun" class="ws-badge" :class="{ accent: currentRun.status === 'active' }">
               {{ statusLabel(currentRun) }}
             </span>
           </div>
@@ -204,6 +218,14 @@ onBeforeUnmount(() => {
             <button v-if="resumableRun && !currentRun" class="ws-btn" @click="tasks.open(resumableRun)">
               继续上次学习<ArrowRight :size="14" />
             </button>
+            <button v-if="currentRun?.status === 'active'" type="button" class="ws-btn" :disabled="disabled"
+              @click="tasks.control('pause')">暂停任务</button>
+            <button v-if="currentRun?.status === 'paused' || currentRun?.can_resume_verification" type="button"
+              class="ws-btn" :disabled="disabled" @click="resumeRuntimeTask">
+              {{ currentRun.can_resume_verification ? '继续独立验证' : '继续任务' }}
+            </button>
+            <button v-if="currentRun && !['completed', 'ended'].includes(currentRun.status)" type="button"
+              class="ws-btn" :disabled="disabled || endConfirm" @click="endConfirm = true">结束任务</button>
             <router-link class="ws-btn ws-plan-link" to="/student/route">
               学习路线
             </router-link>
@@ -212,6 +234,14 @@ onBeforeUnmount(() => {
               <ListChecks :size="15" />{{ mobileTab === 'route' ? '收起路线' : '任务路线' }}
             </button>
             <button class="ws-btn" @click="openHistory"><History :size="14" />任务历史</button>
+          </div>
+        </div>
+        <div v-if="endConfirm && currentRun && !['completed', 'ended'].includes(currentRun.status)"
+          class="ws-note workspace-end-confirm" role="group" aria-label="确认结束任务">
+          <p>结束「{{ currentRun.goal }}」后，已保存的学习和作答会保留，未完成的活动仍显示未完成。</p>
+          <div class="ws-actions">
+            <button type="button" class="ws-btn primary" :disabled="disabled" @click="end">确认结束</button>
+            <button type="button" class="ws-btn" @click="endConfirm = false">取消</button>
           </div>
         </div>
       </header>
@@ -278,6 +308,7 @@ onBeforeUnmount(() => {
         v-if="mobileTab !== 'route'"
         :course-id="currentRun?.course_id ?? courseId"
         :task-context="runtimeTaskContext"
+        :suspend-task="suspendRuntimeTask"
         :can-start-goal="canStartChatGoal"
         :initial-task-requested="initialTaskRequested"
         @open-history="openHistory"
@@ -290,6 +321,7 @@ onBeforeUnmount(() => {
           <section class="conversation-thread" aria-label="学习对话">
             <div v-if="currentRun && chatTaskMode" class="conversation-activity">
               <ActivityWorkspace @ask-reading="(activityId, focusId, label) => runtimeChatPanel?.quoteReading(activityId, focusId, label)"
+                @find-references="(topic, section) => runtimeChatPanel?.findReadingReferences(topic, section)"
             @review-reading="showActivityReview" />
             </div>
             <GoalCard v-if="!currentRun && goalSession?.plan" mode="confirm" conversation />

@@ -2,6 +2,7 @@
 from collections import deque
 import heapq
 
+from app.services.answer_verify import kmp_next
 from app.services.learning_diagrams import binary_tree_diagram
 
 
@@ -199,6 +200,33 @@ def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
                 "array": array.copy(), "pivot_position": low,
             })
         return steps
+    if scheme == "swap":
+        low, high = 0, len(array) - 1
+        if pivot_index != 0:
+            array[0], array[pivot_index] = array[pivot_index], array[0]
+
+        def frame(label: str, text: str) -> None:
+            steps.append(dict(label=label, text=text, array=array.copy(),
+                              low=low, high=high, pivot=pivot))
+
+        frame("选定枢轴", f"将 {pivot} 作为左端枢轴。指针从两端开始，先从右向左找小于枢轴的值。")
+        while low < high:
+            start = high
+            while low < high and array[high] >= pivot:
+                high -= 1
+            frame("右指针停位", f"high 从 {start} 移到 {high}，"
+                  + ("遇到小于枢轴的值。" if low < high else "两指针相遇。"))
+            start = low
+            while low < high and array[low] <= pivot:
+                low += 1
+            if low < high:
+                frame("左指针停位", f"low 从 {start} 移到 {low}，遇到大于枢轴的值。")
+                array[low], array[high] = array[high], array[low]
+                frame("交换两端", f"直接交换下标 {low} 与 {high} 的元素。")
+        array[0], array[low] = array[low], array[0]
+        frame("枢轴归位", f"在下标 {low} 相遇，交换左端枢轴和相遇位置的元素。")
+        steps[-1]["pivot_position"] = low
+        return steps
     if scheme == "lomuto":
         if pivot_index != len(array) - 1:
             array[pivot_index], array[-1] = array[-1], array[pivot_index]
@@ -219,7 +247,7 @@ def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
             "array": array.copy(), "pivot_position": i,
         })
         return steps
-    raise ValueError("partition_scheme 只支持 pit 或 lomuto")
+    raise ValueError("partition_scheme 只支持 pit、swap 或 lomuto")
 
 
 def binary_search_trace(values: list[int], target: int) -> list[dict]:
@@ -380,3 +408,52 @@ def circular_queue_trace(capacity: int, operations: list[int | str | None]) -> l
             count += 1
         steps.append(dict(number=number, text=text, front=front, rear=rear, count=count, slots=slots.copy()))
     return steps
+
+
+def queue_trace(operations: list[int | str | None]) -> list[dict]:
+    """按先进先出顺序记录普通队列的每次操作。"""
+    queue = deque()
+    steps = []
+    for number, value in enumerate(operations, 1):
+        removed = None
+        if value is not None:
+            queue.append(value)
+            text = f"把 {value} 加入队尾。"
+        elif queue:
+            removed = queue.popleft()
+            text = f"从队首移出 {removed}。"
+        else:
+            text = "队空，跳过出队。"
+        steps.append(dict(number=number, text=text, queue=list(queue), removed=removed))
+    return steps
+
+
+def zero_based_kmp_next(pattern: str) -> list[int]:
+    return [index - 1 for index in kmp_next(pattern)]
+
+
+def kmp_match_trace(text: str, pattern: str) -> dict:
+    next_values = zero_based_kmp_next(pattern)
+    steps = []
+    i = j = 0
+    while i < len(text) and j < len(pattern):
+        frame = dict(text_index=i, pattern_index=j, offset=i - j)
+        if text[i] == pattern[j]:
+            frame["text"] = f"位置 {i} 与模式串位置 {j} 相同，两个指针后移。"
+            i += 1
+            j += 1
+        else:
+            fallback = next_values[j]
+            if fallback >= 0:
+                frame["text"] = f"失配，按 next[{j}] = {fallback} 回退模式串。"
+                j = fallback
+            else:
+                frame["text"] = "模式串首字符失配，主串指针后移一格。"
+                i += 1
+        steps.append(frame)
+    found = i - j if j == len(pattern) else None
+    steps.append(dict(
+        text=f"从下标 {found} 开始匹配成功。" if found is not None else "已检查完主串，没有找到匹配。",
+        text_index=None, pattern_index=None, offset=found if found is not None else i - j,
+    ))
+    return dict(text=text, pattern=pattern, next=next_values, found_index=found, steps=steps)

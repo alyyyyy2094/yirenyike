@@ -355,11 +355,14 @@ def generate_variants(capability_id: str, count: int, seed_prefix: str,
             generator = METHOD_RULES[method][1]
     result: list[VerificationInstance] = []
     seen = {value.removeprefix("rule:") for value in (excluded or ())}
+    seen_shapes = {value for value in seen if value.startswith(("runtime-bfs:", "pilot-quick:"))}
     for index in range(max(count * (64 if suitable else 24 if excluded else 12 if method else 5), 10)):
         instance = generator(f"{seed_prefix}:{index}", 2 if index % 3 else 3)
         if method and instance.source.get("instance", {}).get("method") != method:
             continue
         if instance.signature in seen:
+            continue
+        if seen_shapes and exposed_checkpoint_structure(instance.source, seen_shapes):
             continue
         if suitable and not suitable(instance):
             continue
@@ -370,6 +373,17 @@ def generate_variants(capability_id: str, count: int, seed_prefix: str,
     if len(result) < (count if minimum is None else minimum):
         raise ValueError("可生成的验证变式不足")
     return result
+
+
+def exposed_checkpoint_structure(source: dict | None, seen: set[str]) -> bool:
+    """识别 BFS 根图和快排同构数组的对话曝光。"""
+    instance = (source or {}).get("instance") or {}
+    method = instance.get("method")
+    if not seen or method not in ("bfs", "quick_partition"):
+        return False
+    from app.services.teaching_runtime.p4.pilot import source_shape
+
+    return source_shape(instance, method) in seen
 
 
 def instance_content(instance: VerificationInstance) -> dict:

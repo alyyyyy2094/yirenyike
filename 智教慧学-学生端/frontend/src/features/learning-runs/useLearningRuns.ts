@@ -306,7 +306,7 @@ export function useLearningRuns() {
       deletingId.value = ''
     }
   }
-  function control(action: 'confirm' | 'pause' | 'resume' | 'end' | 'replan') {
+  function control(action: 'confirm' | 'pause' | 'suspend_for_chat' | 'resume' | 'end' | 'replan') {
     if (!currentRun.value) return
     return command(`/learning/runs/${currentRun.value.id}/commands`, { action, decision_id: action === 'confirm' ? currentRun.value.proposal?.decision_id : null })
   }

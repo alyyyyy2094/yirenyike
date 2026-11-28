@@ -137,6 +137,7 @@ export interface LearningRun {
   status: 'planning' | 'awaiting_confirmation' | 'active' | 'paused' | 'completed' | 'ended' | 'blocked'
   phase: string
   gaps: string[]
+  can_resume_verification?: boolean
   created_at: string
   updated_at: string
   planning_requests: number
@@ -218,6 +219,8 @@ export interface ActivityContent {
   practice_warmup?: LearningPrediction
   reading_check?: LearningPrediction
   reading_guide?: {
+    reference_query?: { topic: string; section: string }
+    references?: { url: string; title: string; publisher: string; guide: string; alternate_url?: string | null }[]
     title: string
     intro: string
     steps: { id: string; body: string }[]

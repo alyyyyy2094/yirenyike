@@ -5,8 +5,16 @@ import type { LearningTreeDiagram } from '@/api/learningRuns'
 import LearningExampleGraph from './LearningExampleGraph.vue'
 import LearningTree from './LearningTree.vue'
 import GraphDiagram from './GraphDiagram.vue'
+import LinkedListVisual from './LinkedListVisual.vue'
+import KmpAlignment from './KmpAlignment.vue'
 
 const props = defineProps<{ algorithm: string; data: Record<string, unknown>; title?: string; compact?: boolean; initialStep?: number }>()
+const names: Record<string, string> = {
+  bfs: 'BFS', dfs: 'DFS', prim: 'Prim', shortest_path: '最短路径', topological: '拓扑排序',
+  critical_path: '关键路径', tree_traversal: '二叉树遍历对照', tree_inorder: '二叉树中序',
+  huffman: '哈夫曼', circular_queue: '循环队列', queue: '普通队列', stack: '栈',
+  quick_partition: '快排划分', binary_search: '折半查找', linked_list: '单链表', kmp_next: 'KMP 匹配',
+}
 const index = ref(props.initialStep ?? 0)
 watch(() => props.data, () => { index.value = props.initialStep ?? 0 })
 
@@ -52,7 +60,10 @@ const treeDiagram = computed<LearningTreeDiagram | null>(() => {
 })
 
 const queueSlots = computed(() => Array.isArray(step.value?.slots) ? step.value!.slots : [])
+const queueItems = computed(() => Array.isArray(step.value?.queue) ? step.value!.queue as (string | number)[] : [])
 const stackItems = computed(() => Array.isArray(step.value?.stack) ? step.value!.stack as string[] : [])
+const listValues = computed(() => Array.isArray(step.value?.list_values) ? step.value!.list_values as string[] : [])
+const kmpNext = computed(() => Array.isArray(props.data.next) ? props.data.next as number[] : [])
 const arrayValues = computed(() => Array.isArray(step.value?.array) ? step.value!.array as number[] : [])
 const codes = computed(() => {
   const value = props.data.codes ?? step.value?.codes
@@ -108,7 +119,7 @@ function activeClass(position: number) {
 <template>
   <section class="example-visual" :class="{ compact }" aria-label="确定性演算图示">
     <header class="example-head">
-      <h3 v-if="compact" class="example-title">{{ title || '算法演算' }}</h3>
+      <h3 v-if="compact" class="example-title">{{ title || names[algorithm] || '算法演算' }}</h3>
       <p v-else class="example-title">{{ data.description || title || algorithm }}</p>
       <span v-if="compact && algorithm === 'critical_path' && data.project != null" class="example-outcome">工期 {{ data.project }}</span>
     </header>
@@ -126,6 +137,20 @@ function activeClass(position: number) {
             <strong>{{ value ?? '空' }}</strong>
           </div>
           <p>front={{ step?.front }} · rear={{ step?.rear }} · count={{ step?.count }}</p>
+        </div>
+        <div v-else-if="(algorithm === 'queue' || algorithm === 'huffman') && step" class="queue-visual">
+          <span v-if="!queueItems.length" class="example-muted">队空</span>
+          <div v-for="(value, position) in queueItems" :key="position" class="queue-slot"
+            :class="{ active: algorithm === 'queue' && position === 0 }">
+            <span v-if="algorithm === 'queue' && position === 0" class="slot-index">队首</span>
+            <strong>{{ value }}</strong>
+          </div>
+        </div>
+        <LinkedListVisual v-else-if="algorithm === 'linked_list' && listValues.length" :values="listValues" :active-index="step?.active_index" />
+        <div v-else-if="algorithm === 'kmp_next' && step && typeof data.text === 'string' && typeof data.pattern === 'string'" class="kmp-result">
+          <KmpAlignment :text="data.text" :pattern="data.pattern" :offset="step.offset"
+            :text-index="step.text_index" :pattern-index="step.pattern_index" />
+          <p>next = [{{ kmpNext.join(', ') }}]</p>
         </div>
         <div v-else-if="algorithm === 'stack'" class="stack-visual">
           <span v-if="!stackItems.length" class="example-muted">栈空</span>
@@ -149,8 +174,8 @@ function activeClass(position: number) {
 
       <div v-if="step" class="example-state" aria-live="polite">
         <p v-if="stepText">{{ stepText }}</p>
-        <dl v-if="step.queue || (visited && algorithm !== 'critical_path')">
-          <div v-if="step.queue"><dt>队列</dt><dd>{{ (step.queue as string[]).join(' → ') || '空' }}</dd></div>
+        <dl v-if="(step.queue && algorithm !== 'queue') || (visited && algorithm !== 'critical_path')">
+          <div v-if="step.queue && algorithm !== 'queue'"><dt>队列</dt><dd>{{ queueItems.join(' → ') || '空' }}</dd></div>
           <div v-if="visited && algorithm !== 'critical_path'"><dt>{{ algorithm === 'topological' ? '已排顺序' : '已访问' }}</dt><dd>{{ visited.join(' → ') || '未访问' }}</dd></div>
         </dl>
         <table v-if="codes" class="codes">
@@ -181,6 +206,8 @@ function activeClass(position: number) {
 .example-chip.good { border-color: var(--green, #7bc29a); color: var(--green, #7bc29a); }
 .example-body { display: grid; grid-template-columns: minmax(200px, 320px) minmax(0, 1fr); gap: 10px; align-items: start; }
 .example-figure { min-width: 0; padding: 8px; border: 1px solid var(--bg-divider); border-radius: 9px; background: var(--bg-primary); }
+.kmp-result { display: grid; gap: 5px; min-width: 0; }
+.kmp-result p { margin: 0; overflow-wrap: anywhere; }
 .example-state { min-width: 0; font-size: 12px; line-height: 1.6; }
 .example-step-count { padding: 0 3px; color: var(--text-secondary); font-size: 11px; white-space: nowrap; }
 .example-state p { margin: 0 0 4px; }

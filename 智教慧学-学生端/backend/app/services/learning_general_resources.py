@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 import re
+from types import SimpleNamespace
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from fastapi import HTTPException
@@ -14,7 +15,7 @@ from app.core.account_scope import visible
 from app.models.consolidation import ReviewItem
 from app.services.consolidation_service import LEARNING_RECALL, METHOD_RECALL
 from app.models.document_chunk import DocumentChunkRow
-from app.models.learning_run import (LearningAttempt, LearningCatalog, LearningDiagnosis, LearningDiscussionTurn,
+from app.models.learning_run import (LearningActivity, LearningAttempt, LearningCatalog, LearningDiagnosis, LearningDiscussionTurn,
                                      LearningExposure, LearningResource, LearningRun)
 from app.models.question import Question
 from app.schemas.learning_goal import GoalCapabilityStep, GoalMaterialAnchor
@@ -28,9 +29,11 @@ from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_h
 from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS, boundary_instance, verification_content
-from app.services.learning_two_evidence import evidence_of, plan_forms
+from app.services.learning_two_evidence import evidence_family, evidence_of, form_key, plan_forms
+from app.services.learning_topics import policy_for
 from app.services.learning_verification_rules import (
     VerificationInstance,
+    exposed_checkpoint_structure,
     generate_variants,
     has_verification_rule,
     instance_content,
@@ -354,7 +357,7 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
                          method: str = "", mode: str = "independent_check", *, focus_label: str = "",
                          exercise_form: str = "", quick_check: str = "",
                          evidence_form: str = "", evidence_label: str = "",
-                         evidence_slot: int = -1) -> LearningResource:
+                         evidence_slot: int = -1, replacement_key: str = "") -> LearningResource:
     content = verification_content(instance, quick_check) if quick_check else instance_content(instance)
     if mode == "independent_check" and evidence_form:
         content["verification_evidence"] = {
@@ -390,6 +393,8 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         # 结构用于曝光去重；展示与难度也进入资源身份，避免覆盖原任务冻结的题目。
         presentation = sha256(json.dumps([content, instance.difficulty], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:24]
         code = f"general:{candidate.capability_id}:form:{presentation}:{mode}"
+    if replacement_key:
+        code = "replacement:" + sha256(f"{replacement_key}:{code}".encode()).hexdigest()[:48]
     return await _upsert_resource(
         db, course=course, scope=f"node:{candidate.node_uid}",
         code=code,
@@ -397,6 +402,64 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
                f"{focus_label or (METHOD_NAMES[method] if method else candidate.action or candidate.capability_id)} · {suffix}"),
         kind="question", content=content, modes=[mode],
         difficulty=instance.difficulty, minutes=3, review_source="general-rule-v1",
+    )
+
+
+async def replacement_rule_resource(db, course, run, failed, form, excluded):
+    """用冻结规则补一题，保持原有证据槽位；老静态题没有规则时继续显示缺口。"""
+    planning = run.planning_input or {}
+    target = planning.get("target") or {}
+    source = failed.content.get("source") or {}
+    rule_id = source.get("rule_id")
+    capability = policy_for(run).get("capability_id") or target.get("capability_id")
+    if not target.get("node_uid") or not rule_id or not has_verification_rule(capability):
+        return None
+    method = planning.get("general_method") or ""
+    if method and not method_rule_id(capability, method):
+        return None
+    skill = planning.get("checkpoint_check_skill")
+    family = evidence_family(capability, method)
+    source_form = form_key(SimpleNamespace(source=source), family)
+    evidence = evidence_of(failed.content) or next(
+        (item for item in (planning.get("verification_checks") or {}).get("forms", []) if item["form"] == form),
+        {"form": form or "", "label": QUICK_CHECK_FORMS.get(form, ""), "slot": int(form == "bounds")},
+    )
+    from app.services.teaching_runtime.p4.pilot import source_shape
+
+    def suitable(instance):
+        if instance.rule_id != rule_id:
+            return False
+        item = boundary_instance(instance) if method == "quick_partition" and form == "bounds" else instance
+        facts = item.source["instance"]
+        shape = source_shape(facts, method)
+        if f"rule:{item.signature}" in excluded or shape and shape in excluded:
+            return False
+        if skill:
+            return focused_check(CAPABILITY_METHODS[capability], facts, skill) is not None
+        return (method in ("quick_partition", "bfs") or not source_form
+                or form_key(item, family) == source_form)
+
+    if skill and capability not in CAPABILITY_METHODS:
+        return None
+    replacement_key = f"{run.id}:{failed.id}:{run.version}"
+    instances = generate_variants(capability, 1, f"replacement:{replacement_key}", method=method or None,
+                                  excluded=excluded, suitable=suitable, minimum=0)
+    if not instances:
+        return None
+    instance = instances[0]
+    if skill:
+        return await _focused_rule_resource(db, course, run, capability, skill, instance, evidence, replacement_key)
+    if method == "quick_partition" and form == "bounds":
+        instance = boundary_instance(instance)
+    from app.services.learning_goal_capabilities import FOCUS_BY_ID
+
+    focus = FOCUS_BY_ID.get(capability)
+    return await _rule_resource(
+        db, course, TargetCandidate.model_construct(**target), instance, method, focus_label=focus.label if focus else "",
+        quick_check=form if method == "quick_partition" and form in QUICK_CHECK_FORMS else "",
+        exercise_form=form if method == "bfs" and form in ("queue_state", "visit_order") else "",
+        evidence_form=evidence["form"], evidence_label=evidence["label"], evidence_slot=evidence.get("slot", 0),
+        replacement_key=replacement_key,
     )
 
 
@@ -563,16 +626,17 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     if verification:
         seed = request_seed or "dry-run"
         practice_form = ("queue_state" if study_focus == "queue" else "next_vertex") if external_bfs else ""
+        seen_variants = await exposed_rule_variants(db, student, course.course_id)
         variants = list(prepared.variants) if prepared else generate_variants(
             candidate.capability_id, 8 if method == "quick_partition" else 12,
             f"{course.course_id}:{candidate.node_uid}:{seed}",
-            method=method or None,
+            method=method or None, excluded=seen_variants,
         )
         # 仅在留足两道结构不同的验证题时补上首练。已确认只阅读的任务不进入此分支。
         if untimed and not practice and len(variants) >= 3:
             needs_rule_practice = True
         if practice or needs_rule_practice:
-            excluded = await exposed_rule_variants(db, student, course.course_id)
+            excluded = seen_variants.copy()
             excluded.update(item.signature for item in variants)
             try:
                 reserve = generate_variants(focus_id or candidate.capability_id, 1, f"{course.course_id}:{candidate.node_uid}:{seed}:practice",
@@ -612,9 +676,9 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                 LearningExposure.resource_id.in_([row.id for row in rule_resources]),
             )
         )).scalars().all())
-        seen_variants = await exposed_rule_variants(db, student, course.course_id) if needs_rule_practice else set()
         unseen = [row for row in rule_resources if row.id not in exposed
-                  and row.content.get("variant_id") not in seen_variants]
+                  and row.content.get("variant_id") not in seen_variants
+                  and not exposed_checkpoint_structure(row.content.get("source"), seen_variants)]
         if len(unseen) < len(forms):
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
         for item in forms:
@@ -659,14 +723,45 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
     )
 
 
-async def exposed_rule_variants(db, student: int, course_id: int, *, except_activity: str = "") -> set[str]:
+async def reserved_verification_variants(db, student: int, course_id: int, *, include_pilot_shapes: bool = False) -> set[str]:
+    """开放带练避开已编入本人未结束任务的独立题。"""
+    from app.services.learning_chapter_service import ACTIVE_RUN_STATUSES
+
+    rows = (await db.scalars(select(LearningResource.content)
+        .join(LearningActivity, LearningActivity.resource_id == LearningResource.id)
+        .join(LearningRun, LearningRun.id == LearningActivity.run_id)
+        .where(LearningRun.stu_id == student, LearningRun.course_id == course_id,
+               LearningRun.status.in_(ACTIVE_RUN_STATUSES),
+               LearningActivity.mode == "independent_check"))).all()
+    variants = {value for content in rows if (value := (content or {}).get("variant_id"))}
+    if include_pilot_shapes:
+        variants.update(_pilot_shapes(rows))
+    return variants
+
+
+def _pilot_shapes(contents) -> set[str]:
+    from app.services.teaching_runtime.p4.pilot import source_shape
+
+    result = set()
+    for content in contents:
+        instance = ((content or {}).get("source") or {}).get("instance") or {}
+        if shape := source_shape(instance, instance.get("method", "")):
+            result.add(shape)
+    return result
+
+
+async def exposed_rule_variants(db, student: int, course_id: int, *, except_activity: str = "",
+                                include_pilot_shapes: bool = False) -> set[str]:
     from app.services.learning_preview_exposure import preview_variant_signatures
 
     rows = (await db.execute(select(LearningResource.content)
         .join(LearningExposure, LearningExposure.resource_id == LearningResource.id)
         .where(LearningExposure.stu_id == student, LearningExposure.activity_id != except_activity,
                LearningResource.course_id == course_id))).scalars()
-    seen = {value for content in rows if (value := (content or {}).get("variant_id"))}
+    contents = list(rows)
+    seen = {value for content in contents if (value := (content or {}).get("variant_id"))}
+    if include_pilot_shapes:
+        seen.update(_pilot_shapes(contents))
     recalls = (await db.execute(select(ReviewItem.card_meta["seen"]).where(
         ReviewItem.stu_id == student, ReviewItem.target_type == "card",
         ReviewItem.card_meta["kind"].as_string().in_((LEARNING_RECALL, METHOD_RECALL)),
@@ -714,23 +809,29 @@ async def focused_verification_resources(db, course, run, capability_id, skill, 
         return []
     resources = []
     for index, instance in enumerate(instances):
-        question, label, answer, hint = focused_check(method, instance.source["instance"], skill)
-        content = instance_content(instance)
-        content.update(question_description=question, question_type="Fill_blanks", question_options={},
-                       question_answer=str(answer), question_explanation=f"复算后，{label}是 {answer}。",
-                       hint=hint, answer_fields=[label], field_input="integer", checkpoint_skill=skill)
-        form_code = ""
+        evidence = None
         if forms:
             form, form_label = forms[index % len(forms)]
-            content["verification_evidence"] = {
-                "form": form, "label": form_label, "slot": index % len(forms),
-            }
-            form_code = ":" + sha256(form.encode()).hexdigest()[:4]
-        resources.append(await _upsert_resource(
-            db, course=course, scope=run.scope,
-            code=f"checkpoint:{capability_id}:{instance.signature}:{skill}{form_code}",
-            title=label + " · 独立验证", kind="question", content=content,
-            modes=["independent_check"], difficulty=instance.difficulty,
-            minutes=3, review_source="general-rule-v1",
-        ))
+            evidence = {"form": form, "label": form_label, "slot": index % len(forms)}
+        resources.append(await _focused_rule_resource(db, course, run, capability_id, skill, instance, evidence))
     return resources
+
+
+async def _focused_rule_resource(db, course, run, capability, skill, instance, evidence, replacement_key=""):
+    question, label, answer, hint = focused_check(CAPABILITY_METHODS[capability], instance.source["instance"], skill)
+    content = instance_content(instance)
+    content.update(question_description=question, question_type="Fill_blanks", question_options={},
+                   question_answer=str(answer), question_explanation=f"复算后，{label}是 {answer}。",
+                   hint=hint, answer_fields=[label], field_input="integer", checkpoint_skill=skill)
+    form_code = ""
+    if evidence and evidence["form"]:
+        content["verification_evidence"] = evidence
+        form_code = ":" + sha256(evidence["form"].encode()).hexdigest()[:4]
+    code = f"checkpoint:{capability}:{instance.signature}:{skill}{form_code}"
+    if replacement_key:
+        code = "replacement:" + sha256(f"{replacement_key}:{code}".encode()).hexdigest()[:48]
+    return await _upsert_resource(
+        db, course=course, scope=run.scope, code=code,
+        title=label + " · 独立验证", kind="question", content=content, modes=["independent_check"],
+        difficulty=instance.difficulty, minutes=3, review_source="general-rule-v1",
+    )

@@ -38,7 +38,7 @@
 | 字段 | 说明 |
 | --- | --- |
 | `capability` | 注册表 ID 或 `auto`；省略时普通消息默认 `tutor`，显式 `formal` 命令默认 `task`；未知值 422 `CAPABILITY_UNKNOWN` |
-| `visual_spec` | 画布/表格/参数表单语义输入，严格 Schema 校验后才转工具参数；非法输入返回澄清等待，不执行 |
+| `visual_spec` | 画布语义输入，严格 Schema 校验后转工具参数；非法输入返回澄清等待 |
 | `example_id` | 随机示例池 ID；后端只接受池内示例 |
 
 能力持久化在 `TeachingState.capability`/`capability_state` JSON。独立对话在等待中可继承原能力和待办动作。已验证演算输入存于同一会话，供后续按需引用。
@@ -110,8 +110,10 @@
 - `GET /api/learning/examples/random?section_code=&method=&algorithm=&capability=&exclude=&seed=`：随机预置示例，含 `example_id`、参数、图示、难度；练习响应不含预期答案。
 - `GET /api/learning/examples`：只读示例目录。
 - `POST /api/learning/examples/validate`：`GraphSpec`/`TreeSpec`/`LinearSpec`/`ArraySpec`/`WeightSpec`/`StringSpec` 语义校验，返回工具参数或错误；不执行演算。
-- `backend/tools/check_visual_input_coverage.py`：47 小节/26 方法输入审计；当前 41 小节有输入、6 个小节只读、26 方法均登记、0 缺口。
+- `backend/tools/check_visual_input_coverage.py` 检查学习方法的输入类型与固定演示路径。当前登记 47 小节、26 种方法，其中 42 小节有输入类型、5 小节只读。
 - 示例池在 `backend/app/services/learning_examples/catalog.py`，读取时用 `simulate_example` 严格复算；坏示例不进入课堂。
+- 工作台“添加图或表”打开绘图画布。图和二叉树编辑节点与连线，数组和链表拖动卡片调整顺序，栈与两种队列拖入操作卡片，哈夫曼可合并权值，KMP 可排列字符并拖动模式串对齐。各画布保留当前会话的临时草稿，通过 `VisualSpec` 提交语义数据。支持即时出题的画布包括 BFS、栈、普通队列、循环队列和哈夫曼。
+- `LinearSpec.structure=queue` 转为 `simulate_example(algorithm=queue, operations=…)`，按 FIFO 回放。单链表传 `list_values` 并逐节点回放。KMP 传 `text` 和 `pattern`，按下标从 0 开始、`next[0]=-1` 复算，返回比较位置、对齐偏移及首个命中下标。画布拖动位置与 KMP 手动对齐偏移属于前端草稿。
 
 ## 7. diagnose / plan / review / task
 
@@ -182,3 +184,17 @@
 - 在线查询仅将已登记的课程词发送给公开搜索端点。目录外结果只返回指向原站的链接和标题。正文读取或入库、站内带练与正式验证分别判断权限。
 
 逐条来源和实测范围见[核对清单](../audits/工作台外部资料逐条核对-2026-11-24.md)及[验收](../verification/工作台在线资料与开放题反馈验收-2026-11-24.md)。
+
+## 2026-11-28 主动外部检索和通用算法过程
+
+- 对话里直接索要资料走 `find_reference` 的 `online=expand`。服务端归一化当前问题及对话主题，保留已登记的公开算法变体术语。外部检索只发送公共词，OpenDSA 与维基百科可免密钥发现来源，配置 Brave 后增加站点搜索。已登记专题和在线发现的原站合并去重，`online_status` 增加 `disabled` 和 `no_topic`。独立验证期间沿用出站限制。结果仅提供原站入口。
+- 阅读活动沿用 `content.reading_guide`，新增可选 `reference_query`（`topic`、`section`）和 `references`。阅读卡显示专题链接，在线按钮用原回合接口搜索当前小节。阅读定位标识仍从原教材和演示数据派生。
+- 对话输入区的「在线找资料」通过同一回合接口提交显式 `find_reference`。结果以来源、阅读提示和原文入口显示在当前对话。搜索使用独立输入，现有对话草稿和正在等待的回答可继续使用。
+- `simulate_example` 和数组画布的 `quick_partition` 新增 `partition_scheme=swap`。具体约定为把枢轴移到首位、右指针先扫、交换两端错位元素，最后将枢轴交换到相遇位置。正式快排挖坑法题目沿用原判定。
+- `demo` 内部增加 `demonstrate_process`。产物为 `draft`，包含 `title`、`example` 和 2～12 个 `steps`。每步含 `title`、`detail` 和可选 `state`。状态项含 `label`、`items` 及零起点 `highlight`。前端逐帧显示状态。服务端校验结构、数量和下标。该产物供教学示意，算法状态未经程序复算，独立作答与只提示场景禁用。
+
+### 共用主题与原题参数
+
+- 资料检索、演示和带练从 `learning_tool_topics` 识别方法，优先使用学生原话中的具体方法。路由 Agent 可在原 `actions[].method` 字段补候选方法，后端只接收目录内有效 ID，并核对已有小节。
+- 已知主题依原端口在线搜索。主题词缺失时，中文阅读请求可下载固定的 OI Wiki 公开导航，在后端本地匹配标题。下载 URL 固定，缓存一小时，学生查询和附件不发往索引站点。识别出的条目只提供原站入口，复用来源准入和查重。
+- 文字图边支持单个大写拉丁字母或汉字，图演算保留原起点和边。二分查找的整数数组和目标值直接走 `simulate_example`。当前输入优先于历史算例。已有确定性演算识别到题面数据但参数不全时，用既有等待合同保存原话，补答后继续。允许学生明确选择改用示例。

@@ -9,7 +9,9 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-Vertex = Annotated[str, StringConstraints(pattern=r"^[A-Z]$")]
+from app.services.learning_example_algorithms import zero_based_kmp_next
+
+Vertex = Annotated[str, StringConstraints(pattern=r"^[A-Z\u3400-\u9fff]$")]
 Weight = Annotated[int, Field(strict=True, ge=1, le=99)]
 
 
@@ -94,7 +96,7 @@ class ArraySpec(VisualBase):
     algorithm: Literal["quick_partition", "binary_search"] = "quick_partition"
     values: list[int] = Field(min_length=2, max_length=12)
     pivot_index: int = Field(default=0, ge=0, le=11)
-    partition_scheme: Literal["pit", "lomuto"] = "pit"
+    partition_scheme: Literal["pit", "swap", "lomuto"] = "pit"
     target: int | None = Field(default=None, ge=-99, le=99)
 
     @model_validator(mode="after")
@@ -180,24 +182,8 @@ def _graph_arguments(spec: GraphSpec) -> dict[str, Any]:
     }
 
 
-def _kmp_next(pattern: str) -> list[int]:
-    """教材口径 next 数组：next[0] = -1，模式串本身为数据，不调用模型。"""
-    if not pattern:
-        return []
-    next_array = [-1] * len(pattern)
-    i, j = 0, -1
-    while i < len(pattern) - 1:
-        if j == -1 or pattern[i] == pattern[j]:
-            i += 1
-            j += 1
-            next_array[i] = j
-        else:
-            j = next_array[j]
-    return next_array
-
-
 def validate_visual_spec(spec: BaseModel) -> VisualValidationResult:
-    """把可视化输入转换为工具参数；字符串/KMP 只返回只读预览。"""
+    """把可视化输入转换为确定性工具参数。"""
     try:
         if isinstance(spec, GraphSpec):
             arguments = _graph_arguments(spec)
@@ -220,7 +206,14 @@ def validate_visual_spec(spec: BaseModel) -> VisualValidationResult:
             if spec.structure == "linked_list":
                 return VisualValidationResult(
                     ok=True, kind="linear", algorithm="linked_list",
+                    arguments={"algorithm": "linked_list", "list_values": spec.values, "mode": "demonstrate"},
                     preview={"values": spec.values, "display": " → ".join(spec.values) + " → NULL"},
+                )
+            if spec.structure == "queue":
+                return VisualValidationResult(
+                    ok=True, kind="linear", algorithm="queue",
+                    arguments={"algorithm": "queue", "operations": spec.operations, "mode": "demonstrate"},
+                    preview={"operations": spec.operations},
                 )
             if spec.structure == "circular_queue":
                 return VisualValidationResult(
@@ -231,8 +224,11 @@ def validate_visual_spec(spec: BaseModel) -> VisualValidationResult:
                 )
             return VisualValidationResult(
                 ok=True, kind="linear", algorithm="stack",
-                arguments={"algorithm": "stack", "stack_operations": spec.operations,
-                           "mode": "demonstrate"},
+                arguments={
+                    "algorithm": "stack",
+                    "stack_operations": ["pop" if item is None else item for item in spec.operations],
+                    "mode": "demonstrate",
+                },
                 preview={"operations": spec.operations},
             )
         if isinstance(spec, ArraySpec):
@@ -254,11 +250,12 @@ def validate_visual_spec(spec: BaseModel) -> VisualValidationResult:
                 preview={"weights": spec.weights},
             )
         if isinstance(spec, StringSpec):
-            next_array = spec.next_array or _kmp_next(spec.pattern or spec.text)
+            pattern = spec.pattern or spec.text
+            next_array = spec.next_array or zero_based_kmp_next(pattern)
             return VisualValidationResult(
                 ok=True, kind="string", algorithm="kmp_next",
-                preview={"text": spec.text, "pattern": spec.pattern, "next": next_array,
-                         "read_only": True},
+                arguments={"algorithm": "kmp_next", "text": spec.text, "pattern": pattern, "mode": "demonstrate"},
+                preview={"text": spec.text, "pattern": spec.pattern, "next": next_array},
             )
     except ValueError as exc:
         return VisualValidationResult(ok=False, kind=getattr(spec, "kind", "unknown"),
@@ -270,9 +267,9 @@ def coverage_manifest() -> list[dict[str, Any]]:
     """47 小节/26 方法覆盖审计使用的输入原语清单。"""
     return [
         {"kind": "graph", "label": "节点-边画布", "algorithms": ["bfs", "dfs", "prim", "topological", "critical_path", "shortest_path"]},
-        {"kind": "tree", "label": "树画布/节点表", "algorithms": ["tree_traversal", "tree_inorder"]},
-        {"kind": "linear", "label": "槽位/链表编辑器", "algorithms": ["stack", "queue", "circular_queue", "linked_list"]},
-        {"kind": "array", "label": "数组/表格编辑器", "algorithms": ["quick_partition", "binary_search"]},
-        {"kind": "weights", "label": "权值参数表单", "algorithms": ["huffman"]},
-        {"kind": "string", "label": "字符串/next 数组表格", "algorithms": ["kmp_next"]},
+        {"kind": "tree", "label": "二叉树画布", "algorithms": ["tree_traversal", "tree_inorder"]},
+        {"kind": "linear", "label": "操作卡片与链表画布", "algorithms": ["stack", "queue", "circular_queue", "linked_list"]},
+        {"kind": "array", "label": "数组画布", "algorithms": ["quick_partition", "binary_search"]},
+        {"kind": "weights", "label": "哈夫曼权值画布", "algorithms": ["huffman"]},
+        {"kind": "string", "label": "字符串对齐画布", "algorithms": ["kmp_next"]},
     ]

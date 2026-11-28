@@ -27,7 +27,7 @@ from app.services.learning_memory import read_learning_history
 from app.services.learning_memory.trace_memory import session_summary
 from app.services.learning_materials import MaterialQuoteInput, read_chat_material, verify_quotes
 from app.services.learning_reference_search import discoverable_link
-from app.services.learning_online_search import discover, public_query
+from app.services.learning_online_search import discover, discover_by_public_title, public_query
 from app.services.learning_open_review import OpenReviewInput, open_review
 from app.services.learning_public_resources import public_exercise_collections
 from app.services.learning_method_visuals import build_visualization
@@ -54,6 +54,7 @@ from app.services.teaching_runtime.contracts import (
     ToolScope,
 )
 from app.services.teaching_runtime.executor import ToolAdapter, ToolExecutor
+from app.services.learning_process_demo import ProcessDemo
 
 
 class FindReferenceInput(BaseModel):
@@ -91,7 +92,7 @@ class FindReferenceOutput(BaseModel):
 
     sources: list[ReferenceSource] = Field(default_factory=list)
     clarification: str | None = None
-    online_status: Literal["searched", "empty", "unavailable"] | None = None
+    online_status: Literal["searched", "empty", "unavailable", "disabled", "no_topic"] | None = None
 
 
 class LearningEvidenceInput(BaseModel):
@@ -419,24 +420,30 @@ class ExistingStudyPlanPort:
 
 class FindReferenceAdapter:
     async def __call__(self, args: FindReferenceInput, ctx: ToolContext) -> dict[str, Any]:
+        topic = public_query(args.query, args.section_code) if args.online != "never" else ""
         if args.kind == "exercise":
             if ctx.independent_check_active:
                 return {"sources": [], "clarification": "独立验证期间暂不查外部练习。"}
             result = {"sources": public_exercise_collections(args.section_code or "")}
         else:
             result = find_reference(ReferenceInput(query=args.query, section_code=args.section_code))
+            if topic and not result["sources"]:
+                result = find_reference(ReferenceInput(query=topic, section_code=args.section_code))
         language = ("英文" if re.search(r"英文|英语", args.query) else
                     "中文" if re.search(r"中文|汉语", args.query) else None)
         local = [row for row in result["sources"] if not language or row.get("language") == language]
         result = {**result, "sources": local}
         if (args.online == "never" or ctx.independent_check_active
-                or not settings.TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED
                 or args.online == "fallback" and any(row.get("kind", "topic") == "topic" for row in local)):
             return result
-        topic = public_query(args.query, args.section_code)
-        if not topic:
-            return result
-        links, status = await discover(topic, language or "中文", args.kind, allow_other_language=language is None)
+        if not settings.TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED:
+            return {**result, "online_status": "disabled"}
+        if topic:
+            links, status = await discover(topic, language or "中文", args.kind, allow_other_language=language is None)
+        elif args.kind == "reading" and language != "英文":
+            links, status = await discover_by_public_title(args.query)
+        else:
+            return {**result, "online_status": "no_topic"}
         if links:
             known = {row["url"] for row in local}
             online = []
@@ -444,7 +451,11 @@ class FindReferenceAdapter:
                 if row["url"] not in known and discoverable_link(row["url"]):
                     online.append(row)
                     known.add(row["url"])
-            return {"sources": local[:3] + online[:3], "online_status": status}
+            curated = [row for row in local if row.get("kind") == "topic"]
+            directories = [row for row in local if row.get("kind") != "topic"]
+            head = curated[:3] + online[:3]
+            return {"sources": head + (curated[3:] + directories)[:6 - len(head)],
+                    "online_status": status}
         return {**result, "online_status": status}
 
 
@@ -517,6 +528,10 @@ class SimulateExampleAdapter:
         return simulate_example(args)
 
 
+async def present_process(args: ProcessDemo, ctx: ToolContext) -> dict[str, Any]:
+    return args.model_dump(mode="json")
+
+
 class CompareTraceAdapter:
     async def __call__(self, args: TraceInput, ctx: ToolContext) -> dict[str, Any]:
         # P4 的 BFS 检查点按“起点入队=1、每次扩展=下一步”的节点口径；
@@ -579,7 +594,7 @@ FIND_EXERCISE = ToolDefinition(
 SIMULATE_EXAMPLE = ToolDefinition(
     name="simulate_example",
     version="1.0.0",
-    description="确定性演算哈夫曼、BFS、DFS、Prim、拓扑排序、关键路径、循环队列、栈、快排划分、二叉树遍历、折半查找或最短路径；只读、不计分。",
+    description="确定性演算图、二叉树、栈、普通队列、循环队列、单链表、数组、哈夫曼和 KMP 匹配；只读、不计分。",
     scope=ToolScope.PUBLIC_CATALOG,
     input_model=ExampleInput,
     output_model=ExampleOutput,
@@ -598,6 +613,18 @@ DEMONSTRATE_METHOD = ToolDefinition(
     read_only=True,
     guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
     timeout_seconds=8.0,
+)
+
+DEMONSTRATE_PROCESS = ToolDefinition(
+    name="demonstrate_process",
+    version="1.0.0",
+    description="将结构化算法步骤和状态渲染成可逐步浏览的生成示意。",
+    scope=ToolScope.PUBLIC_CATALOG,
+    input_model=ProcessDemo,
+    output_model=ProcessDemo,
+    read_only=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=3.0,
 )
 
 ANALYZE_QUANTITATIVE = ToolDefinition(
@@ -766,6 +793,7 @@ def build_readonly_executor(
         FIND_EXERCISE.name: (FIND_EXERCISE, FindExerciseAdapter()),
         SIMULATE_EXAMPLE.name: (SIMULATE_EXAMPLE, SimulateExampleAdapter()),
         DEMONSTRATE_METHOD.name: (DEMONSTRATE_METHOD, DemonstrateMethodAdapter()),
+        DEMONSTRATE_PROCESS.name: (DEMONSTRATE_PROCESS, present_process),
         ANALYZE_QUANTITATIVE.name: (ANALYZE_QUANTITATIVE, QuantitativeAdapter()),
         COMPARE_TRACE.name: (COMPARE_TRACE, CompareTraceAdapter()),
         READ_LEARNING_EVIDENCE.name: (READ_LEARNING_EVIDENCE, LearningEvidenceAdapter(evidence_port)),

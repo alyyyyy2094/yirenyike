@@ -49,6 +49,10 @@ POLICIES: dict[str, ActionPolicy] = {
         "demonstrate_method", True, False, False, False, False, False,
         "独立验证期间不展示可能相近的完整例题。",
     ),
+    "demonstrate_process": ActionPolicy(
+        "demonstrate_process", True, False, False, False, False, False,
+        "生成的完整演示不用于独立验证。",
+    ),
     "analyze_quantitative": ActionPolicy(
         "analyze_quantitative", True, False, False, False, False, False,
         "计算结果可直接给出数值，独立验证期间关闭。",

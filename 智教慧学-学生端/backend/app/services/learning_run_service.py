@@ -28,10 +28,13 @@ from app.services.learning_inorder_recall import exposed_review_resources
 from app.services.learning_topics import topic, policy_for, required_checks, variant
 from app.services.learning_tool_access import require_answer_tool_access
 from app.services.learning_evidence import planning_facts
-from app.services.learning_general_resources import exposed_rule_variants, focused_verification_resources, prepare_general
+from app.services.learning_general_resources import (exposed_rule_variants, focused_verification_resources,
+                                                     prepare_general, replacement_rule_resource,
+                                                     reserved_verification_variants)
 from app.services.learning_practice_warmups import practice_warmup
 from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS
 from app.services.learning_two_evidence import check_forms, evidence_of, review_after_miss, variant_practice
+from app.services.learning_verification_rules import exposed_checkpoint_structure
 from app.services.learning_reading_guide import reading_body, reading_guide, repair_reading_focus
 from app.services.learning_external_exercises import publish_exercise, queue_deviation
 from app.services.learning_focus_guides import current_study_links, study_review_point
@@ -306,6 +309,7 @@ class LearningRunService:
                     planning_mode=(run.planning_input or {}).get("planning_mode", "rules" if self._is_general(run) else "agent"),
                     agent_budget=budget, decisions=decisions, id=run.id, course_id=run.course_id, goal=run.goal, scope=run.scope, minutes=run.minutes,
                     version=run.version, status=run.status, phase=run.phase, gaps=run.gaps,
+                    can_resume_verification=bool(self._missing_verification(run, activities, resources)),
                     created_at=run.created_at.isoformat(), updated_at=run.updated_at.isoformat(),
                     proposal=dict(decision_id=run.proposal["decision_id"], goal_summary=run.proposal["goal_summary"],
                                   activities=[dict(mode=a["mode"], title=next((r.title for r in resources.values() if r.id == a["candidate_id"]), "已审核资源"))
@@ -873,7 +877,9 @@ class LearningRunService:
             total += resource.estimated_minutes
             if step.get("mode") == "independent_check":
                 exposure = await db.get(LearningExposure, (run.stu_id, resource.id))
-                if exposure or not variant(resource) or variant(resource) in shapes or variant(resource) in seen_variants:
+                if (exposure or not variant(resource) or variant(resource) in shapes
+                        or variant(resource) in seen_variants
+                        or exposed_checkpoint_structure(resource.content.get("source"), seen_variants)):
                     raise HTTPException(409, "通用验证题已见、用过帮助或变式重复")
                 shapes.add(variant(resource))
         if total > run.minutes and not (run.planning_input or {}).get("confirmed_goal"):
@@ -908,10 +914,26 @@ class LearningRunService:
             run.status, run.phase = "active", "activities"
         elif body.action == "pause" and run.status == "active":
             run.status = "paused"
+        elif body.action == "suspend_for_chat" and run.status in ("active", "paused"):
+            current = await self._current(db, run)
+            if current is not None and current.mode == "independent_check":
+                attempt = await db.scalar(select(LearningAttempt).where(
+                    LearningAttempt.activity_id == current.id, LearningAttempt.stu_id == student,
+                    LearningAttempt.status == "open",
+                ).with_for_update())
+                if attempt is not None:
+                    current.status = attempt.status = "replaced"
+                    await self._replacement(db, run, current)
+            run.status = "paused"
         elif body.action == "resume" and run.status == "paused":
             await self._catalog(db, run)
             run.status = "active"
             await self._advance(db, run)
+            if run.status == "blocked":
+                await self._resume_verification(db, run)
+        elif body.action == "resume" and run.status == "blocked" and run.phase == "needs_resources":
+            if not await self._resume_verification(db, run):
+                raise HTTPException(409, "当前任务状态不允许此操作")
         elif body.action == "end" and run.status not in ("completed", "ended"):
             run.status, run.phase = "ended", "ended_by_student"
         elif body.action == "replan" and run.status in ("blocked", "awaiting_confirmation", "planning"):
@@ -966,11 +988,14 @@ class LearningRunService:
             from app.services.learning_goal_capabilities import FOCUS_BY_ID
             planning = run.planning_input or {}
             scoped_rule = (planning.get("goal_capability") or {}).get("capability_id")
-            cross_mode_seen = (activity.mode == "independent_check"
-                               and (planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID
-                                    or policy_for(run).get("capability_id") in CAPABILITY_METHODS)
-                               and variant(resource) in await exposed_rule_variants(
-                                   db, student, run.course_id, except_activity=activity.id))
+            cross_mode_seen = False
+            if activity.mode == "independent_check" and (
+                planning.get("general_method") or planning.get("study_points") or scoped_rule in FOCUS_BY_ID
+                or policy_for(run).get("capability_id") in CAPABILITY_METHODS
+            ):
+                seen = await exposed_rule_variants(db, student, run.course_id, except_activity=activity.id)
+                cross_mode_seen = (variant(resource) in seen
+                                   or exposed_checkpoint_structure(resource.content.get("source"), seen))
             review_seen = resource.id in await exposed_review_resources(db, student, run.course_id)
             if activity.mode == "independent_check" and (review_seen or cross_mode_seen or (exposure and exposure.activity_id != activity.id)):
                 activity.status = "replaced"
@@ -1496,15 +1521,56 @@ class LearningRunService:
             # 答案/判分已在前一事务保存；本事务所有效果一起回滚，恢复不重新判分。
             await db.rollback()
 
+    @staticmethod
+    def _verification_form(resource):
+        return ((evidence_of(resource.content) or {}).get("form")
+                or (resource.content.get("quick_partition_verification") or {}).get("form"))
+
+    def _missing_verification(self, run, activities, resources):
+        planning = run.planning_input or {}
+        if (run.status != "blocked" or run.phase != "needs_resources" or not planning.get("target")
+                or any(row.status in ("pending", "in_progress") for row in activities)):
+            return []
+        passed = [row for row in activities if row.mode == "independent_check" and row.status == "completed"]
+        remaining = required_checks(run) - len(passed)
+        if remaining <= 0:
+            return []
+        covered = {self._verification_form(resources[row.resource_id]) for row in passed if row.resource_id in resources}
+        missing = []
+        for row in reversed(activities):
+            resource = resources.get(row.resource_id)
+            if (row.mode != "independent_check" or row.status != "replaced" or resource is None
+                    or not (resource.content.get("source") or {}).get("rule_id")):
+                continue
+            form = self._verification_form(resource)
+            if form and form in covered:
+                continue
+            missing.append(row)
+            if form:
+                covered.add(form)
+            if len(missing) >= remaining:
+                break
+        return missing
+
+    async def _resume_verification(self, db, run):
+        resources = {row.id: row for row in await self._run_resources(db, run)} if (run.planning_input or {}).get("target") else {}
+        missing = self._missing_verification(run, await self._activities(db, run), resources)
+        if not missing:
+            return False
+        await self._catalog(db, run)
+        run.gaps = []
+        for activity in missing:
+            await self._replacement(db, run, activity)
+        if await self._current(db, run) is not None:
+            run.status, run.phase = "active", "activities"
+        return True
+
     async def _replacement(self, db, run, failed):
         activities = await self._activities(db, run)
         used = {a.resource_id for a in activities}
         resources = await self._run_resources(db, run)
         failed_resource = next((resource for resource in resources if resource.id == failed.resource_id), None)
-        def resource_form(resource):
-            return ((evidence_of(resource.content) or {}).get("form")
-                    or (resource.content.get("quick_partition_verification") or {}).get("form"))
-        check_form = resource_form(failed_resource) if failed_resource is not None else None
+        check_form = self._verification_form(failed_resource) if failed_resource is not None else None
         used_shapes = {variant(r) for r in resources if r.id in used}
         exposed = set((await db.execute(select(LearningExposure.resource_id).where(LearningExposure.stu_id == run.stu_id,
                     LearningExposure.resource_id.in_([r.id for r in resources])))).scalars().all())
@@ -1515,12 +1581,23 @@ class LearningRunService:
                          or policy_for(run).get("capability_id") in CAPABILITY_METHODS else set())
         replacement = next((r for r in resources if "independent_check" in r.modes and r.id not in used | exposed
                             and variant(r) and variant(r) not in used_shapes | seen_variants
-                            and (resource_form(r) == check_form if check_form else True)
+                            and not exposed_checkpoint_structure(r.content.get("source"), seen_variants)
+                            and (self._verification_form(r) == check_form if check_form else True)
                             and r.content.get("checkpoint_skill") == planning.get("checkpoint_check_skill")), None)
         if replacement and (run.planning_input or {}).get("confirmed_goal"):
             by_id = {row.id: row for row in resources}
             if any(activity.resource_id not in by_id for activity in activities):
                 replacement = None
+        if replacement is None and failed_resource is not None and planning.get("target"):
+            excluded = await exposed_rule_variants(db, run.stu_id, run.course_id, include_pilot_shapes=True)
+            excluded.update(await reserved_verification_variants(db, run.stu_id, run.course_id, include_pilot_shapes=True))
+            excluded.update(value for value in used_shapes if value)
+            course = await self._course(db, run.stu_id, run.course_id)
+            replacement = await replacement_rule_resource(db, course, run, failed_resource, check_form, excluded)
+            if replacement is not None and "bound_resources" in planning:
+                run.planning_input = {**planning, "bound_resources": {
+                    **planning["bound_resources"], replacement.id: replacement.version,
+                }}
         if replacement:
             await self._validate_bound_resource(db, run, replacement)
         if replacement:

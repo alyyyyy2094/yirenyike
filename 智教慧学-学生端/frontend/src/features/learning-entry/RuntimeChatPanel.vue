@@ -30,11 +30,9 @@ import { useDocumentLimits } from '@/composables/useDocumentLimits'
 import type { MethodDetail } from '@/api/learningMethods'
 import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vue'
 import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
+import ProcessVisual from '@/features/learning-runs/ProcessVisual.vue'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
-import LinkedListVisual from '@/features/learning-runs/LinkedListVisual.vue'
-import GraphCanvas from '@/features/learning-runs/GraphCanvas.vue'
-import TreeCanvas from '@/features/learning-runs/TreeCanvas.vue'
-import StructureTableEditor from '@/features/learning-runs/StructureTableEditor.vue'
+import StructureCanvasDialog from './StructureCanvasDialog.vue'
 import type { VisualSpec } from '@/api/learningExamples'
 import MasteryStageView from '@/features/learning-runs/MasteryStageView.vue'
 import RuntimeWaitCard from './RuntimeWaitCard.vue'
@@ -45,10 +43,8 @@ import { accountStorageKey, accountStudentId } from '@/utils/accountSession'
 import { formatUtcDateTime } from '@/utils/datetime'
 import { useAuthStore } from '@/stores/auth'
 import LearningHistoryPanel from './LearningHistoryPanel.vue'
-import ManualExampleForm from './ManualExampleForm.vue'
 import ConversationHistoryDialog from './ConversationHistoryDialog.vue'
 import SrlReflectionCard from '@/features/study-plan/SrlReflectionCard.vue'
-import { manualAlgorithmLabel, manualAlgorithmOptions, type ManualExamplePayload } from './manualExample'
 import {
   readRuntimeTaskMode,
   resolveRuntimeTaskMode,
@@ -59,6 +55,7 @@ import {
 const props = defineProps<{
   courseId: number | null
   taskContext?: RuntimeTaskContext | null
+  suspendTask?: () => Promise<boolean>
   canStartGoal?: boolean
   /** 页面打开时就带着任务参数：首次加载按恢复处理，不当作主动进入新任务。 */
   initialTaskRequested?: boolean
@@ -78,7 +75,6 @@ interface ChatMessage {
   at: string
   meta?: string
   tools?: RuntimeToolResult[]
-  linkedList?: string[] | null
   activity?: RuntimeActivity[]
   tokens?: number
   offerBfsVerification?: boolean
@@ -120,6 +116,8 @@ let pendingRequest: { key: string; id: string } | null = null
 let waitRevision: number | undefined
 const draft = ref('')
 const composer = ref<HTMLTextAreaElement>()
+const referenceSearch = ref<HTMLDetailsElement>()
+const referenceQuery = ref('')
 const reflectionEntry = ref<HTMLDetailsElement>()
 const readingQuote = ref<(RuntimeReadingFocus & { runId: string; label: string }) | null>(null)
 const taskContextEnabled = ref(false)
@@ -144,6 +142,25 @@ function setTaskContextEnabled(enabled: boolean, persist = true) {
   taskModeRevision += 1
   if (persist) persistTaskMode(next)
   emitTaskMode(next)
+}
+
+const switchingTaskMode = ref(false)
+async function toggleTaskMode() {
+  if (busy.value || historyBusy.value || switchingTaskMode.value) return
+  if (!taskContextEnabled.value) {
+    setTaskContextEnabled(true)
+    return
+  }
+  const scope = scopeVersion
+  switchingTaskMode.value = true
+  try {
+    if (props.suspendTask && !await props.suspendTask()) return
+    if (scope !== scopeVersion) return
+    parkTaskWait()
+    setTaskContextEnabled(false)
+  } finally {
+    switchingTaskMode.value = false
+  }
 }
 
 function closeReflection() {
@@ -198,7 +215,8 @@ const waitOptions = ref<RuntimeWaitOption[]>([])
 const waitAllowFreeText = ref(true)
 const waitFreeTextLabel = ref('以上都不合适，自己说')
 const activeWaitSnapshot = ref<RuntimeTurnSnapshot | null>(null)
-const canvasTab = ref<'graph' | 'tree' | 'structure'>('graph')
+const canvasDialog = ref<InstanceType<typeof StructureCanvasDialog>>()
+const canvasDraftKey = ref(0)
 const liveReply = ref<{ text: string; steps: RuntimeActivity[] } | null>(null)
 const lastStrategy = ref('')
 const log = ref<HTMLElement | null>(null)
@@ -211,7 +229,37 @@ function quoteReading(activityId: string, focusId: string, label: string) {
   void nextTick(() => composer.value?.focus())
 }
 
-defineExpose({ quoteReading })
+async function findPublicReferences(topic: string, section?: string) {
+  const query = topic.trim().slice(0, 120)
+  if (!query || materialBusy.value) return false
+  const expectedScope = scopeVersion
+  const found = await runCommand({
+    kind: 'find_reference',
+    arguments: { query, online: 'expand', ...(section ? { section_code: section } : {}) },
+  }, `在线查找「${query}」的资料`, false, null, 'tutor')
+  if (!found) return false
+  await nextTick()
+  if (expectedScope !== scopeVersion) return false
+  const viewport = scrollViewport()
+  const reply = log.value?.querySelector('article:last-of-type')
+  if (viewport && reply) {
+    viewport.scrollTop += reply.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+  }
+  return true
+}
+
+async function submitReferenceSearch() {
+  if (await findPublicReferences(referenceQuery.value)) {
+    referenceQuery.value = ''
+    if (referenceSearch.value) referenceSearch.value.open = false
+  }
+}
+
+function findReadingReferences(topic: string, section: string) {
+  if (task.value?.activityMode === 'learn') return findPublicReferences(topic, section)
+}
+
+defineExpose({ quoteReading, findReadingReferences, enableTaskMode: () => setTaskContextEnabled(true) })
 const formalEnabled = ref(false)
 const formalPending = ref<RuntimeFormalAction | ''>('')
 const formalActions: Array<{ action: RuntimeFormalAction; label: string; needsAttempt: boolean }> = [
@@ -250,21 +298,6 @@ const submitReady = computed(() => {
   if (submitOptions.value.length) return !!submitChoice.value
   return !!submitText.value.trim()
 })
-async function runManual(payload: ManualExamplePayload) {
-  if (payload.linkedList) {
-    add(
-      'assistant',
-      `单链表：head → ${payload.linkedList.join(' → ')} → NULL`,
-      { meta: '手动绘图', linkedList: payload.linkedList },
-    )
-    return
-  }
-  if (!payload.arguments) return
-  await runCommand(
-    { kind: 'simulate_example', arguments: payload.arguments },
-    `手动演算：${manualAlgorithmLabel(payload.algorithm)}`,
-  )
-}
 
 
 
@@ -359,8 +392,13 @@ async function waitForTurn(turnId: string, expectedScope: number): Promise<Runti
   }
 }
 
+function canActivateWait(snapshot: RuntimeTurnSnapshot) {
+  const runId = snapshot.task_context?.run_id
+  return !runId || (task.value?.runId === runId && !['paused', 'completed', 'ended'].includes(task.value.status))
+}
+
 function activateWait(snapshot: RuntimeTurnSnapshot) {
-  if (snapshot.wait?.status !== 'open') return
+  if (snapshot.wait?.status !== 'open' || !canActivateWait(snapshot)) return
   activeWaitSnapshot.value = snapshot
   waitId.value = snapshot.wait.wait_id
   waitRevision = snapshot.revision
@@ -380,7 +418,20 @@ function pauseWait() {
   activeWaitSnapshot.value = null
 }
 
+function parkTaskWait() {
+  if (!activeWaitSnapshot.value?.task_context?.run_id) return
+  if (activeWaitSnapshot.value.wait?.kind !== 'approval') {
+    pauseWait()
+    return
+  }
+  waitId.value = ''
+  waitPrompt.value = ''
+  waitOptions.value = []
+  activeWaitSnapshot.value = null
+}
+
 function present(snapshot: RuntimeTurnSnapshot, activate = true, storedAt?: string | null) {
+  activate = activate && (!snapshot.wait || canActivateWait(snapshot))
   const reply = extractRuntimeReply(snapshot)
   if (activate) {
     capabilityState.value = snapshot.capability_state || {}
@@ -422,7 +473,7 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
                           visualSpec: Record<string, unknown> | null = null,
                           forcedCapability?: string, exampleId: string | null = null,
                           attachment?: RuntimeMaterial, quote?: NonNullable<typeof readingQuote.value>): Promise<boolean> {
-  if (busy.value || historyBusy.value) return false
+  if (busy.value || historyBusy.value || switchingTaskMode.value) return false
   if (!props.courseId) {
     error.value = '请先选择课程。'
     return false
@@ -432,11 +483,15 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     return false
   }
   const expectedScope = scopeVersion
+  const referenceLookup = command.kind === 'find_reference'
+  const keepWait = Boolean(quote) || referenceLookup
   error.value = ''
   busy.value = true
   try {
+    if (!taskContextEnabled.value && props.suspendTask && !await props.suspendTask()) return false
+    if (expectedScope !== scopeVersion) return false
     if (!conversation.value || conversation.value === legacy.value) {
-      await startConversation(expectedScope)
+      await startConversation(expectedScope, referenceLookup)
       if (attachment && expectedScope === scopeVersion) material.value = { ...attachment }
       if (quote && expectedScope === scopeVersion) readingQuote.value = quote
     }
@@ -464,7 +519,7 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     if (expectedScope !== scopeVersion) return false
     pendingRequest = null
     conversationRevision.value = accepted.revision
-    if (!quote) {
+    if (!keepWait) {
       waitId.value = ''
       waitPrompt.value = ''
       waitOptions.value = []
@@ -478,9 +533,9 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     }
     const snapshot = await waitForTurn(accepted.turn_id, expectedScope)
     if (expectedScope !== scopeVersion) return false
-    present(snapshot, !(quote && waitId.value))
+    present(snapshot, !(keepWait && waitId.value))
     void loadConversations()
-    return !error.value
+    return !error.value && (!referenceLookup || snapshot.status === 'finished')
   } catch (exc) {
     await handleSubmissionError(exc, expectedScope)
     return false
@@ -491,7 +546,8 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
 
 async function send() {
   const content = draft.value.trim()
-  if (!content || historyBusy.value || materialBusy.value) return
+  if (!content || historyBusy.value || materialBusy.value || switchingTaskMode.value) return
+  if (activeWaitSnapshot.value && !canActivateWait(activeWaitSnapshot.value)) parkTaskWait()
   if (activeReadingQuote.value) {
     await runCommand({ kind: 'auto', arguments: {} }, content, true, null, 'tutor', null, undefined, activeReadingQuote.value)
     return
@@ -601,7 +657,6 @@ function composerEnter(event: KeyboardEvent) {
 
 async function runVisual(payload: {
   spec: VisualSpec
-  arguments: Record<string, unknown>
   mode: 'practice' | 'demo'
 }) {
   const label = payload.mode === 'practice' ? '用画布数据出一道题' : '用画布数据演示'
@@ -695,7 +750,7 @@ async function resumeWait(payload?: { selectedOption: string | null; answer: str
   }
 }
 
-function reset() {
+function reset(keepComposer = false) {
   messages.value = []
   error.value = ''
   waitId.value = ''
@@ -708,11 +763,15 @@ function reset() {
   activeTurn.value = null
   activeExecution.value = null
   pendingRequest = null
-  material.value = null
-  readingQuote.value = null
-  pdfSelection.value = null
-  materialStatus.value = ''
-  materialBusy.value = false
+  if (!keepComposer) {
+    referenceQuery.value = ''
+    if (referenceSearch.value) referenceSearch.value.open = false
+    material.value = null
+    readingQuote.value = null
+    pdfSelection.value = null
+    materialStatus.value = ''
+    materialBusy.value = false
+  }
   liveReply.value = null
   formalPending.value = ''
   capabilityState.value = {}
@@ -767,11 +826,11 @@ function openStoredConversation(id: string) {
   if (id !== conversation.value) selectConversation(id)
 }
 
-async function startConversation(expectedScope: number) {
+async function startConversation(expectedScope: number, keepComposer = false) {
   if (!props.courseId) return
   const row = await teachingRuntimeApi.createConversation(props.courseId)
   if (expectedScope !== scopeVersion) return
-  reset()
+  reset(keepComposer)
   conversation.value = row.id
   latestTurnRunId = null
   conversationInfo.value = row
@@ -791,6 +850,7 @@ async function newConversation() {
   try {
     await startConversation(expectedScope)
     if (expectedScope === scopeVersion) {
+      canvasDraftKey.value += 1
       // 新对话默认普通模式，不继承当前正式任务的 run_id/section_uid。
       setTaskContextEnabled(false)
       readingQuote.value = null
@@ -864,6 +924,10 @@ async function loadHistory(older = false, restoreLast = false) {
     if (expectedScope !== scopeVersion) return
     const anchor = older ? log.value?.querySelector('.runtime-chat-message') : null
     const oldTop = anchor?.getBoundingClientRect().top
+    if (!older) {
+      latestTurnRunId = rows[0]?.snapshot?.task_context?.run_id ?? null
+      if (modeAtStart === taskModeRevision) restoreTaskMode(latestTurnRunId)
+    }
     const latest = restoreMessages(rows, older)
     historyCursor.value = rows.length === 20 ? rows[rows.length - 1].revision : undefined
     if (anchor && oldTop !== undefined) {
@@ -874,15 +938,13 @@ async function loadHistory(older = false, restoreLast = false) {
       }
     }
     if (!older) {
-      latestTurnRunId = latest?.task_context?.run_id ?? null
-      if (modeAtStart === taskModeRevision) restoreTaskMode(latestTurnRunId)
       const context = latest?.task_context
       if (context?.run_id && context.reading_focus) {
         const { activity_id, focus_id, label } = context.reading_focus
         readingQuote.value = { runId: context.run_id, activity_id, focus_id, label }
       }
       conversationRevision.value = Math.max(conversationRevision.value ?? 0, rows[0]?.revision ?? 0)
-      if (latest && isPending(latest) && !selectedConversation.value?.archived_at) {
+      if (latest && isPending(latest) && canActivateWait(latest) && !selectedConversation.value?.archived_at) {
         busy.value = true
         const settled = await waitForTurn(latest.turn_id, expectedScope)
         if (expectedScope === scopeVersion) present(settled)
@@ -906,6 +968,7 @@ async function loadHistory(older = false, restoreLast = false) {
 
 function selectConversation(id: string, restoreLast = false) {
   scopeVersion += 1
+  if (id !== conversation.value) canvasDraftKey.value += 1
   currentStream?.abort()
   reset()
   busy.value = false
@@ -1107,8 +1170,9 @@ watch(() => props.taskContext?.attemptId, () => {
           type="button"
           class="runtime-chat-icon"
           :aria-pressed="taskContextEnabled"
-          :title="taskContextEnabled ? '当前消息带任务上下文；点击切换普通对话' : '当前是普通对话；有进行中任务，可点击切回任务模式'"
-          @click="setTaskContextEnabled(!taskContextEnabled)"
+          :disabled="busy || historyBusy || switchingTaskMode"
+          :title="taskContextEnabled ? '切到普通对话，暂停任务并保留已保存的进度' : '切回任务模式，查看当前任务'"
+          @click="toggleTaskMode"
         >{{ taskContextEnabled ? '任务模式' : '普通模式' }}</button>
         <button type="button" class="runtime-chat-icon" :disabled="!courseId" @click="newConversation">新对话</button>
         <button v-if="activeExecution" type="button" class="runtime-chat-icon" @click="cancelActive">停止</button>
@@ -1150,22 +1214,25 @@ watch(() => props.taskContext?.attemptId, () => {
           <small v-if="item.meta">{{ item.meta }}</small>
           <button v-if="item.offerBfsVerification && canStartGoal" type="button" class="runtime-chat-icon"
             @click="emit('verifyBfs')">去做正式验证</button>
-          <button v-if="item.suspendedWait && item.suspendedWait.wait?.wait_id !== waitId"
+          <button v-if="item.suspendedWait && canActivateWait(item.suspendedWait) && item.suspendedWait.wait?.wait_id !== waitId"
             type="button" class="runtime-chat-icon" :disabled="busy || !!waitId || !!selectedConversation?.archived_at"
             @click="activateWait(item.suspendedWait)">回到这题</button>
-          <div v-for="tool in item.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw }">
-            <template v-if="!tool.raw">
+          <div v-for="tool in item.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw || tool.process }">
+            <template v-if="!tool.raw && !tool.process">
               <span class="runtime-chat-tool-kind">{{ tool.label }}</span>
               <span v-if="tool.title || tool.sectionName">{{ tool.title || tool.sectionName }}</span>
               <span v-if="tool.runCount != null">{{ tool.runCount }} 条可续接</span>
             </template>
             <ul v-if="tool.links?.length" class="runtime-chat-sources">
               <li v-for="source in tool.links" :key="source.url">
-                <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
+                <strong v-if="tool.type === 'find_reference'">{{ source.title }}</strong>
+                <a v-else :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
                 <span v-if="source.publisher"> · {{ source.publisher }}</span>
                 <span v-if="source.reviewStatus === 'discovered'"> · 在线发现，待核</span>
                 <span v-else-if="source.reviewStatus === 'catalogued'"> · 原站链接</span>
                 <div v-if="source.guide">{{ source.guide }}</div>
+                <a v-if="tool.type === 'find_reference'" :href="source.url" target="_blank" rel="noopener noreferrer"
+                  :aria-label="`打开原文：${source.title}`">打开原文</a>
                 <div v-if="source.license">
                   {{ source.license }}
                   <a v-if="source.licenseUrl" :href="source.licenseUrl" target="_blank" rel="noopener noreferrer">许可说明</a>
@@ -1195,15 +1262,12 @@ watch(() => props.taskContext?.attemptId, () => {
             </ul>
             <div v-if="tool.type === 'simulate_example' && tool.raw" class="runtime-chat-drawing">
               <ShortestPathDrawing v-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" compact />
-              <ExampleVisual v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw"
-                :title="manualAlgorithmOptions.find(option => option.value === tool.algorithm)?.label" compact />
+              <ExampleVisual v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw" compact />
             </div>
             <div v-if="tool.type === 'demonstrate_method' && tool.raw" class="runtime-chat-method">
               <MethodVisual :detail="tool.raw as unknown as MethodDetail" compact />
             </div>
-          </div>
-          <div v-if="item.linkedList" class="runtime-chat-method">
-            <LinkedListVisual :values="item.linkedList" label="单链表" />
+            <ProcessVisual v-if="tool.process" :process="tool.process" />
           </div>
           <RuntimeTracePanel v-if="item.activity?.length || (item.tokens ?? 0) > 0"
             :steps="item.activity ?? []" :tokens="item.tokens" />
@@ -1271,13 +1335,24 @@ watch(() => props.taskContext?.attemptId, () => {
               aria-label="添加题图或材料" @change="chooseMaterial">
           </label>
           <textarea ref="composer" v-model="draft" :disabled="busy || historyBusy || !courseId || !!selectedConversation?.archived_at" maxlength="4000"
-            :placeholder="activeReadingQuote ? '问这段内容，例如“为什么是这一步？”' : waitId && waitAllowFreeText ? '回答、补充条件或请我给提示' : '问学习助手：例如“给我一个 BFS 的提示”'"
+            :placeholder="activeReadingQuote ? '问这段内容，例如“为什么是这一步？”' : waitId && waitAllowFreeText ? '回答、补充条件或请我给提示' : task ? '问学习助手：例如“这一步为什么这样做？”' : '提问或带练，例如“KMP 带练”或“4.1 带练”'"
             aria-label="学习助手输入" rows="1" @keydown.enter.exact="composerEnter" />
           <button type="submit" :disabled="busy || materialBusy || historyBusy || !draft.trim() || !courseId || !!selectedConversation?.archived_at">发送</button>
         </div>
       </form>
 
       <div v-if="courseId" class="runtime-chat-tools">
+        <details ref="referenceSearch" class="runtime-tool">
+          <summary>在线找资料</summary>
+          <form class="runtime-tool-body runtime-reference-search" @submit.prevent="submitReferenceSearch">
+            <input v-model="referenceQuery" type="search" maxlength="120" placeholder="例如：快排双指针交换法"
+              aria-label="要查的算法或知识点"
+              :disabled="busy || materialBusy || historyBusy || !!selectedConversation?.archived_at">
+            <button type="submit" :disabled="!referenceQuery.trim() || busy || materialBusy || historyBusy || switchingTaskMode || !!selectedConversation?.archived_at">
+              搜索
+            </button>
+          </form>
+        </details>
         <details v-if="task" class="runtime-tool runtime-task">
           <summary>学习进度</summary>
           <div class="runtime-tool-body">
@@ -1301,23 +1376,9 @@ watch(() => props.taskContext?.attemptId, () => {
           </div>
         </details>
 
-        <details class="runtime-tool runtime-canvas">
-          <summary>添加图或表</summary>
-          <div class="runtime-tool-body">
-            <div class="runtime-canvas-tabs" role="tablist" aria-label="输入原语">
-              <button type="button" role="tab" :aria-selected="canvasTab === 'graph'" @click="canvasTab = 'graph'">图</button>
-              <button type="button" role="tab" :aria-selected="canvasTab === 'tree'" @click="canvasTab = 'tree'">树</button>
-              <button type="button" role="tab" :aria-selected="canvasTab === 'structure'" @click="canvasTab = 'structure'">线性/数组</button>
-            </div>
-            <GraphCanvas v-if="canvasTab === 'graph'" :disabled="busy" @submit="runVisual" />
-            <TreeCanvas v-else-if="canvasTab === 'tree'" :disabled="busy" @submit="runVisual" />
-            <StructureTableEditor v-else :disabled="busy" @submit="runVisual" />
-            <details>
-              <summary>用表单输入演算数据</summary>
-              <ManualExampleForm :disabled="busy" @submit="runManual" />
-            </details>
-          </div>
-        </details>
+        <button class="runtime-tool-trigger" type="button" aria-haspopup="dialog" @click="canvasDialog?.open()">添加图或表</button>
+        <StructureCanvasDialog :key="`${courseId}:${auth.sessionVersion}:${canvasDraftKey}`" ref="canvasDialog" :disabled="busy"
+          @submit="runVisual" />
 
         <details v-if="courseId" ref="reflectionEntry" class="runtime-tool runtime-reflection">
           <summary>学习反思（可跳过）</summary>
@@ -1401,9 +1462,6 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-conversations-actions, .runtime-conversations-actions form { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .runtime-conversations-actions input { min-width: min(165px, 100%); flex: 1; }
 .runtime-message-time { display: block; margin-bottom: 4px; color: var(--text-secondary); font-size: 11px; }
-.runtime-canvas-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
-.runtime-canvas-tabs button { padding: 5px 10px; border-radius: 999px; border: 1px solid var(--bg-divider); background: transparent; color: inherit; font-size: 12px; }
-.runtime-canvas-tabs button[aria-selected="true"] { border-color: var(--accent-border, #f5c2e766); background: var(--accent-soft, #f5c2e71a); color: var(--color-primary, #f5c2e7); }
 .runtime-chat-eyebrow { margin: 0; font-size: 12px; color: var(--text-secondary); }
 .runtime-chat h2 { margin: 0; font-size: 16px; }
 .runtime-chat-sub { margin: 4px 0 0; color: var(--text-secondary); font-size: 12px; }
@@ -1420,6 +1478,17 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-task small { color: var(--text-secondary); font-size: 11px; }
 .runtime-chat-tools { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 2px 0 0; }
 .runtime-tool { border: 1px solid var(--bg-divider); border-radius: 999px; background: transparent; padding: 0; }
+.runtime-tool-trigger {
+  padding: 5px 11px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
 .runtime-tool > summary {
   display: inline-flex;
   align-items: center;
@@ -1441,6 +1510,10 @@ watch(() => props.taskContext?.attemptId, () => {
 }
 .runtime-tool[open] > summary { color: inherit; padding-bottom: 2px; }
 .runtime-tool-body { max-height: min(46vh, 390px); overflow: auto; padding: 2px 12px 10px; }
+.runtime-reference-search { display: flex; gap: 8px; }
+.runtime-reference-search input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--bg-divider); border-radius: 8px; background: var(--bg-content); color: inherit; font: inherit; }
+.runtime-reference-search button { flex: none; padding: 6px 10px; border: 1px solid var(--bg-divider); border-radius: 8px; background: transparent; color: var(--color-primary); font: inherit; }
+.runtime-reference-search button:disabled { opacity: .5; }
 .runtime-reflection { min-width: 0; max-width: 100%; }
 .runtime-reflection .runtime-tool-body { overflow-x: hidden; }
 .runtime-reflection-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; color: var(--text-secondary); font-size: 11.5px; line-height: 1.6; }
@@ -1474,6 +1547,7 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-tool.visual-result .runtime-chat-method { margin-top: 0; }
 .runtime-chat-sources { flex: 1 1 100%; margin: 4px 0; padding-inline-start: 20px; font-size: 13px; }
 .runtime-chat-sources li + li { margin-top: 6px; }
+.runtime-chat-sources strong { color: var(--text-primary); }
 .runtime-chat-sources a { color: var(--color-primary); text-decoration: underline; }
 .runtime-chat-review { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .runtime-chat-review p { margin: 4px 0; }
