@@ -187,5 +187,6 @@
 
 - 对话里直接索要资料走 `find_reference` 的 `online=expand`。服务端归一化当前问题及对话主题，保留已登记的公开算法变体术语。外部检索只发送公共词，OpenDSA 与维基百科可免密钥发现来源，配置 Brave 后增加站点搜索。已登记专题和在线发现的原站合并去重，`online_status` 增加 `disabled` 和 `no_topic`。独立验证期间沿用出站限制。结果仅提供原站入口。
 - 阅读活动沿用 `content.reading_guide`，新增可选 `reference_query`（`topic`、`section`）和 `references`。阅读卡显示专题链接，在线按钮用原回合接口搜索当前小节。阅读定位标识仍从原教材和演示数据派生。
+- 对话输入区的「在线找资料」通过同一回合接口提交显式 `find_reference`。结果以来源、阅读提示和原文入口显示在当前对话。搜索使用独立输入，现有对话草稿和正在等待的回答可继续使用。
 - `simulate_example` 和数组画布的 `quick_partition` 新增 `partition_scheme=swap`。具体约定为把枢轴移到首位、右指针先扫、交换两端错位元素，最后将枢轴交换到相遇位置。正式快排挖坑法题目沿用原判定。
 - `demo` 内部增加 `demonstrate_process`。产物为 `draft`，包含 `title`、`example` 和 2～12 个 `steps`。每步含 `title`、`detail` 和可选 `state`。状态项含 `label`、`items` 及零起点 `highlight`。前端逐帧显示状态。服务端校验结构、数量和下标。该产物供教学示意，算法状态未经程序复算，独立作答与只提示场景禁用。

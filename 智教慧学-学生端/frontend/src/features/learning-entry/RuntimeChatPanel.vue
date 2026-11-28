@@ -122,6 +122,8 @@ let pendingRequest: { key: string; id: string } | null = null
 let waitRevision: number | undefined
 const draft = ref('')
 const composer = ref<HTMLTextAreaElement>()
+const referenceSearch = ref<HTMLDetailsElement>()
+const referenceQuery = ref('')
 const reflectionEntry = ref<HTMLDetailsElement>()
 const readingQuote = ref<(RuntimeReadingFocus & { runId: string; label: string }) | null>(null)
 const taskContextEnabled = ref(false)
@@ -232,10 +234,34 @@ function quoteReading(activityId: string, focusId: string, label: string) {
   void nextTick(() => composer.value?.focus())
 }
 
+async function findPublicReferences(topic: string, section?: string) {
+  const query = topic.trim().slice(0, 120)
+  if (!query || materialBusy.value) return false
+  const expectedScope = scopeVersion
+  const found = await runCommand({
+    kind: 'find_reference',
+    arguments: { query, online: 'expand', ...(section ? { section_code: section } : {}) },
+  }, `在线查找「${query}」的资料`, false, null, 'tutor')
+  if (!found) return false
+  await nextTick()
+  if (expectedScope !== scopeVersion) return false
+  const viewport = scrollViewport()
+  const reply = log.value?.querySelector('article:last-of-type')
+  if (viewport && reply) {
+    viewport.scrollTop += reply.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+  }
+  return true
+}
+
+async function submitReferenceSearch() {
+  if (await findPublicReferences(referenceQuery.value)) {
+    referenceQuery.value = ''
+    if (referenceSearch.value) referenceSearch.value.open = false
+  }
+}
+
 function findReadingReferences(topic: string, section: string) {
-  if (task.value?.activityMode !== 'learn') return
-  return runCommand({ kind: 'find_reference', arguments: { query: topic.slice(0, 120), section_code: section, online: 'expand' } },
-    `在线查找「${topic}」的资料`, false, null, 'tutor')
+  if (task.value?.activityMode === 'learn') return findPublicReferences(topic, section)
 }
 
 defineExpose({ quoteReading, findReadingReferences, enableTaskMode: () => setTaskContextEnabled(true) })
@@ -477,13 +503,15 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     return false
   }
   const expectedScope = scopeVersion
+  const referenceLookup = command.kind === 'find_reference'
+  const keepWait = Boolean(quote) || referenceLookup
   error.value = ''
   busy.value = true
   try {
     if (!taskContextEnabled.value && props.suspendTask && !await props.suspendTask()) return false
     if (expectedScope !== scopeVersion) return false
     if (!conversation.value || conversation.value === legacy.value) {
-      await startConversation(expectedScope)
+      await startConversation(expectedScope, referenceLookup)
       if (attachment && expectedScope === scopeVersion) material.value = { ...attachment }
       if (quote && expectedScope === scopeVersion) readingQuote.value = quote
     }
@@ -511,7 +539,7 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     if (expectedScope !== scopeVersion) return false
     pendingRequest = null
     conversationRevision.value = accepted.revision
-    if (!quote) {
+    if (!keepWait) {
       waitId.value = ''
       waitPrompt.value = ''
       waitOptions.value = []
@@ -525,9 +553,9 @@ async function runCommand(command: RuntimeCommand, label: string, clearDraft = f
     }
     const snapshot = await waitForTurn(accepted.turn_id, expectedScope)
     if (expectedScope !== scopeVersion) return false
-    present(snapshot, !(quote && waitId.value))
+    present(snapshot, !(keepWait && waitId.value))
     void loadConversations()
-    return !error.value
+    return !error.value && (!referenceLookup || snapshot.status === 'finished')
   } catch (exc) {
     await handleSubmissionError(exc, expectedScope)
     return false
@@ -743,7 +771,7 @@ async function resumeWait(payload?: { selectedOption: string | null; answer: str
   }
 }
 
-function reset() {
+function reset(keepComposer = false) {
   messages.value = []
   error.value = ''
   waitId.value = ''
@@ -756,11 +784,15 @@ function reset() {
   activeTurn.value = null
   activeExecution.value = null
   pendingRequest = null
-  material.value = null
-  readingQuote.value = null
-  pdfSelection.value = null
-  materialStatus.value = ''
-  materialBusy.value = false
+  if (!keepComposer) {
+    referenceQuery.value = ''
+    if (referenceSearch.value) referenceSearch.value.open = false
+    material.value = null
+    readingQuote.value = null
+    pdfSelection.value = null
+    materialStatus.value = ''
+    materialBusy.value = false
+  }
   liveReply.value = null
   formalPending.value = ''
   capabilityState.value = {}
@@ -815,11 +847,11 @@ function openStoredConversation(id: string) {
   if (id !== conversation.value) selectConversation(id)
 }
 
-async function startConversation(expectedScope: number) {
+async function startConversation(expectedScope: number, keepComposer = false) {
   if (!props.courseId) return
   const row = await teachingRuntimeApi.createConversation(props.courseId)
   if (expectedScope !== scopeVersion) return
-  reset()
+  reset(keepComposer)
   conversation.value = row.id
   latestTurnRunId = null
   conversationInfo.value = row
@@ -1212,11 +1244,14 @@ watch(() => props.taskContext?.attemptId, () => {
             </template>
             <ul v-if="tool.links?.length" class="runtime-chat-sources">
               <li v-for="source in tool.links" :key="source.url">
-                <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
+                <strong v-if="tool.type === 'find_reference'">{{ source.title }}</strong>
+                <a v-else :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
                 <span v-if="source.publisher"> · {{ source.publisher }}</span>
                 <span v-if="source.reviewStatus === 'discovered'"> · 在线发现，待核</span>
                 <span v-else-if="source.reviewStatus === 'catalogued'"> · 原站链接</span>
                 <div v-if="source.guide">{{ source.guide }}</div>
+                <a v-if="tool.type === 'find_reference'" :href="source.url" target="_blank" rel="noopener noreferrer"
+                  :aria-label="`打开原文：${source.title}`">打开原文</a>
                 <div v-if="source.license">
                   {{ source.license }}
                   <a v-if="source.licenseUrl" :href="source.licenseUrl" target="_blank" rel="noopener noreferrer">许可说明</a>
@@ -1330,6 +1365,17 @@ watch(() => props.taskContext?.attemptId, () => {
       </form>
 
       <div v-if="courseId" class="runtime-chat-tools">
+        <details ref="referenceSearch" class="runtime-tool">
+          <summary>在线找资料</summary>
+          <form class="runtime-tool-body runtime-reference-search" @submit.prevent="submitReferenceSearch">
+            <input v-model="referenceQuery" type="search" maxlength="120" placeholder="例如：快排双指针交换法"
+              aria-label="要查的算法或知识点"
+              :disabled="busy || materialBusy || historyBusy || !!selectedConversation?.archived_at">
+            <button type="submit" :disabled="!referenceQuery.trim() || busy || materialBusy || historyBusy || switchingTaskMode || !!selectedConversation?.archived_at">
+              搜索
+            </button>
+          </form>
+        </details>
         <details v-if="task" class="runtime-tool runtime-task">
           <summary>学习进度</summary>
           <div class="runtime-tool-body">
@@ -1493,6 +1539,10 @@ watch(() => props.taskContext?.attemptId, () => {
 }
 .runtime-tool[open] > summary { color: inherit; padding-bottom: 2px; }
 .runtime-tool-body { max-height: min(46vh, 390px); overflow: auto; padding: 2px 12px 10px; }
+.runtime-reference-search { display: flex; gap: 8px; }
+.runtime-reference-search input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--bg-divider); border-radius: 8px; background: var(--bg-content); color: inherit; font: inherit; }
+.runtime-reference-search button { flex: none; padding: 6px 10px; border: 1px solid var(--bg-divider); border-radius: 8px; background: transparent; color: var(--color-primary); font: inherit; }
+.runtime-reference-search button:disabled { opacity: .5; }
 .runtime-reflection { min-width: 0; max-width: 100%; }
 .runtime-reflection .runtime-tool-body { overflow-x: hidden; }
 .runtime-reflection-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; color: var(--text-secondary); font-size: 11.5px; line-height: 1.6; }
@@ -1526,6 +1576,7 @@ watch(() => props.taskContext?.attemptId, () => {
 .runtime-chat-tool.visual-result .runtime-chat-method { margin-top: 0; }
 .runtime-chat-sources { flex: 1 1 100%; margin: 4px 0; padding-inline-start: 20px; font-size: 13px; }
 .runtime-chat-sources li + li { margin-top: 6px; }
+.runtime-chat-sources strong { color: var(--text-primary); }
 .runtime-chat-sources a { color: var(--color-primary); text-decoration: underline; }
 .runtime-chat-review { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 .runtime-chat-review p { margin: 4px 0; }
