@@ -78,7 +78,7 @@ export const LEARNING_RUN_ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/learning/examples/resolve', desc: '对话绘图：Agent 只提取 BFS 边、起点和目标步骤，后端校验后调用 simulate_example；独立验证需先记受助，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/examples/random', desc: 'Capability 随机示例池：按小节/方法/算法/能力返回预置示例，含 example_id 与图示，不含练习预期答案', status: 'live' },
   { method: 'GET', path: '/learning/examples', desc: 'Capability 随机示例池目录：只读元数据，不返回练习答案', status: 'live' },
-  { method: 'POST', path: '/learning/examples/validate', desc: 'Capability 可视化输入校验：Graph/Tree/Linear/Array/Weight/String 语义字段转工具参数，不执行演算', status: 'live' },
+  { method: 'POST', path: '/learning/examples/validate', desc: '校验图、二叉树、线性结构、数组、哈夫曼权值、KMP 的画布输入并转换演算参数', status: 'live' },
   { method: 'GET', path: '/learning/methods', desc: 'P6/A602 方法演示目录：26 个新增方法的章节、图示类型和限制说明；只读', status: 'live' },
   { method: 'GET', path: '/learning/methods/{method}', desc: 'P6/A602 单个方法的结构化步骤与图示；只读，不写学习账本', status: 'live' },
   { method: 'GET', path: '/learning/evaluation-methods', desc: 'P6/A604 评价方式与评分量表目录：单选、概念、证明、编程静态检查、人工审阅', status: 'live' },

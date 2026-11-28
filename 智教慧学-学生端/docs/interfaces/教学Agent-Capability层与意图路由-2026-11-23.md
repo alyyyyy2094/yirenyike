@@ -38,7 +38,7 @@
 | 字段 | 说明 |
 | --- | --- |
 | `capability` | 注册表 ID 或 `auto`；省略时普通消息默认 `tutor`，显式 `formal` 命令默认 `task`；未知值 422 `CAPABILITY_UNKNOWN` |
-| `visual_spec` | 画布/表格/参数表单语义输入，严格 Schema 校验后才转工具参数；非法输入返回澄清等待，不执行 |
+| `visual_spec` | 画布语义输入，严格 Schema 校验后转工具参数；非法输入返回澄清等待 |
 | `example_id` | 随机示例池 ID；后端只接受池内示例 |
 
 能力持久化在 `TeachingState.capability`/`capability_state` JSON。独立对话在等待中可继承原能力和待办动作。已验证演算输入存于同一会话，供后续按需引用。
@@ -110,9 +110,10 @@
 - `GET /api/learning/examples/random?section_code=&method=&algorithm=&capability=&exclude=&seed=`：随机预置示例，含 `example_id`、参数、图示、难度；练习响应不含预期答案。
 - `GET /api/learning/examples`：只读示例目录。
 - `POST /api/learning/examples/validate`：`GraphSpec`/`TreeSpec`/`LinearSpec`/`ArraySpec`/`WeightSpec`/`StringSpec` 语义校验，返回工具参数或错误；不执行演算。
-- `backend/tools/check_visual_input_coverage.py`：47 小节/26 方法输入审计；当前 41 小节有输入、6 个小节只读、26 方法均登记、0 缺口。
+- `backend/tools/check_visual_input_coverage.py` 检查学习方法的输入类型与固定演示路径。当前登记 47 小节、26 种方法，其中 42 小节有输入类型、5 小节只读。
 - 示例池在 `backend/app/services/learning_examples/catalog.py`，读取时用 `simulate_example` 严格复算；坏示例不进入课堂。
-- 工作台“添加图或表”打开绘图画布。图和二叉树可用样例或空白起步，拖动节点实时更新连线。画布数据沿用 `VisualSpec` 校验和演示路由，BFS 也可提交练习。坐标保留在当前会话的前端草稿中。线性结构和数组使用表单编辑。
+- 工作台“添加图或表”打开绘图画布。图和二叉树编辑节点与连线，数组和链表拖动卡片调整顺序，栈与两种队列拖入操作卡片，哈夫曼可合并权值，KMP 可排列字符并拖动模式串对齐。各画布保留当前会话的临时草稿，通过 `VisualSpec` 提交语义数据。支持即时出题的画布包括 BFS、栈、普通队列、循环队列和哈夫曼。
+- `LinearSpec.structure=queue` 转为 `simulate_example(algorithm=queue, operations=…)`，按 FIFO 回放。单链表传 `list_values` 并逐节点回放。KMP 传 `text` 和 `pattern`，按下标从 0 开始、`next[0]=-1` 复算，返回比较位置、对齐偏移及首个命中下标。画布拖动位置与 KMP 手动对齐偏移属于前端草稿。
 
 ## 7. diagnose / plan / review / task
 

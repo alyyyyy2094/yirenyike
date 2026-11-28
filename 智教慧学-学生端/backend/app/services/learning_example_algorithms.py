@@ -2,6 +2,7 @@
 from collections import deque
 import heapq
 
+from app.services.answer_verify import kmp_next
 from app.services.learning_diagrams import binary_tree_diagram
 
 
@@ -407,3 +408,52 @@ def circular_queue_trace(capacity: int, operations: list[int | str | None]) -> l
             count += 1
         steps.append(dict(number=number, text=text, front=front, rear=rear, count=count, slots=slots.copy()))
     return steps
+
+
+def queue_trace(operations: list[int | str | None]) -> list[dict]:
+    """按先进先出顺序记录普通队列的每次操作。"""
+    queue = deque()
+    steps = []
+    for number, value in enumerate(operations, 1):
+        removed = None
+        if value is not None:
+            queue.append(value)
+            text = f"把 {value} 加入队尾。"
+        elif queue:
+            removed = queue.popleft()
+            text = f"从队首移出 {removed}。"
+        else:
+            text = "队空，跳过出队。"
+        steps.append(dict(number=number, text=text, queue=list(queue), removed=removed))
+    return steps
+
+
+def zero_based_kmp_next(pattern: str) -> list[int]:
+    return [index - 1 for index in kmp_next(pattern)]
+
+
+def kmp_match_trace(text: str, pattern: str) -> dict:
+    next_values = zero_based_kmp_next(pattern)
+    steps = []
+    i = j = 0
+    while i < len(text) and j < len(pattern):
+        frame = dict(text_index=i, pattern_index=j, offset=i - j)
+        if text[i] == pattern[j]:
+            frame["text"] = f"位置 {i} 与模式串位置 {j} 相同，两个指针后移。"
+            i += 1
+            j += 1
+        else:
+            fallback = next_values[j]
+            if fallback >= 0:
+                frame["text"] = f"失配，按 next[{j}] = {fallback} 回退模式串。"
+                j = fallback
+            else:
+                frame["text"] = "模式串首字符失配，主串指针后移一格。"
+                i += 1
+        steps.append(frame)
+    found = i - j if j == len(pattern) else None
+    steps.append(dict(
+        text=f"从下标 {found} 开始匹配成功。" if found is not None else "已检查完主串，没有找到匹配。",
+        text_index=None, pattern_index=None, offset=found if found is not None else i - j,
+    ))
+    return dict(text=text, pattern=pattern, next=next_values, found_index=found, steps=steps)

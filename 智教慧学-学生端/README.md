@@ -262,7 +262,7 @@ npm run dev
 | 活动辅导 | `POST /api/learning/activities/{id}/tutor`、`POST /api/learning/attempts/{id}/tutor`（JWT/request_id/expected_version/request_kind/student_question，可选knowledge_scope及reply_to_id；同目标/权限连续追问、提示零补充检索、分开展示来源；通用 `node:<小节UID>` 任务已接通受控提示/讲解与按需诊断，相关来源取当前小节本人可见教材，6.3 BFS 另可引用公开导读并返回演算入口；先记帮助及持久复核，GET含前文父节点和任务冻结额度/成功回答/未知成本，见[追问接口](docs/interfaces/Agent连续追问与可配置额度-2026-11-05.md)、[通用辅导验收](docs/verification/通用任务Agent辅导验收-2026-11-09.md)与[通用诊断验收](docs/verification/通用诊断模型与自由问答入口验收-2026-11-09.md)） |
 | 工作台 MCP | `POST /api/learning/mcp`（JWT；`find_reference` 查教材，`find_exercise` 查外部题型，`simulate_example` 分步演算） |
 | 对话绘图 | `POST /api/learning/examples/resolve`（JWT；Agent 只提取 BFS 边、起点和目标步骤，后端校验后调用 `simulate_example`；独立验证须先记受助；不写学习账本、无迁移） |
-| 随机示例与可视化输入 | `GET /api/learning/examples/random`、`GET /api/learning/examples`、`POST /api/learning/examples/validate`：预置示例池按小节/方法/算法取随机题/演示；Graph/Tree/Linear/Array/Weight/String 画布与表格统一校验；练习响应不返回预期答案。 |
+| 随机示例与可视化输入 | `GET /api/learning/examples/random`、`GET /api/learning/examples`、`POST /api/learning/examples/validate`：按小节、方法或算法选取示例，统一校验图、树、线性结构、数组、哈夫曼和 KMP 画布输入。练习先返回题面。 |
 | 到期独立复习 | `GET /api/review/due` 返回到期卡片，`POST /api/review/{item_id}/recall/enter` 打开未见题，`POST /api/review/{item_id}/recall/submit` 核对结果并更新原 SM-2 排期。支持循环队列和方法复验，打开题目和作答回执可包含实际复查项。方法复验支持单选和填空。 |
 | 快排独立验证试点 | 活动 `enter` 返回完整划分或等值停位的输入项，答后回执提供补练，`GET /api/learning/runs/{run_id}` 投影两项通过及隔日复验。见[试点验收](docs/verification/工作台定向纠错与学习结果验收-2026-11-17.md#快排独立验证试点2026-11-25)。 |
 | 学习步骤回看 | `GET /api/learning/activities/{activity_id}/review` 回看本人已读资料与已交作答，保持当前步骤及独立验证保护。见[回看接口](docs/interfaces/学习工作台MCP工具-2026-11-13.md#学习步骤回看)。 |

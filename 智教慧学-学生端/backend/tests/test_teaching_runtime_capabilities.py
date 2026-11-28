@@ -533,6 +533,58 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         data = next(item.data for item in done.artifacts if item.type == "simulate_example")
         self.assertEqual(data["critical_edges"], [["A", "B", 5]])
 
+    async def test_sequence_canvas_preserves_operations_and_algorithm(self):
+        runtime = await self.runtime(FakeRouter("demo"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        scenarios = (
+            ("queue", {"kind": "linear", "structure": "queue", "operations": [1, 2, None]}, "queue"),
+            ("linked", {"kind": "linear", "structure": "linked_list", "values": ["C", "A", "B"]}, "linked_list"),
+            ("kmp", {"kind": "string", "text": "ABABABABC", "pattern": "ABABC"}, "kmp_next"),
+            ("array", {"kind": "array", "algorithm": "quick_partition", "values": [3, 8, 4, 2, 5],
+                       "pivot_index": 4, "partition_scheme": "swap"}, "quick_partition"),
+        )
+        for name, spec, algorithm in scenarios:
+            with self.subTest(name=name):
+                turn = await self.accept(runtime, request_id=f"canvas-{name}", run_id=None, section_uid=None,
+                                         conversation_id=chat.id, capability="demo", message="用画布数据演示",
+                                         visual_spec=spec)
+                done = await runtime.run_turn(turn.turn_id, owner="canvas-test")
+                self.assertEqual(done.status.value, "finished", done.result)
+                data = next(item.data for item in done.artifacts if item.type == "simulate_example")
+                self.assertEqual(data["algorithm"], algorithm)
+                if name == "queue":
+                    self.assertEqual(data["steps"][-1]["queue"], [2])
+                    self.assertEqual(data["steps"][-1]["removed"], 1)
+                elif name == "linked":
+                    self.assertEqual(data["steps"][0]["list_values"], ["C", "A", "B"])
+                    self.assertEqual(data["steps"][-1]["active_index"], 2)
+                elif name == "kmp":
+                    self.assertEqual(data["next"], [-1, 0, 0, 1, 2])
+                    self.assertEqual(data["found_index"], 4)
+                    self.assertTrue(any(step["text_index"] == 4 and step["pattern_index"] == 2
+                                        for step in data["steps"]))
+                else:
+                    self.assertIn("第 5 个元素 5", data["description"])
+                    self.assertIn("双指针交换法", data["description"])
+
+    async def test_queue_canvas_practice_returns_question_then_grades_fifo(self):
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        accepted = await self.accept(runtime, request_id="queue-canvas-practice", run_id=None, section_uid=None,
+                                     conversation_id=chat.id, capability="practice", message="用画布数据出一道题",
+                                     visual_spec={"kind": "linear", "structure": "queue", "operations": [1, 2, None]})
+        waiting = await runtime.run_turn(accepted.turn_id, owner="canvas-test")
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        self.assertIn("队首是什么", waiting.wait.prompt)
+        self.assertNotIn("steps", str(waiting.result))
+        answered = await runtime.resume_wait(
+            101, waiting.wait.wait_id, ResumeRuntimeWait(request_id="queue-canvas-answer", answer="2"),
+        )
+        done = await runtime.run_turn(answered.turn_id, owner="canvas-test")
+        self.assertEqual(done.status.value, "finished", done.result)
+        data = next(item.data for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(data["feedback"], {"correct": True, "expected": "2"})
+
     async def test_continuity_shell_sort_follows_short_request_and_grades(self):
         from app.services.learning_reviewed_questions import practice_variants
 

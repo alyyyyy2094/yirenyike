@@ -32,7 +32,6 @@ import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vu
 import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
 import ProcessVisual from '@/features/learning-runs/ProcessVisual.vue'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
-import LinkedListVisual from '@/features/learning-runs/LinkedListVisual.vue'
 import StructureCanvasDialog from './StructureCanvasDialog.vue'
 import type { VisualSpec } from '@/api/learningExamples'
 import MasteryStageView from '@/features/learning-runs/MasteryStageView.vue'
@@ -46,7 +45,6 @@ import { useAuthStore } from '@/stores/auth'
 import LearningHistoryPanel from './LearningHistoryPanel.vue'
 import ConversationHistoryDialog from './ConversationHistoryDialog.vue'
 import SrlReflectionCard from '@/features/study-plan/SrlReflectionCard.vue'
-import { manualAlgorithmLabel, manualAlgorithmOptions, type ManualExamplePayload } from './manualExample'
 import {
   readRuntimeTaskMode,
   resolveRuntimeTaskMode,
@@ -77,7 +75,6 @@ interface ChatMessage {
   at: string
   meta?: string
   tools?: RuntimeToolResult[]
-  linkedList?: string[] | null
   activity?: RuntimeActivity[]
   tokens?: number
   offerBfsVerification?: boolean
@@ -301,21 +298,6 @@ const submitReady = computed(() => {
   if (submitOptions.value.length) return !!submitChoice.value
   return !!submitText.value.trim()
 })
-async function runManual(payload: ManualExamplePayload) {
-  if (payload.linkedList) {
-    add(
-      'assistant',
-      `单链表：head → ${payload.linkedList.join(' → ')} → NULL`,
-      { meta: '手动绘图', linkedList: payload.linkedList },
-    )
-    return
-  }
-  if (!payload.arguments) return
-  await runCommand(
-    { kind: 'simulate_example', arguments: payload.arguments },
-    `手动演算：${manualAlgorithmLabel(payload.algorithm)}`,
-  )
-}
 
 
 
@@ -1280,16 +1262,12 @@ watch(() => props.taskContext?.attemptId, () => {
             </ul>
             <div v-if="tool.type === 'simulate_example' && tool.raw" class="runtime-chat-drawing">
               <ShortestPathDrawing v-if="tool.graph && tool.trace?.length" :graph="tool.graph" :trace="tool.trace" compact />
-              <ExampleVisual v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw"
-                :title="manualAlgorithmOptions.find(option => option.value === tool.algorithm)?.label" compact />
+              <ExampleVisual v-else :algorithm="tool.algorithm || 'example'" :data="tool.raw" compact />
             </div>
             <div v-if="tool.type === 'demonstrate_method' && tool.raw" class="runtime-chat-method">
               <MethodVisual :detail="tool.raw as unknown as MethodDetail" compact />
             </div>
             <ProcessVisual v-if="tool.process" :process="tool.process" />
-          </div>
-          <div v-if="item.linkedList" class="runtime-chat-method">
-            <LinkedListVisual :values="item.linkedList" label="单链表" />
           </div>
           <RuntimeTracePanel v-if="item.activity?.length || (item.tokens ?? 0) > 0"
             :steps="item.activity ?? []" :tokens="item.tokens" />
@@ -1400,7 +1378,7 @@ watch(() => props.taskContext?.attemptId, () => {
 
         <button class="runtime-tool-trigger" type="button" aria-haspopup="dialog" @click="canvasDialog?.open()">添加图或表</button>
         <StructureCanvasDialog :key="`${courseId}:${auth.sessionVersion}:${canvasDraftKey}`" ref="canvasDialog" :disabled="busy"
-          @submit="runVisual" @manual="runManual" />
+          @submit="runVisual" />
 
         <details v-if="courseId" ref="reflectionEntry" class="runtime-tool runtime-reflection">
           <summary>学习反思（可跳过）</summary>

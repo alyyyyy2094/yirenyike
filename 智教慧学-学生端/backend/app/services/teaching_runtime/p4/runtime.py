@@ -1364,13 +1364,13 @@ class P4TeachingRuntime(TeachingRuntime):
         if selected in {"canvas", "paste"}:
             state = {**state, "resume": None}
             prompt = (
-                "请用画布/表单填写题目数据，提交后我会先校验再继续。"
+                "请打开输入框下方的「添加图或表」，在画布上编辑题目数据，提交后我会先校验再继续。"
                 if selected == "canvas" else
                 "请粘贴原题或边表；我会先显示解析结果让你确认，不直接执行。"
             )
             return await self._apply_decision(turn, state, TeachingDecision(
                 kind="wait", strategy="clarify", rationale="等待学生用结构化方式提供题目数据。",
-                expected_observation="学生提交画布/表格或粘贴题目。",
+                expected_observation="学生提交画布数据或粘贴题目。",
                 wait=WaitDirective(
                     kind="clarification", prompt=prompt, expected_fields=["visual_spec", "text"],
                     binding={"capability": "practice", "input_mode": selected,
@@ -2290,7 +2290,7 @@ class P4TeachingRuntime(TeachingRuntime):
         except Exception as exc:
             return await self._apply_decision(turn, state, TeachingDecision(
                 kind="wait", strategy="clarify", rationale="练习参数不完整或不合 Schema。",
-                expected_observation="学生补充合法题目数据或改用表单。",
+                expected_observation="学生补充合法题目数据或改用画布。",
                 wait=WaitDirective(
                     kind="clarification",
                     prompt=f"这道题的数据还不完整，不能直接出题：{str(exc)[:160]}。请补充题目或换一个示例。",
@@ -2349,6 +2349,13 @@ class P4TeachingRuntime(TeachingRuntime):
         return await self._apply_decision(turn, state, decision)
 
     async def _demo_turn(self, turn, state: RuntimeGraphState, message: str) -> RuntimeGraphState:
+        if state.get("visual_spec"):
+            try:
+                visual = self._visual_spec_arguments(state)
+            except ValueError as exc:
+                return await self._apply_decision(turn, state, self._visual_error_wait(str(exc)))
+            if visual is not None:
+                return await self._demo_from_arguments(turn, state, visual)
         is_chat = turn.conversation_id.startswith("chat-")
         topic = await self._remember_topic(turn, state, message) if is_chat else self._active_topic(state, message)
         teaching = TeachingState.model_validate(state["teaching"])
@@ -2357,7 +2364,7 @@ class P4TeachingRuntime(TeachingRuntime):
         supplied = self._problem_data_supplied(message, topic_algorithm=algorithm)
         reuse = not supplied or self._explicit_reuse(state, message)
         try:
-            visual = self._visual_spec_arguments(state) or (self._reused_example(state) if reuse else None)
+            visual = self._reused_example(state) if reuse else None
             if visual is None and supplied and algorithm == "binary_search":
                 visual = binary_search_arguments(message)
             variant = _QUICK_VARIANT.search(message)
@@ -2548,19 +2555,19 @@ class P4TeachingRuntime(TeachingRuntime):
         try:
             spec = adapter.validate_python(raw)
         except ValidationError as exc:
-            raise ValueError("画布/表格输入不符合 Schema") from exc
+            raise ValueError("画布输入格式不正确") from exc
         result = validate_visual_spec(spec)
         if not result.ok:
-            raise ValueError("；".join(result.errors) or "画布/表格输入不完整")
+            raise ValueError("；".join(result.errors) or "画布输入不完整")
         return dict(result.arguments) if result.arguments else None
 
     def _visual_error_wait(self, message: str) -> TeachingDecision:
         return TeachingDecision(
-            kind="wait", strategy="clarify", rationale="画布/表格输入不合法，先修正再执行。",
-            expected_observation="学生修正画布/表格数据。",
+            kind="wait", strategy="clarify", rationale="画布输入不合法，先修正再执行。",
+            expected_observation="学生修正画布数据。",
             wait=WaitDirective(
                 kind="clarification",
-                prompt=f"画布/表格输入还不能执行：{message[:180]}。请修正后重试，或换一个随机示例。",
+                prompt=f"画布输入还不能执行：{message[:180]}。请修正后重试，或换一个随机示例。",
                 expected_fields=["visual_spec"], allow_free_text=True,
                 options=[{"id": "random_example", "label": "换一个随机示例（推荐）",
                           "recommended": True, "description": "从预置题池重新抽一道"}],

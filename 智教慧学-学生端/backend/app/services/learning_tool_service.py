@@ -10,6 +10,8 @@ from app.services.learning_example_algorithms import (
     binary_search_trace,
     circular_queue_trace,
     huffman_trace,
+    kmp_match_trace,
+    queue_trace,
     quick_partition_trace,
     shortest_path_trace,
     stack_trace,
@@ -56,7 +58,7 @@ Weight = Annotated[int, Field(strict=True, ge=1, le=99)]
 class ExampleInput(ToolInput):
     algorithm: Literal[
         "huffman", "bfs", "circular_queue", "tree_inorder", "tree_traversal",
-        "stack", "quick_partition", "binary_search", "shortest_path",
+        "stack", "queue", "linked_list", "kmp_next", "quick_partition", "binary_search", "shortest_path",
         "dfs", "prim", "topological", "critical_path",
     ]
     weights: Annotated[list[Weight], Field(min_length=3, max_length=6)] | None = None
@@ -70,6 +72,11 @@ class ExampleInput(ToolInput):
     capacity: Annotated[int, Field(strict=True, ge=2, le=9)] | None = None
     operations: list[int | str | None] | None = Field(default=None, max_length=12)
     stack_operations: list[str] | None = Field(default=None, max_length=12)
+    list_values: list[Annotated[str, StringConstraints(min_length=1, max_length=120)]] | None = Field(
+        default=None, min_length=1, max_length=12,
+    )
+    text: str | None = Field(default=None, min_length=1, max_length=80)
+    pattern: str | None = Field(default=None, min_length=1, max_length=80)
     values: list[Annotated[int, Field(strict=True, ge=-99, le=99)]] | None = Field(default=None, min_length=2, max_length=12)
     pivot_index: Annotated[int, Field(strict=True, ge=0, le=11)] = 0
     partition_scheme: Literal["pit", "swap", "lomuto"] = "pit"
@@ -146,6 +153,37 @@ def simulate_example(args: ExampleInput) -> dict:
         raise ValueError("延迟标记只用于 BFS 对照演示。")
     if args.challenge and (args.algorithm != "bfs" or args.mode != "practice"):
         raise ValueError("这类题只用于 BFS 自测。")
+    if args.algorithm == "queue":
+        if not args.operations:
+            raise ValueError("普通队列需要操作序列 operations。")
+        steps = queue_trace(args.operations)
+        moves = "、".join("出队" if value is None else f"入队 {value}" for value in args.operations)
+        base = {"algorithm": args.algorithm, "description": f"普通队列。操作：{moves}。"}
+        if args.mode == "practice":
+            base["question"] = "执行完所有操作后，队首是什么？如果队空，请填写“空”。"
+            if args.prediction is None:
+                return base
+            front = steps[-1]["queue"]
+            expected = str(front[0]) if front else "空"
+            prediction = unicodedata.normalize("NFKC", args.prediction).strip()
+            base["feedback"] = {
+                "correct": prediction == expected or (not front and prediction in {"空队", "队空"}),
+                "expected": expected,
+            }
+        return {**base, "steps": steps}
+    if args.algorithm == "linked_list":
+        if not args.list_values or args.mode != "demonstrate":
+            raise ValueError("单链表演示需要节点序列 list_values。")
+        return {
+            "algorithm": args.algorithm, "description": "沿 next 指针从 head 访问到 NULL。",
+            "steps": [{"text": f"访问 {value}，沿 next 继续。", "list_values": args.list_values, "active_index": index}
+                      for index, value in enumerate(args.list_values)],
+        }
+    if args.algorithm == "kmp_next":
+        if args.text is None or args.pattern is None or args.mode != "demonstrate":
+            raise ValueError("KMP 匹配演示需要主串和模式串。")
+        return {"algorithm": args.algorithm, "description": "按下标从 0 开始、next[0] = -1 的约定匹配。",
+                **kmp_match_trace(args.text, args.pattern)}
     if args.algorithm == "stack":
         if args.stack_operations is None or any(
             value is not None for value in (
@@ -373,5 +411,5 @@ def simulate_example(args: ExampleInput) -> dict:
 TOOLS = {
     "find_reference": ("在数据结构公开资料目录中按主题与小节检索原站入口。", ReferenceInput, find_reference),
     "find_exercise": ("按小节和方法查找已核对来源的外部练习题型。", ExerciseInput, find_exercise),
-    "simulate_example": ("分步演算哈夫曼、BFS、循环队列、栈、快排划分、二叉树遍历、折半查找或最短路径。", ExampleInput, simulate_example),
+    "simulate_example": ("分步演算图、树、栈、队列、链表、数组、哈夫曼和 KMP 匹配。", ExampleInput, simulate_example),
 }
