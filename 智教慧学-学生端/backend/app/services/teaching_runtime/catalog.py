@@ -27,7 +27,7 @@ from app.services.learning_memory import read_learning_history
 from app.services.learning_memory.trace_memory import session_summary
 from app.services.learning_materials import MaterialQuoteInput, read_chat_material, verify_quotes
 from app.services.learning_reference_search import discoverable_link
-from app.services.learning_online_search import discover, public_query
+from app.services.learning_online_search import discover, discover_by_public_title, public_query
 from app.services.learning_open_review import OpenReviewInput, open_review
 from app.services.learning_public_resources import public_exercise_collections
 from app.services.learning_method_visuals import build_visualization
@@ -420,12 +420,15 @@ class ExistingStudyPlanPort:
 
 class FindReferenceAdapter:
     async def __call__(self, args: FindReferenceInput, ctx: ToolContext) -> dict[str, Any]:
+        topic = public_query(args.query, args.section_code) if args.online != "never" else ""
         if args.kind == "exercise":
             if ctx.independent_check_active:
                 return {"sources": [], "clarification": "独立验证期间暂不查外部练习。"}
             result = {"sources": public_exercise_collections(args.section_code or "")}
         else:
             result = find_reference(ReferenceInput(query=args.query, section_code=args.section_code))
+            if topic and not result["sources"]:
+                result = find_reference(ReferenceInput(query=topic, section_code=args.section_code))
         language = ("英文" if re.search(r"英文|英语", args.query) else
                     "中文" if re.search(r"中文|汉语", args.query) else None)
         local = [row for row in result["sources"] if not language or row.get("language") == language]
@@ -435,10 +438,12 @@ class FindReferenceAdapter:
             return result
         if not settings.TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED:
             return {**result, "online_status": "disabled"}
-        topic = public_query(args.query, args.section_code)
-        if not topic:
+        if topic:
+            links, status = await discover(topic, language or "中文", args.kind, allow_other_language=language is None)
+        elif args.kind == "reading" and language != "英文":
+            links, status = await discover_by_public_title(args.query)
+        else:
             return {**result, "online_status": "no_topic"}
-        links, status = await discover(topic, language or "中文", args.kind, allow_other_language=language is None)
         if links:
             known = {row["url"] for row in local}
             online = []

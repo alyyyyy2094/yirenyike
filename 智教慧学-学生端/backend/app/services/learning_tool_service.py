@@ -49,7 +49,7 @@ def find_exercise(args: ExerciseInput) -> dict:
     }
 
 
-Vertex = Annotated[str, StringConstraints(pattern=r"^[A-Z]$")]
+Vertex = Annotated[str, StringConstraints(pattern=r"^[A-Z\u3400-\u9fff]$")]
 Weight = Annotated[int, Field(strict=True, ge=1, le=99)]
 
 

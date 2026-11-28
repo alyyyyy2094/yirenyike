@@ -50,7 +50,8 @@ from app.services.learning_examples.catalog import (
 )
 from app.services.learning_tool_service import ExampleInput, simulate_example
 from app.services.learning_goal_focus import METHOD_NAMES
-from app.services.learning_goal_plan import METHODS, METHOD_SECTION
+from app.services.learning_goal_plan import METHOD_SECTION
+from app.services.learning_tool_topics import algorithm_id, method_id, topic_from_message as _topic_from_message
 from app.services.learning_method_support import SUPPORTS
 from app.services.learning_materials import read_chat_material
 from app.services.learning_capabilities import CAPABILITY_BY_SECTION
@@ -75,10 +76,17 @@ from app.services.teaching_runtime.p4.checkpoint_coaching import (
     checkpoint_review_from_message,
 )
 from app.services.teaching_runtime.p4.preflight import (
+    GRAPH_ALGORITHMS,
     CircularQueueCheck,
+    binary_search_arguments,
     bfs_drawing_check_from_message,
     circular_queue_check_from_message,
     graph_algorithm_check_from_message,
+    graph_data_supplied,
+    graph_edges_supplied,
+    graph_input_question,
+    integer_array,
+    replace_array_in_problem,
     unweighted_critical_activities,
     shortest_path_check_from_message,
     stack_operations_from_message,
@@ -153,7 +161,7 @@ _DRAW_REQUEST = re.compile(r"画.{0,8}图|绘图|图示|有向图|带权图|AOE\
 _DRAW_ACTION = re.compile(r"画[^，,。！？；]{0,18}图|绘图|图示|演示.{0,10}(?:拓扑|关键路径)|(?:拓扑|关键路径).{0,10}演示")
 _DEMO_ACTION = re.compile(r"演示|演练|跑一遍|走一遍|逐步展示|看.{0,6}(?:流程|过程)|流程图")
 _QUICK_VARIANT = re.compile(r"双指针|交换法|哨兵划分|挖坑法|填坑法|\b(?:lomuto|hoare)\b|三路|three[ -]way", re.I)
-_QUICK_ARRAY = re.compile(r"[\[［【]([^\]］】\r\n]*)[\]］】]")
+_DATA_DECLARATION = re.compile(r"(?:数组|序列|容量|操作序列|目标值)\s*(?:是|为|[：:=]|\d)")
 _QUICK_PIVOT = re.compile(r"(?:枢轴|基准)(?:的)?下标\s*(?:为|是|=|：|:)?\s*(\d+)")
 _QUICK_PIVOT_VALUE = re.compile(r"(?:枢轴|基准)(?:值)?\s*(?:为|是|=|：|:)\s*(-?\d+)")
 _TOPIC_SWITCH = re.compile(r"^(?:那[就，, ]*)?(?:换成|换到|改练|改成|换个知识点)")
@@ -179,44 +187,6 @@ _FOLLOWUP = re.compile(
     r"^(?:那|这|它|其中|还有|然后|所以|为什么|怎么|如何|具体|相关|资料|来源|"
     r"例子|继续|再|那如果|如果|真的|可以|好|嗯|对|是|有|能|呢|吗)"
 )
-_METHOD_HINTS = (
-    ("critical_path", re.compile(r"关键路径|aoe", re.I)),
-    ("topological", re.compile(r"拓扑", re.I)),
-    ("prim", re.compile(r"prim|普里姆|最小生成树", re.I)),
-    ("dfs", re.compile(r"dfs|深度优先", re.I)),
-    ("bfs", re.compile(r"bfs|广度优先", re.I)),
-    ("shortest_path", re.compile(r"最短路径|dijkstra", re.I)),
-    ("huffman", re.compile(r"哈夫曼|huffman|wpl|带权路径", re.I)),
-    ("tree_traversal", re.compile(r"遍历|先序|中序|后序|层次", re.I)),
-    ("circular_queue", re.compile(r"循环队列", re.I)),
-    ("stack", re.compile(r"栈", re.I)),
-    ("quick_partition", re.compile(r"快排|快速排序|划分", re.I)),
-    ("binary_search", re.compile(r"折半|二分查找", re.I)),
-)
-_TOPIC_ALIASES = {
-    "dijkstra": "shortest_path",
-    "shortest_path": "shortest_path",
-    "二分查找": "binary_search",
-    "快速排序": "quick_partition",
-}
-
-
-def _topic_from_message(message: str, goal: str = "") -> dict[str, str]:
-    """只提取“题目主题/数据线索”，不判断练习还是演示。"""
-    matches = [(match, name) for name, pattern in METHODS.items() if (match := pattern.search(message))]
-    method = max(matches, key=lambda entry: (len(entry[0][0]), -entry[0].start()))[1] if matches else ""
-    if not method:
-        method = next((name for name, pattern in _METHOD_HINTS if pattern.search(message)), "")
-    section = _SECTION_CODE.search(message)
-    if not method and section is None and goal:
-        return _topic_from_message(goal)
-    return {
-        "section_code": section.group(0) if section else "",
-        "method": method,
-        "algorithm": _TOPIC_ALIASES.get(method, method),
-    }
-
-
 def _defer_goal_scope(message: str, section_name: str) -> bool:
     """泛化的“带我做一道 BFS 题”不锁定具体小节，避免误锁到最短路径。"""
     if not _GENERIC_PRACTICE.search(message) or _SECTION_CODE.search(message):
@@ -809,6 +779,7 @@ class P4TeachingRuntime(TeachingRuntime):
             pending = list(state.get("pending_actions") or [])
             if (not pending and not state.get("partial_replies")
                     and (_PUBLIC_EXERCISE.search(original) or _FOLLOWUP_REFERENCE.search(original)
+                         or self._problem_data_supplied(original, topic_algorithm=_topic_from_message(message)["algorithm"])
                          or _REFERENCE_REQUEST.search(original) or any(_topic_from_message(original).values()))):
                 # 单动作的明确主题及出站要求以学生原话为准，不用模型改写覆盖。
                 message = original
@@ -861,9 +832,12 @@ class P4TeachingRuntime(TeachingRuntime):
                 and not _PRACTICE_REQUEST.search(message)):
             topic = self._active_topic(state, message)
             algorithm = topic.get("algorithm")
-            if (_DEMO_ACTION.search(message) and _QUICK_VARIANT.search(message)
-                    and (algorithm == "quick_partition"
-                         or (state.get("task_context") or {}).get("method") == "quick_partition")):
+            quick_topic = (algorithm == "quick_partition"
+                           or (state.get("task_context") or {}).get("method") == "quick_partition")
+            variant_request = quick_topic and _QUICK_VARIANT.search(message)
+            if _DEMO_ACTION.search(message) and (
+                variant_request or (algorithm and self._problem_data_supplied(message, topic_algorithm=algorithm))
+            ):
                 state = await self._switch_capability(turn, state, "demo")
                 return await self._demo_turn(turn, state, message)
             if algorithm == "critical_path" and re.search(r"算|演示|画|绘图", message):
@@ -971,7 +945,7 @@ class P4TeachingRuntime(TeachingRuntime):
         previous_algorithm = arguments.get("algorithm")
         topic = _topic_from_message(str(action.get("instruction") or ""))
         requested_method = action.get("method") or topic.get("method")
-        requested_algorithm = _TOPIC_ALIASES.get(requested_method, requested_method)
+        requested_algorithm = algorithm_id(requested_method)
         if requested_algorithm and requested_algorithm != previous_algorithm:
             if requested_algorithm == "topological" and previous_algorithm == "critical_path":
                 edges = list(dict.fromkeys(tuple(edge[:2]) for edge in arguments.get("weighted_edges", [])))
@@ -1311,6 +1285,7 @@ class P4TeachingRuntime(TeachingRuntime):
             for action, clause in zip(actions, clauses):
                 reuse = bool(_REUSE_GRAPH.search(clause))
                 if (not action.get("instruction") or reuse or _HINT_ONLY.search(clause)
+                        or self._problem_data_supplied(clause, topic_algorithm=_topic_from_message(clause)["algorithm"])
                         or self._explicit_arguments(clause) or _drawing_from_wait_prompt(clause)
                         or (_topic_from_message(clause)["algorithm"] == "critical_path"
                             and unweighted_critical_activities(clause)[0])):
@@ -1359,6 +1334,16 @@ class P4TeachingRuntime(TeachingRuntime):
             teaching = TeachingState.model_validate(state["teaching"])
         source_message = str(wait_payload.get("source_message") or teaching.goal.text
                              or wait_payload.get("prompt") or "")
+        if answer and wait_payload.get("input_mode") == "problem_data":
+            capability = _legacy_wait_capability(wait_payload)
+            state = await self._switch_capability(turn, state, capability)
+            if re.fullmatch(r"(?:请)?(?:用|换)(?:一?个)?(?:示例|例子)|随机|你定", answer):
+                topic = self._active_topic(state, source_message)
+                label = self._topic_label(topic, "")
+                message = f"随机出一道{label}练习" if capability == "practice" else f"用示例演示{label}"
+            else:
+                message = replace_array_in_problem(source_message, answer)
+            return await self._dispatch_capability(turn, {**state, "message": message, "resume": None}, message)
         # 新等待卡的选项优先；自由输入入口用保留 ID。
         if selected == FREE_TEXT_OPTION or (selected and selected not in {
             "random_example", "change_example", "canvas", "paste", "demo", "practice",
@@ -1482,24 +1467,35 @@ class P4TeachingRuntime(TeachingRuntime):
                 state, "当前有一题正在独立验证。可以先完成那一题，再回来带练。",
                 "teaching_response", {},
             )
+        topic = (await self._remember_topic(turn, state, message) if turn.conversation_id.startswith("chat-")
+                 else self._active_topic(state, message))
+        algorithm = topic.get("algorithm", "")
+        supplied = self._problem_data_supplied(message, topic_algorithm=algorithm)
+        reuse = not supplied or self._explicit_reuse(state, message)
         try:
-            visual = self._visual_spec_arguments(state) or self._reused_example(state)
+            visual = self._visual_spec_arguments(state) or (self._reused_example(state) if reuse else None)
+            if visual is None and supplied and algorithm == "binary_search":
+                visual = binary_search_arguments(message)
         except ValueError as exc:
+            if supplied:
+                return await self._problem_data_wait(turn, state, message, str(exc))
             return await self._apply_decision(turn, state, self._visual_error_wait(str(exc)))
         if visual is not None:
             if visual.get("algorithm") == "bfs" and re.search(r"下一步|单步|考我一步", message):
                 visual = {**visual, "challenge": "next_vertex"}
             return await self._practice_from_arguments(turn, state, visual)
         selected_id = str(state.get("example_id") or "").strip()
-        if selected_id:
+        if selected_id and not supplied:
             spec = get_example(selected_id)
             if spec is not None and spec.supports_practice:
                 return await self._practice_from_example(turn, state, spec)
-        topic = (await self._remember_topic(turn, state, message) if turn.conversation_id.startswith("chat-")
-                 else self._active_topic(state, message))
-        drawing = _drawing_from_wait_prompt(message) or self._explicit_arguments(message)
+        drawing = self._explicit_arguments(message, algorithm=algorithm)
+        if not supplied and not drawing:
+            drawing = _drawing_from_wait_prompt(message)
         if drawing:
             return await self._practice_from_arguments(turn, state, drawing)
+        if supplied:
+            return await self._problem_data_wait(turn, state, message)
         if topic.get("algorithm") == "quick_partition" and await self._checkpoint_pilot_allowed(turn, state):
             return await self._checkpoint_pilot_entry(turn, state, f"快排带练 {message}")
         if turn.conversation_id.startswith("chat-"):
@@ -1586,11 +1582,11 @@ class P4TeachingRuntime(TeachingRuntime):
         topic = _topic_from_message(message)
         if topic["section_code"] and topic["section_code"] not in by_section():
             topic["section_code"] = ""
-        if not topic["method"] and not topic["section_code"]:
-            topic["section_code"] = self._reviewed_section(message) or ""
-            method = (state.get("current_action") or {}).get("method")
-            if method in METHOD_SECTION and (not topic["section_code"] or METHOD_SECTION[method] == topic["section_code"]):
-                topic.update(method=method, algorithm=method)
+        if not topic["method"]:
+            topic["section_code"] = topic["section_code"] or self._reviewed_section(message) or ""
+            method = method_id((state.get("current_action") or {}).get("method"))
+            if method and (not topic["section_code"] or METHOD_SECTION.get(method) == topic["section_code"]):
+                topic.update(method=method, algorithm=algorithm_id(method))
         if not any(topic.values()):
             topic = dict(teaching.topic) or _topic_from_message(teaching.goal.text)
         if not topic.get("method") and (task_method := (state.get("task_context") or {}).get("method")):
@@ -1605,7 +1601,9 @@ class P4TeachingRuntime(TeachingRuntime):
         method = topic.get("method", "")
         section = topic.get("section_code", "")
         name = next((value for value in CAPABILITY_BY_SECTION if value.startswith(f"{section} ")), "")
-        return (METHOD_NAMES.get(method) or {"binary_search": "折半查找", "shortest_path": "最短路径"}.get(method)
+        return (METHOD_NAMES.get(method) or {"binary_search": "折半查找", "shortest_path": "最短路径",
+                                             "kmp": "KMP", "kruskal": "Kruskal", "trie": "字典树",
+                                             "bipartite": "二分图"}.get(method)
                 or name or method or default)
 
     @staticmethod
@@ -1816,6 +1814,11 @@ class P4TeachingRuntime(TeachingRuntime):
             })
         if clarification_retry and problem is None:
             return self._checkpoint_pilot_result(state, "题面仍不完整，本轮未判对错。", method)
+        if method == "bfs" and problem is None and graph_data_supplied(unicodedata.normalize("NFKC", message)):
+            state = await self._switch_capability(turn, state, "practice")
+            if arguments := self._explicit_arguments(message, algorithm="bfs"):
+                return await self._practice_from_arguments(turn, state, arguments)
+            return await self._problem_data_wait(turn, state, message)
         return await self._start_checkpoint_pilot(turn, state, method, problem, message)
 
     async def _checkpoint_pilot_history(self, turn, state, method, *, same_chat=False):
@@ -2272,6 +2275,9 @@ class P4TeachingRuntime(TeachingRuntime):
         args = dict(arguments)
         args["mode"] = "practice"
         args.pop("prediction", None)
+        if (args.get("algorithm") == "bfs" and not args.get("challenge")
+                and re.search(r"下一步|单步|考我一步", str(state.get("message") or ""))):
+            args["challenge"] = "next_vertex"
         if (args.get("algorithm") == "quick_partition" and args.get("partition_scheme", "pit") == "pit"
                 and args.get("values") and await self._checkpoint_pilot_allowed(turn, state)):
             try:
@@ -2347,10 +2353,15 @@ class P4TeachingRuntime(TeachingRuntime):
         topic = await self._remember_topic(turn, state, message) if is_chat else self._active_topic(state, message)
         teaching = TeachingState.model_validate(state["teaching"])
         task_method = (state.get("task_context") or {}).get("method")
+        algorithm = topic.get("algorithm", "")
+        supplied = self._problem_data_supplied(message, topic_algorithm=algorithm)
+        reuse = not supplied or self._explicit_reuse(state, message)
         try:
-            visual = self._visual_spec_arguments(state) or self._reused_example(state)
+            visual = self._visual_spec_arguments(state) or (self._reused_example(state) if reuse else None)
+            if visual is None and supplied and algorithm == "binary_search":
+                visual = binary_search_arguments(message)
             variant = _QUICK_VARIANT.search(message)
-            if (variant or _QUICK_ARRAY.search(message)) and (
+            if (variant or supplied) and (
                 topic.get("algorithm") == "quick_partition" or task_method == "quick_partition"
                 or (visual or {}).get("algorithm") == "quick_partition"
             ):
@@ -2363,13 +2374,10 @@ class P4TeachingRuntime(TeachingRuntime):
                 )
                 args = dict(visual if (visual or {}).get("algorithm") == "quick_partition"
                             else sample.arguments if sample else {})
-                if bracket := _QUICK_ARRAY.search(message):
-                    values = re.split(r"[,，、\s]+", bracket[1].strip())
-                    if not all(re.fullmatch(r"-?\d+", value) for value in values):
-                        raise ValueError("请把快排数组写成整数列表，例如 [5, 3, 8, 4, 2]")
-                    args["values"] = [int(value) for value in values]
+                if values := integer_array(message):
+                    args["values"] = values
                     args.pop("pivot_index", None)
-                elif re.search(r"[\[［【]", message):
+                elif supplied and (visual or {}).get("algorithm") != "quick_partition":
                     raise ValueError("请补齐快排数组，例如 [5, 3, 8, 4, 2]")
                 values = args.get("values") or []
                 if pivot := _QUICK_PIVOT.search(message):
@@ -2389,20 +2397,27 @@ class P4TeachingRuntime(TeachingRuntime):
                 args.update(algorithm="quick_partition", partition_scheme=scheme)
                 return await self._demo_from_arguments(turn, state, args)
         except ValueError as exc:
+            if supplied:
+                return await self._problem_data_wait(turn, state, message, str(exc))
             return await self._apply_decision(turn, state, self._visual_error_wait(str(exc)))
         if visual is not None:
             return await self._demo_from_arguments(turn, state, visual)
         selected_id = str(state.get("example_id") or "").strip()
-        if selected_id:
+        if selected_id and not supplied:
             spec = get_example(selected_id)
             if spec is not None and spec.supports_demo:
                 args = dict(spec.arguments)
                 args["mode"] = "demonstrate"
                 args.pop("challenge", None)
                 return await self._demo_from_arguments(turn, state, args, example_id=spec.id)
-        drawing = _drawing_from_wait_prompt(message) or self._explicit_arguments(message)
+        drawing = self._explicit_arguments(message, algorithm=algorithm)
+        if not supplied and not drawing:
+            drawing = _drawing_from_wait_prompt(message)
         if drawing:
             return await self._demo_from_arguments(turn, state, drawing)
+        if supplied and (algorithm in GRAPH_ALGORITHMS - {"kruskal"}
+                         or algorithm in {"binary_search", "quick_partition", "circular_queue", "stack"}):
+            return await self._problem_data_wait(turn, state, message)
         method = topic.get("method") if is_chat else (state.get("current_action") or {}).get("method")
         original = str((turn.input or {}).get("message") or "")
         if is_chat and topic.get("algorithm") and _DRAW_REQUEST.search(f"{original} {message}"):
@@ -2418,7 +2433,7 @@ class P4TeachingRuntime(TeachingRuntime):
             )), None)
             if not method and candidates:
                 method = max(candidates, key=lambda item: item[1])[0]
-        if is_chat and _QUICK_ARRAY.search(message):
+        if is_chat and supplied:
             # 明确给了数据但上面的确定性解析器没有接住时，固定题面会替换学生的输入。
             return await self._generic_demo(turn, state, topic)
         if method in SUPPORTS:
@@ -2455,6 +2470,39 @@ class P4TeachingRuntime(TeachingRuntime):
         state["teaching"] = dump_state(teaching)
         return await self._demo_from_arguments(turn, state, args, example_id=spec.id)
 
+    @staticmethod
+    def _explicit_reuse(state: RuntimeGraphState, message: str) -> bool:
+        text = unicodedata.normalize("NFKC", message)
+        if "[" in text or graph_edges_supplied(text) or _DATA_DECLARATION.search(text):
+            return False
+        return bool(_REUSE_GRAPH.search(message) or (state.get("current_action") or {}).get("reuse_example"))
+
+    @staticmethod
+    def _problem_data_supplied(message: str, *, topic_algorithm: str) -> bool:
+        if re.search(r"[\[［【]", message):
+            return True
+        if topic_algorithm in GRAPH_ALGORITHMS:
+            return graph_data_supplied(unicodedata.normalize("NFKC", message))
+        return bool(_DATA_DECLARATION.search(message))
+
+    async def _problem_data_wait(self, turn, state: RuntimeGraphState, message: str,
+                                 detail: str = "") -> RuntimeGraphState:
+        topic = self._active_topic(state, message)
+        algorithm = topic.get("algorithm", "")
+        if not detail and algorithm in GRAPH_ALGORITHMS:
+            detail = graph_input_question(message, algorithm)
+        if not detail and algorithm == "binary_search":
+            detail = "请提供升序整数数组和目标值，例如「[1, 3, 5, 7]，目标是 7」"
+        if not detail:
+            detail = "请补全题面的数据，或明确说「用示例」让我选一题"
+        return await self._apply_decision(turn, {**state, "message": message}, TeachingDecision(
+            kind="wait", strategy="clarify",
+            wait=WaitDirective(kind="clarification", prompt=f"{detail.rstrip('。')}。",
+                               expected_fields=["problem_data"],
+                               binding={"capability": state.get("capability"), "input_mode": "problem_data"},
+                               allow_free_text=True),
+        ))
+
     async def _generic_demo(self, turn, state: RuntimeGraphState, topic: dict[str, str],
                             example: dict[str, Any] | None = None) -> RuntimeGraphState:
         if state.get("hints_only") or await self._independent_check(turn.stu_id, state["course_id"], state=state):
@@ -2480,6 +2528,9 @@ class P4TeachingRuntime(TeachingRuntime):
             teaching = TeachingState.model_validate(state["teaching"])
             set_capability(teaching, "demo", capability_state={"last_example_id": example_id})
             state["teaching"] = dump_state(teaching)
+            method = self._active_topic(state, str(state.get("message") or "")).get("method")
+            if args.get("algorithm") == "shortest_path" and method in {"floyd", "floyd_each"}:
+                args["path_method"] = "floyd"
         decision = self._tool_decision("simulate_example", args, state)
         return await self._decision_state(turn, state, decision)
 
@@ -2517,7 +2568,7 @@ class P4TeachingRuntime(TeachingRuntime):
             ),
         )
 
-    def _explicit_arguments(self, message: str) -> dict[str, Any] | None:
+    def _explicit_arguments(self, message: str, *, algorithm: str = "") -> dict[str, Any] | None:
         """抽取学生明确写出的数据；缺数据不补造。"""
         queue_check = circular_queue_check_from_message(message)
         if queue_check and queue_check.checkpoint is None:
@@ -2527,7 +2578,7 @@ class P4TeachingRuntime(TeachingRuntime):
         if stack_operations:
             return {"algorithm": "stack", "stack_operations": stack_operations,
                     "mode": "demonstrate"}
-        graph_draw = graph_algorithm_check_from_message(message)
+        graph_draw = graph_algorithm_check_from_message(message, algorithm_hint=algorithm)
         if graph_draw:
             arguments: dict[str, Any] = {"algorithm": graph_draw.algorithm}
             if graph_draw.weighted_edges is not None:
@@ -2539,13 +2590,16 @@ class P4TeachingRuntime(TeachingRuntime):
             if graph_draw.algorithm == "dfs":
                 arguments["directed"] = graph_draw.directed
             return arguments
-        shortest = shortest_path_check_from_message(message)
+        shortest = (shortest_path_check_from_message(message + (" 最短路径 演算" if algorithm == "shortest_path" else ""))
+                    if algorithm in {"", "shortest_path"} else None)
         if shortest:
             return {"algorithm": "shortest_path",
                     "weighted_edges": [list(edge) for edge in shortest.weighted_edges],
                     "start": shortest.start, "target_vertex": shortest.target,
-                    "path_method": "dijkstra", "directed": shortest.directed}
-        bfs_draw = bfs_drawing_check_from_message(message)
+                    "path_method": "floyd" if _topic_from_message(message)["method"] in {"floyd", "floyd_each"} else "dijkstra",
+                    "directed": shortest.directed}
+        bfs_draw = (bfs_drawing_check_from_message(message + (" BFS 演算" if algorithm == "bfs" else ""))
+                    if algorithm in {"", "bfs"} else None)
         if bfs_draw:
             arguments = {"algorithm": "bfs",
                          "edges": [list(edge) for edge in bfs_draw.edges],
@@ -3103,6 +3157,8 @@ class P4TeachingRuntime(TeachingRuntime):
             await self._event(turn, "artifact_stale", {"artifact_id": artifact_id})
         await self._event(turn, "budget_updated", self._remaining(state))
         if decision.kind == "wait" and decision.wait:
+            wait_binding = decision.wait.binding or {}
+            source_limit = 1200 if wait_binding.get("input_mode") == "problem_data" else 400
             return await self._wait_state(turn, state, {
                 "wait_kind": decision.wait.kind, "prompt": decision.wait.prompt,
                 "options": [item.model_dump(mode="json") for item in decision.wait.options],
@@ -3112,16 +3168,16 @@ class P4TeachingRuntime(TeachingRuntime):
                     "strategy": decision.strategy,
                     "expected_fields": decision.wait.expected_fields,
                     "evidence_refs": decision.evidence_refs,
-                    **(decision.wait.binding or {}),
+                    **wait_binding,
                 },
                 "wait_payload": {
                     "strategy": decision.strategy,
                     "capability": teaching.capability,
                     "expected_fields": decision.wait.expected_fields,
                     "evidence_refs": decision.evidence_refs,
-                    "source_message": str(state.get("message") or "")[:400],
+                    "source_message": str(state.get("message") or "")[:source_limit],
                     **{
-                        key: value for key, value in (decision.wait.binding or {}).items()
+                        key: value for key, value in wait_binding.items()
                         if key in {"tool", "arguments", "missing", "example_id", "title",
                                    "topic", "input_mode", "capability", "process_demo"}
                     },

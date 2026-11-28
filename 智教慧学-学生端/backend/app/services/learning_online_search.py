@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from base64 import b64decode
 from collections import OrderedDict
 from html import unescape
 import json
@@ -14,6 +15,7 @@ import httpx
 
 from app.core.config import settings
 from app.services.learning_capabilities import CAPABILITY_BY_SECTION
+from app.services.learning_tool_topics import public_topic
 
 
 _TOPICS = {
@@ -37,17 +39,22 @@ _TOPICS = {
     "广度优先": "Breadth-first search", "深度优先": "Depth-first search",
     "bfs": "Breadth-first search", "dfs": "Depth-first search", "avl": "AVL tree",
     "哈夫曼编码": "Huffman coding", "复杂度": "Computational complexity",
+    "字典树": "Trie", "二分图": "Bipartite graph", "Kruskal": "Kruskal",
+    "栈": "Stack",
 }
 _SECTION_TITLES = {name.split(" ", 1)[0]: name.split(" ", 1)[1]
                    for name in CAPABILITY_BY_SECTION if re.match(r"^\d+\.\d+ ", name)}
-_TOPIC_ALIASES = {"Shell sort": "Shellsort", "Shell-sort": "Shellsort", "广搜": "广度优先",
-                  "深搜": "深度优先", "二分": "二分查找", "归并": "归并排序"}
-_QUICK_BASE = re.compile(r"快速排序|快排|\bquick[\s-]*sort\b", re.I)
+_TOPIC_ALIASES = {"Shell sort": "Shellsort", "Shell-sort": "Shellsort", "归并": "归并排序"}
+_EQUIVALENT_TERMS = {
+    "广度优先遍历": {"广度优先", "bfs", "breadth-first search"},
+    "深度优先遍历": {"深度优先", "dfs", "depth-first search"},
+    "二分查找": {"折半查找", "binary search"},
+}
 _QUICK_FOCUS = (
     (re.compile(r"三路|three[ -]way", re.I), "快速排序 三路划分", "Quicksort three-way partition"),
     (re.compile(r"lomuto", re.I), "快速排序 Lomuto 划分", "Quicksort Lomuto partition"),
     (re.compile(r"hoare", re.I), "快速排序 Hoare 划分", "Quicksort Hoare partition"),
-    (re.compile(r"交换法|双指针|哨兵划分|two[ -]pointer", re.I), "快速排序 双指针交换", "Quicksort two-pointer partition"),
+    (re.compile(r"交换法|双指针|两个指针|左右指针|哨兵划分|two[ -]pointer", re.I), "快速排序 双指针交换", "Quicksort two-pointer partition"),
     (re.compile(r"挖坑法|填坑法"), "快速排序 挖坑法", "Quicksort hole partition"),
     (re.compile(r"重复元素|相等元素|等值|停位|duplicates?|equal keys", re.I), "快速排序 相等元素", "Quicksort equal keys"),
     (re.compile(r"复杂度|最坏|平均|complexity", re.I), "快速排序 复杂度", "Quicksort analysis"),
@@ -59,7 +66,7 @@ _TERMS = tuple(sorted(
         if 3 <= len(name) <= 20 and not re.match(r"^\d+\.\d+", name)
     }, key=lambda word: (-len(word), word),
 ))
-_PUBLIC_QUERIES = {*_TERMS, *_QUICK_ENGLISH}
+_PUBLIC_QUERIES = {*_TERMS, *_QUICK_ENGLISH, "KMP"}
 _SITES = {
     "www.hello-algo.com": "Hello 算法", "oi-wiki.org": "OI Wiki",
     "opendatastructures.org": "Open Data Structures", "opendsa-server.cs.vt.edu": "OpenDSA",
@@ -69,29 +76,48 @@ _SITES = {
 }
 _LIVE_GUIDE = "在线发现的原站入口，条目的复用许可和教学适用性待核。"
 _OPENDSA_URL = "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/"
+_OI_CATALOG = "https://api.github.com/repos/OI-wiki/OI-wiki/contents/mkdocs.yml"
+_OI_PAGE = re.compile(r"^\s*-\s+([^:\n]{2,90}):\s+((?:basic|ds|graph|string)/[a-z0-9/-]+)\.md\s*$", re.M)
+_OI_TERMS = {"Kruskal": "最小生成树", "广度优先遍历": "BFS", "深度优先遍历": "DFS", "KMP": "前缀函数与 KMP 算法"}
+_WIKI_METHOD_TITLES = {
+    "字典树": re.compile(r"(?:字典[树樹]|前[缀綴][树樹]|\btrie\b)", re.I),
+    "二分图": re.compile(r"二分[图圖]|bipartite graph", re.I),
+    "Kruskal": re.compile(r"(?:kruskal|克[鲁魯]斯(?:卡[尔爾]|克[尔爾])).{0,8}(?:算法|algorithm)", re.I),
+}
 _INDEX: tuple[float, dict] | None = None
+_OI_INDEX: tuple[float, list[tuple[str, str]]] | None = None
 _EXERCISE_HEADING = re.compile(r"\b(?:exercises?|quizzes?|practice|proficiency)\b", re.I)
 _CACHE: OrderedDict[tuple, tuple[float, list[dict]]] = OrderedDict()
 _SLOTS = asyncio.Semaphore(2)
 _INDEX_LOCK = asyncio.Lock()
+_OI_LOCK = asyncio.Lock()
 
 
 def public_query(message: str, section: str | None) -> str:
     """返回登记值本身，禁止把原始句子、附件或标识拼到搜索请求。"""
     normalized = unicodedata.normalize("NFKC", message).casefold().replace("–", "-")
-    if _QUICK_BASE.search(normalized) or section == "8.3" and re.search(
+    inferred = public_topic(message)
+    if inferred == "快速排序" or section == "8.3" and re.search(
         r"交换法|哨兵划分|挖坑法|填坑法|\b(?:hoare|lomuto)\b", normalized,
     ):
         return next((zh for pattern, zh, _ in _QUICK_FOCUS if pattern.search(normalized)), "快速排序")
+    # 明确英文等值表达保留旧行为。更长的口语描述走共用主题识别。
+    if inferred in {"Kruskal", "二分图", "字典树"}:
+        return inferred
+    equivalents = _EQUIVALENT_TERMS.get(inferred, set())
     for term in _TERMS:
         key = term.casefold().replace("–", "-")
+        if inferred and key != inferred.casefold() and key not in equivalents:
+            continue
         if key.isascii():
             found = re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", normalized)
-        else:
+        elif len(key) > 1 and key != "二分":
             found = key in normalized or key.replace("+", "+ ") in normalized
+        else:
+            found = key == normalized.strip()
         if found:
             return _TOPIC_ALIASES.get(term, term)
-    return _SECTION_TITLES.get(section or "", "")
+    return inferred or _SECTION_TITLES.get(section or "", "")
 
 
 async def _body(client: httpx.AsyncClient, url: str, limit: int, **kwargs) -> bytes:
@@ -120,6 +146,50 @@ def _link(title: str, url: str, publisher: str, language: str, *, kind: str, sou
     }
 
 
+def _oi_links(query: str, entries: list[tuple[str, str]]) -> list[dict]:
+    """本地匹配可信站点标题；查询文本不参与外部 HTTP 请求。"""
+    normalized = unicodedata.normalize("NFKC", query).casefold()
+    ranked = []
+    for raw_title, path in entries:
+        title = raw_title.strip("'\"")
+        terms = re.split(r"[（）()]", unicodedata.normalize("NFKC", title).casefold())
+        found = max((len(term) for term in map(str.strip, terms) if len(term) >= 2 and (
+            re.search(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", normalized) if term.isascii()
+            else term in normalized
+        )), default=0)
+        if found:
+            ranked.append((-found, len(title), title, path))
+    ranked.sort()
+    top = ranked[0][0] if ranked else 0
+    return [_link(title, f"https://oi-wiki.org/{path}/", "OI Wiki", "中文", kind="reading")
+            for score, _, title, path in ranked[:3] if score == top]
+
+
+async def _oi_search(client: httpx.AsyncClient, query: str) -> list[dict]:
+    global _OI_INDEX
+    async with _OI_LOCK:
+        if _OI_INDEX is None or monotonic() - _OI_INDEX[0] >= 3600:
+            data = await _json(client, _OI_CATALOG)
+            if data.get("encoding") != "base64" or not isinstance(data.get("content"), str):
+                raise ValueError("公开目录格式变化")
+            nav = b64decode(data["content"]).decode("utf-8")
+            entries = _OI_PAGE.findall(nav)
+            if not entries:
+                raise ValueError("公开目录没有可读章节")
+            _OI_INDEX = (monotonic(), entries)
+        return _oi_links(query, _OI_INDEX[1])
+
+
+async def discover_by_public_title(query: str) -> tuple[list[dict], str]:
+    """课程词未覆盖时，仍可用原站自动更新的标题发现资料。"""
+    try:
+        async with asyncio.timeout(4), httpx.AsyncClient(timeout=3.5, follow_redirects=False) as client:
+            links = await _oi_search(client, query)
+    except _SEARCH_ERRORS:
+        return [], "unavailable"
+    return links, "searched" if links else "no_topic"
+
+
 async def _wiki_search(client: httpx.AsyncClient, topic: str, language: str) -> list[dict]:
     hosts = {"中文": "zh.wikipedia.org", "英文": "en.wikipedia.org"}
     host = hosts[language]
@@ -136,6 +206,8 @@ async def _wiki_search(client: httpx.AsyncClient, topic: str, language: str) -> 
                   language, kind="topic", source_id=f"{host}:{row['pageid']}")
             for row in items[:4] if isinstance(row, dict) and type(row.get("pageid")) is int
             and isinstance(row.get("title"), str) and row["title"].strip()]
+    if rule := _WIKI_METHOD_TITLES.get(topic):
+        return [row for row in links if rule.search(row["title"])]
     if language == "中文":
         exact = [row for row in links if query in row["title"]]
         return exact or links
@@ -268,6 +340,8 @@ async def discover(topic: str, language: str, kind: str, *, allow_other_language
                 if language == "英文" or allow_other_language:
                     calls.append(_opendsa_search(public_client, topic, kind))
                 if kind == "reading":
+                    if language == "中文" or allow_other_language:
+                        calls.append(_oi_search(public_client, _OI_TERMS.get(topic, "快速排序" if topic in _QUICK_ENGLISH else topic)))
                     calls.append(_wiki_search(public_client, topic, language))
                 results = await asyncio.gather(*(
                     asyncio.wait_for(call, timeout=6.2) for call in calls

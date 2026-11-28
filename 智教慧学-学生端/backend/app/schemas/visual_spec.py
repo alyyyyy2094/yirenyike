@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-Vertex = Annotated[str, StringConstraints(pattern=r"^[A-Z]$")]
+Vertex = Annotated[str, StringConstraints(pattern=r"^[A-Z\u3400-\u9fff]$")]
 Weight = Annotated[int, Field(strict=True, ge=1, le=99)]
 
 

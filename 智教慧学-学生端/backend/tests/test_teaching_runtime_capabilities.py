@@ -221,6 +221,72 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(artifact["steps"][0]["array"], [5, 3, 8, 4, 2])
         self.assertEqual(artifact["steps"][-1]["array"], [4, 3, 2, 5, 8])
 
+    async def test_graph_demo_preserves_original_labels_even_when_router_rephrases_them(self):
+        runtime = await self.runtime(FakeRouter("demo", actions=(
+            {"capability": "demo", "instruction": "用 A-B 和 A-C 演示 DFS，从 A 开始", "method": "dfs"},
+        )))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        result = await self.chat_turn(runtime, chat, "dfs-original-labels", "画图演示 DFS，甲连乙，甲连丙，从甲开始")
+        simulation = next(item.data for item in result.artifacts if item.type == "simulate_example")
+        self.assertEqual(simulation["algorithm"], "dfs")
+        self.assertEqual(set(simulation["graph"]["nodes"]), {"甲", "乙", "丙"})
+        self.assertEqual(simulation["steps"][0]["active"], "甲")
+        self.assertEqual({(edge["source"], edge["target"]) for edge in simulation["graph"]["edges"]},
+                         {("丙", "甲"), ("乙", "甲")})
+        self.assertEqual(self.coordinator.payloads, [])
+
+    async def test_binary_search_uses_deterministic_tool_and_keeps_original_input_when_resuming(self):
+        runtime = await self.runtime(FakeRouter("demo"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        direct = await self.chat_turn(runtime, chat, "binary-direct", "用 [1,3,5,7,9] 演示二分查找，目标是 7")
+        self.assertEqual(direct.artifacts[0].data["algorithm"], "binary_search")
+        self.assertTrue(direct.artifacts[0].data["found"])
+        pending = await self.chat_turn(runtime, chat, "binary-missing", "演示二分查找，数组是 [2,4,6,8,10]")
+        self.assertEqual(pending.status, "waiting")
+        self.assertIn("目标值", pending.wait.prompt)
+        self.assertFalse(pending.artifacts)
+        resumed = await runtime.resume_wait(101, pending.wait.wait_id, ResumeRuntimeWait(
+            request_id="binary-complete", answer="目标是 8",
+        ))
+        done = await runtime.run_turn(resumed.turn_id, owner="binary-test")
+        self.assertEqual(done.artifacts[0].data["target"], 8)
+        self.assertIn("[2, 4, 6, 8, 10]", done.artifacts[0].data["description"])
+        self.assertEqual(self.coordinator.payloads, [])
+
+    async def test_graph_with_incomplete_data_never_uses_a_sample(self):
+        runtime = await self.runtime(FakeRouter("demo"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        pending = await self.chat_turn(runtime, chat, "partial-dfs", "画图演示 DFS，甲连乙，甲连丙")
+        self.assertEqual(pending.status, "waiting")
+        self.assertIn("起点", pending.wait.prompt)
+        self.assertFalse(pending.artifacts)
+        resumed = await runtime.resume_wait(101, pending.wait.wait_id, ResumeRuntimeWait(
+            request_id="dfs-complete", answer="从甲开始",
+        ))
+        done = await runtime.run_turn(resumed.turn_id, owner="dfs-test")
+        simulation = next(item.data for item in done.artifacts if item.type == "simulate_example")
+        self.assertEqual(set(simulation["graph"]["nodes"]), {"甲", "乙", "丙"})
+
+    async def test_colloquial_bfs_description_starts_bfs_practice(self):
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        result = await self.chat_turn(runtime, chat, "plain-bfs", "带我做一道从起点逐层向外找点的题")
+        self.assertEqual(result.status, "waiting", result.error)
+        self.assertEqual(result.wait.kind, "learner_answer")
+        self.assertRegex(result.wait.prompt, r"出队|访问顺序|再次入队")
+        self.assertNotIn("想练哪个", result.wait.prompt)
+
+    async def test_bfs_practice_preserves_explicit_graph_without_demo_words(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        result = await self.chat_turn(runtime, chat, "bfs-own-graph", "BFS 带练，用甲连乙、甲连丙，从甲开始，考我一步")
+        self.assertEqual(result.status, "waiting", result.error)
+        self.assertEqual(result.wait.kind, "learner_answer")
+        self.assertIn("甲", result.wait.prompt)
+        self.assertIn("乙", result.wait.prompt)
+        self.assertIn("丙", result.wait.prompt)
+
     async def test_reading_search_and_requested_variant_keep_the_formal_task_context(self):
         runtime = await self.runtime(FakeRouter("tutor"))
         run = await self.db.get(LearningRun, "run-63")
