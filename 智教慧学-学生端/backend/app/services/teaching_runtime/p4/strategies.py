@@ -30,7 +30,7 @@ STRATEGIES: dict[str, StrategySpec] = {
     "explain": StrategySpec(
         "explain", "解释", ("respond", "tool", "expert", "propose", "finish"), False,
         ("read_visible_source", "find_reference", "read_learning_evidence",
-         "read_learning_history", "verify_material_quotes", "review_open_answer"), ("tutoring",),
+         "read_learning_history", "verify_material_quotes", "review_open_answer", "demonstrate_process"), ("tutoring",),
         "用可见来源解释概念；没有小节或来源时仍可做通用概念解释，但不得伪造掌握或来源。",
     ),
     "predict": StrategySpec(
@@ -76,6 +76,10 @@ STRATEGIES: dict[str, StrategySpec] = {
 }
 
 ACTION_CATALOG: dict[str, dict[str, str]] = {
+    "demonstrate_process": {
+        "description": "当专用演算没有覆盖且学生要演示时，用 explain 策略生成算法过程。保留学生指定的算法变体和输入，未给输入可自选一个小例子并明确说明。给出初态、各关键操作和终态。每个状态列表可表达数组、队列、指针、边、集合或矩阵行，按算法选择，值全部用短字符串。只放展示数据，禁止 HTML、代码和外链。无法确定约定时具体追问。",
+        "arguments": '{"title":"具体算法和变体","example":"输入及约定","steps":[{"title":"初始化","detail":"本步做了什么","state":[{"label":"数组","items":["5","3","8"],"highlight":[0]}]},{"title":"下一步","detail":"解释为什么状态改变","state":[]}]}。2–12 步，每步至多 5 个状态列表，每个列表至多 14 项，位置从 0 开始。',
+    },
     "review_open_answer": {
         "description": "以学生的原话给概念、推理、证明、复杂度、程序或写作的逐项反馈，保存待复核记录。",
         "arguments": '{"profile":"proof","response":"完整作答原话","findings":[{"criterion":"answer","quote":"逐字引文","suggestion":"具体修改建议"}]}。三项 ID 是 answer、evidence、limits。',

@@ -9,6 +9,7 @@ from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_method_support import support_for
 from app.services.learning_method_visuals import build_visualization
 from app.services.learning_reading_examples import FOCUS_EXAMPLES, METHOD_EXAMPLES, SECTION_EXAMPLES
+from app.services.learning_reference_search import search_references
 
 
 def reading_body(run, resource) -> str:
@@ -77,6 +78,12 @@ def reading_guide(run, resource) -> dict:
             step["focus_id"] = f"{stamp}:example:{index}"
     if visual := guide.get("method_visual"):
         guide["method_focus_ids"] = [f"{stamp}:method:{index}" for index, _ in enumerate(visual["steps"])]
+    # 外部链接随目录更新，教材和演示的已有定位标识仍按原版本解析。
+    if re.fullmatch(r"\d{1,2}\.\d{1,2}", section):
+        section_name = anchor.get("section_name") or target.get("section_name") or resource.title
+        topic = METHOD_NAMES.get(method) or section_name
+        guide["reference_query"] = {"topic": topic, "section": section}
+        guide["references"] = search_references(topic, section)["sources"][:3]
     return guide
 
 

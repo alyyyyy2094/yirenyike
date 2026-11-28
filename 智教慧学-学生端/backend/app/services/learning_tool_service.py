@@ -72,7 +72,7 @@ class ExampleInput(ToolInput):
     stack_operations: list[str] | None = Field(default=None, max_length=12)
     values: list[Annotated[int, Field(strict=True, ge=-99, le=99)]] | None = Field(default=None, min_length=2, max_length=12)
     pivot_index: Annotated[int, Field(strict=True, ge=0, le=11)] = 0
-    partition_scheme: Literal["pit", "lomuto"] = "pit"
+    partition_scheme: Literal["pit", "swap", "lomuto"] = "pit"
     root: Vertex | None = None
     children: dict[Vertex, TreeChildren] | None = Field(default=None, max_length=8)
     mode: Literal["demonstrate", "practice"] = "demonstrate"
@@ -181,10 +181,11 @@ def simulate_example(args: ExampleInput) -> dict:
         steps = quick_partition_trace(
             args.values, pivot_index=args.pivot_index, scheme=args.partition_scheme,
         )
+        scheme_label = {"pit": "挖坑法", "swap": "双指针交换法（右指针先扫）", "lomuto": "Lomuto 划分"}
         return {
             "algorithm": args.algorithm,
             "description": f"数组 {args.values}，以第 {args.pivot_index + 1} 个元素 "
-                           f"{args.values[args.pivot_index]} 为基准，采用{'挖坑法' if args.partition_scheme == 'pit' else 'Lomuto'}。",
+                           f"{args.values[args.pivot_index]} 为基准，采用{scheme_label[args.partition_scheme]}。",
             "steps": steps,
         }
     if args.algorithm == "circular_queue":

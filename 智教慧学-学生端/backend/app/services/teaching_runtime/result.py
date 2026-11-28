@@ -72,7 +72,7 @@ def usage_from_budget(budget: dict[str, Any] | None, *, wall_ms: int = 0) -> Run
 def render_hints_for(artifacts: list[dict[str, Any]]) -> dict[str, Any]:
     types = {str(item.get("type") or "") for item in artifacts if isinstance(item, dict)}
     hints = {"primary": "text"}
-    if types & {"simulate_example", "method_demo", "demonstrate_method"}:
+    if types & {"simulate_example", "method_demo", "demonstrate_method", "demonstrate_process"}:
         hints["primary"] = "visual"
         hints["visual"] = True
     if types & {"practice_question", "practice_feedback"}:

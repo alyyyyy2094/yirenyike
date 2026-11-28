@@ -196,6 +196,81 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
                                  conversation_id=chat.id, run_id=None, section_uid=None)
         return await runtime.run_turn(turn.turn_id, owner="continuity")
 
+    async def test_natural_quicksort_reference_runs_online_even_with_topic_results(self):
+        runtime = await self.runtime(FakeRouter("demo"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10, title="快排找资料"))
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED", True))
+        lookup = AsyncMock(return_value=([], "unavailable"))
+        with patch("app.services.teaching_runtime.catalog.discover", lookup):
+            result = await self.chat_turn(runtime, chat, "quick-public", "我想看更多快速排序的资料")
+            lookup.assert_awaited_once_with("快速排序", "中文", "reading", allow_other_language=True)
+            lookup.reset_mock()
+            followup = await self.chat_turn(runtime, chat, "quick-focused", "给我更多交换法的资料")
+            lookup.assert_awaited_once_with("快速排序 双指针交换", "中文", "reading", allow_other_language=True)
+        sources = next(item.data["sources"] for item in result.artifacts if item.type == "find_reference")
+        assert "hello-quick-sort" in {row["id"] for row in sources}
+        assert "在线检索暂时连不上" in followup.result["response_text"]
+
+    async def test_quicksort_exchange_demo_respects_input_without_generating_a_fixed_method_card(self):
+        runtime = await self.runtime(FakeRouter("tutor"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10, title="交换法"))
+        result = await self.chat_turn(runtime, chat, "quick-swap", "演示快排交换法 [5, 3, 8, 4, 2]，枢轴下标 0")
+        artifact = next(item.data for item in result.artifacts if item.type == "simulate_example")
+        self.assertIn("双指针交换法", artifact["description"])
+        self.assertIn("交换两端", [step["label"] for step in artifact["steps"]])
+        self.assertEqual(artifact["steps"][0]["array"], [5, 3, 8, 4, 2])
+        self.assertEqual(artifact["steps"][-1]["array"], [4, 3, 2, 5, 8])
+
+    async def test_reading_search_and_requested_variant_keep_the_formal_task_context(self):
+        runtime = await self.runtime(FakeRouter("tutor"))
+        run = await self.db.get(LearningRun, "run-63")
+        run.planning_input = {"general_method": "quick_partition"}
+        run.goal = "理解交换排序"
+        await self.db.commit()
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10, title="任务阅读"))
+        turn = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="reading-search", message="在线查找快速排序划分的资料",
+            capability="tutor", conversation_id=chat.id, run_id=run.id, section_uid=run.node_uid,
+            command=RuntimeCommand(kind="find_reference", arguments={
+                "query": "快速排序划分", "section_code": "8.3", "online": "expand",
+            }),
+        ))
+        with patch("app.services.teaching_runtime.catalog.discover", AsyncMock(return_value=([], "empty"))) as lookup:
+            done = await runtime.run_turn(turn.turn_id, owner="reading")
+        lookup.assert_awaited_once_with("快速排序", "中文", "reading", allow_other_language=True)
+        self.assertEqual(done.task_context["run_id"], run.id)
+        self.assertEqual(done.artifacts[0].type, "find_reference")
+        turn = await self.accept(runtime, request_id="formal-swap", conversation_id=chat.id,
+                                 capability="auto", message="演练一次交换法")
+        demo = await runtime.run_turn(turn.turn_id, owner="reading")
+        self.assertIn("双指针交换法", demo.artifacts[0].data["description"])
+        self.assertEqual(run.status, "active")
+
+    async def test_unregistered_process_uses_one_schema_and_restores_as_draft(self):
+        runtime = await self.runtime(FakeRouter("demo"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10, title="通用演示"))
+
+        async def decide(*, student_id, payload):
+            self.assertEqual([action["name"] for action in payload["available_actions"]], ["demonstrate_process"])
+            title = "三路快排" if "三路" in payload["message"] else "跳表查找"
+            return TeachingDecision.model_validate({
+                "kind": "tool", "strategy": "explain", "action": {"name": "demonstrate_process", "arguments": {
+                    "title": title, "example": "小例子",
+                    "steps": [{"title": "初始", "detail": "标记当前值",
+                               "state": [{"label": "状态", "items": ["3", "7"], "highlight": [0]}]},
+                              {"title": "结束", "detail": "查看状态"}],
+                }},
+            }), {}
+
+        runtime.coordinator.decide = decide
+        for n, query in enumerate(("用 [3, 7, 3] 演示快速排序三路划分", "逐步演示跳表查找算法")):
+            with self.subTest(query=query):
+                result = await self.chat_turn(runtime, chat, f"generic-demo-{n}", query)
+                self.assertEqual(result.status, "finished")
+                self.assertEqual([(item.type, item.status) for item in result.artifacts], [("demonstrate_process", "draft")])
+        history = await runtime.list_turns(101, 10, conversation_id=chat.id)
+        self.assertEqual(history[0].snapshot.artifacts[0].data["title"], "跳表查找")
+
     async def test_ordinary_chat_practice_allows_unseen_formal_check_and_protects_open_attempt(self):
         from app.models.learning_run import LearningActivity, LearningAttempt, LearningCatalog, LearningResource
 

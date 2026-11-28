@@ -9,6 +9,7 @@ export interface RuntimeActivity {
 const toolLabels: Record<string, string> = {
   read_visible_source: '读取课程教材',
   find_reference: '查找公开资料',
+  demonstrate_process: '生成算法过程',
   find_exercise: '查找可用练习',
   simulate_example: '演算示例',
   demonstrate_method: '演示方法',

@@ -14,7 +14,9 @@ const props = defineProps<{
   guide?: ActivityContent['public_guide']; studyPoints?: ActivityContent['study_points']
   reading?: ActivityContent['reading_guide']; check?: ActivityContent['reading_check']; review?: boolean; focusId?: string
 }>()
-const emit = defineEmits<{ acknowledge: []; askReading: [id: string, label: string] }>()
+const emit = defineEmits<{
+  acknowledge: []; askReading: [id: string, label: string]; findReferences: [topic: string, section: string]
+}>()
 const highlighted = ref('')
 const stepIndex = ref(Math.max(0, props.reading?.steps.findIndex(item => item.id === props.focusId) ?? -1))
 const step = computed(() => props.reading?.steps[stepIndex.value])
@@ -49,6 +51,21 @@ function paragraphPreview(body: string) {
     </section>
     <section v-if="focusParagraph" ref="paragraphElement" tabindex="-1" class="reading-step" aria-label="对应教材段落">
       <LearningMarkdown :content="focusParagraph.body" />
+    </section>
+    <section v-if="reading?.reference_query" class="reading-references" aria-label="外部资料">
+      <h3>外部资料</h3>
+      <ul v-if="reading.references?.length">
+        <li v-for="source in reading.references" :key="source.url">
+          <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.title }}</a>
+          <span> · {{ source.publisher }}</span>
+          <span v-if="source.alternate_url"> · <a :href="source.alternate_url" target="_blank" rel="noopener noreferrer">备用入口</a></span>
+          <p>{{ source.guide }}</p>
+        </li>
+      </ul>
+      <div v-if="!review" class="ws-actions">
+        <button type="button" :disabled="disabled"
+          @click="emit('findReferences', reading.reference_query.topic, reading.reference_query.section)">在线找更多资料</button>
+      </div>
     </section>
     <section v-if="reading?.title" ref="guideElement" tabindex="-1" class="reading-guide">
       <h3 v-if="!reading.example">{{ reading.title }}</h3>
@@ -121,4 +138,8 @@ function paragraphPreview(body: string) {
 .reading-guide, .reading-textbook { margin-bottom: 16px; }
 .reading-step { padding: 12px; border-radius: 8px; background: var(--bg-content); }
 .reading-textbook summary { cursor: pointer; margin-bottom: 8px; }
+.reading-references { margin-bottom: 16px; }
+.reading-references h3 { margin: 0 0 8px; }
+.reading-references li { margin-bottom: 8px; overflow-wrap: anywhere; }
+.reading-references p { margin: 3px 0 0; color: var(--text-secondary); }
 </style>

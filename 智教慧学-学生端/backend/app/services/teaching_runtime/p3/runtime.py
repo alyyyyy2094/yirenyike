@@ -437,6 +437,8 @@ class TeachingRuntime:
             "goal": str(run.goal or ""),
             "status": str(run.status or ""),
         }
+        if method := (run.planning_input or {}).get("general_method"):
+            context["method"] = str(method)
         if focus := body.reading_focus:
             control = LearningRunService()
             activity = await control._current(self.db, run)
@@ -1670,15 +1672,21 @@ class TeachingRuntime:
                 data.get("clarification") or "没有找到匹配的公开资料。"
             )
             if data.get("online_status") == "unavailable":
-                text += "\n\n在线检索暂时连不上，当前可查看已登记的资料。"
+                text += "\n\n在线检索暂时连不上。" + ("可先打开已登记的资料。" if sources else "可以稍后重试。")
             elif data.get("online_status") == "empty":
                 text += "\n\n在线暂未找到匹配的原站入口。"
+            elif data.get("online_status") == "disabled":
+                text += "\n\n当前环境未开启在线检索。"
+            elif data.get("online_status") == "no_topic" and not sources:
+                text = "请补充想查的算法、具体问题或教材小节，例如“快速排序的双指针交换”。"
         elif name == "find_exercise":
             exercises = data.get("exercises") or []
             collections = data.get("collections") or []
             text = f"找到 {len(exercises)} 条题库记录和 {len(collections)} 个外部练习入口。"
         elif name == "demonstrate_method":
             text = f"用一道固定例子演示{data.get('label', '')}。\n\n{data.get('summary', '')}"
+        elif name == "demonstrate_process":
+            text = "可以逐步查看下方的算法过程。"
         elif name == "analyze_quantitative":
             text = str(data.get("summary") or "")
         elif name == "verify_material_quotes":
@@ -1790,7 +1798,7 @@ class TeachingRuntime:
             text = str(data)
         artifact = {
             "artifact_id": artifact_id, "type": name, "version": "1.0.0",
-            "status": "draft" if name == "review_open_answer" else "validated",
+            "status": "draft" if name in {"review_open_answer", "demonstrate_process"} else "validated",
             "source_refs": source_refs, "dependency_refs": [],
             "data": data,
         }

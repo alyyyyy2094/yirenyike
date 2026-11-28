@@ -30,6 +30,7 @@ import { useDocumentLimits } from '@/composables/useDocumentLimits'
 import type { MethodDetail } from '@/api/learningMethods'
 import ShortestPathDrawing from '@/features/learning-runs/ShortestPathDrawing.vue'
 import MethodVisual from '@/features/learning-runs/MethodVisual.vue'
+import ProcessVisual from '@/features/learning-runs/ProcessVisual.vue'
 import ExampleVisual from '@/features/learning-runs/ExampleVisual.vue'
 import LinkedListVisual from '@/features/learning-runs/LinkedListVisual.vue'
 import GraphCanvas from '@/features/learning-runs/GraphCanvas.vue'
@@ -231,7 +232,13 @@ function quoteReading(activityId: string, focusId: string, label: string) {
   void nextTick(() => composer.value?.focus())
 }
 
-defineExpose({ quoteReading, enableTaskMode: () => setTaskContextEnabled(true) })
+function findReadingReferences(topic: string, section: string) {
+  if (task.value?.activityMode !== 'learn') return
+  return runCommand({ kind: 'find_reference', arguments: { query: topic.slice(0, 120), section_code: section, online: 'expand' } },
+    `在线查找「${topic}」的资料`, false, null, 'tutor')
+}
+
+defineExpose({ quoteReading, findReadingReferences, enableTaskMode: () => setTaskContextEnabled(true) })
 const formalEnabled = ref(false)
 const formalPending = ref<RuntimeFormalAction | ''>('')
 const formalActions: Array<{ action: RuntimeFormalAction; label: string; needsAttempt: boolean }> = [
@@ -1197,8 +1204,8 @@ watch(() => props.taskContext?.attemptId, () => {
           <button v-if="item.suspendedWait && canActivateWait(item.suspendedWait) && item.suspendedWait.wait?.wait_id !== waitId"
             type="button" class="runtime-chat-icon" :disabled="busy || !!waitId || !!selectedConversation?.archived_at"
             @click="activateWait(item.suspendedWait)">回到这题</button>
-          <div v-for="tool in item.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw }">
-            <template v-if="!tool.raw">
+          <div v-for="tool in item.tools" :key="tool.id" class="runtime-chat-tool" :class="{ 'visual-result': tool.raw || tool.process }">
+            <template v-if="!tool.raw && !tool.process">
               <span class="runtime-chat-tool-kind">{{ tool.label }}</span>
               <span v-if="tool.title || tool.sectionName">{{ tool.title || tool.sectionName }}</span>
               <span v-if="tool.runCount != null">{{ tool.runCount }} 条可续接</span>
@@ -1245,6 +1252,7 @@ watch(() => props.taskContext?.attemptId, () => {
             <div v-if="tool.type === 'demonstrate_method' && tool.raw" class="runtime-chat-method">
               <MethodVisual :detail="tool.raw as unknown as MethodDetail" compact />
             </div>
+            <ProcessVisual v-if="tool.process" :process="tool.process" />
           </div>
           <div v-if="item.linkedList" class="runtime-chat-method">
             <LinkedListVisual :values="item.linkedList" label="单链表" />

@@ -47,6 +47,11 @@ LEGACY_SOURCE_URLS = {
 
 
 SOURCE_REVIEWS = {
+    "hello-quick-sort": _hello("chapter_sorting/quick_sort.md", page=True),
+    "oi-quick-sort": replace(_OI, alternate_url="https://github.com/OI-wiki/OI-wiki/blob/master/docs/basic/quick-sort.md"),
+    "princeton-quicksort": SourceReview("作者网页可公开查看，站内读取与复用许可待核",
+                                       "https://algs4.cs.princeton.edu/23quicksort/"),
+    "opendsa-quicksort": _OPEN_DSA,
     "oi-bplus": _OI,
     "oi-kmp": _OI,
     "oi-shortest-path": _OI,

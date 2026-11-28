@@ -55,6 +55,13 @@ export interface RuntimeToolResult {
   graph?: ShortestGraph
   trace?: ShortestStep[]
   raw?: Record<string, unknown>
+  process?: AlgorithmProcess
+}
+
+export interface AlgorithmProcess {
+  title: string
+  example: string
+  steps: { title: string; detail: string; state: { label: string; items: string[]; highlight: number[] }[] }[]
 }
 
 export interface RuntimeChatReply {
@@ -161,6 +168,7 @@ const toolLabels: Record<string, string> = {
   find_reference: '公开资料',
   find_exercise: '练习题型',
   demonstrate_method: '方法演示',
+  demonstrate_process: '算法过程',
   analyze_quantitative: '数据复算',
   verify_material_quotes: '引文核对',
   review_open_answer: '开放题反馈',
@@ -244,6 +252,8 @@ function artifactTool(artifact: RuntimeTurnSnapshot['artifacts'][number], seenUr
     status: typeof data.status === 'string' ? data.status : undefined,
     graph: graph && Array.isArray(graph.nodes) && Array.isArray(graph.edges) ? graph : undefined,
     trace,
+    process: artifact.type === 'demonstrate_process' && Array.isArray(data.steps)
+      ? { title: String(data.title), example: String(data.example), steps: data.steps as AlgorithmProcess['steps'] } : undefined,
     raw: ['simulate_example', 'demonstrate_method'].includes(artifact.type) ? data : undefined,
   }
 }

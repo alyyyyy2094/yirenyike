@@ -25,6 +25,11 @@ _TOPICS = {
     "二叉树遍历": "Binary tree traversal", "二叉搜索树": "Binary search tree",
     "归并排序": "Merge sort", "快速排序": "Quicksort", "堆排序": "Heapsort",
     "希尔排序": "Shellsort", "折半插入排序": "Binary insertion sort",
+    "冒泡排序": "Bubble sort", "直接插入排序": "Insertion sort", "插入排序": "Insertion sort",
+    "选择排序": "Selection sort", "计数排序": "Counting sort", "基数排序": "Radix sort",
+    "桶排序": "Bucket sort", "红黑树": "Red-black tree", "邻接表": "Adjacency list",
+    "邻接矩阵": "Adjacency matrix", "深度优先遍历": "Depth-first search",
+    "广度优先遍历": "Breadth-first search", "最短路": "Shortest path problem",
     "外部排序": "External sorting", "并查集": "Disjoint-set data structure",
     "最小生成树": "Minimum spanning tree", "最短路径": "Shortest path problem",
     "b+树": "B+ tree", "b树": "B-tree", "kmp": "Knuth–Morris–Pratt algorithm",
@@ -35,18 +40,32 @@ _TOPICS = {
 }
 _SECTION_TITLES = {name.split(" ", 1)[0]: name.split(" ", 1)[1]
                    for name in CAPABILITY_BY_SECTION if re.match(r"^\d+\.\d+ ", name)}
-_TOPIC_ALIASES = {"Shell sort": "Shellsort", "Shell-sort": "Shellsort"}
+_TOPIC_ALIASES = {"Shell sort": "Shellsort", "Shell-sort": "Shellsort", "广搜": "广度优先",
+                  "深搜": "深度优先", "二分": "二分查找", "归并": "归并排序"}
+_QUICK_BASE = re.compile(r"快速排序|快排|\bquick[\s-]*sort\b", re.I)
+_QUICK_FOCUS = (
+    (re.compile(r"三路|three[ -]way", re.I), "快速排序 三路划分", "Quicksort three-way partition"),
+    (re.compile(r"lomuto", re.I), "快速排序 Lomuto 划分", "Quicksort Lomuto partition"),
+    (re.compile(r"hoare", re.I), "快速排序 Hoare 划分", "Quicksort Hoare partition"),
+    (re.compile(r"交换法|双指针|哨兵划分|two[ -]pointer", re.I), "快速排序 双指针交换", "Quicksort two-pointer partition"),
+    (re.compile(r"挖坑法|填坑法"), "快速排序 挖坑法", "Quicksort hole partition"),
+    (re.compile(r"重复元素|相等元素|等值|停位|duplicates?|equal keys", re.I), "快速排序 相等元素", "Quicksort equal keys"),
+    (re.compile(r"复杂度|最坏|平均|complexity", re.I), "快速排序 复杂度", "Quicksort analysis"),
+)
+_QUICK_ENGLISH = {zh: en for _, zh, en in _QUICK_FOCUS}
 _TERMS = tuple(sorted(
     set(_TOPIC_ALIASES) | set(_TOPICS) | set(_TOPICS.values()) | set(_SECTION_TITLES.values()) | {
         name for spec in CAPABILITY_BY_SECTION.values() for name in spec.node_names
         if 3 <= len(name) <= 20 and not re.match(r"^\d+\.\d+", name)
     }, key=lambda word: (-len(word), word),
 ))
+_PUBLIC_QUERIES = {*_TERMS, *_QUICK_ENGLISH}
 _SITES = {
     "www.hello-algo.com": "Hello 算法", "oi-wiki.org": "OI Wiki",
     "opendatastructures.org": "Open Data Structures", "opendsa-server.cs.vt.edu": "OpenDSA",
     "ocw.mit.edu": "MIT OpenCourseWare", "fa26.datastructur.es": "UC Berkeley CS 61B",
     "www.icourse163.org": "中国大学 MOOC",
+    "algs4.cs.princeton.edu": "Algorithms, 4th Edition · Princeton",
 }
 _LIVE_GUIDE = "在线发现的原站入口，条目的复用许可和教学适用性待核。"
 _OPENDSA_URL = "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/"
@@ -60,6 +79,10 @@ _INDEX_LOCK = asyncio.Lock()
 def public_query(message: str, section: str | None) -> str:
     """返回登记值本身，禁止把原始句子、附件或标识拼到搜索请求。"""
     normalized = unicodedata.normalize("NFKC", message).casefold().replace("–", "-")
+    if _QUICK_BASE.search(normalized) or section == "8.3" and re.search(
+        r"交换法|哨兵划分|挖坑法|填坑法|\b(?:hoare|lomuto)\b", normalized,
+    ):
+        return next((zh for pattern, zh, _ in _QUICK_FOCUS if pattern.search(normalized)), "快速排序")
     for term in _TERMS:
         key = term.casefold().replace("–", "-")
         if key.isascii():
@@ -100,7 +123,8 @@ def _link(title: str, url: str, publisher: str, language: str, *, kind: str, sou
 async def _wiki_search(client: httpx.AsyncClient, topic: str, language: str) -> list[dict]:
     hosts = {"中文": "zh.wikipedia.org", "英文": "en.wikipedia.org"}
     host = hosts[language]
-    query = _TOPICS.get(topic, topic) if language == "英文" else topic
+    base = "快速排序" if topic in _QUICK_ENGLISH else topic
+    query = _TOPICS.get(base, base) if language == "英文" else base
     result = await _json(client, f"https://{host}/w/api.php", params={
         "action": "query", "format": "json", "list": "search", "srnamespace": 0,
         "srsearch": query, "srlimit": 4, "srprop": "", "maxlag": 3,
@@ -119,7 +143,7 @@ async def _wiki_search(client: httpx.AsyncClient, topic: str, language: str) -> 
 
 
 async def _brave_search(client: httpx.AsyncClient, topic: str, language: str, kind: str, key: str) -> list[dict]:
-    query = _TOPICS.get(topic, topic) if language == "英文" else topic
+    query = _QUICK_ENGLISH.get(topic, _TOPICS.get(topic, topic)) if language == "英文" else topic
     suffix = (" exercises" if language == "英文" else " 练习") if kind == "exercise" else ""
     site_filter = " OR ".join("site:" + site for site in _SITES)
     result = await _json(client, "https://api.search.brave.com/res/v1/web/search",
@@ -139,7 +163,7 @@ async def _brave_search(client: httpx.AsyncClient, topic: str, language: str, ki
             continue
         title = item.get("title")
         if isinstance(title, str) and title.strip():
-            url = urlunsplit(("https", parts.hostname, parts.path, "", ""))
+            url = urlunsplit(("https", parts.hostname, parts.path, "", parts.fragment))
             links.append(_link(unescape(title)[:140], url, _SITES[parts.hostname], language, kind=kind))
     return links
 
@@ -208,22 +232,24 @@ async def _load_opendsa_index(client: httpx.AsyncClient) -> dict:
 
 async def _opendsa_search(client: httpx.AsyncClient, topic: str, kind: str) -> list[dict]:
     global _INDEX
-    english = _TOPICS.get(topic, topic)
+    english = _QUICK_ENGLISH.get(topic, _TOPICS.get(topic, topic))
     if not _title_words(english):
         return []
     async with _INDEX_LOCK:
-        if _INDEX and monotonic() - _INDEX[0] < 3600:
-            return _opendsa_links(_INDEX[1], english, kind)
-        index = await _load_opendsa_index(client)
-        _INDEX = (monotonic(), index)
-    return _opendsa_links(_INDEX[1], english, kind)
+        if not _INDEX or monotonic() - _INDEX[0] >= 3600:
+            _INDEX = (monotonic(), await _load_opendsa_index(client))
+        index = _INDEX[1]
+    matches = _opendsa_links(index, english, kind)
+    if not matches and topic in _QUICK_ENGLISH:
+        return _opendsa_links(index, "Quicksort", kind)
+    return matches
 
 
 _SEARCH_ERRORS = (OSError, httpx.HTTPError, ValueError, TypeError, AttributeError, KeyError, IndexError)
 
 
 async def discover(topic: str, language: str, kind: str, *, allow_other_language: bool = True) -> tuple[list[dict], str]:
-    if topic not in _TERMS:
+    if topic not in _PUBLIC_QUERIES:
         return [], "empty"
     key = settings.TEACHING_RUNTIME_BRAVE_SEARCH_KEY.get_secret_value()
     cache_key = (topic, language, kind, bool(key), allow_other_language)
@@ -240,7 +266,7 @@ async def discover(topic: str, language: str, kind: str, *, allow_other_language
                 if key:
                     calls.append(_brave_search(keyed_client, topic, language, kind, key))
                 if language == "英文" or allow_other_language:
-                    calls.append(_opendsa_search(keyed_client, topic, kind))
+                    calls.append(_opendsa_search(public_client, topic, kind))
                 if kind == "reading":
                     calls.append(_wiki_search(public_client, topic, language))
                 results = await asyncio.gather(*(

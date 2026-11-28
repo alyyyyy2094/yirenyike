@@ -95,7 +95,7 @@ def build_step_input(
     if not allow_open_review:
         allowed_tools.discard("review_open_answer")
     if hints_only:
-        allowed_tools.difference_update({"simulate_example", "demonstrate_method", "analyze_quantitative"})
+        allowed_tools.difference_update({"simulate_example", "demonstrate_method", "demonstrate_process", "analyze_quantitative"})
     capability_spec = get_capability(capability)
     payload: dict[str, Any] = {
         "schema_version": DECISION_VERSION,
@@ -198,7 +198,7 @@ def normalize_decision(decision: TeachingDecision) -> TeachingDecision:
     """把明显的策略标签与动作对齐；不改变工具、专家和权限。"""
     if decision.kind == "tool" and decision.action is not None:
         name = decision.action.name
-        if name in {"verify_material_quotes", "review_open_answer"}:
+        if name in {"verify_material_quotes", "review_open_answer", "demonstrate_process"}:
             decision.strategy = "explain"
         elif name == "analyze_quantitative":
             decision.strategy = "recalculate"

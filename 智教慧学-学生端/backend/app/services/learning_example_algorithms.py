@@ -199,6 +199,33 @@ def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
                 "array": array.copy(), "pivot_position": low,
             })
         return steps
+    if scheme == "swap":
+        low, high = 0, len(array) - 1
+        if pivot_index != 0:
+            array[0], array[pivot_index] = array[pivot_index], array[0]
+
+        def frame(label: str, text: str) -> None:
+            steps.append(dict(label=label, text=text, array=array.copy(),
+                              low=low, high=high, pivot=pivot))
+
+        frame("选定枢轴", f"将 {pivot} 作为左端枢轴。指针从两端开始，先从右向左找小于枢轴的值。")
+        while low < high:
+            start = high
+            while low < high and array[high] >= pivot:
+                high -= 1
+            frame("右指针停位", f"high 从 {start} 移到 {high}，"
+                  + ("遇到小于枢轴的值。" if low < high else "两指针相遇。"))
+            start = low
+            while low < high and array[low] <= pivot:
+                low += 1
+            if low < high:
+                frame("左指针停位", f"low 从 {start} 移到 {low}，遇到大于枢轴的值。")
+                array[low], array[high] = array[high], array[low]
+                frame("交换两端", f"直接交换下标 {low} 与 {high} 的元素。")
+        array[0], array[low] = array[low], array[0]
+        frame("枢轴归位", f"在下标 {low} 相遇，交换左端枢轴和相遇位置的元素。")
+        steps[-1]["pivot_position"] = low
+        return steps
     if scheme == "lomuto":
         if pivot_index != len(array) - 1:
             array[pivot_index], array[-1] = array[-1], array[pivot_index]
@@ -219,7 +246,7 @@ def quick_partition_trace(values: list[int], *, pivot_index: int = 0,
             "array": array.copy(), "pivot_position": i,
         })
         return steps
-    raise ValueError("partition_scheme 只支持 pit 或 lomuto")
+    raise ValueError("partition_scheme 只支持 pit、swap 或 lomuto")
 
 
 def binary_search_trace(values: list[int], target: int) -> list[dict]:

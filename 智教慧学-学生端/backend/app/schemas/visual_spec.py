@@ -94,7 +94,7 @@ class ArraySpec(VisualBase):
     algorithm: Literal["quick_partition", "binary_search"] = "quick_partition"
     values: list[int] = Field(min_length=2, max_length=12)
     pivot_index: int = Field(default=0, ge=0, le=11)
-    partition_scheme: Literal["pit", "lomuto"] = "pit"
+    partition_scheme: Literal["pit", "swap", "lomuto"] = "pit"
     target: int | None = Field(default=None, ge=-99, le=99)
 
     @model_validator(mode="after")

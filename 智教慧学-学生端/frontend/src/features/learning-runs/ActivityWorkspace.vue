@@ -21,6 +21,7 @@ const props = defineProps<{ conversation?: boolean }>()
 const emit = defineEmits<{
   askCheckpoint: []
   askReading: [activityId: string, focusId: string, label: string]
+  findReferences: [topic: string, section: string]
   reviewReading: [activityId: string, focusId?: string]
 }>()
 const {
@@ -292,7 +293,8 @@ const lastReading = computed(() => currentRun.value?.activities
           :reading="view.content.reading_guide"
           :check="view.content.reading_check"
           :label="readingActionLabel" :disabled="disabled" @acknowledge="tasks.acknowledgeAndEnter"
-          @ask-reading="(id, label) => emit('askReading', view!.activityId, id, label)">
+          @ask-reading="(id, label) => emit('askReading', view!.activityId, id, label)"
+          @find-references="(topic, section) => emit('findReferences', topic, section)">
           <BfsActivitySupport v-if="isBfsTask && currentActivity.mode === 'learn'" />
         </ReadingPane>
         <VerificationPane v-else-if="currentActivity.mode === 'independent_check'" :key="currentActivity.id"

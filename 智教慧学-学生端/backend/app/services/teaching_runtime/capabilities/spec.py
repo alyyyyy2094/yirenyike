@@ -68,12 +68,12 @@ PRACTICE = CapabilitySpec(
 DEMO = CapabilitySpec(
     id="demo",
     label="演示",
-    description="确定性演算、画图和方法演示；只有这里允许直接给完整步骤。",
+    description="确定性演算、画图和通用算法过程；生成示意在界面标明校验状态。",
     prompt_pack="demo",
-    tools=("read_visible_source", "find_reference", "simulate_example", "demonstrate_method"),
+    tools=("read_visible_source", "find_reference", "simulate_example", "demonstrate_method", "demonstrate_process"),
     required_context=("course_id",),
     answer_policy="full",
-    artifact_types=("simulate_example", "method_demo", "teaching_response"),
+    artifact_types=("simulate_example", "method_demo", "demonstrate_process", "teaching_response"),
 )
 
 DIAGNOSE = CapabilitySpec(

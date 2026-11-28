@@ -22,6 +22,7 @@ _PKU = Publisher("北京大学", "中文", "https://www.icourse163.org/course/PK
 _ZJU = Publisher("浙江大学", "中文", "https://www.icourse163.org/course/ZJU-93001")
 _MIT = Publisher("MIT OpenCourseWare", "英文", "https://ocw.mit.edu/pages/privacy-and-terms-of-use/")
 _BERKELEY = Publisher("UC Berkeley", "英文", "https://fa26.datastructur.es/")
+_PRINCETON = Publisher("Algorithms, 4th Edition · Princeton", "英文", "https://algs4.cs.princeton.edu/")
 
 
 @dataclass(frozen=True)
@@ -47,8 +48,29 @@ class Resource:
 _HELLO_URL = "https://www.hello-algo.com/"
 _ODS_URL = "https://opendatastructures.org/ods-python/"
 _MIT_URL = "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/pages/"
+_FOCUS_SOURCES = {
+    "hello-quick-sort": re.compile(r"交换法|双指针|哨兵划分|two.pointer", re.I),
+    "princeton-quicksort": re.compile(r"交换法|双指针|hoare|two.pointer|相等元素", re.I),
+    "oi-quick-sort": re.compile(r"三路|three.way|重复元素|等值", re.I),
+    "opendsa-quicksort": re.compile(r"复杂度|complexity|平均|最坏", re.I),
+}
 
 RESOURCES = (
+    Resource("hello-quick-sort", "快速排序：哨兵划分与递归", _HELLO,
+             _HELLO_URL + "chapter_sorting/quick_sort/",
+             ("8.3",), ("快速排序", "快排", "quicksort", "quick sort"),
+             "看首元素作枢轴、右指针先扫、两端交换，以及划分后怎样继续递归。"),
+    Resource("oi-quick-sort", "快速排序：划分与三路快排", _OI, "https://oi-wiki.org/basic/quick-sort/",
+             ("8.3",), ("快速排序", "快排", "quicksort", "quick sort"),
+             "对照普通划分、三路划分和相等元素较多时的处理。"),
+    Resource("princeton-quicksort", "Quicksort：双向扫描、交换与代码", _PRINCETON,
+             "https://algs4.cs.princeton.edu/23quicksort/",
+             ("8.3",), ("快速排序", "快排", "quicksort", "quick sort"),
+             "查看双向扫描与交换的图解、Java 实现和等值元素讨论。指针停止条件需与题目约定对照。"),
+    Resource("opendsa-quicksort", "Quicksort：交互式划分与复杂度", _OPENDSA,
+             "https://opendsa-server.cs.vt.edu/ODSA/Books/Catalog/html/Quicksort.html",
+             ("8.3",), ("快速排序", "快排", "quicksort", "quick sort"),
+             "动手观察一趟划分，然后查看递归及复杂度分析。"),
     Resource("oi-bplus", "B+ 树", _OI, "https://next.oi-wiki.org/ds/bplus-tree/",
              ("7.3", "7.5"), ("b+树", "b+ 树", "b plus tree", "b+ tree"),
              "对照叶节点组织与范围查询，先核对题目对阶的定义。"),
@@ -160,9 +182,10 @@ def public_references(query: str, section_code: str = "") -> list[dict]:
         )), default=0)
         exact = section_code in entry.section_codes
         if relevance or _section_match(entry, section_code):
-            matched.append((entry.kind == "topic", relevance, exact, entry))
-    matched.sort(key=lambda item: item[:3], reverse=True)
-    return [link for _, _, _, entry in matched if (link := entry.public()) is not None][:5]
+            focus = _FOCUS_SOURCES.get(entry.id)
+            matched.append((entry.kind == "topic", bool(focus and focus.search(query)), relevance, exact, entry))
+    matched.sort(key=lambda item: item[:4], reverse=True)
+    return [link for _, _, _, _, entry in matched if (link := entry.public()) is not None][:5]
 
 
 def public_exercise_collections(section_code: str) -> list[dict]:

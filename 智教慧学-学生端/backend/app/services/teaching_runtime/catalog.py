@@ -54,6 +54,7 @@ from app.services.teaching_runtime.contracts import (
     ToolScope,
 )
 from app.services.teaching_runtime.executor import ToolAdapter, ToolExecutor
+from app.services.learning_process_demo import ProcessDemo
 
 
 class FindReferenceInput(BaseModel):
@@ -91,7 +92,7 @@ class FindReferenceOutput(BaseModel):
 
     sources: list[ReferenceSource] = Field(default_factory=list)
     clarification: str | None = None
-    online_status: Literal["searched", "empty", "unavailable"] | None = None
+    online_status: Literal["searched", "empty", "unavailable", "disabled", "no_topic"] | None = None
 
 
 class LearningEvidenceInput(BaseModel):
@@ -430,12 +431,13 @@ class FindReferenceAdapter:
         local = [row for row in result["sources"] if not language or row.get("language") == language]
         result = {**result, "sources": local}
         if (args.online == "never" or ctx.independent_check_active
-                or not settings.TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED
                 or args.online == "fallback" and any(row.get("kind", "topic") == "topic" for row in local)):
             return result
+        if not settings.TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED:
+            return {**result, "online_status": "disabled"}
         topic = public_query(args.query, args.section_code)
         if not topic:
-            return result
+            return {**result, "online_status": "no_topic"}
         links, status = await discover(topic, language or "中文", args.kind, allow_other_language=language is None)
         if links:
             known = {row["url"] for row in local}
@@ -444,7 +446,11 @@ class FindReferenceAdapter:
                 if row["url"] not in known and discoverable_link(row["url"]):
                     online.append(row)
                     known.add(row["url"])
-            return {"sources": local[:3] + online[:3], "online_status": status}
+            curated = [row for row in local if row.get("kind") == "topic"]
+            directories = [row for row in local if row.get("kind") != "topic"]
+            head = curated[:3] + online[:3]
+            return {"sources": head + (curated[3:] + directories)[:6 - len(head)],
+                    "online_status": status}
         return {**result, "online_status": status}
 
 
@@ -515,6 +521,10 @@ class OpenReviewAdapter:
 class SimulateExampleAdapter:
     async def __call__(self, args: ExampleInput, ctx: ToolContext) -> dict[str, Any]:
         return simulate_example(args)
+
+
+async def present_process(args: ProcessDemo, ctx: ToolContext) -> dict[str, Any]:
+    return args.model_dump(mode="json")
 
 
 class CompareTraceAdapter:
@@ -598,6 +608,18 @@ DEMONSTRATE_METHOD = ToolDefinition(
     read_only=True,
     guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
     timeout_seconds=8.0,
+)
+
+DEMONSTRATE_PROCESS = ToolDefinition(
+    name="demonstrate_process",
+    version="1.0.0",
+    description="将结构化算法步骤和状态渲染成可逐步浏览的生成示意。",
+    scope=ToolScope.PUBLIC_CATALOG,
+    input_model=ProcessDemo,
+    output_model=ProcessDemo,
+    read_only=True,
+    guard_policy=GuardPolicy.DENY_DURING_INDEPENDENT_CHECK,
+    timeout_seconds=3.0,
 )
 
 ANALYZE_QUANTITATIVE = ToolDefinition(
@@ -766,6 +788,7 @@ def build_readonly_executor(
         FIND_EXERCISE.name: (FIND_EXERCISE, FindExerciseAdapter()),
         SIMULATE_EXAMPLE.name: (SIMULATE_EXAMPLE, SimulateExampleAdapter()),
         DEMONSTRATE_METHOD.name: (DEMONSTRATE_METHOD, DemonstrateMethodAdapter()),
+        DEMONSTRATE_PROCESS.name: (DEMONSTRATE_PROCESS, present_process),
         ANALYZE_QUANTITATIVE.name: (ANALYZE_QUANTITATIVE, QuantitativeAdapter()),
         COMPARE_TRACE.name: (COMPARE_TRACE, CompareTraceAdapter()),
         READ_LEARNING_EVIDENCE.name: (READ_LEARNING_EVIDENCE, LearningEvidenceAdapter(evidence_port)),

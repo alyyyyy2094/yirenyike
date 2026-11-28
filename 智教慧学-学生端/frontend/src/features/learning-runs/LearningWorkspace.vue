@@ -321,6 +321,7 @@ onBeforeUnmount(() => {
           <section class="conversation-thread" aria-label="学习对话">
             <div v-if="currentRun && chatTaskMode" class="conversation-activity">
               <ActivityWorkspace @ask-reading="(activityId, focusId, label) => runtimeChatPanel?.quoteReading(activityId, focusId, label)"
+                @find-references="(topic, section) => runtimeChatPanel?.findReadingReferences(topic, section)"
             @review-reading="showActivityReview" />
             </div>
             <GoalCard v-if="!currentRun && goalSession?.plan" mode="confirm" conversation />
