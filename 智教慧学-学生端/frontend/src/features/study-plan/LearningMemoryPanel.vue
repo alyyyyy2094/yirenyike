@@ -7,9 +7,15 @@ const props = defineProps<{ courseId: number | null }>()
 const memory = ref<LearningMemory | null>(null)
 const loading = ref(false)
 const error = ref('')
+const planLimit = ref(3)
+const executionLimit = ref(3)
 
-const planNodes = computed(() => (memory.value?.session.plan_nodes ?? []).slice(0, 6))
-const executionNodes = computed(() => (memory.value?.session.execution_nodes ?? []).slice(0, 6))
+const planNodes = computed(() => (memory.value?.session.plan_nodes ?? []).slice(0, planLimit.value))
+const executionNodes = computed(() => (memory.value?.session.execution_nodes ?? []).slice(0, executionLimit.value))
+const planTotal = computed(() => memory.value?.session.plan_nodes?.length ?? 0)
+const executionTotal = computed(() => memory.value?.session.execution_nodes?.length ?? 0)
+const remainingPlan = computed(() => Math.max(0, planTotal.value - planNodes.value.length))
+const remainingExecution = computed(() => Math.max(0, executionTotal.value - executionNodes.value.length))
 const weakConcepts = computed(() => (memory.value?.profile.weak_concepts ?? []).slice(0, 6))
 const notes = computed(() => (memory.value?.profile.teaching_notes ?? []).slice(0, 4))
 
@@ -20,6 +26,8 @@ async function load() {
   }
   loading.value = true
   error.value = ''
+  planLimit.value = 3
+  executionLimit.value = 3
   try {
     memory.value = await studyPlanApi.learningMemory(props.courseId)
   } catch (exc) {
@@ -64,7 +72,7 @@ watch(() => props.courseId, load, { immediate: true })
       </section>
 
       <section v-if="planNodes.length" class="memory-group">
-        <h4>计划节点</h4>
+        <h4>计划节点 <span class="group-count mono">{{ planTotal }}</span></h4>
         <article v-for="node in planNodes" :key="`${node.turn_id}:${node.capability}`" class="memory-item">
           <div class="memory-item-head">
             <span class="memory-badge">{{ node.capability }}</span>
@@ -73,10 +81,13 @@ watch(() => props.courseId, load, { immediate: true })
           </div>
           <p v-if="node.strategy">策略：{{ node.strategy }}</p>
         </article>
+        <button v-if="remainingPlan" class="more-btn" type="button" @click="planLimit += 3">
+          显示更多（剩余 {{ remainingPlan }}）
+        </button>
       </section>
 
       <section v-if="executionNodes.length" class="memory-group">
-        <h4>执行节点</h4>
+        <h4>执行节点 <span class="group-count mono">{{ executionTotal }}</span></h4>
         <article v-for="node in executionNodes" :key="`${node.turn_id}:${node.type}`" class="memory-item">
           <div class="memory-item-head">
             <span class="memory-badge">{{ node.type }}</span>
@@ -87,6 +98,9 @@ watch(() => props.courseId, load, { immediate: true })
             <span v-for="ref in node.source_refs" :key="ref">{{ ref }}</span>
           </div>
         </article>
+        <button v-if="remainingExecution" class="more-btn" type="button" @click="executionLimit += 3">
+          显示更多（剩余 {{ remainingExecution }}）
+        </button>
       </section>
 
       <section v-if="weakConcepts.length" class="memory-group">
@@ -117,8 +131,10 @@ watch(() => props.courseId, load, { immediate: true })
 .memory-metrics span { padding: 5px 9px; border: 1px solid var(--bg-divider); border-radius: 999px; font-size: 11px; color: var(--text-secondary); }
 .memory-metrics strong { color: var(--text-primary); }
 .memory-group { display: flex; flex-direction: column; gap: 8px; }
-.memory-group h4 { margin: 0; font-size: 12px; color: var(--text-primary); }
-.memory-item { padding: 9px 11px; border: 1px solid var(--bg-divider); border-radius: var(--radius-sm); background: var(--bg-secondary); }
+.memory-group h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--text-primary); }
+.group-count { color: var(--text-tertiary); font-size: 9px; font-weight: 400; }
+.memory-item { padding: 9px 0; border-top: 1px dashed var(--bg-divider); }
+.memory-item:first-of-type { padding-top: 0; border-top: 0; }
 .memory-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
 .memory-item-head strong { color: var(--text-primary); font-weight: 600; }
 .memory-item p { margin: 5px 0 0; font-size: 11px; line-height: 1.6; color: var(--text-secondary); }
@@ -126,6 +142,8 @@ watch(() => props.courseId, load, { immediate: true })
 .memory-meta { font-size: 10px; color: var(--text-tertiary); }
 .memory-refs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .memory-refs span { padding: 2px 6px; border-radius: 4px; background: var(--bg-content); font-size: 10px; color: var(--text-tertiary); }
+.more-btn { align-self: flex-start; padding: 2px 0; border: 0; background: transparent; color: var(--color-primary); font-family: var(--font-sans); font-size: 10px; cursor: pointer; }
+.more-btn:hover { text-decoration: underline; text-underline-offset: 2px; }
 .memory-list { margin: 0; padding-inline-start: 18px; font-size: 11px; line-height: 1.7; color: var(--text-secondary); }
 .memory-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .memory-chips span { padding: 4px 8px; border-radius: 999px; background: var(--bg-secondary); font-size: 11px; color: var(--text-secondary); }
