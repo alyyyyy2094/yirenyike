@@ -1,0 +1,95 @@
+{
+  "graph_name": "kg_ds_textbook_f1504950",
+  "kg_graph_id": 6,
+  "created": "2026-11-29",
+  "seed": 20261129,
+  "kg_graphs_metadata": {
+    "node_count": 319,
+    "edge_count": 942
+  },
+  "age_raw": {
+    "nodes": 362,
+    "edges": 808
+  },
+  "read_dedup": {
+    "nodes": 362,
+    "edges": 803,
+    "duplicate_pairs": 5,
+    "pairs_with_multiple_relations": 5
+  },
+  "selected_chapters": [
+    "第5章 树和二叉树",
+    "第6章 图",
+    "第7章 查找",
+    "第8章 排序"
+  ],
+  "frame_edges": 192,
+  "sample_edges": 124,
+  "frame_by_relation": {
+    "使用": 28,
+    "依赖": 43,
+    "前提": 3,
+    "包含": 29,
+    "基于": 16,
+    "实现": 7,
+    "属于": 40,
+    "应用": 25,
+    "组成部分": 1
+  },
+  "sample_by_relation": {
+    "使用": 15,
+    "依赖": 30,
+    "前提": 3,
+    "包含": 12,
+    "基于": 16,
+    "实现": 7,
+    "属于": 25,
+    "应用": 15,
+    "组成部分": 1
+  },
+  "frame_by_chapter": {
+    "第5章 树和二叉树": 71,
+    "第5章 树和二叉树|第6章 图": 1,
+    "第6章 图": 51,
+    "第7章 查找": 33,
+    "第8章 排序": 36
+  },
+  "sample_by_chapter": {
+    "第5章 树和二叉树": 48,
+    "第6章 图": 35,
+    "第7章 查找": 20,
+    "第8章 排序": 21
+  },
+  "frame_by_source_kind_guess": {
+    "note_or_mixed": 148,
+    "textbook": 44
+  },
+  "sample_by_source_kind_guess": {
+    "note_or_mixed": 89,
+    "textbook": 35
+  },
+  "evidence_coverage": {
+    "both_names_in_same_chunk": 65,
+    "source_only": 32,
+    "target_only": 18,
+    "none": 9
+  },
+  "note": "source_kind_guess 仅按章节名启发式标记，不等于真实来源；evidence_both 只代表同一切片出现两个名字，不代表教材明确陈述该关系。",
+  "pilot_ai": {
+    "n": 30,
+    "agreement": 27,
+    "agreement_rate": 0.9,
+    "cohens_kappa": 0.801,
+    "annotator_A": {
+      "correct": 19,
+      "wrong": 5,
+      "uncertain": 6
+    },
+    "annotator_B": {
+      "correct": 21,
+      "wrong": 6,
+      "uncertain": 3
+    },
+    "note": "两路独立 AI 预标，只用于校准口径，不是真人基线。"
+  }
+}
