@@ -1,0 +1,433 @@
+"""图谱完整性只读审计：边合同、多关系、归属、先修、细粒度事实与重名。
+
+输入是读口节点/边（``get_full_graph`` 或离线 JSON），输出 JSON 可序列化报告。
+本模块不连数据库、不写图；脚本 ``scripts/audit_kg_integrity.py`` 只负责取数和打印。
+"""
+
+from __future__ import annotations
+
+import collections
+import re
+from typing import Any, Iterable
+
+from app.kg_pipeline.dependency_audit import PREREQ_RELATIONS, audit_dependency_graph
+from app.kg_pipeline.edge_relations import expand_edges, relations_of
+from app.kg_pipeline.primary_section import chapter_order, derive_primary_sections
+from app.kg_pipeline.pruning import normalize_name
+
+CONTRACT_FIELDS = (
+    "confidence",
+    "evidence",
+    "evidence_text",
+    "source_chunk",
+    "source_chunk_id",
+    "source_span",
+    "review_status",
+    "layer",
+    "version",
+)
+SEMANTIC_RELATIONS = {"依赖", "前提", "使用", "实现", "应用", "基于"}
+NOTE_KINDS = {"note", "section", "unattached"}
+TAXONOMY_RE = re.compile(r"特例|一种|推广|属于|是.{0,10}的.{0,6}(结构|形式|类型)")
+FINE_CHECKS = {
+    "有 O(...)": lambda text: "O(" in text,
+    "提复杂度": lambda text: "复杂度" in text,
+    "提容量/队满/队空": lambda text: any(k in text for k in ("容量", "队满", "队空", "front", "rear", "计数")),
+    "提边界/条件": lambda text: any(k in text for k in ("负权", "不能", "必须", "仅", "只", "条件", "前提")),
+    "提步骤/顺序": lambda text: any(k in text for k in ("步骤", "顺序", "先", "再")),
+    "提适用/场景": lambda text: any(k in text for k in ("适用", "场景", "用于")),
+}
+
+
+def _node_map(nodes: Any) -> dict[str, dict[str, Any]]:
+    if isinstance(nodes, dict):
+        result: dict[str, dict[str, Any]] = {}
+        for nid, raw in nodes.items():
+            item = dict(raw or {})
+            item.setdefault("id", str(nid))
+            result[str(item["id"])] = item
+        return result
+    return {
+        str(item["id"]): dict(item)
+        for item in nodes or []
+        if isinstance(item, dict) and item.get("id")
+    }
+
+
+def _edge_list(edges: Iterable[Any]) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
+    for edge in edges or []:
+        if isinstance(edge, dict):
+            result.append(dict(edge))
+        elif isinstance(edge, (tuple, list)) and len(edge) >= 3:
+            result.append({
+                "source": str(edge[0]),
+                "target": str(edge[1]),
+                "relationship_name": str(edge[2]),
+                "description": str(edge[3]) if len(edge) > 3 else "",
+            })
+    return result
+
+
+def _name(node_map: dict[str, dict[str, Any]], nid: str) -> str:
+    return str(node_map.get(nid, {}).get("name") or nid)
+
+
+def _ratio(part: int, total: int) -> float:
+    return round(part / total, 4) if total else 0.0
+
+
+def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = None) -> dict[str, Any]:
+    """执行完整性审计，返回结构化报告。"""
+    node_map = _node_map(nodes)
+    raw_edges = _edge_list(edges)
+    expanded = expand_edges(raw_edges)
+    chapter_ids = {
+        nid for nid, node in node_map.items()
+        if str(node.get("type") or "") == "Chapter"
+    }
+    non_chapter_ids = [nid for nid in node_map if nid not in chapter_ids]
+
+    node_types = collections.Counter(
+        str(node.get("type") or "Unknown") for node in node_map.values()
+    )
+    relation_counts = collections.Counter(
+        edge["relationship_name"] for edge in expanded
+    )
+
+    # 边合同
+    contract = {
+        field: sum(1 for edge in raw_edges if edge.get(field) not in (None, ""))
+        for field in CONTRACT_FIELDS
+    }
+    contract["empty_description"] = sum(
+        1 for edge in raw_edges
+        if not str(edge.get("description") or "").strip()
+        and not any(item.get("description") for item in relations_of(edge))
+    )
+    semantic = [edge for edge in expanded if edge["relationship_name"] in SEMANTIC_RELATIONS]
+    contract["semantic_edges"] = len(semantic)
+    contract["semantic_with_evidence"] = sum(
+        1 for edge in semantic
+        if edge.get("evidence") not in (None, "")
+        or edge.get("evidence_text") not in (None, "")
+        or edge.get("source_chunk_id") not in (None, "")
+    )
+    contract["semantic_evidence_coverage"] = _ratio(
+        contract["semantic_with_evidence"], len(semantic)
+    )
+
+    # 多关系 / 重复
+    pair_relations: dict[tuple[str, str], set[str]] = collections.defaultdict(set)
+    pair_instances: collections.Counter[tuple[str, str]] = collections.Counter()
+    for edge in expanded:
+        pair = (edge["source"], edge["target"])
+        pair_relations[pair].add(edge["relationship_name"])
+        pair_instances[pair] += 1
+    multi_relation_pairs = [
+        {
+            "source": pair[0],
+            "target": pair[1],
+            "source_name": _name(node_map, pair[0]),
+            "target_name": _name(node_map, pair[1]),
+            "relations": sorted(rels),
+        }
+        for pair, rels in pair_relations.items() if len(rels) > 1
+    ]
+    exact_duplicates = len(expanded) - len({
+        (edge["source"], edge["target"], edge["relationship_name"])
+        for edge in expanded
+    })
+    identity = {
+        "raw_edges": len(raw_edges),
+        "relation_instances": len(expanded),
+        "multi_relation_pairs": len(multi_relation_pairs),
+        "multi_relation_examples": sorted(
+            multi_relation_pairs,
+            key=lambda item: (item["source_name"], item["target_name"]),
+        )[:10],
+        "exact_duplicate_instances": exact_duplicates,
+    }
+
+    # 章节归属
+    derived = derive_primary_sections(node_map, expanded)
+    chapter_kinds = collections.Counter(
+        str(derived.get(cid, {}).get("chapter_kind") or "unknown")
+        for cid in chapter_ids
+    )
+    anchors: dict[str, set[str]] = collections.defaultdict(set)
+    for edge in expanded:
+        if edge["relationship_name"] == "包含" and edge["source"] in chapter_ids and edge["target"] not in chapter_ids:
+            anchors[edge["target"]].add(edge["source"])
+    multi_anchor = {
+        nid: sorted(chapter_ids & values)
+        for nid, values in anchors.items() if len(values) > 1
+    }
+    no_primary = [
+        nid for nid in non_chapter_ids
+        if not derived.get(nid, {}).get("primary_section_uid")
+    ]
+    direction_anomalies = []
+    for edge in expanded:
+        source, target = edge["source"], edge["target"]
+        relation = edge["relationship_name"]
+        if relation in {"包含", "组成部分"} and source not in chapter_ids and target in chapter_ids:
+            direction_anomalies.append({
+                "source": source, "target": target, "relation": relation,
+                "source_name": _name(node_map, source), "target_name": _name(node_map, target),
+                "kind": "概念指向章节点",
+            })
+        if relation == "属于" and source in chapter_ids and target not in chapter_ids:
+            direction_anomalies.append({
+                "source": source, "target": target, "relation": relation,
+                "source_name": _name(node_map, source), "target_name": _name(node_map, target),
+                "kind": "章节点指向概念",
+            })
+    chapters = {
+        "chapter_nodes": len(chapter_ids),
+        "kinds": dict(sorted(chapter_kinds.items())),
+        "noncanonical_nodes": sum(chapter_kinds.get(kind, 0) for kind in NOTE_KINDS),
+        "concepts_with_anchors": len(anchors),
+        "multi_anchor_concepts": len(multi_anchor),
+        "multi_anchor_examples": [
+            {
+                "name": _name(node_map, nid),
+                "chapters": [_name(node_map, cid) for cid in chapter_ids_list],
+            }
+            for nid, chapter_ids_list in sorted(
+                multi_anchor.items(),
+                key=lambda item: (-len(item[1]), _name(node_map, item[0])),
+            )[:10]
+        ],
+        "concepts_without_primary": len(no_primary),
+        "concepts_without_primary_examples": [_name(node_map, nid) for nid in no_primary[:10]],
+        "direction_anomalies": len(direction_anomalies),
+        "direction_anomaly_examples": direction_anomalies[:10],
+    }
+
+    # 先修
+    dep_edges = [edge for edge in expanded if edge["relationship_name"] in PREREQ_RELATIONS]
+    dep_targets = {edge["target"] for edge in dep_edges}
+    dep_sources = {edge["source"] for edge in dep_edges}
+    zero_prereq = [nid for nid in non_chapter_ids if nid not in dep_targets]
+    official = audit_dependency_graph(
+        {nid: {"name": _name(node_map, nid), "type": str(node.get("type") or "")}
+         for nid, node in node_map.items()},
+        [(edge["source"], edge["target"], edge["relationship_name"]) for edge in expanded],
+    )
+    heuristic_reverse = []
+    taxonomy_like = []
+    for edge in dep_edges:
+        source_primary = derived.get(edge["source"], {}).get("primary_chapter_uid")
+        target_primary = derived.get(edge["target"], {}).get("primary_chapter_uid")
+        if source_primary and target_primary:
+            source_order = chapter_order(_name(node_map, source_primary))
+            target_order = chapter_order(_name(node_map, target_primary))
+            if source_order != 10**9 and target_order != 10**9 and source_order > target_order:
+                heuristic_reverse.append({
+                    "source": edge["source"], "target": edge["target"],
+                    "source_name": _name(node_map, edge["source"]),
+                    "target_name": _name(node_map, edge["target"]),
+                    "source_chapter": _name(node_map, source_primary),
+                    "target_chapter": _name(node_map, target_primary),
+                })
+        if TAXONOMY_RE.search(str(edge.get("description") or "")):
+            taxonomy_like.append({
+                "source": edge["source"], "target": edge["target"],
+                "source_name": _name(node_map, edge["source"]),
+                "target_name": _name(node_map, edge["target"]),
+                "description": edge.get("description") or "",
+            })
+    prerequisites = {
+        "edges": len(dep_edges),
+        "targets": len(dep_targets),
+        "sources": len(dep_sources),
+        "zero_prereq_nodes": len(zero_prereq),
+        "knowledge_points": len(non_chapter_ids),
+        "zero_prereq_ratio": _ratio(len(zero_prereq), len(non_chapter_ids)),
+        "targets_with_one_prereq": sum(
+            1 for count in collections.Counter(edge["target"] for edge in dep_edges).values()
+            if count == 1
+        ),
+        "official_cycles": len(official.get("cycles", [])),
+        "official_suspicious_reverse": len(official.get("cross_chapter_suspicious", [])),
+        "official_same_chapter": len(official.get("same_chapter_edges", [])),
+        "hubs_without_prereq": len(official.get("hubs_without_prereq", [])),
+        "heuristic_reverse": len(heuristic_reverse),
+        "heuristic_reverse_examples": heuristic_reverse[:12],
+        "taxonomy_like": len(taxonomy_like),
+        "taxonomy_like_examples": taxonomy_like[:12],
+    }
+
+    # 细粒度事实
+    fine = {}
+    for label, check in FINE_CHECKS.items():
+        fine[label] = sum(
+            1 for nid in non_chapter_ids
+            if check(str(node_map[nid].get("description") or ""))
+        )
+    fine["empty_description"] = sum(
+        1 for nid in non_chapter_ids
+        if not str(node_map[nid].get("description") or "").strip()
+    )
+    fine["nodes"] = len(non_chapter_ids)
+
+    # 重名
+    exact_names: dict[str, list[str]] = collections.defaultdict(list)
+    normalized_names: dict[str, list[str]] = collections.defaultdict(list)
+    for nid in non_chapter_ids:
+        name = _name(node_map, nid)
+        exact_names[name].append(nid)
+        normalized_names[normalize_name(name)].append(nid)
+    duplicates = {
+        "exact_groups": sum(1 for ids in exact_names.values() if len(ids) > 1),
+        "normalized_groups": sum(1 for ids in normalized_names.values() if len(ids) > 1),
+        "normalized_examples": [
+            {"name": name, "nodes": [_name(node_map, nid) for nid in ids]}
+            for name, ids in normalized_names.items() if len(ids) > 1
+        ][:10],
+    }
+
+    findings: list[dict[str, Any]] = []
+    if contract["semantic_edges"] and contract["semantic_evidence_coverage"] < 1:
+        findings.append({
+            "severity": "high",
+            "area": "边合同",
+            "summary": f"语义边证据覆盖率 {contract['semantic_evidence_coverage']:.0%}",
+            "detail": f"{contract['semantic_with_evidence']}/{contract['semantic_edges']} 条语义边带证据字段",
+        })
+    if identity["multi_relation_pairs"]:
+        findings.append({
+            "severity": "high",
+            "area": "边身份",
+            "summary": f"{identity['multi_relation_pairs']} 对端点多关系被一条边承载",
+            "detail": "需确认读口和消费方是否展开 relations；否则会只看到主关系",
+        })
+    if chapters["noncanonical_nodes"]:
+        findings.append({
+            "severity": "medium",
+            "area": "章节归属",
+            "summary": f"{chapters['noncanonical_nodes']} 个非规范章节节点",
+            "detail": f"其中 {chapters['multi_anchor_concepts']} 个概念有多个直接章锚点",
+        })
+    if chapters["direction_anomalies"]:
+        findings.append({
+            "severity": "high",
+            "area": "章节归属",
+            "summary": f"{chapters['direction_anomalies']} 条包含/属于方向异常",
+            "detail": "概念指向章节点或章节点指向概念，需人工裁决",
+        })
+    if prerequisites["heuristic_reverse"]:
+        findings.append({
+            "severity": "high",
+            "area": "先修",
+            "summary": f"启发式发现 {prerequisites['heuristic_reverse']} 条跨规范章反向边",
+            "detail": "官方 min>max 规则可能被多锚点掩盖；需逐条人工裁决",
+        })
+    if prerequisites["taxonomy_like"]:
+        findings.append({
+            "severity": "medium",
+            "area": "先修",
+            "summary": f"{prerequisites['taxonomy_like']} 条依赖边描述像分类/组成",
+            "detail": "分类/特例事实应改为属于/包含，不应作为先修",
+        })
+    if prerequisites["zero_prereq_ratio"] >= 0.5:
+        findings.append({
+            "severity": "high",
+            "area": "先修",
+            "summary": f"{prerequisites['zero_prereq_nodes']}/{prerequisites['knowledge_points']} 个知识点零前置",
+            "detail": "零前置应区分 unknown 与 none，不能直接当成可学",
+        })
+    for label, count in fine.items():
+        if label in {"nodes", "empty_description"}:
+            continue
+        if count == 0:
+            findings.append({
+                "severity": "medium",
+                "area": "细粒度事实",
+                "summary": f"没有任何节点包含“{label}”",
+                "detail": f"共 {fine['nodes']} 个非章节节点",
+            })
+    if duplicates["normalized_groups"]:
+        findings.append({
+            "severity": "medium",
+            "area": "重名",
+            "summary": f"{duplicates['normalized_groups']} 组归一化后重名",
+            "detail": "同名节点可能拆散关键事实，需别名合并或拆分确认",
+        })
+
+    return {
+        "graph_name": graph_name,
+        "graph": {
+            "nodes": len(node_map),
+            "edges": len(raw_edges),
+            "node_types": dict(sorted(node_types.items())),
+            "relations": dict(sorted(relation_counts.items())),
+        },
+        "edge_contract": contract,
+        "edge_identity": identity,
+        "chapters": chapters,
+        "prerequisites": prerequisites,
+        "fine_grained": fine,
+        "duplicates": duplicates,
+        "findings": findings,
+    }
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    """把审计报告渲染为便于粘贴/归档的 Markdown。"""
+    graph = report["graph"]
+    contract = report["edge_contract"]
+    identity = report["edge_identity"]
+    chapters = report["chapters"]
+    prerequisites = report["prerequisites"]
+    fine = report["fine_grained"]
+    duplicates = report["duplicates"]
+
+    lines = [
+        "# 图谱完整性审计",
+        "",
+        f"- 图：`{report.get('graph_name') or '(未命名)'}`",
+        f"- 规模：{graph['nodes']} 节点 / {graph['edges']} 边（展开关系 {identity['relation_instances']} 条）",
+        f"- 语义边证据覆盖率：{contract['semantic_evidence_coverage']:.0%}"
+        f"（{contract['semantic_with_evidence']}/{contract['semantic_edges']}）",
+        f"- 多关系端点：{identity['multi_relation_pairs']} 对；重复关系实例：{identity['exact_duplicate_instances']}",
+        "",
+        "## 章节归属",
+        "",
+        f"- 章节节点：{chapters['chapter_nodes']}（{chapters['kinds']}）",
+        f"- 非规范章节：{chapters['noncanonical_nodes']}；多锚点概念：{chapters['multi_anchor_concepts']}"
+        f" / {chapters['concepts_with_anchors']}",
+        f"- 无主归属概念：{chapters['concepts_without_primary']}；方向异常：{chapters['direction_anomalies']}",
+        "",
+        "## 先修",
+        "",
+        f"- 依赖/前提边：{prerequisites['edges']}；覆盖目标：{prerequisites['targets']}",
+        f"- 零前置：{prerequisites['zero_prereq_nodes']}/{prerequisites['knowledge_points']}"
+        f"（{prerequisites['zero_prereq_ratio']:.0%}）",
+        f"- 官方体检：环 {prerequisites['official_cycles']}；跨章反向 "
+        f"{prerequisites['official_suspicious_reverse']}；同章/未挂接 {prerequisites['official_same_chapter']}",
+        f"- 启发式反向：{prerequisites['heuristic_reverse']}；分类伪装先修：{prerequisites['taxonomy_like']}",
+        "",
+        "## 细粒度事实",
+        "",
+        f"- 非章节节点：{fine['nodes']}；空描述：{fine['empty_description']}",
+    ]
+    for label, count in fine.items():
+        if label in {"nodes", "empty_description"}:
+            continue
+        lines.append(f"- {label}：{count}")
+    lines.extend([
+        "",
+        "## 重名",
+        "",
+        f"- 精确同名组：{duplicates['exact_groups']}；归一化同名组：{duplicates['normalized_groups']}",
+        "",
+        "## 发现",
+        "",
+    ])
+    if not report["findings"]:
+        lines.append("- 无")
+    for item in report["findings"]:
+        lines.append(f"- **{item['severity']} / {item['area']}**：{item['summary']}。{item['detail']}")
+    return "\n".join(lines) + "\n"
