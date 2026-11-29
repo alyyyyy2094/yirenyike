@@ -12,10 +12,39 @@ const profile = ref<WeaknessProfile | null>(null)
 const contests = ref<Array<{ id: number; weakness_id: string; claim: string; reason: string; status: string; next_probe: string }>>([])
 const loading = ref(false)
 const error = ref('')
+const weaknessLimit = ref(4)
 
 const activeWeaknesses = computed(() =>
-  (profile.value?.weaknesses ?? []).filter(item => item.status !== 'resolved').slice(0, 6),
+  (profile.value?.weaknesses ?? []).filter(item => item.status !== 'resolved').slice(0, weaknessLimit.value),
 )
+const remainingWeaknesses = computed(() =>
+  Math.max(0, (profile.value?.summary.active ?? 0) - activeWeaknesses.value.length),
+)
+const sectionBuckets = computed(() => {
+  const map = new Map<string, number>()
+  for (const item of profile.value?.weaknesses ?? []) {
+    if (item.status === 'resolved') continue
+    const name = item.section_name || '未分节'
+    map.set(name, (map.get(name) ?? 0) + 1)
+  }
+  const max = Math.max(1, ...map.values())
+  return Array.from(map.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([section, count]) => ({ section, count, percent: Math.max(6, Math.round((count / max) * 100)) }))
+})
+const summaryItems = computed(() => {
+  const summary = profile.value?.summary
+  if (!summary) return []
+  return [
+    { label: '待补', value: summary.active },
+    { label: '待验证', value: summary.pending },
+    { label: '已解决', value: summary.resolved },
+    { label: '已通过', value: summary.strengths },
+    { label: '尚无记录', value: summary.unknowns },
+    { label: '高优先级', value: summary.high_severity, alert: true },
+  ]
+})
 const resolvedWeaknesses = computed(() =>
   (profile.value?.weaknesses ?? []).filter(item => item.status === 'resolved').slice(0, 3),
 )
@@ -30,6 +59,7 @@ async function load() {
   }
   loading.value = true
   error.value = ''
+  weaknessLimit.value = 4
   try {
     const [profileResult, contestResult] = await Promise.allSettled([
       studyPlanApi.weaknessProfile(props.courseId),
@@ -125,17 +155,34 @@ function goItem(item: WeaknessItem) {
     </p>
 
     <template v-else-if="profile">
-      <div class="weakness-metrics">
-        <span><strong>{{ profile.summary.active }}</strong> 待补</span>
-        <span><strong>{{ profile.summary.pending }}</strong> 待验证</span>
-        <span><strong>{{ profile.summary.resolved }}</strong> 已解决</span>
-        <span><strong>{{ profile.summary.strengths }}</strong> 已通过</span>
-        <span><strong>{{ profile.summary.unknowns }}</strong> 尚无记录</span>
-        <span v-if="profile.summary.high_severity"><strong>{{ profile.summary.high_severity }}</strong> 高优先级</span>
+      <div class="weakness-summary">
+        <div
+          v-for="item in summaryItems"
+          :key="item.label"
+          class="weakness-summary-item"
+          :class="{ alert: item.alert }"
+        >
+          <span>{{ item.label }}</span>
+          <strong class="mono">{{ item.value }}</strong>
+        </div>
       </div>
 
+      <section v-if="sectionBuckets.length" class="weakness-visual">
+        <div class="visual-head">
+          <span class="visual-title">弱点集中度</span>
+          <span class="visual-sub">按小节 · 未解决</span>
+        </div>
+        <div class="section-bars">
+          <div v-for="bucket in sectionBuckets" :key="bucket.section" class="section-row">
+            <span class="section-name" :title="bucket.section">{{ bucket.section }}</span>
+            <span class="section-track" aria-hidden="true"><span :style="{ width: bucket.percent + '%' }" /></span>
+            <span class="section-count mono">{{ bucket.count }}</span>
+          </div>
+        </div>
+      </section>
+
       <section v-if="activeWeaknesses.length" class="weakness-group">
-        <h4>需要优先处理</h4>
+        <h4>优先处理 <span class="group-count mono">{{ profile.summary.active }}</span></h4>
         <article v-for="item in activeWeaknesses" :key="item.weakness_id" class="weakness-item">
           <div class="weakness-item-head">
             <span class="weakness-badge" :class="item.status">{{ statusLabel(item.status) }}</span>
@@ -156,6 +203,9 @@ function goItem(item: WeaknessItem) {
             <button class="weakness-action muted" type="button" @click="contest(item)">我不认同</button>
           </div>
         </article>
+        <button v-if="remainingWeaknesses" class="more-btn" type="button" @click="weaknessLimit += 4">
+          显示更多（剩余 {{ remainingWeaknesses }}）
+        </button>
       </section>
       <p v-else class="weakness-muted">暂时没有需要优先处理的弱点。</p>
 
@@ -222,13 +272,83 @@ function goItem(item: WeaknessItem) {
 .weakness-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
 .weakness-head h3 { margin: 0 0 4px; font-size: 14px; color: var(--text-primary); }
 .weakness-head p { margin: 0; font-size: 11px; line-height: 1.7; color: var(--text-tertiary); max-width: 720px; }
-.weakness-metrics { display: flex; flex-wrap: wrap; gap: 8px; }
-.weakness-metrics span { padding: 5px 9px; border: 1px solid var(--bg-divider); border-radius: 999px; font-size: 11px; color: var(--text-secondary); }
-.weakness-metrics strong { color: var(--text-primary); }
+
+.weakness-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  background: var(--bg-container);
+  overflow: hidden;
+}
+
+.weakness-summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-left: 1px solid var(--bg-divider);
+
+  &:first-child { border-left: 0; }
+
+  span { color: var(--text-tertiary); font-size: 9px; white-space: nowrap; }
+  strong { color: var(--text-primary); font-size: 18px; line-height: 1.1; }
+
+  &.alert strong { color: var(--orange); }
+}
+
+.weakness-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  background: var(--bg-container);
+}
+
+.visual-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.visual-title { color: var(--text-primary); font-size: 11.5px; font-weight: 700; }
+.visual-sub { color: var(--text-tertiary); font-size: 9.5px; }
+
+.section-bars { display: flex; flex-direction: column; gap: 3px; }
+
+.section-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 1.2fr) minmax(80px, 2fr) 26px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: 6px;
+
+  &:hover { background: var(--bg-secondary); }
+}
+
+.section-name {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  overflow: hidden;
+
+  span { display: block; height: 100%; border-radius: 999px; background: var(--color-primary); }
+}
+
+.section-count { color: var(--text-primary); font-size: 11px; font-weight: 700; text-align: right; }
+
 .weakness-group { display: flex; flex-direction: column; gap: 8px; }
-.weakness-group h4 { margin: 0; font-size: 12px; color: var(--text-primary); }
-.weakness-item { padding: 9px 11px; border: 1px solid var(--bg-divider); border-radius: var(--radius-sm); background: var(--bg-secondary); }
-.weakness-item.resolved { opacity: .78; }
+.weakness-group h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--text-primary); }
+.group-count { color: var(--text-tertiary); font-size: 9px; font-weight: 400; }
+.weakness-item { padding: 10px 0; border-top: 1px dashed var(--bg-divider); background: transparent; }
+.weakness-item:first-of-type { padding-top: 0; border-top: 0; }
+.weakness-item.resolved { opacity: .72; }
 .weakness-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
 .weakness-item-head strong { color: var(--text-primary); font-weight: 600; }
 .weakness-item p { margin: 5px 0 0; font-size: 11px; line-height: 1.6; color: var(--text-secondary); }
@@ -241,10 +361,29 @@ function goItem(item: WeaknessItem) {
 .weakness-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .weakness-action { padding: 4px 9px; border: 1px solid var(--bg-divider); border-radius: 999px; background: var(--bg-content); font-size: 10px; color: var(--text-primary); cursor: pointer; }
 .weakness-action.muted { color: var(--text-tertiary); }
+.more-btn { align-self: flex-start; padding: 2px 0; border: 0; background: transparent; color: var(--color-primary); font-family: var(--font-sans); font-size: 10px; cursor: pointer; }
+.more-btn:hover { text-decoration: underline; text-underline-offset: 2px; }
 .weakness-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .weakness-chips span { padding: 4px 8px; border-radius: 999px; background: var(--bg-secondary); font-size: 11px; color: var(--text-secondary); }
 .weakness-chips.muted span { color: var(--text-tertiary); }
 .weakness-notes { margin: 0; padding-inline-start: 18px; font-size: 11px; line-height: 1.7; color: var(--text-secondary); }
 .weakness-note, .weakness-muted { margin: 0; font-size: 11px; line-height: 1.6; color: var(--text-tertiary); }
 .weakness-error { margin: 0; font-size: 11px; color: var(--red); }
+
+@media (max-width: 900px) {
+  .weakness-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .weakness-summary-item:nth-child(4) { border-left: 0; }
+  .weakness-summary-item:nth-child(n + 4) { border-top: 1px solid var(--bg-divider); }
+}
+
+@media (max-width: 520px) {
+  .weakness-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .weakness-summary-item:nth-child(3),
+  .weakness-summary-item:nth-child(5) { border-left: 0; }
+  .weakness-summary-item:nth-child(n + 3) { border-top: 1px solid var(--bg-divider); }
+
+  .section-row { grid-template-columns: minmax(80px, 1.2fr) minmax(50px, 1fr) 22px; gap: 6px; }
+}
 </style>

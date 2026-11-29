@@ -24,6 +24,19 @@ const action = computed(() => spine.value?.primary_action ?? null)
 const plan = computed(() => spine.value?.plan ?? null)
 const goal = computed(() => spine.value?.goal ?? null)
 const next = computed(() => spine.value?.next ?? null)
+/** 目标与课程名重复时不重复展示（课程兜底目标不是学生自己确认的目标） */
+const goalLabel = computed(() => {
+  const item = goal.value
+  if (!item?.outcome) return null
+  if (item.source === 'course' && item.outcome === spine.value?.course_name) return null
+  return item.outcome
+})
+/** 路线当前小节；与课程名重复时不显示，避免标题下出现孤立课程名 */
+const sectionLabel = computed(() => {
+  const name = plan.value?.section_name
+  if (!name) return null
+  return name === spine.value?.course_name ? null : name
+})
 const actionLabel = computed(() => {
   const labels: Record<SpineActionKind, string> = {
     continue_task: '继续任务', start_task: '开始学习', review: '复习',
@@ -110,56 +123,66 @@ function planLabel() {
 </script>
 
 <template>
-  <section class="spine-panel aly-panel" aria-label="学习主线">
-    <div class="spine-head">
-      <div>
+  <section class="spine-panel aly-panel" aria-label="今日学习">
+    <header class="spine-head">
+      <div class="spine-heading">
         <div class="spine-title-row">
-          <h3>学习主线</h3>
-          <span class="spine-readonly">只读</span>
+          <h3>今日学习</h3>
+          <span
+            v-if="spine"
+            class="spine-status"
+            :class="`is-${spine.plan.status}`"
+            :title="spine.note"
+          >{{ planLabel() }}</span>
         </div>
-        <p v-if="goal?.outcome" class="spine-goal">{{ goal.outcome }}</p>
-        <p v-else class="spine-goal">先确认一个目标，系统才知道今天该先做什么。</p>
+        <p v-if="goalLabel" class="spine-goal">{{ goalLabel }}</p>
       </div>
-      <button class="aly-btn-ghost" type="button" :disabled="loading || !courseId" @click="load">
-        {{ loading ? '读取中…' : '刷新' }}
-      </button>
-    </div>
+
+      <div class="spine-head-actions">
+        <nav class="spine-entries" aria-label="学习概览入口">
+          <slot name="links" />
+        </nav>
+        <button
+          class="spine-refresh"
+          type="button"
+          :disabled="loading || !courseId"
+          :title="loading ? '读取中' : '刷新今日安排'"
+          aria-label="刷新今日安排"
+          @click="load"
+        >
+          <svg viewBox="0 0 24 24" :class="{ spinning: loading }" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+    </header>
 
     <p v-if="!courseId" class="spine-muted">先选择一门课程。</p>
     <p v-else-if="error && !spine" class="spine-error" role="alert">{{ error }}</p>
-    <p v-else-if="loading && !spine" class="spine-muted">正在读取学习主线…</p>
+    <p v-else-if="loading && !spine" class="spine-muted">正在读取今日安排…</p>
     <p v-else-if="spine?.status === 'rejected'" class="spine-muted">{{ spine.message }}</p>
 
     <template v-else-if="spine">
-      <div class="spine-plan-line">
-        <span>{{ planLabel() }}</span>
-        <span v-if="plan?.section_name" class="mono">{{ plan.section_name }}</span>
-      </div>
-
       <section v-if="action" class="spine-action" :class="`kind-${action.kind}`">
         <div class="spine-action-head">
           <span class="spine-kind">{{ actionKindLabel }}</span>
-          <strong>{{ action.title }}</strong>
           <span v-if="action.minutes" class="spine-minutes">{{ action.minutes }} 分钟</span>
         </div>
+        <strong class="spine-action-title">{{ action.title }}</strong>
         <p v-if="action.description">{{ action.description }}</p>
-        <p v-if="action.why" class="spine-why-line">为什么：{{ action.why }}</p>
         <div class="spine-action-foot">
           <button class="aly-btn" type="button" @click="goAction">{{ actionLabel }}</button>
-          <span v-if="action.evidence_refs.length" class="spine-evidence">
-            依据 {{ action.evidence_refs.length }} 条
-          </span>
-          <span v-if="spine.review_due" class="spine-review">
-            今天到期复习 {{ spine.review_due }} 项
-            <button v-if="action.kind !== 'review'" class="spine-link" type="button" @click="router.push('/student/review')">去复习</button>
-          </span>
+          <span v-if="action.evidence_refs.length" class="spine-evidence">依据 {{ action.evidence_refs.length }} 条</span>
         </div>
       </section>
       <p v-else class="spine-muted">暂时没有可执行的下一步。</p>
 
-      <p v-if="next" class="spine-next">
-        完成后：{{ next.title }}<span v-if="next.success_criteria"> · {{ next.success_criteria }}</span>
-      </p>
+      <div v-if="sectionLabel || next" class="spine-secondary">
+        <p v-if="sectionLabel" class="spine-section mono">{{ sectionLabel }}</p>
+        <p v-if="next" class="spine-next">
+          完成后：{{ next.title }}<span v-if="next.success_criteria"> · {{ next.success_criteria }}</span>
+        </p>
+      </div>
 
       <details v-if="spine.metacognition" class="spine-meta">
         <summary>任务前 / 中 / 后自检</summary>
@@ -172,11 +195,11 @@ function planLabel() {
       </details>
 
       <div class="spine-toggles">
-        <button class="spine-link" type="button" @click="showWhy = !showWhy">
+        <button class="spine-toggle" :class="{ active: showWhy }" type="button" @click="showWhy = !showWhy">
           {{ showWhy ? '收起理由' : '为什么这样排' }}
         </button>
-        <button class="spine-link" type="button" @click="showState = !showState">
-          {{ showState ? '收起学习状态' : '我的学习状态' }}
+        <button class="spine-toggle" :class="{ active: showState }" type="button" @click="showState = !showState">
+          {{ showState ? '收起学习状态' : '学习状态' }}
         </button>
       </div>
 
@@ -191,39 +214,273 @@ function planLabel() {
         :loading="loading"
         :error="learnerError"
       />
-
-      <p class="spine-note">{{ spine.note }}</p>
     </template>
   </section>
 </template>
 
 <style scoped lang="scss">
-.spine-panel { display: flex; flex-direction: column; gap: 10px; }
-.spine-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
-.spine-title-row { display: flex; align-items: center; gap: 8px; }
-.spine-title-row h3 { margin: 0; font-size: 15px; color: var(--text-primary); }
-.spine-readonly { padding: 2px 7px; border: 1px solid var(--bg-divider); border-radius: 999px; font-size: 10px; color: var(--text-tertiary); }
-.spine-goal { margin: 5px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-secondary); max-width: 760px; }
-.spine-plan-line { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 11px; color: var(--text-tertiary); }
-.spine-action { padding: 12px 14px; border: 1px solid var(--bg-divider); border-radius: var(--radius-sm); background: var(--bg-secondary); }
-.spine-action.kind-review { border-color: var(--orange); }
-.spine-action.kind-plan { border-color: var(--orange); }
-.spine-action.kind-verify { border-color: var(--green); }
-.spine-action-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.spine-action-head strong { font-size: 14px; color: var(--text-primary); }
-.spine-kind { padding: 2px 7px; border-radius: 999px; background: var(--bg-content); font-size: 10px; color: var(--text-secondary); }
-.spine-minutes { margin-left: auto; font-size: 11px; color: var(--text-tertiary); }
-.spine-action p { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
-.spine-why-line { color: var(--text-tertiary) !important; }
-.spine-action-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 10px; }
-.spine-evidence, .spine-review { font-size: 10px; color: var(--text-tertiary); }
-.spine-link { padding: 0; border: 0; background: transparent; font-size: 11px; color: var(--orange); cursor: pointer; }
-.spine-next { margin: 0; font-size: 11px; line-height: 1.6; color: var(--text-secondary); }
-.spine-meta { font-size: 11px; color: var(--text-secondary); }
-.spine-meta summary { cursor: pointer; color: var(--text-tertiary); }
-.spine-meta ul { margin: 6px 0 0; padding-inline-start: 18px; line-height: 1.7; }
-.spine-toggles { display: flex; gap: 14px; }
-.spine-why-list { margin: 0; padding-inline-start: 18px; font-size: 11px; line-height: 1.7; color: var(--text-secondary); }
-.spine-note, .spine-muted { margin: 0; font-size: 10px; line-height: 1.6; color: var(--text-tertiary); }
-.spine-error { margin: 0; font-size: 11px; color: var(--red); }
+.spine-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 20px;
+}
+
+.spine-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.spine-heading {
+  min-width: 0;
+}
+
+.spine-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+}
+
+.spine-status {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: help;
+
+  &.is-active {
+    background: var(--accent-soft);
+    color: var(--color-primary);
+  }
+
+  &.is-draft {
+    background: color-mix(in srgb, var(--orange) 12%, transparent);
+    color: var(--orange);
+  }
+}
+
+.spine-goal {
+  max-width: 680px;
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.spine-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.spine-entries {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.spine-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-tertiary);
+  transition: all 0.15s ease;
+
+  svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--color-primary);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .spinning {
+    animation: spine-spin 0.9s linear infinite;
+  }
+}
+
+@keyframes spine-spin {
+  to { transform: rotate(360deg); }
+}
+
+.spine-action {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 14px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  background: var(--bg-container);
+
+  &.kind-review,
+  &.kind-plan {
+    border-color: color-mix(in srgb, var(--orange) 45%, var(--bg-divider));
+  }
+
+  &.kind-verify {
+    border-color: color-mix(in srgb, var(--green) 45%, var(--bg-divider));
+  }
+
+  p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.65;
+    color: var(--text-secondary);
+  }
+}
+
+.spine-action-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spine-kind {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.spine-minutes {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+}
+
+.spine-action-title {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.spine-action-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 2px;
+}
+
+.spine-evidence {
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.spine-secondary {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.spine-section {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.spine-next {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.spine-meta {
+  color: var(--text-secondary);
+  font-size: 10.5px;
+
+  summary {
+    color: var(--text-tertiary);
+    cursor: pointer;
+    user-select: none;
+
+    &:hover {
+      color: var(--color-primary);
+    }
+  }
+
+  ul {
+    margin: 6px 0 0;
+    padding-inline-start: 18px;
+    line-height: 1.7;
+  }
+}
+
+.spine-toggles {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+.spine-toggle {
+  padding: 4px 9px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  transition: all 0.15s ease;
+
+  &:hover,
+  &.active {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--color-primary);
+  }
+}
+
+.spine-why-list {
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  line-height: 1.7;
+}
+
+.spine-muted {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.spine-error {
+  margin: 0;
+  color: var(--red);
+  font-size: 11px;
+}
 </style>

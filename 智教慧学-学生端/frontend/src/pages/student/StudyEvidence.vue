@@ -20,6 +20,7 @@ const tabs = [
 ]
 const activeTab = ref<TabKey>('overview')
 const activeMeta = computed(() => tabs.find(tab => tab.key === activeTab.value) ?? tabs[0])
+const aiResultOpen = ref(false)
 
 const {
   router, courses, courseId, status, statusError, explaining, explanation, explainError,
@@ -40,6 +41,7 @@ async function refresh() {
 }
 
 async function explain() {
+  aiResultOpen.value = true
   await explainStatus()
 }
 
@@ -57,9 +59,8 @@ onMounted(async () => {
           <button class="back-link" type="button" @click="router.push('/student/study')">
             <ArrowLeft :size="14" /> 返回课程学情
           </button>
-          <p class="topbar-eyebrow mono">学习档案</p>
-          <h1>证据与学习档案</h1>
-          <p class="topbar-sub">完整证据、弱点画像、策略效果和运行时记忆；默认只读，不进入日常学习首屏。</p>
+          <h1>学习档案</h1>
+          <p class="topbar-sub">证据、弱点、策略、记忆与目标合同；只读，不进入日常学习首屏。</p>
         </div>
         <div class="topbar-actions">
           <label v-if="courses.length" class="course-select">
@@ -70,11 +71,27 @@ onMounted(async () => {
               </option>
             </select>
           </label>
+          <button class="aly-btn-ghost" type="button" :disabled="explaining || !status" @click="explain">
+            <Sparkles :size="14" /> {{ explaining ? '生成中…' : 'AI 解释' }}
+          </button>
           <button class="aly-btn-ghost" type="button" @click="refresh">
             <RefreshCw :size="14" /> 刷新
           </button>
         </div>
       </header>
+
+      <section v-if="aiResultOpen" class="aly-panel ai-result-panel" aria-label="AI 解释课程学情">
+        <div class="ai-result-head">
+          <p class="ai-eyebrow mono"><Sparkles :size="13" /> AI 只读解释</p>
+          <button class="ai-close" type="button" @click="aiResultOpen = false">收起</button>
+        </div>
+        <p v-if="explaining" class="ai-muted">正在生成…只把已有规则结论交给模型；不新增证据、不写评级或掌握度。</p>
+        <p v-if="explanation" class="ai-result">{{ explanation.explanation }}</p>
+        <p v-if="explainError" class="ai-error" role="alert">{{ explainError }}</p>
+        <p v-if="statusError" class="ai-error" role="alert">{{ statusError }}</p>
+      </section>
+
+      <p v-if="statusError && !aiResultOpen" class="status-error" role="alert">{{ statusError }}</p>
 
       <section v-if="!courses.length" class="aly-panel empty-state">
         <p>当前没有已就绪的课程目录。请先在知识库准备课程图谱与审核资源。</p>
@@ -82,20 +99,6 @@ onMounted(async () => {
       </section>
 
       <template v-else>
-        <section class="ai-explain aly-panel" aria-label="AI 解释课程学情">
-          <div class="ai-explain-copy">
-            <p class="ai-eyebrow mono"><Sparkles :size="13" /> 只读解释</p>
-            <h2>让 AI 解释这份学情</h2>
-            <p>只把已有规则结论和摘要交给模型；不新增证据、不写评级或掌握度。模型不可用时保留规则结论。</p>
-          </div>
-          <button class="aly-btn-ghost" type="button" :disabled="explaining || !status" @click="explain">
-            {{ explaining ? '正在生成…' : '生成只读解释' }}
-          </button>
-          <p v-if="explanation" class="ai-result">{{ explanation.explanation }}</p>
-          <p v-else-if="explainError" class="ai-error" role="alert">{{ explainError }}</p>
-          <p v-if="statusError" class="ai-error" role="alert">{{ statusError }}</p>
-        </section>
-
         <nav class="archive-tabs" aria-label="学习档案分区">
           <button
             v-for="tab in tabs"
@@ -172,13 +175,6 @@ onMounted(async () => {
   color: var(--color-primary);
 }
 
-.topbar-eyebrow {
-  margin: 0 0 3px;
-  font-size: 10px;
-  letter-spacing: .08em;
-  color: var(--color-primary);
-}
-
 .topbar-title h1 {
   margin: 0;
   font-size: 23px;
@@ -220,60 +216,78 @@ onMounted(async () => {
   font-size: 11px;
 }
 
-.ai-explain {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px 18px;
-  align-items: center;
-  background:
-    radial-gradient(110% 140% at 0% 0%, var(--accent-soft), transparent 52%),
-    var(--bg-secondary);
+.ai-result-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
 }
 
-.ai-explain-copy h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--text-primary);
+.ai-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ai-close {
+  padding: 3px 8px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-primary);
+    border-color: var(--accent-border);
+  }
 }
 
 .ai-eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 10px;
   letter-spacing: .06em;
   color: var(--color-primary);
 }
 
-.ai-explain-copy p:not(.ai-eyebrow) {
-  margin: 5px 0 0;
-  max-width: 720px;
-  font-size: 11px;
-  line-height: 1.65;
+.ai-muted {
+  margin: 0;
   color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 .ai-result,
 .ai-error {
-  grid-column: 1 / -1;
   margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  padding: 0;
   font-size: 12px;
   line-height: 1.8;
   white-space: pre-wrap;
 }
 
 .ai-result {
-  border: 1px solid var(--bg-divider);
-  background: var(--bg-container);
   color: var(--text-secondary);
 }
 
 .ai-error {
   color: var(--red);
+}
+
+.status-error {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--red) 45%, var(--bg-divider));
+  border-radius: 10px;
+  color: var(--red);
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 .archive-tabs {
@@ -376,13 +390,8 @@ onMounted(async () => {
     width: 100%;
   }
 
-  .ai-explain {
-    grid-template-columns: 1fr;
-  }
-
-  .ai-explain .aly-btn-ghost {
-    width: 100%;
-    justify-content: center;
+  .ai-result-panel {
+    padding: 12px 14px;
   }
 
   .archive-tabs {
