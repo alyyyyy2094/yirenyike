@@ -5,7 +5,7 @@
  * 不统计作答次数、不做时间趋势；LLM 误区归纳为可选增强（手动触发，
  * 软证据明牌仅供参考，不落库、不影响统计与掌握度）。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchMistakePatterns, fetchMistakeInsight, fetchMistakePatternBook, confirmMistakePattern, patchMistakePattern, removeMistakePattern, type MistakePattern, type MistakeInsightItem, type MistakePatternEntry } from '@/api/mistakes'
@@ -31,6 +31,53 @@ const bookLoading = ref(false)
 const bookItems = ref<MistakePatternEntry[]>([])
 const savingKey = ref('')
 const activeTab = ref<'patterns' | 'book'>('patterns')
+
+// ---- 可视化与降噪：按严重度分层 + 图表 + 搜索 + 分段加载 ----
+type MistakeFilter = 'high' | 'medium' | 'low' | 'all'
+const mistakeFilter = ref<MistakeFilter>('high')
+const patternSearch = ref('')
+const listLimit = ref(24)
+
+const highItems = computed(() => items.value.filter((p) => p.wrong_question_count >= 3))
+const mediumItems = computed(() => items.value.filter((p) => p.wrong_question_count === 2))
+const lowItems = computed(() => items.value.filter((p) => p.wrong_question_count <= 1))
+const maxWrong = computed(() => Math.max(1, ...items.value.map((p) => p.wrong_question_count)))
+const chartItems = computed(() =>
+  [...items.value].sort((a, b) => b.wrong_question_count - a.wrong_question_count).slice(0, 8),
+)
+
+const filteredPatterns = computed(() => {
+  const keyword = patternSearch.value.trim().toLowerCase()
+  if (keyword) {
+    return items.value.filter((p) => (p.node_name ?? '').toLowerCase().includes(keyword))
+  }
+  if (mistakeFilter.value === 'high') return highItems.value
+  if (mistakeFilter.value === 'medium') return mediumItems.value
+  if (mistakeFilter.value === 'low') return lowItems.value
+  return items.value
+})
+
+const visiblePatterns = computed(() => filteredPatterns.value.slice(0, listLimit.value))
+const remainingPatterns = computed(() => Math.max(0, filteredPatterns.value.length - visiblePatterns.value.length))
+const severityPercent = (count: number) => items.value.length ? `${(count / items.value.length) * 100}%` : '0%'
+const barWidth = (count: number) => `${Math.max(8, Math.round((count / maxWrong.value) * 100))}%`
+const severityClass = (count: number) => count >= 3 ? 'high' : count === 2 ? 'medium' : 'low'
+
+watch([mistakeFilter, patternSearch], () => {
+  listLimit.value = 24
+})
+
+function setFilter(kind: MistakeFilter) {
+  patternSearch.value = ''
+  mistakeFilter.value = kind
+}
+
+async function focusPatternNode(name: string | null) {
+  if (!name) return
+  patternSearch.value = name
+  await nextTick()
+  document.querySelector('.pattern-toolbar')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
 
 const insightFor = (p: MistakePattern): MistakeInsightItem | undefined =>
   (p.node_name ? insightMap.value.get(p.node_name) : undefined)
@@ -170,6 +217,10 @@ const load = async () => {
     totalPatterns.value = data.total_patterns
     basis.value = data.basis
     items.value = data.items
+    // 默认只看有集中错题的知识点；高优先为空时自动退到需关注/全部
+    mistakeFilter.value = highItems.value.length ? 'high' : mediumItems.value.length ? 'medium' : 'all'
+    patternSearch.value = ''
+    listLimit.value = 24
     // 客观统计刷新后旧归纳过期
     insightMap.value = new Map()
     insightNote.value = ''
@@ -229,7 +280,7 @@ onMounted(() => {
               <strong class="mono">{{ totalWrong }}</strong>
               <span>道</span>
             </div>
-            <p class="overview-note">{{ totalPatterns ? '按错题数从多到少排序' : '当前没有错题' }}</p>
+            <p class="overview-note">{{ totalPatterns ? '先看集中错题，长尾可搜索' : '当前没有错题' }}</p>
           </div>
           <div class="overview-metrics">
             <div class="overview-metric">
@@ -237,12 +288,12 @@ onMounted(() => {
               <strong class="mono">{{ totalPatterns }}</strong>
             </div>
             <div class="overview-metric">
-              <span>共性本</span>
-              <strong class="mono">{{ bookItems.length }}</strong>
+              <span>重点</span>
+              <strong class="mono">{{ highItems.length }}</strong>
             </div>
             <div class="overview-metric">
-              <span>AI 归纳</span>
-              <strong class="mono">{{ insightMap.size }}</strong>
+              <span>共性本</span>
+              <strong class="mono">{{ bookItems.length }}</strong>
             </div>
           </div>
         </section>
@@ -274,28 +325,90 @@ onMounted(() => {
                 <span class="tab-count">{{ bookItems.length }}</span>
               </button>
             </div>
-            <span class="panel-note">{{ activeTab === 'patterns' ? '按错题数排序' : '确认后落库 · 仅作软证据' }}</span>
+            <span class="panel-note">{{ activeTab === 'patterns' ? '默认只看重点' : '确认后落库 · 仅作软证据' }}</span>
           </header>
 
           <!-- 薄弱知识点 -->
           <div v-if="activeTab === 'patterns'" class="tab-body" role="tabpanel">
+            <!-- 先看整体：集中度排行 + 严重度分布，避免直接铺 88 行 -->
+            <div v-if="items.length" class="pattern-visual">
+              <div class="rank-block">
+                <div class="visual-head">
+                  <span class="visual-title">错题集中度</span>
+                  <span class="visual-sub">优先处理这 {{ chartItems.length }} 个</span>
+                </div>
+                <div class="rank-list">
+                  <button
+                    v-for="(p, i) in chartItems"
+                    :key="`chart-${p.course_id}-${p.kg_id}-${p.node_name ?? 'none'}`"
+                    class="rank-row"
+                    type="button"
+                    :title="`查看「${p.node_name ?? '未关联知识点'}」`"
+                    @click="focusPatternNode(p.node_name)"
+                  >
+                    <span class="rank-index mono">{{ i + 1 }}</span>
+                    <span class="rank-name">{{ p.node_name ?? '未关联知识点' }}</span>
+                    <span class="rank-track" aria-hidden="true">
+                      <span class="rank-fill" :class="severityClass(p.wrong_question_count)" :style="{ width: barWidth(p.wrong_question_count) }" />
+                    </span>
+                    <span class="rank-value mono">{{ p.wrong_question_count }}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="dist-block">
+                <div class="visual-head">
+                  <span class="visual-title">严重度分布</span>
+                  <span class="visual-sub">{{ items.length }} 个知识点</span>
+                </div>
+                <div class="dist-bar" aria-hidden="true">
+                  <span class="dist-seg high" :style="{ width: severityPercent(highItems.length) }" />
+                  <span class="dist-seg medium" :style="{ width: severityPercent(mediumItems.length) }" />
+                  <span class="dist-seg low" :style="{ width: severityPercent(lowItems.length) }" />
+                </div>
+                <div class="dist-legend">
+                  <button class="dist-item high" type="button" title="错 3 道及以上" @click="setFilter('high')"><i aria-hidden="true" />重点 <b>{{ highItems.length }}</b></button>
+                  <button class="dist-item medium" type="button" title="错 2 道" @click="setFilter('medium')"><i aria-hidden="true" />需关注 <b>{{ mediumItems.length }}</b></button>
+                  <button class="dist-item low" type="button" title="错 1 道" @click="setFilter('low')"><i aria-hidden="true" />单次 <b>{{ lowItems.length }}</b></button>
+                </div>
+                <p class="dist-note">单次错误 {{ lowItems.length }} 个，已收起；先从重点和需关注开始。</p>
+              </div>
+            </div>
+
+            <!-- 筛选与搜索：默认只看重点，长尾按需展开 -->
+            <div v-if="items.length" class="pattern-toolbar">
+              <div class="filter-chips" role="group" aria-label="按严重度筛选">
+                <button class="filter-chip" :class="{ active: !patternSearch && mistakeFilter === 'high' }" type="button" :aria-pressed="!patternSearch && mistakeFilter === 'high'" @click="setFilter('high')">重点 <span>{{ highItems.length }}</span></button>
+                <button class="filter-chip" :class="{ active: !patternSearch && mistakeFilter === 'medium' }" type="button" :aria-pressed="!patternSearch && mistakeFilter === 'medium'" @click="setFilter('medium')">需关注 <span>{{ mediumItems.length }}</span></button>
+                <button class="filter-chip" :class="{ active: !patternSearch && mistakeFilter === 'low' }" type="button" :aria-pressed="!patternSearch && mistakeFilter === 'low'" @click="setFilter('low')">单次 <span>{{ lowItems.length }}</span></button>
+                <button class="filter-chip" :class="{ active: !patternSearch && mistakeFilter === 'all' }" type="button" :aria-pressed="!patternSearch && mistakeFilter === 'all'" @click="setFilter('all')">全部 <span>{{ items.length }}</span></button>
+              </div>
+              <div class="toolbar-search">
+                <span v-if="patternSearch" class="result-count">找到 {{ filteredPatterns.length }} 个</span>
+                <input v-model="patternSearch" class="search-input" type="search" placeholder="搜索知识点" aria-label="搜索知识点" />
+              </div>
+            </div>
+
             <p v-if="insightNote" class="inline-note">{{ insightNote }}</p>
             <p v-else-if="insightMap.size" class="inline-note">AI 已归纳 {{ insightMap.size }} 条，结果附在下方对应知识点中。</p>
 
             <div v-if="!items.length" class="aly-empty">
               <span>当前没有错题，继续保持！原始作答可在「题目练习 → 做题记录」中按学科查看。</span>
             </div>
+            <div v-else-if="!filteredPatterns.length" class="aly-empty compact-empty">
+              <span>{{ patternSearch ? '没有匹配的知识点，换个关键词试试。' : '当前筛选下没有知识点，试试「需关注」或「全部」。' }}</span>
+            </div>
 
             <ul v-else class="pattern-list">
               <li
-                v-for="p in items"
+                v-for="p in visiblePatterns"
                 :key="`${p.course_id}-${p.kg_id}-${p.node_name ?? 'none'}`"
                 class="pattern-row"
               >
                 <div class="row-main" :title="p.summary">
                   <div class="row-title-line">
                     <span class="p-node">{{ p.node_name ?? '未关联知识点' }}</span>
-                    <span class="wrong-count">{{ p.wrong_question_count }} 道</span>
+                    <span class="wrong-count" :class="severityClass(p.wrong_question_count)">{{ p.wrong_question_count }} 道</span>
                   </div>
                   <div class="row-meta">
                     <span class="type-line">{{ typeChips(p) }}</span>
@@ -343,6 +456,12 @@ onMounted(() => {
                 </div>
               </li>
             </ul>
+
+            <div v-if="remainingPatterns" class="load-more">
+              <button class="aly-btn-ghost" type="button" @click="listLimit += 24">
+                显示更多（剩余 {{ remainingPatterns }}）
+              </button>
+            </div>
 
             <p class="panel-footnote">原始错题可在「题目练习 → 做题记录」中按学科查看；AI 归纳仅供参考，不计入掌握度。</p>
           </div>
@@ -608,6 +727,287 @@ onMounted(() => {
   color: var(--text-tertiary);
 }
 
+/* ========== 整体可视化：集中度排行 + 严重度分布 ========== */
+.pattern-visual {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr);
+  gap: 24px;
+  margin: 12px 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  background: var(--bg-container);
+}
+
+.rank-block,
+.dist-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.visual-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.visual-title {
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.visual-sub {
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rank-row {
+  display: grid;
+  grid-template-columns: 18px minmax(90px, 1.3fr) minmax(60px, 2fr) 22px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: var(--bg-secondary);
+  }
+}
+
+.rank-index {
+  color: var(--text-tertiary);
+  font-size: 9px;
+  text-align: right;
+}
+
+.rank-name {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rank-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  overflow: hidden;
+}
+
+.rank-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+
+  &.high {
+    background: var(--color-primary);
+  }
+
+  &.medium {
+    background: var(--orange);
+    opacity: 0.85;
+  }
+
+  &.low {
+    background: var(--text-tertiary);
+    opacity: 0.45;
+  }
+}
+
+.rank-value {
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.dist-block {
+  justify-content: center;
+}
+
+.dist-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  overflow: hidden;
+}
+
+.dist-seg {
+  display: block;
+  height: 100%;
+  min-width: 0;
+
+  &.high { background: var(--color-primary); }
+  &.medium { background: var(--orange); }
+  &.low { background: var(--border-strong); }
+}
+
+.dist-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.dist-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+
+  i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-tertiary);
+  }
+
+  b {
+    color: var(--text-secondary);
+    font-family: var(--font-code);
+    font-size: 9.5px;
+    font-weight: 700;
+  }
+
+  &:hover {
+    color: var(--text-primary);
+  }
+
+  &.high i { background: var(--color-primary); }
+  &.medium i { background: var(--orange); }
+  &.low i { background: var(--border-strong); }
+}
+
+.dist-note {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+
+/* ========== 筛选与搜索 ========== */
+.pattern-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 0 8px;
+  border-bottom: 1px solid var(--bg-divider);
+}
+
+.filter-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  span {
+    opacity: 0.8;
+    font-family: var(--font-code);
+    font-size: 9px;
+  }
+
+  &:hover {
+    color: var(--text-primary);
+    background: var(--bg-container);
+  }
+
+  &.active {
+    color: var(--color-primary);
+    background: var(--accent-soft);
+  }
+}
+
+.toolbar-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.result-count {
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.search-input {
+  width: 160px;
+  padding: 5px 9px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 8px;
+  background: var(--bg-container);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  outline: none;
+  transition: border-color 0.15s ease;
+
+  &::placeholder {
+    color: var(--text-tertiary);
+  }
+
+  &:focus {
+    border-color: var(--accent-border);
+  }
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--bg-divider);
+}
+
+.compact-empty {
+  padding: 24px 16px;
+  border: 0;
+}
+
 .pattern-list {
   list-style: none;
   margin: 0;
@@ -659,6 +1059,16 @@ onMounted(() => {
   font-size: 10px;
   font-weight: 700;
   white-space: nowrap;
+
+  &.medium {
+    background: color-mix(in srgb, var(--orange) 12%, transparent);
+    color: var(--orange);
+  }
+
+  &.low {
+    background: var(--bg-content);
+    color: var(--text-tertiary);
+  }
 }
 
 .type-badge {
@@ -935,6 +1345,11 @@ onMounted(() => {
       border-left: 0;
     }
   }
+
+  .pattern-visual {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
 }
 
 @media (max-width: 740px) {
@@ -958,6 +1373,32 @@ onMounted(() => {
   .tabs-head {
     margin: 0 -16px;
     padding: 0 16px;
+  }
+
+  .pattern-visual {
+    padding: 12px;
+  }
+
+  .rank-row {
+    grid-template-columns: 18px minmax(0, 1.55fr) minmax(40px, 1fr) 20px;
+    gap: 6px;
+  }
+
+  .rank-name {
+    font-size: 10px;
+  }
+
+  .pattern-toolbar {
+    align-items: flex-start;
+  }
+
+  .toolbar-search {
+    width: 100%;
+  }
+
+  .search-input {
+    width: auto;
+    flex: 1;
   }
 
   .pattern-row {
