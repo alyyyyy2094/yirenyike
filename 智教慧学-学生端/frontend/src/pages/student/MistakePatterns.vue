@@ -5,11 +5,12 @@
  * 不统计作答次数、不做时间趋势；LLM 误区归纳为可选增强（手动触发，
  * 软证据明牌仅供参考，不落库、不影响统计与掌握度）。
  */
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { fetchMistakePatterns, fetchMistakeInsight, fetchMistakePatternBook, confirmMistakePattern, patchMistakePattern, removeMistakePattern, type MistakePattern, type MistakeInsightItem, type MistakePatternEntry } from '@/api/mistakes'
 import { formatUtcDate } from '@/utils/datetime'
+import { stateTypeLabel } from '@/utils/stateDetails'
 
 const router = useRouter()
 
@@ -29,6 +30,7 @@ const insightNote = ref('')
 const bookLoading = ref(false)
 const bookItems = ref<MistakePatternEntry[]>([])
 const savingKey = ref('')
+const activeTab = ref<'patterns' | 'book'>('patterns')
 
 const insightFor = (p: MistakePattern): MistakeInsightItem | undefined =>
   (p.node_name ? insightMap.value.get(p.node_name) : undefined)
@@ -141,19 +143,9 @@ function practiceOne(p: MistakePattern) {
   })
 }
 
-const TYPE_LABELS: Record<string, string> = {
-  single_choice: '单选',
-  multi_choice: '多选',
-  true_false: '判断',
-  fill_blank: '填空',
-  Q_A: '简答',
-  unknown: '未知',
-}
-const typeLabel = (t: string) => TYPE_LABELS[t] ?? t
-
 const typeChips = (p: MistakePattern) =>
   Object.entries(p.question_type_counts)
-    .map(([t, n]) => `${typeLabel(t)} ${n}`)
+    .map(([t, n]) => `${stateTypeLabel(t)} ${n}`)
     .join(' · ')
 
 /** 记录创建时间只展示日期——接口明确该字段不可用于推断趋势；created_at 为 UTC 存储，转本地日期 */
@@ -198,160 +190,230 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
-    <div class="aly-container">
+  <div class="aly-page dotgrid patterns-page">
+    <div class="aly-container patterns-container">
       <header class="page-head">
-        <div>
+        <div class="page-heading">
           <h1 class="page-title">错题共性</h1>
-          <p class="page-sub">
-            按"每道题最后保存的判分"统计当前错几道；「AI 归纳误区」为可选参考，不影响统计。
-          </p>
+          <p class="page-sub">按当前错题找薄弱知识点；AI 归纳只作参考，不改变统计与掌握度。</p>
         </div>
+        <button
+          v-if="activeTab === 'patterns' && items.length"
+          class="aly-btn-ghost page-action"
+          type="button"
+          :disabled="insightLoading"
+          title="按知识点归纳当前错题暴露的共性理解偏差（LLM，仅供参考）"
+          @click="requestInsight"
+        >
+          {{ insightLoading ? '归纳中…' : (insightMap.size > 0 ? '重新归纳' : 'AI 归纳误区') }}
+        </button>
       </header>
 
-      <!-- 加载态 -->
-      <section v-if="loading" class="section">
-        <div class="aly-empty"><span>正在获取错题统计…</span></div>
+      <section v-if="loading" class="home-panel skeleton-panel" aria-label="正在读取错题统计">
+        <div class="aly-skeleton sk-line sk-title" />
+        <div class="aly-skeleton sk-line" />
+        <div class="aly-skeleton sk-line sk-short" />
       </section>
 
-      <!-- 错误态：401 已由请求层跳登录，这里兜接口/网络错误并可重试 -->
-      <section v-else-if="errorText" class="section">
-        <div class="error-box">
-          <span>{{ errorText }}</span>
-          <button class="aly-btn-ghost" @click="load">重试</button>
-        </div>
+      <section v-else-if="errorText" class="home-panel error-panel">
+        <span>{{ errorText }}</span>
+        <button class="aly-btn-ghost" type="button" @click="load">重试</button>
       </section>
 
       <template v-else>
-        <!-- 统计卡：口径 = 当前不同错题数 -->
-        <section class="stat-row">
-          <div class="stat-card">
-            <div class="stat-num mono">{{ totalWrong }}</div>
-            <div class="stat-label">当前错题（道）</div>
+        <!-- 概览：错题总量 + 知识点 + 共性本，不再拆成两张孤立统计卡 -->
+        <section class="home-panel overview-panel">
+          <div class="overview-copy">
+            <span class="overview-kicker">当前错题</span>
+            <div class="overview-number">
+              <strong class="mono">{{ totalWrong }}</strong>
+              <span>道</span>
+            </div>
+            <p class="overview-note">{{ totalPatterns ? '按错题数从多到少排序' : '当前没有错题' }}</p>
           </div>
-          <div class="stat-card">
-            <div class="stat-num mono">{{ totalPatterns }}</div>
-            <div class="stat-label">涉及知识点（个）</div>
+          <div class="overview-metrics">
+            <div class="overview-metric">
+              <span>涉及知识点</span>
+              <strong class="mono">{{ totalPatterns }}</strong>
+            </div>
+            <div class="overview-metric">
+              <span>共性本</span>
+              <strong class="mono">{{ bookItems.length }}</strong>
+            </div>
+            <div class="overview-metric">
+              <span>AI 归纳</span>
+              <strong class="mono">{{ insightMap.size }}</strong>
+            </div>
           </div>
         </section>
 
-        <!-- 空状态 -->
-        <section v-if="items.length === 0" class="section">
-          <div class="aly-empty">
-            <span>当前没有错题，继续保持！历史作答可在「题目练习」的做题记录中按学科查看。</span>
-          </div>
-        </section>
+        <!-- 单面板双标签：薄弱知识点 / 共性本 -->
+        <section class="home-panel patterns-panel">
+          <header class="tabs-head">
+            <div class="tabs" role="tablist" aria-label="错题共性视图">
+              <button
+                class="tab"
+                :class="{ active: activeTab === 'patterns' }"
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === 'patterns'"
+                @click="activeTab = 'patterns'"
+              >
+                薄弱知识点
+                <span class="tab-count">{{ items.length }}</span>
+              </button>
+              <button
+                class="tab"
+                :class="{ active: activeTab === 'book' }"
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === 'book'"
+                @click="activeTab = 'book'"
+              >
+                共性本
+                <span class="tab-count">{{ bookItems.length }}</span>
+              </button>
+            </div>
+            <span class="panel-note">{{ activeTab === 'patterns' ? '按错题数排序' : '确认后落库 · 仅作软证据' }}</span>
+          </header>
 
-        <!-- 薄弱知识点条目（按当前错题数降序，后端已排序） -->
-        <section v-else class="section">
-          <div class="section-head">
-            <div class="aly-section-title">薄弱知识点</div>
-            <button
-              class="aly-btn-ghost"
-              :disabled="insightLoading"
-              title="按知识点归纳当前错题暴露的共性理解偏差（LLM，仅供参考）"
-              @click="requestInsight"
-            >
-              {{ insightLoading ? '归纳中…' : (insightMap.size > 0 ? '重新归纳' : 'AI 归纳误区') }}
-            </button>
-          </div>
-          <p v-if="insightNote" class="hint-line">{{ insightNote }}</p>
-          <ul class="pattern-list">
-            <li
-              v-for="p in items"
-              :key="`${p.course_id}-${p.kg_id}-${p.node_name ?? 'none'}`"
-              class="pattern-row"
-            >
-              <div class="row-line" :title="p.summary">
-                <span class="p-node">{{ p.node_name ?? '未关联知识点' }}</span>
-                <span class="aly-badge aly-badge-accent">{{ typeChips(p) }}</span>
-                <span class="p-count mono">当前错 {{ p.wrong_question_count }} 道</span>
-                <span v-if="formatRecordedAt(p.last_recorded_at)" class="p-recorded">
-                  记录于 {{ formatRecordedAt(p.last_recorded_at) }}
-                </span>
-                <button
-                  class="aly-btn-ghost act"
-                  :disabled="!p.node_name"
-                  :title="p.node_name ? '按该知识点进刷题流（未做优先 + 错题重现）' : '未关联知识点，无抽题范围'"
-                  @click="practiceOne(p)"
-                >
-                  再练一组 →
-                </button>
-                <RouterLink v-if="p.course_id && p.node_name" class="aly-btn-ghost"
-                  :to="{ path: '/student/evidence', query: { course_id: p.course_id, topic: p.node_name } }">查知识点回练</RouterLink>
-              </div>
-              <div v-if="insightFor(p)" class="insight-box">
-                <span class="insight-tag">AI 归纳 · 仅供参考</span>
-                <p class="insight-line"><span class="insight-label">误区</span>{{ insightFor(p)!.mistake }}</p>
-                <p v-if="insightFor(p)!.suggestion" class="insight-line">
-                  <span class="insight-label">建议</span>{{ insightFor(p)!.suggestion }}
-                </p>
-                <div class="insight-actions">
+          <!-- 薄弱知识点 -->
+          <div v-if="activeTab === 'patterns'" class="tab-body" role="tabpanel">
+            <p v-if="insightNote" class="inline-note">{{ insightNote }}</p>
+            <p v-else-if="insightMap.size" class="inline-note">AI 已归纳 {{ insightMap.size }} 条，结果附在下方对应知识点中。</p>
+
+            <div v-if="!items.length" class="aly-empty">
+              <span>当前没有错题，继续保持！原始作答可在「题目练习 → 做题记录」中按学科查看。</span>
+            </div>
+
+            <ul v-else class="pattern-list">
+              <li
+                v-for="p in items"
+                :key="`${p.course_id}-${p.kg_id}-${p.node_name ?? 'none'}`"
+                class="pattern-row"
+              >
+                <div class="row-main" :title="p.summary">
+                  <div class="row-title-line">
+                    <span class="p-node">{{ p.node_name ?? '未关联知识点' }}</span>
+                    <span class="wrong-count">{{ p.wrong_question_count }} 道</span>
+                  </div>
+                  <div class="row-meta">
+                    <span class="type-line">{{ typeChips(p) }}</span>
+                    <span v-if="formatRecordedAt(p.last_recorded_at)" class="recorded">
+                      最近 {{ formatRecordedAt(p.last_recorded_at) }}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="row-actions">
+                  <RouterLink
+                    v-if="p.course_id && p.node_name"
+                    class="meta-link"
+                    :to="{ path: '/student/evidence', query: { course_id: p.course_id, topic: p.node_name } }"
+                  >查看知识点</RouterLink>
                   <button
-                    class="aly-btn-ghost act"
-                    :disabled="savingKey === patternKey(p)"
-                    title="把这条共性记入共性本，之后对话会针对性纠正（软证据，不计入掌握度）"
-                    @click="confirmInsight(p)"
+                    class="go-btn"
+                    type="button"
+                    :disabled="!p.node_name"
+                    :title="p.node_name ? '按该知识点进刷题流（未做优先 + 错题重现）' : '未关联知识点，无抽题范围'"
+                    @click="practiceOne(p)"
                   >
-                    {{ savingKey === patternKey(p) ? '记入中…' : (bookHas(p) ? '更新共性本' : '记入共性本') }}
+                    再练一组
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
                   </button>
                 </div>
-              </div>
-            </li>
-          </ul>
-          <p class="hint-line">
-            原始错题可在「题目练习 → 做题记录」中按章查看；AI 归纳仅供参考，不计入掌握度。
-          </p>
-        </section>
 
-        <!-- 共性本（确认制落库；随对话注入影响讲法，软证据不进掌握度） -->
-        <section class="section">
-          <div class="section-head">
-            <div class="aly-section-title">共性本（已记录）</div>
-            <span class="hint-line">确认后落库，对话会针对性纠正；不计入掌握度</span>
+                <div v-if="insightFor(p)" class="insight-box">
+                  <div class="insight-head">
+                    <span class="insight-tag">AI 参考</span>
+                    <button
+                      class="meta-link"
+                      type="button"
+                      :disabled="savingKey === patternKey(p)"
+                      title="把这条共性记入共性本，之后对话会针对性纠正（软证据，不计入掌握度）"
+                      @click="confirmInsight(p)"
+                    >
+                      {{ savingKey === patternKey(p) ? '记入中…' : (bookHas(p) ? '更新共性本' : '记入共性本') }}
+                    </button>
+                  </div>
+                  <p class="insight-line"><span class="insight-label">误区</span>{{ insightFor(p)!.mistake }}</p>
+                  <p v-if="insightFor(p)!.suggestion" class="insight-line">
+                    <span class="insight-label suggestion">建议</span>{{ insightFor(p)!.suggestion }}
+                  </p>
+                </div>
+              </li>
+            </ul>
+
+            <p class="panel-footnote">原始错题可在「题目练习 → 做题记录」中按学科查看；AI 归纳仅供参考，不计入掌握度。</p>
           </div>
-          <div v-if="bookLoading" class="aly-empty"><span>正在读取共性本…</span></div>
-          <div v-else-if="bookItems.length === 0" class="aly-empty">
-            <span>还没有记录的共性条目——在上方「AI 归纳误区」的结果里点「记入共性本」。</span>
+
+          <!-- 共性本 -->
+          <div v-else class="tab-body" role="tabpanel">
+            <div v-if="bookLoading" class="skel-list">
+              <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
+            </div>
+            <div v-else-if="!bookItems.length" class="aly-empty">
+              <span>还没有记录的共性条目——在「薄弱知识点」里生成 AI 归纳后，点「记入共性本」。</span>
+            </div>
+            <ul v-else class="pattern-list">
+              <li
+                v-for="b in bookItems"
+                :key="b.id"
+                class="pattern-row book-row"
+                :class="{ 'is-resolved': b.status === 'resolved' }"
+              >
+                <div class="row-main">
+                  <div class="row-title-line">
+                    <span class="p-node">{{ b.kg_node_name ?? '未关联知识点' }}</span>
+                    <span v-if="b.question_type" class="type-badge">{{ stateTypeLabel(b.question_type) }}</span>
+                    <span class="status-chip" :class="{ resolved: b.status === 'resolved' }">
+                      {{ b.status === 'resolved' ? '已解决' : '进行中' }}
+                    </span>
+                  </div>
+                  <div class="row-meta">
+                    <span class="recorded">记于 {{ formatRecordedAt(b.created_at) }}</span>
+                  </div>
+                  <div class="book-insight">
+                    <p><span class="book-label">误区</span>{{ b.description }}</p>
+                    <p v-if="b.suggestion"><span class="book-label suggestion">建议</span>{{ b.suggestion }}</p>
+                  </div>
+                </div>
+
+                <div class="row-actions">
+                  <button class="meta-link" type="button" @click="toggleEntry(b)">
+                    {{ b.status === 'resolved' ? '重新打开' : '标记解决' }}
+                  </button>
+                  <button class="icon-btn danger" type="button" title="移除共性条目" aria-label="移除共性条目" @click="removeEntry(b)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </button>
+                </div>
+              </li>
+            </ul>
           </div>
-          <ul v-else class="pattern-list">
-            <li
-              v-for="b in bookItems"
-              :key="b.id"
-              class="pattern-row"
-              :class="{ 'is-resolved': b.status === 'resolved' }"
-            >
-              <div class="row-line">
-                <span class="p-node">{{ b.kg_node_name ?? '未关联知识点' }}</span>
-                <span v-if="b.question_type" class="aly-badge aly-badge-accent">{{ typeLabel(b.question_type) }}</span>
-                <span class="p-count" :class="{ 'is-resolved': b.status === 'resolved' }">
-                  {{ b.status === 'resolved' ? '已解决' : '进行中' }}
-                </span>
-                <span class="p-recorded">记于 {{ formatRecordedAt(b.created_at) }}</span>
-                <button class="aly-btn-ghost act" @click="toggleEntry(b)">
-                  {{ b.status === 'resolved' ? '重新打开' : '标记解决' }}
-                </button>
-                <button class="aly-btn-ghost act" @click="removeEntry(b)">移除</button>
-              </div>
-              <div class="insight-box">
-                <p class="insight-line"><span class="insight-label">误区</span>{{ b.description }}</p>
-                <p v-if="b.suggestion" class="insight-line">
-                  <span class="insight-label">建议</span>{{ b.suggestion }}
-                </p>
-              </div>
-            </li>
-          </ul>
         </section>
       </template>
-
     </div>
   </div>
 </template>
 
 <style scoped lang="scss">
+.patterns-page {
+  padding: 28px 36px 44px;
+}
+
+.patterns-container {
+  gap: 20px;
+}
+
 .page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+
   .page-title {
-    font-size: 20px;
+    margin: 0;
+    font-size: 24px;
     font-weight: 700;
     color: var(--text-primary);
     display: flex;
@@ -360,184 +422,558 @@ onMounted(() => {
   }
 
   .page-sub {
-    margin-top: 6px;
+    margin: 6px 0 0;
+    max-width: 620px;
     font-size: 12px;
     color: var(--text-tertiary);
     line-height: 1.7;
-    max-width: 620px;
+  }
+
+  .page-action {
+    flex-shrink: 0;
   }
 }
 
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.home-panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-lg);
+  padding: 20px;
 }
 
-.section-head {
+/* 概览条 */
+.overview-panel {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 24px;
+  padding: 18px 24px;
+  background:
+    linear-gradient(135deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--color-primary) 4%, var(--bg-secondary)) 100%);
 }
 
-.error-box {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--orange);
-  border-radius: var(--radius-md);
-  padding: 13px 16px;
-  font-size: 12px;
-  color: var(--orange);
-}
-
-.stat-row {
-  display: flex;
-  gap: 12px;
-  align-items: stretch;
-}
-
-.stat-card {
-  flex: 0 0 auto;
-  min-width: 150px;
-  background: var(--bg-secondary);
-  border-radius: var(--radius-md);
-  padding: 14px 18px;
+.overview-copy {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  min-width: 0;
+}
 
-  .stat-num {
-    font-size: 24px;
+.overview-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-tertiary);
+}
+
+.overview-number {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+
+  strong {
+    font-size: 34px;
+    line-height: 1.05;
+    font-weight: 800;
+    color: var(--color-primary);
+  }
+
+  span {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+}
+
+.overview-note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(86px, 1fr));
+  flex-shrink: 0;
+}
+
+.overview-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 22px;
+  border-left: 1px solid var(--bg-divider);
+
+  span {
+    font-size: 10.5px;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+
+  strong {
+    font-size: 20px;
+    line-height: 1.1;
     font-weight: 700;
-    color: var(--orange);
+    color: var(--text-primary);
+  }
+}
+
+/* 标签面板 */
+.patterns-panel {
+  padding: 0 20px 10px;
+}
+
+.tabs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--bg-divider);
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  align-self: stretch;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s ease;
+
+  &:hover {
+    color: var(--text-primary);
   }
 
-  .stat-label {
-    font-size: 11px;
-    color: var(--text-tertiary);
-  }
+  &.active {
+    color: var(--color-primary);
 
-  &.stat-basis {
-    flex: 1;
-    min-width: 0;
-    justify-content: center;
-  }
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--color-primary);
+    }
 
-  .stat-basis-text {
-    font-size: 11px;
-    color: var(--text-tertiary);
-    line-height: 1.6;
+    .tab-count {
+      background: var(--accent-soft);
+      color: var(--color-primary);
+    }
   }
+}
+
+.tab-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  font-family: var(--font-code);
+}
+
+.panel-note {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.tab-body {
+  padding-top: 2px;
+}
+
+.inline-note {
+  margin: 10px 0 0;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
 }
 
 .pattern-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 .pattern-row {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: var(--bg-secondary);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  padding: 13px 16px;
-  transition: all 0.2s ease;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 2px;
+  border-top: 1px solid var(--bg-divider);
+  transition: opacity 0.15s ease;
 
-  &:hover {
-    background: var(--bg-content);
-    border-color: var(--accent-border);
+  &:first-child {
+    border-top: none;
   }
 
-  .row-line {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .p-node {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--text-primary);
-    width: 140px;
-  }
-
-  .p-count {
-    font-size: 12px;
-    color: var(--orange);
-    font-weight: 700;
-  }
-
-  .p-recorded {
-    flex: 1;
-    font-size: 11px;
-    color: var(--text-tertiary);
-  }
-
-  .act {
-    padding: 4px 12px;
-    font-size: 11px;
+  &.is-resolved {
+    opacity: 0.55;
   }
 }
 
-.insight-box {
-  border-top: 1px dashed var(--accent-border);
-  padding-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.row-main {
+  min-width: 0;
+}
 
-  .insight-tag {
-    font-size: 10px;
-    color: var(--text-tertiary);
-    letter-spacing: 0.5px;
+.row-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.p-node {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.wrong-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--color-primary);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.type-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.status-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--color-primary);
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+
+  &.resolved {
+    background: color-mix(in srgb, var(--green) 12%, transparent);
+    color: var(--green);
+  }
+}
+
+.row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+
+.type-line {
+  color: var(--text-secondary);
+}
+
+.recorded {
+  color: var(--text-tertiary);
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.meta-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+
+  &:hover {
+    color: var(--color-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
-  .insight-line {
-    margin: 0;
-    font-size: 12px;
-    color: var(--text-primary);
-    line-height: 1.6;
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
 
-    .insight-label {
-      display: inline-block;
-      margin-right: 8px;
-      padding: 0 6px;
-      font-size: 10px;
-      color: var(--orange);
-      border: 1px solid var(--orange);
-      border-radius: 999px;
-      line-height: 1.5;
+.go-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+
+  svg {
+    width: 13px;
+    height: 13px;
+    transition: transform 0.15s ease;
+  }
+
+  &:hover svg {
+    transform: translateX(2px);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-tertiary);
+  transition: all 0.15s ease;
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  &:hover {
+    background: var(--bg-container);
+    border-color: var(--bg-divider);
+  }
+
+  &.danger:hover {
+    color: var(--red);
+    border-color: var(--red);
+  }
+}
+
+/* AI 归纳：作为行内参考块，而不是第二层卡片 */
+.insight-box {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--accent-border);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--accent-soft) 65%, transparent);
+}
+
+.insight-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.insight-tag {
+  color: var(--color-primary);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.insight-line {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.insight-label,
+.book-label {
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--color-primary);
+  font-size: 9.5px;
+  font-weight: 700;
+
+  &.suggestion {
+    color: var(--green);
+  }
+}
+
+.book-insight {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+
+  p {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--text-secondary);
+  }
+}
+
+.panel-footnote {
+  margin: 10px 0 2px;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+/* 加载/错误态 */
+.skeleton-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-height: 120px;
+}
+
+.sk-line {
+  height: 12px;
+  width: 46%;
+}
+
+.sk-title {
+  height: 18px;
+  width: 30%;
+}
+
+.sk-short {
+  width: 22%;
+}
+
+.skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.skel-row {
+  height: 46px;
+}
+
+.error-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--orange);
+  font-size: 12px;
+  border-color: var(--orange);
+}
+
+/* 响应式 */
+@media (max-width: 900px) {
+  .patterns-page {
+    padding: 24px 24px 40px;
+  }
+
+  .page-head {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .overview-panel {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .overview-metrics {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .overview-metric {
+    padding: 0 14px;
+
+    &:first-child {
+      padding-left: 0;
+      border-left: 0;
     }
   }
 }
 
-.insight-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 4px;
-}
+@media (max-width: 740px) {
+  .patterns-page {
+    padding: 16px 16px 32px;
+  }
 
-.pattern-row.is-resolved {
-  opacity: 0.62;
-}
+  .home-panel {
+    padding: 16px;
+    border-radius: 14px;
+  }
 
-.p-count.is-resolved {
-  color: var(--green, #45d09e);
-}
+  .page-title {
+    font-size: 22px;
+  }
 
-.hint-line {
-  font-size: 11px;
-  color: var(--text-tertiary);
+  .patterns-panel {
+    padding: 0 16px 8px;
+  }
+
+  .tabs-head {
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+
+  .pattern-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    align-items: start;
+    padding: 14px 2px;
+  }
+
+  .row-actions {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .page-action {
+    width: 100%;
+  }
 }
 </style>

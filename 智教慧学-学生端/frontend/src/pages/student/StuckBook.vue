@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 卡点本 —— 对话困惑的结构化沉淀（落地方案·方向三 3.1，已接真实接口 2026-10-08）。
- * 按知识点分组的折叠卡 + 来源/状态徽标 + 只看未解决过滤；
+ * 按知识点分组的面板列表 + 来源/状态徽标 + 只看未解决过滤；
  * 「去重做」取该知识点题目 idList 进练习面板；「标记解决」PATCH 落库。
  */
 import { computed, nextTick, onActivated, onMounted, onScopeDispose, ref, watch } from 'vue'
@@ -80,6 +80,10 @@ const groups = computed(() => {
   }
   return Array.from(map.entries()).map(([key, list]) => ({ key, node: list[0].kg_node_name || '未挂接知识点', items: list }))
 })
+
+const openCount = computed(() => items.value.filter((i) => i.status === 'open').length)
+const resolvedCount = computed(() => items.value.filter((i) => i.status === 'resolved').length)
+const nodeCount = computed(() => new Set(items.value.map((i) => i.kg_node_name || '未挂接知识点')).size)
 
 interface StuckView extends StuckItem {}
 
@@ -196,48 +200,132 @@ async function doDistillConfirm() {
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
-    <div class="aly-container">
+  <div class="aly-page dotgrid stuck-page">
+    <div class="aly-container stuck-container">
       <header class="page-head">
-        <div>
+        <div class="page-heading">
           <h1 class="page-title">卡点本</h1>
+          <p class="page-sub">把对话中暴露的困惑按知识点收好；重做后即可标记解决。</p>
         </div>
         <div class="head-actions">
-          <button class="aly-btn-ghost" @click="openDistill">归并同点卡点</button>
-          <button class="aly-btn-ghost filter-btn" :class="{ on: onlyOpen }" @click="onlyOpen = !onlyOpen">
-            {{ onlyOpen ? '只看未解决 ✓' : '只看未解决' }}
+          <button class="aly-btn-ghost" type="button" @click="openDistill">归并同点卡点</button>
+          <button
+            class="filter-toggle"
+            :class="{ on: onlyOpen }"
+            type="button"
+            :aria-pressed="onlyOpen"
+            @click="onlyOpen = !onlyOpen"
+          >
+            <span class="filter-dot" aria-hidden="true" />
+            只看未解决
           </button>
         </div>
       </header>
 
-      <section class="section">
+      <!-- 概览：未解决总量和知识点分布，替代逐组卡片头 -->
+      <section class="home-panel overview-panel">
+        <div class="overview-copy">
+          <span class="overview-kicker">待解决</span>
+          <div class="overview-number">
+            <strong class="mono">{{ openCount }}</strong>
+            <span>条</span>
+          </div>
+          <p class="overview-note">{{ resolvedCount ? `已解决 ${resolvedCount} 条` : '先从最容易复述的一条开始' }}</p>
+        </div>
+        <div class="overview-metrics">
+          <div class="overview-metric">
+            <span>涉及知识点</span>
+            <strong class="mono">{{ nodeCount }}</strong>
+          </div>
+          <div class="overview-metric">
+            <span>已解决</span>
+            <strong class="mono">{{ resolvedCount }}</strong>
+          </div>
+          <div class="overview-metric">
+            <span>总记录</span>
+            <strong class="mono">{{ items.length }}</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- 单面板分组列表：组是分隔区，不再每组一张独立卡 -->
+      <section class="home-panel stuck-panel">
         <div v-if="loading" class="skel-list">
           <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
         </div>
-        <div v-else-if="groups.length === 0" class="aly-empty">
-          <span>{{ onlyOpen ? '没有未解决的卡点——对话中暴露困惑后，这里会出现重做清单' : '还没有卡点记录' }}</span>
+
+        <div v-else-if="groups.length === 0" class="aly-empty stuck-empty">
+          <span>{{ onlyOpen ? '没有未解决的卡点——对话中暴露困惑后，这里会出现重做清单。' : '还没有卡点记录。' }}</span>
         </div>
 
-        <div v-for="g in groups" :key="g.key" class="stuck-group">
-          <div class="group-head">
-            <span class="group-node">{{ g.node }}</span>
-            <span class="group-count mono">{{ g.items.length }} 条</span>
-          </div>
-          <div v-for="it in g.items" :key="it.id" :id="`stuck-${it.id}`" class="stuck-row" :class="{ resolved: it.status === 'resolved', 'source-focus': it.id === focusedId }">
-            <div class="row-meta">
-              <span class="aly-badge" :class="it.source === 'chat' ? 'aly-badge-accent' : 'aly-badge-orange'">{{ SOURCE_LABEL[it.source] ?? it.source }}</span>
-              <span v-if="it.status === 'resolved'" class="aly-badge aly-badge-green">已解决</span>
-              <span class="row-time mono">{{ formatDate(it.created_at) }}</span>
-            </div>
-            <div class="row-desc">{{ it.description }}</div>
-            <div v-if="it.evidence" class="row-evidence">{{ it.evidence }}</div>
-            <div class="row-actions">
-              <button v-if="it.status === 'open'" class="aly-btn-ghost act" @click="router.push({ path: '/student/plan', query: { from_stuck: String(it.id) } })">带入学习目标</button>
-              <button v-if="it.status === 'open'" class="aly-btn-ghost act" @click="resolve(it)">标记解决</button>
-              <button class="aly-btn-ghost act" @click="redo(it)">去重做</button>
-              <button class="aly-btn-ghost act act-danger" @click="remove(it)">删除</button>
-            </div>
-          </div>
+        <div v-else class="stuck-groups">
+          <section v-for="g in groups" :key="g.key" class="stuck-group">
+            <header class="group-head">
+              <div class="group-title">
+                <span class="group-dot" aria-hidden="true" />
+                <span>{{ g.node }}</span>
+              </div>
+              <span class="group-count mono">{{ g.items.length }} 条</span>
+            </header>
+
+            <article
+              v-for="it in g.items"
+              :id="`stuck-${it.id}`"
+              :key="it.id"
+              class="stuck-row"
+              :class="{ resolved: it.status === 'resolved', 'source-focus': it.id === focusedId }"
+            >
+              <div class="stuck-body">
+                <div class="stuck-meta">
+                  <span class="source-badge" :class="it.source === 'chat' ? 'is-chat' : 'is-other'">
+                    {{ SOURCE_LABEL[it.source] ?? it.source }}
+                  </span>
+                  <span v-if="it.status === 'resolved'" class="status-badge">已解决</span>
+                  <span class="stuck-date mono">{{ formatDate(it.created_at) }}</span>
+                </div>
+                <p class="stuck-desc">{{ it.description }}</p>
+                <p v-if="it.evidence" class="stuck-evidence" :title="it.evidence">{{ it.evidence }}</p>
+              </div>
+
+              <div class="stuck-actions">
+                <button class="go-btn" type="button" @click="redo(it)">
+                  去重做
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </button>
+                <div class="icon-actions">
+                  <button
+                    v-if="it.status === 'open'"
+                    class="icon-btn"
+                    type="button"
+                    title="带入学习目标"
+                    aria-label="带入学习目标"
+                    @click="router.push({ path: '/student/plan', query: { from_stuck: String(it.id) } })"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </button>
+                  <button
+                    v-if="it.status === 'open'"
+                    class="icon-btn"
+                    type="button"
+                    title="标记解决"
+                    aria-label="标记解决"
+                    @click="resolve(it)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </button>
+                  <button
+                    class="icon-btn danger"
+                    type="button"
+                    title="删除"
+                    aria-label="删除卡点"
+                    @click="remove(it)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </section>
         </div>
       </section>
 
@@ -246,7 +334,7 @@ async function doDistillConfirm() {
         <p class="distill-hint">同一知识点下 ≥2 条的卡点已由 AI 归并为一条建议——勾选确认后旧卡点转为已解决、新建归并条目（可追溯，不删除）。</p>
         <div v-for="p in distillPreviews" :key="p.kg_node_name" class="distill-item">
           <label class="distill-head">
-            <input type="checkbox" v-model="distillChecks[p.kg_node_name]" />
+            <input v-model="distillChecks[p.kg_node_name]" type="checkbox" />
             <span class="d-node">{{ p.kg_node_name }}</span>
             <span class="d-count mono">{{ p.card_count }} 条 → 1 条</span>
           </label>
@@ -254,8 +342,8 @@ async function doDistillConfirm() {
           <p v-if="p.merged_evidence" class="d-evi">{{ p.merged_evidence }}</p>
         </div>
         <template #footer>
-          <button class="aly-btn-ghost" @click="distillDialog = false">取消</button>
-          <button class="aly-btn" :disabled="distillConfirming || !distillPreviews.some(p => distillChecks[p.kg_node_name])" @click="doDistillConfirm">
+          <button class="aly-btn-ghost" type="button" @click="distillDialog = false">取消</button>
+          <button class="aly-btn" type="button" :disabled="distillConfirming || !distillPreviews.some(p => distillChecks[p.kg_node_name])" @click="doDistillConfirm">
             {{ distillConfirming ? '归并中…' : '确认归并' }}
           </button>
         </template>
@@ -265,17 +353,386 @@ async function doDistillConfirm() {
 </template>
 
 <style scoped lang="scss">
+.stuck-page {
+  padding: 28px 36px 44px;
+}
+
+.stuck-container {
+  gap: 20px;
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+
+  .page-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .page-sub {
+    margin: 6px 0 0;
+    max-width: 620px;
+    font-size: 12px;
+    color: var(--text-tertiary);
+    line-height: 1.7;
+  }
+}
+
 .head-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.distill-hint {
-  font-size: 12px;
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 999px;
+  background: transparent;
   color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+
+  .filter-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--bg-divider);
+    transition: background 0.15s ease;
+  }
+
+  &:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
+
+  &.on {
+    color: var(--color-primary);
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+
+    .filter-dot {
+      background: var(--color-primary);
+    }
+  }
+}
+
+.home-panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+
+/* 概览条 */
+.overview-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px 24px;
+  background:
+    linear-gradient(135deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--color-primary) 4%, var(--bg-secondary)) 100%);
+}
+
+.overview-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.overview-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-tertiary);
+}
+
+.overview-number {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+
+  strong {
+    font-size: 34px;
+    line-height: 1.05;
+    font-weight: 800;
+    color: var(--color-primary);
+  }
+
+  span {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+}
+
+.overview-note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(86px, 1fr));
+  flex-shrink: 0;
+}
+
+.overview-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 22px;
+  border-left: 1px solid var(--bg-divider);
+
+  span {
+    font-size: 10.5px;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+
+  strong {
+    font-size: 20px;
+    line-height: 1.1;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+}
+
+/* 分组列表 */
+.stuck-panel {
+  padding: 4px 20px 10px;
+}
+
+.stuck-group + .stuck-group {
+  border-top: 1px solid var(--bg-divider);
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px 4px 8px;
+}
+
+.group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.group-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.group-count {
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+
+.stuck-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 8px;
+  margin: 0 -8px;
+  border-radius: 10px;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: var(--bg-container);
+  }
+
+  &.resolved {
+    opacity: 0.55;
+  }
+}
+
+.stuck-body {
+  min-width: 0;
+}
+
+.stuck-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.source-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+
+  &.is-chat {
+    color: var(--color-primary);
+    background: var(--accent-soft);
+  }
+
+  &.is-other {
+    color: var(--orange);
+    background: color-mix(in srgb, var(--orange) 12%, transparent);
+  }
+}
+
+.status-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+.stuck-date {
+  font-size: 9.5px;
+  color: var(--text-tertiary);
+}
+
+.stuck-desc {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.stuck-evidence {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 5px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent-border);
+  font-size: 10.5px;
   line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+.stuck-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.go-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+
+  svg {
+    width: 13px;
+    height: 13px;
+    transition: transform 0.15s ease;
+  }
+
+  &:hover svg {
+    transform: translateX(2px);
+  }
+}
+
+.icon-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-tertiary);
+  transition: all 0.15s ease;
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  &:hover {
+    background: var(--bg-secondary);
+    border-color: var(--bg-divider);
+    color: var(--color-primary);
+  }
+
+  &.danger:hover {
+    color: var(--red);
+    border-color: var(--red);
+  }
+}
+
+.stuck-row.source-focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  opacity: 1;
+}
+
+.stuck-empty {
+  padding: 30px 0;
+  border: 0;
+}
+
+/* 加载骨架行 */
+.skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.skel-row {
+  height: 46px;
+}
+
+/* 归并弹层 */
+.distill-hint {
   margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
 }
 
 .distill-item {
@@ -317,141 +774,76 @@ async function doDistillConfirm() {
   }
 }
 
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+/* 响应式 */
+@media (max-width: 900px) {
+  .stuck-page {
+    padding: 24px 24px 40px;
+  }
+
+  .page-head {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .overview-panel {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .overview-metrics {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .overview-metric {
+    padding: 0 14px;
+
+    &:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
+}
+
+@media (max-width: 740px) {
+  .stuck-page {
+    padding: 16px 16px 32px;
+  }
+
+  .home-panel {
+    padding: 16px;
+    border-radius: 14px;
+  }
 
   .page-title {
-    font-size: 20px;
-    font-weight: 700;
-    color: var(--text-primary);
-    display: flex;
-    align-items: center;
-    gap: 10px;
+    font-size: 22px;
   }
 
-  .page-sub {
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--text-tertiary);
-    line-height: 1.7;
-    max-width: 640px;
+  .stuck-panel {
+    padding: 2px 16px 8px;
   }
 
-  .filter-btn {
-    flex-shrink: 0;
-
-    &.on {
-      color: var(--color-primary);
-      border-color: var(--accent-border);
-    }
-  }
-}
-
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.stuck-group {
-  background: var(--bg-secondary);
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.group-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--bg-divider);
-
-  .group-node {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-
-  .group-count {
-    font-size: 11px;
-    color: var(--color-primary);
-  }
-}
-
-.stuck-row {
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--bg-divider);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-
-  &:last-child {
-    border-bottom: none;
-  }
-
-  &.resolved {
-    opacity: 0.55;
-  }
-
-  .row-meta {
-    display: flex;
-    align-items: center;
+  .stuck-row {
+    grid-template-columns: 1fr;
     gap: 8px;
+    padding: 12px 6px;
+    margin: 0 -6px;
+  }
 
-    .row-time {
-      font-size: 11px;
-      color: var(--text-tertiary);
+  .stuck-actions {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .head-actions {
+    width: 100%;
+
+    .aly-btn-ghost,
+    .filter-toggle {
+      flex: 1;
+      justify-content: center;
     }
   }
-
-  .row-desc {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-
-  .row-evidence {
-    font-size: 12px;
-    color: var(--text-tertiary);
-    border-left: 2px solid var(--accent-border);
-    padding-left: 10px;
-  }
-
-  .row-actions {
-    display: flex;
-    gap: 8px;
-    margin-top: 4px;
-
-    .act {
-      padding: 4px 12px;
-      font-size: 11px;
-    }
-
-    .act-danger:hover {
-      color: var(--red);
-      border-color: var(--red);
-    }
-  }
-}
-
-.stuck-row.source-focus {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
-  opacity: 1;
-}
-
-/* 加载骨架行（与 GraphListPanel 同语言） */
-.skel-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.skel-row {
-  height: 46px;
 }
 </style>

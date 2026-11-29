@@ -86,9 +86,15 @@ async function act(submit = false) {
 </template>
 
 <style scoped>
-.recall-card { padding: 16px; border: 1px solid var(--bg-divider); border-radius: 10px; margin-bottom: 10px; overflow-wrap: anywhere; }
-h3 { margin: 0 0 6px; }
-.recall-card p { margin: 6px 0; }
-fieldset { display: grid; gap: 8px; margin: 10px 0; border: 1px solid var(--bg-divider); }
-label { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.recall-card { padding: 16px; border: 1px solid var(--bg-divider); border-radius: 12px; background: var(--bg-container); overflow-wrap: anywhere; }
+.recall-card + .recall-card { margin-top: 10px; }
+h3 { margin: 0 0 8px; font-size: 14px; color: var(--text-primary); }
+.recall-card p { margin: 6px 0; font-size: 12px; line-height: 1.65; color: var(--text-secondary); }
+.recall-card strong { color: var(--text-primary); }
+.recall-card a { color: var(--color-primary); font-size: 11px; }
+fieldset { display: grid; gap: 8px; margin: 12px 0; padding: 10px 12px; border: 1px solid var(--bg-divider); border-radius: 10px; background: var(--bg-secondary); }
+legend { padding: 0 4px; font-size: 12px; font-weight: 600; color: var(--text-primary); }
+label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 12px; color: var(--text-secondary); }
+input[type='radio'] { accent-color: var(--color-primary); }
+input[type='text'] { width: 120px; padding: 6px 9px; border: 1px solid var(--bg-divider); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); font-family: var(--font-sans); font-size: 12px; }
 </style>

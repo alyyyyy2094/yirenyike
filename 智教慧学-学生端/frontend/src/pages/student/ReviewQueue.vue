@@ -40,6 +40,14 @@ const cardItems = computed(() => items.value.filter(item => item.target_type ===
 const recallItems = computed(() => items.value.filter(isRecall))
 const flippedIds = ref<Set<number>>(new Set())
 
+const dueTotal = computed(() => practiceItems.value.length)
+const dueQuestionCount = computed(() => practiceItems.value.filter((i) => i.target_type === 'question').length)
+const dueNodeCount = computed(() => practiceItems.value.filter((i) => i.target_type === 'node').length)
+const overdueMax = computed(() => Math.max(0, ...items.value.map((i) => i.overdue_days || 0)))
+const forecastTotal = computed(() => forecast.value.reduce((sum, d) => sum + d.count, 0))
+const forecastMax = computed(() => Math.max(1, ...forecast.value.map((d) => d.count)))
+const forecastBarHeight = (count: number) => `${Math.max(count > 0 ? 16 : 5, Math.round((count / forecastMax.value) * 100))}%`
+
 function toggleFlip(id: number) {
   const next = new Set(flippedIds.value)
   if (next.has(id)) next.delete(id)
@@ -161,115 +169,186 @@ function goPractice(it: ReviewItem) {
 </script>
 
 <template>
-  <div class="aly-page dotgrid">
-    <div class="aly-container">
+  <div class="aly-page dotgrid review-page">
+    <div class="aly-container review-container">
       <header class="page-head">
-        <div>
+        <div class="page-heading">
           <h1 class="page-title">今日复习</h1>
-          <p class="page-sub">错题、知识点与复习卡共用 SM-2 排期。</p>
+          <p class="page-sub">按 SM-2 排期清空到期项；复习后按真实感受自评，系统会安排下一次。</p>
         </div>
       </header>
 
-      <section v-if="recallItems.length" class="section">
-        <h2 class="aly-section-title">到期独立复习</h2>
+      <!-- 概览：把到期总量、题型构成和最长逾期放在一条里，替代散落的统计卡 -->
+      <section class="home-panel overview-panel">
+        <div class="overview-copy">
+          <span class="overview-kicker">今日待清</span>
+          <div class="overview-number">
+            <strong class="mono">{{ dueTotal }}</strong>
+            <span>项</span>
+          </div>
+          <p class="overview-note">
+            {{ dueTotal ? (overdueMax > 0 ? `最长逾期 ${overdueMax} 天` : '都在今天到期') : '到期项已清空' }}
+          </p>
+        </div>
+        <div class="overview-metrics">
+          <div class="overview-metric">
+            <span>题目</span>
+            <strong class="mono">{{ dueQuestionCount }}</strong>
+          </div>
+          <div class="overview-metric">
+            <span>知识点</span>
+            <strong class="mono">{{ dueNodeCount }}</strong>
+          </div>
+          <div class="overview-metric">
+            <span>概念卡</span>
+            <strong class="mono">{{ cardItems.length }}</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- 独立复习：需要换一组操作复验的卡，单独成区，不和普通到期项混排 -->
+      <section v-if="recallItems.length" class="home-panel recall-panel">
+        <header class="panel-head">
+          <div class="panel-heading">
+            <h2 class="panel-title">到期独立复习</h2>
+            <p class="panel-sub">{{ recallItems.length }} 项需要换一组操作复验</p>
+          </div>
+        </header>
         <ReviewRecallCard v-for="item in recallItems" :key="item.id" :item="item" @done="load" />
       </section>
 
-      <section class="section">
-        <div class="aly-section-title">到期项（{{ practiceItems.length }}）</div>
-        <div v-if="loading" class="skel-list">
-          <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
-        </div>
-        <div v-else-if="!practiceItems.length" class="aly-empty review-done-empty">
-          <!-- 清空态流云（shader 氛围层；不支持时安静降级为纯静态空态） -->
-          <ShaderAmbient variant="flow" />
-          <span>今天没有到期的题目复习——做错的题会自动进入队列，明天回来看看</span>
-        </div>
-        <ul v-else class="review-list">
-          <li v-for="it in practiceItems" :key="it.id" class="review-row">
-            <span class="aly-badge aly-badge-accent">{{ itemBadge(it) }}</span>
-            <span class="review-meta mono">{{ itemMeta(it) }}</span>
-            <span class="review-title" :title="itemTitle(it)">{{ itemTitle(it) }}</span>
-            <span class="review-tag">{{ it.kg_node_name || '' }}</span>
-            <span class="review-go">
-              <button class="aly-btn-ghost go-btn" @click="goPractice(it)">去做 →</button>
-              <button class="aly-btn-ghost go-btn" @click="goLearningTask(it)">带入学习</button>
-            </span>
-            <span class="review-actions">
-              <button class="grade-btn forget" :disabled="gradingId !== null" @click="grade(it, 'forget')">忘了</button>
-              <button class="grade-btn hard" :disabled="gradingId !== null" @click="grade(it, 'hard')">费劲</button>
-              <button class="grade-btn good" :disabled="gradingId !== null" @click="grade(it, 'good')">顺利</button>
-            </span>
-          </li>
-        </ul>
-      </section>
+      <div class="review-layout">
+        <!-- 到期项：一个面板内的紧凑行，不再一条一张卡 -->
+        <section class="home-panel due-panel">
+          <header class="panel-head">
+            <div class="panel-heading">
+              <h2 class="panel-title">到期项</h2>
+              <p class="panel-sub">先清逾期最久的</p>
+            </div>
+            <span class="count-chip mono">{{ dueTotal }}</span>
+          </header>
 
-      <section class="section">
-        <div class="aly-section-title">概念闪卡（{{ cardItems.length }}）</div>
-        <div v-if="loading" class="skel-list">
-          <div v-for="i in 2" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 12 + '%' }" />
-        </div>
-        <div v-else-if="!cardItems.length" class="aly-empty">
-          <span>没有到期的概念卡——在图谱节点详情点「加入复习」生成，次日进入队列</span>
-        </div>
-        <div v-else class="card-grid">
-          <div v-for="it in cardItems" :key="it.id" class="flash-card" :class="{ flipped: flippedIds.has(it.id) }">
-            <div class="flash-inner" @click="toggleFlip(it.id)">
-              <div class="flash-face flash-front">
-                <span class="flash-round mono">{{ itemMeta(it) }}</span>
-                <span class="flash-name">{{ it.kg_node_name }}</span>
-                <span class="flash-hint">点击翻面 · 先自己回忆</span>
+          <div v-if="loading" class="skel-list">
+            <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
+          </div>
+          <div v-else-if="!dueTotal" class="aly-empty due-empty">
+            <ShaderAmbient variant="flow" />
+            <span>今天没有到期的题目复习——做错的题会自动进入队列，明天回来看看。</span>
+          </div>
+          <ul v-else class="due-list">
+            <li v-for="it in practiceItems" :key="it.id" class="due-row">
+              <span
+                class="type-mark"
+                :class="it.target_type"
+                :title="itemBadge(it)"
+                :aria-label="itemBadge(it)"
+              >{{ it.target_type === 'question' ? '题' : '知' }}</span>
+              <div class="due-main">
+                <p class="due-title" :title="itemTitle(it)">{{ itemTitle(it) }}</p>
+                <div class="due-meta">
+                  <span>{{ itemMeta(it) }}</span>
+                  <span v-if="it.target_type === 'question' && it.kg_node_name" class="task-node">{{ it.kg_node_name }}</span>
+                  <button class="meta-link" type="button" @click="goLearningTask(it)">带入学习</button>
+                </div>
               </div>
-              <div class="flash-face flash-back">
-                <span class="flash-desc">{{ it.card_meta?.description || '生成时该节点暂无描述' }}</span>
-                <span v-if="it.card_meta?.chapter_path" class="flash-src">📖 {{ it.card_meta.chapter_path }}</span>
-                <span class="flash-snap">生成时点快照 · 仅供参考</span>
+              <div class="due-actions">
+                <div class="grade-group" role="group" aria-label="复习自评">
+                  <button class="grade-btn forget" type="button" :disabled="gradingId !== null" @click="grade(it, 'forget')">忘了</button>
+                  <button class="grade-btn hard" type="button" :disabled="gradingId !== null" @click="grade(it, 'hard')">费劲</button>
+                  <button class="grade-btn good" type="button" :disabled="gradingId !== null" @click="grade(it, 'good')">顺利</button>
+                </div>
+                <button class="go-btn" type="button" @click="goPractice(it)">
+                  去做
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </button>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <aside class="review-side">
+          <section class="home-panel forecast-panel">
+            <header class="panel-head">
+              <div class="panel-heading">
+                <h2 class="panel-title">未来 7 天</h2>
+                <p class="panel-sub">按当前间隔排期</p>
+              </div>
+            </header>
+            <div v-if="loading" class="skel-list">
+              <div v-for="i in 2" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 12 + '%' }" />
+            </div>
+            <div v-else-if="forecastTotal" class="forecast-chart" role="img" aria-label="未来 7 天复习排期">
+              <div v-for="d in forecast" :key="d.date" class="forecast-day" :class="{ has: d.count > 0 }">
+                <span class="fc-count mono">{{ d.count }}</span>
+                <div class="fc-bar-wrap">
+                  <span class="fc-bar" :style="{ height: forecastBarHeight(d.count) }" />
+                </div>
+                <span class="fc-date mono">{{ d.date.slice(5) }}</span>
               </div>
             </div>
-            <div class="flash-actions">
-              <button class="grade-btn forget" :disabled="gradingId !== null" @click.stop="grade(it, 'forget')">忘了</button>
-              <button class="grade-btn hard" :disabled="gradingId !== null" @click.stop="grade(it, 'hard')">费劲</button>
-              <button class="grade-btn good" :disabled="gradingId !== null" @click.stop="grade(it, 'good')">顺利</button>
-              <button class="flash-remove" :disabled="gradingId !== null" @click.stop="removeCard(it)">移除</button>
+            <p v-else class="panel-empty">未来 7 天暂无排期</p>
+          </section>
+
+          <section v-if="!cardItems.length" class="home-panel tip-panel">
+            <span class="tip-kicker">概念卡</span>
+            <p>暂无到期的概念卡。<br>在知识图谱节点详情点「加入复习」，次日进入队列。</p>
+          </section>
+
+          <section v-else class="home-panel cards-panel">
+            <header class="panel-head">
+              <div class="panel-heading">
+                <h2 class="panel-title">概念闪卡</h2>
+                <p class="panel-sub">点击翻面回忆</p>
+              </div>
+              <span class="count-chip mono">{{ cardItems.length }}</span>
+            </header>
+            <div class="card-grid">
+              <div v-for="it in cardItems" :key="it.id" class="flash-card" :class="{ flipped: flippedIds.has(it.id) }">
+                <div class="flash-inner" @click="toggleFlip(it.id)">
+                  <div class="flash-face flash-front">
+                    <span class="flash-round mono">{{ itemMeta(it) }}</span>
+                    <span class="flash-name">{{ it.kg_node_name }}</span>
+                    <span class="flash-hint">点击翻面 · 先自己回忆</span>
+                  </div>
+                  <div class="flash-face flash-back">
+                    <span class="flash-desc">{{ it.card_meta?.description || '生成时该节点暂无描述' }}</span>
+                    <span v-if="it.card_meta?.chapter_path" class="flash-src">{{ it.card_meta.chapter_path }}</span>
+                    <span class="flash-snap">生成时点快照 · 仅供参考</span>
+                  </div>
+                </div>
+                <div class="flash-actions">
+                  <button class="grade-btn forget" type="button" :disabled="gradingId !== null" @click.stop="grade(it, 'forget')">忘了</button>
+                  <button class="grade-btn hard" type="button" :disabled="gradingId !== null" @click.stop="grade(it, 'hard')">费劲</button>
+                  <button class="grade-btn good" type="button" :disabled="gradingId !== null" @click.stop="grade(it, 'good')">顺利</button>
+                  <button class="flash-remove" type="button" :disabled="gradingId !== null" @click.stop="removeCard(it)">移除</button>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section">
-        <div class="aly-section-title">未来 7 天前瞻</div>
-        <div v-if="!loading && forecast.length" class="forecast-row">
-          <div v-for="d in forecast" :key="d.date" class="forecast-cell" :class="{ has: d.count > 0 }">
-            <span class="fc-count mono">{{ d.count }}</span>
-            <span class="fc-date mono">{{ d.date.slice(5) }}</span>
-          </div>
-        </div>
-        <div v-else-if="!loading" class="aly-empty"><span>暂无前瞻数据</span></div>
-      </section>
-
+          </section>
+        </aside>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped lang="scss">
-/* 清空态流云层定位基准；文字位于流云（z-index:0）之上 */
-.review-done-empty {
-  position: relative;
-  padding: 30px 0;
+.review-page {
+  padding: 28px 36px 44px;
+}
 
-  > span {
-    position: relative;
-    z-index: 1;
-  }
+.review-container {
+  gap: 20px;
 }
 
 .page-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: 16px;
 
   .page-title {
-    font-size: 20px;
+    margin: 0;
+    font-size: 24px;
     font-weight: 700;
     color: var(--text-primary);
     display: flex;
@@ -278,91 +357,410 @@ function goPractice(it: ReviewItem) {
   }
 
   .page-sub {
-    margin-top: 6px;
+    margin: 6px 0 0;
+    max-width: 620px;
     font-size: 12px;
     color: var(--text-tertiary);
     line-height: 1.7;
   }
 }
 
-.section {
+.home-panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-divider);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+
+.panel-head {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 12px;
+  margin-bottom: 10px;
 }
 
-.review-list {
-  list-style: none;
+.panel-heading {
+  min-width: 0;
+}
+
+.panel-title {
   margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
-.review-row {
+.panel-sub {
+  margin: 3px 0 0;
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+
+.count-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* 概览条 */
+.overview-panel {
   display: flex;
   align-items: center;
-  gap: 12px;
-  background: var(--bg-secondary);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  padding: 12px 16px;
-  transition: all 0.2s ease;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px 24px;
+  background:
+    linear-gradient(135deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--color-primary) 4%, var(--bg-secondary)) 100%);
+}
 
-  &:hover {
-    background: var(--bg-content);
-    border-color: var(--accent-border);
+.overview-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.overview-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-tertiary);
+}
+
+.overview-number {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+
+  strong {
+    font-size: 34px;
+    line-height: 1.05;
+    font-weight: 800;
+    color: var(--color-primary);
   }
 
-  .review-meta {
-    font-size: 11px;
-    color: var(--text-tertiary);
-    flex-shrink: 0;
-  }
-
-  .review-title {
-    flex: 1;
-    min-width: 0;
-    font-size: 13px;
+  span {
+    font-size: 12px;
     font-weight: 600;
-    color: var(--text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    color: var(--text-tertiary);
+  }
+}
+
+.overview-note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(86px, 1fr));
+  flex-shrink: 0;
+}
+
+.overview-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 22px;
+  border-left: 1px solid var(--bg-divider);
+
+  span {
+    font-size: 10.5px;
+    color: var(--text-tertiary);
     white-space: nowrap;
   }
 
-  .review-tag {
+  strong {
+    font-size: 20px;
+    line-height: 1.1;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+}
+
+/* 独立复习卡区 */
+.recall-panel {
+  .panel-head {
+    margin-bottom: 14px;
+  }
+}
+
+/* 主区双栏 */
+.review-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.review-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* 到期项列表 */
+.due-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.due-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 8px;
+  margin: 0 -8px;
+  border-radius: 10px;
+  border-top: 1px solid var(--bg-divider);
+  transition: background 0.15s ease;
+
+  &:first-child {
+    border-top: none;
+  }
+
+  &:hover {
+    background: var(--bg-container);
+  }
+}
+
+.type-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: var(--bg-content);
+  color: var(--text-secondary);
+
+  &.question {
+    background: var(--accent-soft);
+    color: var(--color-primary);
+  }
+}
+
+.due-main {
+  min-width: 0;
+}
+
+.due-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.due-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--text-tertiary);
+
+  .task-node {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--color-primary);
+    font-size: 9.5px;
+    white-space: nowrap;
+  }
+}
+
+.meta-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-primary);
+  }
+}
+
+.due-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* 评分：三档收进一条轻量分段控件 */
+.grade-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-container);
+}
+
+.grade-btn {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+
+  &.forget:hover {
+    color: var(--orange);
+    background: color-mix(in srgb, var(--orange) 12%, transparent);
+  }
+
+  &.hard:hover {
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+  }
+
+  &.good:hover {
+    color: var(--green);
+    background: color-mix(in srgb, var(--green) 12%, transparent);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.go-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+
+  svg {
+    width: 13px;
+    height: 13px;
+    transition: transform 0.15s ease;
+  }
+
+  &:hover svg {
+    transform: translateX(2px);
+  }
+}
+
+/* 未来 7 天：柱形排期，替代整行空格子 */
+.forecast-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  padding-top: 2px;
+}
+
+.forecast-day {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.fc-count {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+
+.forecast-day.has .fc-count {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.fc-bar-wrap {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 84px;
+}
+
+.fc-bar {
+  width: 100%;
+  max-width: 18px;
+  min-height: 4px;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--bg-content);
+  transition: height 0.3s ease;
+}
+
+.forecast-day.has .fc-bar {
+  background: linear-gradient(180deg, var(--color-primary), color-mix(in srgb, var(--color-primary) 45%, var(--bg-secondary)));
+}
+
+.fc-date {
+  font-size: 9px;
+  color: var(--text-tertiary);
+}
+
+.panel-empty {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+/* 概念卡/提示 */
+.tip-panel {
+  padding: 16px 18px;
+
+  .tip-kicker {
     font-size: 11px;
+    font-weight: 700;
+    color: var(--text-secondary);
+  }
+
+  p {
+    margin: 5px 0 0;
+    font-size: 11px;
+    line-height: 1.65;
     color: var(--text-tertiary);
-    flex-shrink: 0;
   }
 }
 
-.review-actions {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.review-go {
-  flex-shrink: 0;
-
-  .go-btn {
-    font-size: 11px;
-    padding: 3px 10px;
-  }
-}
-
-.forecast-row {
-  display: flex;
-  gap: 8px;
-}
-
-/* 概念闪卡：点击翻面（先回忆后看答案），评分/移除在卡外操作行 */
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: 1fr;
   gap: 12px;
 }
 
@@ -390,7 +788,7 @@ function goPractice(it: ReviewItem) {
   padding: 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--bg-divider);
-  background: var(--bg-secondary);
+  background: var(--bg-container);
   backface-visibility: hidden;
   transition: transform 0.35s ease, border-color 0.2s ease, background 0.2s ease;
   text-align: center;
@@ -405,8 +803,6 @@ function goPractice(it: ReviewItem) {
   background: var(--bg-content);
 }
 
-/* 翻面：flipped 类挂在外层 .flash-card（模板），故选择器必须从 .flash-card 起——
-   原写成 .flash-inner.flipped 永不匹配，卡片点不开背面（2026-10-17 修复） */
 .flash-card.flipped .flash-front {
   transform: rotateY(180deg);
 }
@@ -414,6 +810,7 @@ function goPractice(it: ReviewItem) {
 .flash-card.flipped .flash-back {
   transform: rotateY(0deg);
 }
+
 .flash-name {
   font-size: 15px;
   font-weight: 700;
@@ -473,70 +870,19 @@ function goPractice(it: ReviewItem) {
   }
 }
 
-.forecast-cell {
-  flex: 1;
-  background: var(--bg-secondary);
-  border: 1px solid var(--bg-divider);
-  border-radius: var(--radius-sm);
-  padding: 10px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+/* 清空态 */
+.due-empty {
+  position: relative;
+  padding: 30px 0;
+  border: 0;
 
-  &.has {
-    border-color: var(--accent-border);
-    background: var(--accent-soft);
-
-    .fc-count {
-      color: var(--color-primary);
-    }
-  }
-
-  .fc-count {
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-
-  .fc-date {
-    font-size: 10px;
-    color: var(--text-tertiary);
+  > span {
+    position: relative;
+    z-index: 1;
   }
 }
 
-.grade-btn {
-  padding: 5px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--bg-divider);
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-secondary);
-  transition: all 0.2s ease;
-
-  &.forget:hover {
-    color: var(--orange);
-    border-color: var(--orange);
-  }
-
-  &.hard:hover {
-    color: var(--text-primary);
-    border-color: var(--text-primary);
-  }
-
-  &.good:hover {
-    color: var(--green);
-    border-color: var(--green);
-  }
-}
-
-
-.empty-sub {
-  font-size: 11px;
-  opacity: 0.7;
-}
-
-/* 加载骨架行（与 GraphListPanel 同语言） */
+/* 加载骨架行 */
 .skel-list {
   display: flex;
   flex-direction: column;
@@ -545,5 +891,76 @@ function goPractice(it: ReviewItem) {
 
 .skel-row {
   height: 46px;
+}
+
+/* 响应式 */
+@media (max-width: 1120px) {
+  .review-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .review-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 900px) {
+  .review-page {
+    padding: 24px 24px 40px;
+  }
+
+  .overview-panel {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .overview-metrics {
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .overview-metric {
+    padding: 0 14px;
+
+    &:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
+}
+
+@media (max-width: 740px) {
+  .review-page {
+    padding: 16px 16px 32px;
+  }
+
+  .home-panel {
+    padding: 16px;
+    border-radius: 14px;
+  }
+
+  .page-title {
+    font-size: 22px;
+  }
+
+  .review-side {
+    display: flex;
+  }
+
+  .due-row {
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+
+  .due-actions {
+    grid-column: 2;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 2px;
+  }
 }
 </style>
