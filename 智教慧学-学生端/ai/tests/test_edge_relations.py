@@ -13,6 +13,8 @@ from app.kg_pipeline.edge_relations import (
     relations_json,
     relations_of,
 )
+from app.kg_pipeline.graph_builder import GraphBuilder
+from app.kg_pipeline.models import EntityType, KGEdge, KGNode, KnowledgeGraph3D
 
 
 def test_same_pair_keeps_all_relations_and_primary_stable():
@@ -47,3 +49,19 @@ def test_expand_edges_deduplicates_same_relation():
         {"source": "a", "target": "b", "relationship_name": "依赖", "description": "2"},
     ]
     assert len(expand_edges(edges)) == 1
+
+
+def test_graph_builder_keeps_two_relations_on_same_pair():
+    kg = KnowledgeGraph3D(
+        nodes=[
+            KGNode(id="a", name="A", type=EntityType.CONCEPT),
+            KGNode(id="b", name="B", type=EntityType.CONCEPT),
+        ],
+        edges=[
+            KGEdge(source_node_id="a", target_node_id="b", relationship_name="包含", description="组成"),
+            KGEdge(source_node_id="a", target_node_id="b", relationship_name="依赖", description="先学"),
+        ],
+    )
+    graph = GraphBuilder().build([kg])
+    assert graph.number_of_edges() == 1
+    assert [item["relationship_name"] for item in relations_of(graph.edges["a", "b"])] == ["包含", "依赖"]

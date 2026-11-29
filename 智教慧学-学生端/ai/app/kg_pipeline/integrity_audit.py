@@ -308,7 +308,7 @@ def audit_integrity(nodes: Any, edges: Iterable[Any], graph_name: str | None = N
             "severity": "medium",
             "area": "章节归属",
             "summary": f"{chapters['noncanonical_nodes']} 个非规范章节节点",
-            "detail": f"其中 {chapters['multi_anchor_concepts']} 个概念有多个直接章锚点",
+            "detail": f"全图另有 {chapters['multi_anchor_concepts']} 个概念有多个直接章锚点",
         })
     if chapters["direction_anomalies"]:
         findings.append({

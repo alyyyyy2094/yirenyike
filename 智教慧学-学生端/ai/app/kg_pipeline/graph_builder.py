@@ -10,6 +10,7 @@ from typing import Optional
 import networkx as nx
 
 from app.config import settings
+from app.kg_pipeline.edge_relations import add_edge_relation
 from app.kg_pipeline.models import (
     DocumentChunk,
     EntityType,
@@ -44,8 +45,8 @@ class GraphBuilder:
             chunks: 文档切片列表（用于知识点自动挂载章节）
 
         Returns:
-            NetworkX DiGraph，节点属性含 name/type/description，
-            边属性含 relationship_name/description
+            NetworkX DiGraph，节点属性含 name/type/description/primary_section_uid，
+            边属性含 relationship_name/description/relations（同对端点多关系）
         """
         G = nx.DiGraph()
 
@@ -87,6 +88,8 @@ class GraphBuilder:
                     type=node.type.value if hasattr(node.type, 'value') else node.type,
                     description=node.description,
                     source_chunk_index=node.source_chunk_index,
+                    primary_section_uid=node.primary_section_uid,
+                    chapter_kind=node.chapter_kind,
                     # 稳定节点 UID（改善项 6/7 的地基）：节点首次入图时生成，合并/重建保持身份
                     uid=str(uuid.uuid4()),
                 )
@@ -99,17 +102,14 @@ class GraphBuilder:
                 logger.warning(f"Edge target {edge.target_node_id} not in graph, skipping")
                 continue
 
-            key = (edge.source_node_id, edge.target_node_id)
-            if G.has_edge(*key):
-                existing_edge = G.edges[key]
-                if existing_edge.get("relationship_name") == edge.relationship_name:
-                    continue
-
-            G.add_edge(
+            # 同一对端点可能同时有“包含/依赖”等关系。过渡期用一条网络边 +
+            # relations 列表完整保留；主关系保持先到者，避免改变既有消费方。
+            add_edge_relation(
+                G,
                 edge.source_node_id,
                 edge.target_node_id,
-                relationship_name=edge.relationship_name,
-                description=edge.description,
+                edge.relationship_name,
+                edge.description,
             )
 
     def _auto_mount_chapters(
@@ -160,16 +160,11 @@ class GraphBuilder:
                 if node.id not in G:
                     continue
 
-                # 检查边是否已存在
-                if G.has_edge(leaf_chapter, node.id):
-                    existing_edge = G.edges[leaf_chapter, node.id]
-                    if existing_edge.get("relationship_name") == "包含":
-                        continue
-
-                # 添加包含边
-                G.add_edge(
+                # 同一对端点可能已有其他语义边；只追加“包含”，不覆盖。
+                add_edge_relation(
+                    G,
                     leaf_chapter,
                     node.id,
-                    relationship_name="包含",
-                    description=f"{leaf_chapter}包含{node.name or node.id}",
+                    "包含",
+                    f"{leaf_chapter}包含{node.name or node.id}",
                 )

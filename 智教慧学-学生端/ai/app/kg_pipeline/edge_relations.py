@@ -136,6 +136,34 @@ def relations_json(attrs: dict[str, Any]) -> str:
     return json.dumps(relations_of(attrs), ensure_ascii=False)
 
 
+def merge_relation_lists(
+    existing: Iterable[dict[str, Any]],
+    incoming: Iterable[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """按关系名合并两组关系；保留既有顺序和描述，补充新关系。"""
+    merged: list[dict[str, Any]] = []
+    index: dict[str, int] = {}
+    for item in list(existing or []) + list(incoming or []):
+        name = _text(item.get("relationship_name") or item.get("rel")).strip()
+        if not name:
+            continue
+        desc = item.get("description", "")
+        extra = {
+            key: value for key, value in item.items()
+            if key not in {"relationship_name", "rel", "description"}
+        }
+        if name in index:
+            current = merged[index[name]]
+            if not current.get("description") and desc:
+                current["description"] = _text(desc)
+            for key, value in extra.items():
+                current.setdefault(key, value)
+            continue
+        index[name] = len(merged)
+        merged.append(relation_entry(name, desc, **extra))
+    return merged
+
+
 def expand_edges(edges: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """把一条边的 ``relations`` 列表展开为多条只含单关系的边。
 
