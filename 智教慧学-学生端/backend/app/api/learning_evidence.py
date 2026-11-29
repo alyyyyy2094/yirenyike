@@ -41,6 +41,13 @@ async def list_micro_topics(user=Depends(get_current_user)):
     return {"topics": public_micro_topics()}
 
 
+@router.get("/learning/evidence/diagnostic-topics")
+async def list_diagnostic_topics(user=Depends(get_current_user)):
+    from app.services.learning_skill_diagnostics import course_topics, topic_diagnostics
+
+    return {"topics": course_topics() + topic_diagnostics()}
+
+
 @router.get("/learning/weakness-profile", response_model=WeaknessProfile)
 async def read_weakness_profile(
     course_id: int = Query(gt=0, lt=2**63),

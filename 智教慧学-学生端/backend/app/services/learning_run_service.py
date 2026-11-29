@@ -1050,7 +1050,7 @@ class LearningRunService:
         return content
 
     @staticmethod
-    def _question_content(activity, resource):
+    def _question_content(activity, resource, *, reviewed=False):
         content = {"question_description": resource.content["question_description"],
                    "question_options": resource.content["question_options"]}
         if resource.content.get("answer_fields"):
@@ -1059,7 +1059,8 @@ class LearningRunService:
             if resource.content.get("field_input") == "integer":
                 content["field_input"] = "integer"
         if resource.content.get("external_exercise"):
-            content["external_exercise"] = publish_exercise(resource.content["external_exercise"])
+            content["external_exercise"] = publish_exercise(
+                resource.content["external_exercise"], include_links=reviewed or activity.mode != "independent_check")
         if activity.mode == "practice" and (partition := resource.content.get("quick_partition_practice")):
             content["quick_partition_practice"] = {
                 "values": partition["values"], "instructions": partition["instructions"],
@@ -1096,7 +1097,7 @@ class LearningRunService:
         if resource.id != attempt.resource_id or resource.version != attempt.resource_version:
             return {**result, "notice": "原题资料已变更，仍可查看当时提交的答案和结果。"}
         feedback = self._general_diagnosis(resource, attempt)
-        return {**result, "content": self._question_content(activity, resource),
+        return {**result, "content": self._question_content(activity, resource, reviewed=True),
                 "student_answer": feedback["student_answer_text"], "correct_answer": feedback["correct_answer_text"],
                 "explanation": feedback["explanation"]}
 

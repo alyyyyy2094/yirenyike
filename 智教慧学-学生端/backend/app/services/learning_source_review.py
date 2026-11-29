@@ -90,6 +90,26 @@ SOURCE_REVIEWS = {
     "zju-practice": _MOOC_ZJU,
     "opendsa.bfs-trace.v1": _OPEN_DSA,
     "opendsa.circular-queue-trace.v1": _OPEN_DSA,
+    "mit-6006.bfs-ps5.v1": replace(_MIT_OCW, version="2026-11-29"),
+    "chalmers.bfs-a1d.v1": SourceReview(
+        "课程公开练习，含来自教材的题材，站内复用条件待核",
+        "https://chalmersgu-data-structure-courses.github.io/general-course-information/exercises/6-graphs.html",
+        version="2026-11-29",
+    ),
+    "toronto-esc190.circular-queue-q5.v1": SourceReview(
+        "课程公开试卷，站内复用许可待核", "https://www.cs.toronto.edu/~guerzhoy/190/", version="2026-11-29",
+    ),
+    "leetcode.circular-queue-622.v1": SourceReview(
+        "平台公开题页，站内复用许可待核", "https://leetcode.com/terms/", version="2026-11-29",
+    ),
+    "ods.graph-connectivity-12-4.v1": replace(
+        _ODS, policy_url="https://creativecommons.org/licenses/by/2.5/ca/",
+        decision="approved", allowed_uses=("link", "inline_practice"), version="2026-11-29",
+    ),
+    "ods.arrayqueue-2-3.v1": replace(
+        _ODS, policy_url="https://creativecommons.org/licenses/by/2.5/ca/",
+        decision="approved", allowed_uses=("link", "inline_practice"), version="2026-11-29",
+    ),
     "opendsa.tree-preorder.v1": _OPEN_DSA,
     "opendsa.tree-inorder.v1": _OPEN_DSA,
     "opendsa.tree-postorder.v1": _OPEN_DSA,

@@ -26,6 +26,7 @@ from app.services.learning_internal_tools import (
 from app.services.learning_memory import read_learning_history
 from app.services.learning_memory.trace_memory import session_summary
 from app.services.learning_materials import MaterialQuoteInput, read_chat_material, verify_quotes
+from app.services.learning_external_exercises import exercise_references
 from app.services.learning_reference_search import discoverable_link
 from app.services.learning_online_search import discover, discover_by_public_title, public_query
 from app.services.learning_open_review import OpenReviewInput, open_review
@@ -41,6 +42,7 @@ from app.services.learning_tool_service import (
     find_reference,
     simulate_example,
 )
+from app.services.learning_tool_topics import topic_from_message
 from app.services.learning_trace_evidence import TraceInput, compare_trace
 from app.services.learning_workspace_sections import (
     DiscussionSection,
@@ -424,7 +426,16 @@ class FindReferenceAdapter:
         if args.kind == "exercise":
             if ctx.independent_check_active:
                 return {"sources": [], "clarification": "独立验证期间暂不查外部练习。"}
-            result = {"sources": public_exercise_collections(args.section_code or "")}
+            scope = topic_from_message(args.query)
+            method = scope["method"]
+            section = (args.section_code or scope["section_code"]
+                       or {"bfs": "6.3", "circular_queue": "3.3"}.get(method, ""))
+            exercises = [
+                {**{name: row[name] for name in ReferenceSource.model_fields if name in row},
+                 "original_title": row["title"], "guide": row.get("guide", "打开原站练习查看题面。")}
+                for row in exercise_references(section, method)
+            ]
+            result = {"sources": [*exercises, *public_exercise_collections(args.section_code or "")]}
         else:
             result = find_reference(ReferenceInput(query=args.query, section_code=args.section_code))
             if topic and not result["sources"]:
@@ -433,8 +444,8 @@ class FindReferenceAdapter:
                     "中文" if re.search(r"中文|汉语", args.query) else None)
         local = [row for row in result["sources"] if not language or row.get("language") == language]
         result = {**result, "sources": local}
-        if (args.online == "never" or ctx.independent_check_active
-                or args.online == "fallback" and any(row.get("kind", "topic") == "topic" for row in local)):
+        curated = [row for row in local if row.get("kind", "topic") in ("topic", "exercise")]
+        if (args.online == "never" or ctx.independent_check_active or args.online == "fallback" and curated):
             return result
         if not settings.TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED:
             return {**result, "online_status": "disabled"}
@@ -451,8 +462,7 @@ class FindReferenceAdapter:
                 if row["url"] not in known and discoverable_link(row["url"]):
                     online.append(row)
                     known.add(row["url"])
-            curated = [row for row in local if row.get("kind") == "topic"]
-            directories = [row for row in local if row.get("kind") != "topic"]
+            directories = [row for row in local if row.get("kind", "topic") not in ("topic", "exercise")]
             head = curated[:3] + online[:3]
             return {"sources": head + (curated[3:] + directories)[:6 - len(head)],
                     "online_status": status}

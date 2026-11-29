@@ -355,18 +355,22 @@ def generate_variants(capability_id: str, count: int, seed_prefix: str,
             generator = METHOD_RULES[method][1]
     result: list[VerificationInstance] = []
     seen = {value.removeprefix("rule:") for value in (excluded or ())}
-    seen_shapes = {value for value in seen if value.startswith(("runtime-bfs:", "pilot-quick:"))}
+    seen_shapes = {value for value in seen if value.startswith(("runtime-bfs:", "pilot-quick:", "circular-ops:"))}
+    distinct_structures = capability_id == "queue.circular_counter" or method == "bfs"
     for index in range(max(count * (64 if suitable else 24 if excluded else 12 if method else 5), 10)):
         instance = generator(f"{seed_prefix}:{index}", 2 if index % 3 else 3)
         if method and instance.source.get("instance", {}).get("method") != method:
             continue
         if instance.signature in seen:
             continue
-        if seen_shapes and exposed_checkpoint_structure(instance.source, seen_shapes):
+        shape = checkpoint_structure(instance.source) if seen_shapes or distinct_structures else None
+        if shape and shape in seen_shapes:
             continue
         if suitable and not suitable(instance):
             continue
         seen.add(instance.signature)
+        if shape and distinct_structures:
+            seen_shapes.add(shape)
         result.append(instance)
         if len(result) >= count:
             break
@@ -375,15 +379,22 @@ def generate_variants(capability_id: str, count: int, seed_prefix: str,
     return result
 
 
-def exposed_checkpoint_structure(source: dict | None, seen: set[str]) -> bool:
-    """识别 BFS 根图和快排同构数组的对话曝光。"""
+def checkpoint_structure(source: dict | None, *, include_quick: bool = True) -> str | None:
+    """同一根图或同一队列操作形状换问法后仍计为已见。"""
     instance = (source or {}).get("instance") or {}
+    if (source or {}).get("rule_id") == "queue.circular_counter.v1" and instance.get("operations"):
+        operations = "".join("+" if action == "enqueue" else "-" for action, _ in instance["operations"])
+        return f"circular-ops:{instance['capacity']}:{operations}"
     method = instance.get("method")
-    if not seen or method not in ("bfs", "quick_partition"):
-        return False
+    if method != "bfs" and not (include_quick and method == "quick_partition"):
+        return None
     from app.services.teaching_runtime.p4.pilot import source_shape
 
-    return source_shape(instance, method) in seen
+    return source_shape(instance, method)
+
+
+def exposed_checkpoint_structure(source: dict | None, seen: set[str]) -> bool:
+    return bool(seen) and checkpoint_structure(source) in seen
 
 
 def instance_content(instance: VerificationInstance) -> dict:

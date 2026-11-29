@@ -168,6 +168,26 @@ def _recall_variant(capability_id, method, meta, excluded, seed):
     return question
 
 
+def _record_diagnostic_recall(meta, receipt, question, capability, method, now):
+    from app.services.learning_checkpoint_coaching import checkpoint_issue
+    from app.services.learning_skill_diagnostics import misconception_answers, observation, resource_skill
+
+    if not (skill := resource_skill(question, capability, method)):
+        return
+    correct, answer = receipt["correct"], receipt["answer"]
+    issue = checkpoint_issue(question, answer) if not correct else None
+    check = {
+        **observation(skill, correct=correct, assisted=False, rule_version=question["source"].get("rule_version", "1"),
+                      shape=question["variant_id"], difference=issue.label if issue else "",
+                      matched=not correct and answer in misconception_answers(skill, question)),
+        "ref": f"recall:{receipt['attempt_id']}", "at": now.isoformat(), "section_uid": meta.get("node_uid"),
+    }
+    receipt["diagnostic_skill"] = skill.id
+    receipt["course_id"] = course_id_from_card_meta(meta)
+    prior = meta.get("diagnostic_history") or ([meta["diagnostic"]] if meta.get("diagnostic") else [])
+    meta.update(diagnostic=check, diagnostic_history=[check, *prior][:12])
+
+
 async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_id=None, answer=None):
     from app.services.learning_general_resources import exposed_rule_variants
 
@@ -190,7 +210,19 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
                                                    include_pilot_shapes=method in ("bfs", "quick_partition"))
             excluded.update(str(value) for value in meta.get("seen") or [])
             try:
-                question = _recall_variant(capability_id, method, meta, excluded, uuid4().hex)
+                from app.services.learning_skill_diagnostics import open_diagnostics, resolve_skill
+
+                scoped = (row for row in await open_diagnostics(db, student, course.course_id)
+                          if row["status"] == "observed" and row["latest"].get("section_uid") in (None, meta.get("node_uid")))
+                preferred = next((row for row in scoped if row.get("form")
+                                  and (skill := resolve_skill(row["skill_id"])) and
+                                  (skill.topic in (method, f"method:{method}")
+                                   if method else skill.topic in (capability_id, capability_id.replace("section.", "section:", 1)))), None)
+                selection = dict(meta)
+                if preferred:
+                    form = {"duplicate_enqueue": "queue_state", "equal_scan": "bounds"}.get(preferred["form"], preferred["form"])
+                    selection.update(preferred_form=form, preferred_label=preferred["label"])
+                question = _recall_variant(capability_id, method, selection, excluded, uuid4().hex)
             except ValueError:
                 raise HTTPException(409, f"暂时没有新的{METHOD_NAMES.get(method, method)}复习题") from None
             active = dict(attempt_id=uuid4().hex, content=question)
@@ -231,6 +263,7 @@ async def _method_recall(db, student: int, item, meta: dict, course, *, attempt_
                    expected=(question.get("question_options") or {}).get(key, key),
                    explanation=question["question_explanation"],
                    due_date=item.due_date.isoformat(), focus=question.get("recall_focus"))
+    _record_diagnostic_recall(meta, receipt, question, capability_id, method, now)
     meta.update(active=None, receipt=receipt)
     if meta.get("verification_run_id"):
         meta.setdefault("first_retest", {"correct": correct, "checked_at": now.isoformat(),
@@ -299,6 +332,7 @@ async def queue_recall(db, student: int, item_id: int, *, attempt_id=None, answe
     receipt = dict(attempt_id=attempt_id, answer=answer, correct=correct,
                    expected=question["question_options"][key], explanation=question["question_explanation"],
                    due_date=item.due_date.isoformat())
+    _record_diagnostic_recall(meta, receipt, question, "queue.circular_counter", "", _utcnow())
     meta.update(active=None, receipt=receipt)
     item.card_meta = meta
     db.add(ReviewGradeLog(stu_id=student, review_item_id=item.id, target_type=CARD_TARGET,

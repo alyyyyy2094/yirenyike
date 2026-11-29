@@ -174,6 +174,8 @@ const toolLabels: Record<string, string> = {
   review_open_answer: '开放题反馈',
   simulate_example: '确定性演算',
   compare_trace: '步骤核对',
+  example_comparison: '算例版本对照',
+  licensed_example: '教材题型改编',
   list_resumable_runs: '可续接任务',
 }
 
@@ -212,7 +214,7 @@ function artifactTool(artifact: RuntimeTurnSnapshot['artifacts'][number], seenUr
         ...(typeof item.expectation === 'string' ? { expectation: item.expectation } : {}) }))
     : undefined
   const links: NonNullable<RuntimeToolResult['links']> = []
-  const keys = artifact.type === 'find_reference' ? ['sources']
+  const keys = ['find_reference', 'licensed_example'].includes(artifact.type) ? ['sources']
     : artifact.type === 'find_exercise' ? ['exercises', 'collections'] : []
   for (const key of keys) {
     const rows = data[key]
@@ -254,7 +256,7 @@ function artifactTool(artifact: RuntimeTurnSnapshot['artifacts'][number], seenUr
     trace,
     process: artifact.type === 'demonstrate_process' && Array.isArray(data.steps)
       ? { title: String(data.title), example: String(data.example), steps: data.steps as AlgorithmProcess['steps'] } : undefined,
-    raw: ['simulate_example', 'demonstrate_method'].includes(artifact.type) ? data : undefined,
+    raw: ['simulate_example', 'demonstrate_method', 'example_comparison', 'licensed_example'].includes(artifact.type) ? data : undefined,
   }
 }
 

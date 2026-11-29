@@ -19,6 +19,9 @@ RuntimeCommandKind = Literal[
     "simulate_example",
     "compare_trace",
     "list_resumable_runs",
+    "skill_practice",
+    "edit_example",
+    "practice_example",
 ]
 
 

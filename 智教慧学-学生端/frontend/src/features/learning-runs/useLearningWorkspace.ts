@@ -259,6 +259,11 @@ export function useLearningWorkspace() {
       } : null)
 
   watch(catalogs, list => { if (!list.some(c => c.course_id === courseId.value)) courseId.value = list[0]?.course_id ?? null })
+  watch([catalogs, () => route.query.course_id, () => route.query.skill_id, () => route.query.conversation_id],
+    ([list, requested, skill, origin]) => {
+      const id = Number(requested)
+      if ((skill || origin) && list.some(item => item.course_id === id)) courseId.value = id
+    }, { immediate: true })
   watch(courseId, async value => {
     if (!value) return
     if (skipCourseRestore.value) { skipCourseRestore.value = false; return }
@@ -292,7 +297,8 @@ export function useLearningWorkspace() {
         await nextTick()
       }
       if (result.existing_run) {
-        await router.replace({ path: '/student/plan', query: { task: result.existing_run.id } })
+        const returnSkill = typeof q.return_skill_id === 'string' ? q.return_skill_id : undefined
+        await router.replace({ path: '/student/plan', query: { task: result.existing_run.id, return_skill_id: returnSkill, course_id: returnSkill ? course : undefined } })
         return
       }
       if (result.target) {

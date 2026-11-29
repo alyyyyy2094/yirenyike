@@ -25,7 +25,10 @@ from app.services.learning_catalog import resource_version
 from app.services.learning_checkpoint_coaching import (
     CAPABILITY_METHODS, adapt_quick_partition_practice, checkpoint_method, checkpoint_shape, focused_check,
 )
-from app.services.learning_external_exercises import adapt_bfs_exercise, adapt_hash_exercise, adapt_queue_exercise, adapt_tree_exercise
+from app.services.learning_external_exercises import (
+    adapt_bfs_exercise, adapt_hash_exercise, adapt_queue_exercise, adapt_tree_exercise, exercise_reference,
+)
+from app.services.learning_exercise_features import preferred_verification_case
 from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS, boundary_instance, verification_content
@@ -33,6 +36,7 @@ from app.services.learning_two_evidence import evidence_family, evidence_of, for
 from app.services.learning_topics import policy_for
 from app.services.learning_verification_rules import (
     VerificationInstance,
+    checkpoint_structure,
     exposed_checkpoint_structure,
     generate_variants,
     has_verification_rule,
@@ -380,9 +384,12 @@ async def _rule_resource(db, course, candidate: TargetCandidate, instance,
         digest = sha256(f"{instance.signature}:{evidence_form}".encode()).hexdigest()[:24]
         code = f"{prefix}:{candidate.capability_id}:e:{digest}"
     if exercise_form:
-        adapt_bfs_exercise(instance, content, exercise_form)
-    if instance.capability_id == "queue.circular_counter" and mode == "practice":
-        adapt_queue_exercise(content)
+        adapt_bfs_exercise(instance, content, exercise_form, targeted=mode == "independent_check")
+    if instance.capability_id == "queue.circular_counter":
+        if mode == "practice":
+            adapt_queue_exercise(content)
+        elif evidence_form == "ask:count" and exercise_reference("circular_queue"):
+            adapt_queue_exercise(content, targeted=True)
     if instance.capability_id == "section.7.4" and mode == "practice":
         adapt_hash_exercise(content)
     if method == "quick_partition" and mode == "practice":
@@ -424,14 +431,12 @@ async def replacement_rule_resource(db, course, run, failed, form, excluded):
         (item for item in (planning.get("verification_checks") or {}).get("forms", []) if item["form"] == form),
         {"form": form or "", "label": QUICK_CHECK_FORMS.get(form, ""), "slot": int(form == "bounds")},
     )
-    from app.services.teaching_runtime.p4.pilot import source_shape
-
     def suitable(instance):
         if instance.rule_id != rule_id:
             return False
         item = boundary_instance(instance) if method == "quick_partition" and form == "bounds" else instance
         facts = item.source["instance"]
-        shape = source_shape(facts, method)
+        shape = checkpoint_structure(item.source)
         if f"rule:{item.signature}" in excluded or shape and shape in excluded:
             return False
         if skill:
@@ -442,11 +447,12 @@ async def replacement_rule_resource(db, course, run, failed, form, excluded):
     if skill and capability not in CAPABILITY_METHODS:
         return None
     replacement_key = f"{run.id}:{failed.id}:{run.version}"
-    instances = generate_variants(capability, 1, f"replacement:{replacement_key}", method=method or None,
+    count = 8 if preferred_verification_case(source, form) else 1
+    instances = generate_variants(capability, count, f"replacement:{replacement_key}", method=method or None,
                                   excluded=excluded, suitable=suitable, minimum=0)
     if not instances:
         return None
-    instance = instances[0]
+    instance = max(instances, key=lambda row: preferred_verification_case(row.source, form))
     if skill:
         return await _focused_rule_resource(db, course, run, capability, skill, instance, evidence, replacement_key)
     if method == "quick_partition" and form == "bounds":
@@ -638,6 +644,8 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         if practice or needs_rule_practice:
             excluded = seen_variants.copy()
             excluded.update(item.signature for item in variants)
+            excluded.update(shape for item in variants
+                            if (shape := checkpoint_structure(item.source, include_quick=False)))
             try:
                 reserve = generate_variants(focus_id or candidate.capability_id, 1, f"{course.course_id}:{candidate.node_uid}:{seed}:practice",
                                             method=method or None, excluded=excluded)[0]
@@ -681,9 +689,19 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
                   and not exposed_checkpoint_structure(row.content.get("source"), seen_variants)]
         if len(unseen) < len(forms):
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
+        from app.services.learning_skill_diagnostics import open_diagnostics, resource_skill
+
+        diagnostic_targets = {entry["skill_id"] for entry in await open_diagnostics(db, student, course.course_id)
+                              if entry["status"] == "observed"}
         for item in forms:
-            resource = next((row for row in unseen
-                             if (evidence_of(row.content) or {}).get("form") == item["form"]), None)
+            form = item["form"]
+            candidates = [row for row in unseen if (evidence_of(row.content) or {}).get("form") == form]
+            def rank(row):
+                skill = resource_skill(row.content, focus_id or candidate.capability_id, method)
+                return (bool(skill and skill.id in diagnostic_targets),
+                        preferred_verification_case(row.content["source"], form))
+
+            resource = max(candidates, key=rank, default=None)
             if resource is None:
                 raise HTTPException(409, f"缺少「{item['label']}」的未见验证题")
             selected_checks.append(resource)
@@ -734,20 +752,13 @@ async def reserved_verification_variants(db, student: int, course_id: int, *, in
                LearningRun.status.in_(ACTIVE_RUN_STATUSES),
                LearningActivity.mode == "independent_check"))).all()
     variants = {value for content in rows if (value := (content or {}).get("variant_id"))}
-    if include_pilot_shapes:
-        variants.update(_pilot_shapes(rows))
+    variants.update(_pilot_shapes(rows, include_quick=include_pilot_shapes))
     return variants
 
 
-def _pilot_shapes(contents) -> set[str]:
-    from app.services.teaching_runtime.p4.pilot import source_shape
-
-    result = set()
-    for content in contents:
-        instance = ((content or {}).get("source") or {}).get("instance") or {}
-        if shape := source_shape(instance, instance.get("method", "")):
-            result.add(shape)
-    return result
+def _pilot_shapes(contents, *, include_quick: bool) -> set[str]:
+    return {shape for content in contents
+            if (shape := checkpoint_structure((content or {}).get("source"), include_quick=include_quick))}
 
 
 async def exposed_rule_variants(db, student: int, course_id: int, *, except_activity: str = "",
@@ -760,8 +771,7 @@ async def exposed_rule_variants(db, student: int, course_id: int, *, except_acti
                LearningResource.course_id == course_id))).scalars()
     contents = list(rows)
     seen = {value for content in contents if (value := (content or {}).get("variant_id"))}
-    if include_pilot_shapes:
-        seen.update(_pilot_shapes(contents))
+    seen.update(_pilot_shapes(contents, include_quick=include_pilot_shapes))
     recalls = (await db.execute(select(ReviewItem.card_meta["seen"]).where(
         ReviewItem.stu_id == student, ReviewItem.target_type == "card",
         ReviewItem.card_meta["kind"].as_string().in_((LEARNING_RECALL, METHOD_RECALL)),

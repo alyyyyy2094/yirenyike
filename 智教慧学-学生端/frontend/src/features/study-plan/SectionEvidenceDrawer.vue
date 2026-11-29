@@ -3,13 +3,15 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   AlertTriangle, ArrowRight, BookOpen, CheckCircle2, RotateCcw, Target, X,
 } from 'lucide-vue-next'
-import type { EvidenceItem, MethodProgress, NodeMastery, SectionStatus } from '@/api/studyPlan'
+import DiagnosticPracticePanel from './DiagnosticPracticePanel.vue'
+import type { DiagnosticCheck, EvidenceItem, MethodProgress, NodeMastery, SectionStatus } from '@/api/studyPlan'
 import { actionLabels, formatPercent, masteryScore, statusLabels } from './model'
 
 const props = defineProps<{
   open: boolean
   section: SectionStatus | null
   courseId: number | null
+  diagnostics?: DiagnosticCheck[] | null
 }>()
 const emit = defineEmits<{
   close: []
@@ -261,6 +263,8 @@ onBeforeUnmount(() => {
             </button>
             <span class="footer-note">只解释已有证据；不写评级或掌握度。</span>
           </footer>
+          <DiagnosticPracticePanel v-if="courseId && diagnostics" :course-id="courseId" :checks="diagnostics"
+            :section-uid="section.section_uid" :section-name="section.section_name" />
         </aside>
       </div>
     </Transition>

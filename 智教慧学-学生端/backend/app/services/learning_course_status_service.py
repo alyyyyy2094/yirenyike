@@ -1054,7 +1054,7 @@ def _filter_sections(status: CourseStatus, index: GraphIndex, goal: str) -> tupl
 
 
 def build_plan_steps(status: CourseStatus, index: GraphIndex, goal: str,
-                     weekly_minutes: int = WEEKLY_DEFAULT) -> tuple[list[StudyPlanStep], str]:
+                     weekly_minutes: int = WEEKLY_DEFAULT, diagnostics: list[dict] | None = None) -> tuple[list[StudyPlanStep], str]:
     """按学情生成确定性草案步骤；已独立验证的小节不再排入。"""
     sections, scope_label = _filter_sections(status, index, goal)
     requested = {name for name, pattern in METHODS.items() if pattern.search(goal or "")} if not NEG.search(goal or "") else set()
@@ -1082,8 +1082,13 @@ def build_plan_steps(status: CourseStatus, index: GraphIndex, goal: str,
             if not _is_step_complete(section, method):
                 recommendation = _method_state(method)[2] if method else section.recommendation
                 candidates.append((section, method, recommendation))
+    from app.services.learning_skill_diagnostics import section_targets
+
+    diagnostic_targets = section_targets(diagnostics or [], sections)
     indexed = list(enumerate(candidates))
     indexed.sort(key=lambda item: (
+        0 if item[1][2] and item[1][2].stage == "continue" else 1,
+        0 if item[1][0].section_uid in diagnostic_targets else 1,
         STAGE_RANK.get(item[1][2].stage if item[1][2] else "new", 9),
         -(item[1][2].priority if item[1][2] else 0),
         item[0],
@@ -1095,6 +1100,8 @@ def build_plan_steps(status: CourseStatus, index: GraphIndex, goal: str,
         reason_code = recommendation.reason_code if recommendation else "not_started"
         reason_text = recommendation.reason_text if recommendation else "按当前目标开始。"
         minutes = recommendation.estimated_minutes if recommendation else STEP_MINUTES
+        if check := diagnostic_targets.get(section.section_uid):
+            reason_text = f"「{check['label']}」曾在不同题目结构出现差异。{reason_text}"
         kind, flags, _ = _method_state(method) if method else (section.status, section.flags, recommendation)
         snapshot = StudyPlanStepEvidence(captured_at=status.captured_at, status=kind, flags=flags,
                                         evidence=SectionEvidence() if method else section.evidence)
@@ -1499,7 +1506,10 @@ class LearningStudyPlanService:
                 context = await _load_context(db, student, data.course_id)
                 return _plan_read(existing, list(rows), context)
         context = await _load_context(db, student, data.course_id)
-        steps, scope_label = build_plan_steps(context.status, context.index, data.goal, weekly)
+        from app.services.learning_skill_diagnostics import open_diagnostics
+
+        diagnostics = await open_diagnostics(db, student, data.course_id)
+        steps, scope_label = build_plan_steps(context.status, context.index, data.goal, weekly, diagnostics)
         if not steps:
             raise HTTPException(422, "当前课程没有可安排的小节；课程图或资源可能尚未就绪。")
         await db.execute(

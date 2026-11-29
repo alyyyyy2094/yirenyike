@@ -59,6 +59,8 @@ async function act(submit = false) {
       <p><strong>{{ receipt.correct ? '本次独立答对' : '本次还需要复习' }}</strong>。正确结果是 {{ receipt.expected }}。</p>
       <p>{{ receipt.explanation }}</p>
       <p>下次到期 {{ formatUtcDate(receipt.due_date) }}</p>
+      <RouterLink v-if="receipt.diagnostic_skill" :to="{ path: '/student/plan',
+        query: { skill_id: receipt.diagnostic_skill, course_id: receipt.course_id } }">继续练这个检查点</RouterLink>
       <button class="aly-btn" @click="emit('done')">完成</button>
     </div>
     <form v-else-if="question" @submit.prevent="act(true)">

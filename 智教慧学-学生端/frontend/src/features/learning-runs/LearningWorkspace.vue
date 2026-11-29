@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ArrowRight, History, ListChecks } from 'lucide-vue-next'
 import GoalConversation from './GoalConversation.vue'
 import GoalCard from './GoalCard.vue'
@@ -17,6 +18,8 @@ import RuntimeChatPanel from '@/features/learning-entry/RuntimeChatPanel.vue'
 import './learningWorkspace.css'
 
 const workspace = useLearningWorkspace()
+const route = useRoute()
+const linkedPractice = computed(() => Boolean(route.query.skill_id || route.query.conversation_id))
 provide(learningWorkspaceKey, workspace)
 const {
   router, tasks, currentRun, goalSession, error, catalogError, listError, notice,
@@ -306,7 +309,7 @@ onBeforeUnmount(() => {
       <RuntimeChatPanel
         ref="runtimeChatPanel"
         v-if="mobileTab !== 'route'"
-        :course-id="currentRun?.course_id ?? courseId"
+        :course-id="linkedPractice ? courseId : currentRun?.course_id ?? courseId"
         :task-context="runtimeTaskContext"
         :suspend-task="suspendRuntimeTask"
         :can-start-goal="canStartChatGoal"

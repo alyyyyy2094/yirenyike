@@ -83,8 +83,9 @@ def traversal_comparison(content, answer, reference_answer):
     instance = content["source"]["instance"]
     if family == "bfs":
         order, steps = bfs_trace([tuple(map(str, edge)) for edge in instance["edges"]], "1")
-        form = (content.get("external_exercise") or {}).get("form", "visit_order")
-        recomputed = bfs_exercise_answer(form, order, steps)
+        exercise = content.get("external_exercise") or {}
+        recomputed = bfs_exercise_answer(exercise.get("form", "visit_order"), order, steps,
+                                         exercise.get("checkpoint", 2))
     elif instance["mode"] == "in" and (diagram := content.get("diagram")):
         nodes = {node["id"]: {"left": None, "right": None} for node in diagram["nodes"]}
         for edge in diagram["edges"]:

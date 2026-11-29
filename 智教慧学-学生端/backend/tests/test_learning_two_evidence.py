@@ -11,7 +11,7 @@ from app.services.learning_two_evidence import (
     plan_forms,
     review_after_miss,
 )
-from app.services.learning_verification_rules import generate_variants
+from app.services.learning_verification_rules import checkpoint_structure, generate_variants
 
 
 def instance(ask=None, method=None, signature="sig"):
@@ -54,6 +54,20 @@ class TwoEvidenceTests(unittest.TestCase):
                          ["partition", "bounds"])
         self.assertEqual([form for form, _ in forms_for("section.6.3", "bfs")],
                          ["queue_state", "visit_order"])
+
+    def test_circular_queue_exposure_excludes_same_operations_with_new_values_or_question(self):
+        capability = "queue.circular_counter"
+        old = generate_variants(capability, 1, "external-queue-exposure")[0]
+        facts = old.source["instance"]
+        relabeled = {**old.source, "instance": {**facts, "ask": "another_form", "operations": [
+            (action, value + 10 if value is not None else None) for action, value in facts["operations"]
+        ]}}
+        shape = checkpoint_structure(old.source)
+        self.assertEqual(checkpoint_structure(relabeled), shape)
+        batch = generate_variants(capability, 12, "external-queue-exposure", excluded={shape})
+        shapes = {checkpoint_structure(item.source) for item in batch}
+        self.assertEqual(len(shapes), 12)
+        self.assertNotIn(shape, shapes)
 
     def test_all_verifiable_items_have_two_forms(self):
         errors, distinct, fallback = [], [], []

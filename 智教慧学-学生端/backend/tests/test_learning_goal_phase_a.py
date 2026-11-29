@@ -249,11 +249,22 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.req(path + "?course_id=10"))["artifacts"], [])
 
     async def asyncSetUp(self):
+        from contextlib import asynccontextmanager
+        from app.models.learning_run import LearningPreviewExposure
+        from app.models.teaching_runtime import LearningTurn
+
         test_learning_general.GeneralTaskTests.setUp(self)
         for model in (LearningGoalSession, LearningGoalSessionTurn, StuckPoint, MistakePattern, DocumentChunkRow,
                       ReviewGradeLog, LearningCoachingTurn, LearningWorkspaceContext,
-                      LearningStudyPlan, LearningStudyPlanStep):
+                      LearningStudyPlan, LearningStudyPlanStep, LearningPreviewExposure, LearningTurn):
             model.__table__.create(self.engine)
+
+        @asynccontextmanager
+        async def begin_nested():
+            with self.session.begin_nested():
+                yield
+
+        self.db.begin_nested = begin_nested
         book = (ROOT / "corpus/数据结构教材.md").read_text(encoding="utf-8")
         # 使用库导出中的实际切片形态（教材入库会合并段落边界）。
         excerpts = {}
@@ -770,6 +781,48 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item["passed"] for item in run["verification_checks"]["checks"]], [True, True])
         self.assertIsNotNone(run["verification_checks"]["retest"])
 
+    async def test_external_pilot_circular_queue_keeps_two_formal_evidence_forms(self):
+        from app.services.learning_example_algorithms import circular_queue_trace
+        from app.services.learning_verification_rules import checkpoint_structure
+
+        self.load_textbook_snapshot()
+        offer = await self.formal_proposal("circular_queue")
+        session = await self.confirm(await self.goal(offer["goal"]))
+        body = self.create_body(session, (await self.route(session))["next_step"])
+        body["request_id"] = "external-circular-formal"
+        run = await self.adopt(await self.req("runs", body))
+        run = await self.ack((await self.enter(run))["run"])
+        first = await self.enter(run)
+        run = await self.answer(first["run"], method="")
+        visited_shapes = set()
+        forms = set()
+        for _ in range(2):
+            entered = await self.enter(run)
+            content = entered["content"]
+            form = content["verification_evidence"]["form"]
+            run = entered["run"]
+            active = next(row for row in run["activities"] if row["id"] == run["current_activity_id"])
+            attempt = self.session.get(LearningAttempt, active["attempt"]["id"])
+            resource = self.session.get(LearningResource, attempt.resource_id)
+            shape = checkpoint_structure(resource.content["source"])
+            self.assertTrue(shape.startswith("circular-ops:"))
+            self.assertNotIn(shape, visited_shapes)
+            visited_shapes.add(shape)
+            forms.add(form)
+            if form == "ask:count":
+                exercise = content["external_exercise"]
+                self.assertEqual(exercise["source"]["url"], "")
+                self.assertNotIn("question_answer", content)
+                trace = circular_queue_trace(exercise["capacity"], exercise["operations"])
+                self.assertEqual(len(exercise["checkpoints"]), 2)
+                answer = ",".join(str(trace[step - 1][field]) for step in exercise["checkpoints"]
+                                  for field in ("front", "rear", "count"))
+                self.assertEqual(resource.content["question_answer"], answer)
+            run = await self.answer(run, method="")
+        self.assertEqual(len(forms), 2)
+        self.assertIn("ask:count", forms)
+        self.assertEqual((run["phase"], run["independent_passed"]), ("verified", 2))
+
     async def test_colloquial_bfs_traversal_phrase_uses_bfs_reading_and_verification(self):
         """复现盲测原句：确认 6.3，阅读/练习/验证均为 BFS，而不是 6.5 Dijkstra。"""
 
@@ -784,7 +837,9 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(plan["scope"]["section_name"].startswith("6.3 "))
         step = (await self.route(session))["next_step"]
         self.assertEqual(step["scope"], "node:s63")
-        run = await self.req("runs", self.create_body(session, step))
+        body = self.create_body(session, step)
+        body["request_id"] = "external-bfs-formal"
+        run = await self.req("runs", body)
         self.assertEqual([row["mode"] for row in run["proposal"]["activities"]],
                          ["learn", "practice", "independent_check", "independent_check"])
         run = await self.adopt(run)
@@ -850,7 +905,8 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
                                             "verification_evidence"})
             graphs.append(pilot["graph"]["edges"])
             order, steps = bfs_trace(pilot["graph"]["edges"], "1")
-            expected = " → ".join(steps[2]["queue"]) if form == "queue_state" else " ".join(order)
+            self.assertEqual(pilot["source"]["url"], "")
+            expected = " → ".join(steps[pilot["checkpoint"]]["queue"]) if form == "queue_state" else " ".join(order)
             key = next(letter for letter, option in content["question_options"].items() if option == expected)
             active = next(a for a in check["run"]["activities"] if a["id"] == check["run"]["current_activity_id"])
             submitted = await self.req(f"attempts/{active['attempt']['id']}/submit", self.cmd(check["run"], answer=key))
@@ -2247,6 +2303,8 @@ class ConfirmedGoalHttpTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post(f"{path}/recall/submit", json=body)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIs(response.json()["correct"], True)
+        self.assertTrue(response.json()["diagnostic_skill"].startswith("circular_queue/"))
+        self.assertEqual(response.json()["course_id"], 10)
         self.assertEqual((await self.client.post(f"{path}/recall/submit", json=body)).json(), response.json())
         log = self.session.query(ReviewGradeLog).filter_by(review_item_id=item.id).one()
         self.assertEqual(log.course_id, 10)

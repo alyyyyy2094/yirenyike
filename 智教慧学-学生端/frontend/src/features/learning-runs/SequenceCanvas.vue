@@ -7,7 +7,7 @@ import KmpAlignment from './KmpAlignment.vue'
 import HuffmanMergeCanvas from './HuffmanMergeCanvas.vue'
 import { sequenceKinds, type SequenceKind } from './sequenceCanvas'
 
-const props = defineProps<{ kind: SequenceKind; disabled?: boolean }>()
+const props = defineProps<{ kind: SequenceKind; disabled?: boolean; comparing?: boolean }>()
 const emit = defineEmits<{ submit: [payload: { spec: VisualSpec; mode: 'practice' | 'demo' }] }>()
 type Card = { id: number; value: string | null }
 type Lane = 'main' | 'pattern'
@@ -183,6 +183,16 @@ function dropOperation(point: { x: number; y: number }, value?: null) {
   if (hitDrop(point)) add('main', value)
 }
 
+function loadQueue(spec: VisualSpec) {
+  if (!isRing || spec.structure !== 'circular_queue') return
+  capacity.value = spec.capacity ?? 4
+  cards.value = (spec.operations ?? []).map(value => ({ id: ++nextId, value: value === null ? null : String(value) }))
+  active.value = undefined
+  error.value = ''
+}
+
+defineExpose({ loadQueue })
+
 function buildSpec(): VisualSpec {
   const values = cards.value.map(card => card.value)
   if (kind === 'array') {
@@ -310,8 +320,8 @@ async function submit(mode: 'practice' | 'demo') {
     <p v-if="error" class="canvas-error" role="alert">{{ error }}</p>
     <div class="canvas-controls canvas-actions">
       <span v-if="validating" class="canvas-muted" role="status">正在校验…</span>
-      <button v-if="canPractice" type="button" :disabled="locked || !cards.length" @click="submit('practice')">校验并出题</button>
-      <button type="button" class="canvas-primary" :disabled="locked || !cards.length" @click="submit('demo')">校验并演示</button>
+      <button v-if="canPractice && !comparing" type="button" :disabled="locked || !cards.length" @click="submit('practice')">校验并出题</button>
+      <button type="button" class="canvas-primary" :disabled="locked || !cards.length" @click="submit('demo')">{{ comparing ? '预测变化' : '校验并演示' }}</button>
     </div>
   </section>
 </template>

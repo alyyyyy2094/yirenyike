@@ -40,7 +40,7 @@ _TOPICS = {
     "bfs": "Breadth-first search", "dfs": "Depth-first search", "avl": "AVL tree",
     "哈夫曼编码": "Huffman coding", "复杂度": "Computational complexity",
     "字典树": "Trie", "二分图": "Bipartite graph", "Kruskal": "Kruskal",
-    "栈": "Stack",
+    "栈": "Stack", "循环队列": "Circular queue",
 }
 _SECTION_TITLES = {name.split(" ", 1)[0]: name.split(" ", 1)[1]
                    for name in CAPABILITY_BY_SECTION if re.match(r"^\d+\.\d+ ", name)}
@@ -60,13 +60,29 @@ _QUICK_FOCUS = (
     (re.compile(r"复杂度|最坏|平均|complexity", re.I), "快速排序 复杂度", "Quicksort analysis"),
 )
 _QUICK_ENGLISH = {zh: en for _, zh, en in _QUICK_FOCUS}
+_PRACTICE_TERMS = {
+    "high_stop": ("快速排序 挖坑法 右指针停位", "Quicksort partition right pointer trace", "Quicksort"),
+    "equal_scan": ("快速排序 相等元素 扫描停位", "Quicksort partition equal keys trace", "Quicksort"),
+    "left_fill": ("快速排序 挖坑法 写回", "Quicksort hole partition trace", "Quicksort"),
+    "pivot_index": ("快速排序 划分 枢轴归位", "Quicksort partition pivot position", "Quicksort"),
+    "duplicate_enqueue": ("BFS 共同邻点 重复入队", "Breadth-first search duplicate enqueue", "Breadth-first search"),
+    "next_vertex": ("BFS 下一次出队", "Breadth-first search next vertex", "Breadth-first search"),
+    "visit_order": ("BFS 完整访问顺序", "Breadth-first search traversal order", "Breadth-first search"),
+    "connectivity": ("BFS 连通性判断", "Breadth-first search graph connectivity", "Breadth-first search"),
+    "full_rejection": ("循环队列 队满 入队", "Circular queue full enqueue", "Circular queue"),
+    "wraparound": ("循环队列 下标回绕", "Circular queue wrap-around index", "Circular queue"),
+    "empty_rejection": ("循环队列 队空 出队", "Circular queue empty dequeue", "Circular queue"),
+    "insert_slot": ("循环队列 写入下标", "Circular queue insertion index", "Circular queue"),
+}
+_PRACTICE_QUERIES = {zh: (en, base) for zh, en, base in _PRACTICE_TERMS.values()}
+_PRACTICE_QUERY_BY_TEXT = {zh.casefold(): zh for zh in _PRACTICE_QUERIES}
 _TERMS = tuple(sorted(
     set(_TOPIC_ALIASES) | set(_TOPICS) | set(_TOPICS.values()) | set(_SECTION_TITLES.values()) | {
         name for spec in CAPABILITY_BY_SECTION.values() for name in spec.node_names
         if 3 <= len(name) <= 20 and not re.match(r"^\d+\.\d+", name)
     }, key=lambda word: (-len(word), word),
 ))
-_PUBLIC_QUERIES = {*_TERMS, *_QUICK_ENGLISH, "KMP"}
+_PUBLIC_QUERIES = {*_TERMS, *_QUICK_ENGLISH, *_PRACTICE_QUERIES, "KMP"}
 _SITES = {
     "www.hello-algo.com": "Hello 算法", "oi-wiki.org": "OI Wiki",
     "opendatastructures.org": "Open Data Structures", "opendsa-server.cs.vt.edu": "OpenDSA",
@@ -93,9 +109,15 @@ _INDEX_LOCK = asyncio.Lock()
 _OI_LOCK = asyncio.Lock()
 
 
+def practice_search_term(focus: str, default: str) -> str:
+    return _PRACTICE_TERMS[focus][0] if focus in _PRACTICE_TERMS else default
+
+
 def public_query(message: str, section: str | None) -> str:
     """返回登记值本身，禁止把原始句子、附件或标识拼到搜索请求。"""
     normalized = unicodedata.normalize("NFKC", message).casefold().replace("–", "-")
+    if normalized in _PRACTICE_QUERY_BY_TEXT:
+        return _PRACTICE_QUERY_BY_TEXT[normalized]
     inferred = public_topic(message)
     if inferred == "快速排序" or section == "8.3" and re.search(
         r"交换法|哨兵划分|挖坑法|填坑法|\b(?:hoare|lomuto)\b", normalized,
@@ -215,7 +237,8 @@ async def _wiki_search(client: httpx.AsyncClient, topic: str, language: str) -> 
 
 
 async def _brave_search(client: httpx.AsyncClient, topic: str, language: str, kind: str, key: str) -> list[dict]:
-    query = _QUICK_ENGLISH.get(topic, _TOPICS.get(topic, topic)) if language == "英文" else topic
+    english = _PRACTICE_QUERIES.get(topic, ("", ""))[0] or _QUICK_ENGLISH.get(topic, _TOPICS.get(topic, topic))
+    query = english if language == "英文" else topic
     suffix = (" exercises" if language == "英文" else " 练习") if kind == "exercise" else ""
     site_filter = " OR ".join("site:" + site for site in _SITES)
     result = await _json(client, "https://api.search.brave.com/res/v1/web/search",
@@ -304,7 +327,8 @@ async def _load_opendsa_index(client: httpx.AsyncClient) -> dict:
 
 async def _opendsa_search(client: httpx.AsyncClient, topic: str, kind: str) -> list[dict]:
     global _INDEX
-    english = _QUICK_ENGLISH.get(topic, _TOPICS.get(topic, topic))
+    targeted, base = _PRACTICE_QUERIES.get(topic, ("", ""))
+    english = targeted or _QUICK_ENGLISH.get(topic, _TOPICS.get(topic, topic))
     if not _title_words(english):
         return []
     async with _INDEX_LOCK:
@@ -312,8 +336,8 @@ async def _opendsa_search(client: httpx.AsyncClient, topic: str, kind: str) -> l
             _INDEX = (monotonic(), await _load_opendsa_index(client))
         index = _INDEX[1]
     matches = _opendsa_links(index, english, kind)
-    if not matches and topic in _QUICK_ENGLISH:
-        return _opendsa_links(index, "Quicksort", kind)
+    if not matches and (base or topic in _QUICK_ENGLISH):
+        return _opendsa_links(index, base or "Quicksort", kind)
     return matches
 
 

@@ -277,6 +277,8 @@ onMounted(() => {
                 >
                   再练一组 →
                 </button>
+                <RouterLink v-if="p.course_id && p.node_name" class="aly-btn-ghost"
+                  :to="{ path: '/student/evidence', query: { course_id: p.course_id, topic: p.node_name } }">查知识点回练</RouterLink>
               </div>
               <div v-if="insightFor(p)" class="insight-box">
                 <span class="insight-tag">AI 归纳 · 仅供参考</span>

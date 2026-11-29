@@ -12,11 +12,22 @@ const emit = defineEmits<{
 }>()
 const dialog = ref<HTMLDialogElement>()
 const title = useId()
+const graph = ref<InstanceType<typeof StructureCanvas>>()
+const sequences = ref<InstanceType<typeof SequenceCanvas>[]>([])
+const comparing = ref(false)
 const opened = ref(false)
 const selected = ref<'graph' | 'tree' | SequenceKind>('graph')
 
-function open() {
+function open(seed?: VisualSpec) {
   if (!dialog.value || dialog.value.open) return
+  comparing.value = !!seed
+  if (seed?.kind === 'graph') {
+    selected.value = 'graph'
+    graph.value?.loadGraph(seed)
+  } else if (seed?.structure === 'circular_queue') {
+    selected.value = 'circular_queue'
+    for (const canvas of sequences.value) canvas.loadQueue(seed)
+  }
   dialog.value.showModal()
   opened.value = true
 }
@@ -43,15 +54,15 @@ defineExpose({ open })
       <button class="ws-icon-btn" type="button" aria-label="关闭画布" @click="close"><X :size="18" /></button>
     </header>
     <div class="structure-dialog-body">
-      <nav class="structure-types" aria-label="结构类型">
+      <nav v-if="!comparing" class="structure-types" aria-label="结构类型">
         <button type="button" :aria-pressed="selected === 'graph'" @click="selected = 'graph'">图</button>
         <button type="button" :aria-pressed="selected === 'tree'" @click="selected = 'tree'">二叉树</button>
         <button v-for="(label, kind) in sequenceKinds" :key="kind" type="button"
           :aria-pressed="selected === kind" @click="selected = kind">{{ label }}</button>
       </nav>
-      <StructureCanvas v-show="selected === 'graph'" kind="graph" :disabled="!opened || disabled || selected !== 'graph'" @submit="submit" />
+      <StructureCanvas v-show="selected === 'graph'" ref="graph" kind="graph" :comparing="comparing" :disabled="!opened || disabled || selected !== 'graph'" @submit="submit" />
       <StructureCanvas v-show="selected === 'tree'" kind="tree" :disabled="!opened || disabled || selected !== 'tree'" @submit="submit" />
-      <SequenceCanvas v-for="(_, kind) in sequenceKinds" v-show="selected === kind" :key="kind" :kind="kind"
+      <SequenceCanvas v-for="(_, kind) in sequenceKinds" v-show="selected === kind" :key="kind" ref="sequences" :kind="kind" :comparing="comparing"
         :disabled="!opened || disabled || selected !== kind" @submit="submit" />
     </div>
   </dialog>

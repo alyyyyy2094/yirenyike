@@ -2,6 +2,7 @@
 """P7/A702 路线修订建议：按现有学情提议，不自动建任务或改计划。"""
 from __future__ import annotations
 
+from app.services.learning_skill_diagnostics import section_targets
 from app.schemas.learning_course_status import (
     CourseStatus,
     CourseStatusRequest,
@@ -26,21 +27,39 @@ class LearningPlanRevisionService:
         status = await LearningCourseStatusService().status(
             db, student, CourseStatusRequest(course_id=course_id)
         )
-        return self.from_status_and_plan(status, current.current, course_id)
+        from app.services.learning_skill_diagnostics import open_diagnostics
+
+        diagnostics = await open_diagnostics(db, student, course_id)
+        return self.from_status_and_plan(status, current.current, course_id, diagnostics)
 
     @classmethod
     def from_status_and_plan(cls, status: CourseStatus, plan: StudyPlanRead,
-                             course_id: int) -> StudyPlanRevisionProposal:
+                             course_id: int, diagnostics: list[dict] | None = None) -> StudyPlanRevisionProposal:
         sections = {
             section.section_uid: section
             for chapter in status.chapters for section in chapter.sections
         }
+        difficult = section_targets(diagnostics or [], sections.values())
+
+        def diagnostic_fields(check):
+            return {
+                "diagnostic_skill": check["skill_id"],
+                "reason": f"「{check['label']}」在 {check['wrong_shapes']} 种题目结构中出现差异，建议安排一次短核验。",
+                "evidence_refs": check["wrong_refs"][:12],
+            }
+
         changes: list[StudyPlanRevisionChange] = []
         planned: set[str] = set()
         for step in plan.steps:
             planned.add(step.section_uid)
             section = sections.get(step.section_uid)
-            if step.completed or (section is not None and section.status == "verified"):
+            check = difficult.get(step.section_uid)
+            if check and step.available:
+                changes.append(StudyPlanRevisionChange(
+                    kind="keep_weak", section_uid=step.section_uid, section_name=step.section_name,
+                    method=step.method, **diagnostic_fields(check),
+                ))
+            elif step.completed or (section is not None and section.status == "verified"):
                 changes.append(StudyPlanRevisionChange(
                     kind="remove_verified", section_uid=step.section_uid,
                     section_name=step.section_name, method=step.method,
@@ -69,7 +88,12 @@ class LearningPlanRevisionService:
         for section in sections.values():
             if section.section_uid in planned:
                 continue
-            if section.status == "observed_difficulty":
+            if check := difficult.get(section.section_uid):
+                changes.append(StudyPlanRevisionChange(
+                    kind="add_weak", section_uid=section.section_uid, section_name=section.section_name,
+                    **diagnostic_fields(check),
+                ))
+            elif section.status == "observed_difficulty":
                 changes.append(StudyPlanRevisionChange(
                     kind="add_weak", section_uid=section.section_uid,
                     section_name=section.section_name,

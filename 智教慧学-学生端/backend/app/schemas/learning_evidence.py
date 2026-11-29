@@ -56,6 +56,52 @@ class EvidenceCounts(BaseModel):
     unknown_sections: int = Field(default=0, ge=0)
 
 
+class DiagnosticObservation(BaseModel):
+    skill_id: str
+    rule_version: str
+    catalog_version: str
+    shape: str
+    correct: bool
+    assisted: bool
+    difference: str = ""
+    matches: list[str] = Field(default_factory=list)
+    ref: str
+    at: str
+    turn_id: str | None = None
+    conversation_id: str | None = None
+    run_id: str | None = None
+    section_uid: str | None = None
+
+
+class DiagnosticHypothesis(BaseModel):
+    id: str
+    claim: str
+    status: Literal["mixed", "tentative"]
+    support: list[str]
+    counter: list[str]
+    support_rule: str
+    refutation_rule: str
+
+
+class DiagnosticEvidence(BaseModel):
+    skill_id: str
+    topic: str
+    form: str
+    label: str
+    section: str
+    section_uid: str | None = None
+    convention: str
+    observable: str
+    status: Literal["independent", "pending", "observed"]
+    next_probe: str
+    count: int
+    independent_shapes: int
+    wrong_shapes: int
+    wrong_refs: list[str]
+    latest: DiagnosticObservation
+    hypothesis: DiagnosticHypothesis | None = None
+
+
 class EvidenceSnapshot(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -67,4 +113,5 @@ class EvidenceSnapshot(BaseModel):
     hypotheses: list[EvidenceHypothesis] = Field(default_factory=list)
     unknowns: list[EvidenceUnknown] = Field(default_factory=list)
     counts: EvidenceCounts = Field(default_factory=EvidenceCounts)
+    diagnostics: list[DiagnosticEvidence] = Field(default_factory=list)
     note: str = "facts 只含本人已落库记录；hypotheses 是观察假设，不是掌握度结论。"

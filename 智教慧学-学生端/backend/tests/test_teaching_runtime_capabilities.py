@@ -369,6 +369,12 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         protected = await self.chat_turn(runtime, chat, "ordinary-open-formal", "快排带练")
         self.assertIsNone(protected.wait, protected.result)
         self.assertIn("正在独立验证", protected.result["response_text"])
+        with (patch.object(settings, "TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED", True),
+              patch("app.services.teaching_runtime.catalog.discover", new_callable=AsyncMock) as search):
+            external = await self.chat_turn(runtime, chat, "external-open-formal", "网上找一道 BFS 题让我做")
+            search.assert_not_awaited()
+        self.assertIsNone(external.wait, external.result)
+        self.assertIn("独立验证", external.result["response_text"])
 
     async def test_course_checkpoint_wait_reuses_verified_choice_for_transfer_and_recall(self):
         from datetime import timedelta
@@ -1114,6 +1120,10 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(finished.artifacts[-1].data["correct"])
         self.assertFalse(finished.artifacts[-1].data["recorded_grade"])
         self.assertFalse(self.coordinator.payloads)
+        following = await wait(await self.chat_turn(runtime, chat, "quick-pilot-followup", "再来一道"))
+        self.assertTrue(following.standalone)
+        self.assertNotEqual(following.question.shape, transfer.question.shape)
+        self.assertNotEqual(following.question.field, transfer.question.field)
 
     async def test_checkpoint_pilot_task_mode_and_rollback_keep_existing_chain(self):
         self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
@@ -1165,6 +1175,90 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("已保存的资料说明", result.result["response_text"])
         self.assertEqual([artifact.type for artifact in result.artifacts], ["find_reference", "simulate_example"])
         self.assertEqual(result.artifacts[-1].data["algorithm"], "dfs")
+
+    async def test_scenario_edit_freezes_prediction_and_checks_baseline_scope(self):
+        from app.services.learning_skill_diagnostics import observations
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime(FakeRouter("demo"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        other = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+
+        async def command(chat_id, request, kind, arguments, visual_spec=None):
+            accepted = await runtime.accept_turn(101, AcceptRuntimeTurn(
+                course_id=10, request_id=request, message="操作算例", conversation_id=chat_id,
+                capability="demo", command=RuntimeCommand(kind=kind, arguments=arguments), visual_spec=visual_spec,
+            ))
+            return await runtime.run_turn(accepted.turn_id, owner="cap-test")
+
+        original = await command(chat.id, "scenario-base", "auto", {}, {
+            "kind": "linear", "structure": "circular_queue", "capacity": 3, "operations": [3, 5, None, 8, 6],
+        })
+        data = next(artifact.data for artifact in original.artifacts if artifact.type == "simulate_example")
+        self.assertEqual(data["parameters"]["capacity"], 3)
+        other_chat = await command(other.id, "scenario-cross-chat", "edit_example",
+                                   {"base_turn_id": original.turn_id, "changes": {"capacity": 4}})
+        self.assertEqual(other_chat.status.value, "finished")
+        self.assertIsNone(other_chat.wait)
+
+        edit = await command(chat.id, "scenario-edit", "edit_example", {"base_turn_id": original.turn_id}, {
+            "kind": "linear", "structure": "circular_queue", "capacity": 4, "operations": [3, 5, None, 8, 6],
+        })
+        self.assertEqual(edit.status.value, "waiting", edit.result)
+        self.assertNotIn("example_comparison", edit.model_dump_json())
+        self.assertIn("预测", edit.wait.prompt)
+        retry = await runtime.resume_wait(101, edit.wait.wait_id, ResumeRuntimeWait(request_id="scenario-retry", answer="不确定"))
+        waiting = await runtime.run_turn(retry.turn_id, owner="cap-test")
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        resume = await runtime.resume_wait(101, waiting.wait.wait_id,
+                                           ResumeRuntimeWait(request_id="scenario-prediction", answer="4"))
+        graded = await runtime.run_turn(resume.turn_id, owner="cap-test")
+        artifact = next(artifact.data for artifact in graded.artifacts if artifact.type == "example_comparison")
+        self.assertEqual(artifact["first"], 4)
+        self.assertEqual(artifact["before"]["steps"][-1]["count"], artifact["after"]["steps"][-1]["count"])
+        history = await runtime.list_turns(101, 10, conversation_id=chat.id)
+        self.assertTrue(any(item.type == "example_comparison" for item in history[0].snapshot.artifacts))
+
+        edit_resume_id = graded.turn_id
+        practice = await command(chat.id, "scenario-practice", "practice_example",
+                                 {"base_turn_id": graded.turn_id, "form": "state"})
+        self.assertEqual(practice.status.value, "waiting", practice.result)
+        self.assertNotIn("expected", practice.wait.model_dump_json())
+        answer = await runtime.resume_wait(101, practice.wait.wait_id,
+                                           ResumeRuntimeWait(request_id="scenario-answer", answer="1 0 3"))
+        graded = await runtime.run_turn(answer.turn_id, owner="cap-test")
+        check = next(item.data["diagnostic"] for item in graded.artifacts if item.type == "practice_feedback")
+        self.assertTrue(check["correct"])
+        self.assertTrue(check["assisted"])
+        rows = await observations(self.db, 101, 10)
+        self.assertIn(graded.turn_id, {row.get("turn_id") for row in rows})
+        self.assertFalse(await observations(self.db, 202, 10))
+
+        restored = await command(chat.id, "scenario-restore", "edit_example",
+                                 {"base_turn_id": edit_resume_id, "restore_baseline": True})
+        restored_params = next(item.data["parameters"] for item in restored.artifacts if item.type == "simulate_example")
+        self.assertEqual(restored_params["capacity"], 3)
+
+    async def test_curriculum_checkpoint_command_issues_and_grades_a_nonpilot_topic(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        turn = await runtime.accept_turn(101, AcceptRuntimeTurn(
+            course_id=10, request_id="practice-section", conversation_id=chat.id, message="开始课程检查",
+            command=RuntimeCommand(kind="skill_practice", arguments={"skill_id": "section:4.1"}),
+        ))
+        waiting = await runtime.run_turn(turn.turn_id, owner="cap-test")
+        self.assertEqual(waiting.status.value, "waiting", waiting.result)
+        self.assertEqual(len(waiting.wait.options), 4)
+        answer = await runtime.resume_wait(101, waiting.wait.wait_id, ResumeRuntimeWait(
+            request_id="practice-section-answer", selected_option=waiting.wait.options[0].id,
+        ))
+        graded = await runtime.run_turn(answer.turn_id, owner="cap-test")
+        check = next(item.data["diagnostic"] for item in graded.artifacts if item.type == "practice_feedback")
+        from app.services.learning_skill_diagnostics import resolve_skill
+
+        self.assertEqual(resolve_skill(check["skill_id"]).topic, "section:4.1")
+        self.assertTrue(check["correct"] or check["difference"])
 
     async def test_followup_reuses_the_previous_graph_and_revises_start(self):
         router = FakeRouter("demo", actions=(
@@ -1449,6 +1543,246 @@ class CapabilityRuntimeTests(unittest.IsolatedAsyncioTestCase):
         artifact = next(item for item in done.artifacts if item.type == "find_reference")
         self.assertEqual(artifact.data["sources"][-1]["url"], row["url"])
         self.assertEqual(artifact.data["sources"][-1]["allowed_uses"], ["link"])
+
+    async def test_external_bfs_exercise_rotates_and_sends_only_graded_receipt_to_coordinator(self):
+        from app.services.teaching_runtime.p4 import pilot
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime(FakeRouter("tutor"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        first = await self.chat_turn(runtime, chat, "external-bfs", "给我出一道 BFS 题")
+        self.assertEqual(first.status, "waiting", first.result)
+        self.assertIn("站内新题 · 题型参考 OpenDSA", first.wait.prompt)
+        self.assertNotIn("question_answer", first.model_dump_json())
+        self.assertEqual(self.coordinator.payloads, [])
+        record = pilot.PilotWait.model_validate((await runtime.db.get(LearningTurn, first.turn_id)).wait_payload["checkpoint_pilot"])
+        self.assertEqual(record.question.field, "queue_state")
+        self.assertNotIn(record.question.explanation, first.model_dump_json())
+        wrong = next(key for key in record.question.choices if key != record.question.key)
+        response = ResumeRuntimeWait(request_id="external-bfs-submit", selected_option=wrong)
+        resumed = await runtime.resume_wait(101, first.wait.wait_id, response)
+        done = await runtime.run_turn(resumed.turn_id, owner="external-exercise")
+        feedback = next(item.data for item in done.artifacts if item.type == "practice_feedback")
+        self.assertEqual((feedback["correct"], feedback["recorded_grade"]), (False, False))
+        self.assertEqual(feedback["difference"]["label"], "该步的队列状态")
+        self.assertEqual(self.coordinator.payloads[-1]["last_observation"]["receipt"], feedback)
+        self.assertEqual(self.coordinator.payloads[-1]["available_actions"], [])
+        self.assertEqual((await runtime.resume_wait(101, first.wait.wait_id, response)).turn_id, resumed.turn_id)
+        second = await self.chat_turn(runtime, chat, "external-bfs-next", "换一道")
+        replacement = pilot.PilotWait.model_validate((await runtime.db.get(LearningTurn, second.turn_id)).wait_payload["checkpoint_pilot"])
+        self.assertEqual(replacement.question.field, "duplicate_enqueue")
+        self.assertNotEqual(record.question.shape, replacement.question.shape)
+        self.assertEqual(replacement.question.practice_case, "shared_neighbor")
+        self.assertIn("共同邻点", second.result["response_text"])
+
+    async def test_next_quick_practice_changes_max_pivot_and_rechecks_the_first_miss(self):
+        from dataclasses import replace
+
+        from app.services.learning_example_algorithms import quick_partition_trace
+        from app.services.learning_reviewed_questions import by_section, practice_variants
+        from app.services.teaching_runtime.p4 import pilot
+
+        rows = by_section()
+        old = practice_variants("8.3", "quick_partition")[0]
+        values = [60, 42, 22, 54, 56, 47, 44, 35]
+        expected = " ".join(map(str, quick_partition_trace(values)[-1]["array"]))
+        old = replace(old, source={**old.source, "instance": {"method": "quick_partition", "values": values}},
+                      description=f"以 60 为枢轴，求 {values} 的划分结果。",
+                      options={**old.options, old.answer: expected}, explanation=f"划分结果为 {expected}。")
+        runtime = await self.runtime(FakeRouter("practice"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        with patch("app.services.teaching_runtime.p4.runtime.by_section", return_value={**rows, "8.3": (old,)}):
+            first = await self.chat_turn(runtime, chat, "quick-old", "出一道 8.3 的题")
+            self.assertEqual(first.wait.binding["question_id"], old.question_id)
+            resumed = await runtime.resume_wait(101, first.wait.wait_id, ResumeRuntimeWait(
+                request_id="quick-old-answer", selected_option=old.answer,
+            ))
+            await runtime.run_turn(resumed.turn_id, owner="adaptive")
+            with patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"):
+                followup = await self.chat_turn(runtime, chat, "quick-new", "再来一道")
+        self.assertIn("枢轴是最大值", followup.result["response_text"])
+        self.assertIn("high 首次停位下标", followup.wait.prompt)
+
+        async def frozen(snapshot):
+            row = await runtime.db.get(LearningTurn, snapshot.turn_id)
+            return pilot.PilotWait.model_validate(row.wait_payload["checkpoint_pilot"]).question
+
+        question = await frozen(followup)
+        self.assertEqual((question.field, question.practice_case), ("high_stop", "split"))
+        self.assertNotIn(question.explanation, followup.model_dump_json())
+        stop, fill = question.key.split(",")
+        with patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"):
+            submitted = await runtime.resume_wait(101, followup.wait.wait_id, ResumeRuntimeWait(
+                request_id="quick-new-miss", answer=f"{stop},{int(fill) + 1}",
+            ))
+            graded = await runtime.run_turn(submitted.turn_id, owner="adaptive")
+            grade = next(item.data for item in graded.artifacts if item.type == "practice_feedback")
+            self.assertEqual(grade["difference"]["label"], "左坑首次填入的值")
+            retry = await self.chat_turn(runtime, chat, "quick-recheck", "再来一道")
+            retry_question = await frozen(retry)
+            self.assertEqual(retry_question.answer_fields, ["左坑首次填入的值"])
+            self.assertNotEqual(retry_question.shape, question.shape)
+
+            hinted = await runtime.resume_wait(101, retry.wait.wait_id, ResumeRuntimeWait(
+                request_id="quick-hint", answer="提示",
+            ))
+            hint = await runtime.run_turn(hinted.turn_id, owner="adaptive")
+            submitted = await runtime.resume_wait(101, hint.wait.wait_id, ResumeRuntimeWait(
+                request_id="quick-hint-answer", answer=retry_question.key,
+            ))
+            helped = await runtime.run_turn(submitted.turn_id, owner="adaptive")
+            self.assertTrue(next(item.data for item in helped.artifacts if item.type == "practice_feedback")["assisted"])
+            unassisted = await self.chat_turn(runtime, chat, "quick-unassisted", "再来一道")
+        self.assertIn("用过提示", unassisted.result["response_text"])
+        self.assertEqual((await frozen(unassisted)).field, "left_fill")
+        self.assertNotEqual((await frozen(unassisted)).shape, retry_question.shape)
+
+    async def test_adaptive_bfs_searches_for_a_missing_transfer_and_uses_only_approved_inline(self):
+        from app.services.teaching_runtime.p4 import pilot
+        from app.services.teaching_runtime.p4.practice_selection import NextPractice
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED", True))
+        runtime = await self.runtime(FakeRouter("tutor"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        first = await self.chat_turn(runtime, chat, "bfs-full-order", "给我出一道 BFS 完整遍历题")
+        old = pilot.PilotWait.model_validate((await runtime.db.get(LearningTurn, first.turn_id)).wait_payload["checkpoint_pilot"])
+        self.assertEqual(old.question.field, "visit_order")
+        submitted = await runtime.resume_wait(101, first.wait.wait_id, ResumeRuntimeWait(
+            request_id="bfs-full-order-answer", selected_option=old.question.key,
+        ))
+        await runtime.run_turn(submitted.turn_id, owner="adaptive")
+        with (patch("app.services.teaching_runtime.catalog.discover", new=AsyncMock(return_value=([], "empty"))) as search,
+              patch("app.services.teaching_runtime.p4.practice_selection._bfs_connectivity", return_value=None)):
+            following = await self.chat_turn(runtime, chat, "bfs-adaptive-source", "再来一道")
+        search.assert_awaited_once_with(NextPractice("bfs", "connectivity", "").query, "中文", "exercise",
+                                       allow_other_language=True)
+        self.assertIn("判定图是否连通", following.wait.prompt)
+        self.assertIn("Pat Morin", following.wait.prompt)
+
+    async def test_next_queue_practice_changes_result_to_full_queue_and_rechecks_rear_only(self):
+        from app.services.teaching_runtime.p4 import pilot
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime(FakeRouter("tutor"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+
+        async def frozen(snapshot):
+            row = await runtime.db.get(LearningTurn, snapshot.turn_id)
+            return pilot.PilotWait.model_validate(row.wait_payload["checkpoint_pilot"]).question
+
+        first = await self.chat_turn(runtime, chat, "queue-result", "给我出一道循环队列最终结果题")
+        question = await frozen(first)
+        self.assertEqual(question.field, "queue_result")
+        submitted = await runtime.resume_wait(101, first.wait.wait_id, ResumeRuntimeWait(
+            request_id="queue-result-answer", selected_option=question.key,
+        ))
+        await runtime.run_turn(submitted.turn_id, owner="adaptive")
+        following = await self.chat_turn(runtime, chat, "queue-next", "再来一道")
+        next_question = await frozen(following)
+        self.assertEqual(next_question.field, "full_rejection")
+        self.assertIn("尝试入队", following.wait.prompt)
+        front, rear, count = next_question.key.split(",")
+        submitted = await runtime.resume_wait(101, following.wait.wait_id, ResumeRuntimeWait(
+            request_id="queue-rear-miss", answer=f"{front},{int(rear) + 1},{count}",
+        ))
+        done = await runtime.run_turn(submitted.turn_id, owner="adaptive")
+        grade = next(item.data for item in done.artifacts if item.type == "practice_feedback")
+        self.assertEqual(grade["difference"]["label"], "rear")
+        retry = await self.chat_turn(runtime, chat, "queue-rear-retry", "再来一道")
+        retry_question = await frozen(retry)
+        self.assertEqual(retry_question.field, "full_rejection")
+        self.assertEqual(retry_question.answer_fields, ["rear"])
+        self.assertNotEqual(retry_question.shape, next_question.shape)
+
+    async def test_online_queue_exercise_falls_back_and_picks_the_first_observed_miss(self):
+        from app.services.teaching_runtime.p4 import pilot
+
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED", True))
+        runtime = await self.runtime(FakeRouter("tutor"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        with patch("app.services.teaching_runtime.catalog.discover", new=AsyncMock(return_value=([], "unavailable"))) as search:
+            waiting = await self.chat_turn(runtime, chat, "external-queue", "上网在线找一道循环队列题让我练回绕")
+        self.assertEqual(waiting.status, "waiting", waiting.result)
+        search.assert_awaited_once_with("循环队列", "中文", "exercise", allow_other_language=True)
+        self.assertIn("在线检索暂不可用", waiting.result["response_text"])
+        record = pilot.PilotWait.model_validate((await runtime.db.get(LearningTurn, waiting.turn_id)).wait_payload["checkpoint_pilot"])
+        self.assertEqual(record.question.field, "queue_trace")
+        self.assertEqual(record.question.reference_id, "toronto-esc190.circular-queue-q5.v1")
+        self.assertTrue(any(row["id"] == "leetcode.circular-queue-622.v1" for artifact in waiting.artifacts
+                            if artifact.type == "find_reference" for row in artifact.data.get("sources", [])))
+        values = record.question.key.split(",")
+        values[1] = str((int(values[1]) + 1) % 10)
+        resumed = await runtime.resume_wait(101, waiting.wait.wait_id,
+                                            ResumeRuntimeWait(request_id="external-queue-submit", answer="，".join(values)))
+        done = await runtime.run_turn(resumed.turn_id, owner="external-exercise")
+        feedback = next(item.data for item in done.artifacts if item.type == "practice_feedback")
+        self.assertFalse(feedback["correct"])
+        self.assertEqual(feedback["difference"]["label"], record.question.answer_fields[1])
+        history = await runtime.list_turns(101, 10, conversation_id=chat.id)
+        self.assertEqual(history[0].snapshot.artifacts[0].data, feedback)
+
+    async def test_licensed_bfs_exercise_is_visible_and_gradeable_inside_chat(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED", False))
+        runtime = await self.runtime(FakeRouter("tutor"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        first = await self.chat_turn(runtime, chat, "inline-bfs", "网上找一道 BFS 题给我做")
+        self.assertEqual(first.status, "waiting", first.result)
+        self.assertIn("Pat Morin", first.wait.prompt)
+        self.assertIn("CC BY 2.5 CA", first.wait.prompt)
+        self.assertIn("判定图是否连通", first.wait.prompt)
+        self.assertTrue(all(artifact.type != "licensed_example" for artifact in first.artifacts))
+        self.assertEqual([option.id for option in first.wait.options], list("ABCD"))
+        rows = [row for item in first.artifacts if item.type == "find_reference" for row in item.data["sources"]]
+        self.assertTrue(any(row["id"] == "ods.graph-connectivity-12-4.v1" and "creativecommons.org" in row["license_url"]
+                            for row in rows))
+        submitted = await runtime.resume_wait(101, first.wait.wait_id,
+                                              ResumeRuntimeWait(request_id="inline-bfs-answer", selected_option="C"))
+        result = await runtime.run_turn(submitted.turn_id, owner="inline-exercise")
+        receipt = next(item.data for item in result.artifacts if item.type == "practice_feedback")
+        self.assertTrue(receipt["inline_source"] and receipt["correct"])
+        self.assertIn("连通分量", result.result["response_text"])
+        example = next(item.data for item in result.artifacts if item.type == "licensed_example")
+        self.assertEqual(example["parameters"]["algorithm"], "bfs")
+        self.assertEqual(example["sources"][0]["id"], "ods.graph-connectivity-12-4.v1")
+        self.assertIn("license_url", example["sources"][0])
+
+        queue = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        waiting = await self.chat_turn(runtime, queue, "inline-arrayqueue", "网上找一道循环队列题")
+        self.assertEqual(waiting.status, "waiting")
+        self.assertIn("ArrayQueue", waiting.wait.prompt)
+        self.assertIn("队头在下标 6", waiting.wait.prompt)
+        resumed = await runtime.resume_wait(101, waiting.wait.wait_id,
+                                           ResumeRuntimeWait(request_id="inline-arrayqueue-answer", selected_option="C"))
+        graded = await runtime.run_turn(resumed.turn_id, owner="inline-exercise")
+        self.assertIn("下标 2", graded.result["response_text"])
+        example = next(item.data for item in graded.artifacts if item.type == "licensed_example")
+        self.assertEqual(example["parameters"]["algorithm"], "circular_queue")
+        self.assertEqual(example["sources"][0]["id"], "ods.arrayqueue-2-3.v1")
+
+    async def test_online_kmp_exercise_runs_search_and_returns_local_wait_if_no_inline_source(self):
+        self.enterContext(patch.object(settings, "TEACHING_RUNTIME_CHECKPOINT_PILOT", "fixed"))
+        runtime = await self.runtime(FakeRouter("tutor"))
+        chat = await runtime.create_conversation(101, CreateRuntimeConversation(course_id=10))
+        with (patch.object(settings, "TEACHING_RUNTIME_ONLINE_SEARCH_ENABLED", True),
+              patch("app.services.teaching_runtime.catalog.discover", new=AsyncMock(return_value=([], "empty"))) as search):
+            first = await self.chat_turn(runtime, chat, "course-kmp-online", "网上找一道 KMP 题给我做")
+        search.assert_awaited_once()
+        query, language, kind = search.await_args.args
+        self.assertEqual((query.casefold(), language, kind), ("kmp", "中文", "exercise"))
+        self.assertEqual(search.await_args.kwargs, {"allow_other_language": True})
+        self.assertEqual(first.status, "waiting", first.result)
+        self.assertIn("站内新题", first.wait.prompt)
+        frozen = (await runtime.db.get(LearningTurn, first.turn_id)).wait_payload["checkpoint_pilot"]["question"]
+        self.assertEqual(frozen["topic"], "section:4.1")
+        switched = await runtime.resume_wait(101, first.wait.wait_id, ResumeRuntimeWait(
+            request_id="course-kmp-switch", answer="网上找一道红黑树题给我做",
+        ))
+        result = await runtime.run_turn(switched.turn_id, owner="inline-exercise")
+        self.assertEqual(result.wait.kind, "clarification")
+        self.assertIn("相关小节", result.wait.prompt)
 
     async def test_open_answer_feedback_is_a_recoverable_draft(self):
         runtime = await self.runtime(FakeRouter("practice"))

@@ -483,6 +483,7 @@ RevisionChangeKind = Literal["remove_verified", "keep_weak", "keep", "add_weak",
 
 
 class StudyPlanRevisionChange(BaseModel):
+    diagnostic_skill: str | None = None
     """A702 路线修订建议；只提议，不建任务、不改计划。"""
 
     model_config = {"extra": "forbid", "strict": True}

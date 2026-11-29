@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { BookOpen, RefreshCw, Route } from 'lucide-vue-next'
 import AttentionList from '@/features/study-plan/AttentionList.vue'
 import CourseMap from '@/features/study-plan/CourseMap.vue'
@@ -11,13 +11,16 @@ import type { CourseAttentionItem, SectionStatus } from '@/api/studyPlan'
 
 const {
   router, courses, courseId, status, loading, statusError,
-  loadCourses, loadStatus,
+  loadCourses, loadStatus, evidence, loadEvidence,
 } = useStudyPlan()
 
 const attention = computed(() => status.value?.attention ?? [])
 const chapters = computed(() => status.value?.chapters ?? [])
 const selected = ref<SectionStatus | null>(null)
 const drawerOpen = ref(false)
+watch([courseId, drawerOpen], ([course, open]) => {
+  if (course && open) void loadEvidence()
+})
 
 function findSection(uid: string | null): SectionStatus | null {
   if (!uid) return null
@@ -204,6 +207,7 @@ onMounted(async () => {
     <SectionEvidenceDrawer
       :open="drawerOpen"
       :section="selected"
+      :diagnostics="evidence?.course_id === courseId && evidence.personalization_enabled ? evidence.diagnostics ?? [] : null"
       :course-id="courseId"
       @close="drawerOpen = false"
       @open-section="openFromDrawer"
