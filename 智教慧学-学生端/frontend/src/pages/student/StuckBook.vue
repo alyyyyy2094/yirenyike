@@ -29,6 +29,8 @@ const focusedId = computed(() => {
 })
 
 const onlyOpen = ref(true)
+const stuckSearch = ref('')
+const groupLimit = ref(10)
 const loading = ref(true)
 const items = ref<StuckPointItem[]>([])
 let loadEpoch = 0
@@ -70,7 +72,14 @@ onActivated(() => {
 })
 
 const groups = computed(() => {
-  const filtered = items.value.filter((i) => !onlyOpen.value || i.status === 'open' || i.id === focusedId.value)
+  const keyword = stuckSearch.value.trim().toLowerCase()
+  const filtered = items.value.filter((i) => {
+    if (onlyOpen.value && i.status !== 'open' && i.id !== focusedId.value) return false
+    if (!keyword) return true
+    return (i.kg_node_name ?? '').toLowerCase().includes(keyword)
+      || i.description.toLowerCase().includes(keyword)
+      || (i.evidence ?? '').toLowerCase().includes(keyword)
+  })
   const map = new Map<string, StuckItem[]>()
   for (const it of filtered) {
     // 未知识点卡点归"未挂接知识点"兜底组（与题库/错题页口径一致）
@@ -78,7 +87,21 @@ const groups = computed(() => {
     if (!map.has(key)) map.set(key, [])
     map.get(key)!.push(it)
   }
-  return Array.from(map.entries()).map(([key, list]) => ({ key, node: list[0].kg_node_name || '未挂接知识点', items: list }))
+  return Array.from(map.entries())
+    .map(([key, list]) => ({ key, node: list[0].kg_node_name || '未挂接知识点', items: list }))
+    .sort((a, b) => {
+      const openDiff = b.items.filter((i) => i.status === 'open').length - a.items.filter((i) => i.status === 'open').length
+      return openDiff || b.items.length - a.items.length
+    })
+})
+
+const visibleGroups = computed(() => groups.value.slice(0, groupLimit.value))
+const remainingGroups = computed(() => Math.max(0, groups.value.length - visibleGroups.value.length))
+const concentratedGroups = computed(() => groups.value.filter((g) => g.items.length > 1))
+const maxGroupSize = computed(() => Math.max(1, ...groups.value.map((g) => g.items.length)))
+
+watch([onlyOpen, stuckSearch], () => {
+  groupLimit.value = 10
 })
 
 const openCount = computed(() => items.value.filter((i) => i.status === 'open').length)
@@ -250,16 +273,46 @@ async function doDistillConfirm() {
 
       <!-- 单面板分组列表：组是分隔区，不再每组一张独立卡 -->
       <section class="home-panel stuck-panel">
+        <div v-if="!loading" class="stuck-toolbar">
+          <span class="toolbar-summary">{{ onlyOpen ? '未解决' : '全部' }} · {{ groups.length }} 个知识点</span>
+          <div class="toolbar-search">
+            <span v-if="stuckSearch" class="result-count">找到 {{ groups.length }} 个</span>
+            <input v-model="stuckSearch" class="search-input" type="search" placeholder="搜索知识点或描述" aria-label="搜索卡点" />
+          </div>
+        </div>
+
         <div v-if="loading" class="skel-list">
           <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
         </div>
 
         <div v-else-if="groups.length === 0" class="aly-empty stuck-empty">
-          <span>{{ onlyOpen ? '没有未解决的卡点——对话中暴露困惑后，这里会出现重做清单。' : '还没有卡点记录。' }}</span>
+          <span>{{ stuckSearch ? '没有匹配的卡点，换个关键词试试。' : (onlyOpen ? '没有未解决的卡点——对话中暴露困惑后，这里会出现重做清单。' : '还没有卡点记录。') }}</span>
         </div>
 
         <div v-else class="stuck-groups">
-          <section v-for="g in groups" :key="g.key" class="stuck-group">
+          <!-- 有同一知识点多条卡点时才显示集中度；没有集中问题就保持简洁 -->
+          <div v-if="concentratedGroups.length" class="stuck-visual">
+            <div class="visual-head">
+              <span class="visual-title">卡点集中度</span>
+              <span class="visual-sub">同一知识点 ≥2 条</span>
+            </div>
+            <div class="concentrated-list">
+              <button
+                v-for="g in concentratedGroups.slice(0, 5)"
+                :key="`conc-${g.key}`"
+                class="concentrated-row"
+                type="button"
+                :title="`查看「${g.node}」的卡点`"
+                @click="stuckSearch = g.node"
+              >
+                <span class="concentrated-name">{{ g.node }}</span>
+                <span class="concentrated-track" aria-hidden="true"><span :style="{ width: (g.items.length / maxGroupSize) * 100 + '%' }" /></span>
+                <span class="concentrated-count mono">{{ g.items.length }}</span>
+              </button>
+            </div>
+          </div>
+
+          <section v-for="g in visibleGroups" :key="g.key" class="stuck-group">
             <header class="group-head">
               <div class="group-title">
                 <span class="group-dot" aria-hidden="true" />
@@ -326,6 +379,12 @@ async function doDistillConfirm() {
               </div>
             </article>
           </section>
+        </div>
+
+        <div v-if="remainingGroups" class="load-more">
+          <button class="aly-btn-ghost" type="button" @click="groupLimit += 10">
+            显示更多知识点（剩余 {{ remainingGroups }}）
+          </button>
         </div>
       </section>
 
@@ -518,6 +577,146 @@ async function doDistillConfirm() {
 /* 分组列表 */
 .stuck-panel {
   padding: 4px 20px 10px;
+}
+
+/* 搜索与集中度：长尾多时先给摘要，不在没有集中问题时强行加图 */
+.stuck-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 4px 8px;
+  border-bottom: 1px solid var(--bg-divider);
+}
+
+.toolbar-summary {
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.toolbar-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.result-count {
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.search-input {
+  width: 170px;
+  padding: 5px 9px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 8px;
+  background: var(--bg-container);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  outline: none;
+  transition: border-color 0.15s ease;
+
+  &::placeholder {
+    color: var(--text-tertiary);
+  }
+
+  &:focus {
+    border-color: var(--accent-border);
+  }
+}
+
+.stuck-visual {
+  margin: 12px 4px 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  background: var(--bg-container);
+}
+
+.visual-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.visual-title {
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.visual-sub {
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+}
+
+.concentrated-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 8px;
+}
+
+.concentrated-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(80px, 2fr) 24px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: var(--bg-secondary);
+  }
+}
+
+.concentrated-name {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.concentrated-track {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  overflow: hidden;
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--color-primary);
+  }
+}
+
+.concentrated-count {
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--bg-divider);
 }
 
 .stuck-group + .stuck-group {
@@ -822,6 +1021,30 @@ async function doDistillConfirm() {
 
   .stuck-panel {
     padding: 2px 16px 8px;
+  }
+
+  .stuck-toolbar {
+    align-items: flex-start;
+  }
+
+  .toolbar-search {
+    width: 100%;
+  }
+
+  .search-input {
+    width: auto;
+    flex: 1;
+  }
+
+  .stuck-visual {
+    margin-left: 0;
+    margin-right: 0;
+    padding: 10px 12px;
+  }
+
+  .concentrated-row {
+    grid-template-columns: minmax(80px, 1.35fr) minmax(50px, 1fr) 20px;
+    gap: 6px;
   }
 
   .stuck-row {

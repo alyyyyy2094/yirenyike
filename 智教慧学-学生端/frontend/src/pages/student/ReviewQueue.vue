@@ -48,6 +48,43 @@ const forecastTotal = computed(() => forecast.value.reduce((sum, d) => sum + d.c
 const forecastMax = computed(() => Math.max(1, ...forecast.value.map((d) => d.count)))
 const forecastBarHeight = (count: number) => `${Math.max(count > 0 ? 16 : 5, Math.round((count / forecastMax.value) * 100))}%`
 
+// ---- 逾期分层：默认先清逾期最久的，长列表可搜索/分段加载 ----
+type DueFilter = 'urgent' | 'week' | 'recent' | 'all'
+const dueFilter = ref<DueFilter>('urgent')
+const dueSearch = ref('')
+const dueLimit = ref(12)
+const filterInitialized = ref(false)
+
+const urgentItems = computed(() => practiceItems.value.filter((i) => (i.overdue_days || 0) >= 30))
+const weekItems = computed(() => practiceItems.value.filter((i) => (i.overdue_days || 0) >= 7 && (i.overdue_days || 0) < 30))
+const recentItems = computed(() => practiceItems.value.filter((i) => (i.overdue_days || 0) < 7))
+
+const filteredDueItems = computed(() => {
+  const keyword = dueSearch.value.trim().toLowerCase()
+  if (keyword) {
+    return practiceItems.value.filter((i) =>
+      itemTitle(i).toLowerCase().includes(keyword) || (i.kg_node_name ?? '').toLowerCase().includes(keyword),
+    )
+  }
+  if (dueFilter.value === 'urgent') return urgentItems.value
+  if (dueFilter.value === 'week') return weekItems.value
+  if (dueFilter.value === 'recent') return recentItems.value
+  return practiceItems.value
+})
+
+const visibleDueItems = computed(() => filteredDueItems.value.slice(0, dueLimit.value))
+const remainingDue = computed(() => Math.max(0, filteredDueItems.value.length - visibleDueItems.value.length))
+const overduePercent = (count: number) => dueTotal.value ? `${(count / dueTotal.value) * 100}%` : '0%'
+
+watch([dueFilter, dueSearch], () => {
+  dueLimit.value = 12
+})
+
+function setDueFilter(kind: DueFilter) {
+  dueSearch.value = ''
+  dueFilter.value = kind
+}
+
 function toggleFlip(id: number) {
   const next = new Set(flippedIds.value)
   if (next.has(id)) next.delete(id)
@@ -67,6 +104,10 @@ async function load() {
     if (!isCurrentAccount(account)) return
     items.value = due.items
     forecast.value = fc
+    if (!filterInitialized.value) {
+      dueFilter.value = urgentItems.value.length ? 'urgent' : weekItems.value.length ? 'week' : recentItems.value.length ? 'recent' : 'all'
+      filterInitialized.value = true
+    }
     const dueIds = new Set(due.items.map((i) => i.id))
     flippedIds.value = new Set([...flippedIds.value].filter((id) => dueIds.has(id)))
   } catch (e: any) {
@@ -85,6 +126,7 @@ watch(() => auth.token, token => {
   items.value = []
   forecast.value = []
   flippedIds.value = new Set()
+  filterInitialized.value = false
   if (token) {
     queueMicrotask(() => { if (auth.token === token) void load() })
   } else {
@@ -223,10 +265,35 @@ function goPractice(it: ReviewItem) {
           <header class="panel-head">
             <div class="panel-heading">
               <h2 class="panel-title">到期项</h2>
-              <p class="panel-sub">先清逾期最久的</p>
+              <p class="panel-sub">逾期越久越靠前</p>
             </div>
             <span class="count-chip mono">{{ dueTotal }}</span>
           </header>
+
+          <!-- 逾期分布：分布条和筛选共用一组计数，避免再放一排重复按钮 -->
+          <div v-if="dueTotal && !loading" class="due-visual">
+            <div class="visual-head">
+              <span class="visual-title">逾期分布</span>
+              <span class="visual-sub">共 {{ dueTotal }} 项</span>
+            </div>
+            <div class="dist-bar" aria-hidden="true">
+              <span class="dist-seg urgent" :style="{ width: overduePercent(urgentItems.length) }" />
+              <span class="dist-seg week" :style="{ width: overduePercent(weekItems.length) }" />
+              <span class="dist-seg recent" :style="{ width: overduePercent(recentItems.length) }" />
+            </div>
+            <div class="visual-foot">
+              <div class="filter-chips" role="group" aria-label="按逾期时间筛选">
+                <button class="filter-chip urgent" :class="{ active: !dueSearch && dueFilter === 'urgent' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'urgent'" @click="setDueFilter('urgent')">30+ 天 <span>{{ urgentItems.length }}</span></button>
+                <button class="filter-chip week" :class="{ active: !dueSearch && dueFilter === 'week' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'week'" @click="setDueFilter('week')">7-29 天 <span>{{ weekItems.length }}</span></button>
+                <button class="filter-chip recent" :class="{ active: !dueSearch && dueFilter === 'recent' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'recent'" @click="setDueFilter('recent')">0-6 天 <span>{{ recentItems.length }}</span></button>
+                <button class="filter-chip" :class="{ active: !dueSearch && dueFilter === 'all' }" type="button" :aria-pressed="!dueSearch && dueFilter === 'all'" @click="setDueFilter('all')">全部 <span>{{ dueTotal }}</span></button>
+              </div>
+              <div class="toolbar-search">
+                <span v-if="dueSearch" class="result-count">找到 {{ filteredDueItems.length }} 项</span>
+                <input v-model="dueSearch" class="search-input" type="search" placeholder="搜索题目或知识点" aria-label="搜索复习项" />
+              </div>
+            </div>
+          </div>
 
           <div v-if="loading" class="skel-list">
             <div v-for="i in 3" :key="i" class="aly-skeleton skel-row" :style="{ width: 100 - i * 8 + '%' }" />
@@ -235,8 +302,11 @@ function goPractice(it: ReviewItem) {
             <ShaderAmbient variant="flow" />
             <span>今天没有到期的题目复习——做错的题会自动进入队列，明天回来看看。</span>
           </div>
+          <div v-else-if="!filteredDueItems.length" class="aly-empty compact-empty">
+            <span>{{ dueSearch ? '没有匹配的复习项，换个关键词试试。' : '这组已清空，换个分组继续。' }}</span>
+          </div>
           <ul v-else class="due-list">
-            <li v-for="it in practiceItems" :key="it.id" class="due-row">
+            <li v-for="it in visibleDueItems" :key="it.id" class="due-row">
               <span
                 class="type-mark"
                 :class="it.target_type"
@@ -264,6 +334,12 @@ function goPractice(it: ReviewItem) {
               </div>
             </li>
           </ul>
+
+          <div v-if="remainingDue" class="load-more">
+            <button class="aly-btn-ghost" type="button" @click="dueLimit += 12">
+              显示更多（剩余 {{ remainingDue }}）
+            </button>
+          </div>
         </section>
 
         <aside class="review-side">
@@ -508,6 +584,174 @@ function goPractice(it: ReviewItem) {
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+}
+
+/* 逾期分布 + 筛选 */
+.due-visual {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 12px;
+  background: var(--bg-container);
+}
+
+.visual-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.visual-title {
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.visual-sub {
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+}
+
+.dist-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-content);
+  overflow: hidden;
+}
+
+.dist-seg {
+  display: block;
+  height: 100%;
+  min-width: 0;
+
+  &.urgent { background: var(--orange); }
+  &.week { background: var(--color-primary); }
+  &.recent { background: var(--border-strong); }
+}
+
+.visual-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filter-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-tertiary);
+    flex-shrink: 0;
+  }
+
+  span {
+    opacity: 0.8;
+    font-family: var(--font-code);
+    font-size: 9px;
+  }
+
+  &:hover {
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+  }
+
+  &.urgent::before { background: var(--orange); }
+  &.week::before { background: var(--color-primary); }
+  &.recent::before { background: var(--border-strong); }
+
+  &.urgent.active {
+    color: var(--orange);
+    background: color-mix(in srgb, var(--orange) 12%, transparent);
+  }
+
+  &.week.active {
+    color: var(--color-primary);
+    background: var(--accent-soft);
+  }
+
+  &.recent.active {
+    color: var(--text-primary);
+    background: var(--bg-content);
+  }
+
+  &.active {
+    color: var(--color-primary);
+    background: var(--accent-soft);
+  }
+}
+
+.toolbar-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.result-count {
+  color: var(--text-tertiary);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.search-input {
+  width: 160px;
+  padding: 5px 9px;
+  border: 1px solid var(--bg-divider);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  outline: none;
+  transition: border-color 0.15s ease;
+
+  &::placeholder {
+    color: var(--text-tertiary);
+  }
+
+  &:focus {
+    border-color: var(--accent-border);
+  }
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--bg-divider);
+}
+
+.compact-empty {
+  padding: 24px 16px;
+  border: 0;
 }
 
 /* 到期项列表 */
@@ -948,6 +1192,23 @@ function goPractice(it: ReviewItem) {
 
   .review-side {
     display: flex;
+  }
+
+  .due-visual {
+    padding: 10px 12px;
+  }
+
+  .visual-foot {
+    align-items: flex-start;
+  }
+
+  .toolbar-search {
+    width: 100%;
+  }
+
+  .search-input {
+    width: auto;
+    flex: 1;
   }
 
   .due-row {
