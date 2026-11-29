@@ -10,6 +10,8 @@ import unicodedata
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.services.learning_capabilities import CAPABILITIES, SECTION_GOAL_ALIASES
+from app.services.learning_example_algorithms import circular_queue_trace
+from app.services.learning_exercise_features import partition_case, queue_boundaries
 from app.services.learning_external_exercises import (
     adapt_bfs_exercise, adapt_queue_exercise, exercise_reference, inline_exercise_reference,
 )
@@ -155,6 +157,7 @@ class RuleQuestion(BaseModel):
     explanation: str
     reference_id: str | None = None
     inline_source: bool = False
+    practice_case: str = ""
 
     @model_validator(mode="after")
     def validate_question(self):
@@ -180,7 +183,10 @@ class RuleQuestion(BaseModel):
             matches = [key for key, value in self.choices.items() if _text(value) == _text(text)]
             return tuple(matches) if len(matches) == 1 else None
         parts = tuple(part.strip() for part in re.split(r"[,、]", text))
-        pattern = r"[0-9]" if self.field == "queue_trace" else r"[01]{1,16}"
+        if self.practice_case:
+            pattern = r"-?[0-9]{1,3}"
+        else:
+            pattern = r"[0-9]" if self.field == "queue_trace" else r"[01]{1,16}"
         if len(parts) == len(self.answer_fields) and all(re.fullmatch(pattern, part) for part in parts):
             return parts
         return None
@@ -219,15 +225,24 @@ def _supports_question(instance: VerificationInstance, topic: CourseTopic) -> bo
     return len(instance.options) == 4 and len(set(instance.options.values())) == 4
 
 
-def select_question(topic_key: str, focus: str, stage: str, seen: set[str]) -> RuleQuestion | None:
+def select_question(topic_key: str, focus: str, stage: str, seen: set[str], *,
+                    strict_form: bool = False) -> RuleQuestion | None:
     topic = course_registry()[0].get(topic_key)
     if topic is None:
         return None
     method = None if topic.method in ("dfs", "dijkstra") else topic.method or None
     family = evidence_family(topic.capability, topic.method)
+    def suitable(item):
+        if not _supports_question(item, topic):
+            return False
+        if not strict_form:
+            return True
+        form = form_key(item, family)
+        return bool(form and (form != focus if stage == "contrast" else form == focus))
+
     instances = generate_variants(
         topic.capability, 12, f"course-checkpoint-v1:{topic.key}:{stage}", method=method,
-        excluded=seen, minimum=0, suitable=lambda item: _supports_question(item, topic),
+        excluded=seen, minimum=0, suitable=suitable,
     )
     if not instances:
         return None
@@ -239,10 +254,12 @@ def select_question(topic_key: str, focus: str, stage: str, seen: set[str]) -> R
         ))
     else:
         instance = min(instances, key=lambda item: form_key(item, family) != focus)
+    facts = instance.source["instance"]
+    case = partition_case(facts["values"]) if facts.get("method") == "quick_partition" else ""
     return RuleQuestion(topic=topic.key, shape=f"rule:{instance.signature}", field=form_key(instance, family) or "result",
                         rule_id=instance.rule_id, rule_version=instance.rule_version, description=instance.description,
                         choices=instance.options if not instance.answer_fields else {}, answer_fields=list(instance.answer_fields),
-                        key=instance.answer, hint=instance.hint, explanation=instance.explanation)
+                        key=instance.answer, hint=instance.hint, explanation=instance.explanation, practice_case=case)
 
 
 def exercise_focus(method: str, message: str) -> str:
@@ -286,13 +303,22 @@ _INLINE_QUESTIONS = {
 }
 
 
+def inline_question(method: str, seen: set[str], *, form: str = "",
+                    reference_ids: set[str] | None = None) -> RuleQuestion | None:
+    key = "bfs" if method == "section:6.3" else method
+    question = _INLINE_QUESTIONS.get(key)
+    if (question and (not form or question.field == form) and question.shape not in seen
+            and (reference_ids is None or question.reference_id in reference_ids)
+            and inline_exercise_reference(question.reference_id)):
+        return question if question.topic == method else question.model_copy(update={"topic": method})
+    return None
+
+
 def select_external_question(method: str, focus: str, previous: str, seen: set[str], *,
                              prefer_inline: bool = False) -> RuleQuestion | None:
     """优先分配可站内作答的授权练习，其余复用课程规则与曝光去重。"""
-    inline_key = "bfs" if method == "section:6.3" else method
-    inline = _INLINE_QUESTIONS.get(inline_key) if prefer_inline and not focus else None
-    if inline and inline.shape not in seen and inline_exercise_reference(inline.reference_id):
-        return inline if inline.topic == method else inline.model_copy(update={"topic": method})
+    if prefer_inline and not focus and (inline := inline_question(method, seen)):
+        return inline
     if method not in EXERCISE_FORMS:
         return select_question(method, previous, "contrast" if previous else "probe", seen)
     forms = EXERCISE_FORMS[method]
@@ -310,10 +336,15 @@ def select_external_question(method: str, focus: str, previous: str, seen: set[s
         return None
     instance = instances[0]
     content = instance_content(instance)
+    case = ""
     if reference and method == "bfs":
         adapt_bfs_exercise(instance, content, form, targeted=True)
     elif reference and form == "queue_trace":
         adapt_queue_exercise(content, targeted=True)
+        exercise = content["external_exercise"]
+        size, operations = exercise["capacity"], exercise["operations"]
+        cases = queue_boundaries(size, operations, circular_queue_trace(size, operations))
+        case = next((key for key, index in cases.items() if index + 1 == exercise["checkpoints"][0]), "")
     elif not reference:
         form = "result"
     return RuleQuestion(
@@ -321,5 +352,5 @@ def select_external_question(method: str, focus: str, previous: str, seen: set[s
         rule_id=instance.rule_id, rule_version=instance.rule_version, description=content["question_description"],
         choices=content["question_options"], answer_fields=content.get("answer_fields", []),
         key=content["question_answer"], hint=content["hint"], explanation=content["question_explanation"],
-        reference_id=reference["id"] if reference else None,
+        reference_id=reference["id"] if reference else None, practice_case=case,
     )

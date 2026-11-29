@@ -28,6 +28,7 @@ from app.services.learning_checkpoint_coaching import (
 from app.services.learning_external_exercises import (
     adapt_bfs_exercise, adapt_hash_exercise, adapt_queue_exercise, adapt_tree_exercise, exercise_reference,
 )
+from app.services.learning_exercise_features import preferred_verification_case
 from app.services.learning_focus_guides import STUDY_ATTEMPT_RULES, study_points, study_review_topic, study_track
 from app.services.learning_goal_focus import METHOD_NAMES
 from app.services.learning_quick_partition_checks import FORMS as QUICK_CHECK_FORMS, boundary_instance, verification_content
@@ -446,11 +447,12 @@ async def replacement_rule_resource(db, course, run, failed, form, excluded):
     if skill and capability not in CAPABILITY_METHODS:
         return None
     replacement_key = f"{run.id}:{failed.id}:{run.version}"
-    instances = generate_variants(capability, 1, f"replacement:{replacement_key}", method=method or None,
+    count = 8 if preferred_verification_case(source, form) else 1
+    instances = generate_variants(capability, count, f"replacement:{replacement_key}", method=method or None,
                                   excluded=excluded, suitable=suitable, minimum=0)
     if not instances:
         return None
-    instance = instances[0]
+    instance = max(instances, key=lambda row: preferred_verification_case(row.source, form))
     if skill:
         return await _focused_rule_resource(db, course, run, capability, skill, instance, evidence, replacement_key)
     if method == "quick_partition" and form == "bounds":
@@ -688,8 +690,10 @@ async def prepare_general(db, course, student: int, candidate: TargetCandidate,
         if len(unseen) < len(forms):
             raise HTTPException(409, "没有足够的未见验证变式，请更换目标或稍后再试")
         for item in forms:
-            resource = next((row for row in unseen
-                             if (evidence_of(row.content) or {}).get("form") == item["form"]), None)
+            form = item["form"]
+            candidates = [row for row in unseen if (evidence_of(row.content) or {}).get("form") == form]
+            resource = max(candidates, key=lambda row: preferred_verification_case(row.content["source"], form),
+                           default=None)
             if resource is None:
                 raise HTTPException(409, f"缺少「{item['label']}」的未见验证题")
             selected_checks.append(resource)

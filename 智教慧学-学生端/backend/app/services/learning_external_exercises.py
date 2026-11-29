@@ -3,6 +3,7 @@ from random import Random
 import re
 
 from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace
+from app.services.learning_exercise_features import bfs_duplicate_checkpoint, queue_boundaries
 from app.services.learning_checkpoint_coaching import hash_checkpoint_fields
 from app.services.learning_reviewed_questions import by_section
 from app.services.learning_source_review import reviewed_link, source_use_allowed
@@ -154,11 +155,11 @@ def adapt_queue_exercise(content: dict, *, targeted: bool = False) -> None:
     steps = circular_queue_trace(problem["capacity"], operations)
     if targeted:
         # 优先核对回绕或被拒绝的操作，再核对终态。
-        boundary = [after["number"] for before, after in zip(steps, steps[1:-1])
-                    if after["count"] == before["count"] or after["front"] < before["front"]
-                    or after["rear"] < before["rear"]]
-        eligible = boundary or list(range(2, len(steps)))
-        checkpoint = eligible[int(content["variant_id"][-8:], 16) % len(eligible)]
+        boundary = queue_boundaries(problem["capacity"], operations, steps)
+        checkpoint = next((boundary[key] + 1 for key in ("full_rejection", "wraparound", "empty_rejection")
+                           if key in boundary and boundary[key] < len(steps) - 1), None)
+        if checkpoint is None:
+            checkpoint = 2 + int(content["variant_id"][-8:], 16) % (len(steps) - 2)
         numbers = (checkpoint, len(steps))
     else:
         numbers = (len(steps) // 3, len(steps) * 2 // 3, len(steps))
@@ -254,7 +255,10 @@ def adapt_bfs_exercise(instance: VerificationInstance, content: dict, form: str,
     checkpoint_index = 2
     if targeted and form != "visit_order":
         candidates = [index for index in range(2, len(steps) - 1) if len(steps[index]["queue"]) >= 2]
-        if candidates:
+        duplicate = bfs_duplicate_checkpoint(edges, "1") if form == "queue_state" else None
+        if duplicate is not None:
+            checkpoint_index = duplicate
+        elif candidates:
             checkpoint_index = candidates[int(instance.signature[-8:], 16) % len(candidates)]
     introduction = (
         "从顶点 1 开始做 BFS。取队首进行访问，把尚未标记的邻点按编号升序入队，入队时标记。"
@@ -279,6 +283,9 @@ def adapt_bfs_exercise(instance: VerificationInstance, content: dict, form: str,
                 " → ".join(queue[::-1]), " → ".join([*queue, visited[-1]]),
                 " → ".join(queue[1:]) or "空队列", " → ".join([visited[-1], *queue]),
             ]
+            if targeted and duplicate is not None:
+                _, late = bfs_trace(edges, "1", late_marking=True)
+                distractors.insert(0, " → ".join(late[checkpoint_index]["queue"]))
 
     options, key = _optionize(answer, distractors, Random(f"{_BFS_EXERCISE['id']}:{form}:{instance.signature}"))
     explanation = "\n\n".join(

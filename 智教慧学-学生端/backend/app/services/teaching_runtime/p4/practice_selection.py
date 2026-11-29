@@ -1,0 +1,257 @@
+"""按已提交的证据选择下一道可复算的练习。"""
+from dataclasses import dataclass
+from random import Random
+import re
+
+from app.services.learning_example_algorithms import bfs_trace, circular_queue_trace, quick_partition_trace
+from app.services.learning_exercise_features import bfs_duplicate_checkpoint, partition_case, queue_boundaries
+from app.services.learning_online_search import practice_search_term
+from app.services.learning_quick_partition_checks import boundary_instance
+from app.services.learning_verification_rules import checkpoint_structure, generate_variants, _optionize
+from app.services.teaching_runtime.p4 import course_checkpoints as course
+
+
+QUICK = "quick_partition"
+BFS = "bfs"
+QUEUE = "circular_queue"
+
+_ORDER = {
+    QUICK: ("high_stop", "equal_scan", "left_fill", "pivot_index"),
+    BFS: ("duplicate_enqueue", "next_vertex", "visit_order", "connectivity"),
+    QUEUE: ("full_rejection", "wraparound", "empty_rejection", "insert_slot"),
+}
+_LABELS = {
+    "high_stop": "两侧都有元素时的右指针停位", "equal_scan": "遇到等值元素时的扫描停位",
+    "left_fill": "第一次填左坑", "pivot_index": "枢轴归位",
+    "duplicate_enqueue": "有共同邻点时的重复入队判断", "next_vertex": "下一次出队",
+    "visit_order": "完整访问顺序", "connectivity": "BFS 的连通性判断",
+    "full_rejection": "队满时的入队判断", "wraparound": "下标回绕",
+    "empty_rejection": "队空时的出队判断", "insert_slot": "队尾的写入下标",
+}
+
+
+@dataclass(frozen=True)
+class NextPractice:
+    method: str
+    focus: str
+    reason: str
+    contrast: bool = False
+    field: str = ""
+    previous_shape: str = ""
+
+    @property
+    def query(self) -> str:
+        label, _ = course.exercise_scope(self.method)
+        return practice_search_term(self.focus, label)
+
+
+def next_practice(method: str, form: str, case: str, grade: dict, successful: set[str]) -> NextPractice:
+    correct = grade["correct"]
+    assisted = grade.get("assisted", False)
+    if method not in _ORDER:
+        retry = assisted or not correct
+        reason = "换一道新题，再独立核对刚才的规则。" if retry else "换一种问法检验同一知识点。"
+        return NextPractice(method, form, reason, contrast=not retry)
+
+    choices = _ORDER[method]
+    difference = (grade.get("difference") or {}).get("label", "")
+    if method == QUEUE and form == "queue_trace" and case in choices:
+        form = case
+        if match := re.fullmatch(r"第 \d+ 步 (front|rear|count)", difference):
+            difference = match[1]
+    field = ""
+    if not correct and method == QUICK and difference == "左坑首次填入的值":
+        # 已经知道停位这一项是否有差异，从首个错误处开始补练。
+        focus = "left_fill"
+    elif (not correct or assisted) and form in choices:
+        focus = form
+        if method == QUEUE and difference in ("front", "rear", "count"):
+            field = difference
+    elif method == QUICK and form in ("partition", "result", "method:quick_partition"):
+        focus = "equal_scan" if correct and not assisted and case == "split" else "high_stop"
+    else:
+        # 轮到另一个观察项时，优先选择近期还没有独立完成的项。
+        start = choices.index(form) + 1 if form in choices else 0
+        ordered = choices[start:] + choices[:start]
+        ordered = tuple(item for item in ordered if item != form)
+        focus = next((item for item in ordered if item not in successful), ordered[0])
+
+    label = _LABELS[focus]
+    if assisted and correct:
+        reason = f"上一题用过提示。这题请独立核对{label}。"
+    elif not correct:
+        reason = f"先用一道短题核对{label}。"
+    elif method == QUICK and case == "max_pivot":
+        reason = f"上一题的枢轴是最大值。这题核对{label}。"
+    else:
+        reason = f"这题改查{label}。"
+    return NextPractice(method, focus, reason, field=field)
+
+
+def select(target: NextPractice, seen: set[str], reference_ids: set[str] | None = None) -> course.RuleQuestion | None:
+    method, focus = target.method, target.focus
+    if reference_ids is not None:
+        if inline := course.inline_question(method, seen, form=focus, reference_ids=reference_ids):
+            return inline
+    if method == QUICK:
+        return _quick(target, seen)
+    if method == BFS and focus == "duplicate_enqueue":
+        return _bfs_duplicate(seen)
+    if method == BFS and focus == "connectivity":
+        return _bfs_connectivity(seen)
+    if method == QUEUE and focus in ("full_rejection", "wraparound", "empty_rejection", "insert_slot"):
+        return _queue(focus, target.field, seen)
+    if method == BFS and focus in ("next_vertex", "visit_order", "queue_state"):
+        return course.select_external_question(method, focus, "", seen)
+    if not focus:
+        return None
+    return course.select_question(method, focus, "contrast" if target.contrast else "practice", seen, strict_form=True)
+
+
+def has_inline_target(target: NextPractice, seen: set[str]) -> bool:
+    return course.inline_question(target.method, seen, form=target.focus) is not None
+
+
+def _rule_question(instance, *, topic: str, form: str, case: str, description: str, explanation: str,
+                   expected: list, fields: list[str], hint: str) -> course.RuleQuestion:
+    return course.RuleQuestion(
+        topic=topic, field=form, practice_case=case, rule_id=instance.rule_id, rule_version=instance.rule_version,
+        shape=checkpoint_structure(instance.source) or f"rule:{instance.signature}",
+        description=description, explanation=explanation, answer_fields=fields,
+        key=",".join(map(str, expected)), hint=hint,
+    )
+
+
+def _quick(target: NextPractice, seen: set[str]) -> course.RuleQuestion | None:
+    def transform(item):
+        return boundary_instance(item) if target.focus == "equal_scan" else item
+
+    def suitable(item):
+        item = transform(item)
+        values = item.source["instance"]["values"]
+        if checkpoint_structure(item.source) in seen:
+            return False
+        if target.focus == "equal_scan":
+            return True
+        return partition_case(values) == "split" and values[-1] > values[0]
+
+    rows = generate_variants("section.8.3", 1, f"next-practice:{target.focus}", method=QUICK,
+                             excluded=seen, suitable=suitable, minimum=0)
+    if not rows:
+        return None
+    item = transform(rows[0])
+    values = item.source["instance"]["values"]
+    trace = quick_partition_trace(values, detailed=True)
+    description = (f"数组 {values}，以下标 0 的元素为枢轴，按教材挖坑法划分。"
+                   "下标从 0 开始，先从右侧扫描。")
+    stop = next(frame for frame in trace if frame["label"] == "右指针停位")
+    fill = next(frame for frame in trace if frame["label"] == "写回左侧")
+    if target.focus == "pivot_index":
+        frames, fields, expected = [trace[-1]], ["枢轴归位下标"], [trace[-1]["pivot_position"]]
+    elif target.focus == "left_fill":
+        # 给定已经核对的停位，只要求决定写回。
+        description += f"第一次扫描后，high 停在下标 {stop['high']}。"
+        frames, fields, expected = [fill], ["左坑首次填入的值"], [fill["array"][0]]
+    elif target.focus == "equal_scan":
+        frames, fields, expected = [stop], ["high 首次停位下标"], [stop["high"]]
+    else:
+        frames, fields = [stop, fill], ["high 首次停位下标", "左坑首次填入的值"]
+        expected = [stop["high"], fill["array"][0]]
+    return _rule_question(item, topic=QUICK, form=target.focus, case=partition_case(values),
+                          description=description, explanation=" ".join(frame["text"] for frame in frames),
+                          expected=expected, fields=fields, hint=item.hint)
+
+
+def _bfs_duplicate(seen: set[str]) -> course.RuleQuestion | None:
+    def edges(item):
+        return [(str(a), str(b)) for a, b in item.source["instance"]["edges"]]
+
+    rows = generate_variants("section.6.3", 1, "next-practice:bfs-duplicate", method=BFS, excluded=seen,
+                             suitable=lambda item: bfs_duplicate_checkpoint(edges(item), "1") is not None,
+                             minimum=0)
+    if not rows:
+        return None
+    item = rows[0]
+    graph = edges(item)
+    index = bfs_duplicate_checkpoint(graph, "1")
+    _, normal = bfs_trace(graph, "1")
+    _, late = bfs_trace(graph, "1", late_marking=True)
+    after = normal[index]
+    before = normal[index - 1]
+    def display(queue):
+        return " → ".join(queue) or "空队列"
+
+    choices, key = _optionize(display(after["queue"]), [display(late[index]["queue"]),
+                               display(after["queue"][::-1]), display(before["queue"])], Random(item.signature))
+    description = (
+        f"无向边 {'、'.join(f'{a}–{b}' for a, b in graph)}。从 1 开始 BFS，邻点按编号升序处理，入队即标记。"
+        f"当前从队首到队尾是 {display(before['queue'])}。取出 {after['active']} 并处理其全部邻点后，队列是什么？"
+    )
+    return course.RuleQuestion(
+        topic=BFS, field="duplicate_enqueue", practice_case="shared_neighbor",
+        shape=checkpoint_structure(item.source), rule_id=item.rule_id, rule_version=item.rule_version,
+        description=description, choices=choices, key=key,
+        hint="从队首处理当前顶点。队里已有的顶点已标记，不能再次入队。",
+        explanation=f"{after['text']} 此时队列是 {display(after['queue'])}。",
+    )
+
+
+def _bfs_connectivity(seen: set[str]) -> course.RuleQuestion | None:
+    rows = generate_variants("section.6.3", 1, "next-practice:bfs-connectivity", method=BFS, excluded=seen, minimum=0)
+    if not rows:
+        return None
+    item = rows[0]
+    facts = item.source["instance"]
+    size = facts["size"] + (int(item.signature[-1], 16) & 1)
+    edges = [(str(a), str(b)) for a, b in facts["edges"]]
+    order, _ = bfs_trace(edges, "1")
+    connected = int(len(order) == size)
+    description = (f"无向图共有 {size} 个顶点，编号 1 至 {size}。所有无向边为 "
+                   f"{'、'.join(f'{a}–{b}' for a, b in edges)}。"
+                   "从 1 开始做 BFS，能访问多少个顶点？图是否连通（连通填 1，不连通填 0）？")
+    return _rule_question(item, topic=BFS, form="connectivity", case="reachable_count",
+                          description=description, expected=[len(order), connected],
+                          fields=["访问到的顶点数", "是否连通"],
+                          explanation=f"从 1 到达的顶点是 {'、'.join(order)}，共 {len(order)} 个，图{'连通' if connected else '不连通'}。",
+                          hint="先记录起点所在的连通分量，再与题面给出的总数比较。")
+
+
+def _queue(focus: str, field: str, seen: set[str]) -> course.RuleQuestion | None:
+    def trace(item):
+        facts = item.source["instance"]
+        capacity = facts["capacity"]
+        operations = [value for _, value in facts["operations"]]
+        steps = circular_queue_trace(capacity, operations)
+        boundaries = queue_boundaries(capacity, operations, steps)
+        for index, before in enumerate(steps[:-1], 1):
+            if (operations[index] is not None and before["count"] < capacity
+                    and before["front"] + before["count"] >= capacity):
+                boundaries["insert_slot"] = index
+                break
+        return capacity, operations, steps, boundaries
+
+    rows = generate_variants("queue.circular_counter", 1, f"next-practice:{focus}", excluded=seen,
+                             suitable=lambda item: focus in trace(item)[-1], minimum=0)
+    if not rows:
+        return None
+    item = rows[0]
+    capacity, operations, steps, boundaries = trace(item)
+    index = boundaries[focus]
+    after = steps[index]
+    before = steps[index - 1] if index else {"front": 0, "rear": 0, "count": 0}
+    if focus == "insert_slot":
+        description = (f"容量为 {capacity} 的循环队列中，队头在下标 {before['front']}，"
+                       f"已有 {before['count']} 个元素。下标从 0 开始。下一次成功入队写入哪个下标？")
+        return _rule_question(item, topic=QUEUE, form=focus, case=focus, description=description,
+                              expected=[before["rear"]], fields=["写入下标"], explanation=after["text"],
+                              hint="从队头向后数当前占用的位置，下标超过数组末尾时回绕。")
+    operation = "出队" if operations[index] is None else f"入队 {operations[index]}"
+    fields = [field] if field else ["front", "rear", "count"]
+    description = (
+        f"固定容量的循环队列，容量 {capacity}。当前 front={before['front']}，rear={before['rear']}，"
+        f"count={before['count']}。front 指向队头，rear 指向下一写入位置，下标从 0 开始。"
+        f"队满或队空时相应的操作失败，状态保持原样。现在尝试{operation}，请填写操作后的状态。"
+    )
+    return _rule_question(item, topic=QUEUE, form=focus, case=focus, description=description,
+                          explanation=f"{after['text']} front={after['front']}，rear={after['rear']}，count={after['count']}。",
+                          expected=[after[key] for key in fields], fields=fields, hint=item.hint)
