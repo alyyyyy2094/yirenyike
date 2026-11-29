@@ -75,7 +75,7 @@
 - `note`：看起来来自用户笔记/补充资料；
 - `unknown`：无法判断。
 
-注意：CSV 里的 `evidence_both > 0` 只表示“同一教材切片里同时出现了两个名字”，**不等于**教材明确说了这条关系。不要把它直接当 `textbook` 证据。
+注意：标注表里的 `evidence_both > 0` 只表示“同一教材切片里同时出现了两个名字”，**不等于**教材明确说了这条关系。不要把它直接当 `textbook` 证据。
 
 ## 6. 置信度
 
@@ -85,14 +85,14 @@
 
 ## 7. 独立标注与裁决
 
-1. 两位标注人各自独立完成 `annotator-A.csv` / `annotator-B.csv`，中途不讨论、不看对方结果。
+1. 两位标注人各自独立完成 `annotator-A.md` / `annotator-B.md`，中途不讨论、不看对方结果。
 2. 提交后计算一致率；不一致的边进入裁决。
 3. 裁决可由第三人或两人讨论，但必须记录最终标签和理由。
 4. 任何“拿不准”的边保留 `uncertain`，不要强行二选一。
 
-## 8. CSV 列
+## 8. Markdown 填写字段
 
-| 列 | 说明 |
+| 字段 | 说明 |
 |---|---|
 | `edge_id` | 边编号，不要改 |
 | `label` | `correct` / `wrong` / `uncertain` |
@@ -100,6 +100,8 @@
 | `confidence` | `high` / `medium` / `low` |
 | `source_basis` | `textbook` / `note` / `unknown` |
 | `note` | 一句话理由，尤其写清“为什么不确定” |
+
+表格上方是 124 条总表，只填 `label` / `error_type` / `confidence` / `source_basis` / `note` 五列；表格后面的“逐条详情”按 `edge_id` 列出源/目标描述、教材证据和笔记章重叠，供判断时查阅，不需要在详情里重复填写。
 
 ## 9. 本批边界
 

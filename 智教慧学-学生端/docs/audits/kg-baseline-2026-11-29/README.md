@@ -11,9 +11,9 @@
 | `frame.csv` | 第 5～8 章概念—概念边抽样框，192 条 |
 | `sample.csv` | 按关系分层的 124 条样本 |
 | `sample-with-evidence.csv` | 样本 + 教材切片命中 + 笔记章节重叠 |
-| `annotator-A.csv` / `annotator-B.csv` | 两位真人独立标注表（待填） |
+| `annotator-A.md` / `annotator-B.md` | 两位真人独立标注表（待填；表格 + 逐条详情） |
 | `pilot-30.csv` | 30 条 pilot，覆盖 9 类关系、4 章 |
-| `pilot-annotator-A.csv` / `pilot-annotator-B.csv` | pilot 人工空白表 |
+| `pilot-annotator-A.md` / `pilot-annotator-B.md` | pilot 人工空白表 |
 | `pilot-ai-A.csv` / `pilot-ai-B.csv` | 两路独立 AI 预标（非真人） |
 | `pilot-result.md` | AI 双评一致率、混淆矩阵与逐条理由 |
 | `summary.json` | 机读汇总：快照、分布、证据覆盖、pilot 结果 |
@@ -21,7 +21,7 @@
 ## 怎么用
 
 1. 先读[基线抽样说明](../知识图谱边基线抽样-2026-11-29.md)与[标注指南](labeling-guide.md)。
-2. 两位标注人各拿一份 `annotator-A.csv` / `annotator-B.csv`，独立完成 124 条。
+2. 两位标注人各拿一份 `annotator-A.md` / `annotator-B.md`，独立完成 124 条；只填表格里的五个标注字段。
 3. 提交后统计一致率与按关系分布，分歧进入裁决。
 4. AI 双评只用于校准口径，不能替代真人基线。
 
